@@ -9,8 +9,8 @@ mod sheet;
 
 use super::columns::{Given, column_at};
 use crate::open::OpenTable;
-use core::ops::ControlFlow;
-use eventfull_dataset::{Column, ColumnIndex, DatasetError, Role, TableSource, scan};
+use core::ops::{ControlFlow, Range};
+use eventfull_dataset::{Column, ColumnIndex, DatasetError, Role, RowIndex, TableSource, scan};
 use eventfull_dataset_view::{Across, AxisLook, CurveSpec, Drawn, PlotSpec, Side};
 use eventfull_step_api::{Relation, RoleNeeded, Rows, StepInfoOwned};
 use sheet::Sheet;
@@ -200,10 +200,10 @@ impl Layers {
     }
 }
 
-/// The numbers of the column at `at`, a part of the table at a time.
-fn numbers(source: &dyn TableSource, at: ColumnIndex) -> Result<Vec<f64>, DatasetError> {
+/// The numbers of the column at `at` in `rows`, a part of the table at a time.
+fn numbers(source: &dyn TableSource, at: ColumnIndex, rows: Range<RowIndex>) -> Result<Vec<f64>, DatasetError> {
     let mut all = Vec::new();
-    scan(source, &[at], source.all_rows(), |page| {
+    scan(source, &[at], rows, |page| {
         all.extend_from_slice(page.numbers(at).unwrap_or_default());
         ControlFlow::Continue(())
     })?;
