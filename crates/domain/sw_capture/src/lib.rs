@@ -276,10 +276,27 @@ impl Captures {
     /// [CaptureError] when the file cannot be read, the clock cannot be made, or the clocks not anchored.
     #[cfg(not(target_arch = "wasm32"))]
     pub fn open_read(path: &Path, session: u64, clock: SessionClock) -> Result<Self, CaptureError> {
+        Self::read_by(path, session, clock, eventfull_store::Follow::default())
+    }
+
+    /// The project file at `path`, opened to read as it is now: as [Self::open_read], but no thread watches it grow
+    /// (SCR-11).
+    ///
+    /// # Errors
+    ///
+    /// As [Self::open_read].
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn open_still(path: &Path, clock: SessionClock) -> Result<Self, CaptureError> {
+        Self::read_by(path, 0, clock, eventfull_store::Follow::OnRefresh)
+    }
+
+    /// The project file at `path`, opened to read and followed as `follow` says.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn read_by(path: &Path, session: u64, clock: SessionClock, follow: eventfull_store::Follow) -> Result<Self, CaptureError> {
         let actor = Actor { id: APP, session };
         let changed = file_time(path);
         let options = StoreOptions::new(ProjectOptions::new(actor, PRODUCER));
-        let store = Store::open_read(path, options, eventfull_store::Follow::default())?;
+        let store = Store::open_read(path, options, follow)?;
         let placement = clocks::place_read(&store, clock, changed)?;
         Self::placed(store, actor, clock, placement)
     }
