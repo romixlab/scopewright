@@ -1,0 +1,35 @@
+[package]
+name = "sw_recipes"
+description = "Recipes of steps on tables: kept at a path, checked, run as a chain on a table in memory, and what their results say of how they came to be"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_dataset = { workspace = true }
+eventfull_store = { workspace = true }
+eventfull_step_api = { workspace = true }
+eventfull_table_api = { workspace = true, features = ["std"] }
+serde_json = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_data = { workspace = true }
+sw_data_api = { workspace = true, features = ["std"] }
+sw_items = { workspace = true, features = ["std"] }
+sw_modules = { workspace = true }
+sw_step_run = { workspace = true }
+sw_step_tries = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+sw_steps = { workspace = true }
+tempfile = { workspace = true }
+ww_version = { workspace = true }
+
+[lints]
+workspace = true

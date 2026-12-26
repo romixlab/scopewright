@@ -141,7 +141,7 @@ fn makers(process: &Process, cx: &CallContext, (command, paths): (&str, &[String
 }
 
 /// The commands whose arguments decide how they are ruled.
-const NAMING: [&str; 14] = [
+const NAMING: [&str; 16] = [
     "create",
     "put_file",
     "set",
@@ -156,6 +156,8 @@ const NAMING: [&str; 14] = [
     "take_from_pc",
     "bring_in_old",
     "set_setting",
+    "recipes.put",
+    "recipes.run",
 ];
 
 /// Where an import with `args` reads. `data.import` holds that in `new`, `data.preview_import` beside its choices.
@@ -200,12 +202,13 @@ pub(crate) fn taken(command: &str, args: &Value) -> Option<Vec<String>> {
 /// [taken] of a command that takes a place only when it is told to `replace` what lies there.
 fn replaced(command: &str, args: &Value) -> Option<Vec<String>> {
     match command {
-        "create" | "derive" | "import" => args.get("new").and_then(|new| where_told(new, "replace", || one(new))),
+        "create" | "derive" | "import" | "recipes.run" => args.get("new").and_then(|new| where_told(new, "replace", || one(new))),
         // The last part puts the file in its place.
         "put_file" => {
             let part = args.get("part")?;
             where_told(part, "replace", || where_told(part, "is_last", || one(part)))
         }
+        "recipes.put" => where_told(args, "replace", || one(args)),
         "keep_on_pc" => where_told(args, "replace", || paths(args)),
         "take_from_pc" => where_told(args, "replace", || {
             let entries = args.get("entries")?.as_array()?.iter();
@@ -421,18 +424,20 @@ mod tests {
         let area = api.root.items.iter().find(|item| item.ident.as_str() == "data").expect("the area data");
         let level = area.get_as_level(&api).expect("an area's level is in the bundle");
         assert!(!level.items.is_empty());
+        let mut all = Vec::new();
         for item in &level.items {
             let area = item.get_as_level(&api);
             let names = area.map_or_else(
                 |_| vec![item.ident.to_string()],
                 |area| area.items.iter().map(|inner| format!("{}.{}", item.ident, inner.ident)).collect(),
             );
-            for name in names {
-                assert!(sw_actors::is_decided(&name), "data.{name} needs a line in sw_actors::data");
-            }
+            all.extend(names);
+        }
+        for name in &all {
+            assert!(sw_actors::is_decided(name), "data.{name} needs a line in sw_actors::data");
         }
         for command in NAMING {
-            assert!(level.items.iter().any(|item| item.ident.as_str() == command), "data.{command} is gone");
+            assert!(all.iter().any(|name| name == command), "data.{command} is gone");
         }
     }
 
@@ -446,6 +451,11 @@ mod tests {
             assert_eq!(taken(command, &new(true)), one, "{command}");
             assert_eq!(taken(command, &new(false)), none, "{command}");
         }
+        assert_eq!(taken("recipes.run", &new(true)), one);
+        assert_eq!(taken("recipes.run", &new(false)), none);
+        let recipe = |replace| json!({"path": "data/gain", "recipe": {}, "replace": replace});
+        assert_eq!(taken("recipes.put", &recipe(true)), one);
+        assert_eq!(taken("recipes.put", &recipe(false)), none);
         assert_eq!(taken("put_file", &part(true)), one);
         assert_eq!(taken("put_file", &part(false)), none, "the parts before the last take no place");
         for command in ["set", "go_back"] {

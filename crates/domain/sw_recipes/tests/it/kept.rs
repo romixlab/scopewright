@@ -1,0 +1,97 @@
+//! Recipes and their results at paths of a project.
+
+use super::{InUse, RECIPE, RESULT, SAMPLE, by, group, keep, put_table, ran, ran_as, recipe, sample, step, store, usual};
+use sw_data_api::{DataError, PathError, RecipesErrorOwned, StepsErrorOwned};
+use sw_recipes::{get, put};
+
+const TAKEN: RecipesErrorOwned = RecipesErrorOwned::Data { why: DataError::Path { why: PathError::Taken } };
+
+#[test]
+fn a_recipe_is_kept_changed_and_undone() {
+    let root = tempfile::tempdir().expect("scratch");
+    let (first, second) = (usual(), recipe(vec![step("baseline", &group("baseline", r#"{"degree": 3}"#))]));
+    {
+        let store = store(root.path());
+        put(&store, (RECIPE, false), &first, &InUse::own(), by()).expect("kept");
+        assert_eq!(put(&store, (RECIPE, false), &second, &InUse::own(), by()).expect_err("in use"), TAKEN);
+        put(&store, (RECIPE, true), &second, &InUse::own(), by()).expect("changed");
+    }
+    let store = store(root.path());
+    assert_eq!(get(&store, RECIPE).expect("it opens again"), second);
+    store.undo().expect("one step");
+    assert_eq!(get(&store, RECIPE).expect("the one before"), first);
+    store.undo().expect("one step");
+    let none = RecipesErrorOwned::Data { why: DataError::Path { why: PathError::NothingThere } };
+    assert_eq!(get(&store, RECIPE).expect_err("none"), none);
+}
+
+#[test]
+fn only_a_recipe_that_can_run_is_kept() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    let put = |recipe: &_| put(&store, (RECIPE, false), recipe, &InUse::own(), by());
+    let mut gone = step("no-such-step", "");
+    let why = put(&recipe(vec![step("spikes", ""), gone.clone()])).expect_err("not in use");
+    assert!(matches!(why, RecipesErrorOwned::Step { step, why: StepsErrorOwned::NoSuchStep } if step.get() == 1));
+    let wrong = step("spikes", &group("spikes", r#"{"no_such_field": 1}"#));
+    assert!(matches!(put(&recipe(vec![wrong])).expect_err("no such field"), RecipesErrorOwned::Step { .. }));
+
+    // a step of a module that is gone can stay in a recipe, switched off
+    gone.is_on = false;
+    put(&recipe(vec![step("spikes", ""), gone])).expect("kept");
+}
+
+#[test]
+fn a_recipe_is_no_table_and_a_table_no_recipe() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    put_table(&store, SAMPLE, &sample(), false);
+    put(&store, (RECIPE, false), &usual(), &InUse::own(), by()).expect("kept");
+    assert_eq!(get(&store, SAMPLE).expect_err("imported"), RecipesErrorOwned::NoRecipe);
+    assert_eq!(sw_recipes::made(&store, SAMPLE, None).expect_err("imported"), RecipesErrorOwned::NoRecipe);
+    assert_eq!(sw_recipes::made(&store, RECIPE, None).expect_err("a recipe"), RecipesErrorOwned::NoRecipe);
+    let why = ran_as(&store, usual(), None, RECIPE).expect_err("a recipe has no rows");
+    assert!(matches!(why, RecipesErrorOwned::Data { why: DataError::Table { .. } }), "{why:?}");
+}
+
+#[test]
+fn a_result_takes_no_place_it_should_not() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    put_table(&store, SAMPLE, &sample(), false);
+    let resampled = || recipe(vec![step("resample", &group("resample", r#"{"step": 5.0}"#))]);
+    let came = || ran(&store, resampled()).expect("it runs");
+    assert_eq!(keep(&store, came(), SAMPLE, true).expect_err("the table it ran on"), TAKEN);
+
+    let beside = format!("{RESULT} Lost between the places");
+    put_table(&store, &beside, &sample(), false);
+    let numbered = format!("{beside} 2");
+    assert_eq!(
+        keep(&store, came(), RESULT, false).expect("kept"),
+        [RESULT, &numbered],
+        "what a person put in stays"
+    );
+    assert_eq!(keep(&store, came(), RESULT, false).expect_err("in use"), TAKEN);
+    assert_eq!(
+        keep(&store, came(), RESULT, true).expect("run again"),
+        [RESULT, &numbered],
+        "its own table is replaced"
+    );
+}
+
+#[test]
+fn a_run_that_stops_lists_nothing() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    put_table(&store, SAMPLE, &sample(), false);
+    let new = sw_recipes::NewResult {
+        path: RESULT.into(),
+        replace: false,
+        note: String::new(),
+        maker: super::maker(),
+    };
+    let came = ran(&store, usual()).expect("it runs");
+    let stopped = came.keep(&store, new, &|| None, &mut || core::ops::ControlFlow::Break(()));
+    assert_eq!(stopped.expect_err("stopped"), RecipesErrorOwned::Stopped);
+    assert!(store.path_value(RESULT).is_none());
+}

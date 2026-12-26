@@ -403,7 +403,7 @@ impl DataPanel {
             Act::NewScript => Some(DataWish::Script(None)),
             Act::Import => Some(DataWish::Import),
             Act::KeepFile => Some(DataWish::KeepFile),
-            Act::Step => self.picked.clone().map(DataWish::Step),
+            Act::Step => self.picked_for(act).map(|(entry, _)| DataWish::Step(entry.path)),
             Act::Open => self.picked_for(act).map(|(entry, place)| match entry.kind {
                 _ if place != Place::Project => DataWish::Elsewhere(DataRefOwned { place: place.asked(), path: entry.path }),
                 EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),

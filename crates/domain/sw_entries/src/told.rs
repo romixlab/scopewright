@@ -113,6 +113,7 @@ fn of_path(edit: &PathEditOwned) -> String {
             Some(from) if folder(from) == folder(&put.path) => format!("rename {} to {}", name(from), name(&put.path)),
             Some(_) => format!("move {} to {}", name(&put.path), folder(&put.path)),
             None if is_setting(&put.path) => format!("set {}", name(&put.path)),
+            None if sw_recipes::is_recipe(&put.value) => format!("write the recipe {}", name(&put.path)),
             None => format!("write {}", name(&put.path)),
         },
         PathEditOwned::Remove(removed) => format!("remove {}", name(&removed.path)),

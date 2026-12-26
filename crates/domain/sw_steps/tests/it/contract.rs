@@ -4,15 +4,28 @@ use crate::made::region;
 use eventfull_step_module::module_api::GroupValueOwned;
 use eventfull_step_module::tables::{DrawnBand, DrawnBandsOwned};
 use eventfull_step_module::{Group, value};
-use eventfull_table_testkit::check_steps;
+use eventfull_table_testkit::check_steps_but;
 use exact_units::{Count, Fixed};
 use sw_steps::{
-    BandShape, BaselineMethod, BaselineSettingsOwned, Between, CutSettingsOwned, FindSettings, FitSettingsOwned, NormaliseSettingsOwned,
-    NormaliseTo, ResampleSettings, RippleSettingsOwned, SmoothSettings, SpikeDirection, SpikesSettings, built_in,
+    BandShape, BaselineMethod, BaselineSettingsOwned, Between, CombineSettings, CutSettingsOwned, FindSettings, FitSettingsOwned,
+    KnownSettingsOwned, NormaliseSettingsOwned, NormaliseTo, ResampleSettings, RippleSettingsOwned, SmoothSettings, SpikeDirection,
+    SpikesSettings, built_in,
 };
+
+/// One scan is none to combine.
+const NEED_MORE: [&str; 1] = ["combine"];
 
 fn bytes<G: Group>(group: &G) -> GroupValueOwned {
     value(group).expect("it has bytes")
+}
+
+/// Asks for the band at 1350.
+fn known() -> KnownSettingsOwned {
+    let band = DrawnBand { place: 1350.0, width: 50.0, height: None };
+    KnownSettingsOwned {
+        band: DrawnBandsOwned { unit: "1/cm".into(), bands: vec![band] },
+        ..KnownSettingsOwned::default()
+    }
 }
 
 fn ripple() -> RippleSettingsOwned {
@@ -25,8 +38,9 @@ fn the_steps_keep_the_contract_with_what_they_must_be_given() {
         bytes(&ripple()),
         bytes(&CutSettingsOwned { kept: region(1200.0, 1800.0) }),
         bytes(&ResampleSettings { step: 7.0, between: Between::Straight }),
+        bytes(&known()),
     ];
-    check_steps(&built_in(), &given);
+    check_steps_but(&built_in(), &given, &NEED_MORE);
 }
 
 #[test]
@@ -44,6 +58,7 @@ fn the_steps_keep_the_contract_with_their_other_choices() {
             direction: SpikeDirection::Both,
             ..SpikesSettings::default()
         }),
+        bytes(&CombineSettings { level: None, strength: true, ..CombineSettings::default() }),
         bytes(&BaselineSettingsOwned {
             method: BaselineMethod::PolynomialUnder,
             left_out: region(1250.0, 1450.0),
@@ -65,8 +80,9 @@ fn the_steps_keep_the_contract_with_their_other_choices() {
             width_most: Some(300.0),
             ..FitSettingsOwned::default()
         }),
+        bytes(&KnownSettingsOwned { left_out: region(1600.0, 1900.0), noise: Some(5.0), ..known() }),
     ];
-    check_steps(&built_in(), &given);
+    check_steps_but(&built_in(), &given, &NEED_MORE);
 }
 
 #[test]

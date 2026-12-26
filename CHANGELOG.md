@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A step tells of what it did not find the most that can be there (DATA-17, DATA-20).
+- "Run a step" at a table opens a tile that tries a step and keeps its result (DATA-17).
+- `data.recipes` keeps steps in their order, tries them and runs them on any table, as one undo step (DATA-20).
+- A table made by a recipe names it, the versions, settings and findings, and says when it is stale (DATA-20).
 - The Firmware panel and the farm write Portwright's latest release over USB; the app needs no other program (DEV-4).
 - `firmware.status`, `check`, `uses` and `update` do the same for agents; an update asks the person each time (DEV-4).
 - An update says first what the dongle records and drives, and after a failure what gets it back (DEV-4).
@@ -75,6 +79,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Data page and `data.list` show the files a project keeps; a double click opens one (DATA-1, DATA-2).
 - The Data page tells a table's conditions, columns with ranges, origin and note, and goes back to older versions (DATA-1).
 - `data.describe`, `data.versions` and `data.go_back` tell an entry in full and make an older version current (DATA-1).
+- The step Combine repeated scans makes one curve with an error at each point, and leaves out cosmic rays (DATA-16).
+- The step Band at a known place gives a band's height, or the greatest height that can hide there (DATA-16).
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
 - Guide topic `sound` for agents: presets for clicks, burst statistics, samples, export (AI-31).
 - `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).

@@ -178,6 +178,7 @@ fn is_of(asked: Option<KindFilter>, entry: &EntryInfoOwned) -> bool {
         EntryKindOwned::File { .. } => asked == KindFilter::Files,
         EntryKindOwned::Script { .. } => asked == KindFilter::Scripts,
         EntryKindOwned::Setting => asked == KindFilter::Settings,
+        EntryKindOwned::Recipe { .. } => asked == KindFilter::Recipes,
         EntryKindOwned::Unknown(_) => false,
     }
 }
@@ -198,10 +199,12 @@ pub(crate) fn info(entries: &Entries, store: &Arc<Store>, one: Found, runs: &mut
         Found::Kept(path, known) => (path, known),
     };
     let Facts { kind, state, size, sources } = entries.facts(store, &path, &known);
-    let is_stale = !sources.is_empty() && {
+    let is_replaced = !sources.is_empty() && {
         let runs = runs.get_or_insert_with(|| Runs::of(entries, store));
         sources.iter().any(|source| runs.is_replaced(*source))
     };
+    // a recipe that was changed, or a table that grew, makes its result stale too
+    let is_stale = is_replaced || (known.run.is_some() && sw_recipes::stale(store, &path).is_some());
     EntryInfoOwned {
         path: DataPathOwned(short(&path)),
         kind,

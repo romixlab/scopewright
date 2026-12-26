@@ -74,7 +74,7 @@ impl Kind {
             // a script of another place has no number here
             EntryKindOwned::File { .. } if entry.path.0.starts_with(DataRoot::Scripts.prefix()) => Self::Scripts,
             EntryKindOwned::Setting => Self::Settings,
-            EntryKindOwned::File { .. } | EntryKindOwned::Unknown(_) => Self::Files,
+            EntryKindOwned::File { .. } | EntryKindOwned::Recipe { .. } | EntryKindOwned::Unknown(_) => Self::Files,
         }
     }
 
@@ -185,6 +185,8 @@ pub(crate) fn fact(entry: &EntryInfoOwned) -> String {
             ScriptUse::Look => "look".to_owned(),
             ScriptUse::Unknown(_) => "script".to_owned(),
         },
+        EntryKindOwned::Recipe { steps } if steps.get() == 1 => "1 step".to_owned(),
+        EntryKindOwned::Recipe { steps } => format!("{} steps", steps.get()),
         EntryKindOwned::Setting | EntryKindOwned::File { .. } | EntryKindOwned::Unknown(_) => bytes_text(entry.size.get()),
     }
 }

@@ -5,13 +5,16 @@
 //! - `layers`: what came out as columns beside those that went in, by their relation.
 //! - `drawn`: the settings a person draws in the plot.
 //! - `panel` and `found`: the controls beside the plot, and what the step found.
+//! - `tile` and `keep`: the view in a tile over an entry of the project, and its result kept there.
 
 mod columns;
 mod drawn;
 mod found;
+mod keep;
 mod layers;
 mod panel;
 mod run;
+mod tile;
 mod words;
 
 use crate::open::OpenTable;
@@ -31,6 +34,7 @@ use std::time::Duration;
 use sw_module_form::ModuleForm;
 use sw_modules::StepModule;
 use sw_step_run::Made;
+pub use tile::{StepPanel, StepWidget};
 
 /// How often the progress of a run is looked at.
 const LOOK_AGAIN: Duration = Duration::from_millis(100);
@@ -57,6 +61,8 @@ pub enum StepWish {
 pub struct StepMade {
     /// The module, its version, the step and every setting.
     pub by: MadeByOwned,
+    /// What the person set, a JSON object by group and field as the commands take it; empty for the module's own values.
+    pub settings: String,
     /// The columns that went in.
     pub inputs: Vec<StepInput>,
     /// The tables, bands, marks, figures and notes.
@@ -146,6 +152,16 @@ impl StepView {
             layers,
             fault: None,
         })
+    }
+
+    /// The same step with the same settings on `table`, its columns proposed anew.
+    fn moved_to(&self, table: OpenTable) -> Option<Self> {
+        let Subject { module, info, .. } = &*self.subject;
+        let step = module.offers.iter().position(|offered| offered.id == info.id)?;
+        let mut moved = Self::new(table, module.clone(), step)?;
+        moved.form.set_own(self.form.own().clone());
+        moved.settings = moved.form.values();
+        Some(moved)
     }
 
     /// A frame of the view in the room `ui` has; never waits. It reads and runs on the threads of `reader`, that of the
@@ -307,6 +323,7 @@ impl StepView {
                 entry: info.id.clone(),
                 settings: question.settings.clone(),
             },
+            settings: self.form.text(),
             inputs: inputs.collect(),
             made: Arc::clone(&done.made),
             forewarned: done.forewarned.clone(),

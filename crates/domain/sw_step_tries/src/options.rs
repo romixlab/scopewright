@@ -98,9 +98,17 @@ fn takes(field: &Field) -> SettingTakesOwned {
     }
 }
 
+/// The settings of a step as they count, the defaults among them.
+pub(crate) struct Counted {
+    /// The value of each group, as the module takes it.
+    pub(crate) values: Vec<GroupValueOwned>,
+    /// All of them as a JSON object by group and field; `None` where one cannot be written so.
+    pub(crate) json: Option<String>,
+}
+
 /// The settings `text`, a JSON object by group and field, over the defaults of `groups`, as the module takes them. One field
 /// that does not count refuses all.
-pub(crate) fn chosen(groups: &[&SettingsGroupOwned], text: &str) -> Result<Vec<GroupValueOwned>, StepsErrorOwned> {
+pub(crate) fn chosen(groups: &[&SettingsGroupOwned], text: &str) -> Result<Counted, StepsErrorOwned> {
     let unread = |why: &str| StepsErrorOwned::Settings { why: said(why) };
     let given = GroupTexts::parse(text).map_err(|error| unread(&error.to_string()))?;
     if !text.trim().is_empty() {
@@ -109,16 +117,30 @@ pub(crate) fn chosen(groups: &[&SettingsGroupOwned], text: &str) -> Result<Vec<G
             return Err(unusable(other, "", "the step has no settings group of this id"));
         }
     }
-    groups.iter().map(|group| value(group, given.get(&group.id))).collect()
+    let mut values = Vec::new();
+    let mut json = Some(serde_json::Map::new());
+    for group in groups {
+        let (value, written) = value(group, given.get(&group.id))?;
+        values.push(value);
+        json = json.zip(written).map(|(mut json, written)| {
+            json.insert(group.id.clone(), written);
+            json
+        });
+    }
+    Ok(Counted {
+        values,
+        json: json.map(|json| plain_json(&Value::Object(json).to_string())),
+    })
 }
 
-/// The value of `group` with the JSON object `text` over its defaults.
-fn value(group: &SettingsGroupOwned, text: Option<&str>) -> Result<GroupValueOwned, StepsErrorOwned> {
+/// The value of `group` with the JSON object `text` over its defaults, as bytes and as JSON.
+fn value(group: &SettingsGroupOwned, text: Option<&str>) -> Result<(GroupValueOwned, Option<Value>), StepsErrorOwned> {
     let model = GroupModel::read(group).map_err(|error| unusable(&group.id, "", &error.to_string()))?;
     let layers: Vec<Layer<'_>> = text.map(|text| Layer { source: Source::Use, text: LayerText::Json(text) }).into_iter().collect();
     let merged = model.merge(&layers).map_err(|error| unusable(&group.id, "", &error.to_string()))?;
     if let Some(dropped) = merged.dropped.first() {
         return Err(unusable(&group.id, &dropped.field, &dropped.why));
     }
-    Ok(GroupValueOwned { group: group.id.clone(), value: merged.bytes })
+    let written = Codec::new(model.bundle()).strict_units().to_json(&merged.value, model.ty()).ok();
+    Ok((GroupValueOwned { group: group.id.clone(), value: merged.bytes }, written))
 }

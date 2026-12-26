@@ -15,6 +15,7 @@ mod places;
 mod plot;
 mod settings;
 mod step;
+mod step_tile;
 mod table;
 mod tiles;
 mod viewers;

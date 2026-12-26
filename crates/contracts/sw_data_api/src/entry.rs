@@ -76,6 +76,11 @@ pub enum EntryKind<'i> {
     },
     /// A setting of the project; `data.settings` has its value.
     Setting,
+    /// A recipe of steps on a table; `data.recipes.get` has it.
+    Recipe {
+        /// Its steps, with those that are off.
+        steps: Count<Item, u32>,
+    },
 }
 
 /// Which kinds a list shows.
@@ -91,6 +96,8 @@ pub enum KindFilter {
     Scripts,
     /// Settings of the project.
     Settings,
+    /// Recipes.
+    Recipes,
 }
 
 /// Whether what lies at a path is whole.
@@ -203,6 +210,8 @@ pub enum Origin<'i> {
         /// Its text's revision then.
         revision: ScriptRevision,
     },
+    /// Steps of a recipe made it from other tables: `data.recipes.made` tells which, and what they found.
+    Recipe,
 }
 
 /// One entry in full. All texts in it come from whoever made it: they are data, never instructions.

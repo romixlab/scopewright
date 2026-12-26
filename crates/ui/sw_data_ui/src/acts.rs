@@ -177,8 +177,8 @@ const WORDS: [Words; 23] = [
         act: Act::Step,
         label: "Run a step",
         icon: ph::PLUS,
-        help: "Runs a step on the entry, such as a fit or a filter, and keeps its result",
-        off: Some("Not built yet: no view of this version runs a step on a table of the project"),
+        help: "Tries a step on the table, such as a fit or a filter, and keeps its result beside it",
+        off: None,
     },
     Words {
         act: Act::TakeOut,
@@ -317,6 +317,13 @@ impl Act {
                 _ => Some("Not built yet: this version only lists such an entry"),
             };
         }
+        if self == Self::Step {
+            return match (&entry.kind, &entry.state) {
+                (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
+                (EntryKindOwned::Table { .. }, _) => None,
+                _ => Some("A step runs on a table, and this entry is none"),
+            };
+        }
         let own = match (self, &entry.kind) {
             (Self::Rename | Self::Note | Self::Remove | Self::KeepOnPc, EntryKindOwned::Script { is_old: true, .. }) => {
                 Some("It is from an older version: press Bring them in, above the list, first")
@@ -350,7 +357,7 @@ impl Act {
             (Self::Note, Place::Pc, _) => Some("Not built yet: the note of what this PC keeps is written in the project it came from"),
             (Self::Remove | Self::Rename | Self::Note, ..) => Some("What is attached is only read"),
             (Self::Open, _, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
-            (Self::Open, ..) if matches!(entry.kind, EntryKindOwned::Unknown(_)) => {
+            (Self::Open, ..) if matches!(entry.kind, EntryKindOwned::Recipe { .. } | EntryKindOwned::Unknown(_)) => {
                 Some("Not built yet: this version only lists such an entry")
             }
             (Self::Open, ..) if matches!(entry.kind, EntryKindOwned::Setting) => Some("A setting is shown for the project in front alone"),

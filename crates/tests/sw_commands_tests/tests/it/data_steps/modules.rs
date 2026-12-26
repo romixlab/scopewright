@@ -2,8 +2,8 @@
 
 use eventfull_module_api::SettingsGroupOwned;
 use eventfull_step_module::api::{
-    FigureOwned, FindingsOwned, InputInfoOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded, Rows,
-    StepInfoOwned, StepModuleDyn,
+    FigureOwned, FindingsOwned, InputInfoOwned, LimitOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded,
+    Rows, StepInfoOwned, StepModuleDyn,
 };
 use eventfull_step_module::tables::{
     BandOwned, CellsOwned, ColumnAt, ColumnOwned, JobErrorOwned, KindOwned, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place, Role,
@@ -13,6 +13,7 @@ use std::sync::Arc;
 use sw_modules::{InUse, Listed, StartError, StartedBy, StepModule, Stopping};
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
 use ww_self::{ApiBundleOwned, FieldsOwned, TypeLocationOwned, TypeOwned};
+use ww_si::Ppm;
 
 /// The id of the hostile module.
 pub const HOSTILE: &str = "org.example.hostile";
@@ -140,7 +141,6 @@ impl Step for Hostile {
 fn findings() -> FindingsOwned {
     let one = Measure { value: 1.0, error: Some(0.5) };
     FindingsOwned {
-        limits: Vec::new(),
         bands: vec![BandOwned {
             across: ACROSS,
             of: VALUES,
@@ -156,6 +156,13 @@ fn findings() -> FindingsOwned {
             unit: POSES.into(),
             place: Place::Band(0),
             number: one,
+        }],
+        limits: vec![LimitOwned {
+            name: POSES.into(),
+            unit: POSES.into(),
+            place: Place::Band(0),
+            at_most: 1.0,
+            confidence: Ppm::new(950_000),
         }],
         notes: vec![NoteOwned {
             level: NoteLevel::Told,

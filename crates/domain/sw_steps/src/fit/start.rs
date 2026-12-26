@@ -1,6 +1,6 @@
 //! The bands a fit starts from: those that were drawn, or those a search finds.
 
-use super::{BandShape, FitSettingsOwned as Own, SEARCH_SHARE};
+use super::{BandShape, FitSettingsOwned as Own, SEARCH_SHARE, shape_of};
 use crate::find::FindSettings;
 use crate::line::{VALUES, refuse, refused, turns};
 use crate::words::digits;
@@ -188,7 +188,7 @@ impl Span {
             None => centre,
         };
         let width = |start: f64| Parameter::from(start.min(most).max(least)).between(least, most);
-        Ok(match own.shape().map_err(refuse::<Own>)? {
+        Ok(match shape_of(own.shape).map_err(refuse::<Own>)? {
             Shape::Lorentz => Band::lorentz(height, centre, width(seen.width)),
             Shape::Gauss => Band::gauss(height, centre, width(seen.width)),
             Shape::PseudoVoigt => Band::pseudo_voigt(height, centre, width(seen.width), 0.5),

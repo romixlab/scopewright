@@ -6,7 +6,6 @@
 
 use crate::Commands;
 use crate::data_shown::{self, IMPORTING};
-use crate::data_steps::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::{Arc, Mutex};
@@ -14,6 +13,7 @@ use sw_api_types::{ActorId, ActorKind};
 use sw_capture::eventfull_store::Store;
 use sw_data::tables::Maker;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
+use sw_data_jobs::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
 use sw_imports::{ImportHost, Imports, NewFile, NewText, NotBegun, SourceFile};
 use sw_session_api::{ChangeKind, JobId};
 use sw_session_host::Tasks;
@@ -29,13 +29,25 @@ use ww_si::Bytes;
 type Reply<T> = Result<T, CallError<DataError>>;
 
 /// A session, as an import made in it sees it.
-struct InSession {
+pub(crate) struct InSession {
     process: Arc<Process>,
     session: Arc<Session>,
     /// The place of the command that began it, taken as long as its work runs; `None` for a window of the app.
     _place: Option<Taken>,
     /// The person let it have the room to keep.
     may_fill: bool,
+}
+
+impl InSession {
+    /// `session` of `process` for work that has its place elsewhere, or needs none.
+    pub(crate) fn new(process: &Arc<Process>, session: Arc<Session>) -> Self {
+        Self {
+            process: Arc::clone(process),
+            session,
+            _place: None,
+            may_fill: false,
+        }
+    }
 }
 
 /// The places of the imports and previews that commands began: each has a process of its own, so there are only so many. The
@@ -247,12 +259,7 @@ impl Commands {
         if me.kind != ActorKind::Person {
             return Err(Error::denied("only the person imports a file in a window"));
         }
-        let host = Arc::new(InSession {
-            process: Arc::clone(&self.process),
-            session: self.shown(),
-            _place: None,
-            may_fill: false,
-        });
+        let host = Arc::new(InSession::new(&self.process, self.shown()));
         let (process, importer) = (Arc::clone(&self.process), locked(&self.process.importer).clone());
         Ok(Imports::new(host, me.id, importer, move || process.modules_in_use().readers))
     }

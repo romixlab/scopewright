@@ -95,7 +95,7 @@ impl Group for FitSettingsOwned {
     const MODEL: &'static [u8] = ww_api::type_bundle!(crate::fit::FitSettings);
 
     fn check(&self) -> Result<(), Field> {
-        self.shape()?;
+        shape_of(self.shape)?;
         let lengths = [
             ("noise", "The noise", self.noise),
             ("moves_most", "The way a band may move", self.moves_most),
@@ -130,15 +130,16 @@ impl FitSettingsOwned {
             _ => Ok(()),
         }
     }
+}
 
-    fn shape(&self) -> Result<Shape, Field> {
-        match self.shape {
-            BandShape::Lorentz => Ok(Shape::Lorentz),
-            BandShape::Gauss => Ok(Shape::Gauss),
-            BandShape::PseudoVoigt => Ok(Shape::PseudoVoigt),
-            BandShape::Voigt => Ok(Shape::Voigt),
-            BandShape::Unknown(_) => Err(("shape", UNKNOWN.to_owned())),
-        }
+/// The shape as the curve crate takes it.
+pub(crate) fn shape_of(shape: BandShape) -> Result<Shape, Field> {
+    match shape {
+        BandShape::Lorentz => Ok(Shape::Lorentz),
+        BandShape::Gauss => Ok(Shape::Gauss),
+        BandShape::PseudoVoigt => Ok(Shape::PseudoVoigt),
+        BandShape::Voigt => Ok(Shape::Voigt),
+        BandShape::Unknown(_) => Err(("shape", UNKNOWN.to_owned())),
     }
 }
 

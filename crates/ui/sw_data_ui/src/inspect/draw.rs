@@ -203,6 +203,7 @@ fn origin(ui: &mut Ui, entry: &EntryDetailOwned) {
         OriginOwned::Imported { file } => format!("Imported from {}", shown_name(file)),
         OriginOwned::Derived { .. } => "Made from recorded tracks".to_owned(),
         OriginOwned::Scripted { script, revision } => format!("Made by script {}, revision {}", script.0, revision.0),
+        OriginOwned::Recipe => "Made from other tables by the steps of a recipe".to_owned(),
         OriginOwned::Unknown(_) => "A later version made it".to_owned(),
     };
     ui.label(says);
