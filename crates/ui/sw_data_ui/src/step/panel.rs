@@ -1,12 +1,13 @@
 //! The controls of a step beside its plot.
 
 use super::columns::{Picks, refusal};
+use super::drawn::Setting;
 use super::found::{self, Units, listed};
 use super::layers::Layers;
 use super::run::{About, Question, Runner};
 use super::words::said;
 use super::{State, StepView, StepWish, Work};
-use crate::plot::PlotView;
+use crate::plot::{Drawn, PlotView};
 use egui::{Button, Label, ProgressBar, ScrollArea, Ui, WidgetInfo, WidgetType, vec2};
 use eventfull_dataset::{Column, ColumnIndex, Columns};
 use eventfull_step_api::{InputInfoOwned, NeedOwned};
@@ -201,32 +202,12 @@ impl StepView {
             let unit = column.map_or("", |column| column.unit.symbol());
             let value = setting.read(self.form.value(&setting.group, &setting.field), unit);
             ui.push_id(("step-drawn", at), |ui| {
-                ui.horizontal_wrapped(|ui| {
-                    let button = ui.add(Button::selectable(at == chosen, setting.title.as_str()));
-                    let help = format!("Shows its handles in the plot. At most {} can be drawn.", setting.items_max);
-                    if Tip::new(setting.title.as_str()).text(help).show(button).clicked() {
-                        chosen = at;
-                    }
-                    ui.label(format!("{} drawn", value.len()));
-                    let off = value.is_empty().then_some("nothing is drawn");
-                    let clear = ActionButton::new(format!("Clear {}", setting.title), "Takes away all that is drawn for it.");
-                    if ui.add(clear.disabled_because(off)).clicked() {
-                        cleared = Some((at, setting.empty(unit)));
-                    }
-                });
-                let why = match column {
-                    None => Some("Choose the column across to draw it.".to_owned()),
-                    Some(column) if value.unit() != unit => Some(format!(
-                        "It was drawn in \"{}\", and {} is in \"{unit}\". Clear it to draw anew.",
-                        sw_panels::shown_name(value.unit()),
-                        sw_panels::shown_name(&column.name),
-                    )),
-                    Some(column) if at == chosen && self.drawable(setting, plot).is_none() => {
-                        Some(format!("Put {} across the plot to draw it.", sw_panels::shown_name(&column.name)))
-                    }
-                    Some(_) => None,
-                };
-                if let Some(why) = why {
+                match drawn_row(ui, setting, &value, at == chosen) {
+                    Some(Press::Choose) => chosen = at,
+                    Some(Press::Clear) => cleared = Some((at, setting.empty(unit))),
+                    None => {}
+                }
+                if let Some(why) = self.undrawable(setting, &value, plot, at == chosen) {
                     notice(ui, Tone::Warn, why);
                 }
             });
@@ -241,6 +222,47 @@ impl StepView {
             self.settings = self.form.values();
         }
     }
+
+    /// Why `setting`, which holds `value`, has no handles in `plot`; that of the axis only where it is the chosen one.
+    fn undrawable(&self, setting: &Setting, value: &Drawn, plot: &PlotView, is_chosen: bool) -> Option<String> {
+        let Some(column) = self.across(setting) else {
+            return Some("Choose the column across to draw it.".to_owned());
+        };
+        let (name, unit) = (sw_panels::shown_name(&column.name), column.unit.symbol());
+        if value.unit() != unit {
+            let drawn = sw_panels::shown_name(value.unit());
+            return Some(format!("It was drawn in \"{drawn}\", and {name} is in \"{unit}\". Clear it to draw anew."));
+        }
+        let is_off = is_chosen && self.drawable(setting, plot).is_none();
+        is_off.then(|| format!("Put {name} across the plot to draw it."))
+    }
+}
+
+/// What a person does with a drawn setting in the panel.
+enum Press {
+    /// Its handles come into the plot.
+    Choose,
+    /// All that is drawn for it goes.
+    Clear,
+}
+
+/// The row of `setting`, which holds `value`: its button, how many are drawn, and Clear.
+fn drawn_row(ui: &mut Ui, setting: &Setting, value: &Drawn, is_chosen: bool) -> Option<Press> {
+    let mut press = None;
+    ui.horizontal_wrapped(|ui| {
+        let button = ui.add(Button::selectable(is_chosen, setting.title.as_str()));
+        let help = format!("Shows its handles in the plot. At most {} can be drawn.", setting.items_max);
+        if Tip::new(setting.title.as_str()).text(help).show(button).clicked() {
+            press = Some(Press::Choose);
+        }
+        ui.label(format!("{} drawn", value.len()));
+        let off = value.is_empty().then_some("nothing is drawn");
+        let clear = ActionButton::new(format!("Clear {}", setting.title), "Takes away all that is drawn for it.");
+        if ui.add(clear.disabled_because(off)).clicked() {
+            press = Some(Press::Clear);
+        }
+    });
+    press
 }
 
 /// The bar of a run at `done`; its room alone while none goes, so that nothing moves when one starts.

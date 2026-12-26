@@ -164,31 +164,15 @@ impl Layers {
     /// How the plot shows these layers after it showed `before` by `spec`: what the person hid or drew otherwise stays so,
     /// and what is new is shown while there is room.
     pub(super) fn spec(&self, before: Option<(&Self, &PlotSpec)>) -> PlotSpec {
-        let columns = self.table.source.columns();
         let mut spec = before.map_or_else(PlotSpec::default, |(_, spec)| spec.clone());
         let shown = core::mem::take(&mut spec.curves);
-        // an axis the person chose stays, unless the step goes along another column now
-        let is_same_step = before.is_some_and(|(layers, _)| layers.across == self.across);
-        let is_there = match &spec.across {
-            Across::Rows => true,
-            Across::Column(name) => columns.find_number(name).is_ok(),
-        };
-        let is_kept = is_same_step && is_there;
-        if !is_kept {
-            spec.across = self.across.clone();
-            spec.bottom = AxisLook::default();
-        }
+        self.set_across(&mut spec, before.map(|(layers, _)| layers));
         let was_there = |layer: &Layer| before.is_some_and(|(layers, _)| layers.all.iter().any(|old| old.column == layer.column));
         for layer in &self.all {
             let old = shown.iter().find(|curve| curve.column == layer.column);
             let is_hidden = old.is_none() && was_there(layer);
-            if is_hidden || spec.curves.len() >= CURVES_MAX {
-                continue;
-            }
-            let stays = old.filter(|old| spec.takes(columns, &old.column, old.side).is_ok()).cloned();
-            match stays {
-                Some(curve) => spec.curves.push(curve),
-                None => self.toggle(&mut spec, layer),
+            if !is_hidden && spec.curves.len() < CURVES_MAX {
+                self.show(&mut spec, layer, old);
             }
         }
         if spec.curves.is_empty()
@@ -197,6 +181,30 @@ impl Layers {
             self.toggle(&mut spec, first);
         }
         spec
+    }
+
+    /// Lets `spec`, which showed the layers `before`, go along the axis of these.
+    fn set_across(&self, spec: &mut PlotSpec, before: Option<&Self>) {
+        // an axis the person chose stays, unless the step goes along another column now
+        let is_same_step = before.is_some_and(|layers| layers.across == self.across);
+        let is_there = match &spec.across {
+            Across::Rows => true,
+            Across::Column(name) => self.table.source.columns().find_number(name).is_ok(),
+        };
+        let is_kept = is_same_step && is_there;
+        if !is_kept {
+            spec.across = self.across.clone();
+            spec.bottom = AxisLook::default();
+        }
+    }
+
+    /// Shows `layer` in `spec` as the curve `old` of it was drawn, or anew where that does not fit any more.
+    fn show(&self, spec: &mut PlotSpec, layer: &Layer, old: Option<&CurveSpec>) {
+        let columns = self.table.source.columns();
+        match old.filter(|old| spec.takes(columns, &old.column, old.side).is_ok()) {
+            Some(curve) => spec.curves.push(curve.clone()),
+            None => self.toggle(spec, layer),
+        }
     }
 }
 
