@@ -109,7 +109,7 @@ impl Release {
         Some(Self {
             version: read_version(&told.version)?,
             published: told.published.to_string(),
-            notes: told.notes.iter().map(ToString::to_string).collect(),
+            notes: told.notes.iter().map(|note| note.as_str().to_owned()).collect(),
             takes: told.takes,
         })
     }

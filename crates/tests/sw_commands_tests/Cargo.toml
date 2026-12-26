@@ -50,7 +50,6 @@ eventfull_show_api = { workspace = true, features = ["std"] }
 eventfull_view = { workspace = true }
 eventfull_table_testkit = { workspace = true }
 # how a lane reads a recorded channel (ADC-1)
-eventfull_view = { workspace = true }
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
 inventory = { workspace = true }

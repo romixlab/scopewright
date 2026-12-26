@@ -137,12 +137,12 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_charts`](crates/domain/sw_charts) | domain | A chart from its description as JSON: what is read from its numbers, and its picture as SVG, PDF or PNG |
 | [`sw_clip`](crates/domain/sw_clip) | domain | The clip of a time span: what of a session's tracks goes in, and its copy onto a run of its own |
 | [`sw_clock`](crates/domain/sw_clock) | domain | Device time mapped onto the host clock, so tracks of several devices align |
-| [`sw_describers`](crates/domain/sw_describers) | domain | The describers of every item type the app knows, for whoever reads a project: the app, an agent, a program |
 | [`sw_commands`](crates/domain/sw_commands) | domain | Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor |
 | [`sw_data`](crates/domain/sw_data) | domain | What a project keeps beside its recordings: files, tables, scripts and settings by path, taken in, read, made, kept on this PC and taken out |
 | [`sw_decode`](crates/domain/sw_decode) | domain | The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine |
 | [`sw_demo`](crates/domain/sw_demo) | domain | The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own |
 | [`sw_demo_dongle`](crates/domain/sw_demo_dongle) | domain | The pretend dongle of the demo: Portwright's own mock in this process, mounted as a device, and the script that makes it live; empty on the web |
+| [`sw_describers`](crates/domain/sw_describers) | domain | The describers of every item type the app knows, for whoever reads a project: the app, an agent, a program |
 | [`sw_devices`](crates/domain/sw_devices) | domain | Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves |
 | [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update: what a device says of its firmware, the steps of an update and what each left behind, the updates of a session |
 | [`sw_entries`](crates/domain/sw_entries) | domain | The entries of a project as its commands tell them: listed by path, searched and sorted, each with its size and its state |
@@ -157,6 +157,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_link`](crates/domain/sw_link) | domain | Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere |
 | [`sw_links`](crates/domain/sw_links) | domain | The links of the sessions: what each leads to and whether it is there, what a caller means by one, and the hand-over of a stretch to an agent |
 | [`sw_log`](crates/domain/sw_log) | domain | Device logs as a text track, defmt frames decoded with the firmware's table |
+| [`sw_looks`](crates/domain/sw_looks) | domain | The looks of the open projects at work: scripts that show the items of tracks, each on a thread of its own, their answers kept |
 | [`sw_modules`](crates/domain/sw_modules) | domain | The modules in use, of every contract: what each offers, and how one is started, the app's own or a program |
 | [`sw_net`](crates/domain/sw_net) | domain | Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters |
 | [`sw_pcap`](crates/domain/sw_pcap) | domain | pcap and pcapng files read into a track of frames |
@@ -173,7 +174,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_report`](crates/domain/sw_report) | domain | The parts of a bug report about the app: its versions, its log lines with home, user and host replaced, what an area holds |
 | [`sw_script`](crates/domain/sw_script) | domain | Scripts without their language: the table of commands a script names, the rules of the check, the runs with their limits and output, and the host a script calls |
 | [`sw_script_process`](crates/domain/sw_script_process) | domain | A process per run of a script: the app's side, which starts it and trusts nothing it says, and the side of the process, which runs any language |
-| [`sw_script_rhai`](crates/domain/sw_script_rhai) | domain | Scripts in Rhai, compiled to bytecode: programs, analyses and decoders; the only crate that knows the language |
+| [`sw_script_rhai`](crates/domain/sw_script_rhai) | domain | Scripts in Rhai, compiled to bytecode: programs, analyses, decoders and looks; the only crate that knows the language |
 | [`sw_scripts`](crates/domain/sw_scripts) | domain | The scripts of the open projects as the commands serve them: their texts, checks and runs, what the person typed, and what they leave on at their end |
 | [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file |
 | [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills |

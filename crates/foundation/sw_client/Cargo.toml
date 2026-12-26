@@ -13,6 +13,8 @@ publish = false
 # The command API, as the app's panels call it; here and not below: wire_weaver's codegen reads the API crates from this table alone
 sw_api = { workspace = true, features = ["local"] }
 wire_weaver = { workspace = true, features = ["std"] }
+# Named by the generated client
+ww_keyed = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 # A browser page opens no local socket: the crate is empty there

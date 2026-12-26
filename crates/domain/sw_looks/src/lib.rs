@@ -10,7 +10,7 @@ mod wakes;
 mod worker;
 
 pub use eventfull_view::decode::ShownBy;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, HashMap};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use sw_api_types::{SessionId, TrackId};
@@ -27,7 +27,7 @@ pub type Chosen = (TrackId, ScriptId, Option<ScriptTextOwned>);
 /// The looks at work, of every open session.
 #[derive(Default)]
 pub struct Looks {
-    running: Mutex<BTreeMap<(SessionId, ScriptId), Running>>,
+    running: Mutex<HashMap<(SessionId, ScriptId), Running>>,
     /// Counts what may change how a track is shown, but for the answers themselves.
     revision: AtomicU64,
     wakes: Arc<Wakes>,

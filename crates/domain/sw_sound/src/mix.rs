@@ -19,7 +19,7 @@ use ww_si::Count;
 use ww_si::units::Sample;
 
 /// Most samples one read of a lane mixes, each with every channel.
-const MIX_SAMPLES_MAX: Count<Sample, usize> = Count::new(1 << 12);
+const MIX_SAMPLES_MAX: Count<Sample, u16> = Count::new(1 << 12);
 
 /// The sound of a lane, as one: every run on its track where it stands, silence between them.
 ///
@@ -389,7 +389,7 @@ impl SoundStream for TogetherStream {
 
     fn read(&mut self, out: &mut [f32]) -> Result<usize, SoundError> {
         let channels = usize::from(self.shape.channels.get());
-        let samples = (out.len() / channels).min(MIX_SAMPLES_MAX.get());
+        let samples = (out.len() / channels).min(usize::from(MIX_SAMPLES_MAX.get()));
         let (out, _) = out.split_at_mut(samples * channels);
         out.fill(0.0);
         let mut most = 0;
