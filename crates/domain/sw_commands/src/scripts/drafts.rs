@@ -1,20 +1,17 @@
-//! What the person typed into a script and did not save yet (SCR-1), kept with the session: closing or moving the tile,
-//! or loading another layout, loses none of it, and it counts as unsaved work of the project.
+//! What the person typed into a script and did not save yet (SCR-1), kept with the session and saved with its project.
 //!
 //! No command of the API reads or writes a draft: it is the person's own half-written text, as the text in any other
 //! field of the window is. A save of the project by the person writes it into the script; a save by an agent leaves it.
 
 use super::{Reply, ScriptsArea};
 use crate::Commands;
-use std::collections::HashMap;
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 use sw_api_types::{ActorKind, SessionId};
 use sw_items::project_script::ScriptPurpose;
-use sw_script::{Store, store};
+use sw_script::{ScriptDraft, Store, store};
 use sw_script_api::{SCRIPT_NAME_MAX, SCRIPT_TEXT_MAX, SCRIPTS_MAX, ScriptId, ScriptTextOwned, ScriptsError, TextChangeOwned};
 use sw_session_api::{ChangeKind, SessionError};
 use sw_session_host::calls::{connection, wrong_state};
-use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -22,64 +19,10 @@ use ww_api::prelude::MaxLen;
 /// What the name of a script says that holds a typed text whose script another writer changed or removed.
 const TYPED: &str = "typed text";
 
-/// A text the person typed, and the script it was made from.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct ScriptDraft {
-    /// The script as the project held it when the person began to type.
-    pub base: ScriptTextOwned,
-    /// The text as it is now. It is longer than a script may be until the person shortens it.
-    pub text: String,
-}
-
-impl ScriptDraft {
-    /// Whether it differs from the script it was made from.
-    #[must_use]
-    pub fn is_unsaved(&self) -> bool {
-        self.text != self.base.text.as_str()
-    }
-}
-
-/// The typed texts of all sessions, one per script at most. One that was saved stays: a tile that shows it takes from it
-/// what the save made of it.
-#[derive(Default)]
-pub(crate) struct Drafts(Mutex<HashMap<(SessionId, ScriptId), Arc<ScriptDraft>>>);
-
-impl Drafts {
-    /// Whether `session` has a typed text that is not saved.
-    pub(crate) fn has_unsaved(&self, session: SessionId) -> bool {
-        !self.unsaved(session).is_empty()
-    }
-
-    /// The typed texts of `session` that are not saved.
-    fn unsaved(&self, session: SessionId) -> Vec<Arc<ScriptDraft>> {
-        let kept = locked(&self.0);
-        let here = kept.iter().filter(|((of, _), draft)| *of == session && draft.is_unsaved());
-        here.map(|(_, draft)| draft.clone()).collect()
-    }
-
-    /// `draft` was kept in the project as `now`; what the person typed since goes on from there.
-    fn kept_as(&self, session: SessionId, draft: &Arc<ScriptDraft>, now: ScriptTextOwned) {
-        let mut kept = locked(&self.0);
-        let key = (session, draft.base.info.script);
-        let Some(newest) = kept.get(&key) else { return };
-        let text = if Arc::ptr_eq(newest, draft) {
-            now.text.to_string()
-        } else {
-            newest.text.clone()
-        };
-        kept.insert(key, Arc::new(ScriptDraft { base: now, text }));
-    }
-
-    /// Drops those of `session`, whose project closed.
-    pub(super) fn forget(&self, session: SessionId) {
-        locked(&self.0).retain(|(of, _), _| *of != session);
-    }
-}
-
 impl Commands {
     /// What the person typed into `script` of `session` last, also once it is saved ([ScriptDraft::is_unsaved]).
     pub fn script_draft(&self, session: SessionId, script: ScriptId) -> Option<Arc<ScriptDraft>> {
-        locked(&self.process.scripts.drafts.0).get(&(session, script)).cloned()
+        self.process.scripts.drafts.of(session, script)
     }
 
     /// Keeps `draft` as what the person typed into `script` of `session`. A session that is not open keeps none.
@@ -89,7 +32,7 @@ impl Commands {
         };
         let drafts = &self.process.scripts.drafts;
         let was_unsaved = drafts.has_unsaved(session.id);
-        locked(&drafts.0).insert((session.id, script), draft);
+        drafts.keep(session.id, script, draft);
         if was_unsaved != drafts.has_unsaved(session.id) {
             // its tab says whether it has unsaved work
             session.note(ChangeKind::Sessions);

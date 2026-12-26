@@ -25,7 +25,7 @@ pub(crate) use ending::at_quit;
 pub use ending::{ScriptsEnd, StaysOn};
 pub(crate) use ending::{acted, closed, end_of, left_by};
 pub(crate) use running::Told;
-pub use drafts::ScriptDraft;
+pub use sw_script::ScriptDraft;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use texts::opened;
 pub(crate) use texts::project_changed;
@@ -108,7 +108,7 @@ pub(crate) struct Scripting {
     language: Mutex<Option<(Arc<dyn Language>, ScriptsSettings)>>,
     texts: Mutex<Texts>,
     pub(crate) runs: Runs,
-    pub(crate) drafts: drafts::Drafts,
+    pub(crate) drafts: sw_script::Drafts,
     /// What the scripts of projects that closed left on, until the app takes it.
     stays_on: Mutex<Vec<StaysOn>>,
 }
