@@ -131,7 +131,16 @@ impl Store {
             }
             self.scripts.insert(script, kept);
         }
-        for (script, kept) in before {
+        self.put_away(before);
+        self.last = self.last.max(given);
+        self.stamp = Some(stamp);
+        self.is_changed |= !is_first && self.list(&Known::default()) != shown;
+        has_moved
+    }
+
+    /// Takes `scripts` as no longer in the project: of each only its revision is kept, for one that comes back.
+    fn put_away(&mut self, scripts: BTreeMap<ScriptId, Kept>) {
+        for (script, kept) in scripts {
             if kept.used_as != ScriptUse::Program {
                 self.changed.insert(script);
             }
@@ -140,10 +149,6 @@ impl Store {
         while self.gone.len() > GONE_MAX {
             self.gone.pop_first();
         }
-        self.last = self.last.max(given);
-        self.stamp = Some(stamp);
-        self.is_changed |= !is_first && self.list(&Known::default()) != shown;
-        has_moved
     }
 
     /// `stored` as it is kept, after what `was` kept of it. The revision never goes back, also when an undo brings an
