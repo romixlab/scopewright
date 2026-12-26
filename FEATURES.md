@@ -293,6 +293,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-367 Long XY paths](features/tl/TL-367-long-xy-paths.md): An XY view reads a long run a step a frame and draws at most as many samples as a setting lets it.
 - ✅ [TL-368 Views of removed tracks](features/tl/TL-368-views-of-removed-tracks.md): An XY view, spectrum, table or histogram whose tracks left the project says so, offers Remove, and shows them again once they are back.
 - 🚧 [TL-375 Charts of recorded tracks](features/tl/TL-375-charts-of-tracks.md): A tile draws messages, bus load, timing and spectrum of a lane, linked with the timeline, or a network from its Touchstone file.
+- ✅ [TL-376 Play a take while it records](features/tl/TL-376-play-a-take-while-it-records.md): Play sounds a take behind its own recording, waits at the newest sample without a click, and goes on as more is recorded.
 
 ## Decoding (`DEC`)
 
@@ -332,6 +333,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-15 Exports](features/file/FILE-15-exports.md): What a view shows is written to a file of other programs, exactly, by command and from one window for every view.
 - ✅ [FILE-16 Export a series](features/file/FILE-16-series-export.md): A numeric track is written to a file, exactly, as CSV, Excel or tab-separated text, and as sound or NPY.
 - ✅ [FILE-17 Export items](features/file/FILE-17-items-export.md): Any track of items is written to a file, a row per item with a column per field, as CSV, Excel or JSON.
+- ✅ [FILE-19 Channel tracks play together](features/file/FILE-19-channel-tracks-play-together.md): A recording whose channels have a track each plays as one sound, each channel on its side; tracks can be left out by command.
 
 ## Data of a project (`DATA`)
 

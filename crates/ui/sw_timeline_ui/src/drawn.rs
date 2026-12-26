@@ -290,7 +290,15 @@ impl Drawn {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn drive(&mut self, ctx: &egui::Context, (now, playback): (Now, &mut Playback)) -> Result<(), String> {
         let (clock, run) = (self.view.clock().key(), self.run(now));
-        let stage = crate::play::Stage { captures: &self.captures, clock, window: &self.window, ctx, run };
+        let stage = crate::play::Stage {
+            captures: &self.captures,
+            clock,
+            window: &self.window,
+            ctx,
+            run,
+            now: now.at,
+            records: now.records,
+        };
         playback.drive(&mut self.view, &stage)?;
         if playback.plays() {
             ctx.request_repaint();

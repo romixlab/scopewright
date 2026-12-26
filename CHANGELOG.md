@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A sound take plays while it still records: play waits at the newest sample and goes on behind it (TL-376).
+- The timeline says when sound plays while a sound card records, which a microphone may hear (TL-376).
+- Play sounds every channel track of a recording together, each on its side (FILE-19).
+- `view.silence` leaves tracks out of the timeline's sound; `view.silenced` lists them (FILE-19).
 - A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
 - A chart of a table takes columns of other tables too, to compare runs (DATA-21).
 - `charts.open`, `charts.set` and `charts.tiles` serve charts of the project's tables too (DATA-21).

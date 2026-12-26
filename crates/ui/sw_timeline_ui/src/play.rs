@@ -4,16 +4,28 @@
 //! the same tick. The player stays while the cursor stands within the lane; a cursor put elsewhere
 //! lets it go, and the view replays the session on its own again. The sound device opens on a
 //! thread of its own, as it may take seconds, once a lane is ahead; the cursor waits for it.
+//!
+//! A take that still records plays too: play waits at its newest sample and goes on a short way behind it ([edge],
+//! TL-376), and the recording never waits for it. The tracks of a recording whose channels have a track each play
+//! together (FILE-19).
 
+mod edge;
+
+use edge::{AT_NEWEST, Course, Edge};
 use eventfull_audio_out::{CpalOut, OutputSettings};
-use eventfull_player::{AudioOut, Extent, NoVideo, Player, PlayerInput, PlayerSettings};
+use eventfull_player::{AudioOut, NoVideo, Player, PlayerInput, PlayerSettings};
 use eventfull_time::ClockKey;
 use eventfull_view::{PlayClock, PlaySource, Speed, SystemPlayClock, ViewState};
+use std::collections::BTreeSet;
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
-use sw_capture::{Captures, Tick, TickSpan};
+use sw_api_types::TrackId;
+use sw_capture::{Captures, Tick, TickSpan, Ticks};
 use sw_session_host::{Tasks as _, Threads};
-use sw_sound::{LaneSound, SoundError};
+use sw_sound::{LaneSound, Mix, SoundError};
+
+/// How often play looks again whether a take of sound records, on the session's time.
+const LOOK_AGAIN: Ticks = Ticks(500_000_000);
 
 /// Where the panel's sound goes, and the wall clock its player runs on while no sound plays.
 pub(crate) struct SoundOut {
@@ -127,12 +139,16 @@ fn open_default(ctx: &egui::Context) -> std::io::Result<Receiver<Result<CpalOut,
 /// A lane's sound with its player.
 pub(crate) struct Playing {
     player: Player,
-    span: TickSpan,
+    edge: Edge,
+    /// Which of the lane's tracks are heard.
+    mix: Mix,
+    /// The lane's first track.
+    track: TrackId,
 }
 
 impl Playing {
     fn new(sound: LaneSound, device: Option<Arc<dyn AudioOut>>, wall: &Arc<dyn PlayClock>, stage: &Stage<'_>) -> Result<Self, String> {
-        let span = sound.span();
+        let (edge, mix, track) = (Edge::new(sound.reach().clone()), sound.mix(), sound.track());
         let repaint = stage.window.clone();
         let player = Player::new(PlayerInput::<NoVideo, _> {
             video: None,
@@ -140,12 +156,12 @@ impl Playing {
             out: device,
             wall: Arc::clone(wall),
             clock: stage.clock,
-            extent: Some(Arc::new(move || Extent { span, live: false })),
+            extent: Some(edge.told()),
             settings: PlayerSettings::default(),
             repaint: Some(Arc::new(move || repaint.repaint())),
         })
         .map_err(|e| e.to_string())?;
-        Ok(Self { player, span })
+        Ok(Self { player, edge, mix, track })
     }
 
     fn plays(&self) -> bool {
@@ -154,16 +170,37 @@ impl Playing {
 
     /// Whether `cursor` stands within the lane, its end left out: nothing of it plays from there.
     fn holds(&self, cursor: Option<Tick>) -> bool {
-        cursor.is_some_and(|c| self.span.contains(c))
+        cursor.is_some_and(|c| self.edge.extent().span.contains(c))
+    }
+
+    /// Moves `view` on by the player, up to where the lane reaches now.
+    fn drive(&mut self, view: &mut ViewState) -> Result<(), String> {
+        let forward = view.transport().playing().filter(|speed| !speed.is_reverse());
+        let course = forward
+            .zip(view.cursor())
+            .map(|(speed, at)| Course { at, times: speed.magnitude(), latency: self.player.latency() });
+        self.edge.look(course);
+        self.player.drive(view).map_err(|e| e.to_string())
+    }
+
+    /// Leaves the tracks of `out` silent and lets the others sound, at once also where it plays.
+    fn leave_out(&mut self, out: &BTreeSet<TrackId>) {
+        if self.mix.leave_out(out) && self.plays() {
+            // drops what was read ahead with the tracks as they were
+            let at = self.player.position();
+            self.player.seek(at);
+        }
     }
 
     /// Where the lane ends for a play that goes on at `cursor`, `reverse` or not, once it played out: the player pauses
-    /// at the last tick before its end.
+    /// at the last tick before its end. Forward, a lane whose take still records does not play out.
     fn played_out(&self, cursor: Tick, reverse: bool) -> Option<Tick> {
+        let extent = self.edge.extent();
+        let (start, end) = (extent.span.start(), extent.span.end());
         if reverse {
-            (cursor <= self.span.start()).then_some(self.span.start())
+            (cursor <= start).then_some(start)
         } else {
-            (cursor.0.saturating_add(1) >= self.span.end().0).then_some(self.span.end())
+            (!extent.live && cursor.0.saturating_add(1) >= end.0).then_some(end)
         }
     }
 }
@@ -177,6 +214,10 @@ pub(crate) struct Stage<'a> {
     pub ctx: &'a egui::Context,
     /// The run shown: play pauses at its end.
     pub run: Option<TickSpan>,
+    /// The session's time.
+    pub now: Tick,
+    /// Whether the session records.
+    pub records: bool,
 }
 
 /// The panel's playback: where sound goes and the player of the lane played last.
@@ -190,6 +231,10 @@ pub(crate) struct Playback {
     waiting: Option<LaneSound>,
     /// The next lane's sound ahead of a cursor that plays where no lane stands.
     ahead: Option<LaneSound>,
+    /// The tracks left silent.
+    left_out: BTreeSet<TrackId>,
+    /// When play last looked whether a take of sound records, and whether one did.
+    looked: Option<(Tick, bool)>,
 }
 
 impl Playback {
@@ -203,12 +248,23 @@ impl Playback {
         self.out.fault()
     }
 
+    /// Leaves the sound of `tracks` out from the next frame on, and lets every other track sound.
+    pub(crate) fn leave_out(&mut self, tracks: BTreeSet<TrackId>) {
+        self.left_out = tracks;
+    }
+
+    /// Whether sound plays while a sound card's take records, which may hear it.
+    pub(crate) fn heard_by_a_card(&self) -> bool {
+        self.plays() && self.looked.is_some_and(|(_, records)| records)
+    }
+
     /// Lets the player go: its store was put away.
     pub(crate) fn stop(&mut self) {
         self.playing = None;
         self.waiting = None;
         self.ahead = None;
         self.asked = false;
+        self.looked = None;
     }
 
     /// Drives the lane's player over `view` for this frame: lets it go when the cursor left the lane, set here or in
@@ -220,7 +276,11 @@ impl Playback {
         self.let_go(view, stage.run);
         self.began(view, stage).map_err(|e| e.to_string())?;
         self.enter(view, stage).map_err(|e| e.to_string())?;
+        self.look_again(view, stage).map_err(|e| e.to_string())?;
         self.start(view, stage)?;
+        if let Some(playing) = &mut self.playing {
+            playing.leave_out(&self.left_out);
+        }
         self.play(view, stage)
     }
 
@@ -228,25 +288,65 @@ impl Playback {
     fn play(&mut self, view: &mut ViewState, stage: &Stage<'_>) -> Result<(), String> {
         let Some(p) = &mut self.playing else { return Ok(()) };
         let (before, until) = (*view.transport(), view.play_until());
-        p.player.drive(view).map_err(|e| e.to_string())?;
+        p.drive(view)?;
         let paused = before.playing().filter(|_| view.transport().playing().is_none());
         let Some((speed, at)) = paused.zip(view.cursor()) else {
             return Ok(());
         };
         let reverse = speed.is_reverse();
         let Some(end) = p.played_out(at, reverse) else { return Ok(()) };
+        let track = p.track;
         self.playing = None;
         view.transport_mut().set_source(PlaySource::Own);
         view.drive(end).map_err(|e| e.to_string())?;
         // the recorded stretch or the run may end where the lane does
-        let stops = |stop: Tick| if reverse { stop >= end } else { stop <= end };
+        // a stretch that recorded as play aimed for its end has none yet: it ended with the lane's take
+        let stops = |stop: Tick| {
+            if reverse {
+                stop >= end
+            } else {
+                stop <= end || stop == Tick(i64::MAX)
+            }
+        };
         let run = stage.run.map(|run| if reverse { run.start() } else { run.end() });
         if until.is_some_and(stops) || run.is_none_or(stops) {
             return Ok(());
         }
         *view.transport_mut() = before;
         view.transport_mut().set_source(PlaySource::Own);
-        self.look_ahead(stage, end, reverse).map_err(|e| e.to_string())
+        self.look_past(stage, (track, end), reverse).map_err(|e| e.to_string())
+    }
+
+    /// Finds what plays after the lane of `track` that ended at `end`: the same lane again where another take went onto it
+    /// while it played, else the next one, `reverse` or not.
+    fn look_past(&mut self, stage: &Stage<'_>, (track, end): (TrackId, Tick), reverse: bool) -> Result<(), SoundError> {
+        let further = if reverse { None } else { LaneSound::at(stage.captures, end)? };
+        self.waiting = further.filter(|lane| lane.track() == track);
+        if self.waiting.is_some() {
+            return Ok(());
+        }
+        self.look_ahead(stage, end, reverse)
+    }
+
+    /// Looks now and then whether a take of sound records while `view` plays forward: where nothing plays or lies ahead,
+    /// play finds one that began meanwhile.
+    fn look_again(&mut self, view: &ViewState, stage: &Stage<'_>) -> Result<(), SoundError> {
+        let forward = view.transport().playing().is_some_and(|speed| !speed.is_reverse());
+        if !stage.records || !self.asked || !forward {
+            self.looked = None;
+            return Ok(());
+        }
+        let is_fresh = |(at, _): (Tick, bool)| (0..LOOK_AGAIN.0).contains(&stage.now.0.saturating_sub(at.0));
+        if self.looked.is_some_and(is_fresh) {
+            return Ok(());
+        }
+        let records = LaneSound::is_recorded(stage.captures)?;
+        self.looked = Some((stage.now, records));
+        let is_silent = self.playing.is_none() && self.waiting.is_none() && self.ahead.is_none();
+        match view.cursor().filter(|_| records && is_silent) {
+            Some(cursor) => self.look(stage, cursor, false),
+            None => Ok(()),
+        }
     }
 
     /// Lets the player go when the cursor of `view` left its lane: play goes on from there, and pauses where it was put
@@ -289,6 +389,10 @@ impl Playback {
     fn look(&mut self, stage: &Stage<'_>, cursor: Tick, reverse: bool) -> Result<(), SoundError> {
         // backward from its first tick, nothing of a lane is left
         self.waiting = LaneSound::at(stage.captures, cursor)?.filter(|lane| !reverse || cursor > lane.span().start());
+        if self.waiting.is_none() && !reverse && stage.records {
+            // at the newest sample of a take, play waits for the next ones
+            self.waiting = LaneSound::at_edge(stage.captures, cursor, AT_NEWEST)?;
+        }
         if self.waiting.is_some() {
             self.ahead = None;
             return Ok(());

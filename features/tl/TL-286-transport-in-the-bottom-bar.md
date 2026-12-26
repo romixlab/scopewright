@@ -16,7 +16,7 @@ tests:
   - crates/domain/sw_sound/tests/it/lane.rs
 media:
   - crates/product/scopewright/tests/snapshots/record_panel.png
-related: [TL-356, TL-5, TL-233, PLAT-21, PLAT-74]
+related: [TL-376, TL-356, TL-5, TL-233, PLAT-21, PLAT-74]
 ---
 
 - The record button is grey while nothing records, and red while any open session does. It opens and closes
@@ -28,6 +28,5 @@ related: [TL-356, TL-5, TL-233, PLAT-21, PLAT-74]
   follow button, takes it back to the recording.
 - The two plays and the jumps: TL-356.
 - Play from where no track with sound stands moves on in silence, and the sound starts where the playhead reaches it.
-- Not yet: the sound of a take that still records. The player reads a stretch of a fixed length, so it needs a source
-  that grows with the run. The playhead moves over such a take without its sound.
+- The sound of a take that still records plays behind its newest sample: TL-376.
 - The demo loop plays only while the Timeline page shows.
