@@ -31,6 +31,7 @@ mod own_tabs;
 pub mod pages;
 mod pictures;
 mod project_app;
+mod project_settings;
 mod project_window;
 mod puck;
 mod reach;

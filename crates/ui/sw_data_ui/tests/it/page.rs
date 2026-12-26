@@ -286,7 +286,6 @@ fn each_action_that_is_off_says_why() {
         ("In files", "the text inside files is not"),
         ("Add a picture", "an agent can put a file into the project"),
         ("Add a file", "an agent can put a file into the project"),
-        ("Add a setting", "cannot hold settings"),
         ("Open", "Pick an entry in the list first"),
         ("Run a step", "Pick an entry in the list first"),
         ("Take out", "Pick an entry in the list first"),

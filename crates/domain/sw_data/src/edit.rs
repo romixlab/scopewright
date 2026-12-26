@@ -22,8 +22,11 @@ use sw_data_api::{DataError, EntryChangeOwned, LimitOwned, PathError, TableError
 /// Nothing is changed then: [PathError::NothingThere], [PathError::Taken] for a new path in use, [PathError::WrongRoot] for one
 /// of another root, [PathError::Malformed] for one with a name no entry may have, [PathError::TooMany] for a folder of more
 /// than one entry of the project holds; [TableError::OtherKind] for what the entry cannot say, [TableError::Condition] and
-/// [TableError::Limit].
+/// [TableError::Limit]. A setting takes no change here: its path is its key.
 pub fn set(store: &Store, by: Actor, path: &str, change: &EntryChangeOwned) -> Result<Option<EntryRef>, DataError> {
+    if root_of(path)? == DataRoot::Settings {
+        return Err(refused(TableError::OtherKind));
+    }
     let to = new_path(path, change)?;
     let says = says_more(change);
     if to == path && !says {

@@ -25591,7 +25591,7 @@
         "value": {
           "type": "string",
           "maxLength": 8192,
-          "description": "Its value as TOML: `true`, `\"dark\"`, `[1, 2]`. At most 8192 bytes of UTF-8."
+          "description": "Its value as TOML: `true`, `\"dark\"`, `[1, 2]`. Of a longer one, such as export settings brought in, the start. At most 8192 bytes of UTF-8."
         },
         "used": {
           "$ref": "#/$defs/SettingUse",

@@ -66,12 +66,13 @@ pub(crate) async fn put(process: &Process, cx: &CallContext, part: NewPartOwned)
     Ok(taken.next)
 }
 
-/// Counts `made` as an unsaved change of `session`, and tells who follows the project.
-fn edited(session: &Session, made: EntryRef) {
+/// Counts `made` as an unsaved change of `session`, tells who follows the project, and has its settings in use as they are now.
+pub(crate) fn edited(process: &Process, session: &Session, made: EntryRef) {
     if let EntryRef::Project(entry) = made {
         session.change_tapes(|tapes| tapes.note_unsaved(entry));
     }
     session.note(ChangeKind::Data);
+    crate::data_settings::follow(process, session);
 }
 
 pub(crate) async fn set(process: &Process, cx: &CallContext, path: DataPathOwned, change: EntryChangeOwned) -> Reply<()> {
@@ -82,7 +83,7 @@ pub(crate) async fn set(process: &Process, cx: &CallContext, path: DataPathOwned
     let work = move || sw_data::edit::set(&store, by, path.0.as_str(), &change);
     let made = blocking(&*session.tasks, TABLE_TASK, work).await?.map_err(CallError::Api)?;
     if let Some(made) = made {
-        edited(&session, made);
+        edited(process, &session, made);
     }
     Ok(())
 }
@@ -106,7 +107,7 @@ pub(crate) async fn remove(process: &Process, cx: &CallContext, paths: Vec<DataP
     let work = move || sw_data::edit::remove(&store, by, paths.iter().map(|path| path.0.as_str()), seen);
     let made = blocking(&*session.tasks, TABLE_TASK, work).await?.map_err(CallError::Api)?;
     if let Some(made) = made {
-        edited(&session, made);
+        edited(process, &session, made);
     }
     Ok(())
 }

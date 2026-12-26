@@ -43,7 +43,7 @@ pub struct Process {
     /// The program's settings of an export, below a project's own (FILE-15).
     pub(crate) exports: Mutex<sw_settings::ExportsSettings>,
     /// The app's settings, with a project's on top in its own session (DATA-1).
-    pub(crate) settings: Mutex<ProjectSettings>,
+    pub(crate) settings: Arc<Mutex<ProjectSettings>>,
     /// Before which acts on data an agent asks, from the app's settings (DATA-9).
     pub(crate) data_rules: Mutex<sw_actors::DataRules>,
     /// The modules that write files.
@@ -152,7 +152,7 @@ impl Process {
             describers: common.describers.clone(),
             analysis: common.analysis.clone(),
             exports: Mutex::default(),
-            settings: Mutex::default(),
+            settings: common.settings.clone(),
             data_rules: Mutex::default(),
             export_modules: sw_export_programs::ExportModules::new(),
             tries: crate::data_steps::Tries::default(),
@@ -218,6 +218,7 @@ impl Process {
             limits: self.limits.clone(),
             describers: self.describers.clone(),
             analysis: self.analysis.clone(),
+            settings: self.settings.clone(),
             snapshots: self.snapshots.clone(),
             scripts: self.scripts.clone(),
         }

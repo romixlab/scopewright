@@ -47,6 +47,7 @@ mod pages;
 mod picture;
 mod pictures_alone;
 mod project_layout;
+mod project_settings;
 mod projects;
 mod quit_ask;
 mod quit_scripts;

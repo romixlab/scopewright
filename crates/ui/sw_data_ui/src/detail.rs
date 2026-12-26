@@ -4,6 +4,7 @@ use crate::acts::Act;
 use crate::edit::Editor;
 use crate::inspect::Inspector;
 use crate::list::{self, Kind};
+use crate::settings::Said;
 use egui::{ScrollArea, Ui};
 use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned};
 use ve_basics::trim::bytes_text;
@@ -14,16 +15,17 @@ use ve_theme::{ActionButton, Tip, UiExt as _};
 pub(crate) const PICK: &str = "Pick an entry to see where it came from";
 
 /// Draws the place for `picked`, of which `inspector` tells the rest, under the form of `editor`; what was clicked.
-pub(crate) fn ui(ui: &mut Ui, editor: &mut Editor, inspector: &mut Inspector, picked: Option<&EntryInfoOwned>) -> Option<Act> {
+pub(crate) fn ui(ui: &mut Ui, editor: &mut Editor, inspector: &mut Inspector, picked: Option<(&EntryInfoOwned, &Said)>) -> Option<Act> {
     ScrollArea::vertical()
         .id_salt("data.inspector")
         .auto_shrink(false)
         .show(ui, |ui| {
             editor.ui(ui);
             match picked {
-                Some(entry) => about(ui, entry),
+                Some((entry, said)) => about(ui, entry, said),
                 None => drop(ui.muted_label(PICK)),
             }
+            let picked = picked.map(|(entry, _)| entry);
             // before the headings, whose length changes with the entry: the buttons stay in sight and in one place
             ui.section_header("Actions", "What can be done with the entry picked");
             let clicked = actions(ui, picked);
@@ -33,19 +35,20 @@ pub(crate) fn ui(ui: &mut Ui, editor: &mut Editor, inspector: &mut Inspector, pi
         .inner
 }
 
-/// What the list knows of `entry`.
-fn about(ui: &mut Ui, entry: &EntryInfoOwned) {
+/// What the list knows of `entry`; `said` is what the settings say.
+fn about(ui: &mut Ui, entry: &EntryInfoOwned, said: &Said) {
     ui.section_header(list::name(entry), "The entry picked in the list");
     Facts::new("data.entry").show(ui, |facts| {
         facts.fact("Group", Kind::of(entry).title(), "The group it stands in by kind");
-        facts.fact("Holds", list::fact(entry), "Its rows, its use or its size");
+        let holds = said.fact(entry).unwrap_or_else(|| list::fact(entry));
+        facts.fact("Holds", holds, "Its rows, its use, its value or its size");
         if !matches!(entry.kind, EntryKindOwned::Script { .. }) {
             facts.fact("Size", bytes_text(entry.size.get()), "What it takes in the project");
         }
         facts.fact("Made by", list::maker(entry), "The person or the agent who changed it last");
     });
     ui.horizontal_wrapped(|ui| {
-        for mark in list::marks(entry) {
+        for mark in list::marks(entry).into_iter().chain(said.mark(entry)) {
             ui.badge(mark.word, mark.tone, mark.about);
         }
     });
