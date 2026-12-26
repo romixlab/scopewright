@@ -368,6 +368,7 @@ impl Process {
         locked(&self.links).forget(key.session);
         locked(&self.tiling).forget(key.session);
         locked(&self.areas).forget(key.session);
+        self.looks.forget(key.session);
     }
 }
 

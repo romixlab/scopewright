@@ -89,7 +89,7 @@ pub struct Store {
     last: u32,
     /// The last revision of each script that is gone.
     gone: BTreeMap<ScriptId, ScriptRevision>,
-    /// The analyses and decoders whose text changed or went, until [Self::take_changed].
+    /// The analyses, decoders and looks whose text changed or went, until [Self::take_changed].
     changed: BTreeSet<ScriptId>,
     /// Whether a script came, went or changed, until [Self::take_is_changed].
     is_changed: bool,
@@ -183,7 +183,7 @@ impl Store {
         }
     }
 
-    /// The analyses and decoders whose text changed, came back or went since the last call.
+    /// The analyses, decoders and looks whose text changed, came back or went since the last call.
     pub fn take_changed(&mut self) -> BTreeSet<ScriptId> {
         core::mem::take(&mut self.changed)
     }
@@ -402,6 +402,7 @@ pub fn purpose(used_as: ScriptUse) -> Option<ScriptPurpose> {
         ScriptUse::Program => Some(ScriptPurpose::Program),
         ScriptUse::Analysis => Some(ScriptPurpose::Analysis),
         ScriptUse::Decoder => Some(ScriptPurpose::Decoder),
+        ScriptUse::Look => Some(ScriptPurpose::Look),
         ScriptUse::Unknown(_) => None,
     }
 }
@@ -413,6 +414,7 @@ pub fn used_as(purpose: ScriptPurpose) -> ScriptUse {
         ScriptPurpose::Program => ScriptUse::Program,
         ScriptPurpose::Analysis => ScriptUse::Analysis,
         ScriptPurpose::Decoder => ScriptUse::Decoder,
+        ScriptPurpose::Look => ScriptUse::Look,
         ScriptPurpose::Unknown(use_) => ScriptUse::Unknown(use_),
     }
 }

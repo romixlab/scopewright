@@ -407,7 +407,9 @@ impl ScriptView {
 
     /// Whether the first run is the person's yes to a script that came with a project and runs on tracks.
     pub(crate) fn waits_for_yes(&self) -> bool {
-        self.kept.info.waits && !self.kept.info.is_old && matches!(self.kept.info.used_as, ScriptUse::Analysis | ScriptUse::Decoder)
+        self.kept.info.waits
+            && !self.kept.info.is_old
+            && matches!(self.kept.info.used_as, ScriptUse::Analysis | ScriptUse::Decoder | ScriptUse::Look)
     }
 }
 
@@ -419,6 +421,7 @@ fn runs_on_tracks(used_as: ScriptUse) -> Option<&'static str> {
     match used_as {
         ScriptUse::Analysis => Some("an analysis runs on the tracks it is given: add it to a track"),
         ScriptUse::Decoder => Some("a decoder runs on the tracks it is given: attach it in the Decoders panel"),
+        ScriptUse::Look => Some("a look runs on the tracks it shows: choose it in the menu of a lane"),
         _ => None,
     }
 }

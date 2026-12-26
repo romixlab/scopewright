@@ -10,6 +10,7 @@ pub mod exports;
 pub mod history;
 pub mod inputs;
 pub mod jobs;
+pub mod looks;
 pub mod project;
 pub mod sources;
 pub mod tapes;
@@ -21,6 +22,7 @@ pub use exports::*;
 pub use history::*;
 pub use inputs::*;
 pub use jobs::*;
+pub use looks::*;
 pub use project::*;
 pub use sources::*;
 pub use tapes::*;
@@ -811,6 +813,9 @@ pub trait SessionApi {
 
     /// The session's data written to files of other programs.
     ww_impl!(exports: ExportsApi);
+
+    /// Which script shows the items of a track.
+    ww_impl!(looks: LooksApi);
 }
 
 /// Why a session command failed.
@@ -910,6 +915,12 @@ pub enum SessionError {
         /// The later change, which `session.history.revert` takes.
         entry: EntryRef,
     },
+    /// The project has no script of that number: `scripts.list` names those it has.
+    UnknownScript,
+    /// The script shows no items: a look is a script made with `used_as` `Look`.
+    NotALook,
+    /// The track holds samples: a look shows events.
+    NoItems,
 }
 ww_api::api_error!(SessionError);
 

@@ -157,6 +157,7 @@ pub use sw_capture::Tick;
 pub use sw_entries::EditTold;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_links::{Followed, HandOver, HandOverError, LinkCard};
+pub use sw_looks::{Listening, Wake};
 pub use sw_recording::hub::HubArea;
 pub use sw_recording::keeper::Keeper;
 pub use sw_recording::waiting::WaitingLane;

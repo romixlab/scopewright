@@ -240,6 +240,7 @@ impl Commands {
     /// Lets the `scripts` commands check and run texts in `language`, for a person as `settings` say (SCR-1).
     pub fn use_scripts(&self, language: Arc<dyn sw_script::Language>, settings: sw_settings::ScriptsSettings) {
         self.process.scripts.use_language(language, settings);
+        self.process.looks.moved();
     }
 
     /// What this system does not close to a script, shown where one is started; `None` when there is nothing to say.
@@ -318,6 +319,34 @@ impl Commands {
     /// The decoders of the items of every type the app knows, for a lane and for a question over the project.
     pub fn item_decoders(&self) -> sw_reader::Decoders {
         self.process.item_decoders()
+    }
+
+    /// [Self::item_decoders] for the lanes of the session shown: a track with a look is shown by it (SCR-12). To be asked
+    /// again at another [Self::looks_revision].
+    pub fn lane_decoders(&self) -> sw_reader::Decoders {
+        let mut decoders = self.item_decoders();
+        for (track, by) in crate::session::looks_of(&self.process, &self.shown()) {
+            decoders.show_track(track, by);
+        }
+        decoders
+    }
+
+    /// Another number once a track may be shown by another look than [Self::lane_decoders] gave.
+    pub fn looks_revision(&self) -> u64 {
+        self.process.looks.revision()
+    }
+
+    /// Runs `wake` after each answer of a look and each new [Self::looks_revision], until what it returns is dropped.
+    pub fn on_looks(&self, wake: sw_looks::Wake) -> sw_looks::Listening {
+        self.process.looks.listen(wake)
+    }
+
+    /// The looks of the project shown by name, each with whether it waits for a first Run, and which one `track` has.
+    pub fn looks_for(&self, track: TrackId) -> (Vec<sw_script_api::ScriptInfoOwned>, Option<sw_script_api::ScriptId>) {
+        let session = self.shown();
+        let scripts = self.process.scripts.of_use(session.id, sw_script_api::ScriptUse::Look);
+        let chosen = session.tapes().looks().get(&track).copied();
+        (scripts, chosen.map(sw_script_api::ScriptId))
     }
 
     /// The definitions [Self::set_known_types] gave, if any.

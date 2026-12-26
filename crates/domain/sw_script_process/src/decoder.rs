@@ -1,17 +1,16 @@
 //! A decoder written as a script: each one made runs in a process of its own.
 
-use crate::child::{Child, Ends, TICK, died, garbled, hangs, stopped};
+use crate::child::{Child, died, garbled, stopped};
 use crate::words::{cut, read_fault};
 use std::borrow::Cow;
 use std::path::PathBuf;
 use std::sync::Arc;
-use std::time::{Duration, Instant};
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, Input, ItemType, MakeDecoder, NotAnItem, Output, Params, Port, Span, Taken};
 use sw_items::script::{SCRIPT_ITEM_PATH, ScriptItemOwned};
 use sw_link::script::{FromScriptOwned, PurposeOwned, ToScriptOwned};
 use sw_link::{ANSWER_MAX, BATCH_MAX, PutOwned, StepOwned, WorkOwned};
 use sw_script::head::head;
-use sw_script::{Fault, FaultKind, Go, Limits, items};
+use sw_script::{Fault, Go, Limits, items};
 use ww_api::prelude::*;
 use ww_si::Count;
 use ww_si::units::Item;
@@ -109,23 +108,7 @@ impl Remote {
     /// The next message, for at most as long as a decoder may take for one answer.
     fn hear(&mut self) -> Result<FromScriptOwned, Fault> {
         let child = self.child.as_mut().ok_or_else(stopped)?;
-        let mut ends = Ends::default();
-        let patience = Duration::from(ANSWER_MAX);
-        let until = Instant::now() + patience;
-        loop {
-            if let Some(said) = child.hear(TICK)? {
-                return Ok(said);
-            }
-            if (self.go)() == Go::End {
-                ends.tell(child, false)?;
-            }
-            if ends.is_late() {
-                return Err(Fault { kind: FaultKind::Stopped, ..hangs() });
-            }
-            if Instant::now() > until {
-                return Err(died(format_args!("the decoder gave no answer for {patience:?}, so the app ended its process")));
-            }
-        }
+        child.hear_within(ANSWER_MAX, &*self.go)
     }
 
     /// Says `message` and writes what the decoder made of it; gives how many items it left and could not read.

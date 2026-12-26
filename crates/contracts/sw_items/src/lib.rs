@@ -9,7 +9,8 @@
 //! decoded and the scripts of a project ([project_script], SCR-1), and the [sound] source, the application item of the
 //! run a sound file was read onto (FILE-6), and what a comment on an area of a window is about, a child of the comment
 //! ([area_note], TL-364). The [table_source] names the file a table of the project was read from (DATA-1),
-//! a [project_setting] is what a project sets for all who open it (DATA-11).
+//! a [project_setting] is what a project sets for all who open it (DATA-11), and a [track_look] is the script that shows the
+//! items of a track (SCR-12).
 //!
 //! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
 //! only as wire_weaver's evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on
@@ -38,6 +39,7 @@ pub mod sound;
 pub mod table_source;
 pub mod tape;
 pub mod timeline;
+pub mod track_look;
 
 use ww_api::ww_version::{FullVersion, WireVersion};
 

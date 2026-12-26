@@ -22,6 +22,7 @@ mod levels;
 mod linked;
 mod live;
 mod live_light;
+mod looks;
 mod marks;
 mod marks_by_hand;
 mod not_recording;

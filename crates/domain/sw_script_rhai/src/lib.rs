@@ -1,4 +1,5 @@
-//! Scripts in Rhai, compiled to bytecode (SCR-1): programs, analyses (SCR-4) and decoders (DEC-6).
+//! Scripts in Rhai, compiled to bytecode (SCR-1): programs, analyses (SCR-4), decoders (DEC-6) and looks
+//! (SCR-12).
 //!
 //! [Rhai] is the one public type. Every engine is made in `engine`, from `sw_script_engine`, with its limits; nothing else makes one. A script
 //! has no files, no network, no `eval` and no import, and reaches the app only through [sw_script::Host].
@@ -10,7 +11,9 @@ mod analyse;
 mod bytes;
 mod decode;
 mod engine;
+mod functions;
 mod item;
+mod look;
 mod node;
 mod program;
 mod value;
@@ -19,7 +22,7 @@ mod walk;
 
 use std::sync::Arc;
 use sw_decode_api::DecoderKind;
-use sw_script::{Checked, Fault, Go, Host, Language, Limits, MadeTrack, Samples, Table, Value};
+use sw_script::{Checked, Fault, Go, Host, Language, Limits, Look, MadeTrack, Samples, Table, Value};
 use sw_script_api::ScriptUse;
 
 /// The language of Scopewright's scripts.
@@ -52,5 +55,9 @@ impl Language for Rhai {
 
     fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
         decode::kind(name, text, limits, go)
+    }
+
+    fn look(&self, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Box<dyn Look>, Fault> {
+        look::look(text, limits, &go)
     }
 }

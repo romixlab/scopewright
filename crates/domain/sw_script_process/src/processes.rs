@@ -1,15 +1,15 @@
 //! The app's side: a language whose scripts each run in a process of their own.
 
-use crate::{analysis, decoder, program};
+use crate::{analysis, decoder, look, program};
 use core::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_decode_api::DecoderKind;
 use sw_process::OpenPart;
-use sw_script::{Checked, Fault, Go, Host, Language, Limits, MadeTrack, Samples, Table, Value};
+use sw_script::{Checked, Fault, Go, Host, Language, Limits, Look, MadeTrack, Samples, Table, Value};
 use sw_script_api::ScriptUse;
 
-/// A [Language] that only checks texts in the app. All else runs in a process, one for each run, analysis and decoder;
+/// A [Language] that only checks texts in the app. All else runs in a process, one for each run, analysis, decoder and look;
 /// where that does not start, the run fails and nothing runs in the app instead.
 pub struct Processes {
     language: Arc<dyn Language>,
@@ -91,6 +91,10 @@ impl Language for Processes {
 
     fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
         decoder::kind(self.program.clone(), name, text, limits, go)
+    }
+
+    fn look(&self, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Box<dyn Look>, Fault> {
+        look::look(self.program(), text, limits, go)
     }
 }
 

@@ -14,7 +14,7 @@ use sw_script_process::Processes;
 use sw_script_rhai::Rhai;
 #[cfg(target_os = "linux")]
 use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
-use ww_si::Nanos;
+use ww_si::{Count, Nanos};
 #[cfg(target_os = "linux")]
 use ww_uart::RxChunkOwned;
 
@@ -104,6 +104,40 @@ fn analyse(input, settings) {
         "{mean:?}"
     );
     assert!(matches!(&on.data, MadeData::Items(items) if items.len() == 2), "{on:?}");
+}
+
+/// The items of a look: each has a name.
+fn named(names: &[&str]) -> Vec<Value> {
+    let item = |name: &&str| Value::Map(vec![("title".to_owned(), Value::Text((*name).to_owned()))]);
+    names.iter().map(item).collect()
+}
+
+#[test]
+fn a_look_answers_again_and_again_and_ends_at_its_error() {
+    let text = r#"
+fn show(item) { if item.title == "bad" { throw "no such item"; } #{ label: item.title, colour: "teal" } }
+fn summary(items, count) { [["all", count], ["first", items[0].title]] }"#;
+    let mut look = processes().look(text, &Limits::default(), Arc::new(|| Go::On)).expect("it is a look");
+    for names in [&["a", "b"][..], &["c"]] {
+        let shown = look.show(named(names)).expect("they are shown");
+        let labels: Vec<_> = shown.items.iter().map(|item| item.label.as_str()).collect();
+        assert_eq!(labels, names);
+    }
+    let summary = look.summary(named(&["a"]), Count::new(9_000)).expect("a summary");
+    let rows: Vec<_> = summary.rows.iter().map(|row| (row.name.as_str(), row.value.as_str())).collect();
+    assert_eq!(rows, [("all", "9000"), ("first", "a")]);
+    let fault = look.show(named(&["a", "bad"])).expect_err("it throws");
+    assert!(fault.message.contains("no such item"), "{fault}");
+    look.show(named(&["a"])).expect_err("its process ended");
+}
+
+#[test]
+fn a_look_that_loops_or_takes_all_memory_is_a_fault() {
+    for body in ["loop { }", "let a = [0]; loop { a += a; }", "let a = \"x\"; loop { a += a; }"] {
+        let text = format!("fn show(item) {{ {body} }}");
+        let mut look = processes().look(&text, &Limits::default(), Arc::new(|| Go::On)).expect("it is a look");
+        look.show(named(&["a"])).expect_err("it ends");
+    }
 }
 
 #[test]

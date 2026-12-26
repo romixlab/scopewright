@@ -30,9 +30,9 @@ use ww_si::{Ampere, Index, Nanos};
 /// How long a test waits for a run, which has a thread of its own.
 const WAIT_MAX: Duration = Duration::from_secs(10);
 /// How many examples there are.
-const EXAMPLES: usize = 21;
+const EXAMPLES: usize = 22;
 /// Most lines of the guide.
-const GUIDE_LINES_MAX: usize = 165;
+const GUIDE_LINES_MAX: usize = 200;
 
 fn domain() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../sw_script")
@@ -54,6 +54,8 @@ fn use_of(text: &str) -> ScriptUse {
         ScriptUse::Decoder
     } else if text.contains("fn analyse(") {
         ScriptUse::Analysis
+    } else if text.contains("fn show(") {
+        ScriptUse::Look
     } else {
         ScriptUse::Program
     }

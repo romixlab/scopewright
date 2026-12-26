@@ -25,7 +25,7 @@ fn a_tile_without_a_script_offers_those_of_the_project_and_new_ones() {
     session.script("sweep", ScriptUse::Program, "print(1);");
     let mut h = session.tile();
     until(&mut h, "the scripts", |h| h.query_by_label("sweep").is_some());
-    for new in ["New program", "New analysis", "New decoder"] {
+    for new in ["New program", "New analysis", "New decoder", "New look"] {
         assert!(!is_disabled(&h, new), "{new}");
     }
     h.get_by_label("sweep").click();

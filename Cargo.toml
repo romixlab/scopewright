@@ -106,6 +106,7 @@ eventfull_core = { git = "https://github.com/vhrdtech/eventfull", default-featur
 eventfull_gpu = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_headless = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The store of every tape's runs and tracks, and its time types
+eventfull_show_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_store = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # tables and grids without time: what the Data page reads, plots, compares and checks (DATA-1)
 eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -414,6 +415,7 @@ sw_firmware_api = { path = "crates/contracts/sw_firmware_api", default-features 
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }
 sw_link = { path = "crates/domain/sw_link" }
 sw_links = { path = "crates/domain/sw_links" }
+sw_looks = { path = "crates/domain/sw_looks" }
 sw_log = { path = "crates/domain/sw_log" }
 sw_log_ui = { path = "crates/ui/sw_log_ui" }
 sw_mcp = { path = "crates/faces/sw_mcp" }

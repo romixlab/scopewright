@@ -8,11 +8,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use sw_link::WorkOwned;
 use sw_link::frame::{self, FrameError};
-use sw_link::script::{AnswerOwned, AskOwned, FromScriptOwned, ToScriptOwned};
+use sw_link::script::{AnswerOwned, AskOwned, FlatOwned, FromScriptOwned, ToScriptOwned};
 use sw_script::{HostError, Steps};
 use sw_script_api::TextPlace;
 use ww_api::prelude::*;
-use ww_si::Millis;
+use ww_si::units::Item;
+use ww_si::{Count, Millis};
 
 /// How often a script that computes says how many steps it did.
 const SAY_EVERY: Millis<u32> = Millis::new(100);
@@ -23,6 +24,8 @@ pub(crate) enum Told {
     Answer(AnswerOwned),
     Feed(Vec<WorkOwned>),
     Finish,
+    Show(FlatOwned),
+    Sum(FlatOwned, Count<Item, u64>),
 }
 
 /// What goes with the next message.
@@ -111,7 +114,7 @@ impl Line {
             Some(Told::Answer(AnswerOwned::Failed { why })) => Err(HostError::Failed(why.into_inner())),
             Some(Told::Answer(AnswerOwned::Stopped)) | None => Err(HostError::Stopped),
             Some(Told::Answer(answer)) => Ok(answer),
-            Some(Told::Feed(_) | Told::Finish) => Err(confused()),
+            Some(Told::Feed(_) | Told::Finish | Told::Show(_) | Told::Sum(..)) => Err(confused()),
         }
     }
 
@@ -166,6 +169,8 @@ pub(crate) fn listen(from: &mut impl Read, flags: &Flags, told: &SyncSender<Told
             ToScriptOwned::Answer { answer } => Told::Answer(answer),
             ToScriptOwned::Feed { batch } => Told::Feed(batch.into_inner()),
             ToScriptOwned::Finish => Told::Finish,
+            ToScriptOwned::Show { items } => Told::Show(items),
+            ToScriptOwned::Sum { first, count } => Told::Sum(first, count),
             ToScriptOwned::Start { .. } | ToScriptOwned::Unknown(_) => break,
         };
         if told.send(tell).is_err() {

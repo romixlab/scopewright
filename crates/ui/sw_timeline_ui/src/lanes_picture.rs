@@ -208,7 +208,7 @@ impl Lanes {
         let (view, store, commands) = (self.view.clone(), self.captures.store(), &self.commands);
         let is_alone = self.of.view == LANE;
         let mut timeline = Timeline::new(Arc::clone(store), ctx, &view);
-        timeline.set_decoders(Arc::new(commands.item_decoders()));
+        timeline.set_decoders(Arc::new(commands.lane_decoders()));
         timeline.set_lane_notes(Some(lane_notes(Arc::clone(store), commands.clone())));
         let named = commands.clone();
         timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
