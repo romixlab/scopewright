@@ -39,6 +39,9 @@ A person may approve one action, grant a device for the session, or let an agent
   project the gate checked or nowhere (`reaching::checked`).
 - What all projects share (how an input is recorded and laid out, a device's name and pin, a loaded layout) is asked about
   once: the yes holds in every project until the caller's program ends, for the scripts it starts from then on too.
+- What only adds a file of the app on this PC is not asked about: a new saved layout, a picture as a PNG that replaces none,
+  the move of a project's data from RAM to disk, and a save of a project that the caller itself made as above
+  (`reaching::is_harmless`). A rule written by a person still asks, and a script asks as before.
 - No grant covers such a call, and its question offers none. Every other question names the device and the
   effects that a grant covers. A test walks the API: a destructive command asks each time or is listed with the reason
   why a grant may cover it.

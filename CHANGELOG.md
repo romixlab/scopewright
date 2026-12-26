@@ -43,6 +43,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
 - An agent or a script cancels its own jobs alone; a person cancels any (AI-41).
 - An agent on another PC may do what one on this PC may, with the same settings and questions (AI-32, AI-9, FILE-15).
 - An export whose program was given more while the call waited for its answer asks again (FILE-15).

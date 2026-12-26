@@ -73,7 +73,7 @@ pub enum Rights {
     /// It reaches past the caller's own project: a person's is ruled as any call, anyone else's asks a person even where
     /// the policy allows it, and each time: no grant covers it.
     Asks,
-    /// A setting of the person says when it asks, and it does not ask now: where a rule of the built-in policy asks before
+    /// A setting of the person says when it asks, and it does not ask now, or it only adds a file of the app: where a rule of the built-in policy asks before
     /// it for persisting alone, it runs. A rule a person wrote holds, and so does a refusal and a question for any other
     /// effect or for a file of instructions. A script's call is ruled as under [Self::Policy].
     Settled,

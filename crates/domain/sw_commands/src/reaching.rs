@@ -52,6 +52,13 @@ const SHARED: [&str; 5] = [
     "hub.pin",
 ];
 
+/// The commands that write a new file of the app on this PC and nothing else: they replace none, send nothing out and reach
+/// no device, so the built-in policy's question about what stays on this PC is left out for them.
+const HARMLESS: [&str; 3] = ["layouts.save", "picture.save", "session.project.spill"];
+
+/// The commands that save the caller's project, as harmless as [HARMLESS] where that project is the caller's own.
+const SAVING: [&str; 2] = ["session.project.save", "session.project.save_as"];
+
 /// Whether a call asks the person even where the policy allows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Asks {
@@ -78,6 +85,13 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Ar
     } else {
         Asks::No
     }
+}
+
+/// Whether the call at `path` of the caller of `cx` runs without the built-in policy's question about what stays on this PC.
+/// A rule that a person wrote still asks or refuses.
+pub(crate) fn is_harmless(process: &Process, cx: &CallContext, path: &str) -> bool {
+    let is_own = || process.session(cx).is_ok_and(|session| session.is_own_of(process.actors.arrival(connection(cx))));
+    HARMLESS.contains(&path) || SAVING.contains(&path) && is_own()
 }
 
 /// Whether the call at `path` with `args` loses or ends work of others, so it asks each time.

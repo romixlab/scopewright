@@ -205,12 +205,16 @@ impl Asked {
         let instructions = reaching::instructions(process, cx, (&path, args));
         let bound = is_bound(on_device.then_some(declared), &path, &instructions);
         let asks = asks(process, cx, (resource, &path, args));
+        let by_itself = match rights_here(resource, asks != Asks::No, is_on_a_persons_run) {
+            Rights::Policy if reaching::is_harmless(process, cx, &path) => Rights::Settled,
+            rights => rights,
+        };
         let on_data = data_asks::ruled(process, cx, (&path, args)).map_err(Error::denied)?;
         let asked = Asked {
             project,
             name: session.as_ref().map(|session| session.info().name.to_string()).unwrap_or_default(),
             device: device.flatten(),
-            rights: on_data.rights(rights_here(resource, asks != Asks::No, is_on_a_persons_run)),
+            rights: on_data.rights(by_itself),
             once: asks == Asks::Once,
             args: args.kept(bound),
             acting,
