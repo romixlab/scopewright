@@ -2,7 +2,7 @@
 
 use super::modules::{WATCHED, watched};
 use super::tries::{TASK, job_of};
-use super::{agent, asked, bench_on, table, trying};
+use super::{OWN, agent, asked, bench_on, table, trying};
 use crate::{Bench, TokioTasks};
 use serde_json::{Value, json};
 use std::sync::{Arc, Mutex};
@@ -10,7 +10,7 @@ use sw_actors::{Connection, Joining};
 use sw_api::Scopewright as _;
 use sw_api::sw_data_api::{Data as _, Steps as _, StepsErrorOwned, TryAnswerOwned};
 use sw_api_types::{ActorKind, Face};
-use sw_session_api::{JobId, JobStateOwned};
+use sw_session_api::{JobId, JobStateOwned, Jobs as _, Session as _};
 use sw_session_host::HeldTasks;
 use wire_weaver::call::CallError;
 use wire_weaver::{CallContext, ConnectionId};
@@ -27,15 +27,9 @@ pub fn join_other(bench: &Bench) -> CallContext {
     join(bench, OTHER, "other")
 }
 
-
 /// Joins the agent `name` on `connection`.
 fn join(bench: &Bench, connection: Connection, name: &str) -> CallContext {
-    let joining = Joining {
-        name,
-        kind: ActorKind::Agent,
-        face: Face::Mcp,
-        client: None,
-    };
+    let joining = Joining { name, kind: ActorKind::Agent, face: Face::Mcp, client: None };
     let now = bench.commands.clock().now();
     bench.commands.actors().join(connection, &joining, now).expect("it joins");
     CallContext::local().with_connection(ConnectionId(connection.0))
@@ -140,6 +134,86 @@ async fn the_answers_of_others_stay() {
     }
 }
 
+/// The call of a small table and a step of the app, which `tasks` of the bench hold.
+fn begins_short(bench: &Bench, cx: CallContext) -> tokio::task::JoinHandle<Value> {
+    let args = trying(OWN, "baseline", table(50), &Value::Null);
+    let call = asked(bench.commands.clone(), cx, "try_step", args);
+    tokio::spawn(async move { call.await.expect("it reaches the command") })
+}
+
+/// The work of the try that `tasks` held last, once there is one.
+async fn held(tasks: &HeldTasks) -> futures_lite::future::Boxed<()> {
+    for _ in 0..100 {
+        if let Some(work) = tasks.take() {
+            return work;
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("no step waits to run");
+}
+
+/// How many jobs the person sees.
+async fn jobs_listed(bench: &Bench) -> usize {
+    bench.served.session().jobs().list(&Bench::person()).await.expect("the jobs").len()
+}
+
+/// The call of a short try waits for a while, and is then answered with a job as any other.
+#[tokio::test(start_paused = true)]
+async fn a_short_try_that_lasts_becomes_a_job() {
+    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
+    let bench = bench_on(tasks.clone(), Vec::new());
+    let call = begins_short(&bench, Bench::agent());
+    held(&tasks).await.await;
+    let answer = call.await.expect("no panic");
+    assert!(answer["Ok"]["Made"].is_object(), "it ended while the call waited: {answer}");
+    assert_eq!(jobs_listed(&bench).await, 0, "and leaves no job");
+
+    let call = begins_short(&bench, Bench::agent());
+    // the clock moves on by itself while nothing else does
+    let waited = tokio::time::timeout(std::time::Duration::from_secs(60), call).await;
+    let job = job_of(&waited.expect("the call does not wait for ever").expect("no panic"));
+    held(&tasks).await.await;
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    let told = bench.served.data().steps().tried(&Bench::agent(), job).await;
+    assert!(matches!(told, Ok(TryAnswerOwned::Made(_))), "{told:?}");
+}
+
+/// Small tries take places as large ones do, also while their calls wait.
+#[tokio::test(start_paused = true)]
+async fn short_tries_have_the_same_limit() {
+    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
+    let bench = bench_on(tasks.clone(), Vec::new());
+    let mut work = Vec::new();
+    let mut calls = Vec::new();
+    for _ in 0..TRIES_OF_ONE_MAX {
+        calls.push(begins_short(&bench, Bench::agent()));
+        work.push(held(&tasks).await);
+    }
+    assert_eq!(begins_short(&bench, Bench::agent()).await.expect("no panic")["Err"], json!("Busy"));
+    for (call, work) in calls.into_iter().zip(work) {
+        work.await;
+        assert!(call.await.expect("no panic")["Ok"]["Made"].is_object());
+    }
+    let call = begins_short(&bench, Bench::agent());
+    held(&tasks).await.await;
+    assert!(call.await.expect("no panic")["Ok"]["Made"].is_object(), "the places are free again");
+}
+
+/// A caller that hangs up stops the step it waited for.
+#[tokio::test(start_paused = true)]
+async fn a_short_try_ends_with_its_call() {
+    let tasks = Arc::new(HeldTasks::new(TASK, Arc::new(TokioTasks)));
+    let bench = bench_on(tasks.clone(), Vec::new());
+    let call = begins_short(&bench, Bench::agent());
+    let work = held(&tasks).await;
+    call.abort();
+    assert!(call.await.is_err_and(|error| error.is_cancelled()));
+    work.await;
+    let jobs = bench.served.session().jobs().list(&Bench::person()).await.expect("the jobs");
+    let states: Vec<_> = jobs.iter().map(|job| job.state.clone()).collect();
+    assert_eq!(states, [JobStateOwned::Cancelled]);
+}
+
 /// A stop ends what the agent began, and so does its leaving. A stopped agent may read, but begins no try.
 #[tokio::test(start_paused = true)]
 async fn the_tries_of_an_agent_end_with_it() {
@@ -156,10 +230,12 @@ async fn the_tries_of_an_agent_end_with_it() {
         } else {
             let stopped = bench.commands.actors().stop(Connection::LOCAL, Some(Bench::agent_id()));
             stopped.expect("the person stops it");
-            let args = trying(WATCHED, "rest", table(5), &Value::Null);
-            let refused = asked(bench.commands.clone(), Bench::agent(), "try_step", args).await;
-            let refused = refused.expect_err("a stopped agent begins none");
-            assert!(refused.to_string().contains("stopped"), "{refused}");
+            for (module, id, rows) in [(WATCHED, "rest", 5), (OWN, "baseline", 50)] {
+                let args = trying(module, id, table(rows), &Value::Null);
+                let refused = asked(bench.commands.clone(), Bench::agent(), "try_step", args).await;
+                let refused = refused.expect_err("a stopped agent begins none");
+                assert!(refused.to_string().contains("stopped"), "{refused}");
+            }
         }
         tasks.take().expect("the step waits to run").await;
         assert!(seen.lock().expect("it ended").is_empty(), "it does no work; leaves: {leaves}");

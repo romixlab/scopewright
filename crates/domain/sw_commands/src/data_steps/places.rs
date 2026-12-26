@@ -51,19 +51,37 @@ impl Caller {
 /// A try that runs or ran as a job.
 pub(super) struct Try {
     session: Weak<Session>,
-    job: JobId,
+    /// Its job, once it has one.
+    job: Option<JobId>,
     caller: Caller,
+    /// The call that began it waits for its answer, so that makes no room.
+    is_awaited: bool,
     /// What it came to, once it ended.
     outcome: Option<Outcome>,
 }
 
 impl Try {
-    pub(super) fn new(session: &Arc<Session>, job: JobId, caller: Caller) -> Self {
-        Self { session: Arc::downgrade(session), job, caller, outcome: None }
+    /// One that is still to begin; the call of `caller` waits for its answer where it `is_awaited`.
+    pub(super) fn new(session: &Arc<Session>, caller: Caller, is_awaited: bool) -> Self {
+        Self {
+            session: Arc::downgrade(session),
+            job: None,
+            caller,
+            is_awaited,
+            outcome: None,
+        }
+    }
+
+    pub(super) fn as_job(self, job: JobId) -> Self {
+        Self { job: Some(job), ..self }
+    }
+
+    pub(super) fn caller(&self) -> Caller {
+        self.caller
     }
 
     fn is(&self, session: &Session, job: JobId) -> bool {
-        self.job == job && core::ptr::eq(self.session.as_ptr(), session)
+        self.job == Some(job) && core::ptr::eq(self.session.as_ptr(), session)
     }
 }
 
@@ -99,9 +117,34 @@ impl Tries {
         }
     }
 
+    /// Notes that no call waits for the try `job` of `session` any more: its answer is kept, to be asked for. `false` where it
+    /// ended already.
+    pub(super) fn outlasts(&self, session: &Session, job: JobId) -> bool {
+        let mut all = locked(&self.all);
+        let running = all.iter_mut().find(|one| one.is(session, job) && one.outcome.is_none());
+        running.map(|one| one.is_awaited = false).is_some()
+    }
+
+    /// Notes that the call which waited for the try `job` of `session` is gone. An answer that is there is nobody's.
+    pub(super) fn unawaited(&self, session: &Session, job: JobId) {
+        let mut all = locked(&self.all);
+        all.retain(|one| !one.is(session, job) || one.outcome.is_none());
+        if let Some(one) = all.iter_mut().find(|one| one.is(session, job)) {
+            one.is_awaited = false;
+        }
+    }
+
+    /// What the try `job` of `session` came to, which nobody can ask for afterwards.
+    pub(super) fn take(&self, session: &Session, job: JobId) -> Outcome {
+        let mut all = locked(&self.all);
+        let at = all.iter().position(|one| one.is(session, job));
+        let taken = at.and_then(|at| all.remove(at)).and_then(|one| one.outcome);
+        taken.unwrap_or(Err(StepsErrorOwned::UnknownTry))
+    }
+
     /// Asks each try to stop whose caller `is_over`: that was stopped or left.
     pub(crate) fn end_those(&self, is_over: impl Fn(ActorId) -> bool) {
-        let begun = |one: &Try| Some((one.session.upgrade()?, one.job, one.caller.id));
+        let begun = |one: &Try| Some((one.session.upgrade()?, one.job?, one.caller.id));
         // the callers and the jobs are looked at under no lock of the tries
         let running: Vec<_> = locked(&self.all).iter().filter(|one| one.outcome.is_none()).filter_map(begun).collect();
         for (session, job, _) in running.into_iter().filter(|(.., caller)| is_over(*caller)) {
@@ -144,7 +187,7 @@ fn makes_room(all: &mut VecDeque<Try>, caller: Caller) -> bool {
     if !is_share_full && !is_part_full && all.len() < TRIES_MAX {
         return true;
     }
-    let ended = |may_go: &dyn Fn(&Try) -> bool| all.iter().position(|one| one.outcome.is_some() && may_go(one));
+    let ended = |may_go: &dyn Fn(&Try) -> bool| all.iter().position(|one| one.outcome.is_some() && !one.is_awaited && may_go(one));
     let of_others = || ended(&|one| !is_share_full && (caller.is_person || !one.caller.is_person));
     let Some(at) = ended(&is_own).or_else(of_others) else {
         return false;

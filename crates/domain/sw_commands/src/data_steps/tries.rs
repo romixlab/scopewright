@@ -1,4 +1,5 @@
-//! A step run for a try: at once where it is short, else as a job of the session, whose answer waits for its caller.
+//! A step run for a try, as a job of the session: the call waits for the answer of a short one, that of any other waits for
+//! its caller.
 
 use super::given::Given;
 use super::options::{has, unusable};
@@ -12,9 +13,10 @@ use core::ops::ControlFlow;
 use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
 use eventfull_step_api::StepInfoOwned;
 use eventfull_table_api::JobErrorOwned;
-use std::sync::atomic::{AtomicBool, Ordering};
+use futures_channel::oneshot::{self, Receiver, Sender};
 use std::sync::{Arc, Weak};
 use sw_actors::Refusal;
+use sw_api_types::SessionSpan;
 use sw_data::steps::{Progress, RunError, StepError};
 use sw_data_api::{StepRefOwned, StepsErrorOwned, TryAnswerOwned};
 use sw_jobs::{Ended, Stop};
@@ -27,6 +29,8 @@ use ww_si::Permille;
 const TASK: &str = "sw-try-step";
 /// Most cells that a step of the app is given for an answer at once.
 const AT_ONCE_CELLS_MAX: u64 = 4_096;
+/// How long the call of a short try waits for its answer; one that lasts longer is a job as any other.
+const AT_ONCE_WAIT_MAX: SessionSpan = SessionSpan::new(3_000_000_000);
 /// Most rows a step may make in a try.
 const ROWS_OUT_MAX: u64 = 1_000_000;
 
@@ -117,38 +121,79 @@ fn refused(error: &StepError, groups: &[&SettingsGroupOwned]) -> StepsErrorOwned
     }
 }
 
-/// Whether the call that waits for an answer is gone: a caller that hangs up stops the step.
-struct Waits(Arc<AtomicBool>);
+/// A call that waits for the answer of its try. Dropped before it has one, its caller hung up, which stops the step.
+struct Waits<'a> {
+    process: &'a Process,
+    session: &'a Session,
+    job: JobId,
+    is_waiting: bool,
+}
 
-impl Drop for Waits {
-    fn drop(&mut self) {
-        self.0.store(true, Ordering::Release);
+impl Waits<'_> {
+    /// The call is answered: the try is nobody's to wait for.
+    fn end(mut self) {
+        self.is_waiting = false;
     }
 }
 
-/// Runs `work` for `caller`: a short one is answered, any other is a job of `session`.
-pub(super) async fn begin(process: &Arc<Process>, session: &Arc<Session>, caller: Caller, work: Work) -> Reply<TryAnswerOwned> {
-    if work.is_short() {
-        let is_gone = Arc::new(AtomicBool::new(false));
-        let waits = Waits(Arc::clone(&is_gone));
-        let stopping: Stopping = Arc::new(move || is_gone.load(Ordering::Acquire));
-        let ran = sw_session_host::host::blocking(&*session.tasks, TASK, move || work.run(&stopping, &|_, _| {})).await;
-        drop(waits);
-        return ran?.map(TryAnswerOwned::Made).map_err(CallError::Api);
+impl Drop for Waits<'_> {
+    fn drop(&mut self) {
+        if self.is_waiting {
+            self.process.tries.unawaited(self.session, self.job);
+            self.session.work.jobs().cancel(self.job);
+        }
     }
-    let job = start(process, session, caller, work)?;
+}
+
+/// Runs `work` for `caller` as a job of `session`. A short one is waited for and leaves no job, unless it lasts.
+pub(super) async fn begin(process: &Arc<Process>, session: &Arc<Session>, caller: Caller, work: Work) -> Reply<TryAnswerOwned> {
+    let is_short = work.is_short();
+    let (job, over) = start(process, session, Try::new(session, caller, is_short), work)?;
+    if is_short {
+        return waited_for(process, session, job, over).await;
+    }
+    session.note(ChangeKind::Jobs);
     // one that ended meanwhile is answered with its result
     process.tries.found(session, job).map_err(CallError::Api)
 }
 
-/// Starts `work` as a job.
-fn start(process: &Arc<Process>, session: &Arc<Session>, caller: Caller, work: Work) -> Reply<JobId> {
+/// The answer of the short try `job`, which is `over` once its job ended: what it came to, or that it lasts.
+async fn waited_for(process: &Process, session: &Session, job: JobId, mut over: Receiver<()>) -> Reply<TryAnswerOwned> {
+    let waits = Waits { process, session, job, is_waiting: true };
+    let late = process.clock.sleep_until(process.clock.now() + AT_ONCE_WAIT_MAX);
+    let ended = async {
+        (&mut over).await.ok();
+        true
+    };
+    let lasted = async {
+        late.await;
+        false
+    };
+    if !futures_lite::future::or(ended, lasted).await {
+        if process.tries.outlasts(session, job) {
+            waits.end();
+            session.note(ChangeKind::Jobs);
+            return process.tries.found(session, job).map_err(CallError::Api);
+        }
+        // it ended this moment, and its job is about to
+        over.await.ok();
+    }
+    waits.end();
+    let outcome = process.tries.take(session, job);
+    session.work.jobs().forget(job);
+    session.note(ChangeKind::Jobs);
+    outcome.map(TryAnswerOwned::Made).map_err(CallError::Api)
+}
+
+/// Starts `work` as the job of `new`, and tells when that ended.
+fn start(process: &Arc<Process>, session: &Arc<Session>, new: Try, work: Work) -> Reply<(JobId, Receiver<()>)> {
+    let caller = new.caller();
     let started = session.work.jobs().start(TRYING, caller.id, WORKING);
     let Ok((job, stop)) = started else {
         return Err(CallError::Api(StepsErrorOwned::Busy));
     };
     // it takes its place under one lock and as a job that is there, so nobody's answer goes for one that does not run
-    if !process.tries.enter(Try::new(session, job, caller)) {
+    if !process.tries.enter(new.as_job(job)) {
         drop_job(session, job);
         return Err(CallError::Api(StepsErrorOwned::Busy));
     }
@@ -158,15 +203,15 @@ fn start(process: &Arc<Process>, session: &Arc<Session>, caller: Caller, work: W
         drop_job(session, job);
         return Err(Error::denied(Refusal::Stopped.to_string()).into());
     }
+    let (tells, over) = oneshot::channel();
     let (kept, task) = (Arc::downgrade(process), Arc::clone(session));
-    let begun = session.tasks.blocking(TASK, Box::new(move || run_as_job(&kept, &task, (job, stop), work)));
+    let begun = session.tasks.blocking(TASK, Box::new(move || run_as_job(&kept, &task, (job, stop, tells), work)));
     if let Err(error) = begun {
         process.tries.forget(session, job);
         drop_job(session, job);
         return Err(Error::unavailable(format!("the step did not start: {error}")).into());
     }
-    session.note(ChangeKind::Jobs);
-    Ok(job)
+    Ok((job, over))
 }
 
 /// Takes `job` off the list of `session`: it never began, and nobody was told of it.
@@ -176,8 +221,8 @@ fn drop_job(session: &Session, job: JobId) {
     jobs.forget(job);
 }
 
-/// Runs `work` as `job` of `session` and keeps what it came to, before the job is told to have ended.
-fn run_as_job(process: &Weak<Process>, session: &Session, (job, stop): (JobId, Stop), work: Work) {
+/// Runs `work` as `job` of `session` and keeps what it came to, before the job is told to have ended. `tells` goes last.
+fn run_as_job(process: &Weak<Process>, session: &Session, (job, stop, tells): (JobId, Stop, Sender<()>), work: Work) {
     let told = Cell::new(None);
     let tell = |done: Permille<u16>, phase: &'static str| {
         if told.replace(Some((done, phase))) != Some((done, phase)) {
@@ -186,7 +231,7 @@ fn run_as_job(process: &Weak<Process>, session: &Session, (job, stop): (JobId, S
         }
     };
     let stopping: Stopping = Arc::new(move || stop.asked());
-    let mut ending = Ending { process, session, job, outcome: None };
+    let mut ending = Ending { process, session, job, outcome: None, _tells: tells };
     ending.outcome = Some(work.run(&stopping, &tell));
 }
 
@@ -198,6 +243,8 @@ struct Ending<'a> {
     job: JobId,
     /// What the try came to; `None` until its work ended.
     outcome: Option<Outcome>,
+    /// Dropped after all of this: the call that waits then finds the job ended.
+    _tells: Sender<()>,
 }
 
 impl Drop for Ending<'_> {
