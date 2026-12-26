@@ -16,6 +16,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A histogram shows the mean, the standard deviation and named percentiles over its bars (TL-19).
 - A histogram can stand beside the trace of its values, on one value axis (TL-19).
 - Events another view points at, selects or marks light their bars in a histogram (TL-19).
+- A map has lines of equal value at a button, and Shift and a drag zoom to a box (DATA-10).
+- In plots and maps the arrow keys read the marks; P pins a card (DATA-5, DATA-10).
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
 - Guide topic `sound` for agents: presets for clicks, burst statistics, samples, export (AI-31).
 - `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).
@@ -75,6 +77,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
+- Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).

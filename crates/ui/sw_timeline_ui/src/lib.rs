@@ -35,7 +35,6 @@ mod app_bar;
 mod ask;
 #[cfg(not(target_arch = "wasm32"))]
 mod bursts;
-mod charts;
 mod comments;
 mod compared;
 mod cursor;

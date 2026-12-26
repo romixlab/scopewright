@@ -104,18 +104,22 @@ impl Builder<'_> {
 
     /// The axis of the heights: from 0, or on a log one from under the lowest bar.
     fn heights(&self) -> Option<Axis> {
-        let title = match self.settings.measure {
-            Measure::Counts => "Values",
-            Measure::Ccdf => "Share at or above",
+        let axis = match self.settings.measure {
+            Measure::Counts => Axis::new("Values", "").whole(),
+            Measure::Ccdf => Axis::new("Share at or above", ""),
         };
         let heights = || self.bins.heights().iter().copied().filter(|height| *height > 0.0);
         let most = heights().fold(0.0, f64::max);
-        let axis = Axis::new(title, "");
         Some(match self.settings.height_scale {
             BinScale::Linear => axis,
             BinScale::Log => {
                 let least = heights().fold(most, f64::min);
-                axis.scale(Scale::Log).over(Span::new(least / LOG_ROOM, most * LOG_ROOM)?)
+                let mut ends = [least / LOG_ROOM, most * LOG_ROOM];
+                if self.settings.measure == Measure::Counts {
+                    // the counts beside the bars' have a number too: an axis with one tells no scale
+                    ends = [ends[0].min((least - 1.0).max(1.0 / LOG_ROOM)), ends[1].max(most + 1.0)];
+                }
+                axis.scale(Scale::Log).over(Span::new(ends[0], ends[1])?)
             }
         })
     }

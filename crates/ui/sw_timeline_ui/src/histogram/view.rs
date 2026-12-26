@@ -5,13 +5,14 @@ use super::chart::{Drawn, Shows, Spread, chart};
 use super::toolbar::{self, Tool};
 use super::trace::{Trace, value};
 use crate::linked::Reading;
+use eventfull_timeline::input::input_map;
 use eventfull_view::histogram::{Bins, PowerLaw, Range, Scale, Settings, TrackValues, raised, span_text};
 use eventfull_view::{Highlight, Shared, ViewContext, ViewLink, group_digits};
 use serde::{Deserialize, Serialize};
 use sw_api_types::eventfull_core::ItemRef;
 use sw_capture::eventfull_store::{EventReads, StoreError};
 use ve_chart::{Hit, Side};
-use ve_chart_ui::{BoxDoes, Card, ChartResponse, ChartView};
+use ve_chart_ui::{Card, ChartResponse, ChartView, Drag};
 
 /// Most events of another view's mark whose bars are lit.
 const LIT_MAX: usize = 4_096;
@@ -77,7 +78,7 @@ impl View {
         Self {
             link: ViewLink::new(ctx),
             settings,
-            chart: ChartView::new(id).without_controls().on_drag(BoxDoes::Choose),
+            chart: ChartView::new(id).without_controls().on_drag(Drag::Choose),
             shows: Shows { marks, ..Shows::default() },
             others: (Vec::new(), true),
             drag_from: None,
@@ -141,7 +142,8 @@ impl View {
             self.plot_rect = None;
             return lit;
         };
-        self.chart.set_gestures(crate::charts::gestures(ui.ctx()));
+        let keys = input_map(ui.ctx());
+        self.chart.set_wheel_keys(keys.wheel, keys.strips);
         let mut view = self.chart.view().clone();
         view.fine_lines = Some(self.settings.fine_lines);
         self.chart.set_view(view);

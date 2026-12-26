@@ -2,8 +2,8 @@
 
 use super::item::{Item, Kind};
 use super::place::{Handle, Part};
-use crate::plot::first_upper;
 use crate::plot::words::amount;
+use crate::plot::words::first_upper;
 use eventfull_dataset::Unit;
 use ww_si::{Count, units};
 

@@ -35,7 +35,7 @@ pub fn series_in(store: &Store, tracks: Option<&[TrackId]>) -> Option<TrackRef> 
 /// Every track of `store` a lane draws: those put on the timeline and those being written.
 pub(crate) fn tracks_of(store: &Store) -> BTreeSet<TrackId> {
     let Ok(shown) = store.snapshot() else { return BTreeSet::new() };
-    let written = shown.runs.values().flat_map(|run| writes(store, run));
+    let written = shown.runs.values().flat_map(|run| writes(store, (&shown, run)));
     shown.layers.keys().copied().chain(written).collect()
 }
 

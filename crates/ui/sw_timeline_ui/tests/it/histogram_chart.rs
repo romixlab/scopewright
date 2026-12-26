@@ -119,7 +119,7 @@ fn the_mean_the_spread_and_percentiles_stand_over_the_bars() {
 fn a_bar_lights_its_places_in_the_trace_and_its_events_on_the_timeline() {
     let (mut h, commands, points) = shown(true);
     let bar = middle(&h);
-    let bar = pos2(histogram(&h).plot_rect().expect("bars").left() + 60.0, bar.y);
+    let bar = pos2(histogram(&h).plot_rect().expect("bars").left() + 6.0, bar.y);
     h.hover_at(bar);
     picture(&mut h, "histogram_beside_trace");
     click(&mut h, bar);

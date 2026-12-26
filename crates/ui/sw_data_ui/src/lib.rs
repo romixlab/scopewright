@@ -11,7 +11,6 @@ mod empty;
 mod entry;
 mod family;
 mod finder;
-mod fonts;
 mod inspect;
 mod limits;
 mod list;

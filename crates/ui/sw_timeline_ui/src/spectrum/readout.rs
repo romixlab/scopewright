@@ -48,12 +48,17 @@ fn decibels(power: Power) -> f64 {
     10.0 * power.get().log10()
 }
 
+/// The frequency of `tone` to a tenth of a hertz, in a prefix of its own as on the ticks: `62.5 Hz`, `1.5 kHz`.
+fn tone_frequency(tone: &Tone) -> String {
+    ve_chart::Unit::new("Hz").text((tone.frequency.get() * 10.0).round() / 10.0)
+}
+
 /// What `tone` is called: H1 is the fundamental, H2 twice it.
 pub(super) fn tone_name(tone: &Tone) -> String {
     match tone.is {
         ToneIs::Fundamental => "H1".to_owned(),
         ToneIs::Harmonic(times) => format!("H{times}"),
-        ToneIs::Other => ve_chart::Unit::new("Hz").text((tone.frequency.get() * 10.0).round() / 10.0),
+        ToneIs::Other => tone_frequency(tone),
     }
 }
 
@@ -163,7 +168,7 @@ pub(super) fn tones(ui: &mut egui::Ui, (lines, sound): (&Lines, bool), look: &mu
             let below = fundamental.map_or(0.0, |first| db - first);
             let trail = format!("{} {unit}  {} dBc", level(db + lines.of_tones), level(below));
             let is_read = read.is_some_and(|read| (read - at).abs() <= lines.least * 2.0);
-            let row = ListRow::new(format!("{name}  {}", frequency(at, lines.across))).trail(trail).selected(is_read);
+            let row = ListRow::new(format!("{name}  {}", tone_frequency(tone))).trail(trail).selected(is_read);
             let row = list.row(row.tooltip(about_tone(tone)));
             if row.hovered() {
                 under = Some(at);
@@ -289,7 +294,7 @@ pub(super) fn notes((spectrum, lines): (&Spectrum, &Lines), look: &Look) -> Vec<
     if !look.no_peaks {
         let unit = lines.reference.of_tones().unit();
         let tone = |tone: &Tone| {
-            let at = ve_chart::Unit::new("Hz").text((tone.frequency.get() * 10.0).round() / 10.0);
+            let at = tone_frequency(tone);
             let name = if tone.is == ToneIs::Other {
                 "Tone".to_owned()
             } else {
