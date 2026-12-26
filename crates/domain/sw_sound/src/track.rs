@@ -84,10 +84,7 @@ impl TrackSound {
         // asked before the read: a take that ends between the two is read whole at the next
         let records = clock.and_then(|clock| store.covered(run, clock)).is_some();
         let grid = Grid::of(&store.read_run(run)?, track, shape.rate, None)?;
-        let first = grid.origin().0.checked_add(shift.0).map(Tick);
-        let first = first.ok_or(SoundError::NotSound("it starts past the clock's ticks"))?;
-        let end = shape.tick_of(first, grid.end()).ok_or(SoundError::NotSound("it ends past the clock's ticks"))?;
-        let span = TickSpan::new(first, end).ok_or(SoundError::NotSound("it ends before it starts"))?;
+        let span = span_of(&grid, shift, shape)?;
         let length = if records { None } else { span.len() };
         Ok(Self {
             store,
@@ -96,7 +93,7 @@ impl TrackSound {
             clock,
             shift,
             info: AudioInfo { rate: shape.rate, channels: shape.channels, length },
-            first,
+            first: span.start(),
             span,
             grid: Arc::new(grid),
             records,
@@ -296,6 +293,14 @@ impl Layout {
             scale: grid.scale.to_f64(),
         })
     }
+}
+
+/// From the first sample of `grid` to just after its last at `shape`, its run's ticks moved by `shift`.
+fn span_of(grid: &Grid, shift: Ticks, shape: SoundShape) -> Result<TickSpan, SoundError> {
+    let first = grid.origin().0.checked_add(shift.0).map(Tick);
+    let first = first.ok_or(SoundError::NotSound("it starts past the clock's ticks"))?;
+    let end = shape.tick_of(first, grid.end()).ok_or(SoundError::NotSound("it ends past the clock's ticks"))?;
+    TickSpan::new(first, end).ok_or(SoundError::NotSound("it ends before it starts"))
 }
 
 /// The rate of a grid of `period` ticks a sample, when it is a whole number of samples a second.
