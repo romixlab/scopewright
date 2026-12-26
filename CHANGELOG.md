@@ -126,6 +126,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Each view button of the device list opens its view, also a dongle's; one the firmware lacks is off (DEV-1).
 - The Meter panel's charts keep 8 s while the meter is recorded, and start empty (PWR-2).
 - The Meter panel says in a fixed place who feeds whom, and draws back flow under the zero line (PWR-2).
+- A click in the pin table changes no light; a request shows as asked after 0.3 s (GPIO-1).
 - A device's stream is opened once: the terminal, the Record panel, recordings and agents each get every byte (DEV-37).
 - Why receiving stopped stays in the terminal until the stream is open again for 2 s; nothing moves (UART-1).
 - The rows of the Record panel keep their height while an input is not connected (REC-2).

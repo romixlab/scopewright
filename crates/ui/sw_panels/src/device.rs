@@ -29,6 +29,17 @@ const CHANGES_PER_FRAME_MAX: Count<Item, u32> = Count::new(1_024);
 /// How long after the device was lost it is looked for again, when the session tells of no change before.
 const LOOK_AGAIN: Millis<u32> = Millis::new(1_000);
 
+/// How long a request is on its way before its control says so: most answers come sooner, and a mark that comes and
+/// goes at once is a flicker.
+const WAIT_SHOWN: Millis<u32> = Millis::new(300);
+
+/// A request on its way.
+struct Waiting {
+    request: &'static str,
+    /// When it was sent, on the window's clock.
+    since: Millis<u64>,
+}
+
 /// A connected device, and its kind in words.
 type Connected = (Device, String);
 
@@ -56,7 +67,9 @@ pub struct DevicePanel<M> {
     live: Live<M>,
     /// The time of the window's clock at which what is read once is read again; `None` while it is.
     read_due: Option<Millis<u64>>,
-    waiting: Vec<&'static str>,
+    /// The window's clock at the last frame.
+    now: Millis<u64>,
+    waiting: Vec<Waiting>,
     refused: BTreeMap<&'static str, String>,
     last: Option<Result<String, String>>,
     questions: Questions,
@@ -78,6 +91,7 @@ impl<M: Model> DevicePanel<M> {
             follow: None,
             live: Live::default(),
             read_due: None,
+            now: Millis::new(0),
             waiting: Vec::new(),
             refused: BTreeMap::new(),
             last: None,
@@ -86,6 +100,7 @@ impl<M: Model> DevicePanel<M> {
 
     /// Takes what the device and the session sent since the last frame. First in each frame; it never blocks.
     pub fn poll(&mut self, ctx: &Context) {
+        self.now = window_time(ctx);
         let (api, place) = (&self.api, &self.place);
         for told in self.feed.poll(ctx, || reach(api, place.clone())) {
             self.told(told.map_err(|failure| failure.to_string()), ctx);
@@ -98,6 +113,10 @@ impl<M: Model> DevicePanel<M> {
         self.follow(ctx);
         self.read_when_due(ctx);
         self.leave_no_question();
+        let shown = self.waiting.iter().map(|waiting| shown_at(waiting.since)).filter(|shown| *shown > self.now).min();
+        if let Some(shown) = shown {
+            ctx.request_repaint_after(shown.saturating_sub(self.now).into());
+        }
     }
 
     /// Takes the answer of one of the panel's calls, or why it gave none.
@@ -199,7 +218,7 @@ impl<M: Model> DevicePanel<M> {
     }
 
     fn answered(&mut self, request: &'static str, result: Result<String, Failed>) {
-        self.waiting.retain(|waiting| *waiting != request);
+        self.waiting.retain(|waiting| waiting.request != request);
         let result = result.or_else(|failed| question::not_sent(&failed).ok_or_else(|| failed.to_string()));
         match &result {
             Ok(_) => drop(self.refused.remove(request)),
@@ -227,7 +246,7 @@ impl<M: Model> DevicePanel<M> {
             Ok(Told::Answered(request, result, live::read_again::<M>(&device).await))
         };
         match self.feed.send(|| spawn(&self.api, request, move |_| call)) {
-            Ok(()) => self.waiting.push(request),
+            Ok(()) => self.waiting.push(Waiting { request, since: self.now }),
             Err(full) => self.answered(request, Err(Failed::new(full.to_string()))),
         }
     }
@@ -250,7 +269,7 @@ impl<M: Model> DevicePanel<M> {
         }
         let call = async move { Ok(Told::Answered(request, asked.await, Vec::new())) };
         match self.feed.send(|| spawn(&self.api, request, move |_| call)) {
-            Ok(()) => self.waiting.push(request),
+            Ok(()) => self.waiting.push(Waiting { request, since: self.now }),
             Err(full) => self.answered(request, Err(Failed::new(full.to_string()))),
         }
     }
@@ -282,7 +301,7 @@ impl<M: Model> DevicePanel<M> {
 
     /// Whether the request `request` is on its way.
     pub fn is_waiting(&self, request: &str) -> bool {
-        self.waiting.contains(&request)
+        self.waiting.iter().any(|waiting| waiting.request == request)
     }
 
     /// What the last request did, or why it was refused: as the foot of [Self::card] says it.
@@ -324,10 +343,11 @@ impl<M: Model> DevicePanel<M> {
         }
     }
 
-    /// The state of the control that sends the request `request`: at work while it is on its way, the reason after a
-    /// refusal, [Self::state] otherwise.
+    /// The state of the control that sends the request `request`: at work once it has been on its way for
+    /// [WAIT_SHOWN], the reason after a refusal, [Self::state] otherwise.
     pub fn state_of(&self, request: &str) -> State {
-        if self.is_waiting(request) {
+        let is_slow = |waiting: &Waiting| waiting.request == request && shown_at(waiting.since) <= self.now;
+        if self.waiting.iter().any(is_slow) {
             return State::busy("asked");
         }
         match (self.state(), self.refused.get(request)) {
@@ -391,6 +411,11 @@ fn reach(api: &Api, place: Place) -> Promise<Told, Failed> {
             Ok(Told::Reached(connected, question::open(&caller).await))
         }
     })
+}
+
+/// When a request sent at `since` shows as on its way.
+fn shown_at(since: Millis<u64>) -> Millis<u64> {
+    since.saturating_add(widened(WAIT_SHOWN))
 }
 
 fn widened(time: Millis<u32>) -> Millis<u64> {
@@ -478,8 +503,8 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_request_refused_before_it_is_sent_says_why() {
+    /// A panel of a live device, which reads nothing.
+    fn live() -> DevicePanel<Nothing> {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("tester", Settings::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
@@ -491,12 +516,31 @@ mod tests {
         let place = Place { role: "board".to_owned(), path: String::new() };
         let mut device = DevicePanel::<Nothing>::new(api, place);
         device.live.link = Link::Live;
+        device
+    }
+
+    #[test]
+    fn a_request_shows_as_on_its_way_after_a_while() {
+        let mut device = live();
+        device.now = Millis::new(1_000);
+        device.waiting.push(Waiting { request: "meter.window", since: device.now });
+        assert_eq!(device.state_of("meter.window"), State::Ready, "as it was sent");
+        device.now = Millis::new(1_299);
+        assert_eq!(device.state_of("meter.window"), State::Ready);
+        device.now = Millis::new(1_300);
+        assert_eq!(device.state_of("meter.window"), State::busy("asked"));
+        assert_eq!(device.state_of("meter.reset"), State::Ready, "another one is not on its way");
+    }
+
+    #[test]
+    fn a_request_refused_before_it_is_sent_says_why() {
+        let mut device = live();
         device.refuse("vio.level", &"the voltage is not a number");
         assert_eq!(device.last(), Some(&Err("the voltage is not a number".to_owned())));
         assert_eq!(device.state_of("vio.level"), State::refused("the voltage is not a number"));
         assert!(!device.is_waiting("vio.level"), "nothing is sent");
 
-        device.waiting.push("meter.window");
+        device.waiting.push(Waiting { request: "meter.window", since: Millis::new(0) });
         device.refuse("meter.window", &"the time is infinite");
         assert!(device.is_waiting("meter.window"), "the one on its way is waited for");
     }
