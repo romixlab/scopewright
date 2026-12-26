@@ -5,6 +5,7 @@
 //! written only where the caller may write.
 
 use crate::{DocError, Figure};
+use eventfull_dataset::TableSource;
 use serde_json::Map;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
@@ -15,6 +16,7 @@ use sw_actors::clipped;
 use sw_capture::eventfull_store::Store;
 use sw_capture_api::{JsonTextOwned, READ_REPLY_MAX};
 use sw_chart_board::Board;
+use sw_chart_tables::Tables;
 use sw_charts_api::{CHART_ABOUT_MAX, CHART_KIND_MAX, CHART_KINDS_MAX, CHART_PATH_MAX, ChartErrorOwned, ChartKindOwned, OpenedChartOwned};
 use sw_layouts_api::{Layouts, WidgetPlace};
 #[cfg(not(target_arch = "wasm32"))]
@@ -125,7 +127,8 @@ impl<H: ChartHost> ChartsArea<H> {
     }
 }
 
-/// The chart of the description `json`; the files it names are looked for as the caller of `cx` reads files.
+/// The chart of the description `json`; the files it names are looked for as the caller of `cx` reads files, the tables in
+/// the project that caller is on.
 #[cfg(not(target_arch = "wasm32"))]
 fn figure(host: &impl ChartHost, cx: CallContext, json: &str) -> Result<Figure, DocError> {
     let find = |name: &str| {
@@ -133,13 +136,23 @@ fn figure(host: &impl ChartHost, cx: CallContext, json: &str) -> Result<Figure, 
         host.file(&cx, Access::Read, named)
             .map_err(|refused| crate::FileError(format!("the caller may not read this file: {refused}")))
     };
-    Figure::read(json, &crate::Files(find))
+    let files = crate::Files(find);
+    Figure::read(json, &Tables { find: |path: &str| table(host, &cx, path), files })
 }
 
 /// The chart of the description `json`; the browser gives no files.
 #[cfg(target_arch = "wasm32")]
-fn figure(_host: &impl ChartHost, _cx: CallContext, json: &str) -> Result<Figure, DocError> {
-    Figure::read(json, &crate::NoFiles)
+fn figure(host: &impl ChartHost, cx: CallContext, json: &str) -> Result<Figure, DocError> {
+    let files = crate::NoFiles;
+    Figure::read(json, &Tables { find: |path: &str| table(host, &cx, path), files })
+}
+
+/// The table at `path` of the project that the caller of `cx` is on.
+fn table(host: &impl ChartHost, cx: &CallContext, path: &str) -> Result<Arc<dyn TableSource>, crate::FileError> {
+    let store = host
+        .store(cx)
+        .map_err(|error| crate::FileError(format!("no project to look for the table in: {error}")))?;
+    sw_chart_tables::stored(&store, path)
 }
 
 /// Draws `figure` to the new file `file`, and what was read from it, with the file's path.
