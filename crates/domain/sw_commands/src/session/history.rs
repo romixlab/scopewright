@@ -32,7 +32,7 @@ impl<'a> HistoryLevel<'a> {
         if !store.paths_changed_by(made).is_empty() {
             session.note(ChangeKind::Data);
         }
-        crate::scripts::project_changed(self.process, &session, me.id);
+        crate::scripts::project_changed(&**self.process, &session, me.id);
         Ok(())
     }
 }

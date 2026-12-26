@@ -1,0 +1,183 @@
+//! What the scripts need of the process (SCR-1), and the scripts as the app reads them.
+
+use crate::process::Process;
+use crate::scripts::{self, ScriptDraft, ScriptHost, ScriptedSession, Scripting, ScriptsEnd, StaysOn};
+use crate::state::Session;
+use crate::working::Program;
+use crate::{Commands, Served};
+use std::path::PathBuf;
+use std::sync::atomic::Ordering;
+use std::sync::{Arc, MutexGuard};
+use sw_actors::{Actors, Connection, ProjectKey};
+use sw_api::ScopewrightByPath;
+use sw_api_types::{ActorId, EntryRef, SessionId};
+use sw_script::Api;
+use sw_script_api::{ScriptId, ScriptRunId, ScriptRunSpec, ScriptsError};
+use sw_session::{Editor, ItemError, Tapes};
+use sw_session_api::{ChangeKind, SessionInfoOwned};
+use sw_session_host::lock::locked;
+use sw_session_host::{Clock, Tasks};
+use wire_weaver::CallContext;
+use wire_weaver::call::{CallError, Error};
+
+impl ScriptedSession for Session {
+    fn id(&self) -> SessionId {
+        self.id
+    }
+
+    fn key(&self) -> ProjectKey {
+        Self::key(self)
+    }
+
+    fn record(&self) -> [u8; 16] {
+        self.record
+    }
+
+    fn stores(&self) -> u64 {
+        self.stores.load(Ordering::Acquire)
+    }
+
+    fn has_left(&self) -> bool {
+        self.left.load(Ordering::Acquire)
+    }
+
+    fn info(&self) -> SessionInfoOwned {
+        Self::info(self)
+    }
+
+    fn tapes(&self) -> MutexGuard<'_, Tapes> {
+        Self::tapes(self)
+    }
+
+    fn note(&self, what: ChangeKind) {
+        Self::note(self, what);
+    }
+
+    fn edit_scripts(
+        &self,
+        cx: &CallContext,
+        edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>,
+        refused: impl FnOnce(&ItemError) -> Option<ScriptsError>,
+    ) -> Result<EntryRef, CallError<ScriptsError>> {
+        self.edit(cx, crate::edits::Args::FIRST, edit, refused)
+    }
+}
+
+impl ScriptHost for Process {
+    type Session = Session;
+
+    fn scripting(&self) -> &Scripting {
+        &self.scripts
+    }
+
+    fn actors(&self) -> &Arc<Actors> {
+        &self.actors
+    }
+
+    fn clock(&self) -> &Arc<dyn Clock> {
+        &self.clock
+    }
+
+    fn tasks(&self) -> &Arc<dyn Tasks> {
+        &self.tasks
+    }
+
+    fn sessions(&self) -> Vec<Arc<Session>> {
+        Self::sessions(self)
+    }
+
+    fn session(&self, id: SessionId) -> Option<Arc<Session>> {
+        self.with_sessions(|sessions| sessions.get(id).cloned())
+    }
+
+    fn session_of(&self, cx: &CallContext) -> Result<Arc<Session>, Error> {
+        Self::session(self, cx)
+    }
+
+    fn api(self: &Arc<Self>, caller: Connection) -> Api {
+        let commands = Commands { process: self.clone(), caller, project: None };
+        let cx = commands.caller();
+        let root = ScopewrightByPath::<Served>::new(commands.served()).with_api(crate::api());
+        Api::new(Arc::new(root), cx)
+    }
+
+    fn seat_script<T>(
+        &self,
+        (connection, of): (Connection, Connection),
+        project: ProjectKey,
+        join: impl FnOnce() -> Result<(T, ActorId), Error>,
+    ) -> Result<(T, ActorId), Error> {
+        // Before the script joins, while its starter surely sits there: it never acts without its starter's bounds.
+        let seat = locked(&self.seats).seat_of(of);
+        let (held, actor) = join()?;
+        locked(&self.seats).take_as(connection, seat);
+        let project = self.open_project(project.session).filter(|(open, _)| *open == project);
+        let (project, _) = project.ok_or_else(|| Error::unavailable("the script's project closed before the run started"))?;
+        locked(&self.works).join_script((connection, Program::Actor(actor)), of, project);
+        Ok((held, actor))
+    }
+
+    fn run_on_demo(
+        self: &Arc<Self>,
+        cx: &CallContext,
+        spec: ScriptRunSpec,
+    ) -> impl Future<Output = Result<ScriptRunId, CallError<ScriptsError>>> + Send {
+        crate::script_demo::run(self, cx, spec)
+    }
+
+    fn device_at(&self, at: u32) -> Option<(String, Option<String>)> {
+        crate::gate::seat(self, at)
+    }
+
+    fn text_changed(&self, session: &Arc<Session>, actor: ActorId, script: ScriptId) {
+        self.decoders.text_changed(&crate::session::host_of(session), script);
+        sw_jobs::scripted::text_changed(session, actor, script);
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn library(&self) -> Option<PathBuf> {
+        locked(&self.folders).as_ref().map(|folders| folders.root().join("library"))
+    }
+
+    /// The web keeps no files.
+    #[cfg(target_arch = "wasm32")]
+    fn library(&self) -> Option<PathBuf> {
+        None
+    }
+
+    fn output_folder(&self) -> Option<PathBuf> {
+        self.script_output()
+    }
+}
+
+impl Commands {
+    /// What the person typed into `script` of `session` last, also once it is saved ([ScriptDraft::is_unsaved]).
+    pub fn script_draft(&self, session: SessionId, script: ScriptId) -> Option<Arc<ScriptDraft>> {
+        self.process.scripts.drafts.of(session, script)
+    }
+
+    /// Keeps `draft` as what the person typed into `script` of `session`. A session that is not open keeps none.
+    pub fn keep_script_draft(&self, session: SessionId, script: ScriptId, draft: Arc<ScriptDraft>) {
+        scripts::keep_draft(&*self.process, session, script, draft);
+    }
+
+    /// The names of the scripts that run in `session`, of every open project for `None`, the oldest first.
+    pub fn running_scripts(&self, session: Option<SessionId>) -> Vec<String> {
+        scripts::running(&*self.process, session)
+    }
+
+    /// Stops every script, before a quit.
+    pub fn end_scripts(&self) -> ScriptsEnd {
+        scripts::end_all(&self.process)
+    }
+
+    /// What the scripts of the open projects left on.
+    pub fn left_on(&self) -> Vec<StaysOn> {
+        scripts::left_on(&*self.process)
+    }
+
+    /// What scripts of projects that closed left on, since the last call.
+    pub fn take_left_on(&self) -> Vec<StaysOn> {
+        scripts::take_left_on(&*self.process)
+    }
+}

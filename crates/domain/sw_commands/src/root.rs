@@ -30,7 +30,7 @@ impl sw_api::Scopewright for Commands {
     type Library<'a> = LibraryArea<'a>;
     type Actors<'a> = ActorsArea<'a>;
     type Updates<'a> = UpdatesArea<'a>;
-    type Scripts<'a> = ScriptsArea<'a>;
+    type Scripts<'a> = ScriptsArea<'a, crate::process::Process>;
     type Picture<'a> = PictureArea<'a>;
     type Areas<'a> = AreasArea<'a>;
     type Reports<'a> = ReportsArea<'a>;
@@ -68,7 +68,7 @@ impl sw_api::Scopewright for Commands {
         UpdatesArea::new(&self.process)
     }
 
-    fn scripts(&self) -> ScriptsArea<'_> {
+    fn scripts(&self) -> ScriptsArea<'_, crate::process::Process> {
         ScriptsArea::new(&self.process)
     }
 

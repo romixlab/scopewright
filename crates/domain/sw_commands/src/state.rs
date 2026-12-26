@@ -86,7 +86,7 @@ pub(crate) fn record_of(record: [u8; 16], id: SessionId) -> [u8; 16] {
 }
 
 /// One session of the process.
-pub(crate) struct Session {
+pub struct Session {
     pub(crate) id: SessionId,
     pub(crate) actors: Arc<Actors>,
     pub(crate) clock: Arc<dyn Clock>,

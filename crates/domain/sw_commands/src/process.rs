@@ -27,7 +27,7 @@ use sw_session_host::sessions::Sessions;
 use sw_session_host::{Clock, Tasks};
 
 /// What [Commands](crate::Commands), the [Gate](crate::Gate) and the mounted devices share.
-pub(crate) struct Process {
+pub struct Process {
     pub(crate) actors: Arc<Actors>,
     pub(crate) clock: Arc<dyn Clock>,
     pub(crate) tasks: Arc<dyn Tasks>,

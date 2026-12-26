@@ -172,7 +172,7 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
 
     let demo = Demo::open(process, &me.name, actor_name(&text.info.name)).await?;
     let api = demo.api(Starter { actors: process.actors.clone(), id: me.id });
-    let (table, checked) = checked(process, &language, &text, api.table().await?).await?;
+    let (table, checked) = checked(&**process, &language, &text, api.table().await?).await?;
     if let Some(error) = check::first_error(&checked) {
         return Err(CallError::Api(ScriptsError::Faulty { at: error.at }));
     }

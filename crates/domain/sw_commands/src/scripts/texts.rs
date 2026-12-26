@@ -5,15 +5,11 @@
 //! held while another is taken: a change says which state of the project it was planned on, and is planned again when
 //! that is no more the state.
 
-use super::{Reply, Scripting};
-use crate::edits::Args;
-use crate::process::Process;
-use crate::state::Session;
+use super::{Reply, ScriptHost, ScriptedSession, Scripting};
 use logweaver_marks::Text;
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use sw_api_types::{ActorId, ActorKind, EntryRef, SessionId};
 use sw_script::known::{Known, TextHash};
 use sw_script::store::{Put, Stamp, Store, Stored};
@@ -33,7 +29,7 @@ const LEFT_OUT_LOGGED_MAX: usize = 16;
 
 /// The texts of the process.
 #[derive(Default)]
-pub(crate) struct Texts {
+pub struct Texts {
     stores: HashMap<SessionId, Store>,
     /// The scripts this person, or an agent of theirs, wrote on this PC, and those the person ran here.
     known: Known,
@@ -55,11 +51,11 @@ pub(super) struct Place {
 }
 
 impl Place {
-    pub(super) fn of(session: &Session) -> Self {
+    pub(super) fn of(session: &impl ScriptedSession) -> Self {
         let file = session.info().path.map(|path| path.0.to_string());
         Self {
             file,
-            session: format!("{:032x}", u128::from_be_bytes(session.record)),
+            session: format!("{:032x}", u128::from_be_bytes(session.record())),
         }
     }
 
@@ -168,25 +164,25 @@ impl Texts {
 impl Scripting {
     /// The script `script` of `session` with its text, as of the last command, edit or opening there; its `info.waits`
     /// says whether a first run by the person is missing.
-    pub(crate) fn script(&self, session: SessionId, script: ScriptId) -> Option<ScriptTextOwned> {
+    pub fn script(&self, session: SessionId, script: ScriptId) -> Option<ScriptTextOwned> {
         let texts = locked(&self.texts);
         texts.stores.get(&session)?.get(script, &texts.known).ok()
     }
 
     /// The scripts of `session` that are for `used_as`, by name.
-    pub(crate) fn of_use(&self, session: SessionId, used_as: ScriptUse) -> Vec<ScriptInfoOwned> {
+    pub fn of_use(&self, session: SessionId, used_as: ScriptUse) -> Vec<ScriptInfoOwned> {
         let texts = locked(&self.texts);
         let all = texts.stores.get(&session).map(|store| store.list(&texts.known).into_inner()).unwrap_or_default();
         all.into_iter().filter(|info| info.used_as == used_as).collect()
     }
 
     /// Whether session `id` has a script, which keeps it open.
-    pub(crate) fn holds(&self, id: SessionId) -> bool {
+    pub fn holds(&self, id: SessionId) -> bool {
         locked(&self.texts).stores.get(&id).is_some_and(|store| !store.is_empty())
     }
 
     /// Stops the runs of session `id`, which closed, and forgets its scripts.
-    pub(crate) fn forget(&self, id: SessionId) {
+    pub fn forget(&self, id: SessionId) {
         self.runs.forget(id);
         self.drafts.forget(id);
         locked(&self.texts).stores.remove(&id);
@@ -196,42 +192,41 @@ impl Scripting {
 /// Reads the scripts of the project `session` opened, and what is known on this PC. It blocks on the disk. Call it
 /// before the session's results are resumed: they ask for their scripts.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn opened(process: &Process, session: &Session) {
-    if !locked(&process.scripts.texts).is_read
-        && let Some(library) = disk::library(process)
+pub fn opened<H: ScriptHost>(host: &H, session: &H::Session) {
+    if !locked(&host.scripting().texts).is_read
+        && let Some(library) = disk::library(host)
     {
-        take_lists(process, disk::lists(&library));
+        take_lists(host, disk::lists(&library));
     }
-    follow(process, session);
+    follow(host, session);
 }
 
 /// Follows a change of the project of `session` made past the `scripts` commands, such as an undo, and tells the
 /// analyses and decoders whose text it changed, as `actor`.
-pub(crate) fn project_changed(process: &Process, session: &Arc<Session>, actor: ActorId) {
-    follow(process, session);
+pub fn project_changed<H: ScriptHost>(host: &H, session: &Arc<H::Session>, actor: ActorId) {
+    follow(host, session);
     let (changed, is_changed) = {
-        let mut texts = locked(&process.scripts.texts);
-        let store = texts.store(session.id);
+        let mut texts = locked(&host.scripting().texts);
+        let store = texts.store(session.id());
         (store.take_changed(), store.take_is_changed())
     };
-    tell(process, session, actor, changed);
+    tell(host, session, actor, changed);
     if is_changed {
         session.note(ChangeKind::Scripts);
     }
 }
 
 /// Tells the analyses and decoders of `scripts` that their text changed, went, or may run now.
-pub(super) fn tell(process: &Process, session: &Arc<Session>, actor: ActorId, scripts: impl IntoIterator<Item = ScriptId>) {
+pub(super) fn tell<H: ScriptHost>(host: &H, session: &Arc<H::Session>, actor: ActorId, scripts: impl IntoIterator<Item = ScriptId>) {
     for script in scripts {
-        process.decoders.text_changed(&crate::session::host_of(session), script);
-        sw_jobs::scripted::text_changed(session, actor, script);
+        host.text_changed(session, actor, script);
     }
 }
 
 /// Brings the store of `session` to what its project holds.
-pub(super) fn follow(process: &Process, session: &Session) {
-    let texts = &process.scripts.texts;
-    let followed = locked(texts).stores.get(&session.id).and_then(Store::stamp);
+pub(super) fn follow<H: ScriptHost>(host: &H, session: &H::Session) {
+    let texts = &host.scripting().texts;
+    let followed = locked(texts).stores.get(&session.id()).and_then(Store::stamp);
     let (stamp, found) = {
         let tapes = session.tapes();
         let stamp = stamp(session, &tapes);
@@ -240,23 +235,20 @@ pub(super) fn follow(process: &Process, session: &Session) {
         }
         (stamp, tapes.scripts())
     };
-    let stored = found.scripts.into_iter().map(|script| stored(process, script)).collect();
-    let is_first = locked(texts).follow(session.id, stamp, (found.given, stored));
+    let stored = found.scripts.into_iter().map(|script| stored(host, script)).collect();
+    let is_first = locked(texts).follow(session.id(), stamp, (found.given, stored));
     if is_first {
         note_left_out(&found.left_out);
     }
 }
 
 /// The state `tapes`, those of `session`, are in.
-fn stamp(session: &Session, tapes: &Tapes) -> Stamp {
-    Stamp {
-        project: session.stores.load(Ordering::Acquire),
-        version: tapes.project_version(),
-    }
+fn stamp(session: &impl ScriptedSession, tapes: &Tapes) -> Stamp {
+    Stamp { project: session.stores(), version: tapes.project_version() }
 }
 
-fn stored(process: &Process, StoredScript { item, script, changed_by }: StoredScript) -> Stored {
-    let is_person = |id: &ActorId| process.actors.get(*id).is_some_and(|actor| actor.kind == ActorKind::Person);
+fn stored<H: ScriptHost>(host: &H, StoredScript { item, script, changed_by }: StoredScript) -> Stored {
+    let is_person = |id: &ActorId| host.actors().get(*id).is_some_and(|actor| actor.kind == ActorKind::Person);
     Stored {
         item,
         script,
@@ -284,18 +276,18 @@ fn note_left_out(left_out: &[(EntryRef, LeftOut)]) {
 /// Makes the change `plan` gives for the scripts of `session`, as the caller of `cx`, and tells who depends on them. An
 /// entry another actor makes meanwhile is never lost: the change is planned again on what the project holds then.
 /// Returns what was written, and whether its text is known on this PC from now on.
-pub(super) fn change(
-    process: &Process,
+pub(super) fn change<H: ScriptHost>(
+    host: &H,
     cx: &CallContext,
-    session: &Arc<Session>,
+    session: &Arc<H::Session>,
     plan: impl Fn(&Store) -> Result<Write, ScriptsError>,
 ) -> Reply<(Write, bool)> {
-    let caller = process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
+    let caller = host.actors().me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
     for _ in 0..TRIES_MAX {
-        follow(process, session);
+        follow(host, session);
         let (planned_on, write, learns) = {
-            let mut texts = locked(&process.scripts.texts);
-            let store = texts.store(session.id);
+            let mut texts = locked(&host.scripting().texts);
+            let store = texts.store(session.id());
             let (planned_on, write) = (store.stamp(), plan(store).map_err(CallError::Api)?);
             let learned = match &write {
                 Write::Text(put) if texts.may_learn(caller.kind) => Some(put.script.text.clone()),
@@ -308,23 +300,22 @@ pub(super) fn change(
             (planned_on, write, learned.is_some())
         };
         let is_stale = Cell::new(false);
-        let made = session.edit(
+        let made = session.edit_scripts(
             cx,
-            Args::FIRST,
             |tapes, by| {
-                if planned_on != Some(stamp(session, tapes)) {
+                if planned_on != Some(stamp(&**session, tapes)) {
                     return Err(ItemError::TakeBack(TakeBackError::ChangedSince));
                 }
                 written(tapes, by, &write)
             },
             |error| {
                 is_stale.set(matches!(error, ItemError::TakeBack(TakeBackError::ChangedSince)));
-                None::<ScriptsError>
+                None
             },
         );
         match made {
             Ok(_) => {
-                project_changed(process, session, caller.id);
+                project_changed(host, session, caller.id);
                 return Ok((write, learns));
             }
             Err(_) if is_stale.get() => {}
@@ -377,42 +368,42 @@ fn entry(project: &str, script: ScriptId, path: &str) -> String {
 
 /// Takes what was read from the disk, unless another call did meanwhile.
 #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the web build has no folder to read"))]
-fn take_lists(process: &Process, [known, seen, ran]: [Known; 3]) {
-    let mut texts = locked(&process.scripts.texts);
+fn take_lists<H: ScriptHost>(host: &H, [known, seen, ran]: [Known; 3]) {
+    let mut texts = locked(&host.scripting().texts);
     if !texts.is_read {
         (texts.known, texts.seen, texts.ran, texts.is_read) = (known, seen, ran, true);
     }
 }
 
 /// Reads what is known on this PC, once. Without the app's folders it is what this process learns.
-pub(super) async fn read_lists(process: &Process) -> Result<(), Error> {
+pub(super) async fn read_lists<H: ScriptHost>(host: &H) -> Result<(), Error> {
     #[cfg(not(target_arch = "wasm32"))]
-    if !locked(&process.scripts.texts).is_read
-        && let Some(library) = disk::library(process)
+    if !locked(&host.scripting().texts).is_read
+        && let Some(library) = disk::library(host)
     {
-        let lists = sw_session_host::host::blocking(&*process.tasks, "known-scripts", move || disk::lists(&library)).await?;
-        take_lists(process, lists);
+        let lists = sw_session_host::host::blocking(&**host.tasks(), "known-scripts", move || disk::lists(&library)).await?;
+        take_lists(host, lists);
     }
     #[cfg(target_arch = "wasm32")]
-    let _ = process;
+    let _ = host;
     Ok(())
 }
 
 /// Adds `added` to `list`, here and on the disk. A disk that refuses is logged: the text is then unknown at the next
 /// start, and the person is asked once more.
-pub(super) async fn remember(process: &Process, list: List, added: &[String]) {
+pub(super) async fn remember<H: ScriptHost>(host: &H, list: List, added: &[String]) {
     {
-        let mut texts = locked(&process.scripts.texts);
+        let mut texts = locked(&host.scripting().texts);
         added.iter().for_each(|text| texts.list(list).add(text));
     }
     if added.is_empty() {
         return;
     }
     #[cfg(not(target_arch = "wasm32"))]
-    if let Some(library) = disk::library(process) {
+    if let Some(library) = disk::library(host) {
         let added = added.to_vec();
         let work = move || library.remember(list.into(), &added);
-        let written = sw_session_host::host::blocking(&*process.tasks, "known-scripts", work).await;
+        let written = sw_session_host::host::blocking(&**host.tasks(), "known-scripts", work).await;
         match written {
             Ok(Ok(())) => {}
             Ok(Err(error)) => disk::refused(&error),
@@ -424,12 +415,10 @@ pub(super) async fn remember(process: &Process, list: List, added: &[String]) {
 /// The lists on the disk.
 #[cfg(not(target_arch = "wasm32"))]
 mod disk {
-    use super::List;
-    use crate::process::Process;
+    use super::{List, ScriptHost};
     use logweaver_marks::Text;
     use sw_script::known::Known;
     use sw_script::library::{self, Library};
-    use sw_session_host::lock::locked;
 
     impl From<List> for library::List {
         fn from(list: List) -> Self {
@@ -442,8 +431,8 @@ mod disk {
     }
 
     /// The folder of the lists; `None` for a process without folders.
-    pub(super) fn library(process: &Process) -> Option<Library> {
-        locked(&process.folders).as_ref().map(|folders| Library::new(folders.root().join("library")))
+    pub(super) fn library(host: &impl ScriptHost) -> Option<Library> {
+        host.library().map(Library::new)
     }
 
     /// All lists. One that cannot be read is empty: what was in it waits for a run again.
