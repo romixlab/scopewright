@@ -7,6 +7,8 @@ use crate::work::Offers;
 use eventfull_module_api::{ShapeOwned, is_own_group};
 use eventfull_module_host::{ModuleFile, Place, Standing};
 use sw_modules::InUse;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// The id of the app's own module of exports. What continues it is the app's too.
 pub const APP: &str = "tech.vhrd.scopewright";
@@ -48,6 +50,9 @@ pub struct ProgramRow {
     /// there while [Self::module] is new, as the person was not asked about what it can be used for here. `None` where its
     /// files do not read.
     pub listed: Option<Standing>,
+    /// How many other versions of it, older or newer, the person allowed beside these files: each may start if its files
+    /// come back. Zero where these files are not allowed.
+    pub others: Count<Item, u64>,
     /// What it does for Scopewright, each contract it serves that this version knows.
     pub works: Vec<WorkRow>,
     /// Why it cannot be used for anything, whatever the person allows.
@@ -208,6 +213,10 @@ fn refusal(file: &ModuleFile, works: &[WorkRow]) -> Option<String> {
 /// The row of `one` alone, with why the exports' side refuses it.
 fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
     let listed = one.file.as_ref().ok().map(|file| agreed.list().standing(file));
+    let others = match (&one.file, &listed) {
+        (Ok(file), Some(Standing::Allowed(_) | Standing::Lacking { .. })) => agreed.list().others(file).map(|_| 1_u64).sum(),
+        _ => 0,
+    };
     let work = |(work, offers): &(Work, Result<Offers, String>)| WorkRow {
         work: *work,
         is_asked: one.file.as_ref().is_ok_and(|file| agreed.is_asked(file, *work)),
@@ -234,6 +243,7 @@ fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
         place: one.place,
         module,
         listed,
+        others: Count::new(others),
         works,
         refusal,
         is_like_own: false,
