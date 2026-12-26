@@ -20,9 +20,9 @@ pub(super) fn listed<T>(ui: &mut Ui, what: &str, items: &[T], mut each: impl FnM
     if rest.is_empty() {
         return;
     }
-    // spirit-level: allow(ui-more-count) the header of a fold that opens to every one of them
-    let header = format!("{} more {what}", rest.len());
-    let (header, _) = ve_basics::fold_rest(ui, ("step-list", what), header, |ui| rest.iter().for_each(|item| each(ui, item)));
+    let (header, _) = ve_basics::fold_rest(ui, ("step-list", what), format!("{} more {what}", rest.len()), |ui| {
+        rest.iter().for_each(|item| each(ui, item));
+    });
     Tip::new("The rest of the list").text("Opens or closes it.").show(header);
 }
 

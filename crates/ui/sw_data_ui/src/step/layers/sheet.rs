@@ -57,6 +57,22 @@ fn greatest(cells: impl Iterator<Item = f64>) -> f64 {
     cells.map(f64::abs).filter(|size| size.is_finite()).fold(0.0, f64::max)
 }
 
+/// `cells` less those of each of `parts`; missing where one of them is.
+fn less<'a>(cells: &[f64], parts: impl Iterator<Item = &'a Held>) -> Vec<f64> {
+    let mut rest = cells.to_vec();
+    for part in parts {
+        let cells = part.cells.iter().copied().chain(core::iter::repeat(f64::NAN));
+        rest.iter_mut().zip(cells).for_each(|(rest, part)| *rest -= part);
+    }
+    rest
+}
+
+/// Whether `a` and `b` have cells in the same rows and are nowhere further apart than `least`.
+fn is_same(a: &[f64], b: &[f64], least: f64) -> bool {
+    let apart = || a.iter().zip(b).map(|(a, b)| a - b);
+    apart().any(f64::is_finite) && greatest(apart()) <= least
+}
+
 impl Sheet {
     /// The columns of `axes` as they went in, with their errors.
     pub(super) fn new(source: &dyn TableSource, axes: &Axes) -> Result<Self, DatasetError> {
@@ -181,31 +197,25 @@ impl Sheet {
         }
     }
 
+    /// The columns of `kind` beside the input that are about its column `of`, without those of errors.
+    fn about(&self, of: Option<ColumnIndex>, kind: Kind) -> impl Iterator<Item = &Held> {
+        let beside = self.held.iter().filter(|held| held.is_beside && !held.is_error());
+        beside.filter(move |held| held.of == of && held.kind == kind)
+    }
+
+    /// What the input `of` has left, see [Self::rests].
     fn rest(&self, of: Option<ColumnIndex>, least: f64) -> Option<(Column, Vec<f64>)> {
-        let about = |kind: Kind| {
-            self.held
-                .iter()
-                .filter(move |held| held.is_beside && !held.is_error() && held.of == of && held.kind == kind)
-        };
+        let about = |kind: Kind| self.about(of, kind);
         let input = about(Kind::Input).next()?;
         let base = about(Kind::Result).next().or_else(|| about(Kind::Over).next())?;
         let has_unit = |held: &&Held| is_one_unit(&held.column.unit, &input.column.unit);
         if !has_unit(&base) {
             return None;
         }
-        let mut rest = input.cells.clone();
-        for part in core::iter::once(base).chain(about(Kind::Taken).filter(has_unit)) {
-            let cells = part.cells.iter().copied().chain(core::iter::repeat(f64::NAN));
-            rest.iter_mut().zip(cells).for_each(|(rest, part)| *rest -= part);
-        }
+        let rest = less(&input.cells, core::iter::once(base).chain(about(Kind::Taken).filter(has_unit)));
         let least = least * greatest(input.cells.iter().copied());
-        let is_same = |held: &Held| {
-            let apart = held.cells.iter().zip(&rest).map(|(own, rest)| own - rest);
-            let has_any = held.cells.iter().zip(&rest).any(|(own, rest)| (own - rest).is_finite());
-            has_any && greatest(apart) <= least
-        };
         let mut own = self.held.iter().filter(|held| held.kind == Kind::Own && held.is_beside && has_unit(held));
-        if greatest(rest.iter().copied()) <= least || own.any(is_same) {
+        if greatest(rest.iter().copied()) <= least || own.any(|own| is_same(&own.cells, &rest, least)) {
             return None;
         }
         Some((input.column.clone(), rest))
