@@ -22,6 +22,7 @@ pub use convert::{plot_from_kept, plot_to_keep};
 pub use drawn::{Drawn, DrawnOn};
 pub use pointed::{point_at_row, pointed_row};
 
+use crate::fonts;
 use crate::limits;
 use crate::open::OpenTable;
 use crate::picked::Picked;
@@ -343,6 +344,7 @@ impl PlotView {
 
     /// The plot with its labels, and the line that says what is pointed at. Gives what else is to say.
     fn plot(&mut self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) -> Vec<String> {
+        fonts::add_raised_minus(ui.ctx());
         let tokens = Tokens::of_ui(ui);
         let line = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
         let below = line * (1 + self.notes) as f32;

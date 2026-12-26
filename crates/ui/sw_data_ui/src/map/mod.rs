@@ -14,6 +14,7 @@ mod zoom;
 use self::cut::{CutPlot, Line};
 use self::draw::{ColourScale, Drawing, Parts, Pen};
 use self::picture::{Look, Picture};
+use crate::fonts;
 use crate::open::OpenGrid;
 use crate::reading::{Reader, Reading};
 use egui::{Label, PointerButton, Rect, Response, Sense, Ui, Vec2, WidgetInfo, WidgetType, vec2};
@@ -271,6 +272,7 @@ impl MapView {
             notice(ui, Tone::Crit, "The range of this map or of its colours is no range of numbers.");
             return;
         }
+        fonts::add_raised_minus(ui.ctx());
         let t = Tokens::of_ui(ui);
         let pen = Pen::of(ui, &t);
         let room = vec2(width, ui.available_height()).max(Vec2::ZERO);

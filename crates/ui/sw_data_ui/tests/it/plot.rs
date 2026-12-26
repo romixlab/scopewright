@@ -376,6 +376,19 @@ fn the_row_under_the_pointer_has_a_card_beside_its_column() {
 }
 
 #[test]
+fn a_power_of_ten_has_its_raised_minus() {
+    let h = window(table("ten", ten()), Some(single()));
+    let place = |text: &str| {
+        let font = egui::FontId::proportional(12.0);
+        let galley = h.ctx.fonts_mut(|fonts| fonts.layout_no_wrap(text.to_owned(), font, egui::Color32::WHITE));
+        let glyph = galley.rows.first().and_then(|row| row.glyphs.first().copied());
+        glyph.expect("a glyph").uv_rect
+    };
+    // a character of the private use area that no font here has is drawn as the missing one
+    assert_ne!(place("\u{207b}"), place("\u{e0ff}"));
+}
+
+#[test]
 fn a_button_turns_the_fine_lines_off_and_on() {
     let mut h = window(table("ten", ten()), Some(single()));
     let with = shapes(&h).len();
