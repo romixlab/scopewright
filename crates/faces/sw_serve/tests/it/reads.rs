@@ -320,6 +320,33 @@ async fn a_chart_of_a_file_elsewhere_asks_for_that_file() {
     assert!(is_error, "{told}");
 }
 
+/// The person is told how large the file is before it is taken in; the agent learns that from no approval.
+#[tokio::test(flavor = "multi_thread")]
+async fn how_large_a_file_elsewhere_is_only_the_person_is_told() {
+    let (bench, file) = bench();
+    let mut settings = sw_settings::Settings::default();
+    settings.data.ask_above = ww_si::Bytes::new(6);
+    bench.commands.use_settings(sw_settings::Base::new(settings, &[]));
+    let (client, _host, _shown, _door) = far(&bench).await;
+    let new = json!({
+        "from": { "Disk": file.to_str().expect("UTF-8") }, "becomes": "File", "path": "files/run.csv", "conditions": [],
+        "note": "", "replace": false,
+    });
+    let import = ask(&client, "execute", "data.import", json!({ "new": new }));
+    let looks = async {
+        until("the call waits for the person", || bench.waiting() == 1).await;
+        let filter = json!({ "filter": { "actor": null, "pending": true } });
+        let (is_error, told) = ask(&client, "query", "actors.approvals", filter).await;
+        assert!(!is_error, "{told}");
+        (told, answers(&bench, AnswerOwned::Once).await)
+    };
+    let ((is_error, answer), (told, question)) = tokio::join!(import, looks);
+    assert!(!is_error, "{answer}");
+    let says = question.says.as_str();
+    assert!(says.contains("more than"), "{says}");
+    assert!(told.contains("data.import") && !told.contains("more than"), "{told}");
+}
+
 /// What lies at a path is told neither by a refusal without a question nor by the lack of one.
 #[cfg(unix)]
 #[tokio::test(flavor = "multi_thread")]

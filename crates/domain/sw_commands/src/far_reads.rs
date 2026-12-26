@@ -174,6 +174,16 @@ mod on_disk {
         (!is_closed).then_some(file)
     }
 
+    /// The file that the call at `path` of the caller of `cx`, an agent on another PC, would read where it names `named`: for the
+    /// question alone, never to open it. `None` for any other caller too.
+    pub(crate) fn meant(process: &Process, cx: &CallContext, (path, named): (&str, &str)) -> Option<PathBuf> {
+        if !process.actors.is_far(connection(cx)) {
+            return None;
+        }
+        let folders = locked(&process.folders).clone()?;
+        named_by(process, &folders, (path, named))
+    }
+
     /// Where `file` leads: a project that is open counts as inside.
     fn judged(process: &Process, folders: &Folders, file: &Path) -> Place {
         match sw_actors::leads_to(&own(folders), file) {
@@ -224,7 +234,7 @@ mod on_disk {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use on_disk::{asked, given, references_in};
+pub(crate) use on_disk::{asked, given, meant, references_in};
 
 /// A page of the web reads no file by its path.
 #[cfg(target_arch = "wasm32")]

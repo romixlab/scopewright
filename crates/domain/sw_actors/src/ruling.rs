@@ -14,7 +14,7 @@ use std::sync::Arc;
 use sw_api_types::{
     APPROVAL_ARGS_MAX, ActorId, ActorInfoOwned, ActorKind, ApprovalId, ApprovalOwned, ApprovalStateOwned, Authority, Decision,
     DeviceKeyOwned, DeviceMatchOwned, Effects, GrantId, INSTRUCTION_FILES_MAX, INSTRUCTION_PATH_MAX, InstructionFileOwned, NotKept,
-    PATH_MAX, PC_MAX, RoleOwned, SESSION_NAME_MAX, SessionSpan, SessionTime,
+    PATH_MAX, PC_MAX, RoleOwned, SAYS_MAX, SESSION_NAME_MAX, SessionSpan, SessionTime,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
@@ -44,6 +44,8 @@ pub struct Call<'a> {
     /// The file outside the app's folders, its links resolved, that it reads for an agent on another PC: it asks unless a
     /// kept grant covers the reading of files, whatever else lets the call run.
     pub reads: Option<&'a Path>,
+    /// What it asks in words, for the approval; empty where the path and the arguments say it all.
+    pub says: &'a str,
 }
 
 /// The arguments of a call as an approval shows them. The gate asks for them only as it holds a call for a person: a
@@ -482,6 +484,7 @@ fn hold(state: &mut State, call: &Call<'_>, (question, asking): (Question, Askin
         once: call.once,
         runs_on: pc.map(|pc| MaxLen::new(clipped(&pc, PC_MAX)).expect("clipped to PC_MAX")),
         keeps: kept::shown(&scope),
+        says: MaxLen::new(clipped(call.says, SAYS_MAX)).expect("clipped to SAYS_MAX"),
     };
     let opening = Opening {
         approval,

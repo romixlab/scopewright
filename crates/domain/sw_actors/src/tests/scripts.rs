@@ -88,6 +88,7 @@ fn a_call_past_its_own_project_asks_for_every_agent_and_script() {
         rights,
         instructions: &[],
         reads: None,
+        says: "",
         ..cycle(connection)
     };
     for connection in [AGENT, SCRIPT] {

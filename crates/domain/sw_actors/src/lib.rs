@@ -24,7 +24,7 @@ mod tile;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
-pub use data::{DataCall, DataFrom, DataReason, DataRules, asks, is_decided, is_settled, makers, question};
+pub use data::{DataCall, DataFrom, DataReason, DataRules, asks, is_decided, is_settled, makers, question, removes, takes_in};
 pub use far::FarText;
 pub use kept::is_guarded;
 pub use paths::{Access, PathRefused, Reach, confine, confine_file, confine_unhidden};

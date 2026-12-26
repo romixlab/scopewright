@@ -102,8 +102,10 @@ impl sw_actors_api::Actors for ActorsArea<'_> {
         let mut approvals = self.process.actors.approvals(filter, self.process.clock.now());
         approvals.retain(|approval| seen.has(approval.actor));
         if !self.process.is_person(connection(cx)) {
-            // where a link leads, and which of two files is there, only the person is told
-            approvals.iter_mut().for_each(|approval| approval.reads = None);
+            // where a link leads, which of two files is there and how large it is, only the person is told
+            for approval in approvals.iter_mut().filter(|approval| approval.reads.is_some()) {
+                (approval.reads, approval.says) = (None, MaxLen::default());
+            }
         }
         Ok(first(approvals))
     }

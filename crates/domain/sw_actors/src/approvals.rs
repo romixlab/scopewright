@@ -314,6 +314,7 @@ mod tests {
             once: false,
             runs_on: None,
             keeps: KeepsOwned::Not { why: NotKept::NoAgent },
+            says: MaxLen::default(),
         };
         Opening {
             approval,

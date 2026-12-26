@@ -75,6 +75,7 @@ impl Asking {
             rights: Rights::Policy,
             instructions: &[],
             reads: None,
+            says: "",
         };
         match actors.rule(&call, now) {
             Ruling::Held { waiter, .. } => waiter,

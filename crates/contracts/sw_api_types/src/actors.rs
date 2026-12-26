@@ -24,6 +24,8 @@ pub const PATH_MAX: usize = 256;
 pub const ARGS_TEXT_MAX: usize = 1024;
 /// Longest JSON text of a command's arguments an approval shows, in bytes: as much as one MCP message carries.
 pub const APPROVAL_ARGS_MAX: usize = 1_048_576;
+/// Longest sentence an approval says of its call, in bytes.
+pub const SAYS_MAX: usize = 2048;
 /// Longest reason text, in bytes.
 pub const REASON_MAX: usize = 256;
 
@@ -302,6 +304,9 @@ pub struct Approval<'i> {
     pub runs_on: Option<MaxLen<&'i str, PC_MAX>>,
     /// Whether `Answer::Always` can be given to it.
     pub keeps: Keeps<'i>,
+    /// What it asks, to stand after the name of who asks: `wants to remove bench, which you put in: 3 entries`. A name in
+    /// it comes from a stranger. Empty where the command and its arguments say it all.
+    pub says: MaxLen<&'i str, SAYS_MAX>,
 }
 
 /// A person's answer to an approval.

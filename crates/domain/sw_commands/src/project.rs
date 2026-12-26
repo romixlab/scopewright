@@ -475,6 +475,8 @@ pub(crate) fn close(session: &Session, discard: bool, after: After) -> Reply<()>
     };
     let saved = project.as_ref().is_some_and(|project| !project.untitled_now() && !project.read_only());
     close_tapes(session, saved, captures)?;
+    #[cfg(not(target_arch = "wasm32"))]
+    session.outside.clear();
     if let Some(project) = project.as_mut() {
         after_close(project, after);
     }

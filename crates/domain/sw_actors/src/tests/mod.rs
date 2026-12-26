@@ -90,6 +90,7 @@ fn cycle(connection: Connection) -> Call<'static> {
         rights: Rights::Policy,
         instructions: &[],
         reads: None,
+        says: "",
     }
 }
 
@@ -209,6 +210,7 @@ fn hard_rules_come_before_the_policy() {
         rights: Rights::Gives,
         instructions: &[],
         reads: None,
+        says: "",
         device: Device::App,
         ..cycle(AGENT)
     };
@@ -383,6 +385,7 @@ fn cuts() -> Call<'static> {
         rights: Rights::Asks,
         instructions: &[],
         reads: None,
+        says: "",
         ..cycle(AGENT)
     }
 }

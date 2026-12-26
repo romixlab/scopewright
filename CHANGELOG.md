@@ -11,6 +11,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent on another PC asks before it reads a file outside the app's folders; the question names the file (AI-32).
 - A script that an agent on another PC wrote any of asks before it reads a file elsewhere, whoever runs it (AI-32).
 - The list before a script's first run names the commands that read a file of this PC (SCR-1).
+- An import can keep any file as it is, byte for byte, in the window and by `data.import` (DATA-2).
+- `data.open_outside` opens a read-only copy of a file in another program, for the person alone; never a script (DATA-2).
 - The spectrum names tones and harmonics, lists them with distortion and noise figures, and draws the noise floor (TL-291).
 - Spectrum cursors show their difference; limits say where and by how much they are passed (TL-291).
 - Live shows the spectrum of the newest samples while recording, with average and highest hold (TL-291).
@@ -85,6 +87,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- An approval of a data command says in a sentence what it asks: names, size, version, target path (DATA-9).
+- An agent's file or import that would use the room of `data.keep_free` asks once, no longer refused (DATA-2).
+- One connection puts in at most 8 files at once; others never keep a person out (DATA-2).
+- A `scopewright.toml` inside the app's own folder is not read as project settings unless `--config` names it (PLAT-18).
 - A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
@@ -110,6 +116,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A yes to `data.take_out` or `data.remove` counts for the entries as shown; changed ones are refused (DATA-9).
+- Every part of `data.put_file` says the same for `replace`, or is refused (DATA-2).
+- `data.ask_above` counts decoded bytes, and those of files begun and not finished (DATA-9).
+- `data.take_out` never writes to the app's own folders or a `scopewright.toml` for an agent (DATA-9).
+- `data.take_out` looks at the target drive's room, and its result is an act (DATA-2).
+- Names of entries, columns and units with characters that are not seen are refused, or cleaned in an import (DATA-2).
 - The scripts' help gives whole examples for deeply nested arguments, such as those of `data.steps.try_step` (SCR-1).
 - Views and analyses find a series, such as a sound, while it is still being recorded (TL-291).
 - An untitled project that holds only tables or grids is kept at a quit like any other (DATA-4).

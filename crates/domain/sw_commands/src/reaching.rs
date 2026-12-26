@@ -1,6 +1,7 @@
 //! The commands that reach past the project of the call, or lose what it holds: they ask the person whatever the policy allows.
 
 use crate::data_asks;
+use crate::data_shown::{IMPORTING, PUTTING, Weight};
 use crate::gate::{Args, BindingKey, Leave as Bound};
 use crate::process::Process;
 use crate::state::Session;
@@ -72,9 +73,6 @@ const FOLLOWING: &str = "session.inputs.readings";
 
 /// The commands that save the caller's project, as harmless as [HARMLESS] where that project is the caller's own.
 const SAVING: [&str; 2] = ["session.project.save", "session.project.save_as"];
-
-/// The command that puts a file into the project, part by part.
-const PUTTING: &str = "data.put_file";
 
 /// Whether a call asks the person even where the policy allows it.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -157,29 +155,11 @@ fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>
             !process.session(cx).is_ok_and(is_quiet)
         }
         WAITING => cuts(process, cx, args),
-        PUTTING => is_large(process, cx, args),
+        PUTTING | IMPORTING => Weight::of(process, cx, (path, args)).asks(),
         _ if TAKING.contains(&path) => cuts(process, cx, args),
         SEATING => !recorded_elsewhere(process, cx).is_empty(),
         _ => false,
     }
-}
-
-/// Whether the part of a file in `args` is the one with which it passes the setting data.ask_above: a file is asked
-/// for once. A person's own window asks them before it sends one.
-fn is_large(process: &Process, cx: &CallContext, args: &Args<'_>) -> bool {
-    let Ok(session) = process.session(cx) else { return false };
-    let ask_above = locked(&process.settings).settings_of(session.id).data.ask_above.get();
-    let args = args.whole().and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok());
-    let Some(part) = args.as_ref().and_then(|args| args.get("part")) else {
-        return true;
-    };
-    let at = part.get("at").and_then(|at| ww_si::exact_units::serde::with_unit::deserialize(at).ok());
-    let Some(at) = at.map(ww_si::Bytes::<u64>::get) else { return true };
-    let content = part.get("content");
-    let bytes = content.and_then(|content| content.get("Bytes")?.as_array().map(Vec::len));
-    let text = content.and_then(|content| content.get("Text")?.as_str().map(str::len));
-    let len = bytes.or(text).unwrap_or(0) as u64;
-    at <= ask_above && ask_above < at.saturating_add(len)
 }
 
 /// Whether [asks] decides on the call at `path` by what is so as it asks: the command checks that again as it runs.
