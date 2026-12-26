@@ -7,17 +7,29 @@ use eventfull_export_host::api::ShapeKind;
 use std::path::{Path, PathBuf};
 use sw_session_api::ExportRefused;
 
+/// Opens the runs of a lane, a source each: only a format that holds runs apart asks for them.
+type Runs = Box<dyn FnOnce() -> Result<Sources, OpenError>>;
+/// What a module is given, a track each.
+pub(crate) type Sources = Vec<Box<dyn Source>>;
+
 /// The data of an export, ready to be read once.
 pub struct Opened {
     /// What it is called.
     title: String,
     source: Box<dyn Source>,
+    /// The same data with its runs apart; `None` where it has no runs.
+    runs: Option<Runs>,
 }
 
 impl Opened {
     /// The data of `source`, called `title`.
     pub fn of(title: String, source: Box<dyn Source>) -> Self {
-        Self { title, source }
+        Self { title, source, runs: None }
+    }
+
+    /// The same data, whose runs `runs` opens apart.
+    pub(crate) fn with_runs(self, runs: impl FnOnce() -> Result<Sources, OpenError> + 'static) -> Self {
+        Self { runs: Some(Box::new(runs)), ..self }
     }
 
     /// What it is called.
@@ -37,14 +49,16 @@ impl Opened {
 
     /// The same data as a table.
     pub(crate) fn table(self) -> Result<Self, OpenError> {
-        Ok(Self { source: table::table(self.source)?, title: self.title })
+        Ok(Self::of(self.title, table::table(self.source)?))
     }
 
-    /// The same data in a shape `format` takes: as it is, else as a table.
+    /// The same data in a shape `format` takes: as it is, else as a table; its runs apart only for a format that holds
+    /// them so.
     pub(crate) fn fit(self, format: &Chosen) -> Result<Self, OpenError> {
         let shape = self.source.track().shape.kind();
-        if shape.is_some_and(|shape| format.takes(shape)) {
-            Ok(self)
+        if let Some(shape) = shape.filter(|shape| format.takes(*shape)) {
+            let runs = self.runs.filter(|_| format.takes_runs(shape));
+            Ok(Self { runs, ..self })
         } else if format.takes(ShapeKind::Table) {
             self.table()
         } else {
@@ -52,9 +66,11 @@ impl Opened {
         }
     }
 
-    /// Its title and its sources, as a module is asked.
-    pub(crate) fn parts(self) -> (String, [Box<dyn Source>; 1]) {
-        (self.title, [self.source])
+    /// Its title and its sources, as a module is asked: a run each where it has its runs apart, else one.
+    pub(crate) fn parts(self) -> Result<(String, Sources), OpenError> {
+        let runs = self.runs.map_or_else(|| Ok(Vec::new()), |open| open())?;
+        let sources = if runs.is_empty() { vec![self.source] } else { runs };
+        Ok((self.title, sources))
     }
 }
 
@@ -62,7 +78,7 @@ impl Opened {
 pub struct Ready {
     format: Chosen,
     title: String,
-    sources: [Box<dyn Source>; 1],
+    sources: Sources,
     targets: Vec<PathBuf>,
 }
 
@@ -72,7 +88,7 @@ pub struct Ready {
 ///
 /// [WriteError] when the format does not take the data or its settings.
 pub fn ready(opened: Opened, format: Chosen, path: &Path) -> Result<Ready, WriteError> {
-    let (title, sources) = opened.fit(&format)?.parts();
+    let (title, sources) = opened.fit(&format)?.parts()?;
     let targets = modules::targets(path, &format.check(&title, &sources)?);
     Ok(Ready { format, title, sources, targets })
 }

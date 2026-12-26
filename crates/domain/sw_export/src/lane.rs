@@ -106,6 +106,29 @@ pub(crate) fn lane(captures: &Captures, track: TrackId, span: Option<TickSpan>) 
     })
 }
 
+/// The runs that `track` shows over `span` of session time, all of it for `None`, in time's order, each from the first
+/// tick it shows to the last. Between them another run may show.
+///
+/// # Errors
+///
+/// As [lane].
+pub(crate) fn run_spans(captures: &Captures, track: TrackId, span: Option<TickSpan>) -> Result<Vec<(RunId, TickSpan)>, CaptureError> {
+    let lane = captures.store().timeline()?.track(track)?;
+    let shift = lane.clock.and_then(|clock| captures.placement().shift(clock)).unwrap_or(Ticks(0));
+    let own = span.map(|span| moved(span, Ticks(shift.0.saturating_neg())));
+    let reach = own.or_else(|| lane.layers.iter().filter_map(|layer| layer.reach).reduce(TickSpan::hull));
+    let Some(reach) = reach else { return Ok(Vec::new()) };
+    let mut runs: Vec<(RunId, TickSpan)> = Vec::new();
+    for part in lane.coverage(reach) {
+        let Some(owner) = part.owner else { continue };
+        match runs.iter_mut().find(|(run, _)| *run == owner.run) {
+            Some((_, span)) => *span = span.hull(part.span),
+            None => runs.push((owner.run, part.span)),
+        }
+    }
+    Ok(runs.into_iter().map(|(run, span)| (run, moved(span, shift))).collect())
+}
+
 impl LaneReader {
     /// The span read, in session time: the one asked for, or all the lane reaches. One still recorded reaches to the
     /// end of time.

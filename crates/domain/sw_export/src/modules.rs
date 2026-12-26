@@ -9,6 +9,7 @@ use crate::listed::{Entry, for_others, info, unread};
 use crate::settings::{self, Layers};
 use crate::starts::{Program, StartFailed, StartedBy, Starts, Stopping};
 use core::ops::ControlFlow;
+use eventfull_export_arrow::Arrow;
 use eventfull_export_can::{Asc, Candump, Pcapng};
 use eventfull_export_host::api::{ExportModuleDyn, FormatInfoOwned, Formats, Preview, ShapeKind, VerdictOwned};
 use eventfull_export_host::{ExportError, Exporter, Order, Output, Progress, Source};
@@ -140,7 +141,8 @@ impl Modules {
             .format(Vcd)
             .format(Candump)
             .format(Asc)
-            .format(Pcapng);
+            .format(Pcapng)
+            .format(Arrow);
         let shape = module.shape().map_err(ModuleError::Shape)?;
         let known = Known::new(Served::Here(Box::new(module)), shape)?;
         let listed = info(&known.shape, &known.formats, &Entry::built_in());
@@ -445,6 +447,12 @@ impl Chosen {
     /// Whether it takes data of `shape` as it is.
     pub(crate) fn takes(&self, shape: ShapeKind) -> bool {
         self.info.takes.iter().any(|takes| takes.shape == shape)
+    }
+
+    /// Whether its files hold the runs of a lane of `shape` apart, each a track of its own. A program is given one track.
+    pub(crate) fn takes_runs(&self, shape: ShapeKind) -> bool {
+        let is_own = matches!(self.known.served, Served::Here(_));
+        is_own && self.info.takes.iter().any(|takes| takes.shape == shape && takes.tracks_max > 1)
     }
 
     /// The settings of a layer it does not take, by group.

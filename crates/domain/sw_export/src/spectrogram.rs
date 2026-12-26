@@ -70,7 +70,7 @@ struct Layout {
 ///
 /// The sentence that says why the track is not exported as a spectrogram.
 pub(crate) fn head(captures: &Captures, track: TrackId) -> Result<TrackOwned, &'static str> {
-    let nobody = Origin { project: String::new(), file: None, app: String::new() };
+    let nobody = Origin::default();
     match lay(captures, track, None) {
         Ok(layout) => layout.track_of(captures, &nobody).map_err(|_error| "The spectrogram did not read."),
         Err(OpenError::NotSeries) => Err(NO_GRID),

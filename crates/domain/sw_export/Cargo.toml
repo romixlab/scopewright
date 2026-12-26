@@ -15,6 +15,7 @@ eventfull_export_host = { workspace = true }
 # the kit of the module that is part of the app, and the wording of its cells, which a preview shares
 eventfull_export_module = { workspace = true }
 # the formats of that module
+eventfull_export_arrow = { workspace = true }
 eventfull_export_can = { workspace = true }
 eventfull_export_json = { workspace = true }
 eventfull_export_npy = { workspace = true }
@@ -38,8 +39,11 @@ sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
+# the names and starts of runs, as the Python package tells them
+sw_project_reader = { workspace = true }
 # the columns of an item type and its values
 sw_reader = { workspace = true }
+sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["std"] }
 sw_settings = { workspace = true }
 sw_sound = { workspace = true }
@@ -53,9 +57,15 @@ ww_si = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+# reads the Arrow files back
+arrow-array = { workspace = true }
+arrow-ipc = { workspace = true }
+arrow-schema = { workspace = true }
 # reads the workbook back, so the round trip is checked by another implementation
 calamine = { workspace = true }
 sw_i2c = { workspace = true }
+# made projects, and the runs of one
+sw_py_testkit = { workspace = true }
 sw_sound_testkit = { workspace = true }
 tempfile = { workspace = true }
 ww_i2c = { workspace = true, features = ["std"] }

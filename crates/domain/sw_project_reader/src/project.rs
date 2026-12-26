@@ -268,8 +268,12 @@ impl Run {
         Ok(only(("track", name), all, |(_, track)| track.name(), told)?.1)
     }
 
-    /// Where its times are counted from.
-    pub(crate) fn origin(&self) -> Result<Tick, ProjectError> {
+    /// Where its times are counted from, on the clock of the project: its start, else its first sample or event.
+    ///
+    /// # Errors
+    ///
+    /// [ProjectError] when its first samples do not read.
+    pub fn origin(&self) -> Result<Tick, ProjectError> {
         if let Some(origin) = self.facts.origin.get() {
             return Ok(*origin);
         }

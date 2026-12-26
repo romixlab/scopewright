@@ -7,6 +7,7 @@ use eventfull_store::describe;
 use eventfull_time::{Tick, TickSpan};
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::Captures;
+use sw_project_reader::Run;
 use sw_session_api::ExportRefused;
 use ww_si::Nanos;
 use ww_si::exact_units::Index;
@@ -24,6 +25,18 @@ pub(crate) fn clock(captures: &Captures) -> Clock {
         start: 0,
         wall_zero: sw_items::tape::is_date(&Nanos::new(zero)).then_some(zero),
     }
+}
+
+/// The clock of one run of `origin`: times are told from its start, else from `first`, the first of it in the file, and as
+/// dates where the run has one. The Python package tells the same start.
+pub(crate) fn run_clock(captures: &Captures, run: Option<&Run>, first: i64) -> Result<Clock, OpenError> {
+    let zero = captures.session().wall_zero().0;
+    let (start, is_dated) = match run {
+        Some(run) => (run.origin()?.0, run.started()?.is_some()),
+        None => (first, true),
+    };
+    let is_date = |zero: &i64| is_dated && zero.checked_add(start).is_some_and(|at| sw_items::tape::is_date(&Nanos::new(at)));
+    Ok(Clock { start, wall_zero: Some(zero).filter(is_date), ..clock(captures) })
 }
 
 /// The span asked for in ticks of the session's clock; `None` for all.

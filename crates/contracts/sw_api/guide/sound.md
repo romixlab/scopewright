@@ -63,8 +63,9 @@ From a sound to figures and a file, without taking the samples out: the app coun
 {"tool":"query","arguments":{"path":"session.exports.offers","args":{"track":"SERIES"}}}
 ```
 
-   Samples go to `wav`, `flac`, `npz` (NumPy) and `csv`, bursts to `csv` and `json` as `Items`. There is no Parquet or
-   Arrow. The person is asked. A relative path is in the projects folder; the answer is a job.
+   Samples go to `arrow`, `wav`, `flac`, `npz` (NumPy) and `csv`, bursts to `arrow`, `csv` and `json` as `Items`.
+   `arrow` keeps the stored numbers with their scale, runs and gaps apart, for Polars and pandas. There is no Parquet.
+   The person is asked. A relative path is in the projects folder; the answer is a job.
 
 ```json
 {"tool":"execute","arguments":{"path":"session.exports.start","args":{"what":{"Series":{"track":"SERIES","span":null,"channels":[]}},"format":"tech.vhrd.scopewright/npz","settings":"","path":"sound","files":[]}}}
