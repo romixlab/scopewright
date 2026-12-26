@@ -49,7 +49,7 @@ fn a_look_says_all_there_is_to_say_of_an_item() {
     assert_eq!((shown.label.as_str(), shown.short.as_str()), ("GPGGA", "G"));
     assert_eq!((shown.colour, shown.severity), (Some(Colour::Teal), Severity::Error));
     assert_eq!(shown.row.as_deref(), Some("gps"));
-    assert_eq!(shown.value, Some(ShownValueOwned { number: 3.3, unit: "V".to_owned() }));
+    assert_eq!(shown.value, Some(ShownValueOwned { number: f64::from(3.3_f32), unit: "V".to_owned() }));
     let rows: Vec<_> = shown.details.iter().map(|row| (row.name.as_str(), row.value.as_str(), row.unit.as_str())).collect();
     let expected = [
         ("Level", "3.3", "V"),

@@ -179,6 +179,7 @@ pub(crate) async fn finish(process: &Process, cx: &CallContext, path: DataPathOw
 }
 
 /// Refuses another place than the project, for a command that works in the project alone.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn check_place(at: &DataRefOwned) -> Reply<()> {
     if at.place == DataPlaceOwned::Project {
         Ok(())

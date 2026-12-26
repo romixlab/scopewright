@@ -306,7 +306,8 @@ async fn a_live_track_and_the_calls_end_when_the_window_closes() {
     assert_eq!(first.expect("a tick").expect("no error").track, track);
 
     assert!(app.is_connected());
-    host.close();
+    // it waits for its tasks, as the window's own thread does
+    tokio::task::spawn_blocking(move || host.close()).await.expect("it closes");
     tokio::time::timeout(WAIT_MAX, app.disconnected()).await.expect("the client hears of it");
     assert!(!app.is_connected());
     let rest = async { while let Some(Ok(_)) = ticks.next().await {} };
@@ -399,7 +400,8 @@ async fn only_this_user_can_open_the_socket() {
     let mode = |path: &std::path::Path| std::fs::metadata(path).expect("it is there").permissions().mode() & 0o777;
     assert_eq!((mode(&bench.dir()), mode(host.api_socket())), (0o700, 0o600));
     let socket = host.api_socket().to_owned();
-    host.close();
+    // it waits for its tasks, as the window's own thread does
+    tokio::task::spawn_blocking(move || host.close()).await.expect("it closes");
     assert!(!socket.exists(), "a closed window leaves no socket");
 }
 
