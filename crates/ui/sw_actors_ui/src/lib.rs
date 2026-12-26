@@ -86,6 +86,8 @@ pub struct AgentsPanel {
     read_error: Option<String>,
     /// What the last command that failed came to, shown until the next one succeeds.
     failed: Option<String>,
+    /// What the last stop leaves, shown until the next command.
+    left: Option<String>,
     reasons: approvals::Reasons,
     policy: policy::Editor,
     /// The waiting call to scroll to, until its card is in view.
@@ -104,6 +106,7 @@ impl AgentsPanel {
             shown: None,
             read_error: None,
             failed: None,
+            left: None,
             reasons: approvals::Reasons::default(),
             policy: policy::Editor::default(),
             sought: None,
@@ -155,11 +158,23 @@ impl AgentsPanel {
         }
         let mut asks = Vec::new();
         let Self {
-            now, feed, shown, read_error, failed, reasons, policy, sought, ..
+            now,
+            feed,
+            shown,
+            read_error,
+            failed,
+            left,
+            reasons,
+            policy,
+            sought,
+            ..
         } = self;
         asks.extend(actors::stop_all(ui, shown.as_ref()));
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
+        }
+        if let Some(left) = left {
+            ve_theme::props::notice(ui, Tone::Warn, left.as_str());
         }
         if let Some(error) = read_error {
             ve_theme::props::notice(ui, Tone::Crit, format!("The actors could not be read: {error}"));
@@ -209,7 +224,8 @@ impl AgentsPanel {
                 }
                 self.shown = Some(shown);
             }
-            Ok(Done::Sent { what, result }) => {
+            Ok(Done::Sent { what, result, kept }) => {
+                self.left = (kept > 0).then(|| text::still_kept(kept));
                 self.failed = result.err().map(|error| format!("{what} failed: {error}"));
             }
             Err(failure) => self.failed = Some(format!("A command failed: {failure}")),

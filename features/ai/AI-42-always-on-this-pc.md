@@ -36,6 +36,7 @@ the yes: it holds in every project and after a restart.
 - A destructive call may have one; the button names the device and the effects. No key takes the button: it needs a click.
 - Only a person gives, reads or takes back one. `actors.answer` with `Always` gives it, `actors.kept_grants` reads them,
   `actors.revoke` takes one back. A policy that refuses, a stop and a rule written by a person go before it.
+- A stop holds the agents it stops and leaves the list as it is: the panel says how many yeses still count for the next agent.
 - The list is `allowed_agents/grants.json` in the app's folder, open to the person's user alone, written whole or not at all
   under a lock. It is read at each question it could answer, so one taken back in another window counts no more at once.
   When a call ran on a grant is noted about once an hour, and never brings back one that was taken out.

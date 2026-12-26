@@ -73,6 +73,8 @@ pub(crate) enum Done {
         what: String,
         /// Why it failed.
         result: Result<(), String>,
+        /// After a stop: how many yeses kept on this PC still count for the next agent.
+        kept: usize,
     },
 }
 
@@ -95,6 +97,7 @@ pub(crate) fn send(api: Caller, command: Command, what: String) -> impl Future<O
     async move {
         let cx = api.cx();
         let area = api.actors();
+        let is_stop = matches!(command, Command::Stop(_));
         let result = match command {
             Command::Answer(approval, answer) => area.answer(&cx, approval, answer).await,
             Command::Stop(actor) => area.stop(&cx, actor).await,
@@ -103,6 +106,11 @@ pub(crate) fn send(api: Caller, command: Command, what: String) -> impl Future<O
             Command::Revoke(grant) => area.revoke(&cx, grant).await,
             Command::SetPolicy(policy) => area.set_policy(&cx, policy).await,
         };
-        Ok(Done::Sent { what, result: result.map_err(|e| e.to_string()) })
+        let kept = match result {
+            // a list that does not read counts for nothing
+            Ok(()) if is_stop => area.kept_grants(&cx).await.map_or(0, |kept| kept.grants.len()),
+            _ => 0,
+        };
+        Ok(Done::Sent { what, result: result.map_err(|e| e.to_string()), kept })
     }
 }
