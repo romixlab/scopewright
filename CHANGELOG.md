@@ -8,7 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- File, Import, Data file… takes the tables of a file into the project; a job shows progress and can be stopped (DATA-6, DATA-15).
+- File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
 - `data.preview_import` and `data.import` take a text in as a table (DATA-6).
 - Settings › Module programs shows how many other versions of a program stay allowed, and takes them back (DATA-14).
 - A baseline's width is set in the axis' unit; steps warn of bands too wide or too narrow (DATA-16).

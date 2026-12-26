@@ -447,18 +447,24 @@ impl Files {
     }
 
     fn done(&mut self, ctx: &egui::Context, jobs: &Jobs, done: Result<Done, Failure<Failed>>) {
-        let done = match done {
-            Ok(done) => done,
-            Err(failure) => return self.notice(Tone::Crit, format!("A file was not opened: {failure}")),
-        };
         match done {
+            Ok(done) => self.did(ctx, jobs, done),
+            Err(failure) => self.notice(Tone::Crit, format!("A file was not opened: {failure}")),
+        }
+    }
+
+    /// Takes what a piece of work `did`.
+    fn did(&mut self, ctx: &egui::Context, jobs: &Jobs, did: Done) {
+        match did {
             Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
             Done::Report(file) => self.reports.push(file),
             Done::Data(file) => self.data.push(file),
             Done::Picked { picked, left, placing } => self.picked(picked, left, placing),
             Done::Anchored { result, how, files } => self.anchored(result, how, files),
-            Done::Opened { file, how, origin, result: Ok(opened) } => self.opened(ctx, jobs, file, ((how, origin), opened)),
-            Done::Opened { file, result: Err(error), .. } => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
+            Done::Opened { file, how, origin, result } => match result {
+                Ok(opened) => self.opened(ctx, jobs, file, ((how, origin), opened)),
+                Err(error) => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
+            },
             Done::Removed { offer, result } => self.removed(offer, result),
             Done::Jobs(read) => self.jobs_read(read),
             Done::Stopped { job, result: Err(error) } => self.notice(Tone::Crit, format!("Job {} was not cancelled: {error}", job.0)),

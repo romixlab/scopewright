@@ -114,20 +114,23 @@ impl DataImports {
                 Err(why) => notices.push(Notice::new(Tone::Crit, format!("{} was not opened: {why}", import.name))),
             }
         }
-        self.left.retain_mut(|(name, import)| match import.poll() {
-            None => true,
-            Some(ended) => {
-                notices.push(match ended {
-                    Ok(tables) => taken_in(name, &tables),
-                    Err(error) => Notice::new(Tone::Crit, format!("{name} was not taken in: {error}")),
-                });
-                false
-            }
-        });
+        self.leave_ended(&mut notices);
         if !self.left.is_empty() || self.open.iter().any(Import::is_busy) {
             ctx.request_repaint_after(LOOK_AGAIN);
         }
         notices
+    }
+
+    /// Lets the imports without a window go that ended, and tells how.
+    fn leave_ended(&mut self, notices: &mut Vec<Notice>) {
+        self.left.retain_mut(|(name, import)| {
+            let Some(ended) = import.poll() else { return true };
+            notices.push(match ended {
+                Ok(tables) => taken_in(name, &tables),
+                Err(error) => Notice::new(Tone::Crit, format!("{name} was not taken in: {error}")),
+            });
+            false
+        });
     }
 }
 
@@ -225,52 +228,56 @@ fn keep<E: core::fmt::Display>(
     Ok(())
 }
 
+/// Asks `running` to stop, where something runs.
+fn stop<T>(running: Option<&Running<T>>) {
+    if let Some(running) = running {
+        running.stop();
+    }
+}
+
 impl OfReaders {
     fn frame(&mut self, ctx: &Context, shown: bool) -> Went {
-        match ended(&mut self.look) {
-            None => {
-                if let Some(look) = &self.look {
-                    self.window.look_went_on(look.done());
-                }
-            }
-            Some(Ok(looked)) => self.window.looked(Ok(looked)),
-            Some(Err(error)) => match refused_setting(&error) {
-                Some(refused) => self.window.refused(refused.group, refused.field, refused.reason),
-                None => self.window.looked(Err(error.to_string())),
-            },
-        }
+        self.look_came();
         match ended(&mut self.import) {
-            None => {
-                if let Some(import) = &self.import {
-                    self.window.import_went_on(import.done());
-                }
-            }
             Some(Ok(tables)) => return Went::TakenIn(tables),
             Some(Err(error)) => self.window.sent(Err(error.to_string())),
+            None => {}
+        }
+        if let Some(import) = &self.import {
+            self.window.import_went_on(import.done());
         }
         let wish = if shown { self.window.ui(ctx) } else { None };
-        match wish {
-            None => {}
-            Some(FileImportWish::Look(read_as)) => self.look = Some(self.picked.look(read_as)),
-            Some(FileImportWish::StopLook) => {
-                if let Some(look) = &self.look {
-                    look.stop();
-                }
+        wish.map_or(Went::On, |wish| self.follow(wish))
+    }
+
+    /// Shows what the look at the file came to, or how far it is.
+    fn look_came(&mut self) {
+        if let Some(looked) = ended(&mut self.look) {
+            let refused = looked.as_ref().err().and_then(refused_setting);
+            match refused {
+                Some(refused) => self.window.refused(refused.group, refused.field, refused.reason),
+                None => self.window.looked(looked.map_err(|error| error.to_string())),
             }
-            Some(FileImportWish::TakeIn(new)) => {
+        } else if let Some(look) = &self.look {
+            self.window.look_went_on(look.done());
+        }
+    }
+
+    /// Does what the person wants.
+    fn follow(&mut self, wish: FileImportWish) -> Went {
+        match wish {
+            FileImportWish::Look(read_as) => self.look = Some(self.picked.look(read_as)),
+            FileImportWish::StopLook => stop(self.look.as_ref()),
+            FileImportWish::TakeIn(new) => {
                 let begun = self.picked.take_in(wanted(*new));
                 if let Err(why) = keep(&mut self.import, begun) {
                     self.window.sent(Err(why));
                 }
             }
             // TODO(DATA-1): keep the file, once a project can.
-            Some(FileImportWish::KeepAsIs(_)) => self.window.sent(Err(NO_FILES.to_owned())),
-            Some(FileImportWish::StopImport) => {
-                if let Some(import) = &self.import {
-                    import.stop();
-                }
-            }
-            Some(FileImportWish::Close) => return Went::Closed,
+            FileImportWish::KeepAsIs(_) => self.window.sent(Err(NO_FILES.to_owned())),
+            FileImportWish::StopImport => stop(self.import.as_ref()),
+            FileImportWish::Close => return Went::Closed,
         }
         Went::On
     }
