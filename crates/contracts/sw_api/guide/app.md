@@ -17,7 +17,9 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
 - Comparing: several open projects on one timeline, lined up by an event of each. `session.compare`, `session.align`;
   numbers side by side come from `capture.ask`, topic `questions`.
 - Files: a project, or sound files (WAV, FLAC) placed on the timeline by their date or by hand, also several on one lane.
-  Topic `analyses`; `session.tapes.open_file`, `session.tapes.move_runs`; projects are under `session.project`.
+  Topic `sound`; `session.tapes.open_file`, `session.tapes.move_runs`; projects are under `session.project`.
+- Export: samples, items, frames, levels and spectra to files (WAV, FLAC, NumPy, CSV and more), as a job. Topic `sound`;
+  `session.exports`.
 - Sound: inputs with their level, rate and bits, under `session.inputs`; recorded and played in time with the rest.
 - Devices: finding, naming, connecting them; every command a device has. Topic `devices`; `hub`, `devices`.
 - Comments, markers and links on any place, undo of your own. Topic `views`; `session.threads`, `session.history`.

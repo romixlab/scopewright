@@ -1,9 +1,11 @@
 # Streams
 
 `follow` takes the items of a stream until `limit` of them came or `wait_ms` passed, at most 1000 items and 30 s. Its keys
-are `path`, `args`, `from`, `limit` and `wait_ms`. `"ended":true` says the stream is over; `"more":true` that it goes on.
+are `path`, `args`, `from`, `limit` and `wait_ms`. `"ended":true` says the stream is over, `"more":true` that it goes on. An item too large
+for a reply is an error that names the limit; in a counted stream it comes as `unreadable` and the next one follows.
 
-1. A plain stream starts anew with each `follow`: what came between two calls is lost.
+1. A plain stream starts anew with each `follow`: what came between two calls is lost. Only `capture.samples` goes on:
+   give the `last` of the last block as `after` in its `spec` (topic `sound`).
 
 ```json
 {"tool":"follow","arguments":{"path":"devices.pw0.plug.current","limit":3,"wait_ms":2000}}

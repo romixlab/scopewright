@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Guide topic `sound` for agents: presets for clicks, burst statistics, samples, export (AI-31).
+- `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).
 - Blocks of `capture.samples` carry the exact rate, such as 48000/1; `after` goes on from the last one (AI-11).
 - Commands that take a bare track id take the whole track reference from an agent too (AI-40).
 - The row under the pointer in a plot has a card with its values, beside its column (DATA-5).
