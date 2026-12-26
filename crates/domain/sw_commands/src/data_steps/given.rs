@@ -215,12 +215,19 @@ fn held(columns: &[NewColumnOwned], rows: &[NewRowOwned], conditions: &[Conditio
         return unfit("it needs a column and a row at least");
     }
     let made = columns.iter().map(column).collect::<Result<Vec<_>, _>>()?;
-    let mut cells: Vec<Values> = made.iter().map(|column| Values::of(&column.kind)).collect();
+    let cells = filled(&made, rows)?;
+    let conditions = conditions.iter().map(condition).collect::<Result<Vec<_>, _>>()?;
+    Ok(HeldTable::new(Columns::new(made)?, Conditions::new(conditions)?, cells)?)
+}
+
+/// The cells of `rows`, column by column of `columns`.
+fn filled(columns: &[Column], rows: &[NewRowOwned]) -> Result<Vec<Values>, Unfit> {
+    let mut cells: Vec<Values> = columns.iter().map(|column| Values::of(&column.kind)).collect();
     for (at, row) in rows.iter().enumerate() {
         if row.cells.len() != columns.len() {
             return unfit(format_args!("row {at} has {} cells, and there are {} columns", row.cells.len(), columns.len()));
         }
-        for ((values, column), cell) in cells.iter_mut().zip(&made).zip(row.cells.iter()) {
+        for ((values, column), cell) in cells.iter_mut().zip(columns).zip(row.cells.iter()) {
             if !is_of(cell, &column.kind) || !values.push(self::cell(cell)) {
                 return unfit(format_args!(
                     "the cell in row {at} of the column {} does not hold {}",
@@ -230,8 +237,7 @@ fn held(columns: &[NewColumnOwned], rows: &[NewRowOwned], conditions: &[Conditio
             }
         }
     }
-    let conditions = conditions.iter().map(condition).collect::<Result<Vec<_>, _>>()?;
-    Ok(HeldTable::new(Columns::new(made)?, Conditions::new(conditions)?, cells)?)
+    Ok(cells)
 }
 
 fn column(new: &NewColumnOwned) -> Result<Column, Unfit> {
@@ -252,13 +258,20 @@ fn column(new: &NewColumnOwned) -> Result<Column, Unfit> {
         }
         CellKindOwned::Unknown(_) => return unfit(format_args!("the column {name} is of a kind this version does not know")),
     };
-    Ok(made.role(match &new.role {
+    Ok(made.role(role(new)?))
+}
+
+/// What the column `new` is for.
+fn role(new: &NewColumnOwned) -> Result<Role, Unfit> {
+    Ok(match &new.role {
         ColumnRoleOwned::Independent => Role::Independent,
         ColumnRoleOwned::Measured => Role::Measured,
         ColumnRoleOwned::ErrorOf(of) => Role::ErrorOf(of.0.as_str().to_owned()),
         ColumnRoleOwned::Label => Role::Label,
-        ColumnRoleOwned::Unknown(_) => return unfit(format_args!("the column {name} has a role this version does not know")),
-    }))
+        ColumnRoleOwned::Unknown(_) => {
+            return unfit(format_args!("the column {} has a role this version does not know", new.name.0.as_str()));
+        }
+    })
 }
 
 /// Whether a column of `kind` takes `cell`: a number is finite, and a choice one of its list.

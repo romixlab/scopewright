@@ -5,11 +5,11 @@ use eventfull_module_api::misleads;
 use sw_data_api::DATA_REPLY_MAX;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
-use ww_si::{Count, Index};
+use ww_si::{Bytes, Count, Index};
 
 /// Most bytes of the items of one answer as Rust prints them. JSON writes the same items a little longer at worst, so a
 /// third of the reply stays free for that and for what stands around them.
-pub(super) const ITEMS_BYTES_MAX: usize = DATA_REPLY_MAX / 3 * 2;
+pub(super) const ITEMS_BYTES_MAX: Bytes<u64> = Bytes::new((DATA_REPLY_MAX / 3 * 2) as u64);
 
 /// What stands for the part of a text that was cut.
 const CUT: char = '…';
@@ -80,41 +80,41 @@ pub(super) fn short<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     MaxLen::new(text.to_owned()).expect("the length was checked before")
 }
 
-/// `count` items.
-pub(super) fn count(count: usize) -> Count<Item, u32> {
-    Count::new(u32::try_from(count).unwrap_or(u32::MAX))
+/// How many items a list of the length `len` has.
+pub(super) fn count(len: usize) -> Count<Item, u32> {
+    Count::new(u32::try_from(len).unwrap_or(u32::MAX))
 }
 
-/// What an answer still has room for, in bytes as Rust prints its items.
+/// What an answer still has room for, as Rust prints its items.
 pub(super) struct Room {
-    left: usize,
+    left: Bytes<u64>,
 }
 
 impl Room {
-    pub(super) const fn new(bytes: usize) -> Self {
-        Self { left: bytes }
+    pub(super) const fn new(left: Bytes<u64>) -> Self {
+        Self { left }
     }
 
-    /// `more` bytes beside those left.
-    pub(super) const fn add(&mut self, more: usize) {
+    /// `more` beside what is left.
+    pub(super) fn add(&mut self, more: Bytes<u64>) {
         self.left += more;
     }
 
     /// A part of what is left, one of `parts`.
     pub(super) fn part(&mut self, parts: usize) -> Self {
-        let bytes = self.left / parts.max(1);
-        self.left -= bytes;
-        Self::new(bytes)
+        let part = self.left / parts.max(1) as u64;
+        self.left -= part;
+        Self::new(part)
     }
 
     /// What is left goes to `other`.
-    pub(super) const fn give_back(self, other: &mut Self) {
+    pub(super) fn give_back(self, other: &mut Self) {
         other.left += self.left;
     }
 
     /// Takes the room of `item`; `false` where there is too little.
     pub(super) fn takes(&mut self, item: &impl Debug) -> bool {
-        let left = self.left.checked_sub(format!("{item:?}, ").len());
+        let left = self.left.checked_sub(Bytes::new(format!("{item:?}, ").len() as u64));
         self.left = left.unwrap_or(self.left);
         left.is_some()
     }
@@ -183,7 +183,8 @@ mod tests {
         loop {
             let page = page::<_, 50>(all.clone(), from);
             assert!(!page.items.is_empty() && page.items.len() <= 50);
-            assert!(page.items.iter().map(String::len).sum::<usize>() <= ITEMS_BYTES_MAX);
+            let printed: usize = page.items.iter().map(String::len).sum();
+            assert!(Bytes::new(printed as u64) <= ITEMS_BYTES_MAX);
             seen.extend(page.items.into_inner());
             assert_eq!(page.left_out.get() as usize, all.len() - seen.len());
             from = page.next;
