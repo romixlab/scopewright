@@ -139,7 +139,10 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
 /// The presets of the bursts lanes in `session`: those its project sets, else the app's.
 fn presets_of(process: &Process, session: SessionId) -> Vec<AnalysisPresetOwned> {
     let own = locked(&process.settings).own(session, "bursts");
-    own.map_or_else(|| locked(&process.analysis_presets).clone(), |settings| sw_jobs::bursts::presets(&settings.bursts).0)
+    own.map_or_else(
+        || locked(&process.analysis_presets).clone(),
+        |settings| sw_jobs::bursts::presets(&settings.bursts).0,
+    )
 }
 
 /// What the analyses of `session`, one of `process`, are now, with its presets and the jobs that run.

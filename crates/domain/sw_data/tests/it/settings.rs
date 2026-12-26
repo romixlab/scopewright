@@ -60,10 +60,7 @@ fn a_setting_taken_out_is_gone_until_an_undo() {
 fn what_is_no_value_of_a_setting_is_told_as_such() {
     let root = tempfile::tempdir().expect("scratch");
     let project = store(root.path());
-    let item = TypedItemOwned {
-        ty: sw_items::type_ref_owned("Tape"),
-        value: vec![1, 2, 3],
-    };
+    let item = TypedItemOwned { ty: sw_items::type_ref_owned("Tape"), value: vec![1, 2, 3] };
     let value = PathValueOwned {
         content: PathContentOwned::Typed(item),
         runs: Vec::new(),

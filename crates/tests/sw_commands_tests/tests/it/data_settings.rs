@@ -81,7 +81,10 @@ async fn a_setting_is_in_use_at_once_and_undone_at_once() {
     assert_eq!(folds(&bench), None, "the app's settings hold");
     set(&bench, &person, FOLD, Some(&other().to_string())).await.expect("set");
     assert_eq!(folds(&bench), Some(other()));
-    assert_eq!(listed(&bench).await.iter().map(|one| (one.key.as_str(), &one.used)).collect::<Vec<_>>(), [(FOLD, &SettingUseOwned::Used)]);
+    assert_eq!(
+        listed(&bench).await.iter().map(|one| (one.key.as_str(), &one.used)).collect::<Vec<_>>(),
+        [(FOLD, &SettingUseOwned::Used)]
+    );
     assert!(bench.served.session().current(&person).await.expect("a session").unsaved);
 
     history.undo(&person).await.expect("undone");
@@ -149,7 +152,12 @@ async fn each_open_project_has_its_own_settings() {
     set(&bench, &person, FOLD, Some(&other().to_string())).await.expect("set");
     bench.served.session().project().save_as(&person, at(&file)).await.expect("saved");
     let first = bench.commands.focused();
-    bench.served.session().new(&person, MaxLen::new("second".to_owned()).expect("short")).await.expect("made");
+    bench
+        .served
+        .session()
+        .new(&person, MaxLen::new("second".to_owned()).expect("short"))
+        .await
+        .expect("made");
     let second = bench.commands.focused();
     assert_ne!(first, second);
     let own = |session| bench.commands.own_timeline(session).map(|timeline| timeline.fold_lanes);

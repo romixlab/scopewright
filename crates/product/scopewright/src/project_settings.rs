@@ -54,9 +54,11 @@ pub(crate) struct ProjectSettingsPage {
 impl ProjectSettingsPage {
     pub(crate) fn new(commands: &Commands, api: Api) -> Self {
         let declared = sw_settings::tool(env!("CARGO_PKG_VERSION")).keys().into_iter();
-        let keys = declared
-            .filter(|key| project_keys::may_set(&key.key).is_ok())
-            .map(|key| Key { key: key.key, about: key.doc, default: key.default });
+        let keys = declared.filter(|key| project_keys::may_set(&key.key).is_ok()).map(|key| Key {
+            key: key.key,
+            about: key.doc,
+            default: key.default,
+        });
         Self {
             api,
             commands: commands.clone(),
@@ -127,12 +129,7 @@ impl ProjectSettingsPage {
 }
 
 /// The row of `key`, which the project sets to `set`; what is to change.
-fn row(
-    s: &mut SettingsUi<'_>,
-    key: &Key,
-    set: Option<&(ProjectValue, Became)>,
-    own: &sw_settings::Settings,
-) -> Option<(String, Did)> {
+fn row(s: &mut SettingsUi<'_>, key: &Key, set: Option<&(ProjectValue, Became)>, own: &sw_settings::Settings) -> Option<(String, Did)> {
     let problem = set.and_then(|(_, became)| said_of(became));
     let setting = Setting::new(format!("project.{}", key.key), &key.key)
         .description(&key.about)
@@ -225,7 +222,11 @@ mod tests {
         let own = sw_settings::Settings::default();
         for declared in sw_settings::tool("0.0.0").keys() {
             if project_keys::may_set(&declared.key).is_ok() {
-                let key = Key { key: declared.key, about: declared.doc, default: declared.default };
+                let key = Key {
+                    key: declared.key,
+                    about: declared.doc,
+                    default: declared.default,
+                };
                 let value = starting(&key, &own);
                 assert_eq!(project_keys::check_value(&key.key, &value), Ok(()), "{} = {value}", key.key);
             }

@@ -366,7 +366,11 @@ mod tests {
             assert_eq!(super::typed(key, text).as_deref(), Ok(value), "{key} {text}");
             assert_eq!(super::shown(value), text.trim_matches('"'));
         }
-        for (key, text) in [("timeline.spectrogram_levels", "61 dB"), ("timeline.folded_height", "90"), ("timeline.fold_lanes", "")] {
+        for (key, text) in [
+            ("timeline.spectrogram_levels", "61 dB"),
+            ("timeline.folded_height", "90"),
+            ("timeline.fold_lanes", ""),
+        ] {
             assert!(super::typed(key, text).is_err(), "{key} {text}");
         }
     }

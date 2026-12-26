@@ -7,8 +7,8 @@ use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_data_api::{
-    COLUMNS_PAGE_MAX, ColumnInfoOwned, Data as _, EntryDetailOwned, EntryInfoOwned, EntryPageOwned, EntryQueryOwned, EntrySort,
-    OldItems, VERSIONS_PAGE_MAX, VersionInfoOwned,
+    COLUMNS_PAGE_MAX, ColumnInfoOwned, Data as _, EntryDetailOwned, EntryInfoOwned, EntryPageOwned, EntryQueryOwned, EntrySort, OldItems,
+    VERSIONS_PAGE_MAX, VersionInfoOwned,
 };
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;

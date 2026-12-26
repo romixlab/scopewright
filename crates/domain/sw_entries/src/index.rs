@@ -183,7 +183,11 @@ fn setting(value: &PathValueOwned) -> (Shape, Option<RunId>, String) {
     };
     match held {
         Some(text) => (Shape::Setting { size: Bytes::new(text.len() as u64) }, None, text),
-        None => (Shape::Damaged("what lies at its path is no setting of this version".to_owned()), None, String::new()),
+        None => (
+            Shape::Damaged("what lies at its path is no setting of this version".to_owned()),
+            None,
+            String::new(),
+        ),
     }
 }
 

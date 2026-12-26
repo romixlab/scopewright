@@ -1,9 +1,9 @@
 //! The entries sorted into groups, and the groups drawn: the list at the left of the page.
 
 use crate::acts::Act;
+use crate::bar;
 use crate::row::{self, Line, Mark};
 use crate::settings::{self, Said};
-use crate::bar;
 use egui::{Color32, Ui};
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
@@ -217,7 +217,12 @@ fn line(entry: &EntryInfoOwned, name: String, said: &Said) -> Line {
 /// `entries`, of which `said` is what the settings say, in groups, in the order they came in. Grouped by kind, each kind has its group, also without an entry.
 pub(crate) fn arranged(entries: &[EntryInfoOwned], said: &Said, by: By) -> Vec<Group> {
     if by == By::Kind {
-        let of = |kind| entries.iter().filter(move |entry| Kind::of(entry) == kind).map(|entry| line(entry, name(entry), said));
+        let of = |kind| {
+            entries
+                .iter()
+                .filter(move |entry| Kind::of(entry) == kind)
+                .map(|entry| line(entry, name(entry), said))
+        };
         return Kind::ALL
             .map(|kind| Group {
                 key: kind.title().to_owned(),

@@ -57,7 +57,6 @@ mod lane_asks;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_entries;
 mod lane_folds;
-mod project_look;
 #[cfg(not(target_arch = "wasm32"))]
 mod lanes_picture;
 mod last_frame;
@@ -81,6 +80,7 @@ mod play;
 mod play_web;
 #[cfg(not(target_arch = "wasm32"))]
 mod portrait;
+mod project_look;
 mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
@@ -137,12 +137,12 @@ pub use glide::glide_to_runs;
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_record, take_start, time_at};
 pub use lane_folds::give_lane_folds;
 pub use levels::give_levels;
-pub use project_look::give_project_timeline;
 pub use looked::{Look, Looked, Shows, look_at, looked};
 pub use marks::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};
 pub use onto::{Onto, Zone, onto_at};
 #[cfg(not(target_arch = "wasm32"))]
 pub use portrait::Portrait;
+pub use project_look::give_project_timeline;
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
 pub use selected::{
     AreaMade, AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted,
