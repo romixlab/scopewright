@@ -21,7 +21,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).
 - Blocks of `capture.samples` carry the exact rate, such as 48000/1; `after` goes on from the last one (AI-11).
 - Commands that take a bare track id take the whole track reference from an agent too (AI-40).
-- A double click or Enter on the Data page opens a table as plot and rows, a grid as map (DATA-1).
+- Double click or Enter on the Data page opens a table as plot and rows, a grid as map (DATA-1).
 - The Data page lists the project's tables and grids as they are written, and picks an imported one (DATA-1).
 - `data.list` finds tables, grids and scripts by path, column, unit, condition and note, sorted and paged (DATA-1).
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
