@@ -71,7 +71,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - An untitled project that holds only tables or grids is kept at a quit like any other (DATA-4).
 - A session that drops its oldest data takes no table until it is spilled to disk (DATA-4).
-- A project is saved under another name while a table is filled: the table ends with the rows it has (DATA-4).
+- Saving a project under another name ends a table being filled, with the rows it has (DATA-4).
 - Tables of long texts are read in smaller replies; a grid refuses infinite cells (DATA-4).
 - A project open only to read refuses changes of its data at once, not at the write (PLAT-8, DATA-1).
 - A units line cell of empty brackets no longer fails a CSV file (DATA-15).

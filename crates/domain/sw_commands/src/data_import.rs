@@ -14,7 +14,6 @@ use sw_capture::eventfull_store::Store;
 use sw_data::tables::Maker;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
 use sw_imports::{ImportHost, Imports, NewText, NotBegun, SourceFile};
-use sw_session::{Doer, Editor};
 use sw_session_api::{ChangeKind, JobId};
 use sw_session_host::Tasks;
 use sw_session_host::calls::connection;
@@ -85,13 +84,7 @@ impl ImportHost for InSession {
     fn maker(&self, actor: ActorId) -> Maker {
         // one that left counts as a tool, as its acts do
         let kind = self.process.actors.get(actor).map_or(ActorKind::Tool, |info| info.kind);
-        let name = self.session.kept_name(actor);
-        let editor = Editor {
-            actor,
-            doer: Doer { name: &name, kind },
-            now: self.session.clock.now(),
-        };
-        let by = self.session.change_tapes(|tapes| tapes.writes_as(editor));
+        let by = crate::data_tables::writes_as(&self.session, actor, kind);
         Maker { by, record: sw_capture::run_record() }
     }
 

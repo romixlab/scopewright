@@ -2,10 +2,11 @@
 //!
 //! What they do is [sw_data::tables]'s. Here is who calls, on which project, and a thread that may wait for the disk.
 
+use crate::actors::caller;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::{Arc, Mutex};
-use sw_api_types::{ActorInfoOwned, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, SessionTime};
+use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, SessionTime};
 use sw_capture::Actor;
 use sw_data::tables::{Maker, Tables, WriterId};
 use sw_data_api::{
@@ -17,7 +18,7 @@ use sw_session_host::calls::connection;
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::CallError;
 use ww_si::units::Item;
 use ww_si::{Bytes, Index, Nanos};
 
@@ -82,22 +83,17 @@ pub(crate) fn end_all(session: &Session) {
 /// The caller of `cx` as one that writes.
 fn writer(process: &Process, cx: &CallContext) -> Reply<WriterId> {
     Ok(WriterId {
-        actor: caller(process, cx)?.id,
+        actor: caller(&process.actors, cx)?.id,
         connection: u64::from(connection(cx).0),
     })
 }
 
-/// The caller of `cx`.
-fn caller(process: &Process, cx: &CallContext) -> Reply<ActorInfoOwned> {
-    Ok(process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?)
-}
-
-/// `me` as the project of `session` names who writes.
-fn writes_as(session: &Session, me: &ActorInfoOwned) -> Actor {
-    let name = session.kept_name(me.id);
+/// `actor`, which is a `kind`, as the project of `session` names who writes.
+pub(crate) fn writes_as(session: &Session, actor: ActorId, kind: ActorKind) -> Actor {
+    let name = session.kept_name(actor);
     let editor = Editor {
-        actor: me.id,
-        doer: Doer { name: &name, kind: me.kind },
+        actor,
+        doer: Doer { name: &name, kind },
         now: session.clock.now(),
     };
     session.change_tapes(|tapes| tapes.writes_as(editor))
@@ -138,7 +134,8 @@ pub(crate) fn changed(session: &Session, path: &str) {
 pub(crate) async fn create(process: &Process, cx: &CallContext, new: NewDatasetOwned) -> Reply<()> {
     let session = process.session(cx)?;
     let by = writer(process, cx)?;
-    let actor = writes_as(&session, &caller(process, cx)?);
+    let me = caller(&process.actors, cx)?;
+    let actor = writes_as(&session, me.id, me.kind);
     let maker = Maker { by: actor, record: sw_capture::run_record() };
     let path = new.path.clone();
     on_disk(&session, move |tables| tables.create(by, maker, &new)).await?;

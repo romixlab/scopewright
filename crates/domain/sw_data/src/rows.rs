@@ -113,11 +113,11 @@ fn columns(table: &dyn TableSource, query: &RowQueryOwned) -> Result<Vec<ColumnI
     query.columns.iter().map(find).collect()
 }
 
-/// Every `step`th row of `rows`, at most `count` of them.
-fn nth(rows: Range<u64>, step: NonZeroU64, count: usize) -> RowSet {
+/// Every `step`th row of `rows`, at most `most` of them.
+fn nth(rows: Range<u64>, step: NonZeroU64, most: usize) -> RowSet {
     let mut set = RowSet::new();
     let mut row = rows.start;
-    for _ in 0..count {
+    for _ in 0..most {
         if row >= rows.end {
             break;
         }

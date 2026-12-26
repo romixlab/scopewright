@@ -3,7 +3,7 @@
 use crate::process::Process;
 use std::path::Path;
 use std::sync::Arc;
-use sw_actors::Named;
+use sw_actors::{Actors, Named};
 use sw_actors_api::{ACTORS_MAX, ACTS_MAX, APPROVALS_MAX, ActorsError, ApprovalFilter, GRANTS_MAX};
 use sw_api_types::{
     ActViewOwned, ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantId, GrantOwned, GrantSpecOwned,
@@ -29,6 +29,11 @@ impl<'a> ActorsArea<'a> {
 fn first<T, const MAX: usize>(mut items: Vec<T>) -> MaxLen<Vec<T>, MAX> {
     items.truncate(MAX);
     MaxLen::new(items).expect("truncated to MAX")
+}
+
+/// The actor that calls, with what it is, as `actors` knows it.
+pub(crate) fn caller(actors: &Actors, cx: &CallContext) -> Result<ActorInfoOwned, Error> {
+    actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))
 }
 
 impl sw_actors_api::Actors for ActorsArea<'_> {
