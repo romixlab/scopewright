@@ -7683,6 +7683,7 @@ dependencies = [
  "sw_data",
  "sw_data_api",
  "sw_import_csv",
+ "sw_items",
  "sw_link",
  "sw_modules",
  "sw_process",
