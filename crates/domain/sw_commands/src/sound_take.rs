@@ -422,7 +422,7 @@ impl<S: RecordedSession> Place<S> {
 
 /// Stops every take of `session` and waits until each wrote what came before the stop and placed its run. The
 /// caller holds no lock of the session: a take places its run through the tapes.
-pub(crate) fn stop<S: RecordedSession>(session: &S) {
+pub fn stop<S: RecordedSession>(session: &S) {
     let takes = core::mem::take(&mut *locked(&session.takes().held));
     stop_all(takes.into_iter().map(Held::into_take));
 }

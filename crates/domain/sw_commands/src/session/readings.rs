@@ -51,7 +51,7 @@ pub struct InputsLevel<'a, H> {
 }
 
 impl<'a, H: RecordHost> InputsLevel<'a, H> {
-    pub(super) fn new(process: &'a Arc<H>) -> Self {
+    pub fn new(process: &'a Arc<H>) -> Self {
         Self { process }
     }
 

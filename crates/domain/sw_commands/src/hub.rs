@@ -51,7 +51,7 @@ pub struct Bench {
 
 impl Bench {
     /// The first role of the bench, as `hub.roles` lists them.
-    pub(crate) fn first_role(&self) -> Option<&str> {
+    pub fn first_role(&self) -> Option<&str> {
         self.roles.bindings().first().map(|binding| binding.role.as_str())
     }
 
@@ -96,16 +96,16 @@ impl Bench {
 }
 
 /// A device the hub found, its label, its role and why this app cannot talk to it.
-pub(crate) type Listed = (Found, Option<String>, Option<String>, Option<FirmwareMismatch>);
+pub type Listed = (Found, Option<String>, Option<String>, Option<FirmwareMismatch>);
 
 /// The devices as they were found last.
-pub(crate) fn devices<H: RecordHost>(process: &H) -> Vec<Listed> {
+pub fn devices<H: RecordHost>(process: &H) -> Vec<Listed> {
     locked(process.bench()).devices()
 }
 
 /// Gives the devices the names remembered of them (REC-22): `names` by the device's key.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn name<H: RecordHost>(process: &H, names: Vec<(String, String)>) {
+pub fn name<H: RecordHost>(process: &H, names: Vec<(String, String)>) {
     change(process, |bench| {
         for (key, name) in names {
             // as many labels as remembered devices fit
@@ -141,7 +141,7 @@ fn change<T, H: RecordHost>(process: &H, change: impl FnOnce(&mut Bench) -> T) -
 }
 
 /// Binds the session's roles to the devices of `listing`, and mounts the open ones under the roles they have then.
-pub(crate) fn arrange<H: RecordHost>(process: &Arc<H>, listing: &Listing) -> Result<(), MountError> {
+pub fn arrange<H: RecordHost>(process: &Arc<H>, listing: &Listing) -> Result<(), MountError> {
     let found = listing.found.get(..DEVICES_MAX).unwrap_or(&listing.found);
     let seating = change(&**process, |bench| {
         bench.roles.resolve_keeping(found, &bench.holds.kept());
@@ -158,12 +158,12 @@ pub(crate) fn arrange<H: RecordHost>(process: &Arc<H>, listing: &Listing) -> Res
 }
 
 /// Notes that the devices cannot be read, so a reader of them learns it; the roles keep their devices until they can.
-pub(crate) fn lost<H: RecordHost>(process: &H) {
+pub fn lost<H: RecordHost>(process: &H) {
     change(process, |bench| bench.reached = false);
 }
 
 /// The roles a person named or pinned, as a layout keeps them.
-pub(crate) fn named<H: RecordHost>(process: &H) -> Vec<Wanted> {
+pub fn named<H: RecordHost>(process: &H) -> Vec<Wanted> {
     locked(process.bench()).roles.named()
 }
 
@@ -184,12 +184,12 @@ pub(crate) fn origin<H: RecordHost>(process: &H, role: &str) -> Option<DeviceOri
 }
 
 /// Takes the roles `wanted` into the session, all or none; [rearrange] then binds them.
-pub(crate) fn want<H: RecordHost>(process: &H, wanted: &[Wanted]) -> Result<(), RolesError> {
+pub fn want<H: RecordHost>(process: &H, wanted: &[Wanted]) -> Result<(), RolesError> {
     change(process, |bench| bench.roles.want(wanted))
 }
 
 /// Binds the roles to the devices last found again, and mounts the open ones under the roles they have then.
-pub(crate) fn rearrange<H: RecordHost>(process: &Arc<H>) -> Result<(), MountError> {
+pub fn rearrange<H: RecordHost>(process: &Arc<H>) -> Result<(), MountError> {
     let listing = {
         let bench = locked(process.bench());
         Listing { found: bench.found.clone(), sources: bench.sources.clone() }
@@ -231,19 +231,19 @@ async fn open<H: RecordHost>(process: &Arc<H>, port: &dyn HubPort, key: &str) ->
 }
 
 /// Reads the devices, so the one of `key` gets a role, and connects it.
-pub(crate) async fn connect_found<H: RecordHost>(process: &Arc<H>, port: &dyn HubPort, key: &str) -> Reply<()> {
+pub async fn connect_found<H: RecordHost>(process: &Arc<H>, port: &dyn HubPort, key: &str) -> Reply<()> {
     let listing = port.devices().await.map_err(port_error)?;
     arrange(process, &listing).map_err(mount_error)?;
     open(process, port, key).await
 }
 
 /// The role the device of `key` is bound to.
-pub(crate) fn role_of<H: RecordHost>(process: &H, key: &str) -> Option<String> {
+pub fn role_of<H: RecordHost>(process: &H, key: &str) -> Option<String> {
     locked(process.bench()).roles.role_of(key).map(str::to_owned)
 }
 
 /// Takes `role` off the bench, and its device off its slot; does nothing for one that is gone.
-pub(crate) fn forget<H: RecordHost>(process: &Arc<H>, role: &str) -> Result<(), MountError> {
+pub fn forget<H: RecordHost>(process: &Arc<H>, role: &str) -> Result<(), MountError> {
     let seating = change(&**process, |bench| bench.roles.remove(role).ok().map(|()| Seating::of(&bench.roles)));
     seating.map_or(Ok(()), |seating| seat(process, &seating))
 }
@@ -254,7 +254,7 @@ pub struct HubArea<'a, H> {
 }
 
 impl<'a, H: RecordHost> HubArea<'a, H> {
-    pub(crate) fn new(process: &'a Arc<H>) -> Self {
+    pub fn new(process: &'a Arc<H>) -> Self {
         Self { process }
     }
 

@@ -39,7 +39,7 @@ pub struct Keeper {
 }
 
 impl Keeper {
-    pub(crate) fn new(tasks: Arc<dyn Tasks>) -> Self {
+    pub fn new(tasks: Arc<dyn Tasks>) -> Self {
         Self { kept: Arc::default(), tasks, waits: Arc::default() }
     }
 
@@ -73,13 +73,13 @@ impl Keeper {
     }
 
     /// What is remembered of every device, by its key.
-    pub(crate) fn all(&self) -> std::collections::BTreeMap<String, KeptInput> {
+    pub fn all(&self) -> std::collections::BTreeMap<String, KeptInput> {
         self.kept.all()
     }
 
     /// Keeps what is remembered in `file` from now on, and reads what it holds. A failure is logged.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn keep_in(&self, file: std::path::PathBuf) {
+    pub fn keep_in(&self, file: std::path::PathBuf) {
         if let Err(error) = self.kept.keep_in(file) {
             marks::devices_not_read(&error);
         }
@@ -87,7 +87,7 @@ impl Keeper {
 
     /// Writes the changes the file does not hold yet, such as those of a write that failed; blocks on the disk. A failure
     /// is logged.
-    pub(crate) fn write_rest(&self) {
+    pub fn write_rest(&self) {
         if let Err(error) = self.kept.save() {
             marks::device_not_kept(&error);
         }

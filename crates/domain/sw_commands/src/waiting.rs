@@ -11,7 +11,7 @@ use ww_si::Nanos;
 
 /// Where the recording of a source goes on once its device is back.
 #[derive(Clone)]
-pub(crate) struct Lanes {
+pub struct Lanes {
     session: SessionId,
     tracks: Vec<TrackId>,
     /// When the wait began, in UTC.
@@ -50,7 +50,7 @@ impl Lanes {
 }
 
 /// The lanes of `session` whose recording waits for its device, of all the recordings `away`.
-pub(crate) fn lanes_of(session: SessionId, away: Vec<Away>) -> Vec<WaitingLane> {
+pub fn lanes_of(session: SessionId, away: Vec<Away>) -> Vec<WaitingLane> {
     let mut lanes = Vec::new();
     for away in away {
         let Some(on) = away.lanes.filter(|lanes| lanes.session == session) else {

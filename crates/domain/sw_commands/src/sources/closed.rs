@@ -92,7 +92,7 @@ impl Drop for Turn<'_> {
 /// # Errors
 ///
 /// What `hub.connect` answers, as text where it refuses.
-pub(crate) async fn connect_closed<H: RecordHost>(process: &Arc<H>, cx: &CallContext, role: &RoleOwned) -> Result<(), Error> {
+pub async fn connect_closed<H: RecordHost>(process: &Arc<H>, cx: &CallContext, role: &RoleOwned) -> Result<(), Error> {
     let name = role.0.as_str();
     let _turn = process.inputs().opening.turn(name).await;
     if !streaming_under(&**process, cx, name).await.is_empty() || !closed_cards(process, cx).await.iter().any(|card| card.role == name) {
@@ -106,7 +106,7 @@ pub(crate) async fn connect_closed<H: RecordHost>(process: &Arc<H>, cx: &CallCon
 }
 
 /// The sources of [closed_cards], as `session.sources.list` lists them: not live, their channels not known yet.
-pub(crate) async fn closed_sound<H: RecordHost>(process: &Arc<H>, cx: &CallContext) -> Vec<SourceInfoOwned> {
+pub async fn closed_sound<H: RecordHost>(process: &Arc<H>, cx: &CallContext) -> Vec<SourceInfoOwned> {
     closed_cards(process, cx)
         .await
         .iter()

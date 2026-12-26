@@ -11,7 +11,7 @@ use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 
 /// What [streaming](super::streaming) leaves out and why, at most [MISSING_MAX].
-pub(crate) async fn missing<H: RecordHost>(process: &H, cx: &CallContext) -> Vec<MissingSourcesOwned> {
+pub async fn missing<H: RecordHost>(process: &H, cx: &CallContext) -> Vec<MissingSourcesOwned> {
     let mut all = Vec::new();
     let waiting = process.inputs().waiting();
     for (role, device) in process.devices().mounted() {

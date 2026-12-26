@@ -14,7 +14,7 @@ pub(crate) fn of<H: RecordHost>(process: &H, role: &str) -> TakeLayoutOwned {
 }
 
 /// What `session.sources.list` tells of `input`, the source under `role`.
-pub(crate) fn source<H: RecordHost>(process: &H, role: &str, input: &dyn SoundInput) -> SourceTakesOwned {
+pub fn source<H: RecordHost>(process: &H, role: &str, input: &dyn SoundInput) -> SourceTakesOwned {
     SourceTakesOwned {
         channels: input.format().map(|format| format.channels),
         layout: of(process, role),
@@ -27,7 +27,7 @@ pub(crate) fn source<H: RecordHost>(process: &H, role: &str, input: &dyn SoundIn
 ///
 /// [SessionError::NoChannelOn] when `layout` leaves out every channel of the format set, [SessionError::Limit] past
 /// [KEPT_INPUTS_MAX] devices, and [Error::unavailable] when the choice holds but is not kept over a restart.
-pub(crate) async fn set<H: RecordHost>(
+pub async fn set<H: RecordHost>(
     process: &H,
     role: &str,
     input: &dyn SoundInput,

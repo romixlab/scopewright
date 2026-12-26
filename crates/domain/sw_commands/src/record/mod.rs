@@ -79,7 +79,7 @@ fn claim<'a, H: RecordHost>(
 /// Records what `spec` asks for in `of`, the caller's project and its session; a source it names must open, one of "every
 /// live source" that does not is logged and left out. While a run records, the sources join it; those it records already
 /// are left as they are.
-pub(crate) async fn record<H: RecordHost>(
+pub async fn record<H: RecordHost>(
     process: &Arc<H>,
     cx: &CallContext,
     of: &(ProjectKey, Arc<H::Session>),
@@ -327,7 +327,7 @@ fn start<S: RecordedSession>(
 
 /// Stops recording `sources` in the caller's session at once, or every source with `None`; the run ends with its
 /// last source. Refused while none of them records.
-pub(crate) fn stop<H: RecordHost>(
+pub fn stop<H: RecordHost>(
     process: &H,
     cx: &CallContext,
     sources: Option<&[SourceRefOwned]>,
@@ -405,7 +405,7 @@ fn stop_some<S: RecordedSession>(session: &S, sources: &[SourceRefOwned], now: s
 }
 
 /// The sources `session` records now: its device streams and its sound cards' takes.
-pub(crate) fn recorded<S: RecordedSession>(session: &S) -> Vec<SourceRefOwned> {
+pub fn recorded<S: RecordedSession>(session: &S) -> Vec<SourceRefOwned> {
     let recorded: Vec<SourceRefOwned> = session.tapes().recorded().into_iter().map(source_ref).collect();
     #[cfg(not(target_arch = "wasm32"))]
     let recorded = [recorded, crate::sound_take::recorded(session)].concat();
