@@ -27,12 +27,17 @@ impl Window {
         self.0.get()
     }
 
-    /// The window's socket in `dir`; on Windows its pipe is named after this path.
+    /// The window's socket of MCP in `dir`; on Windows its pipe is named after this path.
     pub fn socket(self, dir: &Path) -> PathBuf {
         dir.join(format!("mcp_{self}.sock"))
     }
 
-    /// The file a window holds locked while its socket is its own.
+    /// The window's socket of the command API in `dir`, beside the one of MCP (SCR-3).
+    pub fn api_socket(self, dir: &Path) -> PathBuf {
+        dir.join(format!("api_{self}.sock"))
+    }
+
+    /// The file a window holds locked while its sockets are its own.
     pub fn lock(self, dir: &Path) -> PathBuf {
         dir.join(format!("mcp_{self}.lock"))
     }

@@ -7464,8 +7464,14 @@ dependencies = [
 name = "sw_client"
 version = "0.37.0-beta.2"
 dependencies = [
+ "futures-lite",
+ "futures-util",
  "sw_api",
+ "tokio",
+ "wire_weaver",
+ "wire_weaver_client",
  "ww_local_socket",
+ "ww_si",
 ]
 
 [[package]]

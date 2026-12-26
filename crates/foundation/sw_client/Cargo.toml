@@ -10,9 +10,26 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_api = { workspace = true, features = ["std"] }
+# The command API, as the app's panels call it; here and not below: wire_weaver's codegen reads the API crates from this table alone
+sw_api = { workspace = true, features = ["local"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+# A browser page opens no local socket: the crate is empty there
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# The hello before the messages, and one look at every window at once
+futures-util = { workspace = true, features = ["io"] }
+# How long a window may take to answer
+tokio = { workspace = true, features = ["time"] }
+# The connection of the command API
+wire_weaver_client = { workspace = true, features = ["local_socket"] }
 # Sockets only this user opens
 ww_local_socket = { workspace = true, features = ["socket"] }
+
+[dev-dependencies]
+futures-lite = { workspace = true }
+# The runtime of the example
+tokio = { workspace = true, features = ["macros", "rt"] }
 
 [lints]
 workspace = true

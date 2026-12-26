@@ -2,12 +2,11 @@
 
 use crate::greeting;
 use crate::handshake::{self, MeetError};
-use std::ffi::OsString;
 use std::io;
 use std::net::SocketAddr;
 use std::path::Path;
 use sw_agent::{ADDRESS_VARIABLE, TILE_VARIABLE, Token, WINDOW_VARIABLE};
-use sw_client::{Window, socket_dir};
+use sw_client::{VariableError, Window, addressed, socket_dir, variable};
 use tokio::io::{AsyncRead, AsyncWrite, AsyncWriteExt as _, copy};
 use tokio::net::TcpStream;
 use tokio::time::timeout;
@@ -44,28 +43,6 @@ pub fn stdio(window: Option<Window>) -> Result<(), BridgeError> {
     // A read of stdin cannot be cancelled: its thread ends with the process.
     runtime.shutdown_background();
     ended
-}
-
-/// Where the bridge goes and as whose agent: `given` is the window asked for, `own` that of the agent's tile. The `token`
-/// means nothing to another window than the tile's, so it is not told there.
-fn addressed(given: Option<Window>, (own, token): (Option<Window>, Option<Token>)) -> (Option<Window>, Option<Token>) {
-    match given {
-        Some(other) if own != Some(other) => (given, None),
-        _ => (own, token),
-    }
-}
-
-/// What `read` makes of the environment variable `name`; `None` when it is not set.
-fn variable<T>(name: &'static str, read: impl FnOnce(&str) -> Option<T>) -> Result<Option<T>, BridgeError> {
-    value(name, std::env::var_os(name), read)
-}
-
-/// What `read` makes of `text`, the value of the variable `name`. An empty one is not set, nor is the text `$NAME`: an
-/// agent whose settings name the variable, as Gemini's do, hands that on where it runs in no tile.
-fn value<T>(name: &'static str, text: Option<OsString>, read: impl FnOnce(&str) -> Option<T>) -> Result<Option<T>, BridgeError> {
-    let is_set = |text: &OsString| !text.is_empty() && text.to_str().and_then(|text| text.strip_prefix('$')) != Some(name);
-    let Some(text) = text.filter(is_set) else { return Ok(None) };
-    text.to_str().and_then(read).map(Some).ok_or(BridgeError::Variable(name))
 }
 
 /// [stdio] over `input` and `output` to a socket in `dir`, for the agent of the tile that has `token`.
@@ -189,48 +166,17 @@ impl core::fmt::Display for BridgeError {
     }
 }
 
+impl From<VariableError> for BridgeError {
+    fn from(error: VariableError) -> Self {
+        Self::Variable(error.0)
+    }
+}
+
 impl core::error::Error for BridgeError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
             Self::Folder(error) | Self::Connect(error) | Self::Far(_, error) | Self::Lost(error) => Some(error),
             Self::Variable(_) | Self::NoWindow(_) | Self::Stranger(_) | Self::Unasked | Self::Closed => None,
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{BridgeError, addressed, value};
-    use sw_agent::{TILE_VARIABLE, Token, WINDOW_VARIABLE};
-
-    /// Where a bridge started with these values of its two variables goes, and as whose agent.
-    fn started(window: &str, tile: &str) -> Result<(Option<Window>, Option<Token>), BridgeError> {
-        let own = value(WINDOW_VARIABLE, Some(window.into()), |text| text.parse().ok())?;
-        Ok(addressed(None, (own, value(TILE_VARIABLE, Some(tile.into()), Token::parse)?)))
-    }
-
-    #[test]
-    fn variables_left_as_their_names_or_empty_are_an_agent_of_no_tile() {
-        let plain = (None, None);
-        let named = started("$SCOPEWRIGHT_WINDOW", "$SCOPEWRIGHT_TILE").expect("as Gemini hands them on");
-        assert_eq!(named, plain);
-        assert_eq!(started("", "").expect("not set"), plain);
-        let swapped = started("$SCOPEWRIGHT_TILE", "");
-        assert!(
-            matches!(swapped, Err(BridgeError::Variable(WINDOW_VARIABLE))),
-            "another variable's name: {swapped:?}"
-        );
-        let cut = started("", "0303");
-        assert!(matches!(cut, Err(BridgeError::Variable(TILE_VARIABLE))), "a token cut short: {cut:?}");
-    }
-
-    #[test]
-    fn the_token_goes_to_the_tiles_own_window_alone() {
-        let (one, two) = (Window::new(1), Window::new(2));
-        let token = Some(Token::new([5; 16]));
-        assert_eq!(addressed(None, (two, token.clone())), (two, token.clone()));
-        assert_eq!(addressed(two, (two, token.clone())), (two, token.clone()), "asked for by its number");
-        assert_eq!(addressed(one, (two, token)), (one, None), "another window");
-        assert_eq!(addressed(one, (None, None)), (one, None), "an agent of no tile");
     }
 }
