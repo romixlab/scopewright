@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Settings › Module programs shows how many other versions of a program stay allowed, and takes them back (DATA-14).
 - A baseline's width is set in the axis' unit; steps warn of bands too wide or too narrow (DATA-16).
 - A fit gives its ratios over one band, the highest or a chosen one (DATA-16).
 - An optional number in a module's settings has a slider once it is set (DATA-19).
