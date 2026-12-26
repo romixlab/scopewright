@@ -31,6 +31,7 @@ impl<'a> HistoryLevel<'a> {
         let store = Arc::clone(session.tapes().captures().store());
         if !store.paths_changed_by(made).is_empty() {
             session.note(ChangeKind::Data);
+            crate::data_settings::follow(self.process, &session);
         }
         sw_scripts::project_changed(&**self.process, &session, me.id);
         Ok(())

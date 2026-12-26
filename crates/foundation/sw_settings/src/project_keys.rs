@@ -288,6 +288,39 @@ pub fn export_groups(value: &str) -> Result<BTreeMap<String, serde_json::Value>,
     read(EXPORT_GROUPS, value).map(|settings| settings.exports.groups)
 }
 
+/// `value`, written as TOML, as a field shows it: a text without its quotes, all else as it is.
+pub fn shown(value: &str) -> String {
+    let one: Option<toml::Table> = format!("value = {value}").parse().ok();
+    let text = one.as_ref().and_then(|one| one.get("value")).and_then(toml::Value::as_str);
+    text.unwrap_or(value).to_owned()
+}
+
+/// What a person typed as the value of `key`, as TOML: a text needs no quotes.
+///
+/// ```
+/// use sw_settings::project_keys::typed;
+///
+/// assert_eq!(typed("timeline.fold_lanes", "true"), Ok("true".to_owned()));
+/// assert_eq!(typed("timeline.spectrogram_levels", "60 dB"), Ok("\"60 dB\"".to_owned()));
+/// ```
+///
+/// # Errors
+///
+/// Why the key does not take it, in words.
+pub fn typed(key: &str, text: &str) -> Result<String, String> {
+    let Err(why) = check_value(key, text) else {
+        return Ok(text.to_owned());
+    };
+    // JSON quotes a text as TOML does
+    let quoted = serde_json::Value::from(text).to_string();
+    match check_value(key, &quoted) {
+        Ok(()) => Ok(quoted),
+        // what is no TOML at all was meant as a text
+        Err(of_text) if format!("value = {text}").parse::<toml::Table>().is_err() => Err(of_text),
+        Err(_) => Err(why),
+    }
+}
+
 /// The settings with the one `value` of `key` over the defaults.
 fn read(key: &str, value: &str) -> Result<Settings, String> {
     // a line end in the value could begin another key
@@ -320,6 +353,22 @@ mod tests {
         let tool = tool("0.0.0");
         let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).env(env).load().expect("it loads");
         Base::new(loaded.settings, &loaded.entries)
+    }
+
+    #[test]
+    fn a_text_is_typed_and_shown_without_quotes() {
+        for (key, text, value) in [
+            ("timeline.spectrogram_levels", "60 dB", "\"60 dB\""),
+            ("timeline.spectrogram_levels", "\"60 dB\"", "\"60 dB\""),
+            ("timeline.fold_lanes", "false", "false"),
+            ("timeline.folded_height", "28", "28"),
+        ] {
+            assert_eq!(super::typed(key, text).as_deref(), Ok(value), "{key} {text}");
+            assert_eq!(super::shown(value), text.trim_matches('"'));
+        }
+        for (key, text) in [("timeline.spectrogram_levels", "61 dB"), ("timeline.folded_height", "90"), ("timeline.fold_lanes", "")] {
+            assert!(super::typed(key, text).is_err(), "{key} {text}");
+        }
     }
 
     #[test]

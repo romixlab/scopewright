@@ -18,6 +18,7 @@ mod compare;
 mod data;
 mod data_files;
 mod data_import;
+mod data_settings;
 mod data_steps;
 mod data_tables;
 mod decoders;

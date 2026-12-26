@@ -6,7 +6,7 @@ use super::{Reply, SessionArea};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{TimeRange, TrackId, TrackRef};
+use sw_api_types::{SessionId, TimeRange, TrackId, TrackRef};
 use sw_jobs::Offer;
 #[cfg(target_arch = "wasm32")]
 use sw_session_api::SessionError;
@@ -105,8 +105,8 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         Ok(MaxLen::new(offers).expect("cut to OFFERS_MAX"))
     }
 
-    async fn presets(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<AnalysisPresetOwned>, PRESETS_MAX>> {
-        let presets = locked(&self.area.process.analysis_presets).clone();
+    async fn presets(&self, cx: &CallContext) -> Reply<MaxLen<Vec<AnalysisPresetOwned>, PRESETS_MAX>> {
+        let presets = presets_of(self.area.process, self.area.session(cx)?.id);
         Ok(MaxLen::new(presets).expect("the process keeps at most PRESETS_MAX"))
     }
 
@@ -136,6 +136,12 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     }
 }
 
+/// The presets of the bursts lanes in `session`: those its project sets, else the app's.
+fn presets_of(process: &Process, session: SessionId) -> Vec<AnalysisPresetOwned> {
+    let own = locked(&process.settings).own(session, "bursts");
+    own.map_or_else(|| locked(&process.analysis_presets).clone(), |settings| sw_jobs::bursts::presets(&settings.bursts).0)
+}
+
 /// What the analyses of `session`, one of `process`, are now, with its presets and the jobs that run.
 pub(crate) fn known(process: &Process, session: &Arc<Session>) -> sw_jobs::Known {
     let jobs = session.work.jobs();
@@ -145,7 +151,7 @@ pub(crate) fn known(process: &Process, session: &Arc<Session>) -> sw_jobs::Known
     sw_jobs::Known {
         spectrograms: spectrograms(session),
         bursts: sw_jobs::bursts::list(&**session),
-        presets: locked(&process.analysis_presets).clone(),
+        presets: presets_of(process, session.id),
         rates: sw_jobs::rate::list(&**session),
         filters: sw_jobs::filter::list(&**session),
         heat_maps: sw_jobs::heat_map::list(&**session),

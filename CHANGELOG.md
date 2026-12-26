@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A project keeps settings of its own, for everyone who opens it: Settings, This project (DATA-11).
+- `data.settings` and `data.set_setting` read and change a project's settings; the Data page lists them (DATA-11).
 - The spectrum names tones and harmonics, lists them with distortion and noise figures, and draws the noise floor (TL-291).
 - Spectrum cursors show their difference; limits say where and by how much they are passed (TL-291).
 - Live shows the spectrum of the newest samples while recording, with average and highest hold (TL-291).
@@ -87,6 +89,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Export settings an older project holds apply once they are brought in, on the Data page or by `data.bring_in_old` (DATA-11).
 - A box drawn on the spectrum zooms; the right or middle button pans, the timeline's wheel keys zoom (TL-291).
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
 - `is_from_outside` of an entry is unknown where the project does not say; it said no before (DATA-1).
