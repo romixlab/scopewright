@@ -13,5 +13,8 @@ mod text;
 mod work;
 
 pub use entries::{readers, settings, steps};
-pub use room::{Memory, Room};
-pub use work::{Caller, Done, Outcome, Tell, WORKING, Work, broke_off};
+pub use given::{Unsuited, suits};
+pub use made::{first_rows, kind_of};
+pub use room::{Memory, Over, Room, TRY_BYTES_MAX};
+pub use text::{AnswerRoom, ITEMS_BYTES_MAX, fits, said};
+pub use work::{Caller, Chosen, Done, Outcome, Tell, WORKING, Work, broke_off};

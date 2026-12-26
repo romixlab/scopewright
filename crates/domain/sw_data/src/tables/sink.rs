@@ -192,8 +192,7 @@ impl TableSink for StoreSink {
     }
 }
 
-/// Copies the table `from` into `sink` and lists it: what a chain of steps came to. `go` is told the rows so far, and
-/// [ControlFlow::Break] stops it.
+/// Copies the table `from` into `sink` and lists it. `go` is told the rows so far, and [ControlFlow::Break] stops it.
 ///
 /// # Errors
 ///
@@ -205,13 +204,31 @@ pub fn write_table(
     from: &dyn TableSource,
     go: &mut dyn FnMut(RowCount) -> ControlFlow<()>,
 ) -> Result<Option<StoredAt>, SinkError> {
+    if !fill_table(&mut sink, from, go)? {
+        return Ok(None);
+    }
+    StoreSink::list(core::slice::from_mut(&mut sink))?;
+    Ok(Some(sink.kept()))
+}
+
+/// Copies the table `from` into `sink`, whole and not listed yet: tables that belong together are listed as one step of undo
+/// ([TableSink::list]). `go` is told the rows so far; `false` when it stopped the copy.
+///
+/// # Errors
+///
+/// [SinkError]; the sink is of no use then.
+pub fn fill_table(
+    sink: &mut StoreSink,
+    from: &dyn TableSource,
+    go: &mut dyn FnMut(RowCount) -> ControlFlow<()>,
+) -> Result<bool, SinkError> {
     sink.begin(from.columns())?;
     let columns = from.columns().places();
     let mut rows = RowCount::new(0);
     let mut stopped = false;
     let mut put = Ok(());
     scan(from, &columns, from.all_rows(), |page| {
-        put = copy(&mut sink, page);
+        put = copy(sink, page);
         rows = rows.saturating_add(RowCount::new(page.len() as u64));
         stopped = put.is_ok() && go(rows).is_break();
         if put.is_err() || stopped {
@@ -222,11 +239,10 @@ pub fn write_table(
     })?;
     put?;
     if stopped {
-        return Ok(None);
+        return Ok(false);
     }
     sink.whole(&Report { rows, ..Report::default() })?;
-    StoreSink::list(core::slice::from_mut(&mut sink))?;
-    Ok(Some(sink.kept()))
+    Ok(true)
 }
 
 /// Adds the rows of `page`, once there is room for their numbers.

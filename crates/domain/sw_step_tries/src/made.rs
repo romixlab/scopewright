@@ -1,8 +1,8 @@
 //! What a step made, as a try answers it: the first of each kind, clean and within the size of a reply.
 
 use crate::given::Given;
-use crate::text::{ITEMS_BYTES_MAX, Room, count, said, short};
-use eventfull_dataset::{Cell, Column, ColumnKind, DatasetError, RowIndex, TableSource as _};
+use crate::text::{AnswerRoom, ITEMS_BYTES_MAX, count, said, short};
+use eventfull_dataset::{Cell, Column, ColumnKind, DatasetError, HeldTable, RowIndex, TableSource as _};
 use eventfull_step_api::{FigureOwned, FindingsOwned, Relation, Rows};
 use eventfull_table_api::{BandOwned, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place};
 use sw_data_api::{
@@ -12,6 +12,7 @@ use sw_data_api::{
 };
 use sw_step_run::{Made, MadeTable};
 use ww_api::prelude::MaxLen;
+use ww_si::units::Row;
 use ww_si::{Count, Index};
 
 /// What an answer says of what stays of a try.
@@ -33,7 +34,7 @@ const PARTS: u64 = 12;
 pub(crate) fn answer(step: StepRefOwned, given: &Given, made: &Made, rows: usize) -> Result<TryResultOwned, DatasetError> {
     let FindingsOwned { bands, marks, figures, notes } = &made.findings;
     let share = |parts: u64| ITEMS_BYTES_MAX / PARTS * parts;
-    let mut room = Room::new(share(NOTES_PART));
+    let mut room = AnswerRoom::new(share(NOTES_PART));
     let (notes, notes_left) = room.first(notes.iter().map(note));
     room.add(share(FIGURES_PART));
     let (figures, figures_left) = room.first(figures.iter().map(figure));
@@ -68,24 +69,14 @@ pub(crate) fn answer(step: StepRefOwned, given: &Given, made: &Made, rows: usize
 }
 
 /// The first `rows` rows of `made`, as far as `room` goes.
-fn table(given: &Given, made: &MadeTable, rows: usize, room: &mut Room) -> Result<TryTableMadeOwned, DatasetError> {
+fn table(given: &Given, made: &MadeTable, rows: usize, room: &mut AnswerRoom) -> Result<TryTableMadeOwned, DatasetError> {
     let all = made.table.columns();
     // the rows need room too
     let mut head = room.part(2);
     let described = all.iter().zip(&made.relations).map(|(column, relation)| self::column(given, column, *relation));
     let (columns, columns_left_out) = head.first::<_, TRY_COLUMNS_MAX>(described);
     head.give_back(room);
-    let total = made.table.row_count().get();
-    let wanted = u64::try_from(rows.min(TRY_ROWS_SHOWN_MAX)).unwrap_or(u64::MAX).min(total);
-    let mut places = all.places();
-    places.truncate(columns.len());
-    let page = made.table.rows(&places, RowIndex::new(0)..RowIndex::new(wanted))?;
-    let row = |at: usize| {
-        let cells = places.iter().map(|column| cell(page.cell(*column, at))).collect();
-        TryRowOwned { cells: MaxLen::new(cells).expect("as many cells as columns") }
-    };
-    let (rows, _) = room.first::<_, TRY_ROWS_SHOWN_MAX>((0..page.len()).map(row));
-    let shown = u64::try_from(rows.len()).unwrap_or(u64::MAX);
+    let (rows, rows_left_out) = first_rows(&made.table, columns.len(), rows, room)?;
     Ok(TryTableMadeOwned {
         says_name: said(&made.name),
         rows_of: match made.rows {
@@ -95,20 +86,52 @@ fn table(given: &Given, made: &MadeTable, rows: usize, room: &mut Room) -> Resul
         columns,
         columns_left_out,
         rows,
-        rows_left_out: Count::new(total.saturating_sub(shown)),
+        rows_left_out,
     })
+}
+
+/// The first `rows` rows of the first `columns` columns of `table`, [TRY_COLUMNS_MAX] at most, as far as `room` goes, and how
+/// many rows are left out.
+///
+/// # Errors
+///
+/// The table cannot be read.
+pub fn first_rows(
+    table: &HeldTable,
+    columns: usize,
+    rows: usize,
+    room: &mut AnswerRoom,
+) -> Result<(MaxLen<Vec<TryRowOwned>, TRY_ROWS_SHOWN_MAX>, Count<Row, u64>), DatasetError> {
+    let total = table.row_count().get();
+    let wanted = u64::try_from(rows.min(TRY_ROWS_SHOWN_MAX)).unwrap_or(u64::MAX).min(total);
+    let mut places = table.columns().places();
+    places.truncate(columns.min(TRY_COLUMNS_MAX));
+    let page = table.rows(&places, RowIndex::new(0)..RowIndex::new(wanted))?;
+    let row = |at: usize| {
+        let cells = places.iter().map(|column| cell(page.cell(*column, at))).collect();
+        TryRowOwned { cells: MaxLen::new(cells).expect("as many cells as columns") }
+    };
+    let (rows, _) = room.first::<_, TRY_ROWS_SHOWN_MAX>((0..page.len()).map(row));
+    let shown = u64::try_from(rows.len()).unwrap_or(u64::MAX);
+    Ok((rows, Count::new(total.saturating_sub(shown))))
+}
+
+/// What the cells of a column of `kind` are to a caller.
+#[must_use]
+pub fn kind_of(kind: &ColumnKind) -> StepKind {
+    match kind {
+        ColumnKind::Number { .. } => StepKind::Number,
+        ColumnKind::Date => StepKind::Date,
+        ColumnKind::Text | ColumnKind::Choice(_) => StepKind::Text,
+        ColumnKind::Time(_) => StepKind::Other,
+    }
 }
 
 fn column(given: &Given, column: &Column, relation: Relation) -> TryColumnMadeOwned {
     TryColumnMadeOwned {
         says_name: said(&column.name),
         says_unit: said(column.unit.symbol()),
-        kind: match column.kind {
-            ColumnKind::Number { .. } => StepKind::Number,
-            ColumnKind::Date => StepKind::Date,
-            ColumnKind::Text | ColumnKind::Choice(_) => StepKind::Text,
-            ColumnKind::Time(_) => StepKind::Other,
-        },
+        kind: kind_of(&column.kind),
         is: match relation {
             Relation::New | Relation::Unknown(_) => TryRelation::New,
             Relation::Replaces(at) => TryRelation::Replaces(given.place(at)),

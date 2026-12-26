@@ -12,8 +12,9 @@ mod new;
 mod sink;
 mod writing;
 
-pub(crate) use error::{data_error, refused};
-pub use sink::{Place, StoreSink, StoredAt, write_table};
+pub use error::data_error;
+pub(crate) use error::refused;
+pub use sink::{Place, StoreSink, StoredAt, fill_table, write_table};
 pub use writing::{Gone, TABLES_MAX, Tables, WriterId};
 
 use eventfull_core::{Actor, RunRecordOwned};

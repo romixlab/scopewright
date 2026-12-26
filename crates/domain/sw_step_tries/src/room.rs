@@ -6,7 +6,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use ww_si::Bytes;
 
 /// Most memory the result of one try takes, before its first rows are answered.
-pub(crate) const TRY_BYTES_MAX: Bytes<u64> = Bytes::new(64 << 20);
+pub const TRY_BYTES_MAX: Bytes<u64> = Bytes::new(64 << 20);
 /// Most memory the results of all tries that run take together.
 const TRIES_BYTES_MAX: Bytes<u64> = Bytes::new(256 << 20);
 /// Most of it that the tries of one agent or tool take, its scripts counted with it, or those of the scripts of one person.
@@ -64,7 +64,7 @@ impl Memory {
 
 /// Which limit a result went over.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Over {
+pub enum Over {
     /// [TRY_BYTES_MAX]: it is too large for a try.
     One,
     /// A limit of several tries together: it may fit once others ended.
@@ -92,7 +92,7 @@ impl Room {
     }
 
     /// Takes `more`; `false` where that is over a limit.
-    pub(crate) fn takes(&self, more: Bytes<u64>) -> bool {
+    pub fn takes(&self, more: Bytes<u64>) -> bool {
         let own = self.taken.get().saturating_add(more);
         if own > TRY_BYTES_MAX {
             self.over.set(Some(Over::One));
@@ -106,8 +106,15 @@ impl Room {
         true
     }
 
+    /// Gives back all but `held`: what was made before was put in the place of older rows, and those are gone.
+    pub fn holds(&self, held: Bytes<u64>) {
+        let taken = self.taken.get();
+        self.all.free(self.caller, taken.saturating_sub(held));
+        self.taken.set(taken.min(held));
+    }
+
     /// The limit that ended it, if one did.
-    pub(crate) fn over(&self) -> Option<Over> {
+    pub fn over(&self) -> Option<Over> {
         self.over.get()
     }
 }

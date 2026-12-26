@@ -14,7 +14,8 @@ pub(crate) fn refused(why: TableError) -> DataError {
 
 /// Why a table or a grid is not read or written, as a command answers it. A refusal of one cell or column is told by
 /// whoever knows its place in the call.
-pub(crate) fn data_error(error: &DatasetError) -> DataError {
+#[must_use]
+pub fn data_error(error: &DatasetError) -> DataError {
     let path = |why| DataError::Path { why };
     match error {
         DatasetError::NoColumn(_) | DatasetError::NoColumnAt(_) => refused(TableError::UnknownColumn),
