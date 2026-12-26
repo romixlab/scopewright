@@ -13,7 +13,7 @@ use crate::{bar, detail, empty};
 use egui::{EventFilter, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId};
+use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_data_api::{ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned, PlaceInfoOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};

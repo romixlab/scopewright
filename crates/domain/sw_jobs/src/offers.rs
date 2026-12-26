@@ -78,7 +78,6 @@ pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Opti
 /// one track sit in Analyse span itself. One whose span holds no run of its track is off. `wall_zero` is the UTC of
 /// session time 0 where the ruler reads dates.
 pub fn span_offers(captures: &Captures, (span, wall_zero): (TimeRange, Option<Tick>), named: &[(TrackId, String)]) -> Vec<Offer> {
-    let store = captures.store();
     let over = crate::words::span_words(span, wall_zero);
     let mut entries = Vec::new();
     for (track, name) in named {

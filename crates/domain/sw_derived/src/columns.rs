@@ -45,7 +45,11 @@ impl Taken {
         let names = column_names(taken.iter().map(|(_, column)| column.name.as_str()));
         let columns = taken.iter().zip(&names).enumerate();
         let columns = columns.map(|(place, ((_, from), name))| {
-            let kind = stored(from.kind, clock);
+            let kind = stored(from.kind, clock).ok_or_else(|| DatasetError::Kind {
+                column: from.name.clone(),
+                holds: "values of a kind this version does not know",
+                asked: "what a table holds",
+            })?;
             let is_number = matches!(kind, ColumnKind::Number { .. });
             let role = match (from.role, &kind) {
                 // the first column says where a row is: when it starts, or its frequency
@@ -55,10 +59,10 @@ impl Taken {
                 _ => Role::Measured,
             };
             let unit = if is_number { Unit::from(from.unit.as_str()) } else { Unit::none() };
-            Column { unit, ..Column::new(name, kind) }.role(role)
+            Ok(Column { unit, ..Column::new(name, kind) }.role(role))
         });
         Ok(Self {
-            columns: Columns::new(columns.collect())?,
+            columns: Columns::new(columns.collect::<Result<_, DatasetError>>()?)?,
             from: taken.iter().map(|(at, column)| (*at, column.kind)).collect(),
             flags: FLAGS.map(Arc::from),
         })
@@ -100,17 +104,19 @@ impl Taken {
     }
 }
 
-/// What the cells of a column of `kind` are stored as.
-fn stored(kind: Kind, clock: ClockKey) -> ColumnKind {
+/// What the cells of a column of `kind` are stored as; `None` for a kind of a newer version.
+fn stored(kind: Kind, clock: ClockKey) -> Option<ColumnKind> {
     let number = |stored| ColumnKind::Number { stored };
-    match kind {
+    let stored = match kind {
         Kind::Bool => ColumnKind::Choice(FLAGS.into_iter().map(Arc::from).collect()),
         Kind::Int { min, max } => number(element(min, max)),
         Kind::F32 => number(Element::F32),
         Kind::Decimal { .. } | Kind::Ratio { .. } | Kind::F64 => number(Element::F64),
         Kind::Text { .. } | Kind::Bytes { .. } => ColumnKind::Text,
         Kind::Time => ColumnKind::Time(clock),
-    }
+        Kind::Unknown(_) => return None,
+    };
+    Some(stored)
 }
 
 /// The smallest type that holds the whole numbers from `min` to `max`, as far as a cell holds them exactly.

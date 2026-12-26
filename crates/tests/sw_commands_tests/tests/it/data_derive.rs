@@ -11,7 +11,8 @@ use sw_api::sw_data_api::{
 use sw_capture::{EventsTrack, SeriesTrack, Tick, TrackHints};
 use sw_items::i2c::{I2C_CALL_PATH, I2C_LABEL, I2cCallOwned, I2cOutcomeOwned};
 use sw_items::{ITEMS_VERSION, WIRE};
-use sw_session_api::{JobId, JobStateOwned, SpectrumWindow};
+use sw_session_api::{JobId, JobStateOwned, Project as _, Session as _, SpectrumWindow};
+use sw_view_api::View as _;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, ErrorKind};
 use ww_api::prelude::MaxLen;
