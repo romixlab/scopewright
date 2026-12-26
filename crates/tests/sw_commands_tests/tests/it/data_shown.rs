@@ -14,7 +14,7 @@ use sw_api::sw_data_api::{
 };
 use sw_commands::Served;
 use sw_data::seen::Lying;
-use sw_session_api::{FilePathOwned, JobStateOwned, Project as _, Session as _};
+use sw_session_api::{Exports as _, FilePathOwned, JobStateOwned, Project as _, Session as _};
 use sw_settings::project_keys::Base;
 use sw_settings::{DataAsk, Settings};
 use wire_weaver::call::ErrorKind;
@@ -350,6 +350,35 @@ async fn a_yes_to_change_a_setting_is_for_the_value_there() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_yes_to_keep_export_settings_is_for_those_there() {
+    let bench = Bench::on_files();
+    use_asks(&bench, &[DataAsk::Remove], false);
+    let session = bench.served.session();
+    let (person, exports) = (Bench::person(), session.exports());
+    let of = |level: u8| MaxLen::new(format!(r#"{{"org.example.parquet":{{"level":{level}}}}}"#)).expect("short");
+    let keep = async |level| exports.set_project_settings(&person, of(level)).await.expect("their own");
+    let kept = async || exports.defaults(&person).await.expect("read").project;
+    keep(1).await;
+    let call = |settings| {
+        async move |served: Arc<Served>| {
+            let done = served.session().exports().set_project_settings(&Bench::agent(), settings).await;
+            done.map_err(|error| error.to_string())
+        }
+    };
+    let why = DataError::Path { why: PathError::Changed }.to_string();
+    let is_changed = |done: Result<(), String>| done.is_err_and(|error| error.contains(&why));
+    let (asked, done) = let_after(&bench, call(of(2)), keep(3)).await;
+    assert_eq!(asked.says.as_str(), "wants to replace \"exports.groups\", which you put in");
+    assert!(is_changed(done));
+    assert_eq!(kept().await, of(3));
+    let (_, done) = let_after(&bench, call(MaxLen::default()), keep(4)).await;
+    assert!(is_changed(done), "taking them out is a change too");
+    let (_, done) = let_after(&bench, call(of(2)), nothing()).await;
+    done.expect("as it was shown");
+    assert_eq!(kept().await, of(2));
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_import_replaces_only_what_lay_there_as_it_was_let() {
     let bench = Bench::on_files();
     bench.commands.use_importer(sw_data::import::Importer::in_place());
@@ -520,7 +549,6 @@ async fn a_name_that_is_not_read_as_it_is_makes_no_file_and_no_table() {
 
 #[tokio::test(start_paused = true)]
 async fn what_the_app_keeps_for_itself_is_no_place_for_an_agents_file() {
-    let elsewhere = tempfile::Builder::new().prefix("elsewhere").tempdir().expect("scratch");
     let refused: [fn(&sw_paths::Folders) -> std::path::PathBuf; 5] = [
         |folders| folders.agents(),
         |folders| folders.sources(),
@@ -547,12 +575,13 @@ async fn what_the_app_keeps_for_itself_is_no_place_for_an_agents_file() {
         assert!(!std::fs::read_to_string(&to).is_ok_and(|text| text == "[agents]"), "{to:?}");
     }
     let bench = bench().await;
-    let to = elsewhere.path().join("notes.md");
+    // inside the folder of projects: the folders around the bench may be hidden on this PC
+    let to = projects(&bench).join("notes.md");
     let job = bench
         .served
         .data()
         .take_out(&Bench::agent(), take(&[NOTES], to.to_str().expect("a text"), false))
         .await;
-    assert_eq!(bench.ended(job.expect("any other place")).await, JobStateOwned::Done);
+    assert_eq!(bench.ended(job.expect("a place among the projects")).await, JobStateOwned::Done);
     assert_eq!(on_disk(&to), "[agents]");
 }

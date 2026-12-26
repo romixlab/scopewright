@@ -3,7 +3,7 @@
 //! The gate leaves the mark of what lay there as it asked. The command looks for a leave with the mark of what lies there now:
 //! what changed in between runs on no yes.
 
-use crate::data_asks::{self, OnData, REMOVING, TAKING_OUT};
+use crate::data_asks::{self, KEEPING_EXPORTS, OnData, REMOVING, TAKING_OUT};
 use crate::data_tables::{Reply, TABLE_TASK};
 use crate::gate::{Args, Binding, BindingKey};
 use crate::process::Process;
@@ -39,7 +39,8 @@ pub(crate) const GOING_BACK: &str = "data.go_back";
 /// Sets a setting of the project, or takes it out.
 pub(crate) const CHANGING_A_SETTING: &str = "data.set_setting";
 /// Those that look for what let them run.
-const LOOKED_AT: [&str; 8] = [
+const LOOKED_AT: [&str; 9] = [
+    KEEPING_EXPORTS,
     CHANGING_A_SETTING,
     TAKING_OUT,
     REMOVING,
@@ -67,7 +68,8 @@ impl Shown {
         (path, args): (&str, &Args<'_>),
         (on_data, instructions): (OnData, &[String]),
     ) -> Self {
-        let Some(command) = path.strip_prefix("data.") else {
+        let setting = (path == KEEPING_EXPORTS).then_some("set_setting");
+        let Some(command) = path.strip_prefix("data.").or(setting) else {
             return Self::default();
         };
         let is_looked_at = LOOKED_AT.contains(&path) || matches!(on_data, OnData::Asks(_));

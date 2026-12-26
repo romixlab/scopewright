@@ -5,6 +5,7 @@
 //! [sw_settings::project_keys]'. Here is who calls, on which project, and that a change is in use at once.
 
 use crate::actors::caller;
+use crate::data_asks::KEEPING_EXPORTS;
 use crate::data_files::edited;
 use crate::data_shown::{self, CHANGING_A_SETTING};
 use crate::data_tables::{Reply, TABLE_TASK, writes_as};
@@ -161,9 +162,11 @@ pub(crate) fn exports_of(process: &Process, session: &Session) -> Result<MaxLen<
 /// Keeps `groups`, export settings as JSON that the modules took, as the caller's project's own; empty takes them out.
 pub(crate) async fn keep_exports(process: &Process, cx: &CallContext, groups: &str) -> Reply<()> {
     let value = if groups.is_empty() { None } else { Some(exports_toml(groups)?) };
+    let session = process.session(cx)?;
+    let seen = data_shown::held(process, cx, &session, (KEEPING_EXPORTS, &settings::path_of(EXPORT_GROUPS))).await?;
     write(process, cx, move |store, by| match value {
-        Some(value) => settings::put(store, by, (EXPORT_GROUPS, None), &value).map(Some),
-        None if settings::is_set(store, EXPORT_GROUPS) => settings::remove(store, by, (EXPORT_GROUPS, None)),
+        Some(value) => settings::put(store, by, (EXPORT_GROUPS, seen), &value).map(Some),
+        None if settings::is_set(store, EXPORT_GROUPS) => settings::remove(store, by, (EXPORT_GROUPS, seen)),
         None => Ok(None),
     })
     .await
