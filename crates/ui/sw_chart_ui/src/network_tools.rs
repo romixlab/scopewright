@@ -213,7 +213,8 @@ fn circles(ui: &mut egui::Ui, settings: &mut NetworkSettings, figure: Option<&Fi
         }
         let mut at = settings.at.unwrap_or(usual);
         let off = (!is_set).then_some("Switch it on to set the frequency.");
-        let field = egui::DragValue::new(&mut at).range(0.0..=f64::MAX).speed(at.abs() * DRAG).suffix(" Hz");
+        let speed = at.abs() * DRAG;
+        let field = egui::DragValue::new(&mut at).range(0.0..=f64::MAX).speed(speed).suffix(" Hz");
         let field = ui.add_enabled(is_set, field);
         if Tip::new("Frequency of the circles").text(about).off_because(off).show(field).changed() {
             settings.at = Some(at);

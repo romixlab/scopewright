@@ -173,7 +173,8 @@ fn level(ui: &mut egui::Ui, (name, about): (&str, &str), (value, usual): (&mut O
         }
         let mut at = value.unwrap_or(usual);
         let off = (!is_set).then_some("Switch it on to set the level.");
-        let field = egui::DragValue::new(&mut at).speed(step(at));
+        let speed = step(at);
+        let field = egui::DragValue::new(&mut at).speed(speed);
         if Tip::new(name).text(about).off_because(off).show(ui.add_enabled(is_set, field)).changed() {
             *value = Some(at);
         }
