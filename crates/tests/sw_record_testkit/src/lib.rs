@@ -6,6 +6,7 @@
 
 mod bench;
 mod card;
+mod stray;
 
 pub use bench::{BUS, Bench, POWER, SOUND, WAIT_MAX, source};
 pub use card::{AT_48K, Listener, TAKE_TOLD_BLOCKS};

@@ -6,6 +6,7 @@ use crate::follow::Follow;
 use crate::laid::{Laid, Slot};
 use crate::model::{Ask, Done, Key, Shown};
 use crate::parts::{InputParts, Parts};
+use crate::strays::Strays;
 use crate::ticks::{Kept, Ticks};
 use crate::verdict::Heard;
 use crate::{empty, header, list, missing, model, wide};
@@ -57,6 +58,8 @@ pub struct RecordPanel {
     settings: RecordSettings,
     parts: Parts,
     feed: Feed<Done, Failed, Changes>,
+    /// The recordings on no tape, which the panel offers to put on one (REC-24).
+    strays: Strays,
     follow: Follow,
     /// Whether the panel was hidden since `shown` was read: a card may have been disconnected meanwhile, so none is
     /// listened to before the next read.
@@ -99,6 +102,7 @@ impl RecordPanel {
     pub fn new(api: Api, parts: Vec<Box<dyn InputParts>>) -> Self {
         Self {
             feed: sw_panels::following(api.clone(), model::shows),
+            strays: Strays::new(api.clone()),
             api,
             settings: RecordSettings::default(),
             parts: Parts::new(parts),
@@ -161,6 +165,7 @@ impl RecordPanel {
 
     /// Reads when something changed and takes the answers of finished commands.
     fn read(&mut self, ctx: &egui::Context) {
+        self.strays.poll(ctx);
         let (api, laid) = (&self.api, &mut self.laid);
         let read = || {
             laid.read_begins();
@@ -188,7 +193,7 @@ impl RecordPanel {
         let busy = self.feed.commands_waiting() > 0;
         let stopping = self.under_way.iter().any(|command| command.is_stop);
         let lines = self.unread();
-        let mut told = Notices { failures: &mut self.failures, lines };
+        let mut told = Notices { failures: &mut self.failures, lines, strays: &mut self.strays };
         let Some(shown) = &self.shown else {
             ScrollArea::vertical().auto_shrink(false).show(ui, |ui| {
                 told.draw(ui);
@@ -358,6 +363,7 @@ impl RecordPanel {
 struct Notices<'a> {
     failures: &'a mut Vec<Failure>,
     lines: Vec<(Tone, String)>,
+    strays: &'a mut Strays,
 }
 
 impl Notices<'_> {
@@ -383,6 +389,7 @@ fn nothing(ui: &mut Ui, shown: &Shown, told: &mut Notices<'_>) -> Option<Way> {
         let top = ui.cursor().top();
         told.draw(ui);
         missing::notices(ui, shown);
+        told.strays.ui(ui);
         let left = (room - (ui.cursor().top() - top)).max(EMPTY_HEIGHT_MIN);
         ui.allocate_ui(vec2(ui.available_width(), left), |ui| empty::empty(ui, &shown.nothing)).inner
     });
@@ -404,10 +411,11 @@ fn inputs(ui: &mut Ui, drawn: &mut Drawn<'_>, told: &mut Notices<'_>) -> Option<
     ask.or(below)
 }
 
-/// What scrolls: what went wrong, the inputs, and at the end what the session lacks.
+/// What scrolls: what went wrong, the inputs, and at the end what the session lacks and what is on no tape.
 fn listed(ui: &mut Ui, drawn: &mut Drawn<'_>, told: &mut Notices<'_>) -> Option<Ask> {
     told.draw(ui);
     let ask = list::list(ui, drawn);
     missing::notices(ui, drawn.shown);
+    told.strays.ui(ui);
     ask
 }

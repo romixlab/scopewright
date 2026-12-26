@@ -12,6 +12,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A marker's own menu renames it, changes its kind or removes it; one undo takes each back (TL-377).
 - The setting `timeline.marker_key` names the key that places a marker (TL-377).
 - `session.threads.set_marker_kind` changes the kind of a marker and keeps its name, place and author (TL-377).
+- The Record panel lists recordings a crash or a full disk left on no tape; a button gives each one (REC-24).
+- `session.tapes.on_no_tape` lists recordings on no tape, `session.tapes.adopt` puts one on a tape named after its source (REC-24).
 - A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
 - A chart of a table takes columns of other tables too, to compare runs (DATA-21).
 - `charts.open`, `charts.set` and `charts.tiles` serve charts of the project's tables too (DATA-21).

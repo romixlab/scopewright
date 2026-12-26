@@ -16,7 +16,7 @@ tests:
   - crates/ui/sw_record_ui/tests/it/list.rs
   - crates/ui/sw_record_ui/tests/it/states.rs
   - crates/ui/sw_record_ui/tests/it/missing.rs
-related: [REC-2, REC-13, DEV-19, DEV-20]
+related: [REC-2, REC-13, REC-24, DEV-19, DEV-20]
 ---
 
 - Record and Stop come first in the panel and stay in view while the inputs scroll. In a panel too low for them and a row, they scroll too. When Record is off, the reason stands beside it.
