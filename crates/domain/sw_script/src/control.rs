@@ -5,6 +5,7 @@ use crate::run::Time;
 use atomic_waker::AtomicWaker;
 use core::future::poll_fn;
 use core::task::Poll;
+use core::time::Duration;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Condvar, Mutex, PoisonError};
 use sw_api_types::SessionTime;
@@ -68,6 +69,15 @@ impl Control {
         let paused = locked(&self.paused);
         let held = self.resumed.wait_while(paused, |paused| *paused && !self.is_done());
         drop(held.unwrap_or_else(PoisonError::into_inner));
+    }
+
+    /// Waits on this thread while the run is paused, `max` at the longest. Whether the run goes on.
+    pub(crate) fn hold_for(&self, max: Duration) -> bool {
+        let paused = locked(&self.paused);
+        let held = self.resumed.wait_timeout_while(paused, max, |paused| *paused && !self.is_done());
+        let (held, waited) = held.unwrap_or_else(PoisonError::into_inner);
+        drop(held);
+        !waited.timed_out()
     }
 
     /// Whether the script is to end now.

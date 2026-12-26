@@ -226,7 +226,8 @@ fn a_supply_with_a_safe_value_is_off_after_the_run() {
     let bench = Bench::new(MockPortwright::start());
     let (state, lines) = bench.run(&example("safe_supply"));
     assert_eq!(state, ScriptRunStateOwned::Done, "{lines:?}");
-    assert_eq!(lines, ["on with a limit of 5.2 V", "on with a limit of 5.5 V"]);
+    let unguarded = "`pw0` does not guard its outputs itself: should Scopewright or this PC die, they stay as the script left them";
+    assert_eq!(lines, [unguarded, "on with a limit of 5.2 V", "on with a limit of 5.5 V"]);
     assert_eq!(bench.mode(), "ForceOff", "the app switched it off");
 }
 

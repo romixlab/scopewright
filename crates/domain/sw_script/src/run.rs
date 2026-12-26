@@ -5,6 +5,8 @@ use crate::check::message;
 use crate::clean_up::CleansUp;
 use crate::control::Control;
 use crate::end::LeftOn;
+use crate::guard::{Guards, Levels};
+use crate::guarding::Guarding;
 use crate::host::Host;
 use crate::language::{Fault, FaultKind, Language};
 use crate::limits::{Limits, Steps};
@@ -97,6 +99,9 @@ pub struct NewRun {
     /// Lets it take back what it did also when whoever started it is stopped or left; `None` for a run whose rights
     /// do not end.
     pub cleans_up: Option<Arc<dyn CleansUp>>,
+    /// Takes the levels of the devices the script writes, for the case that the app dies (SCR-10); `None` for a run on
+    /// devices nobody has to guard, such as the demo.
+    pub guards: Option<Arc<dyn Guards>>,
     /// Where the output goes that is no longer kept: a folder of the app's data. `None` drops it.
     pub output_folder: Option<PathBuf>,
     /// Dropped as the run ends: what holds the script's connection.
@@ -167,6 +172,9 @@ pub(crate) struct Run {
     pub(crate) time: Arc<dyn Time>,
     pub(crate) control: Control,
     pub(crate) shown: Mutex<Shown>,
+    pub(crate) guarding: Guarding,
+    /// The ids of the properties whose safe values were handed to a device, by their paths.
+    pub(crate) guarded_paths: Mutex<BTreeMap<String, Vec<u32>>>,
     /// Apart from what is shown: nobody who looks at the run waits for the disk.
     file: Mutex<OutputFile>,
 }
@@ -276,6 +284,7 @@ impl Run {
             lines: shown.output.printed(),
             left_on: shown.left_on.list(),
             on: self.of.on,
+            guarded: self.guarded(),
         }
     }
 }
@@ -288,6 +297,8 @@ pub struct Runs(pub(crate) Arc<Mutex<Kept>>);
 pub(crate) struct Kept {
     pub(crate) runs: BTreeMap<ScriptRunId, Arc<Run>>,
     last: u32,
+    /// The levels of the devices that runs hold.
+    levels: Levels,
     /// The sessions no run starts in, as they close; one that two callers close is there twice.
     pub(crate) closing: Vec<SessionId>,
 }
@@ -343,6 +354,8 @@ impl Runs {
                 time: new.time.clone(),
                 file: Mutex::new(OutputFile::new(new.output_folder.clone(), id.0.to_string(), &new.limits)),
                 control: Control::default(),
+                guarding: Guarding::new(new.guards.take(), kept.levels.clone(), id.0.into()),
+                guarded_paths: Mutex::default(),
                 shown: Mutex::new(Shown {
                     state: ScriptRunStateOwned::Computing,
                     at: None,
@@ -370,7 +383,7 @@ impl Runs {
         Ok(Started(id))
     }
 
-    fn run(&self, run: ScriptRunId) -> Option<Arc<Run>> {
+    pub(crate) fn run(&self, run: ScriptRunId) -> Option<Arc<Run>> {
         locked(&self.0).runs.get(&run).cloned()
     }
 
@@ -592,5 +605,8 @@ fn work(new: NewRun, run: &Arc<Run>, others: &Mutex<Kept>) {
     let at_end = if has_died { AtEnd::PutBack } else { at_end };
     ending.at_end = at_end;
     own.clean_up(at_end);
-    ending.result = ran.ok();
+    own.lets_go();
+    // whatever the script made of it: its outputs are off, which is the first thing to know
+    let lost = run.guarding.loss().map(|message| Fault { kind: FaultKind::Died, at: None, message });
+    ending.result = lost.map_or_else(|| ran.ok(), |lost| Some(Err(lost)));
 }

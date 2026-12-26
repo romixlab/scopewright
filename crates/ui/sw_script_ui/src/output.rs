@@ -142,7 +142,7 @@ fn lines(ui: &mut Ui, view: &ScriptView) {
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::*;
     use crate::view::Back;
     use egui::{Id, vec2};
@@ -224,6 +224,7 @@ mod tests {
             lines: Count::new(0),
             left_on: MaxLen::new(left).expect("two"),
             on: ScriptRunOn::Session,
+            guarded: None,
         }));
         listed(&mut view);
         view
@@ -307,7 +308,7 @@ mod tests {
     }
 
     /// The run of [left_on] while it goes on, after `steps` steps.
-    fn going(state: ScriptRunStateOwned, steps: u64) -> ScriptRunOwned {
+    pub(crate) fn going(state: ScriptRunStateOwned, steps: u64) -> ScriptRunOwned {
         let mut run = left_on().run().cloned().expect("a run");
         (run.ended, run.state, run.steps) = (None, state, Count::new(steps));
         run

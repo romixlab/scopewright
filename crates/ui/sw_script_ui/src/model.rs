@@ -216,6 +216,11 @@ async fn one(
             .await
             .map(|()| Did::Told("Told to stop".to_owned()))
             .map_err(|error| error.to_string()),
+        ScriptAsk::LeaveUnguarded { run } => match scripts.leave_unguarded(&cx, run).await {
+            Ok(()) => Ok(Did::Told("The outputs go on without Scopewright".to_owned())),
+            Err(CallError::Api(ScriptsError::NotLeft)) => Err("Still guarded: the output says why".to_owned()),
+            Err(error) => Err(error.to_string()),
+        },
         ScriptAsk::TakeBack(back) => take_back(commands, back).await,
         ScriptAsk::LeaveOn { path } => leave_on(api, path).await,
         ScriptAsk::Rename { name } => rename(api, script, name).await,

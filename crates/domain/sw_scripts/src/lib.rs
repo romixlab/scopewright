@@ -471,6 +471,7 @@ impl<H: ScriptHost> sw_script_api::Scripts for ScriptsArea<'_, H> {
             at_end: ending::at_end(ready.settings.at_end),
             safe: ready.safe,
             cleans_up: Some(Arc::new(TakesBack(self.host.clone(), held.caller))),
+            guards: self.host.guards(),
             output_folder: self.host.output_folder(),
             // dropped in this order: the end is told once the run's connection left
             keep: Box::new((held, Told::new(self.host, session.id()))),
@@ -535,6 +536,19 @@ impl<H: ScriptHost> sw_script_api::Scripts for ScriptsArea<'_, H> {
             session.note(ChangeKind::Scripts);
         }
         Ok(())
+    }
+
+    async fn leave_unguarded(&self, cx: &CallContext, run: ScriptRunId) -> Reply<()> {
+        if self.caller(cx)?.kind != ActorKind::Person {
+            return Err(Error::denied("only the person says that outputs may go on without a host").into());
+        }
+        let run = self.run_of(cx, run)?;
+        match self.host.scripting().runs.leave_unguarded(run).await {
+            None => Err(CallError::Api(ScriptsError::UnknownRun)),
+            Some(Ok(())) => Ok(()),
+            // the run's output has the reason
+            Some(Err(_)) => Err(CallError::Api(ScriptsError::NotLeft)),
+        }
     }
 }
 

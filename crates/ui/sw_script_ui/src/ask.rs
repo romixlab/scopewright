@@ -274,9 +274,12 @@ fn safe(ui: &mut Ui, values: &[SafeValueOwned]) {
         });
         Tip::new("The rest of the safe values").text("Click to read them before you run it").show(fold);
     }
-    Tip::new("Only Scopewright sets them")
-        .text("The device does not know these values, so it keeps what the script set last")
-        .show(ui.label("If Scopewright or this PC dies, nothing sets them"));
+    Tip::new("A device may guard its outputs itself")
+        .text(
+            "It then gets these values before the script writes, and sets them once Scopewright is silent for too long. Any other \
+               device keeps what the script set last. The output of the run says which ones do not guard theirs.",
+        )
+        .show(ui.label("If Scopewright or this PC dies, only a device that guards its outputs sets them"));
 }
 
 fn safe_rows(ui: &mut Ui, values: &[SafeValueOwned]) {
@@ -499,7 +502,10 @@ pub(crate) mod tests {
         declares.safe = MaxLen::new(vec![off]).expect("one");
         let h = card(declares);
         assert!(shows(&h, "plug.vbus_mode of pw0 to \"ForceOff\""), "the property and its value");
-        assert!(shows(&h, "If Scopewright or this PC dies, nothing sets them"), "the limit is plain");
+        assert!(
+            shows(&h, "If Scopewright or this PC dies, only a device that guards its outputs sets them"),
+            "the limit is plain"
+        );
     }
 
     #[test]

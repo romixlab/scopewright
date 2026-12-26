@@ -332,6 +332,8 @@ wire_weaver_client = { git = "https://github.com/vhrdtech/wire_weaver", role = "
 ww_hub = { git = "https://github.com/vhrdtech/wire_weaver", role = "tests" }
 ww_device = { git = "https://github.com/vhrdtech/wire_weaver", role = "tests" }
 ww_local_socket = { git = "https://github.com/vhrdtech/wire_weaver", role = "faces" }
+bench_supply = { git = "https://github.com/vhrdtech/wire_weaver", role = "tests" }
+bench_supply_api = { git = "https://github.com/vhrdtech/wire_weaver", role = "tests" }
 tests_common = { git = "https://github.com/vhrdtech/wire_weaver", role = "tests" }
 ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }

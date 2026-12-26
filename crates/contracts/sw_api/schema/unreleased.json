@@ -9611,6 +9611,54 @@
         ]
       }
     },
+    "scripts.leave_unguarded": {
+      "description": "Lets the outputs of a run go on should the app or the PC die: their devices no longer set them to safe values. The app still sets the script's safe values when the script ends, hangs or fails. Only a person does this.",
+      "effects": [
+        "edit",
+        "unprotect"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "run": {
+            "$ref": "#/$defs/ScriptRunId"
+          }
+        },
+        "required": [
+          "run"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "picture.tiles": {
       "description": "The open tiles of every project, with the numbers `take` and `private_tile` name them by.",
       "effects": [
@@ -15549,7 +15597,7 @@
             "$ref": "#/$defs/SafeValue"
           },
           "maxItems": 64,
-          "description": "The values it declares as safe, in its order. The app sets those of the properties the run wrote, however the run ends. Nothing sets them when the app or the PC dies."
+          "description": "The values it declares as safe, in its order. The app sets those of the properties the run wrote, however the run ends. When the app or the PC dies, only a device that guards its outputs does (`guarded` of the run)."
         },
         "more": {
           "type": "boolean",
@@ -20300,6 +20348,40 @@
       "description": "What a person asks to grant.",
       "title": "GrantSpec"
     },
+    "Guarded": {
+      "type": "object",
+      "properties": {
+        "levels": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "At most 256 bytes of UTF-8."
+          },
+          "maxItems": 32,
+          "description": "The levels, such as `pw0.channel[0]`."
+        },
+        "no_leave": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Why `leave_unguarded` is refused; `None` when a person may do it."
+        }
+      },
+      "required": [
+        "levels"
+      ],
+      "additionalProperties": false,
+      "description": "What the devices of a run guard by themselves.",
+      "title": "Guarded"
+    },
     "GuessOf": {
       "oneOf": [
         {
@@ -24067,7 +24149,7 @@
         },
         {
           "const": "Permanent",
-          "description": "It makes a permanent change."
+          "description": "It makes a permanent change, or weakens a protection."
         },
         {
           "const": "NoAgent",
@@ -27074,6 +27156,17 @@
         "on": {
           "$ref": "#/$defs/ScriptRunOn",
           "description": "Where it runs. What a run on the demo left on is of the demo's own device, which is gone, not of the caller's."
+        },
+        "guarded": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/Guarded"
+            }
+          ],
+          "description": "The levels it holds: their devices set the outputs to safe values by themselves when the app or the PC dies. `None` while it holds none, and once a person let them go on without a host."
         }
       },
       "required": [
@@ -27564,6 +27657,10 @@
         {
           "const": "NotAProgram",
           "description": "Only a program is run: an analysis and a decoder run on the tracks they are given."
+        },
+        {
+          "const": "NotLeft",
+          "description": "The outputs of this run do not go on without a host: `guarded` of the run, or its output, says why."
         },
         {
           "type": "string",

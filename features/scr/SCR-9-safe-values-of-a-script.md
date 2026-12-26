@@ -13,7 +13,7 @@ code:
 tests:
   - crates/domain/sw_script_rhai/tests/it/safe.rs
   - crates/product/scopewright/tests/it/script_safe.rs
-related: [SCR-1, AI-1]
+related: [SCR-1, SCR-10, AI-1]
 ---
 
 `safe(#{ "pw0.plug.vbus_mode": "ForceOff" });` stands once, first in a script, with its values written out. The check
@@ -31,5 +31,5 @@ reads it from the text, so the app knows the values also when the script hangs o
   end. Any other value goes out as the script's own call would, after a stop only where no question is needed.
 - The card before a run, `script check` and the check's report show the values.
 
-This is not a safety system. Only the app sets the values: nothing does when Scopewright or the PC dies, and the device
-then keeps what was set last.
+This is not a safety system. The app sets the values. When Scopewright or the PC dies, only a device that guards its
+outputs does (SCR-10); any other keeps what was set last.

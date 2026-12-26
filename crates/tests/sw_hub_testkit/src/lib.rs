@@ -8,6 +8,7 @@ mod device;
 mod network;
 mod old_firmware;
 mod recorded;
+mod supply;
 
 use core::time::Duration;
 use device::Server;
@@ -26,6 +27,7 @@ use ww_si::{Count, Secs, Timed};
 pub use network::NetworkDevice;
 pub use old_firmware::{OldDevice, OldNetworkDevice};
 pub use recorded::{RecordedDevice, Recording};
+pub use supply::{Output, SupplyHub, SupplyKind, Voltage};
 /// Finds the API snapshots the devices of this crate leave out, by the lock file of this workspace: no network.
 pub use tests_common::resolver;
 
@@ -50,11 +52,52 @@ const EVENT_MAX: usize = 256;
 pub struct TestHub {
     key: String,
     blinked: Arc<AtomicUsize>,
-    shutdown: Shutdown,
-    hub: JoinHandle<Exit>,
+    hub: Running,
     /// Serves until dropped.
     device: TestDevice,
+}
+
+/// A hub in a directory of its own.
+struct Running {
+    shutdown: Shutdown,
+    hub: JoinHandle<Exit>,
     dir: TempDir,
+}
+
+impl Running {
+    fn start() -> Self {
+        let dir = tempfile::tempdir().expect("a directory for the hub");
+        let bound = Bound::bind(HubConfig {
+            runtime_dir: dir.path().to_owned(),
+            idle_exit: Duration::from_secs(60),
+            linger: Duration::from_secs(1),
+            version: ww_hub::HUB_VERSION.into(),
+            sync: false,
+            sync_linger: None,
+            sync_options: wire_weaver_client::clock_sync::Options::default(),
+            state_dir: None,
+            adopt_attach: Duration::from_secs(5),
+            resolver: tests_common::resolver(),
+            captures: None,
+            saves_exit_wait: Duration::from_millis(100),
+        });
+        let bound = bound.expect("the hub's socket").expect("no other hub in a new directory");
+        Self {
+            shutdown: bound.shutdown_handle(),
+            hub: tokio::spawn(bound.run()),
+            dir,
+        }
+    }
+
+    fn socket(&self) -> PathBuf {
+        self.dir.path().join(ww_local_socket::files::HUB_SOCKET)
+    }
+
+    async fn stop(self) {
+        self.shutdown.shutdown();
+        let exit = self.hub.await.expect("the hub's task");
+        assert_eq!(exit, Exit::Shutdown, "the hub ended as asked");
+    }
 }
 
 impl TestHub {
@@ -73,38 +116,14 @@ impl TestHub {
             HUB_TEST_DEVICE_WIRE_VERSION,
             tests_common::api!(device::api_impl),
         );
-        let dir = tempfile::tempdir().expect("a directory for the hub");
-        let bound = Bound::bind(HubConfig {
-            runtime_dir: dir.path().to_owned(),
-            idle_exit: Duration::from_secs(60),
-            linger: Duration::from_secs(1),
-            version: ww_hub::HUB_VERSION.into(),
-            sync: false,
-            sync_linger: None,
-            sync_options: wire_weaver_client::clock_sync::Options::default(),
-            state_dir: None,
-            adopt_attach: Duration::from_secs(5),
-            resolver: tests_common::resolver(),
-            captures: None,
-            saves_exit_wait: Duration::from_millis(100),
-        });
-        let bound = bound.expect("the hub's socket").expect("no other hub in a new directory");
-        let shutdown = bound.shutdown_handle();
         let key = format!("inproc:{}", device.path());
-        Self {
-            key,
-            blinked,
-            shutdown,
-            hub: tokio::spawn(bound.run()),
-            device,
-            dir,
-        }
+        Self { key, blinked, hub: Running::start(), device }
     }
 
     /// Where the hub listens.
     #[must_use]
     pub fn socket(&self) -> PathBuf {
-        self.dir.path().join(ww_local_socket::files::HUB_SOCKET)
+        self.hub.socket()
     }
 
     /// The hub's key of the device.
@@ -147,8 +166,6 @@ impl TestHub {
     ///
     /// When the hub ended in another way than asked to.
     pub async fn stop(self) {
-        self.shutdown.shutdown();
-        let exit = self.hub.await.expect("the hub's task");
-        assert_eq!(exit, Exit::Shutdown, "the hub ended as asked");
+        self.hub.stop().await;
     }
 }

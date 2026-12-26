@@ -282,7 +282,9 @@ fn calls_as_text(report: &CheckReportOwned, used_as: ScriptUsed, output: &mut Ou
 /// The values the script declares as safe, as a person reads them.
 fn safe_as_text(report: &CheckReportOwned, output: &mut Output<'_>) -> Result<(), ExitError> {
     if !report.safe.is_empty() {
-        output.note("When it ends, Scopewright sets what it wrote of these (nothing does if Scopewright or the PC dies):")?;
+        output.note(
+            "When it ends, Scopewright sets what it wrote of these (if it or the PC dies, only a device that guards its outputs does):",
+        )?;
     }
     for safe in report.safe.iter() {
         output.note(format_args!("  {} to {}, line {}", Untrusted(&safe.path), Untrusted(&safe.value), safe.at.line))?;

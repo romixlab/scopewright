@@ -142,6 +142,16 @@ pub enum MoveRefusal {
     Lost,
 }
 
+/// Why a level of a device is not held.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum HoldRefused {
+    /// Nothing guards the outputs there: older firmware, a level without a hold, one a person set to go on without a
+    /// host, or a port that knows no holds.
+    Unsupported,
+    /// The device or another program refused it.
+    Refused(String),
+}
+
 /// The refusal of a move to a route this app does not know.
 #[must_use]
 pub(crate) fn unknown_route() -> PortError {
@@ -204,6 +214,13 @@ pub trait HubPort: Send + Sync {
     /// Moves the open device of `key` to `to`, keeping its connection and streams. A move into the hub starts the
     /// hub when none runs; nothing else does. A route this app does not know leaves the device where it is.
     fn move_to<'a>(&'a self, key: &'a str, to: Route) -> BoxFuture<'a, Result<(), PortError>>;
+
+    /// Takes the level at `level`, ids from the root of its API, of the open device of `key`: the device guards the
+    /// outputs there while signs of life come, and sets them itself once they stop (SCR-10).
+    #[cfg(not(target_arch = "wasm32"))]
+    fn hold(&self, _key: &str, _level: &[u32]) -> BoxFuture<'static, Result<crate::ww_hub::HeldLevel, HoldRefused>> {
+        Box::pin(core::future::ready(Err(HoldRefused::Unsupported)))
+    }
 
     /// Starts the search of the local network where [Sources::discover] says it waits; does nothing while it runs.
     /// The listing then holds the servers found there, and the followers hear of it.

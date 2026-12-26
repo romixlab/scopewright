@@ -467,6 +467,12 @@ where
         })
     }
 
+    // a sound card guards nothing: the port behind knows no such key and says so
+    #[cfg(not(target_arch = "wasm32"))]
+    fn hold(&self, key: &str, level: &[u32]) -> BoxFuture<'static, Result<crate::ww_hub::HeldLevel, crate::port::HoldRefused>> {
+        self.shared.inner.hold(key, level)
+    }
+
     fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {
         self.shared.inner.discover()
     }

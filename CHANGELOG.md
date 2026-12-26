@@ -19,6 +19,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A refused undo names the later change in the way; agents get it as `ChangedSince` (DATA-12).
 - A project keeps settings of its own, for everyone who opens it: Settings, This project (DATA-11).
 - `data.settings` and `data.set_setting` read and change a project's settings; the Data page lists them (DATA-11).
+- A device that can guard its outputs sets a script's safe values itself when Scopewright or the PC dies (SCR-10).
+- "Unguard outputs" beside Stop lets a person keep a script's outputs on without the app (SCR-10).
 - The spectrum names tones and harmonics, lists them with distortion and noise figures, and draws the noise floor (TL-291).
 - Spectrum cursors show their difference; limits say where and by how much they are passed (TL-291).
 - Live shows the spectrum of the newest samples while recording, with average and highest hold (TL-291).

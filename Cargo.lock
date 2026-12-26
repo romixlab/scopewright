@@ -602,6 +602,34 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ac07cdecf99051d9a5238b80f35af32cdeba5b336e55d957b318b50137e18da5"
 
 [[package]]
+name = "bench_supply"
+version = "0.1.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#a19c3fd1115d3f04bdb97f03c08cfad30b1e04f0"
+dependencies = [
+ "bench_supply_api",
+ "embassy-futures",
+ "futures-util",
+ "tests_common",
+ "tokio",
+ "wire_weaver",
+ "wire_weaver_client",
+ "ww_client_server",
+ "ww_device",
+ "ww_hub",
+ "ww_si",
+ "ww_stream",
+]
+
+[[package]]
+name = "bench_supply_api"
+version = "1.0.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#a19c3fd1115d3f04bdb97f03c08cfad30b1e04f0"
+dependencies = [
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "bit-set"
 version = "0.10.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -8172,6 +8200,8 @@ dependencies = [
 name = "sw_hub_testkit"
 version = "0.37.0-beta.2"
 dependencies = [
+ "bench_supply",
+ "bench_supply_api",
  "exact_units",
  "futures-util",
  "sw_fake_device",

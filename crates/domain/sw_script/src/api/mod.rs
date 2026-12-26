@@ -292,6 +292,19 @@ pub(crate) fn fits(command: &Command, path: &str, value: &Value) -> Result<(), C
     plan(command, &call).map(drop)
 }
 
+/// The bytes a write of `value` to the property `command` at `path` sends.
+///
+/// # Errors
+///
+/// [CallFailed] when the property does not take it.
+pub(crate) fn written_bytes(command: &Command, path: &str, value: &Value) -> Result<Vec<u8>, CallFailed> {
+    let call = Call { path: path.to_owned(), op: Op::Write(value.clone()) };
+    match plan(command, &call)? {
+        (PathOp::Write(encoded), _) => Ok(encoded),
+        _ => Err(not_so(path, "is no property")),
+    }
+}
+
 /// What `call` sends to `command`, and how its answer reads.
 fn plan(command: &Command, call: &Call) -> Result<(PathOp, Answer), CallFailed> {
     let model = &command.model;

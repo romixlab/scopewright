@@ -9,7 +9,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, RuleOwned};
 use sw_script::complete::complete;
 use sw_script::{Checked, Language as _, Value, check, fake_table};
-use sw_script_api::{ScriptRunStateOwned, ScriptUse, ScriptsError, TextPlace};
+use sw_script_api::{ScriptRunStateOwned, ScriptUse, Scripts as _, ScriptsError, TextPlace};
 use sw_script_rhai::Rhai;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -109,7 +109,7 @@ fn a_normal_a_failed_and_a_stopped_end_leave_the_safe_value() {
             let bench = before();
             let run = bench.start(&person(), &format!("{SAFE}\n{LEAVE_ON}\n{end}"), true).expect("it starts");
             if end == WAITS {
-                bench.until(|| (!bench.lines(run).is_empty()).then_some(()));
+                bench.until(|| bench.lines(run).iter().any(|line| line == "on").then_some(()));
                 assert!(bench.vbus_mode().contains("ForceOn"), "it is on");
                 bench.stop(run);
             }
@@ -129,7 +129,8 @@ fn the_safe_value_wins_over_on_end_and_the_value_from_before() {
         pw0.vio.level = q("3.3 V");"#;
     let run = bench.start(&person(), text, true).expect("it starts");
     assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Done);
-    assert_eq!(bench.lines(run), ["on_end"]);
+    let lines = bench.lines(run);
+    assert_eq!(lines.last().map(String::as_str), Some("on_end"), "{lines:?}");
     assert_eq!(bench.mock.look(|state| state.vio_mv), 0, "set after on_end, and not put back to 1.8 V");
 }
 
@@ -158,7 +159,8 @@ fn a_safe_value_that_is_refused_is_told_and_the_others_go_out() {
         pw0.header.relay = false;
         {WAITS}"#
     );
-    let run = bench.goes_on(&text);
+    let run = bench.start(&person(), &text, true).expect("it starts");
+    bench.until(|| bench.lines(run).iter().any(|line| line == "on").then_some(()));
     bench.mock.with(|state| state.expander_down = true);
     bench.stop(run);
     bench.ended(run);
@@ -217,4 +219,28 @@ fn completion_offers_the_properties_and_their_values() {
     assert!(has(r#"safe(#{ "pw0.plug"#, mode), "behind the quote");
     assert!(!has(&format!(r#"safe(#{{ {mode}: "ForceOff", "#), mode), "each one once");
     assert!(has(&format!("safe(#{{ {mode}: "), r#""ForceOff""#), "its values");
+}
+
+#[test]
+fn only_a_person_takes_the_guard_off_a_device() {
+    let bench = Bench::new();
+    let run = bench.goes_on(&format!("{SAFE}\n{LEAVE_ON}\n{WAITS}"));
+    let leave = |cx| block_on(bench.served.scripts().leave_unguarded(&cx, run));
+    let refused = leave(agent()).expect_err("an agent may not");
+    assert!(!matches!(refused, CallError::Api(_)), "its rights refuse it: {refused:?}");
+    // the person's call goes through; the dongle guards nothing
+    assert!(matches!(leave(person()), Err(CallError::Api(ScriptsError::NotLeft))));
+
+    let from_a_script = bench.start(&person(), &format!("scripts.leave_unguarded({});", run.0), true);
+    if let Ok(run) = from_a_script {
+        let ended = bench.ended(run);
+        assert!(matches!(ended.state, ScriptRunStateOwned::Failed { .. }), "a person's script may not: {ended:?}");
+        assert!(
+            bench.lines(run).iter().all(|line| !line.contains("without a host")),
+            "nothing was asked of a device"
+        );
+    }
+    assert!(!bench.lines(run).iter().any(|line| line.contains("go on without a host")), "nothing was left");
+    bench.stop(run);
+    bench.ended(run);
 }

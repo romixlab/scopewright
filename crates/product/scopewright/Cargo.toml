@@ -222,6 +222,7 @@ tempfile = { workspace = true }
 sw_fake_device = { workspace = true }
 # a device on the network, opened as a browser page opens its own (PLAT-6)
 sw_hub_testkit = { workspace = true }
+tokio = { workspace = true, features = ["macros", "sync"] }
 # the mock dongle, whose panels open for a page about it (PLAT-6)
 sw_panel_testkit = { workspace = true }
 # a sound file of clicks whose bursts a rate filters on their peak (TL-17)

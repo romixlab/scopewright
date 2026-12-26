@@ -59,6 +59,7 @@ mod report;
 mod reveal;
 mod saved;
 mod script_cli;
+mod script_hold;
 mod script_safe;
 mod scripts_run;
 mod settings;

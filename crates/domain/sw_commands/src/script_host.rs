@@ -10,7 +10,7 @@ use std::sync::{Arc, MutexGuard};
 use sw_actors::{Actors, Connection, ProjectKey};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, EntryRef, SessionId};
-use sw_script::Api;
+use sw_script::{Api, Guards};
 use sw_script_api::{ScriptId, ScriptRunId, ScriptRunSpec, ScriptsError};
 use sw_scripts::{ScriptDraft, ScriptHost, ScriptedSession, Scripting, ScriptsEnd, StaysOn};
 use sw_session::{Editor, ItemError, Tapes};
@@ -127,6 +127,17 @@ impl ScriptHost for Process {
 
     fn device_at(&self, at: u32) -> Option<(String, Option<String>)> {
         crate::gate::seat(self, at)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn guards(self: &Arc<Self>) -> Option<Arc<dyn Guards>> {
+        Some(Arc::new(crate::script_guards::DeviceGuards(Arc::downgrade(self))))
+    }
+
+    /// No script runs on the web.
+    #[cfg(target_arch = "wasm32")]
+    fn guards(self: &Arc<Self>) -> Option<Arc<dyn Guards>> {
+        None
     }
 
     fn text_changed(&self, session: &Arc<Session>, actor: ActorId, script: ScriptId) {

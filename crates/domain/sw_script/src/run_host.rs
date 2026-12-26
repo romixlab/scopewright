@@ -43,13 +43,15 @@ struct Known {
 
 /// The [Host] of a run: the command API through its gate.
 pub struct RunHost {
-    run: Arc<Run>,
+    pub(crate) run: Arc<Run>,
     api: Api,
     known: Mutex<Known>,
-    time: Arc<dyn Time>,
+    pub(crate) time: Arc<dyn Time>,
     limits: Limits,
     cleans_up: Option<Arc<dyn CleansUp>>,
     done: Mutex<Done>,
+    /// The safe values the app could not set.
+    pub(crate) unset: Mutex<Vec<String>>,
     streams: Mutex<Streams>,
 }
 
@@ -68,22 +70,23 @@ impl RunHost {
             limits,
             cleans_up,
             done: Mutex::default(),
+            unset: Mutex::default(),
             streams: Mutex::default(),
         }
     }
 
-    fn table(&self) -> Arc<Table> {
+    pub(crate) fn table(&self) -> Arc<Table> {
         locked(&self.known).table.clone()
     }
 
     /// Waits for `future` on this thread, shown as `state`, unless the script is to end first.
-    fn wait<T>(&self, state: ScriptRunStateOwned, future: impl Future<Output = T>) -> Result<T, HostError> {
+    pub(crate) fn wait<T>(&self, state: ScriptRunStateOwned, future: impl Future<Output = T>) -> Result<T, HostError> {
         self.wait_or(state, future, || {})
     }
 
     /// [Self::wait], which calls `at_stop` when the script is to end before `future` is ready, while that still stands.
     fn wait_or<T>(&self, state: ScriptRunStateOwned, future: impl Future<Output = T>, at_stop: impl FnOnce()) -> Result<T, HostError> {
-        self.run.control.hold();
+        self.hold();
         if self.run.control.is_over(&*self.time) {
             return Err(HostError::Stopped);
         }
@@ -94,10 +97,10 @@ impl RunHost {
             at_stop();
             None
         };
-        let done = futures_lite::future::block_on(futures_lite::future::or(done, over));
+        let done = futures_lite::future::block_on(futures_lite::future::or(futures_lite::future::or(done, over), self.tends()));
         self.show(before);
         // paused during the wait: the script goes on when it is let go
-        self.run.control.hold();
+        self.hold();
         done.ok_or(HostError::Stopped)
     }
 
@@ -171,6 +174,8 @@ impl RunHost {
 
     /// What the app does once the script is over: the declared safe values first, then `at_end` for the rest.
     pub(crate) fn clean_up(&self, at_end: AtEnd) {
+        // a hold lost by now is known before anything is written
+        self.tend();
         self.make_safe();
         if at_end == AtEnd::PutBack {
             self.put_back();
@@ -185,6 +190,8 @@ impl RunHost {
     fn make_safe(&self) {
         let safe = locked(&self.run.shown).safe.written();
         let end = self.end().raw();
+        // where a hold was lost the device set its outputs itself: nothing is written over that
+        let safe: Vec<_> = safe.into_iter().filter(|safe| !self.is_lost(&safe.path)).collect();
         for (safe, left) in safe.iter().zip((1..=i64::try_from(safe.len()).unwrap_or(i64::MAX)).rev()) {
             // each has its share of the time left: one that never answers does not keep the others from going out
             let now = self.time.now().raw();
@@ -195,7 +202,10 @@ impl RunHost {
                 Ok(_) => {
                     locked(&self.run.shown).left_on.forget(&safe.path);
                 }
-                Err(error) => self.print(&format!("`{}` could not be set to its safe value: {}", safe.path, why(error))),
+                Err(error) => {
+                    self.print(&format!("`{}` could not be set to its safe value: {}", safe.path, why(error)));
+                    locked(&self.unset).push(safe.path.clone());
+                }
             }
         }
     }
@@ -228,7 +238,7 @@ impl RunHost {
         // a time of its own, as short as the one of `on_end`: the script may have used that up
         self.run.control.puts_back_until(self.end());
         self.show(ScriptRunStateOwned::Ending);
-        for Written { path, before, .. } in away {
+        for Written { path, before, .. } in away.into_iter().filter(|written| !self.is_lost(&written.path)) {
             let done = match before {
                 Ok(value) => {
                     let call = Call { path: path.clone(), op: Op::Write(value) };
@@ -254,7 +264,7 @@ impl RunHost {
     }
 
     /// When a cleanup that starts now is over.
-    fn end(&self) -> SessionTime {
+    pub(crate) fn end(&self) -> SessionTime {
         let length = i64::from(self.limits.end_max.get()) * 1_000_000;
         SessionTime::new(Nanos::new(self.time.now().raw().saturating_add(length)))
     }
@@ -268,7 +278,7 @@ impl RunHost {
 }
 
 /// The state of a run that waits for the answer of `path`.
-fn calling(path: &str) -> ScriptRunStateOwned {
+pub(crate) fn calling(path: &str) -> ScriptRunStateOwned {
     MaxLen::new(path.to_owned()).map_or(ScriptRunStateOwned::Waiting, |path| ScriptRunStateOwned::Calling { path })
 }
 
@@ -317,7 +327,10 @@ impl Host for RunHost {
         if matches!(call.op, Op::Write(_)) {
             self.keep_before(&call.path)?;
         }
-        self.act_or_take_back(call)
+        self.guard(call)?;
+        let answer = self.act_or_take_back(call);
+        self.guarded(call, &answer);
+        answer
     }
 
     fn open(&self, path: &str, args: &Args) -> Result<StreamId, HostError> {
@@ -385,7 +398,8 @@ impl Host for RunHost {
 
     fn step(&self, steps: Steps) -> Go {
         self.run.tick(|shown| shown.steps = Steps::new(shown.steps.get().saturating_add(steps.get())));
-        self.run.control.hold();
+        self.hold();
+        self.tend();
         if self.run.control.is_over(&*self.time) { Go::End } else { Go::On }
     }
 

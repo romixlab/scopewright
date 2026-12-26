@@ -83,6 +83,8 @@ mod root;
 #[cfg(not(target_arch = "wasm32"))]
 mod saving;
 mod script_demo;
+#[cfg(not(target_arch = "wasm32"))]
+mod script_guards;
 mod script_host;
 mod seats;
 mod sending;

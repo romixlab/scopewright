@@ -206,6 +206,9 @@ wire_weaver_client = { git = "https://github.com/vhrdtech/wire_weaver", default-
 ww_local_socket = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The real hub and a device in the test's process, for the tests of the hub port
 ww_hub = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# a bench supply whose channels a program can hold, simulated in the test's process (SCR-10)
+bench_supply = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+bench_supply_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 tests_common = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The device side of a connection, for a test device that answers with bytes of its own
 ww_device = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }

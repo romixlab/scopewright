@@ -87,6 +87,11 @@ pub trait ScriptsApi {
     /// not listed is no error.
     #[effect(edit)]
     fn leave_on(path: MaxLen<&'i str, PATH_MAX>) -> Result<(), ScriptsError>;
+
+    /// Lets the outputs of a run go on should the app or the PC die: their devices no longer set them to safe values. The
+    /// app still sets the script's safe values when the script ends, hangs or fails. Only a person does this.
+    #[effect(edit, unprotect)]
+    fn leave_unguarded(run: ScriptRunId) -> Result<(), ScriptsError>;
 }
 
 /// Why a script command was refused.
@@ -132,6 +137,8 @@ pub enum ScriptsError {
     Unseen,
     /// Only a program is run: an analysis and a decoder run on the tracks they are given.
     NotAProgram,
+    /// The outputs of this run do not go on without a host: `guarded` of the run, or its output, says why.
+    NotLeft,
 }
 ww_api::api_error!(ScriptsError);
 

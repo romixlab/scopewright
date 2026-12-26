@@ -197,6 +197,8 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
         at_end: AtEnd::ListLeftOn,
         safe: checked.safe,
         cleans_up: None,
+        // the pretend device goes with the app
+        guards: None,
         output_folder: process.script_output(),
         keep: Box::new((demo, Told::new(process, session))),
     };
