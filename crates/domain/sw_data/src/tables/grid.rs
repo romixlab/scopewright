@@ -87,22 +87,11 @@ impl HeldGrid {
     /// Writes it, and calls `on_box` as each box of its cells is asked for. It looks at its path before the first cells, and
     /// again before the last: writing a large one takes a while.
     fn write(&self, store: &Store, mut on_box: impl FnMut()) -> Result<(), DataError> {
-        let look = || Lying::check_now(store, &self.new.path, self.seen);
-        look()?;
         let counts: Vec<u32> = self.new.axes.iter().map(Axis::count).collect();
-        let (mut left, mut changed) = (self.len(), None);
-        let written = write_grid(store, self.new.clone(), |_, asked| {
+        write_grid_held(store, self.new.clone(), self.seen, |_, asked| {
             on_box();
-            left = left.saturating_sub(asked.count().get());
-            if left == 0
-                && let Err(why) = look()
-            {
-                changed = Some(why);
-                return Err(DatasetError::Damaged("something else lies at the path".to_owned()));
-            }
             self.of_box(&counts, asked)
-        });
-        written.map(|_entry| ()).map_err(|error| changed.unwrap_or_else(|| data_error(&error)))
+        })
     }
 
     /// The cells of box `asked`, the last axis the fastest.
@@ -128,6 +117,38 @@ impl HeldGrid {
         }
         Ok(cells)
     }
+}
+
+/// Writes the grid `new` as [write_grid] does, for the place of what was `seen` alone: it looks before the first cells, and again
+/// once it has the last.
+///
+/// # Errors
+///
+/// [PathError::Changed](sw_data_api::PathError::Changed) where something else lies there, and what [write_grid] refuses.
+pub fn write_grid_held(
+    store: &Store,
+    new: NewGrid,
+    seen: Option<Mark>,
+    mut read: impl FnMut(usize, &CellBox) -> Result<Vec<f64>, DatasetError>,
+) -> Result<(), DataError> {
+    let path = new.path.clone();
+    let look = || Lying::check_now(store, &path, seen);
+    look()?;
+    let of_one = CellBox::all(&new.axes).count().get();
+    let mut left = of_one.saturating_mul(new.quantities.len() as u64);
+    let mut changed = None;
+    let written = write_grid(store, new, |quantity, asked| {
+        let cells = read(quantity, asked)?;
+        left = left.saturating_sub(asked.count().get());
+        if left == 0
+            && let Err(why) = look()
+        {
+            changed = Some(why);
+            return Err(DatasetError::Damaged("something else lies at the path".to_owned()));
+        }
+        Ok(cells)
+    });
+    written.map(|_entry| ()).map_err(|error| changed.unwrap_or_else(|| data_error(&error)))
 }
 
 #[cfg(all(test, not(target_arch = "wasm32")))]

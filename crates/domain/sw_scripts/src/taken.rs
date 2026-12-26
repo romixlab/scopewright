@@ -4,8 +4,9 @@
 use crate::texts::{self, Write};
 use crate::{Reply, ScriptHost, ScriptedSession as _, ScriptsArea, invalid, names};
 use sw_api_types::eventfull_core::PathEditOwned;
+use sw_items::project_script::{ScriptPurpose, StoredScriptOwned};
 use sw_script::{Store, store};
-use sw_script_api::{SCRIPT_NAME_MAX, SCRIPT_TEXT_MAX, ScriptUse, TextChangeOwned};
+use sw_script_api::{SCRIPT_NAME_MAX, SCRIPT_TEXT_MAX, ScriptRevision, ScriptUse, ScriptsError, TextChangeOwned};
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::Error;
@@ -17,6 +18,28 @@ use ww_si::units::Item;
 /// one script has.
 const BROUGHT_IN_MAX: usize = 2 << 20;
 
+/// What a script from outside takes the place of.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Over {
+    /// Whatever has its name.
+    Any,
+    /// This script alone; `None` for a name that is free.
+    Only(Option<StoredScriptOwned>),
+}
+
+impl Over {
+    /// Refuses the place of the script called `name` in `store` where it is another. One that is gone has the revision 0.
+    fn check(&self, store: &Store, name: &str) -> Result<(), ScriptsError> {
+        match self {
+            Self::Only(over) if !store.holds(name, over.as_ref()) => {
+                let now = store.named(name).and_then(|there| store.revision_of(there));
+                Err(ScriptsError::Changed { now: now.unwrap_or(ScriptRevision(0)) })
+            }
+            _ => Ok(()),
+        }
+    }
+}
+
 /// A script from outside.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Taken {
@@ -26,6 +49,24 @@ pub struct Taken {
     pub used_as: Option<ScriptUse>,
     /// Its text.
     pub text: MaxLen<String, SCRIPT_TEXT_MAX>,
+    /// What it takes the place of.
+    pub over: Over,
+}
+
+impl Taken {
+    /// Its change of `store`, for `purpose`; with `replace` in the place of the script of its name.
+    fn planned(&self, store: &Store, purpose: ScriptPurpose, replace: bool) -> Result<Write, ScriptsError> {
+        self.over.check(store, &self.name)?;
+        let there = store.named(&self.name).filter(|_| replace);
+        let Some((there, revision)) = there.and_then(|there| Some((there, store.revision_of(there)?))) else {
+            return store.created(self.name.clone(), purpose, self.text.clone()).map(Write::Taken);
+        };
+        let mut put = store.edited(there, revision, &TextChangeOwned::Whole(self.text.clone()))?;
+        if self.used_as.is_some() {
+            put.value.used_as = purpose;
+        }
+        Ok(Write::Taken(put))
+    }
 }
 
 impl<H: ScriptHost> ScriptsArea<'_, H> {
@@ -35,7 +76,8 @@ impl<H: ScriptHost> ScriptsArea<'_, H> {
     ///
     /// # Errors
     ///
-    /// The first that is refused, with those before it in the project: as `scripts.create` and `scripts.edit`.
+    /// The first that is refused, with those before it in the project: as `scripts.create` and `scripts.edit`, and
+    /// [ScriptsError::Changed] where another script has its name than [Taken::over] says.
     pub async fn take_in(&self, cx: &CallContext, scripts: &[Taken], replace: bool) -> Reply<()> {
         let session = self.read(cx).await?;
         for script in scripts {
@@ -44,17 +86,7 @@ impl<H: ScriptHost> ScriptsArea<'_, H> {
         for script in scripts {
             let used_as = script.used_as.unwrap_or(ScriptUse::Program);
             let purpose = store::purpose(used_as).ok_or_else(|| invalid(0, "this version does not know this use of a script"))?;
-            let plan = |store: &Store| {
-                let there = store.named(&script.name).filter(|_| replace);
-                let Some((there, revision)) = there.and_then(|there| Some((there, store.revision_of(there)?))) else {
-                    return store.created(script.name.clone(), purpose, script.text.clone()).map(Write::Taken);
-                };
-                let mut put = store.edited(there, revision, &TextChangeOwned::Whole(script.text.clone()))?;
-                if script.used_as.is_some() {
-                    put.value.used_as = purpose;
-                }
-                Ok(Write::Taken(put))
-            };
+            let plan = |store: &Store| script.planned(store, purpose, replace);
             texts::change(&**self.host, cx, &session, plan)?;
             texts::remember_far(&**self.host).await;
         }

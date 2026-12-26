@@ -16,7 +16,7 @@ use sw_capture::eventfull_store::Store;
 use sw_data::files::{Giver, Leave, PartSize, Room, Weighed};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_data::seen::TakingOut;
-use sw_data::seen::{Coming, Let, Lying, Mark, outermost, told};
+use sw_data::seen::{Coming, Each, Let, Lying, Mark, outermost, told};
 use sw_data_api::{DataError, NewPartOwned, PathError};
 use sw_session_host::calls::connection;
 use sw_session_host::host::blocking;
@@ -24,7 +24,7 @@ use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
 use wire_weaver::call::CallError;
-use ww_si::Bytes;
+use ww_si::{Bytes, Count};
 
 /// The command that puts a file into the project, part by part.
 pub(crate) const PUTTING: &str = "data.put_file";
@@ -38,8 +38,14 @@ pub(crate) const CREATING: &str = "data.create";
 pub(crate) const GOING_BACK: &str = "data.go_back";
 /// Sets a setting of the project, or takes it out.
 pub(crate) const CHANGING_A_SETTING: &str = "data.set_setting";
+/// Copies entries to this PC.
+pub(crate) const KEEPING_ON_PC: &str = "data.keep_on_pc";
+/// Copies entries of this PC, or of a place attached, into the project.
+pub(crate) const TAKING_FROM_PC: &str = "data.take_from_pc";
 /// Those that look for what let them run.
-const LOOKED_AT: [&str; 9] = [
+const LOOKED_AT: [&str; 11] = [
+    KEEPING_ON_PC,
+    TAKING_FROM_PC,
     KEEPING_EXPORTS,
     CHANGING_A_SETTING,
     TAKING_OUT,
@@ -86,6 +92,7 @@ impl Shown {
         match (path, store) {
             (TAKING_OUT, Some(store)) => taking_out(process, cx, &store, &args).unwrap_or_default(),
             (REMOVING, Some(store)) => removing(&store, &args, reason).unwrap_or_default(),
+            (KEEPING_ON_PC, Some(store)) => keeping(process, &store, &args, reason).unwrap_or_default(),
             (PUTTING | IMPORTING, Some(store)) => {
                 let over = over(process, &store, command, &args);
                 let asks = reason.map(|reason| says(reason, command, &args));
@@ -100,7 +107,7 @@ impl Shown {
 
     /// Whether the command at `path` looks for what let it run; also where it is `bound` for another reason.
     pub(crate) fn is_bound(&self, path: &str, bound: bool) -> bool {
-        bound || matches!(path, TAKING_OUT | REMOVING) || !self.mark.is_empty()
+        bound || matches!(path, TAKING_OUT | REMOVING | KEEPING_ON_PC) || !self.mark.is_empty()
     }
 }
 
@@ -109,14 +116,21 @@ fn bytes_of(mark: Mark) -> Vec<u8> {
 }
 
 /// Whether a call of one who is no person takes the place of an entry only as it lay there when the call was let.
-fn is_held(process: &Process) -> bool {
+pub(crate) fn is_held(process: &Process) -> bool {
     locked(&process.data_rules).remove
 }
 
 /// What lies where the call `command` with `args` takes a place, where it is held to that.
 fn over(process: &Process, store: &Store, command: &str, args: &Value) -> Option<Mark> {
     let paths = data_asks::taken(command, args).filter(|paths| !paths.is_empty() && is_held(process))?;
-    Some(Lying::at(store, &paths.iter().map(String::as_str).collect::<Vec<_>>()).mark)
+    let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
+    // it takes their places one after the other
+    let is_each = command == "take_from_pc";
+    Some(if is_each {
+        Each::at(store, &paths).mark
+    } else {
+        Lying::at(store, &paths).mark
+    })
 }
 
 /// The store of the project of the caller of `cx`.
@@ -152,6 +166,31 @@ fn taking_out(process: &Process, cx: &CallContext, store: &Arc<Store>, args: &Va
         mark: bytes_of(there.mark),
         says: format!("{asks}: {}{version}, {}", told(there.size), place(process, to, replace)),
     })
+}
+
+/// A call that keeps entries on this PC. What does not go there is refused as the command runs.
+#[cfg(not(target_arch = "wasm32"))]
+fn keeping(process: &Process, store: &Arc<Store>, args: &Value, reason: Option<DataReason>) -> Option<Shown> {
+    let entries = args.get("paths")?.as_array()?.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
+    let replace = args.get("replace")?.as_bool()?;
+    let asks = reason.map(|reason| sw_actors::question(reason, "keep_on_pc", &entries)).unwrap_or_default();
+    let places = crate::data_places::needed(process).ok()?;
+    let Ok(there) = sw_places::Keeping::new(&places, store, &entries, replace) else {
+        return Some(Shown { mark: Vec::new(), says: asks });
+    };
+    let version = match entries.as_slice() {
+        [one] => format!(": version {}", store.path_trail(one, Count::new(u32::MAX)).steps.len()),
+        _ => String::new(),
+    };
+    let over = if there.goes_over() { ", over what this PC keeps there" } else { "" };
+    let says = if asks.is_empty() { asks } else { format!("{asks}{version}{over}") };
+    Some(Shown { mark: bytes_of(there.mark()), says })
+}
+
+/// The browser keeps nothing on this PC.
+#[cfg(target_arch = "wasm32")]
+fn keeping(_process: &Process, _store: &Arc<Store>, _args: &Value, _reason: Option<DataReason>) -> Option<Shown> {
+    None
 }
 
 /// The browser writes no files by path.
@@ -386,7 +425,7 @@ fn came(process: &Process, cx: &CallContext, command: &str, coming: Coming<'_>) 
     Err(changed())
 }
 
-fn changed() -> CallError<DataError> {
+pub(crate) fn changed() -> CallError<DataError> {
     CallError::Api(DataError::Path { why: PathError::Changed })
 }
 

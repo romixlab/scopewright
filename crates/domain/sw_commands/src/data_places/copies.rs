@@ -3,18 +3,20 @@
 use super::pc::needed;
 use crate::actors::caller;
 use crate::data_files::{Unfinished, start};
+use crate::data_shown::{self, KEEPING_ON_PC, TAKING_FROM_PC};
 use crate::data_tables::{Reply, TABLE_TASK, changed, free, writes_as};
 use crate::process::Process;
 use crate::state::Session;
 use core::ops::ControlFlow;
 use std::sync::Arc;
 use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataRefOwned};
+use sw_data::seen::Each;
 use sw_data::tables::Maker;
 use sw_data_api::{DataError, PathError};
 use sw_jobs::Stop;
 use sw_places::{Keeping, NotCopied, Room, TakenScript, TakingIn};
 use sw_script_api::ScriptsError;
-use sw_scripts::{ScriptsArea, Taken};
+use sw_scripts::{Over, ScriptsArea, Taken};
 use sw_session_api::{ChangeKind, JobId};
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
@@ -24,8 +26,8 @@ use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Permille};
 
 /// The commands, and what their jobs say they do.
-const KEEPING: (&str, &str) = ("data.keep_on_pc", "copying to this PC");
-const TAKING: (&str, &str) = ("data.take_from_pc", "copying into the project");
+const KEEPING: (&str, &str) = (KEEPING_ON_PC, "copying to this PC");
+const TAKING: (&str, &str) = (TAKING_FROM_PC, "copying into the project");
 
 /// Who writes in the project of `session`, and what a run of theirs says.
 fn maker(session: &Session, (actor, kind): (ActorId, ActorKind)) -> Maker {
@@ -77,6 +79,9 @@ pub(crate) async fn keep_on_pc(process: &Process, cx: &CallContext, paths: Vec<D
         Keeping::new(&places, &store, &paths, replace)
     };
     let keeping = blocking(&*session.tasks, TABLE_TASK, look).await?.map_err(CallError::Api)?;
+    if me.kind != ActorKind::Person && data_shown::leave_of(process, cx, KEEPING_ON_PC, (Some(&keeping.mark()), &[])).is_none() {
+        return Err(data_shown::changed());
+    }
     let maker = maker(&session, (me.id, me.kind));
     let everywhere = process.sessions();
     let work = move |stop: &Stop, tell: &dyn Fn(Permille<u16>)| {
@@ -91,11 +96,7 @@ pub(crate) async fn keep_on_pc(process: &Process, cx: &CallContext, paths: Vec<D
 
 pub(crate) async fn take_from_pc(process: &Arc<Process>, cx: &CallContext, entries: Vec<DataRefOwned>, replace: bool) -> Reply<JobId> {
     let (session, me) = (process.session(cx)?, caller(&process.actors, cx)?);
-    let places = needed(process)?;
-    let store = Arc::clone(session.tapes().captures().store());
-    let look = move || TakingIn::new(&places, &store, &entries, replace);
-    let (taking, scripts) = blocking(&*session.tasks, TABLE_TASK, look).await?.map_err(CallError::Api)?;
-    let scripts = scripts.into_iter().map(taken).collect::<Result<Vec<_>, _>>().map_err(CallError::Api)?;
+    let (taking, scripts) = looked_at(process, cx, &session, me.kind, (entries, replace)).await?;
     if !scripts.is_empty() {
         let put = ScriptsArea::new(process).take_in(cx, &scripts, replace).await;
         put.map_err(|error| error.map_api(script_error))?;
@@ -115,12 +116,48 @@ pub(crate) async fn take_from_pc(process: &Arc<Process>, cx: &CallContext, entri
     start(&session, TAKING, (me.id, None), work)
 }
 
-/// `script` as the scripts of a project take it.
-fn taken(script: TakenScript) -> Result<Taken, DataError> {
+/// The `entries` on their way into the project of `session`, and the scripts among them. For a caller who is no person they take,
+/// with `replace`, the place of what the call was let run on alone.
+async fn looked_at(
+    process: &Process,
+    cx: &CallContext,
+    session: &Session,
+    kind: ActorKind,
+    (entries, replace): (Vec<DataRefOwned>, bool),
+) -> Reply<(TakingIn, Vec<Taken>)> {
+    let places = needed(process)?;
+    let store = Arc::clone(session.tapes().captures().store());
+    // one that names no entry takes no place
+    let is_held = takes_places(kind, &entries, replace) && data_shown::is_held(process);
+    let look = move || {
+        let (taking, scripts) = TakingIn::new(&places, &store, &entries, replace)?;
+        let paths: Vec<&str> = entries.iter().map(|entry| entry.path.0.as_str()).collect();
+        // after the scripts there were read: a mark the person was shown means those
+        let seen = is_held.then(|| Each::at(&store, &paths));
+        Ok((taking.held_to(seen.clone()), scripts, seen.map(|seen| seen.mark)))
+    };
+    let (taking, scripts, seen) = blocking(&*session.tasks, TABLE_TASK, look).await?.map_err(CallError::Api)?;
+    let is_let = |seen| data_shown::leave_of(process, cx, TAKING_FROM_PC, (Some(seen), &[])).is_some();
+    if !seen.as_ref().is_none_or(is_let) {
+        return Err(data_shown::changed());
+    }
+    let taken = |script| taken(script, is_held);
+    let scripts = scripts.into_iter().map(taken).collect::<Result<Vec<_>, _>>().map_err(CallError::Api)?;
+    Ok((taking, scripts))
+}
+
+/// Whether a caller of this `kind`, who is no person, may take the place of something with `entries`.
+fn takes_places(kind: ActorKind, entries: &[DataRefOwned], replace: bool) -> bool {
+    replace && kind != ActorKind::Person && !entries.is_empty()
+}
+
+/// `script` as the scripts of a project take it, for the place of the one there alone where it `is_held` to that.
+fn taken(script: TakenScript, is_held: bool) -> Result<Taken, DataError> {
     Ok(Taken {
         name: MaxLen::new(script.name).map_err(|_name| DataError::Path { why: PathError::Malformed })?,
         used_as: script.used_as,
         text: MaxLen::new(script.text).map_err(|_text| DataError::Damaged)?,
+        over: if is_held { Over::Only(script.over) } else { Over::Any },
     })
 }
 
