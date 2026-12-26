@@ -10,11 +10,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - File, Import, Data file… takes the tables of a file into the project, as a stoppable job (DATA-6, DATA-15).
 - `data.preview_import` and `data.import` take a text in as a table (DATA-6).
+- The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).
 - The row under the pointer in a plot has a card with its values, beside its column (DATA-5).
 - Plots and histograms have fine lines between the numbers; a button turns them off and stays so (DATA-5, TL-19).
 - A histogram has a card for the pointed bar, and the wheel zooms and moves its value axis (TL-19).
 - Settings › Module programs shows how many other versions of a program stay allowed, and takes them back (DATA-14).
-- The Data page shows places, search, groups, bar and starts even when empty; scripts open from it (DATA-1).
 - A baseline's width is set in the axis' unit; steps warn of bands too wide or too narrow (DATA-16).
 - A fit gives its ratios over one band, the highest or a chosen one (DATA-16).
 - An optional number in a module's settings has a slider once it is set (DATA-19).
