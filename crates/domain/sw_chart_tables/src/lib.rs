@@ -17,4 +17,4 @@ pub use chart::{CHART_JSON_MAX, ENTRY_VIEW, NotAChart, TableChart, column_input,
 pub use names::{field_title, kind_title};
 pub use offers::{Offer, offers_of};
 pub use tables::{Tables, stored};
-pub use ve_chart_doc::{DocError, Field, FieldUnit, FileError, Kind, Made, NoFiles, ReadCell, ReadTable, Sources, Takes};
+pub use ve_chart_doc::{DocError, Field, FieldChoice, FieldUnit, FileError, Kind, Made, NoFiles, ReadCell, ReadTable, Sources, Takes};

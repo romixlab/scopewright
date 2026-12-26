@@ -3,7 +3,7 @@
 use crate::names::{Likeness, likeness, plain};
 use crate::network;
 use crate::offers::{WAVENUMBERS, is_across};
-use crate::roles::{chosen, is_column, needed, numbers};
+use crate::roles::{is_column, needed, numbers};
 use crate::{Tables, stored};
 use eventfull_dataset::{Column, ConditionValue, Conditions, Role, TableSource};
 use eventfull_store::Store;

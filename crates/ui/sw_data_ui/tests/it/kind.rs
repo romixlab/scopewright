@@ -42,7 +42,8 @@ fn tile(source: MemoryTable) -> Tile {
 fn choose(h: &mut Tile, name: &str, entry: &str) {
     h.get_by_label(name).click();
     h.run_steps(4);
-    h.get_by_label(entry).click();
+    // the head of a column in the rows has the same words
+    h.get_by_role_and_label(egui::accesskit::Role::Button, entry).click();
     h.run_steps(6);
 }
 
@@ -66,7 +67,7 @@ fn a_kind_takes_the_place_of_the_plot_with_its_columns_chosen() {
     let chart = saved(&h);
     assert_eq!((&chart["kind"], &chart["data"]["table"]), (&json!("fit"), &json!("data/run")));
     assert_eq!((&chart["input"]["x"], &chart["input"]["y"]), (&json!("load"), &json!("drop")));
-    assert!(says(&h, "chi-square"), "the values stand beside it");
+    assert!(says(&h, "degrees of freedom"), "the values stand beside it");
 
     choose(&mut h, "Chart", "Plot of columns");
     h.get_by_label("Plot of run");

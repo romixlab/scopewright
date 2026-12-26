@@ -196,6 +196,7 @@ fn the_versions_come_in_pages() {
 #[test]
 fn a_move_is_told_as_one_change() {
     let project = Project::new();
+    project.begin(GAIN, 3);
     let told = |at: &str| sw_entries::told(&project.store, versions(&project, at)[0].version).did;
     put(&project, (GAIN, "data/gain-85C"), |_| {});
     assert_eq!(told("data/gain-85C"), "rename gain to gain-85C");
