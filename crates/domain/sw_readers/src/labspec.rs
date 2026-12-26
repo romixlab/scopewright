@@ -8,7 +8,7 @@ mod notes;
 use std::collections::BTreeSet;
 use std::fmt::Display;
 
-use eventfull_dataset::{DatasetError, TableSource as _};
+use eventfull_dataset::{Conditions, DatasetError, TableSource as _};
 use eventfull_dataset_blocks::{sent_columns, sent_conditions};
 use eventfull_reader_module::api::{
     FileHeadOwned, FoundOwned, LeftOutOwned, PartOwned, PartShapeOwned, ReaderInfoOwned, RequestOwned, RestOwned, SignatureOwned, Sure,
@@ -145,8 +145,14 @@ fn table(spectrum: &Spectrum) -> ReadResult<(Vec<ColumnOwned>, Vec<ConditionOwne
         column.unit = unit(&column.unit);
     }
     unique(columns.iter().map(|column| column.name.as_str()))?;
+    let (conditions, blank) = conditions(held.conditions())?;
+    Ok((columns, conditions, blank))
+}
+
+/// The conditions `held` with their texts fit to be shown, and the fields left out for having none.
+fn conditions(held: &Conditions) -> ReadResult<(Vec<ConditionOwned>, Vec<LeftOutOwned>)> {
     let mut blank = Vec::new();
-    let mut conditions = sent_conditions(held.conditions());
+    let mut conditions = sent_conditions(held);
     for condition in &mut conditions {
         condition.name = name(&condition.name);
         match &mut condition.value {
@@ -168,7 +174,7 @@ fn table(spectrum: &Spectrum) -> ReadResult<(Vec<ColumnOwned>, Vec<ConditionOwne
         let mebibytes = CONDITION_TEXTS_MAX >> 20;
         return Err(too_large(format!("The settings in the file have more than {mebibytes} MiB of text.")));
     }
-    Ok((columns, conditions, blank))
+    Ok((conditions, blank))
 }
 
 /// The bytes of all texts of a condition.
