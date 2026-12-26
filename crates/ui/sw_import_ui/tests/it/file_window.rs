@@ -54,6 +54,7 @@ fn reader(name: &str, sure: Sure) -> ReaderOffer {
         },
         module_label: "Test readers".to_owned(),
         is_program: false,
+        has_network: false,
         groups: Vec::new(),
         sure,
         reason: format!("The first bytes speak of {name}."),
@@ -309,6 +310,14 @@ fn where_none_is_the_best_the_person_is_asked() {
 }
 
 #[test]
+fn where_more_than_one_is_sure_the_text_does_not_say_that_none_is() {
+    let readers = vec![reader("Magnet", Sure::Sure), reader("Laser", Sure::Sure)];
+    let h = open_named("sweep.dat", Offered { readers, best: None });
+    assert!(says(&h, "2 readers may take this file, and more than one fits it well. Choose one."));
+    assert!(!says(&h, "none is sure"));
+}
+
+#[test]
 fn another_reader_looks_anew_and_the_old_picture_goes() {
     let readers = vec![reader("Magnet", Sure::Sure), reader("Laser", Sure::Perhaps)];
     let mut h = open(offered(readers), looked(vec![table("run")]));
@@ -326,6 +335,33 @@ fn a_program_is_marked_as_from_outside() {
     asked(&mut h);
     assert_eq!(h.query_all_by_label("from outside").count(), 1, "the one of the app is not");
     assert!(says(&h, "of the program Lab tools"));
+}
+
+#[test]
+fn a_program_with_the_network_gets_the_file_only_once_it_is_chosen() {
+    let mut away = program("Lines");
+    away.has_network = true;
+    // an offer that names it the best all the same
+    let mut h = open_named("sweep.dat", offered(vec![away, reader("Magnet", Sure::Perhaps)]));
+    assert!(wishes(&mut h).is_empty(), "no look by itself: that gives it the file");
+    assert!(!is_on(&h, "Lines files") && is_off(&h, "Add the tables"));
+    assert!(says(
+        &h,
+        "2 readers may take this file, and one with the network gets it only if you choose it. Choose one."
+    ));
+    let warned = "This program has the network. Once you choose it, it gets the file and can send it away.";
+    assert_eq!(h.query_all_by_label(warned).count(), 1, "said before the choice, and of no other");
+    click(&mut h, "Lines files");
+    assert_eq!(asked(&mut h).reader, id("Lines"));
+}
+
+#[test]
+fn a_program_with_the_network_is_not_chosen_where_it_is_the_only_one() {
+    let mut away = program("Lines");
+    away.has_network = true;
+    let mut h = open_named("sweep.dat", offered(vec![away]));
+    assert!(wishes(&mut h).is_empty() && !is_on(&h, "Lines files"));
+    assert!(says(&h, "No reader is chosen. Choose one above"));
 }
 
 #[test]
@@ -462,7 +498,8 @@ fn a_look_shows_how_far_it_is_and_can_be_stopped() {
     assert_eq!(wish(&mut h), FileImportWish::StopLook);
     assert!(is_off(&h, "Stop looking"));
     answer(&mut h, Err("It was stopped."));
-    assert!(says(&h, "It was stopped") && wishes(&mut h).is_empty());
+    assert!(says(&h, "The look at the file was stopped.") && wishes(&mut h).is_empty());
+    assert!(!says(&h, "can't be read"), "nothing is wrong with the file");
     click(&mut h, "Look again");
     asked(&mut h);
 }
@@ -524,6 +561,15 @@ fn two_tables_of_one_name_are_told_and_found() {
 }
 
 #[test]
+fn two_tables_of_one_long_name_are_both_offered_a_name_that_fits() {
+    let long = "x".repeat(255);
+    let h = open(offered(vec![reader("Magnet", Sure::Sure)]), looked(vec![table(&long), table(&long)]));
+    assert_eq!(value(&h, "Name of table 1 in the project"), format!("sweep/{long}"));
+    assert_eq!(value(&h, "Name of table 2 in the project"), "table 2", "no room for a number behind it");
+    assert!(!is_off(&h, "Add 2 tables"));
+}
+
+#[test]
 fn a_new_look_keeps_what_was_picked() {
     let found = || looked(vec![table("up"), table("down")]);
     let mut h = open(offered(vec![program("Lines")]), found());
@@ -578,6 +624,20 @@ fn notes_stand_at_their_place_with_their_level() {
 }
 
 #[test]
+fn a_failure_in_a_table_that_is_not_shown_is_told() {
+    let mut found = looked(vec![table("up"), table("down")]);
+    found.found.notes = vec![note(NoteLevel::Failed, Place::Table(1), "The last block is damaged.")];
+    let mut h = open(offered(vec![reader("Magnet", Sure::Sure)]), found);
+    let told = "The reader failed at something in table 2.";
+    assert!(says(&h, told));
+    click(&mut h, "Show table 2: down");
+    assert!(!says(&h, told) && says(&h, "Failed: The last block is damaged."), "the note itself is there");
+    click(&mut h, "Show table 1: up");
+    click(&mut h, "Take table 2");
+    assert!(!says(&h, told), "it is not taken");
+}
+
+#[test]
 fn what_is_left_out_is_told_with_its_place() {
     let mut found = looked(vec![table("run")]);
     let left = |at: u64| LeftOutOwned { text: format!("Picture {at}."), at: Some(Extent { at, len: 64 }) };
@@ -607,6 +667,23 @@ fn conditions_of_the_person_join_those_of_the_file() {
     all.push(condition("gain", ConditionValueOwned::Number { value: 300.0, unit: String::new() }));
     assert_eq!(taken.parts[0].conditions, all);
     assert!(taken.is_replacing);
+}
+
+#[test]
+fn a_table_keeps_no_more_conditions_than_it_has_room_for() {
+    let mut many = table("run");
+    many.conditions = (0..70).map(|at| condition(&format!("k{at}"), kelvin(4.2))).collect();
+    let mut h = open(offered(vec![reader("Magnet", Sure::Sure)]), looked(vec![many.clone()]));
+    assert!(says(&h, "A table keeps at most 64 conditions. Left out, the last of the file: 6 in table 1."));
+    click(&mut h, "Add a condition");
+    type_in(&mut h, "Name of condition 1", "k69");
+    type_in(&mut h, "Value of condition 1", "300");
+    assert!(says(&h, "Left out, the last of the file: 7 in table 1."));
+    click(&mut h, "Add the table");
+    let taken = taken(&mut h);
+    let mut kept = many.conditions[..63].to_vec();
+    kept.push(condition("k69", ConditionValueOwned::Number { value: 300.0, unit: String::new() }));
+    assert_eq!(taken.parts[0].conditions, kept, "the person's own is always there");
 }
 
 #[test]

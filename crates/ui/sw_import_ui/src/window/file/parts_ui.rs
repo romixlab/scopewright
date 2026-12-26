@@ -1,11 +1,15 @@
 //! The parts of the file as a list: which are taken in, and under which names.
 
 use super::super::controls::{Field, cell, row_height};
+use super::detail::table_of;
 use super::holds::{Change, Holds, off};
 use super::words::{counted, length, sentence};
 use egui::{Button, Checkbox, ScrollArea, Ui, WidgetInfo, WidgetType};
 use eventfull_reader_api::{PartOwned, PartShapeOwned};
+use eventfull_table_api::NoteLevel;
+use std::collections::BTreeSet;
 use sw_api_types::{DATA_PATH_MAX, DataRoot};
+use sw_data_api::CONDITIONS_MAX;
 use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 
@@ -75,6 +79,34 @@ pub(super) fn show(ui: &mut Ui, holds: &mut Holds) -> Option<Change> {
         }
     }
     change
+}
+
+/// Says what the tables taken lack, also those whose columns and notes are not shown. The person added `added` conditions.
+pub(super) fn warnings_ui(ui: &mut Ui, holds: &Holds, added: usize) {
+    let notes = holds.looked.found.notes.iter().filter(|note| note.level == NoteLevel::Failed);
+    let failed: BTreeSet<usize> = notes.filter_map(|note| table_of(note.place)).collect();
+    // the notes of the one shown stand below
+    let failed: Vec<usize> = failed.into_iter().filter(|at| *at != holds.shown && holds.is_taken(*at)).collect();
+    if !failed.is_empty() {
+        let tables = if failed.len() == 1 { "table" } else { "tables" };
+        let places: Vec<String> = failed.iter().map(|at| at.saturating_add(1).to_string()).collect();
+        let places = places.join(", ");
+        notice(
+            ui,
+            Tone::Crit,
+            format!("The reader failed at something in {tables} {places}. A click on a name shows the notes."),
+        );
+    }
+    let left_out = holds.cut(added).into_iter().map(|(at, count)| format!("{count} in table {}", at.saturating_add(1)));
+    let left_out: Vec<String> = left_out.collect();
+    if !left_out.is_empty() {
+        let left_out = left_out.join(", ");
+        notice(
+            ui,
+            Tone::Warn,
+            format!("A table keeps at most {CONDITIONS_MAX} conditions. Left out, the last of the file: {left_out}."),
+        );
+    }
 }
 
 /// How many tables are taken, and the buttons that take all or none.

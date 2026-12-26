@@ -110,7 +110,7 @@ pub struct FileImportWindow {
 
 impl FileImportWindow {
     /// The window of `source`, which the readers `offered` may take. Its first frame wishes for a look with the best of
-    /// them; where none is the best, the person chooses first.
+    /// them; where none is the best, or the best has the network, the person chooses first.
     pub fn new(source: ImportSource, offered: Offered) -> Self {
         let readers = Readers::new(offered);
         let mut look = Look::default();
@@ -144,6 +144,7 @@ impl FileImportWindow {
     /// Takes the answer to the last [FileImportWish::Look]; the error is a sentence. It is thrown away where a newer look
     /// is due.
     pub fn looked(&mut self, looked: Result<Looked, String>) {
+        let is_stopped = self.look.is_stopping();
         if !self.look.ended() {
             return;
         }
@@ -153,6 +154,8 @@ impl FileImportWindow {
                 self.holds = Some(Holds::new(looked, &stem, self.holds.take()));
                 self.is_stale = false;
             }
+            // the person ended it: nothing is wrong with the file
+            Err(_) if is_stopped => {}
             Err(why) => self.look.failed = Some(clause(&why)),
         }
     }
@@ -377,7 +380,9 @@ impl FileImportWindow {
         let parts = found.parts.len();
         let is_of_the_file = |place| table_of(place).is_none_or(|table| table >= parts);
         notes::show(ui, "file", &found.notes, is_of_the_file, |_| None);
-        if let Some(change) = parts_ui::show(ui, holds) {
+        let change = parts_ui::show(ui, holds);
+        parts_ui::warnings_ui(ui, holds, self.target.condition_count());
+        if let Some(change) = change {
             self.is_changed |= holds.change(change);
         }
         ui.add_space(space.m);

@@ -106,6 +106,11 @@ impl Target {
         self.is_replacing
     }
 
+    /// How many conditions the person added, also those not typed to the end.
+    pub const fn condition_count(&self) -> usize {
+        self.conditions.len()
+    }
+
     const fn typed(&self, root: DataRoot) -> &String {
         match root {
             DataRoot::Files => &self.file,
