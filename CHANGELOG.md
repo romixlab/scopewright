@@ -29,8 +29,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Export as Arrow: samples as stored with scale and unit, events with typed columns, runs and gaps told (FILE-20).
 - `scopewright export` writes a track of a project file or an open project to a file or a pipe (FILE-21).
 - A Python package reads projects without the app: samples as numpy arrays, events and tables as Arrow, files (SCR-11).
-- An agent on another PC asks before it reads a file outside the app's folders; the question names the file (AI-32).
-- A script that an agent on another PC wrote any of asks before it reads a file elsewhere, whoever runs it (AI-32).
+- An agent on another PC asks before it reads a file outside the app's folders, and names it (AI-32).
+- A script with text of an agent on another PC asks before it reads a file elsewhere (AI-32).
 - The list before a script's first run names the commands that read a file of this PC (SCR-1).
 - The timeline's menus or the key M place a marker: pick its kind, type its name in place (TL-377).
 - A marker's own menu renames it, changes its kind or removes it; one undo takes each back (TL-377).
@@ -158,7 +158,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
 - An agent measures an input, compares projects, opens the projects folder and checks for updates without asking (AI-3).
 - An agent asks again before it saves once the disk has less left than `data.keep_free` keeps (AI-3).
-- No kept yes covers a picture of the window or of a private tile, or the switch to another release (AI-42).
+- No kept yes covers a picture of the window or a private tile, or a switch of release (AI-42).
 - Stopping an agent says how many yeses kept on this PC still count for the next one (AI-42).
 - A list of kept yeses that belongs to another user, or lay in an open folder, never counts (AI-42).
 - A list of allowed module programs that other users could change is put aside, and Settings says so (DATA-14).
@@ -190,7 +190,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `data.ask_above` counts decoded bytes, and those of files begun and not finished (DATA-9).
 - `data.take_out` never writes to the app's own folders or a `scopewright.toml` for an agent (DATA-9).
 - `session.exports.set_project_settings` asks an agent as `data.set_setting` does (DATA-9).
-- A grid takes the place of an entry only as that was shown, also when its cells take long to write (DATA-9).
+- A grid replaces an entry only as that was shown, also when its cells take long (DATA-9).
 - `data.take_out` looks at the target drive's room, and its result is an act (DATA-2).
 - Names of entries, columns and units with characters that are not seen are refused, or cleaned in an import (DATA-2).
 - `data.list` narrowed to files or pictures lists the files a project keeps; narrowed to tables it does not (DATA-1).
