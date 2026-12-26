@@ -187,13 +187,22 @@ pub struct ProjectValue {
     pub value: String,
 }
 
+/// The layers over a project's.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Later {
+    /// The environment.
+    Environment,
+    /// The command line.
+    CommandLine,
+}
+
 /// What became of a [ProjectValue].
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Became {
     /// It is in use.
     Used,
     /// The environment or the command line sets the key too, and wins.
-    Overruled(Layer),
+    Overruled(Later),
     /// No project may set the key.
     NotForProjects(NotForProjects),
     /// The key does not take the value, for this reason.
@@ -204,14 +213,21 @@ pub enum Became {
 #[derive(Debug, Clone, Default)]
 pub struct Base {
     settings: Settings,
-    later: Vec<(String, Layer)>,
+    later: Vec<(String, Later)>,
 }
 
 impl Base {
     /// The `settings` in use, whose `entries` say where each value came from.
     pub fn new(settings: Settings, entries: &[Entry]) -> Self {
-        let later = entries.iter().filter(|entry| entry.origin.layer > Layer::Project);
-        let later = later.map(|entry| (entry.key.clone(), entry.origin.layer)).collect();
+        let later = |entry: &Entry| {
+            let later = match entry.origin.layer {
+                Layer::Env => Later::Environment,
+                Layer::Flags => Later::CommandLine,
+                Layer::Default | Layer::System | Layer::User | Layer::Project => return None,
+            };
+            Some((entry.key.clone(), later))
+        };
+        let later = entries.iter().filter_map(later).collect();
         Self { settings, later }
     }
 
@@ -221,7 +237,7 @@ impl Base {
     }
 
     /// The layer after a project's that sets `key`, or a part of it.
-    fn later(&self, key: &str) -> Option<Layer> {
+    fn later(&self, key: &str) -> Option<Later> {
         let is_in = |of: &str| of.strip_prefix(key).is_some_and(|rest| rest.is_empty() || rest.starts_with('.'));
         self.later.iter().find(|(of, _)| is_in(of)).map(|(_, layer)| *layer)
     }
@@ -260,6 +276,51 @@ pub fn check_value(key: &str, value: &str) -> Result<(), String> {
     read(key, value).map(drop)
 }
 
+/// The key of the export settings, by group.
+pub const EXPORT_GROUPS: &str = "exports.groups";
+
+/// The export settings that `value`, one of [EXPORT_GROUPS], holds: for each group the fields it sets.
+///
+/// # Errors
+///
+/// Why the key does not take the value, in words.
+pub fn export_groups(value: &str) -> Result<BTreeMap<String, serde_json::Value>, String> {
+    read(EXPORT_GROUPS, value).map(|settings| settings.exports.groups)
+}
+
+/// `value`, written as TOML, as a field shows it: a text without its quotes, all else as it is.
+pub fn shown(value: &str) -> String {
+    let one: Option<toml::Table> = format!("value = {value}").parse().ok();
+    let text = one.as_ref().and_then(|one| one.get("value")).and_then(toml::Value::as_str);
+    text.unwrap_or(value).to_owned()
+}
+
+/// What a person typed as the value of `key`, as TOML: a text needs no quotes.
+///
+/// ```
+/// use sw_settings::project_keys::typed;
+///
+/// assert_eq!(typed("timeline.fold_lanes", "true"), Ok("true".to_owned()));
+/// assert_eq!(typed("timeline.spectrogram_levels", "60 dB"), Ok("\"60 dB\"".to_owned()));
+/// ```
+///
+/// # Errors
+///
+/// Why the key does not take it, in words.
+pub fn typed(key: &str, text: &str) -> Result<String, String> {
+    let Err(why) = check_value(key, text) else {
+        return Ok(text.to_owned());
+    };
+    // JSON quotes a text as TOML does
+    let quoted = serde_json::Value::from(text).to_string();
+    match check_value(key, &quoted) {
+        Ok(()) => Ok(quoted),
+        // what is no TOML at all was meant as a text
+        Err(of_text) if format!("value = {text}").parse::<toml::Table>().is_err() => Err(of_text),
+        Err(_) => Err(why),
+    }
+}
+
 /// The settings with the one `value` of `key` over the defaults.
 fn read(key: &str, value: &str) -> Result<Settings, String> {
     // a line end in the value could begin another key
@@ -278,7 +339,7 @@ fn read(key: &str, value: &str) -> Result<Settings, String> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Base, Became, KEYS, NotForProjects, ProjectValue, all, check_value, may_set};
+    use super::{Base, Became, KEYS, Later, NotForProjects, ProjectValue, all, check_value, may_set};
     use crate::tool;
     use vc_settings::Layer;
 
@@ -292,6 +353,26 @@ mod tests {
         let tool = tool("0.0.0");
         let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", file).env(env).load().expect("it loads");
         Base::new(loaded.settings, &loaded.entries)
+    }
+
+    #[test]
+    fn a_text_is_typed_and_shown_without_quotes() {
+        for (key, text, value) in [
+            ("timeline.spectrogram_levels", "60 dB", "\"60 dB\""),
+            ("timeline.spectrogram_levels", "\"60 dB\"", "\"60 dB\""),
+            ("timeline.fold_lanes", "false", "false"),
+            ("timeline.folded_height", "28", "28"),
+        ] {
+            assert_eq!(super::typed(key, text).as_deref(), Ok(value), "{key} {text}");
+            assert_eq!(super::shown(value), text.trim_matches('"'));
+        }
+        for (key, text) in [
+            ("timeline.spectrogram_levels", "61 dB"),
+            ("timeline.folded_height", "90"),
+            ("timeline.fold_lanes", ""),
+        ] {
+            assert!(super::typed(key, text).is_err(), "{key} {text}");
+        }
     }
 
     #[test]
@@ -343,7 +424,7 @@ mod tests {
         assert!(settings.bursts.presets.is_empty());
 
         let (settings, became) = base(file, &[("SCOPEWRIGHT_TIMELINE_FOLD_LANES", "false")]).with(&values);
-        assert_eq!(became, [Became::Overruled(Layer::Env), Became::Used]);
+        assert_eq!(became, [Became::Overruled(Later::Environment), Became::Used]);
         assert!(!settings.timeline.fold_lanes);
     }
 
@@ -355,6 +436,9 @@ mod tests {
         assert_eq!(became, [Became::Used]);
         assert_eq!(settings.exports.groups["eventfull.csv"], serde_json::json!({ "separator": "tab", "head": true }));
         assert_eq!(settings.exports.groups["other"], serde_json::json!({ "deep": 1 }));
+        let own = super::export_groups("{ other = { deep = 1 } }").expect("it reads");
+        assert_eq!(own.into_iter().collect::<Vec<_>>(), [("other".to_owned(), serde_json::json!({ "deep": 1 }))]);
+        assert!(super::export_groups("3").is_err());
     }
 
     #[test]

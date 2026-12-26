@@ -28,7 +28,7 @@ fn script(at: &str, size: u64) -> EntryInfoOwned {
         size: Bytes::new(size),
         state: EntryStateOwned::Whole,
         is_stale: false,
-        is_from_outside: false,
+        is_from_outside: Some(false),
         by: ActorId(1),
         by_name: None,
         changed: WallTime::new(Nanos::new(0)),
@@ -65,6 +65,26 @@ fn a_folder_and_a_kind_narrow_the_list() {
     assert_eq!(of(KindFilter::Scripts), ["scripts/mean"]);
     assert_eq!(of(KindFilter::Datasets).len(), 3);
     assert!(of(KindFilter::Pictures).is_empty());
+}
+
+#[test]
+fn each_kind_finds_its_own_entries_and_no_others() {
+    let project = Project::new();
+    project.whole("data/sweep", 1);
+    project.keep("files/setup.png", b"\x89PNG\r\n\x1a\n and the rest");
+    project.keep("files/notes.md", b"# Notes");
+    let of = |kind| project.found(&EntryQueryOwned { kind: Some(kind), ..all() });
+    assert_eq!(of(KindFilter::Datasets), ["data/sweep"]);
+    assert_eq!(of(KindFilter::Pictures), ["files/setup.png"]);
+    assert_eq!(of(KindFilter::Files), ["files/notes.md"]);
+    assert!(of(KindFilter::Settings).is_empty());
+
+    project.set("timeline.fold_lanes", "true");
+    assert_eq!(of(KindFilter::Settings), ["settings/timeline.fold_lanes"]);
+    assert_eq!(of(KindFilter::Datasets), ["data/sweep"]);
+    let entry = project.entry("settings/timeline.fold_lanes");
+    assert_eq!((entry.kind, entry.size), (EntryKindOwned::Setting, Bytes::new(4)));
+    assert_eq!(project.found(&with_text("fold_lanes")), ["settings/timeline.fold_lanes"]);
 }
 
 #[test]

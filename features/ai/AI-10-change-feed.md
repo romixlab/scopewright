@@ -6,7 +6,7 @@ summary: "`session.history.changes` streams what changed in the session, never t
 code:
   - crates/domain/sw_session/src/changes.rs
   - crates/domain/sw_session_host/src/feed.rs
-  - crates/domain/sw_commands/src/sources.rs
+  - crates/domain/sw_recording/src/sources.rs
 ---
 
 It resumes from a cursor; a resume from before the kept changes starts with a gap (`sw_session/src/changes.rs`,
@@ -16,4 +16,4 @@ It resumes from a cursor; a resume from before the kept changes starts with a ga
   devices and roles, the actors, grants and approvals. A policy change counts as one of the actors. A refused call,
   or one that changes nothing, is no change.
 - Appends to one track fold into one change per 250 ms.
-- The sources change as a device under a role comes, goes or serves another API (`sw_commands/src/sources.rs`).
+- The sources change as a device under a role comes, goes or serves another API (`sw_recording/src/sources.rs`).

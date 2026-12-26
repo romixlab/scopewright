@@ -6,6 +6,8 @@ use egui::{Align, Color32, FontId, Layout, Rect, Response, RichText, Sense, Ui, 
 use sw_api::sw_api_types::DataPathOwned;
 use ve_theme::icons::{IconImage, ph};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// The height of every line, so that a long list finds the ones in view by their number.
 const HEIGHT_POINTS: f32 = 26.0;
@@ -40,13 +42,14 @@ pub(crate) struct Line {
 pub(crate) struct Head<'a> {
     pub(crate) title: &'a str,
     pub(crate) kind: Option<Kind>,
-    pub(crate) count: usize,
+    pub(crate) count: Count<Item, u64>,
     pub(crate) is_open: bool,
 }
 
 /// Draws `head` with its `plus` at the right: whether it was turned, and what the "+" asks.
 pub(crate) fn head(ui: &mut Ui, head: &Head<'_>, plus: Option<(Act, ActionButton)>) -> (bool, Option<Act>) {
     let tokens = ui.tokens();
+    let holds = head.count.get().to_string();
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), HEIGHT_POINTS), Sense::click());
     if response.hovered() {
         ui.painter().rect_filled(rect, tokens.radius.s, tokens.colors.hover);
@@ -69,21 +72,21 @@ pub(crate) fn head(ui: &mut Ui, head: &Head<'_>, plus: Option<(Act, ActionButton
         {
             added = Some(act);
         }
-        let count = RichText::new(head.count.to_string()).font(tokens.type_scale.monospace.font_id());
+        let count = RichText::new(holds.as_str()).font(tokens.type_scale.monospace.font_id());
         ui.add(egui::Label::new(count.color(tokens.colors.text_muted)).selectable(false));
         ui.with_layout(Layout::left_to_right(Align::Center), |ui| {
             let title = RichText::new(head.title).color(tokens.colors.title);
             ui.add(egui::Label::new(title).selectable(false).truncate());
         });
     });
-    let named = format!("{}, {}", head.title, head.count);
+    let named = format!("{}, {holds}", head.title);
     response.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, head.is_open, &named));
     let does = if head.is_open {
         "Click to fold it"
     } else {
         "Click to show what is in it"
     };
-    let turned = Tip::new(head.title).value(head.count.to_string()).text(does).show(response).clicked();
+    let turned = Tip::new(head.title).value(holds).text(does).show(response).clicked();
     (turned, added)
 }
 
@@ -117,7 +120,7 @@ pub(crate) struct Clicked {
 pub(crate) fn lines(ui: &mut Ui, lines: &[Line], draw: &Draw<'_>) -> Option<Clicked> {
     let mut clicked = None;
     let width = ui.available_width();
-    // spirit-level: allow(no-as-cast) a list has fewer lines than a float counts exactly
+    // a list has fewer lines than a float counts exactly
     let (rect, _) = ui.allocate_exact_size(vec2(width, HEIGHT_POINTS * lines.len() as f32), Sense::hover());
     let in_view = ui.clip_rect();
     let mut top = rect.top();

@@ -9,6 +9,7 @@ mod figure;
 #[cfg(not(target_arch = "wasm32"))]
 mod files;
 mod format;
+mod table_tiles;
 mod tiles;
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -18,8 +19,10 @@ pub use figure::Figure;
 #[cfg(not(target_arch = "wasm32"))]
 pub use figure::{FigureError, Picture};
 #[cfg(not(target_arch = "wasm32"))]
-pub use files::{Files, ReadError, read_text};
+pub use files::Files;
 pub use format::Format;
+#[cfg(not(target_arch = "wasm32"))]
+pub use sw_chart_tracks::{ReadError, read_text};
 pub use ve_chart_doc::limits::DOCUMENT_BYTES_MAX;
 pub use ve_chart_doc::{DocError, FileError, Kind, NoFiles, Sources, kinds};
 

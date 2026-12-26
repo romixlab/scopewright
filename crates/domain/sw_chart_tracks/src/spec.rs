@@ -9,8 +9,10 @@
 //!             "span": [0, 2000000000]},
 //!  "linked": true}
 //! ```
+//!
+//! A chart of a network has no `tracks`: its `input` names the file, as `{"touchstone": {"file": "amplifier.s2p"}}`.
 
-use crate::{ChartKind, Preset, SpecError};
+use crate::{ChartKind, NetworkSettings, Preset, RadioSettings, SpecError, TimingSettings};
 use serde_json::{Map, Value, json};
 use std::collections::BTreeSet;
 use sw_api_types::{RunId, TrackId, TrackRef};
@@ -36,7 +38,7 @@ pub struct Spec {
     pub title: Option<String>,
     /// The settings of the kind.
     pub settings: Settings,
-    /// The tracks it reads, one at least.
+    /// The tracks it reads, one at least; of an eye the second is its clock line. None for a chart that is of a file.
     pub from: Vec<From>,
     /// What of them, on the session's time; `None`: all.
     pub span: Option<TickSpan>,
@@ -92,6 +94,12 @@ pub struct Settings {
     pub named: usize,
     /// Over how long each load is taken; `None`: about a hundredth of the time.
     pub window: Option<f64>,
+    /// Those of edge timing, eye and bathtub.
+    pub timing: TimingSettings,
+    /// Those of constellation, spectral mask and waterfall.
+    pub radio: RadioSettings,
+    /// Those of the charts of a network, and its file.
+    pub network: NetworkSettings,
 }
 
 impl Default for Settings {
@@ -103,6 +111,9 @@ impl Default for Settings {
             percentiles: vec![50.0, 90.0, 99.0],
             named: 5,
             window: None,
+            timing: TimingSettings::default(),
+            radio: RadioSettings::default(),
+            network: NetworkSettings::default(),
         }
     }
 }
@@ -120,6 +131,19 @@ impl Spec {
         }
     }
 
+    /// The chart of `kind`, one that [ChartKind::is_of_file], of the network in the Touchstone file at the path `file`.
+    pub fn of_file(kind: ChartKind, file: impl Into<String>) -> Self {
+        let network = NetworkSettings { file: file.into(), ..NetworkSettings::default() };
+        Self {
+            kind,
+            title: None,
+            settings: Settings { network, ..Settings::default() },
+            from: Vec::new(),
+            span: None,
+            linked: true,
+        }
+    }
+
     /// The chart the document `json` describes.
     ///
     /// # Errors
@@ -130,7 +154,7 @@ impl Spec {
         let root = parsed(json)?;
         let root = Fielded::of(&root, "")?;
         let kind = kind(&root)?;
-        let (from, span) = tracks(root.given("tracks")?)?;
+        let (from, span) = read_from(kind, &root)?;
         Ok(Self {
             kind,
             title: root.text("title")?,
@@ -153,9 +177,11 @@ impl Spec {
         if !input.is_empty() {
             root.insert("input".to_owned(), input.into());
         }
-        let span = self.span.map(|span| json!([span.start().0, span.end().0]));
-        let from: Vec<Value> = self.from.iter().map(From::json).collect();
-        root.insert("tracks".to_owned(), json!({ "from": from, "span": span }));
+        if !self.kind.is_of_file() {
+            let span = self.span.map(|span| json!([span.start().0, span.end().0]));
+            let from: Vec<Value> = self.from.iter().map(From::json).collect();
+            root.insert("tracks".to_owned(), json!({ "from": from, "span": span }));
+        }
         root.insert("linked".to_owned(), self.linked.into());
         root.into()
     }
@@ -188,6 +214,9 @@ impl Settings {
                 put("named", (self.named != usual.named).then(|| self.named.into()));
             }
             ChartKind::BusLoad => put("window", self.window.map(Value::from)),
+            ChartKind::EdgeTiming | ChartKind::Eye | ChartKind::Bathtub => return self.timing.json(kind),
+            ChartKind::Constellation | ChartKind::SpectralMask | ChartKind::Waterfall => return self.radio.json(kind),
+            ChartKind::SParameters | ChartKind::Smith => return self.network.json(kind),
         }
         input
     }
@@ -251,6 +280,17 @@ fn kind(root: &Fielded<'_>) -> Result<ChartKind, SpecError> {
     })
 }
 
+/// The tracks that a chart of `kind` reads by `root`, and the span: none where it is of a file.
+fn read_from(kind: ChartKind, root: &Fielded<'_>) -> Result<(Vec<From>, Option<TickSpan>), SpecError> {
+    if !kind.is_of_file() {
+        return tracks(root.given("tracks")?);
+    }
+    match root.get("tracks") {
+        None => Ok((Vec::new(), None)),
+        Some(_) => Err(root.wrong("tracks", "this chart reads the file of input.touchstone, no track")),
+    }
+}
+
 /// What `tracks` says is read, and which span of it.
 fn tracks(tracks: &Value) -> Result<(Vec<From>, Option<TickSpan>), SpecError> {
     let tracks = Fielded::of(tracks, "tracks")?;
@@ -260,16 +300,35 @@ fn tracks(tracks: &Value) -> Result<(Vec<From>, Option<TickSpan>), SpecError> {
 
 /// The settings of `kind` in `input`; without it the usual ones.
 fn settings(kind: ChartKind, input: Option<&Value>) -> Result<Settings, SpecError> {
-    let Some(input) = input else { return Ok(Settings::default()) };
+    let none = Value::Object(Map::new());
+    let input = match input {
+        Some(input) => input,
+        // a file has no usual one
+        None if kind.is_of_file() => &none,
+        None => return Ok(Settings::default()),
+    };
     let input = &Fielded::of(input, "input")?;
+    let usual = Settings::default();
+    if kind.is_of_timing() {
+        return TimingSettings::read(kind, input).map(|timing| Settings { timing, ..usual });
+    }
+    if kind.is_of_radio() {
+        return RadioSettings::read(kind, input).map(|radio| Settings { radio, ..usual });
+    }
+    if kind.is_of_file() {
+        return NetworkSettings::read(kind, input).map(|network| Settings { network, ..usual });
+    }
     match kind {
         ChartKind::MessageLadder => ladder_settings(input),
         ChartKind::AnswerTimes => answer_settings(input),
-        ChartKind::BusLoad => {
-            input.only(&["window"])?;
-            Ok(Settings { window: input.length("window")?, ..Settings::default() })
-        }
+        _ => load_settings(input),
     }
+}
+
+/// The settings of the load of a bus.
+fn load_settings(input: &Fielded<'_>) -> Result<Settings, SpecError> {
+    input.only(&["window"])?;
+    Ok(Settings { window: input.length("window")?, ..Settings::default() })
 }
 
 fn ladder_settings(input: &Fielded<'_>) -> Result<Settings, SpecError> {
@@ -382,19 +441,19 @@ fn span(tracks: &Fielded<'_>) -> Result<Option<TickSpan>, SpecError> {
 }
 
 /// An object of the document and where it is.
-struct Fielded<'v> {
+pub(crate) struct Fielded<'v> {
     object: &'v Map<String, Value>,
     at: String,
 }
 
 impl<'v> Fielded<'v> {
-    fn of(value: &'v Value, at: &str) -> Result<Self, SpecError> {
+    pub(crate) fn of(value: &'v Value, at: &str) -> Result<Self, SpecError> {
         let object = value.as_object().ok_or_else(|| SpecError::new(at, "an object belongs here"))?;
         Ok(Self { object, at: at.to_owned() })
     }
 
     /// The field `name` with its place in the document.
-    fn place(&self, name: &str) -> String {
+    pub(crate) fn place(&self, name: &str) -> String {
         if self.at.is_empty() {
             name.to_owned()
         } else {
@@ -402,16 +461,16 @@ impl<'v> Fielded<'v> {
         }
     }
 
-    fn wrong(&self, name: &str, why: &str) -> SpecError {
+    pub(crate) fn wrong(&self, name: &str, why: &str) -> SpecError {
         SpecError::new(self.place(name), why)
     }
 
-    fn missing(&self, name: &str) -> SpecError {
+    pub(crate) fn missing(&self, name: &str) -> SpecError {
         self.wrong(name, "is missing")
     }
 
     /// No field but `known`.
-    fn only(&self, known: &[&str]) -> Result<(), SpecError> {
+    pub(crate) fn only(&self, known: &[&str]) -> Result<(), SpecError> {
         match self.object.keys().find(|name| !known.contains(&name.as_str())) {
             Some(name) => Err(self.wrong(name, &format!("no such field: {}", known.join(", ")))),
             None => Ok(()),
@@ -419,34 +478,39 @@ impl<'v> Fielded<'v> {
     }
 
     /// The value of `name`; `None` for one left out or null.
-    fn get(&self, name: &str) -> Option<&'v Value> {
+    pub(crate) fn get(&self, name: &str) -> Option<&'v Value> {
         self.object.get(name).filter(|value| !value.is_null())
     }
 
-    fn given(&self, name: &str) -> Result<&'v Value, SpecError> {
+    pub(crate) fn given(&self, name: &str) -> Result<&'v Value, SpecError> {
         self.get(name).ok_or_else(|| self.missing(name))
     }
 
-    fn text(&self, name: &str) -> Result<Option<String>, SpecError> {
+    pub(crate) fn text(&self, name: &str) -> Result<Option<String>, SpecError> {
+        self.text_upto(name, TEXT_MAX)
+    }
+
+    /// A text of at most `length_max` bytes.
+    pub(crate) fn text_upto(&self, name: &str, length_max: usize) -> Result<Option<String>, SpecError> {
         let Some(value) = self.get(name) else { return Ok(None) };
-        let text = value.as_str().filter(|text| !text.is_empty() && text.len() <= TEXT_MAX);
-        let text = text.ok_or_else(|| self.wrong(name, &format!("a text of at most {TEXT_MAX} bytes belongs here")))?;
+        let text = value.as_str().filter(|text| !text.is_empty() && text.len() <= length_max);
+        let text = text.ok_or_else(|| self.wrong(name, &format!("a text of at most {length_max} bytes belongs here")))?;
         Ok(Some(text.to_owned()))
     }
 
-    fn flag(&self, name: &str) -> Result<Option<bool>, SpecError> {
+    pub(crate) fn flag(&self, name: &str) -> Result<Option<bool>, SpecError> {
         let Some(value) = self.get(name) else { return Ok(None) };
         value.as_bool().map(Some).ok_or_else(|| self.wrong(name, "true or false belongs here"))
     }
 
     /// A length of time in seconds, above 0.
-    fn length(&self, name: &str) -> Result<Option<f64>, SpecError> {
+    pub(crate) fn length(&self, name: &str) -> Result<Option<f64>, SpecError> {
         let Some(value) = self.get(name) else { return Ok(None) };
         let length = value.as_f64().filter(|length| *length > 0.0 && length.is_finite());
         length.map(Some).ok_or_else(|| self.wrong(name, "seconds above 0 belong here"))
     }
 
-    fn list(&self, name: &str) -> Result<Option<&'v [Value]>, SpecError> {
+    pub(crate) fn list(&self, name: &str) -> Result<Option<&'v [Value]>, SpecError> {
         let Some(value) = self.get(name) else { return Ok(None) };
         value
             .as_array()
@@ -454,11 +518,28 @@ impl<'v> Fielded<'v> {
             .ok_or_else(|| self.wrong(name, "a list belongs here"))
     }
 
-    fn names(&self, name: &str) -> Result<Vec<String>, SpecError> {
+    pub(crate) fn names(&self, name: &str) -> Result<Vec<String>, SpecError> {
         let list = self.list(name)?.unwrap_or_default();
         let names = list.iter().map(|value| value.as_str().filter(|text| text.len() <= TEXT_MAX).map(str::to_owned));
         let names: Option<Vec<String>> = names.collect();
         let names = names.filter(|names| names.len() <= NAMES_MAX);
         names.ok_or_else(|| self.wrong(name, &format!("a list of at most {NAMES_MAX} names belongs here")))
+    }
+
+    /// A number that `goes`; `what` it is.
+    pub(crate) fn number(&self, name: &str, goes: &dyn Fn(f64) -> bool, what: &str) -> Result<Option<f64>, SpecError> {
+        let Some(value) = self.get(name) else { return Ok(None) };
+        let number = value.as_f64().filter(|number| goes(*number));
+        number.map(Some).ok_or_else(|| self.wrong(name, &format!("{what} belongs here")))
+    }
+
+    /// Two numbers, the first under the second.
+    pub(crate) fn rising_pair(&self, name: &str) -> Result<Option<[f64; 2]>, SpecError> {
+        let Some(list) = self.list(name)? else { return Ok(None) };
+        let numbers: Option<Vec<f64>> = list.iter().map(Value::as_f64).collect();
+        match numbers.as_deref() {
+            Some([low, high]) if low < high => Ok(Some([*low, *high])),
+            _ => Err(self.wrong(name, "two numbers belong here, the first under the second")),
+        }
     }
 }

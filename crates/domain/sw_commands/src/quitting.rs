@@ -65,7 +65,7 @@ fn end_open(session: &Session) {
     {
         moves_ended(session);
         // the sound cards' takes place their runs before the runs close, through the tapes (DEV-19)
-        crate::sound_take::stop(session);
+        sw_recording::sound_take::stop(session);
     }
     let mut project = locked(&session.project);
     end(session, project.as_mut(), session.tapes(), |captures| session.leave(captures));

@@ -1,10 +1,12 @@
 //! The page as a panel and as a widget of the app's tiles: the bar, the list, the middle and the Inspector's place.
 
 use crate::acts::Act;
+use crate::edit::Editor;
 use crate::finder::{self, Look, Place};
 use crate::inspect::Inspector;
 use crate::list::{self, Group};
 use crate::reads::{self, ListAsked, ReadDetail, ReadEntries, Shown};
+use crate::settings::Said;
 use crate::wish::{self, DataWish};
 use crate::{bar, detail, empty};
 use egui::{EventFilter, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2};
@@ -108,6 +110,7 @@ pub struct DataPanel {
     /// Transient: the entry picked by the app, not listed yet. The list scrolls to it once it is.
     awaited: Option<DataPathOwned>,
     inspector: Inspector,
+    editor: Editor,
     wish: Option<DataWish>,
 }
 
@@ -122,13 +125,14 @@ impl DataPanel {
         Self {
             feed: following(&api),
             inspector: Inspector::new(api.clone(), read_detail),
+            editor: Editor::new(api.clone()),
             api,
             read_entries,
             look: Look::default(),
             text: String::new(),
             entries_max: LISTED_MAX,
             shown: None,
-            groups: list::arranged(&[], list::By::default()),
+            groups: list::arranged(&[], &Said::default(), list::By::default()),
             failed: None,
             picked: None,
             reveals: false,
@@ -181,6 +185,9 @@ impl DataPanel {
     /// A frame of the page: reads when something changed, and draws; never blocks.
     pub fn ui(&mut self, ui: &mut Ui) {
         self.poll(ui.ctx());
+        if let Some(changed) = self.editor.poll(ui.ctx()) {
+            self.show_entry(changed);
+        }
         let mut act = bar::ui(ui);
         let gap = ui.tokens().space.xs;
         ui.add_space(gap);
@@ -193,18 +200,32 @@ impl DataPanel {
         }
         let picked = self.entry_picked().cloned();
         self.inspector.poll(ui.ctx(), picked.as_ref());
+        let none = Said::default();
+        let said = self.shown.as_ref().map_or(&none, |shown| &shown.settings);
         act = act.or(within(ui, "data.inspector", parts.inspector, |ui| {
             // a narrow page has no middle: the starts stand here until there is an entry to look at
-            if parts.middle.is_none() && is_empty {
+            if parts.middle.is_none() && is_empty && !self.editor.is_open() {
                 empty::ui(ui)
             } else {
-                detail::ui(ui, &mut self.inspector, picked.as_ref())
+                detail::ui(ui, &mut self.editor, &mut self.inspector, picked.as_ref().map(|entry| (entry, said)))
             }
         }));
         lines(ui, area, &parts);
         ui.advance_cursor_after_rect(area);
         if let Some(act) = act {
             self.follow(act);
+        }
+    }
+
+    /// Does `act` of the entry picked, where it is on for it.
+    fn change(&mut self, act: Act) {
+        let Some(entry) = self.entry_picked().filter(|entry| act.off_for(Some(entry)).is_none()).cloned() else {
+            return;
+        };
+        match act {
+            Act::Rename => self.editor.rename(&entry),
+            Act::Note => self.editor.note(&entry, self.inspector.note()),
+            _ => self.editor.remove(entry.path),
         }
     }
 
@@ -227,7 +248,7 @@ impl DataPanel {
             detail::nothing_open(
                 ui,
                 match self.look.place {
-                    Place::Project => "Double-click a table or a script, or press Enter on it, to open it in a tile",
+                    Place::Project => "Double-click an entry, or press Enter on it, to open it in a tile",
                     Place::Pc => "What this PC keeps is taken into a project before it opens in a tile",
                 },
             );
@@ -251,6 +272,7 @@ impl DataPanel {
         let draw = list::Draw {
             picked: self.picked.as_ref().map(|path| path.0.as_str()),
             reveals: std::mem::take(&mut self.reveals),
+            old: self.shown.as_ref().map(|shown| shown.old).unwrap_or_default(),
             says: self.says(),
         };
         let (groups, folds) = (&self.groups, &mut self.look.folds);
@@ -325,6 +347,23 @@ impl DataPanel {
     /// Does `act`, or keeps it as a wish for the app.
     fn follow(&mut self, act: Act) {
         self.wish = match act {
+            Act::NewNote => {
+                self.editor.new_note();
+                None
+            }
+            Act::NewTable => {
+                self.editor.new_table();
+                None
+            }
+            Act::Rename | Act::Note | Act::Remove => {
+                self.change(act);
+                None
+            }
+            Act::BringInOld => {
+                self.editor.bring_in_old();
+                None
+            }
+            Act::SetSetting => Some(DataWish::Settings),
             Act::NewScript => Some(DataWish::Script(None)),
             Act::Import => Some(DataWish::Import),
             Act::Step => self.picked.clone().map(DataWish::Step),
@@ -333,6 +372,7 @@ impl DataPanel {
                 .filter(|entry| act.off_for(Some(entry)).is_none())
                 .map(|entry| match entry.kind {
                     EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
+                    EntryKindOwned::Setting => DataWish::Settings,
                     _ => DataWish::Entry(entry.path.clone()),
                 }),
             _ => {
@@ -348,8 +388,10 @@ impl DataPanel {
     }
 
     fn arrange(&mut self) {
-        let entries = self.shown.as_ref().map_or(&[][..], |shown| &shown.entries);
-        self.groups = list::arranged(entries, self.look.by);
+        self.groups = match &self.shown {
+            Some(shown) => list::arranged(&shown.entries, &shown.settings, self.look.by),
+            None => list::arranged(&[], &Said::default(), self.look.by),
+        };
     }
 
     fn poll(&mut self, ctx: &egui::Context) {

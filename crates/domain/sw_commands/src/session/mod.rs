@@ -12,7 +12,6 @@ pub(crate) use exports::instructions;
 mod history;
 mod jobs;
 mod project;
-mod readings;
 mod sources;
 mod tapes;
 mod threads;
@@ -188,12 +187,12 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     type Inputs<'a>
-        = readings::InputsLevel<'a>
+        = sw_recording::readings::InputsLevel<'a, Process>
     where
         Self: 'a;
 
-    fn inputs(&self) -> readings::InputsLevel<'_> {
-        readings::InputsLevel::new(self.process)
+    fn inputs(&self) -> sw_recording::readings::InputsLevel<'_, Process> {
+        sw_recording::readings::InputsLevel::new(self.process)
     }
 
     type Threads<'a>
@@ -381,6 +380,7 @@ pub(super) fn edit_in<T: Made>(
 ) -> Reply<T> {
     session.edit(cx, args, edit, |error| match error {
         ItemError::TakeBack(TakeBackError::Nothing) => Some(SessionError::NothingToUndo),
+        ItemError::TakeBack(TakeBackError::ChangedSince { by: Some(entry) }) => Some(SessionError::ChangedSince { entry: *entry }),
         ItemError::Thread(ThreadError::Conflict) => Some(SessionError::Conflict),
         ItemError::Thread(ThreadError::TooManyTargets) => {
             let max = u32::try_from(TARGETS_MAX).expect("the limit fits u32");

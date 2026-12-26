@@ -38,13 +38,13 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     async fn record(&self, cx: &CallContext, spec: RecordSpecOwned) -> Reply<TapeRun> {
         // a sound card listed but not open yet is opened for its recording
         for source in spec.sources.iter().flat_map(|sources| sources.as_slice()) {
-            crate::sources::connect_closed(self.process, cx, &source.role).await?;
+            sw_recording::sources::connect_closed(self.process, cx, &source.role).await?;
         }
-        crate::record::record(self.process, cx, spec).await
+        crate::record_host::record(self.process, cx, spec).await
     }
 
     async fn stop(&self, cx: &CallContext, sources: Option<MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX>>) -> Reply<StoppedTapeOwned> {
-        crate::record::stop(self.process, cx, sources.as_ref().map(|sources| sources.as_slice()))
+        sw_recording::record::stop(&**self.process, cx, sources.as_ref().map(|sources| sources.as_slice()))
     }
 
     async fn state(&self, cx: &CallContext) -> Reply<CaptureState> {
@@ -57,7 +57,7 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
 
     async fn recorded(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX>> {
         let session = self.process.session(cx)?;
-        let recorded = MaxLen::new(crate::record::recorded(&session));
+        let recorded = MaxLen::new(sw_recording::record::recorded(&*session));
         Ok(recorded.expect("a session records at most RECORD_SOURCES_MAX sources: a record of more is refused"))
     }
 

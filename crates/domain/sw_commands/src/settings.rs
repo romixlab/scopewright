@@ -4,7 +4,7 @@ use crate::Commands;
 use std::sync::Arc;
 use sw_api_types::SessionId;
 use sw_session_host::lock::locked;
-use sw_settings::project_keys::Base;
+use sw_settings::project_keys::{Base, Became, ProjectValue};
 use sw_settings::{DataAsk, Settings};
 
 impl Commands {
@@ -17,6 +17,17 @@ impl Commands {
     /// The settings that hold in `session`: the app's, with those of its project.
     pub fn settings_of(&self, session: SessionId) -> Arc<Settings> {
         locked(&self.process.settings).settings_of(session)
+    }
+
+    /// How the timeline draws in `session`, where its project says so; none leaves it to the app's settings.
+    pub fn own_timeline(&self, session: SessionId) -> Option<sw_settings::TimelineSettings> {
+        locked(&self.process.settings).own(session, "timeline").map(|settings| settings.timeline)
+    }
+
+    /// What the project of `session` sets, each with what became of it (DATA-11).
+    pub fn project_values(&self, session: SessionId) -> Vec<(ProjectValue, Became)> {
+        let settings = locked(&self.process.settings);
+        settings.values_of(session).map(|(value, became)| (value.clone(), became.clone())).collect()
     }
 
     /// Groups the sessions' runs into tapes and bounds how many may be open at once, as `settings` says (PLAT-8).

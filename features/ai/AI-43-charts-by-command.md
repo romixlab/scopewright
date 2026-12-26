@@ -13,7 +13,7 @@ tests:
   - crates/domain/sw_charts/tests/it
   - crates/tests/sw_commands_tests/tests/it/charts.rs
   - crates/product/scopewright/tests/it/chart_cli.rs
-related: [AI-9, AI-31, AI-33]
+related: [AI-9, AI-31, AI-33, DATA-21]
 ---
 
 - Done: `charts.kinds` lists the kinds, `charts.describe` tells the fields of one with an example.
@@ -22,4 +22,5 @@ related: [AI-9, AI-31, AI-33]
 - Done: a description names CSV files. They are read as far as the caller reads files (AI-9).
 - Done: `scopewright chart` draws the same without the app. It replaces the file given with `-o`, and `--about` tells the kinds.
 - Done: the description and its limits are those of vhrd_egui's `ve_chart_doc`; the guide's topic is `charts`.
-- Left: a chart of a table of the project (DATA-4) and of a track with its span and window.
+- Done: `"data":{"table":"data/..."}` reads a table of the project the caller is on (DATA-21).
+- Left: a chart of a track with its span and window.

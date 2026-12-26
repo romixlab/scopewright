@@ -51,6 +51,8 @@ pub(crate) struct Common {
     pub(crate) describers: Arc<Describers>,
     /// What a save keeps of the analyses' results (TL-230); the settings may change it while it runs.
     pub(crate) analysis: Arc<Mutex<AnalysisSettings>>,
+    /// The app's settings, with a project's on top in its own session (DATA-11).
+    pub(crate) settings: Arc<Mutex<sw_session_host::ProjectSettings>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// The scripts of the sessions, what runs them, and their runs (SCR-1).
@@ -68,6 +70,7 @@ impl Common {
             limits: Arc::new(Mutex::new(limits)),
             describers: Arc::new(crate::describe::describers()),
             analysis: Arc::default(),
+            settings: Arc::default(),
             snapshots: Arc::default(),
             scripts: Arc::default(),
         }
@@ -98,6 +101,7 @@ pub struct Session {
     pub(crate) describers: Arc<Describers>,
     /// What a save keeps of the analyses' results (TL-230).
     pub(crate) analysis: Arc<Mutex<AnalysisSettings>>,
+    pub(crate) settings: Arc<Mutex<sw_session_host::ProjectSettings>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// The scripts of the process's sessions and what runs them: an analysis may be one (SCR-4).
@@ -125,7 +129,7 @@ pub struct Session {
     pub(crate) saving: crate::spilling::Moving,
     /// The sound cards' takes of the recording running (DEV-19).
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) takes: crate::sound_take::Takes,
+    pub(crate) takes: sw_recording::sound_take::Takes,
     /// What the file system of its data last told of the space left (REC-1).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) disk: Mutex<Option<crate::disk::Answered>>,
@@ -204,6 +208,7 @@ impl Session {
             limits,
             describers,
             analysis,
+            settings,
             snapshots,
             scripts,
         } = common;
@@ -221,6 +226,7 @@ impl Session {
             limits,
             describers,
             analysis,
+            settings,
             snapshots,
             scripts,
             decoders: crate::decoders::Details::default(),
@@ -236,7 +242,7 @@ impl Session {
             #[cfg(not(target_arch = "wasm32"))]
             saving: crate::spilling::Moving::default(),
             #[cfg(not(target_arch = "wasm32"))]
-            takes: crate::sound_take::Takes::default(),
+            takes: sw_recording::sound_take::Takes::default(),
             #[cfg(not(target_arch = "wasm32"))]
             disk: Mutex::default(),
             record,
@@ -534,7 +540,8 @@ impl Host for Session {
     }
 
     fn analysis(&self) -> AnalysisSettings {
-        *locked(&self.analysis)
+        let own = locked(&self.settings).own(self.id, "analysis");
+        own.map_or_else(|| *locked(&self.analysis), |settings| settings.analysis)
     }
 
     fn memory_max(&self) -> Bytes {

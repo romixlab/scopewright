@@ -26,6 +26,7 @@ mod data_asks;
 mod data_entries;
 mod data_files;
 mod data_import;
+mod data_settings;
 mod data_shown;
 mod data_steps;
 mod data_tables;
@@ -50,18 +51,14 @@ mod file;
 mod following;
 mod gate;
 mod held;
-mod hub;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
-mod keeper;
 mod layouts;
 mod library;
-mod lines;
 mod link_host;
 mod made;
 mod marks;
 mod memory;
-mod observing;
 #[cfg(not(target_arch = "wasm32"))]
 mod onto;
 mod opening;
@@ -77,7 +74,7 @@ mod read_only;
 mod reading;
 #[cfg(not(target_arch = "wasm32"))]
 mod recent;
-mod record;
+mod record_host;
 mod recovery;
 mod regmaps;
 mod renaming;
@@ -96,10 +93,7 @@ mod settled_tasks;
 mod similar;
 #[cfg(not(target_arch = "wasm32"))]
 mod sound;
-#[cfg(not(target_arch = "wasm32"))]
-mod sound_take;
 mod source_names;
-mod sources;
 mod span;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
@@ -108,13 +102,12 @@ mod state;
 mod storing;
 mod suggest;
 mod tabs;
-mod take_layout;
 mod threads_area;
 mod tiling;
 mod unbuilt;
+mod undo_next;
 mod updates;
 mod view;
-mod waiting;
 mod window;
 mod working;
 mod xy;
@@ -132,8 +125,6 @@ pub use fake_photographer::FakePhotographer;
 #[cfg(feature = "test-support")]
 pub use fake_report_desk::FakeReportDesk;
 pub use gate::{BINDINGS_MAX, Gate};
-pub use hub::HubArea;
-pub use keeper::Keeper;
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use library::LibraryArea;
 pub use memory::Limits;
@@ -158,8 +149,12 @@ pub use spilling::TASK as SPILL_TASK;
 pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, ReportPngs};
 pub use sw_capture::Tick;
+pub use sw_entries::EditTold;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_links::{Followed, HandOver, HandOverError, LinkCard};
+pub use sw_recording::hub::HubArea;
+pub use sw_recording::keeper::Keeper;
+pub use sw_recording::waiting::WaitingLane;
 pub use sw_scripts::{ScriptDraft, ScriptsEnd, StaysOn};
 pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
@@ -171,9 +166,9 @@ pub use sw_tiling::{
     TilesTold, Viewer,
 };
 pub use unbuilt::{Unbuilt, unbuilt};
+pub use undo_next::{NextStep, NextSteps};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
-pub use waiting::WaitingLane;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use working::{CallProject, WorkingProject};
 pub use xy::{XyViewLink, XyWanted};
@@ -306,7 +301,7 @@ impl Commands {
     pub fn mount(&self, role: &str, backend: Arc<dyn MountBackend>) -> Result<u32, MountError> {
         let backend = acting::around(backend, &self.process, role, None);
         let mounted = self.process.devices.mount(role, backend);
-        sources::follow(&self.process);
+        sw_recording::sources::follow(&self.process);
         self.process.note(ChangeKind::Devices);
         mounted
     }
@@ -317,8 +312,10 @@ impl Commands {
         let process = Arc::downgrade(&self.process);
         port.follow(Arc::new(move |found| {
             let Some(process) = process.upgrade() else { return };
-            let Some(found) = found else { return hub::lost(&process) };
-            if let Err(error) = hub::arrange(&process, found) {
+            let Some(found) = found else {
+                return sw_recording::hub::lost(&*process);
+            };
+            if let Err(error) = sw_recording::hub::arrange(&process, found) {
                 marks::not_mounted(&error);
             }
         }));
@@ -488,6 +485,11 @@ impl Commands {
     /// The open chart tiles, which commands open and set (TL-375).
     pub fn chart_board(&self) -> &sw_chart_board::Board {
         &self.process.chart_board
+    }
+
+    /// The open charts of tables, which commands open and set (DATA-21); a clone is the same board.
+    pub fn table_board(&self) -> Arc<sw_chart_board::Board<sw_chart_board::TableSpec>> {
+        Arc::clone(&self.process.table_board)
     }
 
     /// How the items of each type the app knows are told as text: by the timeline as by `capture.items` (AI-20).

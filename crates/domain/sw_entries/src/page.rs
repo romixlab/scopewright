@@ -106,13 +106,13 @@ fn found(entries: &Entries, store: &Arc<Store>, query: &EntryQueryOwned, others:
         is_under(path) && is_of(query.kind, &other.kind) && text.as_ref().is_none_or(|text| path.to_lowercase().contains(text))
     });
     let mut found: Vec<Found> = others.map(Found::Other).collect();
-    if query.kind.is_none_or(|kind| kind == KindFilter::Datasets) {
-        entries.with(store, |held| {
-            let kept = held.index.iter();
-            let kept = kept.filter(|(path, known)| is_under(path) && text.as_ref().is_none_or(|text| known.holds(text)));
-            found.extend(kept.map(|(path, known)| Found::Kept(Arc::clone(path), Arc::clone(known))));
+    entries.with(store, |held| {
+        let kept = held.index.iter().filter(|(path, known)| {
+            let is_asked = query.kind.is_none_or(|kind| known.filter() == kind);
+            is_asked && is_under(path) && text.as_ref().is_none_or(|text| known.holds(text))
         });
-    }
+        found.extend(kept.map(|(path, known)| Found::Kept(Arc::clone(path), Arc::clone(known))));
+    });
     found
 }
 
@@ -160,7 +160,8 @@ pub(crate) fn info(entries: &Entries, store: &Arc<Store>, one: Found, runs: &mut
         size: Bytes::new(size.get()),
         state,
         is_stale,
-        is_from_outside: false,
+        // no project keeps on which PC an entry was made: "no" would vouch for one that a stranger sent
+        is_from_outside: None,
         by: known.by,
         by_name: store.actor_name(known.by).map(|name| short(&name)),
         changed: known.changed,

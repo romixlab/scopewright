@@ -19,7 +19,7 @@ mod shown;
 mod words;
 
 pub use convert::{plot_from_kept, plot_to_keep};
-pub use drawn::{Drawn, DrawnOn};
+pub use drawn::{Drawn, DrawnOn, drawing_has_keys};
 pub use pointed::{point_at_row, pointed_row};
 
 use crate::open::OpenTable;
@@ -39,6 +39,7 @@ use sw_api::sw_api_types::DataRefOwned;
 use ve_chart::{AxisSide, View};
 use ve_chart_ui::{ChartView, Drag};
 use ve_theme::Tip;
+use ww_si::Index;
 
 /// How often a table that grows is looked at for new rows.
 const LOOK_AGAIN: Duration = Duration::from_millis(250);
@@ -324,7 +325,7 @@ impl PlotView {
             let name = tables.curve_name(spec, table, at);
             ui.push_id(("plot-curve", index), |ui| {
                 ui.horizontal(|ui| {
-                    ve_chart_ui::swatch(ui, &chart::look(index));
+                    ve_chart_ui::swatch(ui, &chart::look(Index::new(index as u64)));
                     let button = ui.add_enabled_ui(!is_older, |ui| {
                         ui.menu_button(name.as_str(), |ui| menu::curve(ui, spec, columns, at, changes)).response
                     });

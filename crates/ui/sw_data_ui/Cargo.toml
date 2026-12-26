@@ -44,6 +44,10 @@ serde_json = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # which name a file may have
 sw_data = { workspace = true }
+# the charts of the sciences a table has, and the document a tile saves (DATA-21)
+sw_chart_tables = { workspace = true }
+# the tile as the commands charts.set and charts.tiles reach it
+sw_chart_board = { workspace = true }
 # the settings a project may set
 sw_settings = { workspace = true }
 sw_step_run = { workspace = true }
@@ -59,6 +63,8 @@ ve_basics = { workspace = true }
 ve_chart = { workspace = true }
 ve_chart_ui = { workspace = true }
 ve_theme = { workspace = true, features = ["phosphor"] }
+# why a command was refused
+wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
@@ -69,11 +75,12 @@ egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 sw_commands = { workspace = true }
+# a project on a disk that is full
+sw_paths = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }
 sw_ui_testkit = { workspace = true }
 tempfile = { workspace = true }
 ww_version = { workspace = true }
-wire_weaver = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

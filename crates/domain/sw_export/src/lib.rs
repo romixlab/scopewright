@@ -33,5 +33,5 @@ pub use offers::offers;
 pub use opened::{Opened, Ready, ready};
 pub use origin::Origin;
 pub use preview::{Asked, preview, text, text_format};
-pub use settings::{Layers, checked, defaults};
+pub use settings::{Layers, checked, defaults, to_toml};
 pub use starts::{Program, StartFailed, StartedBy, Starts, Stopping};

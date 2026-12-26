@@ -5,6 +5,7 @@ use eventfull_dataset::OpenDataset;
 use eventfull_store::{Store, StoreOptions};
 use std::sync::Arc;
 use sw_api_types::{ActorId, DataPathOwned, DataPlaceOwned};
+use sw_data::files::FileWriter;
 use sw_data::tables::{Maker, Tables, WriterId, open};
 use sw_data_api::{
     CellKindOwned, ColumnNameOwned, ColumnRoleOwned, ConditionOwned, ConditionSaysOwned, DataCellOwned, DataError, EntryInfoOwned,
@@ -120,6 +121,18 @@ impl Project {
     pub(crate) fn told(&self, at: &str, board: &str, note: &str) {
         self.tables.create(ANNE, maker(&[]), &gain(at, board, note), None).expect("made");
         self.tables.finish(ANNE, at).expect("whole");
+    }
+
+    /// Keeps the file `bytes` at `at`.
+    pub(crate) fn keep(&self, at: &str, bytes: &[u8]) {
+        let mut file = FileWriter::begin(&self.store, at, false).expect("begun");
+        file.write(bytes).expect("written");
+        file.finish(maker(&[]).by, None).expect("kept");
+    }
+
+    /// Sets `key` of the project to `value`.
+    pub(crate) fn set(&self, key: &str, value: &str) {
+        sw_data::settings::put(&self.store, maker(&[]).by, (key, None), value).expect("set");
     }
 
     /// The run with the rows of the table at `at`.

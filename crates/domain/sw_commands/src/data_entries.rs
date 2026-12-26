@@ -48,7 +48,8 @@ pub(crate) async fn list(
     let store = Arc::clone(session.tapes().captures().store());
     let of = Arc::clone(&session);
     let read = move || of.entries.page(&store, &query, after.as_ref(), scripts);
-    blocking(&*session.tasks, TABLE_TASK, read).await?.map_err(CallError::Api)
+    let page = blocking(&*session.tasks, TABLE_TASK, read).await?.map_err(CallError::Api)?;
+    Ok(EntryPageOwned { old: crate::data_settings::old_items(&session), ..page })
 }
 
 /// The scripts of the project as entries.
@@ -105,5 +106,6 @@ pub(crate) async fn go_back(process: &Process, cx: &CallContext, path: DataPathO
     };
     blocking(&*session.tasks, TABLE_TASK, edit).await?.map_err(CallError::Api)?;
     changed(&session, path.0.as_str());
+    crate::data_settings::follow(process, &session);
     Ok(())
 }

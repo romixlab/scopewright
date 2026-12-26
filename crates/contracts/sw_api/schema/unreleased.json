@@ -701,7 +701,7 @@
       }
     },
     "session.history.undo": {
-      "description": "Undoes the caller's own last entry: a comment, marker, edit, delete or revert.",
+      "description": "Undoes the caller's own last entry: a comment, marker, edit, delete or revert. For the person it steps over the kinds that their setting `undo.step_over` lists, and leaves those changes as they are.",
       "effects": [
         "edit"
       ],
@@ -742,7 +742,7 @@
       }
     },
     "session.history.redo": {
-      "description": "Redoes the caller's own last undone entry.",
+      "description": "Redoes the caller's own last undone entry, with the same kinds stepped over.",
       "effects": [
         "edit"
       ],
@@ -18093,8 +18093,15 @@
           "description": "Something it was made from changed since. It is still what it was."
         },
         "is_from_outside": {
-          "type": "boolean",
-          "description": "It came with a project or a file of someone else, not from this PC."
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "boolean"
+            }
+          ],
+          "description": "Whether it came with a project or a file of someone else, not from this PC; `None` where the project does not say."
         },
         "by": {
           "$ref": "#/$defs/ActorId",
@@ -18127,7 +18134,6 @@
         "size",
         "state",
         "is_stale",
-        "is_from_outside",
         "by",
         "changed"
       ],
@@ -25604,7 +25610,7 @@
         "value": {
           "type": "string",
           "maxLength": 8192,
-          "description": "Its value as TOML: `true`, `\"dark\"`, `[1, 2]`. At most 8192 bytes of UTF-8."
+          "description": "Its value as TOML: `true`, `\"dark\"`, `[1, 2]`. Of a longer one, such as export settings brought in, the start. At most 8192 bytes of UTF-8."
         },
         "used": {
           "$ref": "#/$defs/SettingUse",
@@ -27946,6 +27952,29 @@
         {
           "const": "NoField",
           "description": "The events hold no number of that name, or several: `capture.fields` lists those a filter, a rate and a heat map take."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ChangedSince": {
+              "type": "object",
+              "properties": {
+                "entry": {
+                  "$ref": "#/$defs/EntryRef",
+                  "description": "The later change, which `session.history.revert` takes."
+                }
+              },
+              "required": [
+                "entry"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "ChangedSince"
+          ],
+          "additionalProperties": false,
+          "description": "A later change of the same stands in the way, and nothing was changed: take that one back first."
         },
         {
           "type": "string",

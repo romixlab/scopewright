@@ -482,7 +482,7 @@ fn closable(session: &Session, project: Option<&Project>, discard: bool) -> Repl
 fn close_tapes(session: &Session, saved: bool, captures: Option<Captures>) -> Reply<()> {
     // the sound cards' takes place their runs before the runs close, through the tapes (DEV-19)
     #[cfg(not(target_arch = "wasm32"))]
-    crate::sound_take::stop(session);
+    sw_recording::sound_take::stop(session);
     let mut tapes = session.tapes();
     let now = session.clock.now();
     tapes.stop_recording(now);

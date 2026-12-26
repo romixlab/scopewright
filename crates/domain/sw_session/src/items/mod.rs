@@ -27,7 +27,7 @@ use note::Note;
 use std::collections::BTreeSet;
 use sw_api_types::eventfull_core::{
     ANCHORS_MAX, AnchorOwned, BlobRef, CallOwned, ClockRef, CommentOwned, DeleteItem, EditItemsOwned, ItemEditOwned, MarkerKind,
-    MarkerOwned, NewItemOwned, ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UserItemOwned,
+    MarkerOwned, NewItemOwned, ProjectModel, ProjectRef, PutItemsOwned, Revert, TypedItemOwned, UndoKinds, UndoStep, UserItemOwned,
 };
 use sw_api_types::{ActorId, EntryRef, LookupError, SessionTime, TargetOwned};
 use sw_capture::Actor;
@@ -166,25 +166,44 @@ impl Tapes {
     ///
     /// # Errors
     ///
-    /// [ItemError::TakeBack(TakeBackError::Nothing)] when there is none. [ItemError::TakeBack(TakeBackError::ChangedSince)] when another actor changed the same
-    /// items since.
+    /// As [Self::undo_over].
     pub fn undo(&mut self, by: Editor<'_>) -> Result<EntryRef, ItemError> {
-        self.step(by, ProjectModel::undo_next)
+        self.undo_over(by, UndoKinds::NONE)
+    }
+
+    /// Takes back the last edit of `by` still in force that is not of the kinds in `over` alone. Those stepped over stay as
+    /// they are.
+    ///
+    /// # Errors
+    ///
+    /// [ItemError::TakeBack] with [TakeBackError::Nothing] when there is none, and with [TakeBackError::ChangedSince] when a
+    /// later entry changed the same: another actor's, or one stepped over.
+    pub fn undo_over(&mut self, by: Editor<'_>, over: UndoKinds) -> Result<EntryRef, ItemError> {
+        self.step(by, |model| model.undo_step(by.actor, over))
     }
 
     /// Takes back the last undo of `by`, when it made no edit since.
     ///
     /// # Errors
     ///
-    /// [ItemError::TakeBack(TakeBackError::Nothing)] when there is none. [ItemError::TakeBack(TakeBackError::ChangedSince)] when another actor changed the same
-    /// items since.
+    /// As [Self::undo_over].
     pub fn redo(&mut self, by: Editor<'_>) -> Result<EntryRef, ItemError> {
-        self.step(by, ProjectModel::redo_next)
+        self.redo_over(by, UndoKinds::NONE)
     }
 
-    /// Writes the entry `next` gives of the project and `by`'s actor, an undo or a redo of `by`.
-    fn step(&mut self, by: Editor<'_>, next: fn(&ProjectModel, ActorId) -> Option<CallOwned>) -> Result<EntryRef, ItemError> {
-        let entry = self.edit(by, |model, _| next(model, by.actor).ok_or(ItemError::TakeBack(TakeBackError::Nothing)))?;
+    /// Takes back the last undo of `by` that is not of the kinds in `over` alone, when it made no other edit since.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::undo_over].
+    pub fn redo_over(&mut self, by: Editor<'_>, over: UndoKinds) -> Result<EntryRef, ItemError> {
+        self.step(by, |model| model.redo_step(by.actor, over))
+    }
+
+    /// Writes the entry `next` gives of the project, an undo or a redo of `by`.
+    fn step(&mut self, by: Editor<'_>, next: impl FnOnce(&ProjectModel) -> Option<UndoStep>) -> Result<EntryRef, ItemError> {
+        let nothing = ItemError::TakeBack(TakeBackError::Nothing);
+        let entry = self.edit(by, |model, _| next(model).map(|step| step.call).ok_or(nothing))?;
         self.resync();
         Ok(entry)
     }
@@ -195,7 +214,7 @@ impl Tapes {
     /// # Errors
     ///
     /// [ItemError::Lookup] for no entry of an actor: the app's own, as a tape's item, are not reverted.
-    /// [ItemError::TakeBack(TakeBackError::ChangedSince)] when a later entry changed the same items, [ItemError::TakeBack(TakeBackError::NotInForce)] when the entry
+    /// [ItemError::TakeBack] with [TakeBackError::ChangedSince] when a later entry changed the same items, [ItemError::TakeBack(TakeBackError::NotInForce)] when the entry
     /// is taken back already.
     pub fn revert(&mut self, by: Editor<'_>, entry: EntryRef) -> Result<EntryRef, ItemError> {
         let app = self.captures().actor().id;

@@ -5,6 +5,8 @@
 
 mod draw;
 
+pub(crate) use draw::when;
+
 use crate::reads::{Detail, DetailAsked, ReadDetail};
 use egui::{Context, Ui};
 use sw_api::sw_api_types::{DataPathOwned, EntryRef};
@@ -95,6 +97,11 @@ impl Inspector {
         }
     }
 
+    /// The note of the entry picked, once it is read.
+    pub(crate) fn note(&self) -> Option<&str> {
+        self.shown.as_ref().map(|shown| shown.entry.note.as_str())
+    }
+
     /// Draws what is known of `picked` under its headings.
     pub(crate) fn ui(&mut self, ui: &mut Ui, picked: Option<&EntryInfoOwned>) {
         for why in [&self.failed, &self.refused].into_iter().flatten() {
@@ -144,5 +151,5 @@ impl Inspector {
 
 /// Whether the project tells more of `entry` than the list does.
 fn is_told(entry: &EntryInfoOwned) -> bool {
-    matches!(entry.kind, EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. })
+    matches!(entry.kind, EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } | EntryKindOwned::File { .. })
 }

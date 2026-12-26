@@ -2,14 +2,17 @@
 
 mod bench;
 mod drawn;
+mod edit;
 mod entry;
 mod family;
 mod inspect;
+mod kind;
 mod limits;
 mod made;
 mod map;
 mod page;
 mod plot;
+mod settings;
 mod step;
 mod table;
 mod tiles;

@@ -6,8 +6,8 @@ use super::say;
 use super::state::{Drawing, Held, Hold, Shown};
 use crate::plot::read::Scene;
 use egui::{
-    CursorIcon, EventFilter, Id, Key, KeyboardShortcut, Modifiers, PointerButton, Popup, Pos2, Response, Sense, SetOpenCommand, Ui,
-    WidgetInfo, WidgetType,
+    Context, CursorIcon, EventFilter, Id, Key, KeyboardShortcut, Modifiers, PointerButton, Popup, Pos2, Response, Sense, SetOpenCommand,
+    Ui, ViewportId, WidgetInfo, WidgetType,
 };
 use ve_theme::{Tip, shows_focus};
 
@@ -24,6 +24,18 @@ type Taken = (Handle, Response);
 /// The id of the handle of `part` of the item `at` on the plot `area`.
 fn id_of(area: Id, at: usize, part: Part) -> Id {
     area.with(("drawn", at, part))
+}
+
+/// Where the last pass is kept in which a plot of the window `viewport` had the keyboard.
+fn keys_id(viewport: ViewportId) -> Id {
+    Id::new("sw_data_ui::drawing_keys").with(viewport)
+}
+
+/// Whether a plot that a person draws on has the keyboard in the window `ctx` draws, so that Ctrl+Z is its own: known from
+/// this pass or the one before.
+pub fn drawing_has_keys(ctx: &Context) -> bool {
+    let last: Option<u64> = ctx.data(|data| data.get_temp(keys_id(ctx.viewport_id())));
+    last.is_some_and(|last| last.saturating_add(1) >= ctx.cumulative_pass_nr())
 }
 
 /// How far `key` was pressed to move, in points; nothing else sees the presses then.
@@ -75,6 +87,8 @@ impl Drawing {
         if !is_own {
             return;
         }
+        let pass = ui.ctx().cumulative_pass_nr();
+        ui.ctx().data_mut(|data| data.insert_temp(keys_id(ui.ctx().viewport_id()), pass));
         // the one with Shift first: the other matches it too
         let took = |key: &KeyboardShortcut| ui.input_mut(|i| i.consume_shortcut(key));
         if took(&REDO) || took(&REDO_TOO) {

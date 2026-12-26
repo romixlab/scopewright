@@ -80,6 +80,7 @@ mod play;
 mod play_web;
 #[cfg(not(target_arch = "wasm32"))]
 mod portrait;
+mod project_look;
 mod puck;
 #[cfg(not(target_arch = "wasm32"))]
 mod rate;
@@ -141,6 +142,7 @@ pub use marks::{PICK_LABEL, PIN_LABEL, TimeAsk, ask_time, take_time_picked};
 pub use onto::{Onto, Zone, onto_at};
 #[cfg(not(target_arch = "wasm32"))]
 pub use portrait::Portrait;
+pub use project_look::give_project_timeline;
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
 pub use selected::{
     AreaMade, AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted,

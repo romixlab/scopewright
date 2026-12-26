@@ -6,9 +6,7 @@
 //! roles, sources, layouts, actors, grants, approvals) reaches every session's feed.
 
 use crate::gate::Bindings;
-use crate::hub::Bench;
 use crate::layouts::{Arranger, Files};
-use crate::lines::Lines;
 use crate::memory::Limits;
 use crate::state::{Common, Counts, Session};
 use std::sync::atomic::Ordering;
@@ -18,6 +16,8 @@ use sw_api_types::{ActorKind, SessionId};
 use sw_describe::Describers;
 use sw_devices::HubPort;
 use sw_layouts::Current;
+use sw_recording::hub::Bench;
+use sw_recording::lines::Lines;
 use sw_session_api::{AnalysisPresetOwned, ChangeKind};
 use sw_session_host::ProjectSettings;
 use sw_session_host::lock::locked;
@@ -43,7 +43,7 @@ pub struct Process {
     /// The program's settings of an export, below a project's own (FILE-15).
     pub(crate) exports: Mutex<sw_settings::ExportsSettings>,
     /// The app's settings, with a project's on top in its own session (DATA-1).
-    pub(crate) settings: Mutex<ProjectSettings>,
+    pub(crate) settings: Arc<Mutex<ProjectSettings>>,
     /// Before which acts on data an agent asks, from the app's settings (DATA-9).
     pub(crate) data_rules: Mutex<sw_actors::DataRules>,
     /// The modules that write files.
@@ -93,9 +93,9 @@ pub struct Process {
     /// The line each UART port was last set to.
     pub(crate) lines: Arc<Lines>,
     /// What is remembered of each device over restarts and projects (REC-22).
-    pub(crate) keeper: crate::keeper::Keeper,
+    pub(crate) keeper: sw_recording::keeper::Keeper,
     /// What the inputs keep beside their devices (REC-15, REC-19).
-    pub(crate) inputs: crate::sources::Inputs,
+    pub(crate) inputs: sw_recording::sources::Inputs,
     /// The named presets of the analyses' settings, from the app's settings (TL-15).
     pub(crate) analysis_presets: Mutex<Vec<AnalysisPresetOwned>>,
     /// Finds the API snapshots a rate's filter needs (TL-17), once the app gave it.
@@ -122,6 +122,8 @@ pub struct Process {
     pub(crate) xy_views: Mutex<crate::xy::XyViews>,
     /// The open chart tiles, and what commands want of them (TL-375).
     pub(crate) chart_board: sw_chart_board::Board,
+    /// The open charts of tables (DATA-21).
+    pub(crate) table_board: Arc<sw_chart_board::Board<sw_chart_board::TableSpec>>,
     /// The programs that run in tiles (AI-25).
     pub(crate) agents: sw_agent::Agents,
     /// The tile each connection of such a program comes from (AI-27).
@@ -139,6 +141,7 @@ pub struct Process {
 impl Process {
     /// The process over `actors`, its changes told on `clock` and numbered by `record`, with `first` as session 1.
     pub(crate) fn new(common: &Common, record: [u8; 16], first: Session) -> Arc<Self> {
+        let chart_board = sw_chart_board::Board::default();
         let process = Arc::new(Self {
             actors: common.actors.clone(),
             clock: common.clock.clone(),
@@ -149,7 +152,7 @@ impl Process {
             describers: common.describers.clone(),
             analysis: common.analysis.clone(),
             exports: Mutex::default(),
-            settings: Mutex::default(),
+            settings: common.settings.clone(),
             data_rules: Mutex::default(),
             export_modules: sw_export_programs::ExportModules::new(),
             tries: crate::data_steps::Tries::default(),
@@ -177,8 +180,8 @@ impl Process {
             roles: Mutex::default(),
             bindings: Mutex::new(Bindings::default()),
             lines: Arc::default(),
-            keeper: crate::keeper::Keeper::new(common.tasks.clone()),
-            inputs: crate::sources::Inputs::default(),
+            keeper: sw_recording::keeper::Keeper::new(common.tasks.clone()),
+            inputs: sw_recording::sources::Inputs::default(),
             analysis_presets: Mutex::default(),
             snapshots: common.snapshots.clone(),
             known_types: Mutex::default(),
@@ -192,7 +195,8 @@ impl Process {
             decoders: Arc::default(),
             tabs: Mutex::default(),
             xy_views: Mutex::default(),
-            chart_board: sw_chart_board::Board::default(),
+            table_board: Arc::new(chart_board.beside()),
+            chart_board,
             agents: sw_agent::Agents::default(),
             seats: Mutex::default(),
             works: Mutex::default(),
@@ -214,6 +218,7 @@ impl Process {
             limits: self.limits.clone(),
             describers: self.describers.clone(),
             analysis: self.analysis.clone(),
+            settings: self.settings.clone(),
             snapshots: self.snapshots.clone(),
             scripts: self.scripts.clone(),
         }

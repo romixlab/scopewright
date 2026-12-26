@@ -7,4 +7,12 @@ related: [PLAT-18]
 ---
 
 Each setting says whether a project may have it (`sw_settings::project_keys`). A project's settings hold in its own session.
-No project keeps any yet.
+Each lies at the path `settings/<key>` as TOML: `data.settings`, `data.set_setting`, and the entries of the list. They stand
+over the person's files and under the environment and the command line. A change is in use at once, and one undo takes it back.
+
+- The Settings window has the page "This project" with a row for each setting a project may set. The others are named as the
+  person's own.
+- What a project holds beside those keys, or with a wrong value, is listed as ignored, with the reason, and can be removed.
+- Export settings of an older version stay where they are and do not hold. "Bring them in", or `data.bring_in_old`, puts them at
+  `settings/exports.groups`.
+- Missing: `scopewright config show` with a project named.
