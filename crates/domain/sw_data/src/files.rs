@@ -5,11 +5,13 @@
 //!
 //! Every call here may wait for a disk: none is made in a frame.
 
+mod elsewhere;
 mod media;
 mod moving;
 mod put;
 mod read;
 
+pub use elsewhere::Elsewhere;
 pub use media::media_type;
 pub use moving::{Moving, adds};
 pub use put::{FileWriter, Giver, PUTS_MAX, PUTS_OF_ONE_MAX, Puts, Room, Taken};

@@ -200,6 +200,10 @@ impl DataPanel {
         match self.editor.poll(ui.ctx()) {
             Some(Show::Entry(changed)) => self.show_entry(changed),
             Some(Show::Place(place)) => self.show_place(place),
+            Some(Show::OnPc(path)) => {
+                (self.picked, self.awaited) = (Some(path.clone()), Some(path));
+                self.show_place(Place::Pc);
+            }
             None => {}
         }
         let mut act = bar::ui(ui);
@@ -241,13 +245,13 @@ impl DataPanel {
     fn change(&mut self, ctx: &egui::Context, act: Act) {
         let Some((entry, place)) = self.picked_for(act) else { return };
         match act {
-            Act::Rename => self.editor.rename(&entry),
+            Act::Rename => self.editor.rename(&entry, &place),
             Act::Note => self.editor.note(&entry, self.inspector.note()),
             Act::KeepOnPc => self.editor.copy(&Copy::ToPc(entry.path)),
             Act::TakeIn => self.editor.copy(&Copy::IntoProject(DataRefOwned { place: place.asked(), path: entry.path })),
             Act::TakeOut => self.editor.take_out(ctx, entry.path),
             Act::OpenOutside => self.editor.open_outside(entry.path),
-            _ => self.editor.remove(entry.path),
+            _ => self.editor.remove(entry.path, &place),
         }
     }
 
@@ -273,13 +277,7 @@ impl DataPanel {
             return empty::ui(ui);
         }
         if self.shown.is_some() {
-            detail::nothing_open(
-                ui,
-                match self.look.place {
-                    Place::Project => "Double-click an entry, or press Enter on it, to open it in a tile",
-                    Place::Pc | Place::Attached(_) => "What is kept here is put into a project before it opens in a tile",
-                },
-            );
+            detail::nothing_open(ui, "Double-click an entry, or press Enter on it, to open it in a tile");
         }
         None
     }
@@ -406,7 +404,8 @@ impl DataPanel {
             Act::Import => Some(DataWish::Import),
             Act::KeepFile => Some(DataWish::KeepFile),
             Act::Step => self.picked.clone().map(DataWish::Step),
-            Act::Open => self.picked_for(act).map(|(entry, _)| match entry.kind {
+            Act::Open => self.picked_for(act).map(|(entry, place)| match entry.kind {
+                _ if place != Place::Project => DataWish::Elsewhere(DataRefOwned { place: place.asked(), path: entry.path }),
                 EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
                 EntryKindOwned::Setting => DataWish::Settings,
                 _ => DataWish::Entry(entry.path.clone()),

@@ -7,10 +7,12 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_commands::SettledTasks;
-use sw_data_ui::DataPanel;
+use sw_data_ui::{DataPanel, DataWish};
 use sw_export_ui::SavePicker;
 use wire_weaver::call::BoxFuture;
+use ww_api::prelude::MaxLen;
 
 /// The page of a project saved in `folder`.
 fn page_in(folder: &Path) -> Harness<'static, DataPanel> {
@@ -43,7 +45,11 @@ fn a_folder_attached_is_shown_to_read_and_let_go() {
     let mut h = with_lab(root.path(), folder.path());
     h.get_by_label("lab");
     click(&mut h, "run.txt, 3 B");
-    for label in ["Open", "Rename or move", "Write a note", "Remove"] {
+    click(&mut h, "Open");
+    let lab = DataPlaceOwned::Attached(MaxLen::new("lab".to_owned()).expect("short"));
+    let path = DataPathOwned(MaxLen::new("files/run.txt".to_owned()).expect("short"));
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Elsewhere(DataRefOwned { place: lab, path })));
+    for label in ["Rename or move", "Write a note", "Remove"] {
         assert!(is_off(&h, label), "{label} is on");
     }
     copies(&mut h, "Put into the project");
@@ -122,4 +128,29 @@ fn a_file_is_taken_out_to_where_the_person_says() {
     copies(&mut h, "Take out");
     h.get_by_label("The file is written");
     assert_eq!(std::fs::read_to_string(&to).expect("written"), "one");
+}
+
+#[test]
+fn what_this_pc_keeps_is_renamed_and_removed_after_a_question() {
+    let (root, folder) = (tempfile::tempdir().expect("a folder"), tempfile::tempdir().expect("a folder"));
+    let mut h = with_lab(root.path(), folder.path());
+    click(&mut h, "run.txt, 3 B");
+    copies(&mut h, "Put into the project");
+    copies(&mut h, "Keep on this PC");
+    click(&mut h, "This PC");
+    click(&mut h, "run.txt, 3 B");
+    click(&mut h, "Rename or move");
+    enter(&mut h, "New name", ".old");
+    click(&mut h, "Save");
+    assert_eq!(h.state().picked(), Some("files/run.txt.old"));
+    h.get_by_label("run.txt.old, 3 B");
+
+    click(&mut h, "Remove");
+    click(&mut h, "Cancel");
+    assert_eq!(h.state().entries(), 1, "it asks first");
+    click(&mut h, "Remove");
+    click(&mut h, "Remove for good");
+    assert_eq!(h.state().entries(), 0);
+    click(&mut h, "This project");
+    assert_eq!(h.state().entries(), 1, "the project keeps its own");
 }

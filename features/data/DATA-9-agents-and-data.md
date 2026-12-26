@@ -18,6 +18,6 @@ related: [AI-1]
 - Done: a question says what it is about: names, size, version, place. A yes counts for that state alone.
 - Done: a file above `data.ask_above`, with what was begun and not finished, or into `data.keep_free`, asks once.
 - Done: the app's own folders and any `scopewright.toml` are never a target; none is read among the projects.
-- Done: `data.open_outside` is refused to agents.
+- Done: `data.open_outside`, `data.rename_on_pc` and `data.remove_on_pc` are refused to agents.
 - Left: the maker of an entry. Until it is known, each entry counts as a person's when `remove` is on.
 - Left: the commands answer once the project's store holds data.

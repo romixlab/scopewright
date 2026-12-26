@@ -5,7 +5,7 @@ use crate::finder::Place;
 use egui::Ui;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned};
-use sw_api::sw_data_api::{Data as _, DataError, NewPlaceOwned, PathError, TakeOutOwned};
+use sw_api::sw_data_api::{Data as _, DataError, DiskError, NewPlaceOwned, PathError, TakeOutOwned};
 use sw_api::sw_session_api::{FilePathOwned, JobId, JobInfoOwned, JobStateOwned, Jobs as _, PROJECT_PATH_MAX, Session as _};
 use sw_export_ui::SavePicker;
 use sw_panels::{Api, Failed};
@@ -89,7 +89,10 @@ impl Copy {
         };
         match started {
             Ok(job) => Ok(Done::Goes(copy, job)),
-            Err(CallError::Api(DataError::Path { why: PathError::Taken })) if !replace => Ok(Done::IsThere(copy)),
+            // a project says that a path is taken, a disk that a file is there
+            Err(CallError::Api(DataError::Path { why: PathError::Taken } | DataError::Disk { why: DiskError::Exists })) if !replace => {
+                Ok(Done::IsThere(copy))
+            }
             Err(why) => Err(why.into()),
         }
     }
@@ -229,6 +232,28 @@ pub(super) fn detach(api: &Api, name: PlaceName) -> Sent {
         async move {
             caller.data().detach(&caller.cx(), name).await?;
             Ok(Done::Shows(Place::Project))
+        }
+    })
+}
+
+/// Gives the entry at `path` of this PC the path `to`.
+pub(super) fn rename(api: &Api, path: DataPathOwned, to: DataPathOwned) -> Sent {
+    sw_panels::run(api, Spec::command("data.rename_on_pc"), move |caller| {
+        let (path, to) = (path.clone(), to.clone());
+        async move {
+            caller.data().rename_on_pc(&caller.cx(), path, to.clone()).await?;
+            Ok(Done::OnPc(Some(to)))
+        }
+    })
+}
+
+/// Removes the entry at `path` of this PC, once the person said so.
+pub(super) fn remove(api: &Api, path: DataPathOwned) -> Sent {
+    sw_panels::run(api, Spec::command("data.remove_on_pc"), move |caller| {
+        let paths = MaxLen::new(vec![path.clone()]).expect("one path is within PATHS_MAX");
+        async move {
+            caller.data().remove_on_pc(&caller.cx(), paths).await?;
+            Ok(Done::OnPc(None))
         }
     })
 }

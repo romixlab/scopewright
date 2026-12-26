@@ -2,7 +2,7 @@
 //! for the page to pick.
 
 use sw_across::Across;
-use sw_api::sw_api_types::{DataPathOwned, SessionId};
+use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId};
 use sw_api::sw_script_api::ScriptId;
 
 /// What a click on the Data page asks the app to do.
@@ -14,6 +14,8 @@ pub enum DataWish {
     KeepFile,
     /// Open the tile of this table or grid of the project.
     Entry(DataPathOwned),
+    /// Open the tile of this entry of another place.
+    Elsewhere(DataRefOwned),
     /// Open the view that runs a step on this entry of the project.
     Step(DataPathOwned),
     /// Open the settings of the project, in the Settings window.

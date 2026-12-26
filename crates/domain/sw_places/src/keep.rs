@@ -155,12 +155,7 @@ impl Keeping {
         shift: Shift<'_>,
         go: copied::Go<'_>,
     ) -> Result<TempPath, Not> {
-        let folder = place.parent().ok_or(path(PathError::Malformed))?;
-        std::fs::create_dir_all(folder).map_err(|error| io(&error))?;
-        // a link on the way would lead out of the library
-        if folder.canonicalize().map_err(|error| io(&error))? != folder {
-            return Err(disk(DiskError::Refused).into());
-        }
+        let folder = pc::folder_for(place)?;
         // a folder of its own: the store makes the file, and what it needs beside it goes too
         let aside = tempfile::Builder::new().prefix(".kept-").tempdir_in(folder).map_err(|error| io(&error))?;
         let file = aside.path().join("kept.wwt");

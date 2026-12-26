@@ -8,10 +8,12 @@ code:
   - crates/domain/sw_commands/src/data_places.rs
   - crates/domain/sw_scripts/src/taken.rs
   - crates/ui/sw_data_ui/src/edit/places.rs
+  - crates/ui/sw_data_ui/src/entry.rs
 tests:
   - crates/domain/sw_places/tests/it/main.rs
   - crates/tests/sw_commands_tests/tests/it/data_places.rs
   - crates/ui/sw_data_ui/tests/it/places.rs
+  - crates/ui/sw_data_ui/tests/it/entry.rs
 related: [PLAT-12, SCR-1]
 ---
 
@@ -25,4 +27,7 @@ attached under a name; it is only read. `data.places` lists all of them, and the
 - An agent reads what is attached, but not where it lies. A folder that holds what the app keeps for itself is refused.
 - The page attaches a place, lets go of it, and copies both ways. A place whose drive is not here stays listed.
 - Files in `library/files/i2c` are not written: what lies there is sent to devices.
-- Missing: an entry of another place in a tile, and renaming or removing what this PC keeps.
+- An entry of another place opens in a tile as one of the project does: read from there, its charts out of reach of commands.
+- `data.rename_on_pc` and `data.remove_on_pc` change what this PC keeps. Undo takes neither back, so the page asks before it
+  removes, and the gate refuses both to everyone but a person.
+- Missing: the note of an entry of this PC.

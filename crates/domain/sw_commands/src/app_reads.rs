@@ -10,8 +10,10 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_actors::Actors;
 use sw_api_types::eventfull_core::AnchorOwned;
-use sw_api_types::{ActorId, RunId, SessionId, SessionTime, TargetOwned, TrackId, TrackRef};
+use sw_api_types::{ActorId, DataRefOwned, RunId, SessionId, SessionTime, TargetOwned, TrackId, TrackRef};
 use sw_capture::Captures;
+use sw_data::files::Elsewhere;
+use sw_data_api::DataError;
 use sw_describe::Describers;
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
@@ -46,6 +48,13 @@ impl Commands {
     /// Where work that blocks runs, for a widget that reads the shown project's store itself.
     pub fn tasks(&self) -> Arc<dyn Tasks> {
         Arc::clone(&self.process.tasks)
+    }
+
+    /// Finds an entry of this PC or of a place attached, for a widget that shows it (DATA-8). The call waits for the disk: it is
+    /// made on [Self::tasks].
+    pub fn elsewhere(&self) -> Arc<dyn Fn(&DataRefOwned) -> Result<Elsewhere, DataError> + Send + Sync> {
+        let process = Arc::clone(&self.process);
+        Arc::new(move |at: &DataRefOwned| crate::data_places::elsewhere(&process, at))
     }
 
     /// The sessions' time now, on their clock.

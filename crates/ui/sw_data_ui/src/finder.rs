@@ -30,6 +30,25 @@ pub(crate) enum Place {
 }
 
 impl Place {
+    /// The place `asked`; `None` for one this version does not know.
+    pub(crate) fn of(asked: &DataPlaceOwned) -> Option<Self> {
+        match asked {
+            DataPlaceOwned::Project => Some(Self::Project),
+            DataPlaceOwned::Pc => Some(Self::Pc),
+            DataPlaceOwned::Attached(name) => Some(Self::Attached(name.clone())),
+            DataPlaceOwned::Unknown(_) => None,
+        }
+    }
+
+    /// What it is called in a sentence and in the title of a tile.
+    pub(crate) fn title(&self) -> String {
+        match self {
+            Self::Project => "The project in front".to_owned(),
+            Self::Pc => "This PC".to_owned(),
+            Self::Attached(name) => sw_panels::shown_name(name),
+        }
+    }
+
     pub(crate) fn asked(&self) -> DataPlaceOwned {
         match self {
             Self::Project => DataPlaceOwned::Project,

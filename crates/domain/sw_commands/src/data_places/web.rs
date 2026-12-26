@@ -5,6 +5,7 @@ use crate::data_tables::Reply;
 use crate::process::Process;
 use crate::project::NO_FILES;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
+use sw_data::files::Elsewhere;
 use sw_data_api::{
     BoxQueryOwned, CellBoxOwned, DataError, EntryDetailOwned, EntryPageOwned, EntryQueryOwned, FilePartOwned, NewPlaceOwned, PLACES_MAX,
     PartWanted, PathError, PlaceInfoOwned, RowPageOwned, RowQueryOwned,
@@ -22,6 +23,10 @@ fn nowhere<T>() -> Reply<T> {
 
 fn no_files<T>() -> Reply<T> {
     Err(Error::unavailable(NO_FILES).into())
+}
+
+pub(crate) fn elsewhere(_: &Process, _: &DataRefOwned) -> Result<Elsewhere, DataError> {
+    Err(DataError::Path { why: PathError::NoPlace })
 }
 
 pub(crate) async fn list(_: &Process, _: &CallContext, query: EntryQueryOwned, _: Option<DataPathOwned>) -> Reply<EntryPageOwned> {
@@ -65,5 +70,13 @@ pub(crate) async fn keep_on_pc(_: &Process, _: &CallContext, _: Vec<DataPathOwne
 }
 
 pub(crate) async fn take_from_pc(_: &std::sync::Arc<Process>, _: &CallContext, _: Vec<DataRefOwned>, _: bool) -> Reply<JobId> {
+    no_files()
+}
+
+pub(crate) async fn rename_on_pc(_: &Process, _: &CallContext, _: DataPathOwned, _: DataPathOwned) -> Reply<()> {
+    no_files()
+}
+
+pub(crate) async fn remove_on_pc(_: &Process, _: &CallContext, _: Vec<DataPathOwned>) -> Reply<()> {
     no_files()
 }

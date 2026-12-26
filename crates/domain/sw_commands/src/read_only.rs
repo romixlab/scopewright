@@ -47,6 +47,8 @@ const DATA_KEEPS: [&str; 8] = [
     "attach",
     "detach",
     "open_outside",
+    "rename_on_pc",
+    "remove_on_pc",
 ];
 
 /// Whether the gate refuses the call at `path` on a read-only session: one that is no read and changes the session's

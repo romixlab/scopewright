@@ -11,13 +11,14 @@ use sw_api::sw_data_api::{
     Data as _, DataCellOwned, DataError, DiskError, EntryQueryOwned, EntrySort, NewPlaceOwned, PATHS_MAX, PartWanted, PathError, RowPick,
     RowQueryOwned,
 };
+use sw_data::files::Elsewhere;
 use sw_script_api::{NewScriptOwned, ScriptInfoOwned, ScriptUse, Scripts as _};
 use sw_session_api::{FilePathOwned, History as _, JobId, JobStateOwned, Session as _};
 use sw_settings::DataAsk;
 use wire_weaver::CallContext;
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, ErrorKind};
 use ww_api::prelude::MaxLen;
-use ww_si::{Count, Index};
+use ww_si::{Bytes, Count, Index};
 
 fn paths(all: &[&str]) -> MaxLen<Vec<DataPathOwned>, PATHS_MAX> {
     MaxLen::new(all.iter().map(|at| path(at)).collect()).expect("few")
@@ -70,6 +71,25 @@ async fn attach(bench: &Bench, cx: &CallContext, name: &str, at: &str) -> Result
         path: FilePathOwned(MaxLen::new(at.to_owned()).expect("short")),
     };
     bench.served.data().attach(cx, place).await
+}
+
+/// What a tile of the app reads its entry from.
+#[tokio::test(start_paused = true)]
+async fn a_tile_finds_what_this_pc_keeps_and_nothing_of_the_project() {
+    let bench = Bench::on_files();
+    let person = Bench::person();
+    put(&bench, &person, NOTES, "# Notes").await;
+    done(&bench, keep(&bench, &person, NOTES, false).await).await;
+    let find = bench.commands.elsewhere();
+    let Ok(Elsewhere::File(notes)) = find(&on_pc(NOTES)) else {
+        panic!("a file")
+    };
+    assert_eq!(notes.read_at(Bytes::new(0)).expect("readable"), b"# Notes");
+    let of_project = DataRefOwned { place: DataPlaceOwned::Project, path: path(NOTES) };
+    let why = |at| find(at).expect_err("nothing is there");
+    assert_eq!(why(&of_project), DataError::Path { why: PathError::NoPlace });
+    assert_eq!(why(&on_pc("files/none.txt")), DataError::Path { why: PathError::NothingThere });
+    assert_eq!(why(&on_pc("files/../../notes.txt")), DataError::Path { why: PathError::NothingThere });
 }
 
 #[tokio::test(start_paused = true)]
@@ -200,4 +220,25 @@ async fn an_agent_asks_before_it_replaces_what_this_pc_keeps() {
     assert_eq!(answer_next(&bench, AnswerOwned::Once).await.0, "data.keep_on_pc");
     done(&bench, call.await.expect("the task ends")).await;
     assert_eq!(std::fs::read_to_string(library(&bench, NOTES)).expect("kept"), "two");
+}
+
+/// What every project uses goes for good, so no agent does it, whatever its policy says.
+#[tokio::test(start_paused = true)]
+async fn only_the_person_renames_and_removes_on_this_pc() {
+    let bench = Bench::on_files();
+    let (agent, person) = (Bench::agent(), Bench::person());
+    put(&bench, &person, NOTES, "# Notes").await;
+    done(&bench, keep(&bench, &person, NOTES, false).await).await;
+    let data = bench.served.data();
+    let to = || path("files/kept.md");
+    let renamed = data.rename_on_pc(&agent, path(NOTES), to()).await.expect_err("refused");
+    let removed = data.remove_on_pc(&agent, paths(&[NOTES])).await.expect_err("refused");
+    assert_eq!((renamed.kind(), removed.kind()), (Some(ErrorKind::Denied), Some(ErrorKind::Denied)));
+    assert_eq!(listed(&bench, DataPlaceOwned::Pc).await, [NOTES]);
+
+    data.rename_on_pc(&person, path(NOTES), to()).await.expect("renamed");
+    assert_eq!(listed(&bench, DataPlaceOwned::Pc).await, ["files/kept.md"]);
+    data.remove_on_pc(&person, paths(&["files/kept.md"])).await.expect("removed");
+    assert!(listed(&bench, DataPlaceOwned::Pc).await.is_empty());
+    assert_eq!(listed(&bench, DataPlaceOwned::Project).await, [NOTES], "the project keeps its own");
 }
