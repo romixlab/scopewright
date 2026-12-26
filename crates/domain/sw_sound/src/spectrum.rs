@@ -215,15 +215,20 @@ pub fn newest(captures: &Captures, (run, track): (RunId, TrackId), length: Count
     let reader = chain(&held, track);
     let period = SeriesInput::of(reader, track, 0)?.period;
     let (timeline, _) = reader.series_timeline(track)?;
-    let Some(last) = timeline.stretches().iter().filter(|stretch| stretch.end_item > stretch.first_item).next_back() else {
+    let Some(last) = timeline.stretches().iter().rfind(|stretch| stretch.end_item > stretch.first_item) else {
         return Ok(None);
     };
-    let end = last.end_item.get();
-    let from = end.saturating_sub(length.get()).max(last.first_item.get());
-    let tick = |sample| timeline.tick(ItemNum::new(sample)).map(Tick).ok_or(SoundError::Span);
-    let after = tick(end - 1)?.checked_add(whole_ticks(period)).ok_or(SoundError::Span)?;
-    let own = TickSpan::new(tick(from)?, after).ok_or(SoundError::Span)?;
+    let own = end_of(&timeline, (last, period), length).ok_or(SoundError::Span)?;
     Ok(Some(moved(own, place.shift).ok_or(SoundError::Span)?))
+}
+
+/// The span of the last `length` samples of `stretch`, which holds some, or of all of them; `None` past the clock.
+fn end_of(timeline: &SeriesTimeline, (stretch, period): (&SeriesStretch, Ratio64), length: Count<Sample, u64>) -> Option<TickSpan> {
+    let end = stretch.end_item.get();
+    let from = end.saturating_sub(length.get()).max(stretch.first_item.get());
+    let tick = |sample| timeline.tick(ItemNum::new(sample)).map(Tick);
+    let after = tick(end.checked_sub(1)?)?.checked_add(whole_ticks(period))?;
+    TickSpan::new(tick(from)?, after)
 }
 
 /// What a spectrum reads of one run.

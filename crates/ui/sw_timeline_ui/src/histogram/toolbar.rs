@@ -37,7 +37,7 @@ pub(super) enum Tool {
 }
 
 /// The other scale.
-pub(super) const fn flipped(scale: Scale) -> Scale {
+const fn flipped(scale: Scale) -> Scale {
     match scale {
         Scale::Linear => Scale::Log,
         Scale::Log => Scale::Linear,
@@ -106,6 +106,20 @@ fn overlays(marks: Marks) -> Segments<Tool> {
         (Tool::Percentiles, percentiles, marks.percentiles),
         (Tool::Trace, trace, marks.trace),
     ])
+}
+
+/// Turns what the toggle `tool` stands for on or off; an action turns nothing.
+pub(super) fn turn(tool: Tool, settings: &mut Settings, marks: &mut Marks) {
+    match tool {
+        Tool::Measure(measure) => settings.measure = measure,
+        Tool::LogX => settings.value_scale = flipped(settings.value_scale),
+        Tool::LogY => settings.height_scale = flipped(settings.height_scale),
+        Tool::FineLines => settings.fine_lines = !settings.fine_lines,
+        Tool::Spread => marks.spread = !marks.spread,
+        Tool::Percentiles => marks.percentiles = !marks.percentiles,
+        Tool::Trace => marks.trace = !marks.trace,
+        Tool::Bins | Tool::ShowAll | Tool::Fit | Tool::NoFit | Tool::Clear => {}
+    }
 }
 
 /// What is shown, the fit and the selection.

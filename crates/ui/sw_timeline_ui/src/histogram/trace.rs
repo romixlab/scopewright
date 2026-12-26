@@ -50,17 +50,7 @@ impl Trace {
                 self.add(reading, (item.ordinal, item.start), value);
             }
         } else {
-            for times in reads.iter_times(self.next..end) {
-                let times = times?;
-                let from = if *quantity == Quantity::Gap {
-                    self.last_start
-                } else {
-                    Some(times.start)
-                };
-                let to = if *quantity == Quantity::Gap { times.start } else { times.end };
-                let value = from.and_then(|from| reading.seconds_between(from, to));
-                self.add(reading, (times.ordinal, times.start), value);
-            }
+            self.read_times((reading, reads), *quantity == Quantity::Gap, end)?;
         }
         let whole = self.next >= reads.end_ordinal();
         let made = self.series.as_ref().map_or(0, Series::len);
@@ -69,6 +59,21 @@ impl Trace {
             self.series = Series::new(self.times.clone(), self.values.clone()).ok();
         }
         Ok(whole)
+    }
+
+    /// Reads the gaps before the events up to `end`, or their durations.
+    fn read_times(&mut self, (reading, reads): (&Reading, &EventReads<'_>), is_gap: bool, end: u64) -> Result<(), StoreError> {
+        for times in reads.iter_times(self.next..end) {
+            let times = times?;
+            let (from, to) = if is_gap {
+                (self.last_start, times.start)
+            } else {
+                (Some(times.start), times.end)
+            };
+            let value = from.and_then(|from| reading.seconds_between(from, to));
+            self.add(reading, (times.ordinal, times.start), value);
+        }
+        Ok(())
     }
 
     /// Takes in event `ordinal`, which starts at tick `start`, with its value where it carries one.

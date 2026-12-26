@@ -79,7 +79,10 @@ impl Growth {
     }
 
     /// Whether anything may have come between the last look of [Self::follow] and the one before, on any run.
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the spectrum alone asks, which the web build lacks"))]
+    #[cfg_attr(
+        target_arch = "wasm32",
+        expect(dead_code, reason = "the spectrum alone asks, which the web build lacks")
+    )]
     pub(crate) fn grew(&self) -> bool {
         self.grew
     }

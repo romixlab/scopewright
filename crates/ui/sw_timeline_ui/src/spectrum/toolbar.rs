@@ -149,11 +149,27 @@ fn computes(ui: &mut egui::Ui, look: &mut Look, off: Off<'_>) -> Option<Act> {
     None
 }
 
+/// The name of the limits' button: with their count, once there are some.
+fn limits_name(look: &Look) -> String {
+    match look.limits.len() {
+        0 => "Limits".to_owned(),
+        count => format!("Limits {count}"),
+    }
+}
+
+/// The button that keeps the trace shown, or lets go of the one kept.
+fn compare(now: Now<'_>) -> Segment {
+    let none = now.lines.is_none().then_some("No spectrum is shown yet");
+    match now.kept {
+        Some(name) => Segment::text("Compare", format!("Compares with {name}, the dashed line. A click lets it go.")),
+        None => Segment::text("Compare", "Keeps the trace shown as a dashed line, to compare others with.").off_because(none),
+    }
+}
+
 /// The second row: what is drawn.
 fn draws(ui: &mut egui::Ui, look: &mut Look, now: Now<'_>) -> Option<Act> {
     let not_live = (!look.live).then_some("Of what Live shows: the level of a selection is the average of its frames already");
     let not_held = (!look.live).then_some("Live alone gathers over time");
-    let none = now.lines.is_none().then_some("No spectrum is shown yet");
     let reference = Segment::text(look.reference.name(), "What 0 dB is, and the unit of the level.");
     let average = Segment::text("Average", "Draws the average of every frame shown since Live began.").off_because(not_live);
     let highest = Segment::text(
@@ -165,15 +181,11 @@ fn draws(ui: &mut egui::Ui, look: &mut Look, now: Now<'_>) -> Option<Act> {
         "Peaks",
         "Names the tones on the chart and lists them: frequency, level, harmonics, distortion and noise.",
     );
-    let limits = match look.limits.len() {
-        0 => "Limits".to_owned(),
-        count => format!("Limits {count}"),
-    };
-    let limits = Segment::text(limits, "Lines the level should stay under; one that is passed says where and by how much.");
-    let keep = match now.kept {
-        Some(name) => Segment::text("Compare", format!("Compares with {name}, the dashed line. A click lets it go.")),
-        None => Segment::text("Compare", "Keeps the trace shown as a dashed line, to compare others with.").off_because(none),
-    };
+    let limits = Segment::text(
+        limits_name(look),
+        "Lines the level should stay under; one that is passed says where and by how much.",
+    );
+    let keep = compare(now);
     let out = Segments::new("spectrum.draws")
         .menus([(Tool::Reference, reference)])
         .toggles([

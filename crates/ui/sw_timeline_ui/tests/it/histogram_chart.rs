@@ -137,7 +137,7 @@ fn what_another_view_marks_lights_its_bars() {
     let above: Vec<u64> = (0..POINTS as u64).filter(|nth| volts(*nth as usize) > 1.68).collect();
     let marked = Highlight::new((points.run, points.track), above);
     let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
-    context.update(|shared| shared.highlight = Some(marked.clone()));
+    context.update(|shared| shared.highlight = Some(marked.clone())).expect("the context takes it");
     picture(&mut h, "histogram_lit");
     assert_eq!(shared(&h, &commands).highlight, Some(marked), "the view changes nothing of it");
 }

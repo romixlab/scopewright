@@ -256,8 +256,8 @@ impl View {
         Some((pane, value[usize::from(panes.len() > 1)]))
     }
 
-    /// A drag along the values selects the bins it covers, a click on a bar its bin and on a point of the trace its event,
-    /// a click off them nothing.
+    /// A drag along the values selects the bins it covers, a click on a bar its bin and on a point of the trace the bin
+    /// it counts in, a click off them nothing.
     fn pick(&mut self, ui: &egui::Ui, shown: &ChartResponse, values: &TrackValues) {
         let Some(bins) = self.drawn.as_ref().and_then(|(_, _, bins)| bins.as_ref()) else {
             return;
@@ -290,30 +290,15 @@ impl View {
 
     /// Does what `tool` says.
     fn take(&mut self, tool: Tool, values: &TrackValues) {
-        let settings = &mut self.settings;
-        let marks = &mut self.shows.marks;
+        // other axes are shown whole
+        if matches!(tool, Tool::LogX | Tool::LogY | Tool::Trace | Tool::ShowAll) {
+            self.chart.set_view(ve_chart::View::default());
+        }
         match tool {
-            Tool::Measure(measure) => settings.measure = measure,
-            Tool::LogX => {
-                settings.value_scale = toolbar::flipped(settings.value_scale);
-                self.chart.set_view(ve_chart::View::default());
-            }
-            Tool::LogY => {
-                settings.height_scale = toolbar::flipped(settings.height_scale);
-                self.chart.set_view(ve_chart::View::default());
-            }
-            Tool::FineLines => settings.fine_lines = !settings.fine_lines,
-            Tool::Spread => marks.spread = !marks.spread,
-            Tool::Percentiles => marks.percentiles = !marks.percentiles,
-            Tool::Trace => {
-                marks.trace = !marks.trace;
-                self.chart.set_view(ve_chart::View::default());
-            }
-            Tool::ShowAll => self.chart.set_view(ve_chart::View::default()),
-            Tool::Fit => settings.fit = self.shows.selected,
-            Tool::NoFit => settings.fit = None,
+            Tool::Fit => self.settings.fit = self.shows.selected,
+            Tool::NoFit => self.settings.fit = None,
             Tool::Clear => self.select(None, values),
-            Tool::Bins => {}
+            _ => toolbar::turn(tool, &mut self.settings, &mut self.shows.marks),
         }
     }
 
