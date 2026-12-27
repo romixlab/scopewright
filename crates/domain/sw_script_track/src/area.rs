@@ -1,6 +1,7 @@
 //! `scripts.entries`: the entries of a project, put and changed as any item of it, and what the person lets play start.
 
 use crate::agreed::part;
+use crate::checks::lane::source_at;
 use crate::engine::{Entry, Met};
 use crate::list::{Held, held, listed};
 use crate::stage::TrackHost;
@@ -76,10 +77,17 @@ impl<'a, H: TrackHost> EntriesArea<'a, H> {
     }
 
     /// What `change` makes of the entry `was`; refuses what this version cannot start.
-    async fn edit_of(&self, cx: &CallContext, was: &Held, change: ScriptEntryChangeOwned) -> Reply<EntryEdit> {
+    async fn edit_of(&self, cx: &CallContext, (session, was): (&H::Session, &Held), change: ScriptEntryChangeOwned) -> Reply<EntryEdit> {
         let mut stored = was.shown.entry.clone();
+        // whoever sets the check anew takes its lane as it is now
+        let takes_lane = matches!(change, ScriptEntryChangeOwned::Script(_) | ScriptEntryChangeOwned::Settings(_));
         match change {
-            ScriptEntryChangeOwned::Move(place) => return moved(place, was.when),
+            ScriptEntryChangeOwned::Move(place) => {
+                let edit = moved(place, was.when)?;
+                let source = source_at(self.host, session, (place, Some(was)));
+                let is_other = source.is_some() || was.shown.source.is_some();
+                return Ok(EntryEdit { source: is_other.then_some(source), ..edit });
+            }
             ScriptEntryChangeOwned::Script(script) => {
                 self.runnable(cx, (script, was.when.runs)).await?;
                 stored.script = script.0;
@@ -95,7 +103,9 @@ impl<'a, H: TrackHost> EntriesArea<'a, H> {
             }
             ScriptEntryChangeOwned::Unknown(_) => return Err(invalid(2, "this version does not know this change")),
         }
-        Ok(EntryEdit { entry: Some(stored), to: None })
+        let place = was.place.filter(|_| takes_lane && was.is_on_lane());
+        let source = place.and_then(|place| source_at(self.host, session, (place, Some(was))));
+        Ok(EntryEdit { entry: Some(stored), to: None, source: source.map(Some) })
     }
 
     /// Writes `edit` over the entry `of` read as `base`; tells how it is now when another changed it since.
@@ -163,12 +173,18 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
             settings: entry.settings,
         };
         set_when(&mut stored, entry.when);
+        let source = source_at(self.host, &session, (entry.place, None));
         let mut put = None;
         self.host.edit_entries(
             cx,
             &session,
             |tapes, by| {
-                let placed = tapes.put_entry(by, &target, &stored)?;
+                let placed = match (&source, entry.place) {
+                    (Some(source), EntryPlace::OnTrack { track, range }) => {
+                        tapes.put_lane_check(by, (track.track, range), (&stored, source))?
+                    }
+                    _ => tapes.put_entry(by, &target, &stored)?,
+                };
                 put = Some(placed.item);
                 Ok(placed.entry)
             },
@@ -181,7 +197,7 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
         let session = self.host.session_of(cx)?;
         let was = Self::entry(&session, entry)?;
         let keeps_script = !matches!(change, ScriptEntryChangeOwned::Script(_));
-        let edit = self.edit_of(cx, &was, change).await?;
+        let edit = self.edit_of(cx, (&session, &was), change).await?;
         let version = self.write(cx, &session, (entry, base), edit)?;
         if keeps_script && self.is_person(cx)? {
             self.agree_again(cx, &session, &was).await?;
@@ -326,7 +342,7 @@ fn target(place: EntryPlace) -> Reply<TargetOwned> {
 /// Moves an entry that runs as `when` says to `place`; refuses where it could not start.
 fn moved(place: EntryPlace, when: EntryWhen) -> Reply<EntryEdit> {
     startable(Some(place), when)?;
-    Ok(EntryEdit { entry: None, to: Some(target(place)?) })
+    Ok(EntryEdit { to: Some(target(place)?), ..EntryEdit::default() })
 }
 
 /// Refuses an entry `at` a place that `when` never starts; `None` for one whose place is gone.

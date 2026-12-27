@@ -82,7 +82,7 @@ fn a_script_whose_device_is_not_connected_is_offered_once_it_is() {
 }
 
 #[test]
-fn a_lane_that_an_analysis_made_takes_no_check() {
+fn a_lane_of_events_that_an_analysis_made_takes_no_check() {
     let dir = tempfile::tempdir().expect("a folder");
     let session = TestSession::on_clock("roman", [1; 16], Arc::new(StillClock));
     let found = bursts(&session, dir.path());
@@ -112,7 +112,7 @@ fn a_lane_that_an_analysis_made_takes_no_check() {
     assert!(entry.accesskit_node().is_disabled());
     entry.hover();
     until(&mut h, "the tooltip says why", |h| {
-        h.query_by_label_contains("An analysis made this lane").is_some()
+        h.query_by_label_contains("A check reads a series of numbers").is_some()
     });
 }
 

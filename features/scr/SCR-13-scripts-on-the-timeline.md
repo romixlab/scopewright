@@ -5,6 +5,7 @@ status: wip
 summary: Play starts a script as it crosses its place on the timeline, once the person agreed to what the scripts do.
 code:
   - crates/contracts/sw_items/src/script_entry.rs
+  - crates/contracts/sw_items/src/check_source.rs
   - crates/contracts/sw_script_api/src/entries.rs
   - crates/contracts/sw_script_api/src/start.rs
   - crates/domain/sw_session/src/items/entries.rs
@@ -15,6 +16,10 @@ code:
   - crates/domain/sw_demo/src/tour.rs
   - crates/domain/sw_script_track/src/lib.rs
   - crates/domain/sw_script_track/src/whereabouts.rs
+  - crates/domain/sw_script_track/src/checks/lane.rs
+  - crates/domain/sw_script_track/src/checks/again.rs
+  - crates/domain/sw_jobs/src/lineage.rs
+  - crates/domain/sw_commands/src/lane_checks.rs
   - crates/domain/sw_commands/src/start_stage.rs
   - crates/domain/sw_commands/src/demo.rs
   - crates/domain/sw_scripts/src/entering.rs
@@ -32,6 +37,7 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/entries.rs
   - crates/tests/sw_commands_tests/tests/it/entries_armed.rs
+  - crates/tests/sw_commands_tests/tests/it/entries_checks_lanes.rs
   - crates/tests/sw_commands_tests/tests/it/demo_tour.rs
   - crates/domain/sw_script_rhai/tests/it/tour.rs
   - crates/product/scopewright/tests/it/demo_tour.rs
@@ -71,8 +77,17 @@ place is off with the reason: only an entry on a track is a check.
 - Its flag says "waits for a recording", "waits for your yes", "waiting, fired 3 times", "runs" or "failed". The card over it
   says how often it was held back and how far it lies behind.
 
-An entry of a menu that cannot be used now is off with the reason: the script needs a device that is not connected, the lane was
-made by an analysis and has no tape to check, or a bench run holds the bench. It is looked at again each second while a menu is open.
+An entry of a menu that cannot be used now is off with the reason: the script needs a device that is not connected, the lane
+holds no series of numbers to check, or a bench run holds the bench. It is looked at again each second while a menu is open.
+
+A check can sit on a lane of numbers that an analysis made, such as a rate. The project keeps with it the recording and each step
+that makes the lane, so the check finds the lane again after it was computed anew, and on another PC.
+
+- The check waits while its lane is computed. One that has run before runs again when the analysis is computed again or gets other
+  settings. Its card and the report then say what the lane was when the check was put on it.
+- When a step of its lane is removed, the check stays and says so. Undo brings back the lane, with the settings it had last, and
+  the check; redo removes the lane again. The removal of a lane that no check reads is no edit, and undo does not take it back.
+- A lane of events, such as a filter's, takes no check: a check reads numbers.
 
 What a script or an agent tells the person with `session.notify` is a toast with its name. It takes no keyboard focus and covers no
 terminal: it stands at another edge, and where a terminal fills the window only the bottom bar's messages have it.
@@ -121,5 +136,5 @@ without a tour. The person presses play; until then nothing moves.
 - A scroll by the person takes the view until play starts the next script. A selection of the person's stays, and so does an XY
   view they opened.
 
-Missing: scripts prepared ahead of their time; a check on a lane that an analysis made; scripts that a project carries; the demo's data as
+Missing: scripts prepared ahead of their time; scripts that a project carries; the demo's data as
 a script, the tour as the demo's default, and the shipped start page as a script: until then a design begins from a small sample.

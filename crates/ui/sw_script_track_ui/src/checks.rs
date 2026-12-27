@@ -13,7 +13,8 @@ use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::{Failed, Started};
 use sw_script_api::{
-    CheckFoundOwned, CheckResultOwned, ChecksOwned, EntryRuns, ScriptEntryInfoOwned, ScriptId, ScriptInfoOwned, ScriptUse, Scripts as _,
+    CheckFoundOwned, CheckLaneStateOwned, CheckResultOwned, ChecksOwned, EntryRuns, ScriptEntryInfoOwned, ScriptId, ScriptInfoOwned,
+    ScriptUse, Scripts as _,
 };
 use sw_script_track::report;
 
@@ -106,8 +107,8 @@ fn place(commands: &Commands, span: Option<TimeRange>, tracks: &[TrackRef]) -> R
         [track] => *track,
         _ => return Err("A check reads one track: select the span on one lane only"),
     };
-    if !commands.is_on_tape(track.run) {
-        return Err("An analysis made this lane, so it has no tape to check. Select the span on the lane it was made from");
+    if !commands.is_on_tape(track.run) && !commands.is_computed(track) {
+        return Err("This project does not hold what this lane was made from: select the span on another lane");
     }
     let described = commands.captures().store().described(track.run).ok();
     let def = described.as_ref().and_then(|described| described.track_by_id(track.track));
@@ -283,10 +284,25 @@ pub(crate) fn why(entry: &ScriptEntryInfoOwned, checks: Option<&ChecksOwned>) ->
         }),
         _ => None,
     };
-    let old = check.is_stale.then_some("The data, the script or its settings changed since: check it again");
-    match (found, old) {
-        (Some(found), Some(old)) => Some(format!("{found}. {old}")),
-        (found, old) => found.or_else(|| old.map(str::to_owned)),
+    let old = check
+        .is_stale
+        .then(|| "The data, the script or its settings changed since: check it again".to_owned());
+    let all: Vec<_> = [found, old, lane_of(check)].into_iter().flatten().collect();
+    (!all.is_empty()).then(|| all.join(". "))
+}
+
+/// Which lane of an analysis `check` reads, and what changed about it; `None` for one that reads a recording, and for a
+/// lane that is gone, which the check says itself.
+fn lane_of(check: &CheckResultOwned) -> Option<String> {
+    let lane = check.lane.as_ref()?;
+    let name = lane.name.as_str();
+    match &lane.state {
+        CheckLaneStateOwned::Changed { was } => Some(format!(
+            "It reads the lane {name}, which was {was} when the check was put. New settings or a new place of the check take the \
+             lane as it is"
+        )),
+        CheckLaneStateOwned::Gone => None,
+        _ => Some(format!("It reads the lane {name}")),
     }
 }
 
@@ -404,6 +420,7 @@ mod tests {
             range: span(),
             found,
             is_stale,
+            lane: None,
         }
     }
 
@@ -449,6 +466,20 @@ mod tests {
         let failed = word_of(&check(bad(), false));
         assert_eq!(failed, ("failed: 5.4 V, limit 5.25 V".to_owned(), Look::Broke { is_old: false }));
         assert_eq!(word_of(&check(CheckFoundOwned::Nothing, false)).1, Look::Warns, "no data is no pass");
+    }
+
+    #[test]
+    fn a_check_names_the_lane_it_reads_and_what_that_was() {
+        let short = |name: &str| MaxLen::new(name.to_owned()).expect("short");
+        let on = |state| CheckResultOwned {
+            lane: Some(sw_script_api::CheckLaneOwned { name: short("Rate, per 2 s"), state }),
+            ..check(CheckFoundOwned::Ok, false)
+        };
+        assert_eq!(lane_of(&check(CheckFoundOwned::Ok, false)), None, "a recording");
+        assert_eq!(lane_of(&on(CheckLaneStateOwned::AsPut)).as_deref(), Some("It reads the lane Rate, per 2 s"));
+        let changed = lane_of(&on(CheckLaneStateOwned::Changed { was: short("Rate, per 1 s") })).expect("a sentence");
+        assert!(changed.contains("Rate, per 2 s, which was Rate, per 1 s when"), "{changed}");
+        assert_eq!(lane_of(&on(CheckLaneStateOwned::Gone)), None, "the check says that itself");
     }
 
     #[test]

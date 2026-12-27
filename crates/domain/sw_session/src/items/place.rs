@@ -6,7 +6,7 @@ use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use core::num::NonZeroU64;
 use sw_api_types::eventfull_core::{AnchorOwned, ClockRef, OnOwned, Place, ProjectModel};
-use sw_api_types::{EntryRef, ItemRef, LookupError, RunId, SessionTime, TargetOwned, TimeRange, TrackRef};
+use sw_api_types::{EntryRef, ItemRef, LookupError, RunId, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
 use sw_capture::{Tick, TickSpan};
 
 /// The anchors of a new user item, and the comment it replies to.
@@ -18,6 +18,8 @@ pub(super) enum Spot {
     Time(Place),
     /// A track, over its whole run or a stretch of it.
     Track(TrackRef, Place),
+    /// A stretch of the lane of an analysis, which the project need not hold.
+    Lane(TrackId, Place),
     /// Items of a track in a row, from the first, how many, and when they were; no time when the track does not hold
     /// them all.
     Items(ItemRef, NonZeroU64, Option<Place>),
@@ -124,6 +126,11 @@ pub(super) fn anchored(
 }
 
 impl Spot {
+    /// The stretch `range` of `track`, a lane of an analysis.
+    pub(super) fn of_lane(track: TrackId, range: TimeRange) -> Result<Self, ItemError> {
+        Ok(Self::Lane(track, stretch(range)?))
+    }
+
     /// The anchor of this spot on the session's `clock` in the project `model`; `now` places one on an item that has
     /// no place of its own.
     pub(super) fn anchor(&self, model: &ProjectModel, (now, clock): (SessionTime, ClockRef)) -> Result<AnchorOwned, ItemError> {
@@ -132,6 +139,7 @@ impl Spot {
             Self::Time(place) => anchor(clock, *place, OnOwned::Time),
             Self::Track(track, _) if !holds(model, *track) => return lookup(LookupError::UnknownTrack),
             Self::Track(track, place) => anchor(clock, *place, OnOwned::Track(track.track)),
+            Self::Lane(track, place) => anchor(clock, *place, OnOwned::Track(*track)),
             Self::Items(item, _, None) => {
                 let track = TrackRef { run: item.run, track: item.track };
                 let known = holds(model, track);

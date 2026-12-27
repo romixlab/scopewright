@@ -1,11 +1,12 @@
 //! The scripts tied to places of a project's timeline (SCR-13): put, changed, read and taken out as user items.
 
 use super::read::range;
-use super::{ArgumentError, Editor, ItemError, Placed, ThreadError, edit_call, new_item, placed};
+use super::{ArgumentError, Editor, ItemError, Placed, ThreadError, edit_call, new_item, place::Spot, placed, put_call, user_item};
 use crate::tapes::Tapes;
-use std::collections::BTreeSet;
+use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::eventfull_core::{AnchorOwned, DeleteItem, ItemEditOwned, OnOwned, ProjectModel, TypedItemOwned, UserItemOwned};
-use sw_api_types::{EntryRef, LookupError, SessionTime, TargetOwned, TimeRange, TrackRef};
+use sw_api_types::{EntryRef, LookupError, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
+use sw_items::check_source::{self, CHECK_SOURCE_PATH, CheckSourceOwned};
 use sw_items::project_script::{SCRIPT_NAME_MAX, StoredScriptOwned};
 use sw_items::script_entry::{self, SCRIPT_ENTRY_PATH, ScriptEntryOwned};
 use ww_api::prelude::MaxLen;
@@ -22,8 +23,12 @@ pub struct EntryShown {
     pub range: Option<TimeRange>,
     /// The track it sits on; `None` for one at a time or over a range of times, and once no tape holds its track.
     pub track: Option<TrackRef>,
+    /// The track it was put on, whether a tape holds it or not.
+    pub on: Option<TrackId>,
     /// Which script, and when it runs.
     pub entry: ScriptEntryOwned,
+    /// What makes the track, for a check on the lane of an analysis.
+    pub source: Option<CheckSourceOwned>,
 }
 
 /// A change of an entry: what it says, where it is, or both.
@@ -33,32 +38,40 @@ pub struct EntryEdit {
     pub entry: Option<ScriptEntryOwned>,
     /// Where it goes; `None` leaves it.
     pub to: Option<TargetOwned>,
+    /// What makes the track it is on from now on, none for a track of a tape; `None` leaves it.
+    pub source: Option<Option<CheckSourceOwned>>,
 }
+
+/// The children of the entries that say what a check reads, by entry: each its id and what it says.
+type Sources = BTreeMap<EntryRef, (EntryRef, CheckSourceOwned)>;
 
 impl Tapes {
     /// Every entry of the project this version reads, by time, those without a place last.
     pub fn entries(&self) -> Vec<EntryShown> {
         let (project, placement) = (self.captures().store().project(), self.captures().placement());
+        let items = project.user_items();
+        let mut sources = sources(items.iter().map(|(item, _)| item));
         let shown = |(item, version): (UserItemOwned, EntryRef)| {
             let entry = read(&item.payload)?;
+            let anchor = item.anchors.first();
             Some(EntryShown {
                 id: item.id,
                 version,
-                range: item.anchors.first().and_then(|anchor| range(&placement, anchor)),
-                track: item.anchors.first().and_then(|anchor| self.track_of(anchor)),
+                range: anchor.and_then(|anchor| range(&placement, anchor)),
+                track: anchor.and_then(|anchor| self.track_of(anchor)),
+                on: anchor.and_then(on_track),
                 entry,
+                source: sources.remove(&item.id).map(|(_, source)| source),
             })
         };
-        let mut entries: Vec<_> = project.user_items().into_iter().filter_map(shown).collect();
+        let mut entries: Vec<_> = items.into_iter().filter_map(shown).collect();
         entries.sort_by_key(|entry| (entry.range.is_none(), entry.range.map(|range| range.start), entry.id));
         entries
     }
 
     /// The track `anchor` is on: in the run it lies over, else in the first one that has it.
     fn track_of(&self, anchor: &AnchorOwned) -> Option<TrackRef> {
-        let OnOwned::Track(id) = anchor.on else {
-            return None;
-        };
+        let id = on_track(anchor)?;
         match self.targets_of(std::slice::from_ref(anchor)).pop()?? {
             TargetOwned::Track(track) | TargetOwned::Stretch { track, .. } => Some(track),
             _ => self.first_of(id),
@@ -75,6 +88,45 @@ impl Tapes {
         let clock = self.captures().saved_clock();
         let entry = self.edit(by, |model, at| new_item(at, vec![spot.anchor(model, (by.now, clock))?], None, payload))?;
         placed(entry)
+    }
+
+    /// Puts the check `entry` over `range` of `track`, a lane that an analysis made: `source` says what makes it. The caller
+    /// knows the lane, which no tape holds.
+    ///
+    /// # Errors
+    ///
+    /// [ItemError] for a range that ends before it starts, and when the project refuses the entry.
+    pub fn put_lane_check(
+        &mut self,
+        by: Editor<'_>,
+        (track, range): (TrackId, TimeRange),
+        (entry, source): (&ScriptEntryOwned, &CheckSourceOwned),
+    ) -> Result<Placed, ItemError> {
+        let (payload, source) = (payload(entry)?, source_payload(source)?);
+        let spot = Spot::of_lane(track, range)?;
+        let clock = self.captures().saved_clock();
+        let entry = self.edit(by, |model, at| {
+            let check = user_item((at, 0), vec![spot.anchor(model, (by.now, clock))?], None, payload)?;
+            let child = user_item((at, 1), Vec::new(), Some(check.id), source)?;
+            Ok(put_call(vec![check, child]))
+        })?;
+        placed(entry)
+    }
+
+    /// Notes what makes the lanes of `checks` from now on, in one edit.
+    ///
+    /// # Errors
+    ///
+    /// [ArgumentError::NoItems] for an empty list, [ItemError::Lookup] for an item that is no entry of the project.
+    pub fn note_sources(&mut self, by: Editor<'_>, checks: &[(EntryRef, CheckSourceOwned)]) -> Result<EntryRef, ItemError> {
+        self.edit(by, |model, at| {
+            let held_now = sources(model.state.items.values());
+            let put = |(k, (id, source)): (usize, &(EntryRef, CheckSourceOwned))| {
+                held(model, *id)?;
+                source_edit(((at, k), *id), &held_now, source)
+            };
+            edit_call(checks.iter().enumerate().map(put).collect::<Result<_, _>>()?)
+        })
     }
 
     /// Puts `scripts` and an entry over each of `stretches` as the app's own, for a project the app makes with a tour: no undo
@@ -107,9 +159,14 @@ impl Tapes {
     /// `base`.
     pub fn change_entry(&mut self, by: Editor<'_>, (id, base): (EntryRef, EntryRef), edit: EntryEdit) -> Result<EntryRef, ItemError> {
         let payload = edit.entry.as_ref().map(payload).transpose()?;
-        let spot = edit.to.as_ref().map(|target| self.entry_spot(target, by)).transpose()?;
+        let is_lane = matches!(edit.source, Some(Some(_)));
+        let spot = |target: &TargetOwned| match target {
+            TargetOwned::Stretch { track, range } if is_lane => Spot::of_lane(track.track, *range),
+            other => self.entry_spot(other, by),
+        };
+        let spot = edit.to.as_ref().map(spot).transpose()?;
         let clock = self.captures().saved_clock();
-        self.edit(by, |model, _| {
+        self.edit(by, |model, at| {
             let mut item = held(model, id)?.clone();
             if model.item_version(id) != Some(base) {
                 return Err(ItemError::Thread(ThreadError::Conflict));
@@ -120,7 +177,15 @@ impl Tapes {
             if let Some(spot) = spot {
                 item.anchors = vec![spot.anchor(model, (by.now, clock))?];
             }
-            edit_call(vec![ItemEditOwned::Put(item)])
+            let mut edits = vec![ItemEditOwned::Put(item)];
+            if let Some(source) = edit.source {
+                let held_now = sources(model.state.items.values());
+                match source {
+                    Some(source) => edits.push(source_edit(((at, 1), id), &held_now, &source)?),
+                    None => edits.extend(held_now.get(&id).map(|(child, _)| ItemEditOwned::Delete(DeleteItem { id: *child }))),
+                }
+            }
+            edit_call(edits)
         })
     }
 
@@ -138,7 +203,7 @@ impl Tapes {
     }
 
     /// The spot of `target`, where an entry may be.
-    fn entry_spot(&self, target: &TargetOwned, by: Editor<'_>) -> Result<super::place::Spot, ItemError> {
+    fn entry_spot(&self, target: &TargetOwned, by: Editor<'_>) -> Result<Spot, ItemError> {
         match target {
             TargetOwned::Time(_) | TargetOwned::Range(_) | TargetOwned::Stretch { .. } => self.spot(target, by.now),
             _ => Err(ItemError::Argument(ArgumentError::UnknownTarget)),
@@ -149,6 +214,42 @@ impl Tapes {
 /// The entry `payload` holds.
 fn read(payload: &TypedItemOwned) -> Option<ScriptEntryOwned> {
     script_entry::read(&payload.ty.krate.crate_id, &payload.ty.path, &payload.value)
+}
+
+/// The track `anchor` is on.
+fn on_track(anchor: &AnchorOwned) -> Option<TrackId> {
+    match anchor.on {
+        OnOwned::Track(id) => Some(id),
+        _ => None,
+    }
+}
+
+/// What the children among `items` say that checks read.
+fn sources<'a>(items: impl Iterator<Item = &'a UserItemOwned>) -> Sources {
+    let source = |item: &UserItemOwned| {
+        let TypedItemOwned { ty, value } = &item.payload;
+        Some((item.parent?, (item.id, check_source::read(&ty.krate.crate_id, &ty.path, value)?)))
+    };
+    items.filter_map(source).collect()
+}
+
+/// The edit that lets the check `id` read `source`, number `k` of the entry `at`: over the child it has among `held_now`,
+/// else a new one.
+fn source_edit(
+    ((at, k), id): ((EntryRef, usize), EntryRef),
+    held_now: &Sources,
+    source: &CheckSourceOwned,
+) -> Result<ItemEditOwned, ItemError> {
+    let new = user_item((at, k), Vec::new(), Some(id), source_payload(source)?)?;
+    Ok(ItemEditOwned::Put(match held_now.get(&id) {
+        Some((child, _)) => UserItemOwned { id: *child, ..new },
+        None => new,
+    }))
+}
+
+fn source_payload(source: &CheckSourceOwned) -> Result<TypedItemOwned, ItemError> {
+    let value = source.to_ww_bytes_owned().map_err(ItemError::Encode)?;
+    Ok(TypedItemOwned { ty: sw_items::type_ref_owned(CHECK_SOURCE_PATH), value })
 }
 
 /// The entry `id` of the project.
@@ -215,7 +316,7 @@ mod tests {
         let mut tapes = tapes();
         let id = tapes.put_entry(by(), &time(50), &script(1)).expect("put").item;
         let base = tapes.entries()[0].version;
-        let moved = EntryEdit { to: Some(time(70)), entry: None };
+        let moved = EntryEdit { to: Some(time(70)), ..EntryEdit::default() };
         let now = tapes.change_entry(by(), (id, base), moved.clone()).expect("the version read");
         let read = tapes.entries();
         assert_eq!((read[0].version, read[0].range.map(|range| range.start)), (now, Some(at(70))));
@@ -276,7 +377,7 @@ mod tests {
         let check = ScriptEntryOwned { runs: EntryRuns::AsCheck, ..script(1) };
         let id = tapes.put_entry(by(), &on(stretch(12, 20)), &check).expect("put").item;
         let base = tapes.entries()[0].version;
-        let edit = EntryEdit { to: Some(on(stretch(40, 60))), entry: None };
+        let edit = EntryEdit { to: Some(on(stretch(40, 60))), ..EntryEdit::default() };
         tapes.change_entry(by(), (id, base), edit).expect("moved");
         let told = |tapes: &Tapes| tapes.entries().iter().map(|entry| (entry.track, entry.range)).collect::<Vec<_>>();
         assert_eq!(told(&tapes), [(Some(track), Some(stretch(40, 60)))]);
@@ -285,6 +386,63 @@ mod tests {
         assert_eq!(told(&tapes), [(Some(track), Some(stretch(12, 20)))]);
         tapes.undo(by()).expect("undone");
         assert!(tapes.entries().is_empty(), "and takes it off");
+    }
+
+    /// What makes the lane `track 9` of an analysis: one step over the recording 1.
+    fn source(name: &str, removed: Option<u32>) -> CheckSourceOwned {
+        let step = check_source::CheckStepOwned {
+            producer: MaxLen::new("eventfull_rate".to_owned()).expect("short"),
+            settings: MaxLen::new(vec![1]).expect("short"),
+            track: TrackId(2),
+        };
+        CheckSourceOwned {
+            name: MaxLen::new(name.to_owned()).expect("short"),
+            run: sw_api_types::RunId { record: [1; 16], nonce: 1 },
+            steps: MaxLen::new(vec![step]).expect("one"),
+            removed,
+        }
+    }
+
+    #[test]
+    fn a_check_on_a_lane_keeps_what_makes_it_and_goes_with_it() {
+        let mut tapes = tapes();
+        let (lane, span) = (TrackId(9), TimeRange { start: at(10), end: at(20) });
+        let check = ScriptEntryOwned { runs: EntryRuns::AsCheck, ..script(1) };
+        let told = |tapes: &Tapes| tapes.entries().into_iter().map(|entry| (entry.on, entry.track, entry.source)).collect::<Vec<_>>();
+        let first = source("Rate, per 1 s", None);
+        let id = tapes.put_lane_check(by(), (lane, span), (&check, &first)).expect("put").item;
+        assert_eq!(told(&tapes), [(Some(lane), None, Some(first.clone()))], "no tape holds the lane");
+        assert_eq!(tapes.entries()[0].range, Some(span));
+
+        let removed = source("Rate, per 1 s", Some(0));
+        tapes.note_sources(by(), &[(id, removed.clone())]).expect("noted");
+        assert_eq!(told(&tapes), [(Some(lane), None, Some(removed))], "one source, not two");
+        tapes.undo(by()).expect("undone");
+        assert_eq!(told(&tapes), [(Some(lane), None, Some(first))]);
+
+        tapes.remove_entries(by(), &[id]).expect("removed");
+        assert!(tapes.captures().store().project().user_items().is_empty(), "the source goes with its check");
+        tapes.undo(by()).expect("undone");
+        assert!(tapes.entries()[0].source.is_some(), "and comes back with it");
+    }
+
+    #[test]
+    fn a_check_that_moves_to_a_lane_and_back_gains_and_loses_its_source() {
+        let mut tapes = tapes();
+        let made = tapes.record_act(&act(2, 10), doer("agent")).expect("an act");
+        let recorded = TrackRef { run: made.at.run, track: made.track };
+        let range = TimeRange { start: at(12), end: at(20) };
+        let check = ScriptEntryOwned { runs: EntryRuns::AsCheck, ..script(1) };
+        let on = |track| TargetOwned::Stretch { track, range };
+        let id = tapes.put_entry(by(), &on(recorded), &check).expect("put").item;
+        let lane = TrackRef { track: TrackId(9), ..recorded };
+        let first = source("Rate", None);
+        for (to, source) in [(lane, Some(first)), (recorded, None)] {
+            let edit = EntryEdit { to: Some(on(to)), source: Some(source.clone()), entry: None };
+            tapes.change_entry(by(), (id, tapes.entries()[0].version), edit).expect("moved");
+            let now = tapes.entries().remove(0);
+            assert_eq!((now.on, now.source), (Some(to.track), source));
+        }
     }
 
     #[test]

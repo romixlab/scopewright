@@ -15,7 +15,7 @@ use sw_script_api::{
     BenchReportOwned, ChecksOwned, EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse,
     ScriptsError,
 };
-use sw_script_track::{Analysed, EntriesArea, StartArea, StartDesk, StartHost, TrackHost, Tracks};
+use sw_script_track::{Analysed, ComputedPart, EntriesArea, StartArea, StartDesk, StartHost, TrackHost, Tracks};
 use sw_scripts::{ScriptDraft, ScriptHost, ScriptedSession, Scripting, ScriptsEnd, StaysOn};
 use sw_session::{Editor, ItemError, Tapes};
 use sw_session_api::{ChangeKind, SessionInfoOwned};
@@ -213,6 +213,10 @@ impl TrackHost for Process {
         let lanes = sw_jobs::scripted::list(session);
         let jobs = session.work.jobs().list().cloned().collect();
         Analysed { lanes, jobs }
+    }
+
+    fn computed(&self, session: &Session) -> Vec<ComputedPart> {
+        crate::lane_checks::computed(self, session)
     }
 
     fn tour_began(&self, session: &Session, entry: EntryRef, actor: ActorId) {

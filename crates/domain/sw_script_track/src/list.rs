@@ -3,7 +3,7 @@
 use crate::stage::TrackHost;
 use std::collections::HashMap;
 use std::sync::Arc;
-use sw_api_types::TimeRange;
+use sw_api_types::{TimeRange, TrackRef};
 use sw_items::script_entry;
 use sw_script_api::{
     ENTRIES_MAX, EntriesSwitch, EntryListOwned, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, ScriptEntryInfoOwned,
@@ -24,15 +24,23 @@ pub(crate) struct Held {
 impl Held {
     pub(crate) fn new(shown: EntryShown) -> Self {
         let is_check = shown.entry.runs == script_entry::EntryRuns::AsCheck;
+        // no tape holds the lane of an analysis: the recording it comes from and its own track name it
+        let lane = shown.source.as_ref().zip(shown.on).map(|(source, track)| TrackRef { run: source.run, track });
+        let track = shown.track.or(lane);
         // a check whose track is gone checks nothing: it has no place
-        let range = shown.range.filter(|_| !is_check || shown.track.is_some());
-        let place = range.map(|range| match (shown.track, range) {
+        let range = shown.range.filter(|_| !is_check || track.is_some());
+        let place = range.map(|range| match (track, range) {
             (Some(track), _) => EntryPlace::OnTrack { track, range },
             (None, TimeRange { start, end }) if start == end => EntryPlace::Moment(start),
             _ => EntryPlace::Stretch(range),
         });
         let when = when_of(&shown.entry);
         Self { shown, place, when }
+    }
+
+    /// Whether it sits on the lane of an analysis.
+    pub(crate) fn is_on_lane(&self) -> bool {
+        self.shown.track.is_none() && self.shown.source.is_some()
     }
 
     /// The script it starts.

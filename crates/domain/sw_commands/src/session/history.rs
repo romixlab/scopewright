@@ -3,6 +3,7 @@
 use super::{Reply, edit_in};
 use crate::edits::Args;
 use crate::following;
+use crate::lane_checks::Before;
 use crate::process::Process;
 use crate::undo_next;
 use std::sync::Arc;
@@ -33,9 +34,14 @@ impl<'a> HistoryLevel<'a> {
     }
 
     /// Takes entries back or does them again by `edit`, and tells the scripts whose text that changed.
-    async fn back(&self, cx: &CallContext, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>) -> Reply<()> {
+    async fn back(
+        &self,
+        (cx, is_redo): (&CallContext, bool),
+        edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>,
+    ) -> Reply<()> {
         let session = self.process.session(cx)?;
         let me = self.process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
+        let before = Before::of(&session);
         let made = edit_in(&session, cx, Args::FIRST, edit)?;
         let store = Arc::clone(session.tapes().captures().store());
         if !store.paths_changed_by(made).is_empty() {
@@ -43,6 +49,7 @@ impl<'a> HistoryLevel<'a> {
             crate::data_settings::follow(self.process, &session);
         }
         sw_scripts::project_changed(&**self.process, &session, me.id).await;
+        before.settle(self.process, &session, (me.id, connection(cx), is_redo));
         // the entry may have chosen a look
         self.process.looks.moved();
         Ok(())
@@ -52,16 +59,16 @@ impl<'a> HistoryLevel<'a> {
 impl sw_session_api::history::History for HistoryLevel<'_> {
     async fn undo(&self, cx: &CallContext) -> Reply<()> {
         let over = self.stepped_over(cx)?;
-        self.back(cx, |tapes, by| tapes.undo_over(by, over)).await
+        self.back((cx, false), |tapes, by| tapes.undo_over(by, over)).await
     }
 
     async fn redo(&self, cx: &CallContext) -> Reply<()> {
         let over = self.stepped_over(cx)?;
-        self.back(cx, |tapes, by| tapes.redo_over(by, over)).await
+        self.back((cx, true), |tapes, by| tapes.redo_over(by, over)).await
     }
 
     async fn revert(&self, cx: &CallContext, entry: EntryRef) -> Reply<()> {
-        self.back(cx, |tapes, by| tapes.revert(by, entry)).await
+        self.back((cx, false), |tapes, by| tapes.revert(by, entry)).await
     }
 
     async fn changes(

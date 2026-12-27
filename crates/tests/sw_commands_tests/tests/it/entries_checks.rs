@@ -97,28 +97,28 @@ impl Language for AtMost {
     }
 }
 
-fn ms(at: i64) -> SessionTime {
+pub(crate) fn ms(at: i64) -> SessionTime {
     SessionTime::new(Nanos::new(at * 1_000_000))
 }
 
-fn span(start: i64, end: i64) -> TimeRange {
+pub(crate) fn span(start: i64, end: i64) -> TimeRange {
     TimeRange { start: ms(start), end: ms(end) }
 }
 
 /// A bench whose checks run in [AtMost].
-struct Lab {
-    bench: Bench,
+pub(crate) struct Lab {
+    pub(crate) bench: Bench,
     language: Arc<AtMost>,
-    cx: CallContext,
+    pub(crate) cx: CallContext,
 }
 
 impl Lab {
-    fn on(bench: Bench) -> Self {
+    pub(crate) fn on(bench: Bench) -> Self {
         Self::with(bench, AddedRun::Compute)
     }
 
     /// [Self::on], where a file placed on a checked track later is `added`.
-    fn with(bench: Bench, added: AddedRun) -> Self {
+    pub(crate) fn with(bench: Bench, added: AddedRun) -> Self {
         let language = Arc::new(AtMost::default());
         bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
         let mut settings = AnalysisSettings::default();
@@ -155,16 +155,16 @@ impl Lab {
         self.bench.read(opened).await;
     }
 
-    async fn script(&self, holds: &str) -> ScriptId {
+    pub(crate) async fn script(&self, holds: &str) -> ScriptId {
         person(&self.bench).create("at most", ScriptUse::Analysis, holds).await
     }
 
     /// Puts a check by `script` on the stretch `range` of `track`.
-    async fn put(&self, script: ScriptId, on: (TrackRef, TimeRange), settings: &str) -> EntryRef {
+    pub(crate) async fn put(&self, script: ScriptId, on: (TrackRef, TimeRange), settings: &str) -> EntryRef {
         self.try_put(script, on, settings).await.expect("put")
     }
 
-    async fn try_put(
+    pub(crate) async fn try_put(
         &self,
         script: ScriptId,
         (track, range): (TrackRef, TimeRange),
@@ -183,11 +183,11 @@ impl Lab {
         self.bench.served.scripts().entries().put(&self.cx, new).await
     }
 
-    async fn change(&self, entry: EntryRef, change: ScriptEntryChangeOwned) {
+    pub(crate) async fn change(&self, entry: EntryRef, change: ScriptEntryChangeOwned) {
         self.try_change(entry, change).await.expect("changed");
     }
 
-    async fn try_change(&self, entry: EntryRef, change: ScriptEntryChangeOwned) -> Result<EntryRef, CallError<EntriesError>> {
+    pub(crate) async fn try_change(&self, entry: EntryRef, change: ScriptEntryChangeOwned) -> Result<EntryRef, CallError<EntriesError>> {
         let base = self
             .bench
             .commands
@@ -201,8 +201,13 @@ impl Lab {
     }
 
     /// Runs the checks, those within `span` where one is given, to their end; what each found.
-    async fn verify(&self, span: Option<TimeRange>) -> Vec<CheckResultOwned> {
+    pub(crate) async fn verify(&self, span: Option<TimeRange>) -> Vec<CheckResultOwned> {
         self.bench.served.scripts().entries().verify(&self.cx, span).await.expect("queued");
+        self.settled().await
+    }
+
+    /// Lets the checks that run or wait come to their end; what each found.
+    pub(crate) async fn settled(&self) -> Vec<CheckResultOwned> {
         for _ in 0..LOOKS_MAX {
             a_round().await;
             let checks = self.bench.served.scripts().entries().checks(&self.cx).await.expect("read");
@@ -214,30 +219,30 @@ impl Lab {
         panic!("the checks still run");
     }
 
-    async fn found(&self) -> Vec<CheckResultOwned> {
+    pub(crate) async fn found(&self) -> Vec<CheckResultOwned> {
         self.bench.served.scripts().entries().checks(&self.cx).await.expect("read").checks.into_inner()
     }
 
     /// The lanes the scripts made.
-    async fn lanes(&self) -> Vec<ScriptedInfoOwned> {
+    pub(crate) async fn lanes(&self) -> Vec<ScriptedInfoOwned> {
         analysed(&self.bench.served.session(), &self.cx).await.scripted
     }
 
-    fn runs(&self) -> usize {
+    pub(crate) fn runs(&self) -> usize {
         self.language.runs.load(Ordering::Acquire)
     }
 }
 
 /// What the only one of `checks` found, and whether that is old.
 #[track_caller]
-fn only(checks: &[CheckResultOwned]) -> (&CheckFoundOwned, bool) {
+pub(crate) fn only(checks: &[CheckResultOwned]) -> (&CheckFoundOwned, bool) {
     let [check] = checks else { panic!("one check: {checks:?}") };
     (&check.found, check.is_stale)
 }
 
 /// The count, first time, value and limit of a check that failed.
 #[track_caller]
-fn failed(found: &CheckFoundOwned) -> (u64, SessionTime, &str, &str) {
+pub(crate) fn failed(found: &CheckFoundOwned) -> (u64, SessionTime, &str, &str) {
     match found {
         CheckFoundOwned::Bad { count, first, value, limit } => (count.get(), *first, value.as_str(), limit.as_str()),
         other => panic!("it failed: {other:?}"),

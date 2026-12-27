@@ -36,7 +36,7 @@ fn producers() -> Vec<&'static str> {
 
 /// The recipes of the session's results, as a save writes them.
 #[derive(Debug, Default)]
-pub struct Recipes(Vec<DerivedOwned>);
+pub struct Recipes(pub(crate) Vec<DerivedOwned>);
 
 impl Recipes {
     /// The recipe of every result of `session` now. It takes the session's tapes for a moment: call it before them.

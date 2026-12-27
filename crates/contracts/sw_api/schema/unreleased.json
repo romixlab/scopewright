@@ -19769,6 +19769,70 @@
       "description": "What the check of a script found.",
       "title": "CheckReport"
     },
+    "CheckLane": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What the lane is called now, with its settings in words: \"Rate, per 1 s\"; as it was called last once it is gone. At most 128 bytes of UTF-8."
+        },
+        "state": {
+          "$ref": "#/$defs/CheckLaneState",
+          "description": "How it stands to what the check was put on."
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "The lane of an analysis that a check reads.",
+      "title": "CheckLane"
+    },
+    "CheckLaneState": {
+      "oneOf": [
+        {
+          "const": "AsPut",
+          "description": "It is computed as it was then."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Changed": {
+              "type": "object",
+              "properties": {
+                "was": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "What it was called then. At most 128 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "was"
+              ],
+              "additionalProperties": false,
+              "description": "It is computed with other settings since."
+            }
+          },
+          "required": [
+            "Changed"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "const": "Gone",
+          "description": "It is not in the project now, so the check cannot run; undo, or the same analysis again, brings both back."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How the lane a check reads stands to what the check was put on.",
+      "title": "CheckLaneState"
+    },
     "CheckResult": {
       "type": "object",
       "properties": {
@@ -19796,6 +19860,17 @@
         "is_stale": {
           "type": "boolean",
           "description": "The data, the script or the settings changed since: it says nothing of what is there now."
+        },
+        "lane": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/CheckLane"
+            }
+          ],
+          "description": "The lane of an analysis it reads; `None` for a check on what was recorded."
         }
       },
       "required": [
@@ -19804,7 +19879,8 @@
         "track",
         "range",
         "found",
-        "is_stale"
+        "is_stale",
+        "lane"
       ],
       "additionalProperties": false,
       "description": "What a check found last.",

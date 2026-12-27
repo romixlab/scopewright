@@ -41,6 +41,7 @@ use sw_session::AddedBy;
 use sw_session_api::{ChangeKind, JobId, ResultLane, ScriptedInfoOwned, ScriptedSettingsOwned, SessionError};
 use tries::Tries;
 use wire_weaver::call::{CallError, Error};
+pub(crate) use write::without_revision;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
