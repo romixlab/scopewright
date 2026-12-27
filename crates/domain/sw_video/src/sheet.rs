@@ -63,8 +63,7 @@ fn drawn(clip: &ClipRead, asked: &[Asked], width: usize) -> Result<SheetOwned, U
                 picture: picture(clip, sheet.size, percent(grid.frame[0], film[0]), png),
             });
         }
-        let half = grid.frame[0] / 2;
-        grid = (half > 0).then(|| plan.grid(half)).flatten().ok_or(Unread::NoRoom)?;
+        grid = plan.halved(&grid).ok_or(Unread::NoRoom)?;
         for shot in &mut shots {
             shot.pixels = shot.pixels.scaled(grid.frame);
         }
@@ -153,6 +152,12 @@ impl Plan {
         let both = self.playhead.and_then(|playhead| self.with_lines(2, self.time.max(playhead), widest));
         let is_worth_it = |both: &Grid| one.is_none_or(|one| both.frame[0] * 2 >= one.frame[0]);
         both.filter(is_worth_it).or(one)
+    }
+
+    /// The places for frames at most half as wide as those of `grid`.
+    fn halved(&self, grid: &Grid) -> Option<Grid> {
+        let half = grid.frame[0] / 2;
+        (half > 0).then(|| self.grid(half)).flatten()
     }
 
     /// The places with the largest frames above `lines` of text, the longest of them `text` wide.

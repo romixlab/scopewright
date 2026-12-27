@@ -19,7 +19,7 @@ use std::sync::{Arc, Mutex};
 use std::thread::{Builder, park_timeout};
 use std::time::{Duration, Instant};
 use sw_api::sw_api_types::{SessionId, TrackId};
-use sw_api::sw_picture_api::video::{ClipEnd, ClipSound, ClipSpan, RENDERS_WAITING_MAX, Scene, SceneSound, ShownStretch, Speed};
+use sw_api::sw_picture_api::video::{ClipEnd, ClipSound, ClipSpan, RENDERS_WAITING_MAX, Rendering, Scene, SceneSound, ShownStretch, Speed};
 use sw_api::sw_session_api::JobId;
 use sw_commands::{Commands, Ended, RenderWanted};
 use sw_export_ui::DrawsPicture as _;
@@ -287,7 +287,7 @@ fn drawn(shared: &Shared, wanted: &RenderWanted, told: &Told) -> Result<(), Halt
     let commands = commands.ok_or(Halt::Cancelled("Its project closed"))?;
     told.job(Permille::new(0), "reading the data");
     let mut portrait = portrait(shared, &commands, wanted)?;
-    let reel = Reel::new(portrait.film_span().ok_or("The film has no span")?, &wanted.how)?;
+    let reel = reel(&portrait, &wanted.how)?;
     let canvas = Canvas::new(points(&wanted.scene)?, wanted.how.scale);
     let of = portrait.of();
     portrait.begin(of)?;
@@ -326,6 +326,12 @@ fn drawn(shared: &Shared, wanted: &RenderWanted, told: &Told) -> Result<(), Halt
         told_at: None,
     };
     studio.draw()
+}
+
+/// The frames of a film of `portrait` made `how`.
+fn reel(portrait: &Portrait, how: &Rendering) -> Result<Reel, Halt> {
+    let span = portrait.film_span().ok_or("The film has no span")?;
+    Ok(Reel::new(span, how)?)
 }
 
 /// Waits until the main window drew once: the fonts of the film are there then.
@@ -469,13 +475,18 @@ impl Studio<'_> {
             self.send(painted)?;
             while self.read_one()? {}
         }
-        while !self.ring.is_empty() {
-            self.await_one()?;
-        }
-        self.shared.goes_on(self.wanted)?;
+        self.drain()?;
         let progress = self.file.end(self.reel.at(frames))?;
         self.told.clip(|teller| teller.grew(progress));
         Ok(())
+    }
+
+    /// Writes the frames the GPU still has.
+    fn drain(&mut self) -> Result<(), Halt> {
+        while !self.ring.is_empty() {
+            self.await_one()?;
+        }
+        self.shared.goes_on(self.wanted)
     }
 
     /// Gives the GPU the next frame, once it has room for one.

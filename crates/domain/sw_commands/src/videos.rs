@@ -307,6 +307,16 @@ impl<'a> VideoArea<'a> {
         Ok(film.clip)
     }
 
+    /// `scene` with its span, when a film of it made `how` is neither too long nor too big.
+    fn renderable(&self, session: &Session, scene: Scene, how: &Rendering) -> Reply<Scene> {
+        let (scene, span) = self.spanned(session, scene, how.sound)?;
+        frames(span, how).ok_or(CallError::Api(VideoError::TooLong))?;
+        if is_too_big(&scene, how.scale) {
+            return Err(CallError::Api(PictureError::TooBig.into()));
+        }
+        Ok(scene)
+    }
+
     /// `scene` with the span it is drawn over, when `session` holds its tracks.
     fn spanned(&self, session: &Session, scene: Scene, sound: SceneSound) -> Reply<(Scene, TimeRange)> {
         let tapes = session.tapes();
@@ -465,11 +475,7 @@ impl Videos for VideoArea<'_> {
         let me = self.me(cx)?;
         let looks = looks_of(&me);
         let (project, session) = self.process.fixed(cx)?;
-        let (scene, span) = self.spanned(&session, what, how.sound)?;
-        frames(span, &how).ok_or(CallError::Api(VideoError::TooLong))?;
-        if is_too_big(&scene, how.scale) {
-            return Err(CallError::Api(PictureError::TooBig.into()));
-        }
+        let scene = self.renderable(&session, what, &how)?;
         let folder = self.folder(looks)?;
         let (teller, job, stop) = self.begun(&session, (me.id, looks))?;
         let film = Making {
