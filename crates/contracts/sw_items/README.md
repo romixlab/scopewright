@@ -3,11 +3,12 @@
 Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses,
 decoded fields, acts on the Who track, the I2C transactions the app sent.
 
-Layer `contracts`, `no_std`. Every type here is stored in tapes, so the crate is on a stable wire line, now `w1.22`
+Layer `contracts`, `no_std`. Every type here is stored in tapes, so the crate is on a stable wire line, now `w1.23`
 (`wire` in `[package.metadata.wire_weaver]`). It names no type of a design-line crate. Written so far:
 
 - `act`, the item type of the Who track (AI-8): one act as a span, one track per actor. The command API's `ActView`
   stays on the design line; the session converts between the two.
+- `check_source`, a user item of the project, child of a check (SCR-13): the steps that make the lane it reads.
 - `derived_table`, the application item of a table's run (DATA-7): the span of a track it was made from, and how.
 - `project_script`, the value at `scripts/<name>` of a project (SCR-1): a script's number, use, revision and text.
 - `project_setting`, the value at `settings/<key>` of a project (DATA-11): a setting it brings with it, as TOML.

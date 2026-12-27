@@ -12,8 +12,9 @@
 //! that one made is the application item of its run (DATA-16). The [table_source] names the file a table of the project
 //! was read from (DATA-1), a [derived_table] the span of a track one was made from (DATA-7), a [project_setting] is
 //! what a project sets for all who open it (DATA-11), and a [track_look] is the script that shows the items of a track
-//! (SCR-12). A [script_entry] ties a script to a place of the timeline (SCR-13), and a [sound_choice] says which sound
-//! tracks are muted and soloed (FILE-19).
+//! (SCR-12). A [script_entry] ties a script to a place of the timeline (SCR-13), its child [check_source] says what
+//! makes the lane of an analysis that a check reads, and a [sound_choice] says which sound tracks are muted and soloed
+//! (FILE-19).
 //!
 //! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
 //! only as wire_weaver's evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on
@@ -25,6 +26,7 @@ pub mod act;
 #[cfg(feature = "std")]
 mod act_text;
 pub mod area_note;
+pub mod check_source;
 pub mod colour;
 pub mod definitions;
 pub mod derived;

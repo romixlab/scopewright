@@ -95,7 +95,7 @@ impl<'a, H: TrackHost> EntriesArea<'a, H> {
             }
             ScriptEntryChangeOwned::Unknown(_) => return Err(invalid(2, "this version does not know this change")),
         }
-        Ok(EntryEdit { entry: Some(stored), to: None })
+        Ok(EntryEdit { entry: Some(stored), ..EntryEdit::default() })
     }
 
     /// Writes `edit` over the entry `of` read as `base`; tells how it is now when another changed it since.
@@ -326,7 +326,7 @@ fn target(place: EntryPlace) -> Reply<TargetOwned> {
 /// Moves an entry that runs as `when` says to `place`; refuses where it could not start.
 fn moved(place: EntryPlace, when: EntryWhen) -> Reply<EntryEdit> {
     startable(Some(place), when)?;
-    Ok(EntryEdit { entry: None, to: Some(target(place)?) })
+    Ok(EntryEdit { to: Some(target(place)?), ..EntryEdit::default() })
 }
 
 /// Refuses an entry `at` a place that `when` never starts; `None` for one whose place is gone.
