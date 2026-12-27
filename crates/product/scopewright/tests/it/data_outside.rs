@@ -57,7 +57,7 @@ fn is_on(h: &Harness<'static, Settled>, label: &str) -> bool {
 }
 
 /// Clicks `label` once it is on and stands still: a window that grows with what was read moves its buttons.
-fn press(h: &mut Harness<'static, Settled>, label: &str) {
+pub(crate) fn press(h: &mut Harness<'static, Settled>, label: &str) {
     until(h, label, |h| is_on(h, label));
     let before = Cell::new(None);
     until(h, "it stands still", |h| {

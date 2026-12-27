@@ -1,15 +1,16 @@
 //! Tables that a script writes and reads, and recipes it runs (DATA-9, DATA-20).
 
 use crate::checks::on_bench;
-use crate::gate::{Bench, agent, person};
+use crate::gate::{Bench, Dies, agent, person};
 use crate::run;
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
-use sw_api::sw_data_api::{Data as _, DataRowOwned, RowPick, RowQueryOwned};
+use sw_api::sw_data_api::{Data as _, DataRowOwned, EntryQueryOwned, EntrySort, EntryStateOwned, KindFilter, RowPick, RowQueryOwned};
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_script::{Args, FakeHost, FaultKind, HostError, Op, Steps, Value, effects};
 use sw_script_api::{ScriptRunStateOwned, Scripts as _};
+use sw_settings::ScriptsSettings;
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
 
@@ -391,10 +392,16 @@ fn a_persons_script_leaves_a_finished_table_in_the_project() {
         path: DataPathOwned(MaxLen::new("data/efficiency".to_owned()).expect("a path")),
     };
     block_on(bench.served.data().describe(&person(), at, None)).expect("it is there");
-    let acts = bench.acts();
-    let made = acts.iter().filter(|(actor, path)| *actor == ended.actor && path.starts_with("data."));
-    let made: Vec<_> = made.map(|(_, path)| path.as_str()).collect();
-    assert_eq!(made, ["data.create", "data.append", "data.finish"], "under the script's own name");
+    let query = EntryQueryOwned {
+        place: DataPlaceOwned::Project,
+        under: None,
+        kind: Some(KindFilter::Datasets),
+        text: None,
+        sort: EntrySort::Path,
+    };
+    let page = block_on(bench.served.data().list(&person(), query, None)).expect("it is listed");
+    let made: Vec<_> = page.entries.iter().map(|entry| (entry.path.0.as_str(), entry.by, &entry.state)).collect();
+    assert_eq!(made, [("data/efficiency", ended.actor, &EntryStateOwned::Whole)], "under the script's own name");
 }
 
 /// A script of an agent has the rights of the agent: what is no edit of the project stays refused to it.
@@ -446,6 +453,16 @@ fn the_example_data_is_the_same_each_time() {
         assert_eq!(rows.len(), count, "{name}");
         assert_eq!(rows, example_rows(name), "{name}");
     }
+}
+
+/// An example that ends early is told with the reason, and no script of it stands in the way of the next click.
+#[test]
+fn an_example_that_ends_early_says_why_and_leaves_no_script() {
+    let bench = Bench::new();
+    bench.commands.use_scripts(Arc::new(Dies), ScriptsSettings::default());
+    let refused = block_on(sw_commands::put_example_data(&bench.commands.caller())).expect_err("its process ended");
+    assert!(format!("{refused:?}").contains("the process ended"), "{refused:?}");
+    assert!(block_on(bench.served.scripts().list(&person())).expect("readable").is_empty());
 }
 
 #[test]
