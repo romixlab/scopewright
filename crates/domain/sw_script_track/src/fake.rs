@@ -1,6 +1,6 @@
 //! A [Stage] without an app, with a clock of its own, for the tests of the engine and of what is built on it.
 
-use crate::engine::{Entry, Met};
+use crate::engine::{Entry, Left, Met};
 use crate::follow::{Stage, follow};
 use crate::track::{By, NotStarted, Track};
 use core::task::{Context, Poll, Waker};
@@ -20,6 +20,9 @@ struct Seen {
     now: i64,
     entries: Vec<Entry>,
     started: Vec<(EntryRef, i64)>,
+    /// Those asked to be made ready, each with the start it is for and the time it was asked first.
+    prepared: Vec<((EntryRef, SessionTime), i64)>,
+    left: Vec<(Left, i64)>,
     answers: VecDeque<NotStarted>,
     runs: u32,
     is_closed: bool,
@@ -59,6 +62,17 @@ impl FakeStage {
     /// The entries started so far, each with the time it was.
     pub fn started(&self) -> Vec<(EntryRef, SessionTime)> {
         locked(&self.0).started.iter().map(|(entry, at)| (*entry, time(*at))).collect()
+    }
+
+    /// The entries asked to be made ready so far, each once for a start, with the time it was asked first.
+    pub fn prepared(&self) -> Vec<(EntryRef, SessionTime)> {
+        let of = |((entry, _), at): &((EntryRef, SessionTime), i64)| (*entry, time(*at));
+        locked(&self.0).prepared.iter().map(of).collect()
+    }
+
+    /// The stretches left so far, each with the time it was.
+    pub fn left(&self) -> Vec<(Left, SessionTime)> {
+        locked(&self.0).left.iter().map(|(left, at)| (*left, time(*at))).collect()
     }
 }
 
@@ -137,6 +151,20 @@ impl Stage for FakeStage {
             track.joined(&met, sw_api_types::ActorId(u64::from(run.0)), time(now));
         }
         track.began(&met, how.map(|(run, _)| run));
+    }
+
+    fn leave(&self, _track: &Arc<Track>, left: Left) {
+        let mut seen = locked(&self.0);
+        let now = seen.now;
+        seen.left.push((left, now));
+    }
+
+    fn prepare(&self, _track: &Arc<Track>, met: Met) {
+        let mut seen = locked(&self.0);
+        let (of, now) = ((met.entry.entry, met.planned), seen.now);
+        if !seen.prepared.iter().any(|(had, _)| *had == of) {
+            seen.prepared.push((of, now));
+        }
     }
 
     fn changed(&self) {}

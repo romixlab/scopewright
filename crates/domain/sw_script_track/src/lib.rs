@@ -23,8 +23,10 @@ mod stretch;
 mod track;
 
 pub use area::EntriesArea;
+pub use armed::recording;
+pub use checks::found as checks_found;
 pub use course::{Course, OFF_COURSE_MAX};
-pub use engine::{Due, Engine, Entry, Met};
+pub use engine::{Due, Engine, Entry, Left, LeftWhy, Met};
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::{FakePlay, FakeStage};
 pub use follow::{Stage, follow};
@@ -32,3 +34,5 @@ pub use list::listed;
 pub use stage::{TrackHost, play_told};
 pub use start::{StartArea, StartDesk, StartHost, StartKeeper, Tried, checked_page};
 pub use track::{By, NotStarted, Step, Track, Tracks};
+// the bench run records with it
+use sw_capture_api as _;

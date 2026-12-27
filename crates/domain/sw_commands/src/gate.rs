@@ -53,7 +53,7 @@ const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 /// than the actor was given (PLAT-79, PLAT-80), runs another program (DATA-1), takes what every project uses for good
 /// (DATA-8), takes the guard off a device (SCR-10), says how the window plays or
 /// what this PC plays by itself (SCR-13).
-const PERSON_ONLY: [(&str, &str); 12] = [
+const PERSON_ONLY: [(&str, &str); 13] = [
     ("areas", "give"),
     ("reports", "set"),
     ("reports", "save"),
@@ -65,6 +65,7 @@ const PERSON_ONLY: [(&str, &str); 12] = [
     ("data", "remove_on_pc"),
     ("scripts", "leave_unguarded"),
     ("scripts.start", "set"),
+    ("view", "next"),
     ("view", "set_play"),
 ];
 

@@ -31,7 +31,7 @@ pub use drafts::keep_draft;
 #[cfg(not(target_arch = "wasm32"))]
 pub use ending::at_quit;
 pub use ending::{ScriptsEnd, StaysOn, acted, closed, end_all, end_of, left_by, left_on, running, take_left_on};
-pub use entering::{Entering, Look};
+pub use entering::{Entering, Look, Prepared};
 pub use host::{ScriptHost, ScriptedSession};
 pub use running::Told;
 pub use sw_script::ScriptDraft;

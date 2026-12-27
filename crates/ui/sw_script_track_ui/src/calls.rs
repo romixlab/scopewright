@@ -1,14 +1,16 @@
 //! What the person does with the scripts of a timeline, as commands of the session.
 
+use crate::checks::{self, CheckKind};
 use std::fmt;
 use sw_api::Caller;
-use sw_api_types::{EntryRef, SessionTime};
+use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
 use sw_script_api::{
     CallListId, EntriesError, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, ScriptEntryChangeOwned, ScriptId,
     ScriptUse, ScriptsError,
 };
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
+use ww_si::Millis;
 
 /// When the script of a new entry runs: each time play meets it, forwards.
 const WHEN_NEW: EntryWhen = EntryWhen {
@@ -19,6 +21,7 @@ const WHEN_NEW: EntryWhen = EntryWhen {
 
 /// A command on the scripts of the timeline.
 #[derive(Clone, Debug, PartialEq)]
+#[expect(dead_code, reason = "TODO(SCR-13): the menu of a selected span offers nothing yet")]
 pub(crate) enum Call {
     /// Puts a script at a time.
     Put(ScriptId, SessionTime),
@@ -34,19 +37,36 @@ pub(crate) enum Call {
     /// Runs the script of an entry now.
     Run(EntryRef),
     StopAll,
+    /// Puts a script over a span.
+    PutOver(TimeRange, ScriptId),
+    /// Runs the scripts of a span on the bench, a step at most so late.
+    Bench(TimeRange, Millis<u32>),
+    /// Stops the bench run.
+    StopBench,
+    /// Runs the checks of the project, or those of a span.
+    Verify(Option<TimeRange>),
+    /// Puts a check on the stretch of a track.
+    PutCheck(TrackRef, TimeRange, CheckKind),
+    /// Presses Next on the caption.
+    Next,
 }
 
 impl Call {
     /// What did not happen when it is refused.
     pub(crate) const fn refused(&self) -> &'static str {
         match self {
-            Self::Put(..) | Self::PutNew(_) => "The script was not put on the timeline",
+            Self::Put(..) | Self::PutNew(_) | Self::PutOver(..) => "The script was not put on the timeline",
             Self::Change(..) => "The script on the timeline did not change",
             Self::Remove(_) => "The script stays on the timeline",
             Self::Agree(_) => "The scripts will not run",
             Self::Switch(_) => "The scripts were not switched",
             Self::Run(_) => "The script did not run",
             Self::StopAll => "The scripts did not stop",
+            Self::Bench(..) => "The bench run did not start",
+            Self::StopBench => "The bench run did not stop",
+            Self::Verify(_) => "The checks did not run",
+            Self::PutCheck(..) => "The check was not put on the timeline",
+            Self::Next => "The tour did not go on",
         }
     }
 }
@@ -72,6 +92,12 @@ impl From<CallError<EntriesError>> for Refused {
     }
 }
 
+impl Refused {
+    const fn of(text: String) -> Self {
+        Self { text, is_unseen: false }
+    }
+}
+
 /// A command and what came of it.
 pub(crate) struct Done {
     pub(crate) call: Call,
@@ -89,7 +115,7 @@ async fn made(api: Caller, call: Call) -> Result<Option<ScriptId>, Refused> {
     let (cx, scripts) = (api.cx(), api.scripts());
     let entries = scripts.entries();
     match call {
-        Call::Put(script, at) => return put(&api, script, at).await.map(|()| None),
+        Call::Put(script, at) => return put(&api, script, (EntryPlace::Moment(at), WHEN_NEW)).await.map(|()| None),
         Call::PutNew(at) => return put_new(&api, at).await.map(Some),
         Call::Change(entry, base, change) => entries.change(&cx, entry, base, change).await.map(drop),
         Call::Remove(entry) => {
@@ -99,26 +125,32 @@ async fn made(api: Caller, call: Call) -> Result<Option<ScriptId>, Refused> {
         Call::Agree(list) => entries.agree(&cx, list).await,
         Call::Switch(on) => entries.switch(&cx, on).await,
         Call::Run(entry) => entries.run(&cx, entry, None).await.map(drop),
-        Call::StopAll => entries.stop_all(&cx).await,
+        Call::StopAll | Call::StopBench => entries.stop_all(&cx).await,
+        Call::PutOver(span, script) => return put(&api, script, (EntryPlace::Stretch(span), WHEN_NEW)).await.map(|()| None),
+        Call::Bench(span, late_max) => entries.bench(&cx, span, late_max).await,
+        Call::Verify(span) => entries.verify(&cx, span).await,
+        Call::PutCheck(track, range, kind) => return put_check(&api, (track, range), kind).await.map(|()| None),
+        Call::Next => return api.view().next(&cx).await.map(|()| None).map_err(|error| Refused::of(error.to_string())),
     }?;
     Ok(None)
 }
 
 /// Makes a program and puts it at the time `at`.
 async fn put_new(api: &Caller, at: SessionTime) -> Result<ScriptId, Refused> {
-    let refused = |text| Refused { text, is_unseen: false };
-    let script = sw_script_ui::create(api.clone(), ScriptUse::Program).await.map_err(refused)?;
-    put(api, script, at).await?;
+    let script = sw_script_ui::create(api.clone(), ScriptUse::Program).await.map_err(Refused::of)?;
+    put(api, script, (EntryPlace::Moment(at), WHEN_NEW)).await?;
     Ok(script)
 }
 
-async fn put(api: &Caller, script: ScriptId, at: SessionTime) -> Result<(), Refused> {
-    let new = NewEntryOwned {
-        place: EntryPlace::Moment(at),
-        script,
-        when: WHEN_NEW,
-        settings: MaxLen::default(),
-    };
+/// Puts a check of `kind` on the stretch `range` of `track`.
+async fn put_check(api: &Caller, (track, range): (TrackRef, TimeRange), kind: CheckKind) -> Result<(), Refused> {
+    let script = checks::script_of(api, kind).await.map_err(Refused::of)?;
+    let when = EntryWhen { runs: EntryRuns::AsCheck, ..WHEN_NEW };
+    put(api, script, (EntryPlace::OnTrack { track, range }, when)).await
+}
+
+async fn put(api: &Caller, script: ScriptId, (place, when): (EntryPlace, EntryWhen)) -> Result<(), Refused> {
+    let new = NewEntryOwned { place, script, when, settings: MaxLen::default() };
     api.scripts().entries().put(&api.cx(), new).await?;
     Ok(())
 }

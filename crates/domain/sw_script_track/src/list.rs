@@ -23,8 +23,12 @@ pub(crate) struct Held {
 
 impl Held {
     pub(crate) fn new(shown: EntryShown) -> Self {
-        let place = shown.range.map(|range| match range {
-            TimeRange { start, end } if start == end => EntryPlace::Moment(start),
+        let is_check = shown.entry.runs == script_entry::EntryRuns::AsCheck;
+        // a check whose track is gone checks nothing: it has no place
+        let range = shown.range.filter(|_| !is_check || shown.track.is_some());
+        let place = range.map(|range| match (shown.track, range) {
+            (Some(track), _) => EntryPlace::OnTrack { track, range },
+            (None, TimeRange { start, end }) if start == end => EntryPlace::Moment(start),
             _ => EntryPlace::Stretch(range),
         });
         let when = when_of(&shown.entry);
@@ -39,7 +43,7 @@ impl Held {
 
 /// Every entry of the project of `session`, by time.
 pub(crate) fn held<H: TrackHost>(session: &H::Session) -> Vec<Held> {
-    let shown = sw_session::entries(session.tapes().captures());
+    let shown = session.tapes().entries();
     shown.into_iter().map(Held::new).collect()
 }
 
@@ -74,7 +78,11 @@ pub fn listed<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> EntryListOwn
         let script = entry.script();
         named.entry(script).or_insert_with(|| host.scripting().named(session.id(), script));
     }
-    let is_foreign = |entry: &Held| entry.shown.entry.is_on && named[&entry.script()].as_ref().is_some_and(|(_, is_known)| !is_known);
+    let is_foreign = |entry: &Held| {
+        entry.when.runs != EntryRuns::AsCheck
+            && entry.shown.entry.is_on
+            && named[&entry.script()].as_ref().is_some_and(|(_, is_known)| !is_known)
+    };
     let track = host.tracks().of(session.key());
     let switch = track.off().unwrap_or(if entries.iter().any(is_foreign) {
         EntriesSwitch::Foreign

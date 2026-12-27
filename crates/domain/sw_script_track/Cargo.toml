@@ -16,7 +16,9 @@ test-support = []
 [dependencies]
 serde_json = { workspace = true }
 sw_actors = { workspace = true }
+sw_api = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
+sw_capture_api = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_script = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }

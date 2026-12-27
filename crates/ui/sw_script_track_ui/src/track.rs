@@ -6,17 +6,17 @@ use crate::known::{Known, Report};
 use crate::lane::ScriptsLane;
 use crate::menu::{self, Put, find};
 use crate::play::{Asker, Play, Playhead, Resume, time};
-use crate::{lane, open};
+use crate::{bench, caption, checks, lane, open, stretch};
 use egui::{Rect, Ui};
 use eventfull_timeline::lane_view::LaneView;
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::ViewState;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use sw_api_types::EntryRef;
+use sw_api_types::{EntryRef, TimeRange, TrackRef};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::{Api, Failed, Started};
-use sw_script_api::{EntryListOwned, ScriptEntryChangeOwned, ScriptId, ScriptRunId};
+use sw_script_api::{ChecksOwned, EntryListOwned, ScriptEntryChangeOwned, ScriptId, ScriptRunId};
 use ww_si::Index;
 
 /// The id of the scripts' lane among the timeline's view lanes: a layout names it.
@@ -39,12 +39,17 @@ pub(crate) enum Ask {
     StopAll,
     /// Show the card.
     Show,
+    /// Send this, chosen in the menu of a selected span or on what a piece draws.
+    #[expect(dead_code, reason = "TODO(SCR-13): the menu of a selected span offers nothing yet")]
+    Send(Call),
 }
 
 /// What the lane, which the timeline owns, and the panel share.
 #[derive(Default)]
 pub(crate) struct Left {
     pub(crate) list: Option<Arc<EntryListOwned>>,
+    /// The checks and what each found last; `None` for a timeline without one.
+    pub(crate) checks: Option<Arc<ChecksOwned>>,
     pub(crate) ask: Option<Ask>,
     /// What a lane's menu offers of putting a script, while one may be open.
     pub(crate) offered: Vec<LaneAction>,
@@ -100,6 +105,14 @@ impl ScriptTrack {
         menu::on_lanes(Arc::clone(&self.shared), rest)
     }
 
+    /// The entries of the menu of the selected `span` on `tracks` that put a script, run a bench or check.
+    pub fn on_span(commands: &Commands, span: Option<TimeRange>, tracks: &[TrackRef]) -> Vec<LaneAction> {
+        let mut entries = stretch::offered(commands, span, tracks);
+        entries.extend(bench::offered(commands, span, tracks));
+        entries.extend(checks::offered(commands, span, tracks));
+        entries
+    }
+
     /// Before `timeline` draws: takes what the session said since, gives the timeline its lane, and offers a script at the
     /// time `clicked` last on the lanes.
     pub fn before(&mut self, stage: Stage<'_>, timeline: &mut Timeline, clicked: Option<Tick>) {
@@ -113,6 +126,7 @@ impl ScriptTrack {
         if self.known.follow(&stage) || is_new {
             let list = self.known.list().filter(|list| !list.entries.is_empty()).cloned();
             let has_lane = list.is_some();
+            lock(&self.shared).checks = self.known.checks().cloned();
             let had_lane = std::mem::replace(&mut lock(&self.shared).list, list).is_some();
             if is_new || has_lane != had_lane {
                 let lane = has_lane.then(|| Box::new(ScriptsLane::new(Arc::clone(&self.shared))) as Box<dyn LaneView>);
@@ -140,6 +154,17 @@ impl ScriptTrack {
                 Put::New => Call::PutNew(at),
             });
         }
+        None
+    }
+
+    /// Takes the entry the menu of a selected span `chose` with the span when it is one of [Self::on_span]; gives back any
+    /// other.
+    pub fn chosen_on_span(&mut self, chose: Option<(String, TickSpan)>) -> Option<(String, TickSpan)> {
+        let (id, range) = chose.as_ref()?;
+        let span = TimeRange { start: time(range.start()), end: time(range.end()) };
+        let asked = stretch::chosen(id, span).or_else(|| bench::chosen(id, span)).or_else(|| checks::chosen(id, span));
+        let Some(asked) = asked else { return chose };
+        lock(&self.shared).ask = Some(asked);
         None
     }
 
@@ -210,6 +235,11 @@ impl ScriptTrack {
             self.do_asked(stage, asked);
         }
         self.read_output(stage);
+        if let Some(caption) = stage.commands.caption_shown()
+            && caption::strip(ui, lanes, &caption)
+        {
+            self.calls.push(Call::Next);
+        }
         let answered = self.answers(stage, view);
         if let Some(answer) = self.card.as_ref().and_then(|card| card.show(ui, lanes, &self.known)) {
             self.answer(answer);
@@ -228,6 +258,7 @@ impl ScriptTrack {
             Ask::Remove(entry) => self.calls.push(Call::Remove(entry)),
             Ask::Switch(on) => self.calls.push(Call::Switch(on)),
             Ask::StopAll => self.calls.push(Call::StopAll),
+            Ask::Send(call) => self.calls.push(call),
         }
         stage.ctx.request_repaint();
     }

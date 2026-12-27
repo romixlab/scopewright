@@ -8,16 +8,20 @@ use std::path::PathBuf;
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard};
 use sw_actors::{Actors, Connection, ProjectKey};
-use sw_api::ScopewrightByPath;
+use sw_api::{Caller, ScopewrightByPath};
 use sw_api_types::{ActorId, EntryRef, SessionId};
 use sw_script::{Api, Guards};
-use sw_script_api::{EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse, ScriptsError};
+use sw_script_api::{
+    ChecksOwned, EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse, ScriptsError,
+};
 use sw_script_track::{EntriesArea, StartArea, StartDesk, StartHost, TrackHost, Tracks};
 use sw_scripts::{ScriptDraft, ScriptHost, ScriptedSession, Scripting, ScriptsEnd, StaysOn};
 use sw_session::{Editor, ItemError, Tapes};
 use sw_session_api::{ChangeKind, SessionInfoOwned};
+use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks};
+use sw_view_api::CaptionOwned;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 
@@ -198,6 +202,19 @@ impl TrackHost for Process {
         }
     }
 
+    fn caller(self: &Arc<Self>, cx: &CallContext) -> Caller {
+        let commands = Commands { process: self.clone(), caller: connection(cx), project: None };
+        Caller::in_context(Arc::new(commands.served()), cx.clone())
+    }
+
+    fn tour_began(&self, session: &Session, entry: EntryRef, actor: ActorId) {
+        crate::tour::began(self, session, entry, actor);
+    }
+
+    fn tour_ended(&self, session: &Session, entry: EntryRef) {
+        crate::tour::ended(self, session, entry);
+    }
+
     fn edit_entries(
         &self,
         cx: &CallContext,
@@ -213,6 +230,16 @@ impl Commands {
     /// The scripts tied to places of the shown session's timeline, each with how it went last (SCR-13).
     pub fn script_entries(&self) -> EntryListOwned {
         sw_script_track::listed(&self.process, &self.shown())
+    }
+
+    /// The checks of the shown session and what each found last (SCR-13).
+    pub fn script_checks(&self) -> ChecksOwned {
+        sw_script_track::checks_found(&self.process, &self.shown())
+    }
+
+    /// The caption under the timeline of the shown session (SCR-13).
+    pub fn caption_shown(&self) -> Option<CaptionOwned> {
+        crate::tour::caption(&self.shown())
     }
 
     /// The programs of the shown session, by name, as of its last command, edit or opening.

@@ -100,7 +100,7 @@ pub(crate) fn name(entry: &ScriptEntryInfoOwned) -> &str {
 pub(crate) fn start(entry: &ScriptEntryInfoOwned) -> Option<SessionTime> {
     match entry.place? {
         EntryPlace::Moment(at) => Some(at),
-        EntryPlace::Stretch(range) => Some(range.start),
+        EntryPlace::Stretch(range) | EntryPlace::OnTrack { range, .. } => Some(range.start),
         EntryPlace::Unknown(_) => None,
     }
 }

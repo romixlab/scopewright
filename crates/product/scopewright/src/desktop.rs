@@ -2,7 +2,7 @@
 //! bridge, or the settings commands.
 
 use crate::cli::{self, Command};
-use crate::{chart_cli, config, export_cli, install, script_cli};
+use crate::{chart_cli, check_cli, config, export_cli, install, script_cli};
 use core::error::Error;
 use logweaver_marks::Text;
 use scopewright::logging::{self, Log};
@@ -58,7 +58,11 @@ fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_setti
         // as text alone: `finish` ends quietly with 0 for a closed pipe, and to an agent that is a lost connection
         Command::Mcp { window } => sw_serve::stdio(*window).map_err(|error| error.to_string().into()),
         Command::Config { command } => config::config(tool, sources, command, out, err).map_err(Into::into),
-        Command::Check => config::check(sources.layers(tool), out, err).map_err(Into::into),
+        Command::Check(args) if args.project.is_some() => match check_cli::run(args, out, err) {
+            Ok(code) => return code,
+            Err(error) => Err(error.into()),
+        },
+        Command::Check(_) => config::check(sources.layers(tool), out, err).map_err(Into::into),
         Command::Script { command } => match script_cli::run(command, out, err) {
             Ok(code) => return code,
             Err(error) => Err(error.into()),

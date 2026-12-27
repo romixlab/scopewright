@@ -13,8 +13,8 @@ use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
 use sw_session_host::refused_unbuilt;
 use sw_view_api::{
-    CAPTION_MAX, GLIDE_MAX, LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PlayTold, PresenceOwned, StretchJump,
-    ViewError,
+    CAPTION_MAX, CaptionOwned, GLIDE_MAX, LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PlayTold, PresenceOwned,
+    StretchJump, ViewError,
 };
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
@@ -218,6 +218,16 @@ impl sw_view_api::View for ViewArea<'_> {
 
     async fn wait_next(&self, _cx: &CallContext, _text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
         refused_unbuilt!("view.wait_next", None)
+    }
+
+    async fn captioned(&self, cx: &CallContext) -> Result<Option<CaptionOwned>, CallError<ViewError>> {
+        Ok(crate::tour::caption(&*self.process.session(cx)?))
+    }
+
+    async fn next(&self, cx: &CallContext) -> Result<(), CallError<ViewError>> {
+        // nobody waits: no command sets a caption yet
+        self.process.session(cx)?;
+        Ok(())
     }
 
     async fn silence(&self, cx: &CallContext, tracks: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>) -> Result<(), CallError<ViewError>> {

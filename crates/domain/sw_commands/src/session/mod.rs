@@ -40,7 +40,6 @@ use sw_session_api::{
 use sw_session_host::calls::{connection, invalid};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_host::lock::locked;
-use sw_session_host::refused_unbuilt;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -267,8 +266,8 @@ impl sw_session_api::Session for SessionArea<'_> {
         Ok(MaxLen::new(similar).expect("at most SESSIONS_MAX sessions are open"))
     }
 
-    async fn notify(&self, _cx: &CallContext, _text: MaxLen<String, NOTICE_MAX>) -> Reply<()> {
-        refused_unbuilt!("session.notify", Some("`view.point` with a note shows a text at a place."))
+    async fn notify(&self, cx: &CallContext, text: MaxLen<String, NOTICE_MAX>) -> Reply<()> {
+        crate::notify::notify(self.process, cx, &text)
     }
 
     async fn attach(&self, cx: &CallContext, session: SessionId) -> Reply<()> {
