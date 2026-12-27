@@ -220,10 +220,21 @@ fn a_persons_script_switches_the_dongle_once_its_list_was_seen() {
 
 #[test]
 fn an_agents_script_asks_as_the_agent_does_and_a_no_ends_it() {
+    let bench = refused(LEAVE_ON, VBUS_MODE);
+    assert_eq!(bench.vbus_mode(), "ForceOff");
+}
+
+/// The time after which the plug goes off asks as its switch does.
+#[test]
+fn an_agent_asks_before_it_sets_when_the_plug_goes_off() {
+    let bench = refused(r#"pw0.plug.vbus_off_after = q("300 s");"#, "devices.pw0.plug.vbus_off_after");
+    assert!(bench.mock.look(|state| state.off_after.end_us().is_none()), "nothing was set");
+}
+
+/// A session in which an agent's script `text` asked to write `path`, the person said no, and the run failed.
+fn refused(text: &str, path: &str) -> Bench {
     let bench = Bench::new();
-    let run = bench
-        .start(&agent(), r##"pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };"##, true)
-        .expect("it starts");
+    let run = bench.start(&agent(), text, true).expect("it starts");
     let filter = ApprovalFilter { actor: None, pending: true };
     let asked = bench.until(|| {
         let status = block_on(bench.served.scripts().status(&person(), run)).expect("the run is kept");
@@ -231,12 +242,9 @@ fn an_agents_script_asks_as_the_agent_does_and_a_no_ends_it() {
         let pending = block_on(bench.served.actors().approvals(&person(), filter.clone())).expect("readable");
         pending.iter().next().cloned()
     });
-    assert_eq!(asked.path.as_str(), "devices.pw0.plug.vbus_mode");
+    assert_eq!(asked.path.as_str(), path);
     // the actor waits before the run is told of it: a condition, not a moment
-    bench.is(
-        run,
-        |state| matches!(state, ScriptRunStateOwned::Asking { path } if path.as_str() == "devices.pw0.plug.vbus_mode"),
-    );
+    bench.is(run, |state| matches!(state, ScriptRunStateOwned::Asking { path: asked } if asked.as_str() == path));
     assert_ne!(asked.actor, actor_id("roman"));
     block_on(bench.served.actors().answer(
         &person(),
@@ -246,7 +254,7 @@ fn an_agents_script_asks_as_the_agent_does_and_a_no_ends_it() {
     .expect("the person answers");
     let ended = bench.ended(run);
     assert!(matches!(ended.state, ScriptRunStateOwned::Failed { .. }), "{ended:?}");
-    assert_eq!(bench.mock.look(|state| format!("{:?}", state.plug_vbus_mode)), "ForceOff");
+    bench
 }
 
 /// Switches plug VBUS on and leaves it so.

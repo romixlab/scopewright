@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Power panel counts down when the plug goes off by itself; Renew and a menu set the time (PWR-1).
 - The Power panel and the timeline say when a plug is off because its set time ran out (PWR-1).
 - All sound tracks play together, mixed; M and S on their heads mute and solo them, like `view.solo` (FILE-19).
 - Scripts run over a span of the timeline: they start as play enters it and end as it leaves (SCR-13).
