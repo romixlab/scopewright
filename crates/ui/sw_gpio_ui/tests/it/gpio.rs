@@ -3,9 +3,13 @@
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use std::sync::Arc;
+use sw_api::sw_api_types::SessionTime;
 use sw_live::LiveItem;
 use sw_mock_portwright::MockPortwright;
-use sw_panel_testkit::{Bench, Opened, ROLE, shows, snapshot_options, until};
+use sw_panel_testkit::{Bench, HeldClock, Opened, ROLE, shows, snapshot_options, until};
+use sw_session_host::{Clock, SystemClock};
+use ww_si::{Millis, Nanos};
 
 /// The mock's header in a panel, read: its pins are `H0` to `H3`, all off but the UART's `H1` and `H2`.
 fn open(bench: &Bench) -> Harness<'static, Opened> {
@@ -21,20 +25,46 @@ fn click(h: &Harness<'_, Opened>, label: &str) {
 
 /// A bench whose signals are at 3.3 V.
 fn powered() -> Bench {
+    powered_on(Arc::new(SystemClock::new()))
+}
+
+/// As [powered], in a session on `clock`.
+fn powered_on(clock: Arc<dyn Clock>) -> Bench {
     let mock = MockPortwright::start();
     mock.with(|state| state.vio_mv = 3_300);
-    Bench::on(mock)
+    Bench::on_clock(mock, clock)
+}
+
+/// How often the pins of the picture are read, and the time between two readings: their lanes show a line, not one point.
+const READINGS: u32 = 4;
+const BETWEEN: Millis<u32> = Millis::new(1_000);
+
+/// When the level of `pin` of the header was read last.
+fn read_at(bench: &Bench, pin: u32) -> Option<SessionTime> {
+    let live = bench.commands.live().expect("a store in memory");
+    let track = live.track(&LiveItem { role: ROLE.to_owned(), name: format!("gpio[1].pin[{pin}].level") })?;
+    let captures = live.captures();
+    let known = captures.store().covered(track.run?, captures.clock().key())?;
+    Some(SessionTime::new(Nanos::new(known.0)))
 }
 
 #[test]
 fn it_shows_the_pins_of_the_bank() {
-    let bench = powered();
+    let clock = Arc::new(HeldClock::at(Nanos::new(0)));
+    let bench = powered_on(clock.clone());
     let mut h = open(&bench);
     assert!(shows(&h, "Header"));
     assert!(shows(&h, "signal level: 3.300 V"));
     assert!(shows(&h, "H0 level –"), "a pin that is off has no level");
     until(&mut h, "the level of a pin the UART holds", |h| shows(h, "H1 level 1"));
     until(&mut h, "the rest of the picture", |h| shows(h, "H2 level 0") && shows(h, "H3 speed: Slow"));
+    for _reading in 0..READINGS {
+        clock.advance(BETWEEN);
+        until(&mut h, "the next reading", |_| {
+            [1, 2].iter().all(|pin| read_at(&bench, *pin) == Some(bench.commands.now()))
+        });
+    }
+    h.run_steps(2);
     h.snapshot_options("gpio", &snapshot_options());
 }
 

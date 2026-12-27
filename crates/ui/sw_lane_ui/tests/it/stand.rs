@@ -31,7 +31,7 @@ use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
 use ww_si::prefix::Milli;
 use ww_si::units::Ampere;
-use ww_si::{Fixed, Millis, Nanos};
+use ww_si::{Fixed, Millis, Nanos, Watt};
 
 /// The tile the panel is in.
 pub(crate) const TILE: TileNumber = TileNumber(3);
@@ -41,6 +41,8 @@ pub(crate) const CURRENT_LANE: &str = "Current";
 pub(crate) const STEP: i64 = 1_000_000_000;
 /// The value of the panel's own that [level] names.
 const LEVEL: &str = "pin[0].level";
+/// The value of the panel's own that [power] names.
+const POWER: &str = "meter.power";
 /// The size of a lane: its button group leaves the right half free.
 const LANE: Vec2 = vec2(400.0, 60.0);
 /// Frames after which a lane stands: the fonts are bound in the second, what a call answered shows in the next.
@@ -91,6 +93,11 @@ pub(crate) fn level() -> LiveItem {
     LiveItem { role: ROLE.to_owned(), name: LEVEL.to_owned() }
 }
 
+/// A power the panel computes, which holds while the link is up.
+pub(crate) fn power() -> LiveItem {
+    LiveItem { role: ROLE.to_owned(), name: POWER.to_owned() }
+}
+
 impl Stand {
     /// The meter is reached and has sent nothing yet.
     pub(crate) fn new() -> Self {
@@ -131,6 +138,18 @@ impl Stand {
     pub(crate) fn read_high(&mut self) {
         self.move_on(STEP);
         self.feeder.put(LEVEL, OwnValue::Level(true), self.now());
+    }
+
+    /// The panel computes the power [power] from what the device tells after a change alone, one [STEP] later.
+    pub(crate) fn compute_power(&mut self) {
+        self.move_on(STEP);
+        self.feeder.put(POWER, OwnValue::Power(Watt::base(5_u32)), self.now());
+    }
+
+    /// The panel draws on for `by` with the link up, and nothing comes.
+    pub(crate) fn hold(&mut self, by: i64) {
+        self.move_on(by);
+        self.feeder.hold(self.now());
     }
 
     /// The link to the meter goes down.

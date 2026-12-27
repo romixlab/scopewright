@@ -30,6 +30,8 @@ ww_gpio = { workspace = true, features = ["std"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 sw_mock_portwright = { workspace = true }
 sw_panel_testkit = { workspace = true }
+# the clock the picture is taken by
+sw_session_host = { workspace = true }
 ww_si = { workspace = true, features = ["std", "time"] }
 
 [lints]

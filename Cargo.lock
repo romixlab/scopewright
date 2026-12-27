@@ -8787,6 +8787,7 @@ dependencies = [
  "sw_mock_portwright",
  "sw_panel_testkit",
  "sw_panels",
+ "sw_session_host",
  "sw_tree",
  "ve_device",
  "ve_theme",
@@ -9345,6 +9346,7 @@ dependencies = [
  "sw_ui_testkit",
  "ve_theme",
  "ve_widget",
+ "wire_weaver",
  "ww_api",
  "ww_si",
 ]

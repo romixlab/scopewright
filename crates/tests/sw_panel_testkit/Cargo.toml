@@ -25,6 +25,7 @@ sw_panels = { workspace = true }
 sw_ui_testkit = { workspace = true }
 ve_theme = { workspace = true, features = ["fonts"] }
 ve_widget = { workspace = true }
+wire_weaver = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 # the clock and the background work the commands run on

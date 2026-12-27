@@ -47,7 +47,7 @@ fn filled(rack: &Rack) -> Window {
     let mut h = rack.live();
     let all = |h: &View<'_>| (0..rack.mocks.len()).all(|index| said(h, index).contains(" to "));
     rack.until(&mut h, "every lane", all);
-    rack.advance(PAST_THE_LANE);
+    rack.walk(&mut h, PAST_THE_LANE);
     h.run_steps(2);
     rack.until(&mut h, "every lane, later", all);
     h
@@ -59,11 +59,11 @@ fn early(h: &View<'_>, index: usize) -> Pos2 {
     rect.left_center() + vec2(5.0, 0.0)
 }
 
-/// The pixels of the graph at the left end of the lane of the dongle of `index`, once all it shows is `current`, in
-/// milliamperes.
-fn graph_of(rack: &Rack, h: &mut Window, (index, current): (usize, i32)) -> Vec<[u8; 4]> {
+/// The rows of the graph's line at the left end of the lane of the dongle of `index`, from the lane's top, once all it shows
+/// is `current`, in milliamperes. The dashes of zero are no line: they move with the time.
+fn graph_of(rack: &Rack, h: &mut Window, (index, current): (usize, i32)) -> Vec<u32> {
     rack.mocks[index].with(move |state| state.reading.current = Ampere::milli(current));
-    rack.advance(PAST_THE_LANE);
+    rack.walk(h, PAST_THE_LANE);
     let digits = current.to_string();
     rack.until(h, "that current alone", |h| {
         let said = said(h, index);
@@ -74,10 +74,9 @@ fn graph_of(rack: &Rack, h: &mut Window, (index, current): (usize, i32)) -> Vec<
     let image = h.render().expect("the window renders");
     // beside the numbers, whose room changes with them
     let (left, top) = (rect.left() as u32 + 1, rect.top() as u32);
-    let rows = top..top + rect.height() as u32;
-    rows.flat_map(|y| (left..left + 10).map(move |x| (x, y)))
-        .map(|(x, y)| image.get_pixel(x, y).0)
-        .collect()
+    let ground = image.get_pixel(left, top).0;
+    let is_line = |row: &u32| (left..left + 10).all(|x| image.get_pixel(x, top + row).0 != ground);
+    (0..rect.height() as u32).filter(is_line).collect()
 }
 
 /// A click of the pointer at `at`.
@@ -130,7 +129,7 @@ fn the_lowest_and_highest_value_are_of_the_values_shown() {
     let mut h = filled(&rack);
     rack.mocks[0].with(|state| state.reading.current = Ampere::milli(200));
     rack.until(&mut h, "both values", |h| said(h, 0).contains("100 to 200 mA"));
-    rack.advance(PAST_THE_LANE);
+    rack.walk(&mut h, PAST_THE_LANE);
     rack.until(&mut h, "the first value to leave", |h| said(h, 0).contains("200 to 200 mA"));
 }
 
@@ -140,9 +139,10 @@ fn the_noise_of_an_idle_device_stays_low_in_its_lane() {
     let mut h = filled(&rack);
     let [one, five, twenty, most] = [1, 5, 20, 200].map(|current| graph_of(&rack, &mut h, (0, current)));
     // a steady current above the least reach of the lane fills it, whatever its size
-    assert!(twenty == most, "20 mA and 200 mA reach the top");
-    assert!(one != five, "1 mA stands lower than 5 mA");
-    assert!(five != twenty, "5 mA does not reach the top");
+    assert!(!most.is_empty(), "the line is found");
+    assert_eq!(twenty, most, "20 mA and 200 mA reach the top");
+    assert!(one > five, "1 mA stands lower than 5 mA: {one:?} and {five:?}");
+    assert!(five > twenty, "5 mA does not reach the top: {five:?} and {twenty:?}");
 }
 
 #[test]
@@ -152,7 +152,7 @@ fn a_dongle_that_left_keeps_its_last_values_until_they_leave_the_lane() {
     rack.unplug(0);
     rack.until(&mut h, "the loss", |h| word(h, "pw0").starts_with("gone"));
     assert!(said(&h, 0).contains(" to "), "{}", said(&h, 0));
-    rack.advance(PAST_THE_LANE);
+    rack.walk(&mut h, PAST_THE_LANE);
     rack.until(&mut h, "its values to leave", |h| !said(h, 0).contains(" to "));
     assert!(said(&h, 1).contains(" to "), "the other goes on");
 }

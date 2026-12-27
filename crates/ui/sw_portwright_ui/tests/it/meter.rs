@@ -7,18 +7,13 @@ use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
 use portwright_api::{Ampere, MeterReading, Volt};
 use std::sync::Arc;
-use std::sync::atomic::{AtomicI64, Ordering};
-use sw_actors::{Actors, Settings};
-use sw_api::sw_api_types::SessionTime;
-use sw_commands::{Commands, Tick};
 use sw_live::LiveItem;
 use sw_mock_portwright::MockPortwright;
-use sw_panel_testkit::{Bench, Opened, ROLE, shows, snapshot_options, texts, until};
+use sw_panel_testkit::{Bench, HeldClock, Opened, ROLE, shows, snapshot_options, texts, until};
 use sw_panels::RoleWidget;
 use sw_portwright::meter::Meter;
-use sw_session_host::{Clock, Threads};
 use sw_tree::{Change, Device, Live, live};
-use wire_weaver::call::{BoxFuture, ItemStream};
+use wire_weaver::call::ItemStream;
 use wire_weaver::observe::ObserveMode;
 use ww_si::{Micros, Millis, Nanos};
 
@@ -35,44 +30,17 @@ const LONG: &str = r#"{
 /// Where the session's clock starts, in nanoseconds: later than the dongle's own, which starts at zero.
 const START: i64 = 1_000_000_000_000;
 
-/// A session clock that moves only when a test moves it.
-struct TestClock(AtomicI64);
-
-impl TestClock {
-    fn advance(&self, by: Millis<u32>) {
-        self.0.fetch_add(i64::from(by.get()) * 1_000_000, Ordering::SeqCst);
-    }
-}
-
-impl Clock for TestClock {
-    fn now(&self) -> SessionTime {
-        SessionTime::new(Nanos::new(self.0.load(Ordering::SeqCst)))
-    }
-
-    fn wall_zero(&self) -> Tick {
-        Tick(0)
-    }
-
-    fn sleep_until(&self, _at: SessionTime) -> BoxFuture<'static, ()> {
-        Box::pin(core::future::pending())
-    }
-}
-
 /// A session with a dongle that measures 0.3 A at 5 V, on a clock the test moves.
 struct Timed {
     bench: Bench,
-    clock: Arc<TestClock>,
+    clock: Arc<HeldClock>,
 }
 
 impl Timed {
     fn start() -> Self {
         // later than the dongle's own clock, which starts at zero
-        let clock = Arc::new(TestClock(AtomicI64::new(START)));
-        let actors = Actors::new("tester", Settings::default(), clock.now()).expect("the person joins");
-        let commands = Commands::new(Arc::new(actors), clock.clone(), Arc::new(Threads), [1; 16]);
-        let mock = dongle(0.3);
-        commands.mount(ROLE, mock.api()).expect("the role is free");
-        Self { bench: Bench { commands, mock }, clock }
+        let clock = Arc::new(HeldClock::at(Nanos::new(START)));
+        Self { bench: Bench::on_clock(dongle(0.3), clock.clone()), clock }
     }
 
     /// The dongle measures `amps` 100 ms later, and the lane of the current has it.

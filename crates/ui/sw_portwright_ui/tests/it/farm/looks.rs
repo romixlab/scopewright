@@ -45,16 +45,16 @@ fn snapshot(theme: Theme, name: &str, is_small: bool) {
     // at one moment of the session in each run, long after the start left the lanes; the lower voltage, seen in the sum,
     // says that all of it came
     let now = u32::try_from(rack.commands.now().raw() / 1_000_000).expect("the session just began");
-    rack.advance(MOMENT.checked_sub(Millis::new(now)).expect("the waits end before"));
+    rack.walk(&mut h, MOMENT.checked_sub(Millis::new(now)).expect("the waits end before"));
     for mock in &rack.mocks {
         mock.with(|state| state.reading.vbus_in = Volt::milli(4_900));
     }
     // each dongle measures it within this second, and then the clocks stand: the lanes show the same stretch in each run
-    rack.advance(Millis::new(1_000));
+    rack.walk(&mut h, Millis::new(1_000));
     until(&mut h, "the lower voltage", |h| shows(h, "10.065"));
     rack.unplug(6);
     until(&mut h, "the loss", |h| shows(h, "1 gone"));
-    rack.advance(Millis::new(1_000));
+    rack.walk(&mut h, Millis::new(1_000));
     wait(&mut h, Millis::new(8_000));
     if is_small {
         click(&mut h, "small");

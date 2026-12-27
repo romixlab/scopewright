@@ -9,7 +9,7 @@ use sw_actors::{Actors, Settings as Grants};
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_commands::Commands;
 use sw_mock_portwright::MockPortwright;
-use sw_session_host::{Clock as _, SystemClock, Threads};
+use sw_session_host::{Clock, SystemClock, Threads};
 use ve_widget::Widget;
 use ve_widget::context::Context;
 use ww_api::prelude::MaxLen;
@@ -65,7 +65,16 @@ impl Bench {
     /// When the session does not start.
     #[must_use]
     pub fn on(mock: MockPortwright) -> Self {
-        let clock = Arc::new(SystemClock::new());
+        Self::on_clock(mock, Arc::new(SystemClock::new()))
+    }
+
+    /// As [Self::on], the session's time told by `clock`.
+    ///
+    /// # Panics
+    ///
+    /// When the session does not start.
+    #[must_use]
+    pub fn on_clock(mock: MockPortwright, clock: Arc<dyn Clock>) -> Self {
         let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
         commands.mount(ROLE, mock.api()).expect("the role is free");

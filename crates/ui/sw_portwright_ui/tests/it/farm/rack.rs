@@ -38,6 +38,9 @@ pub const WINDOW: Vec2 = Vec2::new(1_310.0, 640.0);
 /// How far the clocks move on in each frame of [Rack::until].
 const STEP: Millis<u32> = Millis::new(20);
 
+/// How far the clocks move on between two frames of [Rack::walk].
+const STRIDE: Millis<u32> = Millis::new(500);
+
 /// The session's clock, which only the test moves. A clone is the same clock.
 #[derive(Clone, Default)]
 struct HandClock(Arc<Hand>);
@@ -173,6 +176,19 @@ impl Rack {
         self.clock.advance(by);
         for mock in &self.mocks {
             mock.advance(by);
+        }
+    }
+
+    /// The clocks move on by `by` while the farm is drawn, as in a window in view: what the dongles send meanwhile is taken
+    /// as it comes. All at once, a minute of it would come in one frame.
+    pub fn walk(&self, h: &mut Window, by: Millis<u32>) {
+        let mut left = by.get();
+        while left > 0 {
+            let stride = left.min(STRIDE.get());
+            self.advance(Millis::new(stride));
+            h.step();
+            std::thread::sleep(FRAME.into());
+            left -= stride;
         }
     }
 

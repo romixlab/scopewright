@@ -1,6 +1,6 @@
 //! What a lane draws and says.
 
-use crate::stand::{Gpu, Panels, Stand, Wanted, current, level, opened, said, settle, window};
+use crate::stand::{Gpu, Panels, Stand, Wanted, current, level, opened, power, said, settle, window};
 use egui_kittest::Harness;
 use eventfull_timeline::small::LaneState;
 use sw_commands::Tick;
@@ -64,7 +64,12 @@ const PAST_THE_WINDOW: i64 = 20_000_000_000;
 
 /// A window with the lane of a pin's level.
 fn of_level(stand: &Stand) -> Harness<'static, Panels> {
-    let lane = Wanted { item: level(), ..Wanted::current() };
+    of(stand, level())
+}
+
+/// A window with the lane of `item`.
+fn of(stand: &Stand, item: LiveItem) -> Harness<'static, Panels> {
+    let lane = Wanted { item, ..Wanted::current() };
     let mut h = opened(stand, lane, LaneLooks::default(), Gpu::Wgpu);
     settle(&mut h);
     h
@@ -79,14 +84,25 @@ fn shows(h: &Harness<'static, Panels>) -> (LaneState, Option<f64>, bool) {
 #[test]
 fn a_state_that_holds_since_before_the_window_is_shown() {
     let mut stand = Stand::new();
-    stand.read_high();
-    let mut open = of_level(&stand);
-    stand.move_on(PAST_THE_WINDOW);
+    stand.compute_power();
+    let mut open = of(&stand, power());
+    stand.hold(PAST_THE_WINDOW);
     settle(&mut open);
-    let opened_later = of_level(&stand);
+    let opened_later = of(&stand, power());
     for h in [open, opened_later] {
-        assert_eq!(shows(&h), (LaneState::Live, Some(1.0), true), "{}", said(&h));
+        assert_eq!(shows(&h), (LaneState::Live, Some(5.0), true), "{}", said(&h));
     }
+}
+
+/// Nothing tells a panel that a pin changed: its level is known only as long as it is read.
+#[test]
+fn a_level_nobody_reads_again_goes_quiet() {
+    let mut stand = Stand::new();
+    stand.read_high();
+    let mut h = of_level(&stand);
+    stand.hold(PAST_THE_WINDOW);
+    settle(&mut h);
+    assert_eq!(shows(&h), (LaneState::Quiet, Some(1.0), false), "{}", said(&h));
 }
 
 #[test]
