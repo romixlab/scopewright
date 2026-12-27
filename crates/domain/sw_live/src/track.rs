@@ -66,6 +66,11 @@ impl Track {
         self.known
     }
 
+    /// Where its newest value stands.
+    pub(crate) fn newest(&self) -> Option<Tick> {
+        self.thinning.newest()
+    }
+
     /// Writes `value`, or passes it over: one that comes too soon, or late with no place left.
     pub(crate) fn write(&mut self, value: Written<'_>) -> Result<(), StoreError> {
         let Written { by, every, mut at, bytes } = value;

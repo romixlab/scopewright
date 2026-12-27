@@ -12,10 +12,14 @@ use sw_capture::{CaptureError, Captures, RunId, Tick};
 use sw_devices::{DeviceStream, Feed, stream_at};
 use sw_tree::Path;
 use ww_si::units::Item;
-use ww_si::{Count, Index, Millis};
+use ww_si::{Count, Index, Millis, Nanos};
 
 /// Most items known at once, those without a track included; a further one is refused without being noted.
 const ITEMS_MAX: Count<Item, u16> = Count::new(1024);
+
+/// How far behind the others the writer of an item may be before it gives way: a panel nobody sees draws no frame, and takes
+/// no value.
+const BEHIND_MAX: Nanos<i64> = Nanos::new(1_000_000_000);
 
 /// Tells the feeders apart. The one made first has the lowest.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, PartialOrd, Ord)]
@@ -39,10 +43,14 @@ pub(crate) enum Origin<'a> {
 }
 
 /// A feeder that gave values of an item.
-#[derive(Debug, Clone, Copy)]
+#[derive(Debug, Clone)]
 struct Follower {
     id: FeederId,
     every: Millis<u32>,
+    /// Up to when it gave values or said that they hold.
+    seen: Tick,
+    /// The newest value it gave while another feeder wrote: it writes that first once it is its turn.
+    unwritten: Option<(Tick, Vec<u8>)>,
     /// Its link is down or its device gone: it writes again from its next value on.
     gone: bool,
 }
@@ -66,18 +74,45 @@ struct Slot {
 }
 
 impl Slot {
-    /// Notes that `by` gave a value; whether it is the one that writes: the shortest time, the first of equals.
-    fn followed(&mut self, by: Giver<'_>) -> bool {
-        match self.followers.iter_mut().find(|follower| follower.id == by.id) {
-            Some(follower) => follower.gone = false,
-            None => self.followers.push(Follower { id: by.id, every: by.every, gone: false }),
+    /// Notes that `by` gave a value that stands at `at`; whether it is the one that writes.
+    fn followed(&mut self, by: Giver<'_>, at: Tick) -> bool {
+        match self.follower(by.id) {
+            Some(follower) => (follower.gone, follower.seen) = (false, follower.seen.max(at)),
+            None => self.followers.push(Follower {
+                id: by.id,
+                every: by.every,
+                seen: at,
+                unwritten: None,
+                gone: false,
+            }),
         }
         self.writer() == Some(by.id)
     }
 
+    fn follower(&mut self, id: FeederId) -> Option<&mut Follower> {
+        self.followers.iter_mut().find(|follower| follower.id == id)
+    }
+
+    /// The one that writes: that with the shortest time, the first of equals. Not one that fell behind the others.
     fn writer(&self) -> Option<FeederId> {
-        let there = self.followers.iter().filter(|follower| !follower.gone);
-        there.min_by_key(|follower| (follower.every, follower.id)).map(|follower| follower.id)
+        let there = || self.followers.iter().filter(|follower| !follower.gone);
+        let newest = there().map(|follower| follower.seen.0).max()?;
+        let keeps_up = |follower: &&Follower| newest.saturating_sub(follower.seen.0) <= BEHIND_MAX.get();
+        there()
+            .filter(keeps_up)
+            .min_by_key(|follower| (follower.every, follower.id))
+            .map(|follower| follower.id)
+    }
+
+    /// Writes what `by` gave last while another feeder wrote, where that is newer than all that is written.
+    fn catch_up(&mut self, by: Giver<'_>) -> Result<(), StoreError> {
+        let unwritten = self.follower(by.id).and_then(|follower| follower.unwritten.take());
+        match (unwritten, self.track()) {
+            (Some((at, bytes)), Some(track)) if track.newest() < Some(at) => {
+                track.write(Written { by: by.id, every: by.every, at, bytes: &bytes })
+            }
+            _ => Ok(()),
+        }
     }
 
     /// Whether it has a track nobody follows any more.
@@ -204,7 +239,13 @@ impl Items {
             Origin::Device(_) => slot.own.is_none(),
             Origin::Own(kind) => slot.own.as_ref() == Some(kind),
         };
-        if !same || !slot.followed(by) {
+        if !same {
+            return;
+        }
+        if !slot.followed(by, at) {
+            if let Some(follower) = slot.follower(by.id) {
+                follower.unwritten = Some((at, bytes.to_owned()));
+            }
             return;
         }
         if self.is_due(&item, origin) {
@@ -339,15 +380,26 @@ impl Items {
     pub(crate) fn hold(&mut self, by: Giver<'_>, now: Tick) -> bool {
         let mut any = false;
         for slot in self.slots.values_mut() {
+            let Some(follower) = slot.follower(by.id).filter(|follower| !follower.gone) else {
+                continue;
+            };
+            follower.seen = follower.seen.max(now);
             // a panel reads the other values of its own again itself
-            if matches!(slot.own, None | Some(OwnKind::Power))
-                && slot.writer() == Some(by.id)
-                && let Some(track) = slot.track()
-            {
+            if !matches!(slot.own, None | Some(OwnKind::Power)) {
+                continue;
+            }
+            let writes = slot.writer() == Some(by.id);
+            if writes {
+                let written = slot.catch_up(by);
+                slot.settle(written);
+            }
+            let Some(track) = slot.track() else { continue };
+            // one that waits for its turn has to come again too: the writer may be hidden meanwhile
+            any |= track.is_held();
+            if writes {
                 let before = track.known();
                 let held = track.hold(by.every, now);
                 let moved = track.known() != before;
-                any |= track.is_held();
                 slot.settle(held);
                 if moved {
                     slot.cover(&mut self.runs);

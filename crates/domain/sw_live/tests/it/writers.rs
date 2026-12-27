@@ -1,11 +1,17 @@
 //! Which of several feeders writes an item.
 
-use crate::bench::{CURRENT, EVERY, SUPPLY, current, currents, feeder, gaps, item, live, ms, supply, unknown_from};
+use crate::bench::{CURRENT, EVERY, SUPPLY, current, currents, feeder, gaps, item, live, ms, read, supply, unknown_from};
 use sw_fake_device::Supply;
+use sw_live::Live;
 use sw_tree::Change;
 use ww_si::Millis;
 
 const SLOW: Millis<u32> = Millis::new(200);
+
+/// Where the meter took its power from, and since when, in milliseconds.
+fn supplies(live: &Live) -> Vec<(i64, Supply)> {
+    read(live, SUPPLY).into_iter().map(|(at, from)| (at.0 / 1_000_000, from)).collect()
+}
 
 #[test]
 fn the_feeder_with_the_shortest_time_writes() {
@@ -102,4 +108,46 @@ fn an_item_nobody_follows_ends_its_track_and_takes_it_up_again_after_a_gap() {
     assert_eq!(live.track(&item(CURRENT)), lane);
     assert_eq!(currents(&live), [0, 1_000]);
     assert_eq!(gaps(&live, CURRENT).len(), 1);
+}
+
+#[test]
+fn a_panel_that_is_hidden_gives_way_to_the_one_in_view() {
+    let live = live();
+    let (mut hidden, mut seen) = (feeder(&live, EVERY), feeder(&live, EVERY));
+    for n in 0..100_i64 {
+        let at = ms(n * 50);
+        // a panel nobody sees takes nothing
+        if n < 20 {
+            hidden.take(&current(None, 1), at);
+            hidden.hold(at);
+        }
+        seen.take(&current(None, 1), at);
+        seen.hold(at);
+    }
+    let currents = currents(&live);
+    assert_eq!(currents.last(), Some(&4_950), "the lane goes on");
+    assert!(currents.len() > 75, "all but about a second of values: {}", currents.len());
+    assert!(gaps(&live, CURRENT).is_empty());
+}
+
+#[test]
+fn a_change_told_while_the_hidden_panel_still_writes_is_not_lost() {
+    let live = live();
+    let (mut hidden, mut seen) = (feeder(&live, EVERY), feeder(&live, EVERY));
+    for feeder in [&mut hidden, &mut seen] {
+        feeder.take(&supply(None, Supply::Host), ms(0));
+        feeder.hold(ms(0));
+    }
+    // it is told once, right after the first panel was hidden
+    seen.take(&supply(None, Supply::Jack), ms(200));
+    for n in 3..50 {
+        assert!(seen.hold(ms(n * 100)).is_some(), "the panel in view draws on");
+    }
+    assert_eq!(supplies(&live), [(0, Supply::Host), (200, Supply::Jack)]);
+    assert_eq!(unknown_from(&live, SUPPLY), None);
+
+    // in view again it takes what waited for it, which is known already
+    hidden.take(&supply(None, Supply::Jack), ms(5_000));
+    hidden.hold(ms(5_000));
+    assert_eq!(supplies(&live).len(), 2);
 }
