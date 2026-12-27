@@ -299,7 +299,26 @@ pub fn register(engine: &mut Engine, limits: &Limits, held: HeldBytes) {
     register_mapping(engine, value_max(limits), held);
 }
 
-/// `map` and `zip`, which put what a function gives into a list or a map of at most `left`.
+/// The rows of `columns`: a map for each place of its lists, which are of one length, with every other value in each.
+fn rows_of(columns: &Map, room: &mut Room) -> Result<Array, Failed> {
+    let wrong = |why: &str| -> Failed { EvalAltResult::ErrorRuntime(why.to_owned().into(), Position::NONE).into() };
+    let mut count = None;
+    for column in columns.values().filter_map(|column| column.read_lock::<Array>()) {
+        if count.is_some_and(|count| count != column.len()) {
+            return Err(wrong("the lists of `rows_of` are of one length"));
+        }
+        count = Some(column.len());
+    }
+    let count = count.ok_or_else(|| wrong("`rows_of` takes a list at least, with a value for each row"))?;
+    let cell = |column: &Dynamic, nth: usize| {
+        let of_row = column.read_lock::<Array>().and_then(|list| list.get(nth).cloned());
+        of_row.unwrap_or_else(|| column.clone())
+    };
+    let row = |nth| columns.iter().map(|(name, column)| (name.clone(), cell(column, nth))).collect::<Map>();
+    (0..count).map(|nth| room.take(row(nth).into())).collect()
+}
+
+/// `map`, `zip` and `rows_of`, which put what a function gives into a list or a map of at most `left`.
 fn register_mapping(engine: &mut Engine, left: Count<Byte, u64>, held: HeldBytes) {
     engine.register_fn("map", move |cx: Cx<'_>, list: &mut Array, function: FnPtr| {
         let mut room = Room { left, held };
@@ -317,6 +336,7 @@ fn register_mapping(engine: &mut Engine, left: Count<Byte, u64>, held: HeldBytes
         });
         given.collect::<Result<Map, Failed>>()
     });
+    engine.register_fn("rows_of", move |columns: Map| rows_of(&columns, &mut Room { left, held }));
     engine.register_fn("zip", move |cx: Cx<'_>, list: &mut Array, other: Array, function: FnPtr| {
         let mut room = Room { left, held };
         let given = list.iter().zip(other).enumerate().map(|(nth, (one, two))| {

@@ -36,6 +36,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Scripts and agents write generated tracks in blocks: levels of digital lines, single-precision numbers, CAN frames (SCR-13).
 - Scripts make noise, PWM levels, filtered numbers, filled outlines and paths in blocks, the same every run (SCR-13).
 - With `start.script_tour` on, a script makes the demo's tracks, as a job with progress (SCR-13).
+- `evenly` gives a script times, `rows_of` a list of maps, `next_column` a noise from a drawing (SCR-13).
+- Scripts give long lists of numbers to a command many times faster (SCR-13).
 - **Reset the demo** in a project tab's menu brings the demo's shipped scripts and their places back (SCR-13).
 - Example scripts for the timeline, a guide topic for agents, and a page about entries, benches, checks and triggers (SCR-13).
 - The agent cards start Claude, Codex, Gemini or a shell on any PC of the ssh settings too (AI-32).

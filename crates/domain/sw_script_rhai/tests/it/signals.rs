@@ -42,6 +42,13 @@ fn a_noise_is_silent_where_it_is_asked_to_be() {
 }
 
 #[test]
+fn a_noise_is_as_loud_as_a_column_of_a_picture() {
+    let made = "let p = fill_outline([[0, 0, 2, 0, 2, 1, 0, 1], [3, 0, 4, 0, 4, 2, 3, 2]], 4, 2); let a = noise(3, 64, 16); let b = noise(3, 64, 16);";
+    let told = "let loud = []; loud.pad(32, 0.25); loud[10] = 0.75;";
+    assert_eq!(shown(&format!("{made} {told}"), "a.next_column(p, 0, 10, 0.5, 0.25) == b.next(loud)"), "true");
+}
+
+#[test]
 fn an_outline_covers_its_cells_with_the_top_row_first() {
     // the lower half of a box, beside a dot that spans the whole height
     let rings = "let p = fill_outline([[0, 0, 2, 0, 2, 1, 0, 1], [3, 0, 4, 0, 4, 2, 3, 2]], 4, 2);";
@@ -56,6 +63,9 @@ fn points_and_steps_lie_evenly() {
         "points_along([0, 0, 4, 0], 4).x == [0.0, 1.0, 2.0, 3.0]",
         "points_along([0, 0, 4, 0], 4).y == [0.0, 0.0, 0.0, 0.0]",
         "nearest_points([0, 0, 5, 0], [9, 0, 6, 0]) == [1, 1]",
+        "evenly(now(), q(\"5 ns\"), 3).map(|t| t - now()) == [q(\"0 s\"), q(\"5 ns\"), q(\"10 ns\")]",
+        "rows_of(#{ id: [7, 8], data: \"x\" }) == [#{ id: 7, data: \"x\" }, #{ id: 8, data: \"x\" }]",
+        "rows_of(#{ id: [] }) == []",
         "straight_between([0, 1, 0], 2) == [0.0, 0.5, 1.0, 0.5, 0.0, 0.0]",
     ] {
         assert_eq!(shown("", held), "true", "{held}");
@@ -77,6 +87,10 @@ fn an_argument_that_does_not_fit_is_an_error_the_script_may_catch() {
     for text in [
         "noise(1, 63, 16)",
         "pulse_width(0)",
+        "rows_of(#{ id: [7, 8], at: [1] })",
+        "rows_of(#{ id: 7 })",
+        "evenly(now(), q(\"1 s\"), -1)",
+        "evenly(now(), q(\"1 V\"), 1)",
         "low_pass(0.0, 1000.0, 0.0)",
         "fill_outline([[0, 0]], 0, 1)",
         "points_along([0, 0, 1], 4)",

@@ -38,7 +38,7 @@ const DECODER: Option<ScriptUse> = Some(ScriptUse::Decoder);
 const INPUT: After = After::Name("input");
 
 /// The functions and properties `sw_script_rhai` gives a script.
-const WORDS: [Word; 79] = [
+const WORDS: [Word; 82] = [
     word(None, After::Nothing, "q", "(text)", "A number with its unit: q(\"3.3 V\")."),
     word(None, After::Nothing, "print", "(value)", "Writes a line to the output."),
     word(None, After::Nothing, "xor", "(data)", "The bytes of a text, or bytes, combined by exclusive or."),
@@ -209,6 +209,27 @@ const WORDS: [Word; 79] = [
         "fill_outline",
         "(rings, columns, rows)",
         "A drawing by its outline, rings of `x, y, x, y`, as a picture; `.cells(column)` is how much of each cell it covers.",
+    ),
+    word(
+        PROGRAM,
+        After::Variable,
+        "next_column",
+        "(picture, column, low, loud, quiet)",
+        "The next block of a noise as loud as a column of a picture, its lowest row at the frequency `low`.",
+    ),
+    word(
+        None,
+        After::Nothing,
+        "rows_of",
+        "(columns)",
+        "A list of maps from a map of lists of one length; a value that is no list is the same in each.",
+    ),
+    word(
+        PROGRAM,
+        After::Nothing,
+        "evenly",
+        "(from, apart, count)",
+        "So many times from one on, each so long after the one before.",
     ),
     word(
         PROGRAM,

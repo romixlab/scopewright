@@ -5,9 +5,12 @@
 
 use crate::bytes::Cost;
 use crate::engine::{Failed, Meter, fail};
+use crate::value::span;
 use rhai::{Array, Blob, Dynamic, Engine, FLOAT, INT, Map, NativeCallContext, Position};
 use std::sync::{Arc, Mutex, PoisonError};
+use sw_api_types::SessionTime;
 use sw_script::signals::{self, LowPass, Noise, Picture, PulseWidth, Random, SignalError};
+use ww_quantity::DynQuantity;
 use ww_si::Count;
 use ww_si::units::Byte;
 
@@ -60,6 +63,8 @@ pub fn register(engine: &mut Engine, meter: &Arc<Meter>) {
     let cost = Cost::new(meter);
     randoms(engine, &cost);
     noises(engine, &cost);
+    noise_of_a_picture(engine, &cost);
+    times(engine, &cost);
     pictures(engine, &cost);
     paths(engine, &cost);
     lists(engine, &cost);
@@ -122,6 +127,39 @@ fn noises(engine: &mut Engine, cost: &Cost) {
         })?;
         listed(block, &cost, at)
     });
+}
+
+/// `next_column(picture, column, low, loud, quiet)` of a noise.
+fn noise_of_a_picture(engine: &mut Engine, cost: &Cost) {
+    type Drawn = Arc<Picture>;
+    let cost = cost.clone();
+    engine.register_fn(
+        "next_column",
+        move |cx: Cx<'_>, noise: &mut Going<Noise>, picture: Drawn, column: INT, low: INT, loud: FLOAT, quiet: FLOAT| {
+            let at = cx.call_position();
+            let block = noise.with(|noise| {
+                cost.steps(noise.work().map_err(|error| failed(&error, at))?, at)?;
+                let block = noise.column((&picture, column), low, (loud, quiet));
+                block.map_err(|error| failed(&error, at))
+            })?;
+            listed(block, &cost, at)
+        },
+    );
+}
+
+/// `evenly(from, apart, count)`: times of the session.
+fn times(engine: &mut Engine, cost: &Cost) {
+    let cost = cost.clone();
+    engine.register_fn(
+        "evenly",
+        move |cx: Cx<'_>, from: SessionTime, apart: DynQuantity, count: INT| -> Result<Array, Failed> {
+            let at = cx.call_position();
+            let apart = span(&apart).map_err(|why| fail(why, at))?;
+            let times = signals::evenly(from, apart, count).map_err(|error| failed(&error, at))?;
+            cost.steps(signals::length_work(times.len()), at)?;
+            Ok(times.into_iter().map(Dynamic::from).collect())
+        },
+    );
 }
 
 /// `fill_outline(rings, columns, rows)` and the cells of a column.
