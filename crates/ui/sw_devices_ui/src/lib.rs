@@ -9,6 +9,7 @@
 mod connected;
 mod firmware;
 mod first;
+mod guard;
 mod list;
 mod model;
 mod roles;
@@ -17,12 +18,13 @@ mod sources;
 mod widget;
 
 use egui::{ScrollArea, Ui};
+use guard::Guards;
 use model::{Command, Done, Shown, Unread};
 use std::collections::BTreeSet;
 use sw_across::Across;
 use sw_api::sw_devices_api::DeviceInfoOwned;
 use sw_api::sw_session_api::ChangeKind;
-use sw_panels::{Changes, Failed};
+use sw_panels::{Changes, Failed, PanelApi};
 use ve_basics::calls::im_promise::{Failure, Promise, Spec};
 use ve_basics::calls::{Feed, Full};
 use ve_theme::Tone;
@@ -34,8 +36,7 @@ pub use sound::take_record;
 pub use sw_panels::Api;
 pub use widget::{DEVICES_INFO, DevicesWidget, is_devices};
 
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_devices as _;
+// The edge of the crate map; the `as _` goes once code names the crate.
 use sw_dfu as _;
 
 /// The panel's title, also its tab's name.
@@ -132,6 +133,8 @@ pub struct DevicesPanel {
     failed: Option<String>,
     /// The devices a command is on its way to, by the hub's key.
     busy: BTreeSet<String>,
+    /// What each open device did to protect itself, and its hold times (DEV-38).
+    guards: Guards,
 }
 
 /// Whether a change of the session changes what the panel shows: the devices or the roles.
@@ -149,12 +152,21 @@ impl DevicesPanel {
             unread: None,
             failed: None,
             busy: BTreeSet::new(),
+            guards: Guards::default(),
         }
     }
 
     /// The devices listed, as last read.
     pub fn devices(&self) -> usize {
         self.shown.as_ref().map_or(0, |shown| shown.devices.len())
+    }
+
+    /// Follows what each open device listed does to protect itself, on callers that ask the person, which `make` gives.
+    /// Before [Self::ui] in each frame; without it the cards show what the devices declare and no more (DEV-38).
+    pub fn protect(&mut self, make: &dyn Fn() -> Option<PanelApi>) {
+        if let Some(shown) = &self.shown {
+            self.guards.follow(shown, make);
+        }
     }
 
     /// A frame of the panel: reads when something changed, takes the answers of finished commands, and draws; never
@@ -187,7 +199,7 @@ impl DevicesPanel {
     /// Draws the list and its notices, then sends what was asked in it.
     fn draw(&mut self, ui: &mut Ui) {
         let mut asks = Asks::default();
-        let Self { feed, shown, unread, failed, busy, .. } = self;
+        let Self { feed, shown, unread, failed, busy, guards, .. } = self;
         if let Some(failed) = failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
         }
@@ -205,7 +217,7 @@ impl DevicesPanel {
         }
         ScrollArea::vertical().auto_shrink(false).show(ui, |ui| match shown {
             Some(shown) => {
-                list::devices(ui, shown, busy, &mut asks);
+                list::devices(ui, (shown, guards), busy, &mut asks);
                 roles::waiting(ui, shown, busy, &mut asks);
                 sound::section(ui, shown, busy, &mut asks);
             }
@@ -253,4 +265,3 @@ impl DevicesPanel {
         }
     }
 }
-use ve_device as _;

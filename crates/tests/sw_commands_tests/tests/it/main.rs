@@ -42,6 +42,7 @@ mod finding;
 mod firmware;
 mod heat_map;
 mod held;
+mod held_levels;
 mod hub;
 mod i2c;
 mod import;

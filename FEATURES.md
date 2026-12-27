@@ -154,6 +154,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-35 Farm of many dongles](features/dev/DEV-35-farm.md): Every dongle as a tile by the computer it sits on, with cut, cycle and update for all or the picked ones.
 - ✅ [DEV-36 Firmware of another version](features/dev/DEV-36-old-firmware.md): A device whose firmware does not match this app says so, with both versions and what to update.
 - ✅ [DEV-37 One device stream for every reader](features/dev/DEV-37-one-device-stream.md): The app opens a device's stream once, however many tiles, levels, recordings and agents read it, and each gets every item.
+- ✅ [DEV-38 What a device does without the app](features/dev/DEV-38-device-protection.md): The card shows what a device did last to protect itself, its open holds, and lets a person set hold times.
 
 ## Recording inputs (`REC`)
 

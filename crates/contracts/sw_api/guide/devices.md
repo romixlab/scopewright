@@ -67,4 +67,11 @@ firmware: list them, do not guess. The examples are a small device's; `[0]` pick
 The effects in `list` say what a command does. `read` and `edit` run at once. `actuate`, `outbound`, `persist`, `reset`
 and `destructive` ask the person, unless they granted it. `permanent` and `unprotect` are
 refused: only a person does that, by hand.
+
+A device with a `lifecycle` level tells what it did last to protect itself, which programs hold an output, and what each
+level does without a program. To set a hold time, read `lifecycle.levels`, then execute `lifecycle.set_level` with a
+`level` as read there, `time` in milliseconds (`null` for the device's own) and `without_host` as `"Stop"`: it asks as
+`persist` does. The device says why it refuses a time. `"KeepGoing"` and `reset_levels` are refused: ask the person to
+do it on the device's card.
+
 A role that is gone or a device that is unplugged answers an error: tell the person, do not try other roles.

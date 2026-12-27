@@ -121,13 +121,13 @@ impl Default for State {
 }
 
 /// The value `value` holds now, then each new one, until the fake is gone.
-fn changes<T: Copy + Send + Sync + 'static>(value: &watch::Sender<T>) -> ItemStream<T> {
+pub(crate) fn changes<T: Clone + Send + Sync + 'static>(value: &watch::Sender<T>) -> ItemStream<T> {
     let from = (value.subscribe(), true);
     item_stream(futures_lite::stream::unfold(from, |(mut values, first)| async move {
         if !first {
             values.changed().await.ok()?;
         }
-        let value = *values.borrow_and_update();
+        let value = values.borrow_and_update().clone();
         Some((Ok(value), (values, false)))
     }))
 }

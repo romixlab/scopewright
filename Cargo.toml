@@ -230,6 +230,8 @@ ww_board_info = { git = "https://github.com/vhrdtech/ww_stdlib", default-feature
 ww_counters = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_dfu = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_gpio = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
+# what a device did to protect itself, who holds its levels, and what a person chose for them
+ww_lifecycle = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_log = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_user_info = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }

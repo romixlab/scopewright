@@ -254,7 +254,7 @@ mod tests {
         for name in STAYS {
             let command = table.command(name).expect("a command");
             // an entry of the project has a path too, which is no file
-            let is_entry = name.starts_with("data.");
+            let is_entry = name.starts_with("data.") || *name == "session.exports.table_offers";
             assert!(is_entry || !command.args().contains(&"path"), "`{name}` takes a path");
             for effect in [Effects::PERSIST, Effects::OUTBOUND, Effects::PERMANENT, Effects::RESET] {
                 assert!(!command.effects.contains(effect), "`{name}` has the effect {effect:?}");

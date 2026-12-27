@@ -25,6 +25,7 @@ ww_self = { workspace = true, features = ["std"] }
 ww_board_info = { workspace = true, features = ["std"] }
 ww_firmware_info = { workspace = true, features = ["std"] }
 ww_indication = { workspace = true, features = ["std"] }
+ww_lifecycle = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 # Sound cards' capture endpoints listed and mounted as devices (DEV-19)
 eventfull_audio_in = { workspace = true, features = ["serve"] }

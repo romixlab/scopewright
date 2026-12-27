@@ -3,7 +3,9 @@
 
 use crate::moment::RowTimes;
 use sw_across::Across;
-use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, ProjectId, SessionId, TimeRange};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_api::sw_api_types::ProjectId;
+use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId, TimeRange};
 use sw_api::sw_script_api::ScriptId;
 use sw_recipe_ui::StepName;
 
@@ -67,15 +69,18 @@ pub(crate) fn take_made(ctx: &egui::Context, session: SessionId) -> Option<DataP
 }
 
 /// The table to export that no tile took yet.
+#[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
 struct Exported(Option<(ProjectId, DataPathOwned)>);
 
 /// Has the tile of the table at `path` of `project` open its export window, now or once it is open.
+#[cfg(not(target_arch = "wasm32"))]
 pub fn export_entry(ctx: &egui::Context, project: ProjectId, path: DataPathOwned) {
     Across::of(ctx).change(|Exported(held)| *held = Some((project, path)));
 }
 
 /// Whether the table at `path` of the project that `project` tells is to be exported, told since the last call.
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn take_export(ctx: &egui::Context, project: impl Fn() -> ProjectId, path: &DataPathOwned) -> bool {
     Across::of(ctx).show(ctx, |Exported(held)| held.take_if(|(of, at)| at == path && *of == project()).is_some())
 }
@@ -96,6 +101,7 @@ mod tests {
     use sw_api::sw_api_types::{DataPathOwned, ProjectId, SessionId};
     use ww_api::prelude::MaxLen;
 
+    #[cfg(not(target_arch = "wasm32"))]
     #[test]
     fn a_table_to_export_goes_once_to_the_tile_of_its_path_in_its_project() {
         let ctx = egui::Context::default();

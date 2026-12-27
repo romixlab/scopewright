@@ -332,7 +332,7 @@ impl Act {
             return off_to_step(entry);
         }
         if self == Self::Export {
-            return off_to_export(entry);
+            return off_to_export(entry).or(self.off());
         }
         self.off_here(&entry.kind).or(self.off()).or_else(|| self.off_for_program(entry))
     }
@@ -421,6 +421,7 @@ impl Act {
             Self::Example if cfg!(target_arch = "wasm32") => {
                 Some("A script makes it, and a web page runs none. The app on this PC does it")
             }
+            Self::Export => crate::table::NO_EXPORT,
             Self::Paste if cfg!(target_arch = "wasm32") => Some("A browser gives a page the clipboard on Ctrl+V alone: press it here"),
             _ => None,
         }

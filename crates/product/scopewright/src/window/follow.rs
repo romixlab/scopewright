@@ -175,9 +175,16 @@ impl Window {
     }
 
     /// Opens the tile of the table at `path`, which then opens its export window.
+    #[cfg(not(target_arch = "wasm32"))]
     fn export_table(&mut self, ctx: &egui::Context, path: &DataPathOwned) {
         let project = self.commands.captures().store().project().id();
         sw_data_ui::export_entry(ctx, project, path.clone());
+        crate::data_page::open_entry(&mut self.shell, path);
+    }
+
+    /// Opens the tile of the table at `path`; its button says why a web page exports nothing.
+    #[cfg(target_arch = "wasm32")]
+    fn export_table(&mut self, _ctx: &egui::Context, path: &DataPathOwned) {
         crate::data_page::open_entry(&mut self.shell, path);
     }
 

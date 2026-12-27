@@ -122,6 +122,7 @@ impl Gate {
         }
         let effects = self.process.export_modules.judged(asked.declared, &asked.path, || args.whole());
         let effects = crate::data_steps::judged(&self.process, (effects, &asked.path), || args.whole());
+        let effects = crate::level_choice::judged(effects, device_item(resource), || args.whole());
         let sent_to = crate::data_recipes::sent_to(&self.process, session.as_deref(), &asked.path, || args.full());
         let effects = crate::data_recipes::judged(effects, sent_to.as_deref());
         asked.payload.extend_from_slice(sending::mark(&asked.path, effects));
@@ -518,6 +519,12 @@ fn payload(resource: &Resource<'_>, device: bool) -> Vec<u8> {
 // spirit-level: allow(exact-units-plain-number) the index of the generated devices[] array, a plain u32 on the wire
 fn device_index(mount: Mounted<'_>) -> Option<u32> {
     mount.api_path.get(1).copied()
+}
+
+/// The model of the device `resource` goes to and the path in it; `None` for an app command or a device without one.
+fn device_item<'r>(resource: &Resource<'r>) -> Option<(&'r ApiBundleOwned, &'r [u32])> {
+    let mount = resource.mount?;
+    Some((mount.api?, resource.path?.get(mount.api_path.len()..)?))
 }
 
 /// The dotted path of a call on the device under `role`, at `path` in its API `api`: `devices.pw0.plug.vbus_cycle`;
