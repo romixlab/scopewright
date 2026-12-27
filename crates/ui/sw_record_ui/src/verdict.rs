@@ -22,6 +22,9 @@ const COUNTED_MAX: usize = 256;
 /// The time items a second are counted over: shorter, and a slow bus would jump between nothing and a lot.
 const COUNTED_OVER: SessionSpan = Nanos::new(1_000_000_000);
 
+/// The shortest time items a second are told over: a few items of a stream that ended at once are no rate.
+const COUNTED_MIN: SessionSpan = Nanos::new(25_000_000);
+
 /// Below this highest peak the input is very quiet, whatever the zone.
 const VERY_QUIET: Db = Db::new(-500);
 
@@ -173,12 +176,13 @@ impl Channel {
         self.ends = None;
     }
 
-    /// The items a second over the last second; `None` before a reading took any time.
+    /// The items a second over the last second; `None` before the readings took [COUNTED_MIN].
     pub(crate) fn rate(&self) -> Option<f64> {
         let over = self.counted.iter().map(|(over, _)| over.get()).fold(0, i64::saturating_add);
+        let is_known = over >= COUNTED_MIN.get();
         let over: Secs<f64> = SessionSpan::new(over).to_rounded(Rounding::NearestEven)?;
         let items: u64 = self.counted.iter().map(|(_, items)| items.get()).fold(0, u64::saturating_add);
-        (over.get() > 0.0).then(|| items as f64 / over.get())
+        is_known.then(|| items as f64 / over.get())
     }
 
     /// The samples beyond `scale` since Clear: at full scale for a sound, at an end of its range for a value. A value
@@ -428,6 +432,16 @@ pub(crate) mod tests {
             held: quantity(),
             over: Count::new(0),
         }
+    }
+
+    #[test]
+    fn a_few_items_of_a_stream_that_ended_at_once_are_no_rate() {
+        let mut channel = Channel::default();
+        let items = ChannelReadingOwned::Items { items: Count::new(3) };
+        channel.take(&items, at(1), Nanos::new(300_000));
+        assert_eq!(channel.rate(), None, "3 items in 0.3 ms are not 10 000 a second");
+        channel.take(&items, at(2), seconds(1));
+        assert_eq!(channel.rate(), Some(3.0));
     }
 
     /// A reading of `channels` over the second up to `at`, while the recording `number` runs.

@@ -221,6 +221,56 @@ async fn a_reader_goes_on_when_the_device_is_back() {
     until(&mut readings, |reading| reading.source == current() && reading.state == InputState::Listening).await;
 }
 
+/// The stream of the fake Portwright under pw0 that ends after a few items.
+fn ticks() -> SourceRefOwned {
+    source("pw0", "ticks")
+}
+
+/// What `readings` tell until pw0's `ticks` were opened `opens` times more.
+async fn told_over(bench: &Bench, readings: &mut ItemStream<SourceReadingOwned>, opens: u64) -> Vec<SourceReadingOwned> {
+    let until = bench.device.ticks().opens().get() + opens;
+    let mut told = Vec::new();
+    while bench.device.ticks().opens().get() < until {
+        assert!(told.len() < READINGS_MAX, "the stream is opened again: {told:?}");
+        told.push(readings.next().await.expect("the readings go on").expect("no error"));
+    }
+    told
+}
+
+/// A stream that ends while its device is there is opened again, and its input stands as it did meanwhile.
+#[tokio::test(start_paused = true)]
+async fn an_input_whose_stream_ends_and_opens_again_keeps_its_state() {
+    let bench = Bench::new();
+    let mut readings = follow(&bench, &Bench::person(), vec![ticks()]).await.expect("followed");
+    let told = told_over(&bench, &mut readings, 4).await;
+    assert!(told.len() >= 3, "each time it gives what came: {told:?}");
+    assert!(told.iter().all(|reading| reading.state == InputState::Listening), "{told:?}");
+    // its items a second count the time it was not open
+    assert!(told.iter().skip(1).all(|reading| reading.over.get() >= 900_000_000), "{told:?}");
+}
+
+/// The second in which a stream is opened again hides neither that its device left nor that it does not open.
+#[tokio::test(start_paused = true)]
+async fn an_input_whose_stream_ended_says_soon_that_it_is_gone_or_fails() {
+    for (leaves, expected) in [(true, InputState::Absent), (false, InputState::Closed)] {
+        let bench = Bench::new();
+        let mut readings = follow(&bench, &Bench::person(), vec![ticks()]).await.expect("followed");
+        told_over(&bench, &mut readings, 1).await;
+        if leaves {
+            bench.commands.unmount("pw0");
+        } else {
+            bench.device.ticks().refuse();
+        }
+        let since = tokio::time::Instant::now();
+        until(&mut readings, |reading| reading.state == expected).await;
+        assert!(since.elapsed() <= Duration::from_secs(2), "{expected:?} after {:?}", since.elapsed());
+        for _ in 0..20 {
+            let state = until(&mut readings, |_| true).await.state;
+            assert_eq!(state, expected, "it goes on saying so");
+        }
+    }
+}
+
 /// A device that refuses one of the inputs asked for keeps no level of the others away, and is asked again.
 #[tokio::test(start_paused = true)]
 async fn an_input_that_refuses_hides_no_other() {

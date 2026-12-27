@@ -23,16 +23,24 @@ use ww_si::Nanos;
 
 /// A session whose hub finds one Portwright, serial 0A1B.
 fn session() -> TestSession {
+    session_of(FakePortwright::new())
+}
+
+/// A session whose hub finds `portwright` alone, serial 0A1B.
+fn session_of(portwright: FakePortwright) -> TestSession {
     let session = TestSession::new("roman", [1; 16]);
     let hub = FakeHub::new();
-    hub.plug("portwright", "0A1B", Arc::new(FakePortwright::new()));
+    hub.plug("portwright", "0A1B", Arc::new(portwright));
     session.commands().use_hub(Arc::new(hub));
     session
 }
 
 #[test]
 fn connect_a_device_leads_to_the_device_list() {
-    let mut h = app_on(session());
+    let portwright = FakePortwright::new();
+    // a stream that ends and opens again has a rate that depends on the time it took
+    portwright.ticks().refuse();
+    let mut h = app_on(session_of(portwright));
     h.get_by_label("Connect a device").click();
     h.run_steps(4);
     assert_eq!(h.state().app().page(), Page::Devices);
@@ -44,7 +52,7 @@ fn connect_a_device_leads_to_the_device_list() {
     crate::keep::until(&mut h, "the device's sources listed", |h| {
         h.query_by_label("Record portwright0 plug.current").is_some()
     });
-    // the panel listens to every input; five of the fake's streams end at once or after a few items
+    // the panel listens to every input; five of the fake's streams give nothing
     crate::keep::until(&mut h, "the inputs listened to", |h| {
         h.query_all_by_label("live").count() == 10 && h.query_all_by_label("not listening").count() == 5
     });

@@ -265,6 +265,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - A timeline that comes back into view shows one play bar from its first frame, not two (TL-233).
+- An input whose stream ends and opens again keeps its state and place in the Record panel (REC-16).
 - Muting, soloing or starting a recording while sound plays leaves no gap, and the recording keeps its start (FILE-19).
 - Loading a layout leaves the playhead, play and sound as they are; only tiles, sizes and zoom change (PLAT-9, SCR-13).
 - The registers of an I2C bus start with no chip: the person chooses it, and no BQ76952 is assumed (I2C-3).
