@@ -1,4 +1,4 @@
-//! The end of a lane as its player is told it: a take that still records moves it on (TL-376).
+//! The end of the lanes that play together as their player is told it: a take that still records moves it on (TL-376).
 //!
 //! Play that reaches the newest sample waits until the take is [CUSHION] further, then goes on that far behind it.
 //! Followed sample by sample it would run dry at every callback of the device, a stutter in place of one short rest.
@@ -27,7 +27,7 @@ pub(super) struct Course {
     pub latency: Duration,
 }
 
-/// The end of a lane, for the player and for the timeline that drives it.
+/// The end of the lanes, for the player and for the timeline that drives it.
 pub(super) struct Edge {
     reach: Reach,
     end: End,
@@ -64,9 +64,20 @@ impl Edge {
         *locked(&self.told)
     }
 
-    /// Looks how far the lane reaches now, for a play on `course`; none while it rests or plays backward.
+    /// Takes `reach` in place of the one before, as lanes joined or left. A play that goes on behind a take, or waits at
+    /// its end, does so still; the lanes start where they did.
+    pub(super) fn renew(&mut self, reach: Reach) {
+        let reached = reach.now();
+        self.reach = reach;
+        self.end = self.end.renewed(reached);
+        if let Some(span) = eventfull_time::TickSpan::new(reached.span.start(), self.end.at) {
+            *locked(&self.told) = Extent { span, live: self.end.grows };
+        }
+    }
+
+    /// Looks how far the lanes reach now, for a play on `course`; none while it rests or plays backward.
     pub(super) fn look(&mut self, course: Option<Course>) {
-        // the end of a lane without a take that records never moves
+        // the end of lanes without a take that records never moves
         if !self.end.grows {
             return;
         }
@@ -79,6 +90,16 @@ impl Edge {
 }
 
 impl End {
+    /// The end to go on with once other lanes reach as far as `reached`: the one before where that lies behind a take
+    /// that records, so play keeps its distance to it.
+    fn renewed(self, reached: Reached) -> Self {
+        let there = reached.span.end();
+        if self.grows && reached.grows && self.at <= there {
+            return self;
+        }
+        Self { at: there, grows: reached.grows, waits: false }
+    }
+
     /// The end to tell once the lane reaches as far as `reached`.
     fn next(self, reached: Reached, course: Option<Course>) -> Self {
         let there = reached.span.end();
@@ -143,6 +164,17 @@ mod tests {
         let gone_on = held.next(reached(5_420, true), at(4_999));
         assert_eq!(gone_on, end(5_420), "then play goes on");
         assert_eq!(gone_on.next(reached(5_430, true), at(5_009)), end(5_430), "and does not wait again");
+    }
+
+    #[test]
+    fn lanes_that_join_keep_a_wait_and_move_an_end_that_stood() {
+        let held = End { waits: true, ..end(5_000) };
+        assert_eq!(held.renewed(reached(5_100, true)), held, "play waits on for its cushion");
+        let closed = End { grows: false, ..end(5_000) };
+        assert_eq!(closed.renewed(reached(7_000, true)), end(7_000), "a take began past the file's end");
+        assert_eq!(end(5_000).renewed(reached(4_000, true)), end(4_000), "a take that holds less");
+        let ended = End { at: Tick(8_000 * MS), grows: false, waits: false };
+        assert_eq!(end(5_000).renewed(reached(8_000, false)), ended, "no take is left");
     }
 
     #[test]

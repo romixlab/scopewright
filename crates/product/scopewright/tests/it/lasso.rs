@@ -297,12 +297,10 @@ fn the_person_picks_one_of_two_agents() {
     until(&mut h, "the outline goes with the message", |h| h.query_by_label("sw:1").is_none());
 }
 
-/// Draws over the one terminal shown, whose text says [READY], and gives that to agent `of`; what this agent reads
-/// there, with its number of colours.
-fn over_terminal(h: &mut App, session: &TestSession, of: u32) -> (AreaOwned, usize) {
+/// Draws around `on` and gives that to agent `of`; what this agent reads there, and the pixels it gets.
+pub(crate) fn give(h: &mut App, session: &TestSession, (on, of): (Rect, u32)) -> (AreaOwned, Vec<u8>) {
     let seat = session.commands().agents().seats()[of as usize].clone();
-    let screen = h.get_by_label("Terminal").rect();
-    lasso(h, screen.shrink(20.0));
+    lasso(h, on);
     until(h, "the menu", |h| h.query_by_label("Copy picture").is_some());
     h.run_steps(3);
     h.get_by_label_contains(SEND).click();
@@ -324,8 +322,16 @@ fn over_terminal(h: &mut App, session: &TestSession, of: u32) -> (AreaOwned, usi
     let area = block_on(session.served().areas().list(&cx)).expect("readable")[0].area;
     let picture = block_on(session.served().picture().take(&cx, Subject::Area(area), FULL)).expect("its own");
     let image = eframe::icon_data::from_png_bytes(&picture.png).expect("a PNG file");
-    let colours: std::collections::HashSet<&[u8]> = image.rgba.chunks(4).collect();
-    (block_on(session.served().areas().look(&cx, area)).expect("its own"), colours.len())
+    (block_on(session.served().areas().look(&cx, area)).expect("its own"), image.rgba)
+}
+
+/// Draws over the one terminal shown, whose text says [READY], and gives that to agent `of`; what this agent reads
+/// there, with its number of colours.
+fn over_terminal(h: &mut App, session: &TestSession, of: u32) -> (AreaOwned, usize) {
+    let screen = h.get_by_label("Terminal").rect();
+    let (area, pixels) = give(h, session, (screen.shrink(20.0), of));
+    let colours: std::collections::HashSet<&[u8]> = pixels.chunks(4).collect();
+    (area, colours.len())
 }
 
 #[test]

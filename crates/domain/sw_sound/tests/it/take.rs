@@ -12,7 +12,7 @@ use std::collections::BTreeSet;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::time::Duration;
 use sw_capture::Captures;
-use sw_sound::{LaneSound, TrackSound};
+use sw_sound::{LaneSound, TimelineMix, TrackSound};
 
 const RATE: u32 = 192_000;
 /// What the card delivers: 24 bits in 32, two channels.
@@ -165,10 +165,13 @@ fn the_lane_reaches_further_as_the_take_records() {
     let second = reach.now();
     assert_eq!(second.span.end().0 - first.span.end().0, 10 * BLOCK_NS, "it moved on with the take");
 
-    let at_newest = LaneSound::at_edge(&take.captures, Take::after(30), Ticks(1_000_000_000)).expect("a read");
-    assert!(at_newest.is_some(), "a play from the newest sample finds the lane");
-    let after_long = LaneSound::at_edge(&take.captures, Take::after(300), Ticks(1_000_000_000)).expect("a read");
-    assert!(after_long.is_none(), "one far past it does not");
+    let heard_from = |at| {
+        let lanes = LaneSound::all(&take.captures).expect("a read");
+        TimelineMix::heard_from(lanes, at, Ticks(1_000_000_000)).len()
+    };
+    assert_eq!(heard_from(START), 1, "a play from its start hears the lane");
+    assert_eq!(heard_from(Take::after(30)), 1, "one from the newest sample waits there for the next");
+    assert_eq!(heard_from(Take::after(300)), 0, "one far past it does not");
     assert!(LaneSound::is_recorded(&take.captures).expect("a read"), "sound is recorded");
 
     take.end();

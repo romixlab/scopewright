@@ -43,6 +43,7 @@ mod session;
 mod shown;
 mod sound;
 mod sound_card;
+mod sounds;
 mod span;
 mod spectrogram;
 mod spectrum;

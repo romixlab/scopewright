@@ -525,7 +525,9 @@ fn close_tapes(session: &Session, saved: bool, captures: Option<Captures>) -> Re
         *tapes = Tapes::new(captures, session.record);
     }
     session.swapped(&tapes);
+    let sounds = tapes.sounds_chosen();
     drop(tapes);
+    session.view().set_sounds(sounds);
     session.leave(&left);
     Ok(())
 }

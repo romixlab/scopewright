@@ -103,8 +103,8 @@ pub(crate) struct Linked {
 }
 
 impl Linked {
-    /// Takes in how the program of `seat` is connected; nothing for a program that is over, a shell, or a command that
-    /// never connected. The window of `ctx` is drawn when that changes.
+    /// Takes in how the program of `seat` is connected; nothing for a program that is over, a shell of this PC, or a command
+    /// that never connected. The window of `ctx` is drawn when that changes.
     pub(crate) fn look(&mut self, ctx: &Context, commands: &Commands, seat: &Seat) {
         self.line = self.found(ctx, commands, seat);
         let state = self.line.as_ref().map(|line| line.state);
@@ -112,7 +112,8 @@ impl Linked {
     }
 
     fn found(&mut self, ctx: &Context, commands: &Commands, seat: &Seat) -> Option<Line> {
-        if seat.preset == Preset::Shell {
+        // one on another PC finds the server in its variables, so an agent the person starts in it may connect
+        if seat.preset == Preset::Shell && seat.host.is_none() {
             return None;
         }
         let (now, agents) = (commands.now(), commands.agents());
@@ -191,9 +192,11 @@ fn rest(link: Link, now: SessionTime) -> Option<Duration> {
 fn state(link: Link, (preset, host): (Preset, Option<&str>), (now, takes_agents): (SessionTime, bool)) -> Option<(State, Option<String>)> {
     let is_open = match link {
         Link::Joined => return Some((State::Joined, None)),
+        // an agent the person started in a shell is over
+        Link::Lost if preset == Preset::Shell => return None,
         Link::Lost => return Some((State::Lost, Some(lost(preset)))),
         // A command may be any program: nothing says that it should connect.
-        Link::Awaited { .. } if preset == Preset::Other => return None,
+        Link::Awaited { .. } if matches!(preset, Preset::Other | Preset::Shell) => return None,
         Link::Awaited { is_open, .. } => is_open,
     };
     if takes_agents && rest(link, now).is_some() {
@@ -218,6 +221,12 @@ fn lost(preset: Preset) -> String {
 
 /// As [why] for an agent on the PC `host`, of which no connection came.
 fn why_far(preset: Preset, host: &str) -> String {
+    if preset == Preset::Gemini {
+        return format!(
+            "Gemini takes no MCP server from the app on another PC. Add one to its settings on {host}: SCOPEWRIGHT_MCP holds its \
+             command line there"
+        );
+    }
     let name = preset.name();
     format!(
         "Nothing came from {host} yet. Answer the questions of ssh and of {name} in the terminal first. Then look at what may \
@@ -279,6 +288,8 @@ mod tests {
     #[test]
     fn one_on_another_pc_is_told_what_may_stop_it() {
         let link = awaited(false);
+        let (_, why) = state(link, (Preset::Gemini, Some("build")), (at(20), true)).expect("a line");
+        assert!(why.expect("why not").contains("SCOPEWRIGHT_MCP"), "Gemini gets no server there");
         let (_, why) = state(link, (Preset::Claude, Some("build")), (at(20), true)).expect("a line");
         assert!(why.is_some_and(|why| why.contains("from build") && why.contains("firewall")));
     }
@@ -293,6 +304,10 @@ mod tests {
     #[test]
     fn a_command_is_told_of_only_once_it_joined() {
         assert_eq!(told(awaited(false), Preset::Other, 60, true), None);
+        for link in [awaited(false), Link::Lost] {
+            assert_eq!(told(link, Preset::Shell, 60, true), None, "a shell needs no connection");
+        }
+        assert_eq!(told(Link::Joined, Preset::Shell, 60, true), Some((State::Joined, String::new())));
         assert_eq!(told(Link::Joined, Preset::Other, 60, true), Some((State::Joined, String::new())));
         assert_eq!(told(Link::Lost, Preset::Other, 60, true).map(|(state, _)| state), Some(State::Lost));
     }

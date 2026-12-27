@@ -8,6 +8,9 @@
 //! caller move to it, as to a project on `session.open`: its first frame has every scene, and the timeline opens on
 //! their span. The empty session the caller left closes. For the person a pretend dongle comes with it
 //! ([crate::demo_dongle]), where the devices' port has one; an agent gets the scenes alone.
+//!
+//! With the setting `start.script_tour` the loop's tour comes along as scripts over stretches of the timeline (SCR-13). The
+//! scenes then lie at the loop's times, so each is recorded while its script shows it, and the XY view opens in its stretch.
 
 use crate::layouts::LayoutsArea;
 use crate::opening;
@@ -15,16 +18,21 @@ use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use sw_api_types::{ActorId, ActorKind, RunId, SeriesChannel, SessionId, SessionTime, TrackPair, TrackRef, WidgetSourceOwned};
-use sw_demo::{Take, Written};
+use sw_api_types::{ActorId, ActorKind, RunId, SeriesChannel, SessionId, SessionTime, TimeRange, TrackPair, TrackRef, WidgetSourceOwned};
+use sw_demo::{Take, TourPart, TourStretch, Written};
+use sw_items::project_script::{ScriptPurpose, StoredScriptOwned};
+use sw_items::script_entry::{EntryPasses, EntryRuns, EntryWays, ScriptEntryOwned};
 use sw_layouts_api::LayoutError;
+use sw_script::shipped::{self, Shipped};
+use sw_script::store::Name;
 use sw_session::{FileRun, Joins};
 use sw_session_api::SessionError;
 use sw_session_host::calls::{connection, tape_error};
+use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
-use ww_si::Nanos;
+use ww_si::{Micros, Nanos};
 
 /// The name of the write of the scenes, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 pub const DEMO_TASK: &str = "sw-demo";
@@ -61,17 +69,89 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<Sess
 /// outputs.
 async fn fill(process: &Arc<Process>, cx: &CallContext, (session, actor): (&Arc<Session>, ActorId)) -> Reply<()> {
     let writer = Arc::clone(session);
-    let written = sw_session_host::host::blocking(&*session.tasks, DEMO_TASK, move || write(&writer)).await??;
+    let from = session.clock.now();
+    let has_tour = has_tour(process, session);
+    let written = sw_session_host::host::blocking(&*session.tasks, DEMO_TASK, move || write(&writer, from, has_tour)).await??;
     analyse((session, actor), &written)?;
-    open_xy(process, (cx, session), &written)
+    if !has_tour {
+        return open_xy(process, (cx, session), &written);
+    }
+    session.tapes().bring_tour(&tour_scripts(), &tour_entries(from), from).map_err(|error| {
+        crate::marks::demo_failed("its tour was not put on the timeline", &error);
+        Error::internal(error.to_string())
+    })?;
+    sw_scripts::project_changed(&**process, session, actor).await;
+    Ok(())
 }
 
-/// Writes each scene whole on a file's run of `session`, a tape each, one after another from now: each scene's run
-/// with the tracks it wrote.
-fn write(session: &Session) -> Reply<Vec<(RunId, Written)>> {
-    let mut at = session.clock.now();
+/// Whether the demo of `session` comes with its tour as scripts: the setting says so, and this build runs scripts.
+fn has_tour(process: &Process, session: &Session) -> bool {
+    cfg!(not(target_arch = "wasm32")) && locked(&process.settings).settings_of(session.id).start.script_tour
+}
+
+/// The script that plays `part` of the tour.
+fn script_of(part: TourPart) -> Shipped {
+    match part {
+        TourPart::Word => shipped::TOUR_WORD,
+        TourPart::Mark => shipped::TOUR_MARK,
+        TourPart::Sound => shipped::TOUR_SOUND,
+        TourPart::Pwm => shipped::TOUR_PWM,
+        TourPart::Xy => shipped::TOUR_XY,
+        TourPart::Can => shipped::TOUR_CAN,
+    }
+}
+
+/// The parts of the tour with the number of the script of each.
+fn numbered() -> impl Iterator<Item = (u32, TourStretch)> {
+    (1..).zip(sw_demo::TOUR)
+}
+
+/// The scripts of the tour, each with its name.
+fn tour_scripts() -> Vec<(Name, StoredScriptOwned)> {
+    let script = |(id, stretch): (u32, TourStretch)| {
+        let Shipped { name, text } = script_of(stretch.part);
+        let script = StoredScriptOwned {
+            id,
+            used_as: ScriptPurpose::Program,
+            revision: 1,
+            text: MaxLen::new(text.to_owned()).expect("a shipped script fits a project"),
+        };
+        (MaxLen::new(name.to_owned()).expect("its name is short"), script)
+    };
+    numbered().map(script).collect()
+}
+
+/// The stretches of the tour of a demo whose first scene begins at `from`. Play starts the script of each forwards only.
+fn tour_entries(from: SessionTime) -> Vec<(TimeRange, ScriptEntryOwned)> {
+    let entry = |(script, stretch): (u32, TourStretch)| {
+        let range = TimeRange { start: later(from, stretch.from), end: later(from, stretch.to) };
+        let entry = ScriptEntryOwned {
+            script,
+            runs: EntryRuns::InPlay,
+            ways: EntryWays::Forwards,
+            passes: EntryPasses::Each,
+            is_on: true,
+            settings: MaxLen::new(String::new()).expect("nothing fits"),
+        };
+        (range, entry)
+    };
+    numbered().map(entry).collect()
+}
+
+/// The time `by` after `at`.
+fn later(at: SessionTime, by: Micros<u32>) -> SessionTime {
+    SessionTime::new(Nanos::new(at.raw() + i64::from(by.get()) * 1_000))
+}
+
+/// Writes each scene whole on a file's run of `session`, a tape each, one after another from `from`, or at the loop's times
+/// for a tour: each scene's run with the tracks it wrote.
+fn write(session: &Session, from: SessionTime, has_tour: bool) -> Reply<Vec<(RunId, Written)>> {
+    let mut at = from;
     let mut written = Vec::with_capacity(Take::ALL.len());
     for take in Take::ALL {
+        if has_tour {
+            at = later(from, sw_demo::scene_start(take));
+        }
         let joins = Joins::Own(Some(MaxLen::new(take.name().to_owned()).expect("a scene's name fits a tape's")));
         let mut run = session.tapes().begin_file(&joins, None, at).map_err(tape_error)?;
         run.name(MaxLen::new(take.name().to_owned()).expect("a scene's name fits a file's"));

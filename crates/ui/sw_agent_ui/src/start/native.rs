@@ -16,6 +16,7 @@ use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::Promise;
 
 mod local;
+mod look;
 mod remote;
 
 /// The login shell's environment, asked for once per app. It holds the person's keys: never logged.
@@ -72,6 +73,8 @@ pub(super) struct Jobs {
     look: Option<Promise<Known, Failed>>,
     start: Option<Promise<Begun, Failed>>,
     connect: Option<Promise<Arc<Running>, Failed>>,
+    /// The look at another PC.
+    there: Option<Promise<(), Failed>>,
     /// The start the page shows is of the tile this one was built from.
     awaits: bool,
 }

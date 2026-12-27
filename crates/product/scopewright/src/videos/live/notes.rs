@@ -5,13 +5,15 @@
 
 use eframe::egui::{Pos2, Rect};
 use std::collections::VecDeque;
-use sw_api::sw_api_types::{SessionTime, TrackId};
+use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_picture_api::video::{ClipSpan, Speed};
 use sw_timeline_ui::PlayingNow;
+use sw_video::Sounds;
 use ww_si::units::Frame;
 use ww_si::{Count, Index, Nanos};
 
 use super::subject::Spot;
+use crate::pictures::floats::Floats;
 use crate::videos::camera::Framing;
 
 /// Most passes remembered: a frame older than the oldest of them is left out.
@@ -145,11 +147,11 @@ impl Part {
 }
 
 /// What the timelines of the project played in a pass.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub(super) struct Playing {
     pub(super) at: Option<SessionTime>,
     pub(super) speed: Speed,
-    pub(super) lane: Option<TrackId>,
+    pub(super) sounds: Sounds,
 }
 
 impl Playing {
@@ -158,12 +160,16 @@ impl Playing {
         let since = common - now.when;
         if since.abs() > WORD_MAX {
             let speed = Speed { times: 0, ..now.speed };
-            return Self { at: now.at, speed, lane: None };
+            return Self { at: now.at, speed, sounds: Sounds::Nothing };
         }
         let moved = since * f64::from(now.speed.times) / f64::from(now.speed.over.max(1));
         let moved = (moved * SECOND).round() as i64;
         let at = now.at.map(|at| SessionTime::new(Nanos::new(at.raw().saturating_add(moved))));
-        Self { at, speed: now.speed, lane: now.lane }
+        Self {
+            at,
+            speed: now.speed,
+            sounds: now.without.map_or(Sounds::Nothing, Sounds::AllBut),
+        }
     }
 }
 
@@ -303,7 +309,7 @@ impl Notes {
     /// What played in the passes after the first `count` that showed the subject.
     pub(super) fn played(&self, count: Count<Frame, u64>) -> Vec<(ClipSpan, Playing)> {
         let new = self.ring.iter().filter(|note| note.number.get() > count.get());
-        new.filter_map(|note| Some((note.film?, note.playing?))).collect()
+        new.filter_map(|note| Some((note.film?, note.playing.clone()?))).collect()
     }
 
     /// What to make of the frame drawn `at`, whose pixels came when `count` passes were noted.
@@ -326,17 +332,22 @@ impl Notes {
     fn good(&self, first: &Note, around: &[&Note]) -> Option<Good> {
         let (film, spot) = (first.film?, first.spot.as_ref()?);
         let mut grey: Vec<Rect> = Vec::new();
+        let mut floats = Floats::default();
         for note in around {
             let other = note.spot.as_ref().filter(|other| spot.stayed(other))?;
             grey.extend(&other.grey);
+            floats.join(&other.floats);
         }
         // what lay on it a pass before may still be there
         let before = self.ring.iter().rev().find(|note| note.at < first.at).and_then(|note| note.spot.as_ref());
-        grey.extend(before.into_iter().filter(|before| before.window == spot.window).flat_map(|before| &before.grey));
+        if let Some(before) = before.filter(|before| before.window == spot.window) {
+            grey.extend(&before.grey);
+            floats.join(&before.floats);
+        }
         grey.dedup();
         Some(Good {
             film,
-            framing: Framing { cut: spot.cut.clone(), grey, pointer: first.pointer },
+            framing: Framing { cut: spot.cut.clone(), grey, floats, pointer: first.pointer },
             title: spot.title.clone(),
         })
     }
@@ -347,7 +358,10 @@ mod tests {
     use super::*;
     use crate::pictures::develop::Cut;
     use eframe::egui::{Context, ViewportId, pos2};
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
     use sw_across::WindowId;
+    use sw_api::sw_api_types::TrackId;
     use ve_picture::{Outline, Tool};
 
     const STEP: Nanos<u64> = Nanos::new(100_000_000);
@@ -365,6 +379,7 @@ mod tests {
             window: WindowId::of(&Context::default()),
             cut: Cut::Lasso(outline),
             grey: grey.to_vec(),
+            floats: Floats::default(),
             title: "Tile".to_owned(),
         })
     }
@@ -480,11 +495,12 @@ mod tests {
             when: 5.0,
             at: Some(SessionTime::new(Nanos::new(1_000_000_000))),
             speed: Speed { times: 2, over: 1 },
-            lane: Some(TrackId(1)),
+            without: Some(Arc::new(BTreeSet::from([TrackId(1)]))),
         };
-        let playing = Playing::at(now, 5.25);
+        let playing = Playing::at(now.clone(), 5.25);
+        assert_eq!(playing.sounds, Sounds::AllBut(Arc::new(BTreeSet::from([TrackId(1)]))), "all but the one left out");
         assert_eq!(playing.at, Some(SessionTime::new(Nanos::new(1_500_000_000))));
-        let late = Playing::at(now, 9.0);
-        assert_eq!((late.at, late.speed.times, late.lane), (now.at, 0, None), "its timeline is gone");
+        let late = Playing::at(now.clone(), 9.0);
+        assert_eq!((late.at, late.speed.times, late.sounds), (now.at, 0, Sounds::Nothing), "its timeline is gone");
     }
 }

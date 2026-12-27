@@ -2,16 +2,16 @@
 
 use crate::edits;
 use crate::process::Process;
+use crate::tour;
 use std::sync::Arc;
 use sw_api_types::{
     ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackRef,
     ViewStateOwned,
 };
-use sw_session::{Cursor, Editor, Mover, PlayAsk, Pointer, Tapes};
+use sw_session::{Cursor, Editor, Mover, PlayAsk, Pointer, Tapes, View};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
-use sw_session_host::refused_unbuilt;
 use sw_view_api::{
     CAPTION_MAX, CaptionOwned, GLIDE_MAX, LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PlayTold, PresenceOwned,
     StretchJump, ViewError,
@@ -38,6 +38,37 @@ impl<'a> ViewArea<'a> {
     fn mover(&self, cx: &CallContext) -> Result<Mover, Error> {
         let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         Ok(Mover { actor: me.id, kind: me.kind })
+    }
+
+    /// Notes that `by` showed another place: when a person did, their hand is on the view.
+    fn shown_by(&self, cx: &CallContext, by: Mover) -> Result<(), CallError<ViewError>> {
+        if by.kind == ActorKind::Person {
+            tour::take_over(&*self.process.session(cx)?);
+        }
+        Ok(())
+    }
+
+    /// Changes with `choose` which tracks are muted or soloed; when that is new, the project keeps it.
+    fn choose_sounds(
+        &self,
+        cx: &CallContext,
+        choose: impl FnOnce(&mut View, Mover) -> Result<bool, ViewError>,
+    ) -> Result<(), CallError<ViewError>> {
+        let session = self.process.session(cx)?;
+        let by = self.mover(cx)?;
+        let chosen = {
+            let mut view = session.view();
+            let is_new = choose(&mut view, by).map_err(CallError::Api)?;
+            is_new.then(|| view.sounds().clone())
+        };
+        let Some(chosen) = chosen else { return Ok(()) };
+        session.note(ChangeKind::View);
+        // another process writes the project of a read-only session: there the choice lasts as long as the session
+        if session.read_only() {
+            return Ok(());
+        }
+        let kept = session.change_tapes(|tapes| tapes.keep_sounds(&chosen));
+        kept.map_err(|e| Error::internal(format!("the project does not keep the tracks muted and soloed: {e}")).into())
     }
 
     /// Asks `ask` of the session's timeline, and wakes it.
@@ -127,12 +158,14 @@ impl sw_view_api::View for ViewArea<'_> {
 
     async fn show_link(&self, cx: &CallContext, link: LinkId) -> Result<(), CallError<ViewError>> {
         let by = self.mover(cx)?;
-        sw_links::show(&**self.process, cx, by, link)
+        sw_links::show(&**self.process, cx, by, link)?;
+        self.shown_by(cx, by)
     }
 
     async fn show_target(&self, cx: &CallContext, target: TargetOwned) -> Result<(), CallError<ViewError>> {
         let by = self.mover(cx)?;
-        crate::panel_lanes::show_target(self.process, cx, by, &target)
+        crate::panel_lanes::show_target(self.process, cx, by, &target)?;
+        self.shown_by(cx, by)
     }
 
     async fn follow(&self, cx: &CallContext, actor: ActorId, on: bool) -> Result<(), CallError<ViewError>> {
@@ -210,43 +243,55 @@ impl sw_view_api::View for ViewArea<'_> {
         if during > GLIDE_MAX {
             return Err(CallError::Api(ViewError::GlideTooLong { max: GLIDE_MAX }));
         }
-        self.ask_play(cx, PlayAsk::Glide { to: range, during })
+        self.ask_play(cx, PlayAsk::Glide { to: range, during })?;
+        // a glide of the person's is their hand on the view: who follows the presence hears of it
+        self.process.session(cx)?.publish_presence();
+        Ok(())
     }
 
     async fn set_play(&self, cx: &CallContext, play: PlayTold) -> Result<(), CallError<ViewError>> {
-        Ok(sw_script_track::play_told(self.process, cx, play)?)
+        sw_script_track::play_told(self.process, cx, play)?;
+        self.process.session(cx)?.view().told(&play);
+        Ok(())
     }
 
-    async fn caption(&self, _cx: &CallContext, _text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
-        refused_unbuilt!("view.caption", Some("`view.point` with a note shows a text at a place."))
+    async fn caption(&self, cx: &CallContext, text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
+        let session = self.process.session(cx)?;
+        tour::say(&session, self.mover(cx)?, text)
     }
 
-    async fn wait_next(&self, _cx: &CallContext, _text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
-        refused_unbuilt!("view.wait_next", None)
+    async fn wait_next(&self, cx: &CallContext, text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
+        let session = self.process.session(cx)?;
+        tour::wait_next(&session, self.mover(cx)?, text).await
     }
 
     async fn captioned(&self, cx: &CallContext) -> Result<Option<CaptionOwned>, CallError<ViewError>> {
-        Ok(crate::tour::caption(&*self.process.session(cx)?))
+        Ok(tour::caption(&*self.process.session(cx)?))
     }
 
     async fn next(&self, cx: &CallContext) -> Result<(), CallError<ViewError>> {
-        // nobody waits: no command sets a caption yet
-        self.process.session(cx)?;
+        tour::next(&*self.process.session(cx)?);
+        Ok(())
+    }
+
+    async fn take_over(&self, cx: &CallContext) -> Result<(), CallError<ViewError>> {
+        tour::take_over(&*self.process.session(cx)?);
         Ok(())
     }
 
     async fn silence(&self, cx: &CallContext, tracks: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>) -> Result<(), CallError<ViewError>> {
-        let session = self.process.session(cx)?;
-        let by = self.mover(cx)?;
-        let is_new = session.view().silence(by, tracks).map_err(CallError::Api)?;
-        if is_new {
-            session.note(ChangeKind::View);
-        }
-        Ok(())
+        self.choose_sounds(cx, |view, by| view.silence(by, tracks))
     }
 
     async fn silenced(&self, cx: &CallContext) -> Result<MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>, CallError<ViewError>> {
-        let session = self.process.session(cx)?;
-        Ok(session.view().silenced().clone())
+        Ok(self.process.session(cx)?.view().sounds().muted.clone())
+    }
+
+    async fn solo(&self, cx: &CallContext, tracks: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>) -> Result<(), CallError<ViewError>> {
+        self.choose_sounds(cx, |view, by| view.solo(by, tracks))
+    }
+
+    async fn soloed(&self, cx: &CallContext) -> Result<MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>, CallError<ViewError>> {
+        Ok(self.process.session(cx)?.view().sounds().soloed.clone())
     }
 }

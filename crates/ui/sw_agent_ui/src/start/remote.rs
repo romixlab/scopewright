@@ -6,13 +6,7 @@ use sw_agent::{Preset, Remote};
 use ve_theme::segments::{Segment, Segments};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _, props};
 
-/// The command filled in for `preset`.
-pub(super) fn command_of(preset: Preset) -> &'static str {
-    preset.program().unwrap_or_default()
-}
-
 /// The name of `draft`: the typed one, or one made of what it starts and where.
-#[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a browser starts none"))]
 pub(super) fn named(draft: &Remote) -> Remote {
     let typed = draft.name.trim();
     let name = if typed.is_empty() {
@@ -31,7 +25,11 @@ pub(super) fn line_of(remote: &Remote) -> String {
     } else {
         folder.trim()
     };
-    format!("{} on {}, in {folder}", command.trim(), host.trim())
+    let command = match remote.preset {
+        Preset::Shell if remote.is_own_command() => "a shell",
+        _ => command.trim(),
+    };
+    format!("{command} on {}, in {folder}", host.trim())
 }
 
 impl StartPage {
@@ -126,22 +124,24 @@ impl StartPage {
             let segment = Segment::text(preset.name(), tip).named(format!("{} there", preset.name()));
             (preset, segment)
         };
-        let presets = Remote::PRESETS.map(|preset| match preset {
+        let presets = Preset::ALL.map(|preset| match preset {
             Preset::Other => segment(preset, "Any command: it finds the MCP server for its agent in SCOPEWRIGHT_MCP_CONFIG"),
-            preset => segment(preset, "Scopewright adds the arguments that connect it"),
+            Preset::Gemini => segment(preset, "It finds the command line of the MCP server for its settings in SCOPEWRIGHT_MCP"),
+            Preset::Shell => segment(preset, "Your login shell there"),
+            Preset::Claude | Preset::Codex => segment(preset, "Scopewright adds the arguments that connect it"),
         });
         let picked = Segments::new("sw_agent_ui.far").choice(&draft.preset, presets).show(ui).picked;
         if let Some(preset) = picked.filter(|preset| *preset != draft.preset) {
-            if [command_of(draft.preset), ""].contains(&draft.command.trim()) {
-                command_of(preset).clone_into(&mut draft.command);
+            if [Remote::own_command(draft.preset), ""].contains(&draft.command.trim()) {
+                Remote::own_command(preset).clone_into(&mut draft.command);
             }
             draft.preset = preset;
         }
         let tip = "The command line that starts the agent there. The shell of that PC reads it, and the arguments of Claude or \
                    Codex follow it";
         field(ui, &mut draft.command, ("Command line there", "Such as claude", tip));
-        self.far_folder_ui(ui);
-        let draft = &mut self.picks.far;
+        let tip = "The folder on that PC the command starts in; ~ is your home folder there";
+        field(ui, &mut draft.folder, ("Folder there", "Your home folder there", tip));
         let tip = "What this list calls it. One of the same name is replaced";
         field(ui, &mut draft.name, ("Name", "Such as Claude on build", tip));
     }

@@ -1,12 +1,16 @@
 //! The sound of a film: each stretch of a lane at its sample, silence elsewhere.
 
+use std::collections::BTreeSet;
+use std::sync::Arc;
 use sw_api_types::{SessionTime, TrackId};
 use sw_picture_api::video::{ClipSpan, Speed};
-use sw_video::{Heard, LaneSounds, SoundLost, heard};
+use sw_video::{Heard, LaneSounds, SoundLost, Sounds, heard};
 use ww_si::units::Sample;
 use ww_si::{Count, Nanos};
 
 const LANE: TrackId = TrackId(7);
+/// A lane that sounds with it.
+const OTHER: TrackId = TrackId(9);
 /// A lane that cannot be read.
 const GONE: TrackId = TrackId(8);
 const MS: u64 = 1_000_000;
@@ -41,6 +45,13 @@ impl LaneSounds for Indexed {
         let value = |at: i64| if at < 0 || self.gap.contains(&at) { 0.0 } else { at as f32 };
         Ok(given.flat_map(|at| [value(at), -value(at)]).collect())
     }
+
+    /// The lane and a second one as loud, unless they are left out.
+    fn mixed(&mut self, left_out: &BTreeSet<TrackId>, from: SessionTime, count: Count<Sample, u32>) -> Result<Vec<f32>, SoundLost> {
+        let heard = [LANE, OTHER].iter().filter(|lane| !left_out.contains(lane)).count();
+        let lane = self.samples(LANE, from, count)?;
+        Ok(lane.into_iter().map(|value| value * heard as f32).collect())
+    }
 }
 
 fn note(from: u64, playhead: u64, lane: Option<TrackId>) -> Heard {
@@ -48,7 +59,7 @@ fn note(from: u64, playhead: u64, lane: Option<TrackId>) -> Heard {
         from: ClipSpan::new(from),
         playhead: SessionTime::new(Nanos::new(i64::try_from(playhead).expect("a short film"))),
         speed: Speed::RECORDED,
-        lane,
+        sounds: lane.map_or(Sounds::Nothing, Sounds::Lane),
     }
 }
 
@@ -162,4 +173,17 @@ fn a_lane_that_is_gone_says_so_and_an_empty_span_holds_nothing() {
     assert_eq!(gone, Err(SoundLost::Unread("no such lane".to_owned())));
     assert!(left(&[note(0, 0, Some(LANE))], [SECOND, SECOND], &mut lane).is_empty());
     assert!(left(&[note(0, 0, Some(LANE))], [SECOND, 0], &mut lane).is_empty(), "an end before its start");
+}
+
+#[test]
+fn all_tracks_are_heard_together_but_those_left_out() {
+    let all = |left_out: &[TrackId]| Heard {
+        sounds: Sounds::AllBut(Arc::new(left_out.iter().copied().collect())),
+        ..note(0, 0, None)
+    };
+    let mut lane = Indexed::new(48_000);
+    let mut third = |left_out: &[TrackId]| left(&[all(left_out)], [0, SECOND], &mut lane)[1_000];
+    assert_eq!(third(&[]), 2_000.0, "both");
+    assert_eq!(third(&[OTHER]), 1_000.0, "one is left out");
+    assert_eq!(third(&[LANE, OTHER]), 0.0, "none is left");
 }

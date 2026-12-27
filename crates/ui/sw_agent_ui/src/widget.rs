@@ -504,7 +504,10 @@ impl Widget for AgentWidget {
             ready.stopped(ui, &self.kept)
         } else {
             let project = ready.folder_project(&self.kept);
-            if let Some(asked) = ready.page.ui(ui, project.as_ref()) {
+            let asked = ready.page.ui(ui, project.as_ref());
+            #[cfg(not(target_arch = "wasm32"))]
+            ready.page.look_there((&ready.commands, &ready.api, &ready.ctx));
+            if let Some(asked) = asked {
                 self.act(asked);
             }
             return;

@@ -26,6 +26,6 @@ pub use film::{Film, FilmError, discard, mend, recover};
 pub use limits::{FRAMES_QUEUED_MAX, FREE_MIN, VOICE_QUEUED_MAX};
 pub use names::free_name;
 pub use read::{ClipRead, ClipReader, FileReader};
-pub use sound::{Heard, LaneSounds, SoundLost, heard};
+pub use sound::{Heard, LaneSounds, SoundLost, Sounds, heard};
 pub use store::{Began, ClipTeller, Clips, Looks, NewClip, Progress, RoomSaid};
 pub use voice::{Voice, VoiceLost};

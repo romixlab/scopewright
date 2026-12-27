@@ -84,7 +84,7 @@ pub fn command(launch: &Launch<'_>) -> Command {
         args: match launch.preset {
             Preset::Claude => claude(launch.app, launch.conversation, launch.greets),
             Preset::Codex => codex(launch.app, launch.conversation, launch.greets),
-            Preset::Gemini => gemini(launch.conversation),
+            Preset::Gemini => gemini_talk(launch.conversation),
             Preset::Shell | Preset::Other => launch.typed.to_vec(),
         },
         env: window.into_iter().chain(token).collect(),
@@ -151,7 +151,7 @@ pub(crate) fn codex_talk(conversation: &Conversation, greets: bool) -> Vec<Strin
 }
 
 /// Gemini's arguments; its server is one of its own settings ([connect_gemini]).
-fn gemini(conversation: &Conversation) -> Vec<String> {
+pub(crate) fn gemini_talk(conversation: &Conversation) -> Vec<String> {
     match conversation {
         Conversation::New(_) | Conversation::Pick => Vec::new(),
         Conversation::Resume(id) => {

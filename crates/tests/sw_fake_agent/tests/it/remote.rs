@@ -11,13 +11,13 @@ use sw_agent_ui::AgentWidget;
 use ve_widget::Widget as _;
 
 /// Writes the script `text` that may be run.
-fn script(file: &Path, text: &str) {
+pub(crate) fn script(file: &Path, text: &str) {
     std::fs::write(file, format!("#!/bin/sh\n{text}")).expect("a scratch file");
     std::fs::set_permissions(file, std::fs::Permissions::from_mode(0o700)).expect("it may be run");
 }
 
 /// Makes `bench` a PC with an `ssh`, which writes down its arguments, and with `command` kept as an agent on the PC `build`.
-fn with_remote(bench: &Bench, preset: Preset, command: String) -> PathBuf {
+pub(crate) fn with_remote(bench: &Bench, preset: Preset, command: String) -> PathBuf {
     let ssh = bench.folder.path().join("ssh");
     script(
         &ssh,
@@ -43,7 +43,7 @@ fn with_remote(bench: &Bench, preset: Preset, command: String) -> PathBuf {
 }
 
 /// Waits until the screen has `text`; the screen as one line.
-fn shown(h: &mut Harness<'_, AgentWidget>, text: &str) -> String {
+pub(crate) fn shown(h: &mut Harness<'_, AgentWidget>, text: &str) -> String {
     until(text, || {
         h.step();
         let line = screen(h).split_whitespace().collect::<Vec<_>>().join(" ");

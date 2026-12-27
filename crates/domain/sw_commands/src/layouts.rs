@@ -13,6 +13,8 @@
 //! A project keeps a layout of its own (PLAT-8): a project's save asks the arranger for the arrangement of the window
 //! that shows it, and an open hands the one it kept to the window that will show it.
 
+mod wire;
+
 use crate::panel_lanes;
 use crate::process::Process;
 use crate::state::Session;
@@ -21,14 +23,14 @@ use crate::xy;
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{
-    DataPathOwned, DataPlaceOwned, DataRefOwned, DataRoot, LAYOUT_NAME_MAX, LimitError, LookupError, RoleOwned, RunId, SeriesChannel,
-    SessionId, SessionSpan, SourceRefOwned, TileNumber, TrackId, TrackPair, TrackRef, WIDGET_KIND_MAX, WidgetRefOwned, WidgetSourceOwned,
+    DataPlaceOwned, LAYOUT_NAME_MAX, LookupError, RunId, SessionId, SessionSpan, TileNumber, TrackPair, WIDGET_KIND_MAX, WidgetRefOwned,
+    WidgetSourceOwned,
 };
-use sw_devices::{RolesError, Wanted};
+use sw_devices::Wanted;
 use sw_jobs::views::{self, NotShown};
 use sw_jobs::xy::XY_VIEW;
 use sw_layouts::tiles::{Goes, is_share};
-use sw_layouts::{Arrangement, Channel, Current, Kept, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
+use sw_layouts::{Arrangement, Current, Layout, LayoutName, LayoutsError, Shelf, Source, Widget};
 use sw_layouts_api::{
     LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned, OpenedWidgetOwned, PANEL_LANE_NAME_MAX,
     PANEL_LANES_MAX, PanelLaneLook, PanelLaneOwned, WidgetPlace, XyGrid, XyScreen, XyTube,
@@ -38,6 +40,8 @@ use sw_recording::hub;
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
+use sw_tiling::PutBack;
+use wire::{api, info, layout_name, named_role, roles_error, series_channel, source_of, wanted, widget_ref};
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -52,6 +56,9 @@ type Reply<T> = Result<T, CallError<LayoutError>>;
 
 /// Longest a save waits for the shell's arrangement.
 pub const ARRANGEMENT_WAIT_MAX: SessionSpan = SessionSpan::new(2_000_000_000);
+
+/// Why the arrangement of a window is not known.
+const NOT_ARRANGED: &str = "the window did not give its arrangement in time";
 
 /// The app shell a layout arranges: its windows, pages, tiles and panels, in the shell's own form.
 pub trait Arranger: Send + Sync {
@@ -207,7 +214,7 @@ impl<'a> LayoutsArea<'a> {
         match waited(self.process, arranger.arrangement()).await {
             Some(Some(shell)) => self.current().set_shell(shell),
             Some(None) => {}
-            None => return Err(Error::unavailable("the window did not give its arrangement in time").into()),
+            None => return Err(Error::unavailable(NOT_ARRANGED).into()),
         }
         Ok(())
     }
@@ -240,6 +247,34 @@ async fn waited(process: &Process, given: BoxFuture<'static, Option<Arrangement>
         None
     })
     .await
+}
+
+/// What shows the layout of now again, with its roles; `None` while no window shows one.
+///
+/// # Errors
+///
+/// The window did not give its arrangement within [ARRANGEMENT_WAIT_MAX].
+pub(crate) async fn put_back(process: &Arc<Process>) -> Result<Option<PutBack>, Error> {
+    let arranger = locked(&process.arranger).clone();
+    let Some(arranger) = arranger else { return Ok(None) };
+    let shell = waited(process, arranger.arrangement()).await;
+    let Some(shell) = shell.ok_or_else(|| Error::unavailable(NOT_ARRANGED))? else {
+        return Ok(None);
+    };
+    let before = locked(&process.layout).clone();
+    let roles = hub::named(&**process);
+    // the process keeps it: it keeps no process
+    let process = Arc::downgrade(process);
+    Ok(Some(Arc::new(move || {
+        let Some(process) = process.upgrade() else { return };
+        let wanted = hub::want(&*process, &roles).map_err(|error| error.to_string());
+        if let Err(why) = wanted.and_then(|()| hub::rearrange(&process).map_err(|error| error.to_string())) {
+            logweaver_marks::warn!(name: "layouts.roles_kept", "the roles of the layout before are not bound again: {why}", why: str = &why);
+        }
+        *locked(&process.layout) = before.clone();
+        arranger.arrange(shell.clone());
+        LayoutsArea::new(&process).changed();
+    })))
 }
 
 /// The layout for session `id`'s project to keep at a save: the arrangement of the window that shows it (PLAT-8).
@@ -295,9 +330,11 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         Ok(info(name, true, &current))
     }
 
-    async fn load(&self, _cx: &CallContext, name: Name) -> Reply<()> {
+    async fn load(&self, cx: &CallContext, name: Name) -> Reply<()> {
         let name = layout_name(&name, 0)?;
         let layout = self.files()?.shelf.read(&name).map_err(|e| api(e, 0))?;
+        let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        crate::tour::before_load(self.process, cx, me.id).await?;
         let wanted: Vec<Wanted> = layout.roles.iter().map(wanted).collect();
         hub::want(&**self.process, &wanted).map_err(roles_error)?;
         hub::rearrange(self.process).map_err(|e| Error::internal(e.to_string()))?;
@@ -507,142 +544,7 @@ pub(crate) fn close_widgets(process: &Process, widgets: &[Widget]) {
     }
 }
 
-/// `name`, argument `arg` of the call, as a layout name.
-fn layout_name(name: &Name, arg: u8) -> Reply<LayoutName> {
-    LayoutName::new(name).map_err(|e| invalid(arg, &e.to_string()))
-}
-
-/// The layout `name` as the commands show it, beside `current`.
-fn info(name: &str, is_current: bool, current: &Current) -> LayoutInfoOwned {
-    LayoutInfoOwned {
-        name: MaxLen::new(name.to_owned()).expect("a layout name fits"),
-        current: is_current,
-        unsaved: is_current && current.unsaved(),
-    }
-}
-
-/// `source`, argument `arg` of the call, as a layout keeps it.
-fn source_of(source: WidgetSourceOwned, arg: u8) -> Reply<Source> {
-    Ok(match source {
-        WidgetSourceOwned::Device(source) => Source::Device { role: source.role.0.into_inner(), path: source.path.into_inner() },
-        WidgetSourceOwned::Track(TrackRef { run, track }) => Source::Track { record: run.record, nonce: run.nonce, track: track.0 },
-        WidgetSourceOwned::Pair(TrackPair { x, y }) => Source::Pair { x: kept_channel(x), y: kept_channel(y) },
-        WidgetSourceOwned::Data(data) => {
-            if DataRoot::split(data.path.0.as_str()).is_none() {
-                return Err(invalid(arg, "a path of data is files/, data/, scripts/ or settings/, then a name"));
-            }
-            let kept = match data.place {
-                DataPlaceOwned::Project => Kept::Project,
-                DataPlaceOwned::Pc => Kept::Pc,
-                DataPlaceOwned::Attached(name) => Kept::Attached(name.into_inner()),
-                DataPlaceOwned::Unknown(_) => return Err(invalid(arg, "a place of a later version")),
-            };
-            Source::Data { kept, data: data.path.0.into_inner() }
-        }
-        WidgetSourceOwned::Unknown(_) => return Err(invalid(arg, "a widget's source of a later version")),
-    })
-}
-
-/// `source` of a layout as the commands show it; `None` for a role or path a layout file made too long.
-fn widget_source(source: &Source) -> Option<WidgetSourceOwned> {
-    Some(match source {
-        Source::Device { role, path } => WidgetSourceOwned::Device(SourceRefOwned {
-            role: RoleOwned(MaxLen::new(role.clone()).ok()?),
-            path: MaxLen::new(path.clone()).ok()?,
-        }),
-        Source::Track { record, nonce, track } => WidgetSourceOwned::Track(TrackRef {
-            run: RunId { record: *record, nonce: *nonce },
-            track: TrackId(*track),
-        }),
-        Source::Pair { x, y } => WidgetSourceOwned::Pair(TrackPair { x: series_channel(*x), y: series_channel(*y) }),
-        Source::Data { kept, data } => WidgetSourceOwned::Data(DataRefOwned {
-            place: match kept {
-                Kept::Project => DataPlaceOwned::Project,
-                Kept::Pc => DataPlaceOwned::Pc,
-                Kept::Attached(name) => DataPlaceOwned::Attached(MaxLen::new(name.clone()).ok()?),
-            },
-            path: DataPathOwned(MaxLen::new(data.clone()).ok()?),
-        }),
-    })
-}
-
-/// `c` as a layout keeps it.
-const fn kept_channel(c: SeriesChannel) -> Channel {
-    Channel {
-        record: c.run.record,
-        nonce: c.run.nonce,
-        track: c.track.0,
-        channel: c.channel,
-    }
-}
-
-/// `c` of a layout as the commands show it.
-const fn series_channel(c: Channel) -> SeriesChannel {
-    SeriesChannel {
-        run: RunId { record: c.record, nonce: c.nonce },
-        track: TrackId(c.track),
-        channel: c.channel,
-    }
-}
-
-/// `widget` of a layout as the commands show it; `None` for one whose kind, role or path a layout file made too long.
-fn widget_ref(widget: &Widget) -> Option<WidgetRefOwned> {
-    let source = match &widget.source {
-        Some(source) => Some(widget_source(source)?),
-        None => None,
-    };
-    Some(WidgetRefOwned {
-        kind: MaxLen::new(widget.kind.clone()).ok()?,
-        source,
-        instance: widget.instance,
-    })
-}
-
 /// The widgets of the current layout.
 pub(crate) fn open_widgets(process: &Process) -> Vec<WidgetRefOwned> {
     locked(&process.layout).layout().widgets.iter().filter_map(widget_ref).collect()
-}
-
-/// `role` of the session as a layout keeps it.
-fn named_role(role: Wanted) -> NamedRole {
-    NamedRole { role: role.role, product: role.product, pin: role.pin }
-}
-
-/// `role` of a layout as the session takes it.
-fn wanted(role: &NamedRole) -> Wanted {
-    Wanted {
-        role: role.role.clone(),
-        product: role.product.clone(),
-        pin: role.pin.clone(),
-    }
-}
-
-/// Why the roles of a layout were not taken.
-fn roles_error(e: RolesError) -> CallError<LayoutError> {
-    match e {
-        RolesError::TooMany { max } => limit(max),
-        RolesError::BadRole => CallError::Api(LayoutError::NotALayout),
-        RolesError::UnknownRole | RolesError::Unbound | RolesError::WrongProduct => Error::internal(e.to_string()).into(),
-    }
-}
-
-/// [LayoutError::Limit] of `max`.
-fn limit(max: usize) -> CallError<LayoutError> {
-    let max = u32::try_from(max).expect("a small limit fits u32");
-    CallError::Api(LayoutError::Limit { limit: LimitError::TooMany { max } })
-}
-
-/// `e` as the commands answer it; a bad name is argument `arg` of the call.
-fn api(e: LayoutsError, arg: u8) -> CallError<LayoutError> {
-    let error = match e {
-        LayoutsError::Name(e) => return invalid(arg, &e.to_string()),
-        LayoutsError::Unknown => LayoutError::UnknownLayout,
-        LayoutsError::Exists => LayoutError::Exists,
-        LayoutsError::TooMany { max } => return limit(max),
-        LayoutsError::UnknownKind => LayoutError::UnknownWidgetKind,
-        LayoutsError::UnknownWidget => LayoutError::UnknownWidget,
-        LayoutsError::Io(_) => LayoutError::Io,
-        LayoutsError::Format(_) => LayoutError::NotALayout,
-    };
-    CallError::Api(error)
 }

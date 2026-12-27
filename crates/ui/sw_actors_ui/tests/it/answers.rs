@@ -3,6 +3,7 @@
 use crate::{Bench, disabled, poll};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
+use std::cell::RefCell;
 use sw_actors::{Connection, Device, Joining, Rights, Ruling, Settled, Tile};
 use sw_actors_ui::AgentsPanel;
 use sw_api::sw_api_types::{ActorKind, ApprovalStateOwned, Effects, Face, WallTime};
@@ -129,7 +130,7 @@ fn a_question_about_a_file_names_it_and_keeps_the_reading_of_files() {
         reads: Some(std::path::Path::new("/lab/notes.csv")),
         says: "",
     };
-    let Ruling::Held { mut waiter, .. } = actors.rule(&call, bench.commands.now()) else {
+    let Ruling::Held { waiter, .. } = actors.rule(&call, bench.commands.now()) else {
         panic!("it asks")
     };
     let mut h = bench.harness();
@@ -137,8 +138,16 @@ fn a_question_about_a_file_names_it_and_keeps_the_reading_of_files() {
     h.get_by_label_contains("Reads /lab/notes.csv of this PC for an agent on ann@build");
     h.snapshot_options("agents_reads_file", &sw_ui_testkit::snapshot_options());
     h.get_by_label("Always on this PC: read files").click();
-    h.run_steps(3);
-    assert!(matches!(waiter.try_recv(), Ok(Some(sw_actors::Settled::Approved { .. }))), "the call runs");
+    // the call is let go once the answer is on the disk
+    let waiter = RefCell::new(waiter);
+    until(&mut h, |_| match waiter.borrow_mut().try_recv() {
+        Ok(Some(settled)) => {
+            assert!(matches!(settled, sw_actors::Settled::Approved { .. }), "the call runs");
+            true
+        }
+        Ok(None) => false,
+        Err(gone) => panic!("the call ends without an answer: {gone}"),
+    });
     let kept = actors.kept_grants(Connection::LOCAL).expect("the person reads them");
     assert!(kept.grants.iter().any(|grant| grant.files), "{kept:?}");
 }

@@ -13,7 +13,7 @@ tests:
   - crates/product/scopewright/tests/it/pages.rs
   - crates/product/scopewright/tests/it/demo_loop.rs
   - crates/product/scopewright/tests/it/demo_tiles.rs
-related: [PLAT-10]
+related: [PLAT-10, SCR-13]
 ---
 
 The pretend Portwright that comes with it is PLAT-10.
@@ -32,3 +32,5 @@ The pretend Portwright that comes with it is PLAT-10.
 - Done: its XY view opens as the loop's does, a P31 oscilloscope whose light stays (PLAT-59); other projects' open as
   lines, and a look the person chose stays (`XyWidget::look` in
   `crates/ui/sw_timeline_ui/src/xy.rs`; test `scopewright/tests/it/demo_tiles.rs`).
+- Done: with the setting `start.script_tour` on, it brings the loop's tour as scripts on the timeline (SCR-13; test
+  `sw_commands_tests/tests/it/demo_tour.rs`).

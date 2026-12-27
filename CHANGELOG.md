@@ -11,6 +11,21 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The update channel `nightly` offers each night's newest work, once a build carries its key (PLAT-84).
 - Leaving or choosing `nightly` moves the app at once, also to an older version; no update does (PLAT-84).
 - A workflow builds, signs and publishes the branch `nightly` each night, or a chosen commit of it (PLAT-84).
+- All sound tracks play together, mixed; M and S on their heads mute and solo them, like `view.solo` (FILE-19).
+- Scripts run over a span of the timeline: they start as play enters it and end as it leaves (SCR-13).
+- Scripts on the timeline show captions, wait for Next, and put the tiles back after their stretch (SCR-13).
+- Run the scripts of a selected span on the bench, with a new recording and each step's lateness (SCR-13).
+- Check a selected span of a track against limits; the lane shows the result, a report exports it (SCR-13).
+- `scopewright check FILE` runs a project's checks, exits with 0 or 1, and writes JSON or a report page (SCR-13).
+- Entries set to "while recording" start their scripts with a recording; scripts and agents show short notices (SCR-13).
+- A script's menu on the timeline sets it to run in play, while recording, or as a check (SCR-13).
+- What a script or agent tells the person shows as a toast with its name, never over a terminal (SCR-13).
+- The timeline's menus say why a script, a check or a bench run cannot be used there now (SCR-13).
+- The flag of a script that recordings start says what it waits for, and how often it fired (SCR-13).
+- The setting `start.script_tour` opens the demo with its tour as scripts, to read, change and copy (SCR-13).
+- `scripts.entries.here` also tells a script the playhead, whether the timeline plays and how fast, at rest too (SCR-13).
+- Example scripts for the timeline, a guide topic for agents, and a page about entries, benches, checks and triggers (SCR-13).
+- The agent cards start Claude, Codex, Gemini or a shell on any PC of the ssh settings too (AI-32).
 - `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
 - `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
 - `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).
@@ -32,6 +47,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An example script measures power over supply into a table (DATA-9).
 - "Put in example data" on the Data page has a script make two small tables (DATA-1).
 - The agents' guide has a topic `data`: make, fill and read tables (DATA-9).
+- "Runs on" picks another PC for the cards of Claude, Codex, Gemini and Shell; missing programs say so (AI-32, AI-38).
 - `data.derive` makes a table of a track's events or samples, a histogram or a spectrum, over any span (DATA-7).
 - A table made from a track names its span, and says when the track shows another recording (DATA-7).
 - A right-click on a timeline selection makes a table of its events, samples, histogram or spectrum (DATA-7).
@@ -195,6 +211,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Scripts on the timeline start on their time: play makes them ready up to 2 s ahead (SCR-13).
 - The board in the Pins and Device panels and the dips of the Power panel grow with their tile (DEV-2).
 - The Portwright's picture is drawn from its KiCad file; a chip's pad lights with what it carries (DEV-39).
 - Scripts of an older project run only once brought in; each then asks as new (SCR-1).
@@ -234,6 +251,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - The registers of an I2C bus start with no chip: the person chooses it, and no BQ76952 is assumed (I2C-3).
+- One unreadable value of a bursts preset falls back alone and is named; the other presets stay (TL-15).
+- An agent's picture or video of an area hides link cards and menus of tiles it may not see (PLAT-82).
+- The button that stops a video stays in the bottom bar of a narrow window (PLAT-82).
 - Each view button of the device list opens its view, also a dongle's; one the firmware lacks is off (DEV-1).
 - The Meter panel's charts keep 8 s while the meter is recorded, and start empty (PWR-2).
 - The Meter panel says in a fixed place who feeds whom, and draws back flow under the zero line (PWR-2).

@@ -6,7 +6,7 @@ use crate::list::{Held, held, listed};
 use crate::stage::TrackHost;
 use crate::{armed, bench, checks};
 use std::sync::Arc;
-use sw_api_types::{ActorKind, EntryRef, LimitError, TargetOwned, TimeRange};
+use sw_api_types::{ActorKind, EntryRef, LimitError, LookupError, TargetOwned, TimeRange};
 use sw_items::script_entry::{self, ScriptEntryOwned};
 use sw_script_api::{
     BenchReportOwned, CallListId, ChecksOwned, ENTRIES_MAX, ENTRY_SETTINGS_MAX, EntriesError, EntriesReportOwned, EntryHere,
@@ -101,18 +101,26 @@ impl<'a, H: TrackHost> EntriesArea<'a, H> {
     /// Writes `edit` over the entry `of` read as `base`; tells how it is now when another changed it since.
     fn write(&self, cx: &CallContext, session: &H::Session, (of, base): (EntryRef, EntryRef), edit: EntryEdit) -> Reply<EntryRef> {
         let is_changed = core::cell::Cell::new(false);
+        let no_place = core::cell::Cell::new(None);
         let made = self.host.edit_entries(
             cx,
             session,
             |tapes, by| tapes.change_entry(by, (of, base), edit),
             |error| {
                 is_changed.set(matches!(error, ItemError::Thread(ThreadError::Conflict)));
+                no_place.set(match error {
+                    ItemError::Lookup(lookup) if *lookup != LookupError::UnknownEntry => Some(*lookup),
+                    _ => None,
+                });
                 unknown(error)
             },
         );
         if is_changed.get() {
             let now = Self::entry(session, of)?.shown.version;
             return Err(CallError::Api(EntriesError::Changed { now }));
+        }
+        if let Some(lookup) = no_place.get() {
+            return Err(invalid(2, &lookup.to_string()));
         }
         made
     }
@@ -254,6 +262,8 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
         }
         if me.kind == ActorKind::Person {
             track.stop_all();
+        } else {
+            track.bench.stop_of(me.id);
         }
         session.note(ChangeKind::Scripts);
         Ok(())
@@ -282,7 +292,8 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
     async fn here(&self, cx: &CallContext) -> Reply<Option<EntryHere>> {
         let session = self.host.session_of(cx)?;
         let me = self.host.actors().me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
-        Ok(self.host.tracks().of(session.key()).here(me.id))
+        let (now, cursor) = (self.host.clock().now(), self.host.cursor(&session));
+        Ok(self.host.tracks().of(session.key()).here(me.id, now, cursor))
     }
 }
 
@@ -296,7 +307,7 @@ pub(crate) fn of_script(error: CallError<ScriptsError>) -> CallError<EntriesErro
 }
 
 fn unknown(error: &ItemError) -> Option<EntriesError> {
-    matches!(error, ItemError::Lookup(_)).then_some(EntriesError::UnknownEntry)
+    matches!(error, ItemError::Lookup(LookupError::UnknownEntry)).then_some(EntriesError::UnknownEntry)
 }
 
 /// The place of an entry as the project takes it.
@@ -318,9 +329,9 @@ fn moved(place: EntryPlace, when: EntryWhen) -> Reply<EntryEdit> {
     Ok(EntryEdit { entry: None, to: Some(target(place)?) })
 }
 
-/// Refuses an entry `at` a place that `when` never starts, or this version does not; `None` for one whose place is gone.
+/// Refuses an entry `at` a place that `when` never starts; `None` for one whose place is gone.
 fn startable(at: Option<EntryPlace>, when: EntryWhen) -> Reply<()> {
-    fits(at, when).and_then(|()| built(at, when)).map_err(|why| invalid(0, why))
+    fits(at, when).map_err(|why| invalid(0, why))
 }
 
 /// Whether what `when` says goes with the place `at`: a check sits on a track, and nothing else does.
@@ -335,17 +346,6 @@ fn fits(at: Option<EntryPlace>, when: EntryWhen) -> Result<(), &'static str> {
         (Some(EntryPlace::OnTrack { .. }), EntryRuns::AsCheck) | (None, _) => Ok(()),
         (_, EntryRuns::AsCheck) => Err("a check sits on the stretch of a track"),
         (Some(EntryPlace::OnTrack { .. }), _) => Err("only a check sits on a track"),
-        _ => Ok(()),
-    }
-}
-
-/// Refuses what is not started yet, so that nobody waits for it.
-// TODO(SCR-13): each piece takes its line out: stretches, recordings, checks.
-const fn built(at: Option<EntryPlace>, when: EntryWhen) -> Result<(), &'static str> {
-    match (at, when.runs) {
-        (_, EntryRuns::WhileRecording) => Err("this version does not start entries with a recording"),
-        (_, EntryRuns::AsCheck) => Err("this version does not run checks"),
-        (Some(EntryPlace::Stretch(_)), _) => Err("this version starts only entries at a time"),
         _ => Ok(()),
     }
 }

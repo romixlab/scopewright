@@ -81,7 +81,6 @@ pub(crate) struct Shown {
     desks: Vec<DeskHere>,
     pub(crate) tiles: Vec<Tile>,
     /// The tiles that were drawn in its last pass and closed at the end of it: they are on its picture.
-    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "only films read it, and the web makes none"))]
     pub(crate) gone: Vec<Tile>,
 }
 

@@ -13,6 +13,7 @@ use crate::Commands;
 use crate::gate::{BindingKey, Leave};
 use crate::pictures;
 use crate::process::Process;
+use crate::tour;
 use std::sync::Arc;
 use sw_api_types::{Authority, WidgetRefOwned};
 use sw_session_host::calls::connection;
@@ -37,12 +38,26 @@ impl Process {
     pub(crate) fn told(&self) -> Told<'_> {
         Told { tiling: &self.tiling, clock: &*self.clock }
     }
+
+    /// Notes the tiles of the window `teller`, and the person's hand on them.
+    pub(crate) fn tell_tiles(&self, teller: Teller, told: Option<TilesTold>) {
+        let now = self.clock.now();
+        let by_hand = locked(&self.tiling).tell(teller, told, now);
+        for session in by_hand {
+            tour::hand_on(self, session);
+        }
+    }
 }
 
 /// Whether the call at `path` with the argument bytes `args` asks the person whatever the policy allows
-/// ([sw_tiling::asks]); one of a caller nobody knows does.
+/// ([sw_tiling::asks]); one of a caller nobody knows does. A script that play started never asks to close a tile: the
+/// close is refused as it runs, for want of an approval.
 pub(crate) fn asks(process: &Process, cx: &CallContext, call: (&str, &[u8])) -> bool {
-    who(process, cx).map_or(true, |who| sw_tiling::asks(&locked(&process.tiling), &who, call))
+    let Ok(who) = who(process, cx) else { return true };
+    if call.0 == CLOSING && process.session(cx).is_ok_and(|session| session.view().is_led(who.actor)) {
+        return false;
+    }
+    sw_tiling::asks(&locked(&process.tiling), &who, call)
 }
 
 /// Whether a person approved this very call at `path`, one that [is_checked], for the project its caller is on.
@@ -64,7 +79,7 @@ impl Commands {
 
     /// Notes the tiles of the window `teller` as they are now; `None` once it closed.
     pub fn tell_tiles(&self, teller: Teller, told: Option<TilesTold>) {
-        locked(&self.process.tiling).tell(teller, told);
+        self.process.tell_tiles(teller, told);
     }
 
     /// Takes the widgets a command closed, whose tiles are to close.

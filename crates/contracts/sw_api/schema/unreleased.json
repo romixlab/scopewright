@@ -7191,7 +7191,7 @@
       }
     },
     "view.silence": {
-      "description": "Leaves the sound of these tracks out when the timeline plays, in place of those left out before; with none, every track sounds. A track is left out in every run on its lane. The others play on at their side, and a recording goes on whole. Heard at once while the timeline plays; not saved.  The timeline plays what is recorded, a take that still records too, and never an input itself. What the speakers play may come back into a recording through a microphone: nothing is stopped or muted for that, the timeline says it.",
+      "description": "Leaves the sound of these tracks out when the timeline plays, in place of those left out before; with none, every track sounds. A track is left out in every run on its lane. The others play on at their side, and a recording goes on whole. Heard at once while the timeline plays. The project keeps the choice; it is no undo step and no unsaved change.  The timeline plays what is recorded, a take that still records too, and never an input itself. What the speakers play may come back into a recording through a microphone: nothing is stopped or muted for that, the timeline says it.",
       "effects": [
         "edit"
       ],
@@ -7663,6 +7663,140 @@
               "Ok": {
                 "type": "array",
                 "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.take_over": {
+      "description": "Tells that the person moved the view by hand: the scripts that play started move neither the view nor the tiles, until play starts the next one. The window with the timeline calls it. Persons alone may call it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.solo": {
+      "description": "Has these tracks heard alone when the timeline plays, in place of those soloed before; with none, every track sounds. A track that [ViewApi::silence] leaves out stays silent also when it is soloed, and the others stay silent then. A track counts in every run on its lane; one that is no sound track of the project counts for nothing. Heard at once while the timeline plays. The project keeps the choice; it is no undo step and no unsaved change.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/TrackRef"
+            },
+            "maxItems": 64
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.soloed": {
+      "description": "The tracks [ViewApi::solo] has heard alone now.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TrackRef"
+                },
+                "maxItems": 64
               }
             },
             "required": [
@@ -22967,27 +23101,44 @@
         },
         "place": {
           "$ref": "#/$defs/EntryPlace",
-          "description": "Its place on the timeline."
+          "description": "Its place on the timeline as the script started."
         },
         "planned": {
           "type": "string",
-          "description": "When it was to start, in the session's time as it is now. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "description": "When it was to start, on the session's clock. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
           "x-quantity": "point",
           "x-origin": "SessionZero",
           "x-unit": "s"
         },
         "started": {
           "type": "string",
-          "description": "When it started. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "description": "When it started, on the session's clock. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
           "x-quantity": "point",
           "x-origin": "SessionZero",
           "x-unit": "s"
+        },
+        "started_speed": {
+          "type": "integer",
+          "minimum": -128,
+          "maximum": 127,
+          "description": "How fast play went as it started, in times real time; negative backwards."
+        },
+        "playhead": {
+          "type": "string",
+          "description": "Where the playhead stands on the timeline now, at rest too. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "is_playing": {
+          "type": "boolean",
+          "description": "Whether the timeline plays now."
         },
         "speed": {
           "type": "integer",
           "minimum": -128,
           "maximum": 127,
-          "description": "How fast play went, in times real time; negative backwards."
+          "description": "How fast it plays now, in times real time; negative backwards, 0 at rest."
         }
       },
       "required": [
@@ -22995,10 +23146,13 @@
         "place",
         "planned",
         "started",
+        "started_speed",
+        "playhead",
+        "is_playing",
         "speed"
       ],
       "additionalProperties": false,
-      "description": "How play met the entry whose script asks.",
+      "description": "How play met the entry whose script asks, and how the timeline plays now.",
       "title": "EntryHere"
     },
     "EntryInfo": {
@@ -35010,6 +35164,19 @@
         {
           "type": "object",
           "properties": {
+            "Ending": {
+              "$ref": "#/$defs/ScriptRunId"
+            }
+          },
+          "required": [
+            "Ending"
+          ],
+          "additionalProperties": false,
+          "description": "Its script was told to stop and cleans up."
+        },
+        {
+          "type": "object",
+          "properties": {
             "Ran": {
               "$ref": "#/$defs/ScriptRunId"
             }
@@ -42514,7 +42681,7 @@
         },
         {
           "const": "NotFollowed",
-          "description": "Moving the person's view needs \"follow this agent\" switched on."
+          "description": "Moving the person's view needs \"follow this agent\" switched on. A script that play started moves it too, until the person moves it by hand; the next script play starts may move it again. The script may catch this and go on."
         },
         {
           "type": "object",

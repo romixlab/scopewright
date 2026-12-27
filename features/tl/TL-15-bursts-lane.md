@@ -23,6 +23,9 @@ burst detector (its AX-21), as an events lane under it: one span per burst with 
 - Done: the setting `bursts.presets` names presets of the settings, "Ice crackle" and "Clicks" by default, times
   and levels written with their unit ("250 us", "12 dB"); `session.analyses.presets` lists them, and a preset refused
   is a warning (`sw_settings/src/bursts.rs`, `Commands::use_bursts_presets`). Tests: `sw_commands_tests/tests/it/bursts.rs`.
+- Done: a value of a preset that cannot be read is a warning with its key, and the value of "Clicks" stands in for it; the
+  preset's other values and the other presets stay. `scopewright check` and `config show` refuse it
+  (`sw_settings/src/bursts_read.rs`).
 - Done: a series lane's menu offers Analyse ▸ Bursts; the bursts lane's menu ticks the ratio's on and off, the
   short and long windows, the gap and the channel, applies a preset and removes it. An entry the session would
   refuse stays, off, saying why. A burst reads as its peak in dBFS and its centroid, its tooltip every feature

@@ -8,6 +8,7 @@
 mod agents;
 mod analysis;
 mod bursts;
+mod bursts_read;
 mod calls;
 mod data;
 mod exports;
@@ -28,6 +29,7 @@ mod video;
 pub use agents::AgentsSettings;
 pub use analysis::{AddedRun, AnalysisKind, AnalysisSettings, SaveData};
 pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
+pub use bursts_read::{PresetsAlone, UnreadValue, presets_tool};
 pub use calls::{CallsSettings, SlowFrame};
 pub use data::{DataAsk, DataAsks, DataSettings, PathsMax};
 pub use exports::ExportsSettings;
@@ -188,6 +190,7 @@ mod tests {
             "updates.stall_timeout",
             "start.page",
             "start.demo_loop",
+            "start.script_tour",
             "timeline.spectrogram_levels",
             "timeline.fold_lanes",
             "timeline.folded_height",

@@ -2,14 +2,15 @@
 //! (FILE-7, FILE-19).
 
 use crate::lane::{Voice, VoiceStream};
-use crate::reach::Reach;
+use crate::reach::{Reach, Reached};
+use crate::shelf::{Lane, Pour};
 use crate::{SoundError, TrackSound};
 use eventfull_audio_record::Recording;
-use eventfull_core::TrackId;
+use eventfull_core::{RunId, TrackId};
 use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
 use eventfull_store::{Store, describe};
 use eventfull_symphonia::{Reshape, Reshaped};
-use eventfull_time::{Tick, TickSpan, Ticks};
+use eventfull_time::{Tick, TickSpan};
 use std::collections::{BTreeMap, BTreeSet};
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Arc;
@@ -89,43 +90,6 @@ impl LaneSound {
         Ok(Self::all(captures)?.into_iter().find(|lane| lane.span().contains(at)))
     }
 
-    /// The sound of the lane that still records and holds sound up to at most `within` before `at`: a play that starts
-    /// at the newest sample waits there for the next ones. None where no lane records so close to `at`.
-    ///
-    /// # Errors
-    ///
-    /// [SoundError::Store] when the store refuses a read.
-    pub fn at_edge(captures: &Captures, at: Tick, within: Ticks) -> Result<Option<Self>, SoundError> {
-        let is_near = |lane: &Self| {
-            let reached = lane.reach.now();
-            let end = reached.span.end();
-            reached.grows && !reached.span.is_instant() && end <= at && at.0.saturating_sub(end.0) <= within.0
-        };
-        Ok(Self::all(captures)?.into_iter().find(is_near))
-    }
-
-    /// The sound of the lane that starts first after `at` on the session's clock of `captures`; of lanes that start
-    /// together, the first as for [Self::at]. None where no lane starts later.
-    ///
-    /// # Errors
-    ///
-    /// [SoundError::Store] when the store refuses a read.
-    pub fn after(captures: &Captures, at: Tick) -> Result<Option<Self>, SoundError> {
-        let later = Self::all(captures)?.into_iter().filter(|lane| lane.span().start() > at);
-        Ok(later.min_by_key(|lane| lane.span().start()))
-    }
-
-    /// The sound of the lane that ends last at or before `at` on the session's clock of `captures`, which play backward
-    /// comes to next; of lanes that end together, the first as for [Self::at]. None where no lane ends earlier.
-    ///
-    /// # Errors
-    ///
-    /// [SoundError::Store] when the store refuses a read.
-    pub fn before(captures: &Captures, at: Tick) -> Result<Option<Self>, SoundError> {
-        let earlier = Self::all(captures)?.into_iter().filter(|lane| lane.span().end() <= at);
-        Ok(earlier.rev().max_by_key(|lane| lane.span().end()))
-    }
-
     /// Whether a take of sound in `captures` still records, from memory.
     ///
     /// # Errors
@@ -145,8 +109,13 @@ impl LaneSound {
         Ok(false)
     }
 
-    /// Every lane with sound, by its first run in the order of their ids.
-    fn all(captures: &Captures) -> Result<Vec<Self>, SoundError> {
+    /// Every lane with sound in `captures`, by its first run in the order of their ids. It reads the store: never on
+    /// a thread that draws.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::Store] when the store refuses a read.
+    pub fn all(captures: &Captures) -> Result<Vec<Self>, SoundError> {
         let (sounds, store) = (sounds(captures)?, captures.store());
         let slots = slots(store, &sounds);
         let lanes = together(&sounds).into_iter();
@@ -194,6 +163,21 @@ impl LaneSound {
         self.sides.iter().map(|side| side.voice.track())
     }
 
+    /// Its tracks with a run at `at` that are not left out.
+    pub(crate) fn sounding(&self, at: Tick) -> impl Iterator<Item = TrackId> + '_ {
+        let heard = self.sides.iter().filter(|side| !side.is_left_out.load(Ordering::Relaxed));
+        heard.filter(move |side| side.voice.plays_at(at)).map(|side| side.voice.track())
+    }
+
+    /// Whether it is made of the same runs at the same places as `other`: it then sounds the same.
+    pub(crate) fn is_same(&self, other: &Self) -> bool {
+        let runs = |lane: &Self| -> Vec<(TrackId, RunId, Tick)> {
+            let of = |side: &Side| side.voice.runs().map(|(run, at)| (side.voice.track(), run, at)).collect::<Vec<_>>();
+            lane.sides.iter().flat_map(of).collect()
+        };
+        runs(self) == runs(other)
+    }
+
     /// Its first track.
     ///
     /// # Panics
@@ -201,6 +185,25 @@ impl LaneSound {
     /// Never: a lane's sound is made of at least one track.
     pub fn track(&self) -> TrackId {
         self.tracks().next().expect("a lane's sound has a track")
+    }
+}
+
+impl Lane for LaneSound {
+    fn tracks(&self) -> Vec<TrackId> {
+        Self::tracks(self).collect()
+    }
+
+    fn reached(&self) -> Reached {
+        self.reach.now()
+    }
+
+    fn is_heard(&self) -> bool {
+        self.sides.iter().any(|side| !side.is_left_out.load(Ordering::Relaxed))
+    }
+
+    fn begin(&self, span: TickSpan, shape: SoundShape) -> Result<Pour, SoundError> {
+        let mut stream = self.clone().sound(span, shape)?;
+        Ok(Box::new(move |out: &mut [f32]| stream.read(out)))
     }
 }
 

@@ -5,6 +5,10 @@
 //! what a call does, waits through [Told] for what the windows tell, and orders the desk from the app through a [Tiler].
 //!
 //! An agent's changes of one desk close behind each other are one run: one notice, one undo.
+//!
+//! The scripts of a stretch of the timeline (SCR-13) change the tiles for as long as play is in it. Once play left the last
+//! stretch the tiles go back to what they were before the first, under the rule of an agent's undo: only while nobody else
+//! changed them since.
 
 #[cfg(feature = "test-support")]
 mod fake;
@@ -12,6 +16,7 @@ mod list;
 mod plan;
 mod seen;
 mod told;
+mod tour;
 
 #[cfg(feature = "test-support")]
 pub use fake::FakeTiler;
@@ -19,6 +24,7 @@ pub use list::list;
 pub use plan::{ARRANGING, CLOSING, OPENING, Plan, UNDOING, Who, Wish, anchored, asks, closing_asks, is_checked, opening_asks};
 pub use seen::{Terminal, TileSeen, Viewer};
 pub use told::{HANDS_WAIT_MAX, TILES_WAIT_MAX, Told};
+pub use tour::{Back, PutBack};
 
 use futures_channel::oneshot;
 use std::collections::{BTreeMap, VecDeque};
@@ -26,6 +32,7 @@ use std::sync::Arc;
 use sw_api_types::{ActorId, SessionId, SessionSpan, SessionTime, TileNumber, WidgetRefOwned};
 use sw_layouts::tiles::Tiles;
 use sw_layouts_api::{LAYOUT_WIDGETS_MAX, TileSize, TilesError};
+use tour::Tour;
 use wire_weaver::call::BoxFuture;
 
 /// Longest pause between two changes of one agent that are undone together.
@@ -139,6 +146,10 @@ pub struct Tiling {
     enlarged: VecDeque<(DeskKey, Enlarged)>,
     /// The widgets closed by a command, whose tiles the app closes: at most [LAYOUT_WIDGETS_MAX].
     closed: VecDeque<WidgetRefOwned>,
+    /// At most one a project.
+    tours: Vec<Tour>,
+    /// The desks a command changes now, each until when at most: their change is not the person's.
+    ordered: Vec<(DeskKey, SessionTime)>,
 }
 
 /// Adds `new` to `kept`, which forgets its oldest past `kept_max`.
@@ -160,15 +171,18 @@ fn settle(tiles: &mut [TileHere], desks: &[Desk]) {
 }
 
 impl Tiling {
-    /// Takes what `teller` tells; `None` once it closed.
-    pub fn tell(&mut self, teller: Teller, mut told: Option<TilesTold>) {
+    /// Takes what `teller` tells at `now`; `None` once it closed. The projects whose tiles the person moved by hand: no
+    /// command changed them, and none opened or closed.
+    pub fn tell(&mut self, teller: Teller, mut told: Option<TilesTold>, now: SessionTime) -> Vec<SessionId> {
         if let Some(told) = &mut told {
             let desks: Vec<Desk> = told.desks.iter().chain(self.desks()).cloned().collect();
             settle(&mut told.tiles, &desks);
         }
         if self.told.get(&teller) == told.as_ref() {
-            return;
+            return Vec::new();
         }
+        let desks = told.as_ref().map(|told| told.desks.as_slice()).unwrap_or_default();
+        let by_hand = desks.iter().filter(|desk| self.is_by_hand(desk, now)).map(|desk| desk.key.session).collect();
         match told {
             Some(told) => self.told.insert(teller, told),
             None => self.told.remove(&teller),
@@ -181,6 +195,23 @@ impl Tiling {
             // one that gave up is gone
             let _unheard = waiting.send(());
         }
+        by_hand
+    }
+
+    /// Notes that a command changes the desk `key`, for at most until `until`; [Self::order_done] ends it.
+    pub fn order(&mut self, key: &DeskKey, until: SessionTime) {
+        self.order_done(key);
+        self.ordered.push((key.clone(), until));
+    }
+
+    /// The change of the desk `key` by a command is over.
+    pub fn order_done(&mut self, key: &DeskKey) {
+        self.ordered.retain(|(of, _)| of != key);
+    }
+
+    /// The desk of `plan` as its window shows it, which may leave out a split it has no use for.
+    fn shown(&self, plan: &Plan) -> Tiles {
+        self.desk(&plan.desk).map_or_else(|| plan.after.clone(), |desk| desk.tiles.clone())
     }
 
     /// Ready once a window tells something new.
@@ -236,6 +267,8 @@ impl Tiling {
     pub fn forget(&mut self, id: SessionId) {
         self.runs.retain(|run| run.desk.session != id);
         self.enlarged.retain(|(key, _)| key.session != id);
+        self.tours.retain(|tour| !tour.is_of(id));
+        self.ordered.retain(|(key, _)| key.session != id);
     }
 
     /// Notes that `widget` left the layout by a command.
@@ -252,8 +285,7 @@ impl Tiling {
 
     /// Keeps what undoes `plan`, which the app shows since `last`, in the run that `goes_on` or a new one.
     pub fn note(&mut self, who: &Who, plan: &Plan, (wish, goes_on, last): (Wish<'_>, bool, SessionTime)) {
-        // as the window shows it, which may leave out a split it has no use for
-        let after = self.desk(&plan.desk).map_or_else(|| plan.after.clone(), |desk| desk.tiles.clone());
+        let after = self.shown(plan);
         let was = self.enlarged.iter().find(|(key, _)| *key == plan.desk).map(|(_, enlarged)| enlarged.clone());
         self.set_enlarged(&plan.desk, plan.left(&after));
         if matches!(wish, Wish::Undo) {

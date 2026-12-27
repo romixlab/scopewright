@@ -8,7 +8,7 @@
 //! The script keeps the token, the bridge from stdio to the app and an MCP configuration in a folder of mode 0700, gone
 //! once the command ends. The command finds them in its environment ([ADDRESS_VARIABLE] and the ones beside it).
 
-use crate::command::{SERVER, claude_talk, codex_talk};
+use crate::command::{SERVER, claude_talk, codex_talk, gemini_talk};
 use crate::remote_bridge::bridge;
 use crate::remote_end::{ends, keeps};
 use crate::{Command, Conversation, OtherPc, Preset, TILE_VARIABLE, Token, WINDOW_VARIABLE};
@@ -33,6 +33,9 @@ pub const REMOTES_MAX: usize = 64;
 
 /// Most hosts taken from the settings of `ssh`.
 pub const HOSTS_MAX: usize = 256;
+
+/// The command that starts the person's shell on another PC. The login shell runs it, so it reads the shell's own files alone.
+const SHELL: &str = r#"exec "${SHELL:-/bin/sh}""#;
 
 /// Longest name of a host, in bytes, as DNS has it.
 const HOST_LEN_MAX: usize = 253;
@@ -89,8 +92,18 @@ impl core::fmt::Display for RemoteError {
 impl core::error::Error for RemoteError {}
 
 impl Remote {
-    /// The presets that start on another PC. Gemini takes no server for one start, and a shell is a command.
-    pub const PRESETS: [Preset; 3] = [Preset::Claude, Preset::Codex, Preset::Other];
+    /// The command that starts `preset` there where the person typed none; empty for [Preset::Other].
+    pub fn own_command(preset: Preset) -> &'static str {
+        match preset {
+            Preset::Shell => SHELL,
+            Preset::Claude | Preset::Codex | Preset::Gemini | Preset::Other => preset.program().unwrap_or_default(),
+        }
+    }
+
+    /// Whether it starts its preset by [Self::own_command], so a PC without that program cannot start it.
+    pub fn is_own_command(&self) -> bool {
+        self.preset != Preset::Other && self.command.trim() == Self::own_command(self.preset)
+    }
 
     /// Whether it may be started: its host is never read as an option of `ssh` or by a shell.
     ///
@@ -98,14 +111,7 @@ impl Remote {
     ///
     /// [RemoteError].
     pub fn check(&self) -> Result<(), RemoteError> {
-        let host = self.host.trim();
-        if host.is_empty() {
-            return Err(RemoteError::NoHost);
-        }
-        let is_plain = |c: char| c.is_ascii_alphanumeric() || ".-_:@[]".contains(c);
-        if host.len() > HOST_LEN_MAX || host.starts_with(['-', '@']) || host.contains("@-") || !host.chars().all(is_plain) {
-            return Err(RemoteError::Host);
-        }
+        checked_host(&self.host)?;
         if self.command.trim().is_empty() {
             return Err(RemoteError::NoCommand);
         }
@@ -124,13 +130,9 @@ impl Remote {
         }
     }
 
-    /// The host in the name of its agent: `build-1` of `ann@build-1.example.org`.
+    /// The host in the name of its agent ([short_host]).
     pub fn short_host(&self) -> String {
-        let host = self.host.trim();
-        let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
-        let is_address = host.contains([':', '[']) || host.chars().all(|c| c.is_ascii_digit() || c == '.');
-        let first = if is_address { host } else { host.split('.').next().unwrap_or(host) };
-        first.chars().take(SHORT_LEN_MAX).collect()
+        short_host(&self.host)
     }
 
     /// Whether `other` runs on the same PC in the same folder: then the last conversation there may be the other's.
@@ -139,7 +141,35 @@ impl Remote {
     }
 }
 
-/// The hosts that `text`, the settings of `ssh`, names: no patterns, each once, at most [HOSTS_MAX].
+/// The PC `host` in the name of an agent there: `build-1` of `ann@build-1.example.org`.
+pub fn short_host(host: &str) -> String {
+    let host = host.trim();
+    let host = host.rsplit_once('@').map_or(host, |(_, host)| host);
+    let is_address = host.contains([':', '[']) || host.chars().all(|c| c.is_ascii_digit() || c == '.');
+    let first = if is_address { host } else { host.split('.').next().unwrap_or(host) };
+    first.chars().take(SHORT_LEN_MAX).collect()
+}
+
+/// The PC `host` without the blanks around it, when `ssh` can only read it as one: never as an option, and no shell finds
+/// anything in it.
+///
+/// # Errors
+///
+/// [RemoteError::NoHost] and [RemoteError::Host].
+pub(crate) fn checked_host(host: &str) -> Result<&str, RemoteError> {
+    let host = host.trim();
+    if host.is_empty() {
+        return Err(RemoteError::NoHost);
+    }
+    let is_plain = |c: char| c.is_ascii_alphanumeric() || ".-_:@[]".contains(c);
+    if host.len() > HOST_LEN_MAX || host.starts_with(['-', '@']) || host.contains("@-") || !host.chars().all(is_plain) {
+        return Err(RemoteError::Host);
+    }
+    Ok(host)
+}
+
+/// The hosts that `text`, the settings of `ssh`, names: no patterns and none that [Remote::check] refuses, each once, at most
+/// [HOSTS_MAX].
 pub fn hosts(text: &str) -> Vec<String> {
     let mut hosts: Vec<String> = Vec::new();
     for line in text.lines() {
@@ -148,7 +178,7 @@ pub fn hosts(text: &str) -> Vec<String> {
             continue;
         }
         for host in words.take_while(|word| !word.starts_with('#')) {
-            if !host.contains(['*', '?', '!']) && hosts.len() < HOSTS_MAX && !hosts.iter().any(|known| known == host) {
+            if checked_host(host).is_ok() && hosts.len() < HOSTS_MAX && !hosts.iter().any(|known| known == host) {
                 hosts.push(host.to_owned());
             }
         }
@@ -242,7 +272,7 @@ pub fn remote_command(trip: &Trip<'_>) -> Result<(Command, Handover), RemoteErro
 }
 
 /// `text` as one word of `sh`, bash, zsh and fish. Fish reads a backslash in single quotes, so none stands there.
-fn quoted(text: &str) -> String {
+pub(crate) fn quoted(text: &str) -> String {
     let mut word = String::from("'");
     for c in text.chars() {
         match c {
@@ -273,12 +303,14 @@ fn start(trip: &Trip<'_>) -> String {
         Preset::Codex => {
             format!(r#" -c 'mcp_servers.{SERVER}.command="/bin/sh"' -c "mcp_servers.{SERVER}.args=[\"${RUN_VARIABLE}/bridge\"]""#)
         }
+        // Gemini takes no server for one start: the variables alone name it.
         Preset::Gemini | Preset::Shell | Preset::Other => String::new(),
     };
     let talk = match trip.remote.preset {
         Preset::Claude => claude_talk(trip.conversation, trip.greets),
         Preset::Codex => codex_talk(trip.conversation, trip.greets),
-        Preset::Gemini | Preset::Shell | Preset::Other => Vec::new(),
+        Preset::Gemini => gemini_talk(trip.conversation),
+        Preset::Shell | Preset::Other => Vec::new(),
     };
     let talk: String = talk.iter().map(|word| format!(" {}", quoted(word))).collect();
     format!("cd -- {} || exit 1\n{command}{server}{talk}\n", folder_word(&trip.remote.folder))
@@ -386,6 +418,33 @@ mod tests {
     }
 
     #[test]
+    fn gemini_and_a_shell_get_the_variables_and_no_argument_of_a_server() {
+        let script = |preset, conversation: &Conversation| {
+            let remote = Remote {
+                folder: String::new(),
+                ..remote("build", preset, Remote::own_command(preset))
+            };
+            assert!(remote.is_own_command(), "{preset:?}");
+            let (command, _handover) = started(&remote, conversation).expect("it starts");
+            command.args.last().expect("a script").clone()
+        };
+        let new = Conversation::New(String::new());
+        for (preset, last) in [(Preset::Gemini, "gemini"), (Preset::Shell, r#"exec "${SHELL:-/bin/sh}""#)] {
+            let trip = script(preset, &new);
+            assert!(trip.contains(last) && trip.contains(super::MCP_VARIABLE), "{trip}");
+            assert!(!trip.contains("mcp_servers") && !trip.contains("--mcp-config"), "{trip}");
+        }
+        assert!(script(Preset::Gemini, &Conversation::Resume(None)).contains("--resume"));
+    }
+
+    #[test]
+    fn only_a_program_of_the_presets_own_can_be_missing() {
+        assert!(!remote("build", Preset::Codex, "~/bin/codex").is_own_command());
+        assert!(!remote("build", Preset::Other, "").is_own_command());
+        assert!(!remote("build", Preset::Shell, "fish").is_own_command());
+    }
+
+    #[test]
     fn the_token_is_in_no_argument_and_no_debug_text() {
         let claude = remote("build", Preset::Claude, "claude");
         let (command, handover) = started(&claude, &Conversation::New(ID.to_owned())).expect("it starts");
@@ -424,8 +483,8 @@ mod tests {
 
     #[test]
     fn hosts_come_without_patterns_and_comments() {
-        let text = "Host * !github.com\n  User ann\nHost build-1 lab?\nhost = build-1 \"desk\" # mine\nHostName no\n";
-        assert_eq!(hosts(text), ["build-1", "desk"]);
+        let text = "Host * !github.com\n  User ann\nHost build-1 lab?\nhost = build-1 \"desk\" # mine\nHostName no\nHost -oProxyCommand a;id ann@-x\n";
+        assert_eq!(hosts(text), ["build-1", "desk"], "and none that ssh could read as an option");
     }
 
     #[test]

@@ -8,6 +8,7 @@ use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_S
 use eventfull_store::read::ChainReader;
 use eventfull_store::{HeldRun, ProjectPieces, Store, describe};
 use eventfull_time::{ClockKey, Tick, TickSpan, Ticks};
+use std::collections::BTreeMap;
 use std::num::{NonZeroU16, NonZeroU32};
 use std::sync::Arc;
 use sw_capture::Captures;
@@ -18,7 +19,7 @@ use ww_tape::{Element, ElementDesc, Ratio64, TrackDefOwned};
 /// Most samples one read of a stream takes from the store, each with every channel.
 const READ_SAMPLES_MAX: Count<Sample, i64> = Count::new(1 << 14);
 /// Where the sound of a take that still records ends for a lane: past every tick a lane reaches.
-const OPEN_END: Tick = Tick(i64::MAX / 2);
+pub(crate) const OPEN_END: Tick = Tick(i64::MAX / 2);
 
 /// A series track of sound read back as sound: [SoundRead] at the track's own rate and channels.
 ///
@@ -262,6 +263,26 @@ pub fn sound_tracks(store: &Store, run: RunId) -> Result<Vec<(TrackId, String)>,
     let sounds = described.tracks.values().filter(|def| crate::is_sound(def));
     let file = |def: &TrackDefOwned| def.dimensions.iter().find(|d| d.name == crate::FILE).map_or_else(String::new, |d| d.value.clone());
     Ok(sounds.map(|def| (describe::track_def_id(def), file(def))).collect())
+}
+
+/// The tracks of `captures` that sound when its timeline plays, each with a run it is on: those of sound at a whole
+/// rate, on any run the project shows. It reads what each run says of itself, from memory once it was read.
+///
+/// # Errors
+///
+/// [SoundError::Store] when the store refuses the read.
+pub fn sounding_tracks(captures: &Captures) -> Result<BTreeMap<TrackId, RunId>, SoundError> {
+    let store = captures.store();
+    let state = store.project().state();
+    let mut tracks = BTreeMap::new();
+    for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
+        let described = store.described(*run)?;
+        let sounds = described.tracks.values().filter(|def| crate::is_sound(def) && Layout::of(def).is_ok());
+        for def in sounds {
+            tracks.entry(describe::track_def_id(def)).or_insert(*run);
+        }
+    }
+    Ok(tracks)
 }
 
 /// How a series track holds sound: its values, its rate and channels, and what a stored number is worth.

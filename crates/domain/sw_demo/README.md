@@ -26,4 +26,7 @@ output through a second-order 100 Hz low-pass under it, sampled at 20 kHz. Their
 at constant speed, so the two outputs drawn against each other ([`Director::xy`]) trace the word. The pulse widths
 round the duty with second-order error feedback. Then the view zooms into 8 carrier periods.
 
+[`TOUR`] and [`scene_start`] give the loop's times as a plan for the demo project, over whose scenes scripts of the
+app play the same tour (SCR-13).
+
 Every run, frame and test writes the same samples: nothing depends on the host.

@@ -92,6 +92,14 @@ impl Tapes {
         }
     }
 
+    /// The track `track` in the first run on a tape that has it.
+    pub(super) fn first_of(&self, track: TrackId) -> Option<TrackRef> {
+        let runs = self.captures().store().project().state().runs;
+        let has = |run: &&crate::Run| runs.get(&run.id()).is_some_and(|held| held.tracks.contains(&track));
+        let run = self.list().iter().flat_map(crate::Tape::runs).find(has)?;
+        Some(TrackRef { run: run.id(), track })
+    }
+
     /// The track `track` in the first run `at` overlaps, and whether `at` is all of the run: an anchor on a track
     /// names no run. A stretch picked on the timeline may start before its run does. One made on a run still written
     /// ends where the run was then, so a stretch from the start of a run still written, or to its end or past, is all

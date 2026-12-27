@@ -1,10 +1,12 @@
-//! What plays now, for a film of the app (PLAT-82): its playhead and the lane that sounds.
+//! What plays now, for a film of the app (PLAT-82): its playhead and what sounds.
 //!
 //! Each timeline tells it once a frame, drawn or not, beside where its transport stands.
 
 use egui::Context;
 use eventfull_timeline::active::TimelineId;
 use eventfull_view::{Speed, ViewState};
+use std::collections::BTreeSet;
+use std::sync::Arc;
 use sw_across::{Across, time};
 use sw_api::sw_picture_api::video;
 use sw_api_types::ww_si::Nanos;
@@ -17,7 +19,7 @@ const TOLD_MAX: usize = 32;
 const PLAYS_FOR: f64 = 1.0;
 
 /// What plays in a project, as its timeline was last drawn.
-#[derive(Debug, Clone, Copy, PartialEq)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct PlayingNow {
     /// The time of that frame, by [sw_across::time].
     pub when: f64,
@@ -25,8 +27,8 @@ pub struct PlayingNow {
     pub at: Option<SessionTime>,
     /// How it moves, 0 times while it stands.
     pub speed: video::Speed,
-    /// The lane that sounds; `None` while none does or it is silenced.
-    pub lane: Option<TrackId>,
+    /// The tracks left out of the sound that plays; `None` while none does.
+    pub without: Option<Arc<BTreeSet<TrackId>>>,
 }
 
 impl PlayingNow {
@@ -58,9 +60,9 @@ impl Told {
 
     /// What plays in `project`: one timeline of the app at most, else the one drawn last.
     fn of(&self, project: SessionId, now: f64) -> Option<PlayingNow> {
-        let mut words = self.0.iter().rev().filter(|told| told.project == project).map(|told| told.now);
+        let mut words = self.0.iter().rev().filter(|told| told.project == project).map(|told| &told.now);
         let last = words.clone().next();
-        words.find(|word| word.plays(now)).or(last)
+        words.find(|word| word.plays(now)).or(last).cloned()
     }
 }
 
@@ -72,13 +74,14 @@ fn of_film(speed: Option<Speed>) -> video::Speed {
     }
 }
 
-/// Tells what the timeline `timeline` of `project` plays: `view` as this frame shows it, and the lane that sounds.
-pub(crate) fn tell(ctx: &Context, timeline: TimelineId, (project, view, lane): (SessionId, &ViewState, Option<TrackId>)) {
+/// Tells what the timeline `timeline` of `project` plays: `view` as this frame shows it, and the tracks
+/// left out of what sounds; none while nothing does.
+pub(crate) fn tell(ctx: &Context, timeline: TimelineId, (project, view, without): (SessionId, &ViewState, Option<Arc<BTreeSet<TrackId>>>)) {
     let now = PlayingNow {
         when: time(ctx),
         at: view.cursor().map(|tick| SessionTime::new(Nanos::new(tick.0))),
         speed: of_film(view.transport().playing()),
-        lane,
+        without,
     };
     Across::of(ctx).with(|told: &mut Told| told.add(Word { timeline, project, now }));
 }
@@ -98,7 +101,7 @@ mod tests {
             when,
             at: None,
             speed: video::Speed { times, over: 1 },
-            lane: None,
+            without: None,
         };
         Word { timeline, project: SessionId(project), now }
     }

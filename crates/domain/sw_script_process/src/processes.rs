@@ -68,10 +68,7 @@ impl Language for Processes {
     }
 
     fn run(&self, text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
-        if let Some(open) = &self.open {
-            host.print(open);
-        }
-        program::run(self.program(), text, host, limits)
+        program::run((self.program(), self.open.as_deref()), text, host, limits)
     }
 
     fn analyse(
@@ -137,23 +134,28 @@ mod tests {
         }
     }
 
-    /// What a run prints on a system that leaves `open` open; its process does not start.
-    fn printed(open: &[OpenPart]) -> Vec<String> {
-        let processes = Processes { open: said(open), ..Processes::new(Arc::new(Nothing), None) };
+    /// What a run in a process of `program`, which runs no script, prints on a system that leaves `open` open.
+    fn printed(open: &[OpenPart], program: Option<PathBuf>) -> Vec<String> {
+        let processes = Processes { open: said(open), ..Processes::new(Arc::new(Nothing), program) };
         assert_eq!(processes.stays_open(), said(open));
         let fake = Arc::new(FakeHost::default());
         let host: Arc<dyn Host> = fake.clone();
-        processes.run("", &host, &Limits::default()).expect_err("there is no program");
+        processes.run("", &host, &Limits::default()).expect_err("no script runs there");
         fake.lines()
     }
 
     /// P2482#24dec-1041c
     #[test]
     fn a_run_says_first_what_the_system_leaves_open() {
-        let [line] = &*printed(&[OpenPart::Files, OpenPart::Network, OpenPart::Programs]) else {
-            panic!("one line")
-        };
+        // a program that is there on every system: this one. Started with SCRIPT_ARG it runs the tests with `script` in their
+        // names, which this one must not have, and says nothing a script's process says
+        let starts = std::env::current_exe().expect("this test's program");
+        let open = [OpenPart::Files, OpenPart::Network, OpenPart::Programs];
+        let lines = printed(&open, Some(starts.clone()));
+        let [line] = &*lines else { panic!("one line: {lines:?}") };
         assert!(line.contains("from files, the network and other programs:"), "{line}");
-        assert_eq!(printed(&[]), Vec::<String>::new(), "nothing to say where all is closed");
+        assert_eq!(printed(&[], Some(starts)), Vec::<String>::new(), "nothing to say where all is closed");
+        // the line comes after the start: printed by a run that stands ready it waits, and the process is there meanwhile
+        assert_eq!(printed(&open, None), Vec::<String>::new(), "nothing ran that could reach what is open");
     }
 }

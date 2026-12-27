@@ -3,7 +3,9 @@
 
 use super::listing::listed;
 use super::{Read, Reply, ScriptHost, Scripting, ScriptsArea, texts};
+use core::fmt;
 use sw_api_types::{ActorId, Effects, SessionId};
+use sw_script::shipped::is_shipped;
 use sw_script::store::Name;
 use sw_script::{Checked, check, effects};
 use sw_script_api::{
@@ -12,15 +14,16 @@ use sw_script_api::{
 };
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::CallError;
 
-/// Why no script stands ready.
-const NOT_AHEAD: &str = "this version starts a script when it is due";
 /// Where the devices' own commands lie.
 const DEVICES: &str = "devices.";
 
 /// Decides whether an entry's script may start as it is now.
 pub(super) type May<'f> = Box<dyn FnOnce(&Look) -> bool + Send + 'f>;
+
+/// Lets a run that stands ready go, when its script is still as it was.
+type LetGo = Box<dyn FnOnce() -> Reply<ScriptRunId> + Send>;
 
 /// What a script does, found without a run.
 #[derive(Clone, Debug)]
@@ -31,6 +34,8 @@ pub struct Look {
     pub report: CheckReportOwned,
     /// Whether the text was written or run on this PC: one that came with a project is not.
     pub is_known: bool,
+    /// Whether it comes with the app, letter by letter: play starts it without a question.
+    pub is_shipped: bool,
 }
 
 /// How an entry's run starts.
@@ -52,6 +57,7 @@ impl Look {
             name: text.info.name.clone(),
             report: check::report(checked, text.info.revision, (list, false), &no_marks),
             is_known: locked(&host.scripting().texts).knows(&text.text),
+            is_shipped: is_shipped(&text.text),
         }
     }
 
@@ -132,14 +138,27 @@ impl<H: ScriptHost> ScriptsArea<'_, H> {
 }
 
 /// A run whose process stands ready and has not called a command. Dropped without [Self::go] it ends, and nothing ran.
-// TODO(SCR-13): none is made yet.
-#[derive(Debug)]
+#[must_use = "it ends when it is dropped"]
 pub struct Prepared {
     look: Look,
     actor: ActorId,
+    go: LetGo,
+}
+
+impl fmt::Debug for Prepared {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Prepared")
+            .field("name", &self.look.name)
+            .field("actor", &self.actor)
+            .finish_non_exhaustive()
+    }
 }
 
 impl Prepared {
+    pub(super) fn new((look, actor): (Look, ActorId), go: LetGo) -> Self {
+        Self { look, actor, go }
+    }
+
     /// What its script does, as it was read.
     pub const fn look(&self) -> &Look {
         &self.look
@@ -154,20 +173,24 @@ impl Prepared {
     ///
     /// # Errors
     ///
-    /// [ScriptsError::UnknownScript] and [ScriptsError::Changed] when the script is gone or another by now.
+    /// [ScriptsError::UnknownScript] and [ScriptsError::Changed] when the script is gone or another by now, and that the run
+    /// ended while it stood ready.
     pub fn go(self) -> Reply<ScriptRunId> {
-        Err(Error::unavailable(NOT_AHEAD).into())
+        (self.go)()
     }
 }
 
 impl<H: ScriptHost> ScriptsArea<'_, H> {
-    /// Starts the process of the program `script` and compiles it there. It does nothing before [Prepared::go].
+    /// Starts the process of the program `script` and compiles it there. It does nothing before [Prepared::go]. Whether it
+    /// may run is not asked here: the caller does, now and once more before it lets it go.
     ///
     /// # Errors
     ///
     /// As [Self::look], and that no process is free.
-    #[expect(clippy::unused_async, reason = "TODO(SCR-13): it waits for the process")]
-    pub async fn prepare(&self, _cx: &CallContext, _script: ScriptId) -> Reply<Prepared> {
-        Err(Error::unavailable(NOT_AHEAD).into())
+    pub async fn prepare(&self, cx: &CallContext, script: ScriptId) -> Reply<Prepared> {
+        let session = self.here(cx).await?;
+        let revision = self.text(&session, script)?.text.info.revision;
+        let spec = ScriptRunSpec { script, revision, on: ScriptRunOn::Session, seen: None };
+        self.stand_ready(cx, spec).await
     }
 }

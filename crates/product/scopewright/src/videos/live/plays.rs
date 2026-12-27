@@ -1,10 +1,10 @@
-//! What the playhead did while a film was made: a new entry when it jumps, starts, stops, changes its speed or its lane, and
+//! What the playhead did while a film was made: a new entry when it jumps, starts, stops, changes its speed or what sounds, and
 //! none while it only moves on.
 
 use std::collections::VecDeque;
 use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_picture_api::video::{ClipSpan, ShownStretch, Speed};
-use sw_video::Heard;
+use sw_video::{Heard, Sounds};
 use ww_si::Nanos;
 
 use super::notes::Playing;
@@ -30,10 +30,11 @@ pub(super) struct Plays {
 impl Plays {
     /// Takes what `playing` says of the moment `film`; the stretch that begins there, when one does.
     pub(super) fn pass(&mut self, film: ClipSpan, playing: Playing) -> Option<ShownStretch> {
-        if self.last.is_some_and(|last| goes_on(last, (film, playing))) {
+        if self.last.as_ref().is_some_and(|(from, last)| goes_on((*from, last), (film, &playing))) {
             return None;
         }
-        self.last = Some((film, playing));
+        let stretch = ShownStretch { from: film, playhead: playing.at, speed: playing.speed };
+        self.last = Some((film, playing.clone()));
         if self.heard.len() >= HEARD_MAX {
             self.heard.pop_front();
         }
@@ -41,9 +42,9 @@ impl Plays {
             from: film,
             playhead: playing.at.unwrap_or(SessionTime::new(Nanos::new(0))),
             speed: playing.speed,
-            lane: playing.lane.filter(|_| playing.at.is_some()),
+            sounds: if playing.at.is_some() { playing.sounds } else { Sounds::Nothing },
         });
-        Some(ShownStretch { from: film, playhead: playing.at, speed: playing.speed })
+        Some(stretch)
     }
 
     /// The entries that count from `from` on, in their order.
@@ -56,9 +57,9 @@ impl Plays {
 }
 
 /// Whether `now` is what the entry `last` leads to.
-fn goes_on((from, last): (ClipSpan, Playing), (film, now): (ClipSpan, Playing)) -> bool {
+fn goes_on((from, last): (ClipSpan, &Playing), (film, now): (ClipSpan, &Playing)) -> bool {
     let since = film.get().saturating_sub(from.get());
-    if (now.speed, now.lane) != (last.speed, last.lane) {
+    if now.speed != last.speed || now.sounds != last.sounds {
         return false;
     }
     let (Some(began), Some(at)) = (last.at, now.at) else {
@@ -78,6 +79,8 @@ fn goes_on((from, last): (ClipSpan, Playing), (film, now): (ClipSpan, Playing)) 
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
     use sw_api::sw_api_types::TrackId;
 
     const MS: i64 = 1_000_000;
@@ -87,11 +90,15 @@ mod tests {
     }
 
     fn playing(ms: i64, times: i16) -> Playing {
-        let lane = (times == 1).then_some(TrackId(7));
+        let sounds = if times == 1 {
+            Sounds::AllBut(Arc::default())
+        } else {
+            Sounds::Nothing
+        };
         Playing {
             at: Some(SessionTime::new(Nanos::new(ms * MS))),
             speed: Speed { times, over: 1 },
-            lane,
+            sounds,
         }
     }
 
@@ -111,6 +118,19 @@ mod tests {
         assert!(plays.pass(film(2_100), playing(9_100, 2)).is_some(), "it runs faster");
         assert!(plays.pass(film(2_200), playing(9_300, 0)).is_some(), "it stops");
         assert_eq!(plays.heard(film(0)).len(), 5);
+    }
+
+    #[test]
+    fn a_track_muted_as_it_plays_makes_an_entry() {
+        let mut plays = Plays::default();
+        assert!(plays.pass(film(0), playing(0, 1)).is_some());
+        assert!(plays.pass(film(100), playing(100, 1)).is_none(), "it plays on");
+        let muted = Playing {
+            sounds: Sounds::AllBut(Arc::new(BTreeSet::from([TrackId(7)]))),
+            ..playing(200, 1)
+        };
+        assert!(plays.pass(film(200), muted.clone()).is_some(), "the film goes on without the track");
+        assert_eq!(plays.heard(film(200)).first().map(|heard| &heard.sounds), Some(&muted.sounds));
     }
 
     #[test]

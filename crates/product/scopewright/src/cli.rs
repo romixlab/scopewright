@@ -159,10 +159,12 @@ pub enum Command {
         #[command(subcommand)]
         command: Config,
     },
-    /// Refuse what is wrong in the settings files and variables; with a project's FILE, run its checks: not there yet
+    /// Refuse what is wrong in the settings files and variables; with a project's FILE, run its checks: 0 when all passed, 1 when not
     #[command(
         after_help = "Examples:\n  scopewright check                                every settings file and variable\n  \
-                            scopewright --config bench.toml check            with bench.toml as the project file"
+                            scopewright --config bench.toml check            with bench.toml as the project file\n  \
+                            scopewright check bench.wwt                      the checks of a project\n  \
+                            scopewright check bench.wwt --span 1s..2.5s --report page.html    those in a span, with a page to keep"
     )]
     Check(CheckArgs),
     /// Check a script, or try it on the demo dongle without a window
@@ -625,6 +627,7 @@ mod tests {
             "updates.stall_timeout",
             "start.page",
             "start.demo_loop",
+            "start.script_tour",
             "timeline.spectrogram_levels",
             "timeline.fold_lanes",
             "timeline.folded_height",

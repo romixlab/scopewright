@@ -8,4 +8,7 @@ stored, 16-bit, 32-bit or float, on a series track of a capture: the session's s
 a spectrogram run on the track and a project holds it without the file. `TrackSound` reads such a track back as an
 `eventfull_sound::SoundRead` at its own rate, which the player takes through `eventfull_symphonia::Reshape`.
 
+`TimelineMix` adds up all lanes of a project (FILE-19): a thread per lane reads and resamples, a slow lane is silent and
+says so, and a limiter turns down softly what goes past full scale. `Choice` says which tracks are muted or soloed.
+
 No native code: symphonia and rubato are pure Rust, so the app takes no FFmpeg for sound.

@@ -3,7 +3,7 @@
 //! the test says.
 
 use crate::record::Bench;
-use crate::sound::press_with;
+use crate::sound::{press_with, read_with};
 use crate::sound_card::{Blocks, plug_card, record_card, stop, take};
 use crate::{State, harness_of, settle};
 use egui::{Key, PointerButton, Pos2};
@@ -15,13 +15,16 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
+use sw_api::sw_session_api::{FilePathOwned, PROJECT_PATH_MAX, Session as _, Tapes as _};
 use sw_api::sw_view_api::View as _;
-use sw_api_types::{TrackId, TrackRef};
+use sw_api_types::{SessionTime, TrackId, TrackRef};
 use sw_sound::SoundShape;
+use sw_sound_testkit::Clip;
 use sw_timeline_ui::TimelinePanel;
 use ve_widget::Widget as _;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
 
 const S: i64 = 1_000_000_000;
 /// A block of the fake card.
@@ -184,6 +187,42 @@ fn a_track_left_out_by_command_is_silent_at_once() {
     assert!(heard_with(&[]), "the take is heard");
     assert!(!heard_with(&[track]), "left out, it is silent");
     assert!(heard_with(&[]), "let back in, it is heard");
+}
+
+/// FILE-19: a take that still records and a file on another track are heard together.
+#[test]
+fn a_take_that_records_plays_together_with_a_file() {
+    const FILE: f32 = 0.25;
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let mut rig = Rig::new();
+    let file = dir.path().join("steady.wav");
+    // five seconds, over all that the card has recorded
+    Clip { rate: 48_000, bytes: 2 }.wav(&file, &[8_192; 5 * 48_000]).expect("the clip written");
+    let path = file.to_str().expect("a scratch path is text").to_owned();
+    let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(path).expect("a short path"));
+    let served = rig.bench.commands.clone().served();
+    let (cx, at) = (CallContext::local(), Some(SessionTime::new(Nanos::new(0))));
+    let opened = rig
+        .bench
+        .run(async { served.session().tapes().open_sound(&cx, path, at, false).await })
+        .expect("opened");
+    read_with(&rig.bench.commands, opened.job, || rig.bench.run(tokio::task::yield_now()));
+    settle(&mut rig.h);
+    rig.play_from(2.0);
+    assert!(rig.plays(), "Space plays them");
+
+    let take = TrackRef { run: take(&rig.bench), track: rig.track() };
+    let mut heard_with = |out: &[TrackRef]| {
+        let out = MaxLen::new(out.to_vec()).expect("few tracks");
+        rig.bench.run(served.view().silence(&cx, out)).expect("set");
+        rig.h.step();
+        rig.device.clear_played();
+        assert_eq!(rig.device.play(CALLBACK_SAMPLES), CALLBACK_SAMPLES, "it plays on");
+        rig.h.step();
+        rig.device.played()
+    };
+    assert!(heard_with(&[take]).iter().all(|value| *value == FILE), "the file alone, as loud as it is");
+    assert!(heard_with(&[]).iter().any(|value| *value != FILE), "the take is heard with it");
 }
 
 /// What plays never holds the card: every block is written while the sound device stands still.
