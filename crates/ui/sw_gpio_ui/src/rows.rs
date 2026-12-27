@@ -1,7 +1,7 @@
 //! The line of one pin, and its level on the way to the live values.
 
 use crate::request::{Ask, Control, Set, request};
-use egui::{Align, Rect, RichText, Ui, UiBuilder, WidgetInfo, WidgetType, vec2};
+use egui::{Align, Context, Rect, RichText, Ui, UiBuilder, WidgetInfo, WidgetType, vec2};
 use std::collections::BTreeMap;
 use sw_capture::Tick;
 use sw_gpio::bank::{Bank, Pin, PinIndex, Reading};
@@ -23,6 +23,11 @@ const DRIVES: f32 = 48.0;
 const SPEEDS: f32 = 260.0;
 /// The room of the text in place of the modes and pulls of a pin that is held.
 const HOLDER: egui::Vec2 = vec2(MODES + GAP + PULLS, 24.0);
+/// The longest time between two frames of a panel in view, 1 s: it is drawn as often as its levels are read, and more often
+/// while a lane moves.
+const UNSEEN_MAX: Tick = Tick(1_000_000_000);
+/// What a level is called on its lane.
+const LEVEL_WORDS: [(f64, &str); 2] = [(0.0, "low"), (1.0, "high")];
 /// The least room of the level over time, which has the rest of its row: high enough for the highest level over the lowest,
 /// and wide enough for a line beside them.
 const LANE_LEAST: egui::Vec2 = vec2(56.0, 28.0);
@@ -75,42 +80,81 @@ struct Given {
     goes_on: bool,
 }
 
-/// The levels of a bank on their way to the live values: each reading once, and a gap where a pin has no level.
+/// A frame that drew the panel.
+#[derive(Clone, Copy)]
+struct Drawn {
+    /// Its number in its window: one that is not the next tells of frames without the panel.
+    frame: u64,
+    /// When it was, on the session's clock.
+    at: Tick,
+}
+
+impl Drawn {
+    /// Whether it is known when what came between this frame and `next` did: the panel was in view, and a reading wakes its
+    /// window. A window that nobody sees may draw no frame at all, so a long time without one is not known either.
+    fn leads_to(self, next: Self) -> bool {
+        let is_next = self.frame == next.frame || self.frame.checked_add(1) == Some(next.frame);
+        is_next && next.at.0.saturating_sub(self.at.0) <= UNSEEN_MAX.0
+    }
+}
+
+/// The levels of a bank on their way to the live values: each reading once, and a gap where a pin has no level or nobody
+/// knows when it was read.
 #[derive(Default)]
-pub(crate) struct Levels(BTreeMap<PinIndex, Given>);
+pub(crate) struct Levels {
+    given: BTreeMap<PinIndex, Given>,
+    /// The last frame.
+    drawn: Option<Drawn>,
+}
 
 impl Levels {
-    /// Gives the live values what `device` read since the last frame, before the rows are drawn. A device says no time with
-    /// a level, so a reading stands at its arrival. A lost link is a gap of the feeder's own.
-    pub fn give(&mut self, device: &DevicePanel<Bank>) {
+    /// Gives the live values what `device` read since the last frame, before the rows are drawn in the window of `ctx`. A
+    /// device says no time with a level, so a reading stands at its arrival. A lost link is a gap of the feeder's own.
+    pub fn give(&mut self, ctx: &Context, device: &DevicePanel<Bank>) {
+        let now = Drawn {
+            frame: ctx.cumulative_frame_nr(),
+            at: Tick(device.lanes().commands().now().raw()),
+        };
+        let path = device.place().path.as_str();
         if device.state() != State::Ready {
-            return;
+            return self.skip(device.model(), now);
         }
         let Some(mut feeder) = device.feeder() else { return };
-        let path = device.place().path.as_str();
-        let now = Tick(device.lanes().commands().now().raw());
         let failed = |at| device.missing(&item_name(path, at, "input_level")).is_some();
         self.take((path, device.model()), failed, now, &mut feeder);
     }
 
-    /// Gives `feeder` what is new in the bank at `path`, at `now`; `failed` says whether the last reading of a pin did.
-    fn take(&mut self, (path, bank): (&str, &Bank), failed: impl Fn(PinIndex) -> bool, now: Tick, feeder: &mut Feeder) {
-        // another firmware may have other pins
-        self.0.retain(|at, _| bank.pins.contains_key(at));
+    /// Passes over what `bank` read, in the frame `now` without a link: it is old once the link is back.
+    fn skip(&mut self, bank: &Bank, now: Drawn) {
+        self.drawn = Some(now);
         for (at, pin) in &bank.pins {
-            let given = self.0.entry(*at).or_default();
-            let level = pin.level().filter(|_| !failed(*at));
+            self.given.insert(*at, Given { last: pin.reading().cloned(), goes_on: false });
+        }
+    }
+
+    /// Gives `feeder` what is new in the bank at `path` in the frame `now`; `failed` says whether the last reading of a pin
+    /// did. What came while the panel was not drawn has no known time: a gap from the frame before stands there, up to the
+    /// next reading.
+    fn take(&mut self, (path, bank): (&str, &Bank), failed: impl Fn(PinIndex) -> bool, now: Drawn, feeder: &mut Feeder) {
+        let last = self.drawn.replace(now).filter(|last| !last.leads_to(now));
+        // a level given in that frame stays
+        let unseen = last.map(|last| Tick(last.at.0.saturating_add(1)));
+        // another firmware may have other pins
+        self.given.retain(|at, _| bank.pins.contains_key(at));
+        for (at, pin) in &bank.pins {
+            let given = self.given.entry(*at).or_default();
+            let level = pin.level().filter(|_| unseen.is_none() && !failed(*at));
             let is_new = given.last.as_ref() != pin.reading();
             if is_new {
                 given.last = pin.reading().cloned();
             }
             match level {
                 Some(level) if is_new => {
-                    feeder.put(&item_name(path, *at, "level"), OwnValue::Level(level.is_high()), now);
+                    feeder.put(&item_name(path, *at, "level"), OwnValue::Level(level.is_high()), now.at);
                     given.goes_on = true;
                 }
                 None if given.goes_on => {
-                    feeder.miss(&item_name(path, *at, "level"), now);
+                    feeder.miss(&item_name(path, *at, "level"), unseen.unwrap_or(now.at));
                     given.goes_on = false;
                 }
                 _ => {}
@@ -292,7 +336,7 @@ impl<'a> Row<'a> {
             None => self.pin.is_off().then_some(OFF),
         };
         let mut inner = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(room.min, size)));
-        PanelLane::new(&name, &item).size(size).refused(why).show(&mut inner, self.device.lanes());
+        PanelLane::new(&name, &item).words(&LEVEL_WORDS).size(size).refused(why).show(&mut inner, self.device.lanes());
         ui.allocate_space(vec2(room.width().max(0.0), size.y));
     }
 
@@ -335,7 +379,7 @@ fn offered<'c>(choice: Choice<'c>, can: Option<bool>, (label, about): (&'c str, 
 
 #[cfg(test)]
 mod tests {
-    use super::{Bank, Feeder, Levels, LiveItem, PinIndex, Tick};
+    use super::{Bank, Drawn, Feeder, Levels, LiveItem, PinIndex, Tick};
     use sw_capture::{SessionClock, TickSpan};
     use sw_live::Live;
     use sw_tree::live::Model as _;
@@ -352,6 +396,8 @@ mod tests {
         feeder: Feeder,
         bank: Bank,
         levels: Levels,
+        /// The number of the window's last frame.
+        frames: u64,
     }
 
     impl Bench {
@@ -359,7 +405,7 @@ mod tests {
         fn new() -> Self {
             let live = Live::new(Count::new(1 << 20), SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
             let feeder = live.follow(ROLE, Millis::new(500));
-            let mut bench = Self { live, feeder, bank: Bank::default(), levels: Levels::default() };
+            let mut bench = Self { live, feeder, bank: Bank::default(), levels: Levels::default(), frames: 0 };
             bench.set(Mode::Input);
             bench
         }
@@ -376,14 +422,33 @@ mod tests {
             self.frame(at);
         }
 
+        /// The window's next frame, which draws the panel at `at`.
+        fn next(&mut self, at: Tick) -> Drawn {
+            self.frames += 1;
+            Drawn { frame: self.frames, at }
+        }
+
         /// A frame at `at`; without a reading before it, nothing came.
         fn frame(&mut self, at: Tick) {
-            self.levels.take((PATH, &self.bank), |_| false, at, &mut self.feeder);
+            let now = self.next(at);
+            self.levels.take((PATH, &self.bank), |_| false, now, &mut self.feeder);
         }
 
         /// A frame at `at` after the reading of the pin failed.
         fn fail(&mut self, at: Tick) {
-            self.levels.take((PATH, &self.bank), |pin: PinIndex| pin.get() == 3, at, &mut self.feeder);
+            let now = self.next(at);
+            self.levels.take((PATH, &self.bank), |pin: PinIndex| pin.get() == 3, now, &mut self.feeder);
+        }
+
+        /// A frame at `at` while the link is down.
+        fn unlinked(&mut self, at: Tick) {
+            let now = self.next(at);
+            self.levels.skip(&self.bank, now);
+        }
+
+        /// The window draws `count` frames without the panel: another tab lies over it.
+        fn hide(&mut self, count: u64) {
+            self.frames += count;
         }
 
         /// The times and the bytes of the levels on the pin's track, and its gaps.
@@ -396,6 +461,11 @@ mod tests {
             let read = track.items(None, store.cache()).expect("the track reads");
             let items = read.items.iter().map(|item| (Tick(item.start), item.payload.to_vec())).collect();
             (items, store.gaps(run, lane.track))
+        }
+
+        /// When the panel was last drawn, in milliseconds; 0 before that.
+        fn drawn_at(&self) -> i64 {
+            self.levels.drawn.map_or(0, |last| last.at.0 / 1_000_000)
         }
 
         fn times(&self) -> Vec<Tick> {
@@ -413,8 +483,11 @@ mod tests {
         let mut bench = Bench::new();
         let arrivals = [at(500), at(1_000), at(2_900), at(3_400)];
         for arrival in arrivals {
+            // the panel is in view and drawn while it waits
+            while bench.drawn_at() + 100 < arrival.0 / 1_000_000 {
+                bench.frame(at(bench.drawn_at() + 100));
+            }
             bench.read(Level::High, arrival);
-            bench.frame(Tick(arrival.0 + 16_000_000));
         }
         assert_eq!(bench.times(), arrivals, "a frame without a reading gives nothing");
     }
@@ -467,6 +540,43 @@ mod tests {
         let (_, gaps) = bench.track();
         assert_eq!(bench.times(), [at(500), at(2_000)]);
         assert_has_gap(&gaps, (at(1_000), at(2_000)));
+    }
+
+    #[test]
+    fn a_level_that_came_while_the_panel_was_hidden_gets_no_time() {
+        let mut bench = Bench::new();
+        bench.read(Level::High, at(500));
+        bench.frame(at(600));
+        bench.hide(5);
+        bench.read(Level::Low, at(900));
+        bench.frame(at(1_000));
+        bench.read(Level::Low, at(1_400));
+        let (_, gaps) = bench.track();
+        assert_eq!(bench.times(), [at(500), at(1_400)], "the one that came unseen is not given, also not later");
+        assert_has_gap(&gaps, (at(600), at(1_400)));
+    }
+
+    #[test]
+    fn a_window_that_drew_nothing_for_long_knows_no_arrival() {
+        let mut bench = Bench::new();
+        bench.read(Level::High, at(500));
+        bench.read(Level::High, at(60_000));
+        bench.read(Level::High, at(60_500));
+        let (_, gaps) = bench.track();
+        assert_eq!(bench.times(), [at(500), at(60_500)]);
+        assert_has_gap(&gaps, (at(500), at(60_500)));
+    }
+
+    #[test]
+    fn a_level_from_before_the_link_was_lost_is_not_given_after_it() {
+        let mut bench = Bench::new();
+        bench.read(Level::High, at(500));
+        let last = Value::of("gpio[1].pin[3].input_level", None, &Level::Low).expect("a level encodes");
+        bench.bank.take(&last).expect("a level");
+        bench.unlinked(at(1_000));
+        bench.frame(at(1_500));
+        bench.read(Level::High, at(2_000));
+        assert_eq!(bench.times(), [at(500), at(2_000)]);
     }
 
     /// One gap covers the time between `from` and `to` and does not reach past `to`.
