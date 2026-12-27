@@ -302,3 +302,22 @@ fn the_projects_list_is_kept_on_this_pc_and_removed_there() {
     click(&mut h, "Undo remove on this PC");
     until_there(&mut h, "On this PC 1: 0x68 W 75 R ×1");
 }
+
+#[test]
+fn a_removal_that_was_not_saved_leaves_nothing_to_undo() {
+    let bench = Bench::new();
+    let other = I2cTransactionOwned { name: MaxLen::default(), ..who_am_i() };
+    let transactions = MaxLen::new(vec![who_am_i(), other]).expect("two");
+    block_on(bench.api.library().save_i2c_list(&bench.api.cx(), source(), I2cListOwned { transactions })).expect("saved");
+    let mut h = open(&bench);
+    until_there(&mut h, "On this PC 2: 0x68 W 75 R ×1");
+    // a file where the folder of the lists was: no list can be written
+    let lists = sw_paths::Folders::under(bench._root.path().to_owned()).i2c_lists();
+    std::fs::remove_dir_all(&lists).expect("the test's own folder");
+    std::fs::write(&lists, "").expect("a file in its place");
+
+    click(&mut h, "Remove 1 from this PC");
+    until(&mut h, "the refusal", |h| h.query_by_label_contains("The list on this PC: not saved").is_some());
+    assert!(is_there(&h, "On this PC 2: 0x68 W 75 R ×1"), "both are still in the list");
+    assert!(disabled(&h, "Undo remove on this PC"), "so there is nothing to put back");
+}

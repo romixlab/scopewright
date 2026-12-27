@@ -35,6 +35,8 @@ pub(crate) struct OnPc {
     /// The list; `None` until it was read.
     list: Option<Vec<I2cTransactionOwned>>,
     removed: Option<Removed>,
+    /// What Undo remove had before the last change, for when that is not saved.
+    before: Option<Removed>,
     /// Why it was not read, or its last change not saved.
     failed: Option<String>,
 }
@@ -134,6 +136,7 @@ impl OnPc {
 
     fn done(&mut self, asked: Ask, bus: &mut TileBus) {
         let mut list = self.list.clone().unwrap_or_default();
+        let before = self.removed.clone();
         match asked {
             Ask::Bring(lacks) => {
                 if let Err(why) = bus.change_file(|file| file.transactions.extend(lacks)) {
@@ -149,6 +152,7 @@ impl OnPc {
                 }
             }
         }
+        self.before = before;
         self.save(list, bus);
     }
 
@@ -171,8 +175,8 @@ impl OnPc {
         for came in feed.poll(ctx, look) {
             match came {
                 Ok(Ok(list)) => (self.list, self.failed) = (Some(list), None),
-                Ok(Err(why)) => self.failed = Some(why),
-                Err(failure) => self.failed = Some(failure.to_string()),
+                Ok(Err(why)) => (self.failed, self.removed) = (Some(why), self.before.take()),
+                Err(failure) => (self.failed, self.removed) = (Some(failure.to_string()), self.before.take()),
             }
         }
     }
@@ -185,7 +189,7 @@ impl OnPc {
             feed.send(|| sw_panels::spawn(bus.api(), "i2c.on_pc.save", save)).map_err(|full| full.to_string())
         });
         if let Err(why) = sent {
-            self.failed = Some(why);
+            (self.failed, self.removed) = (Some(why), self.before.take());
         }
     }
 }
