@@ -17,8 +17,8 @@ tests:
 related: [DEV-1, DEV-34, SCR-10, AI-3]
 ---
 
-- The mark of a connected device comes from its API: `can protect itself`, `partly protected`, `nothing declared`, or
-  `protection unknown` for firmware older than the declarations (format 0.18 of the API's model). A device that drives
+- The mark of a connected device comes from its API: `can protect itself`, `partly protected`,
+  `no protection declared`, or `protection unknown` for firmware older than the declarations (format 0.18 of the API's model). A device that drives
   nothing has no mark. The tooltip names the outputs without a declaration.
 - A device that serves `ww_lifecycle::LifecycleInfo` tells its last action, also one from before the app started. The
   device counts how long ago it was. The open holds and the choices are optional groups: the card shows what there is.

@@ -62,7 +62,7 @@ fn the_card_tells_declared_from_nothing_declared_from_too_old() {
     declared.get_by_label("can protect itself");
 
     let nothing = connected(|hub| drop(plug(hub, "0A1B")));
-    nothing.get_by_label("nothing declared");
+    nothing.get_by_label("no protection declared");
 
     let old = FakeBench::with_model(|model| model.ww_self_version.minor = UNib32(17));
     let old = on_card(&Arc::new(old));
