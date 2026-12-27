@@ -341,10 +341,10 @@ fn read(key: &str, value: &str) -> Result<Settings, String> {
     if let Some(problem) = loaded.problems.first() {
         return Err(problem.to_string());
     }
-    match loaded.settings.bursts.unread().next() {
-        Some(unread) => Err(unread.to_string()),
-        None => Ok(loaded.settings),
+    if let Some(unread) = loaded.settings.bursts.unread().next() {
+        return Err(unread.to_string());
     }
+    Ok(loaded.settings)
 }
 
 #[cfg(test)]
