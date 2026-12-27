@@ -8,18 +8,18 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- All sound tracks play together, mixed; M and S on their heads mute and solo them, as does `view.solo` (FILE-19).
+- All sound tracks play together, mixed; M and S on their heads mute and solo them, like `view.solo` (FILE-19).
 - Scripts run over a span of the timeline: they start as play enters it and end as it leaves (SCR-13).
 - Scripts on the timeline show captions, wait for Next, and put the tiles back after their stretch (SCR-13).
 - Run the scripts of a selected span on the bench, with a new recording and each step's lateness (SCR-13).
 - Check a selected span of a track against limits; the lane shows the result, a report exports it (SCR-13).
 - `scopewright check FILE` runs a project's checks, exits with 0 or 1, and writes JSON or a report page (SCR-13).
 - Entries set to "while recording" start their scripts with a recording; scripts and agents show short notices (SCR-13).
-- The menu of a script on the timeline sets it to run in play, while recording, or as a check (SCR-13).
-- What a script or an agent tells the person shows as a toast with its name, never over a terminal (SCR-13).
-- The menus of the timeline say why a script, a check or a bench run cannot be used there now (SCR-13).
+- A script's menu on the timeline sets it to run in play, while recording, or as a check (SCR-13).
+- What a script or agent tells the person shows as a toast with its name, never over a terminal (SCR-13).
+- The timeline's menus say why a script, a check or a bench run cannot be used there now (SCR-13).
 - The flag of a script that recordings start says what it waits for, and how often it fired (SCR-13).
-- The setting `start.script_tour` opens the demo with its tour as scripts on the timeline, to read, change and copy (SCR-13).
+- The setting `start.script_tour` opens the demo with its tour as scripts, to read, change and copy (SCR-13).
 - `scripts.entries.here` also tells a script the playhead, whether the timeline plays and how fast, at rest too (SCR-13).
 - Example scripts for the timeline, a guide topic for agents, and a page about entries, benches, checks and triggers (SCR-13).
 - The agent cards start Claude, Codex, Gemini or a shell on any PC of the ssh settings too (AI-32).

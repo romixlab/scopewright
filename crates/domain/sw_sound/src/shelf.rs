@@ -391,12 +391,7 @@ impl Shelf {
                 None => sound.insert(self.begin(lane, at)?),
             };
             let values = room.get_mut(..samples * channels).unwrap_or_default();
-            let given = pour(values)?;
-            if given == 0 {
-                // silence to its end: the lane says how far it reaches, whatever its file holds
-                values.fill(0.0);
-            }
-            let given = if given == 0 { values.len() } else { given };
+            let given = poured(pour, values)?;
             at += (given / channels) as u64;
             self.put(number, values.get(..given).unwrap_or_default());
         }
@@ -408,6 +403,16 @@ impl Shelf {
         let span = TickSpan::new(from, crate::track::OPEN_END.max(from)).ok_or(SoundError::Span)?;
         lane.begin(span, self.course.shape)
     }
+}
+
+/// Fills `values` from `pour`; how many it gave. Past the end of its file a lane is silent to where it says it reaches.
+fn poured(pour: &mut Pour, values: &mut [f32]) -> Result<usize, SoundError> {
+    let given = pour(values)?;
+    if given == 0 {
+        values.fill(0.0);
+        return Ok(values.len());
+    }
+    Ok(given)
 }
 
 #[cfg(test)]

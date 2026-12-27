@@ -394,31 +394,36 @@ fn tell(done: &Done, (args, file): (&CheckArgs, &Path), out: &mut dyn Write, err
 
 /// One line for each of `checks`, then how many passed.
 fn lines(checks: &ChecksOwned, is_span: bool, out: &mut dyn Write) -> io::Result<()> {
-    /// The longest word of a state.
-    const WORD: usize = 7;
     let paint = Paint::stdout();
     for check in checks.checks.iter() {
-        let state = CheckState::of(check);
-        let word = format!("{:WORD$}", state.word());
-        let word = match state {
-            CheckState::Ok => paint.good(&word),
-            CheckState::Stale => paint.warn(&word),
-            CheckState::Failed | CheckState::Error | CheckState::Nothing => paint.err(&word),
-        };
-        write!(out, "{word}  {}  {}", Untrusted(&check.name), report::place(check.range))?;
-        if let Some((value, limit)) = report::broke(check) {
-            write!(out, "  value {}, limit {}", Untrusted(value), Untrusted(limit))?;
-        }
-        let found = report::found(check);
-        if !found.is_empty() {
-            write!(out, "  {}", Untrusted(&found))?;
-        }
-        writeln!(out)?;
+        line(check, paint, out)?;
     }
     if checks.checks.is_empty() && is_span {
         return writeln!(out, "The project has no check in that span.");
     }
     writeln!(out, "{}", report::summary(checks))
+}
+
+/// The line of `check`: its state, its name and place, and what it found.
+fn line(check: &CheckResultOwned, paint: Paint, out: &mut dyn Write) -> io::Result<()> {
+    /// The longest word of a state.
+    const WORD: usize = 7;
+    let state = CheckState::of(check);
+    let word = format!("{:WORD$}", state.word());
+    let word = match state {
+        CheckState::Ok => paint.good(&word),
+        CheckState::Stale => paint.warn(&word),
+        CheckState::Failed | CheckState::Error | CheckState::Nothing => paint.err(&word),
+    };
+    write!(out, "{word}  {}  {}", Untrusted(&check.name), report::place(check.range))?;
+    if let Some((value, limit)) = report::broke(check) {
+        write!(out, "  value {}, limit {}", Untrusted(value), Untrusted(limit))?;
+    }
+    let found = report::found(check);
+    if !found.is_empty() {
+        write!(out, "  {}", Untrusted(&found))?;
+    }
+    writeln!(out)
 }
 
 /// `now` as a report says it: `2026-10-14 18:20 UTC`.
