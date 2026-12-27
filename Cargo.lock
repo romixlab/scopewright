@@ -9713,7 +9713,9 @@ dependencies = [
 name = "sw_regmap"
 version = "0.37.0-beta.2"
 dependencies = [
+ "serde",
  "sw_items",
+ "toml",
 ]
 
 [[package]]

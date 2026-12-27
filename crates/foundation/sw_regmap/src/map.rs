@@ -1,4 +1,4 @@
-//! What a register map is made of.
+//! What a register map in the app is made of, all of it static. [ChipMap](crate::ChipMap) is the form a file can fill.
 
 use alloc::vec::Vec;
 
@@ -13,6 +13,8 @@ pub struct RegisterMap {
     pub description: &'static str,
     /// The 7-bit I2C address the chip leaves the factory with.
     pub address: u8,
+    /// How the chip is told from another at its address.
+    pub check: Option<Check>,
     /// The registers, by rising address; none overlaps the next.
     pub registers: &'static [Register],
     /// The groups a list of the registers shows them in; each register is in one.
@@ -39,6 +41,17 @@ impl RegisterMap {
         let commands = self.commands;
         commands.iter().find(|command| command.number == number)
     }
+}
+
+/// A question to the chip whose answer tells it from another chip at the same address.
+#[derive(Debug, Clone, Copy)]
+pub struct Check {
+    /// Bytes written to the chip as a transaction of their own first.
+    pub ask: &'static [u8],
+    /// The bytes written before the repeated start.
+    pub from: &'static [u8],
+    /// The bytes that must come back.
+    pub expect: &'static [u8],
 }
 
 /// Registers that belong together.
@@ -196,13 +209,18 @@ impl Register {
     }
 }
 
+/// The bits from `low` to `high`, each a 1.
+pub(crate) fn bits_between(high: u8, low: u8) -> u32 {
+    let above = 31u8.saturating_sub(high);
+    let from_low = u32::MAX.checked_shl(u32::from(low)).unwrap_or(0);
+    let to_high = u32::MAX.checked_shr(u32::from(above)).unwrap_or(0);
+    from_low & to_high
+}
+
 impl Field {
     /// The bits of the register it covers, each a 1.
     pub fn mask(&self) -> u16 {
-        let above = 15u8.saturating_sub(self.high);
-        let from_low = u16::MAX.checked_shl(u32::from(self.low)).unwrap_or(0);
-        let to_high = u16::MAX.checked_shr(u32::from(above)).unwrap_or(0);
-        from_low & to_high
+        u16::try_from(bits_between(self.high.min(15), self.low)).expect("no bit above 15")
     }
 
     /// Its value in the register's value `raw`.
