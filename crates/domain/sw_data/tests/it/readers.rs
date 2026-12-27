@@ -81,6 +81,7 @@ struct Memory {
     then: Then,
     is_same: bool,
     mark: &'static str,
+    name: &'static str,
 }
 
 /// What a read gives after the good ones.
@@ -99,6 +100,7 @@ impl Memory {
             then: Then::Changed,
             is_same: true,
             mark: "saved at noon",
+            name: "a.cnt",
         }
     }
 
@@ -118,7 +120,7 @@ impl Memory {
 
 impl FileBytes for Memory {
     fn name(&self) -> &'static str {
-        "a.cnt"
+        self.name
     }
 
     fn size(&self) -> Bytes<u64> {
@@ -361,6 +363,15 @@ fn one_part_is_taken_in_alone_and_the_progress_rises_to_its_rows() {
     let taken = take((&Importer::in_place(), &module), &mut file, &[0], &Shelf::default(), &go).expect("a good file");
     assert_eq!(taken.len(), 1);
     assert_eq!(last.get().rows.get(), 2_500);
+}
+
+/// A pasted text has no name, and a reader takes no empty one.
+#[test]
+fn what_has_no_name_is_read_as_a_file_is() {
+    let module = program(&eventfull_table_trial::readers(), honest);
+    let mut pasted = Memory { name: "", ..Memory::two_curves() };
+    let looked = Importer::in_place().look(&[module], &mut pasted, &counts());
+    looked.expect("it is read");
 }
 
 #[test]

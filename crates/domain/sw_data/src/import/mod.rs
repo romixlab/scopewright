@@ -49,7 +49,7 @@ mod wait;
 
 pub use desk::serve;
 pub use error::{FileChange, ImportError};
-pub use file::FileBytes;
+pub use file::{FileBytes, file_info};
 pub use importer::{Importer, preview};
 pub use job::{Import, Imported, Progress, Step};
 pub(crate) use look::{unlike, without_unseen};
