@@ -52,6 +52,7 @@ mod tiler;
 mod undo;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates;
+mod videos;
 mod window;
 
 pub use app::{App, options, options_saving};

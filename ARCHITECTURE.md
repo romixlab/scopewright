@@ -109,7 +109,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_items`](crates/contracts/sw_items) | contracts | Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the I2C transactions the app sent |
 | [`sw_layouts_api`](crates/contracts/sw_layouts_api) | contracts | Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role |
 | [`sw_library_api`](crates/contracts/sw_library_api) | contracts | Library commands: decoders, register maps, DBC files and command lists the app knows |
-| [`sw_picture_api`](crates/contracts/sw_picture_api) | contracts | Picture commands: the tiles on screen, and pictures of a lane, a tile, a window and an area the person drew, each told in text |
+| [`sw_picture_api`](crates/contracts/sw_picture_api) | contracts | Picture commands: the tiles on screen, and pictures of a lane, a tile, a window and an area the person drew, each told in text; films of what the app shows and of recorded time |
 | [`sw_report_api`](crates/contracts/sw_report_api) | contracts | Report commands: a bug report about the app, filled in for the person and sent by the person alone |
 | [`sw_script_api`](crates/contracts/sw_script_api) | contracts | Script commands: the scripts of a project, their check, their runs and what a run printed |
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |
@@ -190,6 +190,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_track_reads`](crates/domain/sw_track_reads) | domain | The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows |
 | [`sw_tree`](crates/domain/sw_tree) | domain | A device's interface tree from introspection: call any method, read and write any property, watch any stream |
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |
+| [`sw_video`](crates/domain/sw_video) | domain | Films of the app and of recorded time: the clips and who may see one, their files, the sound that was heard, the voice, single frames and sheets |
 | [`sw_decode_bq769x2`](crates/decoders/sw_decode_bq769x2) | decoders | Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions |
 | [`sw_decode_dbc`](crates/decoders/sw_decode_dbc) | decoders | CAN signals decoded from frames with a DBC file |
 | [`sw_decode_usb_pd`](crates/decoders/sw_decode_usb_pd) | decoders | USB Power Delivery: messages and their data objects decoded from raw frames |
@@ -220,6 +221,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_timeline_ui`](crates/ui/sw_timeline_ui) | ui | The timeline panel: tracks of every source on one time axis, and an events track's table and histogram |
 | [`sw_tree_ui`](crates/ui/sw_tree_ui) | ui | The generic device view: the interface tree with calls, property editors and stream watchers |
 | [`sw_uart_ui`](crates/ui/sw_uart_ui) | ui | The UART terminal: received text with escape codes, send, line settings |
+| [`sw_video_ui`](crates/ui/sw_video_ui) | ui | Films from the window: the video tool with its menu and microphone, the outline and the chip of a recording, the note of a clip that is ready |
 | [`sw_mcp`](crates/faces/sw_mcp) | faces | The MCP face: list, describe, execute and batch over the command API, follow its streams and feed its sinks, JSON only at this edge |
 | [`sw_py`](crates/faces/sw_py) | faces | The Python package scopewright: a project read without the app, as numpy arrays and Arrow columns |
 | [`sw_serve`](crates/faces/sw_serve) | faces | The app's ways in on this PC: the sockets for agents over MCP and for programs on the command API, the bridge from stdio, later a session without a window |

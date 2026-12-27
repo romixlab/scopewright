@@ -117,7 +117,7 @@ fn is_final(effects: Effects) -> bool {
 }
 
 /// What a command of the app does, in words, for those that have some.
-const APP_WORDS: [(&str, &str); 19] = [
+const APP_WORDS: [(&str, &str); 23] = [
     ("session.open", "open a project file of this PC"),
     ("session.tapes.file_time", "read a file of this PC"),
     ("session.tapes.onto_tracks", "read a file of this PC"),
@@ -130,6 +130,10 @@ const APP_WORDS: [(&str, &str); 19] = [
     ("session.exports.start", "write exported data to a file in the projects folder"),
     ("session.project.save_as", "write the project to a file in the projects folder"),
     ("picture.save", "write a picture to a file in the projects folder"),
+    ("picture.video.save", "write a film to a file in the projects folder"),
+    ("picture.video.start_with_voice", "film what is on the screen, with your voice"),
+    ("picture.video.start_window", "film the whole window"),
+    ("picture.video.start_private_tile", "film a tile it may not see by itself"),
     ("charts.read", "read the numbers of a chart, also from a file of this PC"),
     ("charts.open", "open a chart, also of a file of this PC"),
     ("charts.set", "change an open chart, also to a file of this PC"),

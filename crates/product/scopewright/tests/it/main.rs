@@ -76,5 +76,7 @@ mod transport;
 mod ui;
 mod undo;
 mod updates;
+mod video_live;
+mod video_render;
 mod ways_in;
 mod windows;

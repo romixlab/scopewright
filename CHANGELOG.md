@@ -47,6 +47,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Record panel shows an input its device does not have as not on this device, until connected again (REC-1).
 - A new project draws recorded numbers as graphs, a lane per number of a struct, with its unit (TL-378).
 - A lane's menu, Numbers as, picks items, graphs or both; Zero in range takes zero into the scale (TL-378).
+- `picture.video` describes films of the app and of recorded time; every start is refused so far (PLAT-82, PLAT-83).
 - A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
 - A chart of a table takes columns of other tables too, to compare runs (DATA-21).
 - `charts.open`, `charts.set` and `charts.tiles` serve charts of the project's tables too (DATA-21).

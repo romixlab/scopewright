@@ -2521,6 +2521,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_export_video"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#669900411acf7af56bfa091d2e52911d6506d446"
+dependencies = [
+ "rusty_aac",
+ "rusty_h264",
+ "shiguredo_mp4",
+]
+
+[[package]]
 name = "eventfull_export_xlsx"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#669900411acf7af56bfa091d2e52911d6506d446"
@@ -6584,6 +6594,61 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "rusty_aac"
+version = "2.3.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ad17919c00d7ccf33302170fb417709c4090fd76d4c9e842a94043ca371aa33e"
+
+[[package]]
+name = "rusty_h264"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "4ef074c5754773a86c4e749b6ee5149e337c06797a087d5d47aea97701482f9c"
+dependencies = [
+ "rusty_h264-common",
+ "rusty_h264-decoder",
+ "rusty_h264-encoder",
+]
+
+[[package]]
+name = "rusty_h264-accel"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "bf34ffd76db7b1e89d1544b5722e9d0bd060efc9aad48e25e3014a7e0b26c23a"
+
+[[package]]
+name = "rusty_h264-common"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "ebddfa2476fec476ab121ca86f91ccef53b5468c87240334dba50fb9336d6f11"
+dependencies = [
+ "bytemuck",
+ "once_cell",
+ "portable-atomic",
+ "rusty_h264-accel",
+ "wide",
+]
+
+[[package]]
+name = "rusty_h264-decoder"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "06cbe74e470565903843c02b80c414b659ce6cf2cf780a9f17989756d695684d"
+dependencies = [
+ "rusty_h264-common",
+]
+
+[[package]]
+name = "rusty_h264-encoder"
+version = "1.0.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8624804c35dfd5e832a16fb68bde3794d2e21d92d22d4820f6d3d7c7daddb747"
+dependencies = [
+ "rusty_h264-accel",
+ "rusty_h264-common",
+]
+
+[[package]]
 name = "rustybuzz"
 version = "0.20.1"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6619,6 +6684,15 @@ name = "ryu"
 version = "1.0.23"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "9774ba4a74de5f7b1c1451ed6cd5285a32eddb5cccb8cc655a4e50009e06477f"
+
+[[package]]
+name = "safe_arch"
+version = "0.7.4"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "96b02de82ddbe1b636e6170c21be622223aea188ef2e139be0a5b219ec215323"
+dependencies = [
+ "bytemuck",
+]
 
 [[package]]
 name = "salsa20"
@@ -6777,6 +6851,8 @@ dependencies = [
  "sw_tree_ui",
  "sw_uart_ui",
  "sw_ui_testkit",
+ "sw_video",
+ "sw_video_ui",
  "tempfile",
  "tokio",
  "tracing",
@@ -6977,6 +7053,12 @@ checksum = "f40ca3c46823713e0d4209592e8d6e826aa57e928f09752619fc696c499637f6"
 dependencies = [
  "lazy_static",
 ]
+
+[[package]]
+name = "shiguredo_mp4"
+version = "2026.5.0"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "82e773aead88d11a806c8b78dbc2577afb3a20fcc80108aafb3724f6dbb9fbe0"
 
 [[package]]
 name = "shlex"
@@ -8002,6 +8084,7 @@ dependencies = [
  "sw_track_reads",
  "sw_tree",
  "sw_updates_api",
+ "sw_video",
  "sw_view_api",
  "tempfile",
  "trash",
@@ -8090,6 +8173,7 @@ dependencies = [
  "sw_tree",
  "sw_uart",
  "sw_updates_api",
+ "sw_video",
  "sw_view_api",
  "tempfile",
  "tokio",
@@ -9192,6 +9276,7 @@ name = "sw_picture_api"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_api_types",
+ "sw_session_api",
  "wire_weaver",
  "ww_api",
  "ww_si",
@@ -10225,6 +10310,42 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_si",
+]
+
+[[package]]
+name = "sw_video"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_audio_in",
+ "eventfull_export_video",
+ "futures-channel",
+ "jiff",
+ "sw_api_types",
+ "sw_devices",
+ "sw_picture_api",
+ "sw_session_api",
+ "sw_video",
+ "tempfile",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_video_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "sw_across",
+ "sw_api",
+ "sw_commands",
+ "sw_panels",
+ "sw_record_ui",
+ "sw_ui_testkit",
+ "sw_video",
+ "ve_basics",
+ "ve_picture",
+ "ve_theme",
 ]
 
 [[package]]
@@ -12173,6 +12294,16 @@ dependencies = [
  "raw-window-handle",
  "static_assertions",
  "web-sys",
+]
+
+[[package]]
+name = "wide"
+version = "0.7.33"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "0ce5da8ecb62bcd8ec8b7ea19f69a51275e91299be594ea5cc6ef7819e16cd03"
+dependencies = [
+ "bytemuck",
+ "safe_arch",
 ]
 
 [[package]]

@@ -79,6 +79,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-79 Select anything](features/plat/PLAT-79-select-anything.md): A shape drawn over the whole window picks what lies there for a comment, an agent, a bug report or the clipboard.
 - 🚧 [PLAT-80 Bug report](features/plat/PLAT-80-bug-report.md): A window shows every part of a bug report whole; the person alone sends it as a public issue, a private message or a file.
 - ✅ [PLAT-81 Saved state kept across versions](features/plat/PLAT-81-saved-state-kept.md): What a person set up survives an update; a saved part that does not read costs only itself, and its old value is kept.
+- 🚧 [PLAT-82 Films of what the app shows](features/plat/PLAT-82-film-the-screen.md): A person or an agent films a tile, a lane, the window or an area as an MP4 file, with data sound and voice.
+- 📋 [PLAT-83 Films drawn from recorded time](features/plat/PLAT-83-film-recorded-time.md): A stretch of a lane or of an XY view is drawn frame by frame off screen as an MP4 file, at any speed.
 
 ## Agents and the command API (`AI`)
 

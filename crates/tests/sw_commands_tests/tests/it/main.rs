@@ -103,6 +103,7 @@ mod uart;
 mod unasked;
 mod undo_kinds;
 mod updates;
+mod videos;
 mod view;
 mod wait_item;
 mod windows;

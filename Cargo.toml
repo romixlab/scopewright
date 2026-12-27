@@ -102,6 +102,8 @@ typetag = { version = "0.2", default-features = false }
 egui_kittest = { version = "0.36", default-features = false }
 # wire_weaver, its base types and eventfull by git, no pin (Cargo.lock fixes the commit): the command API's traits,
 # effects, quantities, mount names, and the ids of runs, tracks, items and actors it shares with eventfull
+# films as MP4 files: the encoder, single frames read back, a cut file repaired (PLAT-82)
+eventfull_export_video = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_core = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_gpu = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_headless = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -407,6 +409,8 @@ sw_charts = { path = "crates/domain/sw_charts" }
 sw_areas = { path = "crates/domain/sw_areas" }
 sw_areas_api = { path = "crates/contracts/sw_areas_api", default-features = false }
 sw_areas_ui = { path = "crates/ui/sw_areas_ui" }
+sw_video = { path = "crates/domain/sw_video" }
+sw_video_ui = { path = "crates/ui/sw_video_ui" }
 sw_report = { path = "crates/domain/sw_report" }
 sw_data_api = { path = "crates/contracts/sw_data_api", default-features = false }
 sw_report_api = { path = "crates/contracts/sw_report_api", default-features = false }

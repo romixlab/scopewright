@@ -1,0 +1,38 @@
+[package]
+name = "sw_video"
+description = "Films of the app and of recorded time: the clips and who may see one, their files, the sound that was heard, the voice, single frames and sheets"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# FakeDisk, FakeReader and FakeVoices: a disk a test fills, frames without a film, cards that count who opened them
+test-support = ["dep:eventfull_audio_in"]
+
+[dependencies]
+# the film's file: frames and sound in, single frames out
+eventfull_export_video = { workspace = true }
+# the refusal of a card that is not there, as the real cards answer
+eventfull_audio_in = { workspace = true, optional = true }
+# the wait for a clip to be ready
+futures-channel = { workspace = true }
+# the date in a film's name
+jiff = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# the sound card a voice comes from
+sw_devices = { workspace = true }
+sw_picture_api = { workspace = true }
+sw_session_api = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+sw_video = { workspace = true, features = ["test-support"] }
+tempfile = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true
