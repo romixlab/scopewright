@@ -17,6 +17,8 @@ pub(crate) struct SoundOut {
     /// The default device being opened on its thread.
     opening: Option<Receiver<Result<CpalOut, String>>>,
     pub(super) wall: Arc<dyn PlayClock>,
+    /// Whether play waits for every read: a test's, which moves the clock by hand.
+    waits: bool,
     /// Why the last player plays without sound.
     fault: Option<String>,
 }
@@ -28,6 +30,7 @@ impl Default for SoundOut {
             opened: None,
             opening: None,
             wall: Arc::new(SystemPlayClock::default()),
+            waits: false,
             fault: None,
         }
     }
@@ -41,13 +44,19 @@ impl SoundOut {
             opened: None,
             opening: None,
             wall,
+            waits: true,
             fault: None,
         }
     }
 
-    /// Whether the device was given: a test's, which moves its clock by hand and waits for every read.
-    pub(super) const fn is_given(&self) -> bool {
-        self.given.is_some()
+    /// Makes play wait for every read, as a clock moved by hand needs it.
+    pub(crate) const fn wait_for_reads(&mut self) {
+        self.waits = true;
+    }
+
+    /// Whether play waits for every read.
+    pub(super) const fn waits(&self) -> bool {
+        self.waits
     }
 
     /// Why the last player plays without sound: the sound device did not open.

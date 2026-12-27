@@ -310,8 +310,11 @@ impl TimelinePanel {
         self.playback.out = play::SoundOut::new(device, wall);
     }
 
-    /// Moves the playhead by `clock` from the next session drawn on, in place of the system's clock.
+    /// Moves the playhead by `clock`, which is moved by hand, from the next session drawn on, in place of the system's
+    /// clock; play then waits for the list of the sound tracks and for every read.
     pub fn set_play_clock(&mut self, clock: Arc<dyn PlayClock>) {
+        #[cfg(not(target_arch = "wasm32"))]
+        self.playback.out.wait_for_reads();
         self.seen.set_clock(clock);
     }
 

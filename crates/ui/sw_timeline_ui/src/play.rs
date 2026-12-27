@@ -262,7 +262,7 @@ impl Playback {
 
     /// Takes the lanes once they are listed: into what plays, or as what plays next from the cursor of `view`.
     fn take_listed(&mut self, view: &mut ViewState, stage: &Stage<'_>) -> Result<(), String> {
-        let Some(lanes) = self.listing.as_ref().and_then(|listing| listing.poll(self.out.is_given())) else {
+        let Some(lanes) = self.listing.as_ref().and_then(|listing| listing.poll(self.out.waits())) else {
             return Ok(());
         };
         self.listing = None;
@@ -293,7 +293,7 @@ impl Playback {
 
     /// What of `lanes` plays from `cursor` on, `reverse` or not: none where all of them lie behind it.
     fn find(&self, lanes: Vec<LaneSound>, cursor: Tick, reverse: bool) -> Option<Found> {
-        let mix = TimelineMix::new(lanes, lanes::readers(), lanes::patience(self.out.is_given()))?;
+        let mix = TimelineMix::new(lanes, lanes::readers(), lanes::patience(self.out.waits()))?;
         let reached = mix.reach()?.now();
         let (start, end) = (reached.span.start(), reached.span.end());
         // backward from its first tick nothing is left; at the newest sample of a take, play waits for the next ones
