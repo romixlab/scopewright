@@ -1,13 +1,17 @@
 //! A table as it opens: its plot, or a chart of the sciences, above its rows.
 
 use super::RowsView;
+#[cfg(not(target_arch = "wasm32"))]
 use super::still::{Drawn, Still};
 use crate::kind::{self, Chosen, KindView, Told};
 use crate::open::OpenTable;
-use crate::plot::{PlotView, StillPlot};
+use crate::plot::PlotView;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::plot::StillPlot;
 use crate::reading::Reader;
 use crate::step::{StepsMenu, StepsWish};
 use egui::{Ui, Vec2, vec2};
+#[cfg(not(target_arch = "wasm32"))]
 use eventfull_dataset::Conditions;
 use eventfull_store::Store;
 use std::sync::{Arc, Weak};
@@ -20,6 +24,13 @@ const PLOT_SHARE: f32 = 0.55;
 
 /// The size of a picture of a plot that never showed, in points.
 const PICTURE: Vec2 = vec2(800.0, 400.0);
+
+/// Why this build exports no table.
+pub(crate) const NO_EXPORT: Option<&str> = if cfg!(target_arch = "wasm32") {
+    Some("A web page writes no files. The app on this PC does it")
+} else {
+    None
+};
 
 /// What a tile leaves out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -86,16 +97,19 @@ impl TableTile {
     }
 
     /// Whether the person asked to export the table since the last call.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn take_export(&mut self) -> bool {
         self.is_export_asked.as_mut().is_some_and(core::mem::take)
     }
 
     /// The conditions the table holds under.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn conditions(&self) -> &Conditions {
         self.table.source.conditions()
     }
 
     /// A copy of what stands above the rows in the window of `ctx`, for a picture, and its size in points.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn still(&self, ctx: &egui::Context) -> (Still, Vec2) {
         let drawn = match &self.kind {
             Some(kind) => Drawn::Chart(Box::new(kind.still(self.reader.clone(), (self.table.clone(), self.project.clone())))),
@@ -231,7 +245,7 @@ impl TableTile {
     fn export_button(&mut self, ui: &mut Ui) {
         let Some(is_asked) = &mut self.is_export_asked else { return };
         let help = "Writes the table, what was found in it, or a picture of the plot to a file. It asks which, the format and where to.";
-        *is_asked |= ui.add(ActionButton::new("Export…", help)).clicked();
+        *is_asked |= ui.add(ActionButton::new("Export…", help).disabled_because(NO_EXPORT)).clicked();
     }
 
     /// The menu of the charts, the buttons that fold the plot, the rows and the inputs of a chart, and that of the export. The

@@ -16,12 +16,14 @@ mod pins;
 mod pointed;
 mod read;
 mod shown;
+#[cfg(not(target_arch = "wasm32"))]
 mod still;
 mod words;
 
 pub use convert::{plot_from_kept, plot_to_keep};
 pub use drawn::{Drawn, DrawnOn, drawing_has_keys};
 pub use pointed::{point_at_row, pointed_row};
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use still::StillPlot;
 
 use crate::open::OpenTable;
