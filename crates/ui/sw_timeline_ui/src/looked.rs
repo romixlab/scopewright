@@ -92,24 +92,47 @@ struct Asked {
     key: Id,
     look: Look,
     answers: Vec<(TimelineId, Looked)>,
+    /// It is asked again each frame ([keep_looking]).
+    is_kept: bool,
 }
 
 /// The looks on their way, at any window.
 #[derive(Default)]
 struct Looks(Vec<Asked>);
 
+impl Looks {
+    /// Takes `asked` in; past the limit the oldest that is not kept makes room.
+    fn add(&mut self, asked: Asked) {
+        if self.0.len() >= LOOKS_MAX {
+            let oldest = self.0.iter().position(|asked| !asked.is_kept).unwrap_or_default();
+            self.0.remove(oldest);
+        }
+        self.0.push(asked);
+    }
+}
+
 /// Asks the timelines for what `look` shows, for [looked] with the same `key`; a second ask with it takes the first's
 /// place.
 pub fn look_at(ctx: &egui::Context, key: Id, look: Look) {
     let (across, window) = (Across::of(ctx), look.window);
-    across.with(|Looks(all)| {
-        all.retain(|asked| asked.key != key);
-        if all.len() >= LOOKS_MAX {
-            all.remove(0);
-        }
-        all.push(Asked { key, look, answers: Vec::new() });
+    across.with(|looks: &mut Looks| {
+        looks.0.retain(|asked| asked.key != key);
+        looks.add(Asked { key, look, answers: Vec::new(), is_kept: false });
     });
     across.wake_window(window);
+}
+
+/// What the look `key` showed of the timelines drawn since the last call, and goes on looking at `look`: for a film,
+/// which asks at the start of every frame of its window (PLAT-82). It wakes no window. [looked] ends it.
+pub fn keep_looking(ctx: &egui::Context, key: Id, look: Look) -> Vec<Looked> {
+    Across::of(ctx).with(|looks: &mut Looks| {
+        let Some(asked) = looks.0.iter_mut().find(|asked| asked.key == key) else {
+            looks.add(Asked { key, look, answers: Vec::new(), is_kept: true });
+            return Vec::new();
+        };
+        asked.look = look;
+        core::mem::take(&mut asked.answers).into_iter().map(|(_, looked)| looked).collect()
+    })
 }
 
 /// What the look `key` showed when each timeline there was last drawn; ends the look.
