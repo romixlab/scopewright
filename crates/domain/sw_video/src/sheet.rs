@@ -55,11 +55,8 @@ fn drawn(clip: &ClipRead, asked: &[Asked], width: usize) -> Result<SheetOwned, U
     loop {
         let sheet = drawing(&clip.info.title, &letters, (&plan, &grid), &shots);
         if let Some(png) = sheet.png()? {
-            let cells = (0..)
-                .zip(&shots)
-                .map(|(place, shot)| SheetCell { at: shot.at, playhead: shot.playhead, rect: grid.rect(place) });
             return Ok(SheetOwned {
-                cells: cut_list(cells),
+                cells: cut_list(cells(&grid, &shots)),
                 picture: picture(clip, sheet.size, percent(grid.frame[0], film[0]), png),
             });
         }
@@ -68,6 +65,13 @@ fn drawn(clip: &ClipRead, asked: &[Asked], width: usize) -> Result<SheetOwned, U
             shot.pixels = shot.pixels.scaled(grid.frame);
         }
     }
+}
+
+/// Where each of the `shots` is on the sheet, and its times.
+fn cells(grid: &Grid, shots: &[Shot]) -> impl Iterator<Item = SheetCell> {
+    (0..)
+        .zip(shots)
+        .map(|(place, shot)| SheetCell { at: shot.at, playhead: shot.playhead, rect: grid.rect(place) })
 }
 
 /// A frame for a cell of a sheet.
