@@ -404,6 +404,7 @@ sw_jobs = { path = "crates/domain/sw_jobs" }
 sw_launch = { path = "crates/product/sw_launch" }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
 sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = false }
+sw_library = { path = "crates/domain/sw_library" }
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }
 sw_producers = { path = "crates/domain/sw_producers" }
 sw_script = { path = "crates/domain/sw_script" }

@@ -108,7 +108,7 @@ pub struct Session {
     /// The scripts of the process's sessions and what runs them: an analysis may be one (SCR-4).
     scripts: Arc<sw_scripts::Scripting>,
     /// What its decoder scripts came to when they were compiled last (DEC-6).
-    pub(crate) decoders: crate::decoders::Details,
+    pub(crate) decoders: sw_library::Details,
     /// The questions over its project being answered (AI-36).
     pub(crate) questions: sw_session_host::at_once::AtOnce,
     /// The tables of its project that callers fill (DATA-4).
@@ -233,7 +233,7 @@ impl Session {
             settings,
             snapshots,
             scripts,
-            decoders: crate::decoders::Details::default(),
+            decoders: sw_library::Details::default(),
             questions: sw_session_host::at_once::AtOnce::default(),
             filled: crate::data_tables::Filled::default(),
             entries: sw_entries::Entries::default(),

@@ -4,8 +4,7 @@
 //! with one id the project's goes before this PC's, and this PC's before the app's; within one place the first file by
 //! its path. A file that is no map is left out, and the log says why. Files are read off the caller's thread.
 
-use crate::data_places;
-use crate::process::Process;
+use crate::host::{LibraryHost, LibrarySession};
 use logweaver_marks::Text;
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -43,33 +42,37 @@ const PATH_HEAD_MAX: usize = 44;
 const WHY_HEAD_MAX: usize = 72;
 
 /// The register maps, by their ids.
-pub(crate) async fn list(process: &Arc<Process>, cx: &CallContext) -> Reply<Vec<RegmapInfoOwned>> {
+pub(crate) async fn list<H: LibraryHost>(process: &Arc<H>, cx: &CallContext) -> Reply<Vec<RegmapInfoOwned>> {
     let files = MapFiles::of(process, cx).await?;
-    let session = process.session(cx)?;
-    Ok(blocking(&*session.tasks, TASK, move || listed(files.maps())).await??)
+    let session = process.session_of(cx)?;
+    Ok(blocking(&**session.tasks(), TASK, move || listed(files.maps())).await??)
 }
 
 /// The registers of the map `id` from the register `from` on, or from the first.
-pub(crate) async fn page(process: &Arc<Process>, cx: &CallContext, id: String, from: Option<String>) -> Reply<RegmapPageOwned> {
+pub(crate) async fn page<H: LibraryHost>(process: &Arc<H>, cx: &CallContext, id: String, from: Option<String>) -> Reply<RegmapPageOwned> {
     let (map, origin) = found(process, cx, id).await?;
     page_of((&map, origin), from.as_deref(), REGISTERS_PAGE_MAX)
 }
 
 /// The map `id` with all its registers.
-pub(crate) async fn whole(process: &Arc<Process>, cx: &CallContext, id: String) -> Reply<ChipMap> {
+///
+/// # Errors
+///
+/// The caller has no session, and no map has that id.
+pub async fn whole<H: LibraryHost>(process: &Arc<H>, cx: &CallContext, id: String) -> Reply<ChipMap> {
     Ok(found(process, cx, id).await?.0)
 }
 
 /// The map `id` as the caller of `cx` sees it, and whose it is.
-async fn found(process: &Arc<Process>, cx: &CallContext, id: String) -> Reply<(ChipMap, RegmapOrigin)> {
+async fn found<H: LibraryHost>(process: &Arc<H>, cx: &CallContext, id: String) -> Reply<(ChipMap, RegmapOrigin)> {
     let files = MapFiles::of(process, cx).await?;
-    let session = process.session(cx)?;
+    let session = process.session_of(cx)?;
     let work = move || {
         // `list` logs what does not read
         let mut maps = files.maps().filter_map(|(_, origin, map)| Some((map.ok()?, origin)));
         maps.find(|(map, _)| map.id == id.as_str()).or_else(|| in_app(&id))
     };
-    let map = blocking(&*session.tasks, TASK, work).await?;
+    let map = blocking(&**session.tasks(), TASK, work).await?;
     map.ok_or(CallError::Api(LibraryError::UnknownRegmap))
 }
 
@@ -118,16 +121,16 @@ fn left_out(path: &str, why: &str) {
 }
 
 /// The map files a caller sees, to be read where the disk may be waited for.
-struct MapFiles {
-    process: Arc<Process>,
+struct MapFiles<H> {
+    process: Arc<H>,
     store: Arc<Store>,
     on_pc: Vec<DataPathOwned>,
 }
 
-impl MapFiles {
-    async fn of(process: &Arc<Process>, cx: &CallContext) -> Reply<Self> {
-        let on_pc = on_pc(process, cx).await;
-        let store = Arc::clone(process.session(cx)?.tapes().captures().store());
+impl<H: LibraryHost> MapFiles<H> {
+    async fn of(process: &Arc<H>, cx: &CallContext) -> Reply<Self> {
+        let on_pc = on_pc(&**process, cx).await;
+        let store = Arc::clone(process.session_of(cx)?.tapes().captures().store());
         Ok(Self { process: Arc::clone(process), store, on_pc })
     }
 
@@ -154,7 +157,7 @@ impl MapFiles {
     /// The text of the file of this PC at `path`.
     fn at_pc(&self, path: &DataPathOwned) -> Result<String, String> {
         let at = DataRefOwned { place: DataPlaceOwned::Pc, path: path.clone() };
-        match data_places::elsewhere(&self.process, &at).map_err(|why| why.to_string())? {
+        match self.process.elsewhere(&at).map_err(|why| why.to_string())? {
             Elsewhere::File(file) => text_of(file.size(), |at| file.read_at(at).map_err(|why| why.to_string())),
             Elsewhere::Stored { .. } => Err("it is no file".to_owned()),
         }
@@ -162,7 +165,7 @@ impl MapFiles {
 }
 
 /// The paths of the map files of this PC. Where they cannot be listed there are none, and the log says why.
-async fn on_pc(process: &Arc<Process>, cx: &CallContext) -> Vec<DataPathOwned> {
+async fn on_pc<H: LibraryHost>(process: &H, cx: &CallContext) -> Vec<DataPathOwned> {
     let mut paths = Vec::new();
     let mut after = None;
     while paths.len() < PATHS_MAX {
@@ -173,7 +176,7 @@ async fn on_pc(process: &Arc<Process>, cx: &CallContext) -> Vec<DataPathOwned> {
             text: None,
             sort: EntrySort::Path,
         };
-        let page = match data_places::list(process, cx, query, after).await {
+        let page = match process.entries_elsewhere(cx, query, after).await {
             Ok(page) => page,
             Err(error) => {
                 logweaver_marks::warn!(

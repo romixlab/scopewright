@@ -8049,7 +8049,6 @@ dependencies = [
  "sw_data",
  "sw_data_api",
  "sw_data_jobs",
- "sw_decode",
  "sw_decode_api",
  "sw_demo",
  "sw_demo_dongle",
@@ -8069,13 +8068,12 @@ dependencies = [
  "sw_jobs",
  "sw_layouts",
  "sw_layouts_api",
- "sw_library_api",
+ "sw_library",
  "sw_links",
  "sw_live",
  "sw_looks",
  "sw_modules",
  "sw_paths",
- "sw_pcb",
  "sw_picture_api",
  "sw_places",
  "sw_portwright",
@@ -9083,6 +9081,32 @@ name = "sw_layouts_api"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_api_types",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_library"
+version = "0.37.0-beta.2"
+dependencies = [
+ "logweaver_marks",
+ "sw_actors",
+ "sw_api_types",
+ "sw_attach",
+ "sw_capture",
+ "sw_data",
+ "sw_data_api",
+ "sw_decode",
+ "sw_i2c",
+ "sw_library_api",
+ "sw_pcb",
+ "sw_portwright",
+ "sw_regmap",
+ "sw_script_api",
+ "sw_scripts",
+ "sw_session",
+ "sw_session_host",
  "wire_weaver",
  "ww_api",
  "ww_si",

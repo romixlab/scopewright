@@ -42,7 +42,6 @@ sw_can = { workspace = true }
 # the start page's scenes, written whole as the demo project (PLAT-60)
 sw_demo = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
-sw_decode = { workspace = true }
 # the session's data written to files of other programs (FILE-15)
 sw_export = { workspace = true }
 sw_export_programs = { workspace = true }
@@ -60,8 +59,6 @@ sw_attach = { workspace = true }
 # the clip a saved span is (SCR-1)
 sw_clip = { workspace = true }
 sw_modules = { workspace = true }
-# the boards of the library
-sw_pcb = { workspace = true }
 sw_regmap = { workspace = true, features = ["std"] }
 sw_devices = { workspace = true }
 # the firmware updates of the devices, and what a Portwright drives that one ends (DEV-4)
@@ -81,7 +78,8 @@ sw_links = { workspace = true }
 sw_live = { workspace = true }
 sw_layouts = { workspace = true }
 sw_layouts_api = { workspace = true, features = ["local"] }
-sw_library_api = { workspace = true, features = ["local"] }
+# the library: decoders, register maps, boards and saved I2C lists (DEC-1, DEC-2)
+sw_library = { workspace = true }
 sw_paths = { workspace = true }
 # what this PC keeps for every project, and what is attached (DATA-8)
 sw_places = { workspace = true }

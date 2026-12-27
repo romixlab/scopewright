@@ -4,7 +4,7 @@
 //! A project's board goes before the app's of the same id. Reading one takes a disk and time, so it is done off the
 //! caller's thread.
 
-use crate::state::Session;
+use crate::host::LibrarySession;
 use std::sync::Arc;
 use sw_capture::eventfull_store::Store;
 use sw_library_api::{
@@ -42,7 +42,7 @@ struct Found {
 }
 
 /// The boards of the app and of the project of `session`, by their ids.
-pub(crate) async fn list(session: &Session) -> Reply<Vec<BoardInfoOwned>> {
+pub(crate) async fn list<S: LibrarySession>(session: &S) -> Reply<Vec<BoardInfoOwned>> {
     let store = store(session);
     let work = move || -> Vec<BoardInfoOwned> {
         let mut ids = ids(&store);
@@ -53,11 +53,11 @@ pub(crate) async fn list(session: &Session) -> Reply<Vec<BoardInfoOwned>> {
         ids.truncate(BOARDS_MAX);
         ids.into_iter().filter_map(|id| find(&store, id)).map(|found| info(&found)).collect()
     };
-    Ok(blocking(&*session.tasks, TASK, work).await?)
+    Ok(blocking(&**session.tasks(), TASK, work).await?)
 }
 
 /// The board `id` with the parts that stand out.
-pub(crate) async fn detail(session: &Session, id: String) -> Reply<BoardDetailOwned> {
+pub(crate) async fn detail<S: LibrarySession>(session: &S, id: String) -> Reply<BoardDetailOwned> {
     let (found, picture) = read(session, id).await?;
     let parts = picture.parts.iter().map(|part| BoardPartInfoOwned {
         reference: clipped(&part.reference),
@@ -74,7 +74,7 @@ pub(crate) async fn detail(session: &Session, id: String) -> Reply<BoardDetailOw
 }
 
 /// The pins of `part` on the board `id` from the pin `from` on, or from the first.
-pub(crate) async fn pins(session: &Session, id: String, part: String, from: Option<String>) -> Reply<BoardPinsPageOwned> {
+pub(crate) async fn pins<S: LibrarySession>(session: &S, id: String, part: String, from: Option<String>) -> Reply<BoardPinsPageOwned> {
     let (_, picture) = read(session, id).await?;
     page(&picture, &part, from.as_deref()).ok_or(CallError::Api(LibraryError::UnknownPart))
 }
@@ -117,14 +117,14 @@ fn told(pin: &Pin) -> BoardPinOwned {
     }
 }
 
-fn store(session: &Session) -> Arc<Store> {
+fn store<S: LibrarySession>(session: &S) -> Arc<Store> {
     Arc::clone(session.tapes().captures().store())
 }
 
 /// The board `id` as the list shows it, and its picture.
-async fn read(session: &Session, id: String) -> Reply<(BoardInfoOwned, Picture)> {
+async fn read<S: LibrarySession>(session: &S, id: String) -> Reply<(BoardInfoOwned, Picture)> {
     let store = store(session);
-    let found = blocking(&*session.tasks, TASK, move || find(&store, id)).await?;
+    let found = blocking(&**session.tasks(), TASK, move || find(&store, id)).await?;
     let found = found.ok_or(CallError::Api(LibraryError::UnknownBoard))?;
     let info = info(&found);
     // the list tells why
