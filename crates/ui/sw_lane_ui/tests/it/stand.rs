@@ -39,6 +39,8 @@ pub(crate) const TILE: TileNumber = TileNumber(3);
 pub(crate) const CURRENT_LANE: &str = "Current";
 /// The time between two readings of the meter, in ticks.
 pub(crate) const STEP: i64 = 1_000_000_000;
+/// The value of the panel's own that [level] names.
+const LEVEL: &str = "pin[0].level";
 /// The size of a lane: its button group leaves the right half free.
 const LANE: Vec2 = vec2(400.0, 60.0);
 /// Frames after which a lane stands: the fonts are bound in the second, what a call answered shows in the next.
@@ -84,6 +86,11 @@ pub(crate) fn current() -> LiveItem {
     LiveItem { role: ROLE.to_owned(), name: CURRENT.to_owned() }
 }
 
+/// The level of a pin, which holds until the next one is read.
+pub(crate) fn level() -> LiveItem {
+    LiveItem { role: ROLE.to_owned(), name: LEVEL.to_owned() }
+}
+
 impl Stand {
     /// The meter is reached and has sent nothing yet.
     pub(crate) fn new() -> Self {
@@ -118,6 +125,12 @@ impl Stand {
         for number in 0..LIVE_TRACKS_MAX.get() {
             self.feeder.put(&format!("own[{number}]"), OwnValue::Level(true), self.now());
         }
+    }
+
+    /// The panel reads that the pin of [level] is high, one [STEP] later.
+    pub(crate) fn read_high(&mut self) {
+        self.move_on(STEP);
+        self.feeder.put(LEVEL, OwnValue::Level(true), self.now());
     }
 
     /// The link to the meter goes down.

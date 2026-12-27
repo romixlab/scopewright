@@ -212,7 +212,9 @@ impl<M: Model> DevicePanel<M> {
             self.read_due = Some(window_time(ctx));
         }
         self.take_all(changes);
-        self.fed.stands(lost, self.follow.is_none());
+        if let Some(after) = self.fed.stands(lost, self.follow.is_none()) {
+            ctx.request_repaint_after(after.into());
+        }
     }
 
     /// Reads what is read once again when it is due.

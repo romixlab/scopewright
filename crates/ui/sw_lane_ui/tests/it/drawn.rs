@@ -1,6 +1,6 @@
 //! What a lane draws and says.
 
-use crate::stand::{Gpu, Panels, Stand, Wanted, current, opened, said, settle, window};
+use crate::stand::{Gpu, Panels, Stand, Wanted, current, level, opened, said, settle, window};
 use egui_kittest::Harness;
 use eventfull_timeline::small::LaneState;
 use sw_commands::Tick;
@@ -62,10 +62,54 @@ fn a_lost_link_makes_the_lane_quiet_and_keeps_its_values() {
 /// Longer than a lane shows before anyone chose a span.
 const PAST_THE_WINDOW: i64 = 20_000_000_000;
 
+/// A window with the lane of a pin's level.
+fn of_level(stand: &Stand) -> Harness<'static, Panels> {
+    let lane = Wanted { item: level(), ..Wanted::current() };
+    let mut h = opened(stand, lane, LaneLooks::default(), Gpu::Wgpu);
+    settle(&mut h);
+    h
+}
+
 /// The state, the newest value and the extremes of the lane in `h`.
 fn shows(h: &Harness<'static, Panels>) -> (LaneState, Option<f64>, bool) {
     let shown = h.state().first();
     (shown.state.clone(), shown.newest.as_ref().and_then(|newest| newest.value), shown.extremes.is_some())
+}
+
+#[test]
+fn a_state_that_holds_since_before_the_window_is_shown() {
+    let mut stand = Stand::new();
+    stand.read_high();
+    let mut open = of_level(&stand);
+    stand.move_on(PAST_THE_WINDOW);
+    settle(&mut open);
+    let opened_later = of_level(&stand);
+    for h in [open, opened_later] {
+        assert_eq!(shows(&h), (LaneState::Live, Some(1.0), true), "{}", said(&h));
+    }
+}
+
+#[test]
+fn a_state_read_again_unchanged_goes_on() {
+    let mut stand = Stand::new();
+    for _ in 0..20 {
+        stand.read_high();
+    }
+    assert_eq!(shows(&of_level(&stand)), (LaneState::Live, Some(1.0), true));
+}
+
+#[test]
+fn a_state_lost_before_the_window_is_live_again_from_an_equal_value_on() {
+    let mut stand = Stand::new();
+    stand.read_high();
+    stand.lose();
+    stand.move_on(PAST_THE_WINDOW);
+    let mut h = of_level(&stand);
+    let (state, _, has_extremes) = shows(&h);
+    assert_eq!((state, has_extremes), (LaneState::Quiet, false), "{}", said(&h));
+    stand.read_high();
+    settle(&mut h);
+    assert_eq!(shows(&h), (LaneState::Live, Some(1.0), true));
 }
 
 #[test]

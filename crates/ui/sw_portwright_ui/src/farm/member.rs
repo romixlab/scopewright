@@ -186,8 +186,10 @@ impl Member {
         for news in told {
             self.hear(news);
         }
-        if let Some(fed) = &mut self.fed {
-            fed.stands(lost, self.follow.is_none());
+        if let Some(fed) = &mut self.fed
+            && let Some(after) = fed.stands(lost, self.follow.is_none())
+        {
+            ctx.request_repaint_after(after.into());
         }
         if self.follow.is_none() {
             self.device = None;

@@ -102,13 +102,20 @@ impl LiveFeed {
     }
 
     /// After the changes of a frame, how the observation stands: opened anew as `lost` changes found no room in its queue,
-    /// or `is_over`. Either leaves a gap until the next values.
-    pub fn stands(&mut self, lost: Option<u64>, is_over: bool) {
+    /// or `is_over`. Either leaves a gap until the next values. Otherwise the values that came last hold up to now; gives
+    /// after which time to draw the next frame at the latest, so that they go on holding.
+    pub fn stands(&mut self, lost: Option<u64>, is_over: bool) -> Option<Millis<u32>> {
         if let Some(lost) = lost {
             self.reopened(lost);
-        } else if is_over {
-            self.left();
+            return None;
         }
+        if is_over {
+            self.left();
+            return None;
+        }
+        let now = Tick(self.commands.now().raw());
+        let fed = self.fed.as_mut()?;
+        unpoisoned(fed.feeder.get_mut()).hold(now)
     }
 
     fn reopened(&mut self, lost: u64) {

@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A value that stays the same is drawn on up to now while its device is connected (REC-25).
 - Panels draw a device's value over the last seconds; a click shows a recorded moment on the timeline (TL-379).
 - Panels keep the values they follow for about 2 minutes in memory, with gaps where nothing was measured (REC-25).
 - Agents list the small lanes of panels, change their span and scale, and open a recorded moment (TL-379).
