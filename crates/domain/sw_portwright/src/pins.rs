@@ -103,6 +103,7 @@ impl Pins {
             SbuFunction::I2c => Holder::SbuI2c,
             SbuFunction::Gpio => Holder::PlugSbu,
             SbuFunction::Usb => Holder::SbuUsb,
+            SbuFunction::Can => return Some(Cause::PlugCan),
             // the number only says that this app does not know the holder
             SbuFunction::Unknown(_) => return Some(Cause::Unknown(0)),
         };
@@ -115,6 +116,7 @@ impl Pins {
             HeaderFunction::Uart => Cause::Holder(Holder::HeaderUart),
             HeaderFunction::I2c => Cause::Holder(Holder::HeaderI2c),
             HeaderFunction::Gpio => Cause::Holder(Holder::HeaderGpioH1H2),
+            HeaderFunction::Swd => Cause::HeaderSwd,
             HeaderFunction::Unknown(_) => Cause::Unknown(0),
         })
     }
@@ -139,6 +141,8 @@ impl Pins {
             SbuFunction::I2c => ["SCL", "SDA"],
             SbuFunction::Gpio => ["GPIO", "GPIO"],
             SbuFunction::Usb => ["USB", "USB"],
+            // CAN stays on these lines whichever way the plug is in
+            SbuFunction::Can => return Some(["RX", "TX"]),
             SbuFunction::Off | SbuFunction::Unknown(_) => return None,
         };
         Some(if self.is_turned() { [second, first] } else { [first, second] })
@@ -181,12 +185,15 @@ mod tests {
         assert_eq!(with(SbuFunction::Off, Orientation::Auto).sbu_holder(), None);
         let holder = with(SbuFunction::Swd, Orientation::Auto).sbu_holder().expect("a holder");
         assert_eq!(held(&holder), "In use by an SWD session");
+        let holder = with(SbuFunction::Can, Orientation::Auto).sbu_holder().expect("a holder");
+        assert_eq!(held(&holder), "In use by the plug CAN (can[0])");
     }
 
     #[test]
     fn a_turned_plug_swaps_the_wires() {
         assert_eq!(with(SbuFunction::I2c, Orientation::Normal).wires(), Some(["SCL", "SDA"]));
         assert_eq!(with(SbuFunction::I2c, Orientation::Swapped).wires(), Some(["SDA", "SCL"]));
+        assert_eq!(with(SbuFunction::Can, Orientation::Swapped).wires(), Some(["RX", "TX"]), "CAN does not turn");
         assert_eq!(with(SbuFunction::Off, Orientation::Swapped).wires(), None);
     }
 

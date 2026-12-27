@@ -8,11 +8,12 @@ use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use sw_link::WorkOwned;
 use sw_link::frame::{self, FrameError};
-use sw_link::script::{AnswerOwned, AskOwned, FromScriptOwned, ToScriptOwned};
+use sw_link::script::{AnswerOwned, AskOwned, FlatOwned, FromScriptOwned, ToScriptOwned};
 use sw_script::{HostError, Steps};
 use sw_script_api::TextPlace;
 use ww_api::prelude::*;
-use ww_si::Millis;
+use ww_si::units::Item;
+use ww_si::{Count, Millis};
 
 /// How often a script that computes says how many steps it did.
 const SAY_EVERY: Millis<u32> = Millis::new(100);
@@ -23,6 +24,8 @@ pub(crate) enum Told {
     Answer(AnswerOwned),
     Feed(Vec<WorkOwned>),
     Finish,
+    Show(FlatOwned),
+    Sum(FlatOwned, Count<Item, u64>),
 }
 
 /// What goes with the next message.
@@ -111,7 +114,7 @@ impl Line {
             Some(Told::Answer(AnswerOwned::Failed { why })) => Err(HostError::Failed(why.into_inner())),
             Some(Told::Answer(AnswerOwned::Stopped)) | None => Err(HostError::Stopped),
             Some(Told::Answer(answer)) => Ok(answer),
-            Some(Told::Feed(_) | Told::Finish) => Err(confused()),
+            Some(Told::Feed(_) | Told::Finish | Told::Show(_) | Told::Sum(..)) => Err(confused()),
         }
     }
 
@@ -150,27 +153,42 @@ pub(crate) fn listen(from: &mut impl Read, flags: &Flags, told: &SyncSender<Told
         let Ok(message) = ToScriptOwned::from_ww_bytes_owned(&frame) else {
             break;
         };
-        let tell = match message {
-            ToScriptOwned::Stop => {
-                flags.stop();
-                continue;
-            }
-            ToScriptOwned::Over => {
-                flags.over();
-                continue;
-            }
-            ToScriptOwned::Hold { is_held } => {
-                flags.hold(is_held);
-                continue;
-            }
-            ToScriptOwned::Answer { answer } => Told::Answer(answer),
-            ToScriptOwned::Feed { batch } => Told::Feed(batch.into_inner()),
-            ToScriptOwned::Finish => Told::Finish,
-            ToScriptOwned::Start { .. } | ToScriptOwned::Unknown(_) => break,
+        if is_order(&message, flags) {
+            continue;
+        }
+        let Some(tell) = for_the_script(message) else {
+            break;
         };
         if told.send(tell).is_err() {
             break;
         }
     }
     flags.over();
+}
+
+/// Does `message` on `flags` when it is an order, which does not wait for the script's thread; whether it is one.
+fn is_order(message: &ToScriptOwned, flags: &Flags) -> bool {
+    match message {
+        ToScriptOwned::Stop => flags.stop(),
+        ToScriptOwned::Over => flags.over(),
+        ToScriptOwned::Hold { is_held } => flags.hold(*is_held),
+        _ => return false,
+    }
+    true
+}
+
+/// What the script's thread is told by `message`; `None` for one that has no place after the start.
+fn for_the_script(message: ToScriptOwned) -> Option<Told> {
+    match message {
+        ToScriptOwned::Answer { answer } => Some(Told::Answer(answer)),
+        ToScriptOwned::Feed { batch } => Some(Told::Feed(batch.into_inner())),
+        ToScriptOwned::Finish => Some(Told::Finish),
+        ToScriptOwned::Show { items } => Some(Told::Show(items)),
+        ToScriptOwned::Sum { first, count } => Some(Told::Sum(first, count)),
+        ToScriptOwned::Stop
+        | ToScriptOwned::Over
+        | ToScriptOwned::Hold { .. }
+        | ToScriptOwned::Start { .. }
+        | ToScriptOwned::Unknown(_) => None,
+    }
 }

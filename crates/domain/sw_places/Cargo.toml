@@ -1,0 +1,44 @@
+[package]
+name = "sw_places"
+description = "The places of data outside a project: what this PC keeps for every project, the folders and projects attached, and copies to and from a project"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# who writes an entry, and the runs of a table
+eventfull_core = { workspace = true, features = ["std"] }
+# the tables and grids that are copied
+eventfull_dataset = { workspace = true }
+# a table or a grid is kept as a small project of its own
+eventfull_store = { workspace = true }
+eventfull_time = { workspace = true, features = ["std"] }
+serde = { workspace = true }
+# the list of what is attached
+serde_json = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_data = { workspace = true }
+sw_data_api = { workspace = true, features = ["std"] }
+sw_entries = { workspace = true }
+# a script as a project holds it, and the file a table was read from
+sw_items = { workspace = true, features = ["std"] }
+sw_paths = { workspace = true }
+# the scripts this PC keeps
+sw_script = { workspace = true }
+sw_script_api = { workspace = true, features = ["std"] }
+sw_session_api = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true }
+# what is copied appears whole
+tempfile = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
+
+[dev-dependencies]
+ww_version = { workspace = true }
+
+[lints]
+workspace = true

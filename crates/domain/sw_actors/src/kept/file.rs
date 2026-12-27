@@ -4,9 +4,10 @@
 //! that does not read grants nothing.
 
 use super::{ChangeError, Entry, Scope, names_one_device};
+use crate::policy::is_by_hand;
 use core::time::Duration;
 use serde::{Deserialize, Serialize};
-use std::fs::{File, Metadata};
+use std::fs::File;
 use std::io::{self, Read as _};
 use std::path::{Path, PathBuf};
 use sw_api_types::{Effects, KEPT_GRANTS_MAX, PC_MAX, PROGRAM_NAME_MAX, SessionTime, WallTime, is_hidden, role_is_valid};
@@ -45,6 +46,9 @@ struct Line {
     /// The device; without it the grant is for the app.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     device: Option<DeviceLine>,
+    /// The grant is for the reading of files, and has no effects.
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    files: bool,
     /// The names of the effects.
     effects: Vec<String>,
     /// Nanoseconds since 1970, UTC.
@@ -67,14 +71,15 @@ impl Line {
             program: entry.scope.program.clone(),
             pc: entry.scope.pc.clone(),
             device,
+            files: entry.scope.files,
             effects: entry.effects.names().map(str::to_owned).collect(),
             given_ns: entry.given.coord.get(),
             used_ns: entry.used.map(|used| used.coord.get()),
         }
     }
 
-    /// The grant, or why it is none.
-    fn entry(self) -> Result<Entry, String> {
+    /// Refuses a line that does not say for whom and for which device it is.
+    fn names_whom(&self) -> Result<(), String> {
         if !is_plain(&self.program, PROGRAM_NAME_MAX) {
             return Err("a grant names no program".to_owned());
         }
@@ -88,19 +93,35 @@ impl Line {
         {
             return Err("a grant names no device by its serial number".to_owned());
         }
+        Ok(())
+    }
+
+    /// The effects it covers: none for one to read files, and only for that.
+    fn covered(&self) -> Result<Effects, String> {
         let mut effects = Effects::NONE;
         for name in &self.effects {
             effects = effects.union(Effects::from_name(name).ok_or("a grant has an effect this version does not know")?);
         }
-        if effects.is_empty() || effects.contains(Effects::PERMANENT) {
-            return Err("a grant is for no effect, or for permanent changes".to_owned());
+        if self.files && (self.pc.is_none() || self.device.is_some() || !effects.is_empty()) {
+            return Err("a grant to read files is for more than that, or for no other PC".to_owned());
         }
+        if effects.is_empty() != self.files || is_by_hand(effects) {
+            return Err("a grant is for no effect, or for one a person alone causes".to_owned());
+        }
+        Ok(effects)
+    }
+
+    /// The grant, or why it is none.
+    fn entry(self) -> Result<Entry, String> {
+        self.names_whom()?;
+        let effects = self.covered()?;
         let wall = |nanos| WallTime::new(Nanos::new(nanos));
         Ok(Entry {
             scope: Scope {
                 program: self.program,
                 pc: self.pc,
                 device: self.device.map(|device| (device.key, device.role)),
+                files: self.files,
             },
             effects,
             given: wall(self.given_ns),
@@ -146,7 +167,7 @@ impl Store {
     }
 
     fn parse(&self) -> Result<Vec<Entry>, String> {
-        let Some(text) = bytes(&self.folder, &self.folder.join(LIST)).map_err(|error| error.to_string())? else {
+        let Some(text) = bytes(&self.folder.join(LIST)).map_err(|error| error.to_string())? else {
             return Ok(Vec::new());
         };
         let text: Text = serde_json::from_slice(&text).map_err(|error| error.to_string())?;
@@ -229,21 +250,11 @@ impl Store {
     }
 }
 
-/// The bytes of `file` in `folder`, which nobody but this person may change; `None` where there is no file.
-fn bytes(folder: &Path, file: &Path) -> io::Result<Option<Vec<u8>>> {
-    // looked at before it is opened: a pipe would hold the reader
-    let there = match std::fs::symlink_metadata(file) {
-        Err(error) if error.kind() == io::ErrorKind::NotFound => return Ok(None),
-        found => found?,
+/// The bytes of `file`, which nobody but this person may change; `None` where there is no file.
+fn bytes(file: &Path) -> io::Result<Option<Vec<u8>>> {
+    let Some(open) = sw_paths::open_own(file)? else {
+        return Ok(None);
     };
-    let refuse = |why: &str| io::Error::new(io::ErrorKind::PermissionDenied, why);
-    if !there.is_file() {
-        return Err(refuse("it is no plain file"));
-    }
-    let open = File::open(file)?;
-    if is_open_to_others(&open.metadata()?) || is_open_to_others(&std::fs::metadata(folder)?) {
-        return Err(refuse("other users of this PC may change it"));
-    }
     let mut text = Vec::new();
     open.take(BYTES_MAX + 1).read_to_end(&mut text)?;
     if u64::try_from(text.len()).is_ok_and(|len| len <= BYTES_MAX) {
@@ -251,16 +262,4 @@ fn bytes(folder: &Path, file: &Path) -> io::Result<Option<Vec<u8>>> {
     } else {
         Err(io::Error::new(io::ErrorKind::InvalidData, "it is too long"))
     }
-}
-
-/// Whether the group or everybody may write to what `of` is about. Windows keeps a person's folder to them by itself.
-#[cfg(unix)]
-fn is_open_to_others(of: &Metadata) -> bool {
-    use std::os::unix::fs::PermissionsExt as _;
-    of.permissions().mode() & 0o022 != 0
-}
-
-#[cfg(not(unix))]
-fn is_open_to_others(_: &Metadata) -> bool {
-    false
 }

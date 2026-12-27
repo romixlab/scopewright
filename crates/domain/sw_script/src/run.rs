@@ -5,6 +5,9 @@ use crate::check::message;
 use crate::clean_up::CleansUp;
 use crate::control::Control;
 use crate::end::LeftOn;
+use crate::follow::{Follow, TOLD_EVERY};
+use crate::guard::{Guards, Levels};
+use crate::guarding::Guarding;
 use crate::host::Host;
 use crate::language::{Fault, FaultKind, Language};
 use crate::limits::{Limits, Steps};
@@ -15,24 +18,20 @@ use crate::safe::{Declared, Safe};
 use crate::stopping::join_older;
 use crate::table::Table;
 use core::fmt;
-use core::future::poll_fn;
-use core::task::{Poll, Waker};
+use core::task::Waker;
 use std::collections::BTreeMap;
 use std::panic::{AssertUnwindSafe, catch_unwind};
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, SessionId, SessionTime};
 use sw_script_api::{
-    LINES_PAGE_MAX, OutputPageOwned, RUNS_KEPT_MAX, RunProgress, SCRIPT_RUNS_MAX, ScriptErrorOwned, ScriptId, ScriptRevision,
-    ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned, ScriptUse, TextPlace,
+    OutputPageOwned, RUNS_KEPT_MAX, RunProgress, SCRIPT_RUNS_MAX, ScriptErrorOwned, ScriptId, ScriptRevision, ScriptRunId, ScriptRunOn,
+    ScriptRunOwned, ScriptRunStateOwned, ScriptUse, TextPlace,
 };
 use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Line;
-use ww_si::{Count, Index, Nanos};
-
-/// Shortest time between two events that tell how a run goes, in nanoseconds; its end is told at once.
-const TOLD_EVERY: i64 = 200_000_000;
+use ww_si::{Count, Index};
 
 /// The session's time, as a run waits on it.
 pub trait Time: Send + Sync {
@@ -97,6 +96,9 @@ pub struct NewRun {
     /// Lets it take back what it did also when whoever started it is stopped or left; `None` for a run whose rights
     /// do not end.
     pub cleans_up: Option<Arc<dyn CleansUp>>,
+    /// Takes the levels of the devices the script writes, for the case that the app dies (SCR-10); `None` for a run on
+    /// devices nobody has to guard, such as the demo.
+    pub guards: Option<Arc<dyn Guards>>,
     /// Where the output goes that is no longer kept: a folder of the app's data. `None` drops it.
     pub output_folder: Option<PathBuf>,
     /// Dropped as the run ends: what holds the script's connection.
@@ -144,7 +146,7 @@ pub(crate) struct Shown {
     pub(crate) safe: Declared,
     pub(crate) ended: Option<SessionTime>,
     /// Raised by each change a follower is told.
-    version: u64,
+    pub(crate) version: u64,
     /// When the followers were last woken for a step or a place.
     ticked: SessionTime,
     wakers: Vec<Waker>,
@@ -152,7 +154,7 @@ pub(crate) struct Shown {
 
 impl Shown {
     /// Wakes `waker` at the next change.
-    fn wake(&mut self, waker: &Waker) {
+    pub(crate) fn wake(&mut self, waker: &Waker) {
         if !self.wakers.iter().any(|known| known.will_wake(waker)) {
             self.wakers.push(waker.clone());
         }
@@ -161,12 +163,15 @@ impl Shown {
 
 /// One run.
 pub(crate) struct Run {
-    id: ScriptRunId,
+    pub(crate) id: ScriptRunId,
     pub(crate) of: RunOf,
     started: SessionTime,
     pub(crate) time: Arc<dyn Time>,
     pub(crate) control: Control,
     pub(crate) shown: Mutex<Shown>,
+    pub(crate) guarding: Guarding,
+    /// The ids of the properties whose safe values were handed to a device, by their paths.
+    pub(crate) guarded_paths: Mutex<BTreeMap<String, Vec<u32>>>,
     /// Apart from what is shown: nobody who looks at the run waits for the disk.
     file: Mutex<OutputFile>,
 }
@@ -256,7 +261,7 @@ impl Run {
         goes_on
     }
 
-    fn info(&self, shown: &Shown) -> ScriptRunOwned {
+    pub(crate) fn info(&self, shown: &Shown) -> ScriptRunOwned {
         ScriptRunOwned {
             run: self.id,
             script: self.of.script,
@@ -276,6 +281,7 @@ impl Run {
             lines: shown.output.printed(),
             left_on: shown.left_on.list(),
             on: self.of.on,
+            guarded: self.guarded(),
         }
     }
 }
@@ -288,6 +294,8 @@ pub struct Runs(pub(crate) Arc<Mutex<Kept>>);
 pub(crate) struct Kept {
     pub(crate) runs: BTreeMap<ScriptRunId, Arc<Run>>,
     last: u32,
+    /// The levels of the devices that runs hold.
+    levels: Levels,
     /// The sessions no run starts in, as they close; one that two callers close is there twice.
     pub(crate) closing: Vec<SessionId>,
 }
@@ -343,6 +351,8 @@ impl Runs {
                 time: new.time.clone(),
                 file: Mutex::new(OutputFile::new(new.output_folder.clone(), id.0.to_string(), &new.limits)),
                 control: Control::default(),
+                guarding: Guarding::new(new.guards.take(), kept.levels.clone(), id.0.into()),
+                guarded_paths: Mutex::default(),
                 shown: Mutex::new(Shown {
                     state: ScriptRunStateOwned::Computing,
                     at: None,
@@ -370,7 +380,7 @@ impl Runs {
         Ok(Started(id))
     }
 
-    fn run(&self, run: ScriptRunId) -> Option<Arc<Run>> {
+    pub(crate) fn run(&self, run: ScriptRunId) -> Option<Arc<Run>> {
         locked(&self.0).runs.get(&run).cloned()
     }
 
@@ -467,71 +477,7 @@ impl Runs {
     #[must_use]
     pub fn follow(&self, run: ScriptRunId) -> Option<Follow> {
         let run = self.run(run)?;
-        Some(Follow {
-            run,
-            told: 0,
-            quiet: None,
-            next: Index::new(0),
-            lines: Vec::new(),
-        })
-    }
-}
-
-/// The events of one run.
-pub struct Follow {
-    run: Arc<Run>,
-    /// The version last told; 0 before the first, and no run has that version.
-    told: u64,
-    /// Ready once the next change may be told.
-    quiet: Option<BoxFuture<'static, ()>>,
-    next: Index<Line, u32>,
-    /// Lines taken and not told yet, the last first.
-    lines: Vec<ScriptRunEventOwned>,
-}
-
-impl Follow {
-    /// The next event; `None` once the run ended and all is told.
-    pub async fn next(&mut self) -> Option<ScriptRunEventOwned> {
-        poll_fn(|cx| {
-            if let Some(line) = self.lines.pop() {
-                return Poll::Ready(Some(line));
-            }
-            let mut shown = locked(&self.run.shown);
-            // the run first: who follows it takes the lines after that as its lines
-            let limit = u16::try_from(LINES_PAGE_MAX).unwrap_or(u16::MAX);
-            let page = (self.told > 0).then(|| shown.output.page(self.next, limit));
-            if let Some(page) = page
-                && let Some(last) = page.lines.last()
-            {
-                self.next = Index::new(last.line.get().saturating_add(1));
-                self.lines = page.lines.into_inner().into_iter().rev().map(ScriptRunEventOwned::Printed).collect();
-                return Poll::Ready(self.lines.pop());
-            }
-            // the end is told at once
-            self.quiet.take_if(|quiet| shown.ended.is_some() || quiet.as_mut().poll(cx).is_ready());
-            if self.told < shown.version && self.quiet.is_none() {
-                self.told = shown.version;
-                let now = self.run.time.now().raw();
-                let until = SessionTime::new(Nanos::new(now.saturating_add(TOLD_EVERY)));
-                self.quiet = Some(self.run.time.sleep_until(until));
-                return Poll::Ready(Some(ScriptRunEventOwned::Info(self.run.info(&shown))));
-            }
-            if shown.ended.is_some() {
-                return Poll::Ready(None);
-            }
-            shown.wake(cx.waker());
-            Poll::Pending
-        })
-        .await
-    }
-}
-
-impl fmt::Debug for Follow {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Follow")
-            .field("run", &self.run.id)
-            .field("next", &self.next)
-            .finish_non_exhaustive()
+        Some(Follow::new(run))
     }
 }
 
@@ -592,5 +538,8 @@ fn work(new: NewRun, run: &Arc<Run>, others: &Mutex<Kept>) {
     let at_end = if has_died { AtEnd::PutBack } else { at_end };
     ending.at_end = at_end;
     own.clean_up(at_end);
-    ending.result = ran.ok();
+    own.lets_go();
+    // whatever the script made of it: its outputs are off, which is the first thing to know
+    let lost = run.guarding.loss().map(|message| Fault { kind: FaultKind::Died, at: None, message });
+    ending.result = lost.map_or_else(|| ran.ok(), |lost| Some(Err(lost)));
 }

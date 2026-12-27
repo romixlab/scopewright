@@ -27,6 +27,11 @@ pub(crate) enum Shape {
         columns: Count<Item, u32>,
     },
     Grid,
+    /// A recipe with so many steps, or why it does not read, and the room it takes.
+    Recipe {
+        steps: Result<Count<Item, u32>, String>,
+        size: Bytes<u64>,
+    },
     File {
         /// What its first bytes said it is; none where that was not kept.
         media_type: Option<String>,
@@ -64,6 +69,7 @@ impl Known {
         match (self.root, &self.shape) {
             (DataRoot::Files, Shape::File { media_type: Some(media_type), .. }) if media_type.starts_with("image/") => KindFilter::Pictures,
             (DataRoot::Files, _) => KindFilter::Files,
+            (DataRoot::Data, Shape::Recipe { .. }) => KindFilter::Recipes,
             (DataRoot::Data, _) => KindFilter::Datasets,
             (DataRoot::Scripts, _) => KindFilter::Scripts,
             (DataRoot::Settings, _) => KindFilter::Settings,
@@ -132,13 +138,17 @@ impl Index {
     }
 }
 
-/// What `value`, at `path` of `store`, says.
-fn known(store: &Store, path: &str, value: &PathValueOwned) -> Known {
-    // the index looks below the roots alone
-    let root = DataRoot::split(path).map_or(DataRoot::Data, |(root, _)| root);
-    let (shape, run, texts) = match described(value) {
-        _ if root == DataRoot::Files => (file(value), None, String::new()),
-        _ if root == DataRoot::Settings => setting(value),
+/// What `value`, at a path below `root`, says: what it is, the run with its cells, and the texts it is found by.
+fn told(root: DataRoot, value: &PathValueOwned) -> (Shape, Option<RunId>, String) {
+    match root {
+        DataRoot::Files => return (file(value), None, String::new()),
+        DataRoot::Settings => return setting(value),
+        DataRoot::Data | DataRoot::Scripts => {}
+    }
+    if let Some((shape, note)) = recipe(value) {
+        return (shape, None, note);
+    }
+    match described(value) {
         Ok(DatasetOwned::Table(table)) => {
             let columns = table.columns.iter().flat_map(|column| [column.name.as_str(), column.unit.as_str()]);
             let texts = found_by(columns, &table.conditions, &table.note);
@@ -152,7 +162,31 @@ fn known(store: &Store, path: &str, value: &PathValueOwned) -> Known {
         }
         Ok(DatasetOwned::Unknown(_)) => (Shape::Damaged("a newer version wrote it".to_owned()), None, String::new()),
         Err(why) => (Shape::Damaged(why), None, String::new()),
+    }
+}
+
+/// The recipe `value` is, with what it is for; `None` for anything else.
+fn recipe(value: &PathValueOwned) -> Option<(Shape, String)> {
+    let recipe = sw_recipes::recipe_of(value)?;
+    let size = match &value.content {
+        PathContentOwned::Typed(item) => Bytes::new(u64::try_from(item.value.len()).unwrap_or(u64::MAX)),
+        _ => Bytes::new(0),
     };
+    let (steps, note) = match recipe {
+        Ok(recipe) => {
+            let steps = Count::new(u32::try_from(recipe.steps.len()).unwrap_or(u32::MAX));
+            (Ok(steps), recipe.note.into_inner())
+        }
+        Err(_) => (Err("the recipe at its path does not read".to_owned()), String::new()),
+    };
+    Some((Shape::Recipe { steps, size }, note))
+}
+
+/// What `value`, at `path` of `store`, says.
+fn known(store: &Store, path: &str, value: &PathValueOwned) -> Known {
+    // the index looks below the roots alone
+    let root = DataRoot::split(path).map_or(DataRoot::Data, |(root, _)| root);
+    let (shape, run, texts) = told(root, value);
     let newest = store.path_trail(path, NEWEST).steps.pop().map(|step| step.version.by);
     Known {
         root,

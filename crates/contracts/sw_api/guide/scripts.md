@@ -58,7 +58,8 @@ Rhai, reads like JavaScript, and calls commands by the paths you know. The perso
 ## What to know
 
 - `safe(#{ "pw0.plug.vbus_mode": "ForceOff" });` comes first in the script, once, its values written out. The app sets
-  each that the run wrote when it ends, fails, is stopped, hangs or dies. Nothing does when the app or the PC dies.
+  each that the run wrote when it ends, fails, is stopped, hangs or dies. When the app or the PC
+  dies, only a device that guards its outputs does: `guarded` of the run lists its levels, the output names the others.
 - `safe` gives no right and asks for none: a property your rights refuse is an error of the check.
 - After a stop of you, only off, the value from before the run and what you may do without a question still go out.
 - `on_end(|| { .. })` is for an end that needs an order or a wait. It runs before the safe values.

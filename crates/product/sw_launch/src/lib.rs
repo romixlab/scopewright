@@ -20,6 +20,7 @@ pub const LAUNCHER: ve_launch::Launcher<'static> = ve_launch::Launcher {
         "check",
         "script",
         "chart",
+        "export",
         "self",
         "--self-check",
     ],

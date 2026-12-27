@@ -6,13 +6,12 @@ use crate::serve::{SCRIPT_ARG, STACK_SIZE};
 use core::fmt;
 use std::io::{BufReader, BufWriter};
 use std::path::Path;
-use std::process::{ChildStdin, ChildStdout};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, TrySendError, sync_channel};
 use std::time::{Duration, Instant};
 use sw_link::frame::{self, FRAME_MAX};
 use sw_link::script::{AnswerOwned, FromScriptOwned, PurposeOwned, TEXT_MAX, ToScriptOwned, VERSION};
-use sw_process::Running;
-use sw_script::{Fault, FaultKind, Limits};
+use sw_process::{Input, Output, Running};
+use sw_script::{Fault, FaultKind, Go, Limits};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Millis};
 
@@ -145,6 +144,31 @@ impl Child {
         }
     }
 
+    /// The next message, for at most `patience`. While it waits it asks `go`, and tells the script to end at [Go::End].
+    ///
+    /// # Errors
+    ///
+    /// Those of [Self::hear], and the fault of a process that gives no answer in time or does not end.
+    pub(crate) fn hear_within(&mut self, patience: Millis<u32>, go: &dyn Fn() -> Go) -> Result<FromScriptOwned, Fault> {
+        let mut ends = Ends::default();
+        let patience = Duration::from(patience);
+        let until = Instant::now() + patience;
+        loop {
+            if let Some(said) = self.hear(TICK)? {
+                return Ok(said);
+            }
+            if go() == Go::End {
+                ends.tell(self, false)?;
+            }
+            if ends.is_late() {
+                return Err(Fault { kind: FaultKind::Stopped, ..hangs() });
+            }
+            if Instant::now() > until {
+                return Err(died(format_args!("the script gave no answer for {patience:?}, so the app ended its process")));
+            }
+        }
+    }
+
     /// Why the process is gone.
     fn gone(&mut self) -> Fault {
         match self.running.take() {
@@ -165,7 +189,7 @@ pub(crate) fn garbled(why: impl fmt::Display) -> Fault {
 }
 
 /// Writes each message until the process or the app's side is gone; the process sees its input closed then.
-fn write(input: ChildStdin, messages: &Receiver<Vec<u8>>) {
+fn write(input: Input, messages: &Receiver<Vec<u8>>) {
     let mut input = BufWriter::new(input);
     for message in messages {
         if frame::write(&mut input, &message).is_err() {
@@ -175,7 +199,7 @@ fn write(input: ChildStdin, messages: &Receiver<Vec<u8>>) {
 }
 
 /// Reads each message until the script ended or the process is gone.
-fn read(output: ChildStdout, say: &SyncSender<Heard>, on_gone: impl FnOnce()) {
+fn read(output: Output, say: &SyncSender<Heard>, on_gone: impl FnOnce()) {
     let mut output = BufReader::new(output);
     loop {
         let heard = match frame::read(&mut output) {

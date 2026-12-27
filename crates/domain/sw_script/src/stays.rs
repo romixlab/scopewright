@@ -117,9 +117,11 @@ pub const STAYS: &[&str] = &[
     "session.sources.lay_out",
     "session.sources.list",
     "session.tab",
+    "session.tapes.adopt",
     "session.tapes.extract",
     "session.tapes.list",
     "session.tapes.move_runs",
+    "session.tapes.on_no_tape",
     "session.tapes.remove",
     "session.tapes.remove_file_run",
     "session.tapes.rename",
@@ -132,6 +134,7 @@ pub const STAYS: &[&str] = &[
     "session.threads.remove_target",
     "session.threads.reply",
     "session.threads.resolve",
+    "session.threads.set_marker_kind",
     "session.threads.user_items",
     "view.follow",
     "view.get",
@@ -146,6 +149,8 @@ pub const STAYS: &[&str] = &[
     "view.set_cursor",
     "view.show",
     "view.show_link",
+    "view.silence",
+    "view.silenced",
 ];
 
 /// Whether the command `ids` lead to in `api` stays in the demo.

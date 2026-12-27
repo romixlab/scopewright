@@ -91,6 +91,11 @@ impl Known {
                 let kind = EntryKindOwned::Grid { cells: Count::new(0), axes: Count::new(0) };
                 (kind, EntryStateOwned::Whole)
             }
+            Shape::Recipe { steps, .. } => {
+                let kind = EntryKindOwned::Recipe { steps: steps.as_ref().map_or(Count::new(0), |steps| *steps) };
+                let state = steps.as_ref().map_or_else(|why| damaged(why), |_| EntryStateOwned::Whole);
+                (kind, state)
+            }
             Shape::File { media_type, .. } => {
                 let media_type = media_type.as_deref().unwrap_or(UNKNOWN_FILE);
                 (EntryKindOwned::File { media_type: crate::page::short(media_type) }, EntryStateOwned::Whole)
@@ -106,7 +111,7 @@ impl Known {
             }
         };
         let size = match &self.shape {
-            Shape::File { size, .. } | Shape::Setting { size } => *size,
+            Shape::File { size, .. } | Shape::Recipe { size, .. } | Shape::Setting { size } => *size,
             Shape::Table { .. } | Shape::Grid | Shape::Damaged(_) => Bytes::new(0),
         };
         Facts { kind, state, size, sources: Arc::default() }

@@ -4,11 +4,14 @@
 //! disk.
 
 use crate::actors::caller;
-use crate::data_tables::{TABLE_TASK, changed, check_place, writes_as};
+use crate::data_places;
+use crate::data_shown::{self, GOING_BACK};
+use crate::data_tables::{TABLE_TASK, changed, writes_as};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, DataRoot, EntryRef};
+use sw_data::seen::Lying;
 use sw_data_api::{DataError, EntryDetailOwned, EntryInfoOwned, EntryPageOwned, EntryQueryOwned, KindFilter, PathError, VersionPageOwned};
 use sw_script_api::ScriptInfoOwned;
 use sw_scripts::ScriptsArea;
@@ -31,11 +34,8 @@ pub(crate) async fn list(
     if query.under.as_ref().is_some_and(|under| !sw_entries::is_folder(under)) {
         return Err(path_error(PathError::Malformed));
     }
-    match query.place {
-        DataPlaceOwned::Project => {}
-        // TODO(DATA-8): list what this PC and the projects attached keep.
-        DataPlaceOwned::Pc => return Ok(sw_entries::nothing()),
-        DataPlaceOwned::Attached(_) | DataPlaceOwned::Unknown(_) => return Err(path_error(PathError::NoPlace)),
+    if query.place != DataPlaceOwned::Project {
+        return data_places::list(process, cx, query, after).await;
     }
     let session = process.session(cx)?;
     let scripts = if query.kind.is_none_or(|kind| kind == KindFilter::Scripts) {
@@ -47,7 +47,7 @@ pub(crate) async fn list(
     let of = Arc::clone(&session);
     let read = move || of.entries.page(&store, &query, after.as_ref(), scripts);
     let page = blocking(&*session.tasks, TABLE_TASK, read).await?.map_err(CallError::Api)?;
-    Ok(EntryPageOwned { old: crate::data_settings::old_items(&session), ..page })
+    Ok(EntryPageOwned { old: crate::data_settings::old_items(process, &session), ..page })
 }
 
 /// The scripts of the project as entries.
@@ -66,7 +66,9 @@ pub(crate) async fn describe(
     at: DataRefOwned,
     from_column: Option<Index<Item, u32>>,
 ) -> Reply<EntryDetailOwned> {
-    check_place(&at)?;
+    if at.place != DataPlaceOwned::Project {
+        return data_places::describe(process, cx, at, from_column).await;
+    }
     let session = process.session(cx)?;
     if at.path.0.starts_with(DataRoot::Scripts.prefix()) {
         let script = scripts(process, &session, cx).await?.into_iter().find(|script| script.path == at.path);
@@ -96,10 +98,15 @@ pub(crate) async fn go_back(process: &Process, cx: &CallContext, path: DataPathO
     let me = caller(&process.actors, cx)?;
     let actor = writes_as(&session, me.id, me.kind);
     let store = Arc::clone(session.tapes().captures().store());
+    let seen = data_shown::held(process, cx, &session, (GOING_BACK, path.0.as_str())).await?;
     let at = path.clone();
-    let edit = move || sw_entries::go_back(&store, actor, at.0.as_str(), version);
+    let edit = move || {
+        let at = at.0.as_str();
+        sw_entries::go_back(&store, actor, at, version, |model| Lying::check(model, &[at], seen))
+    };
     blocking(&*session.tasks, TABLE_TASK, edit).await?.map_err(CallError::Api)?;
     changed(&session, path.0.as_str());
     crate::data_settings::follow(process, &session);
+    sw_scripts::project_changed(process, &session, me.id).await;
     Ok(())
 }

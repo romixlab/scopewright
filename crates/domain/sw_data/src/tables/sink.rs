@@ -3,6 +3,7 @@
 use super::{Maker, check_kept, check_path};
 use crate::import::{SinkError, TableSink};
 use crate::rows::cut;
+use crate::seen::{Lying, Mark};
 use core::fmt;
 use core::ops::ControlFlow;
 use eventfull_core::RunId;
@@ -51,6 +52,7 @@ pub struct StoreSink {
     place: Place,
     maker: Maker,
     room: Option<Room>,
+    seen: Option<Mark>,
     said: Vec<String>,
     now: Now,
 }
@@ -74,7 +76,21 @@ impl StoreSink {
     #[must_use]
     pub fn new(store: &Arc<Store>, place: Place, maker: Maker) -> Self {
         let store = Arc::clone(store);
-        Self { store, place, maker, room: None, said: Vec::new(), now: Now::New }
+        Self {
+            store,
+            place,
+            maker,
+            room: None,
+            seen: None,
+            said: Vec::new(),
+            now: Now::New,
+        }
+    }
+
+    /// Ends the import with [PathError::Changed](sw_data_api::PathError::Changed) where something else than was `seen` lies at the path as the table is listed.
+    #[must_use]
+    pub fn held_to(self, seen: Option<Mark>) -> Self {
+        Self { seen, ..self }
     }
 
     /// Ends the import with [SinkError::Full] at a block larger than what `room` answers. Without it only the store refuses.
@@ -178,6 +194,10 @@ impl TableSink for StoreSink {
                 _ => return Err(out_of_turn()),
             }
         }
+        for table in &*tables {
+            let checked = Lying::check_now(&table.store, &table.place.path, table.seen);
+            checked.map_err(|error| SinkError::Failed(Box::new(error)))?;
+        }
         list_tables(whole)?;
         for (table, run) in tables.iter_mut().zip(runs) {
             table.now = Now::Listed(run);
@@ -193,8 +213,7 @@ impl TableSink for StoreSink {
     }
 }
 
-/// Copies the table `from` into `sink` and lists it: what a chain of steps came to. `go` is told the rows so far, and
-/// [ControlFlow::Break] stops it.
+/// Copies the table `from` into `sink` and lists it. `go` is told the rows so far, and [ControlFlow::Break] stops it.
 ///
 /// # Errors
 ///
@@ -206,13 +225,31 @@ pub fn write_table(
     from: &dyn TableSource,
     go: &mut dyn FnMut(RowCount) -> ControlFlow<()>,
 ) -> Result<Option<StoredAt>, SinkError> {
+    if !fill_table(&mut sink, from, go)? {
+        return Ok(None);
+    }
+    StoreSink::list(core::slice::from_mut(&mut sink))?;
+    Ok(Some(sink.kept()))
+}
+
+/// Copies the table `from` into `sink`, whole and not listed yet: tables that belong together are listed as one step of undo
+/// ([TableSink::list]). `go` is told the rows so far; `false` when it stopped the copy.
+///
+/// # Errors
+///
+/// [SinkError]; the sink is of no use then.
+pub fn fill_table(
+    sink: &mut StoreSink,
+    from: &dyn TableSource,
+    go: &mut dyn FnMut(RowCount) -> ControlFlow<()>,
+) -> Result<bool, SinkError> {
     sink.begin(from.columns())?;
     let columns = from.columns().places();
     let mut rows = RowCount::new(0);
     let mut stopped = false;
     let mut put = Ok(());
     scan(from, &columns, from.all_rows(), |page| {
-        put = copy(&mut sink, page);
+        put = copy(sink, page);
         rows = rows.saturating_add(RowCount::new(page.len() as u64));
         stopped = put.is_ok() && go(rows).is_break();
         if put.is_err() || stopped {
@@ -223,11 +260,10 @@ pub fn write_table(
     })?;
     put?;
     if stopped {
-        return Ok(None);
+        return Ok(false);
     }
     sink.whole(&Report { rows, ..Report::default() })?;
-    StoreSink::list(core::slice::from_mut(&mut sink))?;
-    Ok(Some(sink.kept()))
+    Ok(true)
 }
 
 /// The bytes `values` take at most, but for what the store adds: 8 a cell, and its text.

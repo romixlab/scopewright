@@ -93,24 +93,11 @@ impl Given {
     ///
     /// The first table that cannot go in. One that is missing has the place after those given.
     pub(crate) fn suits(&self, info: &StepInfoOwned) -> Result<(), StepsErrorOwned> {
-        let refused = |table: u16, why: String| StepsErrorOwned::Table { table: Index::new(table), why: said(&why) };
-        for given in &self.tables {
-            given.suits(info).map_err(|Unfit(why)| refused(given.place, why))?;
-        }
-        for (at, input) in info.inputs.iter().enumerate() {
-            let tables = self.tables.iter().filter(|given| usize::from(given.input) == at);
-            let count = tables.clone().count();
-            if !(usize::from(input.tables_min)..=usize::from(input.tables_max)).contains(&count) {
-                let after = u16::try_from(self.tables.len()).unwrap_or(u16::MAX);
-                let place = tables.map(|given| given.place).max();
-                let takes = span(input.tables_min, input.tables_max);
-                return Err(refused(
-                    place.unwrap_or(after),
-                    format!("input {at} of the step takes {takes} tables, and {count} are given"),
-                ));
-            }
-        }
-        Ok(())
+        suits(info, &self.goes_in()).map_err(|unfit| {
+            let after = u16::try_from(self.tables.len()).unwrap_or(u16::MAX);
+            let place = self.tables.get(usize::from(unfit.table)).map_or(after, |given| given.place);
+            StepsErrorOwned::Table { table: Index::new(place), why: said(&unfit.why) }
+        })
     }
 
     /// How many cells they have.
@@ -162,43 +149,6 @@ const fn lacks(kind: KindNeeded, given: &ColumnKind) -> Option<&'static str> {
 }
 
 impl GivenTable {
-    /// Whether its name and its columns are what its input of the step `info` takes.
-    fn suits(&self, info: &StepInfoOwned) -> Result<(), Unfit> {
-        let Some(input) = info.inputs.get(usize::from(self.input)) else {
-            return unfit(format_args!("the step has no input {}: it has {}, counted from 0", self.input, info.inputs.len()));
-        };
-        if !is_text(&self.name, NAME_MAX) {
-            return unfit("its name is blank or has an invisible character");
-        }
-        self.columns_suit(input)?;
-        for (at, need) in input.needs.iter().enumerate() {
-            let count = self.columns.iter().filter(|(_, _, of)| usize::from(*of) == at).count();
-            if !(usize::from(need.columns_min)..=usize::from(need.columns_max)).contains(&count) {
-                let takes = span(need.columns_min, need.columns_max);
-                return unfit(format_args!("need {at} takes {takes} columns, and {count} are given"));
-            }
-        }
-        Ok(())
-    }
-
-    /// Whether each column goes in once, for a need of `input` that takes what it holds.
-    fn columns_suit(&self, input: &InputInfoOwned) -> Result<(), Unfit> {
-        for (at, (_, place, need)) in self.columns.iter().enumerate() {
-            let Some(needed) = input.needs.get(usize::from(*need)) else {
-                return unfit(format_args!("the input has no need {need}: it has {}, counted from 0", input.needs.len()));
-            };
-            let column = self.table.columns().get(*place)?;
-            if let Some(takes) = lacks(needed.kind, &column.kind) {
-                let (name, holds) = (&column.name, column.kind.holds());
-                return unfit(format_args!("need {need} takes {takes}, and the column {name} holds {holds}"));
-            }
-            if self.columns.iter().take(at).any(|(_, earlier, _)| earlier == place) {
-                return unfit(format_args!("the column {} goes in twice", column.name));
-            }
-        }
-        Ok(())
-    }
-
     fn goes_in(&self) -> GoesIn<'_> {
         GoesIn {
             input: self.input,
@@ -207,6 +157,76 @@ impl GivenTable {
             columns: self.columns.iter().map(|(_, column, need)| (*column, *need)).collect(),
         }
     }
+}
+
+/// A table that a step does not take.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Unsuited {
+    /// Its place among those given; as many as were given for one that is missing.
+    pub table: u16,
+    /// Why, in words of the app. They may repeat names the caller gave.
+    pub why: String,
+}
+
+/// Checks that `tables` are what the step `info` takes, before anything starts for it.
+///
+/// # Errors
+///
+/// The first table that cannot go in, or is missing.
+pub fn suits(info: &StepInfoOwned, tables: &[GoesIn<'_>]) -> Result<(), Unsuited> {
+    for (at, given) in (0_u16..).zip(tables) {
+        table_suits(given, info).map_err(|Unfit(why)| Unsuited { table: at, why })?;
+    }
+    for (at, input) in info.inputs.iter().enumerate() {
+        let places = (0_u16..).zip(tables).filter(|(_, given)| usize::from(given.input) == at);
+        let count = places.clone().count();
+        if !(usize::from(input.tables_min)..=usize::from(input.tables_max)).contains(&count) {
+            let after = u16::try_from(tables.len()).unwrap_or(u16::MAX);
+            let takes = span(input.tables_min, input.tables_max);
+            return Err(Unsuited {
+                table: places.map(|(place, _)| place).last().unwrap_or(after),
+                why: format!("input {at} of the step takes {takes} tables, and {count} are given"),
+            });
+        }
+    }
+    Ok(())
+}
+
+/// Whether the name and the columns of `given` are what its input of the step `info` takes.
+fn table_suits(given: &GoesIn<'_>, info: &StepInfoOwned) -> Result<(), Unfit> {
+    let Some(input) = info.inputs.get(usize::from(given.input)) else {
+        return unfit(format_args!("the step has no input {}: it has {}, counted from 0", given.input, info.inputs.len()));
+    };
+    if !is_text(&given.name, NAME_MAX) {
+        return unfit("its name is blank or has an invisible character");
+    }
+    columns_suit(given, input)?;
+    for (at, need) in input.needs.iter().enumerate() {
+        let count = given.columns.iter().filter(|(_, of)| usize::from(*of) == at).count();
+        if !(usize::from(need.columns_min)..=usize::from(need.columns_max)).contains(&count) {
+            let takes = span(need.columns_min, need.columns_max);
+            return unfit(format_args!("need {at} takes {takes} columns, and {count} are given"));
+        }
+    }
+    Ok(())
+}
+
+/// Whether each column goes in once, for a need of `input` that takes what it holds.
+fn columns_suit(given: &GoesIn<'_>, input: &InputInfoOwned) -> Result<(), Unfit> {
+    for (at, (place, need)) in given.columns.iter().enumerate() {
+        let Some(needed) = input.needs.get(usize::from(*need)) else {
+            return unfit(format_args!("the input has no need {need}: it has {}, counted from 0", input.needs.len()));
+        };
+        let column = given.table.columns().get(*place)?;
+        if let Some(takes) = lacks(needed.kind, &column.kind) {
+            let (name, holds) = (&column.name, column.kind.holds());
+            return unfit(format_args!("need {need} takes {takes}, and the column {name} holds {holds}"));
+        }
+        if given.columns.iter().take(at).any(|(earlier, _)| earlier == place) {
+            return unfit(format_args!("the column {} goes in twice", column.name));
+        }
+    }
+    Ok(())
 }
 
 /// The table of `columns` and `rows`.

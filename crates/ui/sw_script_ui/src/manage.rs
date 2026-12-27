@@ -2,7 +2,7 @@
 //! one, and its removal.
 
 use crate::tile::{self, Choice};
-use crate::view::{ScriptAsk, ScriptView};
+use crate::view::{OLD, ScriptAsk, ScriptView};
 use egui::{Key, TextEdit, Ui, WidgetInfo, WidgetType};
 use sw_script_api::{SCRIPT_NAME_MAX, ScriptInfoOwned};
 use ve_theme::icons::ph;
@@ -47,7 +47,10 @@ impl Manage {
             }
             let chosen = menu(ui, view, (scripts, is_waiting)).map(Managed::Choose);
             let help = "Gives the script another name. Its text and its runs stay.";
-            if ui.add(ActionButton::new("Rename", help).disabled_because(waiting)).clicked() {
+            if ui
+                .add(ActionButton::new("Rename", help).disabled_because(waiting.or_else(|| why_old(view))))
+                .clicked()
+            {
                 self.name = Some(view.info().name.to_string());
             }
             let why = waiting.or_else(|| why_no_remove(view));
@@ -59,8 +62,15 @@ impl Manage {
     }
 }
 
+/// Why a script of an older version keeps its name and its place.
+fn why_old(view: &ScriptView) -> Option<&'static str> {
+    view.info().is_old.then_some(OLD)
+}
+
 fn why_no_remove(view: &ScriptView) -> Option<&'static str> {
-    if view.running().is_some() {
+    if view.info().is_old {
+        Some(OLD)
+    } else if view.running().is_some() {
         Some("it runs: stop it first")
     } else {
         view.is_edited()
@@ -92,7 +102,9 @@ fn rename(ui: &mut Ui, name: &mut String, waiting: Option<&'static str>) -> Opti
     let field = ui.add(TextEdit::singleline(name).char_limit(SCRIPT_NAME_MAX).desired_width(ui.spacing().text_edit_width));
     field.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, NAME));
     let is_entered = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
-    Tip::new(NAME).text("No other script of the project may have it").show(field);
+    Tip::new(NAME)
+        .text("No other script of the project may have it. A / makes a folder: bench/sweep")
+        .show(field);
     let why = waiting.or_else(|| {
         if name.trim().is_empty() {
             Some("a script's name is not blank")

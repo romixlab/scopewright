@@ -1,9 +1,11 @@
 //! A program and all it started, ended together.
 
+#[cfg(windows)]
+use eventfull_module_host::{Contained as Child, ContainedJob};
 use std::io;
+use std::process::ExitStatus;
 #[cfg(unix)]
-use std::process::Command;
-use std::process::{Child, ExitStatus};
+use std::process::{Child, Command};
 use std::sync::{Mutex, PoisonError};
 
 /// The process of a program with those it started. On Unix they are a process group, on Windows a job.
@@ -14,7 +16,7 @@ pub(crate) struct Group {
     leader: Mutex<Option<rustix::process::Pid>>,
     /// The job that holds the memory limit; closing it ends all in it.
     #[cfg(windows)]
-    job: Mutex<Option<job_limits::Guard>>,
+    job: Mutex<Option<ContainedJob>>,
 }
 
 /// Gives `command` a group of its own, which nothing that ends this process's own group reaches.
@@ -33,7 +35,7 @@ impl Group {
     }
 
     #[cfg(windows)]
-    pub(crate) fn of(job: job_limits::Guard) -> Self {
+    pub(crate) fn of(job: ContainedJob) -> Self {
         Self { job: Mutex::new(Some(job)) }
     }
 
@@ -77,13 +79,13 @@ impl Group {
     }
 
     /// The number of the program; `None` once it was waited for.
-    #[cfg(any(target_os = "macos", all(test, unix)))]
+    #[cfg(target_os = "macos")]
     pub(crate) fn leader(&self) -> Option<rustix::process::Pid> {
         *self.leader.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
     /// Ends all of the group, unless its program was waited for.
-    #[cfg(any(target_os = "macos", all(test, unix)))]
+    #[cfg(target_os = "macos")]
     pub(crate) fn kill(&self) {
         // held meanwhile, so that the number stays that of this program
         let leader = self.leader.lock().unwrap_or_else(PoisonError::into_inner);

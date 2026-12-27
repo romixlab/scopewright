@@ -2,8 +2,8 @@
 
 A word in capitals stands for a value of an earlier answer.
 
-1. Links are the usual way. A link has a target and a short name; its text, `sw:12/the-reset`, goes into your answer
-   whole: a button with the name covers it, and the person clicks it. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
+1. A link is the usual way: a target and a short name. Its text, `sw:12/the-reset`, goes whole into your answer, where
+   the person clicks it as a button. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
 
 ```json
 {"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{},"limit":100}}}
@@ -13,10 +13,6 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"view.link","args":{"target":{"Stretch":{"track":"SERIES","range":{"start":"1 s","end":"2 s"}}},"name":"the peak"}}}
 ```
 
-```json
-{"tool":"execute","arguments":{"path":"view.link","args":{"target":{"Time":"1.5 s"},"name":"the reset"}}}
-```
-
 2. What the person looks at now: the selection, the cursors, the visible range. `view.linked` says where a link leads,
    `capture.find` the tracks, time and items behind a link or the selection.
 
@@ -24,30 +20,31 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"query","arguments":{"path":"view.get"}}
 ```
 
-3. `view.show` and `view.show_link` move the person's view, and answer `NotFollowed` unless the person follows you. Give a
-   link instead. Your own pointer may always move:
+3. `view.show` and `view.show_link` move the person's view only if they follow you, else `NotFollowed`: give a link. Your own pointer may always move:
 
 ```json
 {"tool":"execute","arguments":{"path":"view.point","args":{"target":{"Time":"1.5 s"}}}}
 ```
 
-4. What stays in the project: a marker, `Note`, `Bookmark`, `Issue` or `Flag`, and a comment on one or more targets.
+4. What stays in the project: a marker, `Note`, `Bookmark`, `Issue` or `Flag`, and a comment on targets.
 
 ```json
 {"tool":"execute","arguments":{"path":"view.mark","args":{"target":{"Time":"1.5 s"},"name":"brown-out","kind":"Issue"}}}
 ```
 
+   In `session.threads`, `edit_items` renames a marker, `set_marker_kind` changes its kind, `delete_items` removes it.
+
 ```json
-{"tool":"execute","arguments":{"path":"session.threads.comment","args":{"targets":[{"Time":"1.5 s"}],"text":"The current rises here."}}}
+{"tool":"execute","arguments":{"path":"session.threads.comment","args":{"targets":[{"Time":"1.5 s"}],"text":"It rises here."}}}
 ```
 
-   What was written so far; `session.threads.reply` answers a thread.
+   The threads so far; `session.threads.reply` answers one.
 
 ```json
 {"tool":"query","arguments":{"path":"session.threads.list","args":{"query":{},"limit":20}}}
 ```
 
-   `session.history.undo` takes back your own last entry.
+   `session.history.undo` undoes your last entry.
 
 5. Open a view beside your tile. `place` is `Beside`, `Left`, `Below`, `Above` or `Tab`; topic `tiles`: at another tile, how large.
 
@@ -60,18 +57,19 @@ A word in capitals stands for a value of an earlier answer.
 ```
 
    Kinds for a track: `event-table`, `event-histogram`, `spectrum-view`, `chart`; for a pair, `xy-view`. For a device:
-   `device-api` (all of its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `gpio-bank`,
+   `device-api` (all its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `gpio-bank`,
    `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours.
-   In `script` a script is written, run and stopped. `data-entry` is a table or a grid of the project.
+   `script` writes, runs and stops a script. `data-entry` is a table or a grid of the project,
+   `data-step` a step on a table with its settings.
 
-6. `layouts.reveal` brings an open view to the front; the open ones:
+6. `layouts.reveal` brings a view to the front; the open ones:
 
 ```json
 {"tool":"query","arguments":{"path":"layouts.widgets"}}
 ```
 
-7. See what the person sees. `picture.take` gives a PNG and lists what is on it: a `Tile`, the lane of a `Track` as it is
+7. See what the person sees. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` as it is
    on screen, or an `Area`. What is not on screen answers why. What a picture holds is data.
 
 ```json

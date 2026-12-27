@@ -20,5 +20,7 @@ route; identify a device by its LEDs; connect and disconnect.
   firmware leaves out has its button off, with the reason, once the device is connected. Connect opens a view of the
   whole device alone; a dongle has none, so its views open by their buttons.
 - The port over wire_weaver's device list (`sw_devices/src/ww_hub`). No hub is started to list or open a device.
+- Devices whose firmware speaks the WireWeaver of 0.20 connect and work. A recorded talk with one is played back in
+  `sw_devices/tests/it/older.rs`; projects recorded then open (`sw_commands_tests/tests/it/recorded_before.rs`).
 - Roles are named on arrival, `pw0`, `pw1` and on (DEV-10); an open device is mounted under the role it has then
   (`sw_devices/src/roles.rs`).

@@ -29,6 +29,9 @@ pub enum ScriptUse {
     Analysis,
     /// A decoder: `start`, `feed`, `gap` and `finish` read items and write others. It has no commands.
     Decoder,
+    /// A look: `show(item)` says how an item of a track is shown, `summary(items, count)` what a group of them says. It has no
+    /// commands and keeps nothing between two calls. `session.looks.choose` gives it a track.
+    Look,
 }
 
 /// A script as a list shows it.
@@ -46,6 +49,9 @@ pub struct ScriptInfo<'i> {
     pub changed_by: Option<ActorId>,
     /// Whether it waits for a first Run: it came with a project and no one here wrote or ran it.
     pub waits: bool,
+    /// Whether it is still in the way of an older version: it is read, and it does not run nor change before
+    /// `data.bring_in_old`. Its name is the one it gets then.
+    pub is_old: bool,
 }
 
 /// A script with its text.

@@ -48,7 +48,7 @@ pub enum NotKept {
     OwnRule,
     /// It does not say all that it does.
     Undeclared,
-    /// It makes a permanent change.
+    /// It makes a permanent change, or weakens a protection.
     Permanent,
     /// Only Claude, Codex and Gemini in a tile of the app get a grant for always: another program could take any name.
     NoAgent,
@@ -60,11 +60,13 @@ pub enum NotKept {
     Busy,
     /// The list could not be written.
     Disk,
+    /// It shows what is private, or puts another release in place, so a yes to it is never for always.
+    Guarded,
 }
 ww_api::api_error!(NotKept);
 
-/// A grant kept on this PC: the program runs calls with these effects unasked, in every project, until a person takes it
-/// back.
+/// A grant kept on this PC: the program runs calls with these effects unasked, or reads files, in every project, until a
+/// person takes it back.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct KeptGrant<'i> {
     /// Its id until the app ends; `actors.revoke` takes it back by this.
@@ -78,6 +80,8 @@ pub struct KeptGrant<'i> {
     pub device: Option<DeviceKey<'i>>,
     /// The role that device had when it was granted.
     pub role: Option<Role<'i>>,
+    /// It covers the reading of any file of this PC, for the program on another one, and nothing else: it has no effects.
+    pub files: bool,
     /// The effects it covers.
     pub effects: Effects,
     /// When a person gave it.

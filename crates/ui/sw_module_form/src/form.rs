@@ -1,7 +1,7 @@
 //! The groups of one step or one reader, over the module's own values alone.
 
 use crate::edit::{Drafts, about, edit, is_own, named};
-use crate::fields::{Groups, get, set};
+use crate::fields::{Groups, get, set, text};
 use crate::group::{Fields, GroupForm, Layer, Row};
 use crate::slider::slide;
 use egui::{Id, Ui};
@@ -86,6 +86,11 @@ impl ModuleForm {
     /// What the person set, by group: only the fields that are not the module's own.
     pub const fn own(&self) -> &Groups {
         &self.own
+    }
+
+    /// What the person set as the commands take it, a JSON object by group and field; empty where nothing was set.
+    pub fn text(&self) -> String {
+        text(&self.own)
     }
 
     /// Puts what was set before in the place of what is there.

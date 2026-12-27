@@ -9,14 +9,15 @@ use ww_si::{Bytes, Count, Index};
 
 /// Most bytes of the items of one answer as Rust prints them. JSON writes the same items a little longer at worst, so a
 /// third of the reply stays free for that and for what stands around them.
-pub(crate) const ITEMS_BYTES_MAX: Bytes<u64> = Bytes::new((DATA_REPLY_MAX / 3 * 2) as u64);
+pub const ITEMS_BYTES_MAX: Bytes<u64> = Bytes::new((DATA_REPLY_MAX / 3 * 2) as u64);
 
 /// What stands for the part of a text that was cut.
 const CUT: char = '…';
 
 /// `text` of a module or a table as one line of at most `MAX` bytes: a character that misleads, a line break among them,
 /// is a space, spaces in a row are one, and a double quote is a single one, so that no text ends the quotes around it.
-pub(crate) fn said<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+#[must_use]
+pub fn said<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     const { assert!(MAX >= CUT.len_utf8(), "a text has room for the mark of a cut") };
     let mut line = String::new();
     let mut is_cut = false;
@@ -86,41 +87,43 @@ pub(crate) fn count(len: usize) -> Count<Item, u32> {
 }
 
 /// What an answer still has room for, as Rust prints its items.
-pub(crate) struct Room {
+pub struct AnswerRoom {
     left: Bytes<u64>,
 }
 
-impl Room {
-    pub(crate) const fn new(left: Bytes<u64>) -> Self {
+impl AnswerRoom {
+    /// Room for `left` bytes.
+    #[must_use]
+    pub const fn new(left: Bytes<u64>) -> Self {
         Self { left }
     }
 
     /// `more` beside what is left.
-    pub(crate) fn add(&mut self, more: Bytes<u64>) {
+    pub fn add(&mut self, more: Bytes<u64>) {
         self.left += more;
     }
 
     /// A part of what is left, one of `parts`.
-    pub(crate) fn part(&mut self, parts: usize) -> Self {
+    pub fn part(&mut self, parts: usize) -> Self {
         let part = self.left / parts.max(1) as u64;
         self.left -= part;
         Self::new(part)
     }
 
     /// What is left goes to `other`.
-    pub(crate) fn give_back(self, other: &mut Self) {
+    pub fn give_back(self, other: &mut Self) {
         other.left += self.left;
     }
 
     /// Takes the room of `item`; `false` where there is too little.
-    pub(crate) fn takes(&mut self, item: &impl Debug) -> bool {
+    pub fn takes(&mut self, item: &impl Debug) -> bool {
         let left = self.left.checked_sub(Bytes::new(format!("{item:?}, ").len() as u64));
         self.left = left.unwrap_or(self.left);
         left.is_some()
     }
 
     /// The first of `items`, `MAX` at most and as many as there is room for, and how many are left out.
-    pub(crate) fn first<T: Debug, const MAX: usize>(
+    pub fn first<T: Debug, const MAX: usize>(
         &mut self,
         items: impl ExactSizeIterator<Item = T>,
     ) -> (MaxLen<Vec<T>, MAX>, Count<Item, u32>) {
@@ -131,9 +134,10 @@ impl Room {
     }
 }
 
-/// Whether `item` has room in a page.
-pub(crate) fn fits(item: &impl Debug) -> bool {
-    Room::new(ITEMS_BYTES_MAX).takes(item)
+/// Whether one answer has room for `item`.
+#[must_use]
+pub fn fits(item: &impl Debug) -> bool {
+    AnswerRoom::new(ITEMS_BYTES_MAX).takes(item)
 }
 
 /// A part of a list.
@@ -147,7 +151,7 @@ pub(crate) struct Page<T, const MAX: usize> {
 pub(crate) fn page<T: Debug, const MAX: usize>(all: Vec<T>, from: Option<Index<Item, u32>>) -> Page<T, MAX> {
     let len = all.len();
     let from = from.map_or(0, |from| usize::try_from(from.get()).unwrap_or(usize::MAX)).min(len);
-    let (items, left_out) = Room::new(ITEMS_BYTES_MAX).first(all.into_iter().skip(from));
+    let (items, left_out) = AnswerRoom::new(ITEMS_BYTES_MAX).first(all.into_iter().skip(from));
     let end = from + items.len();
     Page {
         items,

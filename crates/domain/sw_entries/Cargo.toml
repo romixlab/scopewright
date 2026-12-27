@@ -21,6 +21,8 @@ sw_data_api = { workspace = true, features = ["std"] }
 sw_items = { workspace = true, features = ["std"] }
 # a script as an entry
 sw_script_api = { workspace = true, features = ["std"] }
+# recipes beside the tables, and which tables one would make anew (DATA-20)
+sw_recipes = { workspace = true }
 sw_session_host = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }

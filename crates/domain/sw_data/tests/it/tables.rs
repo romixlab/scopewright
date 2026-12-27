@@ -166,7 +166,7 @@ fn a_table_is_made_filled_read_while_it_grows_and_finished() {
     let root = tempfile::tempdir().expect("scratch");
     let store = store(root.path());
     let tables = Tables::new(&store, SESSION);
-    tables.create(ANNE, maker(), &gain(PATH)).expect("made");
+    tables.create(ANNE, maker(), &gain(PATH), None).expect("made");
     assert_eq!(tables.append(ANNE, PATH, Some(Index::new(0)), &gains(&[1.0, 2.0])).expect("added").now.get(), 2);
 
     let rows = stored(&store, PATH);
@@ -195,11 +195,11 @@ fn only_the_writer_of_a_table_adds_to_it() {
     let root = tempfile::tempdir().expect("scratch");
     let store = store(root.path());
     let tables = Tables::new(&store, SESSION);
-    tables.create(ANNE, maker(), &gain(PATH)).expect("made");
+    tables.create(ANNE, maker(), &gain(PATH), None).expect("made");
     let other = table_error(TableError::OtherWriter { by: ANNE.actor });
     assert_eq!(tables.append(BEN, PATH, None, &gains(&[1.0])), Err(other));
     assert_eq!(tables.finish(BEN, PATH), Err(other));
-    assert_eq!(tables.create(BEN, maker(), &NewDatasetOwned { replace: true, ..gain(PATH) }), Err(other));
+    assert_eq!(tables.create(BEN, maker(), &NewDatasetOwned { replace: true, ..gain(PATH) }, None), Err(other));
     // another connection of the same actor is another writer
     let second = WriterId { connection: 9, ..ANNE };
     assert_eq!(tables.append(second, PATH, None, &gains(&[1.0])), Err(other));
@@ -211,8 +211,8 @@ fn a_writer_that_goes_leaves_its_rows_and_the_table_ended_early() {
     let root = tempfile::tempdir().expect("scratch");
     let store = store(root.path());
     let tables = Tables::new(&store, SESSION);
-    tables.create(ANNE, maker(), &gain(PATH)).expect("made");
-    tables.create(BEN, maker(), &gain("data/other")).expect("made");
+    tables.create(ANNE, maker(), &gain(PATH), None).expect("made");
+    tables.create(BEN, maker(), &gain("data/other"), None).expect("made");
     tables.append(ANNE, PATH, None, &gains(&[1.0, 2.0])).expect("added");
     drop(tables.take_gone(|connection| connection != ANNE.connection));
     let rows = stored(&store, PATH);
@@ -226,15 +226,17 @@ fn a_path_in_use_is_taken_only_with_replace() {
     let root = tempfile::tempdir().expect("scratch");
     let store = store(root.path());
     let tables = Tables::new(&store, SESSION);
-    tables.create(ANNE, maker(), &gain(PATH)).expect("made");
+    tables.create(ANNE, maker(), &gain(PATH), None).expect("made");
     tables.append(ANNE, PATH, None, &gains(&[1.0])).expect("added");
     let taken = Err(DataError::Path { why: PathError::Taken });
-    assert_eq!(tables.create(ANNE, maker(), &gain(PATH)), taken);
+    assert_eq!(tables.create(ANNE, maker(), &gain(PATH), None), taken);
     tables.finish(ANNE, PATH).expect("whole");
     let before = store.path_value(PATH);
-    assert_eq!(tables.create(BEN, maker(), &gain(PATH)), taken);
+    assert_eq!(tables.create(BEN, maker(), &gain(PATH), None), taken);
     assert_eq!(store.path_value(PATH), before, "nothing changed");
-    tables.create(BEN, maker(), &NewDatasetOwned { replace: true, ..gain(PATH) }).expect("replaced");
+    tables
+        .create(BEN, maker(), &NewDatasetOwned { replace: true, ..gain(PATH) }, None)
+        .expect("replaced");
     assert_eq!(stored(&store, PATH).row_count().get(), 0);
     assert_eq!(store.path_versions(PATH).len(), 3, "the one before is an older version");
 }
@@ -244,10 +246,12 @@ fn a_table_asked_for_wrongly_leaves_the_one_being_filled() {
     let root = tempfile::tempdir().expect("scratch");
     let store = store(root.path());
     let tables = Tables::new(&store, SESSION);
-    tables.create(ANNE, maker(), &gain(PATH)).expect("made");
+    tables.create(ANNE, maker(), &gain(PATH), None).expect("made");
     tables.append(ANNE, PATH, None, &gains(&[1.0])).expect("added");
     let twice = table(PATH, vec![column("a", CellKindOwned::Number), column("a", CellKindOwned::Number)]);
-    tables.create(ANNE, maker(), &NewDatasetOwned { replace: true, ..twice }).expect_err("a name twice");
+    tables
+        .create(ANNE, maker(), &NewDatasetOwned { replace: true, ..twice }, None)
+        .expect_err("a name twice");
     let added = tables.append(ANNE, PATH, None, &gains(&[2.0])).expect("it is filled on");
     assert_eq!(added.now.get(), 2);
 }
@@ -259,12 +263,12 @@ fn a_project_that_drops_its_oldest_takes_no_table_until_it_lies_on_disk() {
     let store = Arc::new(store);
     let tables = Tables::new(&store, SESSION);
     let refused = Err(DataError::Path { why: PathError::Dropping });
-    assert_eq!(tables.create(ANNE, maker(), &gain(PATH)), refused);
+    assert_eq!(tables.create(ANNE, maker(), &gain(PATH), None), refused);
     let copied = write_table(StoreSink::new(&store, place(PATH), maker()), &long(3), &mut |_| ControlFlow::Continue(()));
     assert!(matches!(copied, Err(SinkError::Failed(_))), "{copied:?}");
     assert_eq!(store.path_value(PATH), None);
     store.spill(&root.path().join("p.wwt")).expect("spilled");
-    tables.create(ANNE, maker(), &gain(PATH)).expect("a file keeps all");
+    tables.create(ANNE, maker(), &gain(PATH), None).expect("a file keeps all");
 }
 
 #[test]
@@ -272,7 +276,7 @@ fn what_no_table_can_be_is_refused_at_its_place() {
     let root = tempfile::tempdir().expect("scratch");
     let store = store(root.path());
     let tables = Tables::new(&store, SESSION);
-    let refused = |new: NewDatasetOwned| tables.create(ANNE, maker(), &new).expect_err("refused");
+    let refused = |new: NewDatasetOwned| tables.create(ANNE, maker(), &new, None).expect_err("refused");
     assert_eq!(refused(gain("files/sweep")), DataError::Path { why: PathError::WrongRoot });
     assert_eq!(refused(gain("sweep")), DataError::Path { why: PathError::Malformed });
     let at = |column| table_error(TableError::Column { column: Index::new(column) });
@@ -290,7 +294,7 @@ fn what_no_table_can_be_is_refused_at_its_place() {
     assert_eq!(refused(table(PATH, vec![number("a"), column("moment", CellKindOwned::Time)])), at(1));
     assert_eq!(store.path_value(PATH), None);
 
-    tables.create(ANNE, maker(), &table(PATH, vec![error_of("a"), number("a")])).expect("made");
+    tables.create(ANNE, maker(), &table(PATH, vec![error_of("a"), number("a")]), None).expect("made");
     let cell = |row, cell| Err(table_error(TableError::Cell { row: Index::new(row), cell: Index::new(cell) }));
     let good = || row(vec![DataCellOwned::Number(1.0), DataCellOwned::Missing]);
     let text = row(vec![DataCellOwned::Number(1.0), DataCellOwned::Text(len("no"))]);
@@ -309,7 +313,7 @@ fn a_choice_that_is_not_in_the_list_is_refused_at_its_cell() {
     let store = store(root.path());
     let tables = Tables::new(&store, SESSION);
     let verdict = CellKindOwned::Choice(MaxLen::new(vec![len("pass"), len("fail")]).expect("few"));
-    tables.create(ANNE, maker(), &table(PATH, vec![column("verdict", verdict)])).expect("made");
+    tables.create(ANNE, maker(), &table(PATH, vec![column("verdict", verdict)]), None).expect("made");
     let said = |text| row(vec![DataCellOwned::Text(len(text))]);
     tables.append(ANNE, PATH, None, &rows_of(vec![said("fail")])).expect("added");
     let wrong = tables.append(ANNE, PATH, None, &rows_of(vec![said("pass"), said("perhaps")]));
@@ -325,15 +329,15 @@ fn only_so_many_tables_are_filled_at_once() {
     let of = |n: usize| WriterId { connection: 1 + (n / TABLES_OF_ONE_MAX) as u64, ..ANNE };
     for n in 0..TABLES_MAX {
         if n == TABLES_OF_ONE_MAX {
-            let more = tables.create(ANNE, maker(), &gain(PATH));
+            let more = tables.create(ANNE, maker(), &gain(PATH), None);
             assert_eq!(more, too_many(TABLES_OF_ONE_MAX), "one connection leaves places to others");
         }
-        tables.create(of(n), maker(), &gain(&format!("data/{n}"))).expect("made");
+        tables.create(of(n), maker(), &gain(&format!("data/{n}")), None).expect("made");
     }
-    let more = tables.create(WriterId { connection: 99, ..ANNE }, maker(), &gain(PATH));
+    let more = tables.create(WriterId { connection: 99, ..ANNE }, maker(), &gain(PATH), None);
     assert_eq!(more, too_many(TABLES_MAX));
     tables.finish(ANNE, "data/0").expect("whole");
-    tables.create(ANNE, maker(), &gain(PATH)).expect("there is a place again");
+    tables.create(ANNE, maker(), &gain(PATH), None).expect("there is a place again");
 }
 
 fn map() -> NewDatasetOwned {
@@ -358,7 +362,7 @@ fn a_grid_is_filled_in_order_and_listed_once_it_is_finished() {
     let store = store(root.path());
     let tables = Tables::new(&store, SESSION);
     let cells = |cells: &[Option<f64>]| NewCellsOwned::Numbers(MaxLen::new(cells.to_vec()).expect("few"));
-    tables.create(ANNE, maker(), &map()).expect("made");
+    tables.create(ANNE, maker(), &map(), None).expect("made");
     assert_eq!(
         tables
             .append(ANNE, PATH, None, &cells(&[Some(1.0), Some(2.0), None, Some(4.0)]))
@@ -393,7 +397,7 @@ fn a_grid_of_many_tiles_keeps_each_cell_at_its_place() {
     };
     let axes = MaxLen::new(vec![axis("a", 40), axis("b", 50), axis("c", 60)]).expect("few");
     let shape = NewShapeOwned::Grid { axes, quantity: QuantityOwned { name: len("n"), unit: len("") } };
-    tables.create(ANNE, maker(), &new(PATH, shape)).expect("made");
+    tables.create(ANNE, maker(), &new(PATH, shape), None).expect("made");
     let all: Vec<Option<f64>> = (0..120_000).map(|n| Some(f64::from(n))).collect();
     for part in all.chunks(8000) {
         tables
@@ -437,7 +441,7 @@ fn a_cell_without_an_end_is_refused_and_the_mean_of_large_ones_is_told() {
     let store = store(root.path());
     let tables = Tables::new(&store, SESSION);
     let cells = |cells: &[f64]| NewCellsOwned::Numbers(MaxLen::new(cells.iter().copied().map(Some).collect()).expect("few"));
-    tables.create(ANNE, maker(), &map()).expect("made");
+    tables.create(ANNE, maker(), &map(), None).expect("made");
     for wrong in [f64::NAN, f64::INFINITY, f64::NEG_INFINITY] {
         let at = Err(table_error(TableError::Cell { row: Index::new(0), cell: Index::new(1) }));
         assert_eq!(tables.append(ANNE, PATH, None, &cells(&[1.0, wrong])), at);
@@ -554,7 +558,7 @@ fn rows_of_long_texts_are_read_a_few_at_a_time() {
     let tables = Tables::new(&store, SESSION);
     let names: Vec<String> = (0..10).map(|n| format!("text {n}")).collect();
     let columns = names.iter().map(|name| column(name, CellKindOwned::Text)).collect();
-    tables.create(ANNE, maker(), &table(PATH, columns)).expect("made");
+    tables.create(ANNE, maker(), &table(PATH, columns), None).expect("made");
     let long = "x".repeat(4000);
     for _ in 0..100 {
         let rows = (0..10).map(|_| row(vec![DataCellOwned::Text(len(&long)); 10])).collect();
@@ -644,7 +648,7 @@ fn a_table_that_cannot_be_listed_keeps_the_others_off_the_list() {
     sinks.iter_mut().for_each(|sink| sink.whole(&Report::default()).expect("whole"));
     // meanwhile somebody else puts a table there
     let tables = Tables::new(&store, SESSION);
-    tables.create(ANNE, maker(), &gain("data/b")).expect("made");
+    tables.create(ANNE, maker(), &gain("data/b"), None).expect("made");
     assert!(matches!(StoreSink::list(&mut sinks), Err(SinkError::Refused(_))));
     assert_eq!(store.path_value("data/a"), None);
     assert!(

@@ -9,10 +9,11 @@
 //! or as the session's change feed tells of changes with [following]. [show] draws a panel in its widget. [WidgetKind] names a widget a layout
 //! opens on a source, such as a device's view, and [role_panel!] submits a panel of a role's device, whose state
 //! and requests a [DevicePanel] keeps; a dangerous request asks first at the panel's foot (DEV-34). [Opener] hands the
-//! app each widget the layout gained.
+//! app each widget the layout gained. [firmware] tells how far the session's firmware updates are.
 
 pub mod carry;
 pub mod clock;
+pub mod firmware;
 pub mod notice;
 pub mod tile;
 

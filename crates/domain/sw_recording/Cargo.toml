@@ -24,11 +24,14 @@ sw_capture = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
 sw_devices = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
+sw_items = { workspace = true, features = ["std"] }
 # the analyses that follow a recording, and the job a stream that gave up leaves (TL-4)
 sw_jobs = { workspace = true }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["local"] }
 sw_session_host = { workspace = true }
+# which run is a sound card's take (REC-24)
+sw_sound = { workspace = true }
 sw_track_reads = { workspace = true }
 # the line each port was set to (UART-2)
 sw_uart = { workspace = true }
@@ -41,8 +44,6 @@ ww_uart = { workspace = true, features = ["std"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 # a sound card's takes, recorded onto runs of their own (DEV-19)
 eventfull_audio_record = { workspace = true }
-sw_items = { workspace = true, features = ["std"] }
-sw_sound = { workspace = true }
 sw_sound_take = { workspace = true }
 
 [dev-dependencies]

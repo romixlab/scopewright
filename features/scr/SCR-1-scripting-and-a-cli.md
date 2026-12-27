@@ -17,6 +17,8 @@ code:
   - crates/domain/sw_scripts/src/lib.rs
   - crates/domain/sw_scripts/src/ending.rs
   - crates/domain/sw_scripts/src/drafts.rs
+  - crates/domain/sw_scripts/src/names.rs
+  - crates/domain/sw_session/src/old_scripts.rs
   - crates/ui/sw_script_ui/src/tile.rs
   - crates/product/scopewright/src/script_cli.rs
 tests:
@@ -29,6 +31,7 @@ tests:
   - crates/domain/sw_script_rhai/tests/it/limits.rs
   - crates/domain/sw_script_rhai/tests/it/ends.rs
   - crates/tests/sw_commands_tests/tests/it/script_ends.rs
+  - crates/tests/sw_commands_tests/tests/it/old_scripts.rs
   - crates/tests/sw_commands_tests/tests/it/made/mod.rs
   - crates/tests/sw_commands_tests/tests/it/made/lanes.rs
   - crates/tests/sw_commands_tests/tests/it/made/samples.rs
@@ -61,6 +64,14 @@ to it as to an agent. Its actor is a tool.
   the app lists what is still on, with a button to switch it off.
 - Nothing starts a script by itself: not the app's start, not opening a project, not connecting a device.
 - Scripts live in the project, on its Data page (DATA-1), with copies kept on this PC (DATA-8).
+- A script lies at the path `scripts/<name>` of the project, and a `/` in the name makes a folder. The Data page renames,
+  moves and removes it as any entry, and one undo takes that back. A script that runs is not removed.
+- Scripts of an older version stay where they are: listed and read, never run, edited or removed. Run says why. A save
+  keeps them.
+- "Bring them in" on the Data page, or `data.bring_in_old`, puts them at their paths in one step with undo. A name that a
+  path cannot have is changed, a taken one gets a number. Each keeps its number, so its analyses find it.
+- A script brought in has no rights from before: it asks as a new one. Removing it makes the old one show again.
+- One step brings in at most 2 MiB of texts; the line above the list stays while some are left.
 - On the web the script tile is disabled with the reason, until a web worker runs scripts (PLAT-6). The project keeps
   its scripts.
 
@@ -69,8 +80,13 @@ the rights of each call as before and trusts nothing the process says: frames, q
 
 - The language is the first wall: it has no word for a file, the network or another program. The process is the second.
 - Linux closes files, network, other programs and more memory to the process. An older kernel closes less.
-- The process gets nothing the app has open but its own input, output and standard error, on Linux and macOS.
-- Windows and macOS do not close files, network and other programs to it, so there the first wall holds alone.
+- Windows starts the process in an app container without rights and in its job, both there before its first instruction. That
+  closes the person's files, the network and other programs. Open stay drives without permissions, the clipboard and the
+  screen, and services that answer every container. Where Windows refuses the container, the process does not start.
+- All these processes share one container on Windows, which stays on the PC with a rule on the worker's files.
+- The process gets nothing the app has open but its own input, output and standard error.
+- macOS does not close files, network and other programs to it, so there the first wall holds alone. Apple's calls for it are
+  deprecated or need the program signed for them.
 - What stays open is written beside Run in the script's tile, and is the first line a run prints.
 - The system holds the process to the script's memory limit on Linux and Windows. On macOS the app looks at the
   process's size five times a second and ends it past the limit. Once a second the size counts memory the system
@@ -97,6 +113,7 @@ network, no import and no `eval`.
 - The check finds wrong names, units and arguments and lists every command a script can reach. Before a first run a card
   shows that list, marked where the list grew. The person's yes counts for the list shown: when it changed meanwhile,
   the card asks again. It says which commands write a file, and in which folder.
+- The card also names each command that reads a file of this PC by its path, although that changes nothing.
 - Completion and help come from the command table of the open project, so a device's commands are in them.
 - A script and an agent make tracks, append values, save a span of time as a tape of its own and wait for an item. Made
   tracks save with the project, and lie on the timeline while they fill and after. A saved span that does not fit the session's RAM limit spills it to disk, or is

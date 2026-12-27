@@ -19,6 +19,7 @@ pub use sw_capture_api;
 pub use sw_charts_api;
 pub use sw_data_api;
 pub use sw_devices_api;
+pub use sw_firmware_api;
 pub use sw_items;
 pub use sw_layouts_api;
 pub use sw_library_api;
@@ -70,6 +71,8 @@ pub trait ScopewrightApi {
     ww_impl!(data: sw_data_api::DataApi);
     /// Charts of numbers from their descriptions, read or drawn to a file (AI-43).
     ww_impl!(charts: sw_charts_api::ChartsApi);
+    /// The firmware of the devices: the latest release, and the update of one or several (DEV-4).
+    ww_impl!(firmware: sw_firmware_api::FirmwareApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

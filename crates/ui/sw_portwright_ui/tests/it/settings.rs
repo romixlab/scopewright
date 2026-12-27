@@ -7,7 +7,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use portwright_api::{Ampere, ButtonAction, MeterDeadband, VbusMode, Volt};
 use sw_mock_portwright::mock::Supply;
 use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
-use ww_si::{Second, Watt};
+use ww_si::{Millis, Second, Watt};
 
 /// The width of the panel in the tests, in points.
 const WIDTH: f32 = 420.0;
@@ -65,6 +65,7 @@ fn plug_vbus_is_kept_for_the_next_start_with_its_limits() {
         max_voltage: Volt::milli(5_500_u32),
         max_current: Ampere::milli(2_000_u32),
         max_power: Watt::milli(11_000_u32),
+        trip_delay: Millis::new(0),
     };
     assert_eq!(bench.mock.with(|state| state.settings.plug_vbus_at_boot.clone()), limits);
 }

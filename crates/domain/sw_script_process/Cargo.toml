@@ -11,6 +11,8 @@ publish = false
 
 # on the web the crate is empty: a page has no processes
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# what a look says of items (SCR-12)
+eventfull_show_api = { workspace = true, features = ["std"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_decode_api = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }

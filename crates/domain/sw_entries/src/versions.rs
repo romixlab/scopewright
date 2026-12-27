@@ -3,18 +3,24 @@
 use crate::facts::bytes_of;
 use crate::index::described;
 use crate::page::short;
-use eventfull_core::{Actor, PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned, RemovePathOwned, RunId};
+use eventfull_core::{
+    Actor, CallOwned, EditPathsOwned, PathContentOwned, PathEditOwned, PathValueOwned, ProjectModel, PutPathOwned, RemovePathOwned, RunId,
+};
 use eventfull_dataset::stored::DatasetOwned;
-use eventfull_store::{PathStep, Refused, Store, StoreError};
+use eventfull_store::{CallMadeError, PathStep, Refused, Store, StoreError};
 use std::collections::BTreeMap;
-use sw_api_types::{DataPathOwned, EntryRef};
+use sw_api_types::{DataPathOwned, DataRoot, EntryRef};
 use sw_data_api::{DataError, DiskError, PathError, VERSIONS_PAGE_MAX, VersionInfoOwned, VersionPageOwned, VersionWhatOwned, WallTime};
+use sw_items::project_script::{STORED_SCRIPT_PATH, StoredScriptOwned};
 use ww_api::prelude::MaxLen;
+use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_si::units::Item;
 use ww_si::{Bytes, Count, Nanos};
 
 /// Most versions looked through; older ones are not told.
 const TRAIL_MAX: Count<Item, u32> = Count::new(65_536);
+/// Most paths of scripts looked at for one of a number; far more than a project has scripts.
+const SCRIPTS_READ_MAX: Count<Item, u32> = Count::new(1024);
 
 /// The versions of the entry at `path` of `store`, the newest first and its moves followed back, from the one before `before`
 /// on.
@@ -64,25 +70,70 @@ pub fn versions(store: &Store, path: &str, before: Option<EntryRef>) -> Result<V
 ///
 /// # Errors
 ///
-/// [DataError::UnknownVersion] for a version the entry never had, or whose rows are gone, and what the store refuses.
-pub fn go_back(store: &Store, actor: Actor, path: &str, version: EntryRef) -> Result<(), DataError> {
+/// [DataError::UnknownVersion] for a version the entry never had, or whose rows are gone, and for one of a script that lies at
+/// another path now; what `check` says of the project as the edit is made, and what the store refuses.
+pub fn go_back(
+    store: &Store,
+    actor: Actor,
+    path: &str,
+    version: EntryRef,
+    check: impl FnOnce(&ProjectModel) -> Result<(), DataError>,
+) -> Result<(), DataError> {
     let steps = store.path_trail(path, TRAIL_MAX).steps;
     let at = steps.iter().position(|step| step.version.by.at == version).ok_or(DataError::UnknownVersion)?;
     if at == 0 {
         return Ok(());
     }
+    if steps[at]
+        .version
+        .value
+        .as_ref()
+        .and_then(script_number)
+        .is_some_and(|script| has_script(store, script, path))
+    {
+        return Err(DataError::UnknownVersion);
+    }
     // the value is put here, also where the version lay at another path before a move
-    let path = path.to_owned();
+    let at_path = path.to_owned();
     let edit = match &steps[at].version.value {
-        Some(value) => PathEditOwned::Put(PutPathOwned { path, value: value.clone(), moved_from: None }),
-        None => PathEditOwned::Remove(RemovePathOwned { path }),
+        Some(value) => PathEditOwned::Put(PutPathOwned { path: at_path, value: value.clone(), moved_from: None }),
+        None => PathEditOwned::Remove(RemovePathOwned { path: at_path }),
     };
-    store.edit_paths_as(actor, vec![edit]).map(|_| ()).map_err(|error| match error {
+    let made = store.call_made_as(actor, |model, _| {
+        check(model)?;
+        Ok(CallOwned::EditPaths(EditPathsOwned { edits: vec![edit] }))
+    });
+    made.map(|_| ()).map_err(|error| match error {
+        CallMadeError::Maker(error) => error,
+        CallMadeError::Store(error) => refused(&error),
+    })
+}
+
+/// Why the store makes no such edit.
+fn refused(error: &StoreError) -> DataError {
+    match error {
         StoreError::Refused(Refused::ReadOnly) => DataError::Path { why: PathError::ReadOnly },
         StoreError::Refused(_) => DataError::Path { why: PathError::TooMany },
         StoreError::Project(_) => DataError::UnknownVersion,
         _ => DataError::Disk { why: DiskError::Io },
-    })
+    }
+}
+
+/// The number of the script that `value` holds.
+fn script_number(value: &PathValueOwned) -> Option<u32> {
+    let PathContentOwned::Typed(item) = &value.content else {
+        return None;
+    };
+    let is_script = item.ty.krate.crate_id == sw_items::ITEMS_CRATE && item.ty.path == STORED_SCRIPT_PATH;
+    let script = is_script.then(|| StoredScriptOwned::from_ww_bytes_owned(&item.value).ok())??;
+    Some(script.id)
+}
+
+/// Whether the script of the number `script` lies at another path than `besides`: a project has no number twice.
+fn has_script(store: &Store, script: u32, besides: &str) -> bool {
+    let paths = store.paths_below(DataRoot::Scripts.prefix(), None, SCRIPTS_READ_MAX).paths;
+    let mut others = paths.iter().filter(|path| *path != besides);
+    others.any(|path| store.path_value(path).as_ref().and_then(script_number) == Some(script))
 }
 
 /// The steps told, each with what it did. One that only began a table which the next step made whole is the same version.
@@ -134,6 +185,11 @@ impl Said {
 
 /// What `value` takes: the length of a file, or the cells of its run, each run asked once; 0 for one whose run does not read.
 fn size(store: &Store, value: &PathValueOwned, sizes: &mut BTreeMap<RunId, Bytes<u64>>) -> Bytes<u64> {
+    if let PathContentOwned::Typed(item) = &value.content
+        && sw_recipes::is_recipe(value)
+    {
+        return Bytes::new(item.value.len() as u64);
+    }
     if let PathContentOwned::Blob(kept) = &value.content {
         return Bytes::new(kept.blob.len);
     }

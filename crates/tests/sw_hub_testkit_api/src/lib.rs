@@ -22,6 +22,13 @@ pub trait HubTestDevice {
     ww_impl!(drawer: Drawer);
 }
 
+/// A device whose clock a host steers.
+#[ww_api_root]
+pub trait SteeredTestDevice {
+    /// The clock, with its `host_sync` group.
+    ww_impl!(clock: ww_timebase::Clock);
+}
+
 /// A part of the device. `sw_hub_testkit::NetworkDevice::with_a_hole` sends its name alone, as firmware does whose crate
 /// is not public.
 #[ww_trait]

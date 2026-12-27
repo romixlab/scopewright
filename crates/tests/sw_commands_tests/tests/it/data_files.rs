@@ -25,6 +25,7 @@ pub(crate) fn part(to: &str, at: u64, content: &str, is_last: bool) -> NewPartOw
         content: PartContentOwned::Text(MaxLen::new(content.to_owned()).expect("short")),
         is_last,
         replace: false,
+        whole: None,
     }
 }
 

@@ -10,6 +10,7 @@ use std::sync::Arc;
 use sw_api_types::ActorId;
 use sw_data::files::FileWriter;
 use sw_data::import::{FileBytes as _, FileChange, ImportError, Progress, SinkError};
+use sw_data::seen::Mark;
 use sw_data_api::{DataError, NewImportOwned, TableError};
 use sw_import_csv::RowCount;
 use sw_session_api::JobId;
@@ -25,6 +26,7 @@ pub struct NewFile {
     file: SourceFile,
     path: String,
     replace: bool,
+    seen: Option<Mark>,
 }
 
 impl NewFile {
@@ -41,7 +43,19 @@ impl NewFile {
         let path = new.path.0.as_str().to_owned();
         // nothing is written yet: only whether it may
         FileWriter::begin(store, &path, new.replace)?;
-        Ok(Self { store: Arc::clone(store), file, path, replace: new.replace })
+        Ok(Self {
+            store: Arc::clone(store),
+            file,
+            path,
+            replace: new.replace,
+            seen: None,
+        })
+    }
+
+    /// The same, for the place of what was `seen` at its path alone.
+    #[must_use]
+    pub fn held_to(self, seen: Option<Mark>) -> Self {
+        Self { seen, ..self }
     }
 
     /// Reads all of it into the project, as long as `go` says so.
@@ -62,7 +76,7 @@ impl NewFile {
         }
         self.file.unchanged().map_err(ImportError::Source)?;
         check(host, of, read, go)?;
-        writer.finish(host.maker(actor).by).map_err(refused)?;
+        writer.finish(host.maker(actor).by, self.seen).map_err(refused)?;
         Ok(vec![self.path])
     }
 }

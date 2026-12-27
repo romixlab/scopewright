@@ -9,15 +9,16 @@ use crate::tiling;
 use crate::working::{PROJECT_CLOSED, denied};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
+use sw_api_types::Effects;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
 use wire_weaver::call::Error;
 
-/// The commands that end or delete the work of any project: a restart of the app ends every recording, and a recovered
-/// project may be anyone's.
-const LOSING: [&str; 2] = ["session.discard_untitled", "updates.restart"];
+/// The commands that end or delete the work of any project: a restart of the app ends every recording, a recovered
+/// project may be anyone's, and new firmware replaces what a device ran.
+const LOSING: [&str; 3] = ["session.discard_untitled", "updates.restart", crate::firmware::UPDATING];
 
 /// The command that closes a project with nothing unsaved: it ends a recording that runs there.
 pub(crate) const CLOSING: &str = "session.project.close";
@@ -44,7 +45,8 @@ const SEATING: &str = "layouts.load";
 /// The command that writes an export.
 pub(crate) const EXPORTING: &str = "session.exports.start";
 
-/// The commands that change what every project shares: how an input is recorded and shown, a device's name and pin.
+/// The commands that change what every project shares: how an input is recorded and shown, a device's name and pin. They
+/// ask only while another project records.
 const SHARED: [&str; 5] = [
     "session.sources.lay_out",
     "session.inputs.set_format",
@@ -53,9 +55,21 @@ const SHARED: [&str; 5] = [
     "hub.pin",
 ];
 
-/// The commands that write a new file of the app on this PC and nothing else: they replace none, send nothing out and reach
-/// no device, so the built-in policy's question about what stays on this PC is left out for them.
-const HARMLESS: [&str; 3] = ["layouts.save", "picture.save", "session.project.spill"];
+/// The commands the built-in policy asks nothing about, each with the one effect that is left out of its question. They add
+/// a file of the app that replaces none, show a folder, ask for the newest release as the app does by itself, or measure an
+/// input, which a recording opens unasked too.
+const HARMLESS: [(&str, Effects); 7] = [
+    ("layouts.save", Effects::PERSIST),
+    ("picture.save", Effects::PERSIST),
+    ("session.project.spill", Effects::PERSIST),
+    ("session.compare", Effects::PERSIST),
+    ("session.open_projects_folder", Effects::ACTUATE),
+    ("session.inputs.reading", Effects::ACTUATE),
+    ("updates.check", Effects::OUTBOUND),
+];
+
+/// The command that follows the levels of inputs, as harmless as [HARMLESS] unless it takes one from another program.
+const FOLLOWING: &str = "session.inputs.readings";
 
 /// The commands that save the caller's project, as harmless as [HARMLESS] where that project is the caller's own.
 const SAVING: [&str; 2] = ["session.project.save", "session.project.save_as"];
@@ -80,19 +94,53 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Ar
     if process.is_person(connection(cx)) {
         return Asks::No;
     }
-    let shares = SHARED.contains(&path) || path == SEATING || path == WAITING;
-    if shares && !locked(&process.works).may_share(connection(cx)) {
+    // A layout asks each time while another project records, so it is none of these.
+    let reaches = (SHARED.contains(&path) || path == WAITING) && !recorded_elsewhere(process, cx).is_empty();
+    if reaches && !locked(&process.works).may_share(connection(cx)) {
         Asks::Once
     } else {
         Asks::No
     }
 }
 
-/// Whether the call at `path` of the caller of `cx` runs without the built-in policy's question about what stays on this PC.
-/// A rule that a person wrote still asks or refuses.
-pub(crate) fn is_harmless(process: &Process, cx: &CallContext, path: &str) -> bool {
+/// The effect that the built-in policy does not ask about for the call at `path` of the caller of `cx`, with the arguments
+/// `args`; `None` where it asks as ever: a new file too once the disk has less left than the setting `data.keep_free`. A
+/// rule that a person wrote still asks or refuses.
+pub(crate) fn harmless(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Option<Effects> {
+    if process.is_person(connection(cx)) {
+        return None;
+    }
     let is_own = || process.session(cx).is_ok_and(|session| session.is_own_of(process.actors.arrival(connection(cx))));
-    HARMLESS.contains(&path) || SAVING.contains(&path) && is_own()
+    if path == FOLLOWING {
+        let takes_over = told(args).and_then(|args| args.get("take_over")?.as_bool());
+        return (takes_over == Some(false)).then_some(Effects::ACTUATE);
+    }
+    if SAVING.contains(&path) {
+        return (is_own() && has_room(process, cx)).then_some(Effects::PERSIST);
+    }
+    let effect = HARMLESS.iter().find(|(name, _)| *name == path).map(|(_, effect)| *effect)?;
+    (effect != Effects::PERSIST || has_room(process, cx)).then_some(effect)
+}
+
+/// Whether the disk of the caller's project has the space left that the setting `data.keep_free` keeps. One that does not
+/// tell has it, and so has a session without one.
+#[cfg(not(target_arch = "wasm32"))]
+fn has_room(process: &Process, cx: &CallContext) -> bool {
+    process.session(cx).is_ok_and(|session| {
+        let keep = locked(&process.settings).settings_of(session.id).data.keep_free;
+        crate::disk::beside(&session).is_none_or(|free| free.get() >= keep.get())
+    })
+}
+
+/// A page of the web asks no disk.
+#[cfg(target_arch = "wasm32")]
+const fn has_room(_process: &Process, _cx: &CallContext) -> bool {
+    true
+}
+
+/// `args` as a value; `None` where they are not known whole.
+fn told(args: &Args<'_>) -> Option<serde_json::Value> {
+    serde_json::from_str(args.whole()?).ok()
 }
 
 /// Whether the call at `path` with `args` loses or ends work of others, so it asks each time.
@@ -107,7 +155,7 @@ fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>
             !process.session(cx).is_ok_and(is_quiet)
         }
         WAITING => cuts(process, cx, args),
-        PUTTING | IMPORTING => Weight::of(process, cx, (path, args)).asks(),
+        PUTTING | IMPORTING => Weight::asks(process, cx, (path, args)),
         _ if TAKING.contains(&path) => cuts(process, cx, args),
         SEATING => !recorded_elsewhere(process, cx).is_empty(),
         _ => false,
@@ -162,7 +210,7 @@ fn cuts(process: &Process, cx: &CallContext, args: &Args<'_>) -> bool {
     if recorded.is_empty() {
         return false;
     }
-    let Some(args) = args.whole().and_then(|args| serde_json::from_str::<serde_json::Value>(args).ok()) else {
+    let Some(args) = told(args) else {
         return true;
     };
     let named = |name: &str| args.get(name).and_then(serde_json::Value::as_str);

@@ -14,18 +14,19 @@ mod widget;
 
 pub use widget::{FARM_INFO, FarmWidget};
 
-use ask::Question;
+use ask::{Question, Uses};
 use egui::{Context, RichText, Ui, vec2};
 use head::Reach;
 use member::{Member, Request};
 use run::Running;
 use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
-use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_devices_api::{DeviceInfoOwned, HubError};
+use sw_api::sw_firmware_api::{DeviceUseOwned, UpdateId};
 use sw_api::sw_session_api::ChangeKind;
-use sw_dfu::{FirmwareUpdater, Release, version_text};
+use sw_dfu::{Latest, version_text};
+use sw_panels::firmware::{self, Firmwares};
 use sw_panels::{Api, Changes, Failed};
 use sw_portwright_farm::{Act, Dongle, FARM_MAX, Filter, Host, Listing, Standing, Target};
 use tile::Tile;
@@ -58,20 +59,14 @@ enum Done {
     List(Result<Vec<DeviceInfoOwned>, &'static str>),
     /// The dongle of the key answered.
     Answered(String, Request, Result<(), String>),
-    /// The latest release.
-    Latest(Result<Release, String>),
-    /// The updates ended, all of them or with the first that failed.
-    Updated,
+    /// The session was asked for the latest release.
+    Looked,
+    /// What the dongles of these roles, those of the question, record and drive, or why that is not known.
+    Used(Vec<String>, Result<Vec<DeviceUseOwned>, String>),
+    /// The updates began, or why they did not.
+    Began(Result<UpdateId, String>),
     /// A panel was opened, or why it was not.
     Opened(Result<(), String>),
-}
-
-/// The latest release, as far as it is known.
-enum Latest {
-    /// Looked up at this time.
-    Due(Millis<u64>),
-    Asked,
-    Known(Arc<Release>),
 }
 
 /// A dongle as this frame draws it.
@@ -94,8 +89,10 @@ pub(crate) struct Farm {
     look: Look,
     question: Option<Question>,
     running: Option<Running>,
-    updater: Option<&'static dyn FirmwareUpdater>,
-    latest: Latest,
+    /// What the session tells of the firmware updates.
+    firmwares: Firmwares,
+    /// The latest release is not looked up before this time.
+    look_due: Millis<u64>,
     /// Why a panel did not open.
     unopened: Option<String>,
 }
@@ -113,13 +110,15 @@ async fn list(caller: Caller) -> Result<Done, Failed> {
 }
 
 impl Farm {
-    /// The farm on `api`, shown as `look` says; `updater` writes the firmware, where the app has one.
-    pub fn new(api: Api, look: Look, updater: Option<&'static dyn FirmwareUpdater>) -> Self {
+    /// The farm on `api`, shown as `look` says.
+    pub fn new(api: Api, look: Look) -> Self {
         let shows: fn(&ChangeKind) -> bool = |what| matches!(what, ChangeKind::Devices | ChangeKind::Roles);
         // each dongle has one request at a time; the rest is the list, the release and a panel that opens
         let max = usize::try_from(FARM_MAX.get()).unwrap_or(usize::MAX).saturating_add(8);
         Self {
             feed: sw_panels::following(api.clone(), shows).with_commands_max(max),
+            firmwares: Firmwares::new(api.clone()),
+            look_due: Millis::new(0),
             api,
             read: None,
             listing: Listing::default(),
@@ -128,8 +127,6 @@ impl Farm {
             look,
             question: None,
             running: None,
-            updater,
-            latest: Latest::Due(Millis::new(0)),
             unopened: None,
         }
     }
@@ -188,6 +185,7 @@ impl Farm {
         for dongle in self.listing.in_order() {
             self.members.entry(dongle.key.clone()).or_default().poll(&self.api, dongle, ctx, now);
         }
+        self.firmwares.poll(ctx);
         self.look_up(now);
         self.advance(ctx, now);
     }
@@ -201,12 +199,16 @@ impl Farm {
             }
             Done::List(Err(why)) => self.read = Some(Err(why.to_owned())),
             Done::Answered(key, request, result) => self.answered(&key, request, &result, now),
-            Done::Latest(Ok(release)) => self.latest = Latest::Known(Arc::new(release)),
-            Done::Latest(Err(_)) => self.latest = Latest::Due(now.saturating_add(LOOK_AGAIN)),
-            Done::Updated => {
+            Done::Looked => {}
+            Done::Used(roles, uses) => {
+                // an answer about the dongles of an earlier question says nothing of this one
+                if let Some(question) = self.question.as_mut().filter(|question| question.is_update_of(&roles)) {
+                    question.uses = uses.map_or_else(Uses::Untold, |uses| Uses::told(&uses));
+                }
+            }
+            Done::Began(began) => {
                 if let Some(running) = &mut self.running {
-                    running.look(&self.listing, &self.members, now);
-                    running.updates_over();
+                    running.updates_began(began);
                 }
             }
             Done::Opened(result) => self.unopened = result.err(),
@@ -219,33 +221,49 @@ impl Farm {
         self.picked.retain(|key| self.listing.get(key).is_some());
     }
 
-    /// Looks up the latest release, where something can write it.
+    /// Has the session look up the latest release while it knows none, where something can write it.
     fn look_up(&mut self, now: Millis<u64>) {
-        let (Some(updater), Latest::Due(at)) = (self.updater, &self.latest) else {
-            return;
-        };
-        if now < *at || self.listing.in_order().is_empty() {
+        let is_wanted = self.firmwares.is_read()
+            && self.firmwares.cannot().is_none()
+            && matches!(self.firmwares.latest(), Latest::Unasked | Latest::Unknown(_));
+        if !is_wanted || now < self.look_due || self.listing.in_order().is_empty() {
             return;
         }
         let looked = self.feed.send(|| {
-            sw_panels::spawn(&self.api, "farm.latest", |_| async move {
-                let latest = updater.latest().await;
-                Ok(Done::Latest(latest.map(Release::clipped).map_err(|why| why.to_string())))
+            sw_panels::spawn(&self.api, "farm.latest", |caller| async move {
+                // one that fails is asked again after a while
+                firmware::check(&caller).await.ok();
+                Ok(Done::Looked)
             })
         });
         if looked.is_ok() {
-            self.latest = Latest::Asked;
+            self.look_due = now.saturating_add(LOOK_AGAIN);
+        }
+    }
+
+    /// Asks what the dongles of the question before an update record and drive.
+    fn ask_uses(&mut self, targets: &[Target]) {
+        let roles: Vec<String> = targets.iter().map(|target| target.role.clone()).collect();
+        let sent = self.feed.send(|| {
+            sw_panels::spawn(&self.api, "farm.uses", |caller| async move {
+                let uses = firmware::uses(&caller, roles.clone()).await;
+                Ok(Done::Used(roles, uses.map_err(|why| why.to_string())))
+            })
+        });
+        if let (Err(full), Some(question)) = (sent, &mut self.question) {
+            question.uses = Uses::Untold(full.to_string());
         }
     }
 
     fn rows(&self) -> Vec<Row> {
+        let latest = self.firmwares.latest();
         let row = |dongle: &Dongle| {
             let member = self.members.get(&dongle.key)?;
             let standing = member.standing(dongle);
             let version = member.glance().firmware.version().filter(|_| standing.is_answering());
-            let is_behind = match &self.latest {
-                Latest::Known(latest) => version.is_some_and(|version| latest.is_newer_than(version)),
-                Latest::Due(_) | Latest::Asked => false,
+            let is_behind = match &latest {
+                Latest::Found(latest) => version.is_some_and(|version| latest.is_newer_than(version)),
+                Latest::Unasked | Latest::Asked | Latest::Unknown(_) => false,
             };
             Some(Row { dongle: dongle.clone(), standing, is_behind })
         };
@@ -266,11 +284,16 @@ impl Farm {
         let Some(Reach { act, targets, about: Ok(about) }) = pressed else {
             return;
         };
-        let question = Question { act, targets, about, is_shown: false };
+        let uses = if act == Act::Update { Uses::Asked } else { Uses::told(&[]) };
+        let question = Question { act, targets, about, uses, is_shown: false };
         if act != Act::Update && self.is_plain(rows, &question.targets) {
             self.start(question, now);
         } else {
+            let targets = question.targets.clone();
             self.question = Some(question);
+            if act == Act::Update {
+                self.ask_uses(&targets);
+            }
         }
     }
 
@@ -289,7 +312,7 @@ impl Farm {
             match act {
                 Act::Cut => member.holds_switch(&row.standing).is_none() && member.power().is_on(),
                 Act::Cycle => member.holds_cycle(&row.standing).is_none(),
-                Act::Update => row.is_behind && member.glance().firmware.why_not(self.updater.is_some()).is_none(),
+                Act::Update => row.is_behind && member.glance().firmware.why_not(self.firmwares.cannot()).is_none(),
             }
         };
         let targets: Vec<Target> = rows.iter().filter(takes).filter_map(|row| Target::of(&row.dongle)).collect();
@@ -309,11 +332,14 @@ impl Farm {
             return Some("The last press is still under way.".to_owned());
         }
         if act == Act::Update {
+            if self.firmwares.is_updating() {
+                return Some("A firmware update is under way: wait until it ends.".to_owned());
+            }
             let firmwares = rows.iter().filter_map(|row| self.members.get(&row.dongle.key));
-            let mut why = firmwares.filter_map(|member| member.glance().firmware.why_not(self.updater.is_some()));
-            return match (&self.latest, is_empty) {
+            let mut why = firmwares.filter_map(|member| member.glance().firmware.why_not(self.firmwares.cannot()));
+            return match (self.firmwares.latest(), is_empty) {
                 (_, false) => None,
-                (Latest::Known(_), true) => Some(why.next().unwrap_or("None of them can take a newer firmware now.").to_owned()),
+                (Latest::Found(_), true) => Some(why.next().unwrap_or("None of them can take a newer firmware now.").to_owned()),
                 _ => Some(why.next().unwrap_or("The latest release is not known yet.").to_owned()),
             };
         }
@@ -331,13 +357,13 @@ impl Farm {
             [one] => one.role.clone(),
             many => ask::dongles(many),
         };
-        match (act, &self.latest) {
+        match (act, self.firmwares.latest()) {
             (Act::Cut, _) => format!("Switches plug VBUS off on {who}, one after the other."),
             (Act::Cycle, _) => {
                 let off = Number::secs(Some(f64::from(member::CYCLE_OFF.get()) / 1_000.0));
                 format!("Cuts plug VBUS of {who} for {off}, all at the same moment.")
             }
-            (Act::Update, Latest::Known(latest)) => {
+            (Act::Update, Latest::Found(latest)) => {
                 let version = version_text(&latest.version);
                 format!("Writes firmware {version} to {who}, one after the other. The first that fails stops the rest.")
             }
@@ -427,8 +453,8 @@ impl Farm {
             ui.ctx().request_repaint();
         }
         member.is_seen(now);
-        let newer = match &self.latest {
-            Latest::Known(latest) if row.is_behind => Some(version_text(&latest.version)),
+        let newer = match self.firmwares.latest() {
+            Latest::Found(latest) if row.is_behind => Some(version_text(&latest.version)),
             _ => None,
         };
         let tile = Tile {

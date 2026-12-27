@@ -42,13 +42,14 @@ fn off(store: &Store, track: TrackId) -> Option<&'static str> {
 }
 
 /// The Analyse entry of each of `scripts` on the lane of `track`, off with the reason where a script does not read it;
-/// none for a track `store` does not show.
+/// none for a track `store` does not show, and none for a script of an older version.
 pub(crate) fn analyse_entries(store: &Store, track: TrackId, scripts: &[ScriptInfoOwned]) -> Vec<Offer> {
-    if scripts.is_empty() || runs_over(store, track).is_empty() {
+    let mut scripts = scripts.iter().filter(|script| !script.is_old).peekable();
+    if scripts.peek().is_none() || runs_over(store, track).is_empty() {
         return Vec::new();
     }
     let off = unrun(cfg!(target_arch = "wasm32")).or_else(|| off(store, track));
-    scripts.iter().map(|script| entry(script, off)).collect()
+    scripts.map(|script| entry(script, off)).collect()
 }
 
 /// The Analyse entry of `script`, off for the reason `off` gives.
@@ -92,6 +93,7 @@ mod tests {
             revision: ScriptRevision(1),
             changed_by: None,
             waits,
+            is_old: false,
         }
     }
 

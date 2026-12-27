@@ -4,6 +4,7 @@
 //! listed once it is finished.
 
 use super::{Maker, data_error, refused};
+use crate::seen::{Lying, Mark};
 use core::ops::Range;
 use eventfull_dataset::{Axis, CellBox, Conditions, DatasetError, NewGrid, Parts, Quantity, write_grid};
 use eventfull_store::Store;
@@ -20,6 +21,8 @@ pub(super) struct HeldGrid {
     cells: Vec<f64>,
     /// The cells it has once it is full.
     of: usize,
+    /// What lay at its path as the person was asked: it takes the place of that alone.
+    seen: Option<Mark>,
 }
 
 impl HeldGrid {
@@ -46,7 +49,12 @@ impl HeldGrid {
             by: maker.by,
             record: maker.record,
         };
-        Ok(Self { new, cells: Vec::new(), of })
+        Ok(Self { new, cells: Vec::new(), of, seen: None })
+    }
+
+    /// The same, for the place of what was `seen` alone.
+    pub(super) fn held_to(self, seen: Option<Mark>) -> Self {
+        Self { seen, ..self }
     }
 
     /// The cells it has now.
@@ -73,9 +81,17 @@ impl HeldGrid {
         if self.cells.len() < self.of {
             return Err(refused(TableError::NotNext { now: Index::new(self.len()) }));
         }
+        self.write(store, || ())
+    }
+
+    /// Writes it, and calls `on_box` as each box of its cells is asked for. It looks at its path before the first cells, and
+    /// again before the last: writing a large one takes a while.
+    fn write(&self, store: &Store, mut on_box: impl FnMut()) -> Result<(), DataError> {
         let counts: Vec<u32> = self.new.axes.iter().map(Axis::count).collect();
-        let written = write_grid(store, self.new.clone(), |_, asked| self.of_box(&counts, asked));
-        written.map(|_entry| ()).map_err(|error| data_error(&error))
+        write_grid_held(store, self.new.clone(), self.seen, |_, asked| {
+            on_box();
+            self.of_box(&counts, asked)
+        })
     }
 
     /// The cells of box `asked`, the last axis the fastest.
@@ -100,5 +116,96 @@ impl HeldGrid {
             cells.extend_from_slice(self.cells.get(start..start + stretch).ok_or_else(outside)?);
         }
         Ok(cells)
+    }
+}
+
+/// Writes the grid `new` as [write_grid] does, for the place of what was `seen` alone: it looks before the first cells, and again
+/// once it has the last.
+///
+/// # Errors
+///
+/// [PathError::Changed](sw_data_api::PathError::Changed) where something else lies there, and what [write_grid] refuses.
+pub fn write_grid_held(
+    store: &Store,
+    new: NewGrid,
+    seen: Option<Mark>,
+    mut read: impl FnMut(usize, &CellBox) -> Result<Vec<f64>, DatasetError>,
+) -> Result<(), DataError> {
+    let path = new.path.clone();
+    let look = || Lying::check_now(store, &path, seen);
+    look()?;
+    let of_one = CellBox::all(&new.axes).count().get();
+    let mut left = of_one.saturating_mul(new.quantities.len() as u64);
+    let mut changed = None;
+    let written = write_grid(store, new, |quantity, asked| {
+        let cells = read(quantity, asked)?;
+        left = left.saturating_sub(asked.count().get());
+        if left == 0
+            && let Err(why) = look()
+        {
+            changed = Some(why);
+            return Err(DatasetError::Damaged("something else lies at the path".to_owned()));
+        }
+        Ok(cells)
+    });
+    written.map(|_entry| ()).map_err(|error| changed.unwrap_or_else(|| data_error(&error)))
+}
+
+#[cfg(all(test, not(target_arch = "wasm32")))]
+mod tests {
+    use super::HeldGrid;
+    use crate::seen::Lying;
+    use crate::tables::Maker;
+    use eventfull_core::{Actor, ActorId, ProducerOwned, RunRecordOwned};
+    use eventfull_dataset::{Axis, Conditions, Quantity, Unit};
+    use eventfull_store::{Store, StoreOptions};
+    use sw_data_api::{DataError, PathError};
+    use ww_version::{FullVersionOwned, VersionOwned};
+
+    const PATH: &str = "data/map";
+    /// More cells than one box has, 2^16.
+    const SIDE: u32 = 400;
+
+    fn full(replace: bool) -> HeldGrid {
+        let axis = |name: &str| Axis::regular(name, "", 0.0, 1.0, SIDE).expect("an axis");
+        let record = RunRecordOwned {
+            producer: ProducerOwned {
+                id: "test".into(),
+                version: FullVersionOwned::new("sw_data".into(), VersionOwned::new(0, 1, 0)),
+                git_sha: String::new(),
+            },
+            settings: None,
+            inputs: Vec::new(),
+            covers: None,
+            covers_parts: Vec::new(),
+            application: None,
+            aliases: Vec::new(),
+        };
+        let maker = Maker { by: Actor { id: ActorId(0), session: 0 }, record };
+        let quantity = Quantity { name: "q".to_owned(), unit: Unit::none() };
+        let said = (Conditions::default(), String::new());
+        let mut grid = HeldGrid::new(PATH.to_owned(), vec![axis("x"), axis("y")], quantity, said, replace, maker).expect("a grid");
+        grid.append(&vec![Some(1.0); (SIDE * SIDE) as usize]).expect("all its cells");
+        grid
+    }
+
+    /// What is made at its path while its cells are written stays there.
+    #[test]
+    fn a_grid_takes_the_place_of_what_was_seen_until_its_last_cells() {
+        let dir = tempfile::tempdir().expect("scratch");
+        let store = Store::open(&dir.path().join("p.wwt"), StoreOptions::deterministic()).expect("a project");
+        full(false).finish(&store).expect("the first");
+        let mark = || Lying::at(&store, &[PATH]).mark;
+        let (first, mut theirs) = (mark(), None);
+        let written = full(true).held_to(Some(first)).write(&store, || {
+            if theirs.is_none() {
+                full(true).finish(&store).expect("another's");
+                theirs = Some(mark());
+            }
+        });
+        assert_eq!(written, Err(DataError::Path { why: PathError::Changed }));
+        assert_eq!(theirs, Some(mark()), "the other's stays");
+        full(true).held_to(theirs).finish(&store).expect("held to what is there now");
+        assert_ne!(theirs, Some(mark()));
     }
 }

@@ -14,6 +14,8 @@ const MODULES: &str = "modules";
 const OWN: &str = "export_modules";
 /// The file of what the person allowed, in [OWN].
 const LIST: &str = "allowed.txt";
+/// What a list that other users may have written is renamed to.
+const ASIDE: &str = "allowed.txt.broken";
 /// The file that is locked while the list changes, in [OWN].
 const LOCK: &str = "allowed.lock";
 /// The folder the started programs work in, in [OWN].
@@ -86,9 +88,9 @@ pub(crate) fn read_list(places: &Places) -> Result<KeptList, String> {
     let shown = path_text(&file);
     let not_read = |why: String| format!("What you allowed is not read, so no program of a module is used: {why}. The file is {shown}.");
     let mut text = String::new();
-    match File::open(&file) {
-        Ok(open) => open.take(LIST_BYTES_MAX + 1).read_to_string(&mut text).map_err(|e| not_read(e.to_string()))?,
-        Err(e) if e.kind() == io::ErrorKind::NotFound => return Ok(KeptList::default()),
+    match sw_paths::open_own(&file) {
+        Ok(Some(open)) => open.take(LIST_BYTES_MAX + 1).read_to_string(&mut text).map_err(|e| not_read(e.to_string()))?,
+        Ok(None) => return Ok(KeptList::default()),
         Err(e) => return Err(not_read(e.to_string())),
     };
     if u64::try_from(text.len()).is_ok_and(|len| len > LIST_BYTES_MAX) {
@@ -106,6 +108,27 @@ pub(crate) fn lock_list(places: &Places, wait_max: Duration) -> io::Result<File>
     })
 }
 
+/// Renames a list that other users may have written, so it never counts once its folder is private. Whether there was one.
+/// Whoever calls holds the turn.
+pub(crate) fn put_aside(places: &Places) -> io::Result<bool> {
+    match sw_paths::open_own(&places.list()) {
+        Err(error) if error.kind() == io::ErrorKind::PermissionDenied => {
+            std::fs::rename(places.list(), places.own.join(ASIDE))?;
+            Ok(true)
+        }
+        judged => judged.map(|_own| false),
+    }
+}
+
+/// Makes the app's own folders private, after a list that other users may have written is put aside. Whether there was one.
+pub(crate) fn close(places: &Places, wait_max: Duration) -> io::Result<bool> {
+    let _turn = lock_list(places, wait_max)?;
+    let is_aside = put_aside(places)?;
+    sw_paths::make_private(&places.own)?;
+    sw_paths::make_private(&places.work())?;
+    Ok(is_aside)
+}
+
 /// Writes `list` whole or not at all, in a file only this person opens.
 pub(crate) fn write_list(places: &Places, list: &AllowList) -> io::Result<()> {
     sw_paths::write_private(&places.list(), &list.to_text())
@@ -113,7 +136,7 @@ pub(crate) fn write_list(places: &Places, list: &AllowList) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Places, closed, read_list, write_list};
+    use super::{Places, close, closed, read_list, write_list};
     use eventfull_module_host::AllowList;
     use sw_paths::Folders;
 
@@ -126,6 +149,32 @@ mod tests {
         assert!(read_list(&places).is_ok());
         std::fs::write(places.list(), "not a hash\n").expect("written over");
         assert!(read_list(&places).is_err_and(|why| why.contains("line 1")), "names the line");
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn a_list_from_a_folder_open_to_others_never_counts() {
+        use crate::tests::made;
+        use core::time::Duration;
+        use std::os::unix::fs::PermissionsExt as _;
+        let root = tempfile::tempdir().expect("a scratch folder");
+        let places = Places::of(&Folders::under(root.path().to_owned()));
+        let mut list = AllowList::default();
+        made::allowed(
+            &mut list,
+            &made::file(root.path(), "program", &made::shape("org.example.made", &[crate::Work::Export])),
+        );
+        write_list(&places, &list).expect("written");
+        assert!(!close(&places, Duration::ZERO).expect("free"), "this person's own stays");
+        assert_eq!(read_list(&places).expect("it reads").list.to_text(), list.to_text());
+
+        std::fs::set_permissions(&places.own, std::fs::Permissions::from_mode(0o777)).expect("set");
+        assert!(read_list(&places).is_err_and(|why| why.contains("other users")));
+        assert!(close(&places, Duration::ZERO).expect("free"), "it is put aside");
+        assert_eq!(read_list(&places).expect("none").list.to_text(), AllowList::default().to_text());
+        assert!(places.own.join("allowed.txt.broken").is_file());
+        let mode = std::fs::metadata(&places.own).expect("there").permissions().mode();
+        assert_eq!(mode & 0o777, 0o700);
     }
 
     #[test]

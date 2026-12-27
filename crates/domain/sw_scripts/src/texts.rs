@@ -5,26 +5,32 @@
 //! held while another is taken: a change says which state of the project it was planned on, and is planned again when
 //! that is no more the state.
 
-use super::{Reply, ScriptHost, ScriptedSession, Scripting};
+use super::{Reply, ScriptHost, ScriptedSession, Scripting, names};
 use logweaver_marks::Text;
 use std::cell::Cell;
 use std::collections::{BTreeSet, HashMap};
 use std::sync::Arc;
-use sw_api_types::{ActorId, ActorKind, EntryRef, SessionId};
+use sw_actors::FarText;
+use sw_api_types::eventfull_core::PathEditOwned;
+use sw_api_types::{ActorId, ActorKind, DataRoot, EntryRef, SessionId};
+use sw_items::project_script::StoredScriptOwned;
+use sw_script::far::FarTexts;
 use sw_script::known::{Known, TextHash};
-use sw_script::store::{Put, Stamp, Store, Stored};
+use sw_script::store::{Name, Put, Stamp, Store, Stored};
 use sw_script_api::{CallListId, ScriptId, ScriptInfoOwned, ScriptTextOwned, ScriptUse, ScriptsError};
-use sw_session::scripts::{LeftOut, StoredScript};
+use sw_session::scripts::{LeftOut, StoredScripts};
 use sw_session::{Editor, ItemError, TakeBackError, Tapes};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Most times a change is planned again because the project changed meanwhile.
 const TRIES_MAX: usize = 16;
-/// Most items left out that are logged for one project.
+/// Most scripts left out that are logged for one project.
 const LEFT_OUT_LOGGED_MAX: usize = 16;
 
 /// The texts of the process.
@@ -40,6 +46,9 @@ pub struct Texts {
     seen: Known,
     /// What the scripts of each project did when the person ran them ([Texts::ran]).
     ran: Known,
+    /// The texts that an agent on another PC wrote any of, and those of them that are not on the disk yet.
+    far: FarTexts,
+    far_unsaved: FarTexts,
     /// Whether these were read from the disk.
     is_read: bool,
 }
@@ -79,8 +88,13 @@ pub(super) enum Write {
     Text(Put),
     /// A new name of one.
     Name(Put),
+    /// A script from outside the project, as a new one or in the place of one: nobody here wrote its text, so it is not known
+    /// by that.
+    Taken(Put),
     /// A script removed.
-    Remove(EntryRef),
+    Remove(Name),
+    /// Scripts of an older version brought in, and what is put beside them.
+    BringIn(Vec<(Name, StoredScriptOwned)>, Option<PathEditOwned>),
 }
 
 impl Texts {
@@ -146,6 +160,15 @@ impl Texts {
         kind == ActorKind::Person || (kind == ActorKind::Agent && !self.has_foreign)
     }
 
+    /// Notes that `text` was made from `base`: what an agent on another PC wrote there is in it too.
+    pub(super) fn is_made_from(&mut self, text: &str, base: &str) {
+        let (hash, far) = (TextHash::of(text), self.far.of(TextHash::of(base)));
+        if far.is_far() && !text.trim().is_empty() {
+            self.far.add(hash, far.clone());
+            self.far_unsaved.add(hash, far);
+        }
+    }
+
     /// Whether `text` was written or run on this PC.
     pub(super) fn knows(&self, text: &str) -> bool {
         self.known.holds(text)
@@ -156,6 +179,11 @@ impl Texts {
     fn follow(&mut self, session: SessionId, stamp: Stamp, (given, stored): (u32, Vec<Stored>)) -> bool {
         let store = self.stores.entry(session).or_default();
         let is_first = store.follow(stamp, given, stored);
+        let new = store.note_far(&self.far);
+        for (hash, far) in new {
+            self.far.add(hash, far.clone());
+            self.far_unsaved.add(hash, far);
+        }
         self.has_foreign = self.has_foreign || store.has_foreign(&self.known);
         is_first
     }
@@ -169,7 +197,7 @@ impl Scripting {
         texts.stores.get(&session)?.get(script, &texts.known).ok()
     }
 
-    /// The scripts of `session` that are for `used_as`, by name.
+    /// The scripts of `session` that are for `used_as`, by name, those of an older version with them.
     pub fn of_use(&self, session: SessionId, used_as: ScriptUse) -> Vec<ScriptInfoOwned> {
         let texts = locked(&self.texts);
         let all = texts.stores.get(&session).map(|store| store.list(&texts.known).into_inner()).unwrap_or_default();
@@ -179,6 +207,30 @@ impl Scripting {
     /// Whether session `id` has a script, which keeps it open.
     pub fn holds(&self, id: SessionId) -> bool {
         locked(&self.texts).stores.get(&id).is_some_and(|store| !store.is_empty())
+    }
+
+    /// How many scripts of an older version `session` holds, as of the last command, edit or opening there.
+    pub fn old_of(&self, session: SessionId) -> Count<Item, u32> {
+        let texts = locked(&self.texts);
+        let old = texts.stores.get(&session).map_or(0, |store| store.old().len());
+        Count::new(u32::try_from(old).unwrap_or(u32::MAX))
+    }
+
+    /// Whether a script of `session` runs that lies at `path` or in the folder of that name.
+    pub fn runs_below(&self, session: SessionId, path: &str) -> bool {
+        let running: BTreeSet<ScriptId> = {
+            let runs = self.runs.list(session);
+            runs.iter().filter(|run| run.ended.is_none()).map(|run| run.script).collect()
+        };
+        let texts = locked(&self.texts);
+        let Some(store) = texts.stores.get(&session).filter(|_| !running.is_empty()) else {
+            return false;
+        };
+        let names = running.iter().filter_map(|script| store.get(*script, &texts.known).ok()).map(|text| text.info.name);
+        names.map(|name| format!("{}{}", DataRoot::Scripts.prefix(), name.as_str())).any(|at| {
+            let below = at.strip_prefix(path);
+            below.is_some_and(|below| below.is_empty() || below.starts_with('/'))
+        })
     }
 
     /// Stops the runs of session `id`, which closed, and forgets its scripts.
@@ -193,17 +245,26 @@ impl Scripting {
 /// before the session's results are resumed: they ask for their scripts.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn opened<H: ScriptHost>(host: &H, session: &H::Session) {
-    if !locked(&host.scripting().texts).is_read
-        && let Some(library) = disk::library(host)
-    {
-        take_lists(host, disk::lists(&library));
+    if let Some(library) = disk::library(host) {
+        if !locked(&host.scripting().texts).is_read {
+            take_lists(host, disk::lists(&library));
+        }
+        // another process of the app may have noted a script of this project since
+        let far = disk::far(&library);
+        locked(&host.scripting().texts).far.join(far);
     }
     follow(host, session);
 }
 
 /// Follows a change of the project of `session` made past the `scripts` commands, such as an undo, and tells the
-/// analyses and decoders whose text it changed, as `actor`.
-pub fn project_changed<H: ScriptHost>(host: &H, session: &Arc<H::Session>, actor: ActorId) {
+/// analyses and decoders whose text it changed, as `actor`. What an agent on another PC wrote of it is on the disk then.
+pub async fn project_changed<H: ScriptHost>(host: &H, session: &Arc<H::Session>, actor: ActorId) {
+    changed(host, session, actor);
+    remember_far(host).await;
+}
+
+/// The same without the disk, for a change of a command that writes to it afterwards.
+fn changed<H: ScriptHost>(host: &H, session: &Arc<H::Session>, actor: ActorId) {
     follow(host, session);
     let (changed, is_changed) = {
         let mut texts = locked(&host.scripting().texts);
@@ -235,10 +296,28 @@ pub(super) fn follow<H: ScriptHost>(host: &H, session: &H::Session) {
         }
         (stamp, tapes.scripts())
     };
-    let stored = found.scripts.into_iter().map(|script| stored(host, script)).collect();
-    let is_first = locked(texts).follow(session.id(), stamp, (found.given, stored));
+    let StoredScripts { scripts, old, given, left_out } = found;
+    // what no script is read from keeps its place too
+    let left_names = left_out.iter().filter_map(|(at, _)| at.strip_prefix(DataRoot::Scripts.prefix()));
+    let mut taken: BTreeSet<String> = left_names.map(str::to_owned).collect();
+    taken.extend(scripts.iter().map(|script| script.name.to_string()));
+    let mut stored: Vec<Stored> = Vec::with_capacity(scripts.len() + old.len());
+    for script in scripts {
+        stored.push(of_actor(host, (script.name, script.value), script.changed_by));
+    }
+    for old in old {
+        let name = names::of_old(&old.script.name, &mut taken);
+        let value = StoredScriptOwned {
+            id: old.script.id,
+            used_as: old.script.used_as,
+            revision: old.script.revision,
+            text: old.script.text,
+        };
+        stored.push(Stored { is_old: true, ..of_actor(host, (name, value), old.changed_by) });
+    }
+    let is_first = locked(texts).follow(session.id(), stamp, (given, stored));
     if is_first {
-        note_left_out(&found.left_out);
+        note_left_out(&left_out);
     }
 }
 
@@ -247,27 +326,27 @@ fn stamp(session: &impl ScriptedSession, tapes: &Tapes) -> Stamp {
     Stamp { project: session.stores(), version: tapes.project_version() }
 }
 
-fn stored<H: ScriptHost>(host: &H, StoredScript { item, script, changed_by }: StoredScript) -> Stored {
+/// The script `value` at the path of `name`, changed last by `changed_by`.
+fn of_actor<H: ScriptHost>(host: &H, (name, value): (Name, StoredScriptOwned), changed_by: Option<ActorId>) -> Stored {
+    let far = changed_by.map_or(FarText::Absent, |id| host.actors().far_text_by(id));
     let is_person = |id: &ActorId| host.actors().get(*id).is_some_and(|actor| actor.kind == ActorKind::Person);
     Stored {
-        item,
-        script,
+        name,
+        value,
+        is_old: false,
         changed_by,
         agent: changed_by.filter(|id| !is_person(id)),
+        far,
     }
 }
 
 /// Logs the scripts of a project that were not read.
-fn note_left_out(left_out: &[(EntryRef, LeftOut)]) {
-    for (item, why) in left_out.iter().take(LEFT_OUT_LOGGED_MAX) {
-        let number = match item {
-            EntryRef::Project(at) => at.ordinal,
-            _ => 0,
-        };
+fn note_left_out(left_out: &[(String, LeftOut)]) {
+    for (at, why) in left_out.iter().take(LEFT_OUT_LOGGED_MAX) {
         logweaver_marks::warn!(
             name: "scripts.left_out",
-            "the script of the project's item {item} is not read: {why}",
-            item: u64 = number,
+            "the project's {at} is not read as a script: {why}",
+            at: str = Text::format(format_args!("{at}")).as_str(),
             why: str = Text::format(format_args!("{why}")).as_str()
         );
     }
@@ -290,7 +369,7 @@ pub(super) fn change<H: ScriptHost>(
             let store = texts.store(session.id());
             let (planned_on, write) = (store.stamp(), plan(store).map_err(CallError::Api)?);
             let learned = match &write {
-                Write::Text(put) if texts.may_learn(caller.kind) => Some(put.script.text.clone()),
+                Write::Text(put) if texts.may_learn(caller.kind) => Some(put.value.text.clone()),
                 _ => None,
             };
             // before the write, so nobody meets the new text while it waits
@@ -310,12 +389,12 @@ pub(super) fn change<H: ScriptHost>(
             },
             |error| {
                 is_stale.set(matches!(error, ItemError::TakeBack(TakeBackError::ChangedSince { .. })));
-                None
+                matches!(error, ItemError::PathTaken).then_some(ScriptsError::NameTaken)
             },
         );
         match made {
             Ok(_) => {
-                project_changed(host, session, caller.id);
+                changed(host, session, caller.id);
                 return Ok((write, learns));
             }
             Err(_) if is_stale.get() => {}
@@ -329,12 +408,15 @@ pub(super) fn change<H: ScriptHost>(
 /// the script.
 fn written(tapes: &mut Tapes, by: Editor<'_>, write: &Write) -> Result<EntryRef, ItemError> {
     match write {
-        Write::Text(Put { item: None, script }) => {
-            tapes.keep_script_number(script.id).map_err(ItemError::Tape)?;
-            tapes.put_script(by, None, script).map(|placed| placed.entry)
+        Write::Text(Put { had: None, name, value }) | Write::Taken(Put { had: None, name, value }) => {
+            tapes.keep_script_number(value.id).map_err(ItemError::Tape)?;
+            tapes.put_script(by, None, name, value)
         }
-        Write::Text(put) | Write::Name(put) => tapes.put_script(by, put.item, &put.script).map(|placed| placed.entry),
-        Write::Remove(item) => tapes.delete_script(by, *item),
+        Write::Text(put) | Write::Name(put) | Write::Taken(put) => {
+            tapes.put_script(by, put.had.as_ref().map(|had| had.as_str()), &put.name, &put.value)
+        }
+        Write::Remove(name) => tapes.delete_script(by, name),
+        Write::BringIn(scripts, beside) => tapes.bring_in(by, scripts, beside.clone()),
     }
 }
 
@@ -368,10 +450,11 @@ fn entry(project: &str, script: ScriptId, path: &str) -> String {
 
 /// Takes what was read from the disk, unless another call did meanwhile.
 #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the web build has no folder to read"))]
-fn take_lists<H: ScriptHost>(host: &H, [known, seen, ran]: [Known; 3]) {
+fn take_lists<H: ScriptHost>(host: &H, ([known, seen, ran], far): ([Known; 3], FarTexts)) {
     let mut texts = locked(&host.scripting().texts);
     if !texts.is_read {
         (texts.known, texts.seen, texts.ran, texts.is_read) = (known, seen, ran, true);
+        texts.far.join(far);
     }
 }
 
@@ -412,11 +495,42 @@ pub(super) async fn remember<H: ScriptHost>(host: &H, list: List, added: &[Strin
     }
 }
 
+/// Writes to the disk which texts an agent on another PC wrote any of, those that are not there yet. A disk that refuses is
+/// logged, and they are written with the next call. A damaged list takes none: it makes every text one that asks.
+pub(super) async fn remember_far<H: ScriptHost>(host: &H) {
+    // they stay until they are written: the caller may go while this waits
+    let new = locked(&host.scripting().texts).far_unsaved.clone();
+    if new.is_empty() {
+        return;
+    }
+    #[cfg(not(target_arch = "wasm32"))]
+    if let Some(library) = disk::library(host) {
+        let texts = new.clone();
+        let work = move || library.remember_far(&texts);
+        let is_done = match sw_session_host::host::blocking(&**host.tasks(), "far-scripts", work).await {
+            Ok(Ok(())) => true,
+            Ok(Err(error)) => {
+                disk::refused(&error);
+                error.kind() == std::io::ErrorKind::InvalidData
+            }
+            Err(error) => {
+                disk::refused(&error);
+                false
+            }
+        };
+        if !is_done {
+            return;
+        }
+    }
+    locked(&host.scripting().texts).far_unsaved.forget(&new);
+}
+
 /// The lists on the disk.
 #[cfg(not(target_arch = "wasm32"))]
 mod disk {
     use super::{List, ScriptHost};
     use logweaver_marks::Text;
+    use sw_script::far::FarTexts;
     use sw_script::known::Known;
     use sw_script::library::{self, Library};
 
@@ -435,15 +549,23 @@ mod disk {
         host.library().map(Library::new)
     }
 
-    /// All lists. One that cannot be read is empty: what was in it waits for a run again.
-    pub(super) fn lists(library: &Library) -> [Known; 3] {
+    /// All lists. One of [Known] that cannot be read is empty: what was in it waits for a run again.
+    pub(super) fn lists(library: &Library) -> ([Known; 3], FarTexts) {
         let read = |list| {
             library.listed(list).unwrap_or_else(|error| {
                 refused(&error);
                 Known::default()
             })
         };
-        [library::List::Known, library::List::Seen, library::List::Ran].map(read)
+        ([library::List::Known, library::List::Seen, library::List::Ran].map(read), far(library))
+    }
+
+    /// The texts that an agent on another PC wrote any of. Where they cannot be read, any text may be one.
+    pub(super) fn far(library: &Library) -> FarTexts {
+        library.far().unwrap_or_else(|error| {
+            refused(&error);
+            FarTexts::unread()
+        })
     }
 
     /// Logs that the disk refused a list.
@@ -453,5 +575,27 @@ mod disk {
             "what is known of scripts on this PC is not read or kept: {error}",
             error: str = Text::format(format_args!("{error}")).as_str()
         );
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FarTexts, TextHash, Texts};
+    use sw_actors::FarText;
+
+    #[test]
+    fn a_text_typed_over_one_of_another_pc_is_noted_as_theirs() {
+        let mut texts = Texts::default();
+        let far = FarText::Of { program: "Claude".to_owned(), pc: "ann@build".to_owned() };
+        texts.far.add(TextHash::of("theirs"), far.clone());
+        texts.is_made_from("theirs, changed", "theirs");
+        texts.is_made_from("mine, changed", "mine");
+        assert_eq!(texts.far.of(TextHash::of("theirs, changed")), far.clone());
+        assert_eq!(texts.far.of(TextHash::of("mine, changed")), FarText::Absent);
+        assert_eq!(texts.far_unsaved, {
+            let mut one = FarTexts::default();
+            one.add(TextHash::of("theirs, changed"), far);
+            one
+        });
     }
 }

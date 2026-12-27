@@ -39,11 +39,16 @@ pub(crate) fn api() -> (Api, Manual) {
 
 /// [api], its session's work on `tasks`.
 pub(crate) fn api_on(tasks: Arc<dyn Tasks>) -> (Api, Manual) {
-    let clock: Arc<dyn Clock> = Arc::new(StillClock);
-    let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-    let commands = Commands::new(Arc::new(actors), clock, tasks, [7; 16]);
+    let commands = commands(tasks);
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
     (commands.caller().promises(runtime), manual)
+}
+
+/// The commands of a new session of the person "roman", whose work runs on `tasks`.
+pub(crate) fn commands(tasks: Arc<dyn Tasks>) -> Commands {
+    let clock: Arc<dyn Clock> = Arc::new(StillClock);
+    let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
+    Commands::new(Arc::new(actors), clock, tasks, [7; 16])
 }
 
 /// [api_on] over a project saved in `folder`; the commands say how much room its disk has.

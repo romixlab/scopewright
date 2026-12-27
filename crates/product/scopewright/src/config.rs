@@ -91,7 +91,7 @@ pub fn check(layers: Layers<'_, Settings>, out: &mut dyn Write, err: &mut dyn Wr
 }
 
 /// The settings for a command that uses them, with each warning to `err`.
-fn load(layers: Layers<'_, Settings>, err: &mut dyn Write) -> Result<Loaded<Settings>, ExitError> {
+pub fn load(layers: Layers<'_, Settings>, err: &mut dyn Write) -> Result<Loaded<Settings>, ExitError> {
     let refused = |refused| ExitError::new(Exit::CONFIG, "the settings cannot be used").with_source(refused);
     let loaded = layers.load().map_err(refused)?;
     for problem in &loaded.problems {

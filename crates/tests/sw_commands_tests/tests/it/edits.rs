@@ -92,6 +92,24 @@ async fn a_person_and_an_agent_comment_edit_and_take_back() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn a_marker_changes_its_kind_in_one_step_that_undo_takes_back() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let cx = Bench::person();
+    let marker = bench.served.view().mark(&cx, time(20), text("boot"), MarkerKind::Note).await.expect("put");
+    let mut follower = Follower::new(&bench).await;
+    session.threads().set_marker_kind(&cx, marker, MarkerKind::Issue).await.expect("changed");
+    assert!(matches!(items(&bench).await[0].what, UserItemKindOwned::Marker { kind: MarkerKind::Issue, .. }));
+    assert_eq!(follower.seen().len(), 1, "one entry");
+    session.history().undo(&cx).await.expect("the change of the kind");
+    assert!(matches!(items(&bench).await[0].what, UserItemKindOwned::Marker { kind: MarkerKind::Note, .. }));
+
+    let words = comment(&bench, &cx, "a spike").await;
+    let none = session.threads().set_marker_kind(&cx, words, MarkerKind::Flag).await;
+    assert_eq!(refused(none), Some(SessionError::Lookup { lookup: LookupError::UnknownEntry }));
+}
+
+#[tokio::test(start_paused = true)]
 async fn an_edit_that_fits_nothing_is_refused_with_the_reason() {
     let bench = Bench::new();
     let session = bench.served.session();

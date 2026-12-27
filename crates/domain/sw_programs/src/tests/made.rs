@@ -85,7 +85,7 @@ impl eventfull_reader_module::Reader for Counts {
 }
 
 /// What the module `id` that does all of `works` says about itself.
-pub(super) fn shape(id: &str, works: &[Work]) -> ShapeOwned {
+pub(crate) fn shape(id: &str, works: &[Work]) -> ShapeOwned {
     let one = |work: &Work| {
         let said = match work {
             Work::Export => eventfull_export_module::Module::new(id, "Made", "1.0.0", "MIT").shape(),
@@ -123,7 +123,7 @@ fn write(root: &Path, folder: &str, (bytes, shape): (&str, &ShapeOwned)) -> Path
 }
 
 /// The files of a program in `root` that says `shape`; another one for other `bytes`.
-pub(super) fn file(root: &Path, bytes: &str, shape: &ShapeOwned) -> ModuleFile {
+pub(crate) fn file(root: &Path, bytes: &str, shape: &ShapeOwned) -> ModuleFile {
     read_module(&write(root, "one", (bytes, shape))).expect("its files read")
 }
 
@@ -135,6 +135,6 @@ pub(super) fn found(root: &Path, folder: &str, shape: &ShapeOwned) -> One {
 }
 
 /// The list of a person who allowed `file`, as the versions before contracts were told apart keep it.
-pub(super) fn allowed(list: &mut AllowList, file: &ModuleFile) {
+pub(crate) fn allowed(list: &mut AllowList, file: &ModuleFile) {
     list.allow(PersonsAct::by_the_person(), file, GRANTS).expect("it needs nothing");
 }

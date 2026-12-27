@@ -4,6 +4,7 @@
 
 use crate::lane_folds::LaneFolds;
 use eventfull_view::LayoutOwned;
+use eventfull_view::numbers::LaneNumbers;
 use sw_api::sw_session_api::{LAYOUT_BYTES_MAX, ViewLayoutOwned};
 use sw_capture::eventfull_store::ClockNames;
 use sw_commands::Commands;
@@ -22,12 +23,15 @@ pub(crate) struct Kept {
 
 impl Kept {
     /// The layout of the project `commands` shows, and its keeper; a project that holds none yet, or none this version
-    /// reads, starts with the layout named `fresh`, its lanes folding as the app's settings say, not kept until it changes.
+    /// reads, starts with the layout named `fresh`, its lanes folding as the app's settings say and the numbers in items
+    /// as graphs (TL-378), not kept until it changes.
     pub(crate) fn of(commands: &Commands, (fresh, folds): (&str, LaneFolds)) -> (LayoutOwned, Self) {
         let held = commands.view_layout().and_then(|bytes| read(&bytes, &commands.captures().store().clock_names()));
         let layout = held.unwrap_or_else(|| {
             let mut layout = LayoutOwned::new(fresh);
             folds.set(&mut layout);
+            // a layout the project holds stays as it is
+            layout.numbers = LaneNumbers::Graphs;
             layout
         });
         (layout.clone(), Self { sent: layout, calls: Started::new(), failed: None })

@@ -30,8 +30,8 @@ ww_si = { workspace = true, features = ["std"] }
 eventfull_audio_in = { workspace = true, features = ["serve"] }
 logweaver_marks = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }
-# A device by its WebSocket address, the one way a browser page reaches one (PLAT-6)
-wire_weaver_client = { workspace = true, features = ["ws"] }
+# A device by its WebSocket address, the one way a browser page reaches one (PLAT-6); no hub steers its clock there
+wire_weaver_client = { workspace = true, features = ["clock_sync", "ws"] }
 # The readings of an input, followed as a stream (REC-13, REC-15)
 futures-lite = { workspace = true }
 # The values of a device's stream with their units, summed for its readings (REC-15)

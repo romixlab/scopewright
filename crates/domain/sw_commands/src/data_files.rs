@@ -6,18 +6,19 @@
 
 use crate::actors::caller;
 use crate::data_asks::REMOVING;
-use crate::data_shown::{self, PUTTING};
-use crate::data_tables::{Reply, TABLE_TASK, changed, check_place, connected, free, writes_as};
+use crate::data_places;
+use crate::data_shown::{self, SETTING};
+use crate::data_tables::{Reply, TABLE_TASK, changed, connected, free, writes_as};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_api_types::{ActorKind, DataPathOwned, DataRefOwned, EntryRef};
+use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef};
 use sw_capture::eventfull_store::Store;
-use sw_data::files::{Giver, Room};
-use sw_data::seen::Removing;
+use sw_data::files::Room;
+use sw_data::seen::{Lying, Mark};
 use sw_data_api::{DataError, EntryChangeOwned, FilePartOwned, NewPartOwned, PartWanted, PathError};
 use sw_session_api::ChangeKind;
-use sw_session_host::calls::connection;
+use sw_session_host::calls::wrong_state;
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -34,7 +35,9 @@ fn store(session: &Session) -> Arc<Store> {
 }
 
 pub(crate) async fn read(process: &Process, cx: &CallContext, at: DataRefOwned, wanted: PartWanted) -> Reply<FilePartOwned> {
-    check_place(&at)?;
+    if at.place != DataPlaceOwned::Project {
+        return data_places::read(process, cx, at, wanted).await;
+    }
     let session = process.session(cx)?;
     let (store, reads) = (store(&session), session.moving.reads());
     let part = move || reads.part(&store, &at, wanted);
@@ -47,14 +50,11 @@ pub(crate) async fn put(process: &Process, cx: &CallContext, part: NewPartOwned)
     let by = writes_as(&session, me.id, me.kind);
     let keep = locked(&process.settings).settings_of(session.id).data.keep_free;
     let (of, path) = (Arc::clone(&session), part.path.clone());
-    let giver = Giver {
-        connection: u64::from(connection(cx).0),
-        is_person: me.kind == ActorKind::Person,
-    };
-    let is_let = data_shown::may_fill(process, cx, PUTTING, path.0.as_str());
+    let giver = data_shown::giver(cx, &me);
+    let leave = data_shown::put_leave(process, cx, &session, &part).await?;
     let work = move || {
-        let room = Room { free: free(&of), keep, is_let };
-        of.moving.puts(&store(&of)).take(giver, by, &part, room)
+        let room = Room { free: free(&of), keep };
+        of.moving.puts(&store(&of)).take(giver, by, &part, room, leave)
     };
     let taken = blocking(&*session.tasks, TABLE_TASK, work).await?.map_err(CallError::Api)?;
     if taken.entry.is_some() {
@@ -66,50 +66,74 @@ pub(crate) async fn put(process: &Process, cx: &CallContext, part: NewPartOwned)
     Ok(taken.next)
 }
 
-/// Counts `made` as an unsaved change of `session`, tells who follows the project, and has its settings in use as they are now.
-pub(crate) fn edited(process: &Process, session: &Session, made: EntryRef) {
+/// Counts `made` as an unsaved change of `session`, tells who follows the project, and has its settings and its scripts in use
+/// as they are now.
+pub(crate) async fn edited(process: &Process, session: &Arc<Session>, made: EntryRef) {
     if let EntryRef::Project(entry) = made {
         session.change_tapes(|tapes| tapes.note_unsaved(entry));
     }
     session.note(ChangeKind::Data);
+    follow(process, session, made).await;
+}
+
+/// Has the settings and the scripts of `session` in use as they are after the entry `made`.
+pub(crate) async fn follow(process: &Process, session: &Arc<Session>, made: EntryRef) {
     crate::data_settings::follow(process, session);
+    let by = store(session).project().actor_of(made);
+    sw_scripts::project_changed(process, session, by.unwrap_or(ActorId(0))).await;
+}
+
+/// Refuses to take a script away that runs, at one of `paths` or in a folder of that name.
+fn check_none_runs(process: &Process, session: &Session, paths: &[DataPathOwned]) -> Reply<()> {
+    if paths.iter().any(|path| process.scripts.runs_below(session.id, path.0.as_str())) {
+        return Err(wrong_state("a script there runs: stop it first"));
+    }
+    Ok(())
 }
 
 pub(crate) async fn set(process: &Process, cx: &CallContext, path: DataPathOwned, change: EntryChangeOwned) -> Reply<()> {
     let session = process.session(cx)?;
     let me = caller(&process.actors, cx)?;
     let by = writes_as(&session, me.id, me.kind);
+    let seen = data_shown::held(process, cx, &session, (SETTING, path.0.as_str())).await?;
     let store = store(&session);
-    let work = move || sw_data::edit::set(&store, by, path.0.as_str(), &change);
+    let work = move || sw_data::edit::set(&store, by, (path.0.as_str(), seen), &change);
     let made = blocking(&*session.tasks, TABLE_TASK, work).await?.map_err(CallError::Api)?;
     if let Some(made) = made {
-        edited(process, &session, made);
+        edited(process, &session, made).await;
     }
     Ok(())
 }
 
 pub(crate) async fn remove(process: &Process, cx: &CallContext, paths: Vec<DataPathOwned>) -> Reply<()> {
     let session = process.session(cx)?;
+    check_none_runs(process, &session, &paths)?;
     let me = caller(&process.actors, cx)?;
     let by = writes_as(&session, me.id, me.kind);
     let store = store(&session);
     let seen = if me.kind == ActorKind::Person {
         None
     } else {
-        let (store, paths) = (Arc::clone(&store), paths.clone());
-        let look = move || Removing::of(&store, &paths.iter().map(|path| path.0.as_str()).collect::<Vec<_>>());
-        Some(blocking(&*session.tasks, TABLE_TASK, look).await?.mark)
+        Some(as_shown(process, cx, &session, paths.clone()).await?)
     };
-    let left = data_shown::leave_of(process, cx, REMOVING, (seen.as_ref(), &[]));
-    if seen.is_some() && left.is_none() {
-        return Err(CallError::Api(DataError::Path { why: PathError::Changed }));
-    }
     let work = move || sw_data::edit::remove(&store, by, paths.iter().map(|path| path.0.as_str()), seen);
     let made = blocking(&*session.tasks, TABLE_TASK, work).await?.map_err(CallError::Api)?;
     if let Some(made) = made {
-        edited(process, &session, made);
+        edited(process, &session, made).await;
     }
     Ok(())
+}
+
+/// What lies at `paths`, which the caller of `cx`, who is no person, removes; refused where it is not what the person said yes
+/// to.
+async fn as_shown(process: &Process, cx: &CallContext, session: &Session, paths: Vec<DataPathOwned>) -> Reply<Mark> {
+    let store = store(session);
+    let look = move || Lying::at(&store, &paths.iter().map(|path| path.0.as_str()).collect::<Vec<_>>());
+    let seen = blocking(&*session.tasks, TABLE_TASK, look).await?.mark;
+    if data_shown::leave_of(process, cx, REMOVING, (Some(&seen), &[])).is_none() {
+        return Err(CallError::Api(DataError::Path { why: PathError::Changed }));
+    }
+    Ok(seen)
 }
 
 /// The browser writes no files by path.
@@ -125,20 +149,21 @@ pub(crate) async fn open_outside(_process: &Process, _cx: &CallContext, _at: Dat
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use out::{Drives, Opener, open_outside, take_out};
+pub(crate) use out::{Drives, Opener, Unfinished, open_outside, start, take_out};
 
 #[cfg(not(target_arch = "wasm32"))]
 mod out {
-    use super::{Reply, caller, check_place, store};
+    use super::{Reply, caller, store};
     use crate::data_asks::{self, TAKING_OUT};
     use crate::data_shown;
     use crate::gate::Binding;
     use crate::process::Process;
     use crate::state::Session;
     use core::ops::ControlFlow;
-    use std::path::PathBuf;
+    use std::path::{Path, PathBuf};
     use std::sync::Arc;
-    use sw_api_types::{ActorKind, LimitError, OutcomeOwned, REASON_MAX};
+    use sw_api_types::{ActorKind, DataPlaceOwned, DataRefOwned, LimitError, OutcomeOwned, REASON_MAX};
+    use sw_capture::eventfull_store::Store;
     use sw_data::disk::{NotOut, Taking};
     use sw_data::seen::Mark;
     use sw_data_api::{DataError, DiskError, PathError, TakeOutOwned};
@@ -164,25 +189,40 @@ mod out {
         DataError::Disk { why }
     }
 
+    /// Refuses another place than the project, for a command that works in the project alone.
+    fn check_place(at: &DataRefOwned) -> Reply<()> {
+        if at.place == DataPlaceOwned::Project {
+            Ok(())
+        } else {
+            Err(CallError::Api(DataError::Path { why: PathError::NoPlace }))
+        }
+    }
+
     pub(crate) async fn take_out(process: &Process, cx: &CallContext, what: TakeOutOwned) -> Reply<JobId> {
         let me = caller(&process.actors, cx)?;
         let session = process.session(cx)?;
-        let out = data_asks::targets(process, cx, &what).map_err(CallError::Api)?;
+        let entries: Vec<&str> = what.entries.iter().map(|entry| entry.path.0.as_str()).collect();
+        let out = data_asks::targets(process, cx, (what.to.0.as_str(), &entries)).map_err(CallError::Api)?;
         what.entries.iter().try_for_each(check_place)?;
         let instructions = out.instructions.clone();
         let (taking, mark) = checked(process, &session, me.kind, (out, &what)).await?;
         let left = let_run(process, cx, (mark.as_ref(), &instructions), &what)?;
         let work = move |stop: &Stop, tell: &dyn Fn(Permille<u16>)| {
-            taking.write(&mut |done| {
-                tell(done);
-                if stop.asked() {
-                    ControlFlow::Break(())
-                } else {
-                    ControlFlow::Continue(())
-                }
-            })
+            taking
+                .write(&mut |done| {
+                    tell(done);
+                    if stop.asked() {
+                        ControlFlow::Break(())
+                    } else {
+                        ControlFlow::Continue(())
+                    }
+                })
+                .map_err(|not| match not {
+                    NotOut::Stopped => Unfinished::Stopped,
+                    not => Unfinished::Failed(not.to_string()),
+                })
         };
-        start(&session, (me.id, left), work)
+        start(&session, (TAKING_OUT, WRITING), (me.id, left), work)
     }
 
     /// The files of `what` with the places `out` gives them, on a drive with room; for a caller who is no person with the mark of
@@ -205,13 +245,24 @@ mod out {
         let look = move || {
             let paths: Vec<&str> = what.entries.iter().map(|entry| entry.path.0.as_str()).collect();
             let places = out.places(&paths)?;
-            let taking = Taking::new(&from, &paths, places, what.replace)?;
+            let taking = taking(&from, (&paths, places), what.replace)?;
             let free = taking.folder().and_then(|folder| drives(folder).ok());
             sw_data::disk::room(free.map(Bytes::new), keep, taking.size())?;
-            let mark = taking.mark(&paths, what.to.0.as_str());
+            let mark = taking.mark(&paths);
             Ok(if is_person { (taking, None) } else { (taking.fixed(), Some(mark)) })
         };
         blocking(&*session.tasks, super::TABLE_TASK, look).await?.map_err(CallError::Api)
+    }
+
+    /// The files at `entries` of `from`, for their `places` with what lies there now. Never over a project: one that comes there
+    /// later stays too, as nothing is written over that was not there now.
+    pub(crate) fn taking(from: &Arc<Store>, (entries, places): (&[&str], Vec<PathBuf>), replace: bool) -> Result<Taking, DataError> {
+        let taking = Taking::new(from, entries, places, replace)?;
+        let is_project = |file: &Path| file.extension().is_some_and(|found| found.eq_ignore_ascii_case(crate::project::EXTENSION));
+        if taking.goes_over(is_project) {
+            return Err(disk(DiskError::Refused));
+        }
+        Ok(taking)
     }
 
     /// What let the caller of `cx` write `what` with this mark, `None` for a person's, and these files of instructions. Refused
@@ -257,14 +308,24 @@ mod out {
         blocking(&*session.tasks, super::TABLE_TASK, open).await?.map_err(CallError::Api)
     }
 
-    /// Runs `work` as a job of `actor`; it hears whether to stop, and tells how far it is. As it ends, an act says so: no undo
-    /// takes back what was written.
-    fn start(
+    /// Why a job did not do all it was to do.
+    #[derive(Debug)]
+    pub(crate) enum Unfinished {
+        /// It was stopped.
+        Stopped,
+        /// It failed, for this reason.
+        Failed(String),
+    }
+
+    /// Runs `work` as a job of `actor` for the call of `command`, which says it does `phase`; it hears whether to stop, and tells
+    /// how far it is. As it ends, an act says so where it was `left` to run: no undo takes back what was written.
+    pub(crate) fn start(
         session: &Arc<Session>,
+        (command, phase): (&'static str, &'static str),
         (actor, left): (sw_api_types::ActorId, Option<Binding>),
-        work: impl FnOnce(&Stop, &dyn Fn(Permille<u16>)) -> Result<(), NotOut> + Send + 'static,
+        work: impl FnOnce(&Stop, &dyn Fn(Permille<u16>)) -> Result<(), Unfinished> + Send + 'static,
     ) -> Reply<JobId> {
-        let Ok((job, stop)) = session.work.jobs().start(TAKING_OUT, actor, WRITING) else {
+        let Ok((job, stop)) = session.work.jobs().start(command, actor, phase) else {
             let max = u32::try_from(JOBS_MAX).expect("JOBS_MAX fits a u32");
             return Err(CallError::Api(DataError::Limit { limit: LimitError::TooMany { max } }));
         };
@@ -273,28 +334,27 @@ mod out {
             let told = core::cell::Cell::new(Permille::new(0));
             let tell = |done: Permille<u16>| {
                 if told.replace(done) != done {
-                    task.work.jobs().progress(job, done, WRITING);
+                    task.work.jobs().progress(job, done, phase);
                     task.note(ChangeKind::Jobs);
                 }
             };
             let written = work(&stop, &tell);
-            let why = written.as_ref().err().map(ToString::to_string);
             if let Some(left) = left {
-                let outcome = match (&written, &why) {
-                    (Err(NotOut::Stopped), _) => OutcomeOwned::Cancelled,
-                    (_, Some(why)) => OutcomeOwned::Failed {
+                let outcome = match &written {
+                    Err(Unfinished::Stopped) => OutcomeOwned::Cancelled,
+                    Err(Unfinished::Failed(why)) => OutcomeOwned::Failed {
                         error: MaxLen::new(sw_actors::clipped(why, REASON_MAX)).expect("clipped to REASON_MAX"),
                     },
-                    _ => OutcomeOwned::Ok,
+                    Ok(()) => OutcomeOwned::Ok,
                 };
-                task.record(left.act(None, TAKING_OUT, task.clock.now(), outcome));
+                task.record(left.act(None, command, task.clock.now(), outcome));
             }
             task.work.jobs().end(
                 job,
-                match (&written, &why) {
-                    (Err(NotOut::Stopped), _) => Ended::Cancelled,
-                    (_, Some(why)) => Ended::Failed(why),
-                    _ => Ended::Done,
+                match &written {
+                    Err(Unfinished::Stopped) => Ended::Cancelled,
+                    Err(Unfinished::Failed(why)) => Ended::Failed(why),
+                    Ok(()) => Ended::Done,
                 },
             );
             task.note(ChangeKind::Jobs);
@@ -321,21 +381,16 @@ mod out {
 
     impl Goes {
         /// The place of each of `entries`.
-        fn places(self, entries: &[&str]) -> Result<Vec<PathBuf>, DataError> {
+        pub(crate) fn places(self, entries: &[&str]) -> Result<Vec<PathBuf>, DataError> {
             let is_folder = entries.len() > 1 || self.to.is_dir();
             if is_folder && self.to.is_file() {
                 return Err(disk(DiskError::Exists));
             }
             let named = sw_data::disk::places(entries, &self.to, is_folder)?;
-            let places = if is_folder { self.within } else { named };
-            let is_project = |file: &PathBuf| file.extension().is_some_and(|found| found.eq_ignore_ascii_case(crate::project::EXTENSION));
-            if places.iter().any(|file| is_project(file) && file.exists()) {
-                return Err(disk(DiskError::Refused));
-            }
-            Ok(places)
+            Ok(if is_folder { self.within } else { named })
         }
     }
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use out::Goes;
+pub(crate) use out::{Goes, taking};

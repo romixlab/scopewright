@@ -1,8 +1,10 @@
 //! What an entry says of itself: its rows, its size, and whether it is whole, being written, ended early, stale or damaged.
 
-use crate::made::{ANNE, Project, all};
-use eventfull_core::{PathContentOwned, PathEditOwned, PutPathOwned, RemovePathOwned};
-use sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned};
+use crate::made::{ANNE, Project, all, len};
+use eventfull_core::{PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned, RemovePathOwned, TypedItemOwned};
+use sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryQueryOwned, EntryStateOwned, KindFilter};
+use sw_items::recipe::{RECIPE_PATH, RecipeOwned, RecipeStepOwned};
+use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
 use ww_si::Count;
 
 fn rows(entry: &EntryInfoOwned) -> u64 {
@@ -83,4 +85,59 @@ fn a_damaged_entry_is_listed_with_why_beside_the_others() {
     };
     assert!(!why.is_empty());
     assert_eq!(project.entry("data/good").state, EntryStateOwned::Whole);
+}
+
+/// A recipe with one step, or the bytes `damaged` for one, at `at`.
+fn put_recipe(project: &Project, at: &str, damaged: Option<Vec<u8>>) {
+    let step = RecipeStepOwned {
+        module: len("tech.vhrd.scopewright-steps"),
+        step: len("baseline"),
+        says_version: len(""),
+        is_on: false,
+        settings: len("{}"),
+        inputs: MaxLen::default(),
+    };
+    let recipe = RecipeOwned {
+        note: len("Raman of the wafer"),
+        steps: MaxLen::new(vec![step]).expect("one"),
+    };
+    let value = damaged.unwrap_or_else(|| recipe.to_ww_bytes_owned().expect("short"));
+    let item = TypedItemOwned { ty: sw_items::type_ref_owned(RECIPE_PATH), value };
+    let value = PathValueOwned {
+        content: PathContentOwned::Typed(item),
+        runs: Vec::new(),
+        blobs: Vec::new(),
+    };
+    let put = PutPathOwned { path: at.to_owned(), value, moved_from: None };
+    project.store.edit_paths(vec![PathEditOwned::Put(put)]).expect("put");
+}
+
+/// The Edit menu and Undo name it so (DATA-12).
+#[test]
+fn a_change_of_a_recipe_is_told_as_one() {
+    let project = Project::new();
+    put_recipe(&project, "data/bench/clean", None);
+    let page = sw_entries::versions(&project.store, "data/bench/clean", None).expect("a page");
+    let told = sw_entries::told(&project.store, page.versions[0].version);
+    assert_eq!(told.did, "write the recipe clean");
+}
+
+#[test]
+fn a_recipe_is_listed_as_one_with_its_steps() {
+    let project = Project::new();
+    project.whole("data/gain", 2);
+    put_recipe(&project, "data/clean", None);
+    put_recipe(&project, "data/torn", Some(vec![0xff]));
+    let of = |kind| EntryQueryOwned { kind: Some(kind), ..all() };
+    assert_eq!(project.found(&of(KindFilter::Recipes)), ["data/clean", "data/torn"]);
+    assert_eq!(project.found(&of(KindFilter::Datasets)), ["data/gain"]);
+    assert_eq!(project.found(&EntryQueryOwned { text: Some(len("wafer")), ..all() }), ["data/clean"]);
+    let clean = project.entry("data/clean");
+    assert_eq!((clean.kind, clean.state), (EntryKindOwned::Recipe { steps: Count::new(1) }, EntryStateOwned::Whole));
+    assert!(clean.size.get() > 0, "it takes room");
+    let versions = sw_entries::versions(&project.store, "data/clean", None).expect("versions").versions;
+    assert_eq!(versions[0].size, clean.size);
+    let torn = project.entry("data/torn");
+    assert_eq!(torn.kind, EntryKindOwned::Recipe { steps: Count::new(0) });
+    assert!(matches!(torn.state, EntryStateOwned::Damaged { .. }), "{:?}", torn.state);
 }

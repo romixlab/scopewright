@@ -102,6 +102,8 @@ pub enum DiskError {
     NotOpened,
     /// Every part of a file says the same for `replace` as its first.
     OtherReplace,
+    /// A file is as large as its first part said in `whole`; a later part says the same or nothing.
+    OtherSize,
 }
 
 /// Why a setting of the project is refused.

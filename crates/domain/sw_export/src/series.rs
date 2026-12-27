@@ -10,29 +10,30 @@ mod wave;
 pub(crate) use wave::waves;
 
 use crate::about::{self, text};
+use crate::opened::Sources;
 use crate::{OpenError, Opened, Origin};
 use core::ops::{Range, RangeInclusive};
+use eventfull_export_arrow::RUN_FACT;
 use eventfull_export_host::api::{
     ChannelOwned, DataOwned, FactOwned, LossOwned, Place, Ratio, ScalarOwned, Scale, ShapeOwned, Stored, TrackOwned, ValuesOwned,
 };
 use eventfull_export_host::{Source, SourceError};
-use eventfull_store::{ChainReader, HeldRun, ProjectPieces};
-use eventfull_time::{Tick, TickSpan};
+use eventfull_store::StoreError;
+use eventfull_time::{Tick, TickSpan, Ticks};
 use grid::Grid;
 use sw_api_types::{RunId, TrackId};
 use sw_capture::Captures;
+use sw_reader::{SamplePiece, SampleReader, SamplesError, is_numbers, unit_of};
 use sw_session_api::{ExportRefused, SeriesExportOwned};
 use ww_si::Count;
 use ww_si::Magnitude;
 use ww_si::exact_units::{Index, Ratio64};
 use ww_si::units::{Channel, Frame};
+use ww_tape::ElementDesc;
 use ww_tape::samples::{Sample, Scalar};
-use ww_tape::{ElementDesc, ItemNum, ItemsOwned, SeriesStretch, SeriesTimeline, TrackDefOwned, TrackKindOwned};
 
 /// Most values of one block: at 8 bytes each, half of what the contract allows.
 const VALUES_A_BLOCK_MAX: usize = 1 << 16;
-/// Most unbroken stretches of samples one export reads.
-const PIECES_MAX: usize = 1 << 20;
 /// All of the session's time. Half of the clock's range each way, so a shift between two clocks stays in it.
 const EVERYTHING: (Tick, Tick) = (Tick(i64::MIN / 2), Tick(i64::MAX / 2));
 /// The stored bits of the whole numbers that go out in three bytes.
@@ -46,7 +47,7 @@ const TICK_HZ: u64 = 1_000_000_000;
 ///
 /// The sentence that says why the track is not exported as samples.
 pub(crate) fn head(captures: &Captures, track: TrackId) -> Result<TrackOwned, &'static str> {
-    let nobody = Origin { project: String::new(), file: None, app: String::new() };
+    let nobody = Origin::default();
     let every: &[Index<Channel, u16>] = &[];
     match lay(captures, track, (None, every)) {
         Ok(layout) => Ok(layout.track_of(captures, &nobody)),
@@ -56,6 +57,12 @@ pub(crate) fn head(captures: &Captures, track: TrackId) -> Result<TrackOwned, &'
         Err(OpenError::NotSeries) => Err("Samples are written of a series of numbers, such as a sound or an ADC channel."),
         Err(_) => Err("The series did not read."),
     }
+}
+
+/// The runs of all of `track` as [head] names it, each on its own.
+pub(crate) fn run_heads(captures: &Captures, track: TrackId) -> Result<Vec<TrackOwned>, OpenError> {
+    let layouts = lay_runs(captures, track, (None, &[]))?;
+    layouts.iter().map(|layout| layout.run_of(captures, &Origin::default())).collect()
 }
 
 /// Whether `asked` can be read, as far as that is known without reading the samples.
@@ -68,7 +75,19 @@ pub(crate) fn open(captures: &Captures, asked: &SeriesExportOwned, origin: &Orig
     let layout = layout_of(captures, asked)?;
     let track = layout.track_of(captures, origin);
     let title = track.name.clone();
-    Ok(Opened::of(title, Box::new(SeriesSource { track, layout, piece: 0, done: 0, frame: 0 })))
+    let (captures, asked, origin) = (captures.clone(), asked.clone(), origin.clone());
+    let opened = Opened::of(title, Box::new(SeriesSource::new(track, layout)));
+    Ok(opened.with_runs(move || runs(&captures, &asked, &origin)))
+}
+
+/// A source for each run that holds samples of what `asked` names, in time's order.
+fn runs(captures: &Captures, asked: &SeriesExportOwned, origin: &Origin) -> Result<Sources, OpenError> {
+    let layouts = lay_runs(captures, asked.track.track, (about::span(asked.span)?, &asked.channels))?;
+    let source = |layout: Layout| {
+        let track = layout.run_of(captures, origin)?;
+        Ok(Box::new(SeriesSource::new(track, layout)) as Box<dyn Source>)
+    };
+    layouts.into_iter().map(source).collect()
 }
 
 /// The layout of what `asked` names.
@@ -80,14 +99,9 @@ fn layout_of(captures: &Captures, asked: &SeriesExportOwned) -> Result<Layout, O
 /// What one run holds of the series.
 struct Run {
     id: RunId,
-    held: HeldRun,
-    def: TrackDefOwned,
-    element: ElementDesc,
-    /// Ticks from a sample to the next.
-    period: Ratio64,
-    channels: usize,
+    samples: SampleReader,
     /// Ticks to add to the run's clock to stand on the session's.
-    shift: i64,
+    shift: Ticks,
 }
 
 /// Unbroken samples of one run, at one scale.
@@ -95,15 +109,10 @@ struct Run {
 struct Piece {
     /// The run, as a place in [Layout::runs].
     run: usize,
-    /// The first sample read.
-    first: u64,
-    /// How many.
-    len: u64,
-    /// The tick of the first on the session's clock.
-    tick: i64,
+    /// Its samples, on the session's clock.
+    samples: SamplePiece,
     /// The frame the first stands at.
     at: u64,
-    scale: Magnitude,
 }
 
 /// How the stored numbers become values.
@@ -117,7 +126,6 @@ struct Scaling {
 
 /// Where everything of an export stands.
 struct Layout {
-    track: TrackId,
     label: String,
     runs: Vec<Run>,
     pieces: Vec<Piece>,
@@ -131,74 +139,33 @@ struct Layout {
     frames: Count<Frame, u64>,
 }
 
-/// The chain of `held` that holds `track`'s samples: its stream file, else the run's own chain.
-fn chain(held: &HeldRun, track: TrackId) -> &ChainReader<ProjectPieces> {
-    held.streams.get(&track).unwrap_or(&held.events)
-}
-
-/// Whether `def` is a series of numbers on one axis of time.
-fn is_numbers(def: &TrackDefOwned) -> bool {
-    matches!(&def.kind, TrackKindOwned::Series(grid) if grid.axes.is_empty())
-        && matches!(&def.items, ItemsOwned::Numbers { element, .. } if (1..=2).contains(&element.parts.0))
+/// What is told of samples that did not lay out.
+fn not_laid(error: SamplesError) -> OpenError {
+    match error {
+        SamplesError::Store(error) => OpenError::Store(error),
+        SamplesError::Damaged(damage) => OpenError::Store(StoreError::Damaged(damage)),
+        SamplesError::TooManyPieces { .. } => OpenError::Refused(ExportRefused::Unfit),
+        SamplesError::NoFile => OpenError::Samples(error),
+        _ => OpenError::NotSeries,
+    }
 }
 
 impl Run {
     /// What run `id` holds of `track`.
     fn open(captures: &Captures, id: RunId, track: TrackId) -> Result<Self, OpenError> {
         let place = captures.place_of(id).map_err(OpenError::Lane)?.ok_or(OpenError::NotSeries)?;
-        let described = captures.store().described(id).map_err(OpenError::Store)?;
-        let def = described.track_by_id(track).filter(|def| is_numbers(def)).ok_or(OpenError::NotSeries)?.clone();
-        let (TrackKindOwned::Series(grid), ItemsOwned::Numbers { element, .. }) = (&def.kind, &def.items) else {
-            return Err(OpenError::NotSeries);
-        };
-        let channels = usize::try_from(grid.channels.0).ok().filter(|n| *n > 0).ok_or(OpenError::NotSeries)?;
-        let (element, period) = (*element, grid.period);
-        let held = captures.store().read_run(id).map_err(OpenError::Store)?;
-        Ok(Self { id, held, def, element, period, channels, shift: place.shift.0 })
+        let samples = SampleReader::open(captures.store(), id, track).map_err(not_laid)?;
+        Ok(Self { id, samples, shift: place.shift })
     }
 
     /// The pieces of its samples that lie in `part` of the session's clock, added to `pieces` as run `run`.
-    fn pieces_in(&self, (run, track): (usize, TrackId), part: TickSpan, pieces: &mut Vec<Piece>) -> Result<(), OpenError> {
-        let (timeline, _) = chain(&self.held, track).series_timeline(track).map_err(OpenError::Store)?;
-        for stretch in timeline.stretches() {
-            let from = self.first_at(&timeline, stretch, part.start().0);
-            let to = self.first_at(&timeline, stretch, part.end().0);
-            if from >= to {
-                continue;
-            }
-            if pieces.len() >= PIECES_MAX {
-                return Err(OpenError::Refused(ExportRefused::Unfit));
-            }
-            let tick = self.tick(&timeline, ItemNum::new(from)).ok_or(OpenError::NotSeries)?;
-            pieces.push(Piece {
-                run,
-                first: from,
-                len: to - from,
-                tick,
-                at: 0,
-                scale: stretch.grid.scale,
-            });
+    fn pieces_in(&self, run: usize, part: TickSpan, pieces: &mut Vec<Piece>) -> Result<(), OpenError> {
+        let found = self.samples.pieces(part, self.shift).map_err(not_laid)?;
+        if pieces.len().saturating_add(found.len()) > sw_reader::PIECES_MAX {
+            return Err(OpenError::Refused(ExportRefused::Unfit));
         }
+        pieces.extend(found.into_iter().map(|samples| Piece { run, samples, at: 0 }));
         Ok(())
-    }
-
-    /// The tick of `sample` on the session's clock.
-    fn tick(&self, timeline: &SeriesTimeline, sample: ItemNum) -> Option<i64> {
-        timeline.tick(sample).map(|tick| tick.saturating_add(self.shift))
-    }
-
-    /// The first sample of `stretch` at or after `tick`; its end where there is none.
-    fn first_at(&self, timeline: &SeriesTimeline, stretch: &SeriesStretch, tick: i64) -> u64 {
-        let (mut low, mut high) = (stretch.first_item.get(), stretch.end_item.get());
-        while low < high {
-            let middle = low + (high - low) / 2;
-            if self.tick(timeline, ItemNum::new(middle)).is_some_and(|at| at < tick) {
-                low = middle + 1;
-            } else {
-                high = middle;
-            }
-        }
-        low
     }
 }
 
@@ -214,30 +181,25 @@ fn gather(captures: &Captures, track: TrackId, span: TickSpan) -> Result<(Vec<Ru
             runs.len() - 1
         };
         let run = runs.get(at).ok_or(OpenError::NotSeries)?;
-        run.pieces_in((at, track), part, &mut pieces)?;
+        run.pieces_in(at, part, &mut pieces)?;
     }
-    pieces.sort_by_key(|piece| piece.tick);
+    pieces.sort_by_key(|piece| piece.samples.start);
     Ok((runs, pieces))
-}
-
-/// The symbol of the unit of the series `def`; empty without one.
-fn unit_of(def: &TrackDefOwned) -> String {
-    match &def.items {
-        ItemsOwned::Numbers { unit: Some(unit), .. } => eventfull_field::unit_symbol(unit),
-        _ => String::new(),
-    }
 }
 
 /// The channels written of `runs`, once they are found to go together: one rate, one unit, and all real or all complex.
 fn common(runs: &[Run], first: &Run, asked: &[Index<Channel, u16>]) -> Result<Vec<usize>, OpenError> {
-    if runs.iter().any(|run| run.period != first.period || run.element.parts != first.element.parts) {
+    if runs
+        .iter()
+        .any(|run| run.samples.period() != first.samples.period() || run.samples.parts() != first.samples.parts())
+    {
         return Err(OpenError::Refused(ExportRefused::MixedRates));
     }
-    if runs.iter().any(|run| unit_of(&run.def) != unit_of(&first.def)) {
+    if runs.iter().any(|run| unit_of(run.samples.def()) != unit_of(first.samples.def())) {
         return Err(OpenError::Refused(ExportRefused::WrongTrack));
     }
-    let held = runs.iter().map(|run| run.channels).min().unwrap_or(0);
-    if asked.is_empty() && runs.iter().any(|run| run.channels != held) {
+    let held = runs.iter().map(|run| run.samples.channels()).min().unwrap_or(0);
+    if asked.is_empty() && runs.iter().any(|run| run.samples.channels() != held) {
         // every channel is asked for, and a run lacks one
         let channel = Index::new(u16::try_from(held).unwrap_or(u16::MAX));
         return Err(OpenError::Refused(ExportRefused::NoChannel { channel }));
@@ -245,27 +207,72 @@ fn common(runs: &[Run], first: &Run, asked: &[Index<Channel, u16>]) -> Result<Ve
     about::channels(asked, held)
 }
 
-/// The layout of `track` over `span` with the channels `asked`.
-fn lay(captures: &Captures, track: TrackId, (span, asked): (Option<TickSpan>, &[Index<Channel, u16>])) -> Result<Layout, OpenError> {
+/// The channels asked for; none for all.
+type AskedChannels<'a> = &'a [Index<Channel, u16>];
+
+/// The runs of `track` that hold samples of `span`, their pieces in time's order, and the channels `asked` of them.
+fn read_heads(
+    captures: &Captures,
+    track: TrackId,
+    (span, asked): (Option<TickSpan>, AskedChannels<'_>),
+) -> Result<(Vec<Run>, Vec<Piece>, Vec<usize>), OpenError> {
     if !about::is(captures, track, is_numbers) {
         return Err(OpenError::NotSeries);
     }
     let everything = TickSpan::new(EVERYTHING.0, EVERYTHING.1).ok_or(OpenError::NotSeries)?;
-    let (runs, mut pieces) = gather(captures, track, span.unwrap_or(everything))?;
-    let short = || OpenError::Refused(ExportRefused::TooShort { min: Count::new(1) });
-    let head = *pieces.first().ok_or_else(short)?;
-    let first_run = runs.get(head.run).ok_or_else(short)?;
-    let period = first_run.period;
-    let channels = common(&runs, first_run, asked)?;
-    let grid = Grid::of(period, span.map(|span| span.start().0), head.tick).ok_or(OpenError::NotSeries)?;
+    let (runs, pieces) = gather(captures, track, span.unwrap_or(everything))?;
+    let first = pieces.first().and_then(|piece| runs.get(piece.run));
+    let first = first.ok_or(OpenError::Refused(ExportRefused::TooShort { min: Count::new(1) }))?;
+    let channels = common(&runs, first, asked)?;
+    Ok((runs, pieces, channels))
+}
+
+/// The layout of `track` over `span` with the channels `asked`.
+fn lay(captures: &Captures, track: TrackId, (span, asked): (Option<TickSpan>, AskedChannels<'_>)) -> Result<Layout, OpenError> {
+    let (runs, pieces, channels) = read_heads(captures, track, (span, asked))?;
+    let first = pieces.first().and_then(|piece| runs.get(piece.run)).ok_or(OpenError::NotSeries)?;
+    let label = about::name(captures, track, first.samples.def());
+    laid(label, (runs, pieces, channels), span)
+}
+
+/// The same with a layout for each run, whose frame 0 is its first sample. Its numbers go out as stored, else not at all.
+fn lay_runs(captures: &Captures, track: TrackId, asked: (Option<TickSpan>, AskedChannels<'_>)) -> Result<Vec<Layout>, OpenError> {
+    let (runs, pieces, channels) = read_heads(captures, track, asked)?;
+    let mut layouts = Vec::with_capacity(runs.len());
+    for (at, run) in runs.into_iter().enumerate() {
+        let own: Vec<Piece> = pieces.iter().filter(|piece| piece.run == at).map(|piece| Piece { run: 0, ..*piece }).collect();
+        if own.is_empty() {
+            continue;
+        }
+        let label = about::name(captures, track, run.samples.def());
+        let layout = laid(label, (vec![run], own, channels.clone()), None)?;
+        if layout.scaling.rounded {
+            return Err(OpenError::Scales);
+        }
+        layouts.push(Layout { span: asked.0, ..layout });
+    }
+    layouts.sort_by_key(|layout| layout.first);
+    Ok(layouts)
+}
+
+/// The layout of `pieces` of `runs`, which `span` asks for whole: with the frames missing at its ends. Without one it goes
+/// from the first sample to the last.
+fn laid(
+    label: String,
+    (runs, mut pieces, channels): (Vec<Run>, Vec<Piece>, Vec<usize>),
+    span: Option<TickSpan>,
+) -> Result<Layout, OpenError> {
+    let head = *pieces.first().ok_or(OpenError::NotSeries)?;
+    let first_run = runs.get(head.run).ok_or(OpenError::NotSeries)?;
+    let period = first_run.samples.period();
+    let grid = Grid::of(period, span.map(|span| span.start().0), head.samples.start.0).ok_or(OpenError::NotSeries)?;
     let end = grid.place(&mut pieces);
     let frames = span.map_or(end, |span| end.max(grid.frames_before(span.end().0)));
     let scaling = scaling(&runs, &pieces);
     let rate = Ratio64::new(TICK_HZ, 1).and_then(|second| second.checked_div(period)).ok_or(OpenError::NotSeries)?;
     let (num, den) = rate.parts();
     Ok(Layout {
-        track,
-        label: about::name(captures, track, &first_run.def),
+        label,
         start: span.map_or(grid.first, |span| span.start().0),
         first: grid.first,
         rate: Ratio { num, den },
@@ -281,7 +288,7 @@ fn lay(captures: &Captures, track: TrackId, (span, asked): (Option<TickSpan>, &[
 /// How the samples of `pieces` of `runs` go out: as stored with one exact scale, else scaled to doubles.
 fn scaling(runs: &[Run], pieces: &[Piece]) -> Scaling {
     let rounded = Scaling { stored: Stored::F64, scale: None, rounded: true };
-    let of = |piece: &Piece| runs.get(piece.run).map(|run| (run.element, piece.scale));
+    let of = |piece: &Piece| runs.get(piece.run).map(|run| (run.samples.element(), piece.samples.scale));
     let Some((element, scale)) = pieces.first().and_then(of) else {
         return rounded;
     };
@@ -348,16 +355,16 @@ impl Layout {
 
     /// Numbers of one channel in a sample: 2 for I and Q.
     fn parts(&self) -> usize {
-        self.runs.first().map_or(1, |run| if run.element.parts.0 == 2 { 2 } else { 1 })
+        self.runs.first().map_or(1, |run| run.samples.parts())
     }
 
     /// The channels of the contract.
     fn columns(&self) -> Vec<ChannelOwned> {
         let Some(run) = self.runs.first() else { return Vec::new() };
-        let unit = unit_of(&run.def);
-        let sound = sw_sound::is_sound(&run.def);
+        let unit = unit_of(run.samples.def());
+        let sound = sw_sound::is_sound(run.samples.def());
         let mut about = Vec::new();
-        if run.element.scalar() == Scalar::Bool {
+        if run.samples.scalar() == Scalar::Bool {
             about.push("A boolean: 1 for true, 0 for false.");
         }
         if self.scaling.rounded {
@@ -366,7 +373,7 @@ impl Layout {
         let description = about.join(" ");
         let parts = self.parts();
         let column = |lane: usize| {
-            let name = sw_sound::channel_name(lane / parts, (run.channels, sound));
+            let name = sw_sound::channel_name(lane / parts, (run.samples.channels(), sound));
             let part = if parts == 2 {
                 [" I", " Q"].get(lane % parts).copied()
             } else {
@@ -395,7 +402,7 @@ impl Layout {
         if self.scaling.rounded {
             facts.push(text("Values", "scaled to 64-bit floating point"));
         }
-        let recorded: u64 = self.pieces.iter().map(|piece| piece.len).sum();
+        let recorded: u64 = self.pieces.iter().map(|piece| piece.samples.len).sum();
         TrackOwned {
             name: self.label.clone(),
             source: origin.file.clone().unwrap_or_default(),
@@ -412,26 +419,28 @@ impl Layout {
         }
     }
 
+    /// The track of a layout of one run, which `origin` knows: its times count from the start of the run.
+    fn run_of(&self, captures: &Captures, origin: &Origin) -> Result<TrackOwned, OpenError> {
+        let run = self.runs.first().ok_or(OpenError::NotSeries)?;
+        let own = origin.of_run(run.id);
+        let known = own.run(run.id);
+        let mut track = self.track_of(captures, &own);
+        track.clock = about::run_clock(captures, known, self.first)?;
+        track.source = own.source(run.samples.def());
+        track.facts.extend(known.map(|run| text(RUN_FACT, run.name())));
+        Ok(track)
+    }
+
     /// The samples `range` of `piece` in the type that goes out.
     fn read(&self, piece: &Piece, range: Range<u64>) -> Result<ValuesOwned, SourceError> {
         let run = self.runs.get(piece.run).ok_or("a piece of a run that is not held")?;
         let lanes = self.lanes();
-        let from = Read {
-            reader: chain(&run.held, self.track),
-            track: self.track,
-            range,
-            lanes: &lanes,
-            held: run.channels * self.parts(),
-        };
-        let values = from.values(run.element.scalar())?;
+        let from = Read { samples: &run.samples, range, lanes: &lanes };
+        let values = from.values(run.samples.scalar())?;
         if !self.scaling.rounded {
             return Ok(values);
         }
-        let factor = piece.scale.to_f64();
-        let zero = run.element.zero.map_or(0.0, |zero| {
-            let (num, den) = zero.parts();
-            num as f64 / den as f64
-        });
+        let (factor, zero) = (piece.samples.scale.to_f64(), run.samples.zero());
         Ok(ValuesOwned::F64(doubles(values).into_iter().map(|value| (value - zero) * factor).collect()))
     }
 
@@ -472,13 +481,10 @@ fn doubles(values: ValuesOwned) -> Vec<f64> {
 
 /// What one read takes.
 struct Read<'a> {
-    reader: &'a ChainReader<ProjectPieces>,
-    track: TrackId,
+    samples: &'a SampleReader,
     range: Range<u64>,
     /// The values of a frame that are written.
     lanes: &'a [usize],
-    /// The values a frame holds.
-    held: usize,
 }
 
 impl Read<'_> {
@@ -502,16 +508,13 @@ impl Read<'_> {
 
     /// The written values of the frames of the range, in the type `T`.
     fn read<T: Sample>(&self) -> Result<Vec<T>, SourceError> {
-        let read = self.reader.samples::<T>(self.track, Some(self.range.clone()))?;
         let frames = usize::try_from(self.range.end.saturating_sub(self.range.start))?;
-        let whole = read.runs.first().filter(|run| {
-            read.runs.len() == 1 && run.first_index == self.range.start && run.values.len() == frames.saturating_mul(self.held)
-        });
-        let run = whole.ok_or("samples of the series do not read: the file is damaged or they were pruned")?;
         let mut out = Vec::with_capacity(frames.saturating_mul(self.lanes.len()));
-        for frame in run.values.chunks_exact(self.held.max(1)) {
-            out.extend(self.lanes.iter().filter_map(|lane| frame.get(*lane).copied()));
-        }
+        self.samples.visit(self.range.clone(), &mut Vec::new(), |_, values: &[T]| {
+            for frame in values.chunks_exact(self.samples.lanes().max(1)) {
+                out.extend(self.lanes.iter().filter_map(|lane| frame.get(*lane).copied()));
+            }
+        })?;
         Ok(out)
     }
 }
@@ -528,6 +531,13 @@ struct SeriesSource {
     frame: u64,
 }
 
+impl SeriesSource {
+    /// The samples of `layout`, from its first frame on.
+    fn new(track: TrackOwned, layout: Layout) -> Self {
+        Self { track, layout, piece: 0, done: 0, frame: 0 }
+    }
+}
+
 impl Source for SeriesSource {
     fn track(&self) -> &TrackOwned {
         &self.track
@@ -541,12 +551,12 @@ impl Source for SeriesSource {
         };
         let missing = piece.at.saturating_add(self.done).saturating_sub(self.frame);
         let most = (VALUES_A_BLOCK_MAX / self.layout.lanes().len().max(1)).max(1) as u64;
-        let count = piece.len.saturating_sub(self.done).min(most);
-        let start = piece.first.saturating_add(self.done);
+        let count = piece.samples.len.saturating_sub(self.done).min(most);
+        let start = piece.samples.first.saturating_add(self.done);
         let values = self.layout.read(&piece, start..start.saturating_add(count))?;
         self.done = self.done.saturating_add(count);
         self.frame = piece.at.saturating_add(self.done);
-        if self.done >= piece.len {
+        if self.done >= piece.samples.len {
             (self.piece, self.done) = (self.piece.saturating_add(1), 0);
         }
         Ok(Some(DataOwned::Samples { missing, values }))

@@ -113,6 +113,7 @@ fn of_path(edit: &PathEditOwned) -> String {
             Some(from) if folder(from) == folder(&put.path) => format!("rename {} to {}", name(from), name(&put.path)),
             Some(_) => format!("move {} to {}", name(&put.path), folder(&put.path)),
             None if is_setting(&put.path) => format!("set {}", name(&put.path)),
+            None if sw_recipes::is_recipe(&put.value) => format!("write the recipe {}", name(&put.path)),
             None => format!("write {}", name(&put.path)),
         },
         PathEditOwned::Remove(removed) => format!("remove {}", name(&removed.path)),
@@ -161,6 +162,8 @@ fn of_item(item: &UserItemOwned) -> &'static str {
         "a clip"
     } else if ty.path == sw_items::project_script::PROJECT_SCRIPT_PATH {
         "a script"
+    } else if ty.path == sw_items::track_look::TRACK_LOOK_PATH {
+        "the look of a track"
     } else if is_marker() {
         "a marker"
     } else {
@@ -170,11 +173,28 @@ fn of_item(item: &UserItemOwned) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{of_items, of_paths};
-    use eventfull_core::{DeleteItem, EntryRef, ItemEditOwned, PathEditOwned, ProjectId, ProjectRef, RemovePathOwned};
+    use super::{of_item, of_items, of_paths};
+    use eventfull_core::{
+        DeleteItem, EntryRef, ItemEditOwned, PathEditOwned, ProjectId, ProjectRef, RemovePathOwned, TypedItemOwned, UserItemOwned,
+    };
 
     fn removed(path: &str) -> PathEditOwned {
         PathEditOwned::Remove(RemovePathOwned { path: path.to_owned() })
+    }
+
+    #[test]
+    fn a_choice_of_a_look_is_named() {
+        let id = EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: 7 });
+        let ty = sw_items::type_ref_owned(sw_items::track_look::TRACK_LOOK_PATH);
+        let item = UserItemOwned {
+            id,
+            anchors: Vec::new(),
+            parent: None,
+            payload: TypedItemOwned { ty, value: Vec::new() },
+            based_on: None,
+            attachments: Vec::new(),
+        };
+        assert_eq!(of_item(&item), "the look of a track");
     }
 
     #[test]

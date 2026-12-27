@@ -11,15 +11,18 @@ use crate::project;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use sw_actors::{DataCall, DataFrom, DataReason, DataRules, Rights};
-use sw_api_types::{ActorId, ActorKind, DataRoot};
+use sw_api_types::{ActorId, ActorKind, DataRoot, Effects};
 #[cfg(not(target_arch = "wasm32"))]
-use sw_data_api::{DataError, DiskError, TakeOutOwned};
+use sw_data_api::{DataError, DiskError};
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 
 /// The command that writes entries to disk.
 pub(crate) const TAKING_OUT: &str = "data.take_out";
+
+/// The command that keeps export settings as the project's own: they lie at the path of one setting.
+pub(crate) const KEEPING_EXPORTS: &str = "session.exports.set_project_settings";
 
 /// How a call is ruled as one on data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -37,7 +40,7 @@ impl OnData {
     pub(crate) fn rights(self, by_itself: Rights) -> Rights {
         match (self, by_itself) {
             (Self::Asks(_), Rights::Policy) => Rights::Asks,
-            (Self::Settled, Rights::Policy) => Rights::Settled,
+            (Self::Settled, Rights::Policy) => Rights::Settled(Effects::PERSIST),
             _ => by_itself,
         }
     }
@@ -45,13 +48,14 @@ impl OnData {
 
 /// The command of `data` that the call at `path` is ruled as; `None` for one that touches no data.
 ///
-/// Two commands of other areas do what one of `data` does: `layouts.open_widget` shows an entry too, and
-/// `session.history.revert` takes back an entry of any actor. That one names no path, so under the rule it always asks: it
+/// Three commands of other areas do what one of `data` does: `layouts.open_widget` shows an entry too, [KEEPING_EXPORTS] sets a
+/// setting of the project, and `session.history.revert` takes back an entry of any actor. That one names no path, so under the rule it always asks: it
 /// may take back what the person put in.
 fn command_of(path: &str) -> Option<&str> {
     match path {
         "layouts.open_widget" => Some("open"),
         "session.history.revert" => Some("go_back"),
+        KEEPING_EXPORTS => Some("set_setting"),
         _ => path.strip_prefix("data."),
     }
 }
@@ -126,13 +130,13 @@ impl Read {
 /// The kinds of those who put or changed what lies at `paths` in the project of the caller of `cx`, a folder as all it holds;
 /// none for a path where nothing lies.
 fn makers(process: &Process, cx: &CallContext, (command, paths): (&str, &[String])) -> Vec<Option<ActorKind>> {
-    // TODO(DATA-8): the makers of what is kept on this PC. Until then each counts as a person's.
+    // a folder of this PC does not say who put a file in: each counts as a person's
     let Some(session) = process.session(cx).ok().filter(|_| command != "keep_on_pc") else {
         return paths.iter().map(|_path| None).collect();
     };
     let store = std::sync::Arc::clone(session.tapes().captures().store());
-    let of = |path: &String| sw_data::edit::makers(&store, path);
-    let makers: std::collections::BTreeSet<_> = paths.iter().flat_map(of).collect();
+    let paths = sw_data::seen::outermost(&paths.iter().map(String::as_str).collect::<Vec<_>>());
+    let makers: std::collections::BTreeSet<_> = paths.iter().flat_map(|path| sw_data::edit::makers(&store, path)).collect();
     // an actor of another day may be anyone
     makers
         .into_iter()
@@ -141,7 +145,7 @@ fn makers(process: &Process, cx: &CallContext, (command, paths): (&str, &[String
 }
 
 /// The commands whose arguments decide how they are ruled.
-const NAMING: [&str; 14] = [
+const NAMING: [&str; 16] = [
     "create",
     "put_file",
     "set",
@@ -156,6 +160,8 @@ const NAMING: [&str; 14] = [
     "take_from_pc",
     "bring_in_old",
     "set_setting",
+    "recipes.put",
+    "recipes.run",
 ];
 
 /// Where an import with `args` reads. `data.import` holds that in `new`, `data.preview_import` beside its choices.
@@ -192,20 +198,27 @@ pub(crate) fn taken(command: &str, args: &Value) -> Option<Vec<String>> {
     match command {
         "set" | "go_back" => one(args),
         "remove" => paths(args),
-        "set_setting" => text(args, "key").map(|key| vec![format!("settings/{key}")]),
+        "set_setting" => setting(args).map(|key| vec![sw_data::settings::path_of(&key)]),
         _ => replaced(command, args),
     }
+}
+
+/// The key of the setting that a call with `args` sets: [KEEPING_EXPORTS] gives settings and names no key.
+fn setting(args: &Value) -> Option<String> {
+    let exports = || args.get("settings").map(|_settings| sw_settings::project_keys::EXPORT_GROUPS.to_owned());
+    text(args, "key").or_else(exports)
 }
 
 /// [taken] of a command that takes a place only when it is told to `replace` what lies there.
 fn replaced(command: &str, args: &Value) -> Option<Vec<String>> {
     match command {
-        "create" | "derive" | "import" => args.get("new").and_then(|new| where_told(new, "replace", || one(new))),
+        "create" | "derive" | "import" | "recipes.run" => args.get("new").and_then(|new| where_told(new, "replace", || one(new))),
         // The last part puts the file in its place.
         "put_file" => {
             let part = args.get("part")?;
             where_told(part, "replace", || where_told(part, "is_last", || one(part)))
         }
+        "recipes.put" => where_told(args, "replace", || one(args)),
         "keep_on_pc" => where_told(args, "replace", || paths(args)),
         "take_from_pc" => where_told(args, "replace", || {
             let entries = args.get("entries")?.as_array()?.iter();
@@ -361,17 +374,16 @@ pub(crate) fn instructions(process: &Process, cx: &CallContext, args: &Args<'_>)
     args.as_ref().and_then(Out::of).map(|out| out.followed(process)).unwrap_or_default()
 }
 
-/// Where the call of [TAKING_OUT] with `what` writes for the caller of `cx`: as [ruled] and [instructions] judged it, looked
+/// Where a call of [TAKING_OUT] writes `entries` for the caller of `cx` who names `to`: as [ruled] and [instructions] judged it, looked
 /// at again as it runs.
 ///
 /// # Errors
 ///
 /// The caller may not write one of the files.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn targets(process: &Process, cx: &CallContext, what: &TakeOutOwned) -> Result<Goes, DataError> {
+pub(crate) fn targets(process: &Process, cx: &CallContext, (to, entries): (&str, &[&str])) -> Result<Goes, DataError> {
     let refused = || DataError::Disk { why: DiskError::Refused };
-    let paths = what.entries.iter().map(|entry| entry.path.0.as_str());
-    let out = Out::new(what.to.0.to_string(), paths).ok_or_else(refused)?;
+    let out = Out::new(to.to_owned(), entries.iter().copied()).ok_or_else(refused)?;
     let folders = locked(&process.folders).clone().ok_or_else(refused)?;
     if process.is_person(connection(cx)) {
         // a relative path never means the folder the app was started in
@@ -411,7 +423,7 @@ fn leads_to(_process: &Process, _file: &Path) -> Option<PathBuf> {
 
 #[cfg(test)]
 mod tests {
-    use super::{NAMING, Out, command_of, from, opened, taken};
+    use super::{KEEPING_EXPORTS, NAMING, Out, command_of, from, opened, taken};
     use serde_json::json;
     use sw_actors::DataFrom;
 
@@ -421,18 +433,20 @@ mod tests {
         let area = api.root.items.iter().find(|item| item.ident.as_str() == "data").expect("the area data");
         let level = area.get_as_level(&api).expect("an area's level is in the bundle");
         assert!(!level.items.is_empty());
+        let mut all = Vec::new();
         for item in &level.items {
             let area = item.get_as_level(&api);
             let names = area.map_or_else(
                 |_| vec![item.ident.to_string()],
                 |area| area.items.iter().map(|inner| format!("{}.{}", item.ident, inner.ident)).collect(),
             );
-            for name in names {
-                assert!(sw_actors::is_decided(&name), "data.{name} needs a line in sw_actors::data");
-            }
+            all.extend(names);
+        }
+        for name in &all {
+            assert!(sw_actors::is_decided(name), "data.{name} needs a line in sw_actors::data");
         }
         for command in NAMING {
-            assert!(level.items.iter().any(|item| item.ident.as_str() == command), "data.{command} is gone");
+            assert!(all.iter().any(|name| name == command), "data.{command} is gone");
         }
     }
 
@@ -446,6 +460,11 @@ mod tests {
             assert_eq!(taken(command, &new(true)), one, "{command}");
             assert_eq!(taken(command, &new(false)), none, "{command}");
         }
+        assert_eq!(taken("recipes.run", &new(true)), one);
+        assert_eq!(taken("recipes.run", &new(false)), none);
+        let recipe = |replace| json!({"path": "data/gain", "recipe": {}, "replace": replace});
+        assert_eq!(taken("recipes.put", &recipe(true)), one);
+        assert_eq!(taken("recipes.put", &recipe(false)), none);
         assert_eq!(taken("put_file", &part(true)), one);
         assert_eq!(taken("put_file", &part(false)), none, "the parts before the last take no place");
         for command in ["set", "go_back"] {
@@ -458,6 +477,8 @@ mod tests {
         assert_eq!(taken("take_from_pc", &entries), one);
         let key = Some(vec!["settings/timeline.fold_lanes".to_owned()]);
         assert_eq!(taken("set_setting", &json!({"key": "timeline.fold_lanes", "value": null})), key);
+        let exports = Some(vec!["settings/exports.groups".to_owned()]);
+        assert_eq!(taken("set_setting", &json!({"settings": "{}"})), exports, "the exports name no key");
         for command in ["create", "put_file", "set", "remove", "keep_on_pc", "take_from_pc", "set_setting"] {
             assert_eq!(taken(command, &json!({})), None, "{command} says nothing");
         }
@@ -468,6 +489,7 @@ mod tests {
         assert_eq!(command_of("data.remove"), Some("remove"));
         assert_eq!(command_of("layouts.open_widget"), Some("open"));
         assert_eq!(command_of("session.history.revert"), Some("go_back"));
+        assert_eq!(command_of(KEEPING_EXPORTS), Some("set_setting"));
         assert_eq!(taken("go_back", &json!({"entry": {"Fact": {}}})), None, "it may be a person's");
         assert_eq!(command_of("session.history.undo"), None, "the caller's own");
     }

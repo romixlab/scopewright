@@ -3,10 +3,12 @@
 #![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 
 mod baseline;
+mod combine;
 mod contract;
 mod cut;
 mod find;
 mod fit;
+mod known;
 mod made;
 mod normalise;
 mod resample;

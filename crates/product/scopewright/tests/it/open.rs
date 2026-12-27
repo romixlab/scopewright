@@ -112,6 +112,16 @@ pub(crate) fn starts(session: &Session) -> Vec<i64> {
 
 /// Steps frames until `shown` holds, at most [FRAMES_MAX].
 pub(crate) fn until(h: &mut Harness<'static, Settled>, what: &str, shown: impl Fn(&Harness<'static, Settled>) -> bool) {
+    until_or_tell(h, what, shown, String::new);
+}
+
+/// As [until], and a wait that fails tells `more` too.
+pub(crate) fn until_or_tell(
+    h: &mut Harness<'static, Settled>,
+    what: &str,
+    shown: impl Fn(&Harness<'static, Settled>) -> bool,
+    more: impl FnOnce() -> String,
+) {
     for _ in 0..FRAMES_MAX {
         if shown(h) {
             return;
@@ -119,7 +129,7 @@ pub(crate) fn until(h: &mut Harness<'static, Settled>, what: &str, shown: impl F
         std::thread::sleep(std::time::Duration::from_millis(10));
         h.step();
     }
-    panic!("{what} within {FRAMES_MAX} frames; the window shows:\n{}", crate::keep::texts(h));
+    panic!("{what} within {FRAMES_MAX} frames; the window shows:\n{}\n{}", crate::keep::texts(h), more());
 }
 
 /// Drops `path` with the pointer at `pos`, and steps the frames that take it.

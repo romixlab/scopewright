@@ -12,6 +12,8 @@ publish = false
 [dependencies]
 sw_fake_device = { workspace = true }
 sw_hub_testkit_api = { workspace = true }
+bench_supply = { workspace = true }
+bench_supply_api = { workspace = true, features = ["std"] }
 exact_units = { workspace = true }
 futures-util = { workspace = true }
 tempfile = { workspace = true }
@@ -21,7 +23,7 @@ tokio-tungstenite = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 wire_weaver_client = { workspace = true, features = ["clock_sync", "in_process", "ws"] }
 ww_date_time = { workspace = true }
-ww_device = { workspace = true }
+ww_device = { workspace = true, features = ["lifecycle"] }
 ww_board_info = { workspace = true, features = ["std"] }
 ww_firmware_info = { workspace = true, features = ["std"] }
 ww_hub = { workspace = true }

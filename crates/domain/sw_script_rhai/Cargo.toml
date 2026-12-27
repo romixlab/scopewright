@@ -1,6 +1,6 @@
 [package]
 name = "sw_script_rhai"
-description = "Scripts in Rhai, compiled to bytecode: programs, analyses and decoders; the only crate that knows the language"
+description = "Scripts in Rhai, compiled to bytecode: programs, analyses, decoders and looks; the only crate that knows the language"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# what a look says of an item (SCR-12)
+eventfull_show_api = { workspace = true, features = ["std"] }
 rhai = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_decode_api = { workspace = true }

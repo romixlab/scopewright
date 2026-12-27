@@ -20,6 +20,7 @@ related: [PLAT-75]
 The Power panel shows the way of the power from the computer to the device. The plug's switch, the three limits of its
 guard, the power cycle and the short pulse are drawn as what they do. The header's VBUS and the relay stand below.
 
+- A guard's delay before it trips is the dongle's: a limit set here keeps it. No control changes it.
 - A limit set while the switch is off goes out with the next switching on. A write of the mode would switch on.
 - The switch, the limits and the cycles are off while the PD source drives plug VBUS.
 - The switch and its limits wait for each other: both write the mode, and a late limit would switch on again.

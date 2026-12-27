@@ -14,6 +14,7 @@ pub mod record;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sound_take;
 pub mod sources;
+pub mod stray;
 pub mod take_layout;
 pub mod waiting;
 

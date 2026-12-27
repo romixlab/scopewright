@@ -50,7 +50,7 @@ async fn a_new_project_and_this_pc_list_no_entries() {
 
 #[tokio::test(start_paused = true)]
 async fn a_place_not_attached_and_a_path_of_no_root_are_refused() {
-    let bench = Bench::new();
+    let bench = Bench::on_files();
     let cx = Bench::person();
     let nowhere = DataPlaceOwned::Attached(MaxLen::new("lab".to_owned()).expect("a short name"));
     let listed = bench.served.data().list(&cx, all_of(nowhere, None), None).await;
@@ -332,14 +332,12 @@ async fn an_agent_on_another_pc_is_ruled_as_one_on_this_pc() {
         Does::TakesOut(to).denied(&bench, &far).await;
     }
     use_asks(&bench, &[], true);
-    let calls = [
-        Does::TakesOut("/lab/gain.csv"),
-        Does::KeepsOnPc,
-        Does::ImportsFromDisk("/lab/run.csv"),
-    ];
-    for call in calls.into_iter().chain([Does::ImportsKept, Does::Removes, Does::ReadsAFile]) {
+    let calls = [Does::TakesOut("/lab/gain.csv"), Does::KeepsOnPc, Does::ImportsKept];
+    for call in calls.into_iter().chain([Does::Removes, Does::ReadsAFile]) {
         call.runs_for(&bench, &far).await;
     }
+    let from_disk = Does::ImportsFromDisk("/lab/run.csv").asks_for(&bench, far).await;
+    assert_eq!(from_disk.0, "data.import", "it reads a file outside the app's folders");
     assert_eq!(Does::Attaches("/lab").asks_for(&bench, far).await.0, "data.attach");
     use_asks(&bench, &[DataAsk::TakeOut], true);
     assert_eq!(Does::KeepsOnPc.asks_for(&bench, far).await.0, "data.keep_on_pc");

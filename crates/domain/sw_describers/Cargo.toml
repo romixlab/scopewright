@@ -1,0 +1,30 @@
+[package]
+name = "sw_describers"
+description = "The describers of every item type the app knows, for whoever reads a project: the app, an agent, a program"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_can = { workspace = true }
+sw_describe = { workspace = true }
+# registers the describer of its edges by itself, as the two below do of their items
+sw_gpio = { workspace = true }
+sw_i2c = { workspace = true }
+sw_jobs = { workspace = true }
+sw_portwright = { workspace = true }
+sw_script = { workspace = true }
+sw_session = { workspace = true }
+sw_spi = { workspace = true }
+sw_uart = { workspace = true }
+
+# a sound card records natively only
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+sw_sound = { workspace = true }
+
+[lints]
+workspace = true

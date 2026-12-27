@@ -68,7 +68,7 @@ impl Common {
             tasks,
             counts: Arc::default(),
             limits: Arc::new(Mutex::new(limits)),
-            describers: Arc::new(crate::describe::describers()),
+            describers: Arc::new(sw_describers::describers()),
             analysis: Arc::default(),
             settings: Arc::default(),
             snapshots: Arc::default(),
@@ -518,6 +518,20 @@ impl sw_attach::SessionHost for Session {
     }
 }
 
+impl sw_data_jobs::JobSession for Session {
+    fn work(&self) -> &Work {
+        &self.work
+    }
+
+    fn tasks(&self) -> &Arc<dyn Tasks> {
+        &self.tasks
+    }
+
+    fn note(&self, what: ChangeKind) {
+        Self::note(self, what);
+    }
+}
+
 impl Host for Session {
     fn work(&self) -> &Work {
         &self.work
@@ -566,6 +580,7 @@ impl Host for Session {
         // a decoder or a program has no `analyse`
         let is_analysis = found.info.used_as == sw_script_api::ScriptUse::Analysis;
         is_analysis.then_some(()).ok_or(NoScript::Unknown)?;
+        (!found.info.is_old).then_some(()).ok_or(NoScript::Old)?;
         Ok(sw_jobs::scripted::Source {
             name: found.info.name.as_str().to_owned(),
             text: found.text.into_inner(),

@@ -10,6 +10,7 @@ pub mod exports;
 pub mod history;
 pub mod inputs;
 pub mod jobs;
+pub mod looks;
 pub mod project;
 pub mod sources;
 pub mod tapes;
@@ -21,6 +22,7 @@ pub use exports::*;
 pub use history::*;
 pub use inputs::*;
 pub use jobs::*;
+pub use looks::*;
 pub use project::*;
 pub use sources::*;
 pub use tapes::*;
@@ -47,6 +49,7 @@ mod rate;
 mod readings;
 mod scripted;
 mod spectrogram;
+mod stray;
 mod takes;
 pub use bursts::{BURSTS_MAX, BurstsInfo, BurstsSettings, CENTROID_FFT_MAX, CENTROID_FFT_MIN, Db, Thresholds};
 pub use filter::{FIELD_NAMES_MAX, FIELD_PATH_MAX, FILTER_LABEL_MAX, FILTERS_MAX, FieldFilter, FilterInfo, FilterSettings};
@@ -77,6 +80,9 @@ pub use scripted::{DecodeRate, SCRIPT_SETTINGS_MAX, SCRIPT_TRACKS_MAX, SCRIPTED_
 #[cfg(feature = "std")]
 pub use scripted::{ScriptedInfoOwned, ScriptedSettingsOwned};
 pub use spectrogram::{FFT_MAX, FFT_MIN, SPECTROGRAMS_MAX, SpectrogramInfo, SpectrogramSettings, SpectrumEngine, SpectrumWindow};
+#[cfg(feature = "std")]
+pub use stray::StrayRunOwned;
+pub use stray::{STRAYS_MAX, StrayRun};
 pub use takes::{SourceTakes, TAKE_CHANNELS_OFF_MAX, TakeLayout, TakeOnto, TakeSpread};
 #[cfg(feature = "std")]
 pub use takes::{SourceTakesOwned, TakeLayoutOwned};
@@ -502,6 +508,8 @@ pub enum RecordBlock {
     Arguments,
     /// The device's API has no stable wire version, so its items could not be read back later.
     WireLine,
+    /// The device lists it and does not have it: it answered so. Asked again once the device is connected again.
+    NotOnDevice,
 }
 
 /// A decoder's parameters: the bytes of its own parameters type and that type's hash.
@@ -665,7 +673,7 @@ pub enum UserItemKind<'i> {
 /// A comment or marker of the project.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct UserItemInfo<'i> {
-    /// Its id, which `edit_items`, `delete_items` and a target take.
+    /// Its id, which `edit_items`, `delete_items`, `set_marker_kind` and a target take.
     pub id: EntryRef,
     /// The entry that last changed it, which `revert` takes.
     pub changed: EntryRef,
@@ -807,6 +815,9 @@ pub trait SessionApi {
 
     /// The session's data written to files of other programs.
     ww_impl!(exports: ExportsApi);
+
+    /// Which script shows the items of a track.
+    ww_impl!(looks: LooksApi);
 }
 
 /// Why a session command failed.
@@ -906,6 +917,12 @@ pub enum SessionError {
         /// The later change, which `session.history.revert` takes.
         entry: EntryRef,
     },
+    /// The project has no script of that number: `scripts.list` names those it has.
+    UnknownScript,
+    /// The script shows no items: a look is a script made with `used_as` `Look`.
+    NotALook,
+    /// The track holds samples: a look shows events.
+    NoItems,
 }
 ww_api::api_error!(SessionError);
 

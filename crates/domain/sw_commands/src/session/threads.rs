@@ -7,7 +7,7 @@ use crate::process::Process;
 use crate::threads_area;
 use std::sync::Arc;
 use sw_api_types::eventfull_core::CommentOwned;
-use sw_api_types::{EntryRef, TargetOwned, ThreadState};
+use sw_api_types::{EntryRef, MarkerKind, TargetOwned, ThreadState};
 use sw_session_api::{COMMENT_MAX, ENTRIES_MAX, TAG_MAX, TAGS_MAX, TARGETS_MAX, ThreadPageOwned, ThreadQueryOwned, UserItemPageOwned};
 use sw_session_host::calls::invalid;
 use wire_weaver::CallContext;
@@ -128,5 +128,9 @@ impl sw_session_api::threads::Threads for ThreadsLevel<'_> {
 
     async fn delete_items(&self, cx: &CallContext, entries: MaxLen<Vec<EntryRef>, ENTRIES_MAX>) -> Reply<()> {
         self.area.edit(cx, |tapes, by| tapes.delete_items(by, &entries)).map(drop)
+    }
+
+    async fn set_marker_kind(&self, cx: &CallContext, marker: EntryRef, kind: MarkerKind) -> Reply<()> {
+        self.area.edit(cx, |tapes, by| tapes.set_marker_kind(by, marker, kind)).map(drop)
     }
 }

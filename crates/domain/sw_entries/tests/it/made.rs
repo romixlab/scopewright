@@ -95,7 +95,7 @@ impl Project {
     }
 
     fn begin_from(&self, at: &str, rows: usize, from: &[RunId]) {
-        self.tables.create(ANNE, maker(from), &gain(at, "", "")).expect("made");
+        self.tables.create(ANNE, maker(from), &gain(at, "", ""), None).expect("made");
         self.add(at, rows);
     }
 
@@ -119,7 +119,7 @@ impl Project {
 
     /// A whole table without rows at `at`, measured at `board`, with `note`.
     pub(crate) fn told(&self, at: &str, board: &str, note: &str) {
-        self.tables.create(ANNE, maker(&[]), &gain(at, board, note)).expect("made");
+        self.tables.create(ANNE, maker(&[]), &gain(at, board, note), None).expect("made");
         self.tables.finish(ANNE, at).expect("whole");
     }
 
@@ -127,12 +127,12 @@ impl Project {
     pub(crate) fn keep(&self, at: &str, bytes: &[u8]) {
         let mut file = FileWriter::begin(&self.store, at, false).expect("begun");
         file.write(bytes).expect("written");
-        file.finish(maker(&[]).by).expect("kept");
+        file.finish(maker(&[]).by, None).expect("kept");
     }
 
     /// Sets `key` of the project to `value`.
     pub(crate) fn set(&self, key: &str, value: &str) {
-        sw_data::settings::put(&self.store, maker(&[]).by, key, value).expect("set");
+        sw_data::settings::put(&self.store, maker(&[]).by, (key, None), value).expect("set");
     }
 
     /// The run with the rows of the table at `at`.

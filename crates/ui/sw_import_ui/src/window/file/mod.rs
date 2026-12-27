@@ -134,6 +134,17 @@ impl FileImportWindow {
         }
     }
 
+    /// The window with "Keep as it is" picked; the person may still pick the tables.
+    #[must_use]
+    pub fn kept(self) -> Self {
+        let becomes = if self.source.no_file().is_none() {
+            Becomes::File
+        } else {
+            self.becomes
+        };
+        Self { becomes, ..self }
+    }
+
     /// Whether this window is the one for a file with the readers `offered`, and not [ImportWindow](super::ImportWindow):
     /// that one is for a text that `csv`, the reader of the app itself, is the best for.
     pub fn is_for(offered: &Offered, csv: &ReaderId) -> bool {

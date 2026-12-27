@@ -8,6 +8,45 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A step tells of what it did not find the most that can be there (DATA-17, DATA-20).
+- "Run a step" at a table opens a tile that tries a step and keeps its result (DATA-17).
+- `data.recipes` keeps steps in their order, tries them and runs them on any table, as one undo step (DATA-20).
+- A table made by a recipe names it, the versions, settings and findings, and says when it is stale (DATA-20).
+- The Firmware panel and the farm write Portwright's latest release over USB; the app needs no other program (DEV-4).
+- `firmware.status`, `check`, `uses` and `update` do the same for agents; an update asks the person each time (DEV-4).
+- An update says first what the dongle records and drives, and after a failure what gets it back (DEV-4).
+- A script can say how a track's items look: label, colour, row, value and card (SCR-12).
+- A lane's menu, under Look, chooses the script that shows it, or the plain fields (SCR-12).
+- `session.looks.choose`, `clear` and `list` do the same for agents and tell a look's error (SCR-12).
+- The Data page keeps any file, takes a file out, and opens one in another program (DATA-2).
+- The Data page keeps entries on this PC for every project and copies them into a project (DATA-8).
+- The Data page attaches a folder or another project's data, to read and copy from (DATA-8).
+- The person renames, moves and removes what this PC keeps; a removal asks first, as nothing brings it back (DATA-8).
+- What this PC keeps, and what is attached, opens in a tile without being copied into the project (DATA-8).
+- `data.places`, `attach`, `detach`, `keep_on_pc` and `take_from_pc` do the same for agents and scripts (DATA-8).
+- The Data page renames, moves and removes scripts, also into folders; one undo takes it back (SCR-1, DATA-1).
+- "Bring them in" on the Data page puts the scripts of an older version where they run (SCR-1).
+- Export as Arrow: samples as stored with scale and unit, events with typed columns, runs and gaps told (FILE-20).
+- `scopewright export` writes a track of a project file or an open project to a file or a pipe (FILE-21).
+- A Python package reads projects without the app: samples as numpy arrays, events and tables as Arrow, files (SCR-11).
+- An agent on another PC asks before it reads a file outside the app's folders, and names it (AI-32).
+- A script with text of an agent on another PC asks before it reads a file elsewhere (AI-32).
+- The list before a script's first run names the commands that read a file of this PC (SCR-1).
+- The timeline's menus or the key M place a marker: pick its kind, type its name in place (TL-377).
+- A marker's own menu renames it, changes its kind or removes it; one undo takes each back (TL-377).
+- The setting `timeline.marker_key` names the key that places a marker (TL-377).
+- `session.threads.set_marker_kind` changes the kind of a marker and keeps its name, place and author (TL-377).
+- The Record panel lists recordings a crash or a full disk left on no tape; a button gives one (REC-24).
+- `session.tapes.on_no_tape` lists recordings on no tape; `session.tapes.adopt` puts one on a tape of its source (REC-24).
+- A sound take plays while it still records: play waits at the newest sample and goes on behind it (TL-376).
+- The timeline says when sound plays while a sound card records, which a microphone may hear (TL-376).
+- Play sounds every channel track of a recording together, each on its side (FILE-19).
+- `view.silence` leaves tracks out of the timeline's sound; `view.silenced` lists them (FILE-19).
+- Programs outside the app call its commands over a socket of each window, `api_N.sock`, and ask like agents (SCR-3).
+- `sw_client` connects a Rust program to the running app: calls, live tracks, the window by project or last focus (SCR-3).
+- The Record panel shows an input its device does not have as not on this device, until connected again (REC-1).
+- A new project draws recorded numbers as graphs, a lane per number of a struct, with its unit (TL-378).
+- A lane's menu, Numbers as, picks items, graphs or both; Zero in range takes zero into the scale (TL-378).
 - A table's tile shows charts of the sciences: fit, calibration, spectra, chromatogram, voltammogram, impedance, decay, diffraction (DATA-21).
 - A chart of a table takes columns of other tables too, to compare runs (DATA-21).
 - `charts.open`, `charts.set` and `charts.tiles` serve charts of the project's tables too (DATA-21).
@@ -19,6 +58,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A refused undo names the later change in the way; agents get it as `ChangedSince` (DATA-12).
 - A project keeps settings of its own, for everyone who opens it: Settings, This project (DATA-11).
 - `data.settings` and `data.set_setting` read and change a project's settings; the Data page lists them (DATA-11).
+- A device that can guard its outputs sets a script's safe values itself when Scopewright or the PC dies (SCR-10).
+- "Unguard outputs" beside Stop lets a person keep a script's outputs on without the app (SCR-10).
 - The spectrum names tones and harmonics, lists them with distortion and noise figures, and draws the noise floor (TL-291).
 - Spectrum cursors show their difference; limits say where and by how much they are passed (TL-291).
 - Live shows the spectrum of the newest samples while recording, with average and highest hold (TL-291).
@@ -41,6 +82,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Data page and `data.list` show the files a project keeps; a double click opens one (DATA-1, DATA-2).
 - The Data page tells a table's conditions, columns with ranges, origin and note, and goes back to older versions (DATA-1).
 - `data.describe`, `data.versions` and `data.go_back` tell an entry in full and make an older version current (DATA-1).
+- The step Combine repeated scans makes one curve with an error at each point, and leaves out cosmic rays (DATA-16).
+- The step Band at a known place gives a band's height, or the greatest height that can hide there (DATA-16).
 - An agent's question can be answered "Always on this PC": kept across projects and restarts, listed in Settings, Agents (AI-42).
 - Guide topic `sound` for agents: presets for clicks, burst statistics, samples, export (AI-31).
 - `search` of `capture.ask` takes `gap`, the least time between two rows: one click is one row (AI-31).
@@ -99,6 +142,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Scripts of an older project run only once brought in; each then asks as new (SCR-1).
+- Scripts and agents are refused what weakens a protection of a device; the person is asked first (AI-3).
+- Setting a VBUS limit keeps the delay before the guard trips that the dongle has (PWR-1).
+- **Breaking:** `capture.record` answers `RecordStarted` with the sources refused; its error is `RecordError` (REC-1).
+- On Windows a module program can be allowed without accepting that it reaches all files (DATA-14).
 - An approval of a data command says in a sentence what it asks: names, size, version, target path (DATA-9).
 - An agent's file or import that would use the room of `data.keep_free` asks once, no longer refused (DATA-2).
 - One connection puts in at most 8 files at once; others never keep a person out (DATA-2).
@@ -108,6 +156,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Plots of tables and maps look like every other chart: its colours, symbols and numbers (DATA-5, DATA-10).
 - `is_from_outside` of an entry is unknown where the project does not say; it said no before (DATA-1).
 - An agent saves a new layout, a picture, or a project it made itself without asking (AI-3).
+- An agent measures an input, compares projects, opens the projects folder and checks for updates without asking (AI-3).
+- An agent asks again before it saves once the disk has less left than `data.keep_free` keeps (AI-3).
+- No kept yes covers a picture of the window or a private tile, or a switch of release (AI-42).
+- Stopping an agent says how many yeses kept on this PC still count for the next one (AI-42).
+- A list of kept yeses that belongs to another user, or lay in an open folder, never counts (AI-42).
+- A list of allowed module programs that other users could change is put aside, and Settings says so (DATA-14).
+- An agent started on another PC by a command the person typed gets no yes for always (AI-42).
 - The timeline's zoom key and the wheel zoom plots and maps; a plain turn scrolls the page (DATA-5, DATA-10).
 - Numbers in plots have one prefix per axis and raised powers of ten: "8 kHz", never "8e3" (DATA-5, TL-19).
 - A new plot puts a frequency on a log axis, which has numbers inside a decade too (DATA-5).
@@ -131,10 +186,21 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A device's stream is opened once: the terminal, the Record panel, recordings and agents each get every byte (DEV-37).
 - Why receiving stopped stays in the terminal until the stream is open again for 2 s; nothing moves (UART-1).
 - The rows of the Record panel keep their height while an input is not connected (REC-2).
+- One input that does not open no longer stops a recording; the notice names it in plain words (REC-1).
+- Recorded ADC channels show their values with their unit, not as bytes, in older projects too (ADC-1).
+- On Windows scripts, imports, script decoders and module programs run without files, network or other programs (SCR-1).
+- Scopewright says what Windows still leaves open to a script or a module program (SCR-1).
+- `data.put_file` takes the `whole` size of a file with its first part, and holds the file to it (DATA-9).
+- A yes to replace, change or take out an entry holds for what lies there as it was asked (DATA-9).
+- `data.recipes.put` and `run` hold to that too, also where the recipe runs a program with the network (DATA-20).
+- A yes to `data.keep_on_pc` or `data.take_from_pc` counts for what was shown; changed entries are refused (DATA-9).
+- Names stand in quotes in what a call on data asks (DATA-9).
 - A yes to `data.take_out` or `data.remove` counts for the entries as shown; changed ones are refused (DATA-9).
 - Every part of `data.put_file` says the same for `replace`, or is refused (DATA-2).
 - `data.ask_above` counts decoded bytes, and those of files begun and not finished (DATA-9).
 - `data.take_out` never writes to the app's own folders or a `scopewright.toml` for an agent (DATA-9).
+- `session.exports.set_project_settings` asks an agent as `data.set_setting` does (DATA-9).
+- A grid replaces an entry only as that was shown, also when its cells take long (DATA-9).
 - `data.take_out` looks at the target drive's room, and its result is an act (DATA-2).
 - Names of entries, columns and units with characters that are not seen are refused, or cleaned in an import (DATA-2).
 - `data.list` narrowed to files or pictures lists the files a project keeps; narrowed to tables it does not (DATA-1).
@@ -170,6 +236,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - On Linux a connected sound card is no longer opened again whenever a program starts or stops to play (DEV-19).
 - Unknown parts of a device's API are one line that unfolds; Record and the inputs stay in reach (REC-1).
 - A saved state file that was cut short no longer resets everything (PLAT-81).
+- A device connected without a hub, as in the browser, has its clock steered, so `clock.time_map` has points (PLAT-6).
+- The device list no longer shows an older state when two changes come at the same moment (PLAT-10, DEV-19).
 
 ## [0.37.0-beta.2] - 2026-12-25
 
@@ -189,7 +257,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `updates.download` starts the newest release's download before its planned time (PLAT-48).
 - Agents work in every open project: a call names its `project`, and the answer says which it was (AI-27).
 - The card of an agent's light lists the projects the agent worked in (AI-30).
-- A question about what all projects share, such as a device's name, is asked once per agent program (AI-3).
+- An agent is asked about what all projects share only while another project records, once per program (AI-3).
 - `just release-sign` also publishes the web app to its site; `just web-publish VERSION` does that alone, or goes back (PLAT-6).
 - `just web-publish` takes only a release signed with a release key (PLAT-6).
 - The web app's own site starts only in a tab of its own, not inside another page (PLAT-6).
@@ -310,7 +378,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A switch to a kept release during an update's download takes effect at once, and no update undoes it (PLAT-48).
 - A save, recording, decoder, script start or wait ends with its project, never going on in the next (AI-27).
 - An agent on another PC reads file names without their folders on this PC (AI-32).
-- Agents rename or pin a device, or set how all projects record an input, only after the person's yes (AI-3).
+- While another project records, agents rename or pin a device or set up an input only after a yes (AI-3).
 - A click on an agent's link opens the project the link was made in, whichever is in front (AI-28).
 - The XY view, spectrum, table and histogram say when their tracks were removed, and offer Remove (TL-368).
 - An agent gets a drawn area with other agents' terminals blank, and nothing about them (PLAT-79).

@@ -5,7 +5,7 @@ use std::net::{Ipv4Addr, SocketAddr, TcpListener};
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, LazyLock};
 use sw_hub_testkit_api::{HUB_TEST_DEVICE_FULL_GID, HUB_TEST_DEVICE_WIRE_VERSION};
-use tests_common::{DeviceApi, TestDevice, TestProcessEventsAsync};
+use tests_common::{DeviceApi, TestDevice, TestProcessEvents, TestProcessEventsAsync};
 use wire_weaver::prelude::*;
 use wire_weaver::ww_version::{ApiHash, ApiHashPair};
 use wire_weaver::{BlockingEventOut, CallContext, EventOut, SendError};
@@ -68,7 +68,7 @@ impl NetworkDevice {
         let blinked = Arc::new(AtomicUsize::new(0));
         let device = tests_common::start_device_async_ws_tcp(
             listener,
-            OverNetwork { server: Server { blinked: blinked.clone() }, introspection },
+            OverNetwork::new(Server { blinked: blinked.clone() }, introspection),
             HUB_TEST_DEVICE_FULL_GID,
             HUB_TEST_DEVICE_WIRE_VERSION,
             api,
@@ -96,18 +96,24 @@ impl NetworkDevice {
 }
 
 /// A free port of this PC.
-fn free_port() -> TcpListener {
+pub(crate) fn free_port() -> TcpListener {
     TcpListener::bind((Ipv4Addr::LOCALHOST, 0)).expect("a free port")
 }
 
 /// The blocking server where an async one is asked for: its events are kept, then sent.
-struct OverNetwork {
-    server: Server,
+pub(crate) struct OverNetwork<S> {
+    server: S,
     /// What it tells of its API in place of the server's own answer.
     introspection: Option<&'static [u8]>,
 }
 
-impl TestProcessEventsAsync for OverNetwork {
+impl<S> OverNetwork<S> {
+    pub(crate) fn new(server: S, introspection: Option<&'static [u8]>) -> Self {
+        Self { server, introspection }
+    }
+}
+
+impl<S: TestProcessEvents<Medium = ()>> TestProcessEventsAsync for OverNetwork<S> {
     type Medium = ();
 
     async fn process_request_from<'a>(

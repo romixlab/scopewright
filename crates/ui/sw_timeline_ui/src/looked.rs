@@ -239,13 +239,16 @@ impl Teller<'_> {
             [run] => Some(run),
             _ => None,
         };
+        // a graph is one number of the track's items, and is named by it
+        let graph = timeline.tracks().field(under.lane).and_then(|_| timeline.tracks().get(under.lane));
+        let name = graph.map_or_else(|| lane_name(self.drawn.captures, track), |facts| facts.display.clone());
         let clock = runs.first().and_then(|run| self.clock(TrackRef { run: *run, track }));
         let left_out = if self.look.shape.is_some() { under.left_out } else { 0 };
         Some(LookedTrack {
             rect: lane.intersect(self.look.area),
             seen: TrackSeenOwned {
                 track: cut_list(runs.iter().map(|run| TrackRef { run: *run, track })),
-                name: cut_text(&lane_name(self.drawn.captures, track)),
+                name: cut_text(&name),
                 rect: PictureRect { x: 0, y: 0, width: 0, height: 0 },
                 scale: under.scale.map(|(low, high)| ValueRange { low, high }),
                 items: cut_list(items.iter().map(|item| self.item(item, clock, only.map(|run| TrackRef { run, track })))),

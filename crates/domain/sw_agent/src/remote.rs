@@ -117,7 +117,11 @@ impl Remote {
 
     /// The PC it runs on.
     pub fn pc(&self) -> OtherPc {
-        OtherPc { short: self.short_host(), address: self.host.trim().to_owned() }
+        OtherPc {
+            short: self.short_host(),
+            address: self.host.trim().to_owned(),
+            is_typed: self.preset.program() != Some(self.command.trim()),
+        }
     }
 
     /// The host in the name of its agent: `build-1` of `ann@build-1.example.org`.
@@ -334,6 +338,17 @@ mod tests {
             command: command.to_owned(),
             folder: "~/it's here".to_owned(),
         }
+    }
+
+    #[test]
+    fn only_the_presets_own_command_is_known_to_be_its_program() {
+        let is_typed = |preset, command| remote("build", preset, command).pc().is_typed;
+        assert!(!is_typed(Preset::Claude, " claude "));
+        assert!(!is_typed(Preset::Codex, "codex"));
+        for command in ["codex", "claude --model opus", "./claude", "env X=1 claude", "claude; other"] {
+            assert!(is_typed(Preset::Claude, command), "{command}");
+        }
+        assert!(is_typed(Preset::Other, "claude"));
     }
 
     fn started(remote: &Remote, conversation: &Conversation) -> Result<(Command, Handover), RemoteError> {

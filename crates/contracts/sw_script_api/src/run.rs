@@ -22,6 +22,10 @@ pub const LINES_PAGE_MAX: usize = 56;
 pub const LEFT_ON_MAX: usize = 32;
 /// Longest value from before a run that is told, in bytes of JSON.
 pub const LEFT_VALUE_MAX: usize = 256;
+/// Most levels a run shows as held.
+pub const GUARDED_MAX: usize = 32;
+/// Longest reason why a person cannot let outputs go on without a host, in bytes.
+pub const WHY_MAX: usize = 256;
 
 /// A run of a script; the process gives the number, and never again to another.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord))]
@@ -136,6 +140,19 @@ pub struct ScriptRun<'i> {
     pub left_on: MaxLen<RefVec<'i, LeftOn<'i>>, LEFT_ON_MAX>,
     /// Where it runs. What a run on the demo left on is of the demo's own device, which is gone, not of the caller's.
     pub on: ScriptRunOn,
+    /// The levels it holds: their devices set the outputs to safe values by themselves when the app or the PC dies. `None`
+    /// while it holds none, and once a person let them go on without a host.
+    #[default = None]
+    pub guarded: Option<Guarded<'i>>,
+}
+
+/// What the devices of a run guard by themselves.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct Guarded<'i> {
+    /// The levels, such as `pw0.channel[0]`.
+    pub levels: MaxLen<RefVec<'i, MaxLen<&'i str, PATH_MAX>>, GUARDED_MAX>,
+    /// Why `leave_unguarded` is refused; `None` when a person may do it.
+    pub no_leave: Option<MaxLen<&'i str, WHY_MAX>>,
 }
 
 /// One line a run printed.

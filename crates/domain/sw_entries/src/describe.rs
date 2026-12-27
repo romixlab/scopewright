@@ -17,6 +17,7 @@ use sw_data_api::{
     DATA_REPLY_MAX, DataError, EntryDetailOwned, EntryInfoOwned, EntryStateOwned, LimitOwned, NewColumnOwned, OriginOwned, PathError,
 };
 use sw_items::ITEMS_CRATE;
+use sw_items::recipe::RECIPE_RESULT_PATH;
 use sw_items::table_source::{TABLE_SOURCE_PATH, TableSourceOwned};
 use ww_api::prelude::*;
 use ww_si::units::Item;
@@ -63,10 +64,13 @@ pub(crate) fn describe(
     let mut runs = None;
     let sources = entries.facts(store, &path, &known).sources;
     let mut detail = bare(info(entries, store, Found::Kept(Arc::clone(&path), Arc::clone(&known)), &mut runs));
-    detail.stale = detail.info.is_stale.then(|| {
-        let runs = runs.get_or_insert_with(|| Runs::of(entries, store));
-        let gone = sources.iter().filter(|source| runs.is_replaced(**source)).count();
-        short(&format!("{gone} of the {} entries it was made from changed since", sources.len()))
+    let by_recipe = known.run.and_then(|_| sw_recipes::stale(store, &path));
+    detail.stale = by_recipe.map(|why| short(&why)).or_else(|| {
+        detail.info.is_stale.then(|| {
+            let runs = runs.get_or_insert_with(|| Runs::of(entries, store));
+            let gone = sources.iter().filter(|source| runs.is_replaced(**source)).count();
+            short(&format!("{gone} of the {} entries it was made from changed since", sources.len()))
+        })
     });
     detail.sources = few(sources.iter().copied());
     if let Some(run) = known.run {
@@ -89,15 +93,16 @@ pub(crate) fn describe(
 
 /// How the entry of `run` came to be, as far as the run's record says.
 fn origin(store: &Store, run: RunId) -> OriginOwned {
-    let source = store.run_record(run).ok().and_then(|record| {
-        let item = record.application?;
-        let is_source = item.ty.krate.crate_id == ITEMS_CRATE && item.ty.path == TABLE_SOURCE_PATH;
-        is_source.then(|| TableSourceOwned::from_ww_bytes_owned(&item.value).ok()).flatten()
-    });
     // TODO(DATA-7): a table made from recorded tracks says so once one is.
-    match source {
-        Some(TableSourceOwned { file }) => OriginOwned::Imported { file },
-        None => OriginOwned::Written,
+    let item = store.run_record(run).ok().and_then(|record| record.application);
+    let Some(item) = item.filter(|item| item.ty.krate.crate_id == ITEMS_CRATE) else {
+        return OriginOwned::Written;
+    };
+    match item.ty.path.as_str() {
+        RECIPE_RESULT_PATH => OriginOwned::Recipe,
+        TABLE_SOURCE_PATH => TableSourceOwned::from_ww_bytes_owned(&item.value)
+            .map_or(OriginOwned::Written, |TableSourceOwned { file }| OriginOwned::Imported { file }),
+        _ => OriginOwned::Written,
     }
 }
 

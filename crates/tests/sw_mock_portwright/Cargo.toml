@@ -15,6 +15,7 @@ futures-lite = { workspace = true }
 portwright_mock = { workspace = true }
 tokio = { workspace = true, features = ["rt", "time"] }
 wire_weaver = { workspace = true, features = ["std"] }
+ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 
 [dev-dependencies]

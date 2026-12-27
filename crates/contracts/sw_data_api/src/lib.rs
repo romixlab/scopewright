@@ -16,6 +16,7 @@ mod file;
 mod grid;
 mod import;
 mod plot;
+pub mod recipes;
 mod settings;
 pub mod steps;
 mod table;
@@ -27,6 +28,7 @@ pub use file::*;
 pub use grid::*;
 pub use import::*;
 pub use plot::*;
+pub use recipes::*;
 pub use settings::*;
 pub use steps::*;
 pub use table::*;
@@ -179,8 +181,19 @@ pub trait DataApi {
     #[effect(outbound)]
     fn open_outside(at: DataRef<'i>) -> Result<(), DataError>;
 
+    /// Gives an entry of This PC another path, for every project. Undo does not take that back. Persons alone may call it.
+    #[effect(persist)]
+    fn rename_on_pc(path: DataPath<'i>, to: DataPath<'i>) -> Result<(), DataError>;
+
+    /// Removes entries of This PC, for every project. Undo does not take that back. Persons alone may call it.
+    #[effect(persist)]
+    fn remove_on_pc(paths: MaxLen<RefVec<'i, DataPath<'i>>, PATHS_MAX>) -> Result<(), DataError>;
+
     /// The steps and readers in use, and a step tried on a table (AI-41).
     ww_impl!(steps: StepsApi);
+
+    /// Recipes: steps on a table in their order, kept, tried and run (DATA-20).
+    ww_impl!(recipes: RecipesApi);
 }
 
 /// `Data`, the area as an async trait that `sw_commands` implements.

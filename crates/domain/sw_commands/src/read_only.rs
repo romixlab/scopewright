@@ -35,10 +35,30 @@ const SESSION_KEEPS: [&str; 8] = [
 ];
 
 /// The calls of the view area that move the view of the caller, not the data.
-const VIEW_KEEPS: [&str; 7] = ["select", "set_cursor", "show", "follow", "point", "play_stretch", "jump_stretch"];
+const VIEW_KEEPS: [&str; 8] = [
+    "select",
+    "set_cursor",
+    "show",
+    "follow",
+    "point",
+    "play_stretch",
+    "jump_stretch",
+    "silence",
+];
 
 /// The calls of the data area that change nothing in the project: they look, or write outside it.
-const DATA_KEEPS: [&str; 6] = ["search_files", "open", "plot", "take_out", "keep_on_pc", "open_outside"];
+const DATA_KEEPS: [&str; 10] = [
+    "search_files",
+    "open",
+    "plot",
+    "take_out",
+    "keep_on_pc",
+    "attach",
+    "detach",
+    "open_outside",
+    "rename_on_pc",
+    "remove_on_pc",
+];
 
 /// Whether the gate refuses the call at `path` on a read-only session: one that is no read and changes the session's
 /// data, or an `acting` device call whose act the session would write.

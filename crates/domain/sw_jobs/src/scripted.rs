@@ -244,10 +244,7 @@ fn begin<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, ((lane,
     if !reads(captures.store(), input) {
         return Err(CallError::Api(SessionError::NotSeries));
     }
-    let source = session.script(on.settings.script).map_err(|why| match why {
-        NoScript::Unknown => settings_refused("the project has no such script"),
-        NoScript::NoLanguage(why) => Error::unavailable(why).into(),
-    })?;
+    let source = source_of(session, on.settings.script)?;
     let values = if source.waits || asks == Asks::InJob {
         None
     } else {
@@ -284,6 +281,15 @@ fn begin<H: Host>((session, actor): (&Arc<H>, ActorId), input: TrackRef, ((lane,
     }
     spawn((session, actor), captures, task, output);
     Ok(job)
+}
+
+/// The text of `script` and what runs it, or why the command that names it is refused.
+fn source_of<H: Host>(session: &Arc<H>, script: ScriptId) -> Reply<Source> {
+    session.script(script).map_err(|why| match why {
+        NoScript::Unknown => settings_refused("the project has no such script"),
+        NoScript::Old => settings_refused("the script is from an older version of the app: bring it in on the Data page first"),
+        NoScript::NoLanguage(why) => Error::unavailable(why).into(),
+    })
 }
 
 /// The values a call of `source` gets: those its `settings` name, some replaced by `given`, an object of JSON.

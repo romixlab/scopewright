@@ -49,7 +49,7 @@ pub struct Process {
     /// The modules that write files.
     pub(crate) export_modules: Arc<sw_export_programs::ExportModules>,
     /// The steps tried as jobs, with their answers (AI-41).
-    pub(crate) tries: crate::data_steps::Tries,
+    pub(crate) tries: Arc<crate::data_steps::AllTries>,
     /// The charts being made (AI-43).
     pub(crate) charts: sw_session_host::at_once::AtOnce,
     /// The version of the app that exported files name.
@@ -58,6 +58,9 @@ pub struct Process {
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) folders: Mutex<Option<sw_paths::Folders>>,
+    /// What this PC keeps for every project and what is attached, once a call asked for it (DATA-8).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) data_places: Mutex<Option<Arc<sw_places::Places>>>,
     /// The spilled untitled projects left in the untitled folder at start, offered back by `session.untitled`
     /// (PLAT-20).
     #[cfg(not(target_arch = "wasm32"))]
@@ -72,8 +75,12 @@ pub struct Process {
     pub(crate) arranger: Mutex<Option<Arc<dyn Arranger>>>,
     /// The app's updater, once it gave one (PLAT-48).
     pub(crate) updater: Mutex<Option<Arc<dyn crate::updates::Updater>>>,
+    /// The firmware updates of the devices, and the app's updater (DEV-4).
+    pub(crate) firmware: Arc<sw_dfu::Desk>,
     /// The scripts of the sessions and their runs (SCR-1).
     pub(crate) scripts: Arc<sw_scripts::Scripting>,
+    /// The scripts that show the items of tracks (SCR-12).
+    pub(crate) looks: sw_looks::Looks,
     /// The app that takes the pictures of its windows, once it said so (AI-33).
     pub(crate) photographer: Mutex<Option<Arc<dyn crate::pictures::Photographer>>>,
     /// What the person drew around (PLAT-79).
@@ -90,6 +97,8 @@ pub struct Process {
     /// The roles, the project's labels of devices, and the devices last found.
     pub(crate) roles: Mutex<Bench>,
     pub(crate) bindings: Mutex<Bindings>,
+    /// The files that calls of agents on another PC may read (AI-32).
+    pub(crate) far_reads: Mutex<crate::far_reads::Leaves>,
     /// The line each UART port was last set to.
     pub(crate) lines: Arc<Lines>,
     /// What is remembered of each device over restarts and projects (REC-22).
@@ -155,12 +164,14 @@ impl Process {
             settings: common.settings.clone(),
             data_rules: Mutex::default(),
             export_modules: sw_export_programs::ExportModules::new(),
-            tries: crate::data_steps::Tries::default(),
+            tries: Arc::default(),
             charts: sw_session_host::at_once::AtOnce::default(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
             sessions: Mutex::new(Sessions::new(Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            data_places: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             recoverable: Mutex::default(),
             page_files: Mutex::default(),
@@ -169,7 +180,9 @@ impl Process {
             files: Mutex::default(),
             arranger: Mutex::default(),
             updater: Mutex::default(),
+            firmware: Arc::default(),
             scripts: common.scripts.clone(),
+            looks: sw_looks::Looks::default(),
             photographer: Mutex::default(),
             areas: Arc::default(),
             report_desk: Mutex::default(),
@@ -179,6 +192,7 @@ impl Process {
             demo: Mutex::default(),
             roles: Mutex::default(),
             bindings: Mutex::new(Bindings::default()),
+            far_reads: Mutex::default(),
             lines: Arc::default(),
             keeper: sw_recording::keeper::Keeper::new(common.tasks.clone()),
             inputs: sw_recording::sources::Inputs::default(),

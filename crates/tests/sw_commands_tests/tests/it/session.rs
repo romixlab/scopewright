@@ -99,7 +99,7 @@ async fn nothing_records_without_a_live_source() {
     let capture = bench.served.capture();
     let cx = Bench::person();
     let all = RecordSpecOwned { sources: None, onto: RecordOntoOwned::Gathering };
-    assert_eq!(refused(capture.record(&cx, all).await), Some(CaptureError::NoSources));
+    assert_eq!(refused(capture.record(&cx, all).await), Some(CaptureError::NoSources.into()));
     assert_eq!(capture.state(&cx).await.expect("readable"), CaptureState::Idle);
     assert_eq!(refused(capture.stop(&cx, None).await), Some(CaptureError::NotRecording));
 }

@@ -11,6 +11,9 @@ const NODE: &str = "device.dfu.node.node";
 /// The name, version and build of the running firmware.
 const SUMMARY: &str = "device.firmware.FIRMWARE";
 
+/// Why the web build updates no device: a browser shows the version only.
+pub const ELSEWHERE: &str = "The desktop app does the update.";
+
 /// The firmware of a device as it tells it.
 ///
 /// A Portwright's node names no image, its images carry no descriptor. The running version is in the summary.
@@ -33,16 +36,15 @@ impl Firmware {
         self.node.as_ref().is_some_and(|node| !node.offers.boot_control)
     }
 
-    /// Why this app cannot update the device; `None` when it can. `has_updater` says whether the app links an updater.
-    pub fn why_not(&self, has_updater: bool) -> Option<&'static str> {
+    /// Why this app cannot update the device; `None` when it can. `cannot` is why the session updates none, as
+    /// `firmware.status` tells it.
+    pub fn why_not<'a>(&self, cannot: Option<&'a str>) -> Option<&'a str> {
         if cfg!(target_arch = "wasm32") {
-            Some("The desktop app does the update.")
+            Some(ELSEWHERE)
         } else if self.has_no_bootloader() {
             Some("This firmware cannot restart into its bootloader.")
-        } else if has_updater {
-            None
         } else {
-            Some("This version of the app cannot update it yet.")
+            cannot
         }
     }
 
@@ -77,6 +79,12 @@ mod tests {
         let firmware = Firmware::default();
         assert!(firmware.version().is_none());
         assert!(!firmware.has_no_bootloader());
+    }
+
+    #[test]
+    fn a_session_that_updates_nothing_says_why() {
+        assert_eq!(Firmware::default().why_not(Some("no updater")), Some("no updater"));
+        assert_eq!(Firmware::default().why_not(None), None);
     }
 
     #[test]

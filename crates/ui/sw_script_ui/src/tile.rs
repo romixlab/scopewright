@@ -5,7 +5,7 @@ use crate::output;
 use crate::view::{ScriptAsk, ScriptView, written_out};
 use egui::{RichText, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType};
 use sw_commands::Commands;
-use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRunOn, ScriptRunStateOwned, ScriptUse};
+use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned, ScriptUse};
 use ve_theme::icons::ph;
 use ve_theme::split::{Split, SplitState};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
@@ -25,6 +25,7 @@ fn use_word(used_as: ScriptUse) -> &'static str {
         ScriptUse::Program => "program",
         ScriptUse::Analysis => "analysis",
         ScriptUse::Decoder => "decoder",
+        ScriptUse::Look => "look",
         // what a newer app has and this build cannot name
         _ => "script",
     }
@@ -41,7 +42,7 @@ pub(crate) fn choose(ui: &mut Ui, scripts: &[ScriptInfoOwned], (is_gone, is_wait
         ve_theme::props::hint(ui, "The project has no scripts yet.");
         return choice;
     }
-    ui.section_header("Scripts of the project", "The programs, analyses and decoders kept in the project");
+    ui.section_header("Scripts of the project", "The programs, analyses, decoders and looks kept in the project");
     ScrollArea::vertical()
         .id_salt("scripts")
         .auto_shrink([false; 2])
@@ -57,6 +58,7 @@ pub(crate) fn new_ones(ui: &mut Ui, is_waiting: bool) -> Option<Choice> {
         (ScriptUse::Program, "A program calls commands: it sets devices, captures and measures. You run it."),
         (ScriptUse::Analysis, "An analysis reads a track and writes others. It calls no commands."),
         (ScriptUse::Decoder, "A decoder reads items and writes decoded ones. It calls no commands."),
+        (ScriptUse::Look, "A look says how the items of a track are shown. It calls no commands."),
     ] {
         let button = ActionButton::new(format!("New {}", use_word(used_as)), help);
         if ui.add(button.disabled_because(is_waiting.then_some(WAITS))).clicked() {
@@ -77,7 +79,9 @@ pub(crate) fn listed(ui: &mut Ui, scripts: &[ScriptInfoOwned], shown: Option<Scr
                 choice = Some(Choice::Open(info.script));
             }
             ui.muted_label(use_word(info.used_as));
-            if info.waits {
+            if info.is_old {
+                ui.badge("older version", Tone::Warn, "It is read here and does not run before the Data page brings it in.");
+            } else if info.waits {
                 ui.badge("came with the project", Tone::Warn, "It has not run here yet. Read it before you run it.");
             }
         });
@@ -110,6 +114,7 @@ pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, is_waiting: bool, open: Opti
         let help = "Ends the script. What it set for its end with `on_end` still runs.";
         let is_pressed = ui.add(ActionButton::new("Stop", help).disabled_because(why)).clicked();
         asks.extend(running.filter(|_| is_pressed).map(|run| ScriptAsk::Stop { run: run.run }));
+        unguard(ui, running, waiting, &mut asks);
         let why = waiting.or_else(|| view.why_no_save());
         if ui
             .add(ActionButton::new("Save", "Keeps the text in the project. Run saves it too.").disabled_because(why))
@@ -130,6 +135,24 @@ pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, is_waiting: bool, open: Opti
         }
     });
     asks
+}
+
+/// The button that lets the outputs of `running` go on without the app. It says what is lost by that.
+fn unguard(ui: &mut Ui, running: Option<&ScriptRunOwned>, waiting: Option<&'static str>, asks: &mut Vec<ScriptAsk>) {
+    let guarded = running.and_then(|run| run.guarded.as_ref());
+    let levels = guarded.map(|guarded| guarded.levels.iter().map(|level| sw_panels::shown(level)).collect::<Vec<_>>().join(", "));
+    let help = format!(
+        "Now, if Scopewright or this PC dies, {} sets its outputs to the safe values itself. After a click it no longer \
+         does: the outputs stay as the script left them. Nothing else changes: when the script ends, is stopped, hangs or \
+         fails, Scopewright still sets its safe values.",
+        levels.as_deref().unwrap_or("the device")
+    );
+    let refused = guarded.and_then(|guarded| guarded.no_leave.as_ref().map(|why| why.as_str()));
+    let why = waiting.or_else(|| running.is_none().then_some("nothing runs"));
+    let why = why.or_else(|| guarded.is_none().then_some("no device guards the outputs of this script"));
+    let button = ActionButton::new("Unguard outputs", help).disabled_because(why.or(refused));
+    let is_pressed = ui.add(button).clicked();
+    asks.extend(running.filter(|_| is_pressed).map(|run| ScriptAsk::LeaveUnguarded { run: run.run }));
 }
 
 /// Run and its menu.
@@ -232,7 +255,9 @@ pub(crate) fn texts<R>(
 mod tests {
     use super::*;
     use egui_kittest::Harness;
-    use egui_kittest::kittest::Queryable as _;
+    use egui_kittest::kittest::{NodeT as _, Queryable as _};
+    use sw_script_api::GuardedOwned;
+    use ww_api::prelude::MaxLen;
 
     /// P2482#24dec-1041c
     #[test]
@@ -244,5 +269,35 @@ mod tests {
             });
             assert_eq!(harness.query_by_label("not closed off").is_some(), is_shown);
         }
+    }
+
+    /// Presses the button for a run that holds `guarded`: whether it is on, and what is asked then.
+    fn unguards(guarded: Option<GuardedOwned>) -> (bool, Vec<ScriptAsk>) {
+        let mut run = crate::output::tests::going(ScriptRunStateOwned::Waiting, 1);
+        run.guarded = guarded;
+        let mut harness = Harness::new_ui_state(
+            move |ui, asks: &mut Vec<ScriptAsk>| {
+                unguard(ui, Some(&run), None, asks);
+            },
+            Vec::new(),
+        );
+        let button = harness.get_by_label("Unguard outputs");
+        let is_on = !button.accesskit_node().is_disabled();
+        button.click();
+        harness.run_steps(2);
+        (is_on, harness.state().clone())
+    }
+
+    #[test]
+    fn a_person_unguards_only_what_a_device_guards_and_lets_go() {
+        let guarded = |no_leave: Option<&str>| GuardedOwned {
+            levels: MaxLen::new(vec![MaxLen::new("pw0.channel[0]".to_owned()).expect("short")]).expect("one"),
+            no_leave: no_leave.map(|why| MaxLen::new(why.to_owned()).expect("short")),
+        };
+        assert_eq!(unguards(None), (false, Vec::new()), "no device guards it");
+        assert_eq!(unguards(Some(guarded(Some("the device refuses it")))), (false, Vec::new()));
+        let (is_on, asks) = unguards(Some(guarded(None)));
+        assert!(is_on, "the device allows it");
+        assert!(matches!(asks.as_slice(), [ScriptAsk::LeaveUnguarded { .. }]), "{asks:?}");
     }
 }

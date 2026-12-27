@@ -13,8 +13,8 @@ use eventfull_dataset::{
 use eventfull_module_api::SettingsGroupOwned;
 use eventfull_step_api::{DrawnAs, DrawnOwned, StepModuleDyn};
 use eventfull_step_module::api::{
-    FigureOwned, FindingsOwned, InputInfoOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded, Rows,
-    StepInfoOwned,
+    FigureOwned, FindingsOwned, InputInfoOwned, LimitOwned, OutputColumnOwned, OutputOwned, PlanOwned, Relation, RequestOwned, RoleNeeded,
+    Rows, StepInfoOwned,
 };
 use eventfull_step_module::tables::{BandOwned, CellsOwned, ColumnAt, ColumnOwned, Measure, NoteLevel, NoteOwned, Place};
 use eventfull_step_module::{Desk, Module, Result as StepResult, Step, Work, column, need, share, unfit};
@@ -24,6 +24,7 @@ use sw_data_ui::{OpenTable, Reader, StepView, StepWish};
 use sw_modules::{InUse, Listed, StartError, StartedBy, StepModule, Stopping};
 use sw_session_host::{HeldTasks, Threads};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
+use ww_si::Ppm;
 
 const ACROSS: ColumnAt = ColumnAt { table: 0, column: 0 };
 const VALUES: ColumnAt = ColumnAt { table: 0, column: 1 };
@@ -513,6 +514,24 @@ fn figures_and_bands_have_their_errors() {
 }
 
 #[test]
+fn what_did_not_show_has_its_limit_and_counts_as_a_result() {
+    let findings = FindingsOwned {
+        limits: vec![LimitOwned {
+            name: "Height at 1590 1/cm".into(),
+            unit: "Cnt".into(),
+            place: Place::All,
+            at_most: 244.0,
+            confidence: Ppm::new(950_000),
+        }],
+        ..FindingsOwned::default()
+    };
+    let mut window = Window::of(Plan { findings, is_bare: true, ..Plan::default() });
+    window.end();
+    window.h.get_by_label("Height at 1590 1/cm: at most 244 Cnt (95 %)");
+    assert!(window.h.query_by_label("The step found nothing.").is_none());
+}
+
+#[test]
 fn the_caller_is_asked_to_keep_and_to_close() {
     let mut window = Window::of(Plan::default());
     window.click("Keep");
@@ -527,6 +546,7 @@ fn the_caller_is_asked_to_keep_and_to_close() {
     assert_eq!((made.by.module.as_str(), made.by.entry.as_str()), ("org.example.steps", "take-two"));
     assert_eq!(made.inputs[0].columns, [("shift".to_owned(), 0), ("counts".to_owned(), 1)]);
     assert_eq!(made.made.tables[0].name, "Less two");
+    assert_eq!(made.settings, "", "nothing was set");
 }
 
 #[test]

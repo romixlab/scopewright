@@ -6,9 +6,8 @@ use core::fmt;
 use core::time::Duration;
 use std::io;
 use std::path::Path;
-use std::process::{ChildStdin, ChildStdout};
 use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
-use sw_process::{Death, Running};
+use sw_process::{Death, Input, Output, Running};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Millis};
 
@@ -68,7 +67,7 @@ impl core::error::Error for WorkerError {
 pub struct Worker {
     /// Its process, until it is found to be gone.
     running: Option<Running>,
-    to: ChildStdin,
+    to: Input,
     /// How long it may take for one answer.
     patience: Millis<u32>,
     /// One message each, read on a thread of its own so that a wait can end; closed when the process ends.
@@ -146,7 +145,7 @@ impl Worker {
 }
 
 /// Sends every message of `from` on, until it ends or nobody listens.
-fn forward(mut from: ChildStdout, answers: &SyncSender<Result<Vec<u8>, FrameError>>) {
+fn forward(mut from: Output, answers: &SyncSender<Result<Vec<u8>, FrameError>>) {
     while let Some(message) = frame::read(&mut from).transpose() {
         let failed = message.is_err();
         if answers.send(message).is_err() || failed {

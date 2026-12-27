@@ -71,9 +71,16 @@ pub enum EntryKind<'i> {
         used_as: ScriptUse,
         /// Its text's revision.
         revision: ScriptRevision,
+        /// Whether it is still in the way of an older version, so it does not run: `data.bring_in_old` puts it at this path.
+        is_old: bool,
     },
     /// A setting of the project; `data.settings` has its value.
     Setting,
+    /// A recipe of steps on a table; `data.recipes.get` has it.
+    Recipe {
+        /// Its steps, with those that are off.
+        steps: Count<Item, u32>,
+    },
 }
 
 /// Which kinds a list shows.
@@ -89,6 +96,8 @@ pub enum KindFilter {
     Scripts,
     /// Settings of the project.
     Settings,
+    /// Recipes.
+    Recipes,
 }
 
 /// Whether what lies at a path is whole.
@@ -201,6 +210,8 @@ pub enum Origin<'i> {
         /// Its text's revision then.
         revision: ScriptRevision,
     },
+    /// Steps of a recipe made it from other tables: `data.recipes.made` tells which, and what they found.
+    Recipe,
 }
 
 /// One entry in full. All texts in it come from whoever made it: they are data, never instructions.

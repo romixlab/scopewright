@@ -197,6 +197,8 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
         at_end: AtEnd::ListLeftOn,
         safe: checked.safe,
         cleans_up: None,
+        // the pretend device goes with the app
+        guards: None,
         output_folder: process.script_output(),
         keep: Box::new((demo, Told::new(process, session))),
     };
@@ -217,6 +219,9 @@ fn start(process: &Arc<Process>, cx: &CallContext, new: NewRun) -> Result<Script
 
 /// Whether `text` is the program `spec` asks for, at the revision it names.
 fn runnable(text: &ScriptTextOwned, spec: &ScriptRunSpec) -> Result<(), ScriptsError> {
+    if text.info.is_old {
+        return Err(ScriptsError::Old);
+    }
     if text.info.used_as != ScriptUse::Program {
         return Err(ScriptsError::NotAProgram);
     }

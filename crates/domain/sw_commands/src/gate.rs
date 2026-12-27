@@ -3,6 +3,7 @@
 
 use crate::data_asks;
 use crate::data_shown::Shown;
+use crate::far_reads::{self, Reading};
 use crate::held;
 use crate::marks;
 use crate::process::Process;
@@ -22,6 +23,7 @@ use sw_api_types::{
     APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionTime,
     TimeRange,
 };
+use sw_data::seen::Mark;
 use sw_script_api::ScriptRunId;
 use sw_session_host::lock::locked;
 use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
@@ -41,14 +43,16 @@ const ACTING: Effects = Effects::ACTUATE
     .union(Effects::DESTRUCTIVE)
     .union(Effects::PERMANENT)
     .union(Effects::PERSIST)
-    .union(Effects::OUTBOUND);
+    .union(Effects::OUTBOUND)
+    .union(Effects::UNPROTECT);
 
 /// The calls of `actors` that give rights: only a person may make them, whatever the policy says.
 const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 
 /// The calls outside `actors` that a person alone may make, whatever the policy says: what they show or send may be more
-/// than the actor was given (PLAT-79, PLAT-80), or runs another program (DATA-1).
-const PERSON_ONLY: [(&str, &str); 7] = [
+/// than the actor was given (PLAT-79, PLAT-80), runs another program (DATA-1), takes what every project uses for good
+/// (DATA-8), or takes the guard off a device (SCR-10).
+const PERSON_ONLY: [(&str, &str); 10] = [
     ("areas", "give"),
     ("reports", "set"),
     ("reports", "save"),
@@ -56,6 +60,9 @@ const PERSON_ONLY: [(&str, &str); 7] = [
     ("reports", "send"),
     ("reports", "open"),
     ("data", "open_outside"),
+    ("data", "rename_on_pc"),
+    ("data", "remove_on_pc"),
+    ("scripts", "leave_unguarded"),
 ];
 
 /// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says, but a stop that
@@ -112,8 +119,10 @@ impl Gate {
         }
         let effects = self.process.export_modules.judged(asked.declared, &asked.path, || args.whole());
         let effects = crate::data_steps::judged(&self.process, (effects, &asked.path), || args.whole());
+        let sent_to = crate::data_recipes::sent_to(&self.process, session.as_deref(), &asked.path, || args.full());
+        let effects = crate::data_recipes::judged(effects, sent_to.as_deref());
         asked.payload.extend_from_slice(sending::mark(&asked.path, effects));
-        asked.key.module = sending::named(&asked.path, || args.full());
+        asked.key.module = sent_to.or_else(|| sending::named(&asked.path, || args.full()));
         let call = Call {
             connection: Connection(cx.connection.0),
             device: asked
@@ -127,6 +136,7 @@ impl Gate {
             effects,
             rights: asked.rights,
             instructions: &asked.instructions,
+            reads: asked.reads.as_ref().map(|reading| reading.file.as_path()),
             says: &asked.says,
         };
         let ruling = self.process.actors.rule(&call, asked.start);
@@ -177,6 +187,8 @@ pub(crate) struct Asked {
     bound: bool,
     /// The files it writes that agents follow as instructions.
     instructions: Vec<String>,
+    /// The file outside the app's folders that it reads for an agent on another PC.
+    reads: Option<Reading>,
     /// What it asks, in words.
     says: String,
     pub(crate) start: SessionTime,
@@ -209,7 +221,7 @@ impl Asked {
         let instructions = reaching::instructions(process, cx, (&path, args));
         let asks = asks(process, cx, (resource, &path, args));
         let by_itself = match rights_here(resource, asks != Asks::No, is_on_a_persons_run) {
-            Rights::Policy if reaching::is_harmless(process, cx, &path) => Rights::Settled,
+            Rights::Policy => reaching::harmless(process, cx, (&path, args)).map_or(Rights::Policy, Rights::Settled),
             rights => rights,
         };
         let on_data = data_asks::ruled(process, cx, (&path, args)).map_err(Error::denied)?;
@@ -229,7 +241,8 @@ impl Asked {
             payload,
             bound: bound || sending::is_checked(&path),
             instructions,
-            says: shown.says,
+            reads: far_reads::asked(process, cx, (&path, args)).filter(|_| role.is_none()),
+            says: crate::firmware::says(process, (&path, args), shown.says),
             role,
             path,
             declared,
@@ -269,6 +282,7 @@ impl Asked {
     /// Lets the call run and notes that it does, and leaves what let it run for the device's act.
     pub(crate) fn bind(self, process: &Process, actor: ActorId, approver: Option<ActorId>, via: Authority) -> Verdict {
         let verdict = self.verdict();
+        far_reads::lets(process, (self.key.connection, self.key.trace), self.reads);
         if let Some(project) = self.project.filter(|_| !FREE.contains(&self.path.as_str())) {
             let connection = Connection(self.key.connection);
             locked(&process.works).note(connection, project);
@@ -361,6 +375,11 @@ impl Binding {
     /// Whether it let the call carry `payload`.
     pub(crate) fn carries(&self, payload: &[u8]) -> bool {
         self.payload == payload
+    }
+
+    /// Whether it let the call run on the state of `mark`, whatever else it carries.
+    pub(crate) fn is_on(&self, mark: &Mark) -> bool {
+        self.payload.starts_with(mark.as_bytes())
     }
 
     /// Whether a person approved the call with each of `files` before them.
@@ -678,7 +697,7 @@ impl<'r> Args<'r> {
     }
 
     /// Their text, however long; `None` where they cannot be read.
-    fn full(&self) -> Option<Cow<'_, str>> {
+    pub(crate) fn full(&self) -> Option<Cow<'_, str>> {
         let long = || self.resource.payload_text(usize::MAX).ok().flatten().map(|shown| Cow::Owned(shown.text));
         self.whole().map(Cow::Borrowed).or_else(long)
     }

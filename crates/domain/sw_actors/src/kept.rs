@@ -13,7 +13,8 @@ mod file;
 
 pub(crate) use file::Store;
 
-use crate::policy::Device;
+use crate::far::{self, FarText};
+use crate::policy::{self, Device};
 use crate::registry::Connection;
 use crate::ruling::{Call, clipped};
 use crate::{Actors, Settled, State, actor, fit, person, seen};
@@ -43,13 +44,15 @@ pub(crate) struct Scope {
     pub(crate) pc: Option<String>,
     /// The device by the hub's key, and the role it had; `None` for the app.
     pub(crate) device: Option<(String, String)>,
+    /// It is for the reading of files of this PC, which has no effects, and for nothing else.
+    pub(crate) files: bool,
 }
 
 impl Scope {
-    /// Whether both are for the same program on the same PC and the same device, whatever its role.
+    /// Whether both are for the same program on the same PC and the same device, whatever its role, or both for files.
     fn is_same(&self, other: &Self) -> bool {
         let key = |scope: &Self| scope.device.as_ref().map(|(key, _)| key.clone());
-        self.program == other.program && self.pc == other.pc && key(self) == key(other)
+        self.program == other.program && self.pc == other.pc && self.files == other.files && key(self) == key(other)
     }
 }
 
@@ -133,20 +136,36 @@ pub(crate) fn names_one_device(key: &str) -> bool {
     is_usb && has_text() && has_text() && has_text()
 }
 
-/// The scope in which a yes to `call`, made for the actor `of`, can be kept; `asked` are the effects that ask, those of
-/// `written` by a rule that a person wrote.
-pub(crate) fn scope_of(state: &State, call: &Call<'_>, of: ActorId, (asked, written): (Effects, Effects)) -> Result<Scope, NotKept> {
+/// The commands no yes is kept for, and that no kept one covers: a picture of what is marked private or of the whole window,
+/// another release in the place of this one, and another firmware in a device.
+const GUARDED: [&str; 4] = ["firmware.update", "picture.private_tile", "picture.window", "updates.switch"];
+
+/// Whether a yes to the command of the app at `path` is never kept, whatever its effects are.
+pub fn is_guarded(path: &str) -> bool {
+    GUARDED.contains(&path)
+}
+
+/// Why no yes to `call` can be kept, whoever made it; `asked` are the effects that ask, those of `written` by a rule that a
+/// person wrote.
+fn ruled_out(call: &Call<'_>, (asked, written): (Effects, Effects)) -> Option<NotKept> {
     if call.asks_each_time() || call.once {
-        return Err(NotKept::EachTime);
+        Some(NotKept::EachTime)
+    } else if is_guarded(call.path) {
+        Some(NotKept::Guarded)
+    } else if policy::is_by_hand(call.effects.union(asked)) {
+        Some(NotKept::Permanent)
+    } else if call.effects.is_empty() || !call.effects.unknown().is_empty() {
+        Some(NotKept::Undeclared)
+    } else {
+        (written != Effects::NONE).then_some(NotKept::OwnRule)
     }
-    if call.effects.union(asked).contains(Effects::PERMANENT) {
-        return Err(NotKept::Permanent);
-    }
-    if call.effects.is_empty() || !call.effects.unknown().is_empty() {
-        return Err(NotKept::Undeclared);
-    }
-    if written != Effects::NONE {
-        return Err(NotKept::OwnRule);
+}
+
+/// The scope in which a yes to `call`, made for the actor `of`, can be kept; `asks` are the effects that ask, and those of
+/// them that a rule written by a person asks about.
+pub(crate) fn scope_of(state: &State, call: &Call<'_>, of: ActorId, asks: (Effects, Effects)) -> Result<Scope, NotKept> {
+    if let Some(why) = ruled_out(call, asks) {
+        return Err(why);
     }
     let tile = state.registry.tile_of(of).ok_or(NotKept::NoAgent)?;
     let program = tile.program().ok_or(NotKept::NoAgent)?;
@@ -164,7 +183,20 @@ pub(crate) fn scope_of(state: &State, call: &Call<'_>, of: ActorId, (asked, writ
         program: program.to_owned(),
         pc: tile.pc().map(str::to_owned),
         device,
+        files: false,
     })
+}
+
+/// The scope in which a yes to reading files of this PC can be kept for `actor`: that of the agent on another PC it is, runs
+/// for, or holds the text of. None is kept for a script of several.
+pub(crate) fn files_scope(state: &State, actor: ActorId) -> Result<Scope, NotKept> {
+    let FarText::Of { program, pc } = far::text_by(state, actor) else {
+        return Err(NotKept::NoAgent);
+    };
+    if state.kept.store.is_none() {
+        return Err(NotKept::NoFiles);
+    }
+    Ok(Scope { program, pc: Some(pc), device: None, files: true })
 }
 
 /// What an approval says of `scope`.
@@ -215,6 +247,7 @@ fn told(entry: &Entry, id: GrantId) -> Option<KeptGrantOwned> {
         pc,
         device,
         role,
+        files: entry.scope.files,
         effects: entry.effects,
         given: entry.given,
         used: entry.used,
@@ -233,6 +266,22 @@ impl Actors {
     pub fn keep_in(&self, folder: &std::path::Path, wall_zero: WallTime) {
         let store = Arc::new(Store::new(folder, wall_zero));
         self.lock().kept.store = Some(store);
+    }
+
+    /// Whether the caller on `connection` asks before it reads a file outside the app's folders: an agent on another PC,
+    /// its script or one that holds its text, unless a person said always. It reads a file.
+    pub fn asks_to_read(&self, connection: Connection) -> bool {
+        let (scope, store) = {
+            let state = self.lock();
+            if !crate::is_far(&state, connection) {
+                return false;
+            }
+            let Some(caller) = state.registry.on(connection) else { return true };
+            (files_scope(&state, caller.id), state.kept.store())
+        };
+        let (Ok(scope), Some(store)) = (scope, store) else { return true };
+        let list = store.read().unwrap_or_default();
+        !list.iter().any(|entry| entry.covers(&scope, Effects::NONE))
     }
 
     /// Whether `grant` is one kept on this PC, so [Self::revoke] writes a file.
@@ -274,7 +323,8 @@ impl Actors {
             let scope = taken.scope.map_err(not_kept)?;
             let store = state.kept.store().ok_or(not_kept(NotKept::NoFiles))?;
             let given = store.wall(now);
-            Ok((Entry { scope, effects: taken.asked, given, used: Some(given) }, store))
+            let effects = if scope.files { Effects::NONE } else { taken.asked };
+            Ok((Entry { scope, effects, given, used: Some(given) }, store))
         })?;
         let written = store.add(&entry, TURN_MAX);
         self.change(|state| {

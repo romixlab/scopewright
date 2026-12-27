@@ -17,10 +17,15 @@ pub(super) struct Folder {
 impl Folder {
     /// Opens the folder at `path`, made if it is not there. One that `is_fixed` lies at that very path, with no link on the way.
     pub(super) fn open(path: &Path, is_fixed: bool) -> Result<Self, IoError> {
+        if is_fixed {
+            // looked at before a folder is made: none is made elsewhere
+            let there = path.ancestors().find(|part| part.symlink_metadata().is_ok()).unwrap_or(path);
+            check(&there.canonicalize()?, there)?;
+        }
         std::fs::create_dir_all(path)?;
         let (open, at, real) = opened(path)?;
-        if is_fixed && real != path {
-            return Err(IoError::new(ErrorKind::PermissionDenied, "the folder leads elsewhere now"));
+        if is_fixed {
+            check(&real, path)?;
         }
         Ok(Self { at, _open: open })
     }
@@ -29,6 +34,14 @@ impl Folder {
     pub(super) fn place(&self, place: &Path) -> PathBuf {
         self.at.join(place.file_name().unwrap_or(OsStr::new("")))
     }
+}
+
+/// Refuses a folder at `path` that lies at another place, `real`.
+fn check(real: &Path, path: &Path) -> Result<(), IoError> {
+    if real != path {
+        return Err(IoError::new(ErrorKind::PermissionDenied, "the folder leads elsewhere now"));
+    }
+    Ok(())
 }
 
 /// The folder at `path` open, the path to write by, and where it lies.

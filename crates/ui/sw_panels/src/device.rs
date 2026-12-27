@@ -70,6 +70,8 @@ pub struct DevicePanel<M> {
     /// The window's clock at the last frame.
     now: Millis<u64>,
     waiting: Vec<Waiting>,
+    /// Those of `waiting` that need no device under the role.
+    apart: Vec<&'static str>,
     refused: BTreeMap<&'static str, String>,
     last: Option<Result<String, String>>,
     questions: Questions,
@@ -93,6 +95,7 @@ impl<M: Model> DevicePanel<M> {
             read_due: None,
             now: Millis::new(0),
             waiting: Vec::new(),
+            apart: Vec::new(),
             refused: BTreeMap::new(),
             last: None,
         }
@@ -142,14 +145,15 @@ impl<M: Model> DevicePanel<M> {
             // The calls of a panel answer their failures; only the runtime's end cancels one.
             Err(why) => {
                 self.waiting.clear();
+                self.apart.clear();
                 self.last = Some(Err(why));
             }
         }
     }
 
-    /// Answers no to the question of a request whose device went away.
+    /// Answers no to the question of a request whose device went away; one that needs no device goes on.
     fn leave_no_question(&mut self) {
-        if self.device.is_some() || self.waiting.is_empty() {
+        if self.device.is_some() || self.waiting.len() == self.apart.len() {
             return;
         }
         if let Some(id) = self.questions.current().map(|question| question.id) {
@@ -219,6 +223,7 @@ impl<M: Model> DevicePanel<M> {
 
     fn answered(&mut self, request: &'static str, result: Result<String, Failed>) {
         self.waiting.retain(|waiting| waiting.request != request);
+        self.apart.retain(|apart| *apart != request);
         let result = result.or_else(|failed| question::not_sent(&failed).ok_or_else(|| failed.to_string()));
         match &result {
             Ok(_) => drop(self.refused.remove(request)),
@@ -269,7 +274,10 @@ impl<M: Model> DevicePanel<M> {
         }
         let call = async move { Ok(Told::Answered(request, asked.await, Vec::new())) };
         match self.feed.send(|| spawn(&self.api, request, move |_| call)) {
-            Ok(()) => self.waiting.push(Waiting { request, since: self.now }),
+            Ok(()) => {
+                self.waiting.push(Waiting { request, since: self.now });
+                self.apart.push(request);
+            }
             Err(full) => self.answered(request, Err(Failed::new(full.to_string()))),
         }
     }
@@ -277,6 +285,11 @@ impl<M: Model> DevicePanel<M> {
     /// The device's state as far as it is known.
     pub fn model(&self) -> &M {
         &self.live.model
+    }
+
+    /// The command API the panel calls, which asks the person before a dangerous call.
+    pub fn api(&self) -> &Api {
+        &self.api
     }
 
     /// Where the panel stands with its device.

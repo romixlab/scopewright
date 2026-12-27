@@ -5,15 +5,17 @@
 //! to list or open a device: only a move into the hub starts one.
 
 mod device;
+mod hold;
 mod list;
 mod marks;
 
 use crate::client;
 use crate::lock::locked;
-use crate::port::{Follower, HubPort, Listing, PortError, Route, Sound, Sources};
+use crate::port::{Follower, HoldRefused, HubPort, Listing, PortError, Route, Sound, Sources};
 use core::time::Duration;
 use device::OpenedDevices;
 use futures_lite::future::or;
+pub use hold::{HeldLevel, HoldEnd, HoldWrite, LevelHold, NotKept};
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -226,6 +228,18 @@ impl HubPort for WwHub {
             inner.changed.notify_one();
             moved
         })
+    }
+
+    fn hold(&self, key: &str, level: &[u32]) -> BoxFuture<'static, Result<HeldLevel, HoldRefused>> {
+        let client = locked(&self.inner.opened).client(key);
+        let level = level.to_vec();
+        let taken = self.on_runtime(async move {
+            Ok(match client {
+                Some(client) => hold::take(client.cmd().clone(), level).await,
+                None => Err(HoldRefused::Refused("the device is not open".to_owned())),
+            })
+        });
+        Box::pin(async move { taken.await.unwrap_or_else(|e| Err(HoldRefused::Refused(e.to_string()))) })
     }
 
     fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {

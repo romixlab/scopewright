@@ -55,6 +55,15 @@ fn a_process_that_is_not_there_is_a_fault_with_the_reason() {
 }
 
 #[test]
+fn a_look_whose_process_speaks_nonsense_is_a_fault() {
+    for program in ["garbage.sh", "endless_frame.sh", "dies.sh", "closes.sh"] {
+        let made = processes(program).look("", &Limits::default(), Arc::new(|| Go::On));
+        let fault = made.err().expect("it is no look");
+        assert_eq!(fault.kind, FaultKind::Died, "{program}: {fault}");
+    }
+}
+
+#[test]
 fn a_process_that_ignores_a_stop_is_ended() {
     let host = FakeHost::default();
     host.stop_after(sw_script::Steps::new(0));
