@@ -21,6 +21,7 @@ tests:
   - crates/product/scopewright/tests/it/video_live.rs
   - crates/product/scopewright/tests/it/video_private.rs
   - crates/product/scopewright/tests/it/video_floats.rs
+  - crates/product/scopewright/tests/it/video_voice.rs
 ---
 
 - `picture.video.start` films what is on screen until `stop`, or until the length it was given. Without one there is no limit.

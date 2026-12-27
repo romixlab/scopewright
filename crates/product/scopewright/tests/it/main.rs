@@ -87,5 +87,6 @@ mod video_floats;
 mod video_live;
 mod video_private;
 mod video_render;
+mod video_voice;
 mod ways_in;
 mod windows;

@@ -206,7 +206,7 @@ pub(crate) fn stop(h: &mut App, session: &TestSession, clip: ClipId) -> ClipInfo
     }
 }
 
-fn info(session: &TestSession, clip: ClipId) -> ClipInfoOwned {
+pub(crate) fn info(session: &TestSession, clip: ClipId) -> ClipInfoOwned {
     session.commands().clips().one(Looks::Person, clip).expect("it is in the list")
 }
 
