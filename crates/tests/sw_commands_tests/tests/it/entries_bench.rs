@@ -1,7 +1,7 @@
 //! A bench run through the gate (SCR-13): each script of a span at its distance, while a new recording is made, and each
 //! way such a run ends.
 //!
-//! The scripts run on threads of their own, so the clock of a test stands but for what the test moves: see [Still].
+//! The scripts run on threads of their own, so the clock of a test stands but for what the test moves: see [still].
 
 use crate::Bench;
 use crate::scripts::{agent, person, text};
@@ -133,17 +133,13 @@ impl Language for Bends {
     }
 }
 
-/// While it lives the paused clock moves only as the test says: tokio does not run ahead to the next timer while a
+/// While the answer lives the paused clock moves only as the test says: tokio does not run ahead to the next timer while a
 /// blocking task goes on.
-struct Still(Sender<()>);
-
-impl Still {
-    fn new() -> Self {
-        let (held, until) = channel();
-        // it ends once the sender is dropped
-        tokio::task::spawn_blocking(move || until.recv().ok());
-        Self(held)
-    }
+fn still() -> Sender<()> {
+    let (held, until) = channel();
+    // it ends once the sender is dropped
+    tokio::task::spawn_blocking(move || until.recv().ok());
+    held
 }
 
 /// A bench with entries on its timeline.
@@ -151,7 +147,7 @@ struct Timeline {
     bench: Bench,
     language: Arc<Bends>,
     /// Dropped with the test, so that its runtime can end.
-    _still: Still,
+    _still: Sender<()>,
 }
 
 fn at(millis: i64) -> SessionTime {
@@ -178,7 +174,7 @@ impl Timeline {
     fn on(bench: Bench) -> Self {
         let language = Arc::new(Bends { runtime: Handle::current(), seen: Mutex::default() });
         bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
-        Self { bench, language, _still: Still::new() }
+        Self { bench, language, _still: still() }
     }
 
     /// Puts a script that holds `holds` at `place`; it is named after its text.
