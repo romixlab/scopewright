@@ -1,16 +1,16 @@
 //! The choice of the chip whose registers show, out of every register map the app has.
 
 use egui::{ComboBox, Ui, WidgetInfo, WidgetType};
-use sw_regmap::{MAPS, RegisterMap};
+use sw_regmap::{ChipMap, MAPS, RegisterMap};
 use ve_theme::Tip;
 
 /// What the choice says before a chip was chosen.
 const NONE_YET: &str = "Choose a chip";
 
 /// Draws the choice of a chip, `chosen` so far; the chip the person picks now.
-pub fn chip_choice(ui: &mut Ui, chosen: Option<&'static RegisterMap>) -> Option<&'static RegisterMap> {
+pub fn chip_choice(ui: &mut Ui, chosen: Option<&ChipMap>) -> Option<&'static RegisterMap> {
     let mut picked = None;
-    let shown = chosen.map_or(NONE_YET, |map| map.chip);
+    let shown = chosen.map_or(NONE_YET, |map| &*map.chip);
     let combo = ComboBox::from_id_salt("regmap-chip")
         .selected_text(shown)
         .show_ui(ui, |ui| {
