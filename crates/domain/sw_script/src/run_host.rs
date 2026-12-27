@@ -7,6 +7,7 @@ use crate::host::{Args, Call, Go, Host, HostError, Next, Op, StreamId};
 use crate::limits::{Limits, Steps};
 use crate::lock::locked;
 use crate::names::Names;
+use crate::pace::{Pace, Turn};
 use crate::run::{AtEnd, Run, Time};
 use crate::safe::Safe;
 use crate::table::Table;
@@ -49,6 +50,7 @@ pub struct RunHost {
     pub(crate) time: Arc<dyn Time>,
     limits: Limits,
     cleans_up: Option<Arc<dyn CleansUp>>,
+    pace: Option<Arc<Pace>>,
     done: Mutex<Done>,
     /// The safe values the app could not set.
     pub(crate) unset: Mutex<Vec<String>>,
@@ -57,8 +59,13 @@ pub struct RunHost {
 
 impl RunHost {
     /// The host of `run`, which calls `api`, within `limits`, and says to `cleans_up` which calls take back what the
-    /// run did.
-    pub(crate) fn new(run: Arc<Run>, (api, table): (Api, Arc<Table>), (limits, cleans_up): (Limits, Option<Arc<dyn CleansUp>>)) -> Self {
+    /// run did. `pace` holds it to its share of the processor.
+    pub(crate) fn new(
+        run: Arc<Run>,
+        (api, table): (Api, Arc<Table>),
+        (limits, cleans_up): (Limits, Option<Arc<dyn CleansUp>>),
+        pace: Option<Arc<Pace>>,
+    ) -> Self {
         let names = Arc::new(Names::of(&table));
         let known = Mutex::new(Known { table, names, again: None });
         let time = run.time.clone();
@@ -69,6 +76,7 @@ impl RunHost {
             time,
             limits,
             cleans_up,
+            pace,
             done: Mutex::default(),
             unset: Mutex::default(),
             streams: Mutex::default(),
@@ -86,7 +94,9 @@ impl RunHost {
 
     /// [Self::wait], which calls `at_stop` when the script is to end before `future` is ready, while that still stands.
     fn wait_or<T>(&self, state: ScriptRunStateOwned, future: impl Future<Output = T>, at_stop: impl FnOnce()) -> Result<T, HostError> {
+        self.rests();
         self.hold();
+        self.keep_pace();
         if self.run.control.is_over(&*self.time) {
             return Err(HostError::Stopped);
         }
@@ -101,7 +111,43 @@ impl RunHost {
         self.show(before);
         // paused during the wait: the script goes on when it is let go
         self.hold();
+        if let Some(pace) = &self.pace {
+            pace.computes(self.time.now());
+        }
         done.ok_or(HostError::Stopped)
+    }
+
+    /// The script waits from now on, for a command or a time.
+    fn rests(&self) {
+        if let Some(pace) = &self.pace {
+            pace.rests(self.time.now(), false);
+        }
+    }
+
+    /// A script that is paused does no work.
+    pub(crate) fn stands_still(&self) {
+        if let Some(pace) = self.pace.as_ref().filter(|_| self.run.control.is_paused()) {
+            pace.rests(self.time.now(), true);
+        }
+    }
+
+    /// Holds the script while it is above its share of the processor, and stops it once it passed a limit.
+    fn keep_pace(&self) {
+        let Some(pace) = &self.pace else { return };
+        loop {
+            match pace.turn(self.time.now()) {
+                Turn::On => return,
+                Turn::End => return self.run.control.stop(),
+                Turn::Hold(until) => {
+                    pace.rests(self.time.now(), true);
+                    let over = self.run.control.over(&*self.time);
+                    futures_lite::future::block_on(futures_lite::future::or(self.time.sleep_until(until), over));
+                    if self.run.control.is_over(&*self.time) {
+                        return;
+                    }
+                }
+            }
+        }
     }
 
     /// Does `call`, and says so before it when it takes back what the run did: that much a run may still do once its
@@ -400,11 +446,16 @@ impl Host for RunHost {
         self.run.tick(|shown| shown.steps = Steps::new(shown.steps.get().saturating_add(steps.get())));
         self.hold();
         self.tend();
+        self.keep_pace();
+        if let Some(pace) = &self.pace {
+            pace.computes(self.time.now());
+        }
         if self.run.control.is_over(&*self.time) { Go::End } else { Go::On }
     }
 
     fn is_held(&self) -> bool {
-        self.run.control.is_paused()
+        let is_above = |pace: &Arc<Pace>| matches!(pace.turn(self.time.now()), Turn::Hold(_));
+        self.run.control.is_paused() || self.pace.as_ref().is_some_and(is_above)
     }
 
     fn lost(&self) {

@@ -71,6 +71,7 @@ mod settled;
 #[cfg(windows)]
 mod sound_card;
 #[cfg(unix)]
+mod start_page;
 mod stop;
 mod tabs;
 mod tiles;

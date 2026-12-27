@@ -185,7 +185,7 @@ impl eframe::App for Settled {
 
 /// The flag every app test sets: the start page's demo loop off, which moves on each frame and puts the start card
 /// under its lane.
-pub const NO_DEMO: (&str, &str) = ("start.demo_loop", "false");
+pub const NO_DEMO: (&str, &str) = ("start.page", "plain");
 
 /// The settings of an app test: the defaults with the flags `sets`, the demo loop off.
 pub fn layered(sets: &[(&str, &str)]) -> Layered {
