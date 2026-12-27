@@ -1,0 +1,4 @@
+format = "scopewright-regmap"
+version = 2
+[new]
+key = 1
