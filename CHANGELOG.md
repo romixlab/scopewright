@@ -285,6 +285,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The start page's menu stays open, and takes its click, while the page's lanes come (SCR-13).
 - The Meter panel's lanes keep their values over a dongle restart, start empty and draw back flow below zero (PWR-2).
 - A timeline that comes back into view shows one play bar from its first frame, not two (TL-233).
 - An input whose stream ends and opens again keeps its state and place in the Record panel (REC-16).
