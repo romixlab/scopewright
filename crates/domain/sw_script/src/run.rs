@@ -13,6 +13,7 @@ use crate::language::{Fault, FaultKind, Language};
 use crate::limits::{Limits, Steps};
 use crate::lock::locked;
 use crate::output::{Output, OutputFile};
+use crate::pace::Pace;
 use crate::run_host::RunHost;
 use crate::safe::{Declared, Safe};
 use crate::stopping::join_older;
@@ -99,6 +100,8 @@ pub struct NewRun {
     /// Takes the levels of the devices the script writes, for the case that the app dies (SCR-10); `None` for a run on
     /// devices nobody has to guard, such as the demo.
     pub guards: Option<Arc<dyn Guards>>,
+    /// How much it may work; `None` for a run a person or an agent started, which works as much as it needs (SCR-13).
+    pub pace: Option<Arc<Pace>>,
     /// Where the output goes that is no longer kept: a folder of the app's data. `None` drops it.
     pub output_folder: Option<PathBuf>,
     /// Dropped as the run ends: what holds the script's connection.
@@ -529,11 +532,22 @@ impl Drop for Ending<'_> {
 
 /// The work of a run's thread.
 fn work(new: NewRun, run: &Arc<Run>, others: &Mutex<Kept>) {
-    let NewRun { text, language, api, table, limits, at_end, cleans_up, keep, .. } = new;
+    let NewRun {
+        text,
+        language,
+        api,
+        table,
+        limits,
+        at_end,
+        cleans_up,
+        pace,
+        keep,
+        ..
+    } = new;
     // the end is told first, then the script's connection leaves
     let _keep = keep;
     let mut ending = Ending { run, others, at_end, result: None };
-    let own = Arc::new(RunHost::new(run.clone(), (api, table), (limits, cleans_up)));
+    let own = Arc::new(RunHost::new(run.clone(), (api, table), (limits, cleans_up), pace.clone()));
     let host: Arc<dyn Host> = own.clone();
     // a language that panics is told as such, after the values are back
     let ran = catch_unwind(AssertUnwindSafe(|| language.run(&text, &host, &limits)));
@@ -548,5 +562,9 @@ fn work(new: NewRun, run: &Arc<Run>, others: &Mutex<Kept>) {
     own.lets_go();
     // whatever the script made of it: its outputs are off, which is the first thing to know
     let lost = run.guarding.loss().map(|message| Fault { kind: FaultKind::Died, at: None, message });
-    ending.result = lost.map_or_else(|| ran.ok(), |lost| Some(Err(lost)));
+    // it was stopped for that, and is told why
+    let over = pace
+        .and_then(|pace| pace.why())
+        .map(|why| Fault { kind: FaultKind::Limit, at: None, message: why.to_owned() });
+    ending.result = lost.or(over).map_or_else(|| ran.ok(), |lost| Some(Err(lost)));
 }

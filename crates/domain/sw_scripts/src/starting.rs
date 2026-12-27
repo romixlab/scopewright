@@ -77,6 +77,7 @@ impl<H: ScriptHost> ScriptsArea<'_, H> {
             safe: ready.safe,
             cleans_up: Some(Arc::new(TakesBack(self.host.clone(), held.caller))),
             guards: self.host.guards(),
+            pace: None,
             output_folder: self.host.output_folder(),
             // dropped in this order: the end is told once the run's connection left
             keep: Box::new((held, Told::new(self.host, session.id()))),
