@@ -119,6 +119,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_describe`](crates/foundation/sw_describe) | foundation | What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |
+| [`sw_pcb`](crates/foundation/sw_pcb) | foundation | Pictures of circuit boards: a board snapshot from KiCad and the small file that names its parts, pins and nets, read into one picture in millimetres |
 | [`sw_process`](crates/foundation/sw_process) | foundation | Starts a program of ours over its standard input and output, limits its memory, confines it and ends it |
 | [`sw_regmap`](crates/foundation/sw_regmap) | foundation | Register maps of chips as data: registers, bit fields, enumerations and scaling, read by decoders and by the register editor |
 | [`sw_script_engine`](crates/foundation/sw_script_engine) | foundation | The engine a script runs in: Rhai compiled to bytecode, with limits on its steps, values and text, and its errors as faults |
@@ -215,6 +216,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_module_form`](crates/ui/sw_module_form) | ui | The settings of a module as a form, made from the model the module gives: a module the app has never seen gets the same rows as one of its own |
 | [`sw_net_ui`](crates/ui/sw_net_ui) | ui | Network panels: the packet list, the detail tree, flows |
 | [`sw_panels`](crates/ui/sw_panels) | ui | What every panel shares: the session's commands, and the window a widget is in |
+| [`sw_pcb_ui`](crates/ui/sw_pcb_ui) | ui | A board's picture as a panel draws it: its parts with outline, line work and pins, each pin in the colour of what it carries |
 | [`sw_portwright_ui`](crates/ui/sw_portwright_ui) | ui | Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles |
 | [`sw_recipe_ui`](crates/ui/sw_recipe_ui) | ui | The panel of a recipe: its steps in order, each on or off with its settings and findings, and the menu of the steps in use |
 | [`sw_record_ui`](crates/ui/sw_record_ui) | ui | The Record panel: every input with its live level, its own record button, its set-up and its trouble |

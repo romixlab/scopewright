@@ -1,7 +1,7 @@
 //! The Device panel: which dongle it is, the name and notes the person gave it, its firmware, last reset and counters
 //! (DEV-2).
 
-use crate::board::{BOARD, contact_tone};
+use crate::board::{BOARD, HEADER, PLUG, contact_tone};
 use crate::pins::sbu_said;
 use egui::{Label, Ui};
 use portwright_api::DataPath;
@@ -30,7 +30,7 @@ const FIRMWARE: &str = "device.firmware.FIRMWARE";
 const LAST_RESET: &str = "device.last_reset.last_reset";
 
 /// How large the picture of the board is drawn, points a millimetre, in a tile of the usual width and at most.
-const PICTURE_SCALES: (f32, f32) = (2.0, 4.0);
+const PICTURE_SCALES: (f32, f32) = (2.0, 6.0);
 /// The usual width of a tile's content, in points: from there on the picture grows with it.
 const USUAL_WIDTH: f32 = 396.0;
 /// The room of the names beside the picture.
@@ -113,14 +113,14 @@ fn picture(ui: &mut Ui, device: &DevicePanel<Info>, scale: f32) {
         Ok(board) => {
             let about = "The dongle from above, its plug to the left. The Pins panel shows what each pin carries.";
             let pins = &device.model().board.pins;
-            let picture = BoardPicture::new("Portwright", about, board)
+            let picture = BoardPicture::new("Portwright", about, board.board())
                 .contacts(|part, contact| contact_tone(pins, part, contact))
                 .scale(scale);
             let shown = picture.state(device.state()).show(ui);
-            shown.part(ui, "J501", "Plug", &plug_words(device));
+            shown.part(ui, PLUG, "Plug", &plug_words(device));
             let header = pins.header_holder().map(|holder| format!("H1 and H2: {}.", held(&holder)));
             let none = || unread(device, "header.io_function").to_owned();
-            shown.part(ui, "J701", "Header", &header.unwrap_or_else(none));
+            shown.part(ui, HEADER, "Header", &header.unwrap_or_else(none));
             Tip::new("Portwright").text(about).show(shown.response);
         }
         Err(why) => {

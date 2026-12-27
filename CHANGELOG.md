@@ -11,6 +11,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
 - `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
 - `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).
+- `library.boards`, `library.board` and `library.board_pins` tell a circuit board's parts and pins, read from its snapshot (DEV-39).
 - A device's card shows what it did last to protect itself, when and why, and who holds its outputs (DEV-38).
 - A device's card marks outputs without a safe state declared, and firmware too old to say (DEV-38).
 - A person sets how long a hold lasts, and whether a level keeps going without a program (DEV-38).
@@ -189,6 +190,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The board in the Pins and Device panels and the dips of the Power panel grow with their tile (DEV-2).
+- The Portwright's picture is drawn from its KiCad file; a chip's pad lights with what it carries (DEV-39).
 - Scripts of an older project run only once brought in; each then asks as new (SCR-1).
 - Scripts and agents are refused what weakens a protection of a device; the person is asked first (AI-3).
 - Setting a VBUS limit keeps the delay before the guard trips that the dongle has (PWR-1).

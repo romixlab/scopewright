@@ -1,0 +1,18 @@
+[package]
+name = "sw_pcb"
+description = "Pictures of circuit boards: a board snapshot from KiCad and the small file that names its parts, pins and nets, read into one picture in millimetres"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+serde = { workspace = true }
+# both files are TOML, and an error names the line
+toml = { workspace = true, features = ["parse"] }
+
+[lints]
+workspace = true

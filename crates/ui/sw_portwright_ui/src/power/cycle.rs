@@ -19,9 +19,11 @@ pub(super) const PULSE: &str = "plug.vbus_pulse";
 /// The shortest cut of VBUS by a cycle: the dongle measures VBUS before it switches on again.
 const VBUS_CUT_MIN: Millis<u32> = Millis::new(28);
 
-/// The width of a button and of a dip.
+/// The width of a button, and the least of a dip, which has the rest of its row.
 const BUTTON: f32 = 104.0;
 const DIP: f32 = 314.0;
+/// The room [Dip] keeps before it for the names of its lines.
+const DIP_NAMES: f32 = 62.0;
 /// From this time on, a measured one is written in milliseconds.
 const IN_MILLIS_FROM: Millis<u32> = Millis::new(1);
 /// The times a dip is marked at, in seconds.
@@ -92,7 +94,7 @@ pub(super) fn cycle(
         (Some(Kind::Data), cuts.data),
         (Some(Kind::Sideband), cuts.has_sbu()),
     ];
-    let dip = Dip::new("Off time", about, secs, scale).width(DIP).ticks(&CYCLE_TICKS);
+    let dip = Dip::new("Off time", about, secs, scale).ticks(&CYCLE_TICKS);
     let dip = rows.into_iter().fold(dip, |dip, (kind, falls)| dip.line(kind, falls));
     let dip = dip.state(cycling.cloned().unwrap_or_else(|| device.state()));
     let marks = if cycling.is_some() {
@@ -103,7 +105,10 @@ pub(super) fn cycle(
     let (button, dip) = Section::new(sign::CYCLE, "Power cycle").show_with(
         ui,
         |ui| ui.add(button),
-        |ui| dip.show_with(ui, |ui| *cuts = lines(ui, *cuts, &marks)),
+        |ui| {
+            let dip = dip.width(crate::rest(ui, DIP, DIP_NAMES));
+            dip.show_with(ui, |ui| *cuts = lines(ui, *cuts, &marks))
+        },
     );
     if let Some(wanted) = dip.wanted {
         match send::millis(rounded(Second::base(wanted))) {
@@ -153,7 +158,7 @@ pub(super) fn pulse(ui: &mut Ui, device: &DevicePanel<Power>, is_cycling: bool, 
     let (shortest, longest) = PULSE_TIMES;
     let scale = Second::from(shortest).to_f64()..=Second::from(longest).to_f64();
     let about = "From 10 µs to 1 s. The answer says the real time and how late it began. Drag the end of the dip.";
-    let dip = Dip::new("Pulse length", about, secs, scale).width(DIP).ticks(&PULSE_TICKS).state(device.state());
+    let dip = Dip::new("Pulse length", about, secs, scale).ticks(&PULSE_TICKS).state(device.state());
     let tokens = Tokens::of_ui(ui);
     let ink = if device.state() == State::Ready {
         tokens.colors.text
@@ -164,6 +169,7 @@ pub(super) fn pulse(ui: &mut Ui, device: &DevicePanel<Power>, is_cycling: bool, 
         ui,
         |ui| ui.add(button),
         |ui| {
+            let dip = dip.width(crate::rest(ui, DIP, DIP_NAMES));
             dip.show_with(ui, |ui| {
                 ui.horizontal(|ui| {
                     ui.add_space(tokens.space.xl);

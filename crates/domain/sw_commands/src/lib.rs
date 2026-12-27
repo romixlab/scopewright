@@ -16,6 +16,7 @@ mod app_reads;
 mod areas;
 mod asked;
 mod asking;
+mod boards;
 mod capture;
 mod charts;
 mod colour;

@@ -12,6 +12,8 @@ publish = false
 [dependencies]
 # what a panel's model wants of the dongle, kept up to date
 sw_tree = { workspace = true }
+# the picture of its board, and when a pin of it is live
+sw_pcb = { workspace = true }
 # the dongle's values in words, for tracks and lists
 sw_describe = { workspace = true }
 # the item of a decoded USB PD message, told as text

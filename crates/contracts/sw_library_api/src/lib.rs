@@ -10,7 +10,9 @@ use ww_api::prelude::*;
 use ww_i2c::I2cAddress;
 use ww_si::Bytes;
 
+mod boards;
 mod registers;
+pub use boards::*;
 pub use registers::*;
 
 /// Most decoders listed.
@@ -63,6 +65,25 @@ pub trait LibraryApi {
     /// value and how that value reads.
     #[effect(read)]
     fn regmap(id: MaxLen<&'i str, ID_MAX>, from: Option<MaxLen<&'i str, NAME_MAX>>) -> Result<RegmapPage<'i>, LibraryError>;
+
+    /// The pictures of circuit boards, at most [BOARDS_MAX]: those of the app and those of the caller's project, which
+    /// lie in `files/boards/`. Of two with one id only the project's is listed. One that cannot be read is listed with
+    /// the reason.
+    #[effect(read)]
+    fn boards() -> Result<MaxLen<RefVec<'i, BoardInfo<'i>>, BOARDS_MAX>, LibraryError>;
+
+    /// One board with the parts that stand out on it.
+    #[effect(read)]
+    fn board(id: MaxLen<&'i str, ID_MAX>) -> Result<BoardDetail<'i>, LibraryError>;
+
+    /// One page of the pins of `part` on a board, from the pin with the number `from` on: what each is called, its net,
+    /// what it carries and which property of the device tells whether it is live.
+    #[effect(read)]
+    fn board_pins(
+        id: MaxLen<&'i str, ID_MAX>,
+        part: MaxLen<&'i str, NAME_MAX>,
+        from: Option<MaxLen<&'i str, NAME_MAX>>,
+    ) -> Result<BoardPinsPage<'i>, LibraryError>;
 
     /// The chips that may sit at the 7-bit I2C address `address`, from 0x08 to 0x77, at most [CHIPS_AT_MAX]. It is a
     /// guess from a list of usual addresses: only the chip's own answer to a check tells which one it is.
@@ -183,6 +204,12 @@ pub enum LibraryError {
     Io,
     /// The file of a saved list is no list this version reads.
     NotAList,
+    /// No board of that id.
+    UnknownBoard,
+    /// The files of that board cannot be read; `library.boards` tells why.
+    BadBoard,
+    /// No part of that reference stands out on the board, or it has no pin of that number.
+    UnknownPart,
     /// No chip sits at that address: 0x08 to 0x77 are free for chips.
     BadAddress,
 }
