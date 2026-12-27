@@ -27,10 +27,14 @@ use tokio::time::Instant;
 use wire_weaver::call::{CallError, ErrorKind};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
+use ww_si::units::Byte;
 use ww_si::{Count, Millis, Percent};
 
 /// What a call that films answers.
 type Started = Result<ClipId, CallError<VideoError>>;
+
+/// What the setting `data.keep_free` leaves on the disk as it comes.
+const KEPT_FREE: Count<Byte, u64> = Count::new(10 << 30);
 
 const HOW: Filming = Filming {
     longest: None,
@@ -53,7 +57,10 @@ fn tile(number: u32) -> Subject {
 }
 
 /// The bench with its agent in [OWN], and the app that films.
+///
+/// Its disk has room, so that a save asks nothing.
 fn filmed(bench: &Bench) -> (sw_agent::Shown, Arc<FakeVideographer>) {
+    bench.commands.answer_disk_left(KEPT_FREE);
     let (seat, app) = shown(bench);
     let films = FakeVideographer::new(app);
     bench.commands.use_videographer(films.clone());
@@ -379,9 +386,7 @@ async fn an_agent_does_nothing_with_a_clip_of_the_person_or_of_another_agent() {
         assert_eq!(refused(video.frame(&cx, clip, start, Percent::new(100)).await), unknown);
         assert_eq!(refused(video.sheet(&cx, clip, SheetTimesOwned::Even(Count::new(1)), 600).await), unknown);
         assert_eq!(refused(video.file(&cx, clip).await), unknown);
-        // to write a file is asked about first, whoever's the clip is
-        let (saved, ()) = tokio::join!(video.save(&cx, clip, text("theirs.mp4"), SavedSounds::All), bench.approve_next());
-        assert_eq!(refused(saved), unknown);
+        assert_eq!(refused(video.save(&cx, clip, text("theirs.mp4"), SavedSounds::All).await), unknown);
         assert_eq!(refused(video.remove(&cx, clip).await), unknown);
         assert_eq!(video.clips(&owner).await.expect("the list").len(), 1, "it is still there");
         video.remove(&owner, clip).await.expect("its own");
@@ -432,10 +437,7 @@ async fn a_clip_is_saved_whole_or_with_its_mix_and_replaces_nothing() {
     let info = video.stop(&cx, clip).await.expect("it ends");
     assert_eq!(**info.sounds, [ClipSound::Mix, ClipSound::Data, ClipSound::Voice]);
 
-    let save = async |path: &str, sounds| {
-        let (saved, ()) = tokio::join!(video.save(&cx, clip, text(path), sounds), bench.approve_next());
-        saved
-    };
+    let save = async |path: &str, sounds| video.save(&cx, clip, text(path), sounds).await;
     let all = save("films/all", SavedSounds::All).await.expect("saved");
     let mix = save("films/mix.mp4", SavedSounds::Mix).await.expect("saved");
     assert!(mix < all, "two sounds are gone: {mix:?} of {all:?}");
@@ -449,6 +451,10 @@ async fn a_clip_is_saved_whole_or_with_its_mix_and_replaces_nothing() {
     let outside = bench.root.path().join("../film.mp4").display().to_string();
     let outside = save(&outside, SavedSounds::All).await;
     assert_eq!(refused(outside), Some(VideoError::PathRefused));
+
+    bench.commands.answer_disk_left(Count::new(KEPT_FREE.get() - 1));
+    let (short, ()) = tokio::join!(save("films/short", SavedSounds::Mix), bench.approve_next());
+    assert_eq!(short.expect("the person said yes"), mix, "a disk that runs short asks first");
     assert!(bench.commands.clips().unwanted().is_empty(), "what was saved is kept");
 }
 
