@@ -7,7 +7,8 @@
 //! worktree and would make build.rs stale on every build. Missing paths are not watched for the same reason.
 //!
 //! Also sets `SW_RELEASE_KEY` and `SW_BACKUP_KEY`, the key lines of `deploy/release-keys/{release,backup}.pub`, when
-//! both files are there (PLAT-48): a build without them never checks for updates.
+//! both files are there (PLAT-48): a build without them never checks for updates. With `nightly.pub` beside them it sets
+//! `SW_NIGHTLY_KEY` too (PLAT-84): without that file the build has no nightly channel.
 
 use std::process::Command;
 
@@ -45,6 +46,9 @@ fn release_keys() {
     if let (Some(release), Some(backup)) = (key("release.pub"), key("backup.pub")) {
         println!("cargo:rustc-env=SW_RELEASE_KEY={release}");
         println!("cargo:rustc-env=SW_BACKUP_KEY={backup}");
+        if let Some(nightly) = key("nightly.pub") {
+            println!("cargo:rustc-env=SW_NIGHTLY_KEY={nightly}");
+        }
     }
 }
 

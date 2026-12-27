@@ -8,6 +8,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The update channel `nightly` offers builds of the newest work, started by hand, once a build carries its key (PLAT-84).
+- Leaving or choosing `nightly` moves the app at once, also to an older version; no update does (PLAT-84).
+- `just nightly` builds, signs and publishes the branch `nightly` by hand, `just nightly COMMIT` a chosen commit (PLAT-84).
+- `just nightly` says when the newest commit brings back one the channel went back from (PLAT-84).
+- The app leaves `nightly` only when a readable settings file names another channel; the badge says why it stays (PLAT-84).
+- Reset of `updates.channel` in the Settings window writes `stable` into the file (PLAT-84).
+- `just release-sign` refuses on a PC that follows the channel `nightly` or keeps a nightly release (PLAT-84).
+- `deploy/nightly-signing.sh` stores the nightly key only once its branch, pull requests, runs and environment are checked (PLAT-84).
+- `install.sh` fetches from the tag of its own release, so a nightly's installs that nightly (PLAT-84).
 - The Power panel counts down when the plug goes off by itself; Renew and a menu set the time (PWR-1).
 - The Power panel and the timeline say when a plug is off because its set time ran out (PWR-1).
 - All sound tracks play together, mixed; M and S on their heads mute and solo them, like `view.solo` (FILE-19).
@@ -227,7 +236,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The setting `start.page` chooses the start page; `start.demo_loop = false` still turns the demo off (SCR-13).
 - `view.play`, `pause`, `glide` play the timeline from a place, to a place, and move its window (SCR-13).
 
-### Changed
+- Takes wire_weaver 0.27.0, ww_stdlib 0.29.0 and exact_units 0.3.1; older projects open as before (DEV-1).
 
 - Each large farm tile draws its dongle's current as a small lane with its lowest and highest value (DEV-35).
 - The GPIO panel draws each pin's level as a small lane, with a gap while the pin is off (GPIO-1).
@@ -277,6 +286,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - The Meter panel's lanes keep their values over a dongle restart, start empty and draw back flow below zero (PWR-2).
+- A timeline that comes back into view shows one play bar from its first frame, not two (TL-233).
+- An input whose stream ends and opens again keeps its state and place in the Record panel (REC-16).
 - Muting, soloing or starting a recording while sound plays leaves no gap, and the recording keeps its start (FILE-19).
 - Loading a layout leaves the playhead, play and sound as they are; only tiles, sizes and zoom change (PLAT-9, SCR-13).
 - The registers of an I2C bus start with no chip: the person chooses it, and no BQ76952 is assumed (I2C-3).

@@ -10,7 +10,8 @@ impl App {
     /// from it (PLAT-48); a restart closes `ctx`'s window.
     pub fn use_updates(&mut self, ctx: &egui::Context, source: Arc<dyn crate::updates::UpdateSource>, relaunch: ve_update::Relaunch) {
         let commands = self.session.commands().clone();
-        self.show_updates(ctx, crate::updates::Updates::new(source, self.values.values().updates, relaunch, commands));
+        let given = crate::updates::UpdatesRead::of(&self.host.settings.layered());
+        self.show_updates(ctx, crate::updates::Updates::new(source, given, relaunch, commands));
     }
 
     /// Shows beside the badge how the last run ended, where the launcher noted a crash nobody saw yet; the person can start
