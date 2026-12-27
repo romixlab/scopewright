@@ -32,6 +32,18 @@ pub(crate) use out::SoundOut;
 /// How often play looks again whether a take of sound records and other lanes joined, on the session's time.
 const LOOK_AGAIN: Ticks = Ticks(500_000_000);
 
+/// How the tracks under the playhead are heard.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) enum How {
+    /// As they are, added up.
+    #[default]
+    Plain,
+    /// Turned down now or a moment ago: together they go past full scale.
+    Limited,
+    /// Not yet: the mix changed, what was read before is played out and the new one is still read.
+    Late,
+}
+
 /// What a frame of playback works with.
 pub(crate) struct Stage<'a> {
     pub captures: &'a Captures,
@@ -103,9 +115,9 @@ impl Playback {
         self.playing.as_ref().map(Playing::troubles).unwrap_or_default()
     }
 
-    /// Whether the sound now, or a moment ago, was turned down: the tracks together go past full scale.
-    pub(crate) fn is_limited(&self) -> bool {
-        self.playing.as_ref().is_some_and(Playing::is_limited)
+    /// How the tracks of [Self::sounding] are heard.
+    pub(crate) fn how(&self) -> How {
+        self.playing.as_ref().map(Playing::how).unwrap_or_default()
     }
 
     /// Why sound plays without a device: it did not open.
@@ -345,7 +357,7 @@ impl Playback {
                 }
                 Device::Ready(device) => {
                     self.held = false;
-                    self.playing = Playing::new(found.mix, device, &self.out.wall, stage)?;
+                    self.playing = Playing::new(found.mix, device, &self.out, stage)?;
                 }
             }
             return Ok(());

@@ -3,7 +3,7 @@
 
 use crate::analyse::{Call, Done};
 use crate::names::lane_name;
-use crate::play::Playback;
+use crate::play::{How, Playback};
 use egui::{Response, Sense, Shape, Stroke, Ui, WidgetInfo, WidgetType, vec2};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
 use std::collections::{BTreeMap, BTreeSet};
@@ -11,7 +11,7 @@ use sw_api::Caller;
 use sw_api_types::{RunId, TRACKS_SHOWN_MAX, TrackId, TrackRef};
 use sw_capture::eventfull_store::LaneTrack;
 use sw_commands::{Commands, SoundsChosen};
-use sw_sound::{Choice, Silent};
+use sw_sound::{Choice, Silent, Trouble};
 use ve_theme::{Tip, Tokens};
 use ww_api::prelude::MaxLen;
 
@@ -65,16 +65,10 @@ impl Sounds {
     pub(crate) fn heads(&self, commands: &Commands, playback: &Playback) -> Vec<SoundHead> {
         let choice = choice(&commands.sounds_chosen());
         let (sounding, troubles) = (playback.sounding(), playback.troubles());
-        let is_limited = playback.is_limited();
+        let how = playback.how();
         let head = |(track, (run, name)): (&TrackId, &(RunId, String))| {
-            let trouble = troubles.get(track).map(|trouble| Sign::Trouble(trouble.to_string()));
-            let sign = match choice.silent(*track, &self.among) {
-                Some(Silent::Muted) => Sign::Muted,
-                Some(Silent::OtherSolo) => Sign::OtherSolo,
-                None if sounding.contains(track) && is_limited => Sign::Limited,
-                None if sounding.contains(track) => Sign::Heard,
-                None => trouble.unwrap_or(Sign::Rests),
-            };
+            let heard = sounding.contains(track).then_some(how);
+            let sign = Sign::of(choice.silent(*track, &self.among), heard, troubles.get(track));
             SoundHead {
                 track: TrackRef { run: *run, track: *track },
                 name: name.clone(),
@@ -104,11 +98,25 @@ enum Sign {
     Muted,
     /// It is silent because another one is soloed.
     OtherSolo,
+    /// It is heard again in a moment: what is heard changed, and the new sound is not ready.
+    Late,
     /// It should be heard and is not, and why.
     Trouble(String),
 }
 
 impl Sign {
+    /// The sign of a track that is `silent` by choice, or else is `heard` at the playhead or in `trouble`.
+    fn of(silent: Option<Silent>, heard: Option<How>, trouble: Option<&Trouble>) -> Self {
+        match (silent, heard) {
+            (Some(Silent::Muted), _) => Self::Muted,
+            (Some(Silent::OtherSolo), _) => Self::OtherSolo,
+            (None, Some(How::Plain)) => Self::Heard,
+            (None, Some(How::Limited)) => Self::Limited,
+            (None, Some(How::Late)) => Self::Late,
+            (None, None) => trouble.map_or(Self::Rests, |trouble| Self::Trouble(trouble.to_string())),
+        }
+    }
+
     /// Its name and what it means; none for a track at rest.
     fn words(&self) -> Option<(&'static str, String)> {
         let words = match self {
@@ -122,6 +130,10 @@ impl Sign {
             Self::OtherSolo => (
                 "Silent: another track is soloed",
                 "Only the tracks with S on are heard. S here lets this one be heard with them.".to_owned(),
+            ),
+            Self::Late => (
+                "Not heard yet",
+                "What is heard changed, and the new sound is still being read. The playhead goes on, and the track comes in at its place.".to_owned(),
             ),
             Self::Trouble(why) => ("Not heard", format!("This track should sound now: {why}. The others play on.")),
         };
@@ -147,6 +159,7 @@ impl Sign {
             Self::Limited => vec![triangle(colors.warn)],
             Self::Muted => vec![ring(colors.text_muted), across(colors.text_muted)],
             Self::OtherSolo => vec![ring(colors.text_muted)],
+            Self::Late => vec![ring(colors.warn), Shape::circle_filled(centre, line, colors.warn)],
             Self::Trouble(_) => vec![ring(colors.crit), across(colors.crit)],
         };
         ui.painter().extend(shapes);
@@ -343,11 +356,22 @@ mod tests {
 
     #[test]
     fn every_silence_says_its_own_reason() {
-        let said = [Sign::Muted, Sign::OtherSolo, Sign::Trouble("it is slow".to_owned())].map(|sign| sign.words());
+        let said = [Sign::Muted, Sign::OtherSolo, Sign::Trouble("it is slow".to_owned()), Sign::Late].map(|sign| sign.words());
         let names: BTreeSet<_> = said.iter().flatten().map(|(name, _)| *name).collect();
-        assert_eq!(names.len(), 3, "each has a name of its own");
+        assert_eq!(names.len(), 4, "each has a name of its own");
         assert!(said[1].as_ref().is_some_and(|(_, means)| means.contains("S on")), "why it is silent");
         assert!(said[2].as_ref().is_some_and(|(_, means)| means.contains("it is slow")));
+        assert!(said[3].as_ref().is_some_and(|(_, means)| means.contains("still being read")));
         assert_eq!(Sign::Rests.words(), None);
+    }
+
+    #[test]
+    fn a_changed_sound_that_is_late_shows_on_the_tracks_heard_and_no_others() {
+        assert_eq!(Sign::of(None, Some(How::Late), None), Sign::Late);
+        assert_eq!(Sign::of(None, Some(How::Plain), None), Sign::Heard, "once it is there");
+        assert_eq!(Sign::of(None, Some(How::Limited), None), Sign::Limited);
+        assert_eq!(Sign::of(Some(Silent::Muted), Some(How::Late), None), Sign::Muted, "a muted track waits for nothing");
+        assert_eq!(Sign::of(None, None, None), Sign::Rests, "nor does one that is not under the playhead");
+        assert_eq!(Sign::of(None, None, Some(&Trouble::Slow)), Sign::Trouble(Trouble::Slow.to_string()));
     }
 }

@@ -158,7 +158,7 @@ impl TimelineMix {
 
     /// Leaves the tracks of `out` silent and lets the others sound; whether that changed what is heard.
     ///
-    /// What was read ahead sounds as it was: a player hears the change at once when it is put to where it stands.
+    /// What was read ahead sounds as it was: a player hears the change once it opens the sound anew.
     pub fn leave_out(&mut self, out: &BTreeSet<TrackId>) -> bool {
         if self.left_out == *out {
             return false;

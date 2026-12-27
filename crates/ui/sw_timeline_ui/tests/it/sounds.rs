@@ -31,6 +31,10 @@ use ww_si::Nanos;
 pub(crate) const MUTE_AND_SOLO: &str = "Mute and solo ⏵";
 /// Samples the fake device takes at one callback: a tenth of a second.
 const CALLBACK_SAMPLES: usize = 800;
+/// Samples of a shorter callback: four of them fit into the time both files sound together.
+const SHORT_SAMPLES: usize = 400;
+/// Samples over which a changed sound takes over from the one before: 10 ms.
+const FADE_SAMPLES: usize = 80;
 /// More callbacks than both files fill.
 const CALLBACKS_MAX: usize = 60;
 /// Against a hang only.
@@ -217,15 +221,36 @@ fn mute_and_solo_choose_what_is_heard_at_once() {
     assert_eq!(heard_with(&|rig| rig.solo(1), 0.75, "and a click ends it"), (vec![], vec![]));
 }
 
-/// A track muted while it plays is silent from the next callback on, and the others play on.
+/// A track muted, let back in and soloed while it plays: each is heard at the next callback, over a short fade, and the
+/// sound has no gap and no jump anywhere.
 #[test]
-fn a_track_muted_as_it_plays_falls_silent_at_once() {
+fn a_choice_made_as_it_plays_is_heard_at_once_and_without_a_gap() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let mut rig = Rig::new(dir.path(), QUIET);
     rig.play_from(SECOND_NS + SEC_NS / 8);
-    assert!(rig.is_heard(0.75), "both");
-    rig.mute(1);
-    assert!(rig.is_heard(0.25), "the first plays on alone");
+    rig.device.clear_played();
+    let mut heard_with = |act: &dyn Fn(&mut Rig), value: f32, what: &str| {
+        act(&mut rig);
+        let before = rig.device.played().len();
+        assert_eq!(rig.device.play(SHORT_SAMPLES), SHORT_SAMPLES, "it plays on");
+        rig.h.run_steps(2);
+        let played = rig.device.played();
+        let faded = played.iter().skip(before + FADE_SAMPLES);
+        assert!(faded.clone().all(|heard| *heard == value), "{what}: {:?}", faded.clone().next());
+        played
+    };
+    heard_with(&|_| (), 0.75, "both");
+    heard_with(&|rig| rig.mute(1), 0.25, "the second is muted");
+    heard_with(&|rig| rig.mute(1), 0.75, "and let back in");
+    let played = heard_with(&|rig| rig.solo(1), 0.5, "the second is soloed");
+
+    assert_eq!(played.len(), 4 * SHORT_SAMPLES);
+    assert!(played.iter().all(|value| (0.25..=0.75).contains(value)), "no gap, and never louder than both");
+    let steps = played.iter().zip(played.iter().skip(1)).map(|(value, next)| (next - value).abs());
+    let steepest = steps.fold(0.0f32, f32::max);
+    // the largest change is half of full scale, spread over the fade
+    assert!(steepest < 0.007, "a jump of {steepest}");
+    assert_eq!(rig.h.state().panel.error(), None);
 }
 
 /// The heads tell the tracks heard, muted, and silent as another one is soloed apart, and say why.
