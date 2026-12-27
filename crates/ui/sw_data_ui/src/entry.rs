@@ -4,6 +4,7 @@
 //! The tile holds a path, not a table. What lies there is opened off the frame and looked at again with each change of the
 //! project's data: rows that came are taken in, and a table that took the place of another is shown in its place.
 
+#[cfg(not(target_arch = "wasm32"))]
 mod exporting;
 
 use crate::finder::Place;
@@ -18,6 +19,7 @@ use crate::viewers::FileView;
 use crate::wish::{self, DataWish, SessionInFront, TimelineWish};
 use egui::{Id, Ui, WidgetText};
 use eventfull_dataset::{GridSource, StoredCells};
+#[cfg(not(target_arch = "wasm32"))]
 use exporting::Exports;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
@@ -85,6 +87,7 @@ pub struct EntryPanel {
     steps: Option<StepsMenu>,
     /// The tile as the commands `charts.set` and `charts.tiles` reach it, once it has a frame.
     tile: Option<Arc<ChartTile<TableSpec>>>,
+    #[cfg(not(target_arch = "wasm32"))]
     exports: Exports,
     moments: Moments,
     /// Transient: when the rows picked last are, until the app takes it.
@@ -95,6 +98,7 @@ impl EntryPanel {
     /// The entry at `path` of the project that `in_front` tells, followed through `api` and read through `reader`.
     pub fn new(api: Api, reader: Reader, in_front: InFront, path: DataPathOwned) -> Self {
         Self {
+            #[cfg(not(target_arch = "wasm32"))]
             exports: Exports::new(api.clone()),
             followed: Followed::new(api, reader.clone(), in_front, path),
             moments: Moments::new(reader.clone()),
@@ -131,6 +135,7 @@ impl EntryPanel {
     }
 
     /// The same entry in the window `home`, whose GPU draws the pictures of an export.
+    #[cfg(not(target_arch = "wasm32"))]
     #[must_use]
     pub(crate) fn at_home(mut self, home: sw_panels::Home) -> Self {
         self.exports.sit(home);
@@ -208,6 +213,7 @@ impl EntryPanel {
             self.take(look);
         }
         self.entry(ui);
+        #[cfg(not(target_arch = "wasm32"))]
         self.export(ui.ctx());
         // the timeline shows the project in front, not another place
         if let Shown::Table(table) = &self.shown
@@ -225,6 +231,7 @@ impl EntryPanel {
     }
 
     /// Opens the export window where the tile's button or the Data page asks for it, and shows it.
+    #[cfg(not(target_arch = "wasm32"))]
     fn export(&mut self, ctx: &egui::Context) {
         if !matches!(self.shown, Shown::Opening) {
             // asked for an entry that is no table any more, it opens nothing later either
@@ -397,6 +404,7 @@ impl Widget for EntryWidget {
             let api = sw_panels::api(cx, &self.home)?;
             let reader = Reader::new(api.runtime().clone(), commands.tasks());
             let panel = EntryPanel::new(api, reader, InFront::of(cx)?, path).with_chart(self.chart.clone());
+            #[cfg(not(target_arch = "wasm32"))]
             let panel = panel.at_home(self.home.clone());
             Some(if self.place == Place::Project {
                 let modules = commands.clone();
