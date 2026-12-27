@@ -12,6 +12,7 @@ use ww_si::units::Frame;
 use ww_si::{Count, Index, Nanos};
 
 use super::subject::Spot;
+use crate::pictures::floats::Floats;
 use crate::videos::camera::Framing;
 
 /// Most passes remembered: a frame older than the oldest of them is left out.
@@ -326,17 +327,22 @@ impl Notes {
     fn good(&self, first: &Note, around: &[&Note]) -> Option<Good> {
         let (film, spot) = (first.film?, first.spot.as_ref()?);
         let mut grey: Vec<Rect> = Vec::new();
+        let mut floats = Floats::default();
         for note in around {
             let other = note.spot.as_ref().filter(|other| spot.stayed(other))?;
             grey.extend(&other.grey);
+            floats.join(&other.floats);
         }
         // what lay on it a pass before may still be there
         let before = self.ring.iter().rev().find(|note| note.at < first.at).and_then(|note| note.spot.as_ref());
-        grey.extend(before.into_iter().filter(|before| before.window == spot.window).flat_map(|before| &before.grey));
+        if let Some(before) = before.filter(|before| before.window == spot.window) {
+            grey.extend(&before.grey);
+            floats.join(&before.floats);
+        }
         grey.dedup();
         Some(Good {
             film,
-            framing: Framing { cut: spot.cut.clone(), grey, pointer: first.pointer },
+            framing: Framing { cut: spot.cut.clone(), grey, floats, pointer: first.pointer },
             title: spot.title.clone(),
         })
     }
@@ -365,6 +371,7 @@ mod tests {
             window: WindowId::of(&Context::default()),
             cut: Cut::Lasso(outline),
             grey: grey.to_vec(),
+            floats: Floats::default(),
             title: "Tile".to_owned(),
         })
     }

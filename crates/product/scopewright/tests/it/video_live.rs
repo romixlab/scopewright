@@ -232,10 +232,15 @@ pub(crate) fn pictures(session: &TestSession, clip: ClipId) -> Vec<MovieFrame> {
 
 /// The part of `frame` that is `colour`, 0 to 1.
 pub(crate) fn part(frame: &MovieFrame, colour: Color32) -> f64 {
+    part_of(&frame.rgba, colour)
+}
+
+/// The part of the pixels `rgba` that is `colour`, 0 to 1.
+pub(crate) fn part_of(rgba: &[u8], colour: Color32) -> f64 {
     let [r, g, b, _] = colour.to_array();
     let is_near = |pixel: &&[u8]| pixel.iter().zip([r, g, b]).all(|(is, should)| is.abs_diff(should) <= OFF_MAX);
-    let pixels = frame.rgba.len() / 4;
-    frame.rgba.chunks_exact(4).filter(is_near).count() as f64 / pixels.max(1) as f64
+    let pixels = rgba.len() / 4;
+    rgba.chunks_exact(4).filter(is_near).count() as f64 / pixels.max(1) as f64
 }
 
 /// No picture of `clip` shows the blue tile, and each shows the red one.

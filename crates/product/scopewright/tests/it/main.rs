@@ -83,6 +83,7 @@ mod transport;
 mod ui;
 mod undo;
 mod updates;
+mod video_floats;
 mod video_live;
 mod video_private;
 mod video_render;

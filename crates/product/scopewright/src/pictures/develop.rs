@@ -11,6 +11,7 @@ use sw_commands::{AreaPictures, ForAgents, ReportPngs, TileSeen};
 use sw_timeline_ui::Looked;
 use ve_picture::{Blank, Holds, Outline, Part, Picture, Place, Shot, What, Why};
 
+use super::floats::Floats;
 use crate::scene::{Shown, Tile};
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Percent};
@@ -46,24 +47,33 @@ pub(crate) fn why(error: ve_picture::PictureError) -> PictureError {
     }
 }
 
-/// The tiles on an area that some agent does not see by itself, with where they were: the terminals, each its own program's, and
+/// A tile that some agent does not see by itself.
+struct ClosedTile {
+    seen: TileSeen,
+    place: Place,
+}
+
+/// Such tiles in the window of an area, with where they were: the terminals, each its own program's, and
 /// what is of no project. The tiles of every open project are open to all.
 #[derive(Default)]
 pub(crate) struct Closed {
-    tiles: Vec<(TileSeen, Rect)>,
+    tiles: Vec<ClosedTile>,
+    floats: Floats,
     /// What the area is headed without them.
     title: String,
 }
 
 impl Closed {
-    /// Those on what `outline` goes around in the window `shown`.
+    /// Those of the window `shown`, for what `outline` goes around.
     pub(crate) fn on(shown: &Shown, outline: &Outline) -> Self {
         let is_closed = |tile: &Tile| tile.seen.terminal.is_some() || tile.seen.project.is_none();
         let on = |tile: &Tile| Some(tile.place?.rect).filter(|rect| rect.intersects(outline.bounds()));
-        let closed = shown.tiles.iter().filter(|tile| is_closed(tile));
+        let drawn = || shown.tiles.iter().chain(&shown.gone);
+        let closed = drawn().filter(|tile| is_closed(tile));
         let open = shown.tiles.iter().find(|tile| !is_closed(tile) && on(tile).is_some());
         Self {
-            tiles: closed.filter_map(|tile| Some((tile.seen.clone(), on(tile)?))).collect(),
+            tiles: closed.filter_map(|tile| Some(ClosedTile { seen: tile.seen.clone(), place: tile.place? })).collect(),
+            floats: Floats::of(drawn(), |tile| !is_closed(tile)),
             title: open.map_or("Window", |tile| &tile.seen.title).to_owned(),
         }
     }
@@ -71,13 +81,39 @@ impl Closed {
     /// These and the `later` ones.
     pub(crate) fn and(mut self, later: Self) -> Self {
         self.tiles.extend(later.tiles);
+        self.floats.join(&later.floats);
         self
     }
 
-    /// Blanks them on `picture`, with a pixel around, and leaves out the widgets there.
-    fn blank(&self, picture: &mut Picture) {
+    /// What of them is on the part of `shot` that `within` goes around: the rectangles, and whose they are.
+    fn on_area(&self, shot: &Shot, within: Rect) -> (Vec<Rect>, Vec<TileSeen>) {
+        let mut rects = Vec::new();
+        let mut whose: Vec<TileSeen> = Vec::new();
+        let mut add = |rect: Rect, is_its: &dyn Fn(&ClosedTile) -> bool| {
+            if !rect.intersects(within) {
+                return;
+            }
+            rects.push(rect);
+            for tile in self.tiles.iter().filter(|tile| is_its(tile)) {
+                if !whose.contains(&tile.seen) {
+                    whose.push(tile.seen.clone());
+                }
+            }
+        };
+        for tile in &self.tiles {
+            add(tile.place.rect, &|other| other.place.root == tile.place.root);
+        }
+        for (rect, owner) in self.floats.private(shot) {
+            // what nobody owns may be of each of them
+            add(rect, &|tile| owner.is_none_or(|owner| tile.place.root == owner));
+        }
+        (rects, whose)
+    }
+
+    /// Blanks `rects` on `picture`, with a pixel around, and leaves out the widgets there.
+    fn blank(rects: &[Rect], picture: &mut Picture) {
         let [width, height] = picture.size();
-        let rects: Vec<Rect> = self.tiles.iter().filter_map(|(_, rect)| picture.at(*rect)).collect();
+        let rects: Vec<Rect> = rects.iter().filter_map(|rect| picture.at(*rect)).collect();
         for rect in rects {
             let wide = rect.expand(1.0);
             let (from, to) = (wide.min.floor(), wide.max.ceil());
@@ -153,18 +189,21 @@ pub(super) fn develop_area(
     })
 }
 
-/// The picture of the area `cut` for an agent that does not see every tile on it; `None` where no tile is `closed`.
+/// The picture of the area `cut` for an agent that does not see every tile on it; `None` where nothing of the `closed` ones is on it.
 fn picture_for_agents(shot: &Shot, cut: &Cut, looked: &[Looked], closed: Closed) -> Result<Option<ForAgents>, PictureError> {
-    if closed.tiles.is_empty() {
+    let within = match cut {
+        Cut::Window => Rect::EVERYTHING,
+        Cut::Place(place) => place.rect,
+        Cut::Lasso(outline) => outline.bounds(),
+    };
+    let (rects, whose) = closed.on_area(shot, within);
+    if whose.is_empty() {
         return Ok(None);
     }
     let mut picture = shot.picture(cut.what(), 1.0, PICTURE_PIXELS_MAX).ok_or(PictureError::Hidden)?;
-    closed.blank(&mut picture);
+    Closed::blank(&rects, &mut picture);
     let picture = Arc::new(packed(picture, looked.to_vec(), &closed.title)?);
-    Ok(Some(ForAgents {
-        closed: closed.tiles.into_iter().map(|(seen, _)| seen).collect(),
-        picture,
-    }))
+    Ok(Some(ForAgents { closed: whose, picture }))
 }
 
 /// What is on `picture`, its image left aside.
