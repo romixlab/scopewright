@@ -3,6 +3,7 @@
 
 mod appends;
 mod demo;
+mod timed;
 
 fn main() {
     let tables = [appends::run(), demo::run()];
