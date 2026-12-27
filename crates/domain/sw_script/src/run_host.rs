@@ -124,6 +124,13 @@ impl RunHost {
         }
     }
 
+    /// A script that is paused does no work.
+    pub(crate) fn stands_still(&self) {
+        if let Some(pace) = self.pace.as_ref().filter(|_| self.run.control.is_paused()) {
+            pace.rests(self.time.now(), true);
+        }
+    }
+
     /// Holds the script while it is above its share of the processor, and stops it once it passed a limit.
     fn keep_pace(&self) {
         let Some(pace) = &self.pace else { return };

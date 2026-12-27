@@ -47,7 +47,7 @@ use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId};
 use sw_script::{Checked, Follow, Language, Named, Runs, Store, Table, check, store};
 use sw_script_api::{
     CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
-    ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptsError,
+    ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError,
     TextChangeOwned,
 };
 use sw_session_api::ChangeKind;
@@ -92,7 +92,21 @@ pub async fn checked<H: ScriptHost>(
     text: &ScriptTextOwned,
     table: Table,
 ) -> Result<(Table, Checked), Error> {
-    let (language, used_as, text) = (Arc::clone(language), text.info.used_as, text.text.to_string());
+    checked_text(host, language, (text.text.to_string(), text.info.used_as), table).await
+}
+
+/// Checks the text `text.0`, used as `text.1`, which no project has to hold, as [checked] does.
+///
+/// # Errors
+///
+/// Those of [checked].
+pub async fn checked_text<H: ScriptHost>(
+    host: &H,
+    language: &Arc<dyn Language>,
+    (text, used_as): (String, ScriptUse),
+    table: Table,
+) -> Result<(Table, Checked), Error> {
+    let language = Arc::clone(language);
     let work = move || {
         let mut checked = language.check(&text, used_as, &table);
         check::common(&text, used_as, &mut checked);

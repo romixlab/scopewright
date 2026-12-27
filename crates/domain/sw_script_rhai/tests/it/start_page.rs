@@ -1,0 +1,214 @@
+//! A script that plays by itself on the start page (SCR-13): what it reaches there, what is refused as it runs, how much
+//! it may take, and what the person keeps as their own page.
+
+use crate::gate::{Bench, agent, person};
+use futures_lite::future::block_on;
+use std::sync::{Arc, Mutex};
+use sw_api::Scopewright as _;
+use sw_api::sw_capture_api::{Capture as _, TrackFilterOwned};
+use sw_api::sw_layouts_api::Layouts as _;
+use sw_commands::{STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageShown, StageState, StageStop, StartKeeper, StartStage};
+use sw_script_api::{FindingOwned, Scripts as _, ScriptsError, Severity, Start as _, StartChoiceOwned, StartPageOwned, StartPlays};
+use wire_weaver::call::{CallError, Error};
+use ww_api::prelude::MaxLen;
+
+/// A track of its own with an XY view beside it, and then nothing more.
+const SCENE: &str = r#"
+let pace = #{ start: now(), period: q("1 kHz"), channels: 1 };
+let made = capture.create_tracks(#{ tracks: [
+    #{ name: "x", kind: "Series", unit: "V", sampled: pace },
+    #{ name: "y", kind: "Series", unit: "V", sampled: pace },
+] });
+for track in made { capture.append_samples(track, [0.0, 1.0, 0.0], ()); }
+let side = |track| #{ run: track.run, track: track.track, channel: 0 };
+let view = layouts.open_widget("xy-view", #{ Pair: #{ x: side.call(made[0]), y: side.call(made[1]) } }, "Beside", 1, 40);
+layouts.tiles.arrange([#{ Enlarge: view.tile }]);
+sleep(q("1 h"));
+"#;
+
+/// Plays `text` on `bench`.
+fn play(bench: &Bench, text: &str) -> StartStage {
+    bench.commands.play_start_page(text.to_owned(), || {})
+}
+
+/// The stage once its script plays.
+#[track_caller]
+fn shown(bench: &Bench, stage: &StartStage) -> StageShown {
+    bench.until(|| match stage.state() {
+        StageState::Plays(shown) => Some(shown),
+        StageState::Checks => None,
+        StageState::Stopped(stop) => panic!("it plays: {stop:?}"),
+    })
+}
+
+/// Why `text` stopped.
+#[track_caller]
+fn stopped(bench: &Bench, text: &str) -> StageStop {
+    let stage = play(bench, text);
+    bench.until(|| match stage.state() {
+        StageState::Stopped(stop) => Some(stop),
+        StageState::Checks | StageState::Plays(_) => None,
+    })
+}
+
+fn track_count(commands: &sw_commands::Commands) -> usize {
+    let all = TrackFilterOwned { tape: None, source: None, name: None };
+    let page = block_on(commands.clone().served().capture().tracks(&person(), all, None, 50)).expect("the tracks");
+    page.tracks.iter().filter(|track| ["x", "y"].contains(&track.name.as_str())).count()
+}
+
+#[test]
+fn a_scene_plays_on_a_session_of_its_own_and_nothing_of_it_reaches_the_persons() {
+    let bench = Bench::new();
+    let stage = play(&bench, SCENE);
+    let on = shown(&bench, &stage);
+    let xy = bench.until(|| {
+        let root = on.desk.root()?;
+        root.tiles().into_iter().find_map(|tile| on.desk.widget(tile))
+    });
+    assert_eq!(xy.kind.as_str(), "xy-view");
+    assert_eq!(track_count(&on.commands), 2, "both tracks are on the stage");
+    assert_eq!(track_count(&bench.commands), 0, "the person's project has none of them");
+    let widgets = block_on(bench.served.layouts().widgets(&person())).expect("the widgets");
+    assert!(widgets.is_empty(), "no tile opened in the person's window: {widgets:?}");
+    assert!(
+        bench.commands.running_scripts(None).is_empty(),
+        "it takes none of the places of the person's scripts"
+    );
+}
+
+#[test]
+fn closing_the_page_ends_its_script_and_its_session() {
+    let bench = Bench::new();
+    let stage = play(&bench, SCENE);
+    let on = shown(&bench, &stage);
+    assert_eq!(on.commands.running_scripts(None).len(), 1);
+    drop(stage);
+    bench.until(|| on.commands.running_scripts(None).is_empty().then_some(()));
+}
+
+#[test]
+fn a_command_that_is_not_listed_keeps_the_page_from_starting() {
+    let bench = Bench::new();
+    let before = bench.vbus_mode();
+    let stop = stopped(&bench, "let a = 1;\npw0.plug.vbus_mode = \"ForceOff\";");
+    assert_eq!(stop.at.map(|at| at.line), Some(2), "{stop:?}");
+    assert_eq!(bench.vbus_mode(), before, "the dongle was not touched");
+    let stop = stopped(&bench, "scripts.list();");
+    assert!(stop.message.contains("is refused on a start page: it reaches other scripts"), "{stop:?}");
+}
+
+#[test]
+fn a_name_made_as_the_script_runs_is_refused_then() {
+    let bench = Bench::new();
+    let stop = stopped(&bench, "\nlet f = Fn(\"un\" + \"do\");\nf.call(session.history);");
+    assert!(stop.message.contains("`session.history.undo` is refused on a start page"), "{stop:?}");
+}
+
+#[test]
+fn a_script_that_never_waits_is_stopped() {
+    let bench = Bench::new();
+    let stop = stopped(&bench, "let n = 0;\nloop { n += 1; }");
+    assert!(!stop.message.is_empty(), "it says why: {stop:?}");
+}
+
+#[test]
+fn a_page_has_room_for_so_many_tiles_and_tracks() {
+    let bench = Bench::new();
+    let stop = stopped(&bench, "loop { layouts.open_widget(\"timeline\", (), (), (), ()); }");
+    assert!(stop.message.contains(&format!("at most {STAGE_TILES_MAX} tiles")), "{stop:?}");
+    let stop = stopped(
+        &bench,
+        "loop { capture.create_tracks(#{ tracks: [#{ name: \"a\", kind: \"Points\", unit: \"V\" }] }); }",
+    );
+    assert!(stop.message.contains(&format!("at most {STAGE_TRACKS_MAX} tracks")), "{stop:?}");
+}
+
+#[test]
+fn an_error_of_the_script_names_its_line() {
+    let bench = Bench::new();
+    let stop = stopped(&bench, "let a = [];\n\nprint(a[3]);");
+    assert_eq!(stop.at.map(|at| at.line), Some(3), "{stop:?}");
+}
+
+/// Keeps the page in memory.
+struct Kept(Mutex<StartPageOwned>);
+
+impl Kept {
+    fn new() -> Arc<Self> {
+        Arc::new(Self(Mutex::new(StartPageOwned { plays: StartPlays::Shipped, own: None })))
+    }
+}
+
+impl StartKeeper for Kept {
+    fn page(&self) -> Result<StartPageOwned, Error> {
+        Ok(self.0.lock().expect("no panic").clone())
+    }
+
+    fn keep(&self, page: StartChoiceOwned) -> Result<(), Error> {
+        let mut kept = self.0.lock().expect("no panic");
+        match page {
+            StartChoiceOwned::Shipped => kept.plays = StartPlays::Shipped,
+            StartChoiceOwned::Plain => kept.plays = StartPlays::Plain,
+            StartChoiceOwned::Own(text) => *kept = StartPageOwned { plays: StartPlays::Own, own: Some(text) },
+            StartChoiceOwned::Unknown(_) => return Err(Error::unavailable("unknown")),
+        }
+        Ok(())
+    }
+}
+
+fn text(text: &str) -> MaxLen<String, { sw_script_api::SCRIPT_TEXT_MAX }> {
+    MaxLen::new(text.to_owned()).expect("a short text")
+}
+
+#[test]
+fn the_check_tells_what_is_refused_and_why() {
+    let bench = Bench::new();
+    let found = block_on(bench.served.scripts().start().check(&person(), text("view.get();\nsession.recent();"))).expect("it checks");
+    let refused: Vec<&FindingOwned> = found.iter().filter(|finding| finding.severity == Severity::Error).collect();
+    assert_eq!(refused.len(), 1, "{found:?}");
+    assert_eq!(refused[0].error.at.map(|at| at.line), Some(2));
+    assert!(refused[0].error.message.ends_with("it reaches another project"), "{refused:?}");
+}
+
+#[test]
+fn the_person_alone_sets_the_page_and_only_one_that_passes() {
+    let bench = Bench::new();
+    bench.commands.use_start_keeper(Kept::new());
+    let scripts = bench.served.scripts();
+    let start = scripts.start();
+    let own = || StartChoiceOwned::Own(text("view.get();"));
+    let refused = block_on(start.set(&agent(), own())).expect_err("an agent sets no start page");
+    assert!(matches!(refused, CallError::Common(_)), "{refused:?}");
+    let faulty = block_on(start.set(&person(), StartChoiceOwned::Own(text("scripts.list();")))).expect_err("it would be refused");
+    assert!(matches!(faulty, CallError::Api(ScriptsError::Faulty { .. })), "{faulty:?}");
+    assert_eq!(block_on(start.get(&person())).expect("readable").plays, StartPlays::Shipped, "nothing changed");
+    block_on(start.set(&person(), own())).expect("it passes");
+    block_on(start.set(&person(), StartChoiceOwned::Plain)).expect("there is a plain page");
+    let kept = block_on(start.get(&person())).expect("readable");
+    assert_eq!(kept.plays, StartPlays::Plain);
+    assert_eq!(kept.own.as_ref().map(MaxLen::as_str), Some("view.get();"), "the own text stays");
+}
+
+#[test]
+fn a_text_tried_out_is_handed_to_the_window_once() {
+    let bench = Bench::new();
+    let scripts = bench.served.scripts();
+    assert_eq!(bench.commands.start_tried(), None);
+    block_on(scripts.start().try_out(&person(), text("view.get();"))).expect("it passes");
+    let first = bench.commands.start_tried().expect("it is there");
+    assert_eq!(first.text, "view.get();");
+    block_on(scripts.start().try_out(&person(), text("view.get();"))).expect("it passes");
+    assert_ne!(
+        bench.commands.start_tried().map(|tried| tried.number),
+        Some(first.number),
+        "the same text again is another try"
+    );
+}
+
+#[test]
+fn an_app_that_keeps_no_settings_says_so() {
+    let bench = Bench::new();
+    let error = block_on(bench.served.scripts().start().get(&person())).expect_err("it has no keeper");
+    assert!(format!("{error:?}").contains("keeps no start page"), "{error:?}");
+}

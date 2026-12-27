@@ -9,7 +9,7 @@ use crate::table::Table;
 use serde_json::Value as Json;
 use sw_script_api::Severity;
 use wire_weaver::by_path::PathOp;
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ValueOwned};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ArgumentOwned, ValueOwned};
 
 /// Where the devices' own commands lie.
 const DEVICES: &str = "devices";
@@ -83,10 +83,37 @@ pub fn check(api: &ApiBundleOwned, ids: &[u32], op: &PathOp) -> Result<(), Strin
         return Err(refused(&format!("`{name}`"), NOT_LISTED));
     };
     let Some(wrong) = looked_into(&name) else { return Ok(()) };
+    let args = read(api, &name, (bytes, params))?;
+    wrong(&args).map_or(Ok(()), |why| Err(refused(&format!("`{name}`"), why)))
+}
+
+/// The name of the command `ids` lead to in `api`, such as `view.show`; empty when they lead to none.
+#[must_use]
+pub fn name_of(api: &ApiBundleOwned, ids: &[u32]) -> String {
+    let chain = api.item_chain(ids).unwrap_or_default();
+    let names: Vec<&str> = chain.iter().map(|(item, _)| item.ident.as_str()).collect();
+    names.join(".")
+}
+
+/// The arguments of the call `op` of the command `ids` lead to in `api`, by their names.
+///
+/// # Errors
+///
+/// It is no call of a method, or its arguments are not those the method takes.
+pub fn args_of(api: &ApiBundleOwned, ids: &[u32], op: &PathOp) -> Result<Json, String> {
+    let chain = api.item_chain(ids).unwrap_or_default();
+    let kind = chain.last().map(|(item, _)| &item.kind);
+    let (PathOp::Call(bytes), Some(ApiItemKindOwned::Method { args: params, .. })) = (op, kind) else {
+        return Err("only a call has arguments".to_owned());
+    };
+    read(api, &name_of(api, ids), (bytes, params))
+}
+
+/// The arguments `bytes` of the command `name`, which takes `params`.
+fn read(api: &ApiBundleOwned, name: &str, (bytes, params): (&[u8], &[ArgumentOwned])) -> Result<Json, String> {
     let read = ValueOwned::des_args_dyn(bytes, params, api).map_err(|error| error.to_string());
     let read = read.and_then(|values| ww_json::Codec::new(api).args_to_json(&values, params).map_err(|error| error.to_string()));
-    let args = read.map_err(|error| format!("`{name}` is refused on a start page: its arguments cannot be read: {error}"))?;
-    wrong(&args).map_or(Ok(()), |why| Err(refused(&format!("`{name}`"), why)))
+    read.map_err(|error| format!("`{name}` is refused on a start page: its arguments cannot be read: {error}"))
 }
 
 /// What a start page may not do with a command although it is listed.
