@@ -60,8 +60,8 @@ A word in capitals stands for a value of an earlier answer.
    `device-api` (all its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `gpio-bank`,
    `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours.
-   `script` writes, runs and stops a script. `data-entry` is a table or a grid of the project,
-   `data-step` a step on a table with its settings, `data-recipe` steps in order.
+   `script` writes, runs and stops a script; `start-page` plays the one tried as a start page. `data-entry` is a
+   table or a grid of the project, `data-step` a step on a table with its settings, `data-recipe` steps in order.
 
 6. `layouts.reveal` brings a view to the front; the open ones:
 

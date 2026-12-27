@@ -12,7 +12,7 @@ use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, EntryRef, SessionId};
 use sw_script::{Api, Guards};
 use sw_script_api::{EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse, ScriptsError};
-use sw_script_track::{EntriesArea, StartArea, TrackHost, Tracks};
+use sw_script_track::{EntriesArea, StartArea, StartDesk, StartHost, TrackHost, Tracks};
 use sw_scripts::{ScriptDraft, ScriptHost, ScriptedSession, Scripting, ScriptsEnd, StaysOn};
 use sw_session::{Editor, ItemError, Tapes};
 use sw_session_api::{ChangeKind, SessionInfoOwned};
@@ -69,14 +69,14 @@ impl ScriptHost for Process {
 
     type Entries<'a> = EntriesArea<'a, Self>;
 
-    type Start<'a> = StartArea;
+    type Start<'a> = StartArea<'a, Self>;
 
     fn entries(self: &Arc<Self>) -> EntriesArea<'_, Self> {
         EntriesArea::new(self)
     }
 
-    fn start_page(self: &Arc<Self>) -> StartArea {
-        StartArea
+    fn start_page(self: &Arc<Self>) -> StartArea<'_, Self> {
+        StartArea::new(self)
     }
 
     fn scripting(&self) -> &Scripting {
@@ -172,6 +172,12 @@ impl ScriptHost for Process {
 
     fn output_folder(&self) -> Option<PathBuf> {
         self.script_output()
+    }
+}
+
+impl StartHost for Process {
+    fn start_desk(&self) -> &StartDesk {
+        &self.start_desk
     }
 }
 

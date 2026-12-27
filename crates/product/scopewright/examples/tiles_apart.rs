@@ -392,7 +392,7 @@ impl WindowApp for Told {
 
 fn start(cx: &WindowCx<'_>, folder: PathBuf, (what, is_apart): (What, bool)) -> Result<Told, Box<dyn Error>> {
     let tool = || sw_settings::tool("0.0.0");
-    let sets = vec![("start.demo_loop".to_owned(), (what == What::Demo).to_string())];
+    let sets = vec![("start.page".to_owned(), if what == What::Demo { "shipped" } else { "plain" }.to_owned())];
     let layered = Layered::load(tool(), Sources::new(&tool(), vc_settings::Files::default(), |_| None, sets));
     let settings = layered.settings().session;
     let calls = scopewright::session::promise_settings(&layered.settings().calls);

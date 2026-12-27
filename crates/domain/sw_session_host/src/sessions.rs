@@ -25,9 +25,8 @@ pub struct Sessions<S> {
 }
 
 impl<S> Sessions<S> {
-    /// The sessions of a process that starts with `first`, focused, as session 1.
-    pub fn new(first: Arc<S>) -> Self {
-        let id = SessionId(1);
+    /// The sessions of a process that starts with `first`, focused, as session `id`; later ones count on from it.
+    pub fn new(id: SessionId, first: Arc<S>) -> Self {
         Self {
             open: vec![(id, first)],
             bound: BTreeMap::new(),
@@ -42,7 +41,7 @@ impl<S> Sessions<S> {
         if self.open.len() >= max {
             return Err(Full);
         }
-        self.last += 1;
+        self.last = self.last.checked_add(1).ok_or(Full)?;
         Ok(SessionId(self.last))
     }
 
@@ -142,7 +141,7 @@ mod tests {
     const AGENT: Connection = Connection(7);
 
     fn two() -> Sessions<&'static str> {
-        let mut sessions = Sessions::new(Arc::new("a"));
+        let mut sessions = Sessions::new(SessionId(1), Arc::new("a"));
         let b = sessions.reserve(SESSIONS_MAX).expect("room");
         sessions.add(b, Arc::new("b"), SESSIONS_MAX).expect("room");
         sessions.follow(&[Connection::LOCAL, AGENT]);
@@ -160,6 +159,14 @@ mod tests {
         sessions.follow(&[Connection::LOCAL, AGENT, Connection(8)]);
         assert_eq!(sessions.id_of(Connection(8)), SessionId(2), "the person moved the focus");
         assert_eq!(sessions.bind(AGENT, SessionId(9), false), None);
+    }
+
+    #[test]
+    fn the_first_session_is_found_by_the_number_it_was_given() {
+        let mut sessions = Sessions::new(SessionId(u32::MAX), Arc::new("stage"));
+        assert_eq!(sessions.get(SessionId(u32::MAX)).map(|session| **session), Some("stage"));
+        assert_eq!(sessions.id_of(AGENT), SessionId(u32::MAX));
+        assert_eq!(sessions.reserve(SESSIONS_MAX), Err(Full), "no number is left");
     }
 
     #[test]

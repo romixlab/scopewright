@@ -41,7 +41,7 @@ const SESSIONS_MAX: NonZeroUsize = NonZeroUsize::MIN.saturating_add(1);
 const OPEN_MAX: NonZeroUsize = SESSIONS_MAX.saturating_add(1);
 
 /// The process's clock as the run waits on it.
-struct DemoTime(Arc<dyn Clock>);
+pub(crate) struct DemoTime(pub(crate) Arc<dyn Clock>);
 
 impl Time for DemoTime {
     fn now(&self) -> SessionTime {
@@ -199,6 +199,7 @@ pub(crate) async fn run(process: &Arc<Process>, cx: &CallContext, spec: ScriptRu
         cleans_up: None,
         // the pretend device goes with the app
         guards: None,
+        pace: None,
         output_folder: process.script_output(),
         keep: Box::new((demo, Told::new(process, session))),
     };

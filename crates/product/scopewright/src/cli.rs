@@ -589,6 +589,7 @@ mod tests {
             "updates.connect_timeout",
             "updates.manifest_timeout",
             "updates.stall_timeout",
+            "start.page",
             "start.demo_loop",
             "timeline.spectrogram_levels",
             "timeline.fold_lanes",

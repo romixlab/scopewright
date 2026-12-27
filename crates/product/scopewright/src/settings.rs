@@ -31,7 +31,11 @@ const PAGES: [(&str, &str, &str); 6] = [
         "Updates",
         "Whether and how often the app looks for a new release, on which channel, and how many releases it keeps",
     ),
-    ("start", "Start page", "Whether the start page plays the demo loop while the session has no track"),
+    (
+        "start",
+        "Start page",
+        "What the start page plays while the session has no track: the demo, your own script, or nothing",
+    ),
     (
         "timeline",
         "Timeline",
@@ -98,6 +102,20 @@ impl Shared {
         self.0.failed.lock().unwrap_or_else(PoisonError::into_inner).extend(failed);
         self.0.version.fetch_add(1, Ordering::Release);
         Across::of(ctx).wake_all();
+    }
+
+    /// Chooses the start page in the person's file (SCR-13). It takes the switch of older versions out, which would keep the
+    /// page plain.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn choose_start(&self, plays: sw_settings::StartPlays) -> Result<(), ve_settings::WriteError> {
+        let mut layered = self.layered();
+        layered.set("start.page", plays)?;
+        if !layered.settings().start.demo_loop {
+            layered.unset("start.demo_loop")?;
+        }
+        drop(layered);
+        self.0.version.fetch_add(1, Ordering::Release);
+        Ok(())
     }
 
     fn version(&self) -> u64 {

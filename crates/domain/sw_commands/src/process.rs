@@ -81,6 +81,8 @@ pub struct Process {
     pub(crate) scripts: Arc<sw_scripts::Scripting>,
     /// How the scripts tied to places of the timeline go (SCR-13).
     pub(crate) script_track: sw_script_track::Tracks,
+    /// The start page of this PC, as the commands and the window share it (SCR-13).
+    pub(crate) start_desk: sw_script_track::StartDesk,
     /// The scripts that show the items of tracks (SCR-12).
     pub(crate) looks: sw_looks::Looks,
     /// The app that takes the pictures of its windows, once it said so (AI-33).
@@ -179,7 +181,7 @@ impl Process {
             tries: Arc::default(),
             charts: sw_session_host::at_once::AtOnce::default(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
-            sessions: Mutex::new(Sessions::new(Arc::new(first))),
+            sessions: Mutex::new(Sessions::new(first.id, Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -195,6 +197,7 @@ impl Process {
             firmware: Arc::default(),
             scripts: common.scripts.clone(),
             script_track: sw_script_track::Tracks::default(),
+            start_desk: sw_script_track::StartDesk::default(),
             looks: sw_looks::Looks::default(),
             photographer: Mutex::default(),
             videographer: Mutex::default(),
