@@ -77,7 +77,7 @@ pub(crate) fn mark(ui: &mut Ui, protection: &Protection) {
         ),
         Protection::Partly(open) => ("partly protected", unsaid("Its firmware does not say what these do when the program is gone", open)),
         Protection::Nothing(open) => (
-            "nothing declared",
+            "no protection declared",
             unsaid("Its outputs stay as they are when the program is gone: its firmware declares nothing for", open),
         ),
         Protection::TooOld => (
