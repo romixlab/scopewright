@@ -21,6 +21,8 @@ use ww_si::Nanos;
 
 /// How long a test waits for a run, which has a thread of its own.
 const WAIT_MAX: Duration = Duration::from_secs(10);
+/// How long the test plays on before each jump: more starts within a second than the track allows switch its entries off.
+const PLAYS_ON: Duration = Duration::from_secs(1);
 /// Most steps the person's undo takes back in a demo just opened: its analyses.
 const UNDO_MAX: usize = 50;
 
@@ -149,14 +151,16 @@ async fn the_tour_plays_without_a_question_after_jumps_and_at_twice_the_speed() 
         "no card before the first play"
     );
     for speed in [1, 2] {
-        plays(&bench, 8_000, speed).await;
-        runs(&bench, &["tour word", "tour mark"]).await;
-        plays(&bench, 43_000, speed).await;
-        runs(&bench, &["tour CAN"]).await;
-        plays(&bench, 30_000, speed).await;
-        runs(&bench, &["tour PWM", "tour XY view"]).await;
-        plays(&bench, 18_000, speed).await;
-        runs(&bench, &["tour sound"]).await;
+        for (at, names) in [
+            (8_000, ["tour word", "tour mark"].as_slice()),
+            (43_000, ["tour CAN"].as_slice()),
+            (30_000, ["tour PWM", "tour XY view"].as_slice()),
+            (18_000, ["tour sound"].as_slice()),
+        ] {
+            plays(&bench, at, speed).await;
+            runs(&bench, names).await;
+            tokio::time::sleep(PLAYS_ON).await;
+        }
     }
 }
 

@@ -325,7 +325,8 @@ fn demo_frames(script_tour: &str) -> (usize, Seen) {
     let frames = std::cell::Cell::new(0);
     until(&mut h, "the scenes' lanes", |h| {
         frames.set(frames.get() + 1);
-        seen(h).is_some()
+        // the last frame may still show the empty project the demo takes the place of
+        !timeline_empty(h) && seen(h).is_some()
     });
     let first = seen(&h).expect("just seen");
     check_fits(&first, recorded(&session));

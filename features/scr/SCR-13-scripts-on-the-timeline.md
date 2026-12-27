@@ -107,7 +107,7 @@ without a tour. The person presses play; until then nothing moves.
 | 7.5 s | 11.4 s | tour mark | Selects the column the view dives into |
 | 17 s | 29 s | tour sound | Follows the sound; at 23 s shows all 6 s of it, from 23.5 s creeps |
 | 29 s | 42 s | tour PWM | Follows the 4 PWM lanes; at 37 s zooms into a few periods in 2 s, from 39 s creeps |
-| 29 s | 42 s | tour XY view | Opens the XY view of the two outputs beside the timeline, 45 % wide, and closes it at the end |
+| 29 s | 42 s | tour XY view | Opens the XY view of the two outputs beside its tiles, 45 % wide, and closes it at the end |
 | 42 s | 57 s | tour CAN | Follows the CAN frames and 8 filter lanes; at 48 s shows all 6 s, from 48.5 s creeps |
 | 50 s | | | shows the heat map in place of the 8 lanes |
 

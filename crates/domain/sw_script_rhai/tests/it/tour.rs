@@ -4,7 +4,7 @@
 //! The scripts run on a [FakeHost] that tells them where the playhead is, so what they do depends on no clock. The loop is the
 //! real one, stepped frame by frame.
 
-use crate::entry_examples::{calls_of, field, map, text, tile};
+use crate::entry_examples::{calls_of, field, map, text};
 use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use sw_api_types::SessionTime;
@@ -319,7 +319,11 @@ fn the_mark_is_that_of_the_loop_and_goes_with_its_stretch() {
     }
     let (start, end) = LOOP.iter().find_map(|frame| frame.mark).expect("the loop marks a column");
     let ours = map([("start", time(BASE + start)), ("end", time(BASE + end))]);
-    assert_eq!(marks(vec![selected(Value::Unit), selected(ours.clone())]), [ours, Value::Unit]);
+    let made = marks(vec![selected(Value::Unit), selected(ours)]);
+    assert_eq!(made.len(), 2, "it marks and takes the mark back: {made:?}");
+    // field by field: Rhai sorts the fields of a map by name
+    assert_eq!(range(&made[0]), (BASE + start, BASE + end));
+    assert_eq!(made[1], Value::Unit);
 }
 
 #[test]
@@ -333,7 +337,6 @@ fn what_the_person_selected_stays() {
 /// The host of the XY view's script, the widgets `open` in the layout.
 fn xy_host(open: Vec<Value>) -> Arc<FakeHost> {
     let host = Arc::new(FakeHost::default());
-    host.answer("layouts.tiles.get", Ok(Value::List(vec![map([("is", text("Row"))]), tile(4, "Timeline")])));
     host.answer("layouts.widgets", Ok(Value::List(open)));
     for _ in 0..2 {
         host.answer("capture.tracks", Ok(tracks()));
@@ -351,7 +354,9 @@ fn the_xy_view_opens_beside_the_timeline_and_closes_with_its_stretch() {
     let side = |name: &str| map([("channel", Value::Integer(0)), ("run", text(name)), ("track", text("1"))]);
     let pair = map([("Pair", map([("x", side(PWM_LABELS[1])), ("y", side(PWM_LABELS[3]))]))]);
     let opened = calls_of(&host, "layouts.open_widget");
-    assert_eq!(opened, [[text("xy-view"), pair, text("Beside"), Value::Integer(4), quantity("45 %")]]);
+    assert_eq!(opened, [[text("xy-view"), pair, text("Beside"), Value::Unit, quantity("45 %")]]);
+    // the list of tiles has those of other projects too, and none of them tells the script which project is its own
+    assert!(calls_of(&host, "layouts.tiles.get").is_empty(), "it names no tile");
     assert_eq!(calls_of(&host, "layouts.close_widget"), [[text("the view")]]);
 }
 
