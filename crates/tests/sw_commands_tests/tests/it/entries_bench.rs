@@ -8,6 +8,7 @@ use crate::scripts::{agent, person, text};
 use std::sync::mpsc::{Sender, channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
+use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api_types::{Effects, EntryRef, SessionTime, TimeRange};
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
@@ -254,7 +255,7 @@ impl Timeline {
     /// Waits until a question to the person is open.
     async fn asked(&self) {
         let from = Instant::now();
-        let filter = sw_actors_api::ApprovalFilter { actor: None, pending: true };
+        let filter = ApprovalFilter { actor: None, pending: true };
         while self
             .bench
             .served
