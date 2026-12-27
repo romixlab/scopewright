@@ -388,28 +388,41 @@ impl State {
     fn began(&mut self, met: &Met, how: Result<ScriptRunId, NotStarted>) {
         let entry = met.entry.entry;
         let late = self.last.get(&entry).and_then(|last| last.late);
-        // a pause leaves no stretch, so it waits on
-        let may_wait = if is_stretch(&met.entry) {
-            self.engine.is_in(entry)
-        } else {
-            self.engine.plays()
-        };
+        // read before a stretch is left; a pause leaves none, so it waits on
+        let may_wait = self.may_wait(&met.entry);
         if is_stretch(&met.entry) && matches!(&how, Err(why) if *why != NotStarted::Full) {
             self.engine.leave(entry);
         }
         match how {
             Ok(run) => self.note(entry, ScriptEntryStateOwned::Running(run), late),
-            Err(NotStarted::Full) if may_wait && self.waiting.len() < ENTRIES_MAX => {
-                self.waiting.push_back(*met);
-                self.note(entry, ScriptEntryStateOwned::Waiting, None);
-            }
-            Err(NotStarted::Full) if is_stretch(&met.entry) => self.forget_waiting(entry),
-            Err(NotStarted::Full) => self.note(entry, refused("as many scripts run as may"), None),
+            Err(NotStarted::Full) => self.found_no_place(met, may_wait),
             Err(NotStarted::Foreign | NotStarted::Left) => {
                 self.last.remove(&entry);
             }
             Err(NotStarted::Skipped(why)) => self.note(entry, ScriptEntryStateOwned::Skipped(why), None),
             Err(NotStarted::Refused(why)) => self.note(entry, refused(&why), None),
+        }
+    }
+
+    /// Whether `entry` may wait for a place: a stretch while play is in it, another while the timeline plays.
+    fn may_wait(&self, entry: &Entry) -> bool {
+        if is_stretch(entry) {
+            self.engine.is_in(entry.entry)
+        } else {
+            self.engine.plays()
+        }
+    }
+
+    /// `met` finds as many scripts running as may: it waits, or says that it did not start.
+    fn found_no_place(&mut self, met: &Met, may_wait: bool) {
+        let entry = met.entry.entry;
+        if may_wait && self.waiting.len() < ENTRIES_MAX {
+            self.waiting.push_back(*met);
+            self.note(entry, ScriptEntryStateOwned::Waiting, None);
+        } else if is_stretch(&met.entry) {
+            self.forget_waiting(entry);
+        } else {
+            self.note(entry, refused("as many scripts run as may"), None);
         }
     }
 

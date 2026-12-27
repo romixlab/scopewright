@@ -168,8 +168,15 @@ pub struct Process {
 impl Process {
     /// The process over `actors`, its changes told on `clock` and numbered by `record`, with `first` as session 1.
     pub(crate) fn new(common: &Common, record: [u8; 16], first: Session) -> Arc<Self> {
+        let process = Arc::new(Self::fresh(common, record, first));
+        process.follow_actors();
+        process
+    }
+
+    /// The process before it follows its actors.
+    fn fresh(common: &Common, record: [u8; 16], first: Session) -> Self {
         let chart_board = sw_chart_board::Board::default();
-        let process = Arc::new(Self {
+        Self {
             actors: common.actors.clone(),
             clock: common.clock.clone(),
             tasks: common.tasks.clone(),
@@ -244,9 +251,7 @@ impl Process {
             places: Mutex::default(),
             tiling: Mutex::default(),
             links: Mutex::default(),
-        });
-        process.follow_actors();
-        process
+        }
     }
 
     /// What a session of the process shares with it.

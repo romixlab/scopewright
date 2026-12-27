@@ -4,9 +4,10 @@ use super::{approved, who};
 use crate::process::Process;
 use crate::tour;
 use std::sync::Arc;
+use sw_api_types::SessionTime;
 use sw_layouts_api::{TILE_NODES_MAX, TILE_STEPS_MAX, TileNodeOwned, TileStepOwned, TilesError};
 use sw_session_host::lock::locked;
-use sw_tiling::{ARRANGING, Order, TILES_WAIT_MAX, Tiler, UNDOING, Wish};
+use sw_tiling::{ARRANGING, Order, TILES_WAIT_MAX, Tiler, UNDOING, Who, Wish};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -31,6 +32,24 @@ impl<'a> TilesLevel<'a> {
         locked(&self.process.tiling).tiler.clone().ok_or_else(|| Error::unavailable(NO_APP))
     }
 
+    /// The name to show for what `who` does by `wish`: that of an agent that arranges.
+    fn notice(&self, who: &Who, wish: Wish<'_>) -> Option<String> {
+        let is_told = who.is_agent() && matches!(wish, Wish::Steps(_));
+        is_told.then(|| self.process.actors.name_of(who.actor)).flatten()
+    }
+
+    /// What became of `order`, given at `now`: the app has [TILES_WAIT_MAX] to draw it.
+    async fn drawn(&self, tiler: &dyn Tiler, order: Order, now: SessionTime) -> Result<(), TilesError> {
+        locked(&self.process.tiling).order(&order.desk, now + TILES_WAIT_MAX);
+        let done = tiler.arrange(order);
+        let expired = self.process.clock.sleep_until(now + TILES_WAIT_MAX);
+        let late = async {
+            expired.await;
+            Err(TilesError::Late)
+        };
+        futures_lite::future::or(done, late).await
+    }
+
     /// Does `wish` for the caller of `cx`, which came by the call at `path`.
     async fn arranged(&self, cx: &CallContext, path: &str, wish: Wish<'_>) -> Reply<()> {
         let is_approved = approved(self.process, cx, path);
@@ -43,17 +62,9 @@ impl<'a> TilesLevel<'a> {
         }
         let now = self.process.clock.now();
         let goes_on = locked(&self.process.tiling).running(&plan.desk, who.actor, now);
-        let is_told = who.is_agent() && !is_led && !goes_on && matches!(wish, Wish::Steps(_));
-        let name = is_told.then(|| self.process.actors.name_of(who.actor)).flatten();
-        let order = Order { desk: plan.desk.clone(), tiles: plan.after.clone(), notice: name };
-        locked(&self.process.tiling).order(&plan.desk, now + TILES_WAIT_MAX);
-        let done = tiler.arrange(order);
-        let expired = self.process.clock.sleep_until(now + TILES_WAIT_MAX);
-        let done = futures_lite::future::or(done, async {
-            expired.await;
-            Err(TilesError::Late)
-        });
-        let done = done.await;
+        let notice = self.notice(&who, wish).filter(|_| !is_led && !goes_on);
+        let order = Order { desk: plan.desk.clone(), tiles: plan.after.clone(), notice };
+        let done = self.drawn(tiler.as_ref(), order, now).await;
         let shown = self.process.clock.now();
         {
             let mut tiling = locked(&self.process.tiling);
