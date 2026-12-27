@@ -15,7 +15,7 @@ use sw_items::recipe::{
 use ww_si::Bytes;
 
 /// Most bytes of the texts of all facts: a recipe of many steps with long settings has more.
-const TEXT_LEN_MAX: Bytes<usize> = Bytes::new(512 * 1024);
+const TEXT_LEN_MAX: Bytes<u64> = Bytes::new(512 * 1024);
 /// The facts that stand at the end of every list.
 const LAST: usize = 2;
 
@@ -23,7 +23,7 @@ const LAST: usize = 2;
 pub(super) struct Facts {
     list: Vec<FactOwned>,
     /// The bytes of their names and texts
-    text_len: Bytes<usize>,
+    text_len: Bytes<u64>,
     left_out: u64,
 }
 
@@ -42,7 +42,7 @@ impl Facts {
             ScalarOwned::Text(text) => text.len(),
             _ => 0,
         };
-        let text_len = Bytes::new(self.text_len.get().saturating_add(fact.name.len()).saturating_add(text));
+        let text_len = Bytes::new(self.text_len.get().saturating_add((fact.name.len() + text) as u64));
         if self.list.len() + LAST < FACTS_MAX && text_len <= TEXT_LEN_MAX {
             self.text_len = text_len;
             self.list.push(fact);
