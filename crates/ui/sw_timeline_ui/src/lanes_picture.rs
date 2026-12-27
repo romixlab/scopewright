@@ -279,6 +279,8 @@ impl BuiltLanes {
     fn show_span(&mut self, span: Option<TickSpan>) -> Result<bool, String> {
         let Some(span) = span else { return Ok(false) };
         let before = self.view.window();
+        // the timeline drawn last gave the view its own glide: the frames of a film stand
+        self.view.set_glide_length(Duration::ZERO);
         self.view.fit(span).map_err(|e| e.to_string())?;
         let after = self.view.window();
         Ok((before.start().get(), before.end().get()) != (after.start().get(), after.end().get()))

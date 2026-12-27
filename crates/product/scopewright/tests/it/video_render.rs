@@ -49,6 +49,8 @@ const LONG: Rendering = Rendering {
 const SHOWN: i64 = 100_000_000;
 /// How far the brightness of a frame may be from its picture's on average, of 255: what the encoder loses.
 const LOSS_MAX: f64 = 3.0;
+/// The same where the picture has no playhead: the frame has its line, its time and the value there too.
+const PLAYHEAD_LOSS_MAX: f64 = 5.0;
 
 /// The app on the demo project in the folder `root`, with an agent that works on it.
 struct Bench {
@@ -287,9 +289,8 @@ fn a_lane_that_follows_shows_the_time_around_the_playhead() {
     let middle = start + passed(4);
     let own = bench.taken(Subject::Lane(lane(range(middle - shown / 2, shown))));
     let first = bench.taken(Subject::Lane(lane(range(start, shown))));
-    // the picture has no playhead, which is a line on the frame
     let (own, first) = (loss(&frame, &own), loss(&frame, &first));
-    assert!(own < LOSS_MAX, "the time around the playhead: {own}");
+    assert!(own < PLAYHEAD_LOSS_MAX, "the time around the playhead: {own}");
     assert!(own < first, "not the start of the span: {own} and {first}");
 }
 
