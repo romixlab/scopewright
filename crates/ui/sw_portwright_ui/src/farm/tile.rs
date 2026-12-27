@@ -17,12 +17,12 @@ use ve_theme::{Tip, Tokens, UiExt as _, number_font};
 use ww_si::Millis;
 
 /// The size of a tile, and of a small one.
-const LARGE: Vec2 = vec2(204.0, 124.0);
+const LARGE: Vec2 = vec2(204.0, 156.0);
 const SMALL: Vec2 = vec2(204.0, 58.0);
 /// The height of its controls.
 const CONTROL: f32 = 24.0;
-/// The height of its lane.
-const LANE: f32 = 20.0;
+/// The height of its lane: the highest value stands over the lowest beside the graph.
+const LANE: f32 = 30.0;
 /// The least current the top of its lane reaches, in amperes, so that the noise of an idle device draws no mountains.
 const REACH: f64 = 0.01;
 /// The property its lane draws the current of.
@@ -192,7 +192,7 @@ impl Tile<'_> {
     fn lane(&self, ui: &mut Ui, rect: Rect) -> bool {
         // a dongle without a role was never connected: it has no value to draw
         let Some(role) = &self.dongle.role else { return false };
-        let place = Rect::from_min_size(rect.min + vec2(90.0, 32.0), vec2(rect.width() - 102.0, LANE));
+        let place = Rect::from_min_size(rect.min + vec2(8.0, 54.0), vec2(rect.width() - 16.0, LANE));
         let item = LiveItem { role: role.clone(), name: READING.to_owned() };
         let refused = self.why_no_lane();
         let lane = PanelLane::new(role, &item)
@@ -221,7 +221,7 @@ impl Tile<'_> {
 
     /// The last line of its console; answers whether a click opens the console.
     fn console(&self, ui: &mut Ui, look: &Look, rect: Rect) -> bool {
-        let place = Rect::from_min_size(rect.min + vec2(8.0, 60.0), vec2(rect.width() - 16.0, 22.0));
+        let place = Rect::from_min_size(rect.min + vec2(8.0, 92.0), vec2(rect.width() - 16.0, 22.0));
         let c = &look.t.colors;
         let line = self.member.glance().console.line();
         let is_open = self.standing.is_answering();
@@ -263,7 +263,7 @@ impl Tile<'_> {
 
     /// The switch and the power cycle, or how the dongle is connected.
     fn controls(&self, ui: &mut Ui, rect: Rect) -> Option<Request> {
-        let y = rect.top() + if self.is_small { 28.0 } else { 90.0 };
+        let y = rect.top() + if self.is_small { 28.0 } else { 122.0 };
         if *self.standing == Standing::Unconnected {
             let width = if self.is_small { 104.0 } else { rect.width() - 16.0 };
             let place = Rect::from_min_size(pos2(rect.right() - 8.0 - width, y), vec2(width, CONTROL));
