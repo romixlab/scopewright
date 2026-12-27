@@ -43,6 +43,8 @@ fn panel(bench: &Bench) -> Harness<'static, Opened> {
 fn pick(bench: &Bench, h: &mut Harness<'_, Opened>, (time, answer): (&str, &str)) {
     h.get_by_label("Set time").click();
     until(h, "the menu", |h| h.query_by_label(time).is_some());
+    // its first frame only measures it, and it may stand elsewhere in the next
+    h.run_steps(2);
     h.get_by_label(time).click();
     until(h, "the answer", |h| shows(h, answer));
     bench.mock.advance(Millis::new(100));
