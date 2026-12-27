@@ -17,10 +17,12 @@ code:
   - crates/domain/sw_commands/src/view.rs
   - crates/domain/sw_commands/src/lane_sounds.rs
   - crates/ui/sw_timeline_ui/src/play.rs
+  - crates/ui/sw_timeline_ui/src/play/playing.rs
   - crates/ui/sw_timeline_ui/src/sounds.rs
 tests:
   - crates/domain/sw_sound/tests/it
   - crates/domain/sw_video/tests/it/sound.rs
+  - crates/ui/sw_timeline_ui/src/play/playing/tests.rs
   - crates/ui/sw_timeline_ui/tests/it/sounds.rs
   - crates/ui/sw_timeline_ui/tests/it/play_live.rs
   - crates/tests/sw_commands_tests/tests/it/view.rs
@@ -41,8 +43,11 @@ related: [FILE-7, TL-376, TL-286, AI-1, PLAT-82]
   be read in time; its tooltip says why.
 - `view.silence` and `view.solo` set the muted and the soloed tracks whole, and are heard at once. `view.silenced` and
   `view.soloed` list them. The project keeps the choice; it is no undo step and no unsaved change.
+- A change of what is heard while it plays leaves no gap: the sound read before plays on until the new one is read, and
+  they cross over in 10 ms. Where the new one takes longer than half a second, there is silence, the playhead goes on, and
+  the heads say "Not heard yet".
 - Each track is read and resampled on a thread of its own. One that is too slow is silent and says so, and the others
   play on.
-- A take that still records joins as its samples come; play waits at its newest sample.
+- A take that begins while others play is heard from its first sample. It joins as its samples come; play waits at its newest sample.
 - A film of the live screens records the same mix. A film of a stretch of one lane has that lane's sound alone.
 - The web build plays no sound and has no M and S.
