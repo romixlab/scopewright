@@ -2,6 +2,7 @@
 //! they show.
 
 use crate::Bench;
+use crate::changes::Follower;
 use crate::project::at;
 use crate::reads::span;
 use crate::record::{of_pw0, record, recorded};
@@ -23,7 +24,7 @@ use sw_script_api::{
     EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, SCRIPT_RUNS_MAX, ScriptEntryInfoOwned, ScriptEntryStateOwned,
     ScriptRunId, ScriptUse, Scripts as _,
 };
-use sw_session_api::{Project as _, Session as _, SessionError, Threads as _, UserItemKindOwned};
+use sw_session_api::{ChangeKind, Project as _, Session as _, SessionError, Threads as _, UserItemKindOwned};
 use sw_settings::ScriptsSettings;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
@@ -252,6 +253,19 @@ async fn a_script_starts_and_ends_with_each_recording() {
         stop(&bench).await;
         states(&bench, |states| matches!(states, [ScriptEntryStateOwned::Stopped(_)])).await;
     }
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_recording_that_starts_no_entry_tells_nothing_of_scripts() {
+    let bench = Bench::new();
+    let mut follower = Follower::new(&bench).await;
+    record(&bench, of_pw0(&[CONSOLE])).await.expect("a tape");
+    passes(500).await;
+    stop(&bench).await;
+    passes(500).await;
+    let seen = follower.seen();
+    assert!(seen.contains(&ChangeKind::Capture), "it recorded: {seen:?}");
+    assert!(!seen.contains(&ChangeKind::Scripts), "{seen:?}");
 }
 
 #[tokio::test(start_paused = true)]
