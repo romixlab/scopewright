@@ -98,6 +98,11 @@ impl Value {
         by_path::decode(&self.bytes)
     }
 
+    /// The value as the device encoded it.
+    pub fn bytes(&self) -> &[u8] {
+        &self.bytes
+    }
+
     /// The index in the array `array` the item belongs to and the rest of its name: `(3, "mode")` of
     /// `gpio[0].pin[3].mode` in `pin`. `None` for an item outside such an array.
     pub fn element(&self, array: &str) -> Option<(u32, &str)> {
@@ -147,6 +152,11 @@ impl Device {
     /// Its API's crate and version: "portwright_api 0.13.1".
     pub fn api(&self) -> &str {
         &self.named
+    }
+
+    /// Its API as it tells it.
+    pub fn bundle(&self) -> &Arc<ApiBundleOwned> {
+        &self.model
     }
 
     /// What kind of device it is, in a few words: its board and revision, "Portwright B153 rev B", or [Self::api] for

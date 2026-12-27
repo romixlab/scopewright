@@ -5,7 +5,9 @@
 //! It stays in the window's own memory: only the app's part in the same window reads it.
 
 use egui::{Context, Id, Ui};
+use std::collections::BTreeMap;
 use sw_agent::TileId;
+use sw_api::sw_api_types::TileNumber;
 use ve_picture::Place;
 use ve_widget::Widget;
 use ve_widget::ve_frame::{TileKey, clicked_header, drawn_tile};
@@ -107,4 +109,24 @@ pub fn header_clicked(ctx: &Context) -> bool {
 pub fn tiles_told(ctx: &Context) -> Vec<Told> {
     let key = key(ctx);
     ctx.data_mut(|data| core::mem::take(&mut data.get_temp_mut_or_default::<Tiles>(key).0))
+}
+
+/// The numbers the app gave the tiles of a window.
+#[derive(Clone, Default)]
+struct Numbers(BTreeMap<TileKey, TileNumber>);
+
+fn numbers_key(ctx: &Context) -> Id {
+    Id::new(("sw_panels::tile::numbers", ctx.viewport_id()))
+}
+
+/// Says what the commands call the tiles of the window `ctx` draws, from its next frame on ([number]).
+pub fn give_numbers(ctx: &Context, numbers: impl IntoIterator<Item = (TileKey, TileNumber)>) {
+    let (key, numbers) = (numbers_key(ctx), Numbers(numbers.into_iter().collect()));
+    ctx.data_mut(|data| data.insert_temp(key, numbers));
+}
+
+/// What the commands call the tile being drawn, for a widget to ask in its `ui`; `None` in its first frame.
+pub fn number(ctx: &Context) -> Option<TileNumber> {
+    let (key, tile) = (numbers_key(ctx), drawn_tile(ctx)?);
+    ctx.data(|data| data.get_temp::<Numbers>(key))?.0.get(&tile).copied()
 }

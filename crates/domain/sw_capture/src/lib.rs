@@ -176,7 +176,16 @@ impl Captures {
     ///
     /// [CaptureError] when the store or the clock cannot be made.
     pub fn in_memory(clock: SessionClock) -> Result<Self, CaptureError> {
-        let bound = MemoryBound::dropping(STORE_MAX.get());
+        Self::in_memory_up_to(STORE_MAX, clock)
+    }
+
+    /// [Self::in_memory] of at most `bytes_max`, such as for the live values of the open panels (REC-25).
+    ///
+    /// # Errors
+    ///
+    /// As [Self::in_memory], also for a `bytes_max` below eventfull's least.
+    pub fn in_memory_up_to(bytes_max: Count<Byte, u64>, clock: SessionClock) -> Result<Self, CaptureError> {
+        let bound = MemoryBound::dropping(bytes_max.get());
         // Nothing of a store in memory outlives the process, so its ids and wall times need not be unique.
         Self::on(Store::memory(StoreOptions::deterministic(), bound)?, Actor { id: APP, session: 0 }, clock, None)
     }

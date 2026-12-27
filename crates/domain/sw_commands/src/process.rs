@@ -137,6 +137,8 @@ pub struct Process {
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,
     /// The open XY views, which commands change the look of (TL-262).
     pub(crate) xy_views: Mutex<crate::xy::XyViews>,
+    /// The small lanes of the open panels (TL-379).
+    pub(crate) panel_lanes: Mutex<crate::panel_lanes::PanelLanes>,
     /// The open chart tiles, and what commands want of them (TL-375).
     pub(crate) chart_board: sw_chart_board::Board,
     /// The open charts of tables (DATA-21).
@@ -221,6 +223,7 @@ impl Process {
             decoders: Arc::default(),
             tabs: Mutex::default(),
             xy_views: Mutex::default(),
+            panel_lanes: Mutex::default(),
             table_board: Arc::new(chart_board.beside()),
             chart_board,
             agents: sw_agent::Agents::default(),

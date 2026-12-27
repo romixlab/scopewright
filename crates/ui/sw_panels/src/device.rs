@@ -8,7 +8,7 @@
 
 use crate::changes::window_time;
 use crate::question::{self, PanelApi, Questions};
-use crate::{Api, Changes, DeviceCard, Failed, Place, following, run, spawn};
+use crate::{Api, Changes, DeviceCard, Failed, LaneHost, Place, following, run, spawn};
 use egui::{Color32, Context, Ui};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -75,12 +75,13 @@ pub struct DevicePanel<M> {
     refused: BTreeMap<&'static str, String>,
     last: Option<Result<String, String>>,
     questions: Questions,
+    lanes: LaneHost,
 }
 
 impl<M: Model> DevicePanel<M> {
     /// The device at `place`, looked for from the first [Self::poll] on.
     pub fn new(panel_api: PanelApi, place: Place) -> Self {
-        let PanelApi { api, asking } = panel_api;
+        let PanelApi { api, asking, lanes } = panel_api;
         Self {
             questions: Questions::new(asking, place.role.clone()),
             feed: following(api.clone(), |kind| {
@@ -98,6 +99,7 @@ impl<M: Model> DevicePanel<M> {
             apart: Vec::new(),
             refused: BTreeMap::new(),
             last: None,
+            lanes,
         }
     }
 
@@ -290,6 +292,11 @@ impl<M: Model> DevicePanel<M> {
     /// The command API the panel calls, which asks the person before a dangerous call.
     pub fn api(&self) -> &Api {
         &self.api
+    }
+
+    /// What the panel's small lanes are drawn on.
+    pub fn lanes(&self) -> &LaneHost {
+        &self.lanes
     }
 
     /// Where the panel stands with its device.
@@ -525,6 +532,7 @@ mod tests {
         let api = PanelApi {
             api: commands.caller().promises(runtime),
             asking: Err("nothing asks here".to_owned()),
+            lanes: LaneHost::new(commands, crate::Home::default(), crate::LaneLooks::default()),
         };
         let place = Place { role: "board".to_owned(), path: String::new() };
         let mut device = DevicePanel::<Nothing>::new(api, place);

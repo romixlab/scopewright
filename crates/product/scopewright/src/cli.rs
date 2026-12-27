@@ -610,6 +610,7 @@ mod tests {
             "data.keep_free",
             "data.paths_max",
             "undo.step_over",
+            "live.memory",
         ];
         let sections = [
             "mcp",
@@ -633,6 +634,7 @@ mod tests {
             "record",
             "data",
             "undo",
+            "live",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();

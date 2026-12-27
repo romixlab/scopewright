@@ -130,6 +130,11 @@ impl sw_view_api::View for ViewArea<'_> {
         sw_links::show(&**self.process, cx, by, link)
     }
 
+    async fn show_target(&self, cx: &CallContext, target: TargetOwned) -> Result<(), CallError<ViewError>> {
+        let by = self.mover(cx)?;
+        crate::panel_lanes::show_target(self.process, cx, by, &target)
+    }
+
     async fn follow(&self, cx: &CallContext, actor: ActorId, on: bool) -> Result<(), CallError<ViewError>> {
         let session = self.process.session(cx)?;
         if self.mover(cx)?.kind != ActorKind::Person {

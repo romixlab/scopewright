@@ -115,6 +115,7 @@ const KEYS: &[(&str, Side)] = &[
     ("data.keep_free", Out),
     ("data.paths_max", Out),
     ("undo.step_over", Out),
+    ("live.memory", Out),
 ];
 
 /// Lays the fields of each group of `from` over those of `to`, as a later settings file does.
@@ -392,6 +393,7 @@ mod tests {
             "scripts.confirm",
             "mcp.socket",
             "undo.step_over",
+            "live.memory",
             "data.ask_above",
             "exports.answer_max",
         ] {

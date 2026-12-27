@@ -13,6 +13,7 @@
 //! A project keeps a layout of its own (PLAT-8): a project's save asks the arranger for the arrangement of the window
 //! that shows it, and an open hands the one it kept to the window that will show it.
 
+use crate::panel_lanes;
 use crate::process::Process;
 use crate::state::Session;
 use crate::tiling::{self, TilesLevel};
@@ -29,8 +30,8 @@ use sw_jobs::xy::XY_VIEW;
 use sw_layouts::tiles::{Goes, is_share};
 use sw_layouts::{Arrangement, Channel, Current, Kept, Layout, LayoutName, LayoutsError, NamedRole, Shelf, Source, Widget};
 use sw_layouts_api::{
-    LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned, OpenedWidgetOwned, WidgetPlace, XyGrid, XyScreen,
-    XyTube,
+    LAYOUT_PATH_MAX, LAYOUT_WIDGETS_MAX, LAYOUTS_MAX, LayoutError, LayoutInfoOwned, OpenedWidgetOwned, PANEL_LANE_NAME_MAX,
+    PANEL_LANES_MAX, PanelLaneLook, PanelLaneOwned, WidgetPlace, XyGrid, XyScreen, XyTube,
 };
 use sw_paths::Folders;
 use sw_recording::hub;
@@ -430,6 +431,20 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
 
     async fn set_xy_selection(&self, _cx: &CallContext, pair: TrackPair, shown: bool) -> Reply<()> {
         xy::set_selection(self.process, pair, shown)
+    }
+
+    async fn panel_lanes(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<PanelLaneOwned>, PANEL_LANES_MAX>> {
+        Ok(panel_lanes::list(self.process))
+    }
+
+    async fn set_panel_lane(
+        &self,
+        _cx: &CallContext,
+        tile: TileNumber,
+        lane: MaxLen<String, PANEL_LANE_NAME_MAX>,
+        look: PanelLaneLook,
+    ) -> Reply<()> {
+        panel_lanes::set(self.process, tile, &lane, look)
     }
 }
 
