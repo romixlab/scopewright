@@ -26,10 +26,11 @@ one. A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"scripts.entries.change","args":{"entry":"ENTRY","base":"VERSION","change":{"Move":{"Moment":"1.5 s"}}}}}
 ```
 
-4. What all entries would do; run one now; play over them.
+4. What all entries would do; run one now. `view.play` plays over them, with `from`, `to` and `speed`, but only for a
+   person who follows you, else `NotFollowed`: ask them to press play.
 
 ```json
-{"tool":"batch","arguments":{"calls":[{"path":"scripts.entries.check"},{"path":"scripts.entries.run","args":{"entry":"ENTRY"}},{"path":"view.play","args":{"from":"0 s","to":"2 s","speed":1}}]}}
+{"tool":"batch","arguments":{"calls":[{"path":"scripts.entries.check"},{"path":"scripts.entries.run","args":{"entry":"ENTRY"}}]}}
 ```
 
 5. A bench run makes a new recording and runs the entries of `span` at their times. A step over `late_max` fails it.
