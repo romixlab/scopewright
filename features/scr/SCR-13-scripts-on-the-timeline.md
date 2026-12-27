@@ -151,7 +151,7 @@ plays, a filter reads the frames, and the store holds them as small as a recordi
 |---|---|---|
 | `Levels`: 1 to 8 digital lines, a byte a sample | `capture.append_levels` | 100,000 samples |
 | `Numbers`: single precision | `capture.append_samples` | 16,384 numbers |
-| `CanFrames`: standard data frames; the app sets each end by the bit rate | `capture.append_frames` | 1,024 frames |
+| `CanFrames`: standard data frames; the app sets each end by the bit rate; listed as `CAN`, the name is on the lane | `capture.append_frames` | 1,024 frames |
 
 They have the owner, the limits and the undo of the tracks of `capture.create_tracks`. An agent's script writes them under the rights
 it has.

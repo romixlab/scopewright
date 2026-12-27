@@ -224,6 +224,9 @@ impl Running<'_> {
         loop {
             let info = runs.status(self.run).ok_or_else(|| Error::internal("the run of the demo's script is gone"))?;
             if info.ended.is_some() {
+                // a cancel holds, also where the script got to its end before it was stopped
+                let is_cancelled = job.as_ref().is_some_and(|job| job.stop.asked());
+                let stopped = if is_cancelled { Some(Why::Cancelled) } else { stopped };
                 let outcome = outcome(&info, stopped);
                 if let Some(job) = &mut job {
                     job.end(&outcome, stopped);
@@ -261,7 +264,7 @@ enum Why {
 /// How the run `info`, which ended, went; `stopped` when it was stopped here.
 fn outcome(info: &ScriptRunOwned, stopped: Option<Why>) -> Result<(), String> {
     match (&info.state, stopped) {
-        (ScriptRunStateOwned::Done, _) => Ok(()),
+        (ScriptRunStateOwned::Done, None | Some(Why::TooLong)) => Ok(()),
         (ScriptRunStateOwned::Failed { error }, None) => {
             let line = error.at.map(|at| format!(" at line {}", at.line)).unwrap_or_default();
             Err(format!("the demo's script failed{line}: {}", error.message.as_str()))

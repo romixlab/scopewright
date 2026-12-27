@@ -179,7 +179,7 @@ let frames = (samples - points) / hop + 1;
 let margin = 14;   // frames before and after the word
 let low = 171;     // the word reaches from 2 kHz
 let high = 1536;   // to 18 kHz, each 48 kHz / 4096
-let picture = fill_outline(outline, frames - 2 * margin, high - low);
+let inside = fill_outline(outline, frames - 2 * margin, high - low);
 let quiet = [];
 quiet.pad(points / 2, 0.0002);
 let hiss = noise(seed, points, hop);
@@ -190,7 +190,7 @@ while made < samples {
     // the frames that are over by then still sound a little
     let loud = if frame >= frames { [] } else { quiet };
     if frame >= margin && frame < frames - margin {
-        let inked = scaled(picture.cells(frame - margin), 0.006, 0.0002);
+        let inked = scaled(inside.cells(frame - margin), 0.006, 0.0002);
         inked.reverse(); // the top row is the highest frequency
         loud = quiet.extract(0, low) + inked + quiet.extract(high);
     }
@@ -270,7 +270,7 @@ fn letter_at(x, reaches, letter_of) {
     letter_of[nearest]
 }
 
-let bus = capture.create_block_tracks(#{ tape: "CAN bus", tracks: [#{ name: "500 kbit/s", holds: #{ CanFrames: 500000 } }] })[0];
+let bus = capture.create_block_tracks(#{ tape: "CAN bus", tracks: [#{ name: "500 kbit/s", holds: #{ CanFrames: q("500 kBd") } }] })[0];
 let covered = fill_outline(outline, 120, 32);
 let reaches = outline.map(|ring| box_of([ring]));
 for column in 0..120 {
@@ -281,12 +281,12 @@ for column in 0..120 {
     }
     if !ids.is_empty() {
         let x = sides[0] + (column + 0.5) / 120.0 * (sides[1] - sides[0]);
-        let data = blob();
-        for place in 0..8 { data.append(letter_at(x, reaches, letter_of)); }
+        let letters = blob();
+        for place in 0..8 { letters.append(letter_at(x, reaches, letter_of)); }
         let from = start + q("1 s") * begins.can + q("50 ms") * column;
         let apart = q("1 ns") * (50000000 / ids.len());
         let some = [];
-        for (id, nth) in ids { some.push(#{ at: from + apart * nth, id: id, data: data }); }
+        for (id, nth) in ids { some.push(#{ at: from + apart * nth, id: id, data: letters }); }
         capture.append_frames(bus, some);
     }
     progress(76 + 278 + 32 + column + 1, work);

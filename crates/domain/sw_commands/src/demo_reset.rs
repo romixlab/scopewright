@@ -17,8 +17,8 @@ use sw_session_host::calls::{connection, wrong_state};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 
-/// Why a session has nothing to reset.
-const NO_TOUR: &str = "this project is no demo with its tour as scripts: the setting start.script_tour opens one";
+/// Why a session has nothing to reset; an answer about the state holds 64 bytes of text.
+const NO_TOUR: &str = "no demo of scripts is open here: start.script_tour opens one";
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;

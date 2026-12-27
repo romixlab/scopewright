@@ -6,7 +6,7 @@ use super::held::Held;
 use super::scan::{Scan, THIS};
 use super::text::FunctionIndex;
 use super::waits::is_wait;
-use super::words::{is_changing, is_plain, is_reading, takes_a_name};
+use super::words::{is_changing, is_plain, is_reading, makes_blocks, takes_a_name};
 use rhai::{Array, Dynamic, Expr, FnCallExpr, FnPtr, Map, Position};
 use std::collections::BTreeSet;
 
@@ -176,6 +176,9 @@ impl Scan<'_> {
         let all = args.iter().chain(first).fold(Held::default(), |held, arg| held.or(&arg.mixed()));
         if takes_a_name(name) {
             self.by_name(call, at, args, &all);
+        }
+        if makes_blocks(name) {
+            return Held::blocks();
         }
         if is_plain(name) {
             return data();
