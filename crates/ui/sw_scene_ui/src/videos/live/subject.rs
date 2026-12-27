@@ -1,7 +1,7 @@
 //! What a film shows, looked for again in every frame: where it is, whether the viewer still sees it, and what lies on it
 //! that the viewer does not see.
 
-use eframe::egui::{Id, LayerId, Pos2, Rect, Vec2, ViewportId, pos2};
+use egui::{Id, LayerId, Pos2, Rect, Vec2, ViewportId, pos2};
 use std::sync::OnceLock;
 use sw_across::WindowId;
 use sw_api::sw_api_types::{AreaOwned, AreaTool, SessionId, TileNumber, TrackId};

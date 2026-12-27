@@ -3,8 +3,8 @@
 
 use super::develop::on_picture;
 use super::{ASKS_MAX, Taken};
-use eframe::egui::{self, Rect, Vec2};
-use eframe::egui_wgpu::RenderState;
+use egui::{Rect, Vec2};
+use egui_wgpu::RenderState;
 use futures_channel::oneshot;
 use std::collections::VecDeque;
 use sw_api::sw_api_types::{PICTURE_BLANKS_MAX, PictureAboutOwned, cut_list, cut_text};
@@ -176,7 +176,7 @@ fn halved(pixels: &Pixels) -> Option<Pixels> {
 #[cfg(test)]
 mod tests {
     use super::{PICTURE_PIXELS_MAX, Pixels, halved, scale_of};
-    use eframe::egui::vec2;
+    use egui::vec2;
     use ww_si::Percent;
 
     #[test]

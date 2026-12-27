@@ -1,6 +1,6 @@
 //! The app's side of `picture.video`: it finds the window of each film asked for and begins its thread.
 
-use eframe::{egui, egui_wgpu::RenderState};
+use egui_wgpu::RenderState;
 use futures_channel::oneshot;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex, Weak};
@@ -53,7 +53,7 @@ enum Recovery {
 }
 
 /// Films of the app, held by the app beside its pictures.
-pub(crate) struct Films {
+pub struct Films {
     wishes: Arc<Wishes>,
     running: Arc<Running>,
     /// Those drawn from recorded time; they end with this.
@@ -64,7 +64,7 @@ pub(crate) struct Films {
 impl Films {
     /// With the videographer to give the session's `commands`, which wakes the main window `ctx`; `state` is the GPU of that
     /// window.
-    pub(crate) fn new(ctx: &egui::Context, state: Option<RenderState>, commands: &Commands) -> (Self, Arc<dyn Videographer>) {
+    pub fn new(ctx: &egui::Context, state: Option<RenderState>, commands: &Commands) -> (Self, Arc<dyn Videographer>) {
         let wishes: Arc<Wishes> = Arc::default();
         let running: Arc<Running> = Arc::default();
         let renders = Arc::new(Renders::new(ctx, state, commands));
@@ -80,7 +80,7 @@ impl Films {
     }
 
     /// Begins the films asked for since the last frame and looks after those that run. Once a frame of the main window `ctx`.
-    pub(crate) fn frame(&mut self, ctx: &egui::Context, commands: &Commands) {
+    pub fn frame(&mut self, ctx: &egui::Context, commands: &Commands) {
         self.recover(ctx, commands);
         let running = Arc::downgrade(&self.running);
         let across = Across::of(ctx);

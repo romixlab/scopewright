@@ -4,10 +4,10 @@ title: What an area holds
 status: done
 summary: "Each tile and table tells what an area drawn over it holds: title, kind, source, fields, rows and columns."
 code:
-  - crates/product/scopewright/src/context.rs
+  - crates/ui/sw_scene_ui/src/context.rs
   - crates/ui/sw_timeline_ui/src/table_context.rs
 tests:
-  - crates/product/scopewright/src/context/tests.rs
+  - crates/ui/sw_scene_ui/src/context/tests.rs
 ---
 
 - A widget tells it while it draws, and is asked only when the person drew (vhrd_egui PIC-4).

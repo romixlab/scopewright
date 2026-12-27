@@ -11,8 +11,8 @@ use ve_dash::Item;
 use ve_native::WindowCx;
 
 use crate::settings;
-use crate::videos::shown::{Shown, tool};
-use crate::videos::{Films, follow};
+use sw_scene_ui::videos::shown::{Shown, tool};
+use sw_scene_ui::videos::{Films, follow};
 
 /// The bottom bar's slot of the films that are made.
 const CHIPS: &str = "window.films";

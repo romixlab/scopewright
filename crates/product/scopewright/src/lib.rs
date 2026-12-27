@@ -14,7 +14,6 @@ pub mod app;
 mod areas;
 mod arrange;
 mod cards;
-mod context;
 mod data_import;
 mod data_outside;
 mod data_page;
@@ -28,11 +27,9 @@ mod inputs;
 pub mod logging;
 mod look;
 mod names;
-mod note_tiles;
 mod own_layout;
 mod own_tabs;
 pub mod pages;
-mod pictures;
 mod project_app;
 mod project_settings;
 mod project_window;
@@ -43,7 +40,6 @@ mod record_panel;
 mod report;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod runtime;
-mod scene;
 pub mod session;
 pub mod settings;
 mod shells;
@@ -57,7 +53,6 @@ mod tiler;
 mod undo;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates;
-mod videos;
 mod window;
 
 pub use app::{App, options, options_saving};

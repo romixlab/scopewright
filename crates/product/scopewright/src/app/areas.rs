@@ -12,7 +12,7 @@ use ve_app::prelude::Widget;
 use super::App;
 use super::placing::{Hunt, Of};
 use crate::areas::{Act, Around, Commented, write_comment};
-use crate::note_tiles as tiles;
+use sw_scene_ui::note_tiles as tiles;
 
 impl App {
     /// Follows the areas, before the frame draws.

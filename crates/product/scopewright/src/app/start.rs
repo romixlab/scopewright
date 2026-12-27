@@ -8,9 +8,9 @@ use ve_native::WindowCx;
 use ve_theme::Tone;
 
 use crate::arrange::Arrangements;
-use crate::pictures::Pictures;
 use crate::report::Reports;
 use crate::settings::Layered;
+use sw_scene_ui::pictures::Pictures;
 
 /// Gives `commands` what lays tiles out, takes pictures and makes reports in the windows of `cc`.
 pub(super) fn give_desks(cc: &WindowCx<'_>, commands: &Commands) -> (Arrangements, Pictures, Reports) {

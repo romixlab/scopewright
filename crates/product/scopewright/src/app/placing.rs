@@ -11,11 +11,10 @@ use sw_panels::Finder;
 use ve_app::prelude::Widget;
 
 use super::App;
-use crate::context;
-use crate::own_tabs::{self, BESIDE_SHARE, Beside, Spot};
+use crate::own_tabs::{BESIDE_SHARE, Beside, Spot};
 use crate::pages::Page;
-use crate::scene;
 use crate::window::Window;
+use sw_scene_ui::{context, scene};
 
 impl App {
     /// Where `placement` is on the desks, with the project whose desk has the tile it names.
@@ -205,7 +204,7 @@ fn bring(window: &mut Window, session: SessionId, is_asked: &dyn Fn(&dyn Widget)
         window.show_page(page);
     }
     if revealed.owner != front
-        && let Some(id) = own_tabs::session_of(&revealed.owner)
+        && let Some(id) = scene::session_of(&revealed.owner)
     {
         window.tabs.focus(id);
     }

@@ -3,7 +3,7 @@
 //! The pixels of a frame come a pass or two after it was drawn, so whether it shows the subject and nothing else is decided
 //! by the notes of all those passes together. A doubt costs the frame.
 
-use eframe::egui::{Pos2, Rect};
+use egui::{Pos2, Rect};
 use std::collections::VecDeque;
 use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_picture_api::video::{ClipSpan, Speed};
@@ -357,7 +357,7 @@ impl Notes {
 mod tests {
     use super::*;
     use crate::pictures::develop::Cut;
-    use eframe::egui::{Context, ViewportId, pos2};
+    use egui::{Context, ViewportId, pos2};
     use std::collections::BTreeSet;
     use std::sync::Arc;
     use sw_across::WindowId;

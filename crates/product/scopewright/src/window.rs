@@ -33,11 +33,11 @@ use crate::pages::{self, AGENT_TOOL, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL
 use crate::project_settings::ProjectSettingsPage;
 use crate::record;
 use crate::record_panel::RecordTool;
-use crate::scene;
 use crate::settings;
 use crate::starts::Starts;
 use crate::tiler::Tiler;
 use crate::undo::UndoMenu;
+use sw_scene_ui::scene;
 
 pub(crate) use films::WindowFilms;
 

@@ -1,6 +1,7 @@
 //! Pictures of the app for its agents (AI-33): the session asks for a tile, a lane or a window, the app takes it from
-//! the window's own frame as it is drawn next. Nothing is focused, raised or moved for one: what is not on screen has
-//! no picture, and the answer says why.
+//! the window's own frame as it is drawn next.
+//!
+//! Nothing is focused, raised or moved for one: what is not on screen has no picture, and the answer says why.
 //!
 //! The session asks on a task of its own; the app looks for the tile at its next frame and sends the ask to the window
 //! that shows it. A lane over a span and an XY view at a time are drawn for the picture alone, off screen (module `alone`).
@@ -12,7 +13,6 @@ mod alone;
 pub(crate) mod develop;
 pub(crate) mod floats;
 
-use eframe::egui;
 use egui::{Id, Rect, ViewportId};
 use futures_channel::oneshot;
 use std::sync::{Arc, Mutex, Weak};
@@ -107,9 +107,10 @@ pub(crate) enum Order {
 }
 
 /// What the person drew.
-pub(crate) struct Lasso {
-    pub(crate) window: WindowId,
-    pub(crate) outline: Outline,
+pub struct Lasso {
+    /// The window it was drawn in.
+    pub window: WindowId,
+    pub outline: Outline,
 }
 
 /// Where an order's picture is to be cut out.
@@ -154,20 +155,20 @@ struct Taking {
 }
 
 /// The app's side: it answers what was asked since the last frame, or sends it to the window that shows it.
-pub(crate) struct Pictures {
+pub struct Pictures {
     shared: Arc<Mutex<Shared>>,
     /// Those of a view no window shows.
     #[cfg(not(target_arch = "wasm32"))]
     alone: alone::Alone,
     /// The GPU of the main window, which draws them.
     #[cfg(not(target_arch = "wasm32"))]
-    state: Option<eframe::egui_wgpu::RenderState>,
+    state: Option<egui_wgpu::RenderState>,
 }
 
 impl Pictures {
     /// The app's side, and the photographer to give the session's commands, which wakes the main window `ctx` at each
     /// ask; `state` is the GPU of that window.
-    pub(crate) fn new(ctx: &egui::Context, state: Option<eframe::egui_wgpu::RenderState>) -> (Self, Arc<dyn Photographer>) {
+    pub fn new(ctx: &egui::Context, state: Option<egui_wgpu::RenderState>) -> (Self, Arc<dyn Photographer>) {
         let shared = Arc::new(Mutex::new(Shared::default()));
         let photographer = AppPhotographer { shared: Arc::downgrade(&shared), ctx: ctx.clone() };
         #[cfg(target_arch = "wasm32")]
@@ -183,15 +184,17 @@ impl Pictures {
     }
 
     /// The pictures of what `outline`, drawn in `window`, goes around, from the frames to come.
-    pub(crate) fn lasso(&self, ctx: &egui::Context, lasso: Lasso) -> oneshot::Receiver<AreaTaken> {
+    pub fn lasso(&self, ctx: &egui::Context, lasso: Lasso) -> oneshot::Receiver<AreaTaken> {
         let (answer, answered) = oneshot::channel();
         order(&self.shared, ctx, (Order::Lasso(lasso), Answer::Area(answer)));
         answered
     }
 
     /// Answers the asks since the last frame from the windows as last drawn, and sends each picture asked for to the window
-    /// it is of; those of a view no window shows are drawn here, read through `commands`. `ctx` is the main window's.
-    pub(crate) fn frame(&mut self, ctx: &egui::Context, commands: &Commands) {
+    /// it is of.
+    ///
+    /// Those of a view no window shows are drawn here, read through `commands`. `ctx` is the main window's.
+    pub fn frame(&mut self, ctx: &egui::Context, commands: &Commands) {
         let Some(asked) = self.shared.lock().ok().map(|mut shared| std::mem::take(&mut *shared)) else {
             return;
         };
@@ -262,7 +265,7 @@ impl Pictures {
 
 /// Takes the pictures sent to the window `ctx` draws, and hands over those whose pixels came. Called at the start of each
 /// window's frame, before its timelines tell what they show.
-pub(crate) fn take(ctx: &egui::Context) {
+pub fn take(ctx: &egui::Context) {
     let own = WindowId::of(ctx);
     let across = Across::of(ctx);
     let sent: Vec<Sent> = across.with(|Post(post)| post.extract_if(.., |sent| sent.window == own).collect());

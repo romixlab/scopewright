@@ -1,7 +1,8 @@
-//! Which open tile shows what a comment on an area names, for the comment's card (TL-364). The windows draw on threads of
-//! their own, so each says at the end of its frame which of the notes asked about it shows.
+//! Which open tile shows what a comment on an area names, for the comment's card (TL-364).
+//!
+//! The windows draw on threads of their own, so each says at the end of its frame which of the notes asked about it
+//! shows.
 
-use eframe::egui;
 use egui::Context;
 use sw_across::{Across, WindowId};
 use sw_api::sw_api_types::SessionId;
@@ -103,7 +104,7 @@ pub(crate) fn tell(ctx: &Context, asked: &[AreaNoteOwned], shown: &[bool]) {
 }
 
 /// Forgets what the windows that are not among `open` showed.
-pub(crate) fn keep_windows(ctx: &Context, open: &[WindowId]) {
+pub fn keep_windows(ctx: &Context, open: &[WindowId]) {
     Across::of(ctx).with(|notes: &mut Notes| {
         for asked in &mut notes.asked {
             asked.windows.retain(|window| open.contains(window));
@@ -112,6 +113,6 @@ pub(crate) fn keep_windows(ctx: &Context, open: &[WindowId]) {
 }
 
 /// The tiles asked to the front since the last call.
-pub(crate) fn take_fronts(ctx: &Context) -> Vec<(SessionId, AreaNoteOwned)> {
+pub fn take_fronts(ctx: &Context) -> Vec<(SessionId, AreaNoteOwned)> {
     Across::of(ctx).with(|notes: &mut Notes| core::mem::take(&mut notes.fronts))
 }

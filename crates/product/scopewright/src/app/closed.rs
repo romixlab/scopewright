@@ -16,8 +16,8 @@ use ve_app::prelude::Widget;
 
 use super::App;
 use crate::own_tabs::{Beside, Spot};
-use crate::scene;
 use crate::window::Window;
+use sw_scene_ui::scene;
 
 /// A close that waits for the person's answer about the agents that would end with it.
 pub(super) struct Ending {
