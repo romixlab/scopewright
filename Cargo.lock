@@ -6766,6 +6766,7 @@ dependencies = [
  "sw_script_api",
  "sw_script_process",
  "sw_script_rhai",
+ "sw_script_track_ui",
  "sw_script_ui",
  "sw_serve",
  "sw_session",
@@ -7990,6 +7991,7 @@ dependencies = [
  "sw_report_api",
  "sw_script",
  "sw_script_api",
+ "sw_script_track",
  "sw_scripts",
  "sw_session",
  "sw_session_api",
@@ -9698,6 +9700,51 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_script_track"
+version = "0.37.0-beta.2"
+dependencies = [
+ "serde_json",
+ "sw_actors",
+ "sw_api_types",
+ "sw_items",
+ "sw_script",
+ "sw_script_api",
+ "sw_scripts",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_view_api",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_script_track_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "eventfull_time",
+ "eventfull_timeline",
+ "eventfull_view",
+ "sw_across",
+ "sw_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_commands",
+ "sw_panels",
+ "sw_script_api",
+ "sw_script_track",
+ "sw_script_ui",
+ "sw_view_api",
+ "ve_basics",
+ "ve_theme",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_script_ui"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -10057,6 +10104,7 @@ dependencies = [
  "sw_paths",
  "sw_record_testkit",
  "sw_script_rhai",
+ "sw_script_track_ui",
  "sw_session_host",
  "sw_settings",
  "sw_sound",
@@ -10234,6 +10282,7 @@ dependencies = [
  "sw_api_types",
  "wire_weaver",
  "ww_api",
+ "ww_si",
 ]
 
 [[package]]

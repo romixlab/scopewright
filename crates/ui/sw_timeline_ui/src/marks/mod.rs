@@ -187,6 +187,11 @@ impl Marks {
         menu::on_lanes(Arc::clone(&self.left), rest)
     }
 
+    /// The time under the pointer at the last right click on the lanes.
+    pub(crate) fn clicked_at(&self) -> Option<Tick> {
+        self.clicked.map(|clicked| clicked.at)
+    }
+
     /// Sends the changes of markers over `api` and takes their answers.
     pub(crate) fn send(&mut self, ctx: &egui::Context, api: Option<&sw_panels::Api>) {
         self.editing.pump(ctx, api);

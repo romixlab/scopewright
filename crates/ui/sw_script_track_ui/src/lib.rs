@@ -1,0 +1,27 @@
+//! The scripts tied to places of the timeline (SCR-13), as the timeline shows them: a lane with a flag for each, the entries
+//! of a lane's menu that put one, and the card that says what they do before their first play.
+//!
+//! [ScriptTrack] is a timeline's part in it. Each frame the timeline gives it its session, before and after it draws. It
+//! starts no script itself: it tells the session how the timeline plays ([mod@play]), and the session starts what play
+//! meets. Every change is a command of `scripts.entries` or `view`, so an agent does the same.
+
+mod bench;
+mod calls;
+mod caption;
+mod card;
+mod checks;
+mod flags;
+mod known;
+mod lane;
+mod menu;
+mod open;
+mod play;
+mod stretch;
+mod track;
+
+pub use card::{PLAY_WITHOUT, RUN_THEM};
+pub use lane::SCRIPTS_LANE;
+pub use menu::{NEW_SCRIPT, PUT_MENU};
+pub use open::take_script;
+pub use play::Asker;
+pub use track::{ScriptTrack, Stage};

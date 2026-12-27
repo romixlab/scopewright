@@ -1,0 +1,377 @@
+//! A timeline's part in the scripts on it: what it is told, what it asks of the session, and what it draws.
+
+use crate::calls::{Call, Done, send};
+use crate::card::{Answer, AskCard, For};
+use crate::known::{Known, Report};
+use crate::lane::ScriptsLane;
+use crate::menu::{self, Put, find};
+use crate::play::{Asker, Play, Playhead, Resume, time};
+use crate::{lane, open};
+use egui::{Rect, Ui};
+use eventfull_timeline::lane_view::LaneView;
+use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, Timeline};
+use eventfull_view::ViewState;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use sw_api_types::EntryRef;
+use sw_capture::{Tick, TickSpan};
+use sw_commands::Commands;
+use sw_panels::{Api, Failed, Started};
+use sw_script_api::{EntryListOwned, ScriptEntryChangeOwned, ScriptId, ScriptRunId};
+use ww_si::Index;
+
+/// The id of the scripts' lane among the timeline's view lanes: a layout names it.
+const SCRIPTS_VIEW: &str = "scopewright.scripts";
+/// Why nothing is sent.
+const NO_SESSION: &str = "No session answers here";
+/// Most commands under way at once.
+const CALLS_MAX: usize = 4;
+
+/// What the person asks of a script on the timeline, in the lane or a menu.
+#[derive(Clone, Debug, PartialEq)]
+pub(crate) enum Ask {
+    Run(EntryRef),
+    Open(ScriptId),
+    /// Change the first, read as the second.
+    Change(EntryRef, EntryRef, ScriptEntryChangeOwned),
+    Remove(EntryRef),
+    /// Let play start the scripts, or none.
+    Switch(bool),
+    StopAll,
+    /// Show the card.
+    Show,
+}
+
+/// What the lane, which the timeline owns, and the panel share.
+#[derive(Default)]
+pub(crate) struct Left {
+    pub(crate) list: Option<Arc<EntryListOwned>>,
+    pub(crate) ask: Option<Ask>,
+    /// What a lane's menu offers of putting a script, while one may be open.
+    pub(crate) offered: Vec<LaneAction>,
+    /// Why this app runs no script.
+    pub(crate) no_scripts: Option<&'static str>,
+    /// The run of the flag under the pointer.
+    pub(crate) hovered: Option<ScriptRunId>,
+    /// The last line of a run.
+    pub(crate) output: Option<(ScriptRunId, String)>,
+}
+
+/// [Left], shared.
+pub(crate) type Shared = Arc<Mutex<Left>>;
+
+pub(crate) fn lock(left: &Shared) -> MutexGuard<'_, Left> {
+    left.lock().unwrap_or_else(PoisonError::into_inner)
+}
+
+/// The session a timeline draws, as a frame sees it.
+#[derive(Clone, Copy)]
+pub struct Stage<'a> {
+    /// The window's egui.
+    pub ctx: &'a egui::Context,
+    /// The session's commands, as the person at the window.
+    pub api: Option<&'a Api>,
+    /// The session.
+    pub commands: &'a Commands,
+}
+
+/// The scripts of a timeline.
+#[derive(Default)]
+pub struct ScriptTrack {
+    /// Who asked for the play that begins, for the timeline to say as it takes the ask.
+    pub asker: Asker,
+    shared: Shared,
+    known: Known,
+    play: Play,
+    /// A play that waits for what the scripts do to be read.
+    waits: Option<Resume>,
+    card: Option<AskCard>,
+    /// The next play goes on without asking: the person just answered.
+    is_answered: bool,
+    /// The session's store the lane was given a timeline of.
+    laned: Option<u64>,
+    calls: Vec<Call>,
+    sent: Option<Started<Done>>,
+    output: Started<(ScriptRunId, String)>,
+}
+
+impl ScriptTrack {
+    /// The entries `rest` of a lane's menu and those that put a script there.
+    pub fn on_lanes(&self, rest: Option<LaneActions>) -> LaneActions {
+        menu::on_lanes(Arc::clone(&self.shared), rest)
+    }
+
+    /// Before `timeline` draws: takes what the session said since, gives the timeline its lane, and offers a script at the
+    /// time `clicked` last on the lanes.
+    pub fn before(&mut self, stage: Stage<'_>, timeline: &mut Timeline, clicked: Option<Tick>) {
+        let stores = stage.commands.stores();
+        let is_new = self.laned != Some(stores);
+        if is_new {
+            // what was asked is of another project
+            (self.card, self.waits) = (None, None);
+            self.laned = Some(stores);
+        }
+        if self.known.follow(&stage) || is_new {
+            let list = self.known.list().filter(|list| !list.entries.is_empty()).cloned();
+            let has_lane = list.is_some();
+            let had_lane = std::mem::replace(&mut lock(&self.shared).list, list).is_some();
+            if is_new || has_lane != had_lane {
+                let lane = has_lane.then(|| Box::new(ScriptsLane::new(Arc::clone(&self.shared))) as Box<dyn LaneView>);
+                timeline.set_view(SCRIPTS_VIEW, lane);
+            }
+        }
+        let is_menu = stage.ctx.input(|input| input.pointer.secondary_clicked()) || egui::Popup::is_any_open(stage.ctx);
+        let offered = if is_menu {
+            menu::offered(stage.commands, clicked)
+        } else {
+            Vec::new()
+        };
+        let mut left = lock(&self.shared);
+        left.offered = offered;
+        left.no_scripts = stage.commands.no_scripts();
+    }
+
+    /// Takes the entry a lane's menu `chose` when it puts a script, at the time `clicked`; gives back any other.
+    pub fn chosen(&mut self, chose: Option<LaneActionChosen>, clicked: Option<Tick>) -> Option<LaneActionChosen> {
+        let put = chose.as_ref().and_then(|chose| menu::chosen(&chose.id));
+        let Some(put) = put else { return chose };
+        if let Some(at) = clicked.map(time) {
+            self.calls.push(match put {
+                Put::Script(script) => Call::Put(script, at),
+                Put::New => Call::PutNew(at),
+            });
+        }
+        None
+    }
+
+    /// After the timeline drew `view` and moved its playhead, or moved it undrawn: tells the session how it plays, and holds a
+    /// first play until the person saw what the scripts do. `run` is what the timeline shows of the session.
+    ///
+    /// # Errors
+    ///
+    /// The view could not move.
+    pub fn follow_play(&mut self, stage: Stage<'_>, view: &mut ViewState, run: Option<TickSpan>) -> Result<(), String> {
+        let head = Playhead {
+            now: stage.commands.now(),
+            run,
+            records: stage.commands.records(),
+        };
+        let (is_persons, is_anew) = self.play.start(view, &mut self.asker);
+        let mut went_on = Ok(());
+        if is_persons {
+            self.waits = None;
+            let is_answered = std::mem::take(&mut self.is_answered);
+            if !is_answered && self.must_ask(stage.commands) {
+                self.hold(view);
+                stage.ctx.request_repaint();
+            }
+        }
+        if let Some(waits) = self.waits {
+            match self.known.report() {
+                Report::Reading => {}
+                Report::Known(report) if !report.is_agreed => {
+                    self.waits = None;
+                    self.card = Some(AskCard::new(For::Play(waits)));
+                }
+                // a failed read holds no play: the session asks again for each script
+                Report::Known(_) | Report::Failed(_) => went_on = self.resume(stage.ctx, view, waits),
+            }
+        }
+        self.play.tell((stage.ctx, stage.api), (view, head), is_anew);
+        went_on
+    }
+
+    /// Whether a play the person starts waits for what the scripts do.
+    fn must_ask(&self, commands: &Commands) -> bool {
+        let agreed = matches!(self.known.report(), Report::Known(report) if report.is_agreed);
+        commands.no_scripts().is_none() && self.known.would_start() && !agreed
+    }
+
+    /// Holds the play of `view` that just began.
+    fn hold(&mut self, view: &mut ViewState) {
+        self.waits = Resume::hold(view);
+        self.play.held();
+    }
+
+    /// Plays `view` as it was to when it was held.
+    fn resume(&mut self, ctx: &egui::Context, view: &mut ViewState, how: Resume) -> Result<(), String> {
+        (self.waits, self.card, self.is_answered) = (None, None, true);
+        ctx.request_repaint();
+        how.go(view)
+    }
+
+    /// Does what the person asked in the lane, sends it, and draws the card over `lanes` while it asks.
+    ///
+    /// # Errors
+    ///
+    /// The view could not move.
+    pub fn after(&mut self, ui: &Ui, stage: Stage<'_>, (view, lanes): (&mut ViewState, Rect)) -> Result<(), String> {
+        let asked = lock(&self.shared).ask.take();
+        if let Some(asked) = asked {
+            self.do_asked(stage, asked);
+        }
+        self.read_output(stage);
+        let answered = self.answers(stage, view);
+        if let Some(answer) = self.card.as_ref().and_then(|card| card.show(ui, lanes, &self.known)) {
+            self.answer(answer);
+            stage.ctx.request_repaint();
+        }
+        self.send(stage);
+        answered
+    }
+
+    fn do_asked(&mut self, stage: Stage<'_>, asked: Ask) {
+        match asked {
+            Ask::Open(script) => open::open(stage.ctx, stage.commands.focused(), script),
+            Ask::Show => self.card = Some(AskCard::new(For::Look)),
+            Ask::Run(entry) => self.run(stage.ctx, entry),
+            Ask::Change(entry, base, change) => self.calls.push(Call::Change(entry, base, change)),
+            Ask::Remove(entry) => self.calls.push(Call::Remove(entry)),
+            Ask::Switch(on) => self.calls.push(Call::Switch(on)),
+            Ask::StopAll => self.calls.push(Call::StopAll),
+        }
+        stage.ctx.request_repaint();
+    }
+
+    /// Runs `entry` now.
+    fn run(&mut self, ctx: &egui::Context, entry: EntryRef) {
+        if find(self.known.entries(), entry).is_some_and(|entry| !entry.is_on) {
+            // the card lists only those that are on
+            sw_panels::notice::raise(ctx, Call::Run(entry).refused(), "It is switched off here. Switch it on, or run it in its tile");
+            return;
+        }
+        self.calls.push(Call::Run(entry));
+    }
+
+    /// Does what the person decided on the card.
+    fn answer(&mut self, answer: Answer) {
+        let call = match answer {
+            Answer::Close => {
+                self.card = None;
+                return;
+            }
+            Answer::Agree(list) => Call::Agree(list),
+            Answer::Without => Call::Switch(false),
+        };
+        self.calls.push(call);
+        if let Some(card) = &mut self.card {
+            (card.is_sent, card.is_changed) = (true, false);
+        }
+    }
+
+    /// Takes what came of the commands sent.
+    fn answers(&mut self, stage: Stage<'_>, view: &mut ViewState) -> Result<(), String> {
+        let done = self.sent.as_mut().map(Started::poll).unwrap_or_default();
+        let mut went_on = Ok(());
+        // a command whose promise fails was not answered at all
+        for done in done {
+            match done {
+                Ok(Done { call, result: Ok(made) }) => {
+                    if let Some(script) = made {
+                        open::open(stage.ctx, stage.commands.focused(), script);
+                    }
+                    if let Some(how) = self.did(&call) {
+                        went_on = self.resume(stage.ctx, view, how);
+                    }
+                }
+                Ok(Done { call, result: Err(why) }) => {
+                    self.known.renew();
+                    if !(why.is_unseen && self.show_again(&call)) {
+                        sw_panels::notice::raise(stage.ctx, call.refused(), why.to_string());
+                        self.unsent(&call);
+                    }
+                }
+                Err(why) => {
+                    sw_panels::notice::raise(stage.ctx, "The session did not answer", why.to_string());
+                    if let Some(card) = &mut self.card {
+                        card.is_sent = false;
+                    }
+                }
+            }
+        }
+        went_on
+    }
+
+    /// `call` was made; the play that waited for it.
+    fn did(&mut self, call: &Call) -> Option<Resume> {
+        self.known.renew();
+        if !matches!(call, Call::Agree(_) | Call::Switch(false)) {
+            return None;
+        }
+        let card = self.card.take_if(|card| card.is_sent)?;
+        match card.why {
+            For::Play(how) => Some(how),
+            For::Run(entry) => {
+                self.calls.push(Call::Run(entry));
+                None
+            }
+            For::Look => None,
+        }
+    }
+
+    /// The person did not see what the scripts do by now: shows it. False when `call` has no card.
+    fn show_again(&mut self, call: &Call) -> bool {
+        match (call, &mut self.card) {
+            (Call::Run(entry), _) => self.card = Some(AskCard::new(For::Run(*entry))),
+            (Call::Agree(_), Some(card)) => (card.is_sent, card.is_changed) = (false, true),
+            _ => return false,
+        }
+        true
+    }
+
+    /// `call` was refused: the card takes another answer.
+    fn unsent(&mut self, call: &Call) {
+        if let (Call::Agree(_) | Call::Switch(_), Some(card)) = (call, &mut self.card) {
+            card.is_sent = false;
+        }
+    }
+
+    /// Sends what waits, in order.
+    fn send(&mut self, stage: Stage<'_>) {
+        let sent = self.sent.get_or_insert_with(|| Started::with_max(CALLS_MAX));
+        for call in std::mem::take(&mut self.calls) {
+            let Some(api) = stage.api else {
+                sw_panels::notice::raise(stage.ctx, call.refused(), NO_SESSION);
+                continue;
+            };
+            let refused = call.refused();
+            let start = sent.start(|| sw_panels::spawn(api, "timeline.scripts", |caller| sw_panels::answered(send(caller, call))));
+            if let Err(full) = start {
+                sw_panels::notice::raise(stage.ctx, refused, full.to_string());
+            }
+        }
+        if !sent.is_empty() {
+            stage.ctx.request_repaint();
+        }
+    }
+
+    /// Reads the last line of the run whose flag the pointer is on.
+    fn read_output(&mut self, stage: Stage<'_>) {
+        for read in self.output.poll().into_iter().flatten() {
+            lock(&self.shared).output = Some(read);
+        }
+        let wanted = lock(&self.shared).wants_output();
+        let (Some(run), Some(api)) = (wanted.filter(|_| self.output.is_empty()), stage.api) else {
+            return;
+        };
+        let is_read = lock(&self.shared).output.as_ref().is_some_and(|(of, _)| *of == run);
+        let runs = self.known.entries().iter().any(|entry| lane::runs(entry, run));
+        if is_read && !runs {
+            return;
+        }
+        // full only while one is under way, which was asked
+        self.output
+            .start(|| sw_panels::spawn(api, "scripts.output", move |caller| last_line(caller, run)))
+            .ok();
+    }
+}
+
+/// The last line `run` printed; empty for none.
+async fn last_line(api: sw_api::Caller, run: ScriptRunId) -> Result<(ScriptRunId, String), Failed> {
+    let cx = api.cx();
+    let printed = api.scripts().status(&cx, run).await?.lines.get();
+    let Some(last) = printed.checked_sub(1) else {
+        return Ok((run, String::new()));
+    };
+    let page = api.scripts().output(&cx, run, Index::new(last), 1).await?;
+    Ok((run, page.lines.first().map(|line| line.text.to_string()).unwrap_or_default()))
+}

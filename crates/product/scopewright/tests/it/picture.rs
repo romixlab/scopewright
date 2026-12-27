@@ -56,7 +56,7 @@ fn shown(samples: &[i16]) -> (String, Vec<u8>, Vec<u8>) {
 }
 
 /// Writes `samples` to a run of `session`.
-fn record(session: &TestSession, samples: &[i16]) {
+pub(crate) fn record(session: &TestSession, samples: &[i16]) {
     let mut capture = session.commands().captures().begin(7).expect("a run");
     let series = SeriesTrack {
         label: "samples",

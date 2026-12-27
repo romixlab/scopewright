@@ -33,13 +33,14 @@ use sw_capture::Tick;
 use sw_items::tape::FileDate;
 use sw_session::{Editor, ItemError, TakeBackError, Tape, Tapes, ThreadError};
 use sw_session_api::{
-    AlignmentOwned, COMPARED_MAX, ComparisonOwned, FileTimeSource, ProjectPathOwned, RECENT_MAX, RUNS_MAX, RecentProjectOwned, RunDate,
-    RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned, UNTITLED_MAX,
-    UntitledInfoOwned, ViewLayoutOwned,
+    AlignmentOwned, COMPARED_MAX, ComparisonOwned, FileTimeSource, NOTICE_MAX, ProjectPathOwned, RECENT_MAX, RUNS_MAX, RecentProjectOwned,
+    RunDate, RunInfo, RunKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError, SessionInfoOwned, TAPES_MAX, TARGETS_MAX, TapeInfoOwned,
+    UNTITLED_MAX, UntitledInfoOwned, ViewLayoutOwned,
 };
 use sw_session_host::calls::{connection, invalid};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_host::lock::locked;
+use sw_session_host::refused_unbuilt;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -264,6 +265,10 @@ impl sw_session_api::Session for SessionArea<'_> {
     async fn similar(&self, cx: &CallContext) -> Reply<MaxLen<Vec<SessionId>, SESSIONS_MAX>> {
         let similar = similar::to(self.process, &*self.session(cx)?)?;
         Ok(MaxLen::new(similar).expect("at most SESSIONS_MAX sessions are open"))
+    }
+
+    async fn notify(&self, _cx: &CallContext, _text: MaxLen<String, NOTICE_MAX>) -> Reply<()> {
+        refused_unbuilt!("session.notify", Some("`view.point` with a note shows a text at a place."))
     }
 
     async fn attach(&self, cx: &CallContext, session: SessionId) -> Reply<()> {

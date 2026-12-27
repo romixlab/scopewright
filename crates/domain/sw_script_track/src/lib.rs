@@ -1,0 +1,34 @@
+//! Scripts tied to places of a project's timeline (SCR-13): when play starts each, what the person agreed to, and how
+//! each went.
+//!
+//! The timeline tells once how it plays ([Course]). From that the [Engine] reckons when each entry is due, and one task per
+//! project that plays ([follow]) starts them. A slow frame of the window delays none.
+
+mod agreed;
+mod ahead;
+mod area;
+mod armed;
+mod bench;
+mod checks;
+mod course;
+mod engine;
+#[cfg(any(test, feature = "test-support"))]
+mod fake;
+mod follow;
+mod list;
+mod report;
+mod stage;
+mod start;
+mod stretch;
+mod track;
+
+pub use area::EntriesArea;
+pub use course::{Course, OFF_COURSE_MAX};
+pub use engine::{Due, Engine, Entry, Met};
+#[cfg(any(test, feature = "test-support"))]
+pub use fake::{FakePlay, FakeStage};
+pub use follow::{Stage, follow};
+pub use list::listed;
+pub use stage::{TrackHost, play_told};
+pub use start::StartArea;
+pub use track::{By, NotStarted, Step, Track, Tracks};

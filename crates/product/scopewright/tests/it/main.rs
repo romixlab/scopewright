@@ -62,6 +62,7 @@ mod saved;
 mod script_cli;
 mod script_hold;
 mod script_safe;
+mod script_track;
 mod scripts_run;
 mod settings;
 mod settled;

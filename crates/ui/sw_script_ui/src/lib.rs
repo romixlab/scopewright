@@ -12,10 +12,13 @@ mod manage;
 mod model;
 mod output;
 mod quit;
+mod start;
 mod tile;
 mod view;
 mod widget;
 mod words;
 
+pub use ask::commands_list;
+pub use model::create;
 pub use quit::{QuitScripts, QuitStep, left_on_text};
 pub use widget::{SCRIPT, ScriptWidget};

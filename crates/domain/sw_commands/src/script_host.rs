@@ -2,7 +2,7 @@
 
 use crate::process::Process;
 use crate::state::Session;
-use crate::working::Program;
+use crate::working::{Program, fixed_to};
 use crate::{Commands, Served};
 use std::path::PathBuf;
 use std::sync::atomic::Ordering;
@@ -11,7 +11,8 @@ use sw_actors::{Actors, Connection, ProjectKey};
 use sw_api::ScopewrightByPath;
 use sw_api_types::{ActorId, EntryRef, SessionId};
 use sw_script::{Api, Guards};
-use sw_script_api::{ScriptId, ScriptRunId, ScriptRunSpec, ScriptsError};
+use sw_script_api::{EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse, ScriptsError};
+use sw_script_track::{EntriesArea, StartArea, TrackHost, Tracks};
 use sw_scripts::{ScriptDraft, ScriptHost, ScriptedSession, Scripting, ScriptsEnd, StaysOn};
 use sw_session::{Editor, ItemError, Tapes};
 use sw_session_api::{ChangeKind, SessionInfoOwned};
@@ -65,6 +66,18 @@ impl ScriptedSession for Session {
 
 impl ScriptHost for Process {
     type Session = Session;
+
+    type Entries<'a> = EntriesArea<'a, Self>;
+
+    type Start<'a> = StartArea;
+
+    fn entries(self: &Arc<Self>) -> EntriesArea<'_, Self> {
+        EntriesArea::new(self)
+    }
+
+    fn start_page(self: &Arc<Self>) -> StartArea {
+        StartArea
+    }
 
     fn scripting(&self) -> &Scripting {
         &self.scripts
@@ -162,7 +175,45 @@ impl ScriptHost for Process {
     }
 }
 
+impl TrackHost for Process {
+    fn tracks(&self) -> &Tracks {
+        &self.script_track
+    }
+
+    fn context(self: &Arc<Self>, caller: Connection, project: ProjectKey) -> CallContext {
+        let commands = Commands { process: self.clone(), caller, project: None };
+        fixed_to(&commands.caller().cx(), Some(project))
+    }
+
+    fn let_move(&self, session: &Session, actor: ActorId) {
+        // with as many actors present as the view shows, the script's own moves are refused, which it says itself
+        if session.view().follow(actor, true).is_ok() {
+            session.publish_presence();
+        }
+    }
+
+    fn edit_entries(
+        &self,
+        cx: &CallContext,
+        session: &Session,
+        edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>,
+        refused: impl FnOnce(&ItemError) -> Option<EntriesError>,
+    ) -> Result<EntryRef, CallError<EntriesError>> {
+        session.edit(cx, crate::edits::Args::FIRST, edit, refused)
+    }
+}
+
 impl Commands {
+    /// The scripts tied to places of the shown session's timeline, each with how it went last (SCR-13).
+    pub fn script_entries(&self) -> EntryListOwned {
+        sw_script_track::listed(&self.process, &self.shown())
+    }
+
+    /// The programs of the shown session, by name, as of its last command, edit or opening.
+    pub fn programs_shown(&self) -> Vec<ScriptInfoOwned> {
+        self.process.scripts.of_use(self.shown().id, ScriptUse::Program)
+    }
+
     /// What the person typed into `script` of `session` last, also once it is saved ([ScriptDraft::is_unsaved]).
     pub fn script_draft(&self, session: SessionId, script: ScriptId) -> Option<Arc<ScriptDraft>> {
         self.process.scripts.drafts.of(session, script)

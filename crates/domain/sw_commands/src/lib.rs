@@ -63,6 +63,7 @@ mod link_host;
 mod made;
 mod marks;
 mod memory;
+mod notify;
 #[cfg(not(target_arch = "wasm32"))]
 mod onto;
 mod opening;
@@ -105,6 +106,7 @@ mod span;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
 mod standing;
+mod start_stage;
 mod state;
 mod storing;
 mod suggest;
@@ -165,7 +167,7 @@ pub use sw_recording::hub::HubArea;
 pub use sw_recording::keeper::Keeper;
 pub use sw_recording::waiting::WaitingLane;
 pub use sw_scripts::{ScriptDraft, ScriptsEnd, StaysOn};
-pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
+pub use sw_session::{Asked, MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
 pub use sw_session_host::mounts::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use sw_session_host::unbuilt::{Unbuilt, unbuilt};

@@ -107,6 +107,11 @@ async fn the_tracks_left_out_of_play_are_set_whole() {
     assert!(bench.commands.silenced().is_empty(), "every track sounds again");
 }
 
+/// What the timeline was asked, whoever asked.
+fn asked_to_play(bench: &Bench) -> Option<PlayAsk> {
+    bench.commands.take_play().map(|asked| asked.ask)
+}
+
 /// TL-356: a play or a jump by recordings waits for the timeline, once; an agent's only while the person follows it.
 #[tokio::test(start_paused = true)]
 async fn a_play_by_recordings_reaches_the_timeline_once() {
@@ -114,17 +119,17 @@ async fn a_play_by_recordings_reaches_the_timeline_once() {
     let view = bench.served.view();
     let refused = view.play_stretch(&Bench::agent()).await;
     assert!(matches!(refused, Err(CallError::Api(ViewError::NotFollowed))), "{refused:?}");
-    assert_eq!(bench.commands.take_play(), None, "a refused play asks nothing");
+    assert_eq!(asked_to_play(&bench), None, "a refused play asks nothing");
 
     view.play_stretch(&Bench::person()).await.expect("asked");
-    assert!(matches!(bench.commands.take_play(), Some(PlayAsk::Stretch)));
-    assert_eq!(bench.commands.take_play(), None, "taken once");
+    assert_eq!(asked_to_play(&bench), Some(PlayAsk::Stretch));
+    assert_eq!(asked_to_play(&bench), None, "taken once");
     for (to, asked) in [
         (StretchJump::Next, PlayAsk::Next),
         (StretchJump::PreviousOnAnyLane, PlayAsk::PreviousOnAnyLane),
         (StretchJump::NextOnAnyLane, PlayAsk::NextOnAnyLane),
     ] {
         view.jump_stretch(&Bench::person(), to).await.expect("asked");
-        assert_eq!(bench.commands.take_play(), Some(asked));
+        assert_eq!(asked_to_play(&bench), Some(asked));
     }
 }

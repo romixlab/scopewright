@@ -89,6 +89,8 @@ pub use takes::{SourceTakesOwned, TakeLayoutOwned};
 
 /// Most sessions one process keeps open.
 pub const SESSIONS_MAX: usize = 16;
+/// Longest notice, in bytes.
+pub const NOTICE_MAX: usize = 256;
 /// Most tapes of a session.
 pub const TAPES_MAX: usize = 64;
 /// Most runs of one tape.
@@ -715,6 +717,10 @@ pub trait SessionApi {
     /// aside. A session without such tracks is similar to none.
     #[effect(read)]
     fn similar() -> Result<MaxLen<RefVec<'i, SessionId>, SESSIONS_MAX>, SessionError>;
+
+    /// Shows the person a short notice, at most one per second from one caller.
+    #[effect(edit)]
+    fn notify(text: MaxLen<&'i str, NOTICE_MAX>) -> Result<(), SessionError>;
 
     /// Goes to a session: a person's window shows it. For an agent or a script it is the default from its next call on: where a
     /// call acts that names no project. A tool call goes to any open one with `project`, without this.

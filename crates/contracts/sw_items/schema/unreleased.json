@@ -121,6 +121,12 @@
       "value": {
         "$ref": "#/$defs/StoredScript"
       }
+    },
+    "sw_items::script_entry::ScriptEntry": {
+      "description": "A script tied to a place of the timeline. A user item of the project: its anchor is a time, where play starts it, or a span.",
+      "value": {
+        "$ref": "#/$defs/ScriptEntry"
+      }
     }
   },
   "$defs": {
@@ -3817,6 +3823,95 @@
       "additionalProperties": false,
       "description": "One script, as the project stores it at its path. Since w1.18.",
       "title": "StoredScript"
+    },
+    "ScriptEntry": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "The number of its script in the project. A rename of the script keeps it."
+        },
+        "runs": {
+          "$ref": "#/$defs/EntryRuns",
+          "description": "What starts it."
+        },
+        "ways": {
+          "$ref": "#/$defs/EntryWays",
+          "description": "Which ways play may meet it."
+        },
+        "passes": {
+          "$ref": "#/$defs/EntryPasses",
+          "description": "How often one play starts it."
+        },
+        "is_on": {
+          "type": "boolean",
+          "description": "Whether it starts at all."
+        },
+        "settings": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "What a check is set to, as JSON; empty for an entry without settings. At most 512 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "script",
+        "runs",
+        "ways",
+        "passes",
+        "is_on",
+        "settings"
+      ],
+      "additionalProperties": false,
+      "description": "A script at a place of the timeline. Since w1.19.",
+      "title": "ScriptEntry"
+    },
+    "EntryRuns": {
+      "oneOf": [
+        {
+          "const": "InPlay",
+          "description": "Play that meets it."
+        },
+        {
+          "const": "WhileRecording",
+          "description": "The start of a recording; it ends with the recording."
+        },
+        {
+          "const": "AsCheck",
+          "description": "A check of the recording, without playing."
+        }
+      ],
+      "description": "What starts the script of an entry. Since w1.19.",
+      "title": "EntryRuns"
+    },
+    "EntryWays": {
+      "oneOf": [
+        {
+          "const": "Forwards",
+          "description": "Forwards only."
+        },
+        {
+          "const": "Both",
+          "description": "Backwards too."
+        }
+      ],
+      "description": "Which ways play may meet an entry. Since w1.19.",
+      "title": "EntryWays"
+    },
+    "EntryPasses": {
+      "oneOf": [
+        {
+          "const": "Each",
+          "description": "Each time it meets the entry, as at each pass of a loop."
+        },
+        {
+          "const": "Once",
+          "description": "Once, until play starts anew."
+        }
+      ],
+      "description": "How often one play starts the script of an entry. Since w1.19.",
+      "title": "EntryPasses"
     }
   }
 }

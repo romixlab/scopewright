@@ -1,0 +1,229 @@
+//! Play over the entries of an open project of the app: what the task that follows it reads there, and how it starts a
+//! script.
+
+use crate::agreed::part;
+use crate::area::EntriesArea;
+use crate::engine::{Entry, Met};
+use crate::follow::{Stage, follow};
+use crate::list::{Held, held};
+use crate::track::{By, NotStarted, Track, Tracks};
+use std::sync::{Arc, Mutex, Weak};
+use sw_actors::{Connection, ProjectKey};
+use sw_api_types::{ActorId, ActorKind, EntryRef, SessionTime};
+use sw_script_api::{ENTRIES_MAX, EntriesError, EntrySkipped, ScriptRunId, ScriptsError};
+use sw_scripts::{Entering, Look, ScriptHost, ScriptedSession as _};
+use sw_session::{Editor, ItemError, Tapes};
+use sw_session_api::ChangeKind;
+use sw_session_host::calls::connection;
+use sw_session_host::lock::locked;
+use sw_view_api::PlayTold;
+use wire_weaver::CallContext;
+use wire_weaver::call::{BoxFuture, CallError, Error};
+
+/// The name of the task that follows play.
+const FOLLOW_TASK: &str = "sw-script-track";
+/// The name of the work that starts one script.
+const START_TASK: &str = "sw-script-entry";
+
+/// What the entries need of the app that serves them.
+pub trait TrackHost: ScriptHost {
+    /// The entries' state of every open project.
+    fn tracks(&self) -> &Tracks;
+
+    /// The context of a call of `caller` for `project`, whichever project it shows or works in.
+    fn context(self: &Arc<Self>, caller: Connection, project: ProjectKey) -> CallContext;
+
+    /// Lets `actor` move the view of `session` as long as it is connected.
+    fn let_move(&self, session: &Self::Session, actor: ActorId);
+
+    /// Runs `edit` as the caller of `cx`, and notes the entry it made. `refused` gives the answer to an error the commands
+    /// have a variant for.
+    ///
+    /// # Errors
+    ///
+    /// What `edit` was refused for, and a caller who is no actor.
+    fn edit_entries(
+        &self,
+        cx: &CallContext,
+        session: &Self::Session,
+        edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>,
+        refused: impl FnOnce(&ItemError) -> Option<EntriesError>,
+    ) -> Result<EntryRef, CallError<EntriesError>>;
+}
+
+/// Takes how the timeline of the project the call of `cx` is for plays, as the person's window tells it, and starts what
+/// play meets from now on.
+///
+/// # Errors
+///
+/// The project closed, a caller who is no person, or a task that did not start.
+pub fn play_told<H: TrackHost>(host: &Arc<H>, cx: &CallContext, told: PlayTold) -> Result<(), Error> {
+    let session = host.session_of(cx)?;
+    let me = host.actors().me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
+    if me.kind != ActorKind::Person {
+        return Err(Error::denied("the window with the timeline alone tells how it plays"));
+    }
+    let by = match told {
+        PlayTold::Playing(course) | PlayTold::Corrected(course) => by(&**host, connection(cx), course.asked_by),
+        PlayTold::Paused | PlayTold::Unknown(_) => None,
+    };
+    let project = session.key();
+    host.tracks().told_from(connection(cx), project);
+    let track = host.tracks().of(project);
+    if track.told(told, by) {
+        let stage = Playing { host: Arc::downgrade(host), project, read: Mutex::new(None) };
+        let work = follow(stage, track.clone());
+        host.tasks().spawn(FOLLOW_TASK, Box::pin(work)).map_err(|error| {
+            track.unfollowed();
+            Error::unavailable(format!("no script of the timeline starts: {error}"))
+        })?;
+    }
+    Ok(())
+}
+
+/// Whose play it is that `asked_by` asked for, told by the window on `window`: a script plays for who started it. `None` once
+/// that one left.
+fn by<H: ScriptHost>(host: &H, window: Connection, asked_by: Option<ActorId>) -> Option<By> {
+    let Some(mut actor) = asked_by else {
+        return Some(By { connection: window, is_agents: false });
+    };
+    if let Some(started_by) = host.scripting().runs.starter_of(actor) {
+        actor = started_by;
+    }
+    let of = |connection: &Connection| host.actors().me(*connection).is_ok_and(|me| me.id == actor);
+    let is_person = host.actors().get(actor)?.kind == ActorKind::Person;
+    if is_person {
+        return Some(By { connection: window, is_agents: false });
+    }
+    let connection = host.actors().connections().into_iter().find(of)?;
+    Some(By { connection, is_agents: true })
+}
+
+/// The entries read last, with the state of the project they were read in.
+type Read = Option<((u64, u64, usize), Arc<[Entry]>)>;
+
+/// An open project of the app that plays.
+struct Playing<H: TrackHost> {
+    host: Weak<H>,
+    project: ProjectKey,
+    read: Mutex<Read>,
+}
+
+impl<H: TrackHost> Playing<H> {
+    fn open(&self) -> Option<(Arc<H>, Arc<H::Session>)> {
+        let host = self.host.upgrade()?;
+        // a window that is gone tells no pause
+        let window = host.tracks().of(self.project).window()?;
+        host.actors().me(window).ok()?;
+        let session = host.session(self.project.session).filter(|session| session.key() == self.project)?;
+        Some((host, session))
+    }
+}
+
+impl<H: TrackHost> Stage for Playing<H> {
+    fn now(&self) -> SessionTime {
+        self.host.upgrade().map_or_else(SessionTime::default, |host| host.clock().now())
+    }
+
+    fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
+        match self.host.upgrade() {
+            Some(host) => host.clock().sleep_until(at),
+            None => Box::pin(core::future::ready(())),
+        }
+    }
+
+    fn entries(&self) -> Option<Arc<[Entry]>> {
+        let (_, session) = self.open()?;
+        let state = {
+            let tapes = session.tapes();
+            let placement = Arc::as_ptr(&tapes.captures().placement()).addr();
+            (session.stores(), tapes.project_version(), placement)
+        };
+        let mut read = locked(&self.read);
+        if let Some((of, entries)) = read.as_ref()
+            && *of == state
+        {
+            return Some(entries.clone());
+        }
+        let entry = |held: Held| {
+            held.shown.entry.is_on.then_some(Entry {
+                entry: held.shown.id,
+                script: held.script(),
+                place: held.place?,
+                when: held.when,
+            })
+        };
+        let entries: Arc<[Entry]> = held::<H>(&session).into_iter().take(ENTRIES_MAX).filter_map(entry).collect();
+        *read = Some((state, entries.clone()));
+        Some(entries)
+    }
+
+    fn begin(&self, track: &Arc<Track>, met: Met) {
+        let Some((host, session)) = self.open() else { return };
+        let (tasks, started) = (host.tasks().clone(), track.clone());
+        let work = async move {
+            let how = start(&host, &session, &started, &met).await;
+            started.began(&met, how);
+            session.note(ChangeKind::Scripts);
+        };
+        if let Err(error) = tasks.spawn(START_TASK, Box::pin(work)) {
+            track.began(&met, Err(NotStarted::Refused(error.to_string())));
+        }
+    }
+
+    fn changed(&self) {
+        if let Some((_, session)) = self.open() {
+            session.note(ChangeKind::Scripts);
+        }
+    }
+}
+
+/// Starts the script of `met` for whoever plays.
+async fn start<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &Arc<Track>, met: &Met) -> Result<ScriptRunId, NotStarted> {
+    let Some(by) = track.by() else {
+        return Err(NotStarted::Refused("who asked to play is gone".to_owned()));
+    };
+    let area = EntriesArea::new(host);
+    let found = held::<H>(session).into_iter().find(|held| held.shown.id == met.entry.entry);
+    let entry = found.ok_or(NotStarted::Skipped(EntrySkipped::Changed))?;
+    let why = Mutex::new(None);
+    let may = |look: &Look| match allowed(&area, session, (by, met), (&entry, look)) {
+        Ok(()) => true,
+        Err(refused) => {
+            *locked(&why) = Some(refused);
+            false
+        }
+    };
+    let joined = |actor| {
+        track.joined(met, actor, host.clock().now());
+        if !by.is_agents {
+            host.let_move(session, actor);
+        }
+    };
+    let entering = Entering { may: Some(Box::new(may)), seen: None, joined: Box::new(joined) };
+    let cx = host.context(by.connection, session.key());
+    let run = area.scripts().enter(&cx, met.entry.script, entering).await;
+    run.map_err(|error| match error {
+        CallError::Api(ScriptsError::Unseen) => locked(&why).take().unwrap_or(NotStarted::Skipped(EntrySkipped::Changed)),
+        CallError::Api(ScriptsError::Runs) => NotStarted::Full,
+        CallError::Api(ScriptsError::UnknownScript) => NotStarted::Skipped(EntrySkipped::ScriptGone),
+        other => NotStarted::Refused(other.to_string()),
+    })
+}
+
+/// Whether the entry play met may start its script, which is as `look` says.
+fn allowed<H: TrackHost>(
+    area: &EntriesArea<'_, H>,
+    session: &H::Session,
+    (by, met): (By, &Met),
+    (entry, look): (&Held, &Look),
+) -> Result<(), NotStarted> {
+    if !by.is_agents && !look.is_known {
+        return Err(NotStarted::Foreign);
+    }
+    if met.speed != 1 && look.drives_a_device() {
+        return Err(NotStarted::Skipped(EntrySkipped::DrivesADevice));
+    }
+    let is_agreed = by.is_agents || area.scripts().never_confirms() || area.scripts().has_agreed(session, &part(entry, look));
+    is_agreed.then_some(()).ok_or(NotStarted::Skipped(EntrySkipped::Changed))
+}

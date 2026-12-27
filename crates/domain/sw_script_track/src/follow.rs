@@ -1,0 +1,196 @@
+//! The task that follows the play of one project and starts what is due.
+
+use crate::engine::{Entry, Met};
+use crate::track::Track;
+use core::future::poll_fn;
+use core::pin::pin;
+use core::task::Poll;
+use std::sync::Arc;
+use sw_api_types::SessionTime;
+use wire_weaver::call::BoxFuture;
+
+/// What the task needs of the app: a clock, the entries, and scripts that start. The tests have one of their own
+/// (`FakeStage`).
+pub trait Stage: Send + Sync + 'static {
+    /// The session time now.
+    fn now(&self) -> SessionTime;
+
+    /// Ready once the session time reaches `at`.
+    fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()>;
+
+    /// The entries that are on and have a place; `None` once the project closed.
+    fn entries(&self) -> Option<Arc<[Entry]>>;
+
+    /// Begins to start `met`, and tells `track` how that went. It never waits for it.
+    fn begin(&self, track: &Arc<Track>, met: Met);
+
+    /// Tells the callers that follow the session that an entry went another way.
+    fn changed(&self);
+}
+
+/// Follows the play of `track` until it pauses or its project closes.
+pub async fn follow(stage: impl Stage, track: Arc<Track>) {
+    loop {
+        let Some(entries) = stage.entries() else {
+            track.unfollowed();
+            return;
+        };
+        let step = track.step(&entries, stage.now());
+        for met in step.starts {
+            stage.begin(&track, met);
+        }
+        if step.is_changed {
+            stage.changed();
+        }
+        let Some(next) = step.next else { return };
+        let mut time = pin!(stage.sleep_until(next));
+        poll_fn(|cx| {
+            if track.nudge.poll(cx).is_ready() {
+                return Poll::Ready(());
+            }
+            time.as_mut().poll(cx)
+        })
+        .await;
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use crate::engine::Entry;
+    use crate::fake::FakePlay;
+    use crate::track::NotStarted;
+    use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
+    use sw_api_types::{EntryRef, SessionTime};
+    use sw_script_api::{
+        EntriesSwitch, EntryPasses, EntryPlace, EntryRuns, EntrySkipped, EntryWays, EntryWhen, ScriptEntryStateOwned, ScriptId,
+    };
+    use sw_view_api::{PlayCourse, PlayTold};
+    use ww_si::{Millis, Nanos};
+
+    const MS: i64 = 1_000_000;
+
+    fn time(ms: i64) -> SessionTime {
+        SessionTime::new(Nanos::new(ms * MS))
+    }
+
+    fn id(ordinal: u64) -> EntryRef {
+        EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal })
+    }
+
+    fn moment(number: u64, ms: i64) -> Entry {
+        let when = EntryWhen {
+            runs: EntryRuns::InPlay,
+            ways: EntryWays::Forwards,
+            passes: EntryPasses::Each,
+        };
+        Entry {
+            entry: id(number),
+            script: ScriptId(1),
+            place: EntryPlace::Moment(time(ms)),
+            when,
+        }
+    }
+
+    /// Play forwards from the place `at`, told at `when`, both in milliseconds.
+    fn plays(at: i64, when: i64) -> PlayTold {
+        PlayTold::Playing(PlayCourse {
+            at: time(at),
+            when: time(when),
+            speed: 1,
+            looped: None,
+            until: None,
+            asked_by: None,
+        })
+    }
+
+    fn state(play: &FakePlay, entry: u64) -> Option<(ScriptEntryStateOwned, Option<Millis<u32>>)> {
+        play.track.states(|_| None).remove(&id(entry))
+    }
+
+    #[test]
+    fn each_moment_starts_on_its_time_while_the_timeline_plays() {
+        let mut play = FakePlay::default();
+        play.stage.put(&[moment(1, 30), moment(2, 480)]);
+        play.told(plays(0, 0), false);
+        play.go_to(time(1000));
+        assert_eq!(play.stage.started(), [(id(1), time(30)), (id(2), time(480))]);
+        assert!(matches!(state(&play, 1), Some((ScriptEntryStateOwned::Ran(_), Some(late))) if late == Millis::new(0)));
+        play.told(PlayTold::Paused, false);
+        assert!(!play.is_followed(), "nothing is left to follow");
+    }
+
+    #[test]
+    fn a_pause_and_a_jump_start_nothing() {
+        let mut play = FakePlay::default();
+        play.stage.put(&[moment(1, 300), moment(2, 600)]);
+        play.told(plays(0, 0), false);
+        play.go_to(time(100));
+        play.told(PlayTold::Paused, false);
+        play.go_to(time(400));
+        play.told(plays(500, 400), false);
+        play.go_to(time(900));
+        assert_eq!(play.stage.started(), [(id(2), time(500))], "the first lies before the jump's end");
+    }
+
+    #[test]
+    fn a_moment_put_while_the_timeline_plays_is_met() {
+        let mut play = FakePlay::default();
+        play.told(plays(0, 0), false);
+        play.go_to(time(150));
+        play.stage.put(&[moment(1, 500)]);
+        play.go_to(time(600));
+        assert_eq!(play.stage.started(), [(id(1), time(500))]);
+    }
+
+    #[test]
+    fn one_without_a_free_place_waits_and_says_how_late_it_was() {
+        let mut play = FakePlay::default();
+        play.stage.put(&[moment(1, 50)]);
+        play.stage.refuse(NotStarted::Full);
+        play.told(plays(0, 0), false);
+        play.go_to(time(60));
+        assert_eq!(state(&play, 1), Some((ScriptEntryStateOwned::Waiting, None)));
+        play.go_to(time(400));
+        assert_eq!(play.stage.started(), [(id(1), time(150))], "at the next look");
+        assert_eq!(state(&play, 1).and_then(|(_, late)| late), Some(Millis::new(100)));
+    }
+
+    #[test]
+    fn what_does_not_start_says_why_and_a_foreign_one_says_nothing() {
+        let mut play = FakePlay::default();
+        play.stage.put(&[moment(1, 10), moment(2, 20), moment(3, 30)]);
+        play.stage.refuse(NotStarted::Skipped(EntrySkipped::Changed));
+        play.stage.refuse(NotStarted::Foreign);
+        play.stage.refuse(NotStarted::Refused("no worker".to_owned()));
+        play.told(plays(0, 0), false);
+        play.go_to(time(100));
+        assert_eq!(play.stage.started(), []);
+        assert_eq!(state(&play, 1), Some((ScriptEntryStateOwned::Skipped(EntrySkipped::Changed), None)));
+        assert_eq!(state(&play, 2), None);
+        assert!(matches!(state(&play, 3), Some((ScriptEntryStateOwned::Refused { why }, None)) if why.as_str() == "no worker"));
+    }
+
+    #[test]
+    fn switched_off_nothing_starts_and_switched_on_only_what_comes() {
+        let mut play = FakePlay::default();
+        play.stage.put(&[moment(1, 100), moment(2, 300)]);
+        play.track.switch(false);
+        play.told(plays(0, 0), false);
+        play.go_to(time(200));
+        assert_eq!(play.track.off(), Some(EntriesSwitch::Off));
+        play.track.switch(true);
+        play.go_to(time(400));
+        assert_eq!(play.stage.started(), [(id(2), time(300))]);
+    }
+
+    #[test]
+    fn a_closed_project_ends_its_task() {
+        let mut play = FakePlay::default();
+        play.stage.put(&[moment(1, 500)]);
+        play.told(plays(0, 0), false);
+        play.stage.close();
+        play.go_to(time(600));
+        assert!(!play.is_followed());
+        assert_eq!(play.stage.started(), []);
+    }
+}

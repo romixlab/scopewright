@@ -405,6 +405,13 @@ impl Runs {
         self.run(run).map(|run| run.of)
     }
 
+    /// Who started the script that acts as `actor`; `None` when that is no script of a run kept.
+    #[must_use]
+    pub fn starter_of(&self, actor: ActorId) -> Option<ActorId> {
+        let runs = locked(&self.0);
+        runs.runs.values().map(|run| run.of).find(|of| of.actor == actor).map(|of| of.started_by)
+    }
+
     /// The runs of `session`, the newest first.
     #[must_use]
     pub fn list(&self, session: SessionId) -> MaxLen<Vec<ScriptRunOwned>, RUNS_KEPT_MAX> {

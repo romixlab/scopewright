@@ -88,6 +88,7 @@ mod puck;
 mod rate;
 #[cfg(not(target_arch = "wasm32"))]
 mod scripted;
+mod scripts;
 mod selected;
 mod shown;
 #[cfg(not(target_arch = "wasm32"))]
@@ -96,6 +97,7 @@ mod spans;
 mod spectrum;
 mod spotlight;
 mod start_page;
+mod start_script;
 mod table;
 mod table_context;
 #[cfg(not(target_arch = "wasm32"))]
@@ -234,6 +236,9 @@ pub struct TimelinePanel {
     /// Transient: the cursor last sent to the session's view (AI-5).
     #[serde(skip)]
     cursor: cursor::Shared,
+    /// Transient: the scripts tied to its places (SCR-13).
+    #[serde(skip)]
+    scripts: sw_script_track_ui::ScriptTrack,
     /// Transient: its selection and window in the shared view (AI-28).
     #[serde(skip)]
     shown: shown::Shown,
@@ -314,7 +319,7 @@ impl TimelinePanel {
         if self.drawn.is_none() {
             let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
             self.empty = none == Ok(true);
-            let menus = self.menus(commands);
+            let menus = scripts::on_lanes(&self.scripts, self.menus(commands));
             let named = (self.seen.clock(), self.seen.id());
             let drawn = none.and_then(|_| Drawn::new(commands, (ctx, &self.home), (menus, &self.sending), named, &self.places))?;
             let drawn = self.drawn.insert(drawn);
@@ -498,14 +503,10 @@ impl Widget for TimelinePanel {
         let Some(drawn) = &mut self.drawn else { return };
         self.sending.frame(ui, self.api.as_ref());
         drawn.marks.send(ui.ctx(), self.api.as_ref());
-        let mut ask = transport::take(ui.ctx(), key, Some((&commands, &drawn.view)));
+        let mut ask = transport::take(ui.ctx(), key, Some((&commands, &drawn.view)), &mut self.scripts.asker);
         if self.start.frame(ui, id, (&session, &mut ask), &drawn.view) {
             hints::tell_start(ui.ctx(), session.id);
-            transport::publish(
-                ui.ctx(),
-                key,
-                self.start.transport().unwrap_or_else(|| transport::State::off(transport::NOTHING_TO_PLAY)),
-            );
+            transport::publish_start(ui.ctx(), key, self.start.transport());
             return;
         }
         // the loop starts and ends in its frame
@@ -520,6 +521,7 @@ impl Widget for TimelinePanel {
         let asked = drawn.asked(ask, now);
         drawn.fall(&falling);
         drawn.mark(states);
+        scripts::before(&mut self.scripts, (ui.ctx(), self.api.as_ref(), &commands), drawn);
         let shown = drawn.show(ui, (now, &mut self.playback), (&commands, &heads));
         // the timeline's own keys play, pause and stop too
         let asked = asked.and(drawn.hold(now));
@@ -527,15 +529,18 @@ impl Widget for TimelinePanel {
         self.places.keep(drawn, now.records);
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
         // the loop at rest, or in another timeline
-        let at_rest = self.start.transport();
-        let state = at_rest.unwrap_or_else(|| transport::State::of(&drawn.view, drawn.run(now), now.records));
+        let state = self
+            .start
+            .transport()
+            .unwrap_or_else(|| transport::State::of(&drawn.view, drawn.run(now), now.records));
         transport::publish(ui.ctx(), key, state);
-        let (chosen, not_drawn) = chosen(ui, shown, card);
+        let (mut chosen, not_drawn) = chosen(ui, shown, card);
+        let scripted = scripts::after(&mut self.scripts, (ui, self.api.as_ref(), &commands), (drawn, now), &mut chosen.0);
         hints::tell_start(ui.ctx(), session.id);
         let moving = drawn.view.transport().holds() || self.playback.plays();
         let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));
         let unshown = self.shown.frame(ui.ctx(), self.api.as_ref(), (&commands, &mut *drawn, moving), shown::Lanes::Drawn);
-        self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(not_drawn);
+        self.error = unshared.or(unshown).or(steered.err()).or(asked.err()).or(scripted.err()).or(not_drawn);
         #[cfg(not(target_arch = "wasm32"))]
         menus::run(
             (self.analyses.as_mut(), &mut self.exports, self.api.as_ref().map(|api| (api, &self.home))),

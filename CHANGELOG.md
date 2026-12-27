@@ -139,6 +139,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A widget that does not read after an update keeps its place and data, and can be started afresh (PLAT-81).
 - A setting, panel or bar whose saved value does not read falls back alone; one message names it (PLAT-81).
 - What a newer version saved survives a save by an older one (PLAT-81).
+- A lane's menu, under "Run a script here", puts a script at a time; play starts it there (SCR-13).
+- The first play over such scripts waits for a card that lists what they do on this PC (SCR-13).
+- The Scripts lane shows how each went, moves, switches off and stops them (SCR-13).
+- `scripts.entries` lists, puts, changes, removes and runs the scripts of the timeline for agents (SCR-13).
+- `view.play`, `pause`, `glide` play the timeline from a place, to a place, and move its window (SCR-13).
 
 ### Changed
 
