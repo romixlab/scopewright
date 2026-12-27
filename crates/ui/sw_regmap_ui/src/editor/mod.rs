@@ -194,7 +194,7 @@ impl RegisterEditor {
         self.steps.ask(Step::read(register));
     }
 
-    /// Asks for a read of every register, neighbours together.
+    /// Asks for a read of every register, neighbours together where the chip moves on by itself.
     pub(crate) fn read_all(&mut self) {
         for register in &self.map.registers {
             self.steps.ask(Step::read_in_run(register));

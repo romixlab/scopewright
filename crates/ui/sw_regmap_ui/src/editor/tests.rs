@@ -160,14 +160,15 @@ fn neighbours_go_out_as_one_read_and_a_gap_ends_it() {
     let mut by_byte = RegisterEditor::new(Arc::new(chip(registers(2, 5), AddressStep::Byte)));
     by_byte.read_all();
     assert_eq!(all_requests(&mut by_byte), [(vec![0], Some(4)), (vec![5], Some(1))], "4 belongs to no register");
+}
 
-    let mut by_register = RegisterEditor::new(Arc::new(chip(registers(1, 2), AddressStep::Register)));
-    by_register.read_all();
-    assert_eq!(all_requests(&mut by_register), [(vec![0], Some(5))], "the next address is the next register");
-
-    let mut apart = RegisterEditor::new(Arc::new(chip(registers(2, 4), AddressStep::Register)));
-    apart.read_all();
-    assert_eq!(all_requests(&mut apart), [(vec![0], Some(2)), (vec![2], Some(2)), (vec![4], Some(1))]);
+#[test]
+fn neighbours_are_read_alone_where_the_next_address_is_the_next_register() {
+    let registers = (0..3).map(|address| number(address, RegisterWidth::Two, ByteOrder::HighFirst)).collect();
+    let mut editor = RegisterEditor::new(Arc::new(chip(registers, AddressStep::Register)));
+    editor.read_all();
+    let alone = [(vec![0], Some(2)), (vec![1], Some(2)), (vec![2], Some(2))];
+    assert_eq!(all_requests(&mut editor), alone, "a chip that stays at its register would answer a run wrongly");
 }
 
 #[test]

@@ -72,7 +72,7 @@ impl RegisterEditor {
         };
         let map = Arc::clone(self.map());
         let beside = |ui: &mut Ui| {
-            let about = "Reads every register of the chip once. Registers that follow each other are read in one transfer";
+            let about = "Reads every register of the chip once. Registers that follow each other may be read in one transfer";
             let is_clicked = ui.add(PanelButton::new("Read all", about).state(state)).clicked();
             let count = ui.muted_label(format!("{} registers", map.registers.len()));
             Tip::new(&*map.chip).text(&*map.description).show(count);

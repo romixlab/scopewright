@@ -1,10 +1,13 @@
 //! The reads and writes the editor still has to send, in their order, and the ones under way.
 //!
-//! Registers that follow each other go out as one read, a run: the chip moves on by itself, to the next byte or to
-//! the next register, as [ChipMap::step] says. A run the chip refuses is read again register by register.
+//! Registers that follow each other go out as one read, a run, where [ChipMap::step] is [AddressStep::Byte]: such a
+//! chip moves on by itself after each byte. A run the chip refuses is read again register by register.
+//!
+//! Where the next address is the next register, each is read alone: a chip that stays at its register would answer a
+//! run with wrong values and no error.
 
 use std::collections::VecDeque;
-use sw_regmap::{ChipMap, ChipRegister};
+use sw_regmap::{AddressStep, ChipMap, ChipRegister};
 
 /// Most bytes of one run: what the smallest I2C adapters take in a transfer.
 pub(crate) const RUN_BYTES_MAX: usize = 32;
@@ -136,7 +139,7 @@ impl Steps {
 /// The register of `next`, when a read that ends with `last` goes on into it.
 fn follower<'a>(map: &'a ChipMap, last: &ChipRegister, next: Step) -> Option<&'a ChipRegister> {
     let after = last.address.checked_add(map.addresses_of(last))?;
-    if next.is_alone || next.register != after {
+    if map.step != AddressStep::Byte || next.is_alone || next.register != after {
         return None;
     }
     map.register(next.register)
