@@ -185,6 +185,22 @@ impl Drop for Film {
     }
 }
 
+/// Removes what a failed [Film] left of the film that was to be `path`, for one that is worth nothing in part. Call it once
+/// that film is dropped: a part that is still being written stays.
+pub fn discard(path: &Path) {
+    let part = part_of(path);
+    let Ok(file) = OpenOptions::new().write(true).open(&part) else {
+        return;
+    };
+    let is_held = matches!(file.try_lock(), Err(TryLockError::WouldBlock));
+    // closed first: some systems remove no open file
+    drop(file);
+    if !is_held {
+        // one that does not go is one the next start finds and finishes
+        std::fs::remove_file(&part).ok();
+    }
+}
+
 /// Finishes the films in `folder` that a crash cut off, at most `RECOVERED_MAX`, and names those that play now. One that
 /// may still be written stays as it is, one without a whole second is removed. It reads whole files: not for a window's
 /// thread.
