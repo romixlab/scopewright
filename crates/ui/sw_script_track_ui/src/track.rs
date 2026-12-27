@@ -4,7 +4,7 @@ use crate::calls::{Call, Done, send};
 use crate::card::{Answer, AskCard, For};
 use crate::known::{Known, Report};
 use crate::lane::ScriptsLane;
-use crate::menu::{self, Put, find};
+use crate::menu::{self, find};
 use crate::play::{Asker, Play, Playhead, Resume, time};
 use crate::{bench, caption, checks, lane, open, stretch};
 use egui::{Rect, Ui};
@@ -149,10 +149,7 @@ impl ScriptTrack {
         let put = chose.as_ref().and_then(|chose| menu::chosen(&chose.id));
         let Some(put) = put else { return chose };
         if let Some(at) = clicked.map(time) {
-            self.calls.push(match put {
-                Put::Script(script) => Call::Put(script, at),
-                Put::New => Call::PutNew(at),
-            });
+            self.calls.push(Call::Put(put, at));
         }
         None
     }

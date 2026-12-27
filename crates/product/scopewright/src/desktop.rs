@@ -1,14 +1,16 @@
 //! The program on a PC: the command line and the settings, then the log, the crash guard and the eframe window, the MCP
 //! bridge, or the settings commands.
 
-use crate::cli::{self, Command};
+use crate::cli::{self, CheckArgs, Command};
 use crate::{chart_cli, check_cli, config, export_cli, install, script_cli};
 use core::error::Error;
 use logweaver_marks::Text;
 use scopewright::logging::{self, Log};
 use scopewright::{APP_ID, App, DISPLAY_NAME, Layered, Sources};
+use std::io::Write;
 use std::path::PathBuf;
 use std::process::ExitCode;
+use vc_ui::ExitError;
 use ve_basics::BuildInfo;
 
 /// The window at first start, in points.
@@ -58,11 +60,10 @@ fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_setti
         // as text alone: `finish` ends quietly with 0 for a closed pipe, and to an agent that is a lost connection
         Command::Mcp { window } => sw_serve::stdio(*window).map_err(|error| error.to_string().into()),
         Command::Config { command } => config::config(tool, sources, command, out, err).map_err(Into::into),
-        Command::Check(args) if args.project.is_some() => match check_cli::run(args, out, err) {
+        Command::Check(args) => match check(args, (tool, sources), (out, err)) {
             Ok(code) => return code,
             Err(error) => Err(error.into()),
         },
-        Command::Check(_) => config::check(sources.layers(tool), out, err).map_err(Into::into),
         Command::Script { command } => match script_cli::run(command, out, err) {
             Ok(code) => return code,
             Err(error) => Err(error.into()),
@@ -78,6 +79,19 @@ fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_setti
         Command::SelfManage { command } => install::run(command, build, out).map_err(Into::into),
     };
     exit(ran)
+}
+
+/// Checks the project that `args` name, or the settings of `sources` when they name none.
+fn check(
+    args: &CheckArgs,
+    (tool, sources): (&vc_settings::Tool<sw_settings::Settings>, &Sources),
+    (out, err): (&mut dyn Write, &mut dyn Write),
+) -> Result<ExitCode, ExitError> {
+    if args.project.is_some() {
+        return check_cli::run(args, out, err);
+    }
+    config::check(sources.layers(tool), out, err)?;
+    Ok(ExitCode::SUCCESS)
 }
 
 /// The exit code of a run that ended with `ran`, and its error said on the console.

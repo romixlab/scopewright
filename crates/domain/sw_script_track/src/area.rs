@@ -79,10 +79,7 @@ impl<'a, H: TrackHost> EntriesArea<'a, H> {
     async fn edit_of(&self, cx: &CallContext, was: &Held, change: ScriptEntryChangeOwned) -> Reply<EntryEdit> {
         let mut stored = was.shown.entry.clone();
         match change {
-            ScriptEntryChangeOwned::Move(place) => {
-                startable(Some(place), was.when)?;
-                return Ok(EntryEdit { entry: None, to: Some(target(place)?) });
-            }
+            ScriptEntryChangeOwned::Move(place) => return moved(place, was.when),
             ScriptEntryChangeOwned::Script(script) => {
                 self.runnable(cx, (script, was.when.runs)).await?;
                 stored.script = script.0;
@@ -313,6 +310,12 @@ fn target(place: EntryPlace) -> Reply<TargetOwned> {
         EntryPlace::OnTrack { track, range } => Ok(TargetOwned::Stretch { track, range }),
         EntryPlace::Unknown(_) => Err(invalid(0, "this version does not know this place")),
     }
+}
+
+/// Moves an entry that runs as `when` says to `place`; refuses where it could not start.
+fn moved(place: EntryPlace, when: EntryWhen) -> Reply<EntryEdit> {
+    startable(Some(place), when)?;
+    Ok(EntryEdit { entry: None, to: Some(target(place)?) })
 }
 
 /// Refuses an entry `at` a place that `when` never starts, or this version does not; `None` for one whose place is gone.
