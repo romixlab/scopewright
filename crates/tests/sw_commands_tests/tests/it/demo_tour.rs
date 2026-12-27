@@ -124,7 +124,7 @@ async fn the_demo_has_its_tour_on_the_timeline_when_the_setting_says_so() {
     assert_eq!(told, expected.map(|(name, from, to)| (name.to_owned(), from, to)));
     assert!(!has_xy(&bench).await, "the view opens in its stretch");
     for script in person(&bench).list().await {
-        let text = person(&bench).get(script.id).await.text;
+        let text = person(&bench).get(script.script).await.text;
         let came = SHIPPED.iter().find(|shipped| shipped.name == script.name.as_str()).expect("one of the app's");
         assert_eq!(text.as_str(), came.text, "{}", came.name);
     }
@@ -186,6 +186,6 @@ async fn the_persons_undo_does_not_meet_the_tour() {
         assert!(undone < UNDO_MAX, "there is an end to it");
     }
     assert_eq!(entries(&bench).len(), sw_demo::TOUR.len());
-    let scripts: Vec<ScriptId> = person(&bench).list().await.iter().map(|script| script.id).collect();
+    let scripts: Vec<ScriptId> = person(&bench).list().await.iter().map(|script| script.script).collect();
     assert_eq!(scripts.len(), SHIPPED.len());
 }
