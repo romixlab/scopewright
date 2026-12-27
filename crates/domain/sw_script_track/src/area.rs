@@ -254,6 +254,8 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
         }
         if me.kind == ActorKind::Person {
             track.stop_all();
+        } else {
+            track.bench.stop_of(me.id);
         }
         session.note(ChangeKind::Scripts);
         Ok(())

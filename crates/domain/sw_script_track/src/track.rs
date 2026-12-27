@@ -193,8 +193,9 @@ impl Track {
 
     /// What of `entries` is due at `now`.
     pub(crate) fn step(&self, entries: &[Entry], now: SessionTime) -> Step {
-        let ending = self.stretches.ending();
-        let (mut step, ready) = locked(&self.state).step((entries, now), &ending);
+        // read first: no second lock is taken under this one
+        let (ending, is_benched) = (self.stretches.ending(), self.bench.holds());
+        let (mut step, ready) = locked(&self.state).step((entries, now), &ending, is_benched);
         self.ahead.keep(&ready);
         // one that is left already, or that never started, has nothing more to end
         step.left.retain(|left| self.stretches.leave(left.entry));
@@ -318,17 +319,26 @@ impl Track {
 
 impl State {
     /// What of `entries` is due at `now`, and the entries whose script is to stand ready. The runs of `ending` were left and
-    /// still go on.
-    fn step(&mut self, (entries, now): (&[Entry], SessionTime), ending: &[EntryRef]) -> (Step, Vec<EntryRef>) {
+    /// still go on. While a bench run holds the bench, play starts none.
+    fn step(
+        &mut self,
+        (entries, now): (&[Entry], SessionTime),
+        ending: &[EntryRef],
+        is_benched: bool,
+    ) -> (Step, Vec<EntryRef>) {
+        let is_off = is_benched || self.off.is_some();
         // switched off there are none: play leaves those it is in
-        let entries: &[Entry] = if self.off.is_some() { &[] } else { entries };
+        let entries: &[Entry] = if is_off { &[] } else { entries };
+        if is_benched {
+            self.drop_waiting(|_| true);
+        }
         let mut due = self.engine.take_due(entries, now);
         let left = std::mem::take(&mut due.left);
         // in a pause the task goes on for the stretches play is in: they may be taken away or stopped
         self.is_followed = self.engine.plays() || !self.engine.is_out();
         let is_changed = due.circling.is_some() || !left.is_empty();
         let starts = self.take(due, |entry| ending.contains(&entry) || left.iter().any(|left| left.entry == entry));
-        let mut soon = if self.off.is_some() {
+        let mut soon = if is_off {
             Vec::new()
         } else {
             self.engine.coming(entries, now, AHEAD_MAX)
@@ -435,7 +445,7 @@ fn refused(why: &str) -> ScriptEntryStateOwned {
 }
 
 /// How `run` of an entry goes, or went.
-fn ended(run: ScriptRunId, status: ScriptRunOwned) -> ScriptEntryStateOwned {
+pub(crate) fn ended(run: ScriptRunId, status: ScriptRunOwned) -> ScriptEntryStateOwned {
     match status.state {
         ScriptRunStateOwned::Done => ScriptEntryStateOwned::Ran(run),
         ScriptRunStateOwned::Stopped => ScriptEntryStateOwned::Stopped(run),

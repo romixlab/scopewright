@@ -318,7 +318,7 @@ fn let_go<H: TrackHost>(
 }
 
 /// Whether the entry play met may start its script, which is as `look` says.
-fn allowed<H: TrackHost>(
+pub(crate) fn allowed<H: TrackHost>(
     area: &EntriesArea<'_, H>,
     session: &H::Session,
     (by, met): (By, &Met),

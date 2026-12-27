@@ -20,6 +20,7 @@ mod play;
 mod stretch;
 mod track;
 
+pub use bench::{RUN_ON_BENCH, SHOW_RECORDING, STOP_BENCH};
 pub use card::{PLAY_WITHOUT, RUN_THEM};
 pub use design::{Pick, design, open_design, pick};
 pub use lane::SCRIPTS_LANE;

@@ -12,7 +12,8 @@ use sw_api::{Caller, ScopewrightByPath};
 use sw_api_types::{ActorId, EntryRef, SessionId, SessionTime, TrackRef};
 use sw_script::{Api, Guards};
 use sw_script_api::{
-    ChecksOwned, EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse, ScriptsError,
+    BenchReportOwned, ChecksOwned, EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse,
+    ScriptsError,
 };
 use sw_script_track::{EntriesArea, StartArea, StartDesk, StartHost, TrackHost, Tracks};
 use sw_scripts::{ScriptDraft, ScriptHost, ScriptedSession, Scripting, ScriptsEnd, StaysOn};
@@ -241,6 +242,11 @@ impl Commands {
     /// The checks of the shown session and what each found last (SCR-13).
     pub fn script_checks(&self) -> ChecksOwned {
         sw_script_track::checks_found(&self.process, &self.shown())
+    }
+
+    /// How the last bench run of the shown session went, or goes (SCR-13).
+    pub fn script_bench(&self) -> Option<BenchReportOwned> {
+        sw_script_track::bench_reported(&*self.process, &self.shown())
     }
 
     /// The caption under the timeline of the shown session (SCR-13).

@@ -155,7 +155,7 @@ fn scripts(ui: &mut Ui, report: &EntriesReportOwned) {
     }
 }
 
-fn one(ui: &mut Ui, script: &EntryScriptOwned, report: &EntriesReportOwned) {
+pub(crate) fn one(ui: &mut Ui, script: &EntryScriptOwned, report: &EntriesReportOwned) {
     ui.horizontal_wrapped(|ui| {
         ui.strong(script.name.as_str());
         if script.entries.get() > 1 {

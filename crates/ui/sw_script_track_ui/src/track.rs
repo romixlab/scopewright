@@ -1,6 +1,7 @@
 //! A timeline's part in the scripts on it: what it is told, what it asks of the session, and what it draws.
 
-use crate::calls::{Call, Done, send};
+use crate::bench::BenchPanel;
+use crate::calls::{Call, Done, SpanCall, send};
 use crate::card::{Answer, AskCard, For};
 use crate::known::{Known, Report};
 use crate::lane::ScriptsLane;
@@ -91,6 +92,7 @@ pub struct ScriptTrack {
     /// A play that waits for what the scripts do to be read.
     waits: Option<Resume>,
     card: Option<AskCard>,
+    bench: BenchPanel,
     /// The next play goes on without asking: the person just answered.
     is_answered: bool,
     /// The session's store the lane was given a timeline of.
@@ -122,6 +124,7 @@ impl ScriptTrack {
         if is_new {
             // what was asked is of another project
             (self.card, self.waits) = (None, None);
+            self.bench.clear();
             self.laned = Some(stores);
         }
         if self.known.follow(&stage) || is_new {
@@ -247,6 +250,8 @@ impl ScriptTrack {
             self.answer(answer);
             stage.ctx.request_repaint();
         }
+        let report = stage.commands.script_bench();
+        self.calls.extend(self.bench.show(ui, (stage, lanes), (&self.known, report.as_ref())));
         self.send(stage);
         answered
     }
@@ -260,6 +265,7 @@ impl ScriptTrack {
             Ask::Remove(entry) => self.calls.push(Call::Remove(entry)),
             Ask::Switch(on) => self.calls.push(Call::Switch(on)),
             Ask::StopAll => self.calls.push(Call::StopAll),
+            Ask::Send(Call::Span(SpanCall::Bench(span, late_max))) => self.bench.ask(span, late_max),
             Ask::Send(call) => self.calls.push(call),
         }
         stage.ctx.request_repaint();
@@ -345,6 +351,7 @@ impl ScriptTrack {
     fn show_again(&mut self, call: &Call) -> bool {
         match (call, &mut self.card) {
             (Call::Run(entry), _) => self.card = Some(AskCard::new(For::Run(*entry))),
+            (Call::Span(SpanCall::Bench(span, late_max)), _) => self.bench.ask(*span, *late_max),
             (Call::Agree(_), Some(card)) => (card.is_sent, card.is_changed) = (false, true),
             _ => return false,
         }
