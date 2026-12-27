@@ -319,7 +319,11 @@ fn the_mark_is_that_of_the_loop_and_goes_with_its_stretch() {
     }
     let (start, end) = LOOP.iter().find_map(|frame| frame.mark).expect("the loop marks a column");
     let ours = map([("start", time(BASE + start)), ("end", time(BASE + end))]);
-    assert_eq!(marks(vec![selected(Value::Unit), selected(ours.clone())]), [ours, Value::Unit]);
+    let made = marks(vec![selected(Value::Unit), selected(ours)]);
+    assert_eq!(made.len(), 2, "it marks and takes the mark back: {made:?}");
+    // field by field: Rhai sorts the fields of a map by name
+    assert_eq!(range(&made[0]), (BASE + start, BASE + end));
+    assert_eq!(made[1], Value::Unit);
 }
 
 #[test]
