@@ -13,7 +13,8 @@ related: [TL-286]
 
 While a window shows one timeline, its cursor readout sits at the left of the app's bottom bar and its
 selection tools and view width at the right; its own bar is hidden and the lanes take its room. A timeline in a tab
-behind another is not shown. With two or more shown, each keeps its own.
+behind another is not shown. With two or more shown, each keeps its own. A frame whose timelines are not those its
+bar was drawn for is drawn again before it shows, so a timeline that comes back never shows two bars.
 
 - Done: eventfull's bar parts (its TL-233) in two slots of vhrd_egui's bottom bar (its CHR-44): `Timeline readout`
   and `Timeline tools` (`sw_timeline_ui/src/app_bar.rs`, `scopewright/src/window.rs`). The transport beside them is the
