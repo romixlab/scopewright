@@ -135,7 +135,6 @@ async fn example_bench(folder: &SoundFolder) -> Bench {
     let bench = Bench::on_files(&folder.0.join("app")).await;
     bench.commands.set_widget_kinds(KINDS.map(str::to_owned));
     crate::pictures::shown(&bench);
-    crate::films::filming(&bench);
     bench.commands.use_report_desk(FakeReportDesk::new());
     let left_out = bench.commands.use_bursts_presets(&sw_settings::BurstsSettings::default());
     assert!(left_out.is_empty(), "the app's own presets are taken");
@@ -272,6 +271,7 @@ fn tool_named(name: &str) -> &'static str {
 async fn run_all(name: &str, guide: &str) {
     let folder = SoundFolder::new(name);
     let bench = example_bench(&folder).await;
+    let films = crate::films::filming(&bench);
     if !guide.contains("capture.record\"") {
         recorded(&bench).await;
     }
@@ -295,6 +295,7 @@ async fn run_all(name: &str, guide: &str) {
         let path = call["arguments"]["path"].as_str().unwrap_or_default();
         learn(&mut known, path, &answer);
         match path {
+            "picture.video.render" => films.draw(&bench.commands),
             "capture.record" => arrived(&bench).await,
             "scripts.follow" => done(&bench, &known["RUN"]).await,
             "session.tapes.open_file" => read_whole(&bench, &answer["Ok"]["Sound"]["job"]).await,

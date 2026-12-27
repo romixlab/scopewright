@@ -14,7 +14,7 @@ use sw_api::sw_api_types::{DataPathOwned, SessionTime, TimeRange, TrackId, cut_t
 use sw_api::sw_capture_api::{MadeItemOwned, MadeValueOwned, NewTrackOwned, NewTracksOwned, TrackKind};
 use sw_api::sw_picture_api::video::{ClipEnd, ClipId, Rendering, Scene, SceneSound, Speed};
 use sw_api::sw_picture_api::{LanePicture, PictureError};
-use sw_commands::{Commands, FilmWanted, RenderWanted, SettledTasks, Videographer};
+use sw_commands::{Commands, FilmWanted, Limits, RenderWanted, SettledTasks, Videographer};
 use sw_export_ui::{
     DrawsPicture, ExportRequest, ExportSource, ExportWindows, FilmView, First, PictureOf, PictureRequest, PictureView, Readiness,
     RenderState, RunChoice, ViewSpans,
@@ -137,9 +137,8 @@ impl Bench {
 fn session(folder: &Path, tasks: Arc<SettledTasks>) -> Commands {
     let clock = Arc::new(SystemClock::new());
     let actors = Actors::new("ada", ActorSettings::default(), clock.now()).expect("the person joins");
-    let commands = Commands::new(Arc::new(actors), clock, tasks, [7; 16]);
-    commands.use_folders(sw_paths::Folders::under(folder.to_owned()));
-    commands
+    let folders = sw_paths::Folders::under(folder.to_owned());
+    Commands::on_files(Arc::new(actors), clock, tasks, folders, [7; 16], Limits::default()).expect("a session on files")
 }
 
 /// A lane of `commands` with a mark at its start and one at its end.

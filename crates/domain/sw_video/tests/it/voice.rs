@@ -437,14 +437,14 @@ fn a_film_takes_the_card_over_from_the_menu() {
 }
 
 #[test]
-fn a_voice_shares_the_stream_of_a_listener_and_leaves_it() {
-    // the preview has the first card alone too, though the system would share it
-    for card in [FakeEndpoint::umc202hd(), FakeEndpoint::umc202hd().exclusive_only()] {
-        joins_a_listener(card);
+fn a_voice_is_heard_beside_a_listener_and_leaves_it() {
+    // the system shares the first card: the preview and the voice have a stream each. The second one has a single stream
+    for (card, opens) in [(FakeEndpoint::umc202hd(), 2), (FakeEndpoint::umc202hd().exclusive_only(), 1)] {
+        beside_a_listener(card, opens);
     }
 }
 
-fn joins_a_listener(card: FakeEndpoint) {
+fn beside_a_listener(card: FakeEndpoint, opens: u32) {
     let bench = Bench::new(card);
     block_on(HubPort::open(&bench.port, &key())).expect("connects");
     let source = SourceRefOwned { role: RoleOwned(cut_text("mic")), path: cut_text("") };
@@ -455,7 +455,7 @@ fn joins_a_listener(card: FakeEndpoint) {
 
     let voice = bench.voice();
     assert!(!voice.is_recorded(), "a preview is no recording");
-    assert_eq!(bench.input.opens(), 1, "the voice joined its stream");
+    assert_eq!(bench.input.opens(), opens, "the streams of the card");
     drop(voice);
     bench.closed(1);
     assert!(bench.streams(), "the preview goes on");

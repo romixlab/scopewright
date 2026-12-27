@@ -379,7 +379,9 @@ async fn an_agent_does_nothing_with_a_clip_of_the_person_or_of_another_agent() {
         assert_eq!(refused(video.frame(&cx, clip, start, Percent::new(100)).await), unknown);
         assert_eq!(refused(video.sheet(&cx, clip, SheetTimesOwned::Even(Count::new(1)), 600).await), unknown);
         assert_eq!(refused(video.file(&cx, clip).await), unknown);
-        assert_eq!(refused(video.save(&cx, clip, text("theirs.mp4"), SavedSounds::All).await), unknown);
+        // to write a file is asked about first, whoever's the clip is
+        let (saved, ()) = tokio::join!(video.save(&cx, clip, text("theirs.mp4"), SavedSounds::All), bench.approve_next());
+        assert_eq!(refused(saved), unknown);
         assert_eq!(refused(video.remove(&cx, clip).await), unknown);
         assert_eq!(video.clips(&owner).await.expect("the list").len(), 1, "it is still there");
         video.remove(&owner, clip).await.expect("its own");
@@ -430,18 +432,22 @@ async fn a_clip_is_saved_whole_or_with_its_mix_and_replaces_nothing() {
     let info = video.stop(&cx, clip).await.expect("it ends");
     assert_eq!(**info.sounds, [ClipSound::Mix, ClipSound::Data, ClipSound::Voice]);
 
-    let all = video.save(&cx, clip, text("films/all"), SavedSounds::All).await.expect("saved");
-    let mix = video.save(&cx, clip, text("films/mix.mp4"), SavedSounds::Mix).await.expect("saved");
+    let save = async |path: &str, sounds| {
+        let (saved, ()) = tokio::join!(video.save(&cx, clip, text(path), sounds), bench.approve_next());
+        saved
+    };
+    let all = save("films/all", SavedSounds::All).await.expect("saved");
+    let mix = save("films/mix.mp4", SavedSounds::Mix).await.expect("saved");
     assert!(mix < all, "two sounds are gone: {mix:?} of {all:?}");
     let folder = Folders::under(bench.root.path().to_owned()).projects().join("films");
     for (name, bytes) in [("all.mp4", all), ("mix.mp4", mix)] {
         assert_eq!(std::fs::metadata(folder.join(name)).expect("written").len(), bytes.get(), "{name}");
     }
-    let again = video.save(&cx, clip, text("films/mix.mp4"), SavedSounds::All).await;
+    let again = save("films/mix.mp4", SavedSounds::All).await;
     assert_eq!(refused(again), Some(VideoError::NotWritten), "it is there already");
     assert_eq!(std::fs::read_dir(&folder).expect("the folder").count(), 2, "no part is left");
     let outside = bench.root.path().join("../film.mp4").display().to_string();
-    let outside = video.save(&cx, clip, text(&outside), SavedSounds::All).await;
+    let outside = save(&outside, SavedSounds::All).await;
     assert_eq!(refused(outside), Some(VideoError::PathRefused));
     assert!(bench.commands.clips().unwanted().is_empty(), "what was saved is kept");
 }

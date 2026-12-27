@@ -75,8 +75,9 @@ fn with_image(result: &CallToolResult) -> Value {
     };
     // the reader's picture, four bytes of 7
     assert_eq!((image.data.as_str(), image.mime_type.as_str()), ("BwcHBw==", "image/png"));
-    let last = result.content.last().and_then(|block| block.as_text()).expect("a text at the end");
-    assert_eq!(last.text, DATA, "the mark follows the image");
+    let behind = result.content.iter().skip_while(|block| block.as_image().is_none()).nth(1);
+    let mark = behind.and_then(|block| block.as_text()).expect("a text behind the image");
+    assert_eq!(mark.text, DATA, "the mark follows the image");
     let told: Value = serde_json::from_str(&text(result)).expect("JSON");
     let png = told["Ok"]["picture"]["png"].to_string();
     assert!(["[]", "\"\""].contains(&png.as_str()), "the bytes are not in the text: {told}");
@@ -131,7 +132,7 @@ async fn the_path_of_a_film_is_text_with_the_mark() {
     assert!(result.content.iter().all(|block| block.as_image().is_none()), "a path is no picture");
     let told: Value = serde_json::from_str(&text(&result)).expect("JSON");
     assert!(told["Ok"]["path"].as_str().is_some_and(|path| path.ends_with(".mp4")), "{told}");
-    assert_eq!(texts(&result).last(), Some(&DATA));
+    assert!(texts(&result).contains(&DATA), "{:?}", texts(&result));
 }
 
 #[tokio::test(start_paused = true)]
