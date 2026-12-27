@@ -215,6 +215,7 @@ impl Tiling {
 mod tests {
     use super::*;
     use crate::{HandsOn, Teller, TilesTold};
+    use sw_api_types::TileNumber;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
     use sw_layouts::tiles::{Axis, Node, Part, TileWindow, WindowNumber};
     use ww_si::Nanos;
@@ -257,7 +258,7 @@ mod tests {
     fn plays(tiling: &mut Tiling, tiles: Tiles) {
         let before = tiling.desk(&key()).expect("told").tiles.clone();
         tiling.order(&key(), at(100));
-        assert_eq!(shows(tiling, tiles.clone()), [], "no hand moved them");
+        assert!(shows(tiling, tiles.clone()).is_empty(), "no hand moved them");
         tiling.order_done(&key());
         tiling.note_toured(&Plan { desk: key(), before, after: tiles, enlarged: None });
     }
@@ -278,13 +279,13 @@ mod tests {
         plays(&mut tiling, beside(2.0));
         tiling.enter(PROJECT, entry(2), at(1));
         plays(&mut tiling, beside(3.0));
-        assert_eq!(put_back(tiling.leave(PROJECT, entry(1), at(1))), [], "it is in one still");
+        assert!(put_back(tiling.leave(PROJECT, entry(1), at(1))).is_empty(), "it is in one still");
         assert_eq!(put_back(tiling.leave(PROJECT, entry(2), at(1))), [beside(1.0)]);
 
         // the next stretch begins before the window shows them
         assert!(tiling.goes_back(PROJECT, at(1)).is_some());
         tiling.enter(PROJECT, entry(3), at(1));
-        assert_eq!(shows(&mut tiling, beside(1.0)), [], "play put them back");
+        assert!(shows(&mut tiling, beside(1.0)).is_empty(), "play put them back");
         assert_eq!(tiling.goes_back(PROJECT, at(1)), None);
         plays(&mut tiling, beside(4.0));
         assert_eq!(put_back(tiling.leave(PROJECT, entry(3), at(1))), [beside(1.0)]);
@@ -298,7 +299,7 @@ mod tests {
         plays(&mut tiling, beside(2.0));
         assert_eq!(shows(&mut tiling, beside(5.0)), [PROJECT], "the person did");
         plays(&mut tiling, beside(3.0));
-        assert_eq!(put_back(tiling.leave(PROJECT, entry(1), at(1))), [], "also under a later change of play");
+        assert!(put_back(tiling.leave(PROJECT, entry(1), at(1))).is_empty(), "also under a later change of play");
     }
 
     #[test]
@@ -306,7 +307,7 @@ mod tests {
         let mut tiling = Tiling::default();
         shows(&mut tiling, beside(1.0));
         plays(&mut tiling, beside(2.0));
-        assert_eq!(put_back(tiling.leave(PROJECT, entry(1), at(1))), [], "play was in no stretch");
+        assert!(put_back(tiling.leave(PROJECT, entry(1), at(1))).is_empty(), "play was in no stretch");
     }
 
     #[test]
@@ -316,8 +317,8 @@ mod tests {
             shows(&mut tiling, beside(1.0));
             tiling.enter(PROJECT, entry(1), at(1));
             tiling.load_toured(PROJECT, Arc::new(|| {}), at(1));
-            assert_eq!(shows(&mut tiling, beside(2.0)), [], "the layout's");
-            assert_eq!(shows(&mut tiling, beside(3.0)), [], "the layout's too, a frame later");
+            assert!(shows(&mut tiling, beside(2.0)).is_empty(), "the layout's");
+            assert!(shows(&mut tiling, beside(3.0)).is_empty(), "the layout's too, a frame later");
             let later = at(1) + TILES_WAIT_MAX;
             if is_moved {
                 assert_eq!(shows_at(&mut tiling, beside(4.0), later), [PROJECT]);

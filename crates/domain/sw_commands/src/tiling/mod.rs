@@ -38,6 +38,15 @@ impl Process {
     pub(crate) fn told(&self) -> Told<'_> {
         Told { tiling: &self.tiling, clock: &*self.clock }
     }
+
+    /// Notes the tiles of the window `teller`, and the person's hand on them.
+    pub(crate) fn tell_tiles(&self, teller: Teller, told: Option<TilesTold>) {
+        let now = self.clock.now();
+        let by_hand = locked(&self.tiling).tell(teller, told, now);
+        for session in by_hand {
+            tour::hand_on(self, session);
+        }
+    }
 }
 
 /// Whether the call at `path` with the argument bytes `args` asks the person whatever the policy allows
@@ -70,11 +79,7 @@ impl Commands {
 
     /// Notes the tiles of the window `teller` as they are now; `None` once it closed.
     pub fn tell_tiles(&self, teller: Teller, told: Option<TilesTold>) {
-        let now = self.process.clock.now();
-        let by_hand = locked(&self.process.tiling).tell(teller, told, now);
-        for session in by_hand {
-            tour::hand_on(&self.process, session);
-        }
+        self.process.tell_tiles(teller, told);
     }
 
     /// Takes the widgets a command closed, whose tiles are to close.

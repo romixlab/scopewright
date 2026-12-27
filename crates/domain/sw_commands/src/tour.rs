@@ -1,6 +1,7 @@
 //! What the scripts that play started change of the view and the tiles (SCR-13): the caption with its Next button, the hand of
 //! the person that takes the view from them, and the tiles, put back once play left the last stretch.
 
+use crate::Commands;
 use crate::layouts;
 use crate::process::Process;
 use crate::state::Session;
@@ -25,6 +26,14 @@ const WAIT_OVER: &str = "the wait for Next ended: the project closed, or the cal
 /// Why a script of play arranges no tiles.
 const HELD_OFF: &str =
     "the person moved the view or a tile by hand: a script that play started moves neither until play starts the next one";
+
+impl Commands {
+    /// Whether a script that play started may move the view of the shown session now: a hand of the person on it is then told
+    /// with `view.take_over`.
+    pub fn is_toured(&self) -> bool {
+        self.shown().view().is_toured()
+    }
+}
 
 /// Takes that the run of `actor` entered the stretch `entry` of `session`.
 pub(crate) fn began(process: &Process, session: &Session, entry: EntryRef, _actor: ActorId) {
