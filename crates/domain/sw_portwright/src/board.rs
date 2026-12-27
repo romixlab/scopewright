@@ -84,6 +84,19 @@ mod tests {
     }
 
     #[test]
+    fn a_chip_has_its_pads_and_its_line_work() {
+        let board = picture();
+        assert_eq!(board.parts.len(), 16);
+        for part in &board.parts {
+            assert!(!part.lines.is_empty(), "{} has no line work", part.reference);
+            assert!(!part.pins.is_empty(), "{} has no pads", part.reference);
+        }
+        let chip = board.part("U201").expect("the microcontroller");
+        let pads: usize = chip.pins.iter().map(|pin| pin.pads.len()).sum();
+        assert_eq!((chip.pins.len(), pads), (48, 157), "pads of one number are one pin");
+    }
+
+    #[test]
     fn a_mounting_hole_has_no_box() {
         let board = picture();
         assert_eq!(board.holes.len(), 5);

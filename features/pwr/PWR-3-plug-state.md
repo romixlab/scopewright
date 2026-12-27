@@ -18,6 +18,6 @@ The Pins panel draws the board and the plug's front with what each pin carries, 
 and H2. It frees them, routes SBU to USB on a Plus board, cuts the USB data, picks the side, sets VIO and finds the
 target's level.
 
-The board has the width of the tile, from 6 to 12 points a millimetre.
+The names and places on the board come from its KiCad file (DEV-39). It has the width of the tile, from 6 to 12 points a millimetre.
 
 Left: starting SWD, UART, I2C or GPIO from here, and the side that an SWD session found.

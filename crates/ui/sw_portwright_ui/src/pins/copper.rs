@@ -1,6 +1,6 @@
 //! The copper of the board that carries VBUS and USB: what the dongle's switches let through, seen on the board.
 
-use crate::board::{contact_tone, plug_tone};
+use crate::board::{HEADER, contact_tone, plug_tone};
 use sw_portwright::pins::Pins;
 use ve_device::Copper;
 
@@ -55,7 +55,7 @@ pub(super) fn power_and_data(pins: &Pins) -> [Copper<'static>; 11] {
     let supply = contact_tone(pins, "J401", "A4");
     let computer = contact_tone(pins, "J401", "A6");
     let (vbus, data) = (plug_tone(pins, "A4"), plug_tone(pins, "A6"));
-    let header = contact_tone(pins, "J701", "10");
+    let header = contact_tone(pins, HEADER, "10");
     let [computer_plus, computer_minus] = &COMPUTER_USB;
     let [hub_plus, hub_minus] = &HUB_USB;
     let [plug_plus, plug_minus] = &PLUG_USB;

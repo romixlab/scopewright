@@ -9,6 +9,7 @@ code:
   - crates/contracts/sw_library_api/src/boards.rs
   - crates/domain/sw_commands/src/boards.rs
   - crates/domain/sw_portwright/src/board.rs
+  - crates/ui/sw_portwright_ui/src/board.rs
 tests:
   - crates/foundation/sw_pcb/tests/it
   - crates/ui/sw_pcb_ui/tests/it
@@ -30,4 +31,7 @@ what each net or pin is called, carries and depends on. The crate docs of `sw_pc
   name the project's counts. `library.boards`, `library.board` and `library.board_pins` tell of both.
 - Both files count as untrusted: they have limits, and the fuzz target is `board`.
 
-Left: the Portwright panels still draw their own file; a tile that draws a project's board for any device.
+The Pins and Device panels draw the Portwright dongle from these files, its chips with their pads and line work. A pad
+of a chip lights with its net, as the contact of a connector does.
+
+Left: a tile that draws a project's board for any device, and names on the pins of a chip in the picture.

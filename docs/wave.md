@@ -287,7 +287,7 @@ in `tests/it` of its UI crate and named as its module. Mockups are pages of
 |---|---|---|---|---|
 | 1 | Meter | PWR-2 | `P/meter.rs`, `U/meter.rs`: built, the example | `meter` |
 | 2 | Power switches | PWR-1 | `P/power.rs`, `U/power.rs` | `power`, `overview-a` |
-| 3 | Plug, SBU, VIO, pin owners | PWR-3 | `P/pins.rs`, `U/pins.rs`, `U/board.rs`, `assets/board.json` | `pins`, `overview-b` |
+| 3 | Plug, SBU, VIO, pin owners | PWR-3 | `P/pins.rs`, `U/pins.rs`, `U/board.rs`, `P/board.rs` and its `assets` | `pins`, `overview-b` |
 | 4 | PD source and contract | PWR-4 | `P/pd.rs`, `U/pd.rs` | `pd` |
 | 5 | Decoder host | DEC-1 | `sw_decode`, `sw_decode_ui`, `sw_link`, `sw_worker`, `sw_commands/src/decoders.rs`, `sw_commands/src/session/sources.rs` | none |
 | 6 | PD message decoder | DEC-5 | `sw_decode_usb_pd`, `sw_items/src/pd.rs` | `pd` (the messages) |

@@ -187,6 +187,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The Portwright's picture is drawn from its KiCad file; a chip's pad lights with what it carries (DEV-39).
 - The board in the Pins and Device panels and the dips of the Power panel grow with the tile (PWR-3, DEV-2).
 - Scripts of an older project run only once brought in; each then asks as new (SCR-1).
 - Scripts and agents are refused what weakens a protection of a device; the person is asked first (AI-3).
