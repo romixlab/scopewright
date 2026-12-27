@@ -10,8 +10,8 @@ use rhai::{Dynamic, Engine, ImmutableString, Map, NativeCallContext, Position};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api_types::{SessionSpan, SessionTime};
+use sw_script::Value;
 use sw_script::decimal::Decimal;
-use sw_script::{Args, Call, Op, Value};
 use ww_quantity::{DynQuantity, parse_quantity, whole_number};
 use ww_si::Prefix;
 
@@ -33,7 +33,7 @@ const ROLE_MAX: usize = 128;
 const MILLI: i64 = 1_000_000;
 
 /// The fields of an answer.
-type Fields = Vec<(String, Value)>;
+pub type Fields = Vec<(String, Value)>;
 
 /// Where a wait goes on.
 #[derive(Default)]
@@ -64,16 +64,17 @@ struct Wait<'a> {
 }
 
 /// The field `name` of `fields`.
-fn field<'a>(fields: &'a Fields, name: &str) -> Option<&'a Value> {
+pub fn field<'a>(fields: &'a Fields, name: &str) -> Option<&'a Value> {
     fields.iter().find(|(field, _)| field == name).map(|(_, value)| value)
 }
 
-fn map(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
+/// The fields as one value.
+pub fn map(fields: impl IntoIterator<Item = (&'static str, Value)>) -> Value {
     Value::Map(fields.into_iter().map(|(name, value)| (name.to_owned(), value)).collect())
 }
 
 /// `value` of an answer as a time: answers have it as a text.
-fn time(value: &Value) -> Option<SessionTime> {
+pub fn time(value: &Value) -> Option<SessionTime> {
     let text = match value {
         Value::Time(at) => return Some(*at),
         Value::Text(text) => text,
@@ -120,9 +121,7 @@ fn item(mut fields: Fields) -> Dynamic {
 
 impl Waits {
     fn call(&self, path: &str, args: Vec<(&str, Value)>, at: Position) -> Result<Value, Failed> {
-        let args = args.into_iter().map(|(name, value)| (name.to_owned(), value)).collect();
-        let call = Call { path: path.to_owned(), op: Op::Call(Args::Named(args)) };
-        self.reach.act(at, |host| host.call(&call))
+        self.reach.call(path, args, at)
     }
 
     /// The next item of `wait`, `()` when none came in its time, or [ENDED].

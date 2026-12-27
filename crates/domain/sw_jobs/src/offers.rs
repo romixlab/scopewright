@@ -26,6 +26,8 @@ use sw_session_api::{
 pub const ANALYSE_SPAN: &str = "Analyse span";
 /// What begins the id of an Analyse span entry; the track's id and the analysis' own id follow: `span/<track>/<id>`.
 pub const SPAN_PREFIX: &str = "span/";
+/// Why an entry over a span is off that no run of its track covers.
+pub const NO_RUN: &str = "The selection holds no run of this track: select a span over one of its files or recordings.";
 /// The id of Analyse ▸ Table.
 pub const TABLE: &str = "analyse.table";
 /// The id of Analyse ▸ Histogram.
@@ -76,7 +78,6 @@ pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Opti
 /// one track sit in Analyse span itself. One whose span holds no run of its track is off. `wall_zero` is the UTC of
 /// session time 0 where the ruler reads dates.
 pub fn span_offers(captures: &Captures, (span, wall_zero): (TimeRange, Option<Tick>), named: &[(TrackId, String)]) -> Vec<Offer> {
-    let store = captures.store();
     let over = crate::words::span_words(span, wall_zero);
     let mut entries = Vec::new();
     for (track, name) in named {
@@ -84,21 +85,22 @@ pub fn span_offers(captures: &Captures, (span, wall_zero): (TimeRange, Option<Ti
         if named.len() > 1 {
             menu.push(name.clone());
         }
-        let covered = runs_over(store, *track)
-            .into_iter()
-            .any(|run| crate::analysis::span::shown_covers(captures, TrackRef { run, track: *track }, span));
+        let covered = covers(captures, *track, span);
         let applies = analyse_entries(captures, *track).into_iter().filter(|entry| entry.off.is_none());
         let analyses = applies.filter_map(|entry| span_entry(entry, &over, *track));
-        entries.extend(analyses.map(|entry| {
-            Offer {
-                menu: menu.clone(),
-                off: (!covered)
-                    .then(|| "The selection holds no run of this track: select a span over one of its files or recordings.".to_owned()),
-                ..entry
-            }
+        entries.extend(analyses.map(|entry| Offer {
+            menu: menu.clone(),
+            off: (!covered).then(|| NO_RUN.to_owned()),
+            ..entry
         }));
     }
     entries
+}
+
+/// Whether a run of `track` shows somewhere in `span`: without one, nothing of the track is there to read.
+pub fn covers(captures: &Captures, track: TrackId, span: TimeRange) -> bool {
+    let shows = |run| crate::analysis::span::shown_covers(captures, TrackRef { run, track }, span);
+    runs_over(captures.store(), track).into_iter().any(shows)
 }
 
 /// The track and the analysis' own id an Analyse span entry's `id` names (TL-255); `None` for another entry's id.

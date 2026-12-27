@@ -216,6 +216,9 @@ impl core::fmt::Display for RecipesErrorOwned {
 }
 
 #[cfg(feature = "std")]
+impl core::error::Error for RecipesErrorOwned {}
+
+#[cfg(feature = "std")]
 impl RecipesErrorOwned {
     /// Its sentence, for one that carries no more than its kind.
     const fn sentence(&self) -> &'static str {

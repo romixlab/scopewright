@@ -85,6 +85,12 @@ pub struct Process {
     pub(crate) looks: sw_looks::Looks,
     /// The app that takes the pictures of its windows, once it said so (AI-33).
     pub(crate) photographer: Mutex<Option<Arc<dyn crate::pictures::Photographer>>>,
+    /// The app that films its windows and draws films, once it said so (PLAT-82).
+    pub(crate) videographer: Mutex<Option<Arc<dyn crate::videos::Videographer>>>,
+    /// The clips of the app.
+    pub(crate) clips: sw_video::Clips,
+    /// Reads the frames of a clip.
+    pub(crate) clip_reader: Mutex<Arc<dyn sw_video::ClipReader>>,
     /// What the person drew around (PLAT-79).
     pub(crate) areas: Arc<Mutex<sw_areas::Areas>>,
     /// The app that shows the report window, once it said so (PLAT-80).
@@ -187,6 +193,9 @@ impl Process {
             script_track: sw_script_track::Tracks::default(),
             looks: sw_looks::Looks::default(),
             photographer: Mutex::default(),
+            videographer: Mutex::default(),
+            clips: sw_video::Clips::default(),
+            clip_reader: Mutex::new(Arc::new(sw_video::FileReader)),
             areas: Arc::default(),
             report_desk: Mutex::default(),
             drafts: Mutex::default(),

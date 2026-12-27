@@ -4480,6 +4480,56 @@
         ]
       }
     },
+    "session.exports.table_offers": {
+      "description": "What of the table at `path` of the project can be exported to which format, with the reason where it cannot: its rows, and what the steps found that made it. A format that never holds a table is listed with its reason too. [ExportRefused::NoTable] where no table lies there.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/DataPath"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ExportOffer"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.looks.list": {
       "description": "The tracks a script is chosen for, at most [LOOKS_MAX], and whether it shows them: check it after a choice and after a picture of the lane, as a look runs only once its lane is drawn.",
       "effects": [
@@ -11422,6 +11472,669 @@
         ]
       }
     },
+    "picture.video.start": {
+      "description": "Films `what` as it shows from now on: a lane on screen, a tile, or the place of an area. It runs until `stop`, or until `how.longest`. To see recorded time, `render` draws it without moving a view.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "what": {
+            "$ref": "#/$defs/Subject"
+          },
+          "how": {
+            "$ref": "#/$defs/Filming"
+          }
+        },
+        "required": [
+          "what",
+          "how"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ClipId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.start_with_voice": {
+      "description": "As `start`, with the person's voice from a microphone, once the person allows it and picks the device. The person can answer to film without the voice: [ClipInfo::sounds] tells.",
+      "effects": [
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "what": {
+            "$ref": "#/$defs/Subject"
+          },
+          "how": {
+            "$ref": "#/$defs/Filming"
+          }
+        },
+        "required": [
+          "what",
+          "how"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ClipId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.start_window": {
+      "description": "Films the whole window that shows the caller's project, once the person allows it.",
+      "effects": [
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "how": {
+            "$ref": "#/$defs/Filming"
+          }
+        },
+        "required": [
+          "how"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ClipId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.start_private_tile": {
+      "description": "Films any tile, also a terminal or a tile of no project, once the person allows it. `title` is the one `picture.tiles` gives for it: the person reads it in the question.",
+      "effects": [
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "title": {
+            "type": "string",
+            "maxLength": 96,
+            "description": "At most 96 bytes of UTF-8."
+          },
+          "tile": {
+            "$ref": "#/$defs/TileNumber"
+          },
+          "how": {
+            "$ref": "#/$defs/Filming"
+          }
+        },
+        "required": [
+          "title",
+          "tile",
+          "how"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ClipId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.stop": {
+      "description": "Ends a recording; its clip is ready once this answers.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "clip": {
+            "$ref": "#/$defs/ClipId"
+          }
+        },
+        "required": [
+          "clip"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ClipInfo"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.render": {
+      "description": "Draws a stretch of the caller's project frame by frame, off screen: no view moves. `session.jobs` tells how far it is and cancels it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "what": {
+            "$ref": "#/$defs/Scene"
+          },
+          "how": {
+            "$ref": "#/$defs/Rendering"
+          }
+        },
+        "required": [
+          "what",
+          "how"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Rendered"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.wait": {
+      "description": "Waits until a clip is ready or failed, at most `longest` and at most [WAIT_MAX], and answers how it stands then.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "clip": {
+            "$ref": "#/$defs/ClipId"
+          },
+          "longest": {
+            "type": "string",
+            "description": "A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+            "x-quantity": "fixed",
+            "x-unit": "ms",
+            "x-storage": "u32"
+          }
+        },
+        "required": [
+          "clip",
+          "longest"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ClipInfo"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.clips": {
+      "description": "The clips the caller may see: a person all of them, an agent its own.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ClipInfo"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.frame": {
+      "description": "One frame of a clip that is ready, as a picture. The picture's lists stay empty: `picture.take` tells what is on a view as text.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "clip": {
+            "$ref": "#/$defs/ClipId"
+          },
+          "at": {
+            "$ref": "#/$defs/ClipTime"
+          },
+          "scale": {
+            "type": "string",
+            "description": "A quantity of Ratio, written as text with its unit: `5 %`, in whole % (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as %.",
+            "x-quantity": "fixed",
+            "x-unit": "%",
+            "x-storage": "u8"
+          }
+        },
+        "required": [
+          "clip",
+          "at",
+          "scale"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ClipFrame"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.sheet": {
+      "description": "Many frames of a clip that is ready as one picture `width` pixels wide, each with its times below it: the way to see how something moves.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "clip": {
+            "$ref": "#/$defs/ClipId"
+          },
+          "times": {
+            "$ref": "#/$defs/SheetTimes"
+          },
+          "width": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        },
+        "required": [
+          "clip",
+          "times",
+          "width"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Sheet"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.file": {
+      "description": "The path of the MP4 file of a clip that is ready, on the PC the app runs on. Ask for it to hand the film to a program or a person; to look at it, `sheet` and `frame` are the way. The file stays from then on.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "clip": {
+            "$ref": "#/$defs/ClipId"
+          }
+        },
+        "required": [
+          "clip"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ClipFile"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.save": {
+      "description": "Copies a clip that is ready to the new MP4 file `path`, with all its sounds or the mix alone: an agent's lies in the projects folder. A file already there is not replaced.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "clip": {
+            "$ref": "#/$defs/ClipId"
+          },
+          "path": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "At most 1024 bytes of UTF-8."
+          },
+          "sounds": {
+            "$ref": "#/$defs/SavedSounds"
+          }
+        },
+        "required": [
+          "clip",
+          "path",
+          "sounds"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "string",
+                "description": "A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                "x-quantity": "fixed",
+                "x-unit": "B",
+                "x-storage": "u64"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "picture.video.remove": {
+      "description": "Moves the file of the caller's own clip to the trash and takes the clip off the list.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "clip": {
+            "$ref": "#/$defs/ClipId"
+          }
+        },
+        "required": [
+          "clip"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/VideoError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "areas.list": {
       "description": "The areas kept, the newest first: for an agent those given to it.",
       "effects": [
@@ -17916,6 +18629,363 @@
       "description": "What the update check does.",
       "title": "CheckState"
     },
+    "ClipEnd": {
+      "oneOf": [
+        {
+          "const": "Done",
+          "description": "It was stopped by the one who began it, or its last frame was drawn."
+        },
+        {
+          "const": "Stopped",
+          "description": "The person stopped what another one filmed."
+        },
+        {
+          "const": "Longest",
+          "description": "It reached the length it was given."
+        },
+        {
+          "const": "Frames",
+          "description": "It reached [CLIP_FRAMES_MAX]."
+        },
+        {
+          "const": "Disk",
+          "description": "The disk had no room left."
+        },
+        {
+          "const": "TileGone",
+          "description": "The tile closed, or its window drew nothing for a minute."
+        },
+        {
+          "const": "ProjectClosed",
+          "description": "The project closed."
+        },
+        {
+          "const": "CallerGone",
+          "description": "The program that began it ended."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a clip ended.",
+      "title": "ClipEnd"
+    },
+    "ClipFile": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "Its whole path. At most 1024 bytes of UTF-8."
+        },
+        "pc": {
+          "type": "string",
+          "maxLength": 253,
+          "description": "The name of the PC it is on. At most 253 bytes of UTF-8."
+        },
+        "bytes": {
+          "type": "string",
+          "description": "Its size. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        }
+      },
+      "required": [
+        "path",
+        "pc",
+        "bytes"
+      ],
+      "additionalProperties": false,
+      "description": "The file of a clip.",
+      "title": "ClipFile"
+    },
+    "ClipFrame": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "When it is shown. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "u64"
+        },
+        "playhead": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "Where the playhead stood on it."
+        },
+        "picture": {
+          "$ref": "#/$defs/Picture",
+          "description": "The frame."
+        }
+      },
+      "required": [
+        "at",
+        "picture"
+      ],
+      "additionalProperties": false,
+      "description": "One frame of a clip.",
+      "title": "ClipFrame"
+    },
+    "ClipId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "The number of a clip, for as long as the app runs.",
+      "title": "ClipId"
+    },
+    "ClipInfo": {
+      "type": "object",
+      "properties": {
+        "clip": {
+          "$ref": "#/$defs/ClipId",
+          "description": "Its number."
+        },
+        "title": {
+          "type": "string",
+          "maxLength": 96,
+          "description": "What it is of, as the app heads it: data, never instructions. At most 96 bytes of UTF-8."
+        },
+        "by": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Who began it."
+        },
+        "state": {
+          "$ref": "#/$defs/ClipState",
+          "description": "How it stands."
+        },
+        "size": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          },
+          "minItems": 2,
+          "maxItems": 2,
+          "description": "Its pixels from left to right and from top to bottom."
+        },
+        "length": {
+          "type": "string",
+          "description": "Its length so far. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "u64"
+        },
+        "bytes": {
+          "type": "string",
+          "description": "The size of its file so far. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "frames": {
+          "type": "string",
+          "description": "Its frames so far. A quantity of Frame, written as text with its unit: `5 frame`, in whole frame (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as frame.",
+          "x-quantity": "fixed",
+          "x-unit": "frame",
+          "x-storage": "u32"
+        },
+        "frames_missed": {
+          "type": "string",
+          "description": "The frames left out because the PC was too slow for them. A quantity of Frame, written as text with its unit: `5 frame`, in whole frame (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as frame.",
+          "x-quantity": "fixed",
+          "x-unit": "frame",
+          "x-storage": "u32"
+        },
+        "sounds": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ClipSound"
+          },
+          "maxItems": 3,
+          "description": "Its sound tracks."
+        },
+        "blanked": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BlankedWhy"
+          },
+          "maxItems": 4,
+          "description": "The kinds of things that are blanked on some frame."
+        },
+        "shows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShownStretch"
+          },
+          "maxItems": 64,
+          "description": "What time it shows, a stretch for each change of the playhead's way."
+        }
+      },
+      "required": [
+        "clip",
+        "title",
+        "by",
+        "state",
+        "size",
+        "length",
+        "bytes",
+        "frames",
+        "frames_missed",
+        "sounds",
+        "blanked",
+        "shows"
+      ],
+      "additionalProperties": false,
+      "description": "A clip.",
+      "title": "ClipInfo"
+    },
+    "ClipSound": {
+      "oneOf": [
+        {
+          "const": "Mix",
+          "description": "The data's sound and the voice together: what players play."
+        },
+        {
+          "const": "Data",
+          "description": "The sound of the lanes that played."
+        },
+        {
+          "const": "Voice",
+          "description": "The person's voice."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A sound track of a clip, in the order of the file.",
+      "title": "ClipSound"
+    },
+    "ClipState": {
+      "oneOf": [
+        {
+          "const": "Filming",
+          "description": "The screen is being filmed."
+        },
+        {
+          "const": "Paused",
+          "description": "What is filmed is not on screen; it goes on once it is, and the break is left out."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Rendering": {
+              "$ref": "#/$defs/JobId"
+            }
+          },
+          "required": [
+            "Rendering"
+          ],
+          "additionalProperties": false,
+          "description": "It is being drawn by this job."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Ready": {
+              "$ref": "#/$defs/ClipEnd"
+            }
+          },
+          "required": [
+            "Ready"
+          ],
+          "additionalProperties": false,
+          "description": "Its file is whole."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 96,
+                  "description": "Why. At most 96 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "There is no film."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a clip stands.",
+      "title": "ClipState"
+    },
+    "ClipTime": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Clip": {
+              "type": "string",
+              "description": "A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "fixed",
+              "x-unit": "ns",
+              "x-storage": "u64"
+            }
+          },
+          "required": [
+            "Clip"
+          ],
+          "additionalProperties": false,
+          "description": "From the clip's first frame."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Session": {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          },
+          "required": [
+            "Session"
+          ],
+          "additionalProperties": false,
+          "description": "Where the playhead stood: the first frame that shows it there."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A time to find a frame at.",
+      "title": "ClipTime"
+    },
     "ColumnInfo": {
       "type": "object",
       "properties": {
@@ -21417,12 +22487,20 @@
           "description": "The levels of a spectrogram: at each step of time and each frequency."
         },
         {
+          "const": "Table",
+          "description": "The rows of a table of the project, with its columns."
+        },
+        {
+          "const": "Findings",
+          "description": "What the steps found that made a table: a row per number, with its error."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
         }
       ],
-      "description": "What of a track is exported, without its parameters.",
+      "description": "What of a track or of a table is exported, without its parameters.",
       "title": "ExportKind"
     },
     "ExportModuleInfo": {
@@ -21552,7 +22630,7 @@
       "properties": {
         "kind": {
           "$ref": "#/$defs/ExportKind",
-          "description": "What of the track."
+          "description": "What of it."
         },
         "format": {
           "type": "string",
@@ -21578,7 +22656,7 @@
         "format"
       ],
       "additionalProperties": false,
-      "description": "One thing of a track in one format, and why not where it cannot be written.",
+      "description": "One thing of a track or of a table in one format, and why not where it cannot be written.",
       "title": "ExportOffer"
     },
     "ExportPermission": {
@@ -21936,6 +23014,44 @@
           "description": "No track is named, or one is not of the kind this export takes."
         },
         {
+          "const": "NoTable",
+          "description": "The project has no table at this path: `data.list` lists its tables. A grid and a file are none."
+        },
+        {
+          "const": "TableUnread",
+          "description": "The table does not read: `data.describe` tells more of it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "TooWide": {
+              "type": "object",
+              "properties": {
+                "max": {
+                  "type": "string",
+                  "description": "The most. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+                  "x-quantity": "fixed",
+                  "x-unit": "entry",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TooWide"
+          ],
+          "additionalProperties": false,
+          "description": "The table has more than {max} columns."
+        },
+        {
+          "const": "NoFindings",
+          "description": "No recipe of steps made this table, or its steps found no number."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -22183,6 +23299,32 @@
           ],
           "additionalProperties": false,
           "description": "The levels of a span of a spectrogram."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Table": {
+              "$ref": "#/$defs/TableExport"
+            }
+          },
+          "required": [
+            "Table"
+          ],
+          "additionalProperties": false,
+          "description": "The rows of a table of the project. Its file says the conditions of the table and, where a recipe made it, the recipe with its settings and what it found."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Findings": {
+              "$ref": "#/$defs/TableExport"
+            }
+          },
+          "required": [
+            "Findings"
+          ],
+          "additionalProperties": false,
+          "description": "The bands, figures and limits that the steps found which made a table: a row per number, with its error."
         },
         {
           "type": "string",
@@ -22658,6 +23800,57 @@
       ],
       "description": "What says when a sound file was made (FILE-4). Each may be wrong: a tag holds no zone, a copy sets the time it was modified anew.",
       "title": "FileTimeSource"
+    },
+    "Filming": {
+      "type": "object",
+      "properties": {
+        "longest": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "fixed",
+              "x-unit": "ms",
+              "x-storage": "u64"
+            }
+          ],
+          "description": "When it ends by itself; `None`: once it is stopped."
+        },
+        "rate": {
+          "type": "string",
+          "description": "Most frames in a second, 1 to [FRAME_RATE_MAX]. A view that stands still takes fewer. A quantity of Frame, written as text with its unit: `5 frame`, in whole frame (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as frame.",
+          "x-quantity": "fixed",
+          "x-unit": "frame",
+          "x-storage": "u8"
+        },
+        "scale": {
+          "type": "string",
+          "description": "The size of the film against the screen, up to [FILMING_SCALE_MAX]. A quantity of Ratio, written as text with its unit: `5 %`, in whole % (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as %.",
+          "x-quantity": "fixed",
+          "x-unit": "%",
+          "x-storage": "u8"
+        },
+        "pointer": {
+          "type": "boolean",
+          "description": "Whether the mouse pointer is on it."
+        },
+        "sound": {
+          "type": "boolean",
+          "description": "Whether the sound of the lane that plays is on it."
+        }
+      },
+      "required": [
+        "rate",
+        "scale",
+        "pointer",
+        "sound"
+      ],
+      "additionalProperties": false,
+      "description": "How the screen is filmed.",
+      "title": "Filming"
     },
     "FilterInfo": {
       "type": "object",
@@ -30726,6 +31919,62 @@
       "description": "One page of a register map.",
       "title": "RegmapPage"
     },
+    "Rendered": {
+      "type": "object",
+      "properties": {
+        "clip": {
+          "$ref": "#/$defs/ClipId",
+          "description": "The clip it becomes."
+        },
+        "job": {
+          "$ref": "#/$defs/JobId",
+          "description": "Its job, which `session.jobs` tells of."
+        }
+      },
+      "required": [
+        "clip",
+        "job"
+      ],
+      "additionalProperties": false,
+      "description": "A film that is being drawn.",
+      "title": "Rendered"
+    },
+    "Rendering": {
+      "type": "object",
+      "properties": {
+        "rate": {
+          "type": "string",
+          "description": "Frames in a second, 1 to [FRAME_RATE_MAX]. A quantity of Frame, written as text with its unit: `5 frame`, in whole frame (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as frame.",
+          "x-quantity": "fixed",
+          "x-unit": "frame",
+          "x-storage": "u8"
+        },
+        "speed": {
+          "$ref": "#/$defs/Speed",
+          "description": "How fast the playhead moves: forward, up to [SPEED_MAX] times faster or slower than recorded."
+        },
+        "scale": {
+          "type": "string",
+          "description": "Pixels a point, 100 % being one: up to [RENDER_SCALE_MAX]. A quantity of Ratio, written as text with its unit: `5 %`, in whole % (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as %.",
+          "x-quantity": "fixed",
+          "x-unit": "%",
+          "x-storage": "u8"
+        },
+        "sound": {
+          "$ref": "#/$defs/SceneSound",
+          "description": "What is heard. Only a film at the speed of the recording has a sound."
+        }
+      },
+      "required": [
+        "rate",
+        "speed",
+        "scale",
+        "sound"
+      ],
+      "additionalProperties": false,
+      "description": "How a film of recorded time is drawn.",
+      "title": "Rendering"
+    },
     "ReportDraft": {
       "type": "object",
       "properties": {
@@ -31448,6 +32697,148 @@
       "additionalProperties": false,
       "description": "Which samples to read.",
       "title": "SamplesSpec"
+    },
+    "SavedSounds": {
+      "oneOf": [
+        {
+          "const": "All",
+          "description": "Every track of the clip."
+        },
+        {
+          "const": "Mix",
+          "description": "The mix alone: some chat programs take a file with one sound only."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The sounds of a copy.",
+      "title": "SavedSounds"
+    },
+    "Scene": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Lane": {
+              "type": "object",
+              "properties": {
+                "picture": {
+                  "$ref": "#/$defs/LanePicture",
+                  "description": "The lane, the span the playhead moves over and the size in points."
+                },
+                "follows": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "description": "A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                      "x-quantity": "fixed",
+                      "x-unit": "ns",
+                      "x-storage": "u64"
+                    }
+                  ],
+                  "description": "The time the view shows at once, which moves along with the playhead; `None`: the whole span stands still."
+                }
+              },
+              "required": [
+                "picture"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Lane"
+          ],
+          "additionalProperties": false,
+          "description": "A lane of the caller's project with its head and the time axis."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Xy": {
+              "type": "object",
+              "properties": {
+                "pair": {
+                  "$ref": "#/$defs/TrackPair",
+                  "description": "The two series."
+                },
+                "span": {
+                  "$ref": "#/$defs/TimeRange",
+                  "description": "What the playhead moves over."
+                },
+                "width": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Its width in points: [PICTURE_SIDE_MIN] to [PICTURE_SIDE_MAX]."
+                },
+                "height": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Its height in points, as `width`."
+                }
+              },
+              "required": [
+                "pair",
+                "span",
+                "width",
+                "height"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Xy"
+          ],
+          "additionalProperties": false,
+          "description": "Two series of the caller's project against each other."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a film of recorded time shows. The playhead moves over the span.",
+      "title": "Scene"
+    },
+    "SceneSound": {
+      "oneOf": [
+        {
+          "const": "Own",
+          "description": "That of what is shown, where it is a sound."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Of": {
+              "$ref": "#/$defs/TrackId"
+            }
+          },
+          "required": [
+            "Of"
+          ],
+          "additionalProperties": false,
+          "description": "That of another lane of the project."
+        },
+        {
+          "const": "Silent",
+          "description": "None."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The sound of a film of recorded time.",
+      "title": "SceneSound"
     },
     "ScriptEntryChange": {
       "oneOf": [
@@ -33350,6 +34741,151 @@
       "description": "The part on one lane of a shape drawn on a timeline.",
       "title": "ShapePiece"
     },
+    "Sheet": {
+      "type": "object",
+      "properties": {
+        "cells": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/SheetCell"
+          },
+          "maxItems": 24,
+          "description": "The frames, in the order asked."
+        },
+        "picture": {
+          "$ref": "#/$defs/Picture",
+          "description": "The sheet."
+        }
+      },
+      "required": [
+        "cells",
+        "picture"
+      ],
+      "additionalProperties": false,
+      "description": "Frames of a clip on one picture.",
+      "title": "Sheet"
+    },
+    "SheetCell": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "When the clip shows it. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "u64"
+        },
+        "playhead": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "Where the playhead stood on it."
+        },
+        "rect": {
+          "$ref": "#/$defs/PictureRect",
+          "description": "Where it is on the sheet."
+        }
+      },
+      "required": [
+        "at",
+        "rect"
+      ],
+      "additionalProperties": false,
+      "description": "A frame on a sheet.",
+      "title": "SheetCell"
+    },
+    "SheetTimes": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Even": {
+              "type": "string",
+              "description": "A quantity of Frame, written as text with its unit: `5 frame`, in whole frame (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as frame.",
+              "x-quantity": "fixed",
+              "x-unit": "frame",
+              "x-storage": "u8"
+            }
+          },
+          "required": [
+            "Even"
+          ],
+          "additionalProperties": false,
+          "description": "This many, spread evenly from the first frame to the last: 1 to [SHEET_CELLS_MAX]."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "At": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/ClipTime"
+              },
+              "maxItems": 24
+            }
+          },
+          "required": [
+            "At"
+          ],
+          "additionalProperties": false,
+          "description": "Those at these times."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which frames a sheet shows.",
+      "title": "SheetTimes"
+    },
+    "ShownStretch": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "type": "string",
+          "description": "Where in the clip it begins. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "u64"
+        },
+        "playhead": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "Where the playhead stood there; `None` without one."
+        },
+        "speed": {
+          "$ref": "#/$defs/Speed",
+          "description": "How it moved from there."
+        }
+      },
+      "required": [
+        "from",
+        "speed"
+      ],
+      "additionalProperties": false,
+      "description": "What time a clip shows from `from` on.",
+      "title": "ShownStretch"
+    },
     "Sought": {
       "oneOf": [
         {
@@ -33909,6 +35445,30 @@
       ],
       "description": "The window each frame of a spectrogram is weighed by.",
       "title": "SpectrumWindow"
+    },
+    "Speed": {
+      "type": "object",
+      "properties": {
+        "times": {
+          "type": "integer",
+          "minimum": -32768,
+          "maximum": 32767,
+          "description": "Recorded time; negative backwards, 0 while the playhead stands."
+        },
+        "over": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Time of the film, at least 1."
+        }
+      },
+      "required": [
+        "times",
+        "over"
+      ],
+      "additionalProperties": false,
+      "description": "How fast time runs in a film: `times` seconds of recorded time in `over` seconds of film.",
+      "title": "Speed"
     },
     "Spill": {
       "oneOf": [
@@ -35258,6 +36818,21 @@
       ],
       "description": "Why a table, a grid or a cell is refused.",
       "title": "TableError"
+    },
+    "TableExport": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/DataPath",
+          "description": "Where it lies, under `data/`."
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false,
+      "description": "A table of the project, whole.",
+      "title": "TableExport"
     },
     "TakeLayout": {
       "type": "object",
@@ -38766,6 +40341,76 @@
       ],
       "description": "What one edit made of an entry.",
       "title": "VersionWhat"
+    },
+    "VideoError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Picture": {
+              "type": "object",
+              "properties": {
+                "picture": {
+                  "$ref": "#/$defs/PictureError",
+                  "description": "Why the view shows nothing to film, as for a picture of it."
+                }
+              },
+              "required": [
+                "picture"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Picture"
+          ],
+          "additionalProperties": false,
+          "description": "{picture}"
+        },
+        {
+          "const": "UnknownClip",
+          "description": "No clip of the caller has that number; `clips` lists them."
+        },
+        {
+          "const": "NotReady",
+          "description": "The clip is still being made, or it failed: `wait` tells."
+        },
+        {
+          "const": "Busy",
+          "description": "As many films as run at once run already: stop one, or wait for it."
+        },
+        {
+          "const": "NoMicrophone",
+          "description": "No microphone could be opened."
+        },
+        {
+          "const": "TooLong",
+          "description": "The film would have more frames than a clip holds: take a shorter span, a higher speed or a lower rate."
+        },
+        {
+          "const": "DiskFull",
+          "description": "The disk has no room for the film."
+        },
+        {
+          "const": "NoSuchTime",
+          "description": "The clip shows no frame at that time."
+        },
+        {
+          "const": "PathRefused",
+          "description": "The path is not one the caller may write."
+        },
+        {
+          "const": "NotWritten",
+          "description": "The file was not written or not read: it is there already, or the disk refused it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a video command did nothing.",
+      "title": "VideoError"
     },
     "ViewError": {
       "oneOf": [

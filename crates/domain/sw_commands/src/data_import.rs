@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, ActorKind};
 use sw_capture::eventfull_store::Store;
+use sw_data::disk::Weighs;
 use sw_data::import::FileBytes as _;
 use sw_data::tables::Maker;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
@@ -50,9 +51,14 @@ impl InSession {
             may_fill: AtomicBool::new(false),
         }
     }
+
+    /// The session.
+    pub(crate) fn session(&self) -> &Arc<Session> {
+        &self.session
+    }
 }
 
-/// The places of the imports and previews that commands began: each has a process of its own, so there are only so many. The
+/// The places of the imports, the previews and the tables of tracks that commands began: there are only so many at once. The
 /// shares are those of the tries of steps.
 #[derive(Default)]
 pub(crate) struct Places(Mutex<Vec<(u64, Caller)>>);
@@ -120,6 +126,20 @@ impl ImportHost for InSession {
         Some(Bytes::new(free.get().saturating_sub(keep.get())))
     }
 
+    fn weighs(&self, size: Bytes<u64>) -> Weighs {
+        let data = locked(&self.process.settings).settings_of(self.session.id).data;
+        Weighs {
+            size,
+            free: crate::data_tables::free(&self.session),
+            ask_above: data.ask_above,
+            keep_free: data.keep_free,
+        }
+    }
+
+    fn let_fill(&self) {
+        self.may_fill.store(true, Ordering::Relaxed);
+    }
+
     fn listed(&self, path: &str) {
         crate::data_tables::changed(&self.session, path);
     }
@@ -129,12 +149,12 @@ impl ImportHost for InSession {
     }
 }
 
-/// The session the caller of `cx` is on, as an import sees it, and who that is. A place is taken for it.
-fn host(process: &Arc<Process>, cx: &CallContext) -> Result<(Arc<InSession>, ActorId), Error> {
+/// The session the caller of `cx` is on, as an import or a table made from a track sees it, and who that is. A place is taken for it.
+pub(crate) fn host(process: &Arc<Process>, cx: &CallContext) -> Result<(Arc<InSession>, ActorId), Error> {
     let session = process.session(cx)?;
     let me = process.actors.me(connection(cx)).map_err(|unknown| Error::denied(unknown.to_string()))?;
     let place = process.imports_running.take(caller_of(&process.actors, &me));
-    let place = place.ok_or_else(|| Error::unavailable("too many files are read now: ask again once an import ended"))?;
+    let place = place.ok_or_else(|| Error::unavailable("too many imports and tables are being made: ask again once one ended"))?;
     let host = InSession {
         process: Arc::clone(process),
         session,
@@ -250,7 +270,7 @@ pub(crate) async fn import(process: &Arc<Process>, cx: &CallContext, mut new: Ne
     sw_imports::import_text(&host, me, importer, new).map_err(|error| not_begun(&error).into())
 }
 
-fn not_begun(error: &NotBegun) -> Error {
+pub(crate) fn not_begun(error: &NotBegun) -> Error {
     match error {
         NotBegun::Stopped => Error::denied(sw_actors::Refusal::Stopped.to_string()),
         NotBegun::Busy | NotBegun::OtherProject | NotBegun::Thread(_) => Error::unavailable(error.to_string()),

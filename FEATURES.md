@@ -79,6 +79,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-79 Select anything](features/plat/PLAT-79-select-anything.md): A shape drawn over the whole window picks what lies there for a comment, an agent, a bug report or the clipboard.
 - 🚧 [PLAT-80 Bug report](features/plat/PLAT-80-bug-report.md): A window shows every part of a bug report whole; the person alone sends it as a public issue, a private message or a file.
 - ✅ [PLAT-81 Saved state kept across versions](features/plat/PLAT-81-saved-state-kept.md): What a person set up survives an update; a saved part that does not read costs only itself, and its old value is kept.
+- 🚧 [PLAT-82 Films of what the app shows](features/plat/PLAT-82-film-the-screen.md): A person or an agent films a tile, a lane, the window or an area as an MP4 file, with data sound and voice.
+- 📋 [PLAT-83 Films drawn from recorded time](features/plat/PLAT-83-film-recorded-time.md): A stretch of a lane or of an XY view is drawn frame by frame off screen as an MP4 file, at any speed.
 
 ## Agents and the command API (`AI`)
 
@@ -151,6 +153,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-34 Every panel asks before dangerous calls](features/dev/DEV-34-every-panel-asks.md): A person's destructive, permanent or reset call asks first in every device panel; a setting acts at once.
 - ✅ [DEV-35 Farm of many dongles](features/dev/DEV-35-farm.md): Every dongle as a tile by the computer it sits on, with cut, cycle and update for all or the picked ones.
 - ✅ [DEV-36 Firmware of another version](features/dev/DEV-36-old-firmware.md): A device whose firmware does not match this app says so, with both versions and what to update.
+- ✅ [DEV-37 One device stream for every reader](features/dev/DEV-37-one-device-stream.md): The app opens a device's stream once, however many tiles, levels, recordings and agents read it, and each gets every item.
 
 ## Recording inputs (`REC`)
 
@@ -348,7 +351,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-4 Tables](features/data/DATA-4-tables.md): A table shows its rows, units and conditions, however long it is, while it grows too.
 - 🚧 [DATA-5 Plots of tables](features/data/DATA-5-plots.md): Any column plots against any other, linear or log, with a second axis and other tables underneath.
 - 🚧 [DATA-6 Import of tables](features/data/DATA-6-import-tables.md): A CSV file becomes a table. How to read it is guessed with reasons, shown, corrected and then done.
-- 📋 [DATA-7 Selection to table](features/data/DATA-7-selection-to-table.md): What is selected on the timeline becomes a table that names its run and span.
+- ✅ [DATA-7 Selection to table](features/data/DATA-7-selection-to-table.md): A span of a track becomes a table that names its source, and its rows lead back to the timeline.
 - 🚧 [DATA-8 This PC](features/data/DATA-8-this-pc.md): Things kept on this PC, outside any project, can be used in every project and copied into one.
 - 🚧 [DATA-9 Agents and data](features/data/DATA-9-agents-and-data.md): An agent lists, reads, plots and makes tables through the commands a person uses, within its permissions.
 - 🚧 [DATA-10 Limits, families and maps](features/data/DATA-10-limits-families-maps.md): A table is held to limits, compared with its family, and a grid shows as a map with cuts.

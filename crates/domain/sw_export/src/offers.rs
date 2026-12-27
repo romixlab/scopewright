@@ -1,16 +1,19 @@
 //! What of a track can be exported to which format.
 
 use crate::first::{bounded, first};
-use crate::{Chosen, Modules, OpenError, Opened, frames, items, levels, series, spectrogram};
+use crate::{Chosen, Modules, OpenError, Opened, datasets, frames, items, levels, series, spectrogram};
 use eventfull_export_host::api::{DataOwned, ExportErrorOwned, ShapeKind, TrackOwned};
 use eventfull_export_host::{ExportError, Source, SourceError};
-use sw_api_types::TrackId;
+use sw_api_types::{DataPathOwned, TrackId};
 use sw_capture::Captures;
 use sw_session_api::{EXPORT_OFFERS_MAX, ExportKind, ExportOfferOwned};
 use ww_api::prelude::MaxLen;
 
 /// Why a track has no spectrum.
 const NO_SERIES: &str = "A spectrum needs a series of numbers sampled at a rate, such as a sound or an ADC channel.";
+
+/// Why a format is off for a table.
+const NO_TABLES: &str = "This format holds recordings over time, not the rows and columns of a table. CSV, Excel and JSON do.";
 
 /// Every kind of export of `track` in every format of `modules` that writes the kind, with the reason where the track
 /// does not allow it.
@@ -54,6 +57,37 @@ pub fn offers(modules: &Modules, captures: &Captures, track: TrackId) -> MaxLen<
         })
     };
     first(kinds.into_iter().flat_map(of))
+}
+
+/// The rows of the table at `path`, and what the steps found that made it, in every format of `modules`, with the reason
+/// where a format or the table does not allow it. No cell is read.
+///
+/// # Errors
+///
+/// [OpenError] where no table lies there, or what is said of it does not read.
+pub fn table_offers(
+    modules: &Modules,
+    captures: &Captures,
+    path: &DataPathOwned,
+) -> Result<MaxLen<Vec<ExportOfferOwned>, EXPORT_OFFERS_MAX>, OpenError> {
+    let kinds = [
+        (ExportKind::Table, Ok(datasets::head(captures, path)?)),
+        (ExportKind::Findings, datasets::findings_head(captures, path)?),
+    ];
+    let (formats, none): (Vec<Chosen>, _) = (modules.every().flatten().collect(), Ok(Vec::new()));
+    let of = |(kind, head): &(ExportKind, Result<TrackOwned, &'static str>)| {
+        let offer = |format: &Chosen| ExportOfferOwned {
+            kind: *kind,
+            format: bounded(format.id()),
+            off: match head {
+                Ok(_) if !format.takes(ShapeKind::Table) => Some(bounded(NO_TABLES)),
+                Ok(head) => unfit(format, (head, &none)).as_deref().map(bounded),
+                Err(why) => Some(bounded(why)),
+            },
+        };
+        formats.iter().map(offer).collect::<Vec<_>>()
+    };
+    Ok(first(kinds.iter().flat_map(of)))
 }
 
 /// Why `format` does not take the data of `track`, or of its `runs` where it holds them apart; `None`: it does.

@@ -102,6 +102,8 @@ typetag = { version = "0.2", default-features = false }
 egui_kittest = { version = "0.36", default-features = false }
 # wire_weaver, its base types and eventfull by git, no pin (Cargo.lock fixes the commit): the command API's traits,
 # effects, quantities, mount names, and the ids of runs, tracks, items and actors it shares with eventfull
+# films as MP4 files: the encoder, single frames read back, a cut file repaired (PLAT-82)
+eventfull_export_video = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_core = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_gpu = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_headless = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -294,6 +296,8 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 close_fds = { version = "0.3.2", default-features = false }
 # The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only;
 # a script's process limits its own memory with it (SCR-1)
+# The clipboard's files and pictures, for a paste on the Data page (DATA-1); the version egui uses, without another feature
+arboard = { version = "3.6", default-features = false, features = ["image-data"] }
 # a picture's head and pixels, for a comment on an area (TL-364)
 png = { version = "0.18", default-features = false }
 rustix = { version = "1", default-features = false, features = ["std", "process", "param", "system"] }
@@ -409,6 +413,8 @@ sw_charts = { path = "crates/domain/sw_charts" }
 sw_areas = { path = "crates/domain/sw_areas" }
 sw_areas_api = { path = "crates/contracts/sw_areas_api", default-features = false }
 sw_areas_ui = { path = "crates/ui/sw_areas_ui" }
+sw_video = { path = "crates/domain/sw_video" }
+sw_video_ui = { path = "crates/ui/sw_video_ui" }
 sw_report = { path = "crates/domain/sw_report" }
 sw_data_api = { path = "crates/contracts/sw_data_api", default-features = false }
 sw_report_api = { path = "crates/contracts/sw_report_api", default-features = false }
@@ -452,6 +458,7 @@ sw_step_tries = { path = "crates/domain/sw_step_tries" }
 sw_recipes = { path = "crates/domain/sw_recipes" }
 sw_data_jobs = { path = "crates/domain/sw_data_jobs" }
 sw_imports = { path = "crates/domain/sw_imports" }
+sw_derived = { path = "crates/domain/sw_derived" }
 sw_entries = { path = "crates/domain/sw_entries" }
 sw_places = { path = "crates/domain/sw_places" }
 sw_attach = { path = "crates/domain/sw_attach" }
@@ -459,6 +466,7 @@ sw_clip = { path = "crates/domain/sw_clip" }
 sw_step_run = { path = "crates/domain/sw_step_run" }
 sw_steps = { path = "crates/domain/sw_steps" }
 sw_module_form = { path = "crates/ui/sw_module_form" }
+sw_recipe_ui = { path = "crates/ui/sw_recipe_ui" }
 sw_sound = { path = "crates/domain/sw_sound" }
 sw_sound_take = { path = "crates/domain/sw_sound_take" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }

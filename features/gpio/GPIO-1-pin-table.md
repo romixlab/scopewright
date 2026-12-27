@@ -19,5 +19,7 @@ The GPIO panel shows one bank: a row per pin with its mode, pull, the level it d
 every 500 ms, because the device does not tell of a change by itself. A pin that another function holds keeps its row
 and says who holds it, where the device names it.
 
+- A request shows as on its way after 0.3 s (`WAIT_SHOWN` in `sw_panels/src/device.rs`), in every panel of a device.
+
 Left: a button that takes a held pin back, pictures in place of the mode names, the bank's own signal level to set, and
 modes, pulls and speeds of the device's own.

@@ -75,9 +75,15 @@ pub(crate) async fn describe(
         let nothing = CallError::Api(DataError::Path { why: PathError::NothingThere });
         return script.map(sw_entries::bare).ok_or(nothing);
     }
-    let store = Arc::clone(session.tapes().captures().store());
+    let captures = session.tapes().captures().clone();
     let of = Arc::clone(&session);
-    let read = move || of.entries.describe(&store, &at.path, from_column);
+    let modules = process.modules_in_use();
+    let read = move || -> Result<EntryDetailOwned, DataError> {
+        let store = captures.store();
+        let mut told = of.entries.describe(store, &at.path, from_column)?;
+        sw_recipes::add_lack(&mut told.stale, store, &modules, at.path.0.as_str());
+        Ok(crate::data_derive::placed(&captures, told))
+    };
     blocking(&*session.tasks, TABLE_TASK, read).await?.map_err(CallError::Api)
 }
 

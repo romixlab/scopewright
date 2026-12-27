@@ -62,18 +62,32 @@ fn of_call(call: &CallOwned) -> String {
         },
         CallOwned::EditItems(edits) => of_items(&edits.edits),
         CallOwned::DeleteItem(_) => "remove a note".to_owned(),
-        CallOwned::Put(_) => "show a run".to_owned(),
-        CallOwned::Withdraw(_) => "hide a run".to_owned(),
-        CallOwned::Cut(_) => "cut a stretch".to_owned(),
-        CallOwned::Keep(_) => "bring back a part of a cut".to_owned(),
-        CallOwned::DeleteRun(_) => "remove a run".to_owned(),
-        CallOwned::RestoreRun(_) => "bring back a run".to_owned(),
-        CallOwned::Attach(_) | CallOwned::Relink(_) => "attach a file".to_owned(),
-        CallOwned::Detach(_) => "detach a file".to_owned(),
-        CallOwned::Reference(_) => "attach a project".to_owned(),
-        CallOwned::Dereference(_) => "detach a project".to_owned(),
-        CallOwned::PutMapSegment(_) | CallOwned::DropMapSegment(_) => "align two clocks".to_owned(),
-        _ => "change the timeline".to_owned(),
+        other => of_attached(other).unwrap_or_else(|| of_timeline(other)).to_owned(),
+    }
+}
+
+/// What `call` did to the files and projects attached; `None` for one on anything else.
+fn of_attached(call: &CallOwned) -> Option<&'static str> {
+    match call {
+        CallOwned::Attach(_) | CallOwned::Relink(_) => Some("attach a file"),
+        CallOwned::Detach(_) => Some("detach a file"),
+        CallOwned::Reference(_) => Some("attach a project"),
+        CallOwned::Dereference(_) => Some("detach a project"),
+        _ => None,
+    }
+}
+
+/// What `call` did to the runs and clocks of the timeline.
+fn of_timeline(call: &CallOwned) -> &'static str {
+    match call {
+        CallOwned::Put(_) => "show a run",
+        CallOwned::Withdraw(_) => "hide a run",
+        CallOwned::Cut(_) => "cut a stretch",
+        CallOwned::Keep(_) => "bring back a part of a cut",
+        CallOwned::DeleteRun(_) => "remove a run",
+        CallOwned::RestoreRun(_) => "bring back a run",
+        CallOwned::PutMapSegment(_) | CallOwned::DropMapSegment(_) => "align two clocks",
+        _ => "change the timeline",
     }
 }
 

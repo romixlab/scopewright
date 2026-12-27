@@ -1,5 +1,5 @@
-//! The export window of a view, with the picture it draws of itself, and "Export…" in a lane's menu, which offers all a
-//! file can hold of the lane (FILE-15).
+//! What a view offers the export window, and "Export…" in a lane's menu, which offers all a file can hold of the lane
+//! (FILE-15).
 
 use crate::linked;
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
@@ -13,44 +13,14 @@ use sw_api_types::ww_si::Nanos;
 use sw_api_types::{RunId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::Commands;
-use sw_export_ui::{DrawsPicture, ExportRequest, ExportSource, ExportWindow, RunChoice, ViewSpans};
-use sw_panels::{Api, Home};
+use sw_export_ui::{ExportRequest, ExportSource, RunChoice, ViewSpans};
 use sw_sound::SpectrumSettings;
 use ww_api::prelude::MaxLen;
 
-/// Most exports followed at once: past it the oldest goes on without a notice at its end.
-const FOLLOWED_MAX: usize = 8;
 /// The id of the entry in a lane's menu.
 const ENTRY: &str = "export";
 /// The whole of a session's clock, short of its ends so that a track's own clock can be moved on it.
 const ALL_TIME: (Tick, Tick) = (Tick(i64::MIN / 4), Tick(i64::MAX / 4));
-
-/// An export window with the copy of the view it draws.
-type Open = (ExportWindow, Box<dyn DrawsPicture>);
-
-/// Transient: the export windows of a view, the one open last and those whose jobs go on unseen.
-#[derive(Default)]
-pub(crate) struct Windows(Vec<Open>);
-
-impl Windows {
-    /// Opens the window that asks how `request` is exported; `view` draws its pictures.
-    pub(crate) fn open(&mut self, request: ExportRequest, view: Box<dyn DrawsPicture>) {
-        let Some(window) = ExportWindow::new(request) else { return };
-        if self.0.len() == FOLLOWED_MAX {
-            self.0.remove(0);
-        }
-        self.0.push((window, view));
-    }
-
-    /// Shows the open one in the OS window of `ctx`, which `home` is, and follows the others.
-    pub(crate) fn show(&mut self, ctx: &egui::Context, (api, home): (&Api, &Home)) {
-        if self.0.is_empty() {
-            return;
-        }
-        let state = home.render_state();
-        self.0.retain_mut(|(window, view)| window.show(ctx, (api, state.as_ref()), view.as_mut()));
-    }
-}
 
 /// `span` in session time: a tick of the session's clock is a nanosecond.
 pub(crate) fn range(span: TickSpan) -> TimeRange {

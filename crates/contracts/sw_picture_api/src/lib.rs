@@ -9,6 +9,8 @@
 //! tile of no project can show what the agent was not given, so those are commands of their own, which ask the person.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+pub mod video;
+
 #[cfg(feature = "std")]
 use sw_api_types::PictureAboutOwned;
 use sw_api_types::{AreaId, LookupError, PictureAbout, SessionId, SessionTime, TILE_TITLE_MAX, TileNumber, TimeRange, TrackId, TrackPair};
@@ -53,6 +55,9 @@ pub trait PictureApi {
     /// already there is not replaced.
     #[effect(persist)]
     fn save(what: Subject, scale: Percent<u8>, path: MaxLen<&'i str, PICTURE_PATH_MAX>) -> Result<PictureSize, PictureError>;
+
+    /// Films of what the app shows, and of recorded time (PLAT-82, PLAT-83).
+    ww_impl!(video: crate::video::VideoApi);
 }
 
 /// What a picture shows.

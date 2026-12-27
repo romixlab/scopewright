@@ -101,6 +101,8 @@ mod start_script;
 mod table;
 mod table_context;
 #[cfg(not(target_arch = "wasm32"))]
+mod to_table;
+#[cfg(not(target_arch = "wasm32"))]
 mod toasts;
 mod transport;
 mod ways;
@@ -232,7 +234,7 @@ pub struct TimelinePanel {
     /// Transient: the export windows its lanes' menus opened (FILE-15).
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
-    exports: exporting::Windows,
+    exports: sw_export_ui::ExportWindows,
     /// Transient: the cursor last sent to the session's view (AI-5).
     #[serde(skip)]
     cursor: cursor::Shared,

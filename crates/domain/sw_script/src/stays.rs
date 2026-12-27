@@ -46,6 +46,9 @@ pub const STAYS: &[&str] = &[
     "capture.tracks",
     "capture.value_at",
     "capture.wait_item",
+    "data.append",
+    "data.create",
+    "data.finish",
     "hub.pin",
     "hub.remove",
     "hub.roles",
@@ -103,6 +106,7 @@ pub const STAYS: &[&str] = &[
     "session.exports.offers",
     "session.exports.preview",
     "session.exports.set_project_settings",
+    "session.exports.table_offers",
     "session.exports.text",
     "session.history.changes",
     "session.history.redo",
@@ -249,7 +253,9 @@ mod tests {
         let (table, _) = commands(&api());
         for name in STAYS {
             let command = table.command(name).expect("a command");
-            assert!(!command.args().contains(&"path"), "`{name}` takes a path");
+            // an entry of the project has a path too, which is no file
+            let is_entry = name.starts_with("data.");
+            assert!(is_entry || !command.args().contains(&"path"), "`{name}` takes a path");
             for effect in [Effects::PERSIST, Effects::OUTBOUND, Effects::PERMANENT, Effects::RESET] {
                 assert!(!command.effects.contains(effect), "`{name}` has the effect {effect:?}");
             }

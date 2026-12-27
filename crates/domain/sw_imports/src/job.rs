@@ -1,4 +1,4 @@
-//! An import as a job of its session.
+//! An import as a job of its session, and any other work that makes tables ([make]).
 
 use crate::host::{ImportHost, NotBegun};
 use crate::running::{Told, share};
@@ -16,19 +16,38 @@ use sw_items::table_source::{TABLE_FILE_MAX, TABLE_SOURCE_PATH, TableSourceOwned
 use sw_jobs::{Ended, Stop};
 use sw_session_api::{ChangeKind, JobId};
 use ww_api::prelude::*;
-use ww_si::Permille;
+use ww_si::{Permille, Ppm};
 
-/// The command every import is listed as.
-const IMPORTING: &str = "data.import";
-/// The name of its work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
-const TASK: &str = "sw-import";
-/// What it does.
-const READING: &str = "reading the file";
+/// Every import.
+const IMPORTING: Making = Making {
+    command: "data.import",
+    task: "sw-import",
+    doing: "reading the file",
+    broke_off: || ImportError::Gone { why: "the import broke off".to_owned() },
+    why: job_error,
+};
+
+/// Work that makes tables, as the list of jobs tells it.
+#[derive(Debug, Clone, Copy)]
+pub struct Making {
+    /// The command it is listed as.
+    pub command: &'static str,
+    /// The name of its work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
+    pub task: &'static str,
+    /// What it does.
+    pub doing: &'static str,
+    /// What it comes to where it ends without an answer, by a fault of the app.
+    pub broke_off: fn() -> ImportError,
+    /// Why it failed, as the list of jobs tells anyone.
+    pub why: fn(&ImportError) -> String,
+}
 
 /// What an import came to: the paths of what is listed, or why nothing is.
 pub(crate) type Outcome = Result<Vec<String>, ImportError>;
 /// Told how far an import is, answers whether it goes on.
 pub(crate) type Go<'a> = &'a dyn Fn(Progress) -> ControlFlow<()>;
+/// Told which part of the work is done, where that is known, answers whether it goes on.
+pub type GoOn<'a> = &'a dyn Fn(Option<Ppm<u32>>) -> ControlFlow<()>;
 
 /// Whether the session of `host` still has the project of `store` open.
 fn is_open(host: &dyn ImportHost, store: &Arc<Store>) -> bool {
@@ -43,18 +62,43 @@ pub(crate) fn begin(
     told: Arc<Told>,
     work: impl FnOnce(&Arc<dyn ImportHost>, Go<'_>) -> Outcome + Send + 'static,
 ) -> Result<(JobId, Receiver<Outcome>), NotBegun> {
+    let work = move |host: &Arc<dyn ImportHost>, go_on: GoOn<'_>| work(host, &|progress| go_on(share(progress)));
+    begin_as(IMPORTING, (host, store), (actor, told), work)
+}
+
+/// Runs `work` as a job of `actor` in the session of `host`, listed as `making` says. It gives the paths of the tables it
+/// listed, and ends as an import does: with its caller, or with the project of `store`.
+///
+/// # Errors
+///
+/// [NotBegun]; what goes wrong later is in the job.
+pub fn make(
+    host: &Arc<dyn ImportHost>,
+    store: &Arc<Store>,
+    (making, actor): (Making, ActorId),
+    work: impl FnOnce(&Arc<dyn ImportHost>, GoOn<'_>) -> Result<Vec<String>, ImportError> + Send + 'static,
+) -> Result<JobId, NotBegun> {
+    begin_as(making, (host, store), (actor, Told::new()), work).map(|(job, _answer)| job)
+}
+
+fn begin_as(
+    making: Making,
+    (host, store): (&Arc<dyn ImportHost>, &Arc<Store>),
+    (actor, told): (ActorId, Arc<Told>),
+    work: impl FnOnce(&Arc<dyn ImportHost>, GoOn<'_>) -> Outcome + Send + 'static,
+) -> Result<(JobId, Receiver<Outcome>), NotBegun> {
     if !host.goes_on(actor) {
         return Err(NotBegun::Stopped);
     }
     if !is_open(&**host, store) {
         return Err(NotBegun::OtherProject);
     }
-    let started = host.work().jobs().start(IMPORTING, actor, READING);
+    let started = host.work().jobs().start(making.command, actor, making.doing);
     let (job, stop) = started.map_err(|_busy| NotBegun::Busy)?;
     let (answers, answer) = oneshot::channel();
     let (task, store) = (Arc::clone(host), Arc::clone(store));
-    let run = move || run((&task, &store), (actor, job, &stop), (&told, answers), work);
-    if let Err(error) = host.tasks().blocking(TASK, Box::new(run)) {
+    let run = move || run(making, (&task, &store), (actor, job, &stop), (&told, answers), work);
+    if let Err(error) = host.tasks().blocking(making.task, Box::new(run)) {
         let mut jobs = host.work().jobs();
         jobs.end(job, Ended::Cancelled);
         jobs.forget(job);
@@ -65,23 +109,23 @@ pub(crate) fn begin(
 }
 
 fn run(
+    making: Making,
     (host, store): (&Arc<dyn ImportHost>, &Arc<Store>),
     (actor, job, stop): (ActorId, JobId, &Stop),
     (told, answers): (&Told, Sender<Outcome>),
-    work: impl FnOnce(&Arc<dyn ImportHost>, Go<'_>) -> Outcome,
+    work: impl FnOnce(&Arc<dyn ImportHost>, GoOn<'_>) -> Outcome,
 ) {
-    let mut ending = Ending { host, job, outcome: None, answers: Some(answers) };
+    let mut ending = Ending { making, host, job, outcome: None, answers: Some(answers) };
     let last = Cell::new(None);
-    let go = |progress: Progress| {
+    let go = |done: Option<Ppm<u32>>| {
         if stop.asked() || told.stops() || !host.goes_on(actor) || !is_open(&**host, store) {
             return ControlFlow::Break(());
         }
-        let done = share(progress);
         told.went_on(done);
         let permille = Permille::new(done.and_then(|done| u16::try_from(done.get() / 1000).ok()).unwrap_or(0));
         // asked many times a second, and told where it moved
         if last.replace(Some(permille)) != Some(permille) {
-            host.work().jobs().progress(job, permille, READING);
+            host.work().jobs().progress(job, permille, making.doing);
             host.note(ChangeKind::Jobs);
         }
         ControlFlow::Continue(())
@@ -96,6 +140,7 @@ fn run(
 /// The end of an import's job. Dropped, it ends the job and gives the answer, also where the import panicked: else the job
 /// would run for ever.
 struct Ending<'a> {
+    making: Making,
     host: &'a Arc<dyn ImportHost>,
     job: JobId,
     /// `None` until its work ended.
@@ -105,11 +150,10 @@ struct Ending<'a> {
 
 impl Drop for Ending<'_> {
     fn drop(&mut self) {
-        let broke_off = || Err(ImportError::Gone { why: "the import broke off".to_owned() });
-        let outcome = self.outcome.take().unwrap_or_else(broke_off);
+        let outcome = self.outcome.take().unwrap_or_else(|| Err((self.making.broke_off)()));
         let why = match &outcome {
             Err(ImportError::Cancelled) | Ok(_) => None,
-            Err(error) => Some(job_error(error)),
+            Err(error) => Some((self.making.why)(error)),
         };
         let ended = match (&outcome, &why) {
             (Ok(_), _) => Ended::Done,

@@ -15,10 +15,12 @@ mod arrange;
 mod cards;
 mod context;
 mod data_import;
+mod data_outside;
 mod data_page;
 mod decoders;
 mod drawing;
 mod edit;
+mod example_data;
 pub mod export_modules;
 mod inputs;
 #[cfg(not(target_arch = "wasm32"))]
@@ -52,9 +54,11 @@ mod tiler;
 mod undo;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod updates;
+mod videos;
 mod window;
 
 pub use app::{App, options, options_saving};
+pub use data_outside::{Clipboard, Pasted};
 pub use drawing::{Drawing, Refused};
 pub use names::{APP_ID, APP_USER_MODEL_ID, DISPLAY_NAME, build_info};
 pub use report::ReportFacts;

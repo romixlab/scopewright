@@ -7,6 +7,7 @@
 
 use crate::Commands;
 use crate::process::Process;
+use crate::videos::VideoArea;
 use std::sync::Arc;
 use sw_actors::ProjectKey;
 use sw_api_types::{ActorKind, AreaId, AreaOwned, LookupError, SessionId, SessionSpan, TILE_TITLE_MAX, TileNumber, TrackId};
@@ -100,6 +101,16 @@ pub(crate) fn viewer(process: &Process, cx: &CallContext) -> Result<Viewer, Erro
     })
 }
 
+/// What `given` answers, `None` past [PICTURE_WAIT_MAX].
+pub(crate) async fn waited<T>(process: &Process, given: BoxFuture<'static, T>) -> Option<T> {
+    let expired = process.clock.sleep_until(process.clock.now() + PICTURE_WAIT_MAX);
+    futures_lite::future::or(async { Some(given.await) }, async {
+        expired.await;
+        None
+    })
+    .await
+}
+
 /// The `picture` area, as [Commands] serves it.
 pub struct PictureArea<'a> {
     process: &'a Arc<Process>,
@@ -139,12 +150,7 @@ impl<'a> PictureArea<'a> {
 
     /// What `given` answers, `None` past [PICTURE_WAIT_MAX].
     async fn waited<T>(&self, given: BoxFuture<'static, T>) -> Option<T> {
-        let expired = self.process.clock.sleep_until(self.process.clock.now() + PICTURE_WAIT_MAX);
-        futures_lite::future::or(async { Some(given.await) }, async {
-            expired.await;
-            None
-        })
-        .await
+        waited(self.process, given).await
     }
 
     /// The picture of `what` for the caller, without asking anyone.
@@ -232,6 +238,15 @@ fn check_scale(arg: u8, scale: Percent<u8>) -> Reply<()> {
 }
 
 impl sw_picture_api::Pictures for PictureArea<'_> {
+    type Video<'a>
+        = VideoArea<'a>
+    where
+        Self: 'a;
+
+    fn video(&self) -> VideoArea<'_> {
+        VideoArea::new(self.process)
+    }
+
     async fn tiles(&self, cx: &CallContext) -> Reply<MaxLen<Vec<TileInfoOwned>, TILES_MAX>> {
         let photographer = self.photographer()?;
         let viewer = self.viewer(cx)?;

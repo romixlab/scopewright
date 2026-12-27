@@ -3,7 +3,7 @@
 use crate::map::number;
 use crate::reads::Detail;
 use egui::Ui;
-use sw_api::sw_api_types::{EntryRef, SessionTime};
+use sw_api::sw_api_types::{EntryRef, SessionTime, TimeRange};
 use sw_api::sw_data_api::{
     AxisInfoOwned, CellKindOwned, ColumnInfoOwned, ColumnRoleOwned, ConditionSaysOwned, EntryDetailOwned, EntryInfoOwned, EntryKindOwned,
     LimitOwned, OriginOwned, VersionInfoOwned, VersionWhatOwned, WallTime,
@@ -20,7 +20,18 @@ pub(super) enum Known<'a> {
     /// Of an entry of this kind no more is told than the list says.
     Kind(&'a EntryInfoOwned),
     Reading,
-    Detail(&'a Detail),
+    Detail(&'a Detail, Ways),
+}
+
+/// What can be done with where an entry came from.
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub(super) enum Ways {
+    /// Nothing: it is of another place than the project.
+    None,
+    /// Its span is shown on the timeline, and a stale table is made once more.
+    All,
+    /// Its span is shown; the table is being made once more.
+    Making,
 }
 
 /// What was clicked.
@@ -28,6 +39,12 @@ pub(super) enum Did {
     MoreColumns,
     MoreVersions,
     GoBack(EntryRef),
+    /// Show this span on the timeline.
+    Show(TimeRange),
+    /// Make the table once more.
+    MakeAgain,
+    /// Open the recipe that made it.
+    OpenRecipe,
 }
 
 /// A heading with what stands under it.
@@ -73,7 +90,7 @@ pub(super) fn ui(ui: &mut Ui, known: &Known<'_>) -> Option<Did> {
             Known::NothingPicked => drop(ui.muted_label(heading.about())),
             Known::Kind(entry) => drop(ui.muted_label(untold(entry, heading))),
             Known::Reading => drop(ui.muted_label("Reading…")),
-            Known::Detail(detail) => did = did.or(under(ui, heading, detail)),
+            Known::Detail(detail, ways) => did = did.or(under(ui, heading, (detail, *ways))),
         }
     }
     did
@@ -90,14 +107,14 @@ fn untold(entry: &EntryInfoOwned, heading: Heading) -> &'static str {
     }
 }
 
-fn under(ui: &mut Ui, heading: Heading, detail: &Detail) -> Option<Did> {
+fn under(ui: &mut Ui, heading: Heading, (detail, ways): (&Detail, Ways)) -> Option<Did> {
     let entry = &detail.entry;
     let is_file = matches!(entry.info.kind, EntryKindOwned::File { .. });
     match heading {
         Heading::Conditions | Heading::Columns | Heading::Notes if is_file => drop(ui.muted_label(untold(&entry.info, heading))),
         Heading::Conditions => conditions(ui, entry),
         Heading::Columns => return columns(ui, detail),
-        Heading::Origin => origin(ui, entry),
+        Heading::Origin => return origin(ui, entry, ways),
         Heading::Versions => return versions(ui, detail),
         Heading::Notes if entry.note.is_empty() => drop(ui.muted_label("No note")),
         Heading::Notes => drop(ui.label(shown(&entry.note))),
@@ -197,7 +214,8 @@ fn along(axis: &AxisInfoOwned) -> String {
     format!("{ends}, {} places{steps}", axis.count.get())
 }
 
-fn origin(ui: &mut Ui, entry: &EntryDetailOwned) {
+fn origin(ui: &mut Ui, entry: &EntryDetailOwned, ways: Ways) -> Option<Did> {
+    let mut did = None;
     let says = match &entry.origin {
         OriginOwned::Written => "Written row by row, or cell by cell".to_owned(),
         OriginOwned::Imported { file } => format!("Imported from {}", shown_name(file)),
@@ -207,14 +225,56 @@ fn origin(ui: &mut Ui, entry: &EntryDetailOwned) {
         OriginOwned::Unknown(_) => "A later version made it".to_owned(),
     };
     ui.label(says);
+    if let OriginOwned::Derived { range } = &entry.origin {
+        did = span(ui, *range, ways);
+    }
     match entry.sources.len() {
         0 => {}
         1 => drop(ui.muted_label("It was made from 1 other entry or recording")),
         many => drop(ui.muted_label(format!("It was made from {many} other entries or recordings"))),
     }
-    if let Some(stale) = &entry.stale {
-        ve_theme::props::notice(ui, Tone::Warn, shown(stale));
+    let again = stale(ui, entry, ways);
+    did.or(again).or_else(|| open_recipe(ui, entry))
+}
+
+/// What changed since a stale entry was made, and the way to make it once more where it is a table made from a track.
+fn stale(ui: &mut Ui, entry: &EntryDetailOwned, ways: Ways) -> Option<Did> {
+    let why = entry.stale.as_ref()?;
+    ve_theme::props::notice(ui, Tone::Warn, shown(why));
+    let is_derived = matches!(entry.origin, OriginOwned::Derived { .. });
+    is_derived.then(|| make_again(ui, ways)).flatten()
+}
+
+/// The span a table was made from, small, and the way to it on the timeline.
+fn span(ui: &mut Ui, range: TimeRange, ways: Ways) -> Option<Did> {
+    let says = format!("{} to {}", sw_panels::clock::text(range.start), sw_panels::clock::text(range.end));
+    let row = ui.horizontal_wrapped(|ui| {
+        ui.muted_label(says);
+        let button = ActionButton::new("Show the span", "Selects it on the timeline and brings that to the front");
+        ways != Ways::None && ui.add(button).clicked()
+    });
+    row.inner.then_some(Did::Show(range))
+}
+
+/// The way to make a stale table once more.
+fn make_again(ui: &mut Ui, ways: Ways) -> Option<Did> {
+    if ways == Ways::None {
+        return None;
     }
+    let making = (ways == Ways::Making).then_some("It was asked for: the list of jobs says how far it is");
+    let help = "Makes it from what its track shows now, with the same settings; the old one stays as a version";
+    ui.add(ActionButton::new("Make it again", help).disabled_because(making))
+        .clicked()
+        .then_some(Did::MakeAgain)
+}
+
+/// The way to the recipe that made the entry; none for one made otherwise.
+fn open_recipe(ui: &mut Ui, entry: &EntryDetailOwned) -> Option<Did> {
+    if entry.origin != OriginOwned::Recipe {
+        return None;
+    }
+    let open = ActionButton::new("Open its recipe", "Shows the steps that made it, their settings and what each found.");
+    ui.add(open).clicked().then_some(Did::OpenRecipe)
 }
 
 fn versions(ui: &mut Ui, detail: &Detail) -> Option<Did> {

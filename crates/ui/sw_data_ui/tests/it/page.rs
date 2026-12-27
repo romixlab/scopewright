@@ -5,9 +5,10 @@ use crate::made::{self, SCRIPT};
 use egui::{Key, Rect, Theme, vec2};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use egui_kittest::{Harness, Node, SnapshotResults};
+use std::sync::Arc;
 use sw_api::sw_api_types::DataPathOwned;
-use sw_api::sw_data_api::{EntryKindOwned, OldItems};
-use sw_data_ui::{DATA_TITLE, DataPanel, DataWish, EMPTY_TITLE};
+use sw_api::sw_data_api::{EntryKindOwned, OldItems, OriginOwned};
+use sw_data_ui::{DATA_TITLE, DataPanel, DataWish, EMPTY_TITLE, ReadDetail, TimelineWish};
 use sw_settings::project_keys;
 use ve_widget::WidgetInfo;
 use ww_api::prelude::MaxLen;
@@ -265,10 +266,13 @@ fn the_inspector_shows_the_entry_picked() {
     h.get_by_label("stale");
     click(&mut h, "Run a step");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Step(path("data/sweeps/efficiency"))));
+    click(&mut h, "Export…");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Export(path("data/sweeps/efficiency"))));
     click(&mut h, "Open");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Entry(path("data/sweeps/efficiency"))));
     click(&mut h, "limits.pdf, 302.7 KiB");
     assert!(is_off(&h.get_by_label("Write a note")), "a file has no note beside it");
+    assert!(is_off(&h.get_by_label("Export…")), "a file goes out as it is");
     click(&mut h, "Open");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Entry(path("files/limits.pdf"))));
     click(&mut h, "burn-in, program");
@@ -276,19 +280,46 @@ fn the_inspector_shows_the_entry_picked() {
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(Some(SCRIPT))));
 }
 
+#[test]
+fn a_recipe_opens_its_panel_and_so_does_a_table_that_one_made() {
+    let recipe = made::entry("data/recipes/usual", EntryKindOwned::Recipe { steps: Count::new(3) }, 400);
+    let result = made::entry("data/fits/one", made::table(5), 900);
+    let details = made::details();
+    let by_recipe: ReadDetail = Arc::new(move |api, asked| {
+        let detail = details(api, asked);
+        Box::pin(async move {
+            let mut detail = detail.await?;
+            detail.entry.origin = OriginOwned::Recipe;
+            Ok(detail)
+        })
+    });
+    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(vec![recipe, result], 0), by_recipe));
+    click(&mut h, "recipes/usual, 3 steps");
+    click(&mut h, "Open");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Recipe(path("data/recipes/usual"))));
+    click(&mut h, "fits/one, 5 rows");
+    h.run_steps(60);
+    click(&mut h, "Open its recipe");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Recipe(path("data/fits/one"))));
+}
+
+#[test]
+fn the_example_data_is_a_wish_of_the_page() {
+    let mut h = panel();
+    click(&mut h, "Put in example data");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Example));
+}
+
 /// Every action that cannot run stays in sight, off, and its card says why in words.
 #[test]
 fn each_action_that_is_off_says_why() {
     let mut h = panel();
     for (label, why) in [
-        ("Paste", "cannot keep what the clipboard holds"),
-        ("From selection", "select a span on the timeline first"),
-        ("Make a table from a selection", "select a span on the timeline first"),
-        ("Put in example data", "cannot keep the example"),
         ("Let go", "Pick an attached place first"),
         ("In files", "the text inside files is not"),
         ("Open", "Pick an entry in the list first"),
         ("Run a step", "Pick an entry in the list first"),
+        ("Export…", "Pick an entry in the list first"),
         ("Take out", "Pick an entry in the list first"),
         ("Open outside", "Pick an entry in the list first"),
         ("Keep on this PC", "Pick an entry in the list first"),
@@ -300,6 +331,21 @@ fn each_action_that_is_off_says_why() {
         assert!(h.get_all_by_label(label).all(|node| is_off(&node)), "{label} is on");
         assert!(says(&mut h, label, why), "{label} does not say: {why}");
     }
+}
+
+/// A picture opens in another program; what may hold a program or a script does not, and says so.
+#[test]
+fn only_a_file_that_runs_nothing_opens_outside() {
+    let entries = vec![
+        made::entry("files/photo.png", made::file("image/png"), 900),
+        made::entry("files/setup.sh", made::file("text/x-shellscript"), 900),
+    ];
+    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(entries, 0), made::details()));
+    click(&mut h, "photo.png, 900 B");
+    assert!(!is_off(&h.get_by_label("Open outside")));
+    click(&mut h, "setup.sh, 900 B");
+    assert!(is_off(&h.get_by_label("Open outside")));
+    assert!(says(&mut h, "Open outside", "Take it out instead"));
 }
 
 #[test]
@@ -319,6 +365,15 @@ fn the_bar_and_the_first_start_ask_for_a_file_to_import() {
     for label in ["Import", "Import a table"] {
         click(&mut h, label);
         assert_eq!(h.state_mut().take_wish(), Some(DataWish::Import), "{label}");
+    }
+}
+
+#[test]
+fn a_selection_is_made_into_a_table_on_the_timeline_which_the_page_shows() {
+    let mut h = panel();
+    for label in ["From selection", "Make a table from a selection"] {
+        click(&mut h, label);
+        assert_eq!(h.state_mut().take_wish(), Some(DataWish::OnTimeline(TimelineWish::Selection)), "{label}");
     }
 }
 

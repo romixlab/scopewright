@@ -16,8 +16,10 @@ use ww_api::prelude::MaxLen;
 
 /// Two inputs of the bus, as their rows call them.
 const CONSOLES: [&str; 2] = ["console[0].received", "console[1].received"];
-/// The size of the picture: a narrow panel with the notice and the first rows.
+/// The size of the picture: a narrow panel with the notice and the rows down to the input left out.
 const PICTURE: egui::Vec2 = egui::vec2(344.0, 480.0);
+/// The rate of a counted input once the panel heard it: nothing comes.
+const SILENT: &str = "0 /s";
 /// The state of an input its device does not have.
 const LACKING: &str = "not on this device";
 
@@ -82,15 +84,24 @@ fn an_input_left_out_as_a_picture() {
     let bench = Bench::new();
     bench.commands.unmount(POWER);
     bench.disconnect(SOUND);
+    // its `ticks` end after a few and are opened again each second, so their row says another thing for a moment
+    let bus = Arc::new(FakePortwright::with_model(|model| model.root.items.retain(|item| item.ident != "ticks")));
+    bench.commands.unmount(BUS);
+    bench.commands.mount(BUS, bus.clone()).expect("the role is free");
     let mut h = panel(&bench);
     for path in CONSOLES {
         tick(&mut h, &tick_of(path));
     }
-    bench.bus.consoles()[0].refuse(Some(ErrorKind::Unimplemented));
+    bus.consoles()[0].refuse(Some(ErrorKind::Unimplemented));
     record(&mut h, 2);
     until(&mut h, "the notice", |h| says(h, "Recording 1 of 2 inputs. This device does not have:"));
     until(&mut h, "the row says it", |h| says(h, LACKING));
     h.set_size(PICTURE);
+    // the first reading comes a time after the panel listens, on the session's clock, not after a count of frames
+    bench.until("the rate of the counted input in the picture", |_| {
+        h.step();
+        h.query_all_by_label(SILENT).any(|rate| rate.rect().bottom() <= PICTURE.y)
+    });
     h.run_steps(4);
     h.snapshot_options("state_left_out", &sw_ui_testkit::snapshot_options());
 }

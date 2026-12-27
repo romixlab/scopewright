@@ -52,11 +52,12 @@ pub use error::{FileChange, ImportError};
 pub use file::FileBytes;
 pub use importer::{Importer, preview};
 pub use job::{Import, Imported, Progress, Step};
+pub(crate) use look::{unlike, without_unseen};
 pub use module_error::{ModuleError, ModuleFault};
 pub use opened::{FIRST_ROWS_MAX, FileVersion, Looked, Offered, ReadAs, ReaderId, ReaderOffer, Seen};
 #[cfg(feature = "test-support")]
 pub use readers_desk::serve_module;
-pub use sink::{SinkError, TableSink};
+pub use sink::{SinkError, TableSink, put};
 pub use sw_import_csv::Report;
 
 /// The argument that starts the worker's program as the reader of an import.

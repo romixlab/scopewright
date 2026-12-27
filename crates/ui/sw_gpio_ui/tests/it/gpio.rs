@@ -2,7 +2,7 @@
 
 use egui::vec2;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_mock_portwright::MockPortwright;
 use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 
@@ -92,4 +92,21 @@ fn it_keeps_the_last_values_of_a_dongle_that_left() {
     assert!(shows(&h, "H3 mode: Off"));
     bench.plug();
     until(&mut h, "the dongle to be back", |h| !shows(h, "Not connected."));
+}
+
+/// Whether the control `label` takes a click now.
+fn takes_input(h: &Harness<'_, Opened>, label: &str) -> bool {
+    !h.get_by_label(label).accesskit_node().is_disabled()
+}
+
+/// The time after which the mark comes is tested in `sw_panels`.
+#[test]
+fn a_dongle_that_does_not_answer_shows_that_it_was_asked() {
+    let bench = powered();
+    let mut h = open(&bench);
+    bench.mock.stuck(true);
+    click(&h, "Medium");
+    h.step();
+    assert!(takes_input(&h, "H0 speed"), "not at once");
+    until(&mut h, "the mark of a request on its way", |h| !takes_input(h, "H0 speed"));
 }

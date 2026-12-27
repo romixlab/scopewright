@@ -12,7 +12,7 @@ publish = false
 [features]
 # SettledTasks, background work a UI test waits for each frame; and
 # CountingUpdater, an app's updater that counts what it is asked to do
-test-support = ["sw_tiling/test-support", "sw_export_programs/test-support"]
+test-support = ["sw_tiling/test-support", "sw_export_programs/test-support", "sw_video/test-support"]
 
 [dependencies]
 # the settings of the export modules, by layer (FILE-15)
@@ -51,6 +51,8 @@ sw_step_tries = { workspace = true }
 sw_imports = { workspace = true }
 sw_data_jobs = { workspace = true }
 sw_recipes = { workspace = true }
+# tables made from a span of a track (DATA-7)
+sw_derived = { workspace = true }
 # the entries of a project, listed (DATA-1)
 sw_entries = { workspace = true }
 # the decoders attached to the sources of a session (DEC-1)
@@ -95,6 +97,8 @@ sw_track_reads = { workspace = true }
 # charts of numbers from their descriptions (AI-43)
 sw_charts = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }
+# the clips and their files, frames and sheets (PLAT-82)
+sw_video = { workspace = true }
 # the areas a person drew, who holds them, and what a comment on one keeps (PLAT-79)
 sw_areas = { workspace = true }
 sw_areas_api = { workspace = true, features = ["local"] }

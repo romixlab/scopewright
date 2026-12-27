@@ -7,7 +7,7 @@ use crate::sending::{Export, let_run};
 use crate::state::Session;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use sw_api_types::{ActorKind, TrackId};
+use sw_api_types::{ActorKind, DataPathOwned, TrackId};
 use sw_data_api::DataError;
 use sw_export::api::ExportErrorOwned;
 use sw_export::{Chosen, ExportError, Layers, Modules, OpenError, Origin, StartedBy, Stopping, WriteError};
@@ -110,6 +110,14 @@ impl sw_session_api::exports::Exports for ExportsLevel<'_> {
     async fn offers(&self, cx: &CallContext, track: TrackId) -> Reply<MaxLen<Vec<ExportOfferOwned>, EXPORT_OFFERS_MAX>> {
         let captures = self.area.session(cx)?.tapes().captures().clone();
         Ok(sw_export::offers(&self.in_use(), &captures, track))
+    }
+
+    async fn table_offers(&self, cx: &CallContext, path: DataPathOwned) -> Reply<MaxLen<Vec<ExportOfferOwned>, EXPORT_OFFERS_MAX>> {
+        let session = self.area.session(cx)?;
+        let (modules, captures) = (self.in_use(), session.tapes().captures().clone());
+        // what is said of a table lies in the project's file
+        let work = move || sw_export::table_offers(&modules, &captures, &path).map_err(not_opened);
+        sw_session_host::host::blocking(&*session.tasks, TASK, work).await?
     }
 
     async fn defaults(&self, cx: &CallContext) -> Reply<ExportDefaultsOwned> {
@@ -300,6 +308,7 @@ fn not_opened(error: OpenError) -> CallError<SessionError> {
         OpenError::Refused(why) => refused(why),
         OpenError::NotSeries => CallError::Api(SessionError::NotSeries),
         OpenError::Scales => refused(ExportRefused::Unfit),
+        OpenError::Dataset(_) => refused(ExportRefused::TableUnread),
         other => Error::internal(other.to_string()).into(),
     }
 }

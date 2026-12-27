@@ -3,6 +3,7 @@
 mod analyses;
 mod bytes;
 mod checks;
+mod data;
 mod decoders;
 mod effects;
 mod ends;

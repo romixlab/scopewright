@@ -9,7 +9,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod alone;
-mod develop;
+pub(crate) mod develop;
 
 use eframe::egui;
 use egui::{Id, Rect, ViewportId};
@@ -98,7 +98,7 @@ struct Shared {
 }
 
 /// What a picture is asked of.
-enum Order {
+pub(crate) enum Order {
     /// What the session wants.
     Of(Wanted),
     /// What the person drew a lasso around.
@@ -112,17 +112,17 @@ pub(crate) struct Lasso {
 }
 
 /// Where an order's picture is to be cut out.
-struct Aim {
-    window: WindowId,
+pub(crate) struct Aim {
+    pub(crate) window: WindowId,
     /// The window in its context.
-    viewport: ViewportId,
-    cut: Cut,
+    pub(crate) viewport: ViewportId,
+    pub(crate) cut: Cut,
     /// The lane of the tile it narrows to.
-    lane: Option<(SessionId, TrackId)>,
-    title: String,
-    scale: Percent<u8>,
+    pub(crate) lane: Option<(SessionId, TrackId)>,
+    pub(crate) title: String,
+    pub(crate) scale: Percent<u8>,
     /// The tiles on it that some agent of its project does not see.
-    closed: Closed,
+    pub(crate) closed: Closed,
 }
 
 /// An order for the window that shows what it is of.
@@ -346,13 +346,13 @@ impl Here<'_> {
 }
 
 /// The windows a picture is looked for in.
-struct Scene<'a> {
-    windows: &'a [Shown],
+pub(crate) struct Scene<'a> {
+    pub(crate) windows: &'a [Shown],
 }
 
 impl Scene<'_> {
     /// Where `order` is now, when the one who asks may see it.
-    fn aim(&self, order: &Order) -> Result<Aim, PictureError> {
+    pub(crate) fn aim(&self, order: &Order) -> Result<Aim, PictureError> {
         match order {
             Order::Lasso(Lasso { window, outline }) => {
                 let shown = self.windows.iter().find(|shown| shown.id == *window);
@@ -436,7 +436,7 @@ fn aim_at(shown: &Shown, tile: &Tile, wanted: &Wanted) -> Result<Aim, PictureErr
 
 impl Aim {
     /// What the timelines tell of it.
-    fn look(&self) -> Look {
+    pub(crate) fn look(&self) -> Look {
         let (area, layer) = match &self.cut {
             Cut::Window => (Rect::EVERYTHING, None),
             Cut::Place(place) => (place.rect, Some(place.layer)),
@@ -453,7 +453,7 @@ impl Aim {
     }
 
     /// Whether it is where it was.
-    fn stayed(&self, now: &Self) -> bool {
+    pub(crate) fn stayed(&self, now: &Self) -> bool {
         match (&self.cut, &now.cut) {
             (Cut::Place(was), Cut::Place(is)) => was.stayed(is),
             _ => self.window == now.window,

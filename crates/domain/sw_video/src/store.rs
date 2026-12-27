@@ -1,0 +1,297 @@
+//! The clips: how each stands, where its file is, and who may see it.
+//!
+//! A person sees every clip, an agent its own. The app that makes a film tells of it through a [ClipTeller]; one that is
+//! dropped before the end tells that the film failed. A film of the screen that
+//! had no frame yet leaves the list instead.
+
+use crate::read::ClipRead;
+use futures_channel::oneshot;
+use std::collections::VecDeque;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
+use sw_api_types::{ActorId, BlankedWhy, cut_list, cut_text};
+use sw_picture_api::video::{
+    CLIPS_MAX, ClipEnd, ClipId, ClipInfoOwned, ClipSound, ClipSpan, ClipStateOwned, FILMING_MAX, RENDERS_WAITING_MAX, ShownStretch,
+    VideoError,
+};
+use sw_session_api::JobId;
+use ww_si::units::Frame;
+use ww_si::{Bytes, Count};
+
+/// Who asks for a clip.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Looks {
+    /// A person: every clip.
+    Person,
+    /// An agent or a script: those it began.
+    Own(ActorId),
+}
+
+/// A clip to begin.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct NewClip {
+    /// Who begins it.
+    pub by: ActorId,
+    /// The job that draws it; `None` for a film of the screen.
+    pub job: Option<JobId>,
+}
+
+/// What is known of a film with its first frame.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Began {
+    /// What it is of, as the app heads it.
+    pub title: String,
+    /// Where its file is once it is whole ([free_name](crate::free_name)).
+    pub file: PathBuf,
+    /// Its pixels from left to right and from top to bottom.
+    pub size: [u16; 2],
+    /// Its sound tracks, in the order of the file.
+    pub sounds: Vec<ClipSound>,
+}
+
+/// How far a film is.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Progress {
+    /// Its length.
+    pub length: ClipSpan,
+    /// The size of its file.
+    pub bytes: Bytes<u64>,
+    /// Its frames.
+    pub frames: Count<Frame, u32>,
+    /// The frames left out.
+    pub missed: Count<Frame, u32>,
+}
+
+struct Clip {
+    info: ClipInfoOwned,
+    /// `None` before its first frame.
+    file: Option<PathBuf>,
+    /// Those told once it is ready or failed.
+    waiting: Vec<oneshot::Sender<()>>,
+}
+
+impl Clip {
+    fn is_made(&self) -> bool {
+        !matches!(self.info.state, ClipStateOwned::Ready(_) | ClipStateOwned::Failed { .. })
+    }
+
+    fn is_drawn(&self) -> bool {
+        matches!(self.info.state, ClipStateOwned::Rendering(_))
+    }
+
+    fn is_seen(&self, looks: Looks) -> bool {
+        match looks {
+            Looks::Person => true,
+            Looks::Own(actor) => self.info.by == actor,
+        }
+    }
+}
+
+#[derive(Default)]
+struct Held {
+    next: u32,
+    clips: VecDeque<Clip>,
+}
+
+impl Held {
+    fn seen(&self, looks: Looks, clip: ClipId) -> Result<&Clip, VideoError> {
+        let found = self.clips.iter().find(|held| held.info.clip == clip && held.is_seen(looks));
+        found.ok_or(VideoError::UnknownClip)
+    }
+}
+
+/// The clips of the app, newest last.
+#[derive(Clone, Default)]
+pub struct Clips(Arc<Mutex<Held>>);
+
+impl Clips {
+    fn held(&self) -> MutexGuard<'_, Held> {
+        // no change of a clip is left half done by a panic
+        self.0.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    /// Begins the clip `new`, which the answer tells of.
+    ///
+    /// # Errors
+    ///
+    /// [VideoError::Busy] while as many films are made as may be at once.
+    pub fn begin(&self, new: NewClip) -> Result<ClipTeller, VideoError> {
+        let mut held = self.held();
+        let is_drawn = new.job.is_some();
+        let made = held.clips.iter().filter(|clip| clip.is_made() && clip.is_drawn() == is_drawn).count();
+        if made >= if is_drawn { RENDERS_WAITING_MAX + 1 } else { FILMING_MAX } {
+            return Err(VideoError::Busy);
+        }
+        while held.clips.len() >= CLIPS_MAX {
+            let Some(oldest) = held.clips.iter().position(|clip| !clip.is_made()) else {
+                return Err(VideoError::Busy);
+            };
+            held.clips.remove(oldest);
+        }
+        held.next += 1;
+        let clip = ClipId(held.next);
+        let info = ClipInfoOwned {
+            clip,
+            title: cut_text(""),
+            by: new.by,
+            state: new.job.map_or(ClipStateOwned::Filming, ClipStateOwned::Rendering),
+            size: [0, 0],
+            length: ClipSpan::new(0),
+            bytes: Bytes::new(0),
+            frames: Count::new(0),
+            frames_missed: Count::new(0),
+            sounds: cut_list([]),
+            blanked: cut_list([]),
+            shows: cut_list([]),
+        };
+        held.clips.push_back(Clip { info, file: None, waiting: Vec::new() });
+        Ok(ClipTeller { clips: self.clone(), clip, is_done: false })
+    }
+
+    /// The clips of `looks`, oldest first.
+    pub fn seen(&self, looks: Looks) -> Vec<ClipInfoOwned> {
+        self.held().clips.iter().filter(|clip| clip.is_seen(looks)).map(|clip| clip.info.clone()).collect()
+    }
+
+    /// The clip `clip` of `looks`.
+    ///
+    /// # Errors
+    ///
+    /// [VideoError::UnknownClip] for one that is not there or not theirs.
+    pub fn one(&self, looks: Looks, clip: ClipId) -> Result<ClipInfoOwned, VideoError> {
+        self.held().seen(looks, clip).map(|clip| clip.info.clone())
+    }
+
+    /// What a frame of `clip` is read from.
+    ///
+    /// # Errors
+    ///
+    /// As [Clips::one], and [VideoError::NotReady] before its film is whole.
+    pub fn readable(&self, looks: Looks, clip: ClipId) -> Result<ClipRead, VideoError> {
+        let held = self.held();
+        let clip = held.seen(looks, clip)?;
+        match (&clip.info.state, &clip.file) {
+            (ClipStateOwned::Ready(_), Some(file)) => Ok(ClipRead { file: file.clone(), info: clip.info.clone() }),
+            _ => Err(VideoError::NotReady),
+        }
+    }
+
+    /// Ready once `clip` is ready or failed; at once when it is, or is not there.
+    pub fn settled(&self, clip: ClipId) -> oneshot::Receiver<()> {
+        let (told, tells) = oneshot::channel();
+        let mut held = self.held();
+        if let Some(clip) = held.clips.iter_mut().find(|held| held.info.clip == clip && held.is_made()) {
+            clip.waiting.retain(|waits| !waits.is_canceled());
+            clip.waiting.push(told);
+        }
+        // else `told` is dropped, which wakes the one who waits
+        tells
+    }
+
+    /// Notes that `clip` failed. A film of the screen that never had a frame leaves the list: its command says why.
+    fn fail(&self, clip: ClipId, why: &str) {
+        let mut held = self.held();
+        held.clips.retain(|held| held.info.clip != clip || held.is_drawn() || held.file.is_some());
+        drop(held);
+        self.change(clip, |clip| clip.info.state = ClipStateOwned::Failed { why: cut_text(why) });
+    }
+
+    fn change(&self, clip: ClipId, change: impl FnOnce(&mut Clip)) {
+        let mut held = self.held();
+        let Some(clip) = held.clips.iter_mut().find(|held| held.info.clip == clip && held.is_made()) else {
+            return;
+        };
+        change(clip);
+        if !clip.is_made() {
+            for waits in clip.waiting.drain(..) {
+                // one that stopped waiting is told nothing
+                waits.send(()).ok();
+            }
+        }
+    }
+}
+
+/// Tells how a clip stands, for the app that makes its film.
+pub struct ClipTeller {
+    clips: Clips,
+    clip: ClipId,
+    is_done: bool,
+}
+
+impl ClipTeller {
+    /// The clip's number.
+    pub fn clip(&self) -> ClipId {
+        self.clip
+    }
+
+    /// Its first frame came.
+    pub fn began(&self, began: Began) {
+        self.clips.change(self.clip, |clip| {
+            clip.info.title = cut_text(&began.title);
+            clip.info.size = began.size;
+            clip.info.sounds = cut_list(began.sounds);
+            clip.file = Some(began.file);
+        });
+    }
+
+    /// The film is this far.
+    pub fn grew(&self, progress: Progress) {
+        self.clips.change(self.clip, |clip| {
+            clip.info.length = progress.length;
+            clip.info.bytes = progress.bytes;
+            clip.info.frames = progress.frames;
+            clip.info.frames_missed = progress.missed;
+        });
+    }
+
+    /// What is filmed is on screen, or not.
+    pub fn paused(&self, is_paused: bool) {
+        self.clips.change(self.clip, |clip| {
+            clip.info.state = if is_paused {
+                ClipStateOwned::Paused
+            } else {
+                ClipStateOwned::Filming
+            };
+        });
+    }
+
+    /// The playhead goes another way from here on. The first stretches are told, up to the limit of a clip.
+    pub fn shows(&self, stretch: ShownStretch) {
+        self.clips.change(self.clip, |clip| {
+            clip.info.shows = cut_list(clip.info.shows.iter().copied().chain([stretch]));
+        });
+    }
+
+    /// Something of this kind is blanked on a frame.
+    pub fn blanked(&self, why: BlankedWhy) {
+        self.clips.change(self.clip, |clip| {
+            if !clip.info.blanked.contains(&why) {
+                clip.info.blanked = cut_list(clip.info.blanked.iter().copied().chain([why]));
+            }
+        });
+    }
+
+    /// Its file is whole, ended for `end`.
+    pub fn ready(mut self, end: ClipEnd) {
+        self.is_done = true;
+        self.clips.change(self.clip, |clip| clip.info.state = ClipStateOwned::Ready(end));
+    }
+
+    /// There is no film, for the reason `why`.
+    pub fn failed(mut self, why: &str) {
+        self.fail(why);
+    }
+
+    fn fail(&mut self, why: &str) {
+        self.is_done = true;
+        self.clips.fail(self.clip, why);
+    }
+}
+
+impl Drop for ClipTeller {
+    fn drop(&mut self) {
+        if !self.is_done {
+            self.fail("the app stopped making it");
+        }
+    }
+}

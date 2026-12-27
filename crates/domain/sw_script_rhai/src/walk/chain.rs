@@ -311,6 +311,7 @@ impl Scan<'_> {
         }
         if !is_command && own.is_none() {
             self.wait(held, &call.name, &call.args, at);
+            self.of_table(held, &call.name, at);
             next.add(&self.native(call, at, Some(&left), &args, step.owner));
         }
         next
@@ -353,6 +354,9 @@ impl Scan<'_> {
         }
         if here == WAIT_ERROR {
             self.wait_error(args, at, is_certain);
+            return true;
+        }
+        if self.word_of_data(&here, args.len(), at, is_certain) {
             return true;
         }
         match table.command(path).filter(|_| matches!(call.name.as_str(), "open" | "send")) {

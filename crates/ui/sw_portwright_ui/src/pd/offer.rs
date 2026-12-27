@@ -14,7 +14,7 @@ use ww_si::{Ampere, Millis, Second};
 /// The room of a row's name.
 const NAME: f32 = 100.0;
 /// The room of a bar that sets a value.
-const BAR: f32 = 170.0;
+const BAR: f32 = 160.0;
 /// The room of a value's digits: `0.448`.
 const DIGITS: f32 = 45.0;
 /// The least and the most the dongle offers, in amperes.
@@ -145,7 +145,11 @@ fn current(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Resul
     let live = Live { now: pd.drawn().map(|drawn| drawn.to_f64()), ..Live::default() };
     let wanted = row_with(ui, "offered", NAME, |ui| {
         let bar = LimitBar::new("Offered current", about, Kind::Contract, 0.0..=OFFERS.1).limit(offered).live(live);
-        let asked = bar.written(|value| amps(Some(value))).width(BAR).state(control(device)).show(ui);
+        let asked = bar
+            .written(|value| amps(Some(value)))
+            .width(crate::rest(ui, BAR, DIGITS + crate::UNIT))
+            .state(control(device))
+            .show(ui);
         ui.add(
             Value::new("offered", about, amps(asked.held.or(offered)))
                 .digits_width(DIGITS)
@@ -198,7 +202,7 @@ fn answer(ui: &mut Ui, device: &DevicePanel<Pd>, offer: &Offer) -> Option<Result
     let wanted = row_with(ui, "waits for answer", NAME, |ui| {
         let ticks = [(standard, "30 ms"), (0.1, "100 ms"), (longest, "1 s")];
         let dip = Dip::new("Waits for an answer", about, waits, standard..=longest).line(Some(Kind::Contract), false);
-        let asked = dip.ticks(&ticks).width(BAR).state(state.clone()).show(ui);
+        let asked = dip.ticks(&ticks).width(crate::rest(ui, BAR, DIGITS + crate::UNIT)).state(state.clone()).show(ui);
         let shown = device.model().source.as_ref().map(|_| asked.held.unwrap_or(waits));
         ui.add(Value::new("answer within", about, Number::secs(shown)).digits_width(DIGITS).state(state));
         asked.wanted

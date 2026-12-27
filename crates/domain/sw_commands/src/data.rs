@@ -4,7 +4,7 @@
 //! is refused as not built.
 
 use crate::process::Process;
-use crate::{data_entries, data_files, data_import, data_places, data_settings, data_tables};
+use crate::{data_derive, data_entries, data_files, data_import, data_places, data_settings, data_tables};
 use std::sync::Arc;
 use sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, TileNumber};
 use sw_data_api::{
@@ -113,8 +113,8 @@ impl sw_data_api::Data for DataArea<'_> {
         data_files::remove(self.process, cx, paths.into_inner()).await
     }
 
-    async fn derive(&self, _cx: &CallContext, _new: NewDerivedOwned) -> Reply<JobId> {
-        refused_unbuilt!("data.derive", Some("`session.exports.start` writes the events or samples of a span to a file."))
+    async fn derive(&self, cx: &CallContext, new: NewDerivedOwned) -> Reply<JobId> {
+        data_derive::derive(self.process, cx, new).await
     }
 
     async fn preview_import(&self, cx: &CallContext, from: ImportFromOwned, choices: Option<CsvChoicesOwned>) -> Reply<ImportPreviewOwned> {

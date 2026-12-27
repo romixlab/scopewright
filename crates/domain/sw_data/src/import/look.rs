@@ -160,12 +160,13 @@ fn clean(columns: &mut [ColumnChoice]) {
     }
 }
 
-fn without_unseen(text: &str) -> String {
+/// `text` without the characters that show nothing or turn the text around them.
+pub(crate) fn without_unseen(text: &str) -> String {
     text.replace(char::is_control, " ").replace(is_unseen, "").trim().to_owned()
 }
 
 /// `name`, or with the next number behind it where it is taken; `numbers` holds the last one of each name.
-fn unlike(name: &str, taken: &HashSet<String>, numbers: &mut HashMap<String, u32>) -> String {
+pub(crate) fn unlike(name: &str, taken: &HashSet<String>, numbers: &mut HashMap<String, u32>) -> String {
     /// Room for a space and the digits of a number.
     const NUMBER_BYTES_MAX: usize = 11;
     let name = if name.is_empty() { "column" } else { name };

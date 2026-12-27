@@ -91,6 +91,9 @@ sw_session_ui = { workspace = true }
 sw_timeline_ui = { workspace = true }
 sw_tree_ui = { workspace = true }
 sw_uart_ui = { workspace = true }
+# the files of films, and the person's side of one (PLAT-82, PLAT-83)
+sw_video = { workspace = true }
+sw_video_ui = { workspace = true }
 # the Record panel, with what a sound card adds to it and the toasts of its takes
 sw_record_ui = { workspace = true }
 sw_audio_in_ui = { workspace = true }
@@ -119,6 +122,9 @@ sw_session_host = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
+# files and a picture on the clipboard, which egui tells nothing of, and the picture as a PNG (DATA-1)
+arboard = { workspace = true }
+png = { workspace = true }
 # draws a lane or an XY view off screen for a picture (AI-33)
 sw_export_ui = { workspace = true }
 # the export programs the Settings window lists and asks about (FILE-15)
@@ -229,6 +235,8 @@ sw_modules = { workspace = true }
 eventfull_store = { workspace = true }
 tempfile = { workspace = true }
 sw_fake_device = { workspace = true }
+# the time of a chunk a fake port receives
+ww_uart = { workspace = true, features = ["std"] }
 # a device on the network, opened as a browser page opens its own (PLAT-6)
 sw_hub_testkit = { workspace = true }
 tokio = { workspace = true, features = ["macros", "sync"] }

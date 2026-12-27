@@ -1,0 +1,33 @@
+[package]
+name = "sw_video_ui"
+description = "Films from the window: the video tool with its menu and microphone, the outline and the chip of a recording, the note of a clip that is ready"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the armed tool of a window and what it points at
+ve_picture = { workspace = true }
+ve_basics = { workspace = true }
+ve_theme = { workspace = true, features = ["phosphor"] }
+# one set of recordings over all OS windows
+sw_across = { workspace = true }
+sw_api = { workspace = true }
+sw_commands = { workspace = true }
+sw_panels = { workspace = true }
+# the choice of the microphone and its level
+sw_record_ui = { workspace = true }
+# the clips and how each stands
+sw_video = { workspace = true }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+sw_ui_testkit = { workspace = true }
+
+[lints]
+workspace = true

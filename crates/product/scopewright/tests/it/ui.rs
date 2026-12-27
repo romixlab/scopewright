@@ -236,10 +236,14 @@ pub fn app_on(session: TestSession) -> Harness<'static, Settled> {
 
 /// [app] with the Timeline page laid out as `layout`, as on a first start.
 pub fn app_laid(layout: fn() -> ve_app::Layout) -> Harness<'static, Settled> {
+    app_laid_on(TestSession::new("roman", [1; 16]), layout)
+}
+
+/// [app_laid] over `session`.
+pub fn app_laid_on(session: TestSession, layout: fn() -> ve_app::Layout) -> Harness<'static, Settled> {
     let mut h = Harness::builder().with_size(vec2(1100.0, 700.0)).build_eframe(move |cc| {
         let layered = layered(&[]);
         let options = move || fixed().page_layout(scopewright::pages::Page::Timeline.key(), layout);
-        let session = TestSession::new("roman", [1; 16]);
         Settled::new(cc, &session, move |cx, with| App::with_session(cx, None, options, with, layered))
     });
     h.run_steps(4);

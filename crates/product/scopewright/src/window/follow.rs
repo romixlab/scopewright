@@ -4,9 +4,13 @@ use super::{Asked, Window};
 use crate::pages::Page;
 use crate::{edit, project_settings, record, tiler};
 use eframe::egui;
-use sw_data_ui::DataWish;
+use sw_api::sw_api_types::DataPathOwned;
+use sw_data_ui::{DataWish, TimelineWish};
 use ve_basics::actions::Fired;
 use ve_dash::BarOutput;
+
+/// How a span of the timeline becomes a table.
+const FROM_SELECTION: &str = "Drag along a lane, right-click what is selected and choose Make a table";
 
 impl Window {
     /// Opens the import window of each file picked for the project's data, and shows the one of the project in front.
@@ -18,6 +22,8 @@ impl Window {
         }
         let notices = self.data_imports.ui(ctx, &self.commands);
         self.tell(notices);
+        let notices = self.outside.ui(ctx, &self.commands, &mut self.data_imports);
+        self.tell(notices);
     }
 
     /// Takes the files dropped on the window: on the Data page into the project's data, but for those
@@ -26,7 +32,10 @@ impl Window {
         if self.page() == Page::Data {
             let dropped = ctx.input_mut(|input| std::mem::take(&mut input.raw.dropped_files));
             let (opened, kept): (Vec<_>, Vec<_>) = dropped.into_iter().partition(|file| sw_session_ui::opens(file.path()));
-            self.ways.take(kept.into_iter().map(|file| file.path().to_path_buf()));
+            let kept = kept.into_iter().map(|file| file.path().to_path_buf()).collect();
+            for why in self.outside.dropped(&self.commands, &mut self.data_imports, kept) {
+                self.warn(why);
+            }
             ctx.input_mut(|input| input.raw.dropped_files = opened);
         }
         self.files.take_drops(ctx, |pos| drop_at(ctx, pos));
@@ -130,6 +139,48 @@ impl Window {
         None
     }
 
+    /// Shows on the timeline what a table of the project leads to.
+    fn follow_to_timeline(&mut self, ctx: &egui::Context, wish: TimelineWish) {
+        match wish {
+            TimelineWish::Moments(times) => {
+                if let Err(why) = self.commands.show_moments(times.clock, (times.first, times.last)) {
+                    self.warn(format!("The timeline stays where it is: {why}"));
+                }
+            }
+            TimelineWish::Span(range) => {
+                self.show_page(Page::Timeline);
+                if let Err(why) = self.commands.show_span(range) {
+                    self.warn(format!("The span is not shown: {why}"));
+                }
+            }
+            TimelineWish::Selection => {
+                self.show_page(Page::Timeline);
+                sw_panels::notice::raise(ctx, "Select a span", FROM_SELECTION);
+            }
+        }
+    }
+
+    /// Takes `text` into the project's data, or what the clipboard holds.
+    fn paste_data(&mut self, ctx: &egui::Context, text: Option<String>) {
+        if let Err(why) = self.outside.paste(ctx, &self.commands, text) {
+            self.warn(why);
+        }
+    }
+
+    /// Puts the example data into the project in front.
+    fn put_example_data(&mut self) {
+        if let Err(why) = self.example_data.put(self.commands.focused()) {
+            self.warn(why);
+        }
+    }
+
+    /// Opens the tile of the table at `path`, which then opens its export window.
+    fn export_table(&mut self, ctx: &egui::Context, path: &DataPathOwned) {
+        let project = self.commands.captures().store().project().id();
+        sw_data_ui::export_entry(ctx, project, path.clone());
+        crate::data_page::open_entry(&mut self.shell, path);
+    }
+
     /// Does what the Data page and the scripts on the timeline asked for.
     pub(super) fn follow_wish(&mut self, ctx: &egui::Context) {
         if let Some(script) = sw_script_track_ui::take_script(ctx, |id| id == self.commands.focused()) {
@@ -142,13 +193,34 @@ impl Window {
         match wish {
             DataWish::Import => self.files.ask_data(),
             DataWish::KeepFile => self.files.ask_file(),
-            DataWish::Entry(path) => crate::data_page::open_entry(&mut self.shell, &path),
-            DataWish::Elsewhere(at) => crate::data_page::open_elsewhere(&mut self.shell, &at),
+            DataWish::Paste(text) => self.paste_data(ctx, text),
+            DataWish::OnTimeline(wish) => self.follow_to_timeline(ctx, wish),
+            DataWish::Example => self.put_example_data(),
             DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
-            DataWish::Script(script) => crate::data_page::open_script(&mut self.shell, script),
-            DataWish::Step(path) => crate::data_page::open_step(&mut self.shell, &path),
+            DataWish::Export(path) => self.export_table(ctx, &path),
+            tile => self.open_tile_of(tile),
         }
         ctx.request_repaint();
+    }
+
+    /// Opens the tile that `wish` names; one that names none is done in [Self::follow_wish].
+    fn open_tile_of(&mut self, wish: DataWish) {
+        let shell = &mut self.shell;
+        match wish {
+            DataWish::Entry(path) => crate::data_page::open_entry(shell, &path),
+            DataWish::Elsewhere(at) => crate::data_page::open_elsewhere(shell, &at),
+            DataWish::Script(script) => crate::data_page::open_script(shell, script),
+            DataWish::Step(path) => crate::data_page::open_step(shell, &path, None),
+            DataWish::StepOf(path, step) => crate::data_page::open_step(shell, &path, Some(step)),
+            DataWish::Recipe(path) => crate::data_page::open_recipe(shell, &path),
+            DataWish::Import
+            | DataWish::KeepFile
+            | DataWish::Paste(_)
+            | DataWish::OnTimeline(_)
+            | DataWish::Example
+            | DataWish::Export(_)
+            | DataWish::Settings => {}
+        }
     }
 
     /// Follows what the person did with the project tabs: focus one, close one (asking when unsaved), open one,

@@ -42,6 +42,9 @@ const WAITING: &str = "session.inputs.when_back";
 /// The command that gives the devices the roles of a layout, whichever those are, and arranges every window.
 const SEATING: &str = "layouts.load";
 
+/// The command that films with the person's voice: nobody is heard unasked (PLAT-82).
+const HEARING: &str = "picture.video.start_with_voice";
+
 /// The command that writes an export.
 pub(crate) const EXPORTING: &str = "session.exports.start";
 
@@ -58,9 +61,10 @@ const SHARED: [&str; 5] = [
 /// The commands the built-in policy asks nothing about, each with the one effect that is left out of its question. They add
 /// a file of the app that replaces none, show a folder, ask for the newest release as the app does by itself, or measure an
 /// input, which a recording opens unasked too.
-const HARMLESS: [(&str, Effects); 7] = [
+const HARMLESS: [(&str, Effects); 8] = [
     ("layouts.save", Effects::PERSIST),
     ("picture.save", Effects::PERSIST),
+    ("picture.video.save", Effects::PERSIST),
     ("session.project.spill", Effects::PERSIST),
     ("session.compare", Effects::PERSIST),
     ("session.open_projects_folder", Effects::ACTUATE),
@@ -146,6 +150,7 @@ fn told(args: &Args<'_>) -> Option<serde_json::Value> {
 /// Whether the call at `path` with `args` loses or ends work of others, so it asks each time.
 fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
     match path {
+        HEARING => !process.is_person(connection(cx)),
         _ if LOSING.contains(&path) => true,
         CLOSING => process.session(cx).is_ok_and(|session| session.recording().load(Ordering::Acquire)),
         _ if ERASING.contains(&path) => {

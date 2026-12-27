@@ -4,6 +4,7 @@
 
 use crate::finder::Place;
 use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned};
+use sw_data::outside;
 use ve_theme::ActionButton;
 use ve_theme::icons::ph;
 
@@ -40,6 +41,8 @@ pub(crate) enum Act {
     Open,
     /// A step on the entry.
     Step,
+    /// The export window on the table.
+    Export,
     /// The entry as a file outside the project.
     TakeOut,
     /// The entry in the program the PC opens it with.
@@ -79,7 +82,7 @@ const ONLY_FILES_LEAVE: &str = "Not built yet: in this version only a file leave
 
 /// The words of every action, in the order of [Act].
 // TODO(DATA-1): an action's `off` becomes `None` once its part is built.
-const WORDS: [Words; 23] = [
+const WORDS: [Words; 24] = [
     Words {
         act: Act::NewTable,
         label: "Table",
@@ -120,7 +123,7 @@ const WORDS: [Words; 23] = [
         label: "Paste",
         icon: ph::CLIPBOARD_TEXT,
         help: "Takes in a table, a picture or a text from the clipboard",
-        off: Some("Not built yet: this page cannot keep what the clipboard holds in this version"),
+        off: None,
     },
     Words {
         act: Act::KeepFile,
@@ -133,15 +136,15 @@ const WORDS: [Words; 23] = [
         act: Act::FromSelection,
         label: "From selection",
         icon: ph::SELECTION_PLUS,
-        help: "Turns the span selected on the timeline into a table",
-        off: Some("Not built yet. Once it is, select a span on the timeline first"),
+        help: "Shows the timeline: right-click a selected span there to make a table of it",
+        off: None,
     },
     Words {
         act: Act::Example,
         label: "Put in example data",
         icon: ph::SPARKLE,
-        help: "A small table with a plot and a note, to look around in; one undo takes it out again",
-        off: Some("Not built yet: this page cannot keep the example's table and note in this version"),
+        help: "Two small tables to look around in. A script makes them, which stays under Scripts",
+        off: None,
     },
     Words {
         act: Act::SetSetting,
@@ -183,6 +186,13 @@ const WORDS: [Words; 23] = [
         label: "Run a step",
         icon: ph::PLUS,
         help: "Tries a step on the table, such as a fit or a filter, and keeps its result beside it",
+        off: None,
+    },
+    Words {
+        act: Act::Export,
+        label: "Export…",
+        icon: ph::PLUS,
+        help: "Writes the table, what was found in it, or a picture of its plot to a file: CSV, Excel, JSON and more",
         off: None,
     },
     Words {
@@ -265,11 +275,12 @@ impl Act {
     /// The starts of an empty project.
     pub(crate) const STARTS: [Self; 4] = [Self::Import, Self::KeepFile, Self::FromSelection, Self::Example];
     /// What the Inspector's place offers for the entry picked.
-    pub(crate) const ENTRY: [Self; 9] = [
+    pub(crate) const ENTRY: [Self; 10] = [
         Self::Open,
         Self::Rename,
         Self::Note,
         Self::Step,
+        Self::Export,
         Self::TakeOut,
         Self::OpenOutside,
         Self::KeepOnPc,
@@ -320,7 +331,10 @@ impl Act {
         if self == Self::Step {
             return off_to_step(entry);
         }
-        self.off_here(&entry.kind).or(self.off())
+        if self == Self::Export {
+            return off_to_export(entry);
+        }
+        self.off_here(&entry.kind).or(self.off()).or_else(|| self.off_for_program(entry))
     }
 
     /// Why it is off for an entry of the project of this `kind`, but for opening it.
@@ -336,9 +350,23 @@ impl Act {
             }
             EntryKindOwned::File { .. } => None,
             EntryKindOwned::Unknown(_) if matches!(self, Self::Rename | Self::Note | Self::Remove | Self::KeepOnPc) => Some(ONLY_LISTED),
+            EntryKindOwned::Table { .. } if self == Self::TakeOut => {
+                Some("Only a file goes out as it is: Export… writes a table to a file")
+            }
             _ if matches!(self, Self::TakeOut | Self::OpenOutside) => Some(ONLY_FILES_LEAVE),
             _ => None,
         }
+    }
+
+    /// Why a file of the project is not handed to another program: what may hold a program, a script or a shortcut never is.
+    fn off_for_program(self, entry: &EntryInfoOwned) -> Option<&'static str> {
+        let EntryKindOwned::File { media_type } = &entry.kind else {
+            return None;
+        };
+        let path = entry.path.0.as_str();
+        let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
+        let is_opened = self == Self::OpenOutside;
+        is_opened.then(|| outside::why_not(name, media_type.as_str(), entry.size)).flatten()
     }
 
     const fn off_for_script(self, is_old: bool) -> Option<&'static str> {
@@ -387,6 +415,13 @@ impl Act {
             Self::Attach | Self::Detach | Self::KeepOnPc | Self::TakeOut | Self::OpenOutside if cfg!(target_arch = "wasm32") => {
                 Some("A browser gives a page no folder of this PC. The app on this PC does it")
             }
+            Self::FromSelection if cfg!(target_arch = "wasm32") => {
+                Some("The timeline of a web page makes no tables. The app on this PC does it")
+            }
+            Self::Example if cfg!(target_arch = "wasm32") => {
+                Some("A script makes it, and a web page runs none. The app on this PC does it")
+            }
+            Self::Paste if cfg!(target_arch = "wasm32") => Some("A browser gives a page the clipboard on Ctrl+V alone: press it here"),
             _ => None,
         }
     }
@@ -402,7 +437,9 @@ const fn off_to_open(entry: &EntryInfoOwned) -> Option<&'static str> {
     match (&entry.kind, &entry.state) {
         (EntryKindOwned::Script { .. } | EntryKindOwned::Setting, _) => None,
         (_, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read. An older version may be whole"),
-        (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } | EntryKindOwned::File { .. }, _) => None,
+        (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } | EntryKindOwned::File { .. } | EntryKindOwned::Recipe { .. }, _) => {
+            None
+        }
         _ => Some(ONLY_LISTED),
     }
 }
@@ -413,6 +450,16 @@ const fn off_to_step(entry: &EntryInfoOwned) -> Option<&'static str> {
         (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
         (EntryKindOwned::Table { .. }, _) => None,
         _ => Some("A step runs on a table, and this entry is none"),
+    }
+}
+
+/// Why an entry of the project is not exported.
+const fn off_to_export(entry: &EntryInfoOwned) -> Option<&'static str> {
+    match (&entry.kind, &entry.state) {
+        (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
+        (EntryKindOwned::Table { .. }, _) => None,
+        (EntryKindOwned::File { .. }, _) => Some("A file goes out as it is, with Take out"),
+        _ => Some("The export window takes a table, and this entry is none"),
     }
 }
 

@@ -1,0 +1,161 @@
+//! The panel of a recipe (DATA-20): its steps added, moved, switched and run, and one whose module is gone.
+
+use crate::bench::{PAGE, commands};
+use crate::step_tile::{CURVE, FRAMES, own, put_curve};
+use crate::tiles::at;
+use egui::{Event, Modifiers, PointerButton, vec2};
+use egui_kittest::Harness;
+use egui_kittest::kittest::Queryable as _;
+use eventfull_dataset::{OpenDataset, TableSource as _};
+use std::sync::{Arc, Mutex};
+use sw_commands::{Commands, SettledTasks};
+use sw_modules::StepModule;
+use sw_recipe_ui::RecipePanel;
+use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
+
+const RESULT: &str = "data/curve result";
+const RECIPE: &str = "data/curve steps";
+const SPIKES: &str = "Take spikes away";
+const BASELINE: &str = "Take the baseline away";
+
+struct Window {
+    h: Harness<'static, RecipePanel>,
+    commands: Commands,
+    /// What the work of the session runs on.
+    tasks: Arc<SettledTasks>,
+    modules: Arc<Mutex<Vec<StepModule>>>,
+}
+
+impl Window {
+    /// The panel of `path` in the project of `commands`, with the steps of `modules`.
+    fn on(commands: Commands, tasks: Arc<SettledTasks>, path: &str, modules: Vec<StepModule>) -> Self {
+        let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
+        let modules = Arc::new(Mutex::new(modules));
+        let in_use = Arc::clone(&modules);
+        let in_use = move || in_use.lock().expect("one at a time").clone();
+        let panel = RecipePanel::new(commands.caller().promises(runtime), in_use, at(path).path);
+        let mut h = sw_ui_testkit::settled_with(PAGE, (manual, Arc::clone(&tasks)), |panel: &mut RecipePanel, ui| panel.ui(ui), panel);
+        ve_theme::setup(&h.ctx);
+        h.run_steps(FRAMES);
+        Self { h, commands, tasks, modules }
+    }
+
+    /// The panel on [CURVE], a table that no recipe made.
+    fn new() -> Self {
+        let tasks = Arc::new(SettledTasks::new());
+        let commands = commands(tasks.clone());
+        put_curve(commands.captures().store(), 40);
+        Self::on(commands, tasks, CURVE, vec![own()])
+    }
+
+    fn click(&mut self, label: &str) {
+        self.h.get_by_label(label).click();
+        self.h.run_steps(FRAMES);
+    }
+
+    fn add(&mut self, step: &str) {
+        self.h.get_by_label_contains("Add a step").click();
+        self.h.run_steps(FRAMES);
+        self.click(step);
+    }
+
+    fn has(&self, part: &str) -> bool {
+        self.h.query_all_by_label_contains(part).next().is_some()
+    }
+
+    fn is_there(&self, label: &str) -> bool {
+        self.h.query_all_by_label(label).next().is_some()
+    }
+
+    fn press(&mut self, pos: egui::Pos2, pressed: bool) {
+        self.h.event(Event::PointerButton {
+            pos,
+            button: PointerButton::Primary,
+            pressed,
+            modifiers: Modifiers::NONE,
+        });
+        self.h.step();
+    }
+}
+
+#[test]
+fn steps_are_tried_run_and_kept_and_what_they_found_stands_at_them() {
+    let mut window = Window::new();
+    assert!(window.has("A new recipe on this table"));
+    window.add(BASELINE);
+    assert!(window.is_there(&format!("1. {BASELINE}")));
+    window.click("Try");
+    assert!(window.has("The steps ran. Nothing is kept."));
+    let store = window.commands.captures().store().clone();
+    assert!(store.path_value(RESULT).is_none(), "a try keeps nothing");
+
+    window.click("Run and keep");
+    assert!(window.has(&format!("The result is kept as {RESULT}.")));
+    assert_eq!(window.h.state_mut().take_kept(), Some(at(RESULT).path));
+    let OpenDataset::Table(result) = eventfull_dataset::open(&store, RESULT).expect("it opens") else {
+        panic!("a table")
+    };
+    assert_eq!(result.row_count().get(), 40);
+
+    window.click("Keep the recipe");
+    assert!(window.has(&format!("The recipe is kept as {RECIPE}.")));
+    assert!(store.path_value(RECIPE).is_some());
+}
+
+#[test]
+fn a_step_moves_by_its_buttons_and_by_a_drag() {
+    let mut window = Window::new();
+    window.add(SPIKES);
+    window.add(BASELINE);
+    window.click(&format!("Move 2. {BASELINE} up"));
+    assert!(window.is_there(&format!("1. {BASELINE}")) && window.is_there(&format!("2. {SPIKES}")));
+
+    let from = window.h.get_by_label(&format!("Drag 1. {BASELINE}")).rect().center();
+    // below the middle of the second step, so after it
+    let to = window.h.get_by_label(&format!("Settings of 2. {SPIKES}")).rect().center() + vec2(0.0, 8.0);
+    window.h.hover_at(from);
+    window.h.run_steps(4);
+    window.press(from, true);
+    window.h.hover_at(from + vec2(0.0, 12.0));
+    window.h.hover_at(to);
+    window.h.run_steps(2);
+    window.press(to, false);
+    window.h.run_steps(FRAMES);
+    assert!(window.is_there(&format!("1. {SPIKES}")) && window.is_there(&format!("2. {BASELINE}")));
+}
+
+#[test]
+fn a_step_that_is_off_is_passed_over_and_no_step_on_runs_nothing() {
+    let mut window = Window::new();
+    window.add(BASELINE);
+    window.click(&format!("1. {BASELINE}"));
+    window.click("Try");
+    assert!(!window.has("The steps ran"), "no step is on");
+    window.add(SPIKES);
+    window.click("Try");
+    assert!(window.has("The steps ran"));
+}
+
+/// The table stays, and so does all that is known of how it was made.
+#[test]
+fn a_result_whose_module_is_gone_can_not_be_made_again_and_is_not_lost() {
+    let mut window = Window::new();
+    window.add(BASELINE);
+    window.click("Run and keep");
+    let Window { h, commands, tasks, .. } = window;
+    drop(h);
+    commands.use_modules(sw_modules::InUse { steps: Vec::new(), ..sw_modules::InUse::own() });
+    let mut window = Window::on(commands, tasks, RESULT, Vec::new());
+    assert!(window.has("it cannot be made again"));
+    assert!(window.has("The result stays"), "it is told at the step");
+    assert!(window.is_there("1. baseline"), "by its id, as no module says its name");
+    window.click("Try");
+    assert!(!window.has("The steps ran"));
+    let store = window.commands.captures().store().clone();
+    assert!(eventfull_dataset::open(&store, RESULT).is_ok());
+
+    *window.modules.lock().expect("one at a time") = vec![own()];
+    // the panel asks again which modules are in use
+    window.h.run_steps(FRAMES * 4);
+    assert!(window.is_there(&format!("1. {BASELINE}")), "a module that is back has its step again");
+}

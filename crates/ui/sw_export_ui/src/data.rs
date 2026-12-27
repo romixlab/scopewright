@@ -2,7 +2,7 @@
 
 use crate::asks;
 use crate::layers::Below;
-use crate::model::{self, Agreed, Loaded, Order, Started, TASK, taken};
+use crate::model::{self, Agreed, Asks, Loaded, Order, Started, TASK, taken};
 use crate::request::ExportSource;
 use crate::running::{Ended, Running};
 use crate::saving::{Last, file_name, picker, with_extension};
@@ -29,7 +29,7 @@ const NO_FILES: Option<&str> = None;
 
 /// What is exported now, as the window has it.
 pub(crate) struct Of<'a> {
-    /// The track.
+    /// The track or the table.
     pub(crate) source: &'a ExportSource,
     /// The kind; `None` before the formats are read.
     pub(crate) kind: Option<ExportKind>,
@@ -206,8 +206,12 @@ impl DataPart {
     /// Reads the formats and the settings once, and the settings again after the project's changed.
     fn load(&mut self, api: &Api, source: &ExportSource) {
         if self.loaded.is_none() && self.loading.is_none() && self.failed.is_none() {
-            let track = source.whats.first().and_then(|what| what.tracks().first()).map(|track| track.track);
-            self.loading = Some(sw_panels::spawn(api, TASK, move |caller| model::load(caller, track)));
+            let track = || source.whats.first().and_then(|what| what.tracks().first());
+            let asks = match source.table_path() {
+                Some(path) => Asks::Table(path.clone()),
+                None => track().map_or(Asks::Nothing, |track| Asks::Track(track.track)),
+            };
+            self.loading = Some(sw_panels::spawn(api, TASK, move |caller| model::load(caller, asks)));
         }
         match taken(&mut self.loading) {
             Some(Ok(loaded)) => {
@@ -369,7 +373,8 @@ impl DataPart {
             ExportWhatOwned::Frames(of) => of.span = span,
             ExportWhatOwned::Levels(of) => of.span = span,
             ExportWhatOwned::Spectrogram(of) => of.span = span,
-            ExportWhatOwned::Unknown(_) => {}
+            // a table is written whole
+            ExportWhatOwned::Table(_) | ExportWhatOwned::Findings(_) | ExportWhatOwned::Unknown(_) => {}
         }
         Ok(what)
     }

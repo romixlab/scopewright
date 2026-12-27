@@ -1,9 +1,22 @@
 //! What the page asks the app to open: a file dialog, a window and another crate's tile are the app's. And what the app made,
 //! for the page to pick.
 
+use crate::moment::RowTimes;
 use sw_across::Across;
-use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId};
+use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, ProjectId, SessionId, TimeRange};
 use sw_api::sw_script_api::ScriptId;
+use sw_recipe_ui::StepName;
+
+/// What a table asks the timeline to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimelineWish {
+    /// The time of the rows picked in a table of the project; what is in front stays there.
+    Moments(RowTimes),
+    /// This span; the timeline comes to the front.
+    Span(TimeRange),
+    /// The timeline itself, where a span is selected and made into a table.
+    Selection,
+}
 
 /// What a click on the Data page asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,12 +25,24 @@ pub enum DataWish {
     Import,
     /// Choose a file for the project to keep as it is.
     KeepFile,
+    /// Take in what the clipboard holds: this text, or without one what the app finds there.
+    Paste(Option<String>),
     /// Open the tile of this table or grid of the project.
     Entry(DataPathOwned),
     /// Open the tile of this entry of another place.
     Elsewhere(DataRefOwned),
     /// Open the view that runs a step on this entry of the project.
     Step(DataPathOwned),
+    /// Open the tile of this table of the project and its export window.
+    Export(DataPathOwned),
+    /// Put the example data into the project.
+    Example,
+    /// Show something on the timeline.
+    OnTimeline(TimelineWish),
+    /// Open that view with this step, which the person chose in the menu of the table there.
+    StepOf(DataPathOwned, StepName),
+    /// Open the panel of the recipe there, of the one that made the table there, or of a new one on that table.
+    Recipe(DataPathOwned),
     /// Open the settings of the project, in the Settings window.
     Settings,
     /// Open the tile of this script, or one that offers a new script.
@@ -28,6 +53,9 @@ pub enum DataWish {
 #[derive(Default)]
 struct Made(Option<(SessionId, DataPathOwned)>);
 
+/// Tells which session is in front in the window of a tile.
+pub(crate) type SessionInFront = Box<dyn Fn() -> SessionId + Send>;
+
 /// Tells the Data page of `session` that the app put an entry at `path`: the page shows and picks it, now or once it is open.
 pub fn show_entry(ctx: &egui::Context, session: SessionId, path: DataPathOwned) {
     Across::of(ctx).change(|Made(held)| *held = Some((session, path)));
@@ -36,6 +64,20 @@ pub fn show_entry(ctx: &egui::Context, session: SessionId, path: DataPathOwned) 
 /// The entry to pick in `session`, told since the last call.
 pub(crate) fn take_made(ctx: &egui::Context, session: SessionId) -> Option<DataPathOwned> {
     Across::of(ctx).show(ctx, |Made(held)| held.take_if(|(of, _)| *of == session).map(|(_, path)| path))
+}
+
+/// The table to export that no tile took yet.
+#[derive(Default)]
+struct Exported(Option<(ProjectId, DataPathOwned)>);
+
+/// Has the tile of the table at `path` of `project` open its export window, now or once it is open.
+pub fn export_entry(ctx: &egui::Context, project: ProjectId, path: DataPathOwned) {
+    Across::of(ctx).change(|Exported(held)| *held = Some((project, path)));
+}
+
+/// Whether the table at `path` of the project that `project` tells is to be exported, told since the last call.
+pub(crate) fn take_export(ctx: &egui::Context, project: impl Fn() -> ProjectId, path: &DataPathOwned) -> bool {
+    Across::of(ctx).show(ctx, |Exported(held)| held.take_if(|(of, at)| at == path && *of == project()).is_some())
 }
 
 /// Keeps `wish`, made in `session`, for the app, over an earlier one it did not take.
@@ -50,8 +92,21 @@ pub fn take_wish(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Opt
 
 #[cfg(test)]
 mod tests {
-    use super::{DataWish, take_wish, tell};
-    use sw_api::sw_api_types::SessionId;
+    use super::{DataWish, export_entry, take_export, take_wish, tell};
+    use sw_api::sw_api_types::{DataPathOwned, ProjectId, SessionId};
+    use ww_api::prelude::MaxLen;
+
+    #[test]
+    fn a_table_to_export_goes_once_to_the_tile_of_its_path_in_its_project() {
+        let ctx = egui::Context::default();
+        let path = |text: &str| DataPathOwned(MaxLen::new(text.to_owned()).expect("a short path"));
+        let (project, other) = (ProjectId([1; 16]), ProjectId([2; 16]));
+        export_entry(&ctx, project, path("data/gain"));
+        assert!(!take_export(&ctx, || other, &path("data/gain")), "a table of another project");
+        assert!(!take_export(&ctx, || project, &path("data/loss")));
+        assert!(take_export(&ctx, || project, &path("data/gain")));
+        assert!(!take_export(&ctx, || project, &path("data/gain")), "taken once");
+    }
 
     #[test]
     fn a_wish_goes_once_to_the_window_of_its_session() {

@@ -3,15 +3,17 @@
 use crate::acts::Act;
 use crate::edit::{Copy, Editor, Show};
 use crate::finder::{self, Look, Place};
-use crate::inspect::Inspector;
+use crate::inspect::{AskedAgain, Inspector};
 use crate::list::{self, Group};
 use crate::reads::{self, ListAsked, ReadDetail, ReadEntries, Shown};
 use crate::settings::Said;
-use crate::wish::{self, DataWish};
+use crate::ways::{Came, Pasting};
+use crate::wish::{self, DataWish, SessionInFront, TimelineWish};
 use crate::{bar, detail, empty};
 use egui::{EventFilter, Id, Key, Rect, ScrollArea, Sense, Stroke, Ui, UiBuilder, pos2};
 use serde::{Deserialize, Serialize};
-use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId};
+use std::sync::Arc;
+use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_data_api::{ENTRIES_PAGE_MAX, EntryInfoOwned, EntryKindOwned, PlaceInfoOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
@@ -114,6 +116,7 @@ pub struct DataPanel {
     awaited: Option<DataPathOwned>,
     inspector: Inspector,
     editor: Editor,
+    pasting: Pasting,
     wish: Option<DataWish>,
 }
 
@@ -130,6 +133,7 @@ impl DataPanel {
             places_feed: sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Data)),
             inspector: Inspector::new(api.clone(), read_detail),
             editor: Editor::new(api.clone()),
+            pasting: Pasting::default(),
             api,
             read_entries,
             look: Look::default(),
@@ -158,7 +162,15 @@ impl DataPanel {
 
     /// What was asked of the app since the last call.
     pub fn take_wish(&mut self) -> Option<DataWish> {
-        self.wish.take()
+        self.wish
+            .take()
+            .or_else(|| self.inspector.take_span().map(|range| DataWish::OnTimeline(TimelineWish::Span(range))))
+    }
+
+    /// The page that also makes a table once more that was made from a track: `again` gives what makes it.
+    #[must_use]
+    pub fn making_again(self, again: AskedAgain) -> Self {
+        Self { inspector: self.inspector.making_again(again), ..self }
     }
 
     /// Picks the entry at `path` of the project, and scrolls to it as soon as it is listed. What hides it goes: the other
@@ -194,10 +206,9 @@ impl DataPanel {
         self.awaited = None;
     }
 
-    /// A frame of the page: reads when something changed, and draws; never blocks.
-    pub fn ui(&mut self, ui: &mut Ui) {
-        self.poll(ui.ctx());
-        match self.editor.poll(ui.ctx()) {
+    /// Shows what the last edit made or moved.
+    fn edited(&mut self, ctx: &egui::Context) {
+        match self.editor.poll(ctx) {
             Some(Show::Entry(changed)) => self.show_entry(changed),
             Some(Show::Place(place)) => self.show_place(place),
             Some(Show::OnPc(path)) => {
@@ -205,6 +216,18 @@ impl DataPanel {
                 self.show_place(Place::Pc);
             }
             None => {}
+        }
+    }
+
+    /// A frame of the page: reads when something changed, and draws; never blocks.
+    pub fn ui(&mut self, ui: &mut Ui) {
+        self.poll(ui.ctx());
+        self.edited(ui.ctx());
+        if let Some(came) = self.pasting.poll(ui.ctx(), has_keys(ui)) {
+            self.wish = Some(DataWish::Paste(match came {
+                Came::Text(text) => Some(text),
+                Came::NoText => None,
+            }));
         }
         let mut act = bar::ui(ui);
         let gap = ui.tokens().space.xs;
@@ -234,6 +257,9 @@ impl DataPanel {
                 )
             }
         }));
+        if let Some(made) = self.inspector.take_recipe() {
+            self.wish = Some(DataWish::Recipe(made));
+        }
         lines(ui, area, &parts);
         ui.advance_cursor_after_rect(area);
         if let Some(act) = act {
@@ -384,6 +410,7 @@ impl DataPanel {
             Act::NewTable => self.editor.new_table(),
             Act::Rename | Act::Note | Act::Remove | Act::KeepOnPc | Act::TakeIn | Act::TakeOut | Act::OpenOutside => self.change(ctx, act),
             Act::BringInOld => self.editor.bring_in_old(),
+            Act::Paste => self.pasting.ask(ctx),
             Act::Attach => self.editor.attach(),
             Act::Detach => {
                 if let Place::Attached(name) = &self.look.place {
@@ -401,8 +428,11 @@ impl DataPanel {
             Act::SetSetting => Some(DataWish::Settings),
             Act::NewScript => Some(DataWish::Script(None)),
             Act::Import => Some(DataWish::Import),
+            Act::FromSelection => Some(DataWish::OnTimeline(TimelineWish::Selection)),
             Act::KeepFile => Some(DataWish::KeepFile),
+            Act::Example => Some(DataWish::Example),
             Act::Step => self.picked_for(act).map(|(entry, _)| DataWish::Step(entry.path)),
+            Act::Export => self.picked_for(act).map(|(entry, _)| DataWish::Export(entry.path)),
             Act::Open => self.picked_for(act).map(|(entry, place)| opens(entry, &place)),
             _ => {
                 debug_assert!(act.off().is_some(), "{act:?} is on, and nothing does it");
@@ -457,6 +487,7 @@ fn opens(entry: EntryInfoOwned, place: &Place) -> DataWish {
         _ if *place != Place::Project => DataWish::Elsewhere(DataRefOwned { place: place.asked(), path: entry.path }),
         EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
         EntryKindOwned::Setting => DataWish::Settings,
+        EntryKindOwned::Recipe { .. } => DataWish::Recipe(entry.path),
         _ => DataWish::Entry(entry.path),
     }
 }
@@ -469,6 +500,11 @@ fn following(api: &Api) -> Feed<Shown, Failed, Changes> {
 /// What holds the keyboard while the list has it.
 fn keys_id() -> Id {
     Id::new("sw_data_ui.list.keys")
+}
+
+/// Whether a paste by the keyboard is the page's: no window asks something, and no field or tile has the keyboard.
+fn has_keys(ui: &Ui) -> bool {
+    ui.memory(|memory| memory.top_modal_layer().is_none() && memory.focused().is_none_or(|id| id == keys_id()))
 }
 
 /// Draws a part of the page in `rect` with a margin, cut to it.
@@ -496,9 +532,6 @@ fn lines(ui: &Ui, area: Rect, parts: &Parts) {
     }
 }
 
-/// The session in front in the app's window.
-type InFront = Box<dyn Fn() -> SessionId + Send>;
-
 /// The page in a tile. Its place, grouping, order and folds are saved; what it lists is read again at each start.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
@@ -507,7 +540,7 @@ pub struct DataWidget {
     #[serde(skip)]
     panel: Option<DataPanel>,
     #[serde(skip)]
-    in_front: Option<InFront>,
+    in_front: Option<SessionInFront>,
     #[serde(skip)]
     home: sw_panels::Home,
 }
@@ -518,11 +551,14 @@ impl Widget for DataWidget {
         self.home = sw_panels::Home::of(cx);
         self.panel = sw_panels::api(cx, &self.home).map(|api| {
             let mut panel = DataPanel::new(api);
+            if let Some(commands) = sw_panels::commands(cx) {
+                panel = panel.making_again(Arc::new(move |path| commands.derived_again(path)));
+            }
             panel.look = self.look.clone();
             panel.arrange();
             panel
         });
-        self.in_front = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as InFront);
+        self.in_front = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as SessionInFront);
     }
 
     fn moved(&mut self, ctx: &egui::Context) {

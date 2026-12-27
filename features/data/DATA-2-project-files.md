@@ -26,4 +26,5 @@ related: [FILE-1]
 - Done: `open_outside` opens a read-only copy in another program, for the person alone, never a program or script.
 - Done: `data.import` and the import window keep any file as it is, as a job.
 - Done: the page keeps a file, takes one out and opens one outside; files are kept on this PC (DATA-8).
-- Left: tables, grids and scripts taken out, notes on files.
+- Done: several files dropped at once are kept one after the other; a large one is asked for first (DATA-1).
+- Left: files dropped on a browser page; tables, grids and scripts taken out, notes on files.

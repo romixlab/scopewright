@@ -12,11 +12,13 @@ use eventfull_dataset::{
 };
 use eventfull_store::Store;
 use std::sync::Arc;
+use sw_api_types::{SessionTime, TimeRange};
 use sw_data_api::{
     AxisInfoOwned, COLUMNS_PAGE_MAX, CellKindOwned, ColumnInfoOwned, ColumnNameOwned, ColumnRoleOwned, ConditionOwned, ConditionSaysOwned,
     DATA_REPLY_MAX, DataError, EntryDetailOwned, EntryInfoOwned, EntryStateOwned, LimitOwned, NewColumnOwned, OriginOwned, PathError,
 };
 use sw_items::ITEMS_CRATE;
+use sw_items::derived_table::{DERIVED_TABLE_PATH, DerivedTableOwned};
 use sw_items::recipe::RECIPE_RESULT_PATH;
 use sw_items::table_source::{TABLE_SOURCE_PATH, TableSourceOwned};
 use ww_api::prelude::*;
@@ -64,8 +66,10 @@ pub(crate) fn describe(
     let mut runs = None;
     let sources = entries.facts(store, &path, &known).sources;
     let mut detail = bare(info(entries, store, Found::Kept(Arc::clone(&path), Arc::clone(&known)), &mut runs));
-    let by_recipe = known.run.and_then(|_| sw_recipes::stale(store, &path));
-    detail.stale = by_recipe.map(|why| short(&why)).or_else(|| {
+    let why = known
+        .run
+        .and_then(|run| sw_recipes::stale(store, &path).or_else(|| sw_data::stale::stale(store, run)));
+    detail.stale = why.map(|why| short(&why)).or_else(|| {
         detail.info.is_stale.then(|| {
             let runs = runs.get_or_insert_with(|| Runs::of(entries, store));
             let gone = sources.iter().filter(|source| runs.is_replaced(**source)).count();
@@ -93,13 +97,16 @@ pub(crate) fn describe(
 
 /// How the entry of `run` came to be, as far as the run's record says.
 fn origin(store: &Store, run: RunId) -> OriginOwned {
-    // TODO(DATA-7): a table made from recorded tracks says so once one is.
     let item = store.run_record(run).ok().and_then(|record| record.application);
     let Some(item) = item.filter(|item| item.ty.krate.crate_id == ITEMS_CRATE) else {
         return OriginOwned::Written;
     };
     match item.ty.path.as_str() {
         RECIPE_RESULT_PATH => OriginOwned::Recipe,
+        DERIVED_TABLE_PATH => DerivedTableOwned::from_ww_bytes_owned(&item.value).map_or(OriginOwned::Written, |made| {
+            let at = SessionTime::new;
+            OriginOwned::Derived { range: TimeRange { start: at(made.start), end: at(made.end) } }
+        }),
         TABLE_SOURCE_PATH => TableSourceOwned::from_ww_bytes_owned(&item.value)
             .map_or(OriginOwned::Written, |TableSourceOwned { file }| OriginOwned::Imported { file }),
         _ => OriginOwned::Written,

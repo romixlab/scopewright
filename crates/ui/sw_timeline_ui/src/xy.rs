@@ -145,7 +145,7 @@ pub struct XyWidget {
     /// Transient: the export windows its menu opened (FILE-15).
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
-    exports: crate::exporting::Windows,
+    exports: sw_export_ui::ExportWindows,
 }
 
 /// A view of its pair.

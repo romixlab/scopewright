@@ -328,6 +328,7 @@ async fn every_command_the_guide_names_is_there() {
         "scripts.",
         "areas.",
         "charts.",
+        "data.",
         "reports.",
         "firmware.",
     ];

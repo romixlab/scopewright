@@ -44,6 +44,13 @@ pub struct Reach {
 type Reads = Arc<Mutex<BTreeMap<String, (Position, Value)>>>;
 
 impl Reach {
+    /// Calls the method at `path` with `args` by their names.
+    pub fn call(&self, path: &str, args: Vec<(&str, Value)>, at: Position) -> Result<Value, Failed> {
+        let args = args.into_iter().map(|(name, value)| (name.to_owned(), value)).collect();
+        let call = Call { path: path.to_owned(), op: Op::Call(Args::Named(args)) };
+        self.act(at, |host| host.call(&call))
+    }
+
     /// The way to `host`, which counts in `meter`.
     pub fn new(host: Arc<dyn Host>, meter: Arc<Meter>) -> Self {
         Self { host, meter, reads: Reads::default() }
@@ -202,7 +209,7 @@ impl Node {
     }
 
     /// Calls the method `name`, or opens it when it is a stream.
-    fn call(&self, name: &str, values: &[&mut Dynamic], at: Position) -> Result<Dynamic, Failed> {
+    pub fn call(&self, name: &str, values: &[&mut Dynamic], at: Position) -> Result<Dynamic, Failed> {
         let node = self.below(name, at)?;
         let names = self.reach.names_with(|names| names.command(&node.path).is_some());
         let Some(command) = names.command(&node.path) else {

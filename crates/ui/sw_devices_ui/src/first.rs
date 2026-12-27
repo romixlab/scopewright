@@ -54,6 +54,15 @@ async fn role_of(api: &Caller, cx: &CallContext, key: &str) -> Result<RoleOwned,
     device.role.ok_or_else(|| format!("{key} has no role"))
 }
 
+/// The first place in the API of `model` that has what the dedicated view `kind` shows, also inside a place with a view
+/// of its own, as the update inside the device; `None` when the API leaves it out. A place inside an array is not found.
+pub(crate) fn place_of(model: &ApiBundleOwned, kind: &str) -> Result<Option<String>, String> {
+    let is_of_kind = |name: &TraitRef| views_of(&name.krate, &name.name).any(|view| view.kind == kind);
+    let found = walk(model, &is_of_kind, &|_array| None).map_err(|e| e.to_string())?;
+    let first = found.open.into_iter().next();
+    first.map(|(path, _)| path.named(model).map_err(|e| e.to_string())).transpose()
+}
+
 /// The dedicated views of the API of `model`, one of each kind on the first place it shows, in the API's order. The
 /// first with live values comes last: the view opened last is the one in front. A place inside an array is left to the generic view: its valid indices are not known yet.
 fn views(model: &ApiBundleOwned) -> Result<Vec<View>, String> {
