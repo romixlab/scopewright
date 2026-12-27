@@ -222,7 +222,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The setting `start.page` chooses the start page; `start.demo_loop = false` still turns the demo off (SCR-13).
 - `view.play`, `pause`, `glide` play the timeline from a place, to a place, and move its window (SCR-13).
 
-### Changed
+- Takes wire_weaver 0.27.0, ww_stdlib 0.29.0 and exact_units 0.3.1; older projects open as before (DEV-1).
 
 - Each large farm tile draws its dongle's current as a small lane with its lowest and highest value (DEV-35).
 - The GPIO panel draws each pin's level as a small lane, with a gap while the pin is off (GPIO-1).
