@@ -4,24 +4,25 @@ use crate::agreed::part;
 use crate::engine::{Entry, Met};
 use crate::list::{Held, held, listed};
 use crate::stage::TrackHost;
+use crate::{armed, bench, checks};
 use std::sync::Arc;
 use sw_api_types::{ActorKind, EntryRef, LimitError, TargetOwned, TimeRange};
 use sw_items::script_entry::{self, ScriptEntryOwned};
 use sw_script_api::{
-    CallListId, ENTRIES_MAX, ENTRY_SETTINGS_MAX, EntriesError, EntriesReportOwned, EntryHere, EntryListOwned, EntryPasses, EntryPlace,
-    EntryRuns, EntryWays, EntryWhen, NewEntryOwned, ScriptEntryChangeOwned, ScriptId, ScriptRunId, ScriptsError,
+    BenchReportOwned, CallListId, ChecksOwned, ENTRIES_MAX, ENTRY_SETTINGS_MAX, EntriesError, EntriesReportOwned, EntryHere,
+    EntryListOwned, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, ScriptEntryChangeOwned, ScriptId, ScriptRunId,
+    ScriptUse, ScriptsError,
 };
 use sw_scripts::{Entering, ScriptedSession as _, ScriptsArea};
 use sw_session::{EntryEdit, ItemError, ThreadError};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
-use sw_session_host::refused_unbuilt;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Millis;
 
-type Reply<T> = Result<T, CallError<EntriesError>>;
+pub(crate) type Reply<T> = Result<T, CallError<EntriesError>>;
 
 /// The `scripts.entries` commands, as the app `H` serves them.
 pub struct EntriesArea<'a, H> {
@@ -57,9 +58,19 @@ impl<'a, H: TrackHost> EntriesArea<'a, H> {
         found.ok_or(CallError::Api(EntriesError::UnknownEntry))
     }
 
-    /// Refuses a script play could not start.
-    async fn runnable(&self, cx: &CallContext, script: ScriptId) -> Reply<()> {
-        let look = self.scripts().look(cx, script).await.map_err(of_script)?;
+    /// Refuses a script that `runs` could not start: a check is an analysis, all others are programs.
+    async fn runnable(&self, cx: &CallContext, (script, runs): (ScriptId, EntryRuns)) -> Reply<()> {
+        let used_as = if runs == EntryRuns::AsCheck {
+            ScriptUse::Analysis
+        } else {
+            ScriptUse::Program
+        };
+        let look = match self.scripts().look_as(cx, script, used_as).await {
+            Err(CallError::Api(ScriptsError::NotAProgram)) if used_as == ScriptUse::Analysis => {
+                return Err(invalid(0, "a check needs an analysis script"));
+            }
+            looked => looked.map_err(of_script)?,
+        };
         let faulty = |at| CallError::Api(EntriesError::Script { why: ScriptsError::Faulty { at } });
         look.error().map_or(Ok(()), |error| Err(faulty(error.at)))
     }
@@ -68,13 +79,13 @@ impl<'a, H: TrackHost> EntriesArea<'a, H> {
     async fn edit_of(&self, cx: &CallContext, was: &Held, change: ScriptEntryChangeOwned) -> Reply<EntryEdit> {
         let mut stored = was.shown.entry.clone();
         match change {
-            ScriptEntryChangeOwned::Move(place) => return Ok(EntryEdit { entry: None, to: Some(target(place)?) }),
+            ScriptEntryChangeOwned::Move(place) => return moved(place, was.when),
             ScriptEntryChangeOwned::Script(script) => {
-                self.runnable(cx, script).await?;
+                self.runnable(cx, (script, was.when.runs)).await?;
                 stored.script = script.0;
             }
             ScriptEntryChangeOwned::When(when) => {
-                startable(when)?;
+                startable(was.place, when)?;
                 set_when(&mut stored, when);
             }
             ScriptEntryChangeOwned::Switch(on) => stored.is_on = on,
@@ -128,9 +139,9 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
     async fn put(&self, cx: &CallContext, entry: NewEntryOwned) -> Reply<EntryRef> {
         let session = self.host.session_of(cx)?;
         let target = target(entry.place)?;
-        startable(entry.when)?;
+        startable(Some(entry.place), entry.when)?;
         json(&entry.settings)?;
-        self.runnable(cx, entry.script).await?;
+        self.runnable(cx, (entry.script, entry.when.runs)).await?;
         if held::<H>(&session).len() >= ENTRIES_MAX {
             let max = u32::try_from(ENTRIES_MAX).expect("a small number");
             return Err(CallError::Api(EntriesError::Limit { limit: LimitError::TooMany { max } }));
@@ -242,18 +253,30 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
             }
         }
         if me.kind == ActorKind::Person {
-            track.drop_waiting();
+            track.stop_all();
         }
         session.note(ChangeKind::Scripts);
         Ok(())
     }
 
-    async fn bench(&self, _cx: &CallContext, _span: TimeRange, _late_max: Millis<u32>) -> Reply<()> {
-        refused_unbuilt!("scripts.entries.bench", Some("`scripts.entries.run` runs one entry now."))
+    async fn bench(&self, cx: &CallContext, span: TimeRange, late_max: Millis<u32>) -> Reply<()> {
+        bench::start(self, cx, span, late_max).await
     }
 
-    async fn verify(&self, _cx: &CallContext, _span: Option<TimeRange>) -> Reply<()> {
-        refused_unbuilt!("scripts.entries.verify", None)
+    async fn bench_report(&self, cx: &CallContext) -> Reply<Option<BenchReportOwned>> {
+        Ok(bench::report(&self.host.tracks().of(self.host.session_of(cx)?.key())))
+    }
+
+    async fn verify(&self, cx: &CallContext, span: Option<TimeRange>) -> Reply<()> {
+        checks::verify(self, cx, span).await
+    }
+
+    async fn checks(&self, cx: &CallContext) -> Reply<ChecksOwned> {
+        Ok(checks::found(self.host, &*self.host.session_of(cx)?))
+    }
+
+    async fn fire(&self, cx: &CallContext) -> Reply<bool> {
+        armed::fire(self, cx)
     }
 
     async fn here(&self, cx: &CallContext) -> Reply<Option<EntryHere>> {
@@ -280,19 +303,50 @@ fn unknown(error: &ItemError) -> Option<EntriesError> {
 fn target(place: EntryPlace) -> Reply<TargetOwned> {
     match place {
         EntryPlace::Moment(at) => Ok(TargetOwned::Time(at)),
-        EntryPlace::Stretch(span) if span.start >= span.end => Err(CallError::Api(EntriesError::NoSpan)),
-        EntryPlace::Stretch(_) => Err(invalid(0, "this version starts only entries at a time")),
+        EntryPlace::Stretch(range) | EntryPlace::OnTrack { range, .. } if range.start >= range.end => {
+            Err(CallError::Api(EntriesError::NoSpan))
+        }
+        EntryPlace::Stretch(span) => Ok(TargetOwned::Range(span)),
+        EntryPlace::OnTrack { track, range } => Ok(TargetOwned::Stretch { track, range }),
         EntryPlace::Unknown(_) => Err(invalid(0, "this version does not know this place")),
     }
 }
 
-/// Refuses what this version does not start.
-fn startable(when: EntryWhen) -> Reply<()> {
-    let is_known = !matches!(when.ways, EntryWays::Unknown(_)) && !matches!(when.passes, EntryPasses::Unknown(_));
-    match when.runs {
-        EntryRuns::InPlay if is_known => Ok(()),
-        EntryRuns::InPlay => Err(invalid(0, "this version does not know when that is")),
-        _ => Err(invalid(0, "this version starts entries only in play")),
+/// Moves an entry that runs as `when` says to `place`; refuses where it could not start.
+fn moved(place: EntryPlace, when: EntryWhen) -> Reply<EntryEdit> {
+    startable(Some(place), when)?;
+    Ok(EntryEdit { entry: None, to: Some(target(place)?) })
+}
+
+/// Refuses an entry `at` a place that `when` never starts, or this version does not; `None` for one whose place is gone.
+fn startable(at: Option<EntryPlace>, when: EntryWhen) -> Reply<()> {
+    fits(at, when).and_then(|()| built(at, when)).map_err(|why| invalid(0, why))
+}
+
+/// Whether what `when` says goes with the place `at`: a check sits on a track, and nothing else does.
+fn fits(at: Option<EntryPlace>, when: EntryWhen) -> Result<(), &'static str> {
+    let is_unknown = matches!(when.runs, EntryRuns::Unknown(_))
+        || matches!(when.ways, EntryWays::Unknown(_))
+        || matches!(when.passes, EntryPasses::Unknown(_));
+    if is_unknown {
+        return Err("this version does not know when that is");
+    }
+    match (at, when.runs) {
+        (Some(EntryPlace::OnTrack { .. }), EntryRuns::AsCheck) | (None, _) => Ok(()),
+        (_, EntryRuns::AsCheck) => Err("a check sits on the stretch of a track"),
+        (Some(EntryPlace::OnTrack { .. }), _) => Err("only a check sits on a track"),
+        _ => Ok(()),
+    }
+}
+
+/// Refuses what is not started yet, so that nobody waits for it.
+// TODO(SCR-13): each piece takes its line out: stretches, recordings, checks.
+const fn built(at: Option<EntryPlace>, when: EntryWhen) -> Result<(), &'static str> {
+    match (at, when.runs) {
+        (_, EntryRuns::WhileRecording) => Err("this version does not start entries with a recording"),
+        (_, EntryRuns::AsCheck) => Err("this version does not run checks"),
+        (Some(EntryPlace::Stretch(_)), _) => Err("this version starts only entries at a time"),
+        _ => Ok(()),
     }
 }
 
@@ -304,6 +358,11 @@ fn json(settings: &MaxLen<String, ENTRY_SETTINGS_MAX>) -> Reply<()> {
 
 /// Writes `when`, which [startable] took, into `stored`.
 fn set_when(stored: &mut ScriptEntryOwned, when: EntryWhen) {
+    stored.runs = match when.runs {
+        EntryRuns::WhileRecording => script_entry::EntryRuns::WhileRecording,
+        EntryRuns::AsCheck => script_entry::EntryRuns::AsCheck,
+        EntryRuns::InPlay | EntryRuns::Unknown(_) => script_entry::EntryRuns::InPlay,
+    };
     stored.ways = if when.ways == EntryWays::Both {
         script_entry::EntryWays::Both
     } else {
@@ -314,4 +373,74 @@ fn set_when(stored: &mut ScriptEntryOwned, when: EntryWhen) {
     } else {
         script_entry::EntryPasses::Each
     };
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{fits, set_when, target};
+    use sw_api_types::{RunId, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
+    use sw_items::script_entry::{self, ScriptEntryOwned};
+    use sw_script_api::{EntriesError, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen};
+    use wire_weaver::call::CallError;
+    use ww_api::prelude::MaxLen;
+    use ww_si::Nanos;
+
+    fn range(start: i64, end: i64) -> TimeRange {
+        let time = |at| SessionTime::new(Nanos::new(at));
+        TimeRange { start: time(start), end: time(end) }
+    }
+
+    fn on_track(range: TimeRange) -> EntryPlace {
+        EntryPlace::OnTrack {
+            track: TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(2) },
+            range,
+        }
+    }
+
+    fn when(runs: EntryRuns) -> EntryWhen {
+        EntryWhen { runs, ways: EntryWays::Both, passes: EntryPasses::Once }
+    }
+
+    #[test]
+    fn a_check_sits_on_a_track_and_nothing_else_does() {
+        let span = range(10, 20);
+        let (moment, stretch, track) = (EntryPlace::Moment(span.start), EntryPlace::Stretch(span), on_track(span));
+        for runs in [EntryRuns::InPlay, EntryRuns::WhileRecording] {
+            assert!(fits(Some(moment), when(runs)).is_ok() && fits(Some(stretch), when(runs)).is_ok(), "{runs:?}");
+            assert!(fits(Some(track), when(runs)).is_err(), "{runs:?}");
+        }
+        assert!(fits(Some(track), when(EntryRuns::AsCheck)).is_ok());
+        assert!(fits(Some(moment), when(EntryRuns::AsCheck)).is_err() && fits(Some(stretch), when(EntryRuns::AsCheck)).is_err());
+        assert!(fits(None, when(EntryRuns::AsCheck)).is_ok(), "one whose place is gone may still change");
+    }
+
+    #[test]
+    fn a_place_becomes_what_the_project_takes_and_an_empty_one_is_refused() {
+        let span = range(10, 20);
+        assert!(matches!(target(EntryPlace::Stretch(span)), Ok(TargetOwned::Range(range)) if range == span));
+        assert!(matches!(target(on_track(span)), Ok(TargetOwned::Stretch { range, .. }) if range == span));
+        for empty in [EntryPlace::Stretch(range(20, 20)), on_track(range(20, 10))] {
+            assert!(matches!(target(empty), Err(CallError::Api(EntriesError::NoSpan))), "{empty:?}");
+        }
+    }
+
+    #[test]
+    fn what_starts_an_entry_is_stored() {
+        let mut stored = ScriptEntryOwned {
+            script: 1,
+            runs: script_entry::EntryRuns::InPlay,
+            ways: script_entry::EntryWays::Forwards,
+            passes: script_entry::EntryPasses::Each,
+            is_on: true,
+            settings: MaxLen::default(),
+        };
+        set_when(&mut stored, when(EntryRuns::WhileRecording));
+        assert_eq!(stored.runs, script_entry::EntryRuns::WhileRecording);
+        set_when(&mut stored, when(EntryRuns::AsCheck));
+        let is = (stored.runs, stored.ways, stored.passes);
+        assert_eq!(
+            is,
+            (script_entry::EntryRuns::AsCheck, script_entry::EntryWays::Both, script_entry::EntryPasses::Once)
+        );
+    }
 }

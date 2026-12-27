@@ -3,9 +3,10 @@
 
 use crate::agreed::part;
 use crate::area::EntriesArea;
-use crate::engine::{Entry, Met};
+use crate::engine::{Entry, Left, Met};
 use crate::follow::{Stage, follow};
 use crate::list::{Held, held};
+use crate::stretch;
 use crate::track::{By, NotStarted, Track, Tracks};
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::{Connection, ProjectKey};
@@ -24,6 +25,8 @@ use wire_weaver::call::{BoxFuture, CallError, Error};
 const FOLLOW_TASK: &str = "sw-script-track";
 /// The name of the work that starts one script.
 const START_TASK: &str = "sw-script-entry";
+/// The name of the work that ends a stretch play left.
+const LEAVE_TASK: &str = "sw-script-leave";
 
 /// What the entries need of the app that serves them.
 pub trait TrackHost: ScriptHost {
@@ -49,6 +52,15 @@ pub trait TrackHost: ScriptHost {
         edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>,
         refused: impl FnOnce(&ItemError) -> Option<EntriesError>,
     ) -> Result<EntryRef, CallError<EntriesError>>;
+
+    /// The commands as the caller of `cx`, through the gate.
+    fn caller(self: &Arc<Self>, cx: &CallContext) -> sw_api::Caller;
+
+    /// Takes that the run of `actor` entered the stretch `entry`: what it changes of the tiles is put back at its end.
+    fn tour_began(&self, session: &Self::Session, entry: EntryRef, actor: ActorId);
+
+    /// Takes that play left the stretch `entry`, and puts back what its run changed of the tiles.
+    fn tour_ended(&self, session: &Self::Session, entry: EntryRef);
 }
 
 /// Takes how the timeline of the project the call of `cx` is for plays, as the person's window tells it, and starts what
@@ -170,6 +182,17 @@ impl<H: TrackHost> Stage for Playing<H> {
             track.began(&met, Err(NotStarted::Refused(error.to_string())));
         }
     }
+
+    fn leave(&self, track: &Arc<Track>, left: Left) {
+        let Some((host, session)) = self.open() else { return };
+        let (tasks, track) = (host.tasks().clone(), track.clone());
+        let work = async move { stretch::leave(&host, &session, &track, left).await };
+        // without a task the run goes on until its own end: play goes on too, and nobody waits for it
+        tasks.spawn(LEAVE_TASK, Box::pin(work)).ok();
+    }
+
+    // TODO(SCR-13): each script starts its process when it is due
+    fn prepare(&self, _track: &Arc<Track>, _met: Met) {}
 
     fn changed(&self) {
         if let Some((_, session)) = self.open() {

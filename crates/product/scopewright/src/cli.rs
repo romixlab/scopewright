@@ -159,12 +159,12 @@ pub enum Command {
         #[command(subcommand)]
         command: Config,
     },
-    /// Refuse unknown keys, bad values and unreadable files in every settings file and variable
+    /// Refuse what is wrong in the settings files and variables; with a project's FILE, run its checks: not there yet
     #[command(
-        after_help = "Examples:\n  scopewright check                                every file and variable\n  \
+        after_help = "Examples:\n  scopewright check                                every settings file and variable\n  \
                             scopewright --config bench.toml check            with bench.toml as the project file"
     )]
-    Check,
+    Check(CheckArgs),
     /// Check a script, or try it on the demo dongle without a window
     #[command(after_help = SCRIPT_HELP)]
     Script {
@@ -183,6 +183,23 @@ pub enum Command {
         #[command(subcommand)]
         command: SelfCommand,
     },
+}
+
+/// What `check` takes.
+#[derive(Debug, Default, PartialEq, Eq, clap::Args)]
+pub struct CheckArgs {
+    /// The project whose checks run; left out, the settings are checked
+    #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
+    pub project: Option<PathBuf>,
+    /// Run only the checks that lie within FROM..TO of the project's time, as 1s..2.5s
+    #[arg(long, value_name = "FROM..TO", requires = "project", value_parser = crate::check_cli::span)]
+    pub span: Option<crate::check_cli::Span>,
+    /// Write one page of HTML with the results to FILE; one that is there is replaced
+    #[arg(long, value_name = "FILE", requires = "project", value_hint = ValueHint::FilePath)]
+    pub report: Option<PathBuf>,
+    /// Print the results as one JSON object
+    #[arg(long, requires = "project")]
+    pub json: bool,
 }
 
 /// What `chart` takes.
@@ -514,6 +531,23 @@ mod tests {
         assert!(export(&["bench.wwt", "ADC", "--window", "2"]).is_err(), "a file is in no window");
         assert!(export(&["bench.wwt", "ADC", "--to", "2"]).is_err(), "a time has its unit");
         assert!(Cli::try_parse_from(["scopewright", "export", "bench.wwt", "ADC"]).is_err(), "a format is given");
+    }
+
+    #[test]
+    fn a_check_is_of_the_settings_or_of_a_project() {
+        let check = |line: &[&str]| {
+            let line = ["scopewright", "check"].iter().chain(line);
+            Cli::try_parse_from(line).map(|cli| match cli.command {
+                Some(Command::Check(args)) => args,
+                other => panic!("not a check: {other:?}"),
+            })
+        };
+        assert_eq!(check(&[]).expect("it parses"), super::CheckArgs::default());
+        let args = check(&["bench.wwt", "--span", "1s..", "--json"]).expect("it parses");
+        let from = args.span.map(|span| (span.from, span.to));
+        assert_eq!((from, args.json), (Some((Some(exact_units::Nanos::new(1_000_000_000)), None)), true));
+        assert!(check(&["bench.wwt", "--span", "2s..1s"]).is_err(), "it ends before it starts");
+        assert!(check(&["--json"]).is_err(), "the settings have no JSON");
     }
 
     #[test]

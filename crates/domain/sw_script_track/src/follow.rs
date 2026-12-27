@@ -1,6 +1,6 @@
 //! The task that follows the play of one project and starts what is due.
 
-use crate::engine::{Entry, Met};
+use crate::engine::{Entry, Left, Met};
 use crate::track::Track;
 use core::future::poll_fn;
 use core::pin::pin;
@@ -24,6 +24,12 @@ pub trait Stage: Send + Sync + 'static {
     /// Begins to start `met`, and tells `track` how that went. It never waits for it.
     fn begin(&self, track: &Arc<Track>, met: Met);
 
+    /// Begins to end the run of a stretch that play left. It never waits for it.
+    fn leave(&self, track: &Arc<Track>, left: Left);
+
+    /// Begins to make the script of `met` ready, which is due soon; asked at each look until then. It never waits for it.
+    fn prepare(&self, track: &Arc<Track>, met: Met);
+
     /// Tells the callers that follow the session that an entry went another way.
     fn changed(&self);
 }
@@ -36,8 +42,14 @@ pub async fn follow(stage: impl Stage, track: Arc<Track>) {
             return;
         };
         let step = track.step(&entries, stage.now());
+        for left in step.left {
+            stage.leave(&track, left);
+        }
         for met in step.starts {
             stage.begin(&track, met);
+        }
+        for met in step.soon {
+            stage.prepare(&track, met);
         }
         if step.is_changed {
             stage.changed();
@@ -56,8 +68,9 @@ pub async fn follow(stage: impl Stage, track: Arc<Track>) {
 
 #[cfg(test)]
 mod tests {
-    use crate::engine::Entry;
+    use crate::engine::{Entry, Left, LeftWhy};
     use crate::fake::FakePlay;
+    use crate::follow::Stage as _;
     use crate::track::NotStarted;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
     use sw_api_types::{EntryRef, SessionTime};
@@ -117,6 +130,26 @@ mod tests {
         assert!(matches!(state(&play, 1), Some((ScriptEntryStateOwned::Ran(_), Some(late))) if late == Millis::new(0)));
         play.told(PlayTold::Paused, false);
         assert!(!play.is_followed(), "nothing is left to follow");
+    }
+
+    #[test]
+    fn what_is_due_soon_is_made_ready_once_and_before_its_time() {
+        let mut play = FakePlay::default();
+        play.stage.put(&[moment(1, 3000), moment(2, 1000), moment(3, 1500), moment(4, 1700)]);
+        play.told(plays(0, 0), false);
+        assert_eq!(play.stage.prepared(), [(id(2), time(0)), (id(3), time(0))], "two at most");
+        play.go_to(time(2900));
+        let ready: Vec<_> = play.stage.prepared().into_iter().map(|(entry, _)| entry).collect();
+        assert_eq!(ready, [id(2), id(3), id(4), id(1)]);
+        assert_eq!(play.stage.started().len(), 3, "making one ready starts nothing");
+    }
+
+    #[test]
+    fn a_stretch_that_was_left_is_told_to_the_stage() {
+        let play = FakePlay::default();
+        let left = Left { entry: id(1), why: LeftWhy::Passed };
+        play.stage.leave(&play.track, left);
+        assert_eq!(play.stage.left(), [(left, time(0))]);
     }
 
     #[test]

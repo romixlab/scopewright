@@ -325,7 +325,7 @@ impl TimelinePanel {
         if self.drawn.is_none() {
             let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
             self.empty = none == Ok(true);
-            let menus = scripts::on_lanes(&self.scripts, self.menus(commands));
+            let menus = scripts::on_lanes(&self.scripts, commands.clone(), self.menus(commands));
             let named = (self.seen.clock(), self.seen.id());
             let drawn = none.and_then(|_| Drawn::new(commands, (ctx, &self.home), (menus, &self.sending), named, &self.places))?;
             let drawn = self.drawn.insert(drawn);
@@ -539,7 +539,7 @@ impl Widget for TimelinePanel {
         self.start.publish(ui.ctx(), key, || transport::State::of(&drawn.view, drawn.run(now), now.records));
         transport::now::tell(ui.ctx(), key, (commands.focused(), &drawn.view, self.playback.heard()));
         let (mut chosen, not_drawn) = chosen(ui, shown, card);
-        let scripted = scripts::after(&mut self.scripts, (ui, self.api.as_ref(), &commands), (drawn, now), &mut chosen.0);
+        let scripted = scripts::after(&mut self.scripts, (ui, self.api.as_ref(), &commands), (drawn, now), &mut chosen);
         hints::tell_start(ui.ctx(), session.id);
         let moving = drawn.view.transport().holds() || self.playback.plays();
         let unshared = self.cursor.frame(ui.ctx(), self.api.as_ref(), (&drawn.view, moving));

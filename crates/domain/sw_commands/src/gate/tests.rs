@@ -28,7 +28,7 @@ fn reads_args(names: &[&str], effects: Effects) -> bool {
     let args = Args::of(&resource);
     let verdict = gate.ruled(&CallContext::local(), (&resource, &args));
     assert!(matches!(verdict, Verdict::Allow | Verdict::AllowFor(_)), "{names:?} runs");
-    args.read.get().is_some()
+    args.is_read()
 }
 
 #[test]
