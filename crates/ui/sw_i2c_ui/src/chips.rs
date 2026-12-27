@@ -8,8 +8,8 @@ mod check;
 
 use self::check::{Check, Stage, Told, about_check, told};
 use crate::bus::TileBus;
+use crate::named::name;
 use crate::state::BusState;
-use crate::table::name;
 use egui::{Button, RichText, TextEdit, Ui, WidgetType, vec2};
 use std::collections::BTreeMap;
 use sw_api::sw_library_api::NAME_MAX;
@@ -64,7 +64,7 @@ impl Chips {
             self.row(ui, bus, address);
         }
         if !rest.is_empty() {
-            let more = format!("{} more chips, from {}", rest.len(), hex(rest[0]));
+            let more = format!("Chips from {} on: {}", hex(rest[0]), rest.len());
             let (fold, _) = ve_basics::fold_rest(ui, "sw_i2c_ui::chips::rest", more, |ui| {
                 for &address in rest {
                     self.row(ui, bus, address);
@@ -314,6 +314,7 @@ fn pick_button(ui: &mut Ui, bus: &TileBus, address: u8) -> Option<Act> {
 fn remove_button(ui: &mut Ui, bus: &TileBus, address: u8) -> Option<Act> {
     let is_kept = bus.file().is_some_and(|file| file.chip(address).is_some());
     let why = file_off(bus).or_else(|| (!is_kept).then(|| "The project keeps nothing of this chip".to_owned()));
+    // spirit-level: allow(ui-destructive-unconfirmed) Put the chip back below the list undoes it
     let button = ui.add_enabled(why.is_none(), Button::new("Remove"));
     let label = format!("Remove {}", hex(address));
     name(&button, WidgetType::Button, &label);

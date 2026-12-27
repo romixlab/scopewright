@@ -1,7 +1,7 @@
 //! What the chart reads and asks of the session (I2C-6): the registers recorded now with the values of the last minute,
 //! a timer started or stopped, and the lanes shown on the timeline.
 
-use crate::request::source;
+use crate::calls::source;
 use futures_lite::StreamExt as _;
 use sw_api::Caller;
 use sw_api::sw_api_types::{SessionTime, SourceRefOwned, TimeRange, TrackRef};
@@ -20,9 +20,6 @@ pub(super) const SHOWN: Nanos<i64> = Nanos::new(60_000_000_000);
 
 /// Most values read of a lane: a minute of one every 10 ms, and as many again for a read that takes long.
 const VALUES_MAX: usize = 12_000;
-
-/// Nanoseconds in a millisecond.
-const NANOS_PER_MILLI: f64 = 1e6;
 
 /// How much of the time between two reads a last read may be late and still count as one that came.
 const LATE: f64 = 0.1;
@@ -191,7 +188,8 @@ fn values(block: &SampleBlockOwned) -> Vec<Value> {
 /// How long it is from `a` to `b` in times of `every`.
 pub(super) fn reads_between(a: Nanos<i64>, b: Nanos<i64>, every: Millis<u32>) -> f64 {
     let between = b.get().saturating_sub(a.get()) as f64;
-    between / (f64::from(every.get().max(1)) * NANOS_PER_MILLI)
+    let every: Nanos<i64> = every.convert().expect("u32 milliseconds fit in i64 nanoseconds");
+    between / every.get().max(1) as f64
 }
 
 /// How many reads of `values`, one every `every`, gave no value by `now`: those between two values, and those after the

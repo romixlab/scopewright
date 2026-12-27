@@ -9,8 +9,8 @@ mod reading;
 pub(crate) use cells::{Stretch, named_at};
 
 use crate::bus::TileBus;
+use crate::named::name;
 use crate::state::BusState;
-use crate::table::name;
 use cells::{Cell, Cells, number};
 use egui::{Button, Context, Label, Response, RichText, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType, vec2};
 use reading::Reading;

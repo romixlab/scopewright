@@ -29,7 +29,7 @@ pub fn chip_map(pages: &[RegmapPageOwned]) -> Result<ChipMap, MapError> {
         } else {
             AddressStep::Byte
         },
-        check: info.check.as_ref().map(check),
+        check: info.check.as_ref().map(map_check),
         registers: Vec::new(),
         groups: Vec::new(),
     };
@@ -60,7 +60,8 @@ fn group(groups: &mut Vec<RegisterGroup>, name: &str, follows: bool, address: u1
     }
 }
 
-fn check(told: &ChipCheckOwned) -> ChipCheck {
+/// The check of a map as the library tells it.
+pub fn map_check(told: &ChipCheckOwned) -> ChipCheck {
     let expect = told.expect.iter().zip(told.mask.iter());
     ChipCheck {
         ask: told.ask.to_vec(),

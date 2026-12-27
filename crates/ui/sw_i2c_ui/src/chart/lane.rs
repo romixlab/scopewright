@@ -2,7 +2,7 @@
 //! a line that breaks where a read gave none.
 
 use super::read::{Lane, SHOWN, Value, missed, reads_between};
-use crate::table::name;
+use crate::named::name;
 use egui::{Align, Layout, RichText, Sense, Shape, Stroke, Ui, WidgetType, lerp, pos2, remap, vec2};
 use sw_i2c::watch::{in_unit_of, unit_of};
 use sw_regmap::{ChipRegister, ChipValue};

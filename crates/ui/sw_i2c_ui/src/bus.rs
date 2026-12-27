@@ -2,12 +2,14 @@
 //! the one queue that sends to the bus.
 
 use crate::calls::{self, Line, Loaded, Refusal};
+use crate::line::reply_text;
 use crate::state::{BusPins, BusState, Facts};
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::sync::Arc;
 use sw_api::sw_library_api::{RegmapInfoOwned, UsualChipOwned};
 use sw_api::sw_session_api::ChangeKind;
+use sw_i2c::Reply;
 use sw_i2c::bench::BusFile;
 use sw_i2c::control::{BusAnswer, BusRequest};
 use sw_i2c::{BadBus, Bus};
@@ -37,6 +39,19 @@ pub struct Answered {
     pub request: BusRequest,
     /// The bus's answer, a refusal of its own included, or why it did not get there.
     pub answer: Result<BusAnswer, Refusal>,
+}
+
+impl Answered {
+    /// The bytes the chip sent, or why there are none.
+    pub(crate) fn bytes(&self) -> Result<Vec<u8>, String> {
+        match &self.answer {
+            Ok(BusAnswer::Reply(Reply::Done(bytes))) => Ok(bytes.clone()),
+            Ok(BusAnswer::Reply(refused)) => Err(reply_text(refused)),
+            Ok(BusAnswer::Refused(why)) => Err(why.to_string()),
+            Ok(_) => Err("the bus gave another answer".to_owned()),
+            Err(refusal) => Err(refusal.text.clone()),
+        }
+    }
 }
 
 /// Why nothing was asked or kept.

@@ -3,7 +3,7 @@
 
 use crate::bus::{Ticket, TileBus};
 use crate::draft::{self, Draft, Kind, Limits};
-use crate::table;
+use crate::named;
 use egui::{Button, TextEdit, Ui, WidgetType, vec2};
 use sw_api::sw_library_api::I2cTransactionOwned;
 use sw_i2c::Reply;
@@ -15,7 +15,7 @@ use ve_theme::{Tip, UiExt as _};
 /// Width of the address field, in points.
 const ADDRESS_WIDTH: f32 = 56.0;
 /// Width of the bytes field, in points.
-const BYTES_WIDTH: f32 = 160.0;
+const BYTES_WIDTH: f32 = 104.0;
 /// Width of the length field, in points.
 const LEN_WIDTH: f32 = 40.0;
 
@@ -44,8 +44,9 @@ impl OneLine {
     pub(crate) fn ui(&mut self, ui: &mut Ui, bus: &mut TileBus) {
         self.follow(bus);
         ui.section_header("One transaction", "Sends one transaction now, without saving it");
+        ui.horizontal_wrapped(|ui| self.chip_and_kind(ui));
         ui.horizontal_wrapped(|ui| {
-            self.fields(ui, bus);
+            self.bytes_and_length(ui, bus);
             let why = self.why_not(bus);
             let send = ui.add_enabled(why.is_none(), Button::new("Send"));
             let about = "Sends it now. It also stands on the timeline.";
@@ -116,7 +117,7 @@ impl OneLine {
         }
     }
 
-    fn fields(&mut self, ui: &mut Ui, bus: &TileBus) {
+    fn chip_and_kind(&mut self, ui: &mut Ui) {
         let about = "The chip to talk to, 0x08 to 0x77. It follows the chip you pick.";
         field(ui, &mut self.draft.address, ("Address", about), ADDRESS_WIDTH, None);
         Segmented::new(&mut self.draft.kind)
@@ -125,6 +126,9 @@ impl OneLine {
             .item(Kind::Read, "read", "Reads without naming a register")
             .item(Kind::Write, "write", "Writes the bytes, the register's address first")
             .show(ui);
+    }
+
+    fn bytes_and_length(&mut self, ui: &mut Ui, bus: &TileBus) {
         let kind = self.draft.kind;
         let why = (!kind.writes()).then_some("a plain read writes no bytes. Choose register or write.");
         let about = "The bytes written, in hex, for example 6b 01";
@@ -156,7 +160,7 @@ impl OneLine {
             Some(Came::Failed(why)) => (why.clone(), colors.crit, "It did not get to the chip"),
         };
         let label = ui.colored_label(color, &text);
-        table::name(&label, WidgetType::Label, &format!("Answer: {text}"));
+        named::name(&label, WidgetType::Label, &format!("Answer: {text}"));
         Tip::new("Answer").text(about).show(label);
     }
 }
@@ -166,7 +170,7 @@ fn field(ui: &mut Ui, text: &mut String, (name, about): (&str, &str), width: f32
     Tip::new(name).text(about).show(ui.label(name));
     let edit = TextEdit::singleline(text).min_size(vec2(width, 0.0)).desired_width(width);
     let edit = ui.add_enabled(why.is_none(), edit);
-    table::name(&edit, WidgetType::TextEdit, &format!("{name} of the transaction"));
+    named::name(&edit, WidgetType::TextEdit, &format!("{name} of the transaction"));
     Tip::new(name).text(about).off_because(why).show(edit);
 }
 
@@ -179,5 +183,18 @@ pub(crate) fn reply_text(reply: &Reply) -> String {
         Reply::Nack { byte: Some(byte), .. } => format!("NACK on byte {byte}"),
         Reply::Nack { byte: None, .. } => "NACK".to_owned(),
         Reply::Failed(error) => error.clone(),
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_reply_reads_as_the_bytes_read_or_where_the_chip_refused() {
+        assert_eq!(reply_text(&Reply::Done(vec![0x71, 0x02])), "71 02");
+        assert_eq!(reply_text(&Reply::Done(Vec::new())), "done");
+        assert_eq!(reply_text(&Reply::Nack { part: 0, byte: Some(0) }), "NACK on the address");
+        assert_eq!(reply_text(&Reply::Nack { part: 0, byte: Some(2) }), "NACK on byte 2");
     }
 }

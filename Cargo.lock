@@ -8862,6 +8862,7 @@ dependencies = [
  "serde",
  "sw_actors",
  "sw_api",
+ "sw_capture",
  "sw_commands",
  "sw_devices",
  "sw_fake_device",

@@ -1,15 +1,15 @@
 ---
 id: I2C-3
-title: Register editor in the commander
+title: Register editor in the I2C tile
 status: done
-summary: The commander's register view reads a chip's registers by name and writes them bit by bit, each read back after a write; BQ76952 for now.
+summary: The I2C tile reads a mapped chip's registers by name and writes them bit by bit, each read back after a write.
 code:
   - crates/ui/sw_regmap_ui/src
-  - crates/ui/sw_i2c_ui/src/registers.rs
+  - crates/ui/sw_i2c_ui/src/editor.rs
 tests:
   - crates/ui/sw_regmap_ui/tests/it/main.rs
   - crates/ui/sw_regmap_ui/src/editor/tests.rs
-  - crates/ui/sw_i2c_ui/tests/it/main.rs
+  - crates/ui/sw_i2c_ui/tests/it/registers.rs
 related: [DEC-2]
 ---
 
@@ -21,5 +21,7 @@ related: [DEC-2]
 - Done: Read all reads registers that follow each other in one transfer of at most 32 bytes, where the map's next address
   is the next byte. When the chip refuses it, or the next address is the next register, each is read alone.
 - Done: no chip is chosen by itself: a new tile shows no register and no address until the person picks a chip.
-- Done: each transfer goes out as a row's does, so it stands on the bus's I2C track.
+- Done: the tile shows it for the picked chip where it has a map of the app, the project or this PC, with how often
+  the register picked is read (I2C-6). Another chip or map starts with nothing read.
+- Done: each transfer goes through the bus's one queue, so it stands on the bus's I2C track.
 - Missing: sending subcommands; reading again on a timer is I2C-6.

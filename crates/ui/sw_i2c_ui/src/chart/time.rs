@@ -27,8 +27,7 @@ pub(super) fn parse(typed: &str) -> Result<Millis<u32>, String> {
     if !(f64::from(EVERY_MIN.get())..=f64::from(EVERY_MAX.get())).contains(&millis) {
         return Err(format!("The time between two reads is {} to {}", text(EVERY_MIN), text(EVERY_MAX)));
     }
-    // whole, and within the limits checked above
-    Ok(Millis::new(millis as u32))
+    Ok(Millis::new(millis as u32)) // spirit-level: allow(exact-units-in-bodies) whole, and within the limits checked above
 }
 
 /// `every` in the largest unit it is a whole number of: "250 ms", "2 min".

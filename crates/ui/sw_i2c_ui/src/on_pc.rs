@@ -2,10 +2,10 @@
 //! a project held one (I2C-4). It is a file, so the web build has none.
 
 use crate::bus::TileBus;
+use crate::calls::source;
 use crate::line::OneLine;
-use crate::request::source;
+use crate::named;
 use crate::saved::{Removed, load_button, missing, no_room, undo_button};
-use crate::table;
 use egui::{Button, Context, Ui, WidgetType};
 use sw_api::Caller;
 use sw_api::sw_api_types::SourceRefOwned;
@@ -66,7 +66,7 @@ impl OnPc {
         let mut asked = self.bar(ui, project.as_deref());
         let why = self.why_not();
         for (transaction, at) in self.list.iter().flatten().zip(0usize..) {
-            ui.horizontal(|ui| {
+            ui.horizontal_wrapped(|ui| {
                 if !transaction.name.is_empty() {
                     Tip::new("Name").text("What the transaction is called").show(ui.label(transaction.name.as_str()));
                 }
@@ -75,7 +75,7 @@ impl OnPc {
                 }
                 // spirit-level: allow(ui-destructive-unconfirmed) Undo remove above the list puts it back
                 let remove = ui.add_enabled(why.is_none(), Button::new("Remove"));
-                table::name(&remove, WidgetType::Button, &format!("Remove {} from this PC", at + 1));
+                named::name(&remove, WidgetType::Button, &format!("Remove {} from this PC", at + 1));
                 let about = "Takes it out of the list on this PC; Undo remove puts it back";
                 if Tip::new("Remove").text(about).off_because(why).show(remove).clicked() {
                     asked = Some(Ask::Remove(at));
@@ -103,7 +103,7 @@ impl OnPc {
         let here = self.list.as_deref().unwrap_or_default();
         let why_not = self.why_not();
         let mut asked = None;
-        ui.horizontal(|ui| {
+        ui.horizontal_wrapped(|ui| {
             let lacks = missing(here, project.unwrap_or_default());
             let why = why_not.map(str::to_owned).or_else(|| match project {
                 None => Some("The bus's file is not read".to_owned()),

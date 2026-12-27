@@ -1,66 +1,26 @@
-//! The line, the last and the saved transactions of the tile over the fake bus: what the commander's rows do, without a
-//! row (I2C-4).
+//! The line, the last and the saved transactions of the tile over the fake bus: each sent, changed, removed and put back
+//! (I2C-1, I2C-4).
 
-use crate::{BUS, Bench, CHIP, MONITOR, ROLE};
+use crate::{BUS, Bench, CHIP, MONITOR, ROLE, click, disabled, is_there, shown, type_in, until_there};
 use egui::vec2;
 use egui_kittest::Harness;
-use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_api::sw_library_api::{I2cListOwned, I2cTransactionKindOwned, I2cTransactionOwned};
 use sw_fake_device::I2cStep;
 use sw_i2c_ui::BusTile;
 use sw_panel_testkit::until;
-use sw_panels::PanelApi;
 use sw_tree::Path;
 use sw_tree::device::{self, Reached};
-use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::by_path::PathOp;
 use ww_api::prelude::MaxLen;
 use ww_i2c::I2cAddress;
 use ww_si::Bytes;
 
-/// The tile of [BUS], high enough for all its pieces, with its file read.
+/// The tile of [BUS], high enough for all its pieces.
 fn open(bench: &Bench) -> Harness<'static, BusTile> {
-    let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let pins = PanelApi::on(&bench.commands, runtime.clone());
-    let tile = BusTile::new(bench.api.clone().promises(runtime), pins, ROLE, BUS).expect("a bus");
-    let mut h = sw_ui_testkit::settled(vec2(1000.0, 3000.0), manual, BusTile::ui, tile);
-    ve_theme::setup(&h.ctx);
-    until(&mut h, "the bus and its file", |h| h.state().bus().file().is_some());
-    h
-}
-
-fn click(h: &mut Harness<'_, BusTile>, label: &str) {
-    h.get_by_label(label).click();
-    h.run_steps(2);
-}
-
-/// Types `text` in place of what the field `label` holds.
-fn type_in(h: &mut Harness<'_, BusTile>, label: &str, text: &str) {
-    h.get_by_label(label).focus();
-    h.run_steps(2);
-    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
-    h.run_steps(2);
-    h.get_by_label(label).type_text(text);
-    h.run_steps(2);
-}
-
-fn shown(h: &Harness<'_, BusTile>, label: &str) -> String {
-    h.get_by_label(label).accesskit_node().value().unwrap_or_default()
-}
-
-fn disabled(h: &Harness<'_, BusTile>, label: &str) -> bool {
-    h.get_by_label(label).accesskit_node().is_disabled()
-}
-
-fn is_there(h: &Harness<'_, BusTile>, label: &str) -> bool {
-    h.query_by_label(label).is_some()
-}
-
-/// Draws until something is labelled `label`.
-fn until_there(h: &mut Harness<'_, BusTile>, label: &str) {
-    until(h, label, |h| is_there(h, label));
+    crate::open(bench, vec2(1000.0, 3000.0))
 }
 
 /// Puts a read of `register` of the chip at `address` into the line.

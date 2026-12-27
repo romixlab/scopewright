@@ -8,12 +8,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- The I2C tile draws the bus as wires, turns it on, scans it and says why it does not work (I2C-4).
+- The I2C tile draws the bus as wires, turns it on, scans it and says why it fails (I2C-4).
 - The I2C tile names, checks and adds chips, and takes register maps of the project and this PC (I2C-4, I2C-5).
 - The I2C tile sends one transaction without a row, and lists the last and the saved ones (I2C-4).
 - An I2C chip without a register map shows its bytes as a grid; named bytes become a map (I2C-5).
 - Register maps are read from and written to TOML files; a mistake is refused with its line (I2C-5).
 - An I2C register read on a timer records its values as a lane and shows them as a chart (I2C-6).
+- The I2C tile shows a chip's registers by name, from any register map of the app, project or PC (I2C-3).
 - `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
 - `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
 - `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).
@@ -198,6 +199,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The I2C tile took the place of the I2C commander; its saved lists and saved layouts still open (I2C-1).
 - The register editor takes any register map, shows bits as cells and opens with no register picked (I2C-3).
 - The board in the Pins and Device panels and the dips of the Power panel grow with their tile (DEV-2).
 - The Portwright's picture is drawn from its KiCad file; a chip's pad lights with what it carries (DEV-39).

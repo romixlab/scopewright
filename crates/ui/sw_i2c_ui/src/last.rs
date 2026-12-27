@@ -4,12 +4,12 @@
 //! Missing: who sent a transaction, which the lane does not say.
 
 use crate::bus::TileBus;
+use crate::calls::source;
 use crate::draft::{self, spelled};
 use crate::lane::{self, News, Seen};
 use crate::line::OneLine;
-use crate::request::source;
+use crate::named;
 use crate::sent::{Run, SentLine, SentLines, Timer};
-use crate::table;
 use egui::{Button, Context, RichText, ScrollArea, Ui, WidgetType};
 use sw_api::sw_items::i2c::{I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
 use sw_api::sw_library_api::I2cTransactionOwned;
@@ -190,9 +190,9 @@ fn row(ui: &mut Ui, (line, at): (&SentLine, usize), bus: &mut TileBus, why: Opti
         (None, None) => Some("It has more parts or bytes than the line above holds"),
         (Some(_), None) => None,
     };
-    let clicked = ui.horizontal(|ui| {
+    let clicked = ui.horizontal_wrapped(|ui| {
         let sent = ui.add_enabled(why.is_none(), Button::new(RichText::new(&text).monospace()).frame(false));
-        table::name(&sent, WidgetType::Button, &format!("Last {at}: {text}"));
+        named::name(&sent, WidgetType::Button, &format!("Last {at}: {text}"));
         let about = match line.run {
             Some(_) => "A timer reads it. Its reads share one line here; the timeline shows each. A click sends it once.",
             None => "A click puts it into the line above and sends it again.",
@@ -232,7 +232,7 @@ fn answer(ui: &mut Ui, call: &I2cCallOwned, at: usize) {
         colors.crit
     };
     let shown = ui.colored_label(color, &text);
-    table::name(&shown, WidgetType::Label, &format!("Answer of last {at}: {text}"));
+    named::name(&shown, WidgetType::Label, &format!("Answer of last {at}: {text}"));
     Tip::new("Answer").text(whole).show(shown);
 }
 
@@ -256,24 +256,27 @@ fn answer_text(call: &I2cCallOwned) -> (String, String) {
     (said.clone(), said)
 }
 
+/// The bytes `call` wrote first, and those it read after them; `None` for another order.
+fn written_and_read(call: &I2cCallOwned) -> Option<(&[u8], Option<&[u8]>)> {
+    match call.parts.as_slice() {
+        [I2cPartOwned::Write { data }] => Some((data, None)),
+        [I2cPartOwned::Write { data }, I2cPartOwned::Read { data: read, .. }] => Some((data, Some(read))),
+        _ => None,
+    }
+}
+
 /// What `call` read or wrote, where the chip's map names the register: `Bus Voltage: 3.300 V`.
 fn meaning(bus: &mut TileBus, call: &I2cCallOwned) -> Option<String> {
     let I2cAddress::Seven(address) = call.addr else { return None };
     let map = bus.file()?.chip(address.value())?.map.clone()?;
     let map = bus.map(&map)?.ok()?;
-    let (written, read) = match call.parts.as_slice() {
-        [I2cPartOwned::Write { data }] => (data, None),
-        [I2cPartOwned::Write { data }, I2cPartOwned::Read { data: read, .. }] => (data, Some(read)),
-        _ => return None,
-    };
+    let (written, read) = written_and_read(call)?;
     let register = map.registers.iter().find(|register| written.starts_with(&map.pointer(register)))?;
-    let value = match read {
-        Some(read) => register.from_bus(read).map(|raw| format!(": {}", register.text(raw))),
-        None => {
-            let value = written.strip_prefix(map.pointer(register).as_slice())?;
-            register.from_bus(value).map(|raw| format!(" set to {}", register.text(raw)))
-        }
+    let (bytes, word) = match read {
+        Some(read) => (read, ": "),
+        None => (written.strip_prefix(map.pointer(register).as_slice())?, " set to "),
     };
-    let value = value.filter(|_| call.outcome == I2cOutcomeOwned::Done).unwrap_or_default();
+    let raw = register.from_bus(bytes).filter(|_| call.outcome == I2cOutcomeOwned::Done);
+    let value = raw.map(|raw| format!("{word}{}", register.text(raw))).unwrap_or_default();
     Some(format!("{}{value}", register.name))
 }

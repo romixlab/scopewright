@@ -111,26 +111,47 @@ impl Draft {
     /// The transaction, without a name, on a bus with `limits`; or why it is none, or one the bus does not do.
     pub(crate) fn transaction(&self, limits: &Limits) -> Result<I2cTransactionOwned, String> {
         let addr = address(&self.address, limits).map_err(|why| format!("address: {why}"))?;
-        let bytes = |max| parse_bytes(&self.bytes, max).map_err(|e| format!("bytes: {e}"));
-        let len = || parse_len(&self.len, limits.read).map_err(|e| format!("length: {e}"));
-        let kind = match self.kind {
-            Kind::Read => I2cTransactionKindOwned::Read { len: len()? },
-            Kind::Register => {
-                let write = bytes(limits.register)?;
-                if write.is_empty() {
-                    return Err("bytes: a register read writes the register's address first".to_owned());
-                }
-                I2cTransactionKindOwned::WriteRead { write: bounded(write)?, len: len()? }
-            }
-            Kind::Write => {
-                let data = bytes(limits.write)?;
-                if data.is_empty() && !limits.has_empty_write {
-                    return Err("bytes: this bus writes at least one byte".to_owned());
-                }
-                I2cTransactionKindOwned::Write { data: bounded(data)? }
-            }
-        };
-        Ok(I2cTransactionOwned { name: MaxLen::default(), addr, kind })
+        Ok(I2cTransactionOwned { name: MaxLen::default(), addr, kind: self.typed(limits)? })
+    }
+
+    /// What it does, on a bus with `limits`.
+    fn typed(&self, limits: &Limits) -> Result<I2cTransactionKindOwned, String> {
+        Ok(match self.kind {
+            Kind::Read => I2cTransactionKindOwned::Read { len: self.typed_len(limits)? },
+            Kind::Register => I2cTransactionKindOwned::WriteRead {
+                write: bounded(some(self.typed_bytes(limits.register)?, "a register read writes the register's address first")?)?,
+                len: self.typed_len(limits)?,
+            },
+            Kind::Write => I2cTransactionKindOwned::Write { data: bounded(self.typed_data(limits)?)? },
+        })
+    }
+
+    /// The bytes of a write.
+    fn typed_data(&self, limits: &Limits) -> Result<Vec<u8>, String> {
+        let data = self.typed_bytes(limits.write)?;
+        if limits.has_empty_write {
+            Ok(data)
+        } else {
+            some(data, "this bus writes at least one byte")
+        }
+    }
+
+    /// The bytes, at most `len_max` of them.
+    fn typed_bytes(&self, len_max: usize) -> Result<Vec<u8>, String> {
+        parse_bytes(&self.bytes, len_max).map_err(|e| format!("bytes: {e}"))
+    }
+
+    fn typed_len(&self, limits: &Limits) -> Result<Bytes<u16>, String> {
+        parse_len(&self.len, limits.read).map_err(|e| format!("length: {e}"))
+    }
+}
+
+/// `bytes`, or `why` there must be one.
+fn some(bytes: Vec<u8>, why: &str) -> Result<Vec<u8>, String> {
+    if bytes.is_empty() {
+        Err(format!("bytes: {why}"))
+    } else {
+        Ok(bytes)
     }
 }
 
@@ -147,7 +168,7 @@ fn address(text: &str, limits: &Limits) -> Result<I2cAddress, String> {
 }
 
 /// `bytes` within the limit `N`, which [parse_bytes] held them to.
-fn bounded<const N: usize>(bytes: Vec<u8>) -> Result<MaxLen<Vec<u8>, N>, String> {
+pub(crate) fn bounded<const N: usize>(bytes: Vec<u8>) -> Result<MaxLen<Vec<u8>, N>, String> {
     MaxLen::new(bytes).map_err(|e| format!("bytes: {e}"))
 }
 

@@ -4,7 +4,7 @@
 
 use crate::bus::TileBus;
 use crate::chips::{file_off, hex};
-use crate::table::name;
+use crate::named::name;
 use egui::{Ui, WidgetType};
 use sw_api::sw_library_api::{RegmapInfoOwned, RegmapOrigin};
 use ve_theme::props::notice;
@@ -161,7 +161,7 @@ fn group(ui: &mut Ui, title: &str, maps: &[&RegmapInfoOwned], chosen: Option<&st
         choice = choice.or(button(ui, map, chosen));
     }
     if !rest.is_empty() {
-        let more = format!("{} more maps", rest.len());
+        let more = format!("The rest of the maps: {}", rest.len());
         let (fold, inner) = ve_basics::fold_rest(ui, ("sw_i2c_ui::pick", title), more, |ui| {
             rest.iter().fold(None, |choice: Option<Choice>, map| {
                 let clicked = button(ui, map, chosen);

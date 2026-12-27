@@ -2,7 +2,7 @@
 //! one, its values show as a chart, and a read without an answer is a gap. Each wait is for what the window shows, never
 //! for a time.
 
-use crate::{BUS, Bench, CHIP, MONITOR, ROLE};
+use crate::{Bench, CHIP, MONITOR};
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -15,9 +15,7 @@ use sw_i2c::bench::{BusChip, RegisterTimer};
 use sw_i2c::control::{self, BusRequest, SPEED_PRESET};
 use sw_i2c_ui::{BusState, BusTile};
 use sw_panel_testkit::until;
-use sw_panels::PanelApi;
 use sw_regmap::RegisterWidth;
-use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use ww_si::Millis;
 
 /// A register of the battery monitor that reads as a number.
@@ -35,10 +33,7 @@ fn tile(bench: &Bench, address: u8) -> Harness<'static, BusTile> {
     let bus = &bench.device.i2cs()[0];
     bus.start_off();
     bus.set_level(3_300);
-    let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let pins = PanelApi::on(&bench.commands, runtime.clone());
-    let tile = BusTile::new(bench.api.clone().promises(runtime), pins, ROLE, BUS).expect("a bus");
-    let mut h = sw_ui_testkit::settled(vec2(760.0, 1600.0), manual, BusTile::ui, tile);
+    let mut h = crate::open(bench, vec2(760.0, 1600.0));
     until(&mut h, "the bus and its file", |h| {
         h.state().bus().state() != BusState::Reading && h.state().bus().file().is_some()
     });
@@ -189,12 +184,7 @@ fn every(h: &Harness<'_, BusTile>) -> Vec<Millis<u32>> {
 
 /// Types `text` as the time between two reads.
 fn type_time(h: &mut Harness<'_, BusTile>, text: &str) {
-    const FIELD: &str = "Time between two reads";
-    click(h, FIELD);
-    until(h, "the field with the keyboard", |h| h.get_by_label(FIELD).accesskit_node().is_focused());
-    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
-    h.step();
-    h.get_by_label(FIELD).type_text(text);
-    h.step();
+    crate::until_there(h, "Time between two reads");
+    crate::type_in(h, "Time between two reads", text);
     h.key_press(egui::Key::Enter);
 }

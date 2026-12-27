@@ -2,12 +2,11 @@
 //! the tile never waits behind a long range.
 
 use super::cells::{Cells, Stretch};
-use crate::bus::{Answered, Ticket, TileBus};
-use crate::rows::{Kind, bounded, reply_text};
+use crate::bus::{Ticket, TileBus};
+use crate::draft::bounded;
 use std::collections::VecDeque;
 use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
-use sw_i2c::Reply;
-use sw_i2c::control::{BusAnswer, BusRequest};
+use sw_i2c::control::BusRequest;
 use sw_regmap::RegisterWidth;
 use ww_api::prelude::MaxLen;
 use ww_i2c::I2cAddress;
@@ -71,7 +70,7 @@ impl Reading {
             }
             Asked::Piece(ticket, piece) => {
                 let Some(answered) = bus.answer(ticket) else { return Some(self) };
-                match bytes_of(answered) {
+                match answered.bytes() {
                     Ok(data) => cells.take(piece, &data),
                     Err(why) => cells.fail(piece, &why),
                 }
@@ -125,17 +124,6 @@ fn request(chip: u8, piece: Stretch, width: RegisterWidth) -> Result<BusRequest,
         addr: I2cAddress::seven(chip).ok_or_else(|| format!("0x{chip:02X} is no 7-bit address"))?,
         kind,
     }))
-}
-
-/// The bytes the chip sent, or why there are none.
-fn bytes_of(answered: &Answered) -> Result<Vec<u8>, String> {
-    match &answered.answer {
-        Ok(BusAnswer::Reply(Reply::Done(data))) => Ok(data.clone()),
-        Ok(BusAnswer::Reply(refused)) => Err(reply_text(refused, Kind::WriteRead)),
-        Ok(BusAnswer::Refused(why)) => Err(why.to_string()),
-        Ok(_) => Err("the bus answered something else".to_owned()),
-        Err(refusal) => Err(refusal.text.clone()),
-    }
 }
 
 #[cfg(test)]

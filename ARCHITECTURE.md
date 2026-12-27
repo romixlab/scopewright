@@ -35,9 +35,8 @@ depend on. [spirit_level](https://github.com/romixlab/spirit_level) checks the r
 | `product` | the app and the decoder worker | all but `tests` |
 | `tests` | a fake device and the headless UI harness, for tests only | all but `product` |
 
-A feature comes in pairs: a model crate without a user interface, then a `_ui` crate with its panels. The I2C
-commander, for example, is `sw_i2c` (transactions, saved command lists) and `sw_i2c_ui` (the window that sends
-them). A command-line tool, the worker and the tests use the model crate and never pull in egui.
+A feature comes in pairs: a model crate without a user interface, then a `_ui` crate with its panels. The tile of an
+I2C bus, for example, is `sw_i2c` (transactions, what is kept of a bus) and `sw_i2c_ui` (the tile that sends them). A command-line tool, the worker and the tests use the model crate and never pull in egui.
 
 ## Commands, agents and MCP
 
@@ -210,7 +209,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |
 | [`sw_export_ui`](crates/ui/sw_export_ui) | ui | The export window: what is exported, the format, its settings, a preview, and the file it goes to |
 | [`sw_gpio_ui`](crates/ui/sw_gpio_ui) | ui | The GPIO pin table: mode, level, pull and speed per pin, read and set |
-| [`sw_i2c_ui`](crates/ui/sw_i2c_ui) | ui | The I2C commander: transactions to send, saved per device, with the register editor |
+| [`sw_i2c_ui`](crates/ui/sw_i2c_ui) | ui | The tile of an I2C bus: its power, chips, registers and transactions |
 | [`sw_import_ui`](crates/ui/sw_import_ui) | ui | The import windows: file choice, column mapping, preview |
 | [`sw_inspector_ui`](crates/ui/sw_inspector_ui) | ui | The inspector of the selection and the item table, driven by the shared view |
 | [`sw_lane_ui`](crates/ui/sw_lane_ui) | ui | Small lanes in a panel: a device's value over the last seconds, drawn as the timeline draws it, with its menu and its click |

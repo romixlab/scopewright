@@ -201,8 +201,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - ✅ [I2C-1 Commander](features/i2c/I2C-1-commander.md): Read, write and write-read transactions, saved per device.
 - ✅ [I2C-2 Transactions on the timeline](features/i2c/I2C-2-transactions-on-the-timeline.md): Every call the session sends to an I2C bus is a span on the bus's track, from request to answer.
-- ✅ [I2C-3 Register editor in the commander](features/i2c/I2C-3-register-editor-in-the.md): The commander's register view reads a chip's registers by name and writes them bit by bit, each read back after a write; BQ76952 for now.
-- 🚧 [I2C-4 Bus tile](features/i2c/I2C-4-bus-tile.md): One tile per bus turns it on, scans it, and says why it does not work.
+- ✅ [I2C-3 Register editor in the I2C tile](features/i2c/I2C-3-register-editor-in-the.md): The I2C tile reads a mapped chip's registers by name and writes them bit by bit, each read back after a write.
+- ✅ [I2C-4 Bus tile](features/i2c/I2C-4-bus-tile.md): One tile per bus turns it on, scans it, and says why it does not work.
 - 🚧 [I2C-5 Chips without a map, and map files](features/i2c/I2C-5-chips-without-a-map.md): A chip without a register map shows as a grid of bytes, and named bytes become a map file.
 - 🧪 [I2C-6 A register on a timer](features/i2c/I2C-6-register-on-a-timer.md): A register read again and again is a source like an ADC channel, always recorded.
 

@@ -1,10 +1,9 @@
 //! The check of one chip: it is asked what its map says, and only an answer that fits makes it "checked".
 
 use crate::bus::{Answered, Ticket, TileBus};
-use crate::rows::{Kind, bounded, reply_text};
-use sw_api::sw_library_api::{ChipCheckOwned, I2cTransactionKindOwned, I2cTransactionOwned, RegmapInfoOwned};
-use sw_i2c::Reply;
-use sw_i2c::control::{BusAnswer, BusRequest};
+use crate::draft::bounded;
+use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned, RegmapInfoOwned};
+use sw_i2c::control::BusRequest;
 use sw_regmap::{ChipCheck, ExpectedByte};
 use ww_api::prelude::MaxLen;
 use ww_i2c::I2cAddress;
@@ -62,7 +61,7 @@ impl Check {
             Stage::Reading(ticket) => (ticket, true),
             Stage::Met | Stage::Failed(_) => return false,
         };
-        let Some(answer) = bus.answer(ticket).map(came_back) else {
+        let Some(answer) = bus.answer(ticket).map(Answered::bytes) else {
             return false;
         };
         let check = &self.map.check;
@@ -94,20 +93,10 @@ pub(super) fn told(bus: &mut TileBus, address: u8) -> Result<Vec<Told>, String> 
     };
     let maps = bus.maps().map_err(|why| format!("The register maps cannot be listed: {why}"))?;
     let told = maps.iter().filter(fits).filter_map(|map| {
-        let check = map.check.as_ref().map(check_of).filter(|check| !check.expect.is_empty())?;
+        let check = map.check.as_ref().map(sw_i2c::map_check).filter(|check| !check.expect.is_empty())?;
         Some(Told { id: map.id.to_string(), chip: map.chip.to_string(), check })
     });
     Ok(told.collect())
-}
-
-/// A check as the library tells it.
-fn check_of(told: &ChipCheckOwned) -> ChipCheck {
-    let expect = told.expect.iter().zip(told.mask.iter());
-    ChipCheck {
-        ask: told.ask.to_vec(),
-        from: told.from.to_vec(),
-        expect: expect.map(|(&value, &mask)| ExpectedByte { mask, value }).collect(),
-    }
 }
 
 /// What a check with `map` does, byte for byte.
@@ -157,17 +146,6 @@ fn sent(bus: &mut TileBus, address: u8, kind: Result<I2cTransactionKindOwned, St
     match ticket {
         Ok(ticket) => stage(ticket),
         Err(why) => Stage::Failed(format!("not sent: {why}")),
-    }
-}
-
-/// The bytes a chip answered, or why there are none.
-fn came_back(answered: &Answered) -> Result<Vec<u8>, String> {
-    match &answered.answer {
-        Ok(BusAnswer::Reply(Reply::Done(bytes))) => Ok(bytes.clone()),
-        Ok(BusAnswer::Reply(reply)) => Err(reply_text(reply, Kind::WriteRead)),
-        Ok(BusAnswer::Refused(error)) => Err(error.to_string()),
-        Ok(_) => Err("the bus gave another answer".to_owned()),
-        Err(refusal) => Err(refusal.text.clone()),
     }
 }
 

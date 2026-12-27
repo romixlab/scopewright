@@ -10,4 +10,4 @@ The register and bit-field editor over a register map of `sw_regmap` (I2C-3).
   the next byte. Otherwise it reads each alone.
 - A register that was written is read back, and only then shows its new value.
 
-Layer `ui`. The I2C commander (`sw_i2c_ui`) holds it.
+Layer `ui`. The tile of an I2C bus (`sw_i2c_ui`) holds it.

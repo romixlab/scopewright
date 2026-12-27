@@ -356,7 +356,7 @@ What each reads and asks, and what the mock serves of it:
 - `sw_regmap` is data: registers, bit fields, enumerations, scaling with units. It is `no_std`.
 - The decoder reads I2C calls and transactions (`sw_items`) and writes `sw_items::registers::RegisterAccess`.
 - `sw_commands/src/regmaps.rs` serves `library.regmaps` and `library.regmap`, page by page.
-- The editor lives in `sw_regmap_ui` and is shown inside the I2C commander. It writes with the commander's own I2C
+- The editor lives in `sw_regmap_ui` and is shown inside the tile of an I2C bus. It writes with the tile's own I2C
   commands, so each write is on the bus's track.
 
 ### 8. GPIO table and edges
