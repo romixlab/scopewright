@@ -10,6 +10,7 @@
 #[cfg(not(target_arch = "wasm32"))]
 mod alone;
 pub(crate) mod develop;
+pub(crate) mod floats;
 
 use eframe::egui;
 use egui::{Id, Rect, ViewportId};

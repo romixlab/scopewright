@@ -9,6 +9,7 @@ use ve_picture::{Blank, Picture, Shot, Why};
 use ww_si::Percent;
 
 use crate::pictures::develop::Cut;
+use crate::pictures::floats::Floats;
 
 /// What a spot the viewer may not see is filled with.
 // spirit-level: allow(ui-colour-literal) a blanked spot of a film is the same grey in every theme, as in `ve_picture`
@@ -45,6 +46,8 @@ pub(super) struct Framing {
     pub(super) cut: Cut,
     /// What is not to be seen of it, in the window's points.
     pub(super) grey: Vec<Rect>,
+    /// The tiles there, for what floats over them.
+    pub(super) floats: Floats,
     /// Where the mouse pointer is, when it is to be on the film.
     pub(super) pointer: Option<Pos2>,
 }
@@ -77,7 +80,10 @@ pub(super) fn develop_frame(shot: &Shot, framing: &Framing, look: Look, size: Op
             blanked.push(why);
         }
     }
-    let grey: Vec<Rect> = framing.grey.iter().filter_map(|rect| picture.at(*rect)).collect();
+    let grey: Vec<Rect> = {
+        let floats = framing.floats.private(shot).into_iter().map(|(rect, _)| rect);
+        framing.grey.iter().copied().chain(floats).filter_map(|rect| picture.at(rect)).collect()
+    };
     for rect in &grey {
         fill(&mut picture, rect.expand(1.0), GREY);
     }

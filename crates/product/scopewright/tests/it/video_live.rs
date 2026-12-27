@@ -29,7 +29,7 @@ use crate::lasso::{run_script, screens};
 use crate::project_layout::on_files;
 use crate::settled::TestSession;
 use crate::tabs::{SOUND_LANE, hum};
-use crate::ui::{Settled, app_on};
+use crate::ui::{Settled, app_on, app_started, layered};
 
 pub(crate) type App = Harness<'static, Settled>;
 
@@ -206,7 +206,7 @@ pub(crate) fn stop(h: &mut App, session: &TestSession, clip: ClipId) -> ClipInfo
     }
 }
 
-fn info(session: &TestSession, clip: ClipId) -> ClipInfoOwned {
+pub(crate) fn info(session: &TestSession, clip: ClipId) -> ClipInfoOwned {
     session.commands().clips().one(Looks::Person, clip).expect("it is in the list")
 }
 
@@ -232,10 +232,15 @@ pub(crate) fn pictures(session: &TestSession, clip: ClipId) -> Vec<MovieFrame> {
 
 /// The part of `frame` that is `colour`, 0 to 1.
 pub(crate) fn part(frame: &MovieFrame, colour: Color32) -> f64 {
+    part_of(&frame.rgba, colour)
+}
+
+/// The part of the pixels `rgba` that is `colour`, 0 to 1.
+pub(crate) fn part_of(rgba: &[u8], colour: Color32) -> f64 {
     let [r, g, b, _] = colour.to_array();
     let is_near = |pixel: &&[u8]| pixel.iter().zip([r, g, b]).all(|(is, should)| is.abs_diff(should) <= OFF_MAX);
-    let pixels = frame.rgba.len() / 4;
-    frame.rgba.chunks_exact(4).filter(is_near).count() as f64 / pixels.max(1) as f64
+    let pixels = rgba.len() / 4;
+    rgba.chunks_exact(4).filter(is_near).count() as f64 / pixels.max(1) as f64
 }
 
 /// No picture of `clip` shows the blue tile, and each shows the red one.
@@ -294,6 +299,23 @@ pub(crate) fn area(session: &TestSession, outline: Rect) -> sw_commands::AreaHol
     };
     let picture = std::sync::Arc::new(PictureOwned { size, about, png: cut_list([]) });
     session.commands().keep_area(area, picture).expect("room for it")
+}
+
+/// PLAT-82: the person stops a film in a window too narrow for the rest of its bottom bar.
+#[test]
+fn a_film_is_stopped_in_a_narrow_window() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h, [red, _]) = app(folder.path());
+    let clip = film(&mut h, &session, red);
+    go_on(&mut h, &session, clip, 2);
+    for width in [700.0, 420.0, 300.0] {
+        h.set_size(egui::vec2(width, 600.0));
+        h.run_steps(6);
+        let stop = h.get_by_label("Stop the video of Red").rect();
+        assert!(h.ctx.content_rect().contains_rect(stop), "in reach at {width}: {stop}");
+    }
+    h.get_by_label("Stop the video of Red").click();
+    until(&mut h, "it is saved", |_| matches!(info(&session, clip).state, ClipStateOwned::Ready(_)));
 }
 
 #[test]
@@ -386,7 +408,8 @@ fn a_film_ends_at_the_length_it_was_given() {
 fn a_password_is_blank_on_every_picture() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let session = on_files(folder.path());
-    let mut h = app_on(session.clone());
+    // no note about a disk that runs short lies over the tile, whichever PC the test runs on
+    let mut h = app_started(session.clone(), layered(&[("data.keep_free", "0")]));
     let tile = open(&mut h, &session, Paint::new(Shows::Password));
     let clip = film(&mut h, &session, tile);
     go_on(&mut h, &session, clip, 6);

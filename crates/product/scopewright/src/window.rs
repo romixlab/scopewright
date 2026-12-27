@@ -425,7 +425,7 @@ impl Window {
         let slots = slots
             .bottom_left(record::item(&transport))
             .bottom_content(record::TRANSPORT, |ui| pressed.set(transport.ui(ui)));
-        // a bar too narrow for all folds its left from the last on: the films and their stop buttons go late
+        // a bar too narrow for all folds everything but the films: the button that stops one stays in reach
         let slots = match self.films.as_mut() {
             Some(films) => films.chips(slots, ui.ctx()),
             None => slots,

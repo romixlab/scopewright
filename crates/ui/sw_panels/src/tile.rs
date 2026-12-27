@@ -10,7 +10,7 @@ use sw_agent::TileId;
 use sw_api::sw_api_types::TileNumber;
 use ve_picture::Place;
 use ve_widget::Widget;
-use ve_widget::ve_frame::{TileKey, clicked_header, drawn_tile};
+use ve_widget::ve_frame::{TileKey, clicked_header, drawn_root, drawn_tile};
 
 /// Most tiles told in one frame of a window.
 const TILES_MAX: usize = 64;
@@ -83,7 +83,8 @@ pub fn tell(ui: &Ui, widget: &dyn Widget, is: Is) {
     let told = Told {
         key: tile,
         held: held(widget),
-        place: Place::of(ui, ui.max_rect(), ui.unique_id()),
+        // of the frame, as everything the tile floats is
+        place: Place::of(ui, ui.max_rect(), drawn_root(ctx).unwrap_or(ui.unique_id())),
         kind: widget.typetag_name(),
         title: widget.widget_text().text().to_owned(),
         base_title: widget.base_title(),
