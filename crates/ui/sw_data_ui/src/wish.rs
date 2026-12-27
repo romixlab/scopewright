@@ -38,18 +38,14 @@ pub(crate) fn take_made(ctx: &egui::Context, session: SessionId) -> Option<DataP
     Across::of(ctx).show(ctx, |Made(held)| held.take_if(|(of, _)| *of == session).map(|(_, path)| path))
 }
 
-/// The last wish no window took yet, with the session it was made in.
-#[derive(Default)]
-struct Wished(Option<(SessionId, DataWish)>);
-
 /// Keeps `wish`, made in `session`, for the app, over an earlier one it did not take.
 pub(crate) fn tell(ctx: &egui::Context, session: SessionId, wish: DataWish) {
-    Across::of(ctx).change(|Wished(held)| *held = Some((session, wish)));
+    Across::of(ctx).hand(session, wish);
 }
 
 /// What the Data page asked since the last call, in any window, in a session that `is_own`; the app follows it.
 pub fn take_wish(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Option<DataWish> {
-    Across::of(ctx).show(ctx, |Wished(held)| held.take_if(|(session, _)| is_own(*session)).map(|(_, wish)| wish))
+    Across::of(ctx).take(ctx, is_own)
 }
 
 #[cfg(test)]

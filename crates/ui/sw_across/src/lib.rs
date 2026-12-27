@@ -72,6 +72,15 @@ impl std::fmt::Debug for Across {
 /// A value the windows share, with the windows that show it.
 struct Common<T>(Mutex<(T, Viewers)>);
 
+/// The last value of its type that a window left for another part of the app, with the session it was left in.
+struct Left<K, T>(Option<(K, T)>);
+
+impl<K, T> Default for Left<K, T> {
+    fn default() -> Self {
+        Self(None)
+    }
+}
+
 impl Across {
     /// What the window of `ctx` shares with the others; one of its own until it was given another.
     pub fn of(ctx: &egui::Context) -> Self {
@@ -126,6 +135,16 @@ impl Across {
         let mut held = locked(&common.0);
         held.1.mark(seen);
         f(&mut held.0)
+    }
+
+    /// Leaves `what` in the session `of` until [Self::take] takes it, over an earlier one of its type that nobody took.
+    pub fn hand<K: Send + 'static, T: Send + 'static>(&self, of: K, what: T) {
+        self.change(|Left(held)| *held = Some((of, what)));
+    }
+
+    /// Takes what [Self::hand] left, once, where `is_own` says that its session is the one of the window of `ctx`.
+    pub fn take<K: Copy + Send + 'static, T: Send + 'static>(&self, ctx: &egui::Context, is_own: impl Fn(K) -> bool) -> Option<T> {
+        self.show(ctx, |Left(held)| held.take_if(|(of, _)| is_own(*of)).map(|(_, what)| what))
     }
 
     /// Changes the value of type `T` and wakes the windows that show it.
