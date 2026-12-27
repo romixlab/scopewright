@@ -290,6 +290,16 @@ impl TileBus {
         None
     }
 
+    /// Has the register map `id` read anew when it is asked for next: its file changed.
+    pub(crate) fn forget_map(&mut self, id: &str) {
+        self.read_maps.remove(id);
+    }
+
+    /// The command API, for a call of a piece that is no request to the bus.
+    pub(crate) const fn api(&self) -> &Api {
+        &self.api
+    }
+
     /// The chips that may sit at `address`, read when they are first asked for: `None` while they are on their way.
     pub fn chips_at(&mut self, address: u8) -> Option<Result<Vec<UsualChipOwned>, String>> {
         if let Some(chips) = self.usual.get(&address) {

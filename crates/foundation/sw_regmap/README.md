@@ -11,6 +11,7 @@ register editor.
   BQ769142 have manuals of their own, which the map was not checked against.
 - `ChipMap` is the wider form a file can fill: one to four bytes in either order, a divisor, two-byte register
   addresses, and a check that tells the chip (I2C-5). Every map of `MAPS` converts to it.
+- `file::parse` and `file::text` (feature `std`) read and write a map as TOML; the module's docs show every key (I2C-5).
 - `chips_at` lists the chips that usually sit at an I2C address (I2C-4).
 
 A new map is a file with the registers in rising order, and its line in `MAPS`. The tests hold every map to the order

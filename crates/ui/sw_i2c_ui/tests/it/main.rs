@@ -4,7 +4,11 @@
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
+mod chips;
+mod grid;
+mod line;
 mod tile;
+mod wires;
 
 use egui::vec2;
 use egui_kittest::Harness;
@@ -39,7 +43,7 @@ struct Bench {
     api: sw_api::Caller,
     commands: Commands,
     device: Arc<FakePortwright>,
-    _root: tempfile::TempDir,
+    root: tempfile::TempDir,
 }
 
 impl Bench {
@@ -64,7 +68,7 @@ impl Bench {
         let api = commands.caller();
         let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
         block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
-        Self { api, commands, device, _root: root }
+        Self { api, commands, device, root }
     }
 
     /// The commander of [BUS], settled; its calls run on a manual runtime, settled at the start of each frame.
@@ -253,6 +257,7 @@ fn a_chip_that_is_not_there_refuses_with_the_reason_of_the_bus() {
     let bench = Bench::new();
     let mut h = bench.registers();
     type_in(&mut h, "Address of the chip", "0x50");
+    click(&mut h, "Cell 1 Voltage");
     click(&mut h, "Read");
     h.run_steps(6);
     assert!(h.query_by_label("Refused: not read: NACK on the address").is_some(), "no chip at 0x50");

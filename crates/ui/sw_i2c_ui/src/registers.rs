@@ -5,9 +5,11 @@ use crate::request::Bus;
 use crate::rows::{Kind, bounded, reply_text};
 use crate::table;
 use egui::{TextEdit, Ui, WidgetType, vec2};
+use std::sync::Arc;
 use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
 use sw_i2c::Reply;
 use sw_i2c::text::parse_address;
+use sw_regmap::ChipMap;
 use sw_regmap_ui::{Reach, RegisterEditor, RegisterRequest, chip_choice};
 use ve_theme::{Tip, UiExt as _};
 use ww_api::prelude::MaxLen;
@@ -42,8 +44,8 @@ impl Registers {
 
     /// The choice of the chip and the field of its address; another address forgets what was read.
     pub(crate) fn bar(&mut self, ui: &mut Ui) {
-        if let Some(map) = chip_choice(ui, self.editor.as_ref().map(RegisterEditor::map)) {
-            self.choose(RegisterEditor::new(map));
+        if let Some(map) = chip_choice(ui, self.editor.as_ref().map(|editor| &**editor.map())) {
+            self.choose(RegisterEditor::new(Arc::new(ChipMap::from(map))));
         }
         Tip::new("Chip at").text("Which chip on this bus the registers belong to").show(ui.label("Chip at"));
         let edit = TextEdit::singleline(&mut self.address).min_size(vec2(ADDR_WIDTH, 0.0)).desired_width(ADDR_WIDTH);
@@ -59,10 +61,12 @@ impl Registers {
 
     /// Shows the registers of another chip. Its factory address fills the field, unless the person typed one.
     fn choose(&mut self, editor: RegisterEditor) {
-        let factory = |editor: &RegisterEditor| format!("0x{:02x}", editor.address());
-        let before = self.editor.as_ref().map(factory);
-        if self.address.is_empty() || before.is_some_and(|before| before == self.address) {
-            self.address = factory(&editor);
+        let factory = |editor: &RegisterEditor| editor.address().map(|address| format!("0x{address:02x}"));
+        let before = self.editor.as_ref().and_then(factory);
+        if let Some(address) = factory(&editor)
+            && (self.address.is_empty() || before.is_some_and(|before| before == self.address))
+        {
+            self.address = address;
         }
         self.editor = Some(editor);
     }

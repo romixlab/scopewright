@@ -14,6 +14,7 @@ mod describe;
 mod maps;
 mod names;
 mod saved;
+pub mod sent;
 #[cfg(not(target_arch = "wasm32"))]
 mod shelf;
 pub mod text;

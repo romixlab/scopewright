@@ -39,16 +39,16 @@ impl BusTile {
     pub fn new(api: Api, pins_api: PanelApi, role: &str, bus: &str) -> Result<Self, BadBus> {
         Ok(Self {
             bus: TileBus::new(api, pins_api, role, bus)?,
-            wires: Wires,
-            power: Power,
-            chips: Chips,
-            pick: Pick,
-            grid: Grid,
-            naming: Naming,
+            wires: Wires::default(),
+            power: Power::default(),
+            chips: Chips::default(),
+            pick: Pick::default(),
+            grid: Grid::default(),
+            naming: Naming::default(),
             chart: Chart,
-            line: OneLine,
-            last: LastSent,
-            saved: SavedList,
+            line: OneLine::default(),
+            last: LastSent::default(),
+            saved: SavedList::default(),
         })
     }
 
@@ -70,10 +70,10 @@ impl BusTile {
         self.chips.ui(ui, &mut self.bus);
         self.pick.ui(ui, &mut self.bus);
         self.grid.ui(ui, &mut self.bus);
-        self.naming.ui(ui, &mut self.bus);
+        self.naming.ui(ui, &mut self.bus, &mut self.grid);
         self.chart.ui(ui, &mut self.bus);
         self.line.ui(ui, &mut self.bus);
-        self.last.ui(ui, &mut self.bus);
-        self.saved.ui(ui, &mut self.bus);
+        self.last.ui(ui, &mut self.bus, &mut self.line);
+        self.saved.ui(ui, &mut self.bus, &mut self.line);
     }
 }

@@ -165,6 +165,11 @@ async fn read_file(api: &Caller, path: &str) -> Result<BusFile, String> {
 /// Keeps `file` at `path` of the project, in place of what lies there.
 pub(crate) async fn keep(api: Caller, path: String, file: BusFile) -> Result<(), String> {
     let text = file.text().map_err(|e| e.to_string())?;
+    put_text(api, path, text, true).await
+}
+
+/// Keeps `text` as the file at `path` of the project; unless it may `replace` what lies there, a path in use is refused.
+pub(crate) async fn put_text(api: Caller, path: String, text: String, replace: bool) -> Result<(), String> {
     let path = data_path(&path)?;
     let mut at = 0_u64;
     let mut parts = text.as_bytes().chunks(PART_BYTES_MAX).peekable();
@@ -175,7 +180,7 @@ pub(crate) async fn keep(api: Caller, path: String, file: BusFile) -> Result<(),
             at: Bytes::new(at),
             content: PartContentOwned::Bytes(content),
             is_last: parts.peek().is_none(),
-            replace: true,
+            replace,
             whole: (at == 0).then_some(Bytes::new(text.len() as u64)),
         };
         at = api.data().put_file(&api.cx(), new).await.map_err(|e| e.to_string())?.get();
