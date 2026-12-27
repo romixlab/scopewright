@@ -196,14 +196,17 @@ fn a_clip_that_left_the_list_is_still_unwanted_until_somebody_keeps_it() {
 fn only_who_began_a_clip_takes_it_off() {
     let clips = Clips::default();
     let clip = filmed(&clips, ActorId(1), "a");
-    assert_eq!(clips.take_off(ActorId(2), clip), Err(VideoError::UnknownClip));
-    assert_eq!(clips.take_off(PERSON, clip), Err(VideoError::UnknownClip), "seen is not begun");
-    assert_eq!(clips.take_off(ActorId(1), clip), Ok(file("a")));
+    assert_eq!(clips.own_file(ActorId(2), clip), Err(VideoError::UnknownClip));
+    assert_eq!(clips.own_file(PERSON, clip), Err(VideoError::UnknownClip), "seen is not begun");
+    clips.take_off(PERSON, clip);
+    assert_eq!(clips.own_file(ActorId(1), clip), Ok(file("a")), "it is still there");
+    assert_eq!(clips.unwanted(), [file("a")], "until the trash took its file");
+    clips.take_off(ActorId(1), clip);
     assert!(clips.seen(Looks::Person).is_empty());
     assert!(clips.unwanted().is_empty(), "its file is in the trash");
     let made = begun(&clips, 1).expect("room");
     made.began(first_frame());
-    assert_eq!(clips.take_off(ActorId(1), made.clip()), Err(VideoError::NotReady));
+    assert_eq!(clips.own_file(ActorId(1), made.clip()), Err(VideoError::NotReady));
 }
 
 #[test]

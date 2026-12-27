@@ -249,17 +249,20 @@ impl Clips {
         self.held().keep(clip);
     }
 
-    /// Takes the clip `clip` that `by` began off the list; its file, for the trash.
+    /// The file of the clip `clip` that `by` began, for the trash.
     ///
     /// # Errors
     ///
     /// [VideoError::UnknownClip] for one that is not there or that somebody else began, [VideoError::NotReady] for one that
     /// has no whole file.
-    pub fn take_off(&self, by: ActorId, clip: ClipId) -> Result<PathBuf, VideoError> {
-        let mut held = self.held();
-        let file = held.seen(Looks::Own(by), clip)?.whole().ok_or(VideoError::NotReady)?.clone();
-        held.clips.retain(|held| held.info.clip != clip);
-        Ok(file)
+    pub fn own_file(&self, by: ActorId, clip: ClipId) -> Result<PathBuf, VideoError> {
+        let held = self.held();
+        Ok(held.seen(Looks::Own(by), clip)?.whole().ok_or(VideoError::NotReady)?.clone())
+    }
+
+    /// Takes the clip `clip` that `by` began off the list, once its file is in the trash.
+    pub fn take_off(&self, by: ActorId, clip: ClipId) {
+        self.held().clips.retain(|held| held.info.clip != clip || held.info.by != by);
     }
 
     /// The files of agents that nobody asked for, for the end of the app: they are removed. A film that is still being made

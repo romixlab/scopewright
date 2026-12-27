@@ -470,13 +470,19 @@ async fn a_clip_removed_leaves_the_list_and_its_file_goes_to_the_trash() {
     let clip = video.start(&cx, tile(1), HOW).await.expect("it runs");
     video.stop(&cx, clip).await.expect("it ends");
     let [file] = agent_films(&bench).try_into().expect("one file");
-    video.remove(&cx, clip).await.expect("its own");
-    assert!(video.clips(&cx).await.expect("the list").is_empty());
-    assert!(agent_films(&bench).is_empty());
     let folders = Folders::under(bench.root.path().to_owned());
     let Trash::Folder(trash) = folders.trash() else {
         panic!("the test has a trash of its own")
     };
+    // a file where the trash should be: it takes nothing
+    std::fs::write(trash, "").expect("written");
+    assert!(video.remove(&cx, clip).await.is_err());
+    let listed = video.clips(&cx).await.expect("the list");
+    assert_eq!(listed.iter().map(|info| info.clip).collect::<Vec<_>>(), [clip], "it can be removed again");
+    std::fs::remove_file(trash).expect("removed");
+    video.remove(&cx, clip).await.expect("its own");
+    assert!(video.clips(&cx).await.expect("the list").is_empty());
+    assert!(agent_films(&bench).is_empty());
     assert!(trash.join(file.file_name().expect("a name")).is_file());
     assert_eq!(refused(video.remove(&cx, clip).await), Some(VideoError::UnknownClip));
 }

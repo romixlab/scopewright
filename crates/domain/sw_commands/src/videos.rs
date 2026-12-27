@@ -375,15 +375,20 @@ impl<'a> VideoArea<'a> {
     async fn trash(&self, cx: &CallContext, clip: ClipId) -> Reply<()> {
         let folders = locked(&self.process.folders).clone();
         let folders = folders.ok_or_else(|| Error::unavailable("no folder for films"))?;
-        let file = self.process.clips.take_off(self.me(cx)?.id, clip).map_err(CallError::Api)?;
+        let me = self.me(cx)?.id;
+        let file = self.process.clips.own_file(me, clip).map_err(CallError::Api)?;
         let gone = move || {
             // one the person moved or deleted is gone already
             if std::fs::symlink_metadata(&file).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) {
                 return Ok(());
             }
-            crate::joining::to_trash(folders.trash(), &file).map_err(|error| std::io::Error::other(error.to_string()))
+            // its own words may name the file, which no log gets
+            crate::joining::to_trash(folders.trash(), &file).map_err(|_unlogged| std::io::Error::other("the trash did not take it"))
         };
-        blocking(&*self.process.tasks, FILE_TASK, gone).await?.map_err(|error| refused_by_disk(&error))
+        blocking(&*self.process.tasks, FILE_TASK, gone).await?.map_err(|error| refused_by_disk(&error))?;
+        // a file the trash refused stays on the list, where it can be removed again
+        self.process.clips.take_off(me, clip);
+        Ok(())
     }
 
     #[cfg(target_arch = "wasm32")]
