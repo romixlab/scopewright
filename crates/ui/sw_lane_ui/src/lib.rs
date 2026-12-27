@@ -32,6 +32,9 @@ pub const SPANS: [Millis<u32>; 3] = [Millis::new(8_000), Millis::new(30_000), sw
 /// How much of the panel's ground covers a lane whose newest value is old.
 const VEIL: f32 = 0.5;
 
+/// How old the newest value may be before the lane counts as quiet: between two readings it is not.
+const QUIET_AFTER: Nanos<i64> = Nanos::new(2_000_000_000);
+
 /// A small lane of a panel, made anew each frame.
 #[must_use = "a lane draws nothing until it is shown"]
 pub struct PanelLane<'a> {
@@ -202,7 +205,12 @@ impl<'a> PanelLane<'a> {
             .offer(Offer { spans: &spans, why_not_shown: Some(&why_not_shown) })
             .refused(why)
             .show(ui, &mut reader.lanes, painter.provider(), &theme);
-        let state = if is_waiting { LaneState::Waiting } else { answer.state };
+        let newest = answer.newest.as_ref().map(|newest| newest.tick);
+        let state = if is_waiting {
+            LaneState::Waiting
+        } else {
+            settled(answer.state, newest, Tick(commands.now().raw()))
+        };
         if state == LaneState::Quiet && !answer.response.contains_pointer() {
             dim(ui, &answer.response);
         }
@@ -275,6 +283,17 @@ fn scale_of(scale: PanelLaneScale) -> Scale {
     match scale {
         PanelLaneScale::Fitted => Scale::Fitted,
         PanelLaneScale::FromZero | PanelLaneScale::Unknown(_) => Scale::FromZero,
+    }
+}
+
+/// `state`, but not quiet as long as the value at `newest` is young at `now`: the widget calls a lane of samples quiet from
+/// each sample to the next.
+fn settled(state: LaneState, newest: Option<Tick>, now: Tick) -> LaneState {
+    let is_young = newest.is_some_and(|newest| now.0.saturating_sub(newest.0) <= QUIET_AFTER.get());
+    if state == LaneState::Quiet && is_young {
+        LaneState::Live
+    } else {
+        state
     }
 }
 

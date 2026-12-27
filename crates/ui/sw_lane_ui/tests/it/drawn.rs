@@ -69,6 +69,25 @@ fn shows(h: &Harness<'static, Panels>) -> (LaneState, Option<f64>, bool) {
 }
 
 #[test]
+fn a_lane_is_live_between_two_samples_and_quiet_after_a_while() {
+    let mut stand = Stand::new();
+    stand.measure_eight();
+    let mut h = window(&stand);
+    for (later, state) in [
+        (10_000_000, LaneState::Live),
+        (1_990_000_000, LaneState::Live),
+        (1_000_000, LaneState::Quiet),
+    ] {
+        stand.move_on(later);
+        settle(&mut h);
+        assert_eq!(h.state().first().state, state, "{later} ns on");
+    }
+    stand.measure(900);
+    settle(&mut h);
+    assert_eq!(h.state().first().state, LaneState::Live, "a new value");
+}
+
+#[test]
 fn a_sample_does_not_hold_past_the_window() {
     let mut stand = Stand::new();
     stand.measure(480);
