@@ -189,6 +189,58 @@ impl Tapes {
         self.edit(by, |model, _| put_all(model, scripts, beside))
     }
 
+    /// Whether each of `scripts` is in the project as given, whatever its revision.
+    pub fn has_scripts(&self, scripts: &[(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)]) -> bool {
+        let now = self.scripts().scripts;
+        scripts.iter().all(|given| now.iter().any(|had| is_as(had, given)))
+    }
+
+    /// Puts each of `scripts` that is not as given ([Self::has_scripts]) back so, by one entry of `by`: its text, and its name
+    /// where the script of its number has another.
+    ///
+    /// # Errors
+    ///
+    /// Nothing is put then: [ItemError::PathTaken] when another script, or what is no script, lies at a path,
+    /// [ItemError::Encode] and [ItemError::Store] when the project refuses.
+    pub fn restore_scripts(
+        &mut self,
+        by: Editor<'_>,
+        scripts: &[(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)],
+    ) -> Result<EntryRef, ItemError> {
+        let now = self.scripts().scripts;
+        let names: BTreeSet<&str> = scripts.iter().map(|(name, _)| name.as_str()).collect();
+        let numbers: BTreeSet<u32> = scripts.iter().map(|(_, script)| script.id).collect();
+        if now.iter().any(|had| names.contains(had.name.as_str()) && !numbers.contains(&had.value.id)) {
+            return Err(ItemError::PathTaken);
+        }
+        let (mut puts, mut left) = (Vec::new(), Vec::new());
+        for given in scripts {
+            let (name, script) = given;
+            let had = now.iter().find(|had| had.value.id == script.id);
+            if had.is_some_and(|had| is_as(had, given)) {
+                continue;
+            }
+            // whoever read the text as of a revision sees that it is another one now
+            let before = now.iter().filter(|other| other.value.id == script.id || other.name == *name);
+            let revision = before.map(|other| other.value.revision.saturating_add(1)).fold(script.revision, u32::max);
+            let value = value(&StoredScriptOwned { revision, ..script.clone() })?;
+            // a path that another of `scripts` takes is not left
+            let moved_from = had.map(|had| had.name.as_str()).filter(|had| !names.contains(had)).map(path_of);
+            left.extend(moved_from.clone());
+            puts.push((name.as_str(), PutPathOwned { path: path_of(name), value, moved_from }));
+        }
+        self.edit(by, |model, _| {
+            for (name, _) in &puts {
+                if held(model, name).is_err() {
+                    check_free(model, name)?;
+                }
+            }
+            let puts = puts.into_iter().map(|(_, put)| PathEditOwned::Put(put));
+            let left = left.into_iter().map(|path| PathEditOwned::Remove(RemovePathOwned { path }));
+            Ok(edit_paths(puts.chain(left).collect()))
+        })
+    }
+
     /// Puts each of `scripts` at the path of its name as the app's own entry, which comes with what the app wrote: no undo
     /// meets it, and it is no unsaved change.
     ///
@@ -218,6 +270,12 @@ fn put_all(
     }
     edits.extend(beside);
     Ok(edit_paths(edits))
+}
+
+/// Whether `had` is the script `given`, whatever its revision.
+fn is_as(had: &PathScript, (name, given): &(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)) -> bool {
+    let is_same = had.value.id == given.id && had.value.used_as == given.used_as;
+    is_same && had.name == *name && had.value.text == given.text
 }
 
 /// The path of the script called `name`.
@@ -373,6 +431,42 @@ mod tests {
             assert!(matches!(refused, Err(ItemError::PathTaken)), "refused: {refused:?}");
         }
         assert_eq!(texts(&tapes), [pair("a", "a"), pair("b", "b")]);
+    }
+
+    #[test]
+    fn scripts_put_back_are_as_given_in_one_step_that_undo_takes_back() {
+        let mut tapes = tapes();
+        let given = [
+            (name("a"), script(1, "a")),
+            (name("b"), script(2, "b")),
+            (name("c"), script(3, "c")),
+        ];
+        tapes.bring_in(by(ANNA), &given, None).expect("put");
+        assert!(tapes.has_scripts(&given));
+        tapes
+            .put_script(by(ANNA), Some("a"), "a", &StoredScriptOwned { revision: 5, ..script(1, "changed") })
+            .expect("changed");
+        // it has the name of another one, which is gone
+        tapes.delete_script(by(ANNA), "c").expect("deleted");
+        tapes.put_script(by(ANNA), Some("b"), "c", &script(2, "b")).expect("renamed");
+        tapes.put_script(by(ANNA), None, "own", &script(5, "own")).expect("put");
+        let before = texts(&tapes);
+        assert!(!tapes.has_scripts(&given));
+
+        tapes.restore_scripts(by(ANNA), &given).expect("put back");
+        assert!(tapes.has_scripts(&given));
+        assert_eq!(texts(&tapes), [pair("a", "a"), pair("b", "b"), pair("c", "c"), pair("own", "own")]);
+        let first = tapes.scripts().scripts.into_iter().find(|had| had.value.id == 1).expect("it is there");
+        assert_eq!(first.value.revision, 6, "whoever read the text before sees that it is another one");
+        tapes.undo(by(ANNA)).expect("one step");
+        assert_eq!(texts(&tapes), before);
+
+        tapes.put_script(by(ANNA), None, "b", &script(4, "d")).expect("put");
+        let refused = tapes.restore_scripts(by(ANNA), &given);
+        assert!(
+            matches!(refused, Err(ItemError::PathTaken)),
+            "one of the person's own is not written over: {refused:?}"
+        );
     }
 
     #[test]

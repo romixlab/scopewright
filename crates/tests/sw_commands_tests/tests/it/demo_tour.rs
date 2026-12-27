@@ -8,12 +8,15 @@ use crate::scripts::person;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api_types::SessionTime;
+use sw_api_types::{SessionTime, TimeRange};
+use sw_decode_api::DecoderKind;
 use sw_layouts_api::Layouts as _;
-use sw_script::shipped::{SHIPPED, TOUR_WORD};
+use sw_script::shipped::{DEMO_DATA, SHIPPED, TOUR_WORD};
+use sw_script::{Checked, Fault, Go, Host, Language, Limits, MadeTrack, Samples, Table, Value};
 use sw_script_api::entries::Entries as _;
-use sw_script_api::{EntryPlace, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptId, Scripts as _};
-use sw_session_api::{History as _, Session as _, Tapes as _};
+use sw_script_api::{EntryPlace, ScriptEntryChangeOwned, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptId, ScriptUse, Scripts as _};
+use sw_script_rhai::Rhai;
+use sw_session_api::{History as _, JobStateOwned, Jobs as _, Session as _, Tapes as _};
 use sw_settings::project_keys::Base;
 use sw_settings::{ScriptsSettings, Settings};
 use sw_view_api::{PlayCourse, PlayTold, View as _};
@@ -26,16 +29,54 @@ const PLAYS_ON: Duration = Duration::from_secs(1);
 /// Most steps the person's undo takes back in a demo just opened: its analyses.
 const UNDO_MAX: usize = 50;
 
+/// The tests' language, whose scripts run until they are stopped; the one that makes the demo's data runs as it does in the app.
+struct Tour(Stays);
+
+impl Language for Tour {
+    fn check(&self, text: &str, used_as: ScriptUse, table: &Table) -> Checked {
+        self.0.check(text, used_as, table)
+    }
+
+    fn run(&self, text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
+        let language: &dyn Language = if text == DEMO_DATA.text { &Rhai } else { &self.0 };
+        language.run(text, host, limits)
+    }
+
+    fn analyse(
+        &self,
+        text: &str,
+        input: &Arc<dyn Samples>,
+        settings: &Value,
+        limits: &Limits,
+        go: Arc<dyn Fn() -> Go + Send + Sync>,
+    ) -> Result<Vec<MadeTrack>, Fault> {
+        self.0.analyse(text, input, settings, limits, go)
+    }
+
+    fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
+        self.0.decoder(name, text, limits, go)
+    }
+}
+
 /// A bench with the demo open, its tour as scripts or not.
 async fn demo(script_tour: bool) -> Bench {
+    let bench = closed(script_tour, Arc::new(Tour(Stays::default())));
+    // the script that makes the data has a thread of its own: the test's clock would run ahead of it to its time limit
+    tokio::time::resume();
+    bench.served.session().demo(&Bench::person()).await.expect("the demo opens");
+    tokio::time::pause();
+    bench
+}
+
+/// A bench that has the demo's tour as scripts of `language` or not, before the demo opens.
+fn closed(script_tour: bool, language: Arc<dyn Language>) -> Bench {
     let bench = Bench::new();
     let mut settings = Settings::default();
     settings.start.script_tour = script_tour;
     bench.commands.use_settings(Base::new(settings, &[]));
     bench.commands.set_snapshots(&SNAPSHOTS);
     bench.commands.set_widget_kinds([sw_jobs::xy::XY_VIEW.to_owned()]);
-    bench.commands.use_scripts(Arc::new(Stays::default()), ScriptsSettings::default());
-    bench.served.session().demo(&Bench::person()).await.expect("the demo opens");
+    bench.commands.use_scripts(language, ScriptsSettings::default());
     bench
 }
 
@@ -192,4 +233,96 @@ async fn the_persons_undo_does_not_meet_the_tour() {
     assert_eq!(entries(&bench).len(), sw_demo::TOUR.len());
     let scripts: Vec<ScriptId> = person(&bench).list().await.iter().map(|script| script.script).collect();
     assert_eq!(scripts.len(), SHIPPED.len());
+}
+
+/// Each script's name and text, and each entry's script and stretch.
+async fn tour_of(bench: &Bench) -> (Vec<(String, String)>, Vec<(ScriptId, Option<EntryPlace>)>) {
+    let mut scripts = Vec::new();
+    for script in person(bench).list().await {
+        let text = person(bench).get(script.script).await.text;
+        scripts.push((script.name.as_str().to_owned(), text.as_str().to_owned()));
+    }
+    scripts.sort();
+    let mut places: Vec<_> = entries(bench).into_iter().map(|entry| (entry.script, entry.place)).collect();
+    places.sort_by_key(|(script, _)| script.0);
+    (scripts, places)
+}
+
+/// What a person changed, renamed, moved and took out comes back; a script of their own stays, and undo takes a step back.
+#[tokio::test(start_paused = true)]
+async fn a_reset_brings_the_shipped_scripts_and_their_places_back() {
+    let bench = demo(true).await;
+    let cx = Bench::person();
+    let came = tour_of(&bench).await;
+    let (first, last) = {
+        let entries = entries(&bench);
+        (
+            entries.first().expect("the tour is there").clone(),
+            entries.last().expect("the tour is there").clone(),
+        )
+    };
+    person(&bench).edit(first.script, "changed").await;
+    let own = person(&bench).program("the person's own").await;
+    let scripts = bench.served.scripts();
+    scripts.rename(&cx, last.script, crate::scripts::text("another name")).await.expect("renamed");
+    let to = SessionTime::new(Nanos::new(start(&bench).raw() + 1_000_000));
+    let change = ScriptEntryChangeOwned::Move(EntryPlace::Stretch(TimeRange { start: start(&bench), end: to }));
+    scripts.entries().change(&cx, first.entry, first.version, change).await.expect("moved");
+    let taken = ww_api::prelude::MaxLen::new(vec![last.entry]).expect("one");
+    scripts.entries().remove(&cx, taken).await.expect("taken out");
+
+    bench.served.session().reset_demo(&cx).await.expect("it is the demo");
+    person(&bench).get(own).await;
+    person(&bench).remove(own).await.expect("the person's own is there still");
+    assert_eq!(tour_of(&bench).await, came);
+    assert!(
+        scripts.entries().check(&cx).await.expect("read").is_agreed,
+        "as it came, it plays without a question"
+    );
+
+    bench.served.session().history().undo(&cx).await.expect("the person's own is back");
+    bench.served.session().history().undo(&cx).await.expect("a step of the reset");
+    assert_ne!(tour_of(&bench).await.1, came.1, "the entry put back last is gone again");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_project_that_is_no_demo_with_a_tour_is_not_reset() {
+    let bench = Bench::new();
+    let session = bench.served.session();
+    let refused = session.reset_demo(&Bench::person()).await.expect_err("an empty project").to_string();
+    assert!(refused.contains("start.script_tour"), "{refused}");
+    assert!(bench.commands.tour_demos().is_empty());
+    let bench = demo(false).await;
+    assert!(bench.served.session().reset_demo(&Bench::person()).await.is_err(), "its tour is no script");
+    let bench = demo(true).await;
+    assert_eq!(bench.commands.tour_demos(), [bench.commands.focused()]);
+}
+
+/// The work is a job of the project the person is on; cancelled, that project is in front still and no demo is open.
+#[tokio::test(start_paused = true)]
+async fn making_the_data_is_a_job_that_a_person_can_cancel() {
+    // nothing ends its scripts but a stop
+    let bench = closed(true, Arc::new(Stays::default()));
+    let cx = Bench::person();
+    let left = bench.commands.focused();
+    let session = bench.served.session();
+    tokio::time::resume();
+    let cancels = async {
+        let from = Instant::now();
+        loop {
+            let jobs = session.jobs().list(&cx).await.expect("readable");
+            if let Some(job) = jobs.iter().find(|job| job.path.as_str() == "session.demo") {
+                session.jobs().cancel(&cx, job.id).await.expect("the person's own");
+                return job.id;
+            }
+            assert!(from.elapsed() < WAIT_MAX, "the job is listed");
+            tokio::time::sleep(Duration::from_millis(1)).await;
+        }
+    };
+    let (opened, job) = tokio::join!(session.demo(&cx), cancels);
+    tokio::time::pause();
+    opened.expect_err("it was cancelled");
+    assert_eq!(session.jobs().one(&cx, job).await.expect("kept").state, JobStateOwned::Cancelled);
+    assert_eq!(bench.commands.focused(), left);
+    assert_eq!(session.list(&cx).await.expect("readable").len(), 1, "the demo that was begun is gone");
 }

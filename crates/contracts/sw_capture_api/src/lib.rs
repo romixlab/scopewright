@@ -9,6 +9,7 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 mod ask;
+mod blocks;
 mod bulk;
 mod made;
 mod span;
@@ -16,6 +17,7 @@ mod started;
 mod wait;
 
 pub use ask::*;
+pub use blocks::*;
 pub use bulk::*;
 pub use made::*;
 pub use span::*;
@@ -190,6 +192,26 @@ pub trait CaptureApi {
     /// The first [EVENT_FIELDS_MAX]. A track a script fills has the names its first items gave, none before the first.
     #[effect(read)]
     fn fields(track: TrackRef) -> Result<MaxLen<RefVec<'i, FieldInfo<'i>>, EVENT_FIELDS_MAX>, CaptureError>;
+
+    /// Makes tracks for generated data on a run of their own, as `create_tracks` does: levels of digital lines, numbers
+    /// in single precision, CAN frames. They are kept as recorded ones are, so a sound plays and a filter reads frames.
+    /// A block of a call fills them, until `finish`.
+    #[effect(edit)]
+    fn create_block_tracks(tracks: NewBlockTracks<'i>) -> Result<MaxLen<RefVec<'i, TrackRef>, MADE_TRACKS_MAX>, CaptureError>;
+
+    /// Appends samples to a track of `Levels`, a byte each: bit 0 is the level of the first line. They go on from the last
+    /// sample at the track's pace. `at` leaves a gap: the first of them is taken then.
+    #[effect(edit)]
+    fn append_levels(
+        track: TrackRef,
+        levels: MaxLen<RefVec<'i, u8>, BLOCK_LEVELS_MAX>,
+        at: Option<SessionTime>,
+    ) -> Result<Appended, CaptureError>;
+
+    /// Appends frames to a track of `CanFrames`, each at or after the start of the one before. A frame ends when its last
+    /// bit has passed at the bus's bit rate.
+    #[effect(edit)]
+    fn append_frames(track: TrackRef, frames: MaxLen<RefVec<'i, BusFrame<'i>>, BLOCK_FRAMES_MAX>) -> Result<Appended, CaptureError>;
 }
 
 /// What to record.

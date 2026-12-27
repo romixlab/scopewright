@@ -5,9 +5,9 @@ use crate::marks;
 use crate::memory::{self, Limits};
 use crate::project::Project;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard, Once};
+use std::sync::{Arc, Mutex, MutexGuard, Once, OnceLock};
 use sw_actors::Actors;
-use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionId, TimeRange, TrackRef};
+use sw_api_types::{ActViewOwned, ActorId, ActorKind, SessionId, SessionTime, TimeRange, TrackRef};
 use sw_capture::Captures;
 use sw_describe::Describers;
 use sw_items::i2c::I2cCallOwned;
@@ -149,6 +149,8 @@ pub struct Session {
     pub(crate) demo: Mutex<Option<Arc<crate::demo_dongle::Stay>>>,
     /// The session shows the demo project (PLAT-60), until that one closes.
     pub(crate) is_demo: AtomicBool,
+    /// Where the tour of the demo begins on the timeline, for a demo that came with one (SCR-13).
+    pub(crate) tour_from: OnceLock<SessionTime>,
     /// Whether a recording runs on the tapes, read without their lock.
     recording: Arc<AtomicBool>,
     /// The name of the file a browser page writes the project back to, once the page has one ([crate::page_files]).
@@ -257,6 +259,7 @@ impl Session {
             tapes: Mutex::new(tapes),
             demo: Mutex::default(),
             is_demo: AtomicBool::new(false),
+            tour_from: OnceLock::new(),
             recording: Arc::default(),
             page_file: Mutex::default(),
             page_saving: AtomicBool::new(false),

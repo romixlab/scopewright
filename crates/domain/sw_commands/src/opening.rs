@@ -21,7 +21,7 @@ use crate::state::{Session, record_of};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::SessionId;
-use sw_capture::{Captures, SessionClock};
+use sw_capture::SessionClock;
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError};
 use sw_session_host::calls::{connection, invalid, too_many};
@@ -126,26 +126,25 @@ pub(crate) fn new(process: &Process, cx: &CallContext, name: MaxLen<String, SESS
         return Err(invalid(0, "a session name is not blank"));
     }
     let left = leaving(process, cx);
-    let session = make((process, cx), name, |record| untitled(process, record, core::convert::identity))?;
+    let session = make((process, cx), name, |record| untitled(process, record))?;
     session.set_maker(process.actors.arrival(connection(cx)));
     enter(process, cx, session.id)?;
     replace_empty(process, left, session.id);
     Ok(session.id)
 }
 
-/// The tapes of a new untitled session with `record`, in RAM, its store as `carrying` makes it carry bundles: they spill
-/// to disk when the process has folders.
-pub(crate) fn untitled(process: &Process, record: [u8; 16], carrying: fn(Captures) -> Captures) -> Reply<Opened> {
+/// The tapes of a new untitled session with `record`, in RAM: they spill to
+/// disk when the process has folders.
+pub(crate) fn untitled(process: &Process, record: [u8; 16]) -> Reply<Opened> {
     let limits = *locked(&process.limits);
     let wall_zero = process.common().clock.wall_zero();
     #[cfg(not(target_arch = "wasm32"))]
     if let Some(folders) = locked(&process.folders).clone() {
-        let (tapes, project) =
-            project::untitled(&folders, (record, wall_zero), (&limits, carrying)).map_err(|e| project::io("made", &e))?;
+        let (tapes, project) = project::untitled(&folders, (record, wall_zero), &limits).map_err(|e| project::io("made", &e))?;
         return Ok((tapes, Some(project)));
     }
     let captures = memory::store(&limits, record, SessionClock::new(record, wall_zero)).map_err(|e| Error::internal(e.to_string()))?;
-    Ok((Tapes::new(carrying(captures), record), None))
+    Ok((Tapes::new(captures, record), None))
 }
 
 /// Opens the project at `path` in a session of its own, or finds the session that has it open, and binds the

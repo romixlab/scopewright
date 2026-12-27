@@ -8,11 +8,17 @@ code:
   - crates/contracts/sw_items/src/check_source.rs
   - crates/contracts/sw_script_api/src/entries.rs
   - crates/contracts/sw_script_api/src/start.rs
+  - crates/contracts/sw_capture_api/src/blocks.rs
   - crates/domain/sw_session/src/items/entries.rs
+  - crates/domain/sw_session/src/made_blocks.rs
+  - crates/domain/sw_commands/src/blocks.rs
   - crates/domain/sw_script/src/unasked.rs
+  - crates/domain/sw_script/src/signals/mod.rs
+  - crates/domain/sw_script_rhai/src/signals.rs
   - crates/domain/sw_script/src/start_sample.rhai
   - crates/domain/sw_script/src/shipped.rs
   - crates/domain/sw_script/src/tour/word.rhai
+  - crates/domain/sw_script/src/tour/data.rhai
   - crates/domain/sw_demo/src/tour.rs
   - crates/domain/sw_script_track/src/lib.rs
   - crates/domain/sw_script_track/src/whereabouts.rs
@@ -22,6 +28,8 @@ code:
   - crates/domain/sw_commands/src/lane_checks.rs
   - crates/domain/sw_commands/src/start_stage.rs
   - crates/domain/sw_commands/src/demo.rs
+  - crates/domain/sw_commands/src/demo_fill.rs
+  - crates/domain/sw_commands/src/demo_reset.rs
   - crates/domain/sw_scripts/src/entering.rs
   - crates/domain/sw_scripts/src/agreed.rs
   - crates/ui/sw_script_track_ui/src/lib.rs
@@ -136,5 +144,39 @@ without a tour. The person presses play; until then nothing moves.
 - A scroll by the person takes the view until play starts the next script. A selection of the person's stays, and so does an XY
   view they opened.
 
-Missing: scripts prepared ahead of their time; scripts that a project carries; the demo's data as
-a script, the tour as the demo's default, and the shipped start page as a script: until then a design begins from a small sample.
+A script writes generated data in blocks. `capture.create_block_tracks` makes tracks that are kept as recorded ones are, so a sound
+plays, a filter reads the frames, and the store holds them as small as a recording.
+
+| Holds | Filled by | Most in a call |
+|---|---|---|
+| `Levels`: 1 to 8 digital lines, a byte a sample | `capture.append_levels` | 100,000 samples |
+| `Numbers`: single precision | `capture.append_samples` | 16,384 numbers |
+| `CanFrames`: standard data frames; the app sets each end by the bit rate | `capture.append_frames` | 1,024 frames |
+
+They have the owner, the limits and the undo of the tracks of `capture.create_tracks`. An agent's script writes them under the rights
+it has.
+
+Where a loop for each sample is too slow, a function of the language makes a block at once. Each gives the same at every run, on every
+PC, and costs steps by its length.
+
+| Function | Gives |
+|---|---|
+| `random(seed)`, `.next()`, `.next(count)` | Numbers from 0 to 1 |
+| `noise(seed, points, hop)`, `.next(amplitudes)` | The next `hop` samples of a noise that is as loud at each frequency as asked |
+| `fill_outline(rings, columns, rows)`, `.cells(column)` | How much of each cell of a grid the outline covers, 0 to 1 |
+| `points_along(path, count)`, `nearest_points(a, b)` | Points an even way apart; where two rings are closest |
+| `straight_between(list, steps)`, `scaled(list, factor, offset)` | Steps from each number to the next; numbers in single precision |
+| `pulse_width(period)`, `.next(duties)` | The levels of a PWM output |
+| `low_pass(cutoff, rate, held)`, `.next(levels, every, first)` | Levels or numbers through a filter of second order |
+
+With the setting `start.script_tour` on, the script `demo data` makes the tracks of the demo: the word on 8 lines, the sound, the PWM
+outputs and the CAN frames, the same at every run. It lies in the demo's project beside the scripts of the tour, for a person to read,
+change and run. Opening the demo runs it as the job `session.demo` of the session the caller is on, with its progress; a cancel stops
+it, and the demo does not open then. It runs without a click, so it reaches only the commands that make tracks and fill them, for at
+most 60 s, 64 MB and 64 tracks. In a build without a language for scripts the Rust scenes write the tracks, as with the setting off.
+
+**Reset the demo** in the menu of the project's tab (`session.reset_demo`) brings the shipped scripts and their places on the timeline
+back. Tracks, comments and other scripts stay, and undo takes each step back. A changed copy of a script asks as any project's does.
+
+Missing: scripts prepared ahead of their time; a check on a lane that an analysis made; scripts that a project carries; the demo's
+data kept for its next opening, the tour as the demo's default, and the shipped start page as a script: until then a design begins from a small sample.

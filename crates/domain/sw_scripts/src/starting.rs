@@ -67,6 +67,20 @@ fn refused(error: StartError) -> CallError<ScriptsError> {
     }
 }
 
+/// Joins a script that comes with the app, called `name`, as an actor of its own that works in `project`, for the caller of
+/// `cx`: its connection, which leaves when this drops, and the actor.
+///
+/// # Errors
+///
+/// When no connection is free, the caller may start no script, or the project closed.
+pub fn join_shipped<H: ScriptHost>(
+    host: &Arc<H>,
+    cx: &CallContext,
+    (project, name): (ProjectKey, &str),
+) -> Result<(ScriptConnection<H>, ActorId), Error> {
+    ScriptsArea::new(host).join(cx, project, (name, Trust::Every, FarText::Absent))
+}
+
 impl<H: ScriptHost> ScriptsArea<'_, H> {
     /// Runs the script `spec` names on the caller's session, for the caller of `cx`; `entering` for an entry of the timeline.
     pub(super) async fn launch(&self, cx: &CallContext, spec: ScriptRunSpec, entering: Option<Entering<'_>>) -> Reply<ScriptRunId> {

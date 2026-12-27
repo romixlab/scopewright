@@ -2,12 +2,14 @@
 //! The run is listed on its tape by an entry of the caller, so an undo takes it back: [Tapes::resync] then sets the
 //! run aside, closed and hidden, and a redo takes it out again.
 
+use crate::made_blocks::{BusSpans, PlainElement, PlainSeries, SampleValues};
 use crate::made_series;
 use crate::tape_error::{AddedFull, TapeError};
 use core::num::NonZeroU16;
 use sw_api_types::{ActorId, EntryRef, RunId, SessionTime, TapeRun, TrackId};
 use sw_capture::eventfull_store::{EventsWriter, SeriesWriter, StoreError};
 use sw_capture::{Capture, CaptureError, Captures, EventsTrack, Tick, TrackHints, TrackShape};
+use sw_capture_api::BusRate;
 use sw_items::script::SCRIPT_ITEM_PATH;
 use sw_items::{ITEMS_VERSION, WIRE};
 use ww_si::exact_units::{Ratio64, Rounding};
@@ -132,6 +134,16 @@ pub enum Unfit {
     NoSpans,
     /// An item ends before it starts.
     Backward,
+    /// The track holds levels, not numbers.
+    IsLevels,
+    /// The track does not hold levels.
+    NotLevels,
+    /// A number is past the range of single precision, which the track keeps.
+    PastSingle,
+    /// The track holds frames of a bus.
+    IsFrames,
+    /// The track does not hold frames of a bus.
+    NotFrames,
 }
 
 impl core::fmt::Display for Unfit {
@@ -146,6 +158,11 @@ impl core::fmt::Display for Unfit {
             Self::OutOfOrder => f.write_str("an item starts before the one it follows"),
             Self::NoSpans => f.write_str("only an item on a track of spans has an end"),
             Self::Backward => f.write_str("an item ends before it starts"),
+            Self::IsLevels => f.write_str("the track holds levels: append_levels fills it"),
+            Self::NotLevels => f.write_str("the track holds no levels: only one of Levels takes them"),
+            Self::PastSingle => f.write_str("a number is past what single precision holds"),
+            Self::IsFrames => f.write_str("the track holds frames of a bus: append_frames fills it"),
+            Self::NotFrames => f.write_str("the track holds no frames: only one of CanFrames takes them"),
         }
     }
 }
@@ -174,6 +191,10 @@ pub enum NewKind {
     State,
     /// Samples at a fixed pace.
     Series(Box<NewSeries>),
+    /// Plain numbers at a whole rate, as a recording holds them.
+    Plain(PlainSeries),
+    /// The frames of a bus, as a recording of it holds them.
+    Bus(BusSpans),
 }
 
 impl NewKind {
@@ -181,10 +202,20 @@ impl NewKind {
     pub fn shape(&self) -> TrackShape {
         match self {
             Self::Points => TrackShape::Points,
-            Self::Spans => TrackShape::Spans,
+            Self::Spans | Self::Bus(_) => TrackShape::Spans,
             Self::State => TrackShape::State,
-            Self::Series(_) => TrackShape::Series,
+            Self::Series(_) | Self::Plain(_) => TrackShape::Series,
         }
+    }
+
+    /// Where the samples of a series start, and how they go on.
+    fn pace(&self) -> Option<Pace> {
+        let (start, period, channels) = match self {
+            Self::Series(series) => (series.start, series.period, series.channels),
+            Self::Plain(series) => (series.start, series.period(), series.channels),
+            Self::Points | Self::Spans | Self::State | Self::Bus(_) => return None,
+        };
+        Some(Pace { start, count: Count::new(0), period, channels })
     }
 }
 
@@ -225,8 +256,8 @@ impl MadePayload {
 /// Samples to append to a series.
 #[derive(Clone, Copy, Debug)]
 pub struct MadeSamples<'s> {
-    /// Their numbers in the track's unit, all of one sample before those of the next.
-    pub values: &'s [f64],
+    /// What they are.
+    pub values: SampleValues<'s>,
     /// When the first of them is taken; `None` where they go on from the last one.
     pub at: Option<SessionTime>,
 }
@@ -234,7 +265,7 @@ pub struct MadeSamples<'s> {
 impl MadeSamples<'_> {
     /// The most bytes they take in a store.
     pub fn size(&self) -> Count<Byte, u64> {
-        Count::new((size_of_val(self.values) as u64).saturating_add(ITEM_HEAD_BYTES))
+        Count::new(self.values.size().get().saturating_add(ITEM_HEAD_BYTES))
     }
 }
 
@@ -262,6 +293,10 @@ pub struct MadeTrack {
     items: Count<Item, u64>,
     /// Where the next sample of a series lies.
     pace: Option<Pace>,
+    /// What the numbers of a plain series are kept as.
+    element: Option<PlainElement>,
+    /// The bit rate of a bus whose frames it holds.
+    bus: Option<BusRate>,
     /// Its writer; none once the run is closed.
     writer: Option<Writer>,
 }
@@ -347,6 +382,28 @@ impl MadeTrack {
         &self.unit
     }
 
+    /// The bit rate of the bus whose frames it holds.
+    ///
+    /// # Errors
+    ///
+    /// [Unfit::NotFrames] for a track of anything else.
+    pub fn bus_rate(&self) -> Result<BusRate, MadeError> {
+        self.bus.ok_or_else(|| Unfit::NotFrames.into())
+    }
+
+    /// Refuses a track that holds no items a script tells.
+    ///
+    /// # Errors
+    ///
+    /// [Unfit::IsSeries] for one of samples, [Unfit::IsFrames] for one of a bus.
+    pub fn takes_told(&self) -> Result<(), MadeError> {
+        match (self.pace, self.bus) {
+            (Some(_), _) => Err(Unfit::IsSeries.into()),
+            (None, Some(_)) => Err(Unfit::IsFrames.into()),
+            (None, None) => Ok(()),
+        }
+    }
+
     /// Whether every item of `items` fits after the last one.
     pub(crate) fn check(&self, items: &[MadePayload]) -> Result<(), MadeError> {
         if self.pace.is_some() {
@@ -396,15 +453,12 @@ impl MadeTrack {
     /// Where the track stands once it holds `samples` too.
     fn paced(&self, samples: &MadeSamples<'_>) -> Result<Pace, MadeError> {
         let pace = self.pace.ok_or(Unfit::NotSeries)?;
-        let channels = usize::from(pace.channels.get());
-        if !samples.values.len().is_multiple_of(channels) {
-            return Err(Unfit::PartOfSample(pace.channels).into());
-        }
-        let more = samples.values.len() / channels;
-        if more == 0 {
+        samples.values.fit(self.element)?;
+        let more = samples.values.count(pace.channels)?;
+        if samples.values.is_empty() {
             Ok(pace)
         } else {
-            pace.go_on(samples.at, Count::new(more as u64))
+            pace.go_on(samples.at, more)
         }
     }
 
@@ -421,14 +475,36 @@ impl MadeTrack {
         if before.is_some_and(|before| before.start != pace.start) {
             writer.gap(Tick(pace.start.raw())).map_err(refused)?;
         }
-        writer.push_samples(samples.values).map_err(refused)?;
+        samples.values.write(writer, (self.element, pace.channels)).map_err(refused)?;
         self.pace = Some(pace);
         let (first, _) = self.span.unwrap_or((pace.start, pace.start));
         // the last sample holds for a period
         self.span = Some((first, pace.time_of(pace.count).ok_or(Unfit::PastClock)?));
-        let more = samples.values.len() / usize::from(pace.channels.get());
-        self.items = self.items.saturating_add(Count::new(more as u64));
+        let more = samples.values.count(pace.channels)?;
+        self.items = self.items.saturating_add(Count::new(more.get()));
         Ok(self.items)
+    }
+}
+
+/// Adds a track of `kind` under a label, told from others by dimensions, to the run `capture` writes.
+fn add_track(capture: &mut Capture, named: (&str, &[(&str, &str)]), kind: &NewKind) -> Result<(TrackId, Writer), CaptureError> {
+    let events = |(track, writer)| (track, Writer::Events(writer));
+    let series = |(track, writer)| (track, Writer::Series(writer));
+    match kind {
+        NewKind::Series(of) => made_series::add(capture, named, of).map(series),
+        NewKind::Plain(of) => of.add(capture, named).map(series),
+        NewKind::Bus(of) => of.add(capture, named).map(events),
+        NewKind::Points | NewKind::Spans | NewKind::State => {
+            let shape = EventsTrack {
+                label: named.0,
+                dimensions: named.1,
+                item_crate: ITEMS_VERSION,
+                item_path: SCRIPT_ITEM_PATH,
+                item_wire: WIRE,
+                spans: matches!(kind, NewKind::Spans),
+            };
+            capture.add_events(&shape, TrackHints::default()).map(events)
+        }
     }
 }
 
@@ -452,33 +528,7 @@ impl MadeTracks {
                 (KIND_DIMENSION, kind_name(new.kind.shape())),
                 (MADE_DIMENSION, nonce.as_str()),
             ];
-            let (track, writer) = match &new.kind {
-                NewKind::Series(series) => {
-                    let (track, writer) = made_series::add(capture, (&new.name, &dimensions), series)?;
-                    (track, Writer::Series(writer))
-                }
-                NewKind::Points | NewKind::Spans | NewKind::State => {
-                    let shape = EventsTrack {
-                        label: &new.name,
-                        dimensions: &dimensions,
-                        item_crate: ITEMS_VERSION,
-                        item_path: SCRIPT_ITEM_PATH,
-                        item_wire: WIRE,
-                        spans: matches!(new.kind, NewKind::Spans),
-                    };
-                    let (track, writer) = capture.add_events(&shape, TrackHints::default())?;
-                    (track, Writer::Events(writer))
-                }
-            };
-            let pace = match &new.kind {
-                NewKind::Series(series) => Some(Pace {
-                    start: series.start,
-                    count: Count::new(0),
-                    period: series.period,
-                    channels: series.channels,
-                }),
-                _ => None,
-            };
+            let (track, writer) = add_track(capture, (&new.name, &dimensions), &new.kind)?;
             made.push(MadeTrack {
                 track,
                 name: new.name.clone(),
@@ -487,7 +537,15 @@ impl MadeTracks {
                 last: None,
                 span: None,
                 items: Count::new(0),
-                pace,
+                pace: new.kind.pace(),
+                element: match &new.kind {
+                    NewKind::Plain(series) => Some(series.element),
+                    _ => None,
+                },
+                bus: match &new.kind {
+                    NewKind::Bus(of) => Some(of.rate),
+                    _ => None,
+                },
                 writer: Some(writer),
             });
         }

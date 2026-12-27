@@ -36,9 +36,16 @@ impl<H: ScriptHost> CleansUp for TakesBack<H> {
 }
 
 /// The connection of a run; it leaves when this drops.
-pub(super) struct ScriptConnection<H: ScriptHost> {
+pub struct ScriptConnection<H: ScriptHost> {
     pub(super) host: Arc<H>,
     pub(super) caller: Connection,
+}
+
+impl<H: ScriptHost> ScriptConnection<H> {
+    /// The connection the script's calls come on.
+    pub fn connection(&self) -> Connection {
+        self.caller
+    }
 }
 
 impl<H: ScriptHost> Drop for ScriptConnection<H> {

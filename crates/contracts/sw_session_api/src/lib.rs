@@ -824,6 +824,12 @@ pub trait SessionApi {
 
     /// Which script shows the items of a track.
     ww_impl!(looks: LooksApi);
+
+    /// Brings the shipped scripts of the demo back into the caller's session, where it is a demo that came with its tour as
+    /// scripts (SCR-13): their texts, their names and their places on the timeline, those removed too. What else is in the project
+    /// stays, and undo takes each step back.
+    #[effect(edit)]
+    fn reset_demo() -> Result<(), SessionError>;
 }
 
 /// Why a session command failed.

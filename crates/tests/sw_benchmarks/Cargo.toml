@@ -23,7 +23,9 @@ sw_api_types = { workspace = true, features = ["std"] }
 sw_capture_api = { workspace = true, features = ["std"] }
 sw_commands = { workspace = true }
 sw_panels = { workspace = true }
+sw_script_rhai = { workspace = true }
 sw_session_host = { workspace = true }
+sw_settings = { workspace = true }
 sw_timeline_ui = { workspace = true }
 ve_widget = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }

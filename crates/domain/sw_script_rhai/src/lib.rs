@@ -17,6 +17,7 @@ mod item;
 mod look;
 mod node;
 mod program;
+mod signals;
 mod value;
 mod waits;
 mod walk;

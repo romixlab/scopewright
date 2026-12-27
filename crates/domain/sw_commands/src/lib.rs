@@ -16,6 +16,7 @@ mod app_reads;
 mod areas;
 mod asked;
 mod asking;
+mod blocks;
 mod capture;
 mod charts;
 mod colour;
@@ -37,6 +38,8 @@ mod data_tables;
 mod demo;
 mod demo_data;
 mod demo_dongle;
+mod demo_fill;
+mod demo_reset;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 mod edits;
@@ -293,7 +296,7 @@ impl Commands {
         record: [u8; 16],
         limits: Limits,
     ) -> Result<Self, ProjectError> {
-        let (tapes, project) = project::untitled(&folders, (record, clock.wall_zero()), (&limits, core::convert::identity))?;
+        let (tapes, project) = project::untitled(&folders, (record, clock.wall_zero()), &limits)?;
         let common = Common::new(actors, clock, tasks, limits);
         let commands = Self::starting(&common, tapes, record, Some(project));
         *locked(&commands.process.folders) = Some(folders.clone());

@@ -126,6 +126,8 @@ sw_view_api = { workspace = true, features = ["local"] }
 # The gate renders a call's arguments as JSON text for the approval (feature json)
 wire_weaver = { workspace = true, features = ["std", "json"] }
 ww_api = { workspace = true, features = ["std"] }
+# the frames a script writes on a bus of its own (SCR-13)
+ww_can_bus = { workspace = true, features = ["std"] }
 ww_keyed = { workspace = true }
 # feature expr: a refusal of a device's API as text on the Who track
 ww_self = { workspace = true, features = ["std", "expr"] }

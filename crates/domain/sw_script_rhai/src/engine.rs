@@ -1,8 +1,8 @@
 //! The engine of `sw_script_engine` with the app's values, and its errors as the faults the app knows.
 
-use crate::{node, value};
+use crate::{node, signals, value};
 use rhai::grain::Program;
-use rhai::{AST, Engine, Position};
+use rhai::{AST, Dynamic, Engine, Position};
 use std::ops::ControlFlow;
 use std::sync::Arc;
 use sw_script::host::STEPS_PER_LOOK;
@@ -10,6 +10,8 @@ use sw_script::{Fault, FaultKind, Go, Limits, Steps};
 use sw_script_api::TextPlace;
 use sw_script_engine as shared;
 pub use sw_script_engine::{Failed, Meter, end, fail};
+use ww_si::Count;
+use ww_si::units::Byte;
 
 const _: () = assert!(
     shared::STEPS_PER_LOOK.get() == STEPS_PER_LOOK.get(),
@@ -29,10 +31,15 @@ fn of_language(limits: &Limits) -> shared::Limits {
     }
 }
 
+/// The bytes a value of the app's own types holds.
+fn held(value: &Dynamic) -> Option<Count<Byte, u64>> {
+    node::held(value).or_else(|| signals::held(value))
+}
+
 /// An engine that keeps `limits`, without a way out of the script. Its steps are the [Meter]'s, which every caller
 /// that runs a text installs.
 pub fn engine(limits: &Limits) -> Engine {
-    let mut engine = shared::engine(&of_language(limits), node::held);
+    let mut engine = shared::engine(&of_language(limits), held);
     value::register(&mut engine);
     engine
 }

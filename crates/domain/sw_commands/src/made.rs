@@ -7,10 +7,12 @@ use crate::memory::{Room, room_for};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
+use sw_actors_api::ActorInfoOwned;
 use sw_api_types::{ActorId, ActorKind, EntryRef, LookupError, SessionTime, TAPE_NAME_MAX, TapeRun, TrackRef};
-use sw_capture::TrackShape;
 use sw_capture_api::{Appended, CaptureError, MADE_OPEN_MAX, MADE_TRACKS_MAX, MadeItemOwned, NewTrackOwned, NewTracksOwned};
-use sw_session::{AddedBy, ItemError, Joins, MadeError, MadePayload, MadeRun, MadeSamples, NewMade, Tape, TapeError, Tapes, Unfit, Unmade};
+use sw_session::{
+    AddedBy, ItemError, Joins, MadeError, MadePayload, MadeRun, MadeSamples, NewMade, SampleValues, Tape, TapeError, Tapes, Unfit, Unmade,
+};
 use sw_session_host::calls::invalid;
 use sw_session_host::lock::locked;
 use sw_settings::Bytes;
@@ -36,16 +38,25 @@ impl Made for MadeRun {
 
 /// Makes `tracks` on one run and answers a reference to each, in order.
 pub(crate) fn create(process: &Arc<Process>, cx: &CallContext, tracks: &NewTracksOwned) -> Reply<MaxLen<Vec<TrackRef>, MADE_TRACKS_MAX>> {
-    if tracks.tracks.is_empty() {
+    let new = tracks.tracks.iter().zip(1..).map(|(track, nth)| new_made(track, nth)).collect::<Reply<Vec<_>>>()?;
+    make_run(process, cx, (tracks.tape.as_ref(), &new))
+}
+
+/// Makes the tracks `new` on one run of the tape named `tape` and answers a reference to each, in order.
+pub(crate) fn make_run(
+    process: &Arc<Process>,
+    cx: &CallContext,
+    (tape, new): (Option<&MaxLen<String, TAPE_NAME_MAX>>, &[NewMade]),
+) -> Reply<MaxLen<Vec<TrackRef>, MADE_TRACKS_MAX>> {
+    if new.is_empty() {
         return Err(invalid(0, "no track is named"));
     }
-    if tracks.tape.as_ref().is_some_and(|name| name.trim().is_empty()) {
+    if tape.is_some_and(|name| name.trim().is_empty()) {
         return Err(invalid(0, "a tape name is not blank"));
     }
-    let new = tracks.tracks.iter().zip(1..).map(|(track, nth)| new_made(track, nth)).collect::<Reply<Vec<_>>>()?;
     let make = |tapes: &mut Tapes, by: sw_session::Editor<'_>| {
-        let joins = joins(tapes, tracks.tape.as_ref());
-        tapes.make_tracks(by, joins, &new, MADE_OPEN_MAX)
+        let joins = joins(tapes, tape);
+        tapes.make_tracks(by, joins, new, MADE_OPEN_MAX)
     };
     let session = process.session(cx)?;
     let made = session.edit(cx, Args::FIRST, make, refused)?;
@@ -63,16 +74,21 @@ pub(crate) fn append(process: &Arc<Process>, cx: &CallContext, track: TrackRef, 
     let (shape, unit) = {
         let tapes = session.tapes();
         let made = tapes.made_track(track, actor).map_err(answer)?;
-        if made.shape() == TrackShape::Series {
-            return Err(answer(Unfit::IsSeries.into()));
-        }
+        made.takes_told().map_err(answer)?;
         (made.shape(), made.unit().to_owned())
     };
     // The items are read without the lock of the tapes, which checks the actor and the order again.
     let payloads = sw_session::payloads(items, shape, &unit).map_err(|unmade| unmade_answer(unmade, 1))?;
-    fits(&session, MadePayload::size(&payloads))?;
+    append_payloads(&session, &caller, track, &payloads)
+}
+
+/// Appends the items `payloads` of `caller` to `track` of `session`: none when one does not fit the track.
+pub(crate) fn append_payloads(session: &Session, caller: &ActorInfoOwned, track: TrackRef, payloads: &[MadePayload]) -> Reply<Appended> {
+    fits(session, MadePayload::size(payloads))?;
     let added = (added_by(caller.kind), locked(&session.limits).added_max);
-    let held = session.change_tapes(|tapes| tapes.append_made((track, actor), added, &payloads)).map_err(answer)?;
+    let held = session
+        .change_tapes(|tapes| tapes.append_made((track, caller.id), added, payloads))
+        .map_err(answer)?;
     Ok(Appended { track, items: held })
 }
 
@@ -86,13 +102,17 @@ pub(crate) fn append_samples(
     if let Some(nth) = values.iter().position(|value| !value.is_finite()) {
         return Err(invalid(1, &format!("value {nth} (from 0) is no finite number: `at` leaves a gap")));
     }
+    append_values(process, cx, track, &MadeSamples { values: SampleValues::Numbers(values), at })
+}
+
+/// Appends `samples` to the series `track`: all or none.
+pub(crate) fn append_values(process: &Arc<Process>, cx: &CallContext, track: TrackRef, samples: &MadeSamples<'_>) -> Reply<Appended> {
     let session = process.session(cx)?;
     let caller = crate::actors::caller(&session.actors, cx)?;
-    let samples = MadeSamples { values, at };
     fits(&session, samples.size())?;
     let added = (added_by(caller.kind), locked(&session.limits).added_max);
     let held = session
-        .change_tapes(|tapes| tapes.append_samples((track, caller.id), added, &samples))
+        .change_tapes(|tapes| tapes.append_samples((track, caller.id), added, samples))
         .map_err(answer)?;
     Ok(Appended { track, items: held })
 }
@@ -163,14 +183,16 @@ fn unfit_answer(unfit: Unfit) -> CallError<CaptureError> {
     match unfit {
         Unfit::OutOfOrder => CallError::Api(CaptureError::OutOfOrder),
         Unfit::NoSpans | Unfit::Backward => CallError::Api(CaptureError::WrongValue),
-        Unfit::IsSeries | Unfit::NotSeries => invalid(0, &unfit.to_string()),
-        Unfit::PartOfSample(_) => invalid(1, &unfit.to_string()),
+        Unfit::IsSeries | Unfit::NotSeries | Unfit::IsLevels | Unfit::NotLevels | Unfit::IsFrames | Unfit::NotFrames => {
+            invalid(0, &unfit.to_string())
+        }
+        Unfit::PartOfSample(_) | Unfit::PastSingle => invalid(1, &unfit.to_string()),
         Unfit::PastClock => invalid(2, &unfit.to_string()),
     }
 }
 
 /// The answer to items not appended, or a run not finished, for `error`.
-fn answer(error: MadeError) -> CallError<CaptureError> {
+pub(crate) fn answer(error: MadeError) -> CallError<CaptureError> {
     match error {
         MadeError::NotMade => CallError::Api(CaptureError::NotMade),
         MadeError::NotOwner => Error::denied(error.to_string()).into(),
@@ -185,10 +207,15 @@ fn answer(error: MadeError) -> CallError<CaptureError> {
 
 /// `track` as the session makes it; a refusal names it as track `nth` of the call, from 1.
 fn new_made(track: &NewTrackOwned, nth: u32) -> Reply<NewMade> {
-    sw_session::new_made(track).map_err(|unmade| match unmade {
+    sw_session::new_made(track).map_err(|unmade| not_made(unmade, nth))
+}
+
+/// The answer to track `nth` of the call, from 1, which is not made for `unmade`.
+pub(crate) fn not_made(unmade: Unmade, nth: u32) -> CallError<CaptureError> {
+    match unmade {
         Unmade::Why(why) => invalid(0, &format!("track {nth}: {why}")),
         unmade => unmade_answer(unmade, 0),
-    })
+    }
 }
 
 /// The answer to a track not made, or items not taken, for `unmade`, told in argument `arg` of the call.

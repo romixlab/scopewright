@@ -20,7 +20,10 @@ const DEVICES: &str = "devices";
 /// None takes a path, keeps anything, or asks a port of the app.
 pub const UNASKED: &[&str] = &[
     "capture.append",
+    "capture.append_frames",
+    "capture.append_levels",
     "capture.append_samples",
+    "capture.create_block_tracks",
     "capture.create_tracks",
     "capture.finish",
     "capture.tracks",

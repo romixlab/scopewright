@@ -2,7 +2,8 @@
 //! periods, and values as the items of a script ([ScriptItemOwned]).
 
 use crate::made::{MadePayload, NewKind, NewMade, NewSeries};
-use core::num::NonZeroU16;
+use crate::made_blocks::{PlainElement, PlainSeries};
+use core::num::{NonZeroU16, NonZeroU32};
 use sw_api_types::cut_text;
 use sw_capture::TrackShape;
 use sw_capture_api::{
@@ -100,6 +101,26 @@ fn new_series(sampled: &SampledOwned, unit: &TrackUnit) -> Result<NewSeries, Unm
         channels,
         scale,
         unit: unit.one.unit.named_symbol().map(|_| unit.one.unit.name()),
+    })
+}
+
+/// The plain series of `sampled`, each number kept as `element`.
+///
+/// # Errors
+///
+/// [Unmade::BadPeriod] for a pace that is not a whole number of samples a second, [Unmade::Why] for no channel or more
+/// than `channels_max`.
+pub fn plain_series(sampled: &SampledOwned, (element, channels_max): (PlainElement, u16)) -> Result<PlainSeries, Unmade> {
+    let channels = NonZeroU16::new(sampled.channels).filter(|channels| channels.get() <= channels_max);
+    let channels = channels.ok_or_else(|| Unmade::Why(format!("1 to {channels_max} channels, not {}", sampled.channels)))?;
+    let period = period_of(&sampled.period).ok_or(Unmade::BadPeriod)?;
+    let (rate, part) = NANOS_A_SECOND.checked_div(period).ok_or(Unmade::BadPeriod)?.parts();
+    let rate = u32::try_from(rate).ok().filter(|_| part == 1).and_then(NonZeroU32::new);
+    Ok(PlainSeries {
+        start: sampled.start,
+        rate: rate.ok_or(Unmade::BadPeriod)?,
+        channels,
+        element,
     })
 }
 
@@ -258,6 +279,7 @@ fn number_text(number: f64, unit: &str) -> String {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use sw_api_types::SessionTime;
     use ww_si::SIExprOwned;
     use ww_si::units::{Ampere, Hertz, Second, Volt};
 
@@ -296,6 +318,17 @@ mod tests {
         assert_eq!(period_of(&quantity::<Second>(Prefix::Unit, -1.0)), None, "no time runs back");
         assert_eq!(period_of(&quantity::<Hertz>(Prefix::Unit, 0.0)), None, "0 Hz");
         assert_eq!(period_of(&quantity::<Second>(Prefix::Unit, f64::INFINITY)), None, "no number");
+    }
+
+    #[test]
+    fn a_plain_series_has_a_whole_rate_and_so_many_channels() {
+        let sampled = |period, channels| SampledOwned { start: SessionTime::new(Nanos::new(0)), period, channels };
+        let series = |period, channels| plain_series(&sampled(period, channels), (PlainElement::Level, 8));
+        let whole = series(quantity::<Hertz>(Prefix::Kilo, 500.0), 8).expect("500 kHz of 8 lines");
+        assert_eq!((whole.rate.get(), whole.channels.get()), (500_000, 8));
+        assert_eq!(series(quantity::<Second>(Prefix::Micro, 2.0), 1).expect("2 us").rate.get(), 500_000);
+        assert_eq!(series(quantity::<Hertz>(Prefix::Unit, 0.5), 1).err(), Some(Unmade::BadPeriod));
+        assert!(matches!(series(quantity::<Hertz>(Prefix::Kilo, 500.0), 9), Err(Unmade::Why(_))));
     }
 
     #[test]

@@ -41,24 +41,33 @@ impl Work {
 
 /// Counts the work of the functions as steps of the script.
 #[derive(Clone)]
-struct Cost(Arc<Meter>);
+pub struct Cost(Arc<Meter>);
 
 impl Cost {
-    /// Counts work over `length` bytes; an error ends the script, and it cannot catch that. Work that looks at each byte
-    /// once may be counted after it: a run of bytes has a limit.
-    fn pay(&self, work: Work, length: usize, at: Position) -> Result<(), Failed> {
-        let steps = u64::try_from(length.div_ceil(work.share())).unwrap_or(u64::MAX);
-        if self.0.spend(Steps::new(steps)) {
+    /// Counts on `meter`.
+    pub fn new(meter: &Arc<Meter>) -> Self {
+        Self(meter.clone())
+    }
+
+    /// Counts `steps`; an error ends the script, and it cannot catch that.
+    pub fn steps(&self, steps: Steps, at: Position) -> Result<(), Failed> {
+        if self.0.spend(steps) {
             Ok(())
         } else {
             Err(EvalAltResult::ErrorTerminated(().into(), at).into())
         }
     }
+
+    /// Counts work over `length` bytes; an error ends the script, and it cannot catch that. Work that looks at each byte
+    /// once may be counted after it: a run of bytes has a limit.
+    fn pay(&self, work: Work, length: usize, at: Position) -> Result<(), Failed> {
+        self.steps(Steps::new(u64::try_from(length.div_ceil(work.share())).unwrap_or(u64::MAX)), at)
+    }
 }
 
 /// Gives `engine` the functions over bytes. Their work counts as steps of `meter`.
 pub fn register(engine: &mut Engine, meter: &Arc<Meter>) {
-    let cost = Cost(meter.clone());
+    let cost = Cost::new(meter);
     integers_of_a_loop(engine);
     cuts(engine, &cost);
     finds(engine, &cost);
