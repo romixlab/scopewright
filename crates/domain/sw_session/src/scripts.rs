@@ -186,17 +186,38 @@ impl Tapes {
         scripts: &[(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)],
         beside: Option<PathEditOwned>,
     ) -> Result<EntryRef, ItemError> {
-        self.edit(by, |model, _| {
-            let mut edits = Vec::with_capacity(scripts.len() + 1);
-            for (name, script) in scripts {
-                check_free(model, name)?;
-                let put = PutPathOwned { path: path_of(name), value: value(script)?, moved_from: None };
-                edits.push(PathEditOwned::Put(put));
-            }
-            edits.extend(beside);
-            Ok(edit_paths(edits))
-        })
+        self.edit(by, |model, _| put_all(model, scripts, beside))
     }
+
+    /// Puts each of `scripts` at the path of its name as the app's own entry, which comes with what the app wrote: no undo
+    /// meets it, and it is no unsaved change.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::bring_in].
+    pub(crate) fn bring_own(&mut self, scripts: &[(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)]) -> Result<(), ItemError> {
+        let given = scripts.iter().map(|(_, script)| script.id).max().unwrap_or(KEEPER);
+        self.keep_script_number(given).map_err(ItemError::Tape)?;
+        let app = self.captures().actor();
+        self.captures().store().call_made_as(app, |model, _| put_all(model, scripts, None))?;
+        Ok(())
+    }
+}
+
+/// The entry that puts each of `scripts` at the path of its name in `model`, and `beside` with them.
+fn put_all(
+    model: &ProjectModel,
+    scripts: &[(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)],
+    beside: Option<PathEditOwned>,
+) -> Result<CallOwned, ItemError> {
+    let mut edits = Vec::with_capacity(scripts.len() + 1);
+    for (name, script) in scripts {
+        check_free(model, name)?;
+        let put = PutPathOwned { path: path_of(name), value: value(script)?, moved_from: None };
+        edits.push(PathEditOwned::Put(put));
+    }
+    edits.extend(beside);
+    Ok(edit_paths(edits))
 }
 
 /// The path of the script called `name`.

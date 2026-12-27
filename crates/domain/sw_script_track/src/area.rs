@@ -292,7 +292,8 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
     async fn here(&self, cx: &CallContext) -> Reply<Option<EntryHere>> {
         let session = self.host.session_of(cx)?;
         let me = self.host.actors().me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
-        Ok(self.host.tracks().of(session.key()).here(me.id))
+        let (now, cursor) = (self.host.clock().now(), self.host.cursor(&session));
+        Ok(self.host.tracks().of(session.key()).here(me.id, now, cursor))
     }
 }
 

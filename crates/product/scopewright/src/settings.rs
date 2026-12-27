@@ -34,7 +34,7 @@ const PAGES: [(&str, &str, &str); 6] = [
     (
         "start",
         "Start page",
-        "What the start page plays while the session has no track: the demo, your own script, or nothing",
+        "What the start page plays while the session has no track: the demo, your own script, or nothing; and whether the demo project has its tour",
     ),
     (
         "timeline",

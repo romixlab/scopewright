@@ -19,7 +19,7 @@ use crate::keep::{until, while_drawn};
 use crate::project_layout::{READ_TABLE, on_files, open_table, quit, timelines};
 use crate::settled::TestSession;
 use crate::tabs::{at, current, focused, hum, timeline_empty};
-use crate::ui::{Settled, app_on};
+use crate::ui::{Settled, app_on, app_started, layered};
 
 /// Frames after the first one that shows the project: two seconds at 60 a second, past every glide.
 const FRAMES: usize = 120;
@@ -315,4 +315,30 @@ fn the_demo_opens_with_its_lanes_and_window_as_they_stay() {
     check_fits(&seen(&h).expect("just seen"), recorded(&session));
     h.run_steps(FRAMES);
     check_fits(&seen(&h).expect("the lanes still show"), recorded(&session));
+}
+
+/// Opens the demo with its tour as scripts or without; the frames until its lanes show, and what they show then.
+fn demo_frames(script_tour: &str) -> (usize, Seen) {
+    let session = TestSession::new("roman", [1; 16]);
+    let mut h = app_started(session.clone(), layered(&[("start.script_tour", script_tour)]));
+    block_on(session.served().session().demo(&CallContext::local())).expect("the demo opens");
+    let frames = std::cell::Cell::new(0);
+    until(&mut h, "the scenes' lanes", |h| {
+        frames.set(frames.get() + 1);
+        seen(h).is_some()
+    });
+    let first = seen(&h).expect("just seen");
+    check_fits(&first, recorded(&session));
+    h.run_steps(FRAMES);
+    let last = seen(&h).expect("the lanes still show");
+    assert_eq!(last.window, first.window, "the window stands");
+    (frames.get(), last)
+}
+
+/// The scripts of the tour cost no frame at the opening (SCR-13), and none of them starts before play.
+#[test]
+fn the_demo_with_its_tour_opens_in_no_more_frames() {
+    let ((plain, _), (toured, seen)) = (demo_frames("false"), demo_frames("true"));
+    assert!(toured <= plain, "{toured} frames with the tour, {plain} without");
+    assert!(!seen.lanes.is_empty(), "{seen:?}");
 }

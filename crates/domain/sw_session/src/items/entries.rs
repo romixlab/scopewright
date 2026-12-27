@@ -5,8 +5,10 @@ use super::{ArgumentError, Editor, ItemError, Placed, ThreadError, edit_call, ne
 use crate::tapes::Tapes;
 use std::collections::BTreeSet;
 use sw_api_types::eventfull_core::{AnchorOwned, DeleteItem, ItemEditOwned, OnOwned, ProjectModel, TypedItemOwned, UserItemOwned};
-use sw_api_types::{EntryRef, LookupError, TargetOwned, TimeRange, TrackRef};
+use sw_api_types::{EntryRef, LookupError, SessionTime, TargetOwned, TimeRange, TrackRef};
+use sw_items::project_script::{SCRIPT_NAME_MAX, StoredScriptOwned};
 use sw_items::script_entry::{self, SCRIPT_ENTRY_PATH, ScriptEntryOwned};
+use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 
 /// A script tied to a place, as its project holds it.
@@ -73,6 +75,28 @@ impl Tapes {
         let clock = self.captures().saved_clock();
         let entry = self.edit(by, |model, at| new_item(at, vec![spot.anchor(model, (by.now, clock))?], None, payload))?;
         placed(entry)
+    }
+
+    /// Puts `scripts` and an entry over each of `stretches` as the app's own, for a project the app makes with a tour: no undo
+    /// meets them, and they are no unsaved changes. `now` is when.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::bring_in] and [Self::put_entry]; what was put before stays then.
+    pub fn bring_tour(
+        &mut self,
+        scripts: &[(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)],
+        stretches: &[(TimeRange, ScriptEntryOwned)],
+        now: SessionTime,
+    ) -> Result<(), ItemError> {
+        self.bring_own(scripts)?;
+        let (app, clock) = (self.captures().actor(), self.captures().saved_clock());
+        for (range, entry) in stretches {
+            let (payload, spot) = (payload(entry)?, self.spot(&TargetOwned::Range(*range), now)?);
+            let put = |model: &ProjectModel, at| new_item(at, vec![spot.anchor(model, (now, clock))?], None, payload);
+            self.captures().store().call_made_as(app, put)?;
+        }
+        Ok(())
     }
 
     /// Makes `edit` of the entry `id` read as `base`; the edit that did it.
@@ -145,8 +169,8 @@ mod tests {
     use sw_api_types::ActorId;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
     use sw_capture::Captures;
+    use sw_items::project_script::ScriptPurpose;
     use sw_items::script_entry::{EntryPasses, EntryRuns, EntryWays};
-    use ww_api::prelude::MaxLen;
 
     const BY: ActorId = ActorId(1);
 
@@ -271,5 +295,31 @@ mod tests {
             &script(1),
         );
         assert!(matches!(refused, Err(ItemError::Argument(ArgumentError::UnknownTarget))), "{refused:?}");
+    }
+
+    #[test]
+    fn a_tour_of_the_apps_is_no_change_and_no_undo_meets_it() {
+        let mut tapes = tapes();
+        assert!(!tapes.unstored(), "a new project");
+        let shipped = StoredScriptOwned {
+            id: 1,
+            used_as: ScriptPurpose::Program,
+            revision: 1,
+            text: MaxLen::new("print(1);".to_owned()).expect("short"),
+        };
+        let name = MaxLen::new("tour".to_owned()).expect("short");
+        let range = TimeRange { start: at(10), end: at(20) };
+        tapes.bring_tour(&[(name, shipped.clone())], &[(range, script(1))], at(5)).expect("put");
+        let read = tapes.entries();
+        assert_eq!(read.iter().map(|entry| (entry.range, entry.entry.script)).collect::<Vec<_>>(), [(Some(range), 1)]);
+        let scripts = tapes.scripts();
+        assert_eq!((scripts.scripts[0].value.clone(), scripts.given), (shipped, 1));
+        assert!(!tapes.unstored(), "nothing to save");
+        assert!(tapes.undo(by()).is_err(), "nothing of the person's to take back");
+        // it is there to change and to remove, as any entry
+        tapes.remove_entries(by(), &[read[0].id]).expect("the person takes it out");
+        assert!(tapes.entries().is_empty() && tapes.unstored());
+        tapes.undo(by()).expect("and back");
+        assert_eq!(tapes.entries().len(), 1);
     }
 }

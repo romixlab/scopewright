@@ -80,11 +80,11 @@ fn a_bench_step_fails_when_its_voltage_does_not_come() {
 
 // ---- on a host whose answers the test gives ----
 
-fn text(text: &str) -> Value {
+pub(crate) fn text(text: &str) -> Value {
     Value::Text(text.to_owned())
 }
 
-fn map<const N: usize>(fields: [(&str, Value); N]) -> Value {
+pub(crate) fn map<const N: usize>(fields: [(&str, Value); N]) -> Value {
     Value::Map(fields.map(|(name, value)| (name.to_owned(), value)).into())
 }
 
@@ -103,7 +103,7 @@ fn run(name: &str, host: &Arc<FakeHost>) -> Result<(), Fault> {
 }
 
 /// The arguments of each call of `path`, in order.
-fn calls_of(host: &FakeHost, path: &str) -> Vec<Vec<Value>> {
+pub(crate) fn calls_of(host: &FakeHost, path: &str) -> Vec<Vec<Value>> {
     let calls = host.calls().into_iter().filter(|call| call.path == path);
     calls
         .filter_map(|call| match call.op {
@@ -126,7 +126,7 @@ fn tracks(host: &FakeHost, tracks: &[(&str, bool)]) {
 
 /// Answers `scripts.entries.here` with `place`.
 fn stands_at(host: &FakeHost, place: Value) {
-    host.answer("scripts.entries.here", Ok(map([("place", place), ("speed", Value::Integer(1))])));
+    host.answer("scripts.entries.here", Ok(map([("place", place), ("started_speed", Value::Integer(1))])));
 }
 
 #[test]
@@ -159,7 +159,7 @@ fn a_mark_needs_a_moment_and_a_value() {
 }
 
 /// A node of the arrangement that is a tile.
-fn tile(number: i64, title: &str) -> Value {
+pub(crate) fn tile(number: i64, title: &str) -> Value {
     map([("is", map([("Tile", map([("tile", Value::Integer(number)), ("title", text(title))]))]))])
 }
 
@@ -224,7 +224,7 @@ fn a_dip_is_marked_and_told_only_when_the_trigger_may_fire() {
 
 /// The field `name` of the map `of`.
 #[track_caller]
-fn field(of: &Value, name: &str) -> Value {
+pub(crate) fn field(of: &Value, name: &str) -> Value {
     let Value::Map(fields) = of else {
         panic!("a map with `{name}`: {of:?}")
     };

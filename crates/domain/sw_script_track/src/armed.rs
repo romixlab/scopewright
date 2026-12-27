@@ -242,7 +242,7 @@ pub(crate) fn fire<H: TrackHost>(area: &EntriesArea<'_, H>, cx: &CallContext) ->
     let session = area.host.session_of(cx)?;
     let me = area.host.actors().me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
     let track = area.host.tracks().of(session.key());
-    let (of, now) = (track.here(me.id).map(|here| here.entry), area.host.clock().now());
+    let (of, now) = (track.entry_of(me.id), area.host.clock().now());
     let may = track.armed.of_actor(me.id, of, |script| script.fire(now));
     let may = may.ok_or_else(|| Error::denied("only a script that a recording started asks this"))?;
     session.note(ChangeKind::Scripts);
@@ -257,7 +257,7 @@ pub fn read_by<H: TrackHost>(host: &Arc<H>, session: &H::Session, by: Connection
         return;
     }
     if let Ok(me) = host.actors().me(by) {
-        let of = track.here(me.id).map(|here| here.entry);
+        let of = track.entry_of(me.id);
         track.armed.of_actor(me.id, of, |script| script.has_read(read.0, read.1));
     }
 }

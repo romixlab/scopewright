@@ -24,6 +24,7 @@ mod data_outside;
 mod dated;
 mod demo_loop;
 mod demo_tiles;
+mod demo_tour;
 mod desks;
 mod devices;
 mod drawing;

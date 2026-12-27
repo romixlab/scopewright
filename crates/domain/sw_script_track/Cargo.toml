@@ -31,5 +31,9 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
+[dev-dependencies]
+# the times of the demo's tour
+sw_demo = { workspace = true }
+
 [lints]
 workspace = true

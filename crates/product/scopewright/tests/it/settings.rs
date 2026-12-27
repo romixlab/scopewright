@@ -162,6 +162,7 @@ fn config_show_names_the_origin_of_each_value() {
         "updates.stall_timeout = 30  # default".to_owned(),
         "start.page = \"shipped\"  # default".to_owned(),
         "start.demo_loop = true  # default".to_owned(),
+        "start.script_tour = false  # default".to_owned(),
         r#"timeline.spectrogram_levels = "120 dB"  # default"#.to_owned(),
         "timeline.fold_lanes = true  # default".to_owned(),
         "timeline.folded_height = 22  # default".to_owned(),

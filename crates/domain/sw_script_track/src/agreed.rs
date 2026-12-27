@@ -38,7 +38,8 @@ pub(crate) struct Looked {
 }
 
 impl<H: TrackHost> EntriesArea<'_, H> {
-    /// Looks at the scripts of every entry that is on, in the project the call of `cx` is for.
+    /// Looks at the scripts of every entry that is on, in the project the call of `cx` is for. Those that come with the app are
+    /// in the report, and the person is not asked for them.
     pub(crate) async fn look_at_all(&self, cx: &CallContext) -> Result<Looked, CallError<EntriesError>> {
         let session = self.host.session_of(cx)?;
         let mut entries = held::<H>(&session);
@@ -49,7 +50,7 @@ impl<H: TrackHost> EntriesArea<'_, H> {
         for entry in entries {
             by_script.entry(entry.script()).or_default().push(entry);
         }
-        let (mut looks, mut parts) = (Vec::new(), Vec::new());
+        let (mut looks, mut parts, mut asked) = (Vec::new(), Vec::new(), Vec::new());
         for (script, entries) in by_script {
             // a script that is gone, or no program, starts nothing
             let look = match self.scripts().look(cx, script).await {
@@ -57,13 +58,17 @@ impl<H: TrackHost> EntriesArea<'_, H> {
                 Err(CallError::Api(_)) => continue,
                 Err(error) => return Err(of_script(error)),
             };
-            parts.extend(entries.iter().map(|entry| part(entry, &look)));
+            let agreed_to: Vec<String> = entries.iter().map(|entry| part(entry, &look)).collect();
+            if !look.is_shipped {
+                asked.extend(agreed_to.iter().cloned());
+            }
+            parts.extend(agreed_to);
             looks.push((script, entries.len(), look));
         }
         parts.sort();
         looks.sort_by(|(_, _, a), (_, _, b)| a.name.as_str().cmp(b.name.as_str()));
         let is_quiet = self.scripts().never_confirms() && looks.iter().all(|(_, _, look)| look.is_known);
-        let is_agreed = is_quiet || parts.iter().all(|part| self.scripts().has_agreed(&session, part));
+        let is_agreed = is_quiet || asked.iter().all(|part| self.scripts().has_agreed(&session, part));
         let list = CallListId(TextHash::of(&parts.join("\n")).first());
         Ok(Looked { report: report((list, is_agreed), &looks), parts })
     }
