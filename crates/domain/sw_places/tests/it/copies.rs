@@ -5,12 +5,14 @@ use core::ops::ControlFlow;
 use eventfull_core::{PathContentOwned, PathEditOwned, PathValueOwned, PutPathOwned, TypedItemOwned};
 use eventfull_dataset::{Axis, CellBox, GridSource as _, NewGrid, OpenDataset, Parts, Quantity, ReadPart, Unit, write_grid};
 use sw_data::edit;
+use sw_data::seen::{Each, Lying};
 use sw_data_api::{ColumnNameOwned, DataError, DiskError, EntryChangeOwned, LimitOwned, PathError};
 use sw_items::project_script::{STORED_SCRIPT_PATH, ScriptPurpose, StoredScriptOwned};
 use sw_places::{Keeping, NotCopied, TakingIn};
 use ww_api::prelude::*;
 
 const NOTES: &str = "files/notes.md";
+const MAP: &str = "data/map";
 
 fn exists() -> DataError {
     DataError::Disk { why: DiskError::Exists }
@@ -34,6 +36,22 @@ fn put_script(bench: &Bench, name: &str, text: &str) {
     };
     let put = PutPathOwned { path: format!("scripts/{name}"), value, moved_from: None };
     bench.store.edit_paths(vec![PathEditOwned::Put(put)]).expect("put");
+}
+
+/// Puts a grid of three complex numbers at [MAP].
+fn put_grid(bench: &Bench) {
+    let (axis, quantity) = (Axis::regular("x", "mm", 0.0, 1.0, 3), Quantity { name: "s".to_owned(), unit: Unit::from("V") });
+    let new = NewGrid {
+        path: MAP.to_owned(),
+        replace: true,
+        axes: vec![axis.expect("an axis")],
+        quantities: vec![(quantity, Parts::Complex)],
+        conditions: Default::default(),
+        note: String::new(),
+        by: maker().by,
+        record: maker().record,
+    };
+    write_grid(&bench.store, new, |_, _| Ok(vec![1.0, -1.0, 2.0, -2.0, 3.0, -3.0])).expect("written");
 }
 
 #[test]
@@ -74,20 +92,8 @@ fn what_is_kept_comes_back_whole_into_another_project() {
 
 #[test]
 fn a_grid_of_complex_numbers_keeps_both_parts() {
-    const MAP: &str = "data/map";
     let bench = Bench::new();
-    let (axis, quantity) = (Axis::regular("x", "mm", 0.0, 1.0, 3), Quantity { name: "s".to_owned(), unit: Unit::from("V") });
-    let new = NewGrid {
-        path: MAP.to_owned(),
-        replace: false,
-        axes: vec![axis.expect("an axis")],
-        quantities: vec![(quantity, Parts::Complex)],
-        conditions: Default::default(),
-        note: String::new(),
-        by: maker().by,
-        record: maker().record,
-    };
-    write_grid(&bench.store, new, |_, _| Ok(vec![1.0, -1.0, 2.0, -2.0, 3.0, -3.0])).expect("written");
+    put_grid(&bench);
     bench.keep(&[MAP], false).expect("kept");
     let other = Bench {
         store: crate::made::project(&bench.root.path().join("other.wwt")),
@@ -164,4 +170,80 @@ fn what_no_file_may_be_called_is_not_kept() {
         refused(PathError::WrongRoot)
     );
     assert_eq!(bench.keep(&["data/none"], false).expect_err("nothing"), refused(PathError::NothingThere));
+}
+
+#[test]
+fn what_comes_to_a_path_while_it_is_copied_stays() {
+    let bench = Bench::new();
+    let put: [(&str, &dyn Fn()); 3] = [
+        (GAIN, &|| put_table(&bench.store, GAIN, &[1.0])),
+        (NOTES, &|| put_file(&bench.store, NOTES, b"notes")),
+        (MAP, &|| put_grid(&bench)),
+    ];
+    for (path, put) in put {
+        put();
+        bench.keep(&[path], false).expect("kept");
+        let mark = || Lying::at(&bench.store, &[path]).mark;
+        let taking = || {
+            let (taking, _) = TakingIn::new(&bench.places, &bench.store, &[on_pc(path)], true).expect("may be taken");
+            taking.held_to(Some(Each::at(&bench.store, &[path])))
+        };
+        let mut theirs = None;
+        let written = taking().write((&maker(), &room(u64::MAX)), &|_| {}, &mut |_| {
+            if theirs.is_none() {
+                put();
+                theirs = Some(mark());
+            }
+            ControlFlow::Continue(())
+        });
+        let changed = NotCopied::Refused { path: path.to_owned(), why: CHANGED, before: 0 };
+        assert_eq!(written, Err(changed), "{path}");
+        assert_eq!(theirs, Some(mark()), "{path}: the other's stays");
+        let written = taking().write((&maker(), &room(u64::MAX)), &|_| {}, &mut |_| ControlFlow::Continue(()));
+        assert_eq!(written, Ok(()), "{path}");
+    }
+}
+
+const CHANGED: DataError = DataError::Path { why: PathError::Changed };
+
+#[test]
+fn what_is_kept_is_what_was_read_and_goes_over_what_was_there() {
+    let bench = Bench::new();
+    let keeping = |path: &str| Keeping::new(&bench.places, &bench.store, &[path], true).expect("may be kept");
+    let write = |keeping: Keeping| keeping.write((&maker(), &room(u64::MAX)), &|_| None, &mut |_| ControlFlow::Continue(()));
+    let all = [GAIN, NOTES, "scripts/blink"];
+    let put = |number: f64| {
+        put_table(&bench.store, GAIN, &[number]);
+        put_file(&bench.store, NOTES, number.to_string().as_bytes());
+        put_script(&bench, "blink", &number.to_string());
+    };
+    put(1.0);
+    let before = all.map(keeping);
+    for (one, path) in before.iter().zip(all) {
+        assert_eq!(one.mark(), keeping(path).mark(), "{path}");
+        assert!(!one.goes_over(), "{path}");
+    }
+    let marks = before.each_ref().map(Keeping::mark);
+    put(2.0);
+    for (one, path) in before.into_iter().zip(all) {
+        assert_ne!(one.mark(), keeping(path).mark(), "{path}: another version");
+        write(one).expect(path);
+    }
+    let kept = [
+        bench.library("data/sweeps/gain.wwt"),
+        bench.library(NOTES),
+        bench.library("scripts/blink.rhai"),
+    ];
+    let text = |at: &std::path::Path| std::fs::read_to_string(at).expect("readable");
+    assert_eq!((text(&kept[1]), text(&kept[2])), ("1".to_owned(), "1".to_owned()));
+    bench.take(&[on_pc(GAIN)], true).expect("taken back");
+    assert!(has_gains(&bench.store, GAIN, &[1.0]));
+
+    for (path, file) in all.into_iter().zip(&kept) {
+        let one = keeping(path);
+        assert!(one.goes_over() && !marks.contains(&one.mark()), "{path}: over what is there");
+        std::fs::write(file, "theirs").expect("written");
+        assert!(write(one).is_err(), "{path}");
+        assert_eq!(text(file), "theirs", "{path}");
+    }
 }

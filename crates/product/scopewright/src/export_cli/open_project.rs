@@ -178,6 +178,56 @@ async fn reach(agent: &mut Agent, lane: &Lane, told: &Told<'_>) -> Result<(i64, 
     Ok((start, end.map_or(start, |end| end.saturating_add(1))))
 }
 
+/// The extension of the files of the format `wanted`, of those the window of `agent` has.
+async fn extension(agent: &mut Agent, wanted: &Wanted, told: &Told<'_>) -> Result<String, ExitError> {
+    const PATH: &str = "session.exports.formats";
+    let formats = agent.query(PATH, json!({}), told).await?;
+    let formats = formats.as_array().ok_or_else(|| strange(PATH))?;
+    let id = |format: &Value| format["id"].as_str().unwrap_or_default().to_owned();
+    let known = formats.iter().find(|format| id(format) == wanted.format);
+    let extension = known.ok_or_else(|| wanted.no_format(formats.iter().map(id)))?["extension"].as_str();
+    Ok(extension.filter(|text| text.chars().all(char::is_alphanumeric)).unwrap_or("data").to_owned())
+}
+
+/// `nanos` of the session's clock as the command API reads it: in seconds, since it takes the `s` of `ns` for the unit.
+///
+/// It reads a double, which past some 97 days keeps not every nanosecond: then the time just before, which has the same
+/// samples after it.
+fn session_time(nanos: i64) -> String {
+    /// More than the nanoseconds between two doubles at the end of the clock.
+    const STEPS_MAX: i64 = 4_096;
+    let text = |nanos: i64| {
+        let (sign, size) = (if nanos < 0 { "-" } else { "" }, nanos.unsigned_abs());
+        format!("{sign}{}.{:09} s", size / 1_000_000_000, size % 1_000_000_000)
+    };
+    let is_kept = |nanos: &i64| {
+        let written = text(*nanos);
+        let read = written.trim_end_matches(" s").parse::<f64>().map(|seconds| format!("{seconds} s"));
+        read.is_ok_and(|read| nanos_of_text(&read).is_ok_and(|read| read.get() == *nanos))
+    };
+    text((0..STEPS_MAX).map(|step| nanos.saturating_sub(step)).find(is_kept).unwrap_or(nanos))
+}
+
+/// What is `wanted` of the project of `agent`, as the window's export commands take it.
+async fn what(agent: &mut Agent, wanted: &Wanted, told: &Told<'_>) -> Result<Value, ExitError> {
+    let lanes = lanes(agent, told).await?;
+    let lane = wanted.lane(&lanes, |lane| &lane.name)?;
+    let kind = wanted.kind(&offers(agent, lane, told).await?)?;
+    let span = if wanted.is_span() {
+        let (start, end) = reach(agent, lane, told).await?;
+        let (from, to) = wanted.span(start, end)?;
+        json!({ "start": session_time(from), "end": session_time(to) })
+    } else {
+        Value::Null
+    };
+    let what = match kind {
+        Kind::Series => json!({ "track": lane.place, "span": span, "channels": [] }),
+        Kind::Items | Kind::Spectrogram => json!({ "track": lane.place, "span": span }),
+        Kind::Frames | Kind::Levels => json!({ "tracks": [lane.place], "span": span }),
+    };
+    Ok(json!({ (kind.name()): what }))
+}
+
 /// An export that the window writes.
 struct Export {
     job: Value,
@@ -204,45 +254,15 @@ impl Drop for Written {
 impl Export {
     /// Has the window of `agent` start the export of what is `wanted`.
     async fn ask(agent: &mut Agent, wanted: &Wanted, output: &Output, told: &Told<'_>) -> Result<Self, ExitError> {
-        let formats = agent.query("session.exports.formats", json!({}), told).await?;
-        let formats = formats.as_array().ok_or_else(|| strange("session.exports.formats"))?;
-        let id = |format: &Value| format["id"].as_str().unwrap_or_default().to_owned();
-        let known = formats.iter().find(|format| id(format) == wanted.format);
-        let extension = known.ok_or_else(|| wanted.no_format(formats.iter().map(id)))?["extension"].as_str();
-        let extension = extension.filter(|text| text.chars().all(char::is_alphanumeric)).unwrap_or("data");
-
-        let lanes = lanes(agent, told).await?;
-        let mut named = lanes.iter().filter(|lane| lane.name == wanted.track);
-        let lane = named.next().ok_or_else(|| wanted.no_track(lanes.iter().map(|lane| lane.name.as_str())))?;
-        if named.next().is_some() {
-            return Err(wanted.twice());
-        }
-        let kind = wanted.kind(&offers(agent, lane, told).await?)?;
-        let span = if wanted.is_span() {
-            let (start, end) = reach(agent, lane, told).await?;
-            let (from, to) = wanted.span(start, end)?;
-            json!({ "start": format!("{from} ns"), "end": format!("{to} ns") })
-        } else {
-            Value::Null
-        };
-        let what = match kind {
-            Kind::Series => json!({ "track": lane.place, "span": span, "channels": [] }),
-            Kind::Items | Kind::Spectrogram => json!({ "track": lane.place, "span": span }),
-            Kind::Frames | Kind::Levels => json!({ "tracks": [lane.place], "span": span }),
-        };
+        let extension = extension(agent, wanted, told).await?;
+        let what = what(agent, wanted, told).await?;
         let since = SystemTime::now().duration_since(UNIX_EPOCH).unwrap_or_default();
         let stem = format!("scopewright-export-{}-{}", std::process::id(), since.as_nanos());
-        let mut args = json!({
-            "what": { (kind.name()): what }, "format": wanted.format, "settings": "", "path": format!("{stem}.{extension}"),
-        });
+        let path = format!("{stem}.{extension}");
+        let mut args = json!({ "what": what, "format": wanted.format, "settings": "", "path": path });
         let targets = agent.query("session.exports.targets", args.clone(), told).await?;
         let files = Written::of(stem, &targets)?;
-        if matches!(output, Output::Standard) && files.paths.len() > 1 {
-            return Err(Exit::BAD_ARGS.error("the format writes several files: give -o FILE"));
-        }
-        if let Output::File(path) = output {
-            files.places(path).try_for_each(|(_, place)| writable(&place))?;
-        }
+        files.fit(output)?;
         args["files"] = targets;
         let job = agent.execute("session.exports.start", args, told).await?;
         Ok(Self { job, files })
@@ -320,6 +340,15 @@ impl Written {
         Ok(Self { stem, paths })
     }
 
+    /// Refuses an `output` that does not hold them.
+    fn fit(&self, output: &Output) -> Result<(), ExitError> {
+        match output {
+            Output::Standard if self.paths.len() > 1 => Err(Exit::BAD_ARGS.error("the format writes several files: give -o FILE")),
+            Output::Standard => Ok(()),
+            Output::File(path) => self.places(path).try_for_each(|(_, place)| writable(&place)),
+        }
+    }
+
     /// Each file with its place, the first at `out` and the others beside it.
     fn places(&self, out: &Path) -> impl Iterator<Item = (&PathBuf, PathBuf)> {
         let tail = |path: &Path| {
@@ -378,9 +407,21 @@ fn bring(written: &Path, place: &Path) -> io::Result<()> {
 
 #[cfg(test)]
 mod tests {
-    use super::{Written, bring};
+    use super::{Written, bring, session_time};
     use serde_json::json;
     use std::path::{Path, PathBuf};
+    use sw_project_reader::nanos_of_text;
+
+    #[test]
+    fn a_time_goes_to_the_app_in_seconds() {
+        assert_eq!(session_time(2_000_000), "0.002000000 s");
+        assert_eq!(session_time(-500_000_000), "-0.500000000 s");
+        assert_eq!(session_time(-2_199_057_189_615_594), "-2199057.189615594 s");
+        // two years: a double keeps 7 ns there
+        let far = -63_072_000_123_456_789;
+        let sent = nanos_of_text(&session_time(far)).expect("a time").get();
+        assert!((0..8).contains(&(far - sent)), "{sent}");
+    }
 
     #[test]
     fn only_new_files_of_this_command_are_taken() {

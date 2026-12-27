@@ -61,28 +61,33 @@ pub fn preview(asked: Asked<'_>, format: &Chosen) -> Result<ExportPreviewOwned, 
     let sources = match opened.parts() {
         Ok((_, sources)) => sources,
         Err(why @ OpenError::Scales) => {
-            let mut shown = about(&title, &head, (format, &nothing()));
-            shown.says_refused = Some(ExportUnfitOwned {
+            let refused = ExportUnfitOwned {
                 group: MaxLen::default(),
                 field: MaxLen::default(),
                 reason: bounded(&why.to_string()),
-            });
-            return Ok(shown);
+            };
+            let shown = about(&title, &head, (format, &nothing()));
+            return Ok(ExportPreviewOwned { says_refused: Some(refused), ..shown });
         }
         Err(error) => return Err(error.into()),
     };
-    let (verdict, refused) = verdict_of(format.check(&title, &sources))?;
+    look(asked, format, (&title, sources))
+}
+
+/// The look at the file that `format` writes of `sources`, the runs of what is `asked`, under `title`.
+fn look(asked: Asked<'_>, format: &Chosen, (title, sources): (&str, Sources)) -> Result<ExportPreviewOwned, WriteError> {
+    let (verdict, refused) = verdict_of(format.check(title, &sources))?;
     let losses = losses(&verdict, &sources);
     let rows_total = sources.iter().map(|source| recorded(source.track())).sum::<Option<u64>>();
     let is_apart = sources.len() > 1;
     // Of several runs the first is shown: all have its columns.
     let source = sources.into_iter().next().ok_or(OpenError::NotSeries)?;
-    let mut shown = about(&title, source.track(), (format, &verdict));
+    let mut shown = about(title, source.track(), (format, &verdict));
     shown.says_losses = first(losses.iter().map(|loss| bounded(loss)));
     shown.dropped = first(format.dropped().iter().map(|(group, dropped)| not_taken(group, dropped)));
     // A file that is refused has no first lines.
     if refused.is_none() || shown.shown != ExportShown::Text {
-        fill(&mut shown, asked, format, Opened::of(title, source))?;
+        fill(&mut shown, asked, format, Opened::of(title.to_owned(), source))?;
     }
     if is_apart {
         shown.rows_total = rows_total.map(Count::new);

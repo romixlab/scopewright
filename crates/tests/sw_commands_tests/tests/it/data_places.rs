@@ -3,6 +3,7 @@
 use crate::Bench;
 use crate::data::{answer_next, in_project, path, use_asks};
 use crate::data_files::{NOTES, api_error, part, put, read};
+use crate::data_shown::{let_after, nothing, over};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
@@ -11,8 +12,9 @@ use sw_api::sw_data_api::{
     Data as _, DataCellOwned, DataError, DiskError, EntryQueryOwned, EntrySort, NewPlaceOwned, PATHS_MAX, PartWanted, PathError, RowPick,
     RowQueryOwned,
 };
+use sw_commands::Served;
 use sw_data::files::Elsewhere;
-use sw_script_api::{NewScriptOwned, ScriptInfoOwned, ScriptUse, Scripts as _};
+use sw_script_api::{NewScriptOwned, ScriptInfoOwned, ScriptUse, Scripts as _, TextChangeOwned};
 use sw_session_api::{FilePathOwned, History as _, JobId, JobStateOwned, Session as _};
 use sw_settings::{AgentsSettings, DataAsk};
 use wire_weaver::CallContext;
@@ -244,4 +246,110 @@ async fn only_the_person_renames_and_removes_on_this_pc() {
     data.remove_on_pc(&person, paths(&["files/kept.md"])).await.expect("removed");
     assert!(listed(&bench, DataPlaceOwned::Pc).await.is_empty());
     assert_eq!(listed(&bench, DataPlaceOwned::Project).await, [NOTES], "the project keeps its own");
+}
+
+const CHANGED: DataError = DataError::Path { why: PathError::Changed };
+
+/// The person's newer text of [NOTES] in the project.
+async fn newer(bench: &Bench, text: &str) {
+    let put = over(part(NOTES, 0, text, true));
+    bench.served.data().put_file(&Bench::person(), put).await.expect("their own");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_keep_on_this_pc_is_for_what_was_shown() {
+    let bench = Bench::on_files();
+    use_asks(&bench, &[DataAsk::TakeOut], false);
+    let kept = || std::fs::read_to_string(library(&bench, NOTES)).ok();
+    put(&bench, &Bench::person(), NOTES, "one").await;
+    let call = async |served: Arc<Served>| served.data().keep_on_pc(&Bench::agent(), paths(&[NOTES]), true).await;
+    let (asked, job) = let_after(&bench, call, newer(&bench, "two")).await;
+    assert_eq!(asked.says.as_str(), "wants to keep \"notes.md\" on this PC, for every project: version 1");
+    assert_eq!(api_error(job), CHANGED, "of the project");
+    assert_eq!(kept(), None);
+    let (_, job) = let_after(&bench, call, nothing()).await;
+    done(&bench, job).await;
+    assert_eq!(kept().as_deref(), Some("two"));
+
+    let theirs = async { std::fs::write(library(&bench, NOTES), "theirs").expect("written") };
+    let (asked, job) = let_after(&bench, call, theirs).await;
+    let says = "wants to keep \"notes.md\" on this PC, for every project: version 2, over what this PC keeps there";
+    assert_eq!(asked.says.as_str(), says);
+    assert_eq!(api_error(job), CHANGED, "of this PC");
+    assert_eq!(kept().as_deref(), Some("theirs"));
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_keep_a_table_or_a_script_is_for_the_one_shown() {
+    let bench = crate::scripts::with_scripts(Bench::on_files());
+    use_asks(&bench, &[DataAsk::TakeOut], false);
+    let person = Bench::person();
+    crate::data_tables::fill(&bench, &person, false, &[1.0]).await.expect("a table");
+    let table = listed(&bench, DataPlaceOwned::Project).await.remove(0);
+    write_script(&bench, "one").await;
+    for at in [table.as_str(), "scripts/mean"] {
+        let call = {
+            let of = paths(&[at]);
+            async move |served: Arc<Served>| served.data().keep_on_pc(&Bench::agent(), of, false).await
+        };
+        let change = async {
+            crate::data_tables::fill(&bench, &person, true, &[2.0]).await.expect("another table");
+            write_script(&bench, "two").await;
+        };
+        let (_, job) = let_after(&bench, call, change).await;
+        assert_eq!(api_error(job), CHANGED, "{at}");
+    }
+    assert!(listed(&bench, DataPlaceOwned::Pc).await.is_empty());
+}
+
+/// Writes the person's script `mean`, over the one there.
+async fn write_script(bench: &Bench, text: &str) {
+    let text = || MaxLen::new(text.to_owned()).expect("short");
+    let (scripts, person) = (bench.served.scripts(), Bench::person());
+    if let Some(there) = self::scripts(bench).await.into_iter().next() {
+        let whole = TextChangeOwned::Whole(text());
+        scripts.edit(&person, there.script, there.revision, whole).await.expect("edited");
+    } else {
+        let name = MaxLen::new("mean".to_owned()).expect("short");
+        let own = NewScriptOwned { name, used_as: ScriptUse::Program, text: text() };
+        scripts.create(&person, own).await.expect("made");
+    }
+}
+
+async fn script_text(bench: &Bench) -> String {
+    let script = scripts(bench).await[0].script;
+    let text = bench.served.scripts().get(&Bench::person(), script).await.expect("there");
+    text.text.into_inner()
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_replace_from_this_pc_is_for_what_lies_there() {
+    let bench = crate::scripts::with_scripts(Bench::on_files());
+    use_asks(&bench, &[DataAsk::Remove], false);
+    let person = Bench::person();
+    put(&bench, &person, NOTES, "kept").await;
+    write_script(&bench, "// kept").await;
+    let both = [NOTES, "scripts/mean"];
+    let keeping = bench.served.data().keep_on_pc(&person, paths(&both), false).await;
+    done(&bench, keeping).await;
+    newer(&bench, "one").await;
+    write_script(&bench, "// one").await;
+    let take = |at: &str| {
+        let of = MaxLen::new(vec![on_pc(at)]).expect("one");
+        async move |served: Arc<Served>| served.data().take_from_pc(&Bench::agent(), of, true).await
+    };
+    let (asked, job) = let_after(&bench, take(NOTES), newer(&bench, "two")).await;
+    assert_eq!(asked.says.as_str(), "wants to replace \"notes.md\", which you put in");
+    assert_eq!(api_error(job), CHANGED);
+    assert_eq!(read(&bench, &person, NOTES).await.expect("readable"), "two");
+    let (_, job) = let_after(&bench, take("scripts/mean"), write_script(&bench, "// two")).await;
+    assert_eq!(api_error(job), CHANGED);
+    assert_eq!(script_text(&bench).await, "// two");
+
+    for at in both {
+        let (_, job) = let_after(&bench, take(at), nothing()).await;
+        done(&bench, job).await;
+    }
+    assert_eq!(read(&bench, &person, NOTES).await.expect("readable"), "kept");
+    assert_eq!(script_text(&bench).await, "// kept");
 }

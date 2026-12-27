@@ -21,7 +21,7 @@ use wire_weaver::call::ErrorKind;
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count};
 
-fn over(part: NewPartOwned) -> NewPartOwned {
+pub(crate) fn over(part: NewPartOwned) -> NewPartOwned {
     NewPartOwned { replace: true, ..part }
 }
 
@@ -46,7 +46,11 @@ async fn save(bench: &Bench, free: u64) {
 }
 
 /// What the agent's `call` came to that asks the person, who sees `meanwhile` happen and then says yes; with what they saw.
-async fn let_after<T, C>(bench: &Bench, call: impl FnOnce(Arc<Served>) -> C, meanwhile: impl Future<Output = ()>) -> (ApprovalOwned, T)
+pub(crate) async fn let_after<T, C>(
+    bench: &Bench,
+    call: impl FnOnce(Arc<Served>) -> C,
+    meanwhile: impl Future<Output = ()>,
+) -> (ApprovalOwned, T)
 where
     T: Send + 'static,
     C: Future<Output = T> + Send + 'static,
@@ -63,7 +67,7 @@ where
     (approval, call.await.expect("the task ends"))
 }
 
-async fn nothing() {}
+pub(crate) async fn nothing() {}
 
 /// The bytes of a file that is there, as text.
 fn on_disk(file: &std::path::Path) -> String {

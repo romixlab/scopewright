@@ -7,14 +7,15 @@ use core::ops::ControlFlow;
 use eventfull_core::{ClockKey, PathContentOwned, RunId, TypedItemOwned};
 use eventfull_dataset::stored::{DatasetOwned, StoredLimitOwned};
 use eventfull_dataset::{
-    CellBox, DatasetError, GridSource as _, NewGrid, OpenDataset, Parts, ReadPart, StoredCells, StoredRows, TableSource as _, write_grid,
+    CellBox, DatasetError, GridSource as _, NewGrid, OpenDataset, Parts, ReadPart, StoredCells, StoredRows, TableSource as _,
 };
 use eventfull_store::Store;
 use std::sync::Arc;
 use sw_data::edit;
 use sw_data::files::FileWriter;
 use sw_data::import::SinkError;
-use sw_data::tables::{Place, StoreSink, data_error, open, write_table};
+use sw_data::seen::{Lying, Mark};
+use sw_data::tables::{Place, StoreSink, data_error, open, write_grid_held, write_table};
 use sw_data_api::{ColumnNameOwned, DataError, DiskError, EntryChangeOwned, LimitOwned, PathError};
 use sw_items::ITEMS_CRATE;
 use sw_items::table_source::TABLE_SOURCE_PATH;
@@ -109,6 +110,8 @@ pub(crate) struct Target<'a> {
     pub(crate) store: &'a Arc<Store>,
     pub(crate) path: &'a str,
     pub(crate) replace: bool,
+    /// What it takes the place of alone; `None` for whatever lies there.
+    pub(crate) seen: Option<Mark>,
     pub(crate) maker: Maker,
     pub(crate) room: &'a Room,
 }
@@ -119,19 +122,36 @@ pub(crate) type Shift<'a> = &'a dyn Fn(ClockKey) -> Option<i64>;
 /// Asked now and then whether the copy goes on.
 pub(crate) type Go<'a> = &'a mut dyn FnMut() -> ControlFlow<()>;
 
-/// Copies the table or the grid at `at` of `from`: its cells, conditions, limits and note, and the name of the file it was read
-/// from. Times become numbers in s. Nothing is at the target where it is refused or stopped.
-pub(crate) fn dataset(from: &Store, at: &str, mut to: Target<'_>, shift: Shift<'_>, go: Go<'_>) -> Result<(), Not> {
-    let said = described(from, at)?;
-    let (run, note, limits) = match said {
-        DatasetOwned::Table(table) => (table.run, table.note, table.limits),
-        DatasetOwned::Grid(grid) => (grid.run, grid.note, Vec::new()),
-        DatasetOwned::Unknown(_) => return Err(DataError::Damaged.into()),
-    };
-    to.maker.record.application = source_item(from, run);
-    match open(from, at)? {
-        OpenDataset::Table(rows) => table(&rows, (note, &limits), to, shift, go),
-        OpenDataset::Grid(quantities) => grid(&quantities, note, to, go),
+/// A table or a grid of a project, as it lay there when this was made.
+pub(crate) struct Dataset {
+    data: OpenDataset,
+    note: String,
+    limits: Vec<StoredLimitOwned>,
+    /// The name of the file it was read from.
+    file: Option<TypedItemOwned>,
+}
+
+impl Dataset {
+    /// The one at `at` of `from`.
+    pub(crate) fn of(from: &Store, at: &str) -> Result<Self, DataError> {
+        let data = open(from, at)?;
+        let (run, note, limits) = match described(from, at)? {
+            DatasetOwned::Table(table) => (table.run, table.note, table.limits),
+            DatasetOwned::Grid(grid) => (grid.run, grid.note, Vec::new()),
+            DatasetOwned::Unknown(_) => return Err(DataError::Damaged),
+        };
+        Ok(Self { data, note, limits, file: source_item(from, run) })
+    }
+
+    /// Copies its cells, conditions, limits and note, and the name of its file. Times become numbers in s. Nothing is at the
+    /// target where it is refused or stopped.
+    pub(crate) fn copy(&self, mut to: Target<'_>, shift: Shift<'_>, go: Go<'_>) -> Result<(), Not> {
+        to.maker.record.application.clone_from(&self.file);
+        let note = self.note.clone();
+        match &self.data {
+            OpenDataset::Table(rows) => table(rows, (note, &self.limits), to, shift, go),
+            OpenDataset::Grid(quantities) => grid(quantities, note, to, go),
+        }
     }
 }
 
@@ -151,13 +171,18 @@ fn table(
         replace: to.replace,
     };
     let (room, by) = (to.room.clone(), to.maker.by);
-    let sink = StoreSink::new(to.store, place, to.maker).with_room(move || Ok(room.left()));
+    let sink = StoreSink::new(to.store, place, to.maker).held_to(to.seen).with_room(move || Ok(room.left()));
     let written = write_table(sink, &table, &mut |_rows| go()).map_err(|error| to.room.refusal(error))?;
-    if written.is_none() {
+    let Some(written) = written else {
         return Err(Not::Stopped);
-    }
+    };
     if !limits.is_empty() {
-        edit::set(to.store, by, (to.path, None), &limited(limits))?;
+        // looked at first: they are for this table alone, not for one that came to its place since
+        let ours = Lying::at(to.store, &[to.path]).mark;
+        if !matches!(described(to.store, to.path)?, DatasetOwned::Table(there) if there.run == written.run) {
+            return Err(path(PathError::Changed).into());
+        }
+        edit::set(to.store, by, (to.path, Some(ours)), &limited(limits))?;
     }
     Ok(())
 }
@@ -212,7 +237,7 @@ fn grid(quantities: &[StoredCells], note: String, to: Target<'_>, go: Go<'_>) ->
         record: to.maker.record,
     };
     let mut is_stopped = false;
-    let written = write_grid(to.store, new, |at, asked| {
+    let written = write_grid_held(to.store, new, to.seen, |at, asked| {
         is_stopped = go().is_break();
         let one = quantities.get(at).filter(|_| !is_stopped);
         let one = one.ok_or_else(|| DatasetError::Damaged("it was stopped".to_owned()))?;
@@ -220,8 +245,7 @@ fn grid(quantities: &[StoredCells], note: String, to: Target<'_>, go: Go<'_>) ->
     });
     match written {
         Err(_) if is_stopped => Err(Not::Stopped),
-        Err(error) => Err(data_error(&error).into()),
-        Ok(_entry) => Ok(()),
+        written => written.map_err(Not::Why),
     }
 }
 
@@ -253,6 +277,6 @@ pub(crate) fn file(
     if writer.written() != size {
         return Err(path(PathError::Changed).into());
     }
-    writer.finish(to.maker.by, None)?;
+    writer.finish(to.maker.by, to.seen)?;
     Ok(())
 }
