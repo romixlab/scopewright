@@ -2,6 +2,8 @@
 //! window's connection, as the person at it.
 
 use crate::first::place_of;
+use crate::guard::Says;
+use crate::sound;
 use core::fmt;
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -33,6 +35,8 @@ pub(crate) struct Shown {
     /// The kinds of the dedicated views each open device has no place for, by its hub's key: its firmware leaves the
     /// trait out. A device that is not open tells it only once it is connected.
     pub(crate) lacking: BTreeMap<String, Vec<&'static str>>,
+    /// What the API of each open device says of itself, by its hub's key (DEV-38).
+    pub(crate) says: BTreeMap<String, Says>,
 }
 
 impl Shown {
@@ -140,8 +144,9 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
             let devices = area.devices(&cx).await?.into_inner();
             let sources = area.sources(&cx).await?;
             let roles = area.roles(&cx).await?.into_inner();
-            let lacking = lacking(&api, &devices).await;
-            Ok::<_, CallError<HubError>>(Shown { devices, sources, roles, lacking })
+            let says = says(&api, &devices).await;
+            let lacking = lacking(&devices, &says);
+            Ok::<_, CallError<HubError>>(Shown { devices, sources, roles, lacking, says })
         };
         match shown.await {
             Ok(shown) => Ok(Done::Read(Ok(shown))),
@@ -151,20 +156,28 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
     }
 }
 
-/// The kinds each open one of `devices` lacks, of the dedicated views of its API's crate. A device whose API cannot be
-/// read has none here: its buttons say why once they are clicked.
-async fn lacking(api: &Caller, devices: &[DeviceInfoOwned]) -> BTreeMap<String, Vec<&'static str>> {
-    let mut lacking = BTreeMap::new();
-    for device in devices.iter().filter(|device| device.state == DeviceState::Open) {
-        let kinds: Vec<&'static str> = views_of_crate(api_crate(device)).map(|view| view.kind).collect();
-        let Some(role) = device.role.as_ref().filter(|_| !kinds.is_empty()) else {
-            continue;
-        };
+/// What the API of each open one of `devices` says. A device whose API cannot be read has none here: its buttons say
+/// why once they are clicked. A sound card drives nothing and is not asked.
+async fn says(api: &Caller, devices: &[DeviceInfoOwned]) -> BTreeMap<String, Says> {
+    let mut said = BTreeMap::new();
+    for device in devices.iter().filter(|device| device.state == DeviceState::Open && !sound::is_card(device)) {
+        let Some(role) = &device.role else { continue };
         let Ok(Some(model)) = api_model(api, role).await else { continue };
-        let is_left_out = |kind: &&'static str| place_of(&model, kind) == Ok(None);
-        let without: Vec<_> = kinds.into_iter().filter(is_left_out).collect();
+        said.insert(device.key.0.as_str().to_owned(), Says::of(role, model));
+    }
+    said
+}
+
+/// The kinds each open one of `devices` lacks, of the dedicated views of its API's crate.
+fn lacking(devices: &[DeviceInfoOwned], says: &BTreeMap<String, Says>) -> BTreeMap<String, Vec<&'static str>> {
+    let mut lacking = BTreeMap::new();
+    for device in devices {
+        let key = device.key.0.as_str();
+        let Some(says) = says.get(key) else { continue };
+        let is_left_out = |kind: &&'static str| place_of(&says.model, kind) == Ok(None);
+        let without: Vec<_> = views_of_crate(api_crate(device)).map(|view| view.kind).filter(is_left_out).collect();
         if !without.is_empty() {
-            lacking.insert(device.key.0.as_str().to_owned(), without);
+            lacking.insert(key.to_owned(), without);
         }
     }
     lacking

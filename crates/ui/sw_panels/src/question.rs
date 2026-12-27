@@ -8,6 +8,8 @@ use egui::{Frame, Key, RichText, Ui};
 use sw_api::Caller;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, Effects};
+use sw_commands::Commands;
+use ve_basics::calls::im_promise::Runtime;
 use ve_device::{PanelButton, State};
 use ve_theme::{Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
@@ -23,8 +25,12 @@ const CANCELLED: &str = "cancelled in the panel";
 const LEFT: &str = "the device left before the answer";
 
 /// What an effect that asks does, for a person who does not know its name.
-const MEANINGS: [(Effects, &str); 4] = [
+const MEANINGS: [(Effects, &str); 5] = [
     (Effects::PERMANENT, "This can never be undone."),
+    (
+        Effects::UNPROTECT,
+        "The device protects itself less: an output may stay on with no program in charge.",
+    ),
     (Effects::DESTRUCTIVE, "Data on the device is lost."),
     (Effects::RESET, "The device restarts or drops its link."),
     (Effects::PERSIST, "The device keeps it, also without power."),
@@ -43,9 +49,22 @@ impl PanelApi {
     ///
     /// `None` when `cx` was not made by [context](crate::context), or while something writes it.
     pub fn of(cx: &ve_widget::context::Context, home: &crate::Home) -> Option<Self> {
-        match crate::asking_except(cx, home, UNASKED)? {
-            Ok(asking) => Some(Self { api: asking.api().clone(), asking: Ok(asking) }),
-            Err(why) => Some(Self { api: crate::api(cx, home)?, asking: Err(why.to_string()) }),
+        let user = cx.user.try_read().ok()?;
+        let shared = user.downcast_ref::<crate::Shared>()?;
+        Some(Self::on(&shared.commands, shared.runtime.with_wake(home.wake())))
+    }
+
+    /// The API for a panel over `commands`, its calls promises on `runtime`: as [Self::of], for one in no widget.
+    pub fn on(commands: &Commands, runtime: Runtime) -> Self {
+        match commands.asking_except(UNASKED) {
+            Ok(held) => {
+                let asking = Asking::on(held, runtime);
+                Self { api: asking.api().clone(), asking: Ok(asking) }
+            }
+            Err(why) => Self {
+                api: commands.caller().promises(runtime),
+                asking: Err(why.to_string()),
+            },
         }
     }
 }
@@ -248,6 +267,18 @@ mod tests {
         assert!(is_named(args, "pw1"));
         assert!(!is_named(args, "pw"));
         assert!(!is_named(r#"{"roles":["pw0""#, "pw0"), "cut arguments name nothing");
+    }
+
+    #[test]
+    fn a_weaker_protection_is_said_in_words() {
+        let said: Vec<&str> = meanings(Effects::UNPROTECT.union(Effects::PERSIST)).collect();
+        assert_eq!(
+            said,
+            [
+                "The device protects itself less: an output may stay on with no program in charge.",
+                "The device keeps it, also without power.",
+            ]
+        );
     }
 
     #[test]

@@ -1,0 +1,400 @@
+//! What a device does without the app, on its card (DEV-38): whether its outputs go to safe values by themselves, what
+//! it did last, who holds its levels, and the hold time and the choice of each level.
+//!
+//! A choice is a call of the device's own `set_level` through the gate, as an agent's is. The device decides: its
+//! refusal shows at the control and under the levels.
+
+use crate::model::Shown;
+use egui::Ui;
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use sw_api::sw_api_types::RoleOwned;
+use sw_devices::{
+    LEVELS, LastWords, LevelChange, Lifecycle, Protection, choose, forget_choices, last_words, level_name, lifecycle_item, time_from,
+    time_in_force, time_text,
+};
+use sw_panels::{DevicePanel, Failed, PanelApi, Place, window_time};
+use sw_tree::live::Link;
+use sw_tree::typed::Device;
+use ve_device::{Choice, PanelButton, State, TextEntry};
+use ve_theme::props::notice;
+use ve_theme::{Tip, Tone, UiExt as _};
+use ww_lifecycle::{LastActionOwned, LevelChoiceOwned, OpenHoldOwned, PathId, StoreState, WithoutHost};
+use ww_self::ApiBundleOwned;
+use ww_si::units::Item;
+use ww_si::{Count, Millis};
+
+/// The request that chooses for one level, whichever.
+const CHOOSE: &str = "lifecycle.set_level";
+/// The request that forgets every choice.
+const FORGET: &str = "lifecycle.reset_levels";
+/// Most levels, and most holds, shown on a card; the rest is under a fold.
+const SHOWN_MAX: usize = 4;
+/// The width of a hold time's field.
+const TIME_WIDTH_POINTS: f32 = 72.0;
+/// The width of a level's name.
+const NAME_WIDTH_POINTS: f32 = 110.0;
+/// Most items named in the tooltip of an output without a safe value.
+const NAMED_MAX: usize = 12;
+
+/// How the age of the last action is kept true: each second while it is given in seconds, then twice a minute.
+const AGES_FAST: Millis<u32> = Millis::new(1_000);
+const AGES_SLOW: Millis<u32> = Millis::new(30_000);
+const FAST_UNTIL: Millis<u64> = Millis::new(60_000);
+
+/// What the API of an open device says, for its card.
+#[derive(Debug, Clone)]
+pub(crate) struct Says {
+    pub(crate) protection: Protection,
+    /// Where it tells what it did; `None` for a device that does not.
+    pub(crate) lifecycle: Option<String>,
+    pub(crate) role: RoleOwned,
+    pub(crate) model: Arc<ApiBundleOwned>,
+}
+
+impl Says {
+    /// What the API `model` of the device connected as `role` says.
+    pub(crate) fn of(role: &RoleOwned, model: Arc<ApiBundleOwned>) -> Self {
+        Self {
+            protection: sw_devices::protection(&model),
+            lifecycle: sw_devices::lifecycle_path(&model),
+            role: role.clone(),
+            model,
+        }
+    }
+}
+
+/// The mark of a card: whether the outputs of the device go to safe values by themselves. A device that needs nothing
+/// has none.
+pub(crate) fn mark(ui: &mut Ui, protection: &Protection) {
+    let (word, about) = match protection {
+        Protection::NotNeeded => return,
+        Protection::Declared => (
+            "can protect itself",
+            "Its firmware says what each output does when the program that holds it is gone. A program asks for a hold, or \
+             the firmware requires one"
+                .to_owned(),
+        ),
+        Protection::Partly(open) => ("partly protected", unsaid("Its firmware does not say what these do when the program is gone", open)),
+        Protection::Nothing(open) => (
+            "nothing declared",
+            unsaid("Its outputs stay as they are when the program is gone: its firmware declares nothing for", open),
+        ),
+        Protection::TooOld => (
+            "protection unknown",
+            "Its firmware is too old to say what its outputs do when the program is gone. Newer firmware may say it".to_owned(),
+        ),
+    };
+    ui.badge(word, Tone::Neutral, about);
+}
+
+/// `about`, then the items `open` of which nothing is said.
+fn unsaid(about: &str, open: &[String]) -> String {
+    let named = open.iter().take(NAMED_MAX).map(String::as_str).collect::<Vec<_>>().join(", ");
+    let rest = open.len().saturating_sub(NAMED_MAX);
+    let rest = if rest > 0 {
+        format!(" and {rest} more, all in its API view")
+    } else {
+        String::new()
+    };
+    format!("{about}: {named}{rest}")
+}
+
+/// The parts of the cards that follow a device, by the hub's key.
+#[derive(Default)]
+pub(crate) struct Guards(BTreeMap<String, Guard>);
+
+impl Guards {
+    /// One part for each device of `shown` that tells what it does, and none for any other. `make` gives the command
+    /// API of a new one, on a caller of its own that asks the person; `None` while there is none.
+    pub(crate) fn follow(&mut self, shown: &Shown, make: &dyn Fn() -> Option<PanelApi>) {
+        self.0.retain(|key, guard| shown.says.get(key).is_some_and(|says| guard.is_of(says)));
+        for (key, says) in &shown.says {
+            let Some(path) = says.lifecycle.as_ref().filter(|_| !self.0.contains_key(key)) else {
+                continue;
+            };
+            let Some(api) = make() else { continue };
+            let place = Place { role: says.role.0.as_str().to_owned(), path: path.clone() };
+            self.0.insert(key.clone(), Guard::new(api, place));
+        }
+    }
+
+    /// The part of the device under `key`, whose API says `says`; nothing for one that tells nothing.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, key: &str, says: &Says) {
+        if let Some(guard) = self.0.get_mut(key) {
+            guard.ui(ui, &says.model);
+        }
+    }
+}
+
+/// What the person asked for.
+enum Ask {
+    Change(Vec<PathId>, LevelChange),
+    /// A typed hold time that is none: nothing is sent.
+    NoTime(Vec<PathId>, String),
+    Forget,
+}
+
+/// One device's part.
+struct Guard {
+    place: Place,
+    device: DevicePanel<Lifecycle>,
+    /// Which of the last actions that came is shown, and when it came, on the window's clock: its age counts from there.
+    seen: Option<(Count<Item, u32>, Millis<u64>)>,
+    /// The level of the last choice sent: its answer shows there.
+    asked: Option<Vec<PathId>>,
+}
+
+impl Guard {
+    fn new(api: PanelApi, place: Place) -> Self {
+        Self {
+            device: DevicePanel::new(api, place.clone()),
+            place,
+            seen: None,
+            asked: None,
+        }
+    }
+
+    fn is_of(&self, says: &Says) -> bool {
+        self.place.role == says.role.0.as_str() && says.lifecycle.as_ref() == Some(&self.place.path)
+    }
+
+    fn ui(&mut self, ui: &mut Ui, model: &ApiBundleOwned) {
+        self.device.poll(ui.ctx());
+        self.last_action(ui, model);
+        let mut asks = Vec::new();
+        self.holds(ui, model);
+        self.levels(ui, model, &mut asks);
+        for ask in asks {
+            self.send(ask);
+        }
+        match self.device.last() {
+            Some(Err(why)) => drop(notice(ui, Tone::Warn, why.as_str())),
+            Some(Ok(done)) => drop(ui.muted_label(done.as_str())),
+            None => {}
+        }
+        self.device.question(ui);
+    }
+
+    /// What the device did last, how long ago and why.
+    fn last_action(&mut self, ui: &mut Ui, model: &ApiBundleOwned) {
+        let now = window_time(ui.ctx());
+        let last = match (&self.device.model().last, self.device.link()) {
+            (Some(last), _) => last,
+            (None, Link::Failed(why)) => {
+                let why = format!("What it did last is not known: {why}");
+                return drop(ui.muted_label(why));
+            }
+            // it comes with the next frames, or the firmware does not tell it
+            (None, _) => return,
+        };
+        // two actions may read the same, so it is their number that tells a new one
+        let number = self.device.model().actions;
+        let came = self.seen.filter(|(seen, _)| *seen == number).map_or(now, |(_, came)| came);
+        self.seen = Some((number, came));
+        let since = now.saturating_sub(came);
+        let LastWords { text, is_trouble } = last_words(last, since, model);
+        let shown = ui
+            .horizontal_wrapped(|ui| {
+                if is_trouble {
+                    ui.badge("look at it", Tone::Warn, "Not every output is known to be in its safe state");
+                }
+                ui.label(text)
+            })
+            .inner;
+        Tip::new("Last action")
+            .text("What the device did by itself last, also while this app was not running. The device counts the time")
+            .show(shown);
+        if matches!(last, LastActionOwned::Action { .. }) {
+            let every = if since < FAST_UNTIL { AGES_FAST } else { AGES_SLOW };
+            ui.ctx().request_repaint_after(every.into());
+        }
+    }
+
+    /// Who holds which level; nothing on a firmware that does not tell.
+    fn holds(&self, ui: &mut Ui, model: &ApiBundleOwned) {
+        let Some(holds) = &self.device.model().holds else { return };
+        if holds.is_empty() {
+            let shown = ui.muted_label("No program holds an output.");
+            Tip::new("Holds")
+                .text("A program that drives an output can hold it: when the program is gone, the output goes to its safe state")
+                .show(shown);
+            return;
+        }
+        let (first, rest) = holds.split_at(holds.len().min(SHOWN_MAX));
+        let list = |ui: &mut Ui, holds: &[OpenHoldOwned]| holds.iter().for_each(|hold| held(ui, hold, model));
+        list(ui, first);
+        if !rest.is_empty() {
+            ve_basics::fold_rest(ui, ("guard-holds", &self.place.role), format!("{} more holds", rest.len()), |ui| list(ui, rest));
+        }
+    }
+
+    /// The hold time and the choice of each level.
+    fn levels(&self, ui: &mut Ui, model: &ApiBundleOwned, asks: &mut Vec<Ask>) {
+        let Some(choices) = &self.device.model().choices else {
+            return self.no_choices(ui);
+        };
+        if choices.levels.is_empty() {
+            return;
+        }
+        let is_forgetting = self.device.is_waiting(FORGET).then_some("The choices of every level are being reset");
+        let hold = is_forgetting.or(match choices.stored {
+            StoreState::Loaded => None,
+            StoreState::NotLoaded => Some("The firmware has not read its stored choices yet"),
+            _ => Some("The device cannot read its stored choices: reset them first. Every level stops until then"),
+        });
+        let (first, rest) = choices.levels.split_at(choices.levels.len().min(SHOWN_MAX));
+        for choice in first {
+            self.level(ui, (choice, &level_name(model, &choice.level)), hold, asks);
+        }
+        if !rest.is_empty() {
+            let header = format!("{} more levels", rest.len());
+            ve_basics::fold_rest(ui, ("guard-levels", &self.place.role), header, |ui| {
+                for choice in rest {
+                    self.level(ui, (choice, &level_name(model, &choice.level)), hold, asks);
+                }
+            });
+        }
+        let is_plain = choices.stored == StoreState::Loaded && choices.levels.iter().all(is_as_declared);
+        let nothing = is_plain.then(|| "Every level is as the firmware declares it".to_owned());
+        let about = "Forgets what was chosen for every level: each has the device's own hold time and stops without a program";
+        let button = PanelButton::new("Reset the levels", about).state(self.device.held(FORGET, nothing));
+        if ui.add(button).clicked() {
+            asks.push(Ask::Forget);
+        }
+    }
+
+    /// Says that this firmware lets nobody choose, once that is known.
+    fn no_choices(&self, ui: &mut Ui) {
+        if let Some(why) = self.device.missing(&lifecycle_item(&self.place.path, LEVELS)) {
+            let shown = ui.muted_label("Its hold times are fixed.");
+            Tip::new("Hold times").text(format!("They are those of its firmware: {why}")).show(shown);
+        }
+    }
+
+    /// The hold time of one level and what it does without a program; `hold` says why neither can be set.
+    fn level(&self, ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), hold: Option<&str>, asks: &mut Vec<Ask>) {
+        let state = || sw_panels::held_back(self.state_at(&choice.level), hold.map(str::to_owned));
+        ui.push_id(name, |ui| {
+            ve_device::row_with(ui, name, NAME_WIDTH_POINTS, |ui| {
+                asks.extend(self.time(ui, (choice, name), state()));
+                asks.extend(without_host(ui, (choice, name), state()));
+            });
+        });
+    }
+
+    fn time(&self, ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), state: State) -> Option<Ask> {
+        let (own, max) = (time_text(choice.time_default), time_text(choice.time_max));
+        let label = format!("Hold time of {name}");
+        let about = format!(
+            "How long the device waits for a sign of life of the program that holds it, from the next hold on: up to {max}. \
+             Type 500 ms or 2 s; empty for the device's own time, {own}"
+        );
+        let now = time_text(time_in_force(choice));
+        let entry = TextEntry::new(&label, &about, &now).width(TIME_WIDTH_POINTS).state(state.clone());
+        let typed = entry.show(ui).wanted;
+        let is_own = choice.time.is_none().then(|| format!("It has the device's own time, {own}"));
+        let own_label = format!("Own time {own}");
+        let back = PanelButton::new(&own_label, "Goes back to the hold time of the device's firmware");
+        if ui.add(back.state(sw_panels::held_back(state, is_own))).clicked() {
+            return Some(Ask::Change(choice.level.clone(), LevelChange::Time(None)));
+        }
+        let typed = typed?;
+        if typed.trim().is_empty() {
+            return Some(Ask::Change(choice.level.clone(), LevelChange::Time(None)));
+        }
+        Some(match time_from(&typed) {
+            Ok(time) => Ask::Change(choice.level.clone(), LevelChange::Time(Some(time))),
+            Err(why) => Ask::NoTime(choice.level.clone(), why.to_string()),
+        })
+    }
+
+    /// The state of the controls of `level`: the answer to a choice shows at the level it was for.
+    fn state_at(&self, level: &[PathId]) -> State {
+        let is_asked = self.asked.as_deref() == Some(level);
+        if !is_asked && self.device.is_waiting(CHOOSE) {
+            return State::not_now("Another level's choice is on its way to the device");
+        }
+        if is_asked {
+            self.device.state_of(CHOOSE)
+        } else {
+            self.device.state()
+        }
+    }
+
+    fn send(&mut self, ask: Ask) {
+        if self.device.is_waiting(CHOOSE) || self.device.is_waiting(FORGET) {
+            return;
+        }
+        match ask {
+            Ask::Change(level, change) => {
+                self.asked = Some(level.clone());
+                self.device.send(CHOOSE, |device| chosen(device, level, change));
+            }
+            Ask::NoTime(level, why) => {
+                self.asked = Some(level);
+                self.device.refuse(CHOOSE, &why);
+            }
+            Ask::Forget => {
+                self.asked = None;
+                self.device.send(FORGET, forgotten);
+            }
+        }
+    }
+}
+
+/// Whether nobody chose anything for the level of `choice`.
+fn is_as_declared(choice: &LevelChoiceOwned) -> bool {
+    choice.time.is_none() && choice.without_host == WithoutHost::Stop
+}
+
+/// One open hold.
+fn held(ui: &mut Ui, hold: &OpenHoldOwned, model: &ApiBundleOwned) {
+    let who = if hold.who.is_empty() {
+        "a program without a name"
+    } else {
+        hold.who.as_str()
+    };
+    let time = time_text(hold.time);
+    let shown = ui.label(format!("{} is held by {who}, {time}", level_name(model, &hold.level)));
+    Tip::new("Held")
+        .text(format!("Without a sign of life of the program for {time}, the device acts as chosen below"))
+        .show(shown);
+}
+
+/// What a level does once the program that held it is gone.
+fn without_host(ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), state: State) -> Option<Ask> {
+    let picked = match choice.without_host {
+        WithoutHost::Stop => Some(0),
+        WithoutHost::KeepGoing => Some(1),
+        _ => None,
+    };
+    let label = format!("Without a program, {name}");
+    let about = "What the level does once the program that held it is gone. It counts at once, for an open hold too";
+    let buttons = Choice::new(&label, about, picked).state(state).item("stop", "It goes to its safe state");
+    let keep = "It keeps its outputs as they are, with no program in charge. The app asks before it sends this";
+    let buttons = if choice.keep_going_allowed {
+        buttons.item("keep going", keep)
+    } else {
+        buttons.item_off("keep going", "The author of the firmware does not allow this level to keep going")
+    };
+    let wanted = buttons.show(ui).wanted?;
+    let without_host = if wanted == 1 { WithoutHost::KeepGoing } else { WithoutHost::Stop };
+    Some(Ask::Change(choice.level.clone(), LevelChange::WithoutHost(without_host)))
+}
+
+async fn chosen(device: Device, level: Vec<PathId>, change: LevelChange) -> Result<String, Failed> {
+    choose(&device, &level, change).await?;
+    let done = match change {
+        LevelChange::Time(Some(time)) => format!("The hold time is {} from the next hold on.", time_text(time)),
+        LevelChange::Time(None) => "The hold time is the device's own from the next hold on.".to_owned(),
+        LevelChange::WithoutHost(WithoutHost::KeepGoing) => "The level keeps going without a program.".to_owned(),
+        LevelChange::WithoutHost(_) => "The level stops without a program.".to_owned(),
+    };
+    Ok(done)
+}
+
+async fn forgotten(device: Device) -> Result<String, Failed> {
+    forget_choices(&device).await?;
+    Ok("Every level is as the firmware declares it.".to_owned())
+}
