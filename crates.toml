@@ -359,6 +359,7 @@ ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain"
 ww_firmware_info = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_gpio = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_adc = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
+ww_lifecycle = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_log = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_dfu = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
 ww_counters = { git = "https://github.com/vhrdtech/ww_stdlib", role = "domain" }
