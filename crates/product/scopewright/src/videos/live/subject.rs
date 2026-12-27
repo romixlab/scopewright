@@ -11,6 +11,7 @@ use sw_timeline_ui::{Look, Looked};
 use ve_picture::{Outline, Place, Tool};
 
 use crate::pictures::develop::Cut;
+use crate::pictures::floats::Floats;
 use crate::pictures::{Order, Scene};
 use crate::scene::{Shown, Tile};
 
@@ -66,6 +67,8 @@ pub(super) struct Spot {
     pub(super) cut: Cut,
     /// What the viewer does not see there, in the window's points.
     pub(super) grey: Vec<Rect>,
+    /// The tiles of the window, for what floats over it.
+    pub(super) floats: Floats,
     pub(super) title: String,
 }
 
@@ -157,7 +160,14 @@ impl Subject {
                     (Some(track), Cut::Place(place)) => self.lane(*track, place, &lanes(place.layer))?,
                     (_, cut) => (cut, aim.title),
                 };
-                let spot = Spot { window: aim.window, cut, grey: Vec::new(), title };
+                // what floats over the tile is on no picture of it, whosever it is
+                let spot = Spot {
+                    window: aim.window,
+                    cut,
+                    grey: Vec::new(),
+                    floats: Floats::default(),
+                    title,
+                };
                 self.is_alone(&spot, windows).then_some(spot).ok_or(PictureError::Hidden)
             }
             Of::Window { order, window } => {
@@ -168,6 +178,7 @@ impl Subject {
                     window: aim.window,
                     cut: aim.cut,
                     grey: self.closed(shown, Rect::EVERYTHING),
+                    floats: self.floats(shown),
                     title: aim.title,
                 })
             }
@@ -223,6 +234,7 @@ impl Subject {
             window: shown.id,
             cut: Cut::Lasso(outline),
             grey,
+            floats: self.floats(shown),
             title: title.to_owned(),
         }
     }
@@ -231,6 +243,11 @@ impl Subject {
     fn closed(&self, shown: &Shown, within: Rect) -> Vec<Rect> {
         let closed = shown.tiles.iter().chain(&shown.gone).filter(|tile| !self.viewer.sees(&tile.seen));
         closed.filter_map(|tile| Some(tile.place?.rect)).filter(|rect| rect.intersects(within)).collect()
+    }
+
+    /// The tiles of the window `shown` as the viewer sees them, for what floats over it.
+    fn floats(&self, shown: &Shown) -> Floats {
+        Floats::of(shown.tiles.iter().chain(&shown.gone), |tile| self.viewer.sees(&tile.seen))
     }
 
     /// Whether it can come back in none of `windows`: its tile closed, or its window did.

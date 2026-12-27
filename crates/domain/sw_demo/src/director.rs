@@ -13,38 +13,38 @@ use ww_si::Micros;
 use ww_snapshots::Resolver;
 
 /// How long scene 1, bits, shows: the word records for 6.1 s, then the view holds the whole word, creeping back.
-const BITS: Micros<u32> = Micros::new(9_000_000);
+pub(crate) const BITS: Micros<u32> = Micros::new(9_000_000);
 
 /// How long the camera creeps back from the whole word before scene 2 dives into it.
 pub(crate) const WORD_HOLDS: Micros<u32> = Micros::new(BITS.get() - BITS_RECORDING.get() - SETTLE.get());
 
 /// How long before scene 1 ends the view marks the column scene 2 dives into.
-const MARK: Micros<u32> = Micros::new(1_500_000);
+pub(crate) const MARK: Micros<u32> = Micros::new(1_500_000);
 
 /// When scene 2's first dive arrives, into scene 2: the mark has grown to fill the view and goes.
-const MARK_END: Micros<u32> = Micros::new(2_400_000);
+pub(crate) const MARK_END: Micros<u32> = Micros::new(2_400_000);
 
 /// When scene 3, sound, begins in a store of its own: scenes 1 and 2 share one.
-const SOUND_START: Micros<u32> = Micros::new(BITS.get() + ZOOM.get());
+pub(crate) const SOUND_START: Micros<u32> = Micros::new(BITS.get() + ZOOM.get());
 
 /// How long scene 3 shows: the sound records for 6 s, its spectrogram paints the word in 2 s, then holds.
 const SOUND: Micros<u32> = Micros::new(12_000_000);
 
 /// When scene 4, PWM to XY, begins in a store of its own.
-const PWM_START: Micros<u32> = Micros::new(SOUND_START.get() + SOUND.get());
+pub(crate) const PWM_START: Micros<u32> = Micros::new(SOUND_START.get() + SOUND.get());
 
 /// How long scene 4 shows: the pen draws for 8 s, the view zooms into the PWM in 2 s, then holds with the whole word.
 const PWM: Micros<u32> = Micros::new(13_000_000);
 
 /// When scene 5, CAN, begins in a store of its own.
-const CAN_START: Micros<u32> = Micros::new(PWM_START.get() + PWM.get());
+pub(crate) const CAN_START: Micros<u32> = Micros::new(PWM_START.get() + PWM.get());
 
 /// How long scene 5 shows: the frames record for 6 s and hold 2 s, then the filter lanes fold into the heat map,
 /// which holds.
 const CAN: Micros<u32> = Micros::new(15_000_000);
 
 /// How long the scenes show, before the rest.
-const SCENES: Micros<u32> = Micros::new(CAN_START.get() + CAN.get());
+pub(crate) const SCENES: Micros<u32> = Micros::new(CAN_START.get() + CAN.get());
 
 /// How long the plain start page shows before the loop starts again.
 const REST: Micros<u32> = Micros::new(3_000_000);

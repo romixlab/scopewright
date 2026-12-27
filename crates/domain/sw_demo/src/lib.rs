@@ -29,6 +29,7 @@
 //! and the heat map are the app's own producers.
 //!
 //! [project] writes each scene whole on a run the caller begins, for the demo project to explore (PLAT-60).
+//! [TOUR] tells which part of the loop's tour goes on when, for the scripts that play it over that project (SCR-13).
 
 mod ahead;
 pub mod bits;
@@ -42,12 +43,14 @@ pub mod project;
 mod pwm;
 mod scene;
 mod synth;
+mod tour;
 mod wordmark;
 mod zoom;
 
 pub use director::{Camera, DemoError, Director, LOOP, STEP_MAX};
 pub use project::{Take, Written, can_filters, can_heat_map};
 pub use scene::{CAN_LABEL, FILTERS, GPIO_LABEL, HEAT_MAP_LABEL, Lane, LaneKind, PWM_LABELS, XyPair};
+pub use tour::{TOUR, TourPart, TourStretch, scene_start};
 
 /// The demo's name: the demo project's, and the session's while the loop plays over it.
 pub const NAME: &str = "Demo";

@@ -1,6 +1,6 @@
 //! What a flag of the lane says of its script, and which flags share a place.
 
-use crate::checks;
+use crate::{armed, checks};
 use egui::{Color32, Context};
 use eventfull_timeline::theme::Theme;
 use sw_api_types::{SessionTime, TimeRange};
@@ -23,6 +23,8 @@ pub(crate) const ROWS_MAX: usize = 4;
 pub(crate) enum Look {
     Quiet,
     Runs,
+    /// A recording has it wait for what it looks for.
+    Live,
     Went,
     Warns,
     Fails,
@@ -42,6 +44,7 @@ impl Look {
         match self {
             Self::Quiet => c.ink3,
             Self::Runs => c.accent,
+            Self::Live => Tokens::of(ctx, ctx.theme()).colors.good,
             Self::Went => c.ink2,
             Self::Warns => c.warn,
             Self::Fails | Self::Broke { is_old: false } => c.error,
@@ -57,6 +60,7 @@ impl Look {
         match self {
             Self::Quiet => ph::CODE,
             Self::Runs => ph::PLAY,
+            Self::Live => ph::PULSE,
             Self::Went | Self::Passed { .. } => ph::CHECK,
             Self::Warns => ph::WARNING,
             Self::Fails | Self::Broke { .. } => ph::WARNING_OCTAGON,
@@ -64,22 +68,28 @@ impl Look {
     }
 }
 
-/// What tells how the entries stand: whether play starts any, and what the checks found.
+/// What tells how the entries stand: whether play starts any, what the checks found, and what those wait for that a recording
+/// starts.
 #[derive(Clone, Copy)]
 pub(crate) struct Told<'a> {
     pub(crate) switch: EntriesSwitch,
     pub(crate) checks: Option<&'a ChecksOwned>,
+    /// Whether the person agreed to what the scripts do; `None` until it is read.
+    pub(crate) is_agreed: Option<bool>,
+    /// A recording goes on.
+    pub(crate) records: bool,
 }
 
 impl Told<'_> {
     /// How `entry` stands, in a word or two.
     pub(crate) fn word(&self, entry: &ScriptEntryInfoOwned) -> (String, Look) {
-        checks::word(entry, self.checks).unwrap_or_else(|| word(entry, self.switch))
+        let word_of = || word(entry, self.switch);
+        checks::word(entry, self.checks).or_else(|| armed::word(entry, *self)).unwrap_or_else(word_of)
     }
 
     /// Why it does, a sentence for its card; `None` where the word says it all.
     pub(crate) fn why(&self, entry: &ScriptEntryInfoOwned) -> Option<String> {
-        checks::why(entry, self.checks).or_else(|| why(entry))
+        checks::why(entry, self.checks).or_else(|| armed::why(entry, *self)).or_else(|| why(entry))
     }
 
     /// Where a click on it goes; `None` for one that a click only selects.
@@ -239,7 +249,7 @@ pub(crate) fn spots(places: impl IntoIterator<Item = Place>, (len, least): (f32,
 }
 
 #[cfg(test)]
-mod tests {
+pub(crate) mod tests {
     use super::{Place, ROWS_MAX, Spot, rows, spots};
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
     use sw_api_types::{EntryRef, SessionTime, TimeRange};
@@ -291,7 +301,7 @@ mod tests {
         assert_eq!(made.iter().map(|spot| spot.is_bar(LANE.1)).collect::<Vec<_>>(), [true, true, false]);
     }
 
-    fn entry(place: EntryPlace) -> ScriptEntryInfoOwned {
+    pub(crate) fn entry(place: EntryPlace) -> ScriptEntryInfoOwned {
         let id = EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: 1 });
         ScriptEntryInfoOwned {
             entry: id,
@@ -311,11 +321,11 @@ mod tests {
         }
     }
 
-    fn at(at: i64) -> SessionTime {
+    pub(crate) fn at(at: i64) -> SessionTime {
         SessionTime::new(Nanos::new(at))
     }
 
-    fn over(start: i64, end: i64) -> ScriptEntryInfoOwned {
+    pub(crate) fn over(start: i64, end: i64) -> ScriptEntryInfoOwned {
         entry(EntryPlace::Stretch(TimeRange { start: at(start), end: at(end) }))
     }
 

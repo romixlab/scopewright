@@ -7,7 +7,7 @@ use sw_api::sw_session_api::ChangeKind;
 use sw_capture::Placement;
 use sw_panels::{Changes, Failed, Started};
 use sw_script_api::{
-    ChecksOwned, EntriesReportOwned, EntriesSwitch, EntryListOwned, EntryRuns, ScriptEntryInfoOwned, ScriptEntryStateOwned,
+    ChecksOwned, EntriesReportOwned, EntriesSwitch, EntryListOwned, EntryRuns, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptId,
 };
 use ve_basics::calls::Trigger as _;
 use ww_si::Millis;
@@ -152,6 +152,18 @@ impl Known {
         self.list.as_ref().map_or(&[], |list| &list.entries)
     }
 
+    /// Whether the scripts are switched off.
+    pub(crate) fn is_off(&self) -> bool {
+        let switch = self.list.as_ref().map(|list| list.switch);
+        matches!(switch, Some(EntriesSwitch::Off | EntriesSwitch::Circling { .. }))
+    }
+
+    /// Whether an entry that is on has `script` run as `runs` says.
+    pub(crate) fn has(&self, script: ScriptId, runs: EntryRuns) -> bool {
+        let is_so = |entry: &ScriptEntryInfoOwned| entry.is_on && entry.script == script && entry.when.runs == runs;
+        self.entries().iter().any(is_so)
+    }
+
     /// Whether a play of the person's would start a script once they agreed.
     pub(crate) fn would_start(&self) -> bool {
         let is_on = self.list.as_ref().is_some_and(|list| list.switch == EntriesSwitch::On);
@@ -160,8 +172,8 @@ impl Known {
 
     /// Whether a script of the timeline runs or waits, or a check runs.
     fn is_active(&self) -> bool {
-        use ScriptEntryStateOwned::{Ending, Running, Waiting};
-        let active = |entry: &ScriptEntryInfoOwned| matches!(entry.state, Running(_) | Ending(_) | Waiting);
+        use ScriptEntryStateOwned::{Armed, Ending, Running, Waiting};
+        let active = |entry: &ScriptEntryInfoOwned| matches!(entry.state, Running(_) | Ending(_) | Waiting | Armed { .. });
         // a check that runs again for a new text ends without a note
         let checks = || self.checks.as_ref().is_some_and(|checks| checks.running.get() > 0);
         self.entries().iter().any(active) || checks()

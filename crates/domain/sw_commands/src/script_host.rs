@@ -223,6 +223,10 @@ impl TrackHost for Process {
         crate::tour::ended(self, session, entry);
     }
 
+    fn cursor(&self, session: &Session) -> Option<SessionTime> {
+        session.view().get().cursors.playhead
+    }
+
     fn newest(&self, session: &Session, track: TrackRef) -> Option<SessionTime> {
         let end = SessionTime::new(Nanos::new(i64::MAX));
         sw_track_reads::value_at(session, track, end).ok()?.map(|item| item.at)

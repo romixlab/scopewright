@@ -5,6 +5,7 @@ use super::listing::listed;
 use super::{Read, Reply, ScriptHost, Scripting, ScriptsArea, texts};
 use core::fmt;
 use sw_api_types::{ActorId, Effects, SessionId};
+use sw_script::shipped::is_shipped;
 use sw_script::store::Name;
 use sw_script::{Checked, check, effects};
 use sw_script_api::{
@@ -33,6 +34,8 @@ pub struct Look {
     pub report: CheckReportOwned,
     /// Whether the text was written or run on this PC: one that came with a project is not.
     pub is_known: bool,
+    /// Whether it comes with the app, letter by letter: play starts it without a question.
+    pub is_shipped: bool,
 }
 
 /// How an entry's run starts.
@@ -54,6 +57,7 @@ impl Look {
             name: text.info.name.clone(),
             report: check::report(checked, text.info.revision, (list, false), &no_marks),
             is_known: locked(&host.scripting().texts).knows(&text.text),
+            is_shipped: is_shipped(&text.text),
         }
     }
 

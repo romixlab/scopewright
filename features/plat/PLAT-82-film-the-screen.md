@@ -20,20 +20,25 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/videos.rs
   - crates/product/scopewright/tests/it/video_live.rs
   - crates/product/scopewright/tests/it/video_private.rs
+  - crates/product/scopewright/tests/it/video_floats.rs
+  - crates/product/scopewright/tests/it/video_voice.rs
 ---
 
 - `picture.video.start` films what is on screen until `stop`, or until the length it was given. Without one there is no limit.
 - The file is an MP4 with H.264 and AAC that browsers, phones and chat programs play. Each second is safe on the disk before the
   next one begins; after a crash the next start finishes the file.
 - An agent films the tiles it may take a picture of, without asking. The window, another terminal and a tile of no project ask
-  the person each time. Password fields, and tiles the agent may not see, are blank in every frame.
+  the person each time. Password fields, and tiles the agent may not see, are blank in every frame. So is what such a
+  tile floats beyond itself, as a link card or a menu, and while one is in the window also every floating part that no tile owns.
 - The microphone is off by default. The person switches it on for one film and picks the card; an agent that wants it asks each
   time. Nothing listens before that. Voice and data are tracks of their own behind the mix.
 - An agent looks at a film with `frame` and `sheet`; `file` gives the path to the one who does something with the file itself.
 - A person sees every clip, an agent its own.
 - Short of room, the disk is asked about once; at 1 GiB left a film ends and is kept.
-- The outline, the name of who films and the stop button stay in sight for as long as it runs.
+- The outline, the name of who films and the stop button stay in sight for as long as it runs. In a narrow window the
+  rest of the bottom bar folds first; then the words give way, never the button.
 - The film tool is the last of the drawing tools of every window, with the key Alt+5. The settings `video` keep its frame rate, pointer,
   sound and card, never that the microphone was on.
 - As the app closes, the films that run are finished, and those of agents that nobody asked for are removed.
+- Limit: what a tile only paints over its neighbour, without a floating area, is not told apart (vhrd_egui PIC-7).
 - Not built: a voice on a film of the whole window; "This window" is off while the microphone is on.

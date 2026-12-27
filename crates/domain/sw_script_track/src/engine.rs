@@ -112,9 +112,14 @@ impl Engine {
         }
     }
 
+    /// How it plays; `None` at rest.
+    pub const fn course(&self) -> Option<&Course> {
+        self.course.as_ref()
+    }
+
     /// Whether the timeline plays.
     pub const fn plays(&self) -> bool {
-        self.course.is_some()
+        self.course().is_some()
     }
 
     /// Forgets how often entries started lately: the person switched them on again.

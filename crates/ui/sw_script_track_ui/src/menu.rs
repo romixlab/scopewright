@@ -2,13 +2,16 @@
 
 use crate::calls::{Call, SpanCall};
 use crate::flags;
+use crate::needs::Missing;
 use crate::track::{Ask, Shared, lock};
+use crate::when::{self, WHEN_MENU};
 use egui::{Response, ScrollArea, Ui};
 use eventfull_timeline::widget::{LaneAction, LaneActions};
 use sw_api_types::EntryRef;
 use sw_capture::Tick;
 use sw_commands::Commands;
-use sw_script_api::{EntryPasses, EntryRuns, EntryWays, EntryWhen, ScriptEntryChangeOwned, ScriptEntryInfoOwned, ScriptId};
+use sw_script_api::{EntryRuns, ScriptEntryChangeOwned, ScriptEntryInfoOwned, ScriptId};
+use ve_theme::Tip;
 
 /// The submenu that puts a script at the time under the pointer.
 pub const PUT_MENU: &str = "Run a script here";
@@ -42,8 +45,9 @@ pub(crate) struct Offer<'a> {
     pub(crate) new: String,
 }
 
-/// The entries of [PUT_MENU] for the time `at` in the session of `commands`; off with the reason where there is none.
-pub(crate) fn offered(commands: &Commands, at: Option<Tick>) -> Vec<LaneAction> {
+/// The entries of [PUT_MENU] for the time `at` in the session of `commands`; off with the reason where there is none, and for a
+/// script with what is `missing`.
+pub(crate) fn offered(commands: &Commands, at: Option<Tick>, missing: &Missing) -> Vec<LaneAction> {
     let when = at.map(when).unwrap_or_default();
     let offer = Offer {
         menu: PUT_MENU,
@@ -52,11 +56,11 @@ pub(crate) fn offered(commands: &Commands, at: Option<Tick>) -> Vec<LaneAction> 
         does: format!("Starts it whenever play crosses {when}. Playing asks first and lists what it does"),
         new: format!("Makes an empty script, puts it at {when} and opens it"),
     };
-    listed(commands, &offer)
+    listed(commands, &offer, missing)
 }
 
-/// The entries of `offer`: a new script, then those of the session of `commands`.
-pub(crate) fn listed(commands: &Commands, offer: &Offer<'_>) -> Vec<LaneAction> {
+/// The entries of `offer`: a new script, then those of the session of `commands`, each off for what is `missing` of it.
+pub(crate) fn listed(commands: &Commands, offer: &Offer<'_>, missing: &Missing) -> Vec<LaneAction> {
     let entry = |id: String, label: String, hover: String| LaneAction {
         id,
         label,
@@ -66,10 +70,11 @@ pub(crate) fn listed(commands: &Commands, offer: &Offer<'_>) -> Vec<LaneAction> 
         ..LaneAction::default()
     };
     let (new, put) = offer.ids;
-    let programs = commands
-        .programs_shown()
-        .into_iter()
-        .map(|info| entry(format!("{put}{}", info.script.0), info.name.to_string(), offer.does.clone()));
+    let programs = commands.programs_shown().into_iter().map(|info| {
+        let mut put = entry(format!("{put}{}", info.script.0), info.name.to_string(), offer.does.clone());
+        put.off = put.off.or_else(|| missing.get(&info.script).cloned());
+        put
+    });
     std::iter::once(entry(new.to_owned(), NEW_SCRIPT.to_owned(), offer.new.clone()))
         .chain(programs)
         .collect()
@@ -136,9 +141,35 @@ pub(crate) fn of_flag(response: &Response, entries: &[&ScriptEntryInfoOwned], no
 
 /// The entries for the script `entry`; the one chosen.
 fn of_one(ui: &mut Ui, entry: &ScriptEntryInfoOwned, no_run: NoRun<'_>) -> Option<Ask> {
-    let mut asked = None;
     let gone = entry.name.is_none().then_some("Its script is gone from the project");
-    let no_run = no_run(entry).or(gone);
+    let asked = run(ui, entry, no_run(entry).or(gone));
+    let mut asked = asked.or(switch(ui, entry));
+    let edit = ui.add_enabled(gone.is_none(), egui::Button::new("Edit script"));
+    let does = "Opens its tile. All places of the timeline with this script run what it says then";
+    if Tip::new("Edit script").text(does).off_because(gone).show(edit).clicked() {
+        asked = Some(Ask::Open(entry.script));
+    }
+    let runs = ui.menu_button(WHEN_MENU, |ui| when::menu(ui, entry));
+    let does = "Whether play starts it, a recording, or a check of its track";
+    Tip::new(WHEN_MENU).text(does).show(runs.response);
+    asked = asked.or(runs.inner.flatten());
+    if entry.when.runs == EntryRuns::WhileRecording {
+        let show = ui.button("Show what it does");
+        let does = "Lists what the scripts of the timeline do. None starts with a recording before you agreed there";
+        if Tip::new("Show what it does").text(does).show(show).clicked() {
+            asked = Some(Ask::Show);
+        }
+    }
+    ui.separator();
+    let does = "Takes it off the timeline; Undo brings it back. The script stays";
+    if Tip::new("Delete").text(does).show(ui.button("Delete")).clicked() {
+        asked = Some(Ask::Remove(entry.entry));
+    }
+    asked
+}
+
+/// The entry that runs `entry` now, off for the reason `no_run`.
+fn run(ui: &mut Ui, entry: &ScriptEntryInfoOwned, no_run: Option<&'static str>) -> Option<Ask> {
     let is_check = entry.when.runs == EntryRuns::AsCheck;
     let (label, does, ask) = match flags::stretch(entry).filter(|_| is_check) {
         Some(span) => {
@@ -147,65 +178,24 @@ fn of_one(ui: &mut Ui, entry: &ScriptEntryInfoOwned, no_run: NoRun<'_>) -> Optio
         }
         None => ("Run now", "Runs it wherever the playhead is", Ask::Run(entry.entry)),
     };
-    let run = ui.add_enabled(no_run.is_none(), egui::Button::new(label)).on_hover_text(does);
-    if run.on_disabled_hover_text(no_run.unwrap_or_default()).clicked() {
-        asked = Some(ask);
-    }
-    let (label, does) = match (entry.is_on, is_check) {
-        (true, false) => ("Switch off", "Play goes past it. It stays on the timeline"),
-        (false, false) => ("Switch on", "Play starts it again"),
-        (true, true) => ("Switch off", "Check all leaves it out. It stays on the timeline"),
-        (false, true) => ("Switch on", "Check all runs it again"),
-    };
-    if ui.button(label).on_hover_text(does).clicked() {
-        asked = Some(change(entry, ScriptEntryChangeOwned::Switch(!entry.is_on)));
-    }
-    let edit = ui.add_enabled(gone.is_none(), egui::Button::new("Edit script"));
-    let edit = edit.on_hover_text("Opens its tile. All places of the timeline with this script run what it says then");
-    if edit.on_disabled_hover_text(gone.unwrap_or_default()).clicked() {
-        asked = Some(Ask::Open(entry.script));
-    }
-    if entry.when.runs == EntryRuns::InPlay {
-        let when = ui.menu_button("When it runs", |ui| when_menu(ui, entry));
-        when.response.on_hover_text("Which plays start it");
-        asked = asked.or(when.inner.flatten());
-    }
-    ui.separator();
-    if ui
-        .button("Delete")
-        .on_hover_text("Takes it off the timeline; Undo brings it back. The script stays")
-        .clicked()
-    {
-        asked = Some(Ask::Remove(entry.entry));
-    }
-    asked
+    let run = ui.add_enabled(no_run.is_none(), egui::Button::new(label));
+    let run = Tip::new(label).text(does).off_because(no_run).show(run);
+    run.clicked().then_some(ask)
 }
 
-fn when_menu(ui: &mut Ui, entry: &ScriptEntryInfoOwned) -> Option<Ask> {
-    let when = entry.when;
-    let (meets, passes) = if flags::stretch(entry).is_some() {
-        ("enters it", "Starts it as play enters it first, not again at the next pass of a loop")
-    } else {
-        ("crosses it", "Starts it at the first pass of a loop only")
+/// The entry that switches `entry` off or on.
+fn switch(ui: &mut Ui, entry: &ScriptEntryInfoOwned) -> Option<Ask> {
+    let (label, does) = match (entry.is_on, entry.when.runs) {
+        (true, EntryRuns::AsCheck) => ("Switch off", "Check all leaves it out. It stays on the timeline"),
+        (false, EntryRuns::AsCheck) => ("Switch on", "Check all runs it again"),
+        (true, EntryRuns::WhileRecording) => ("Switch off", "A recording does not start it. It stays on the timeline"),
+        (false, EntryRuns::WhileRecording) => ("Switch on", "The next recording starts it again"),
+        (true, _) => ("Switch off", "Play goes past it. It stays on the timeline"),
+        (false, _) => ("Switch on", "Play starts it again"),
     };
-    let mut is_both = when.ways == EntryWays::Both;
-    let both = ui.checkbox(&mut is_both, "Also backwards");
-    if both
-        .on_hover_text(format!(
-            "Starts it too when play {meets} backwards. A script that drives a device runs forwards only"
-        ))
-        .changed()
-    {
-        let ways = if is_both { EntryWays::Both } else { EntryWays::Forwards };
-        return Some(change(entry, ScriptEntryChangeOwned::When(EntryWhen { ways, ..when })));
-    }
-    let mut is_once = when.passes == EntryPasses::Once;
-    let once = ui.checkbox(&mut is_once, "Once per play");
-    if once.on_hover_text(passes).changed() {
-        let passes = if is_once { EntryPasses::Once } else { EntryPasses::Each };
-        return Some(change(entry, ScriptEntryChangeOwned::When(EntryWhen { passes, ..when })));
-    }
-    None
+    let button = Tip::new(label).text(does).show(ui.button(label));
+    let to = ScriptEntryChangeOwned::Switch(!entry.is_on);
+    button.clicked().then(|| change(entry, to))
 }
 
 /// The change of `entry` to `to`, as it was read.

@@ -15,6 +15,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Check a selected span of a track against limits; the lane shows the result, a report exports it (SCR-13).
 - `scopewright check FILE` runs a project's checks, exits with 0 or 1, and writes JSON or a report page (SCR-13).
 - Entries set to "while recording" start their scripts with a recording; scripts and agents show short notices (SCR-13).
+- The menu of a script on the timeline sets it to run in play, while recording, or as a check (SCR-13).
+- What a script or an agent tells the person shows as a toast with its name, never over a terminal (SCR-13).
+- The menus of the timeline say why a script, a check or a bench run cannot be used there now (SCR-13).
+- The flag of a script that recordings start says what it waits for, and how often it fired (SCR-13).
+- The setting `start.script_tour` opens the demo with its tour as scripts on the timeline, to read, change and copy (SCR-13).
+- `scripts.entries.here` also tells a script the playhead, whether the timeline plays and how fast, at rest too (SCR-13).
 - Example scripts for the timeline, a guide topic for agents, and a page about entries, benches, checks and triggers (SCR-13).
 - The agent cards start Claude, Codex, Gemini or a shell on any PC of the ssh settings too (AI-32).
 - `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
@@ -243,6 +249,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The registers of an I2C bus start with no chip: the person chooses it, and no BQ76952 is assumed (I2C-3).
 - One unreadable value of a bursts preset falls back alone and is named; the other presets stay (TL-15).
+- An agent's picture or video of an area hides link cards and menus of tiles it may not see (PLAT-82).
+- The button that stops a video stays in the bottom bar of a narrow window (PLAT-82).
 - Each view button of the device list opens its view, also a dongle's; one the firmware lacks is off (DEV-1).
 - The Meter panel's charts keep 8 s while the meter is recorded, and start empty (PWR-2).
 - The Meter panel says in a fixed place who feeds whom, and draws back flow under the zero line (PWR-2).

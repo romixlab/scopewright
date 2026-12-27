@@ -190,6 +190,7 @@ mod tests {
             "updates.stall_timeout",
             "start.page",
             "start.demo_loop",
+            "start.script_tour",
             "timeline.spectrogram_levels",
             "timeline.fold_lanes",
             "timeline.folded_height",

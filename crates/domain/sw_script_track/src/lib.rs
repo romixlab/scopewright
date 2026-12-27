@@ -21,6 +21,7 @@ mod stage;
 mod start;
 mod stretch;
 mod track;
+mod whereabouts;
 
 pub use area::EntriesArea;
 pub use armed::{read_by, recording};

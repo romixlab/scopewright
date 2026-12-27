@@ -20,6 +20,7 @@ mod safe;
 mod shapes;
 mod start_page;
 mod table;
+mod tour;
 mod tracks;
 mod values;
 

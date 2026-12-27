@@ -4,9 +4,10 @@
 use crate::calls::{Call, SpanCall};
 use crate::flags;
 use crate::menu::{Offer, chosen_of, listed, when};
+use crate::needs::Missing;
 use crate::track::Ask;
 use eventfull_timeline::widget::LaneAction;
-use sw_api_types::{Effects, TimeRange, TrackRef};
+use sw_api_types::{Effects, TimeRange};
 use sw_capture::Tick;
 use sw_commands::Commands;
 use sw_script_api::{EntriesReportOwned, EntryCallOwned, ScriptEntryInfoOwned};
@@ -22,8 +23,9 @@ const NEEDS_PLAY: &str = "It drives a device, and only play that leaves the span
 /// What the paths of the commands of devices begin with.
 const DEVICES: &str = "devices.";
 
-/// The entries that put a script over the selected `span`, off with the reason where none can be put.
-pub(crate) fn offered(commands: &Commands, span: Option<TimeRange>, _tracks: &[TrackRef]) -> Vec<LaneAction> {
+/// The entries that put a script over the selected `span`, off with the reason where none can be put, and for a script
+/// with what is `missing`.
+pub(crate) fn offered(commands: &Commands, span: Option<TimeRange>, missing: &Missing) -> Vec<LaneAction> {
     let span = span.filter(|span| span.start < span.end);
     let over = span.map(from_to).unwrap_or_default();
     let offer = Offer {
@@ -33,7 +35,7 @@ pub(crate) fn offered(commands: &Commands, span: Option<TimeRange>, _tracks: &[T
         does: format!("Starts it whenever play enters {over} and ends it as play leaves. Playing asks first and lists what it does"),
         new: format!("Makes an empty script, puts it over {over} and opens it"),
     };
-    listed(commands, &offer)
+    listed(commands, &offer, missing)
 }
 
 /// What `id` of the menu of the selected `span` chose, if it is of [offered].

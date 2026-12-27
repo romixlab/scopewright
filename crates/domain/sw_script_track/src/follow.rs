@@ -290,4 +290,64 @@ mod tests {
         assert!(!play.is_followed());
         assert_eq!(play.stage.started(), []);
     }
+
+    /// The demo's tour on a timeline at rest: an entry over each of its stretches, by number.
+    fn tour() -> FakePlay {
+        let play = FakePlay::default();
+        let entry = |(number, stretch): (u64, sw_demo::TourStretch)| {
+            let at = |micros: ww_si::Micros<u32>| time(i64::from(micros.get()) / 1_000);
+            let place = EntryPlace::Stretch(TimeRange { start: at(stretch.from), end: at(stretch.to) });
+            Entry { place, ..moment(number, 0) }
+        };
+        let entries: Vec<Entry> = (1..).zip(sw_demo::TOUR).map(entry).collect();
+        play.stage.put(&entries);
+        play
+    }
+
+    #[test]
+    fn each_part_of_the_demos_tour_starts_and_ends_on_its_time_at_both_speeds() {
+        let starts = [(1, 0), (2, 7_500), (3, 17_000), (4, 29_000), (5, 29_000), (6, 42_000)];
+        let ends = [(1, 17_000), (2, 11_400), (3, 29_000), (4, 42_000), (5, 42_000), (6, 57_000)];
+        for (speed, times) in [(1, 1), (2, 2)] {
+            let mut play = tour();
+            let PlayTold::Playing(course) = plays(0, 0) else {
+                unreachable!("it plays")
+            };
+            play.told(PlayTold::Playing(PlayCourse { speed, ..course }), false);
+            play.go_to(time(60_000 / times));
+            assert_eq!(play.stage.started(), starts.map(|(number, at)| (id(number), time(at / times))), "{times}x");
+            let left = play.stage.left();
+            assert_eq!(left.len(), ends.len(), "{times}x: {left:?}");
+            for (number, at) in ends {
+                let end = (Left { entry: id(number), why: LeftWhy::Passed }, time(at / times));
+                assert!(left.contains(&end), "{times}x: {end:?} in {left:?}");
+                assert_eq!(state(&play, number).and_then(|(_, late)| late), Some(Millis::new(0)), "{times}x: entry {number}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_jump_within_the_demos_tour_ends_what_it_leaves_and_starts_what_it_meets() {
+        let mut play = tour();
+        play.told(plays(30_000, 0), false);
+        play.go_to(time(1_000));
+        play.told(plays(10_000, 1_000), false);
+        play.go_to(time(2_000));
+        play.told(plays(45_000, 2_000), false);
+        play.go_to(time(3_000));
+        let started = [
+            (id(4), time(0)),
+            (id(5), time(0)),
+            (id(1), time(1_000)),
+            (id(2), time(1_000)),
+            (id(6), time(2_000)),
+        ];
+        assert_eq!(play.stage.started(), started);
+        let left = play.stage.left();
+        assert_eq!(left.len(), 4, "{left:?}");
+        for (number, at) in [(4, 1_000), (5, 1_000), (1, 2_000), (2, 2_000)] {
+            let end = (Left { entry: id(number), why: LeftWhy::Jumped }, time(at));
+            assert!(left.contains(&end), "{end:?} in {left:?}");
+        }
+    }
 }

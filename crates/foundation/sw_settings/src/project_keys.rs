@@ -93,6 +93,7 @@ const KEYS: &[(&str, Side)] = &[
     ("updates.stall_timeout", Out),
     ("start.page", Out),
     ("start.demo_loop", Out),
+    ("start.script_tour", Out),
     (
         "timeline.spectrogram_levels",
         In(|to, from| to.timeline.spectrogram_levels = from.timeline.spectrogram_levels),
@@ -401,6 +402,7 @@ mod tests {
             "scripts.confirm",
             "start.page",
             "start.demo_loop",
+            "start.script_tour",
             "mcp.socket",
             "undo.step_over",
             "live.memory",

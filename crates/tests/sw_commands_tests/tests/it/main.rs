@@ -28,6 +28,7 @@ mod data_tables;
 mod decoders;
 mod defined;
 mod demo;
+mod demo_tour;
 mod derived;
 mod device_fields;
 mod edits;
