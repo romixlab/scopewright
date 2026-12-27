@@ -56,19 +56,23 @@ mod projects {
     use scopewright::session::Session;
     use serde_json::Value;
     use std::fs;
-    use std::num::{NonZeroU16, NonZeroU32};
     use std::path::{Path, PathBuf};
+    use std::sync::Arc;
     use sw_api::Scopewright as _;
-    use sw_api::sw_api_types::{SessionTime, TimeRange, TrackRef};
-    use sw_api::sw_session_api::{Project as _, ProjectPathOwned, Session as _};
-    use sw_capture::{SeriesTrack, Tick, TrackHints};
+    use sw_api::sw_api_types::{SessionTime, TapeRun, TimeRange, TrackRef};
+    use sw_api::sw_capture_api::{Capture as _, NewTrackOwned, NewTracksOwned, SampledOwned, TrackKind};
+    use sw_api::sw_session_api::{Project as _, ProjectPathOwned, Session as _, Tapes as _};
     use sw_commands::Limits;
     use sw_script_api::entries::Entries as _;
     use sw_script_api::{EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, NewScriptOwned, ScriptUse, Scripts as _};
+    use sw_script_rhai::Rhai;
+    use sw_settings::ScriptsSettings;
     use wire_weaver::CallContext;
     use ww_api::prelude::MaxLen;
-    use ww_si::Nanos;
-    use ww_tape::{Element, Magnitude};
+    use ww_si::exact_units::Unit as _;
+    use ww_si::units::Second;
+    use ww_si::ww_numeric::NumericValue;
+    use ww_si::{AnyQuantityOwned, Nanos, Prefix, SIExprOwned};
 
     /// Marks a stretch whose highest sample is above the limit.
     const HIGHEST: &str = r#"
@@ -77,7 +81,8 @@ fn settings() { #{ limit: 50.5 } }
 fn analyse(input, settings) {
     let found = track("found");
     if input.start == () { return; }
-    let highest = input.max(input.start, input.end);
+    // `end` is when the last sample is, and `max` leaves the end of its span out
+    let highest = input.max(input.start, input.end + q("1 ns"));
     if highest > settings.limit {
         found.item(input.start, input.end, "too high", #{ value: `${highest} V`, limit: `${settings.limit} V`, ok: false });
     }
@@ -102,33 +107,37 @@ fn analyse(input, settings) {
         }
     }
 
-    /// A series that rises from 0 to 99 in [LENGTH], in the shown project of `session`.
+    /// A series in V that rises from 0 to 99 in [LENGTH], on a tape of `session`: a check goes only on a track a tape holds.
     fn ramp(session: &Session) -> TrackRef {
-        let captures = session.commands().captures();
-        let clock = captures.file_clock(1);
-        let mut capture = captures.begin_file(1, clock, None).expect("a run");
-        captures.place_file(clock, Tick(START.get())).expect("placed");
-        let shape = SeriesTrack {
-            label: "rail",
-            dimensions: &[],
-            channels: NonZeroU16::MIN,
-            element: Element::I16,
-            rate: NonZeroU32::new(1_000).expect("not 0"),
-            scale: Magnitude::ONE,
+        let (served, cx) = (session.served(), CallContext::local());
+        let period = AnyQuantityOwned {
+            prefix: Prefix::Milli,
+            value: NumericValue::F64(1.0),
+            unit: SIExprOwned::from(Second::EXPR),
         };
-        let (track, mut writer) = capture.add_series(&shape, Tick(0), TrackHints::default()).expect("a track");
-        captures.show_open(capture.id(), &[track], (clock, Tick(0))).expect("shown");
-        let input = TrackRef { run: capture.id(), track };
-        writer.push_samples(&(0..100).collect::<Vec<i16>>()).expect("written");
-        drop(writer);
-        capture.close().expect("closed");
-        input
+        let rail = NewTrackOwned {
+            name: short("rail"),
+            kind: TrackKind::Series,
+            unit: short("V"),
+            sampled: Some(SampledOwned { start: SessionTime::new(START), period, channels: 1 }),
+        };
+        let new = NewTracksOwned { tape: None, tracks: MaxLen::new(vec![rail]).expect("one") };
+        let track = block_on(served.capture().create_tracks(&cx, new)).expect("made")[0];
+        let values = MaxLen::new((0..100).map(f64::from).collect()).expect("a call's worth");
+        block_on(served.capture().append_samples(&cx, track, values, None)).expect("written");
+        let tapes = block_on(served.session().tapes().list(&cx)).expect("listed");
+        let holds = tapes.iter().find(|tape| tape.runs.iter().any(|run| run.run == track.run));
+        let run = TapeRun { tape: holds.expect("a tape holds it").tape, run: track.run };
+        block_on(served.capture().finish(&cx, run)).expect("finished");
+        track
     }
 
     /// Saves `bench.wwt` in `home`: a ramp, and a check of its highest value for each of `checks`, a script's name and its
     /// limit. The person of `home` wrote the scripts.
     fn saved(home: &Path, checks: &[(&str, f64)]) -> PathBuf {
         let session = Session::on_files("roman", [1; 16], app_folder(home), Limits::default()).expect("a session");
+        // a session has no language of its own: without one it takes no script
+        session.commands().use_scripts(Arc::new(Rhai), ScriptsSettings::default());
         let (served, cx) = (session.served(), CallContext::local());
         let track = ramp(&session);
         let start = SessionTime::new(START);
