@@ -66,6 +66,7 @@ mod script_cli;
 mod script_hold;
 mod script_on_time;
 mod script_safe;
+mod script_tour;
 mod script_track;
 mod scripts_run;
 mod settings;

@@ -156,6 +156,11 @@ pub trait ViewApi {
     /// call it.
     #[effect(edit)]
     fn next() -> Result<(), ViewError>;
+
+    /// Tells that the person moved the view by hand: the scripts that play started move neither the view nor the tiles, until
+    /// play starts the next one. The window with the timeline calls it. Persons alone may call it.
+    #[effect(edit)]
+    fn take_over() -> Result<(), ViewError>;
 }
 
 /// The longest [ViewApi::glide].
@@ -277,7 +282,8 @@ pub enum ViewError {
         /// The limit passed.
         limit: LimitError,
     },
-    /// Moving the person's view needs "follow this agent" switched on.
+    /// Moving the person's view needs "follow this agent" switched on. A script that play started moves it too, until the person
+    /// moves it by hand; the next script play starts may move it again. The script may catch this and go on.
     NotFollowed,
     /// The timeline does not play at {speed} times real time: from 1 to {top}, either way.
     Speed {

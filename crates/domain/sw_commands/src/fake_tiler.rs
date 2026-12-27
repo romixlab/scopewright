@@ -9,7 +9,7 @@ impl Commands {
         let process = Arc::downgrade(&self.process);
         let tell = move |told| {
             if let Some(process) = process.upgrade() {
-                sw_session_host::lock::locked(&process.tiling).tell(Teller(1), Some(told));
+                process.tell_tiles(Teller(1), Some(told));
             }
         };
         let app = FakeTiler::new(told, Box::new(tell));

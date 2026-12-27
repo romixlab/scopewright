@@ -98,6 +98,8 @@ pub struct ScriptTrack {
     /// The session's store the lane was given a timeline of.
     laned: Option<u64>,
     calls: Vec<Call>,
+    /// The session is told that the person's hand is on the view.
+    is_hand_told: bool,
     sent: Option<Started<Done>>,
     output: Started<(ScriptRunId, String)>,
 }
@@ -114,6 +116,11 @@ impl ScriptTrack {
         entries.extend(bench::offered(commands, span, tracks));
         entries.extend(checks::offered(commands, span, tracks));
         entries
+    }
+
+    /// The room the caption of a tour takes under the timeline that `ui` is to show, in points; 0 without one.
+    pub fn caption_height(ui: &Ui, commands: &Commands) -> f32 {
+        commands.caption_shown().map_or(0.0, |shown| caption::height(ui, &shown))
     }
 
     /// Before `timeline` draws: takes what the session said since, gives the timeline its lane, and offers a script at the
@@ -240,6 +247,12 @@ impl ScriptTrack {
             self.do_asked(stage, asked);
         }
         self.read_output(stage);
+        let is_toured = stage.commands.is_toured();
+        if is_toured && !self.is_hand_told && caption::hand(ui, lanes) {
+            self.calls.push(Call::TakeOver);
+            self.is_hand_told = true;
+        }
+        self.is_hand_told &= is_toured;
         if let Some(caption) = stage.commands.caption_shown()
             && caption::strip(ui, lanes, &caption)
         {

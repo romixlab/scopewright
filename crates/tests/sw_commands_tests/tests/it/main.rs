@@ -108,6 +108,7 @@ mod tapes;
 mod threads;
 mod threads_area;
 mod tiles;
+mod tour;
 mod tree;
 mod uart;
 mod unasked;

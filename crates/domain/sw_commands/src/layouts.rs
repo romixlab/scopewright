@@ -38,6 +38,7 @@ use sw_recording::hub;
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
+use sw_tiling::PutBack;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -52,6 +53,9 @@ type Reply<T> = Result<T, CallError<LayoutError>>;
 
 /// Longest a save waits for the shell's arrangement.
 pub const ARRANGEMENT_WAIT_MAX: SessionSpan = SessionSpan::new(2_000_000_000);
+
+/// Why the arrangement of a window is not known.
+const NOT_ARRANGED: &str = "the window did not give its arrangement in time";
 
 /// The app shell a layout arranges: its windows, pages, tiles and panels, in the shell's own form.
 pub trait Arranger: Send + Sync {
@@ -207,7 +211,7 @@ impl<'a> LayoutsArea<'a> {
         match waited(self.process, arranger.arrangement()).await {
             Some(Some(shell)) => self.current().set_shell(shell),
             Some(None) => {}
-            None => return Err(Error::unavailable("the window did not give its arrangement in time").into()),
+            None => return Err(Error::unavailable(NOT_ARRANGED).into()),
         }
         Ok(())
     }
@@ -240,6 +244,34 @@ async fn waited(process: &Process, given: BoxFuture<'static, Option<Arrangement>
         None
     })
     .await
+}
+
+/// What shows the layout of now again, with its roles; `None` while no window shows one.
+///
+/// # Errors
+///
+/// The window did not give its arrangement within [ARRANGEMENT_WAIT_MAX].
+pub(crate) async fn put_back(process: &Arc<Process>) -> Result<Option<PutBack>, Error> {
+    let arranger = locked(&process.arranger).clone();
+    let Some(arranger) = arranger else { return Ok(None) };
+    let shell = waited(process, arranger.arrangement()).await;
+    let Some(shell) = shell.ok_or_else(|| Error::unavailable(NOT_ARRANGED))? else {
+        return Ok(None);
+    };
+    let before = locked(&process.layout).clone();
+    let roles = hub::named(&**process);
+    // the process keeps it: it keeps no process
+    let process = Arc::downgrade(process);
+    Ok(Some(Arc::new(move || {
+        let Some(process) = process.upgrade() else { return };
+        let wanted = hub::want(&*process, &roles).map_err(|error| error.to_string());
+        if let Err(why) = wanted.and_then(|()| hub::rearrange(&process).map_err(|error| error.to_string())) {
+            logweaver_marks::warn!(name: "layouts.roles_kept", "the roles of the layout before are not bound again: {why}", why: str = &why);
+        }
+        *locked(&process.layout) = before.clone();
+        arranger.arrange(shell.clone());
+        LayoutsArea::new(&process).changed();
+    })))
 }
 
 /// The layout for session `id`'s project to keep at a save: the arrangement of the window that shows it (PLAT-8).
@@ -295,9 +327,11 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         Ok(info(name, true, &current))
     }
 
-    async fn load(&self, _cx: &CallContext, name: Name) -> Reply<()> {
+    async fn load(&self, cx: &CallContext, name: Name) -> Reply<()> {
         let name = layout_name(&name, 0)?;
         let layout = self.files()?.shelf.read(&name).map_err(|e| api(e, 0))?;
+        let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        crate::tour::before_load(self.process, cx, me.id).await?;
         let wanted: Vec<Wanted> = layout.roles.iter().map(wanted).collect();
         hub::want(&**self.process, &wanted).map_err(roles_error)?;
         hub::rearrange(self.process).map_err(|e| Error::internal(e.to_string()))?;

@@ -39,6 +39,8 @@ pub(crate) enum Call {
     Span(SpanCall),
     /// Presses Next on the caption.
     Next,
+    /// The person's hand moved the view.
+    TakeOver,
 }
 
 /// A command on a span of the timeline.
@@ -69,6 +71,7 @@ impl Call {
             Self::StopAll => "The scripts did not stop",
             Self::Span(call) => call.refused(),
             Self::Next => "The tour did not go on",
+            Self::TakeOver => "The scripts may still move the view",
         }
     }
 }
@@ -142,6 +145,7 @@ async fn made(api: Caller, call: Call) -> Result<Option<ScriptId>, Refused> {
         Call::StopAll => entries.stop_all(&cx).await,
         Call::Span(call) => return made_on_span(&api, call).await,
         Call::Next => return api.view().next(&cx).await.map(|()| None).map_err(|error| Refused::of(error.to_string())),
+        Call::TakeOver => return api.view().take_over(&cx).await.map(|()| None).map_err(|error| Refused::of(error.to_string())),
     }?;
     Ok(None)
 }

@@ -199,7 +199,7 @@ impl TrackHost for Process {
 
     fn let_move(&self, session: &Session, actor: ActorId) {
         // with as many actors present as the view shows, the script's own moves are refused, which it says itself
-        if session.view().follow(actor, true).is_ok() {
+        if session.view().lead(actor).is_ok() {
             session.publish_presence();
         }
     }
