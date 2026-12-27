@@ -421,7 +421,10 @@ mod tests {
     }
 
     fn track(id: u32) -> TrackRef {
-        TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(id) }
+        TrackRef {
+            run: RunId { record: [1; 16], nonce: 1 },
+            track: TrackId(id.into()),
+        }
     }
 
     fn entry(ordinal: u64) -> EntryRef {
