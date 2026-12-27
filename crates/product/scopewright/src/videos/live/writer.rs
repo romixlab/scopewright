@@ -2,13 +2,14 @@
 
 use eventfull_export_video::{FilmSettings, VideoError};
 use std::collections::VecDeque;
+use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::sw_api_types::{BlankedWhy, SessionTime};
 use sw_api::sw_picture_api::PictureError;
 use sw_api::sw_picture_api::video::{CLIP_FRAMES_MAX, ClipEnd, ClipSpan};
 use sw_video::{
-    Began, ClipTeller, Disk as _, DiskWatch, FRAMES_QUEUED_MAX, Film, FilmError, Progress, Room, RoomSaid, SystemDisk, free_name,
+    Began, ClipTeller, Disk as _, DiskWatch, FRAMES_QUEUED_MAX, Film, FilmError, Progress, Room, RoomSaid, SystemDisk, free_name, mend,
 };
 use ww_si::units::Frame;
 use ww_si::{Bytes, Count, Millis, Nanos};
@@ -110,6 +111,7 @@ struct Writer<'a> {
 /// The file of a film that began.
 struct Filming {
     film: Film,
+    path: PathBuf,
     size: FilmSize,
     disk: DiskWatch,
     /// The moment of its last frame.
@@ -148,6 +150,7 @@ impl<'a> Writer<'a> {
         if self.file.is_none() {
             return self.wait_for_first(&standing).map(|()| None);
         }
+        self.sounding.mute(self.take.mutes());
         self.follow_playhead();
         self.follow_breaks(&standing)?;
         let now = self.take.commands.now();
@@ -242,7 +245,7 @@ impl<'a> Writer<'a> {
         self.sounding.go_on(standing.film.unwrap_or(ClipSpan::new(0)));
         self.teller.began(Began {
             title: good.title.clone(),
-            file: path,
+            file: path.clone(),
             // at most the encoder's side
             size: first.size.map(|side| u16::try_from(side).unwrap_or(u16::MAX)),
             sounds: tracks,
@@ -250,6 +253,7 @@ impl<'a> Writer<'a> {
         let keep = self.take.commands.settings_of(wanted.session).data.keep_free;
         self.file = Some(Filming {
             film,
+            path,
             size: first.size,
             disk: DiskWatch::new(keep),
             last: ClipSpan::new(0),
@@ -346,7 +350,6 @@ impl<'a> Writer<'a> {
 
     /// Tells the clip and the chip how the film stands.
     fn tell(&mut self, standing: &Standing, now: SessionTime) {
-        self.sounding.mute(standing.is_muted);
         let undrawn = standing.drawn.map_or(Nanos::new(0), |drawn| passed(drawn, now));
         let is_paused = !standing.is_shown || undrawn >= nanos(PAUSED_MIN);
         if is_paused != self.is_paused {
@@ -385,6 +388,7 @@ impl<'a> Writer<'a> {
 
     /// Ends the file for `end`: the film is kept.
     fn finish(mut self, end: ClipEnd) {
+        self.sounding.mute(self.take.mutes());
         self.follow_playhead();
         let film = self.take.standing().film;
         let Some(last) = self.file.as_ref().map(|file| file.last) else {
@@ -395,12 +399,20 @@ impl<'a> Writer<'a> {
         let length = self.cut(film.unwrap_or(after).max(after)).max(ClipSpan::new(last.get().saturating_add(1)));
         // without its last sound the film is still one
         let sounded = self.write_sound(length, true);
+        // before the file is closed and anybody is told
+        self.sounding.close();
         let Self { file, teller, missed, .. } = self;
-        let Some(Filming { film, .. }) = file else { return };
+        let Some(Filming { film, path, frames, .. }) = file else { return };
+        let bytes = film.bytes();
         match film.end(Duration::from_nanos(length.get())) {
             Ok(filmed) => {
                 teller.grew(progress(length, (Bytes::new(filmed.bytes), Count::new(filmed.frames)), missed));
                 teller.ready(if sounded.is_ok() { end } else { ClipEnd::Disk });
+            }
+            // the encoder gives up a film whose picture the disk refused; what was written before is one
+            Err(_) if end == ClipEnd::Disk && mend(&path) => {
+                teller.grew(progress(length, (bytes, frames), missed));
+                teller.ready(ClipEnd::Disk);
             }
             Err(error) => teller.failed(&error.to_string()),
         }
@@ -419,6 +431,7 @@ impl<'a> Writer<'a> {
         };
         // first the clip: who hears the answer finds none in the list
         let answer = self.answer.take();
+        self.sounding.close();
         self.teller.failed(&why);
         if let Some(answer) = answer {
             let _unheard = answer.send(Err(refused));

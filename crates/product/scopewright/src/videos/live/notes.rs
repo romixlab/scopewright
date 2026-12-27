@@ -97,6 +97,14 @@ impl Clock {
         run
     }
 
+    /// The time of the film at the moment `common`; where it stood last while it stands.
+    fn at(&self, common: f64) -> ClipSpan {
+        let film = self.film.unwrap_or(ClipSpan::new(0));
+        let goes_on = self.last.filter(|last| common - last <= STILL_MAX);
+        let since = goes_on.map_or(0.0, |last| (common - last).max(0.0) * SECOND).round() as u64;
+        ClipSpan::new(film.get().saturating_add(since))
+    }
+
     /// Counts from `first` on.
     fn begin_at(&mut self, first: ClipSpan) {
         for run in &mut self.runs {
@@ -277,6 +285,11 @@ impl Notes {
         self.clock.film
     }
 
+    /// The time of the film at the moment `common` on the clock of all windows.
+    pub(super) fn film_at(&self, common: f64) -> ClipSpan {
+        self.clock.at(common)
+    }
+
     /// Where the subject was in the last pass; `None` when it was not on screen.
     pub(super) fn spot(&self) -> Option<&Spot> {
         self.ring.back()?.spot.as_ref()
@@ -297,7 +310,9 @@ impl Notes {
     pub(super) fn judge(&self, at: f64, count: Count<Frame, u64>) -> Judged {
         // the pass that brought the pixels noted the one before it a moment later. One more: a tile counts as shown for a pass
         // after it was drawn last, so only the pass after the frame's own tells whether the frame still had it
-        let last = passes(count, 2);
+        let own = self.ring.iter().find(|note| note.at >= at).map_or(0, |note| note.number.get());
+        // whatever the count says: never without the pass after its own
+        let last = passes(count, 2).max(Count::new(own.saturating_add(1)));
         if self.count < last {
             return Judged::Later;
         }
@@ -387,6 +402,16 @@ mod tests {
     }
 
     #[test]
+    fn a_count_that_is_too_early_makes_no_frame_good_without_the_pass_after_it() {
+        let one = spot(0.0, &[]);
+        let hides = notes(0.5, vec![one.clone(), one.clone(), one.clone(), None]);
+        // the frame at 2.0 with the count of the one before it, as after a picture that was skipped
+        assert!(matches!(hides.judge(2.0, Count::new(1)), Judged::Dropped), "the pass after it hid the subject");
+        let ends = notes(0.5, vec![one.clone(), one.clone(), one]);
+        assert!(matches!(ends.judge(2.0, Count::new(1)), Judged::Later), "the pass after it is not noted");
+    }
+
+    #[test]
     fn what_lay_on_it_in_any_pass_is_covered() {
         let over = |left: f32| Rect::from_min_max(pos2(left, 0.0), pos2(left + 1.0, 1.0));
         let first = spot(0.0, &[over(1.0)]).expect("a spot");
@@ -425,6 +450,16 @@ mod tests {
                 },
             ]
         );
+    }
+
+    #[test]
+    fn a_click_between_two_passes_has_its_own_time_unless_the_film_stands() {
+        let one = || spot(0.0, &[]);
+        let shown = notes(0.5, vec![one(), one()]);
+        assert_eq!(shown.film_at(1.75), ClipSpan::new(750_000_000), "a quarter of a second after the last pass");
+        assert_eq!(shown.film_at(9.0), ClipSpan::new(500_000_000), "nothing was drawn for long");
+        let hidden = notes(0.5, vec![one(), one(), None]);
+        assert_eq!(hidden.film_at(2.25), ClipSpan::new(500_000_000), "it is hidden");
     }
 
     #[test]

@@ -157,7 +157,8 @@ impl Subject {
                     (Some(track), Cut::Place(place)) => self.lane(*track, place, &lanes(place.layer))?,
                     (_, cut) => (cut, aim.title),
                 };
-                Ok(Spot { window: aim.window, cut, grey: Vec::new(), title })
+                let spot = Spot { window: aim.window, cut, grey: Vec::new(), title };
+                self.is_alone(&spot, windows).then_some(spot).ok_or(PictureError::Hidden)
             }
             Of::Window { order, window } => {
                 let aim = Scene { windows }.aim(order)?;
@@ -172,6 +173,16 @@ impl Subject {
             }
             Of::Area(area) => self.area(area, windows),
         }
+    }
+
+    /// Whether no tile that the viewer does not see is at `spot`. A tile counts as shown for a pass after it was drawn last, so
+    /// in the pass that brought another one to its place both are there.
+    fn is_alone(&self, spot: &Spot, windows: &[Shown]) -> bool {
+        let shown = windows.iter().find(|shown| shown.id == spot.window);
+        let rect = spot.rect().unwrap_or(Rect::EVERYTHING);
+        // tiles beside each other share an edge
+        let covers = |closed: &Rect| closed.intersect(rect).is_positive();
+        shown.is_some_and(|shown| !self.closed(shown, rect).iter().any(covers))
     }
 
     /// The lane `track` alone, in the timeline at `place`, and its name.

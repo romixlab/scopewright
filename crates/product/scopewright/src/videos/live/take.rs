@@ -1,7 +1,6 @@
 //! One film: what its window and its thread share.
 
 use eframe::egui::{self, Color32, Rect};
-use std::collections::VecDeque;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::time::Duration;
@@ -29,6 +28,9 @@ const UNDRAWN_MAX: Millis<u32> = Millis::new(2_500);
 
 /// How soon a window that is to be filmed is drawn again while its subject is not found: a lane is told a frame later.
 const FIND_AGAIN: Duration = Duration::from_millis(50);
+
+/// Most changes of the mute kept until the film's thread takes them.
+const MUTES_MAX: usize = 64;
 
 /// A second passed without a word from the window: the thread looks at the sound and the disk.
 const WORD_MAX: Duration = Duration::from_secs(1);
@@ -78,11 +80,20 @@ struct State {
     /// Since when the subject is in no window.
     gone: Option<SessionTime>,
     end: Option<ClipEnd>,
+    /// Whether the voice is silence, and the moments of the film at which the person changed that, until the thread took them.
     is_muted: bool,
+    mutes: Vec<Mute>,
     voice: Option<VoiceNow>,
     /// Whether something came since the thread looked last.
     has_news: bool,
     is_over: bool,
+}
+
+/// From the moment `at` of the film on the voice is silence, or is heard.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub(super) struct Mute {
+    pub(super) at: ClipSpan,
+    pub(super) is_muted: bool,
 }
 
 /// The reel of the window.
@@ -93,8 +104,9 @@ struct Camera {
     reel: Reel,
     /// The moves of the subject when it began.
     moves: u64,
-    /// For each frame nobody read yet, how many passes were noted as its pixels came.
-    arrivals: Arc<Mutex<VecDeque<u64>>>,
+    /// How many passes were noted as the last pixels came. The reel gives no frame that equals the one before it and does
+    /// not say so, so no frame has a count of its own: the last one is never too early for it.
+    arrived: Arc<AtomicU64>,
 }
 
 /// A frame of the window that is not judged yet.
@@ -115,7 +127,6 @@ pub(super) struct Standing {
     /// When the window drew last.
     pub(super) drawn: Option<SessionTime>,
     pub(super) end: Option<ClipEnd>,
-    pub(super) is_muted: bool,
 }
 
 /// The time from `from` to `to`.
@@ -149,6 +160,7 @@ impl Take {
             gone: None,
             end: None,
             is_muted: false,
+            mutes: Vec::new(),
             voice: None,
             has_news: false,
             is_over: false,
@@ -181,9 +193,18 @@ impl Take {
         });
     }
 
+    /// Makes the voice silence from this moment of the film on, or heard again.
     pub(super) fn mute(&self, is_muted: bool) {
+        let common = time(&self.main);
         self.told(|state| {
             state.is_muted = is_muted;
+            let mute = Mute { at: state.notes.film_at(common), is_muted };
+            // the thread takes them in each round; past the limit a moment in which the voice was heard goes, never a silent one
+            let heard = state.mutes.iter().position(|mute| !mute.is_muted);
+            if let Some(heard) = heard.filter(|_| state.mutes.len() >= MUTES_MAX) {
+                state.mutes.drain(heard..(heard + 2).min(state.mutes.len()));
+            }
+            state.mutes.push(mute);
             if let Some(voice) = &mut state.voice {
                 voice.is_muted = is_muted;
             }
@@ -292,12 +313,11 @@ impl Take {
         let (before, moves) = (state.camera.take(), state.moves);
         drop(state);
         end_camera(before);
-        let arrivals: Arc<Mutex<VecDeque<u64>>> = Arc::default();
-        let (arrived, noted) = (Arc::clone(&arrivals), Arc::clone(&self.noted));
-        // at most `REEL_FRAMES_MAX` of them: the reel takes no frame more before one was read
-        let wake = move || locked(&arrived).push_back(noted.load(Ordering::Acquire));
+        let arrived: Arc<AtomicU64> = Arc::default();
+        let (arrives, noted) = (Arc::clone(&arrived), Arc::clone(&self.noted));
+        let wake = move || arrives.store(noted.load(Ordering::Acquire), Ordering::Release);
         let reel = ve_picture::reel(ctx, ctx.viewport_id(), f64::from(self.wanted.how.rate.get()), wake);
-        let camera = reel.map(|reel| Camera { ctx: ctx.clone(), window: own, reel, moves, arrivals });
+        let camera = reel.map(|reel| Camera { ctx: ctx.clone(), window: own, reel, moves, arrived });
         let mut late = None;
         self.told(|state| match camera {
             Ok(camera) if state.is_over => late = Some(camera),
@@ -321,7 +341,7 @@ impl Take {
         let camera = locked(&self.state).camera.clone()?;
         let frame = ve_picture::next_frame(&camera.ctx, camera.reel)?;
         // the reel woke before it gave the frame out
-        let noted = Count::new(locked(&camera.arrivals).pop_front()?);
+        let noted = Count::new(camera.arrived.load(Ordering::Acquire));
         Some(Exposed { frame, noted, moves: camera.moves })
     }
 
@@ -347,7 +367,11 @@ impl Take {
 
     /// The film begins with the frame at `first`.
     pub(super) fn begin_at(&self, first: ClipSpan) {
-        locked(&self.state).notes.begin_at(first);
+        let mut state = locked(&self.state);
+        state.notes.begin_at(first);
+        for mute in &mut state.mutes {
+            mute.at = ClipSpan::new(mute.at.get().saturating_sub(first.get()));
+        }
     }
 
     pub(super) fn standing(&self) -> Standing {
@@ -359,7 +383,6 @@ impl Take {
             fault: state.fault,
             drawn: state.drawn,
             end: state.end,
-            is_muted: state.is_muted,
         }
     }
 
@@ -367,6 +390,11 @@ impl Take {
     pub(super) fn played(&self, count: Count<Frame, u64>) -> (Vec<(ClipSpan, Playing)>, Count<Frame, u64>) {
         let state = locked(&self.state);
         (state.notes.played(count), state.notes.count())
+    }
+
+    /// The moments at which the person muted the voice or had it heard again since the last call.
+    pub(super) fn mutes(&self) -> Vec<Mute> {
+        std::mem::take(&mut locked(&self.state).mutes)
     }
 
     /// The parts without a break between two moments of the film.

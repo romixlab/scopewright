@@ -74,11 +74,22 @@ pub(crate) struct Paint {
     shows: Shows,
     typed: String,
     frame: u8,
+    is_still: bool,
 }
 
 impl Paint {
     pub(crate) fn new(shows: Shows) -> Box<dyn Widget> {
-        Box::new(Self { shows, typed: "a secret".to_owned(), frame: 0 })
+        Box::new(Self { shows, typed: "a secret".to_owned(), frame: 0, is_still: false })
+    }
+
+    /// A red one that draws the same picture again and again.
+    pub(crate) fn still() -> Box<dyn Widget> {
+        Box::new(Self {
+            shows: Shows::Red,
+            typed: String::new(),
+            frame: 0,
+            is_still: true,
+        })
     }
 }
 
@@ -104,7 +115,9 @@ impl Widget for Paint {
             paint.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, RED_PAINT));
         }
         ui.painter().rect_filled(all, 0.0, colour);
-        self.frame = self.frame.wrapping_add(16);
+        if !self.is_still {
+            self.frame = self.frame.wrapping_add(16);
+        }
         let dot = Rect::from_min_size(all.min, egui::vec2(16.0, 16.0));
         ui.painter().rect_filled(dot, 0.0, Color32::from_rgb(200, self.frame, 30));
         if self.shows == Shows::Password {

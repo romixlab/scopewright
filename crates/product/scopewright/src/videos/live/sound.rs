@@ -1,7 +1,9 @@
 //! The sound of a film while it is made: what the playhead passed, and the person's voice, a second after another.
 
 use eventfull_export_video::{SOUND_CHANNELS, SOUND_RATE, Sound, Sounds};
+use std::collections::VecDeque;
 use std::sync::Arc;
+use sw_api::sw_api_types::TrackId;
 use sw_api::sw_picture_api::video::{ClipSound, ClipSpan};
 use sw_commands::{Commands, FilmWanted};
 use sw_devices::VoiceSource;
@@ -9,6 +11,7 @@ use sw_video::{Film, FilmError, Heard, LaneSounds, Voice, heard};
 use ww_si::{Count, Nanos, Percent};
 
 use super::notes::Part;
+use super::take::Mute;
 use crate::videos::VoiceNow;
 
 /// How far the data's sound stays behind the film: a playhead that jumped is told a pass later, and a take that records
@@ -24,6 +27,9 @@ pub(super) struct Sounding {
     /// Whether the data's sound is on the film.
     has_data: bool,
     mic: Option<Mic>,
+    /// When the voice was muted and heard again: it is written up to two seconds after it was spoken. The first one holds for
+    /// all before it that is not written.
+    mutes: VecDeque<Mute>,
     /// How far each sound is written.
     data_to: ClipSpan,
     voice_to: ClipSpan,
@@ -35,6 +41,10 @@ struct Mic {
     key: String,
     source: Option<Arc<dyn VoiceSource>>,
     voice: Option<Voice>,
+    /// The lane of the recording that has the card, or had it last, for what is not written yet.
+    take: Option<TrackId>,
+    /// The moment of the film at which that recording was found to have ended.
+    take_ended: Option<ClipSpan>,
     is_muted: bool,
     is_gone: bool,
 }
@@ -61,6 +71,8 @@ impl Sounding {
                 key: key.clone(),
                 source: commands.voices(),
                 voice: None,
+                take: None,
+                take_ended: None,
                 is_muted: false,
                 is_gone: false,
             };
@@ -71,6 +83,7 @@ impl Sounding {
             lanes,
             has_data: wanted.how.sound,
             mic,
+            mutes: VecDeque::new(),
             data_to: ClipSpan::new(0),
             voice_to: ClipSpan::new(0),
         }
@@ -98,14 +111,21 @@ impl Sounding {
         }
     }
 
-    /// Makes the voice silence, or heard again.
-    pub(super) fn mute(&mut self, is_muted: bool) {
-        if let Some(mic) = &mut self.mic {
-            mic.is_muted = is_muted;
-            if let Some(voice) = &mut mic.voice {
-                voice.mute(is_muted);
-            }
+    /// Makes the voice silence, or heard again, from the moments of `mutes` on.
+    pub(super) fn mute(&mut self, mutes: Vec<Mute>) {
+        let (Some(mic), Some(last)) = (&mut self.mic, mutes.last()) else {
+            return;
+        };
+        mic.is_muted = last.is_muted;
+        if let Some(voice) = &mut mic.voice {
+            voice.mute(last.is_muted);
         }
+        self.mutes.extend(mutes);
+    }
+
+    /// Closes the microphone: nobody is heard any more.
+    pub(super) fn close(&mut self) {
+        self.mic = None;
     }
 
     /// How the voice stands, for the chip of the film.
@@ -117,8 +137,11 @@ impl Sounding {
         Some(VoiceNow { level, is_muted: mic.is_muted, is_gone: mic.is_gone })
     }
 
-    /// Opens the microphone again once its card is back; the film is at `at` now.
+    /// Opens the microphone again once its card is back and the silence up to `at`, where the film is now, is written.
     pub(super) fn look_for_card(&mut self, at: ClipSpan) {
+        if self.voice_to < at {
+            return;
+        }
         let Some(mic) = self.mic.as_mut().filter(|mic| mic.is_gone && mic.is_back()) else {
             return;
         };
@@ -132,22 +155,30 @@ impl Sounding {
     ///
     /// What the encoder or the disk refused. A sound that cannot be read is silence.
     pub(super) fn write(&mut self, film: &mut Film, until: &Until<'_>) -> Result<(), FilmError> {
+        if let Some(mic) = &mut self.mic {
+            mic.follow_take(until.film);
+        }
         let settled = if until.is_end { until.film } else { behind(until.film) };
         let is_recorded = self.mic.as_ref().is_some_and(Mic::is_recorded);
         let voice_until = if is_recorded { settled } else { until.film };
         // by turns: one sound far ahead of the other is refused
-        loop {
-            let (data, voice) = (next(self.data_to, settled), next(self.voice_to, voice_until));
-            if data.is_none() && voice.is_none() {
-                return Ok(());
-            }
-            if let Some(span) = data {
-                self.write_data(film, span, until.heard)?;
-            }
-            if let Some(span) = voice {
-                self.write_voice(film, span, until.parts)?;
-            }
+        while self.write_step(film, until, [settled, voice_until])? {}
+        if let Some(mic) = &mut self.mic {
+            mic.leave_take(self.voice_to);
         }
+        Ok(())
+    }
+
+    /// Writes the next step of the data's sound and of the voice, up to `ends`; whether there was one.
+    fn write_step(&mut self, film: &mut Film, until: &Until<'_>, ends: [ClipSpan; 2]) -> Result<bool, FilmError> {
+        let (data, voice) = (next(self.data_to, ends[0]), next(self.voice_to, ends[1]));
+        if let Some(span) = data {
+            self.write_data(film, span, until.heard)?;
+        }
+        if let Some(span) = voice {
+            self.write_voice(film, span, until.parts)?;
+        }
+        Ok(data.is_some() || voice.is_some())
     }
 
     fn write_data(&mut self, film: &mut Film, span: [ClipSpan; 2], notes: &[Heard]) -> Result<(), FilmError> {
@@ -177,7 +208,22 @@ impl Sounding {
             Some(Mic { voice: Some(voice), .. }) => voice.until(span[1]).unwrap_or_default(),
             _ => Vec::new(),
         };
-        of_length(read, span)
+        let mut sound = of_length(read, span);
+        silence(&mut sound, span, &self.mutes);
+        while self.mutes.get(1).is_some_and(|next| next.at <= span[1]) {
+            self.mutes.pop_front();
+        }
+        sound
+    }
+}
+
+/// Makes what was spoken in `span` while the voice was muted silence in `sound`.
+fn silence(sound: &mut [f32], span: [ClipSpan; 2], mutes: &VecDeque<Mute>) {
+    let ends = mutes.iter().skip(1).map(|next| next.at).chain([span[1]]);
+    for (mute, end) in mutes.iter().zip(ends).filter(|(mute, _)| mute.is_muted) {
+        let (from, to) = (mute.at.max(span[0]), end.min(span[1]));
+        let (begins, length) = (values([span[0], from]), values([from, to]));
+        sound.iter_mut().skip(begins).take(length).for_each(|sample| *sample = 0.0);
     }
 }
 
@@ -198,6 +244,27 @@ impl Mic {
         cards.iter().any(|card| card.key == self.key)
     }
 
+    /// Looks which recording has the card, with the film at `film`.
+    fn follow_take(&mut self, film: ClipSpan) {
+        if !self.is_recorded() {
+            return;
+        }
+        match self.commands.take_of_card(&self.key) {
+            Some(lane) => (self.take, self.take_ended) = (Some(lane), None),
+            None => {
+                self.take_ended.get_or_insert(film);
+            }
+        }
+    }
+
+    /// Lets go of a recording that ended once the voice is written up to there: the card is free, and is opened next.
+    fn leave_take(&mut self, voice_to: ClipSpan) {
+        if self.take_ended.is_some_and(|ended| ended <= voice_to) {
+            (self.voice, self.take, self.take_ended) = (None, None, None);
+            self.is_gone = true;
+        }
+    }
+
     fn is_recorded(&self) -> bool {
         self.voice.as_ref().is_some_and(Voice::is_recorded)
     }
@@ -205,8 +272,7 @@ impl Mic {
     /// The voice in `span` out of the take that has the card, by the session's time at which each part was filmed.
     fn recorded(&self, span: [ClipSpan; 2], parts: &[Part], lanes: Option<&mut (dyn LaneSounds + 'static)>) -> Vec<f32> {
         let mut sound = of_length(Vec::new(), span);
-        let lane = self.commands.take_of_card(&self.key).filter(|_| !self.is_muted);
-        let Some((lane, lanes)) = lane.zip(lanes) else { return sound };
+        let Some((lane, lanes)) = self.take.zip(lanes) else { return sound };
         for part in parts.iter().filter_map(|part| part.within(span)) {
             let begins = values([span[0], part.from]);
             let length = values([part.from, part.to]);
@@ -265,6 +331,23 @@ mod tests {
         }
         assert_eq!(written, values([ClipSpan::new(0), end]));
         assert_eq!(written, 485_925 * 2, "10.123 s at 48 kHz");
+    }
+
+    #[test]
+    fn what_was_said_while_muted_is_silent_however_late_it_is_written() {
+        let at = |millis: u64| ClipSpan::new(millis * 1_000_000);
+        let mute = |millis, is_muted| Mute { at: at(millis), is_muted };
+        // muted and heard again before the second in which it was spoken is written
+        let mutes = VecDeque::from([mute(1_250, true), mute(1_500, false), mute(1_750, true)]);
+        let span = [at(1_000), at(2_000)];
+        let mut sound = of_length(Vec::new(), span);
+        sound.fill(1.0);
+        silence(&mut sound, span, &mutes);
+        let quarter = sound.len() / 4;
+        let heard: Vec<bool> = sound.chunks(quarter).map(|part| part.iter().all(|sample| *sample == 1.0)).collect();
+        let silent: Vec<bool> = sound.chunks(quarter).map(|part| part.iter().all(|sample| *sample == 0.0)).collect();
+        assert_eq!(heard, [true, false, true, false]);
+        assert_eq!(silent, [false, true, false, true]);
     }
 
     #[test]

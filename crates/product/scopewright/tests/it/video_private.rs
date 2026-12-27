@@ -8,6 +8,7 @@ use sw_api::sw_layouts_api::{TileStepOwned, WidgetPlace};
 use sw_api::sw_picture_api::Subject;
 use sw_api::sw_picture_api::video::ClipId;
 use sw_commands::AreaHold;
+use ve_app::prelude::Widget;
 use wire_weaver::CallContext;
 
 use egui_kittest::kittest::Queryable as _;
@@ -48,6 +49,13 @@ struct Bench {
 impl Bench {
     /// The films run, the private tile at `place` of the red one.
     fn new(place: WidgetPlace) -> Self {
+        let mut bench = Self::of(place, Paint::new(Shows::Red));
+        bench.goes_on();
+        bench
+    }
+
+    /// The films run, `red` drawing the red tile and the private one at `place` of it.
+    fn of(place: WidgetPlace, red: Box<dyn Widget>) -> Self {
         let folder = tempfile::tempdir().expect("a scratch folder");
         let session = on_files(folder.path());
         let mut h = app_on(session.clone());
@@ -65,7 +73,7 @@ impl Bench {
         let blue = pictures(&session, seen).last().map(|frame| part(frame, BLUE));
         assert!(blue.is_some_and(|blue| blue > 0.2), "the person sees the terminal blue: {blue:?}");
 
-        let red = open(&mut h, &session, Paint::new(Shows::Red));
+        let red = open(&mut h, &session, red);
         arrange(&mut h, &session, put(private, WidgetPlace::Beside, red));
         // behind the private one, which takes the room of the red one as that closes
         arrange(&mut h, &session, put(its_own, WidgetPlace::Tab, private));
@@ -77,9 +85,7 @@ impl Bench {
         arrange(&mut h, &session, TileStepOwned::Front(red));
 
         let films = [Subject::Tile(red), Subject::Area(held.id())].map(|what| film_as(&mut h, &session, &agent, (what, HOW)));
-        let mut bench = Self { h, session, red, private, films, _area: held, _folder: folder };
-        bench.goes_on();
-        bench
+        Self { h, session, red, private, films, _area: held, _folder: folder }
     }
 
     /// Both films get two frames more.
@@ -119,6 +125,32 @@ fn a_private_tile_is_on_no_picture_as_the_tab_changes() {
         bench.h.run_steps(3);
         bench.arrange(TileStepOwned::Front(bench.red));
         bench.goes_on();
+    }
+    bench.is_kept_private();
+}
+
+/// The tile comes to the front and goes in the very next pass: it counts as shown in both.
+#[test]
+fn a_private_tile_in_front_for_a_single_pass_is_on_no_picture() {
+    let mut bench = Bench::new(WidgetPlace::Tab);
+    for _ in 0..4 {
+        bench.arrange(TileStepOwned::Front(bench.private));
+        bench.arrange(TileStepOwned::Front(bench.red));
+        bench.goes_on();
+    }
+    bench.is_kept_private();
+}
+
+/// A picture that equals the one before it is skipped, and the ones after it are still judged by the right passes.
+#[test]
+fn a_private_tile_is_on_no_picture_after_a_picture_that_stood_still() {
+    let mut bench = Bench::of(WidgetPlace::Tab, Paint::still());
+    // one skipped picture is the case that counts, and how soon it comes is the reel's matter
+    for steps in 0..=12 {
+        bench.h.run_steps(steps);
+        bench.arrange(TileStepOwned::Front(bench.private));
+        bench.h.run_steps(3);
+        bench.arrange(TileStepOwned::Front(bench.red));
     }
     bench.is_kept_private();
 }
