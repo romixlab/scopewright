@@ -33,7 +33,7 @@ use wire_weaver::prelude::MaxLen;
 
 use scopewright::App;
 use scopewright::session::Session;
-use scopewright::updates::{RECORDING, UpdateSource, Updates};
+use scopewright::updates::{KeyTexts, RECORDING, UpdateSource, Updates, UpdatesRead};
 
 use crate::settled::TestSession;
 use crate::ui::MemStorage;
@@ -73,7 +73,7 @@ struct Fake {
     follows: AtomicUsize,
     marks: AtomicUsize,
     switched: Mutex<Vec<String>>,
-    settings: Mutex<Vec<UpdatesSettings>>,
+    settings: Mutex<Vec<UpdatesRead>>,
 }
 
 impl Fake {
@@ -121,7 +121,7 @@ impl UpdateSource for Fake {
         self.marks.fetch_add(1, Ordering::Relaxed);
     }
 
-    fn set_settings(&self, settings: &UpdatesSettings) {
+    fn set_settings(&self, settings: &UpdatesRead) {
         self.settings.lock().unwrap_or_else(PoisonError::into_inner).push(*settings);
     }
 }
@@ -212,7 +212,7 @@ fn recording(session: &Session) {
 /// The top bar alone in a window of `size`, its badge with the updates over `fake`, Restart asking first while
 /// `session` records.
 fn bar(fake: &Arc<Fake>, session: &Session, relaunch: &Relaunch, size: egui::Vec2) -> Harness<'static, Updates> {
-    let updates = Updates::new(fake.clone(), UpdatesSettings::default(), relaunch.clone(), session.commands().clone());
+    let updates = Updates::new(fake.clone(), UpdatesRead::default(), relaunch.clone(), session.commands().clone());
     let mut h = Harness::builder().with_size(size).with_theme(Theme::Dark).wgpu().build_ui_state(
         |ui, u: &mut Updates| {
             let bg = ve_theme::Tokens::of(ui.ctx(), Theme::Dark).colors.bg;
@@ -449,7 +449,7 @@ fn app(fake: &Arc<Fake>, session: TestSession, storage: &'static MemStorage, rel
         let layered = crate::ui::layered(&[]);
         let commands = session.commands().clone();
         let app = Settled::new(cc, &session, |cx, with| App::with_session(cx, None, crate::ui::fixed, with, layered));
-        let updates = Updates::new(fake, UpdatesSettings::default(), relaunch, commands).now_unix(NOW);
+        let updates = Updates::new(fake, UpdatesRead::default(), relaunch, commands).now_unix(NOW);
         app.app_mut().show_updates(&cc.egui_ctx, updates);
         app
     });
@@ -657,9 +657,26 @@ fn release_keys_read_from_their_files() {
     assert!(scopewright::updates::keys(None).expect("no keys is a build state").is_none());
     let (release, backup) = (test_key(), test_key());
     let file = format!("untrusted comment: minisign public key\n{release}\n");
-    assert!(scopewright::updates::keys(Some((&file, &backup))).expect("two keys").is_some());
-    assert!(scopewright::updates::keys(Some(("not a key", &backup))).is_err());
-    assert!(scopewright::updates::keys(Some((&release, &release))).is_err(), "two equal keys");
+    let two = |release, backup| scopewright::updates::keys(Some(KeyTexts { release, backup, nightly: None }));
+    let keys = two(&file, &backup).expect("two keys").expect("a build with keys");
+    assert!(!keys.has(Channel::Nightly), "no nightly key, no nightly channel");
+    assert!(two("not a key", &backup).is_err());
+    assert!(two(&release, &release).is_err(), "two equal keys");
+}
+
+#[test]
+fn a_nightly_key_adds_that_channel_and_a_bad_one_costs_no_other() {
+    let (release, backup, nightly) = (test_key(), test_key(), test_key());
+    let with = |nightly| Some(KeyTexts { release: &release, backup: &backup, nightly: Some(nightly) });
+    let (keys, warning) = scopewright::updates::usable_keys(with(&nightly));
+    assert!(keys.is_some_and(|keys| keys.has(Channel::Nightly)));
+    assert_eq!(warning, None);
+    for bad in ["not a key", &release, &backup] {
+        assert!(scopewright::updates::keys(with(bad)).is_err());
+        let (keys, warning) = scopewright::updates::usable_keys(with(bad));
+        assert!(keys.is_some_and(|keys| !keys.has(Channel::Nightly) && keys.has(Channel::Stable)));
+        assert!(warning.is_some_and(|warning| warning.starts_with("This build has no nightly channel")));
+    }
 }
 
 /// The updater of a release installed in a scratch root with `keys`, an older release kept beside it, and the
@@ -700,10 +717,14 @@ fn watched(exe: PathBuf, keys: Option<ve_release::manifest::Keys>, launcher: Opt
         ..UpdatesSettings::default()
     };
     let (tx, rx) = sync_channel(1);
-    let releases = SelfManaged::start(config, scopewright::updates::settings_of(&settings), move || {
-        // a full channel holds a signal already
-        tx.try_send(()).ok();
-    });
+    let releases = SelfManaged::start(
+        config,
+        scopewright::updates::settings_of(&UpdatesRead { settings, ..UpdatesRead::default() }),
+        move || {
+            // a full channel holds a signal already
+            tx.try_send(()).ok();
+        },
+    );
     Watched { exe, releases, changed: rx }
 }
 
@@ -748,7 +769,8 @@ fn a_release_that_proved_itself_updates_the_launcher_in_the_install_folder() {
 #[test]
 fn a_build_with_keys_may_check() {
     let root = tempfile::tempdir().expect("a scratch root");
-    let keys = scopewright::updates::keys(Some((&test_key(), &test_key()))).expect("two keys");
+    let keys = scopewright::updates::keys(Some(KeyTexts { release: &test_key(), backup: &test_key(), nightly: None }));
+    let keys = keys.expect("two keys");
     let (w, _) = installed(root.path(), keys);
     let view = w.until("the updater to read the install", |v| v.updates.is_some());
     assert_eq!(view.updates.as_ref().map(|u| u.check.clone()), Some(Ok(())), "{view:#?}");

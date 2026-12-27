@@ -44,6 +44,14 @@ enum Shown {
 }
 
 impl Shown {
+    /// The timeline shown alone.
+    fn alone(self) -> Option<egui::Id> {
+        match self {
+            Self::One(id) => Some(id),
+            Self::None | Self::Many => None,
+        }
+    }
+
     /// `self` with the timeline `id` shown too.
     fn and(self, id: egui::Id) -> Self {
         match self {
@@ -69,6 +77,13 @@ struct Shared {
     timeline_pass: Option<u64>,
     /// The pass the window's own tools were last drawn in.
     tools_pass: Option<u64>,
+}
+
+impl Shared {
+    /// The timeline shown alone so far, with its parts: the one whose bar the app's bar holds.
+    fn to_host(&self) -> Option<&(egui::Id, BarParts)> {
+        self.parts.as_ref().filter(|(id, _)| Some(*id) == self.showing.alone())
+    }
 }
 
 /// The key of the shared state of the viewport `ctx` draws.
@@ -188,15 +203,22 @@ fn theme(ctx: &egui::Context) -> Theme {
 /// timelines shown.
 pub fn app_bar(ctx: &egui::Context) -> Option<AppBar> {
     shared(ctx, |s| {
-        let alone = match core::mem::take(&mut s.showing) {
-            Shown::One(id) => Some(id),
-            Shown::None | Shown::Many => None,
-        };
+        let hosted = s.to_host().cloned();
+        s.showing = Shown::None;
         s.ask = BarAsk::default();
-        let parts = s.parts.as_ref().filter(|(id, _)| Some(*id) == alone);
-        s.hosted = parts.map(|(id, _)| *id);
-        parts.map(|(_, parts)| AppBar { parts: parts.clone() })
+        s.hosted = hosted.as_ref().map(|(id, _)| *id);
+        hosted.map(|(_, parts)| AppBar { parts })
     })
+}
+
+/// Draws the frame again before anyone sees it when the timelines it showed are not those its app bar was drawn for: one
+/// that comes alone would show its own bar above the app's for a frame, and the lanes would jump.
+///
+/// The window calls it once per frame, after its timelines.
+pub fn settle_app_bar(ctx: &egui::Context) {
+    if shared(ctx, |s| s.to_host().map(|(id, _)| *id) != s.hosted) {
+        ctx.request_discard("the app's bar holds the bar of another timeline");
+    }
 }
 
 /// The readout bar's parts of the window's only timeline, as the app's bar draws them.

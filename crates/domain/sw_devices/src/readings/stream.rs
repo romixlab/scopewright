@@ -333,7 +333,7 @@ fn take_next<T: StreamItem>(items: &mut ItemStream<T>, shared: &Shared, tally: &
     })
 }
 
-/// The stream `name` ended because of `error`: its followers are told that it is absent.
+/// The stream `name` ended because of `error`: the readings of its followers end.
 fn broke(name: &str, error: &Error) {
     logweaver_marks::warn!(
         name: "readings.stream_broke",
@@ -495,7 +495,7 @@ struct Readings {
     sleep: BoxFuture<'static, ()>,
     /// Why the stream did not open again after a recording: the last item, once what came before it was told.
     failed: Option<Error>,
-    /// The device's going was told: nothing follows.
+    /// The stream ended and all that came was told: nothing follows.
     over: bool,
 }
 
@@ -526,11 +526,7 @@ impl Readings {
         let now = self.follower.shared.clock.now();
         if ended && !came {
             self.over = true;
-            if let Some(error) = self.failed.take() {
-                return Poll::Ready(Some(Err(error)));
-            }
-            let since = self.follower.with(|sums| sums.since);
-            return Poll::Ready(Some(Ok(self.follower.shared.absent(now, span(since, now)))));
+            return Poll::Ready(self.failed.take().map(Err));
         }
         self.due = after(self.due, self.every);
         if self.due <= now {

@@ -16,9 +16,9 @@ use sw_commands::Commands;
 use ve_theme::topbar::BadgeExtra;
 use ve_update::{CrashNotice, Relaunch, Running, UpdateBadge};
 
+pub use source::{KeyTexts, MANIFESTS_URL, UpdateSource, UpdatesRead, config, keys, launched, relaunch, settings_of, start, usable_keys};
 #[cfg(target_os = "linux")]
 pub use source::{LINUX_INSTALL, place};
-pub use source::{MANIFESTS_URL, UpdateSource, config, keys, launched, relaunch, settings_of, start};
 
 /// Why Restart asks first while a capture of any open session records.
 pub const RECORDING: &str = "A capture records: a restart now stops it.";
@@ -29,7 +29,7 @@ pub struct Updates {
     /// Whether a capture records, for Restart to ask first.
     commands: Commands,
     /// The `[updates]` settings the source last took.
-    given: sw_settings::UpdatesSettings,
+    given: UpdatesRead,
     /// The clock ages count to, in seconds since 1970; the system's when `None`.
     now_unix: Option<i64>,
     /// Transient: how the last run ended, when it crashed.
@@ -43,7 +43,7 @@ pub struct Updates {
 impl Updates {
     /// The updates over `source`, which runs with `given`; Restart plans into `relaunch` and asks first while a capture
     /// of `commands` records.
-    pub fn new(source: Arc<dyn UpdateSource>, given: sw_settings::UpdatesSettings, relaunch: Relaunch, commands: Commands) -> Self {
+    pub fn new(source: Arc<dyn UpdateSource>, given: UpdatesRead, relaunch: Relaunch, commands: Commands) -> Self {
         Self {
             source,
             relaunch,
@@ -96,7 +96,7 @@ impl Updates {
     }
 
     /// Gives the source the `[updates]` settings when they changed.
-    pub(crate) fn follow(&mut self, settings: sw_settings::UpdatesSettings) {
+    pub(crate) fn follow(&mut self, settings: UpdatesRead) {
         if settings != self.given {
             self.given = settings;
             self.source.set_settings(&settings);

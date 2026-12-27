@@ -4,6 +4,7 @@
 
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable};
+use scopewright::pages::Page;
 use ve_app::Layout;
 
 use crate::open::{drop_at, over_lanes, sound, until};
@@ -64,6 +65,21 @@ fn one_timeline_puts_its_tools_and_width_in_the_app_bar() {
     h.run_steps(4);
     let width = h.get_by_label_contains(WIDTH);
     assert!(width.accesskit_node().label().is_some_and(|l| l.contains("1.00 s")), "the timeline took the width");
+}
+
+/// The timeline that comes back with its page never shows its own bar above the app's, not even in its first frame.
+#[test]
+fn a_timeline_that_comes_back_has_one_bar_from_its_first_frame() {
+    let mut h = app();
+    h.run_steps(4);
+    h.state_mut().app_mut().show_page(Page::Devices);
+    h.run_steps(4);
+    assert!(h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none(), "the page has no timeline");
+    h.state_mut().app_mut().show_page(Page::Timeline);
+    until(&mut h, "the timeline", |h| h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_some());
+    assert_eq!(h.query_all_by_label(PLAY).count(), 1, "the app bar's transport alone");
+    let width = h.get_by_label_contains(WIDTH).rect();
+    assert!(width.min.y >= bar_top(&h) - 0.5, "the app's bar has the timeline's width: {width:?}");
 }
 
 /// Two timelines side by side on the Timeline page.

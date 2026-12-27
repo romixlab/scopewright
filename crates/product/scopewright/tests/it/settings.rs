@@ -322,9 +322,14 @@ impl Home {
 /// The app on `layered`, its Settings window open at the Agents page over a page without a panel, so every control
 /// found is a setting's.
 fn agents_page(layered: Layered) -> egui_kittest::Harness<'static, crate::ui::Settled> {
+    page(layered, "mcp")
+}
+
+/// As [`agents_page`], open at the page of `section`.
+fn page(layered: Layered, section: &str) -> egui_kittest::Harness<'static, crate::ui::Settled> {
     let mut h = app_started(TestSession::new("roman", [1; 16]), layered);
     h.state_mut().app_mut().show_page(scopewright::pages::Page::Captures);
-    h.state_mut().app_mut().open_settings("mcp");
+    h.state_mut().app_mut().open_settings(section);
     h.run_steps(4);
     h
 }
@@ -366,6 +371,16 @@ fn a_number_typed_on_the_page_is_saved_and_reset_takes_it_out() {
     h.run_steps(4);
     assert_eq!(h.state().app().settings().settings().mcp, McpSettings::default());
     assert!(!home.text().contains("batch_max"), "{}", home.text());
+}
+
+/// Stable in the file is a person's choice to leave nightly; no line at all is none.
+#[test]
+fn reset_of_the_update_channel_writes_stable() {
+    let home = Home::with("[updates]\nchannel = \"nightly\"\n");
+    let mut h = page(home.layered(&[], &[]), "updates");
+    h.get_by_label("Reset updates.channel").click();
+    h.run_steps(4);
+    assert_eq!(home.text(), "[updates]\nchannel = \"stable\"\n");
 }
 
 /// The Timeline page of the Settings window sets the levels spectrograms show (TL-304): the file holds the choice, and

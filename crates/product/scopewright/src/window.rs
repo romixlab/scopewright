@@ -320,6 +320,7 @@ impl Window {
         self.tabs.set_demos(self.commands.tour_demos());
         let goes_on = self.follow_starter(ui.ctx());
         let out = self.show(ui, settings, waits);
+        sw_timeline_ui::settle_app_bar(ui.ctx());
         self.drawn = scene::drawn(ui.ctx(), &self.commands, &self.shell);
         // a project window's tiles look for their projects as it draws
         self.close_outlived();

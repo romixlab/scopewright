@@ -287,6 +287,27 @@ mod tests {
     }
 
     #[test]
+    fn a_file_turns_updates_to_nightly_and_a_channel_unknown_leaves_the_default() {
+        use super::UpdatesChannel;
+        let tool = tool("0.0.0");
+        let load = |channel: &str| {
+            let file = format!("[updates]\nchannel = \"{channel}\"\nkeep_releases = 5\n");
+            tool.layers().text(Layer::User, "/u/scopewright.toml", &file).resolve()
+        };
+        let nightly = load("nightly");
+        assert!(nightly.problems.is_empty(), "{:?}", nightly.problems);
+        assert_eq!(nightly.settings.updates.channel, UpdatesChannel::Nightly);
+        // as the window of a release from before the nightly channel reads "nightly": it goes on with stable
+        let unknown = load("hourly");
+        assert_eq!(unknown.problems.len(), 1, "{:?}", unknown.problems);
+        assert_eq!(unknown.settings.updates.channel, UpdatesChannel::Stable);
+        assert_eq!(unknown.settings.updates.keep_releases.get(), 5, "the other values stay");
+        // its command line refuses the file instead
+        let file = "[updates]\nchannel = \"hourly\"\n";
+        assert!(tool.layers().text(Layer::User, "/u/scopewright.toml", file).load().is_err());
+    }
+
+    #[test]
     fn the_defaults_load_without_a_layer() {
         let tool = tool("0.0.0");
         let loaded = tool.layers().load().expect("the defaults load");

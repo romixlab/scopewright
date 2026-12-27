@@ -232,14 +232,12 @@ async fn a_stream_of_items_tells_how_many_came_and_over_what_time() {
 }
 
 #[tokio::test]
-async fn a_stream_that_ends_tells_its_last_items_and_then_that_it_is_absent() {
+async fn a_stream_that_ends_tells_its_last_items_and_ends_the_readings() {
     let clock = Stepped::new();
     let readings = readings_of(Arc::new(FakePortwright::new()), "ticks", &clock).await;
     let mut reader = followed(&readings).await;
     assert_eq!(items(&due(&mut reader).await), u64::from(TICKS), "what came before the end");
-    let last = due(&mut reader).await;
-    assert_eq!((last.state, last.channels.len()), (InputState::Absent, 0), "nothing is read any more");
-    assert!(reader.next().await.is_none(), "the readings end with the stream");
+    assert!(reader.next().await.is_none(), "the readings end with the stream: the device need not have left");
 }
 
 /// The meter's first voltage, observed as a recording does.
