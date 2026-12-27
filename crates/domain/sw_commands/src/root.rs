@@ -5,15 +5,15 @@ use crate::actors::ActorsArea;
 use crate::areas::AreasArea;
 use crate::capture::CaptureArea;
 use crate::data::DataArea;
-use crate::firmware::FirmwareArea;
 use crate::layouts::LayoutsArea;
-use crate::library::LibraryArea;
-use crate::pictures::PictureArea;
 use crate::reports::ReportsArea;
 use crate::session::SessionArea;
 use crate::updates::UpdatesArea;
 use crate::view::ViewArea;
 use std::sync::Arc;
+use sw_library::LibraryArea;
+use sw_pictures::PictureArea;
+use sw_recording::firmware::FirmwareArea;
 use sw_recording::hub::HubArea;
 use sw_scripts::ScriptsArea;
 use wire_weaver::call::{Error, ItemStream};
@@ -28,16 +28,16 @@ impl sw_api::Scopewright for Commands {
     type Hub<'a> = HubArea<'a, crate::process::Process>;
     type View<'a> = ViewArea<'a>;
     type Layouts<'a> = LayoutsArea<'a>;
-    type Library<'a> = LibraryArea<'a>;
+    type Library<'a> = LibraryArea<'a, crate::process::Process>;
     type Actors<'a> = ActorsArea<'a>;
     type Updates<'a> = UpdatesArea<'a>;
     type Scripts<'a> = ScriptsArea<'a, crate::process::Process>;
-    type Picture<'a> = PictureArea<'a>;
+    type Picture<'a> = PictureArea<'a, crate::process::Process>;
     type Areas<'a> = AreasArea<'a>;
     type Reports<'a> = ReportsArea<'a>;
     type Data<'a> = DataArea<'a>;
     type Charts<'a> = sw_charts::ChartsArea<crate::charts::ChartsHost>;
-    type Firmware<'a> = FirmwareArea<'a>;
+    type Firmware<'a> = FirmwareArea<'a, Self>;
 
     fn session(&self) -> SessionArea<'_> {
         SessionArea::new(&self.process)
@@ -59,7 +59,7 @@ impl sw_api::Scopewright for Commands {
         LayoutsArea::new(&self.process)
     }
 
-    fn library(&self) -> LibraryArea<'_> {
+    fn library(&self) -> LibraryArea<'_, crate::process::Process> {
         LibraryArea::new(&self.process)
     }
 
@@ -75,7 +75,7 @@ impl sw_api::Scopewright for Commands {
         ScriptsArea::new(&self.process)
     }
 
-    fn picture(&self) -> PictureArea<'_> {
+    fn picture(&self) -> PictureArea<'_, crate::process::Process> {
         PictureArea::new(&self.process)
     }
 
@@ -95,7 +95,7 @@ impl sw_api::Scopewright for Commands {
         sw_charts::ChartsArea::new(crate::charts::ChartsHost(std::sync::Arc::clone(&self.process)))
     }
 
-    fn firmware(&self) -> FirmwareArea<'_> {
+    fn firmware(&self) -> FirmwareArea<'_, Self> {
         FirmwareArea::new(self)
     }
 

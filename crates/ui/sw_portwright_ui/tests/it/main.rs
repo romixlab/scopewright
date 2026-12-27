@@ -4,6 +4,7 @@
 //! `tests/snapshots/`.
 
 mod asking;
+mod auto_off;
 mod farm;
 mod info;
 mod inputs;

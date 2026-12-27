@@ -1,12 +1,12 @@
 //! `picture`: what the app shows, as pictures told in text (AI-33).
 //!
-//! The app takes them through the [Photographer] it gives [Commands]; without one, as in a headless session, there is
-//! no picture. Who sees what is decided here, by [Viewer::sees], and asked again by the app for the very tile a picture
-//! is of: an agent sees the tiles of its own project and its own terminal. `window` and `private_tile` show the rest,
-//! once the gate let them pass. No picture goes into a log, and none to disk but the file a call of `save` names.
+//! The app takes them through the [Photographer] it gives the [Studio](crate::Studio); without one, as in a headless
+//! session, there is no picture. Who sees what is decided here, by [Viewer::sees], and asked again by the app for the
+//! very tile a picture is of: an agent sees the tiles of its own project and its own terminal. `window` and
+//! `private_tile` show the rest, once the gate let them pass. No picture goes into a log, and none to disk but the file
+//! a call of `save` names.
 
-use crate::Commands;
-use crate::process::Process;
+use crate::host::{PictureHost, PicturedSession};
 use crate::videos::VideoArea;
 use std::sync::Arc;
 use sw_actors::ProjectKey;
@@ -53,7 +53,7 @@ pub trait Photographer: Send + Sync {
 pub struct Wanted {
     /// The project of the caller.
     pub session: SessionId,
-    /// The caller's connection, on which that project is read ([Commands::of_project]).
+    /// The caller's connection, on which that project is read (`Commands::of_project` of `sw_commands`).
     pub connection: ConnectionId,
     /// The project the call is for.
     pub project: ProjectKey,
@@ -85,16 +85,13 @@ pub enum Framed {
     Xy(XyPicture),
 }
 
-impl Commands {
-    /// Lets the `picture` commands show the app through `photographer` (AI-33).
-    pub fn use_photographer(&self, photographer: Arc<dyn Photographer>) {
-        *locked(&self.process.photographer) = Some(photographer);
-    }
-}
-
 /// The caller of `cx`, as one who asked nobody.
-pub(crate) fn viewer(process: &Process, cx: &CallContext) -> Result<Viewer, Error> {
-    let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+///
+/// # Errors
+///
+/// When nobody calls on its connection.
+pub fn viewer<H: PictureHost>(process: &H, cx: &CallContext) -> Result<Viewer, Error> {
+    let me = process.actors().me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     Ok(match me.kind {
         ActorKind::Person => Viewer::Allowed,
         _ => Viewer::Agent { own: process.tile_of(connection(cx)) },
@@ -102,8 +99,8 @@ pub(crate) fn viewer(process: &Process, cx: &CallContext) -> Result<Viewer, Erro
 }
 
 /// What `given` answers, `None` past [PICTURE_WAIT_MAX].
-pub(crate) async fn waited<T>(process: &Process, given: BoxFuture<'static, T>) -> Option<T> {
-    let expired = process.clock.sleep_until(process.clock.now() + PICTURE_WAIT_MAX);
+pub(crate) async fn waited<H: PictureHost, T>(process: &H, given: BoxFuture<'static, T>) -> Option<T> {
+    let expired = process.clock().sleep_until(process.clock().now() + PICTURE_WAIT_MAX);
     futures_lite::future::or(async { Some(given.await) }, async {
         expired.await;
         None
@@ -111,31 +108,36 @@ pub(crate) async fn waited<T>(process: &Process, given: BoxFuture<'static, T>) -
     .await
 }
 
-/// The `picture` area, as [Commands] serves it.
-pub struct PictureArea<'a> {
-    process: &'a Arc<Process>,
+/// The `picture` area, as the app `H` serves it.
+pub struct PictureArea<'a, H> {
+    process: &'a Arc<H>,
 }
 
-impl<'a> PictureArea<'a> {
-    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+impl<'a, H: PictureHost> PictureArea<'a, H> {
+    /// The area over the sessions of `process`.
+    pub const fn new(process: &'a Arc<H>) -> Self {
         Self { process }
     }
 
     fn photographer(&self) -> Reply<Arc<dyn Photographer>> {
-        locked(&self.process.photographer).clone().ok_or_else(|| Error::unavailable(NO_APP).into())
+        self.process.studio().photographer().ok_or_else(|| Error::unavailable(NO_APP).into())
     }
 
     /// The caller, as one who asked nobody.
-    pub(crate) fn viewer(&self, cx: &CallContext) -> Result<Viewer, Error> {
-        viewer(self.process, cx)
+    ///
+    /// # Errors
+    ///
+    /// When nobody calls on its connection.
+    pub fn viewer(&self, cx: &CallContext) -> Result<Viewer, Error> {
+        viewer(&**self.process, cx)
     }
 
     /// The picture of `view` for `viewer`, argument `at` of the call being its scale.
     async fn photograph(&self, cx: &CallContext, (view, viewer): (Framed, Viewer), scale: Percent<u8>) -> Reply<PictureOwned> {
         let photographer = self.photographer()?;
-        let (project, session) = self.process.fixed(cx)?;
+        let (project, session) = self.process.fixed_of(cx)?;
         let taken = photographer.photograph(Wanted {
-            session: session.id,
+            session: session.id(),
             connection: cx.connection,
             project,
             view,
@@ -143,14 +145,14 @@ impl<'a> PictureArea<'a> {
             scale,
         });
         let develop = self.waited(taken).await.unwrap_or(Err(PictureError::Late)).map_err(CallError::Api)?;
-        sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, develop)
+        sw_session_host::host::blocking(&**self.process.tasks(), PICTURE_TASK, develop)
             .await?
             .map_err(CallError::Api)
     }
 
     /// What `given` answers, `None` past [PICTURE_WAIT_MAX].
     async fn waited<T>(&self, given: BoxFuture<'static, T>) -> Option<T> {
-        waited(self.process, given).await
+        waited(&**self.process, given).await
     }
 
     /// The picture of `what` for the caller, without asking anyone.
@@ -178,7 +180,7 @@ impl<'a> PictureArea<'a> {
         if let Some(fault) = fault {
             return Err(invalid(0, fault));
         }
-        let session = self.process.session(cx)?;
+        let session = self.process.session_of(cx)?;
         let known = |track: &TrackId| !sw_jobs::runs_over(session.tapes().captures().store(), *track).is_empty();
         let lookup = LookupError::UnknownTrack;
         tracks.iter().all(known).then_some(()).ok_or(CallError::Api(PictureError::Lookup { lookup }))
@@ -187,7 +189,7 @@ impl<'a> PictureArea<'a> {
     /// The kept picture of `area`, when the caller may see it.
     fn area(&self, cx: &CallContext, area: AreaId) -> Reply<PictureOwned> {
         let viewer = self.viewer(cx)?;
-        let seen = locked(&self.process.areas).seen(area, &viewer);
+        let seen = locked(self.process.areas()).seen(area, &viewer);
         match seen {
             Seen::Open(kept) => Ok((*kept.picture).clone()),
             Seen::Refused => Err(CallError::Api(PictureError::NotYourArea)),
@@ -196,17 +198,25 @@ impl<'a> PictureArea<'a> {
     }
 
     /// What lay under `area`, when it was given to the caller.
-    pub(crate) fn about(&self, cx: &CallContext, area: AreaId) -> Result<Option<AreaOwned>, Error> {
+    ///
+    /// # Errors
+    ///
+    /// When nobody calls on its connection.
+    pub fn about(&self, cx: &CallContext, area: AreaId) -> Result<Option<AreaOwned>, Error> {
         let viewer = self.viewer(cx)?;
-        Ok(match locked(&self.process.areas).seen(area, &viewer) {
+        Ok(match locked(self.process.areas()).seen(area, &viewer) {
             Seen::Open(kept) => Some(kept.area.clone()),
             Seen::Refused | Seen::Gone => None,
         })
     }
 
     /// The open tiles, as the app has them.
-    pub(crate) async fn tiles_seen(&self) -> Result<Vec<TileSeen>, Error> {
-        let photographer = locked(&self.process.photographer).clone().ok_or_else(|| Error::unavailable(NO_APP))?;
+    ///
+    /// # Errors
+    ///
+    /// Without an app that shows a window, and when it does not answer in time.
+    pub async fn tiles_seen(&self) -> Result<Vec<TileSeen>, Error> {
+        let photographer = self.process.studio().photographer().ok_or_else(|| Error::unavailable(NO_APP))?;
         let seen = self.waited(photographer.tiles()).await.flatten();
         seen.ok_or_else(|| Error::unavailable(PictureError::Late.to_string()))
     }
@@ -214,7 +224,7 @@ impl<'a> PictureArea<'a> {
     /// The file the caller may write a picture to.
     #[cfg(not(target_arch = "wasm32"))]
     fn file(&self, cx: &CallContext, path: &str) -> Reply<std::path::PathBuf> {
-        let Some(folders) = locked(&self.process.folders).clone() else {
+        let Some(folders) = self.process.folders() else {
             return Err(Error::unavailable("no folder for pictures").into());
         };
         let named = std::path::Path::new(path).with_extension("png");
@@ -224,8 +234,7 @@ impl<'a> PictureArea<'a> {
             CallError::Common(common) => CallError::Common(common),
             other => Error::unavailable(other.to_string()).into(),
         };
-        let named = crate::project::Named { path: named, extension: "png", arg: 2 };
-        crate::project::file_named(&folders, &self.process.actors, (cx, sw_actors::Access::Write), named).map_err(refused)
+        self.process.file_to_write(&folders, cx, (named, "png", 2)).map_err(refused)
     }
 }
 
@@ -237,13 +246,13 @@ fn check_scale(arg: u8, scale: Percent<u8>) -> Reply<()> {
     }
 }
 
-impl sw_picture_api::Pictures for PictureArea<'_> {
+impl<H: PictureHost> sw_picture_api::Pictures for PictureArea<'_, H> {
     type Video<'a>
-        = VideoArea<'a>
+        = VideoArea<'a, H>
     where
         Self: 'a;
 
-    fn video(&self) -> VideoArea<'_> {
+    fn video(&self) -> VideoArea<'_, H> {
         VideoArea::new(self.process)
     }
 
@@ -295,7 +304,7 @@ impl sw_picture_api::Pictures for PictureArea<'_> {
         let file = self.file(cx, &path)?;
         let picture = self.taken(cx, what, scale).await?;
         let size = picture.size;
-        let written = sw_session_host::host::blocking(&*self.process.tasks, PICTURE_TASK, move || {
+        let written = sw_session_host::host::blocking(&**self.process.tasks(), PICTURE_TASK, move || {
             sw_session_host::new_file::write(&file, &picture.png)
         })
         .await?;

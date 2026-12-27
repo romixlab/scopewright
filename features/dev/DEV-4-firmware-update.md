@@ -5,7 +5,7 @@ status: wip
 summary: Check, restart into the updater, write, back with the new version; several devices one after another.
 code:
   - crates/contracts/sw_firmware_api/src
-  - crates/domain/sw_commands/src/firmware.rs
+  - crates/domain/sw_recording/src/firmware.rs
   - crates/domain/sw_dfu/src
   - crates/domain/sw_portwright/src/driving.rs
   - crates/domain/sw_portwright_update/src

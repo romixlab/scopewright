@@ -28,6 +28,8 @@ use sw_capture::{Captures, Tick, TickSpan, Ticks};
 use sw_sound::{LaneSound, TimelineMix, Trouble};
 
 pub(crate) use out::SoundOut;
+#[cfg(feature = "test-support")]
+pub use out::give_sound_out;
 
 /// How often play looks again whether a take of sound records and other lanes joined, on the session's time.
 const LOOK_AGAIN: Ticks = Ticks(500_000_000);
@@ -258,6 +260,8 @@ impl Playback {
             // it plays on at once, and takes what came to the project meanwhile
             Some(_) if self.playing.is_some() => self.list(stage, false),
             Some(cursor) => {
+                #[cfg(feature = "test-support")]
+                self.out.take_given(stage.ctx);
                 let again = stage.run.and_then(|run| match reverse {
                     false => (cursor >= run.end()).then_some(run.start()),
                     true => (cursor <= run.start()).then_some(run.end()),

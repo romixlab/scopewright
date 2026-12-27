@@ -8,6 +8,7 @@ use crate::gate::BindingKey;
 use crate::process::Process;
 use std::borrow::Cow;
 use sw_api_types::Effects;
+use sw_export_programs::Export;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
@@ -47,18 +48,6 @@ pub(crate) fn named<'a>(path: &str, args: impl FnOnce() -> Option<Cow<'a, str>>)
     } else {
         None
     }
-}
-
-/// An export about to run, as the gate has to have judged it.
-pub(crate) struct Export<'a> {
-    /// The command: one of those [sw_export_programs::starts_programs] names.
-    pub(crate) path: &'a str,
-    /// The format it names.
-    pub(crate) format: &'a str,
-    /// Its program can open connections now.
-    pub(crate) sends: bool,
-    /// The files it writes that agents follow as instructions.
-    pub(crate) instructions: &'a [String],
 }
 
 /// Takes what let the caller of `cx` run `export`, also where that goes no further, so that no later call finds it.

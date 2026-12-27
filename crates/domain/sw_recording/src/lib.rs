@@ -1,8 +1,10 @@
 //! The devices under the roles and what is recorded of them: the `hub` area, the sources and inputs the devices serve,
-//! `capture.record` with its streams and sound cards, and what goes on by itself once a device is back (REC-19).
+//! `capture.record` with its streams and sound cards, and what goes on by itself once a device is back (REC-19). [firmware] updates the devices, each out of the session meanwhile (DEV-4).
 //!
-//! The app is reached through [RecordHost] and its sessions through [RecordedSession]; `sw_commands` implements both.
+//! The app is reached through [RecordHost] and its sessions through [RecordedSession]; `sw_commands` implements both,
+//! and [firmware::FirmwareHost].
 
+pub mod firmware;
 mod host;
 pub mod hub;
 pub mod keeper;

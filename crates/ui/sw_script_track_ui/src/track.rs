@@ -142,19 +142,24 @@ impl ScriptTrack {
         commands.caption_shown().map_or(0.0, |shown| caption::height(ui, &shown))
     }
 
+    /// It goes on with another timeline of the same session, which has no lane of scripts yet.
+    pub fn timeline_changed(&mut self) {
+        self.laned = None;
+    }
+
     /// Before `timeline` draws: takes what the session said since, gives the timeline its lane, and offers a script at the
     /// time `clicked` last on the lanes.
     pub fn before(&mut self, stage: Stage<'_>, timeline: &mut Timeline, clicked: Option<Tick>) {
         let stores = stage.commands.stores();
         let is_new = self.laned != Some(stores);
-        if is_new {
+        if is_new && self.laned.is_some() {
             // what was asked is of another project
             (self.card, self.waits, self.asks_soon) = (None, None, false);
             lock(&self.shared).is_agreed = None;
             self.bench.clear();
             self.needs.clear();
-            self.laned = Some(stores);
         }
+        self.laned = Some(stores);
         if self.known.follow(&stage) || is_new {
             let list = self.known.list().filter(|list| !list.entries.is_empty()).cloned();
             let has_lane = list.is_some();

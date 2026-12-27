@@ -15,7 +15,7 @@ code:
   - crates/domain/sw_session/src/sounds.rs
   - crates/domain/sw_session/src/view.rs
   - crates/domain/sw_commands/src/view.rs
-  - crates/domain/sw_commands/src/lane_sounds.rs
+  - crates/domain/sw_pictures/src/lane_sounds.rs
   - crates/ui/sw_timeline_ui/src/play.rs
   - crates/ui/sw_timeline_ui/src/play/playing.rs
   - crates/ui/sw_timeline_ui/src/sounds.rs

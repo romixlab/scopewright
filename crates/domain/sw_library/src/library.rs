@@ -1,15 +1,14 @@
 //! `library`: the I2C transaction lists saved per bus (I2C-1), in the library's I2C folder of `sw_i2c`'s shelf; the
 //! decoders, the register maps and the boards from their own modules.
 
-use crate::process::Process;
+use crate::host::{LibraryHost, LibrarySession as _};
+use crate::{boards, decoders, regmaps};
 use std::sync::Arc;
 use sw_api_types::SourceRefOwned;
 use sw_library_api::{
     BOARDS_MAX, BoardDetailOwned, BoardInfoOwned, BoardPinsPageOwned, CHIPS_AT_MAX, DecoderDetailOwned, DecoderInfoOwned, I2C_LISTS_MAX,
     I2cListOwned, LibraryError, RegmapInfoOwned, RegmapPageOwned, UsualChipOwned,
 };
-#[cfg(not(target_arch = "wasm32"))]
-use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -17,22 +16,22 @@ use ww_api::prelude::MaxLen;
 /// What a library command answers.
 type Reply<T> = Result<T, CallError<LibraryError>>;
 
-/// The `library` area, as [Commands](crate::Commands) serves it.
-pub struct LibraryArea<'a> {
-    process: &'a Arc<Process>,
+/// The `library` area, as the app `H` serves it.
+pub struct LibraryArea<'a, H> {
+    process: &'a Arc<H>,
 }
 
-impl<'a> LibraryArea<'a> {
-    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+impl<'a, H: LibraryHost> LibraryArea<'a, H> {
+    /// The area over the sessions of `process`.
+    pub const fn new(process: &'a Arc<H>) -> Self {
         Self { process }
     }
 
     /// The shelf of the saved I2C lists, or why there is none.
     #[cfg(not(target_arch = "wasm32"))]
     fn shelf(&self) -> Reply<sw_i2c::Shelf> {
-        let files = locked(&self.process.files).clone();
-        let files = files.ok_or_else(|| Error::unavailable("no folder for saved I2C lists"))?;
-        Ok(sw_i2c::Shelf::new(files.folders().i2c_lists()))
+        let folder = self.process.i2c_lists().ok_or_else(|| Error::unavailable("no folder for saved I2C lists"))?;
+        Ok(sw_i2c::Shelf::new(folder))
     }
 }
 
@@ -52,7 +51,7 @@ fn api(e: &sw_i2c::ShelfError) -> CallError<LibraryError> {
 }
 
 #[cfg(not(target_arch = "wasm32"))]
-impl LibraryArea<'_> {
+impl<H: LibraryHost> LibraryArea<'_, H> {
     fn lists(&self) -> Reply<MaxLen<Vec<SourceRefOwned>, I2C_LISTS_MAX>> {
         let buses = self.shelf()?.buses().map_err(|e| api(&e))?;
         let refs = buses.iter().filter_map(|bus| {
@@ -78,7 +77,7 @@ fn no_files<T>() -> Reply<T> {
 }
 
 #[cfg(target_arch = "wasm32")]
-impl LibraryArea<'_> {
+impl<H: LibraryHost> LibraryArea<'_, H> {
     fn lists(&self) -> Reply<MaxLen<Vec<SourceRefOwned>, I2C_LISTS_MAX>> {
         no_files()
     }
@@ -97,29 +96,29 @@ fn listed<T, const N: usize>(all: Vec<T>) -> Reply<MaxLen<Vec<T>, N>> {
     MaxLen::new(all).map_err(|_| Error::internal(format!("the library has more than {N}")).into())
 }
 
-impl sw_library_api::Library for LibraryArea<'_> {
+impl<H: LibraryHost> sw_library_api::Library for LibraryArea<'_, H> {
     async fn decoders(&self, cx: &CallContext) -> Reply<MaxLen<Vec<DecoderInfoOwned>, 256>> {
-        listed(crate::decoders::list(self.process, self.process.session(cx)?.id)?)
+        listed(decoders::list(&**self.process, self.process.session_of(cx)?.id())?)
     }
 
     async fn decoder(&self, cx: &CallContext, id: MaxLen<String, 64>) -> Reply<DecoderDetailOwned> {
-        crate::decoders::detail(self.process, &*self.process.session(cx)?, &id).await
+        decoders::detail(self.process, &*self.process.session_of(cx)?, &id).await
     }
 
     async fn regmaps(&self, cx: &CallContext) -> Reply<MaxLen<Vec<RegmapInfoOwned>, 256>> {
-        listed(crate::regmaps::list(self.process, cx).await?)
+        listed(regmaps::list(self.process, cx).await?)
     }
 
     async fn regmap(&self, cx: &CallContext, id: MaxLen<String, 64>, from: Option<MaxLen<String, 64>>) -> Reply<RegmapPageOwned> {
-        crate::regmaps::page(self.process, cx, id.into_inner(), from.map(MaxLen::into_inner)).await
+        regmaps::page(self.process, cx, id.into_inner(), from.map(MaxLen::into_inner)).await
     }
 
     async fn boards(&self, cx: &CallContext) -> Reply<MaxLen<Vec<BoardInfoOwned>, BOARDS_MAX>> {
-        listed(crate::boards::list(&*self.process.session(cx)?).await?)
+        listed(boards::list(&*self.process.session_of(cx)?).await?)
     }
 
     async fn board(&self, cx: &CallContext, id: MaxLen<String, 64>) -> Reply<BoardDetailOwned> {
-        crate::boards::detail(&*self.process.session(cx)?, id.into_inner()).await
+        boards::detail(&*self.process.session_of(cx)?, id.into_inner()).await
     }
 
     async fn board_pins(
@@ -130,11 +129,11 @@ impl sw_library_api::Library for LibraryArea<'_> {
         from: Option<MaxLen<String, 64>>,
     ) -> Reply<BoardPinsPageOwned> {
         let from = from.map(MaxLen::into_inner);
-        crate::boards::pins(&*self.process.session(cx)?, id.into_inner(), part.into_inner(), from).await
+        boards::pins(&*self.process.session_of(cx)?, id.into_inner(), part.into_inner(), from).await
     }
 
     async fn chips_at(&self, _cx: &CallContext, address: u8) -> Reply<MaxLen<Vec<UsualChipOwned>, CHIPS_AT_MAX>> {
-        listed(crate::regmaps::chips_at(address)?)
+        listed(regmaps::chips_at(address)?)
     }
 
     async fn i2c_lists(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<SourceRefOwned>, I2C_LISTS_MAX>> {

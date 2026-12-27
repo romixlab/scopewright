@@ -5,6 +5,8 @@ use eventfull_player::AudioOut;
 use eventfull_view::{PlayClock, SystemPlayClock};
 use std::sync::Arc;
 use std::sync::mpsc::{Receiver, TryRecvError, sync_channel};
+#[cfg(feature = "test-support")]
+use sw_across::Across;
 use sw_session_host::{Tasks as _, Threads};
 
 /// Where the panel's sound goes, and the wall clock its player runs on while no sound plays.
@@ -36,7 +38,31 @@ impl Default for SoundOut {
     }
 }
 
+/// The device and the wall clock the app's timelines were given.
+#[cfg(feature = "test-support")]
+#[derive(Default)]
+struct Given(Option<(Arc<dyn AudioOut>, Arc<dyn PlayClock>)>);
+
+/// Plays the sound of every timeline of the app that `ctx` is a window of on `device`, from its next play on, and runs its
+/// player on `wall` while no sound plays, in place of the system's default device and clock.
+#[cfg(feature = "test-support")]
+// spirit-level: allow(dead-pub) for the tests of the app, which the lint does not count
+pub fn give_sound_out(ctx: &egui::Context, device: Arc<dyn AudioOut>, wall: Arc<dyn PlayClock>) {
+    Across::of(ctx).with(|Given(given)| *given = Some((device, wall)));
+}
+
 impl SoundOut {
+    /// Takes the device the app was given ([give_sound_out]), unless this one was given its own.
+    #[cfg(feature = "test-support")]
+    pub(super) fn take_given(&mut self, ctx: &egui::Context) {
+        if self.given.is_some() {
+            return;
+        }
+        if let Some((device, wall)) = Across::of(ctx).with(|Given(given)| given.clone()) {
+            *self = Self::new(device, wall);
+        }
+    }
+
     /// Sound to `device`, the wall clock `wall`.
     pub(crate) fn new(device: Arc<dyn AudioOut>, wall: Arc<dyn PlayClock>) -> Self {
         Self {

@@ -151,7 +151,7 @@ impl sw_view_api::View for ViewArea<'_> {
         let known = sw_links::linked(&**self.process, self.process.session(cx)?.id, link);
         let mut known = known.ok_or(CallError::Api(sw_links::UNKNOWN))?;
         if let TargetOwned::Area { area, .. } = known.target {
-            known.area = crate::pictures::PictureArea::new(self.process).about(cx, area)?;
+            known.area = sw_pictures::PictureArea::new(self.process).about(cx, area)?;
         }
         Ok(known)
     }

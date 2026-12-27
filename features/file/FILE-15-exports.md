@@ -7,7 +7,7 @@ code:
   - crates/contracts/sw_session_api/src/exports.rs
   - crates/contracts/sw_items/src/export.rs
   - crates/domain/sw_export/src
-  - crates/domain/sw_commands/src/session/exports.rs
+  - crates/domain/sw_export_programs/src/exports.rs
   - crates/domain/sw_commands/src/sending.rs
   - crates/domain/sw_commands/src/export_programs.rs
   - crates/domain/sw_export_programs/src
@@ -47,7 +47,7 @@ its own, and commands call a format `module/format`.
   gives the table as text and names the files an export would write. It writes the file as a job with progress and cancel; a stopped or failed job leaves no file. A path that
   starts at no root is in the projects folder. An agent's path reaches as far as `agents.write_anywhere` lets it. An agent or
   a script writes a file of the format's extension alone, no part of its path beginning with a dot
-  (`sw_commands/src/session/exports.rs`).
+  (`sw_export_programs/src/exports.rs`).
 - Done: separator, decimal sign, line ends, units, times, digits and provenance are settings groups of the modules. The
   program's settings (`exports.groups`), the project and one export each set fields of them, the later one first.
   Settings of a module that is not here are kept (`sw_export/src/settings.rs`).

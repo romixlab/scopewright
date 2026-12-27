@@ -9,6 +9,10 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# a sound device given to every timeline of the app, for the tests of the app
+test-support = []
+
 [dependencies]
 egui = { workspace = true }
 eventfull_gpu = { workspace = true }

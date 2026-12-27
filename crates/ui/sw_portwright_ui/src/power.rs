@@ -1,9 +1,11 @@
 //! The Power panel (PWR-1): the way of the power to the plug with its switch, the guard's three limits, the power
-//! cycle, the short pulse, and the two contacts of the header.
+//! cycle, the short pulse, and the two contacts of the header. Under the switch stands when it goes off by itself.
 
+mod auto_off;
 mod cycle;
 mod guard;
 
+use auto_off::AutoOff;
 use core::time::Duration;
 use cycle::Cuts;
 use egui::Ui;
@@ -42,6 +44,8 @@ enum Ask {
     Switch(VbusMode),
     /// Other limits for the plug's switch, which is on.
     Limits(VbusMode),
+    /// The plug off by itself after this time, or never.
+    OffAfter(Option<Millis<u32>>),
     /// These lines cut for this long.
     Cycle(Cuts, Millis<u32>),
     /// VBUS cut for this long.
@@ -58,6 +62,8 @@ enum Ask {
 struct PowerView {
     /// Limits set while the switch is off: they go out with the next switching on.
     draft: Option<Limits>,
+    /// The countdown to the plug's end.
+    auto_off: AutoOff,
     /// What a power cycle cuts.
     cuts: Cuts,
     /// How long a power cycle cuts it.
@@ -72,6 +78,7 @@ impl Default for PowerView {
     fn default() -> Self {
         Self {
             draft: None,
+            auto_off: AutoOff::default(),
             cuts: Cuts::default(),
             off: Millis::new(500),
             pulse: Micros::new(1_000),
@@ -99,7 +106,10 @@ impl DeviceView for PowerView {
         };
         card.show(ui, |ui| {
             let switch = switch_state(device, &limits, cycling.as_ref().filter(|_| self.cuts.vbus));
-            block(ui, |ui| path(ui, device, (&limits, switch), &mut asks));
+            block(ui, |ui| {
+                path(ui, device, (&limits, switch), &mut asks);
+                asks.extend(self.auto_off.show(ui, device));
+            });
             match guard::show(ui, device, &limits, cycling.is_some() || device.is_waiting(cycle::PULSE)) {
                 Some(Ok(wanted)) if power.is_on() => asks.push(asked(LIMITS, wanted.mode(), Ask::Limits)),
                 Some(Ok(wanted)) => self.draft = Some(wanted),
@@ -119,6 +129,7 @@ impl DeviceView for PowerView {
             Ask::Switch(mode) => write_mode(device, (SWITCH, "plug.vbus_mode"), mode, "Plug VBUS is switched"),
             Ask::Limits(mode) => write_mode(device, (LIMITS, "plug.vbus_mode"), mode, "Plug VBUS stays"),
             Ask::Header(mode) => write_mode(device, (HEADER, "header.vbus_sw_mode"), mode, "Header VBUS is switched"),
+            Ask::OffAfter(after) => auto_off::send(device, after),
             Ask::Relay(is_closed) => device.send(RELAY, move |device| async move {
                 device.set("header.relay", &is_closed).await?;
                 Ok::<_, Failed>(

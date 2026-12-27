@@ -9,10 +9,10 @@ mod drafts;
 pub(crate) use drafts::Drafts;
 
 use crate::Commands;
-use crate::pictures::PictureArea;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_areas::AreaHold;
+use sw_pictures::PictureArea;
 use sw_report_api::{DraftId, DraftOutcome, REPORT_PART_MAX, REPORT_PATH_MAX, REPORT_RECEIPT_MAX, ReportDraftOwned, ReportError};
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;

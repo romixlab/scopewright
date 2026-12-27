@@ -4,7 +4,6 @@
 //! `areas.give` is a person's call, which the gate holds to whatever the policy says.
 
 use crate::Commands;
-use crate::pictures::PictureArea;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_agent::{TellError, TileId};
@@ -12,6 +11,7 @@ use sw_api_types::{AreaId, AreaOwned, PictureAboutOwned, SessionId, TargetOwned,
 use sw_areas::{AreaHold, AreaNoRoom, AreaPictures, Seen};
 use sw_areas_api::{AREAS_MAX, AreaInfoOwned, AreasError};
 use sw_links::{HandOver, HandOverError, names, span_text};
+use sw_pictures::PictureArea;
 use sw_session_host::lock::locked;
 use sw_tiling::{Terminal, Viewer};
 use sw_view_api::{LinkId, ViewError};

@@ -72,7 +72,8 @@ fn graph_of(rack: &Rack, h: &mut Window, (index, current): (usize, i32)) -> Vec<
     let digits = current.to_string();
     rack.until(h, "that current alone", |h| {
         let said = said(h, index);
-        said.split_once(", ").is_some_and(|(_, extremes)| extremes.starts_with(&digits) && !extremes.contains(" to "))
+        said.split_once(", ")
+            .is_some_and(|(_, extremes)| extremes.starts_with(&digits) && !extremes.contains(" to "))
     });
     let rect = lane(h, index).expect("the tile has a lane").rect();
     let image = h.render().expect("the window renders");

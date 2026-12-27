@@ -11,7 +11,6 @@ pub(crate) use sw_tiling::{CLOSING, OPENING, is_checked};
 
 use crate::Commands;
 use crate::gate::{BindingKey, Leave};
-use crate::pictures;
 use crate::process::Process;
 use crate::tour;
 use std::sync::Arc;
@@ -27,7 +26,7 @@ use wire_weaver::call::Error;
 pub(crate) fn who(process: &Process, cx: &CallContext) -> Result<Who, Error> {
     let me = process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
     Ok(Who {
-        viewer: pictures::viewer(process, cx)?,
+        viewer: sw_pictures::viewer(process, cx)?,
         actor: me.id,
         session: process.session(cx)?.id,
     })

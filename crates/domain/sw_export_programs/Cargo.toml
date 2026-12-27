@@ -15,14 +15,25 @@ test-support = ["sw_programs/test-support"]
 
 [dependencies]
 serde_json = { workspace = true }
+# who calls, and which files each may name
+sw_actors = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
+# why the settings of a project were not kept
+sw_data_api = { workspace = true, features = ["std"] }
+sw_describe = { workspace = true }
 sw_export = { workspace = true }
+# an export runs as a job of its session
+sw_jobs = { workspace = true }
 sw_paths = { workspace = true }
 # the programs of every contract: where they lie, which the person allowed, how one starts
 sw_programs = { workspace = true }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true, features = ["local"] }
 # the clock and the background work of the process
 sw_session_host = { workspace = true }
 sw_settings = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -30,7 +41,10 @@ ww_si = { workspace = true, features = ["std"] }
 eventfull_export_client = { workspace = true }
 # what a program is, and how it ended
 eventfull_module_host = { workspace = true }
-wire_weaver = { workspace = true, features = ["std"] }
+# which files agents follow as instructions
+sw_agent = { workspace = true }
+# the store an export reads
+sw_capture = { workspace = true }
 
 [lints]
 workspace = true

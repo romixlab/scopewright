@@ -125,7 +125,7 @@ impl RecordHost for Process {
     }
 
     async fn regmap(self: &Arc<Self>, cx: &CallContext, id: String) -> Result<sw_regmap::ChipMap, String> {
-        crate::regmaps::whole(self, cx, id).await.map_err(|why| why.to_string())
+        sw_library::regmaps::whole(self, cx, id).await.map_err(|why| why.to_string())
     }
 
     fn note(&self, what: ChangeKind) {
