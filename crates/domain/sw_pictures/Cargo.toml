@@ -33,7 +33,7 @@ sw_jobs = { workspace = true }
 sw_paths = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }
 sw_session = { workspace = true }
-sw_session_api = { workspace = true }
+sw_session_api = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
 # who sees which tile
 sw_tiling = { workspace = true }

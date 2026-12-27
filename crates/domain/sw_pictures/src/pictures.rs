@@ -1,9 +1,10 @@
 //! `picture`: what the app shows, as pictures told in text (AI-33).
 //!
 //! The app takes them through the [Photographer] it gives the [Studio](crate::Studio); without one, as in a headless
-//! session, there is no picture. Who sees what is decided here, by [Viewer::sees], and asked again by the app for the very tile a picture
-//! is of: an agent sees the tiles of its own project and its own terminal. `window` and `private_tile` show the rest,
-//! once the gate let them pass. No picture goes into a log, and none to disk but the file a call of `save` names.
+//! session, there is no picture. Who sees what is decided here, by [Viewer::sees], and asked again by the app for the
+//! very tile a picture is of: an agent sees the tiles of its own project and its own terminal. `window` and
+//! `private_tile` show the rest, once the gate let them pass. No picture goes into a log, and none to disk but the file
+//! a call of `save` names.
 
 use crate::host::{PictureHost, PicturedSession};
 use crate::videos::VideoArea;

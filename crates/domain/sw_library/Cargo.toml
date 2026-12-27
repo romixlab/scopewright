@@ -20,7 +20,7 @@ sw_attach = { workspace = true }
 # the store of a project's files
 sw_capture = { workspace = true }
 sw_data = { workspace = true }
-sw_data_api = { workspace = true }
+sw_data_api = { workspace = true, features = ["std"] }
 sw_decode = { workspace = true }
 # the shelf of the saved lists (I2C-1)
 sw_i2c = { workspace = true }

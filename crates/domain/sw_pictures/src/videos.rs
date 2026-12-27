@@ -1,8 +1,9 @@
 //! `picture.video`: films of what the app shows and of recorded time (PLAT-82, PLAT-83).
 //!
 //! The app makes them through the [Videographer] it gives the [Studio](crate::Studio); [sw_video::Clips] holds them.
-//! Who may see what is decided here as for a picture, and asked again by the app for every frame. A person sees every clip, an agent its own.
-//! A film ends with the connection and the project of its call; a film of recorded time is a job of its project.
+//! Who may see what is decided here as for a picture, and asked again by the app for every frame. A person sees every
+//! clip, an agent its own. A film ends with the connection and the project of its call; a film of recorded time is a
+//! job of its project.
 
 use crate::host::{PictureHost, PicturedSession};
 use crate::pictures::{PICTURE_TASK, PictureArea, viewer, waited};
