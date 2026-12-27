@@ -155,6 +155,11 @@ pub(crate) fn report(track: &Track) -> Option<BenchReportOwned> {
     })
 }
 
+/// How the last bench run of `session` went, or goes, for a window; `None` before the first.
+pub fn reported<H: TrackHost>(host: &H, session: &H::Session) -> Option<BenchReportOwned> {
+    report(&host.tracks().of(session.key()))
+}
+
 /// Runs the entries of `span` against the devices while a new recording is made. Answers once that records; the steps
 /// follow in a task of their own.
 pub(crate) async fn start<H: TrackHost>(area: &EntriesArea<'_, H>, cx: &CallContext, span: TimeRange, late_max: Millis<u32>) -> Reply<()> {
