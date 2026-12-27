@@ -152,7 +152,8 @@ mod tests {
                 ..RawInput::default()
             };
             let mut drawn = Ok(false);
-            let _output = self.ctx.run_ui(input, |ui| drawn = self.still.draw(ui));
+            let mut output = self.ctx.run_ui(input, |ui| drawn = self.still.draw(ui));
+            output.textures_delta.clear(); // no painter here
             drawn
         }
     }
