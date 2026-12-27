@@ -3,11 +3,11 @@
 //! span is a choice of the window. The window offers all else of the track too, and a picture of the view (TL-61).
 
 use super::{compute::Read, compute::Shown, picture::Picture};
-use crate::exporting::{Windows, other_project, range, source, spans};
+use crate::exporting::{other_project, range, source, spans};
 use sw_api::sw_session_api::{ExportKind, ExportWhatOwned, SpectrumExportOwned, SpectrumWindow};
 use sw_capture::Captures;
 use sw_commands::Commands;
-use sw_export_ui::{ExportRequest, First};
+use sw_export_ui::{ExportRequest, ExportWindows, First};
 use sw_panels::{Api, Failed, Home, notice};
 use sw_sound::WindowKind;
 use ve_basics::calls::im_promise::Promise;
@@ -52,7 +52,7 @@ impl Take {
 /// Transient: the view's export windows, the one open last and those whose jobs go on unseen, and the copy under way.
 #[derive(Default)]
 pub(super) struct Export {
-    windows: Windows,
+    windows: ExportWindows,
     copying: Option<Promise<String, Failed>>,
 }
 

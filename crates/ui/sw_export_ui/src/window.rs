@@ -39,7 +39,7 @@ pub(crate) enum Button {
 
 /// The export window of a view. It lives as long as the view keeps it; nothing of it is saved but the folder of the last
 /// export and the format last chosen for each sort of track.
-pub struct ExportWindow {
+pub(crate) struct ExportWindow {
     request: ExportRequest,
     /// Which of the request's sources is exported.
     source: usize,
@@ -54,7 +54,7 @@ pub struct ExportWindow {
 
 impl ExportWindow {
     /// The window that asks how `request` is exported; `None` for a request without a source.
-    pub fn new(request: ExportRequest) -> Option<Self> {
+    pub(crate) fn new(request: ExportRequest) -> Option<Self> {
         let source = request.sources.first()?;
         let kind = match request.first {
             _ if request.no_data.is_some() => Some(Kind::Picture),
@@ -76,7 +76,7 @@ impl ExportWindow {
     /// Shows the window for this frame; `false` once it is closed: the caller drops it then.
     ///
     /// `state` is the window's own render state, `None` where it draws without wgpu; `view` draws the pictures.
-    pub fn show(&mut self, ctx: &Context, (api, state): (&Api, Option<&RenderState>), view: &mut dyn DrawsPicture) -> bool {
+    pub(crate) fn show(&mut self, ctx: &Context, (api, state): (&Api, Option<&RenderState>), view: &mut dyn DrawsPicture) -> bool {
         if !self.poll(ctx, (api, state), view) {
             return false;
         }
