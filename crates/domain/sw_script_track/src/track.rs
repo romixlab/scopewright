@@ -6,7 +6,7 @@ use crate::armed::Armed;
 use crate::bench::Bench;
 use crate::checks::CheckRuns;
 use crate::engine::{Due, Engine, Entry, Left, Met};
-use crate::stretch::Stretches;
+use crate::stretch::{Stretches, is_stretch};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, ProjectKey};
@@ -76,6 +76,8 @@ pub enum NotStarted {
     Foreign,
     /// Play meets it and does not start it.
     Skipped(EntrySkipped),
+    /// Play left the stretch before its script started: nothing is said of it.
+    Left,
     /// Another reason, for the person.
     Refused(String),
 }
@@ -150,7 +152,8 @@ impl Track {
             state.engine.told(told);
             if !matches!(told, PlayTold::Corrected(_)) {
                 state.by = by;
-                state.drop_waiting();
+                // a pause leaves no stretch: one that waits starts once play goes on inside
+                state.drop_waiting(|met| !is_stretch(&met.entry));
             }
             let starts = state.engine.plays() && !state.is_followed;
             state.is_followed |= starts;
@@ -166,9 +169,16 @@ impl Track {
         debug_assert!(!follows, "a pause starts no task");
     }
 
-    /// The task that was to follow play did not start.
+    /// The task that was to follow play did not start, or its project or window is gone: play is in no stretch then, and
+    /// nobody is left to end one.
     pub(crate) fn unfollowed(&self) {
-        locked(&self.state).is_followed = false;
+        {
+            let mut state = locked(&self.state);
+            state.is_followed = false;
+            state.engine.leave_all();
+            state.drop_waiting(|_| true);
+        }
+        self.stretches.forget();
     }
 
     /// The window that told last how the timeline plays.
@@ -183,34 +193,21 @@ impl Track {
 
     /// What of `entries` is due at `now`.
     pub(crate) fn step(&self, entries: &[Entry], now: SessionTime) -> Step {
-        let mut state = locked(&self.state);
-        if !state.engine.plays() {
-            state.is_followed = false;
-            return Step::default();
+        // read first: no second lock is taken under this one
+        let (ending, is_benched) = (self.stretches.ending(), self.bench.holds());
+        let (mut step, ready) = locked(&self.state).step((entries, now), &ending, is_benched);
+        self.ahead.keep(&ready);
+        // one that is left already, or that never started, has nothing more to end
+        step.left.retain(|left| self.stretches.leave(left.entry));
+        for met in step.starts.iter().filter(|met| is_stretch(&met.entry)) {
+            self.stretches.enter(met);
         }
-        let mut due = state.engine.take_due(entries, now);
-        let left = std::mem::take(&mut due.left);
-        let (starts, is_changed) = if state.off.is_some() {
-            (Vec::new(), false)
-        } else {
-            state.take(due)
-        };
-        let mut soon = if state.off.is_some() {
-            Vec::new()
-        } else {
-            state.engine.coming(entries, now, AHEAD_MAX)
-        };
-        soon.truncate(PREPARED_MAX);
-        self.ahead.keep(&soon.iter().map(|met| met.entry.entry).collect::<Vec<_>>());
-        let look = now.raw().saturating_add(LOOK_EVERY.get());
-        let next = state.engine.next_due(entries).map_or(look, |due| due.raw().min(look));
-        Step {
-            left,
-            soon,
-            starts,
-            next: Some(SessionTime::new(Nanos::new(next))),
-            is_changed,
-        }
+        step
+    }
+
+    /// Whether play is still where `met` starts: false for a stretch it left meanwhile. Asked as its script goes.
+    pub fn is_there(&self, met: &Met) -> bool {
+        !is_stretch(&met.entry) || !self.stretches.is_left(met.entry.entry)
     }
 
     /// Notes that the run of the script's actor `actor` begins for `met` at `now`.
@@ -237,21 +234,14 @@ impl Track {
 
     /// Notes how the start of `met` went.
     pub fn began(&self, met: &Met, how: Result<ScriptRunId, NotStarted>) {
-        let entry = met.entry.entry;
-        let mut state = locked(&self.state);
-        let late = state.last.get(&entry).and_then(|last| last.late);
-        match how {
-            Ok(run) => state.note(entry, ScriptEntryStateOwned::Running(run), late),
-            Err(NotStarted::Full) if state.engine.plays() && state.waiting.len() < ENTRIES_MAX => {
-                state.waiting.push_back(*met);
-                state.note(entry, ScriptEntryStateOwned::Waiting, None);
-            }
-            Err(NotStarted::Full) => state.note(entry, refused("as many scripts run as may"), None),
-            Err(NotStarted::Foreign) => {
-                state.last.remove(&entry);
-            }
-            Err(NotStarted::Skipped(why)) => state.note(entry, ScriptEntryStateOwned::Skipped(why), None),
-            Err(NotStarted::Refused(why)) => state.note(entry, refused(&why), None),
+        let is_over = is_stretch(&met.entry) && matches!(&how, Err(why) if *why != NotStarted::Full);
+        if is_stretch(&met.entry) {
+            self.stretches.settle(met, how.as_ref().ok().copied());
+        }
+        locked(&self.state).began(met, how);
+        if is_over {
+            // it is left now, and starts when play begins inside again
+            self.nudge.nudge();
         }
     }
 
@@ -260,13 +250,18 @@ impl Track {
         &self,
         status: impl Fn(ScriptRunId) -> Option<ScriptRunOwned>,
     ) -> HashMap<EntryRef, (ScriptEntryStateOwned, Option<Millis<u32>>)> {
+        let ending = self.stretches.ending();
         let mut state = locked(&self.state);
         for last in state.last.values_mut() {
             if let ScriptEntryStateOwned::Running(run) = last.state {
                 last.state = status(run).map_or(ScriptEntryStateOwned::Ran(run), |status| ended(run, status));
             }
         }
-        state.last.iter().map(|(entry, last)| (*entry, (last.state.clone(), last.late))).collect()
+        let shown = |entry: &EntryRef, last: &Last| match last.state {
+            ScriptEntryStateOwned::Running(run) if ending.contains(entry) => ScriptEntryStateOwned::Ending(run),
+            _ => last.state.clone(),
+        };
+        state.last.iter().map(|(entry, last)| (*entry, (shown(entry, last), last.late))).collect()
     }
 
     /// The runs the entries started, those that ended too.
@@ -284,23 +279,33 @@ impl Track {
         locked(&self.state).here.iter().rev().find(|(of, _)| *of == actor).map(|(_, here)| *here)
     }
 
-    /// Lets play start the entries, or none of them.
+    /// Lets play start the entries, or none of them: then it leaves the stretches it is in.
     pub fn switch(&self, on: bool) {
-        let mut state = locked(&self.state);
-        state.off = (!on).then_some(Off::Person);
-        state.engine.start_over();
-        state.drop_waiting();
+        {
+            let mut state = locked(&self.state);
+            state.off = (!on).then_some(Off::Person);
+            state.engine.start_over();
+            state.drop_waiting(|met| !on || !is_stretch(&met.entry));
+            if !on {
+                state.engine.leave_all();
+            }
+        }
+        self.nudge.nudge();
     }
 
-    /// Ends what the pieces keep under way for the entries, and forgets those that wait for a free place. The runs
-    /// themselves are stopped by who calls it.
+    /// Ends what the pieces keep under way for the entries, leaves the stretches play is in, and forgets those that wait
+    /// for a free place. The runs themselves are stopped by who calls it.
     pub fn stop_all(&self) {
-        locked(&self.state).drop_waiting();
+        {
+            let mut state = locked(&self.state);
+            state.drop_waiting(|_| true);
+            state.engine.leave_all();
+        }
         self.ahead.stop();
-        self.stretches.stop();
         self.bench.stop();
         self.checks.stop();
         self.armed.stop();
+        self.nudge.nudge();
     }
 
     /// Why play starts no entry; `None` while it does.
@@ -313,28 +318,118 @@ impl Track {
 }
 
 impl State {
-    /// What to start of `due` and of what waits, and whether it changed how an entry went.
-    fn take(&mut self, due: Due) -> (Vec<Met>, bool) {
-        for (entry, why) in &due.skipped {
-            self.note(*entry, ScriptEntryStateOwned::Skipped(*why), None);
+    /// What of `entries` is due at `now`, and the entries whose script is to stand ready. The runs of `ending` were left and
+    /// still go on. While a bench run holds the bench, play starts none.
+    fn step(&mut self, (entries, now): (&[Entry], SessionTime), ending: &[EntryRef], is_benched: bool) -> (Step, Vec<EntryRef>) {
+        let is_off = is_benched || self.off.is_some();
+        // switched off there are none: play leaves those it is in
+        let entries: &[Entry] = if is_off { &[] } else { entries };
+        if is_benched {
+            self.drop_waiting(|_| true);
+        }
+        let mut due = self.engine.take_due(entries, now);
+        let left = std::mem::take(&mut due.left);
+        // in a pause the task goes on for the stretches play is in: they may be taken away or stopped
+        self.is_followed = self.engine.plays() || !self.engine.is_out();
+        let is_changed = due.circling.is_some() || !left.is_empty();
+        let starts = self.take(due, |entry| ending.contains(&entry) || left.iter().any(|left| left.entry == entry));
+        let mut soon = if is_off {
+            Vec::new()
+        } else {
+            self.engine.coming(entries, now, AHEAD_MAX)
+        };
+        soon.truncate(PREPARED_MAX);
+        // what starts now takes the run that stands ready for it
+        let ready = starts.iter().chain(&self.waiting).chain(&soon).map(|met| met.entry.entry).collect();
+        let look = now.raw().saturating_add(LOOK_EVERY.get());
+        let next = self.engine.next_due(entries).map_or(look, |due| due.raw().min(look));
+        let step = Step {
+            left,
+            soon,
+            starts,
+            next: self.is_followed.then(|| SessionTime::new(Nanos::new(next))),
+            is_changed,
+        };
+        (step, ready)
+    }
+
+    /// What to start of `due` and of what waits. One that `is_held` waits until its last run ended.
+    fn take(&mut self, due: Due, is_held: impl Fn(EntryRef) -> bool) -> Vec<Met> {
+        // play left it, or came in again meanwhile
+        let is_old = |state: &Self, met: &Met| {
+            let entry = met.entry.entry;
+            is_stretch(&met.entry) && (!state.engine.is_in(entry) || due.starts.iter().any(|start| start.entry.entry == entry))
+        };
+        let waited: Vec<Met> = self.waiting.drain(..).collect();
+        let (old, mut starts): (Vec<Met>, Vec<Met>) = waited.into_iter().partition(|met| is_old(self, met));
+        for met in old {
+            self.forget_waiting(met.entry.entry);
         }
         if let Some(entry) = due.circling {
             self.off = Some(Off::Circling(entry));
-            self.drop_waiting();
-            return (due.starts, true);
+            self.waiting.extend(starts);
+            self.drop_waiting(|_| true);
+            self.engine.leave_all();
+            return self.free(due.starts, is_held);
         }
-        let is_changed = !due.skipped.is_empty();
-        let starts = self.waiting.drain(..).chain(due.starts).collect();
-        (starts, is_changed)
+        starts.extend(due.starts);
+        self.free(starts, is_held)
+    }
+
+    /// Those of `starts` that may start now; the others wait: until the timeline plays, or while they are held.
+    fn free(&mut self, starts: Vec<Met>, is_held: impl Fn(EntryRef) -> bool) -> Vec<Met> {
+        let plays = self.engine.plays();
+        let (free, held): (Vec<Met>, Vec<Met>) =
+            starts.into_iter().partition(|met| plays && !(is_stretch(&met.entry) && is_held(met.entry.entry)));
+        self.waiting.extend(held);
+        free
+    }
+
+    fn began(&mut self, met: &Met, how: Result<ScriptRunId, NotStarted>) {
+        let entry = met.entry.entry;
+        let late = self.last.get(&entry).and_then(|last| last.late);
+        // a pause leaves no stretch, so it waits on
+        let may_wait = if is_stretch(&met.entry) {
+            self.engine.is_in(entry)
+        } else {
+            self.engine.plays()
+        };
+        if is_stretch(&met.entry) && matches!(&how, Err(why) if *why != NotStarted::Full) {
+            self.engine.leave(entry);
+        }
+        match how {
+            Ok(run) => self.note(entry, ScriptEntryStateOwned::Running(run), late),
+            Err(NotStarted::Full) if may_wait && self.waiting.len() < ENTRIES_MAX => {
+                self.waiting.push_back(*met);
+                self.note(entry, ScriptEntryStateOwned::Waiting, None);
+            }
+            Err(NotStarted::Full) if is_stretch(&met.entry) => self.forget_waiting(entry),
+            Err(NotStarted::Full) => self.note(entry, refused("as many scripts run as may"), None),
+            Err(NotStarted::Foreign | NotStarted::Left) => {
+                self.last.remove(&entry);
+            }
+            Err(NotStarted::Skipped(why)) => self.note(entry, ScriptEntryStateOwned::Skipped(why), None),
+            Err(NotStarted::Refused(why)) => self.note(entry, refused(&why), None),
+        }
     }
 
     fn note(&mut self, entry: EntryRef, state: ScriptEntryStateOwned, late: Option<Millis<u32>>) {
         self.last.insert(entry, Last { state, late });
     }
 
-    fn drop_waiting(&mut self) {
-        for met in self.waiting.drain(..) {
-            self.last.remove(&met.entry.entry);
+    /// Forgets those that wait and that `is_meant` picks.
+    fn drop_waiting(&mut self, is_meant: impl Fn(&Met) -> bool) {
+        let (gone, stay): (Vec<Met>, Vec<Met>) = self.waiting.drain(..).partition(is_meant);
+        self.waiting.extend(stay);
+        for met in gone {
+            self.forget_waiting(met.entry.entry);
+        }
+    }
+
+    /// `entry` waits no more. How a run of it that still ends goes stays to be told.
+    fn forget_waiting(&mut self, entry: EntryRef) {
+        if self.last.get(&entry).is_some_and(|last| last.state == ScriptEntryStateOwned::Waiting) {
+            self.last.remove(&entry);
         }
     }
 }
@@ -345,7 +440,7 @@ fn refused(why: &str) -> ScriptEntryStateOwned {
 }
 
 /// How `run` of an entry goes, or went.
-fn ended(run: ScriptRunId, status: ScriptRunOwned) -> ScriptEntryStateOwned {
+pub(crate) fn ended(run: ScriptRunId, status: ScriptRunOwned) -> ScriptEntryStateOwned {
     match status.state {
         ScriptRunStateOwned::Done => ScriptEntryStateOwned::Ran(run),
         ScriptRunStateOwned::Stopped => ScriptEntryStateOwned::Stopped(run),

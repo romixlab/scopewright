@@ -1,6 +1,7 @@
 //! A timeline's part in the scripts on it: what it is told, what it asks of the session, and what it draws.
 
-use crate::calls::{Call, Done, send};
+use crate::bench::BenchPanel;
+use crate::calls::{Call, Done, SpanCall, send};
 use crate::card::{Answer, AskCard, For};
 use crate::known::{Known, Report};
 use crate::lane::ScriptsLane;
@@ -12,11 +13,11 @@ use eventfull_timeline::lane_view::LaneView;
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::ViewState;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use sw_api_types::{EntryRef, TimeRange, TrackRef};
+use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::{Api, Failed, Started};
-use sw_script_api::{ChecksOwned, EntryListOwned, ScriptEntryChangeOwned, ScriptId, ScriptRunId};
+use sw_script_api::{ChecksOwned, EntriesReportOwned, EntryListOwned, ScriptEntryChangeOwned, ScriptId, ScriptRunId};
 use ww_si::Index;
 
 /// The id of the scripts' lane among the timeline's view lanes: a layout names it.
@@ -40,8 +41,11 @@ pub(crate) enum Ask {
     /// Show the card.
     Show,
     /// Send this, chosen in the menu of a selected span or on what a piece draws.
-    #[expect(dead_code, reason = "TODO(SCR-13): the menu of a selected span offers nothing yet")]
     Send(Call),
+    /// Bring this time into view, with the cursor on it.
+    GoTo(SessionTime),
+    /// Write what the checks found to a file.
+    Report,
 }
 
 /// What the lane, which the timeline owns, and the panel share.
@@ -50,6 +54,8 @@ pub(crate) struct Left {
     pub(crate) list: Option<Arc<EntryListOwned>>,
     /// The checks and what each found last; `None` for a timeline without one.
     pub(crate) checks: Option<Arc<ChecksOwned>>,
+    /// What the scripts do, once it was read.
+    pub(crate) report: Option<Arc<EntriesReportOwned>>,
     pub(crate) ask: Option<Ask>,
     /// What a lane's menu offers of putting a script, while one may be open.
     pub(crate) offered: Vec<LaneAction>,
@@ -90,13 +96,17 @@ pub struct ScriptTrack {
     /// A play that waits for what the scripts do to be read.
     waits: Option<Resume>,
     card: Option<AskCard>,
+    bench: BenchPanel,
     /// The next play goes on without asking: the person just answered.
     is_answered: bool,
     /// The session's store the lane was given a timeline of.
     laned: Option<u64>,
     calls: Vec<Call>,
+    /// The session is told that the person's hand is on the view.
+    is_hand_told: bool,
     sent: Option<Started<Done>>,
     output: Started<(ScriptRunId, String)>,
+    reports: checks::Reports,
 }
 
 impl ScriptTrack {
@@ -113,6 +123,11 @@ impl ScriptTrack {
         entries
     }
 
+    /// The room the caption of a tour takes under the timeline that `ui` is to show, in points; 0 without one.
+    pub fn caption_height(ui: &Ui, commands: &Commands) -> f32 {
+        commands.caption_shown().map_or(0.0, |shown| caption::height(ui, &shown))
+    }
+
     /// Before `timeline` draws: takes what the session said since, gives the timeline its lane, and offers a script at the
     /// time `clicked` last on the lanes.
     pub fn before(&mut self, stage: Stage<'_>, timeline: &mut Timeline, clicked: Option<Tick>) {
@@ -121,6 +136,7 @@ impl ScriptTrack {
         if is_new {
             // what was asked is of another project
             (self.card, self.waits) = (None, None);
+            self.bench.clear();
             self.laned = Some(stores);
         }
         if self.known.follow(&stage) || is_new {
@@ -139,8 +155,12 @@ impl ScriptTrack {
         } else {
             Vec::new()
         };
+        let report = match self.known.report() {
+            Report::Known(report) => Some(Arc::clone(report)),
+            Report::Reading | Report::Failed(_) => None,
+        };
         let mut left = lock(&self.shared);
-        left.offered = offered;
+        (left.offered, left.report) = (offered, report);
         left.no_scripts = stage.commands.no_scripts();
     }
 
@@ -228,10 +248,22 @@ impl ScriptTrack {
     /// The view could not move.
     pub fn after(&mut self, ui: &Ui, stage: Stage<'_>, (view, lanes): (&mut ViewState, Rect)) -> Result<(), String> {
         let asked = lock(&self.shared).ask.take();
-        if let Some(asked) = asked {
-            self.do_asked(stage, asked);
-        }
+        let went = match asked {
+            Some(Ask::GoTo(at)) => checks::go_to(view, at),
+            Some(asked) => {
+                self.do_asked(stage, asked);
+                Ok(())
+            }
+            None => Ok(()),
+        };
+        self.reports.poll(stage.ctx);
         self.read_output(stage);
+        let is_toured = stage.commands.is_toured();
+        if is_toured && !self.is_hand_told && caption::hand(ui, lanes) {
+            self.calls.push(Call::TakeOver);
+            self.is_hand_told = true;
+        }
+        self.is_hand_told &= is_toured;
         if let Some(caption) = stage.commands.caption_shown()
             && caption::strip(ui, lanes, &caption)
         {
@@ -242,8 +274,10 @@ impl ScriptTrack {
             self.answer(answer);
             stage.ctx.request_repaint();
         }
+        let report = stage.commands.script_bench();
+        self.calls.extend(self.bench.show(ui, (stage, lanes), (&self.known, report.as_ref())));
         self.send(stage);
-        answered
+        went.and(answered)
     }
 
     fn do_asked(&mut self, stage: Stage<'_>, asked: Ask) {
@@ -255,7 +289,15 @@ impl ScriptTrack {
             Ask::Remove(entry) => self.calls.push(Call::Remove(entry)),
             Ask::Switch(on) => self.calls.push(Call::Switch(on)),
             Ask::StopAll => self.calls.push(Call::StopAll),
+            Ask::Send(Call::Span(SpanCall::Bench(span, late_max))) => self.bench.ask(span, late_max),
             Ask::Send(call) => self.calls.push(call),
+            Ask::Report => {
+                if let Some(checks) = self.known.checks() {
+                    self.reports.ask(stage, checks);
+                }
+            }
+            // [Self::after] moves the view
+            Ask::GoTo(_) => {}
         }
         stage.ctx.request_repaint();
     }
@@ -340,6 +382,7 @@ impl ScriptTrack {
     fn show_again(&mut self, call: &Call) -> bool {
         match (call, &mut self.card) {
             (Call::Run(entry), _) => self.card = Some(AskCard::new(For::Run(*entry))),
+            (Call::Span(SpanCall::Bench(span, late_max)), _) => self.bench.ask(*span, *late_max),
             (Call::Agree(_), Some(card)) => (card.is_sent, card.is_changed) = (false, true),
             _ => return false,
         }

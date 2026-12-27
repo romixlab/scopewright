@@ -20,6 +20,8 @@ sw_api = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 sw_commands = { workspace = true }
+# where the report of the checks goes
+sw_export_ui = { workspace = true }
 sw_panels = { workspace = true }
 sw_script_api = { workspace = true, features = ["std"] }
 # where the playhead is by what was told last, as the session reckons it

@@ -1,5 +1,9 @@
 //! The runs of scripts: a thread for each, what stops and pauses it, and what is told of it.
 
+mod ready;
+
+pub use ready::ReadyRun;
+
 use crate::api::Api;
 use crate::check::message;
 use crate::clean_up::CleansUp;
@@ -140,6 +144,8 @@ impl core::error::Error for StartError {
 
 /// What is told of a run.
 pub(crate) struct Shown {
+    /// For a run that stands ready first, when it was let go.
+    started: SessionTime,
     pub(crate) state: ScriptRunStateOwned,
     pub(crate) at: Option<TextPlace>,
     pub(crate) progress: Option<RunProgress>,
@@ -168,7 +174,6 @@ impl Shown {
 pub(crate) struct Run {
     pub(crate) id: ScriptRunId,
     pub(crate) of: RunOf,
-    started: SessionTime,
     pub(crate) time: Arc<dyn Time>,
     pub(crate) control: Control,
     pub(crate) shown: Mutex<Shown>,
@@ -272,7 +277,7 @@ impl Run {
             used_as: self.of.used_as,
             actor: self.of.actor,
             started_by: self.of.started_by,
-            started: self.started,
+            started: shown.started,
             ended: shown.ended,
             state: match &shown.state {
                 ScriptRunStateOwned::Computing | ScriptRunStateOwned::Waiting if self.control.is_paused() => ScriptRunStateOwned::Paused,
@@ -330,14 +335,18 @@ impl Runs {
     /// # Errors
     ///
     /// [StartError].
-    pub fn start(&self, mut new: NewRun) -> Result<Started, StartError> {
+    pub fn start(&self, new: NewRun) -> Result<Started, StartError> {
+        self.begin(new, Control::default()).map(|run| Started(run.id))
+    }
+
+    /// Starts `new`, held by `control`, on a thread of its own.
+    fn begin(&self, mut new: NewRun, control: Control) -> Result<Arc<Run>, StartError> {
         let run = {
             let mut kept = locked(&self.0);
             if kept.closing.contains(&new.of.session) {
                 return Err(StartError::Closing);
             }
-            let running = kept.runs.values().filter(|run| locked(&run.shown).ended.is_none()).count();
-            if running >= SCRIPT_RUNS_MAX {
+            if kept.running() >= SCRIPT_RUNS_MAX && (control.waits_for_go() || !kept.ends_a_ready_one()) {
                 return Err(StartError::Full);
             }
             while kept.runs.len() >= RUNS_KEPT_MAX {
@@ -350,13 +359,13 @@ impl Runs {
             let run = Arc::new(Run {
                 id,
                 of: new.of,
-                started,
                 time: new.time.clone(),
                 file: Mutex::new(OutputFile::new(new.output_folder.clone(), id.0.to_string(), &new.limits)),
-                control: Control::default(),
+                control,
                 guarding: Guarding::new(new.guards.take(), kept.levels.clone(), id.0.into()),
                 guarded_paths: Mutex::default(),
                 shown: Mutex::new(Shown {
+                    started,
                     state: ScriptRunStateOwned::Computing,
                     at: None,
                     progress: None,
@@ -373,18 +382,19 @@ impl Runs {
             kept.runs.insert(id, run.clone());
             run
         };
-        let id = run.id;
-        let thread = std::thread::Builder::new().name(format!("script {}", id.0));
-        let others = self.0.clone();
-        if let Err(error) = thread.spawn(move || work(new, &run, &others)) {
-            locked(&self.0).runs.remove(&id);
+        let thread = std::thread::Builder::new().name(format!("script {}", run.id.0));
+        let (own, others) = (run.clone(), self.0.clone());
+        if let Err(error) = thread.spawn(move || work(new, &own, &others)) {
+            locked(&self.0).runs.remove(&run.id);
             return Err(StartError::Thread(error));
         }
-        Ok(Started(id))
+        Ok(run)
     }
 
+    /// The run `run`; `None` for one that was not let go too, as nobody is told of it.
     pub(crate) fn run(&self, run: ScriptRunId) -> Option<Arc<Run>> {
-        locked(&self.0).runs.get(&run).cloned()
+        let run = locked(&self.0).runs.get(&run).cloned();
+        run.filter(|run| !run.control.waits_for_go())
     }
 
     /// Notes that the command the run of `actor` calls waits for a person's approval, or with `is_asking` false that it
@@ -415,14 +425,14 @@ impl Runs {
         runs.runs.values().map(|run| run.of).find(|of| of.actor == actor).map(|of| of.started_by)
     }
 
-    /// The runs of `session`, the newest first.
+    /// The runs of `session`, the newest first, without those that only stand ready.
     #[must_use]
     pub fn list(&self, session: SessionId) -> MaxLen<Vec<ScriptRunOwned>, RUNS_KEPT_MAX> {
         let runs: Vec<_> = locked(&self.0)
             .runs
             .values()
             .rev()
-            .filter(|run| run.of.session == session)
+            .filter(|run| run.of.session == session && !run.control.waits_for_go())
             .take(RUNS_KEPT_MAX)
             .cloned()
             .collect();
@@ -501,6 +511,9 @@ struct Ending<'r> {
 
 impl Drop for Ending<'_> {
     fn drop(&mut self) {
+        if self.run.control.waits_for_go() {
+            return ready::never_went(self.run, self.others);
+        }
         let broke = || {
             let message = "the script's thread broke: this is a bug of the app".to_owned();
             Err(Fault { kind: FaultKind::Died, at: None, message })
@@ -551,6 +564,10 @@ fn work(new: NewRun, run: &Arc<Run>, others: &Mutex<Kept>) {
     let host: Arc<dyn Host> = own.clone();
     // a language that panics is told as such, after the values are back
     let ran = catch_unwind(AssertUnwindSafe(|| language.run(&text, &host, &limits)));
+    // a script that asked for nothing is through before its time; one that never went leaves nothing to clean up
+    if !run.control.wait_for_go() {
+        return;
+    }
     // its `on_end` did not run, so nothing else switches off what it left on: this is no choice of the settings
     let has_died = match &ran {
         Ok(ran) => matches!(ran, Err(fault) if fault.kind == FaultKind::Died),

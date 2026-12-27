@@ -94,6 +94,7 @@ impl RunHost {
 
     /// [Self::wait], which calls `at_stop` when the script is to end before `future` is ready, while that still stands.
     fn wait_or<T>(&self, state: ScriptRunStateOwned, future: impl Future<Output = T>, at_stop: impl FnOnce()) -> Result<T, HostError> {
+        self.begins()?;
         self.rests();
         self.hold();
         self.keep_pace();
@@ -115,6 +116,16 @@ impl RunHost {
             pace.computes(self.time.now());
         }
         done.ok_or(HostError::Stopped)
+    }
+
+    /// Waits until the run is let go, where it stands ready for its time (SCR-13). All the script asks of its host does so
+    /// first, and only what it computes by itself goes on.
+    fn begins(&self) -> Result<(), HostError> {
+        if self.run.control.wait_for_go() {
+            Ok(())
+        } else {
+            Err(HostError::Stopped)
+        }
     }
 
     /// The script waits from now on, for a command or a time.
@@ -370,6 +381,7 @@ impl Host for RunHost {
     }
 
     fn call(&self, call: &Call) -> Result<Value, HostError> {
+        self.begins()?;
         if matches!(call.op, Op::Write(_)) {
             self.keep_before(&call.path)?;
         }
@@ -423,6 +435,8 @@ impl Host for RunHost {
     }
 
     fn now(&self) -> SessionTime {
+        // one that is never let go ends at its next step, whatever it reads here
+        self.begins().ok();
         self.time.now()
     }
 
@@ -431,11 +445,15 @@ impl Host for RunHost {
     }
 
     fn print(&self, text: &str) {
-        self.run.print(text);
+        if self.begins().is_ok() {
+            self.run.print(text);
+        }
     }
 
     fn progress(&self, progress: RunProgress) {
-        self.run.change(|shown| shown.progress = Some(progress));
+        if self.begins().is_ok() {
+            self.run.change(|shown| shown.progress = Some(progress));
+        }
     }
 
     fn at(&self, place: TextPlace) {
@@ -463,6 +481,10 @@ impl Host for RunHost {
     }
 
     fn ending(&self) {
+        // the time of its `on_end` counts from the go; without one there is nothing to clean up, and it gets none
+        if self.begins().is_err() {
+            return;
+        }
         self.run.control.ends_at(self.end());
         self.show(ScriptRunStateOwned::Ending);
     }

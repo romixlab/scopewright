@@ -153,10 +153,12 @@ impl Stage for FakeStage {
         track.began(&met, how.map(|(run, _)| run));
     }
 
-    fn leave(&self, _track: &Arc<Track>, left: Left) {
+    fn leave(&self, track: &Arc<Track>, left: Left) {
         let mut seen = locked(&self.0);
         let now = seen.now;
         seen.left.push((left, now));
+        drop(seen);
+        track.stretches.end(left.entry);
     }
 
     fn prepare(&self, _track: &Arc<Track>, met: Met) {

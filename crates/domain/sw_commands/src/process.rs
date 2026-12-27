@@ -81,6 +81,8 @@ pub struct Process {
     pub(crate) scripts: Arc<sw_scripts::Scripting>,
     /// How the scripts tied to places of the timeline go (SCR-13).
     pub(crate) script_track: sw_script_track::Tracks,
+    /// The notices of scripts and agents that no window showed yet (SCR-13).
+    pub(crate) notices: crate::notify::Notices,
     /// The start page of this PC, as the commands and the window share it (SCR-13).
     pub(crate) start_desk: sw_script_track::StartDesk,
     /// The scripts that show the items of tracks (SCR-12).
@@ -199,6 +201,7 @@ impl Process {
             firmware: Arc::default(),
             scripts: common.scripts.clone(),
             script_track: sw_script_track::Tracks::default(),
+            notices: crate::notify::Notices::default(),
             start_desk: sw_script_track::StartDesk::default(),
             looks: sw_looks::Looks::default(),
             photographer: Mutex::default(),

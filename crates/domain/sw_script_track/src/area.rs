@@ -254,6 +254,8 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
         }
         if me.kind == ActorKind::Person {
             track.stop_all();
+        } else {
+            track.bench.stop_of(me.id);
         }
         session.note(ChangeKind::Scripts);
         Ok(())
@@ -318,9 +320,9 @@ fn moved(place: EntryPlace, when: EntryWhen) -> Reply<EntryEdit> {
     Ok(EntryEdit { entry: None, to: Some(target(place)?) })
 }
 
-/// Refuses an entry `at` a place that `when` never starts, or this version does not; `None` for one whose place is gone.
+/// Refuses an entry `at` a place that `when` never starts; `None` for one whose place is gone.
 fn startable(at: Option<EntryPlace>, when: EntryWhen) -> Reply<()> {
-    fits(at, when).and_then(|()| built(at, when)).map_err(|why| invalid(0, why))
+    fits(at, when).map_err(|why| invalid(0, why))
 }
 
 /// Whether what `when` says goes with the place `at`: a check sits on a track, and nothing else does.
@@ -335,17 +337,6 @@ fn fits(at: Option<EntryPlace>, when: EntryWhen) -> Result<(), &'static str> {
         (Some(EntryPlace::OnTrack { .. }), EntryRuns::AsCheck) | (None, _) => Ok(()),
         (_, EntryRuns::AsCheck) => Err("a check sits on the stretch of a track"),
         (Some(EntryPlace::OnTrack { .. }), _) => Err("only a check sits on a track"),
-        _ => Ok(()),
-    }
-}
-
-/// Refuses what is not started yet, so that nobody waits for it.
-// TODO(SCR-13): each piece takes its line out: stretches, recordings, checks.
-const fn built(at: Option<EntryPlace>, when: EntryWhen) -> Result<(), &'static str> {
-    match (at, when.runs) {
-        (_, EntryRuns::WhileRecording) => Err("this version does not start entries with a recording"),
-        (_, EntryRuns::AsCheck) => Err("this version does not run checks"),
-        (Some(EntryPlace::Stretch(_)), _) => Err("this version starts only entries at a time"),
         _ => Ok(()),
     }
 }

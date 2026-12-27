@@ -122,6 +122,15 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
         "scripts.run" => {
             known.insert("RUN", ok.clone());
         }
+        "scripts.entries.put" => {
+            known.insert("ENTRY", ok.clone());
+        }
+        "scripts.entries.list" => {
+            known.insert("VERSION", ok["entries"][0]["version"].clone());
+        }
+        "scripts.entries.change" => {
+            known.insert("VERSION", ok.clone());
+        }
         "devices.pw0.console[0].bytes" => {
             known.insert("NEXT", answer["next"].clone());
         }

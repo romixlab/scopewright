@@ -2,6 +2,7 @@
 
 use super::{approved, who};
 use crate::process::Process;
+use crate::tour;
 use std::sync::Arc;
 use sw_layouts_api::{TILE_NODES_MAX, TILE_STEPS_MAX, TileNodeOwned, TileStepOwned, TilesError};
 use sw_session_host::lock::locked;
@@ -35,24 +36,37 @@ impl<'a> TilesLevel<'a> {
         let is_approved = approved(self.process, cx, path);
         let tiler = self.tiler()?;
         let who = who(self.process, cx)?;
+        let is_led = tour::may_arrange(self.process, cx, who.actor).await?;
         let plan = self.process.told().planned(&who, wish, is_approved).await.map_err(CallError::Api)?;
         if plan.after.is_like(&plan.before) {
             return Ok(());
         }
         let now = self.process.clock.now();
         let goes_on = locked(&self.process.tiling).running(&plan.desk, who.actor, now);
-        let is_told = who.is_agent() && !goes_on && matches!(wish, Wish::Steps(_));
+        let is_told = who.is_agent() && !is_led && !goes_on && matches!(wish, Wish::Steps(_));
         let name = is_told.then(|| self.process.actors.name_of(who.actor)).flatten();
         let order = Order { desk: plan.desk.clone(), tiles: plan.after.clone(), notice: name };
+        locked(&self.process.tiling).order(&plan.desk, now + TILES_WAIT_MAX);
         let done = tiler.arrange(order);
         let expired = self.process.clock.sleep_until(now + TILES_WAIT_MAX);
         let done = futures_lite::future::or(done, async {
             expired.await;
             Err(TilesError::Late)
         });
-        done.await.map_err(CallError::Api)?;
+        let done = done.await;
         let shown = self.process.clock.now();
-        locked(&self.process.tiling).note(&who, &plan, (wish, goes_on, shown));
+        {
+            let mut tiling = locked(&self.process.tiling);
+            tiling.order_done(&plan.desk);
+            done.map_err(CallError::Api)?;
+            if is_led {
+                tiling.note_toured(&plan);
+            }
+            tiling.note(&who, &plan, (wish, goes_on, shown));
+        }
+        if !who.is_agent() {
+            tour::hand_on(self.process, plan.desk.session);
+        }
         Ok(())
     }
 }

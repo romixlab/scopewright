@@ -241,6 +241,8 @@ pub enum ScriptEntryState<'i> {
     Waiting,
     /// Its script runs.
     Running(ScriptRunId),
+    /// Its script was told to stop and cleans up.
+    Ending(ScriptRunId),
     /// Its script ran to its end.
     Ran(ScriptRunId),
     /// Its script was stopped.

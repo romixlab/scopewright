@@ -11,6 +11,7 @@ mod marks;
 mod observing;
 pub mod readings;
 pub mod record;
+mod registers;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sound_take;
 pub mod sources;

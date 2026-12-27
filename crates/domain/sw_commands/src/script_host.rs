@@ -9,12 +9,13 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard};
 use sw_actors::{Actors, Connection, ProjectKey};
 use sw_api::{Caller, ScopewrightByPath};
-use sw_api_types::{ActorId, EntryRef, SessionId};
+use sw_api_types::{ActorId, EntryRef, SessionId, SessionTime, TrackRef};
 use sw_script::{Api, Guards};
 use sw_script_api::{
-    ChecksOwned, EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse, ScriptsError,
+    BenchReportOwned, ChecksOwned, EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse,
+    ScriptsError,
 };
-use sw_script_track::{EntriesArea, StartArea, StartDesk, StartHost, TrackHost, Tracks};
+use sw_script_track::{Analysed, EntriesArea, StartArea, StartDesk, StartHost, TrackHost, Tracks};
 use sw_scripts::{ScriptDraft, ScriptHost, ScriptedSession, Scripting, ScriptsEnd, StaysOn};
 use sw_session::{Editor, ItemError, Tapes};
 use sw_session_api::{ChangeKind, SessionInfoOwned};
@@ -24,6 +25,7 @@ use sw_session_host::{Clock, Tasks};
 use sw_view_api::CaptionOwned;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
+use ww_si::Nanos;
 
 impl ScriptedSession for Session {
     fn id(&self) -> SessionId {
@@ -197,7 +199,7 @@ impl TrackHost for Process {
 
     fn let_move(&self, session: &Session, actor: ActorId) {
         // with as many actors present as the view shows, the script's own moves are refused, which it says itself
-        if session.view().follow(actor, true).is_ok() {
+        if session.view().lead(actor).is_ok() {
             session.publish_presence();
         }
     }
@@ -207,12 +209,23 @@ impl TrackHost for Process {
         Caller::in_context(Arc::new(commands.served()), cx.clone())
     }
 
+    fn analysed(&self, session: &Session) -> Analysed {
+        let lanes = sw_jobs::scripted::list(session);
+        let jobs = session.work.jobs().list().cloned().collect();
+        Analysed { lanes, jobs }
+    }
+
     fn tour_began(&self, session: &Session, entry: EntryRef, actor: ActorId) {
         crate::tour::began(self, session, entry, actor);
     }
 
     fn tour_ended(&self, session: &Session, entry: EntryRef) {
         crate::tour::ended(self, session, entry);
+    }
+
+    fn newest(&self, session: &Session, track: TrackRef) -> Option<SessionTime> {
+        let end = SessionTime::new(Nanos::new(i64::MAX));
+        sw_track_reads::value_at(session, track, end).ok()?.map(|item| item.at)
     }
 
     fn edit_entries(
@@ -235,6 +248,11 @@ impl Commands {
     /// The checks of the shown session and what each found last (SCR-13).
     pub fn script_checks(&self) -> ChecksOwned {
         sw_script_track::checks_found(&self.process, &self.shown())
+    }
+
+    /// How the last bench run of the shown session went, or goes (SCR-13).
+    pub fn script_bench(&self) -> Option<BenchReportOwned> {
+        sw_script_track::bench_reported(&*self.process, &self.shown())
     }
 
     /// The caption under the timeline of the shown session (SCR-13).

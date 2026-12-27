@@ -3,6 +3,7 @@
 
 use crate::agreed::part;
 use crate::area::EntriesArea;
+use crate::checks::Analysed;
 use crate::engine::{Entry, Left, Met};
 use crate::follow::{Stage, follow};
 use crate::list::{Held, held};
@@ -10,9 +11,9 @@ use crate::stretch;
 use crate::track::{By, NotStarted, Track, Tracks};
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::{Connection, ProjectKey};
-use sw_api_types::{ActorId, ActorKind, EntryRef, SessionTime};
+use sw_api_types::{ActorId, ActorKind, EntryRef, SessionTime, TrackRef};
 use sw_script_api::{ENTRIES_MAX, EntriesError, EntrySkipped, ScriptRunId, ScriptsError};
-use sw_scripts::{Entering, Look, ScriptHost, ScriptedSession as _};
+use sw_scripts::{Entering, Look, Prepared, ScriptHost, ScriptedSession as _};
 use sw_session::{Editor, ItemError, Tapes};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
@@ -25,6 +26,8 @@ use wire_weaver::call::{BoxFuture, CallError, Error};
 const FOLLOW_TASK: &str = "sw-script-track";
 /// The name of the work that starts one script.
 const START_TASK: &str = "sw-script-entry";
+/// The name of the work that makes one script ready.
+const PREPARE_TASK: &str = "sw-script-ahead";
 /// The name of the work that ends a stretch play left.
 const LEAVE_TASK: &str = "sw-script-leave";
 
@@ -39,6 +42,9 @@ pub trait TrackHost: ScriptHost {
     /// Lets `actor` move the view of `session` as long as it is connected.
     fn let_move(&self, session: &Self::Session, actor: ActorId);
 
+    /// When the newest item of `track` starts; `None` for a track without one, or one that does not read.
+    fn newest(&self, session: &Self::Session, track: TrackRef) -> Option<SessionTime>;
+
     /// Runs `edit` as the caller of `cx`, and notes the entry it made. `refused` gives the answer to an error the commands
     /// have a variant for.
     ///
@@ -52,6 +58,9 @@ pub trait TrackHost: ScriptHost {
         edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<EntryRef, ItemError>,
         refused: impl FnOnce(&ItemError) -> Option<EntriesError>,
     ) -> Result<EntryRef, CallError<EntriesError>>;
+
+    /// The lanes the analysis scripts of `session` made, and its jobs.
+    fn analysed(&self, session: &Self::Session) -> Analysed;
 
     /// The commands as the caller of `cx`, through the gate.
     fn caller(self: &Arc<Self>, cx: &CallContext) -> sw_api::Caller;
@@ -172,6 +181,12 @@ impl<H: TrackHost> Stage for Playing<H> {
 
     fn begin(&self, track: &Arc<Track>, met: Met) {
         let Some((host, session)) = self.open() else { return };
+        let ready = track.by().and_then(|by| Some((by, track.ahead.take(&met, by)?)));
+        if let Some(how) = ready.and_then(|(by, ready)| let_go(&host, &session, track, (by, &met), ready)) {
+            track.began(&met, how);
+            session.note(ChangeKind::Scripts);
+            return;
+        }
         let (tasks, started) = (host.tasks().clone(), track.clone());
         let work = async move {
             let how = start(&host, &session, &started, &met).await;
@@ -185,14 +200,29 @@ impl<H: TrackHost> Stage for Playing<H> {
 
     fn leave(&self, track: &Arc<Track>, left: Left) {
         let Some((host, session)) = self.open() else { return };
-        let (tasks, track) = (host.tasks().clone(), track.clone());
-        let work = async move { stretch::leave(&host, &session, &track, left).await };
+        let (tasks, of) = (host.tasks().clone(), track.clone());
+        let work = async move { stretch::leave(&host, &session, &of, left).await };
         // without a task the run goes on until its own end: play goes on too, and nobody waits for it
-        tasks.spawn(LEAVE_TASK, Box::pin(work)).ok();
+        if tasks.spawn(LEAVE_TASK, Box::pin(work)).is_err() {
+            track.stretches.end(left.entry);
+        }
     }
 
-    // TODO(SCR-13): each script starts its process when it is due
-    fn prepare(&self, _track: &Arc<Track>, _met: Met) {}
+    fn prepare(&self, track: &Arc<Track>, met: Met) {
+        // a page has no processes for scripts
+        if cfg!(target_arch = "wasm32") {
+            return;
+        }
+        let (Some(by), Some((host, session))) = (track.by(), self.open()) else {
+            return;
+        };
+        let Some(turn) = track.ahead.begins(&met, by) else { return };
+        let (tasks, asked) = (host.tasks().clone(), track.clone());
+        let work = async move { asked.ahead.made(turn, make_ready(&host, &session, (by, &met)).await) };
+        if tasks.spawn(PREPARE_TASK, Box::pin(work)).is_err() {
+            track.ahead.made(turn, None);
+        }
+    }
 
     fn changed(&self) {
         if let Some((_, session)) = self.open() {
@@ -206,23 +236,29 @@ async fn start<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &A
     let Some(by) = track.by() else {
         return Err(NotStarted::Refused("who asked to play is gone".to_owned()));
     };
+    start_for(host, session, track, met, by).await
+}
+
+/// Starts the script of `met` for `by`.
+pub(crate) async fn start_for<H: TrackHost>(
+    host: &Arc<H>,
+    session: &Arc<H::Session>,
+    track: &Arc<Track>,
+    met: &Met,
+    by: By,
+) -> Result<ScriptRunId, NotStarted> {
     let area = EntriesArea::new(host);
-    let found = held::<H>(session).into_iter().find(|held| held.shown.id == met.entry.entry);
-    let entry = found.ok_or(NotStarted::Skipped(EntrySkipped::Changed))?;
+    let entry = entry_of::<H>(session, met).ok_or(NotStarted::Skipped(EntrySkipped::Changed))?;
     let why = Mutex::new(None);
-    let may = |look: &Look| match allowed(&area, session, (by, met), (&entry, look)) {
+    let is_there = || track.is_there(met).then_some(()).ok_or(NotStarted::Left);
+    let may = |look: &Look| match is_there().and_then(|()| allowed(&area, session, (by, met), (&entry, look))) {
         Ok(()) => true,
         Err(refused) => {
             *locked(&why) = Some(refused);
             false
         }
     };
-    let joined = |actor| {
-        track.joined(met, actor, host.clock().now());
-        if !by.is_agents {
-            host.let_move(session, actor);
-        }
-    };
+    let joined = |actor| joins(host, session, track, (by, met), actor);
     let entering = Entering { may: Some(Box::new(may)), seen: None, joined: Box::new(joined) };
     let cx = host.context(by.connection, session.key());
     let run = area.scripts().enter(&cx, met.entry.script, entering).await;
@@ -234,8 +270,59 @@ async fn start<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &A
     })
 }
 
+/// The entry play met, as the project holds it now.
+fn entry_of<H: TrackHost>(session: &H::Session, met: &Met) -> Option<Held> {
+    held::<H>(session).into_iter().find(|held| held.shown.id == met.entry.entry)
+}
+
+/// Notes that the run of `actor` begins for `met`, before its script does anything.
+fn joins<H: TrackHost>(host: &Arc<H>, session: &H::Session, track: &Track, (by, met): (By, &Met), actor: ActorId) {
+    track.joined(met, actor, host.clock().now());
+    if !by.is_agents {
+        host.let_move(session, actor);
+    }
+    if stretch::is_stretch(&met.entry) {
+        host.tour_began(session, met.entry.entry, actor);
+    }
+}
+
+/// Makes the script of `met` ready for `by`. `None` when it may not start as it is now, and when no process is free: what is
+/// to be said of that is said at its time.
+async fn make_ready<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, (by, met): (By, &Met)) -> Option<Prepared> {
+    let area = EntriesArea::new(host);
+    let entry = entry_of::<H>(session, met)?;
+    let cx = host.context(by.connection, session.key());
+    let look = area.scripts().look(&cx, met.entry.script).await.ok()?;
+    allowed(&area, session, (by, met), (&entry, &look)).ok()?;
+    area.scripts().prepare(&cx, met.entry.script).await.ok()
+}
+
+/// Lets the run `ready` go for `met`, when the entry may start its script as both are now. `None` when it ended while it stood
+/// ready, so that the script is to start anew.
+fn let_go<H: TrackHost>(
+    host: &Arc<H>,
+    session: &Arc<H::Session>,
+    track: &Track,
+    (by, met): (By, &Met),
+    ready: Prepared,
+) -> Option<Result<ScriptRunId, NotStarted>> {
+    let Some(entry) = entry_of::<H>(session, met) else {
+        return Some(Err(NotStarted::Skipped(EntrySkipped::Changed)));
+    };
+    if let Err(why) = allowed(&EntriesArea::new(host), session, (by, met), (&entry, ready.look())) {
+        return Some(Err(why));
+    }
+    joins(host, session, track, (by, met), ready.actor());
+    match ready.go() {
+        Ok(run) => Some(Ok(run)),
+        Err(CallError::Api(ScriptsError::UnknownScript)) => Some(Err(NotStarted::Skipped(EntrySkipped::ScriptGone))),
+        Err(CallError::Api(ScriptsError::Changed { .. })) => Some(Err(NotStarted::Skipped(EntrySkipped::Changed))),
+        Err(_) => None,
+    }
+}
+
 /// Whether the entry play met may start its script, which is as `look` says.
-fn allowed<H: TrackHost>(
+pub(crate) fn allowed<H: TrackHost>(
     area: &EntriesArea<'_, H>,
     session: &H::Session,
     (by, met): (By, &Met),

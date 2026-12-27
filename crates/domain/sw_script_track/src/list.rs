@@ -92,6 +92,7 @@ pub fn listed<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> EntryListOwn
     let mut states = track.states(|run| host.scripting().runs.status(run));
     let info = |entry: Held| {
         let (state, late) = states.remove(&entry.shown.id).unwrap_or((ScriptEntryStateOwned::Idle, None));
+        let state = track.armed.shown(entry.shown.id, state);
         ScriptEntryInfoOwned {
             entry: entry.shown.id,
             version: entry.shown.version,

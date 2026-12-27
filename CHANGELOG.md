@@ -8,6 +8,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Scripts run over a span of the timeline: they start as play enters it and end as it leaves (SCR-13).
+- Scripts on the timeline show captions, wait for Next, and put the tiles back after their stretch (SCR-13).
+- Run the scripts of a selected span on the bench, with a new recording and each step's lateness (SCR-13).
+- Check a selected span of a track against limits; the lane shows the result, a report exports it (SCR-13).
+- `scopewright check FILE` runs a project's checks, exits with 0 or 1, and writes JSON or a report page (SCR-13).
+- Entries set to "while recording" start their scripts with a recording; scripts and agents show short notices (SCR-13).
+- Example scripts for the timeline, a guide topic for agents, and a page about entries, benches, checks and triggers (SCR-13).
+- `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
+- `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
+- `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).
 - `library.boards`, `library.board` and `library.board_pins` tell a circuit board's parts and pins, read from its snapshot (DEV-39).
 - `layouts.panel_lanes`, `layouts.set_panel_lane` and `view.show_target` are declared for small lanes in panels; no panel has one yet (TL-379).
 - The setting `live.memory` bounds the RAM of the open panels' live values, 8 MiB by default (REC-25).
@@ -189,6 +199,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Scripts on the timeline start on their time: play makes them ready up to 2 s ahead (SCR-13).
 - The board in the Pins and Device panels and the dips of the Power panel grow with their tile (DEV-2).
 - The Portwright's picture is drawn from its KiCad file; a chip's pad lights with what it carries (DEV-39).
 - Scripts of an older project run only once brought in; each then asks as new (SCR-1).
@@ -227,6 +238,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The registers of an I2C bus start with no chip: the person chooses it, and no BQ76952 is assumed (I2C-3).
+- One unreadable value of a bursts preset falls back alone and is named; the other presets stay (TL-15).
 - Each view button of the device list opens its view, also a dongle's; one the firmware lacks is off (DEV-1).
 - The Meter panel's charts keep 8 s while the meter is recorded, and start empty (PWR-2).
 - The Meter panel says in a fixed place who feeds whom, and draws back flow under the zero line (PWR-2).

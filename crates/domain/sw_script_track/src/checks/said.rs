@@ -142,6 +142,7 @@ fn text(value: &FieldValueOwned) -> String {
         FieldValueOwned::Integer { value, unit } => with_unit(value.to_string(), unit),
         FieldValueOwned::Number { value, unit } => with_unit(value.to_string(), unit),
         FieldValueOwned::Text(text) => text.to_string(),
+        FieldValueOwned::Unknown(_) => "a value of a newer version".to_owned(),
     }
 }
 

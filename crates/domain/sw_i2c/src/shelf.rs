@@ -2,19 +2,16 @@
 //!
 //! A file is named after its bus, `pw0.i2c[0].json`, and reads as a person would write it down:
 //! `{"format": "scopewright-i2c-list", "version": 1, "transactions": [{"name": "WHO_AM_I", "addr": "0x68",
-//! "write": "75", "read": 1}]}`. A transaction with `write` and no `read` is a write, with `read` and no `write` a
-//! read, with both a write-read.
+//! "write": "75", "read": 1}]}`.
 
-use crate::text::{TextError, address_text, bytes_text, parse_address, parse_bytes};
+use crate::names::Bus;
+use crate::saved::Saved;
 use core::fmt;
 use serde::{Deserialize, Serialize};
 use std::fs;
 use std::io::{self, Read as _, Write as _};
 use std::path::PathBuf;
-use sw_library_api::{
-    I2C_LISTS_MAX, I2C_TRANSACTIONS_MAX, I2C_WRITE_MAX, I2C_WRITE_READ_MAX, I2cListOwned, I2cTransactionKindOwned, I2cTransactionOwned,
-    NAME_MAX,
-};
+use sw_library_api::{I2C_LISTS_MAX, I2C_TRANSACTIONS_MAX, I2cListOwned};
 use ww_api::prelude::*;
 use ww_si::Bytes;
 
@@ -28,53 +25,9 @@ const EXTENSION: &str = "json";
 const FILE_MAX: Bytes<u64> = Bytes::new(256 * 1024);
 /// Most entries of the folder looked at for the buses.
 const ENTRIES_SCANNED_MAX: usize = 4 * I2C_LISTS_MAX;
-/// Longest role, in bytes.
-pub const ROLE_MAX: usize = 32;
-/// Longest bus path, in bytes.
-pub const PATH_MAX: usize = 128;
-
-/// An I2C bus a list is saved for: a device's role and the bus's path in its API.
-#[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord, Hash)]
-pub struct Bus {
-    role: String,
-    path: String,
-}
-
-impl Bus {
-    /// The bus at `path` ("i2c\[0\]") of the device of `role` ("pw0").
-    ///
-    /// # Errors
-    ///
-    /// [ShelfError::BadBus] for a role with anything but letters, digits, `-` and `_`, or a path with anything but
-    /// those, `.`, `[` and `]`, or for either empty or too long.
-    pub fn new(role: &str, path: &str) -> Result<Self, ShelfError> {
-        let plain = |c: char| c.is_ascii_alphanumeric() || c == '-' || c == '_';
-        let role_ok = (1..=ROLE_MAX).contains(&role.len()) && role.chars().all(plain);
-        let path_ok = (1..=PATH_MAX).contains(&path.len())
-            && path.chars().all(|c| plain(c) || matches!(c, '.' | '[' | ']'))
-            && !path.starts_with('.');
-        if !role_ok || !path_ok {
-            return Err(ShelfError::BadBus);
-        }
-        Ok(Self { role: role.to_owned(), path: path.to_owned() })
-    }
-
-    /// The device's role.
-    pub fn role(&self) -> &str {
-        &self.role
-    }
-
-    /// The bus's path in the device's API.
-    pub fn path(&self) -> &str {
-        &self.path
-    }
-}
-
 /// Why a list could not be read or saved.
 #[derive(Debug)]
 pub enum ShelfError {
-    /// The role or path names no bus a list can be saved for.
-    BadBus,
     /// The folder or a file could not be read or written.
     Io(io::Error),
     /// A file is no list this version reads.
@@ -86,7 +39,6 @@ pub enum ShelfError {
 impl fmt::Display for ShelfError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::BadBus => f.write_str("no I2C bus a list can be saved for"),
             Self::Io(e) => write!(f, "the I2C list could not be read or written: {e}"),
             Self::NotAList(why) => write!(f, "the file is no I2C list: {why}"),
             Self::TooMany => write!(f, "a list holds at most {I2C_TRANSACTIONS_MAX} transactions"),
@@ -98,7 +50,7 @@ impl std::error::Error for ShelfError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
             Self::Io(e) => Some(e),
-            Self::BadBus | Self::NotAList(_) | Self::TooMany => None,
+            Self::NotAList(_) | Self::TooMany => None,
         }
     }
 }
@@ -109,56 +61,6 @@ struct File {
     format: String,
     version: u32,
     transactions: Vec<Saved>,
-}
-
-/// A transaction as a list file holds it.
-#[derive(Serialize, Deserialize)]
-struct Saved {
-    #[serde(default)]
-    name: String,
-    addr: String,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    write: Option<String>,
-    #[serde(default, skip_serializing_if = "Option::is_none")]
-    read: Option<u16>,
-}
-
-impl Saved {
-    fn of(transaction: &I2cTransactionOwned) -> Self {
-        let (write, read) = match &transaction.kind {
-            I2cTransactionKindOwned::Write { data } => (Some(bytes_text(data)), None),
-            I2cTransactionKindOwned::Read { len } => (None, Some(len.get())),
-            I2cTransactionKindOwned::WriteRead { write, len } => (Some(bytes_text(write)), Some(len.get())),
-            I2cTransactionKindOwned::Unknown(_) => (None, None),
-        };
-        Self {
-            name: transaction.name.to_string(),
-            addr: address_text(transaction.addr),
-            write,
-            read,
-        }
-    }
-
-    fn transaction(&self) -> Result<I2cTransactionOwned, ShelfError> {
-        let bad = |e: TextError| ShelfError::NotAList(e.to_string());
-        let addr = parse_address(&self.addr).map_err(bad)?;
-        let kind = match (&self.write, self.read) {
-            (Some(write), None) => I2cTransactionKindOwned::Write { data: bytes::<I2C_WRITE_MAX>(write)? },
-            (None, Some(len)) => I2cTransactionKindOwned::Read { len: Bytes::new(len) },
-            (Some(write), Some(len)) => {
-                I2cTransactionKindOwned::WriteRead { write: bytes::<I2C_WRITE_READ_MAX>(write)?, len: Bytes::new(len) }
-            }
-            (None, None) => return Err(ShelfError::NotAList(String::from("a transaction writes or reads"))),
-        };
-        let name = MaxLen::new(self.name.clone()).map_err(|_| ShelfError::NotAList(format!("a name is at most {NAME_MAX} bytes")))?;
-        Ok(I2cTransactionOwned { name, addr, kind })
-    }
-}
-
-/// The bytes `text` names, at most `MAX`.
-fn bytes<const MAX: usize>(text: &str) -> Result<MaxLen<Vec<u8>, MAX>, ShelfError> {
-    let data = parse_bytes(text, MAX).map_err(|e| ShelfError::NotAList(e.to_string()))?;
-    MaxLen::new(data).map_err(|_| ShelfError::NotAList(format!("at most {MAX} bytes")))
 }
 
 /// The saved lists in one folder.
@@ -217,7 +119,12 @@ impl Shelf {
         if file.format != FORMAT || file.version != FORMAT_VERSION {
             return Err(ShelfError::NotAList(format!("{} version {}", file.format, file.version)));
         }
-        let transactions: Vec<_> = file.transactions.iter().map(Saved::transaction).collect::<Result<_, _>>()?;
+        let transactions: Vec<_> = file
+            .transactions
+            .iter()
+            .map(Saved::transaction)
+            .collect::<Result<_, _>>()
+            .map_err(|e| ShelfError::NotAList(e.to_string()))?;
         let transactions = MaxLen::new(transactions).map_err(|_| ShelfError::TooMany)?;
         Ok(I2cListOwned { transactions })
     }
@@ -251,7 +158,7 @@ impl Shelf {
 
     /// The file of the list of `bus`.
     fn file(&self, bus: &Bus) -> PathBuf {
-        self.folder.join(format!("{}.{}.{EXTENSION}", bus.role, bus.path))
+        self.folder.join(format!("{}.{}.{EXTENSION}", bus.role(), bus.path()))
     }
 }
 
@@ -292,14 +199,6 @@ mod tests {
         assert!(text.contains(r#""addr": "0x68""#) && text.contains(r#""write": "75""#), "{text}");
         shelf.save(&bus, &I2cListOwned { transactions: MaxLen::default() }).expect("deleted");
         assert!(shelf.buses().expect("listed").is_empty());
-    }
-
-    #[test]
-    fn a_bus_is_a_plain_role_and_path() {
-        assert!(Bus::new("pw0", "sensors.i2c[1]").is_ok());
-        for (role, path) in [("", "i2c[0]"), ("pw/0", "i2c[0]"), ("pw0", "../x"), ("pw0", ".i2c"), ("pw0", "")] {
-            assert!(matches!(Bus::new(role, path), Err(ShelfError::BadBus)), "{role} {path}");
-        }
     }
 
     #[test]

@@ -40,7 +40,10 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
     }
 
     async fn stop(&self, cx: &CallContext, sources: Option<MaxLen<Vec<SourceRefOwned>, RECORD_SOURCES_MAX>>) -> Reply<StoppedTapeOwned> {
-        sw_recording::record::stop(&**self.process, cx, sources.as_ref().map(|sources| sources.as_slice()))
+        let session = self.process.session(cx)?;
+        let stopped = sw_recording::record::stop(&**self.process, cx, sources.as_ref().map(|sources| sources.as_slice()))?;
+        sw_script_track::recording(self.process, &session, connection(cx), false);
+        Ok(stopped)
     }
 
     async fn state(&self, cx: &CallContext) -> Reply<CaptureState> {
@@ -148,7 +151,14 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
 
     async fn wait_item(&self, cx: &CallContext, wait: WaitSpecOwned) -> Reply<WaitedOwned> {
         let of = self.process.fixed(cx)?;
-        within(&of, sw_track_reads::wait_item(Arc::clone(&of.1), &wait)).await
+        let waited = within(&of, sw_track_reads::wait_item(Arc::clone(&of.1), &wait)).await?;
+        let read = |tracks: &[TrackRef], at| sw_script_track::read_by(self.process, &of.1, connection(cx), (tracks, at));
+        match &waited {
+            WaitedOwned::Item(item) => read(&[item.item.track], item.at),
+            WaitedOwned::TimedOut { until } => read(&wait.tracks, *until),
+            _ => {}
+        }
+        Ok(waited)
     }
 
     async fn questions(&self, _cx: &CallContext) -> Result<JsonTextOwned, CallError<AskErrorOwned>> {

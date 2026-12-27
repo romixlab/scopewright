@@ -16,15 +16,16 @@ mod engine;
 mod fake;
 mod follow;
 mod list;
-mod report;
+pub mod report;
 mod stage;
 mod start;
 mod stretch;
 mod track;
 
 pub use area::EntriesArea;
-pub use armed::recording;
-pub use checks::found as checks_found;
+pub use armed::{read_by, recording};
+pub use bench::reported as bench_reported;
+pub use checks::{Analysed, found as checks_found};
 pub use course::{Course, OFF_COURSE_MAX};
 pub use engine::{Due, Engine, Entry, Left, LeftWhy, Met};
 #[cfg(any(test, feature = "test-support"))]
@@ -34,5 +35,3 @@ pub use list::listed;
 pub use stage::{TrackHost, play_told};
 pub use start::{StartArea, StartDesk, StartHost, StartKeeper, Tried, checked_page};
 pub use track::{By, NotStarted, Step, Track, Tracks};
-// the bench run records with it
-use sw_capture_api as _;

@@ -84,7 +84,11 @@ fn a_signal_outside_its_limits_is_marked_where_it_is() {
         bad((200, 205), "5.5 V", "5.25 V"),
         bad((290, 300), "4.25 V", "4.75 V"),
     ];
-    assert_eq!(found("check_limits", &limits, each_ms(300, supply)), expected, "in time order, in the unit of the signal");
+    assert_eq!(
+        found("check_limits", &limits, each_ms(300, supply)),
+        expected,
+        "in time order, in the unit of the signal"
+    );
 }
 
 #[test]
@@ -123,7 +127,11 @@ fn a_rise_in_time_passes_and_a_slow_one_does_not() {
     for rise in [0, 5, 10] {
         assert_eq!(found("check_rise", &settings, rises_at(rise)), [], "there after {rise} ms");
     }
-    assert_eq!(found("check_rise", &settings, rises_at(11)), [bad((0, 10), "0.5 V", "3 V")], "the highest value in the time");
+    assert_eq!(
+        found("check_rise", &settings, rises_at(11)),
+        [bad((0, 10), "0.5 V", "3 V")],
+        "the highest value in the time"
+    );
 }
 
 #[test]
@@ -161,7 +169,9 @@ fn a_wrong_count_of_edges_fails() {
 #[test]
 fn a_check_without_a_sample_finds_nothing() {
     for name in CHECKS {
-        let settings = Rhai.settings(&example(name), &Limits::default(), Arc::new(|| Go::On)).expect("it names its settings");
+        let settings = Rhai
+            .settings(&example(name), &Limits::default(), Arc::new(|| Go::On))
+            .expect("it names its settings");
         let Value::Map(settings) = settings else {
             panic!("{name}: settings by name")
         };

@@ -68,10 +68,7 @@ impl Language for Processes {
     }
 
     fn run(&self, text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
-        if let Some(open) = &self.open {
-            host.print(open);
-        }
-        program::run(self.program(), text, host, limits)
+        program::run((self.program(), self.open.as_deref()), text, host, limits)
     }
 
     fn analyse(
