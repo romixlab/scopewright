@@ -227,6 +227,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- One unreadable value of a bursts preset falls back alone and is named; the other presets stay (TL-15).
 - Each view button of the device list opens its view, also a dongle's; one the firmware lacks is off (DEV-1).
 - The Meter panel's charts keep 8 s while the meter is recorded, and start empty (PWR-2).
 - The Meter panel says in a fixed place who feeds whom, and draws back flow under the zero line (PWR-2).

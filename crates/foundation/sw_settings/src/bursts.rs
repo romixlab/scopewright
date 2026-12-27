@@ -1,5 +1,6 @@
 //! The settings of the bursts lanes (TL-15): the named presets of the thresholds their menu offers.
 
+use crate::UnreadValue;
 use exact_units::prefix::Deci;
 use exact_units::units::{Decibel, Sample};
 use exact_units::{Count, Fixed, Micros};
@@ -14,6 +15,8 @@ pub type Db = Fixed<Decibel, Deci, i16>;
 pub struct BurstsSettings {
     /// The named presets of the thresholds a bursts lane's menu applies. The first is "Ice crackle", for cracks of ice
     /// in a liquid: short clicks over a loud background.
+    #[serde(deserialize_with = "crate::bursts_read::presets")]
+    #[schemars(with = "Vec<BurstsPreset>")]
     pub presets: Vec<BurstsPreset>,
 }
 
@@ -31,18 +34,9 @@ impl Default for BurstsSettings {
                     gap: Micros::new(3_000),
                     longest: Micros::new(100_000),
                     fft: Count::new(512),
+                    unread: Vec::new(),
                 },
-                BurstsPreset {
-                    name: "Clicks".to_owned(),
-                    channel: 0,
-                    short: Micros::new(250),
-                    long: Micros::new(500_000),
-                    level: Some(Thresholds::db(-70, -76)),
-                    ratio: Some(Thresholds::db(12, 6)),
-                    gap: Micros::new(5_000),
-                    longest: Micros::new(1_000_000),
-                    fft: Count::new(256),
-                },
+                BurstsPreset::clicks(),
             ],
         }
     }
@@ -102,6 +96,27 @@ pub struct BurstsPreset {
     // spirit-level: allow(exact-units-bounds) a power of two no bound says; the session leaves out a preset out of range
     #[schemars(with = "u32")]
     pub fft: Count<Sample, u32>,
+    /// The values its file has and that could not be read; the default stands in for each.
+    #[serde(skip)]
+    pub unread: Vec<UnreadValue>,
+}
+
+impl BurstsPreset {
+    /// The preset "Clicks": what a new bursts lane starts with, and the default of each value.
+    pub(crate) fn clicks() -> Self {
+        Self {
+            name: "Clicks".to_owned(),
+            channel: 0,
+            short: Micros::new(250),
+            long: Micros::new(500_000),
+            level: Some(Thresholds::db(-70, -76)),
+            ratio: Some(Thresholds::db(12, 6)),
+            gap: Micros::new(5_000),
+            longest: Micros::new(1_000_000),
+            fft: Count::new(256),
+            unread: Vec::new(),
+        }
+    }
 }
 
 #[cfg(test)]

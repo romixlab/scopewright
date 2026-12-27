@@ -484,6 +484,42 @@ fn a_bad_value_at_the_start_is_a_warning_and_the_default_stays() {
     h.get_by_label_contains(&format!("Settings: {}:2: `mcp.batch_max`", home.file().display()));
 }
 
+/// A user file with two bursts presets, the first with a time in volts.
+const ONE_BAD_TIME: &str = "[mcp]\nbatch_max = 8\n\
+    [[bursts.presets]]\nname = \"Relay\"\nchannel = 0\nshort = \"0.0003 V\"\nlong = \"0.75 s\"\n\
+    ratio = { on = \"9 dB\", off = \"3 dB\" }\ngap = \"0.004 s\"\nlongest = \"0.2 s\"\nfft = 1024\n\
+    [[bursts.presets]]\nname = \"Knock\"\nchannel = 0\nshort = \"0.001 s\"\nlong = \"1 s\"\n\
+    ratio = { on = \"9 dB\", off = \"3 dB\" }\ngap = \"0.004 s\"\nlongest = \"0.2 s\"\nfft = 1024\n";
+
+#[test]
+fn a_bad_value_of_a_preset_is_a_warning_and_the_file_keeps_the_rest() {
+    let home = Home::with(ONE_BAD_TIME);
+    let layered = home.layered(&[], &[]);
+    let settings = layered.settings();
+    assert_eq!(settings.mcp.batch_max.get(), 8);
+    let presets: Vec<_> = settings.bursts.presets.iter().map(|p| (p.name.as_str(), p.short.get(), p.long.get())).collect();
+    assert_eq!(presets, [("Relay", 250, 750_000), ("Knock", 1_000, 1_000_000)], "the default for the bad time alone");
+    let mut h = app_started(TestSession::new("roman", [1; 16]), layered);
+    h.run_steps(4);
+    h.get_by_label_contains("Settings: `bursts.presets.0.short`");
+}
+
+#[test]
+fn a_bad_value_of_a_preset_stops_config_show_and_check() {
+    let scratch = Scratch::new();
+    scratch.write_user(ONE_BAD_TIME);
+    for args in [&["config", "show"][..], &["check"][..]] {
+        let ran = scratch.run(args, &[]);
+        assert_eq!(ran.status.code(), Some(78), "{args:?}: {}", text(&ran.stderr));
+        assert!(text(&ran.stderr).contains("`bursts.presets.0.short`"), "{args:?}: {}", text(&ran.stderr));
+    }
+    scratch.write_project("[bursts]\npresets = []\n");
+    let shown = scratch.run(&["config", "show", "bursts.presets"], &[]);
+    assert_eq!(text(&shown.stdout), "bursts.presets = []\n", "a later layer replaces it: {}", text(&shown.stderr));
+    let checked = scratch.run(&["check"], &[]);
+    assert_eq!(checked.status.code(), Some(78), "check finds it still");
+}
+
 /// The Settings window has a 3D mouse page (TL-247); an app started for a test has no client, and the page says so.
 #[test]
 fn the_3d_mouse_page_says_when_the_app_has_no_client() {

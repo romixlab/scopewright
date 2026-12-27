@@ -70,7 +70,7 @@ fn run_command(command: &Command, build: &BuildInfo, (tool, sources): (&vc_setti
         },
         Command::Chart(args) => chart_cli::run(args, out, err).map_err(Into::into),
         Command::Export(args) => {
-            let settings = config::load(sources.layers(tool), err).map(|loaded| loaded.settings.exports);
+            let settings = config::load(tool, sources, err).map(|loaded| loaded.settings.exports);
             match settings.and_then(|settings| export_cli::run(args, &settings, out, err)) {
                 Ok(code) => return code,
                 Err(error) => Err(error.into()),
@@ -90,7 +90,7 @@ fn check(
     if args.project.is_some() {
         return check_cli::run(args, out, err);
     }
-    config::check(sources.layers(tool), out, err)?;
+    config::check(tool, sources, out, err)?;
     Ok(ExitCode::SUCCESS)
 }
 
