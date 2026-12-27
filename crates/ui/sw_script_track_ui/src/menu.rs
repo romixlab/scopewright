@@ -2,6 +2,7 @@
 
 use crate::calls::{Call, SpanCall};
 use crate::flags;
+use crate::needs::Missing;
 use crate::track::{Ask, Shared, lock};
 use crate::when::{self, WHEN_MENU};
 use egui::{Response, ScrollArea, Ui};
@@ -44,8 +45,9 @@ pub(crate) struct Offer<'a> {
     pub(crate) new: String,
 }
 
-/// The entries of [PUT_MENU] for the time `at` in the session of `commands`; off with the reason where there is none.
-pub(crate) fn offered(commands: &Commands, at: Option<Tick>) -> Vec<LaneAction> {
+/// The entries of [PUT_MENU] for the time `at` in the session of `commands`; off with the reason where there is none, and for a
+/// script with what is `missing`.
+pub(crate) fn offered(commands: &Commands, at: Option<Tick>, missing: &Missing) -> Vec<LaneAction> {
     let when = at.map(when).unwrap_or_default();
     let offer = Offer {
         menu: PUT_MENU,
@@ -54,11 +56,11 @@ pub(crate) fn offered(commands: &Commands, at: Option<Tick>) -> Vec<LaneAction> 
         does: format!("Starts it whenever play crosses {when}. Playing asks first and lists what it does"),
         new: format!("Makes an empty script, puts it at {when} and opens it"),
     };
-    listed(commands, &offer)
+    listed(commands, &offer, missing)
 }
 
-/// The entries of `offer`: a new script, then those of the session of `commands`.
-pub(crate) fn listed(commands: &Commands, offer: &Offer<'_>) -> Vec<LaneAction> {
+/// The entries of `offer`: a new script, then those of the session of `commands`, each off for what is `missing` of it.
+pub(crate) fn listed(commands: &Commands, offer: &Offer<'_>, missing: &Missing) -> Vec<LaneAction> {
     let entry = |id: String, label: String, hover: String| LaneAction {
         id,
         label,
@@ -68,10 +70,11 @@ pub(crate) fn listed(commands: &Commands, offer: &Offer<'_>) -> Vec<LaneAction> 
         ..LaneAction::default()
     };
     let (new, put) = offer.ids;
-    let programs = commands
-        .programs_shown()
-        .into_iter()
-        .map(|info| entry(format!("{put}{}", info.script.0), info.name.to_string(), offer.does.clone()));
+    let programs = commands.programs_shown().into_iter().map(|info| {
+        let mut put = entry(format!("{put}{}", info.script.0), info.name.to_string(), offer.does.clone());
+        put.off = put.off.or_else(|| missing.get(&info.script).cloned());
+        put
+    });
     std::iter::once(entry(new.to_owned(), NEW_SCRIPT.to_owned(), offer.new.clone()))
         .chain(programs)
         .collect()

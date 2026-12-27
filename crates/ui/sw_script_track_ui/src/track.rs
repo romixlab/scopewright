@@ -6,6 +6,7 @@ use crate::card::{Answer, AskCard, For};
 use crate::known::{Known, Report};
 use crate::lane::ScriptsLane;
 use crate::menu::{self, find};
+use crate::needs::{Missing, Needs};
 use crate::play::{Asker, Play, Playhead, Resume, time};
 use crate::{bench, caption, checks, lane, open, stretch};
 use egui::{Rect, Ui};
@@ -63,6 +64,8 @@ pub(crate) struct Left {
     pub(crate) ask: Option<Ask>,
     /// What a lane's menu offers of putting a script, while one may be open.
     pub(crate) offered: Vec<LaneAction>,
+    /// Which scripts cannot be used now, and why.
+    pub(crate) missing: Arc<Missing>,
     /// Why this app runs no script.
     pub(crate) no_scripts: Option<&'static str>,
     /// The run of the flag under the pointer.
@@ -96,6 +99,7 @@ pub struct ScriptTrack {
     pub asker: Asker,
     shared: Shared,
     known: Known,
+    needs: Needs,
     play: Play,
     /// A play that waits for what the scripts do to be read.
     waits: Option<Resume>,
@@ -121,12 +125,16 @@ impl ScriptTrack {
         menu::on_lanes(Arc::clone(&self.shared), rest)
     }
 
-    /// The entries of the menu of the selected `span` on `tracks` that put a script, run a bench or check.
-    pub fn on_span(commands: &Commands, span: Option<TimeRange>, tracks: &[TrackRef]) -> Vec<LaneAction> {
-        let mut entries = stretch::offered(commands, span, tracks);
-        entries.extend(bench::offered(commands, span, tracks));
-        entries.extend(checks::offered(commands, span, tracks));
-        entries
+    /// What makes the entries of the menu of a selected span on tracks: those that put a script, run a bench or check.
+    pub fn on_span(&self) -> impl Fn(&Commands, Option<TimeRange>, &[TrackRef]) -> Vec<LaneAction> + Send + use<> {
+        let shared = Arc::clone(&self.shared);
+        move |commands: &Commands, span: Option<TimeRange>, tracks: &[TrackRef]| {
+            let missing = Arc::clone(&lock(&shared).missing);
+            let mut entries = stretch::offered(commands, span, &missing);
+            entries.extend(bench::offered(commands, span, tracks));
+            entries.extend(checks::offered(commands, span, tracks));
+            entries
+        }
     }
 
     /// The room the caption of a tour takes under the timeline that `ui` is to show, in points; 0 without one.
@@ -144,6 +152,7 @@ impl ScriptTrack {
             (self.card, self.waits, self.asks_soon) = (None, None, false);
             lock(&self.shared).is_agreed = None;
             self.bench.clear();
+            self.needs.clear();
             self.laned = Some(stores);
         }
         if self.known.follow(&stage) || is_new {
@@ -157,8 +166,10 @@ impl ScriptTrack {
             }
         }
         let is_menu = stage.ctx.input(|input| input.pointer.secondary_clicked()) || egui::Popup::is_any_open(stage.ctx);
+        self.needs.follow(&stage, is_menu);
+        let missing = self.needs.missing();
         let offered = if is_menu {
-            menu::offered(stage.commands, clicked)
+            menu::offered(stage.commands, clicked, &missing)
         } else {
             Vec::new()
         };
@@ -169,7 +180,7 @@ impl ScriptTrack {
         let mut left = lock(&self.shared);
         // while it is read again, what was read last stands
         left.is_agreed = report.as_ref().map(|report| report.is_agreed).or(left.is_agreed);
-        (left.offered, left.report) = (offered, report);
+        (left.offered, left.report, left.missing) = (offered, report, missing);
         left.records = stage.commands.records();
         left.no_scripts = stage.commands.no_scripts();
     }

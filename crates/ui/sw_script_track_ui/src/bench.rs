@@ -5,6 +5,7 @@ use crate::calls::{Call, SpanCall};
 use crate::card;
 use crate::flags;
 use crate::known::{Known, Report};
+use crate::needs::{role, roles_there};
 use crate::track::{Ask, Stage};
 use egui::{Align2, Area, DragValue, Id, Key, Order, Rect, RichText, ScrollArea, Ui, vec2};
 use eventfull_timeline::widget::LaneAction;
@@ -19,7 +20,6 @@ use sw_script_api::{
     BenchReportOwned, BenchStateOwned, EntriesReportOwned, EntryRuns, EntryWays, ScriptEntryInfoOwned, ScriptEntryStateOwned,
 };
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
-use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_si::{Millis, Nanos};
 
 /// The entry of a selected span's menu, and the button of the card.
@@ -42,6 +42,8 @@ const LIST_SHARE: f32 = 0.5;
 const UNDER_PX: f32 = 12.0;
 /// How often the strip, and which devices are there, is looked at.
 const LOOK_AGAIN: Duration = Duration::from_millis(200);
+/// Why no run starts while something records.
+const RECORDS: &str = "A recording goes on, and a bench run makes one of its own. Stop it first";
 /// What was measured of the times.
 const TIMES: &str = "Nobody promises exact times: a step is mostly a few milliseconds late, and rarely 100 ms or more. The run \
                      fails when one is later than this. For an exact pulse a script calls plug.vbus_pulse, which the device times";
@@ -54,11 +56,10 @@ pub(crate) fn offered(commands: &Commands, span: Option<TimeRange>, _tracks: &[T
         };
         let has_steps = || commands.script_entries().entries.iter().any(|entry| planned(entry, span).is_some());
         let none = "No script that is on and runs in play starts in this span";
-        let records = "A recording goes on, and a bench run makes one of its own. Stop it first";
         commands
             .no_scripts()
             .or_else(|| (!has_steps()).then_some(none))
-            .or_else(|| commands.records().then_some(records))
+            .or_else(|| held(commands.script_bench().as_ref(), commands.records()))
     };
     vec![LaneAction {
         id: BENCH.to_owned(),
@@ -69,6 +70,14 @@ pub(crate) fn offered(commands: &Commands, span: Option<TimeRange>, _tracks: &[T
         off: off().map(str::to_owned),
         ..LaneAction::default()
     }]
+}
+
+/// Why no run can start now: the last `report` says that one goes on, or something `records`.
+fn held(report: Option<&BenchReportOwned>, records: bool) -> Option<&'static str> {
+    if report.is_some_and(|report| report.state == BenchStateOwned::Running) {
+        return Some("A bench run goes on and holds the devices. Wait for its end, or press Stop under the lanes");
+    }
+    records.then_some(RECORDS)
 }
 
 /// What `id` of the menu of the selected `span` chose, if it is of [offered]: the run, for which [BenchPanel] asks first.
@@ -280,7 +289,7 @@ impl Card {
         } else if steps.is_empty() {
             Some("No script that is on and runs in play starts in this span any more".to_owned())
         } else if records {
-            Some("A recording goes on, and a bench run makes one of its own. Stop it first".to_owned())
+            Some(RECORDS.to_owned())
         } else {
             missing.map(|role| format!("{role} is not connected. Connect it first"))
         };
@@ -315,8 +324,8 @@ impl Card {
         let there = self.there.as_ref()?;
         let is_step = |call: &&sw_script_api::EntryCallOwned| steps.iter().any(|(_, entry)| entry.script == call.script);
         let paths = report.calls.iter().filter(is_step).filter_map(|call| call.path.as_ref());
-        let mut roles = paths.filter_map(|path| path.as_str().strip_prefix("devices.")?.split(['.', '[']).next());
-        roles.find(|role| !role.is_empty() && !there.contains(*role)).map(str::to_owned)
+        let mut roles = paths.filter_map(|path| role(path.as_str()));
+        roles.find(|role| !there.contains(*role)).map(str::to_owned)
     }
 }
 
@@ -436,19 +445,6 @@ fn counted(steps: usize) -> String {
     }
 }
 
-/// The roles whose device is connected.
-async fn roles_there(api: Caller) -> Result<BTreeSet<String>, Failed> {
-    let cx = api.cx();
-    let mut there = BTreeSet::new();
-    for index in api.devices_valid_indices(&cx).await?.iter() {
-        let slot = api.devices(&cx, index).await?;
-        if matches!(slot.presence(&cx).await?, MountPresenceOwned::Up { .. }) {
-            there.insert(api.devices_key(&cx, index).await?.0.to_string());
-        }
-    }
-    Ok(there)
-}
-
 /// Shows the span of the recording `run`.
 async fn show_run(api: Caller, run: RunId) -> Result<(), Failed> {
     let cx = api.cx();
@@ -462,7 +458,7 @@ async fn show_run(api: Caller, run: RunId) -> Result<(), Failed> {
 
 #[cfg(test)]
 mod tests {
-    use super::{chosen, line, word};
+    use super::{RECORDS, chosen, held, line, word};
     use crate::calls::{Call, SpanCall};
     use crate::track::Ask;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
@@ -505,6 +501,16 @@ mod tests {
         let asked = Ask::Send(Call::Span(SpanCall::Bench(span(), Millis::new(20))));
         assert_eq!(chosen("script.bench", span()), Some(asked));
         assert_eq!(chosen("script.new", span()), None);
+    }
+
+    #[test]
+    fn a_run_holds_the_bench_until_it_ends() {
+        let running = report(BenchStateOwned::Running, &[None]);
+        let why = held(Some(&running), true).expect("one goes on");
+        assert!(why.contains("bench run goes on"), "its own recording is not what is in the way: {why}");
+        let passed = report(BenchStateOwned::Passed, &[Some(0)]);
+        assert_eq!(held(Some(&passed), false), None);
+        assert_eq!(held(None, true), Some(RECORDS));
     }
 
     #[test]

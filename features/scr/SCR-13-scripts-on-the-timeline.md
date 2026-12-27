@@ -17,6 +17,7 @@ code:
   - crates/ui/sw_script_track_ui/src/lib.rs
   - crates/ui/sw_script_track_ui/src/when.rs
   - crates/ui/sw_script_track_ui/src/armed.rs
+  - crates/ui/sw_script_track_ui/src/needs.rs
   - crates/ui/sw_script_track_ui/src/design.rs
   - crates/ui/sw_script_ui/src/start.rs
   - crates/ui/sw_timeline_ui/src/scripts.rs
@@ -58,6 +59,9 @@ place is off with the reason: only an entry on a track is a check.
   The card asks when the script is set so, and at a click on its flag. It never opens over a recording that starts.
 - Its flag says "waits for a recording", "waits for your yes", "waiting, fired 3 times", "runs" or "failed". The card over it
   says how often it was held back and how far it lies behind.
+
+An entry of a menu that cannot be used now is off with the reason: the script needs a device that is not connected, the lane was
+made by an analysis and has no tape to check, or a bench run holds the bench. It is looked at again each second while a menu is open.
 
 A script can be the start page of this PC. The "Start page" menu on the start card opens it for writing ("Design my start
 page") and chooses between one's own, the shipped and the plain page.
