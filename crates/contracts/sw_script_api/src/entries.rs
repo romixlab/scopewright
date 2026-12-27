@@ -1,8 +1,8 @@
 //! `scripts.entries`: scripts tied to places of the timeline, which play starts (SCR-13).
 //!
 //! An entry on a time is a moment: its script starts when play crosses it. One on a span is a stretch: its script starts
-//! when play enters it and is stopped when play leaves. One on a track is a check, which reads and is not played. Only playing starts one: a cursor put somewhere, a jump and an
-//! opened project never do.
+//! when play enters it and is stopped when play leaves. One on a track is a check, which reads and is not played. Only
+//! playing starts an entry: a cursor put somewhere, a jump and an opened project never do.
 //!
 //! A person sees what all entries do before their first play, as one list ([EntriesApi::check]), and agrees to it. The
 //! agreement stays on this PC. An agent's play runs with the agent's own permissions.
