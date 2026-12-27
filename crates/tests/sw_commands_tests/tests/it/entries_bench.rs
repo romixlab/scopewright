@@ -27,7 +27,7 @@ use sw_view_api::{PlayCourse, PlayTold, View as _};
 use tokio::runtime::Handle;
 use wire_weaver::call::CallError;
 use ww_quantity::parse_quantity;
-use ww_self::ApiLevelLocationOwned;
+use ww_self::{ApiItemKindOwned, ApiLevelLocationOwned};
 use ww_si::{Millis, Nanos};
 
 /// How long a test waits for what threads do; it decides no outcome.
@@ -49,6 +49,7 @@ struct Bends {
 
 #[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
 struct Seen {
+    /// How many scripts were let go.
     began: usize,
     /// How often an `on_end` ran.
     ended: usize,
@@ -109,6 +110,15 @@ impl Language for Bends {
 
     fn run(&self, text: &str, host: &Arc<dyn Host>, _limits: &Limits) -> Result<(), Fault> {
         let _clock = self.runtime.enter();
+        // one that stands ready for its time began nothing: it waits here for its go
+        host.now();
+        if host.step(Steps::new(1)) == Go::End {
+            return Err(Fault {
+                kind: FaultKind::Stopped,
+                at: None,
+                message: "stopped".to_owned(),
+            });
+        }
         self.seen.lock().expect("no test panicked").began += 1;
         let ran = Self::lines(text, host);
         host.ending();
@@ -409,12 +419,16 @@ async fn what_cannot_run_is_refused_before_anything_is_sent() {
 #[tokio::test(start_paused = true)]
 async fn a_recording_that_does_not_start_sends_nothing() {
     let bench = Bench::new();
-    // the same device without a stream: there is nothing to record
+    // the same device without a stream, at its root or below: there is nothing to record
     let mute = FakePortwright::with_model(|model| {
-        for level in &mut model.traits {
-            if let ApiLevelLocationOwned::InLine { level, .. } = level {
-                level.items.retain(|item| !matches!(item.kind, ww_self::ApiItemKindOwned::Stream { .. }));
-            }
+        let below = model.traits.iter_mut().filter_map(|level| match level {
+            ApiLevelLocationOwned::InLine { level, .. } => Some(level),
+            _ => None,
+        });
+        for level in below.chain([&mut model.root]) {
+            level
+                .items
+                .retain(|item| !matches!(item.kind, ApiItemKindOwned::Stream { .. } | ApiItemKindOwned::StreamFn { .. }));
         }
     });
     bench.commands.unmount("pw0");
