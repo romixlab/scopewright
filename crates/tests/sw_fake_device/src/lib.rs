@@ -262,7 +262,7 @@ pub use bench::{BenchOutputApi, FakeBench, FakeBenchApi, action, path_ids};
 pub use can::{CANS, CanConfig, FakeCan, Termination};
 pub use console::{CONSOLES, FakeConsole};
 pub use feed::FED_MAX;
-pub use i2c::{CHIPS_MAX, FakeI2c, I2CS};
+pub use i2c::{CHIPS_MAX, FakeI2c, I2CS, I2cLine, I2cStep, STEPS_MAX};
 use local::{Bank, FakePortwrightLocal, FakePortwrightLocalByPath};
 pub use meter::{FakeMeter, FakeMeterApi, FakeRail, Limits, RAILS, RailApi, Supply};
 pub use numbers::{FakeNumbers, FakeNumbersApi, NUMBERED_SESSION, SAMPLE_STEP, SAMPLE_T0, sample_time};
