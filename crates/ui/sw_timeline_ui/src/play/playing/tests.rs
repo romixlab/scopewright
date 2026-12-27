@@ -51,13 +51,15 @@ impl Gate {
 fn two_tracks(dir: &Path) -> Captures {
     let captures = Captures::in_memory(SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
     for (run, (value, seconds)) in (1..).zip([(8_192, 4), (16_384, 5)]) {
-        let path = dir.join(format!("{value}.wav"));
+        // a file's name makes its track: two of one name would lie on one lane, the later over the other
+        let name = format!("{value}.wav");
+        let path = dir.join(&name);
         Clip { rate: RATE, bytes: 2 }
             .wav(&path, &vec![value; seconds * RATE as usize])
             .expect("the clip written");
         let mut capture = captures.begin(run).expect("a run");
         let mut file = SoundFile::open_path(&path).expect("the clip opens");
-        write(&mut capture, &mut file, "clip.wav", Tick(0)).expect("written");
+        write(&mut capture, &mut file, &name, Tick(0)).expect("written");
         capture.close().expect("the run closed");
     }
     captures
@@ -70,6 +72,7 @@ fn a_changed_mix_that_is_not_ready_in_time_says_so_until_it_is_heard() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let captures = two_tracks(dir.path());
     let lanes = LaneSound::all(&captures).expect("the lanes read");
+    assert_eq!(lanes.len(), 2, "a lane for each track");
     let half = lanes.iter().max_by_key(|lane| lane.span().end()).expect("two lanes").track();
     let gate = Arc::new(Gate::default());
     let starts = Arc::clone(&gate);
