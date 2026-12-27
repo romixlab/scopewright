@@ -3,7 +3,7 @@
 
 use crate::drawn::{BUSY, Drawn, STOPS};
 use crate::model::{Ask, Key};
-use crate::{inputs, meter, preview, setup, trouble, verdict};
+use crate::{inputs, lanes, meter, preview, setup, trouble, verdict};
 use egui::{Label, RichText, Sides, Ui, WidgetInfo, WidgetType};
 use sw_api::sw_api_types::SessionSpan;
 use sw_api::sw_session_api::{InputFormat, InputInfoOwned, InputRecording, InputState, RecordBlock, SourceInfoOwned, SourceKind};
@@ -109,6 +109,7 @@ pub(crate) fn row(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) 
     recorded(ui, drawn, source);
     ask = ask.or(trouble::trouble(ui, drawn, source));
     if !is_setting && drawn.view.set_up.contains(&key) && !drawn.view.wide.beside() {
+        lanes::lanes(ui, drawn, source);
         ask = ask.or(setup::set_up(ui, drawn, source));
     }
     ui.add_space(Tokens::of_ui(ui).space.s);

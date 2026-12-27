@@ -152,7 +152,7 @@ fn current(device: &DevicePanel<Power>, limits: &Limits, state: &State) -> Row {
     let meter = &device.model().meter;
     let limit = limits.current.map(|current| current.to_f64());
     let peak = meter.totals.as_ref().map(|totals| totals.peak_current.to_f64());
-    let span = span(&meter.trace.current());
+    let span = meter.current_span().map(|(lowest, highest)| (lowest.to_f64(), highest.to_f64()));
     let highest = span.map_or(0.0, |(_, highest)| highest).max(limit.unwrap_or(0.0));
     let about = "Checked every 15 ms, up to 3.3 A. Not a fuse: a short lasts until the next check.";
     Row {
@@ -178,7 +178,7 @@ fn current(device: &DevicePanel<Power>, limits: &Limits, state: &State) -> Row {
 fn power(device: &DevicePanel<Power>, limits: &Limits, state: &State) -> Row {
     let meter = &device.model().meter;
     let limit = limits.power.map(|power| power.to_f64());
-    let span = span(&meter.trace.power());
+    let span = meter.power_span().map(|(lowest, highest)| (lowest.to_f64(), highest.to_f64()));
     let highest = span.map_or(0.0, |(_, highest)| highest).max(limit.unwrap_or(0.0));
     Row {
         names: ("power", "Power limit"),
@@ -193,15 +193,6 @@ fn power(device: &DevicePanel<Power>, limits: &Limits, state: &State) -> Row {
         reading_state: device.state(),
         limit_state: tripped(device, state, &[GuardTrip::OverPower]),
     }
-}
-
-/// The lowest and the highest of `trace`; `None` before the first reading.
-fn span(trace: &[f32]) -> Option<(f64, f64)> {
-    // before the first reading the samples are not numbers
-    let measured = trace.iter().copied().filter(|sample| sample.is_finite());
-    let lowest = measured.clone().reduce(f32::min)?;
-    let highest = measured.reduce(f32::max)?;
-    Some((lowest.into(), highest.into()))
 }
 
 /// The first of `tops` that `value` fits under; the last one when it fits under none.

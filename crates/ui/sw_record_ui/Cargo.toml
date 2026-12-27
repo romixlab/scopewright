@@ -13,6 +13,11 @@ publish = false
 egui = { workspace = true }
 # the command API's local traits: the panel calls the session, capture, view and hub areas through the gate
 sw_api = { workspace = true, features = ["local"] }
+# the clock and the ticks of the live values
+sw_capture = { workspace = true }
+# the averages of a quantity as small lanes, and the live values they are drawn from
+sw_lane_ui = { workspace = true }
+sw_live = { workspace = true }
 # the session's change feed, the runner of the panel's calls, how a recording is laid out on tracks
 sw_panels = { workspace = true }
 # the settings of the loudness zone and of the peak's hold
@@ -30,12 +35,16 @@ ww_si = { workspace = true, features = ["information", "std", "time"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 # sound cards in memory, plugged in and taken by another program
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
+# the harness whose GPU the lanes draw with
+eventfull_headless = { workspace = true }
 # a device of whose API some parts are not known
 sw_fake_device = { workspace = true }
 sw_record_testkit = { workspace = true }
 # what the fake bus sends
 ww_uart = { workspace = true, features = ["std"] }
 sw_ui_testkit = { workspace = true }
+# the currents and voltages of a test's readings
+ww_si = { workspace = true, features = ["electrical"] }
 # the brand faces in the snapshots, which the app installs itself
 ve_theme = { workspace = true, features = ["fonts"] }
 

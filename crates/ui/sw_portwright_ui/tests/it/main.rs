@@ -7,6 +7,7 @@ mod asking;
 mod farm;
 mod info;
 mod inputs;
+mod live;
 mod meter;
 mod pd;
 mod pins;

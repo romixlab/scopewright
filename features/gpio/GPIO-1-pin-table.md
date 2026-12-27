@@ -11,11 +11,11 @@ tests:
   - crates/ui/sw_gpio_ui/tests/it/gpio.rs
 media:
   - crates/ui/sw_gpio_ui/tests/snapshots/gpio.png
-related: [PLAT-75]
+related: [PLAT-75, TL-379, REC-25]
 ---
 
-The GPIO panel shows one bank: a row per pin with its mode, pull, the level it drives, the level it reads and the last
-8 s of that. A second part has the signal level of the bank and the speed of each pin's edges. The levels are read
+The GPIO panel shows one bank: a row per pin with its mode, pull, the level it drives, the level it reads and a small
+lane of that over time (TL-379), with a gap while the pin is off or its reading failed. A second part has the signal level of the bank and the speed of each pin's edges. The levels are read
 every 500 ms, because the device does not tell of a change by itself. A pin that another function holds keeps its row
 and says who holds it, where the device names it.
 

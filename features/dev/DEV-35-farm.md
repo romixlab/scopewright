@@ -10,12 +10,15 @@ code:
 tests:
   - crates/ui/sw_portwright_ui/tests/it/farm/
   - crates/domain/sw_portwright_farm/src/tests.rs
-related: [DEV-4, DEV-34, PWR-1, PWR-2]
+related: [DEV-4, DEV-34, PWR-1, PWR-2, TL-379]
 ---
 
 A tile has the dongle's colour and role, its current with the last seconds, its last console line, its switch and its
 power cycle. A click picks it, a double click opens its power panel, a click on the line opens the console. The tooltip
 adds serial number, place and firmware.
+
+- The last seconds are a small lane (TL-379) with the lowest and highest value. A click on it shows the moment on the
+  timeline and does not pick the tile. The look of each lane is saved by the dongle's role.
 
 - Red is trouble and has a word: the trip, "gone 8 s", "failed". A dongle that left keeps its last values, greyed, until
   it is forgotten or returns.

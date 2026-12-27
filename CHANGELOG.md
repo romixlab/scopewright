@@ -9,11 +9,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - The agent cards start Claude, Codex, Gemini or a shell on any PC of the ssh settings too (AI-32).
+- A value that stays the same is drawn on up to now while its device is connected (REC-25).
+- Panels draw a device's value over the last seconds; a click shows a recorded moment on the timeline (TL-379).
+- Panels keep the values they follow for about 2 minutes in memory, with gaps where nothing was measured (REC-25).
+- Agents list the small lanes of panels, change their span and scale, and open a recorded moment (TL-379).
+- Values that open panels and the farm follow are live tracks, with a gap where nothing was followed (REC-25).
+- The Record panel's set-up shows each channel's average over time as a small lane, with its unit (REC-25).
 - `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
 - `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
 - `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).
 - `library.boards`, `library.board` and `library.board_pins` tell a circuit board's parts and pins, read from its snapshot (DEV-39).
-- `layouts.panel_lanes`, `layouts.set_panel_lane` and `view.show_target` are declared for small lanes in panels; no panel has one yet (TL-379).
 - The setting `live.memory` bounds the RAM of the open panels' live values, 8 MiB by default (REC-25).
 - A device's card shows what it did last to protect itself, when and why, and who holds its outputs (DEV-38).
 - A device's card marks outputs without a safe state declared, and firmware too old to say (DEV-38).
@@ -194,6 +199,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Each large farm tile draws its dongle's current as a small lane with its lowest and highest value (DEV-35).
+- The GPIO panel draws each pin's level as a small lane, with a gap while the pin is off (GPIO-1).
 - The board in the Pins and Device panels and the dips of the Power panel grow with their tile (DEV-2).
 - The Portwright's picture is drawn from its KiCad file; a chip's pad lights with what it carries (DEV-39).
 - Scripts of an older project run only once brought in; each then asks as new (SCR-1).
@@ -232,6 +239,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The Meter panel's lanes keep their values over a dongle restart, start empty and draw back flow below zero (PWR-2).
 - The registers of an I2C bus start with no chip: the person chooses it, and no BQ76952 is assumed (I2C-3).
 - Each view button of the device list opens its view, also a dongle's; one the firmware lacks is off (DEV-1).
 - The Meter panel's charts keep 8 s while the meter is recorded, and start empty (PWR-2).

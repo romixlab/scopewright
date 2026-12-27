@@ -1,5 +1,6 @@
 //! What every part of the panel draws from, and what the panel remembers of the person's view.
 
+use crate::lanes::Lanes;
 use crate::model::{Ask, Key, Shown};
 use crate::parts::Parts;
 use crate::verdict::Heard;
@@ -59,6 +60,8 @@ pub(crate) struct View {
     pub(crate) refused: BTreeSet<Key>,
     /// What was heard of each input since the panel follows it.
     pub(crate) heard: BTreeMap<Key, Heard>,
+    /// The lanes of the averages, and the live values they are drawn from.
+    pub(crate) lanes: Lanes,
     /// What the wide view keeps beside the selection.
     pub(crate) wide: Wide,
     /// The name typed in the frame, sent apart from what the frame asks: leaving the field and a click are one frame.

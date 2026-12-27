@@ -433,18 +433,18 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         xy::set_selection(self.process, pair, shown)
     }
 
-    async fn panel_lanes(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<PanelLaneOwned>, PANEL_LANES_MAX>> {
-        Ok(panel_lanes::list(self.process))
+    async fn panel_lanes(&self, cx: &CallContext) -> Reply<MaxLen<Vec<PanelLaneOwned>, PANEL_LANES_MAX>> {
+        panel_lanes::list(self.process, cx)
     }
 
     async fn set_panel_lane(
         &self,
-        _cx: &CallContext,
+        cx: &CallContext,
         tile: TileNumber,
         lane: MaxLen<String, PANEL_LANE_NAME_MAX>,
         look: PanelLaneLook,
     ) -> Reply<()> {
-        panel_lanes::set(self.process, tile, &lane, look)
+        panel_lanes::set(self.process, cx, (tile, &lane), look)
     }
 }
 

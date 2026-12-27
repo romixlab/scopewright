@@ -27,7 +27,7 @@ use sw_api::sw_firmware_api::{DeviceUseOwned, UpdateId};
 use sw_api::sw_session_api::ChangeKind;
 use sw_dfu::{Latest, version_text};
 use sw_panels::firmware::{self, Firmwares};
-use sw_panels::{Api, Changes, Failed};
+use sw_panels::{Api, Changes, Failed, LaneHost};
 use sw_portwright_farm::{Act, Dongle, FARM_MAX, Filter, Host, Listing, Standing, Target};
 use tile::Tile;
 use ve_basics::calls::Feed;
@@ -80,6 +80,8 @@ struct Row {
 /// The farm view.
 pub(crate) struct Farm {
     api: Api,
+    /// What the lanes of the tiles are drawn on.
+    lanes: LaneHost,
     feed: Feed<Done, Failed, Changes>,
     /// Why there is no list; `Ok` once there was one.
     read: Option<Result<(), String>>,
@@ -110,8 +112,8 @@ async fn list(caller: Caller) -> Result<Done, Failed> {
 }
 
 impl Farm {
-    /// The farm on `api`, shown as `look` says.
-    pub fn new(api: Api, look: Look) -> Self {
+    /// The farm on `api`, shown as `look` says, the lanes of its tiles drawn on `lanes`.
+    pub fn new(api: Api, look: Look, lanes: LaneHost) -> Self {
         let shows: fn(&ChangeKind) -> bool = |what| matches!(what, ChangeKind::Devices | ChangeKind::Roles);
         // each dongle has one request at a time; the rest is the list, the release and a panel that opens
         let max = usize::try_from(FARM_MAX.get()).unwrap_or(usize::MAX).saturating_add(8);
@@ -120,6 +122,7 @@ impl Farm {
             firmwares: Firmwares::new(api.clone()),
             look_due: Millis::new(0),
             api,
+            lanes,
             read: None,
             listing: Listing::default(),
             members: BTreeMap::new(),
@@ -183,7 +186,7 @@ impl Farm {
             self.tell_lost(now);
         }
         for dongle in self.listing.in_order() {
-            self.members.entry(dongle.key.clone()).or_default().poll(&self.api, dongle, ctx, now);
+            self.members.entry(dongle.key.clone()).or_default().poll((&self.api, &self.lanes), dongle, ctx, now);
         }
         self.firmwares.poll(ctx);
         self.look_up(now);
@@ -460,6 +463,7 @@ impl Farm {
         let tile = Tile {
             dongle: &row.dongle,
             member,
+            lanes: &self.lanes,
             standing: &row.standing,
             newer: newer.as_deref(),
             is_picked: self.picked.contains(key),
