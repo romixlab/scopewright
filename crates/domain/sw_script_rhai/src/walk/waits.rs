@@ -3,6 +3,7 @@
 
 use super::held::Held;
 use super::scan::Scan;
+use super::words::makes_blocks;
 use super::written::written;
 use crate::waits::WAIT_ERROR;
 use rhai::{Expr, FnCallExpr, Position};
@@ -70,12 +71,16 @@ impl Scan<'_> {
 
     /// Notes the wait `held.next(..)` with `args`, and what is wrong with it.
     fn next(&mut self, held: &Held, args: &[Expr], at: Position) {
+        // the `next` of a noise and its like makes a block: it waits for nothing and reads no track
+        if held.is_only_blocks() {
+            return;
+        }
         // the stream is in the list where it was opened
         if args.len() == 1 && !held.is_only_stream() {
             self.named(at, WAIT_ITEM.to_owned(), Effects::READ);
         }
-        // a stream may be asked without a time
-        if self.makes_next || (args.is_empty() && held.is_stream) {
+        // a stream may be asked without a time, and what makes blocks takes what its block is made of
+        if self.makes_next || held.is_blocks || (args.is_empty() && held.is_stream) {
             return;
         }
         let wrong = wrong_count(NEXT, &["at_most"], args.len()).or_else(|| args.first().and_then(wrong_at_most));
@@ -84,8 +89,8 @@ impl Scan<'_> {
         }
     }
 
-    /// What `call` on `held` gives back when that is no function of the text: a stream when it opens one. It
-    /// `is_command` when it is nothing else.
+    /// What `call` on `held` gives back when that is no function of the text: a stream when it opens one, what makes
+    /// blocks for `noise(..)` and its like. It `is_command` when it is nothing else.
     pub fn answered(&self, held: &Held, call: &FnCallExpr, is_command: bool) -> Held {
         let opens = |path: &String| {
             let method = self.table.command(&format!("{path}.{}", call.name));
@@ -96,6 +101,9 @@ impl Scan<'_> {
         };
         if is_command && held.direct.iter().all(opens) {
             return Held { is_stream: true, ..Held::default() };
+        }
+        if makes_blocks(&call.name) && !self.is_method(&call.name) {
+            return Held::blocks();
         }
         let mut data = super::chain::data();
         data.is_stream = held.is_unknown || held.direct.iter().any(opens);

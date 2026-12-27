@@ -23,6 +23,8 @@ pub struct Held {
     pub has_text: bool,
     /// Whether it may be, or hold, a stream the text opened.
     pub is_stream: bool,
+    /// Whether it may be, or hold, what gives one block after the other: `noise(..)`, whose `next` is no wait.
+    pub is_blocks: bool,
     /// Whether it may be, or hold, a function: `value.name(..)` may then call the one a map has as `name`.
     pub is_function: bool,
 }
@@ -35,6 +37,7 @@ impl Held {
             is_text: true,
             has_text: true,
             is_stream: true,
+            is_blocks: true,
             is_function: true,
             ..Self::default()
         }
@@ -43,6 +46,11 @@ impl Held {
     /// A function.
     pub fn function() -> Self {
         Self { is_function: true, ..Self::default() }
+    }
+
+    /// What gives one block after the other.
+    pub fn blocks() -> Self {
+        Self { is_blocks: true, ..Self::default() }
     }
 
     /// A value that is a text, or anything else that holds no path.
@@ -65,6 +73,7 @@ impl Held {
         self.is_text |= other.is_text;
         self.has_text |= other.has_text;
         self.is_stream |= other.is_stream;
+        self.is_blocks |= other.is_blocks;
         self.is_function |= other.is_function;
         // an unknown value with paths keeps them: they are named in the list as well
         for (own, new) in [(&mut self.direct, &other.direct), (&mut self.inside, &other.inside)] {
@@ -79,8 +88,15 @@ impl Held {
         self.size() != before
     }
 
-    fn size(&self) -> (usize, usize, [bool; 5]) {
-        let flags = [self.is_unknown, self.is_text, self.has_text, self.is_stream, self.is_function];
+    fn size(&self) -> (usize, usize, [bool; 6]) {
+        let flags = [
+            self.is_unknown,
+            self.is_text,
+            self.has_text,
+            self.is_stream,
+            self.is_blocks,
+            self.is_function,
+        ];
         (self.direct.len(), self.inside.len(), flags)
     }
 
@@ -98,6 +114,7 @@ impl Held {
         let mut held = inside.or(&Self { inside: self.inside.clone(), ..Self::default() });
         held.is_unknown |= self.is_unknown;
         held.is_stream |= self.is_stream;
+        held.is_blocks |= self.is_blocks;
         held.is_function |= self.is_function;
         held.has_text = self.is_text || self.has_text;
         held
@@ -113,6 +130,7 @@ impl Held {
             is_text: self.has_text,
             has_text: self.has_text,
             is_stream: self.is_stream,
+            is_blocks: self.is_blocks,
             is_function: self.is_function,
         }
     }
@@ -126,6 +144,11 @@ impl Held {
     /// Whether this is a stream and nothing else: what a command answers counts as a text.
     pub fn is_only_stream(&self) -> bool {
         self.is_stream && !self.is_unknown && !self.is_text && self.direct.is_empty()
+    }
+
+    /// Whether this gives one block after the other and is nothing else.
+    pub fn is_only_blocks(&self) -> bool {
+        self.is_blocks && !self.is_stream && !self.is_unknown && !self.is_text && self.direct.is_empty()
     }
 
     /// Whether a function that gets this, or a part of it, may get a path.

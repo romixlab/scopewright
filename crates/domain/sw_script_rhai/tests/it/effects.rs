@@ -353,6 +353,14 @@ fn a_wait_of_the_language_is_a_read() {
 }
 
 #[test]
+fn the_next_block_of_made_samples_reads_nothing() {
+    for text in ["random(5).next(8);", "let output = pulse_width(4); output.next([0.5]);"] {
+        let found = on_bench(text);
+        assert!(found.calls.is_empty(), "{text}: {found:?}");
+    }
+}
+
+#[test]
 fn the_next_item_of_a_stream_adds_nothing_to_its_opening() {
     for text in [
         "let rx = pw0.pd_log.open(); rx.next(q(\"1 s\")); rx.next();",

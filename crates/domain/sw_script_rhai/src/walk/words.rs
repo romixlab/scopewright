@@ -136,6 +136,9 @@ const BY_NAME: [&str; 11] = [
     "sort",
 ];
 
+/// Functions that give what makes one block after the other, each with its `next`.
+const MAKING_BLOCKS: [&str; 4] = ["low_pass", "noise", "pulse_width", "random"];
+
 /// Words a script may not use, each with why.
 const ABSENT: [(&str, &str); 4] = [
     ("import", "a script is one text"),
@@ -162,6 +165,11 @@ pub fn is_changing(name: &str) -> bool {
 /// Whether the function `name` takes another one by its name in a text.
 pub fn takes_a_name(name: &str) -> bool {
     BY_NAME.contains(&name)
+}
+
+/// Whether the function `name` gives what makes one block after the other.
+pub fn makes_blocks(name: &str) -> bool {
+    MAKING_BLOCKS.contains(&name)
 }
 
 /// The error `said` by the parser, in the words of the app when it is about a word a script may not use.

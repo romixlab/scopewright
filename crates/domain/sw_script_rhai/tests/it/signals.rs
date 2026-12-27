@@ -9,6 +9,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_script::{FakeHost, Fault, FaultKind, Limits, Steps};
 use sw_script_api::ScriptRunStateOwned;
+use ww_api::prelude::MaxLen;
 
 /// The one line that `print` of `value` gives after `before`.
 #[track_caller]
@@ -102,31 +103,41 @@ let start = now();
 let made = capture.create_block_tracks(#{ tape: "made", tracks: [
     #{ name: "lines", holds: #{ Levels: #{ start: start, period: q("1 kHz"), channels: 2 } } },
     #{ name: "level", holds: #{ Numbers: #{ start: start, period: q("1 kHz"), channels: 1 } } },
-    #{ name: "bus", holds: #{ CanFrames: 500000 } },
+    #{ name: "bus", holds: #{ CanFrames: q("500 kBd") } },
 ] });
 capture.append_levels(made[0], blob(8, 3), ());
 capture.append_samples(made[1], random(5).next(8), ());
 capture.append_frames(made[2], [#{ at: start, id: 0x123, data: blob(2, 7) }]);
+print("made");
+sleep(q("1 h"));
 "#;
 
 #[test]
 fn an_agents_script_writes_blocks_under_the_rights_of_the_agent() {
     let bench = Bench::new();
     let run = bench.start(&agent(), BLOCKS, true).expect("it starts");
-    let ended = bench.ended(run);
-    assert_eq!(ended.state, ScriptRunStateOwned::Done, "{:?}", bench.lines(run));
-    let acts = bench.acts();
-    for path in ["capture.create_block_tracks", "capture.append_levels", "capture.append_frames"] {
-        assert!(
-            acts.iter().any(|(actor, did)| *actor == ended.actor && did == path),
-            "{path} is the script's own act: {acts:?}"
-        );
-    }
+    bench.until(|| (!bench.lines(run).is_empty()).then_some(()));
+    assert_eq!(bench.lines(run), ["made"], "every block is written, and the script goes on");
     let all = TrackFilterOwned { tape: None, source: None, name: None };
     let tracks = block_on(bench.served.capture().tracks(&person(), all, None, 50)).expect("the tracks").tracks;
-    let items = |name: &str| {
-        let track = tracks.iter().find(|track| track.name.as_str() == name).expect("it is made").track;
-        block_on(bench.served.capture().summary(&person(), track, None)).expect("readable").items.get()
+    let track = |name: &str| {
+        let named = tracks.iter().find(|track| track.name.as_str() == name);
+        named.unwrap_or_else(|| panic!("`{name}` is made: {tracks:?}")).track
     };
-    assert_eq!((items("lines"), items("level"), items("bus")), (8, 8, 1));
+    let items = |name: &str| {
+        block_on(bench.served.capture().summary(&person(), track(name), None))
+            .expect("readable")
+            .items
+            .get()
+    };
+    // the frames of a bus are listed as those of a recording: the name given stands on the lane
+    assert_eq!((items("lines"), items("level"), items("CAN")), (8, 8, 1));
+    let more = MaxLen::new(vec![1; 8]).expect("a short block");
+    let refused = block_on(bench.served.capture().append_levels(&agent(), track("lines"), more, None)).expect_err("it is the script's");
+    assert!(
+        format!("{refused:?}").contains("another actor made the track"),
+        "the script acts under a name of its own: {refused:?}"
+    );
+    bench.stop(run);
+    assert_eq!(bench.ended(run).state, ScriptRunStateOwned::Stopped);
 }
