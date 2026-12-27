@@ -80,6 +80,12 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
         "picture.tiles" => {
             known.insert("TILE", ok[0]["tile"].clone());
         }
+        "picture.video.render" => {
+            known.insert("CLIP", ok["clip"].clone());
+        }
+        "picture.video.start" => {
+            known.insert("CLIP", ok.clone());
+        }
         "layouts.tiles.get" => {
             let nodes = ok.as_array().expect("the nodes").iter();
             let tiles: Vec<&Value> = nodes.map(|node| &node["is"]["Tile"]["tile"]).filter(|tile| !tile.is_null()).collect();
@@ -129,6 +135,7 @@ async fn example_bench(folder: &SoundFolder) -> Bench {
     let bench = Bench::on_files(&folder.0.join("app")).await;
     bench.commands.set_widget_kinds(KINDS.map(str::to_owned));
     crate::pictures::shown(&bench);
+    crate::films::filming(&bench);
     bench.commands.use_report_desk(FakeReportDesk::new());
     let left_out = bench.commands.use_bursts_presets(&sw_settings::BurstsSettings::default());
     assert!(left_out.is_empty(), "the app's own presets are taken");
@@ -223,10 +230,10 @@ async fn read_whole(bench: &Bench, job: &Value) {
 }
 
 /// A folder of its own with a sound file, gone with the test.
-struct SoundFolder(PathBuf);
+pub(crate) struct SoundFolder(pub(crate) PathBuf);
 
 impl SoundFolder {
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let folder = std::env::temp_dir().join(format!("sw-guide-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder");
         Self(folder)

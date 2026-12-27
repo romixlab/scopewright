@@ -98,7 +98,9 @@ async fn a_sheet_is_an_image_beside_the_times_of_its_cells() {
     assert_eq!(at, ["1.5 s", "250 ms"], "in the order asked");
     assert!(cells.iter().all(|cell| cell["rect"]["width"] == 600), "{told}");
 
-    let most = bench.call("query", video("sheet", json!({ "clip": clip, "times": { "Even": 24 }, "width": 600 }))).await;
+    let most = bench
+        .call("query", video("sheet", json!({ "clip": clip, "times": { "Even": 24 }, "width": 600 })))
+        .await;
     assert_eq!(with_image(&most)["cells"].as_array().map(Vec::len), Some(24), "no cell is left out");
 }
 

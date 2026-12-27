@@ -9166,6 +9166,7 @@ dependencies = [
  "sw_session_host",
  "sw_settings",
  "sw_tree",
+ "sw_video",
  "tokio",
  "wire_weaver",
  "ww_api",
