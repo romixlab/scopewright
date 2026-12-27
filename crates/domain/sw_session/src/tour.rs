@@ -114,16 +114,13 @@ impl Tour {
         self.pressed = Some(wait.number);
         // paused and playing again: the person did that, and theirs goes on
         let is_persons = wait.is_paused && self.plays();
-        Some(Pressed {
-            by: wait.said.by,
-            goes_on: wait.paused.filter(|_| !is_persons),
-        })
+        Some(Pressed { by: wait.said.by, goes_on: wait.paused.filter(|_| !is_persons) })
     }
 
     /// Takes how the timeline plays. `is_at_end`: it paused by itself, before it was asked to.
     pub(crate) fn told(&mut self, told: &PlayTold, is_at_end: bool) {
         self.course = match told {
-            PlayTold::Paused => None,
+            PlayTold::Paused | PlayTold::Unknown(_) => None,
             PlayTold::Playing(course) | PlayTold::Corrected(course) => Some(*course),
         };
         if let Some(wait) = self.wait.as_mut().filter(|_| *told == PlayTold::Paused) {

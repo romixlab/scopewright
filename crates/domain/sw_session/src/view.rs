@@ -294,6 +294,11 @@ impl View {
         self.present.get(&actor).is_some_and(|present| present.led)
     }
 
+    /// Whether the person's hand keeps `actor`, which play started, from the view and the tiles.
+    pub fn is_held_off(&self, actor: ActorId) -> bool {
+        self.is_led(actor) && !self.follows(actor)
+    }
+
     /// Whether a script that play started may move the view now.
     pub fn is_toured(&self) -> bool {
         !self.in_hand && self.present.values().any(|present| present.led)
