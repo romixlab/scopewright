@@ -13,6 +13,7 @@ code:
   - crates/domain/sw_commands/src/tiling/mod.rs
   - crates/product/scopewright/src/tiler.rs
   - crates/product/scopewright/src/scene.rs
+  - crates/ui/sw_timeline_ui/src/seats.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/layouts.rs
   - crates/domain/sw_devices/tests/it/main.rs
@@ -22,6 +23,7 @@ tests:
   - crates/foundation/sw_layouts/src/tiles/tests.rs
   - crates/tests/sw_commands_tests/tests/it/tiles.rs
   - crates/product/scopewright/tests/it/tiles.rs
+  - crates/product/scopewright/tests/it/script_tour.rs
 ---
 
 Layouts are files. They name sources by role; pinning a role to one device is optional (`sw_layouts`). Done: layout
@@ -53,4 +55,7 @@ files with their widgets, saved, loaded, exported and imported through the `layo
   its tiles at each frame and shows the desk it is given (`scopewright/src/scene.rs`, `tiler.rs`).
 - Done: `layouts.close_widget` closes the widget's tile and answers once it is gone; where an agent works in it, the
   person is asked (`scopewright/src/app/closed.rs`). Test: `scopewright/tests/it/tiles.rs`.
+- Done: a load changes the tiles, never where play is. Each timeline hands its playhead, play, speed, follow state and sound to
+  the one of the same number in the new layout. The zoom is the layout's. Without a timeline there, play pauses
+  (`sw_timeline_ui/src/seats.rs`). Test: `scopewright/tests/it/script_tour.rs`.
 - Missing: the panels in the arrangement; closing a tab closes its layout widget; the menu and palette entries.

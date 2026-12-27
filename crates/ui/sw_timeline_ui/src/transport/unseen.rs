@@ -62,10 +62,14 @@ impl Seen {
         self.id
     }
 
-    /// Says it is drawn this frame; its name among the timelines.
-    pub(crate) fn draw(&mut self) -> TimelineId {
+    /// Says it is drawn this frame.
+    pub(crate) const fn draw(&mut self) {
         self.drawn = true;
-        self.id
+    }
+
+    /// Goes on as `before`, a timeline that is gone: under its name, by its clock.
+    pub(crate) fn go_on(&mut self, before: Self) {
+        *self = Self { drawn: self.drawn, ..before };
     }
 
     /// Keeps play, and its sound, to one timeline of the app: `view`, this one's, pauses once another started after it.
@@ -139,8 +143,8 @@ impl TimelinePanel {
             return;
         }
         let Some(commands) = self.commands.clone() else { return };
-        let key = self.seen.id();
         self.error = self.rebuild(ctx, &commands).err();
+        let key = self.seen.id();
         let ask = take(ctx, key, self.drawn.as_ref().map(|drawn| (&commands, &drawn.view)), &mut self.scripts.asker);
         let now = self.now(&commands);
         if now.empty && self.start.transport().is_some() {

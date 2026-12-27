@@ -250,6 +250,11 @@ sw_panel_testkit = { workspace = true }
 # a sound file of clicks whose bursts a rate filters on their peak (TL-17)
 sw_capture = { workspace = true }
 sw_sound_testkit = { workspace = true }
+# a sound device that plays only as a test says, and a clock beside it (SCR-13)
+eventfull_player = { workspace = true, features = ["fakes"] }
+eventfull_view = { workspace = true }
+sw_sound = { workspace = true }
+sw_timeline_ui = { workspace = true, features = ["test-support"] }
 # a made project, and the files `scopewright export` writes of it read back (FILE-21)
 arrow-array = { workspace = true }
 arrow-ipc = { workspace = true }

@@ -31,7 +31,7 @@ pub use design::{Pick, design, open_design, pick};
 pub use lane::SCRIPTS_LANE;
 pub use menu::{NEW_SCRIPT, PUT_MENU};
 pub use open::take_script;
-pub use play::Asker;
+pub use play::{Asker, is_leaving};
 pub use sw_script_api::{ScriptId, TextPlace};
 pub use sw_script_ui::STAGE;
 pub use track::{ScriptTrack, Stage};

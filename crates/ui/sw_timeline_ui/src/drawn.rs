@@ -5,6 +5,7 @@ use crate::comments::Sending;
 use crate::facts::Facts;
 use crate::head::Heads;
 use crate::lane_folds::LaneFolds;
+use crate::place::Put;
 use crate::play::Playback;
 use crate::{compared, folds, glide, hints, linked, notes, place, transport};
 use eventfull_gpu::GpuLanes;
@@ -101,22 +102,52 @@ fn woken(home: &sw_panels::Home) -> sw_commands::Wake {
     Arc::new(move || home.repaint())
 }
 
+/// The view of a timeline, and what moves it from frame to frame: what a timeline of another layout goes on with.
+pub(crate) struct Held {
+    view: ViewState,
+    moved: bool,
+    replay: transport::Replay,
+    run_end: Tick,
+}
+
+impl Held {
+    /// A view on the session of `commands` as it opens, linked with the other views of the window `ctx`.
+    fn new(commands: &Commands, ctx: &egui::Context) -> Result<Self, String> {
+        let clock = commands.captures().clock().clone();
+        let key = clock.key();
+        let mut view = view_on(clock, WINDOW_SPAN)?;
+        // Nothing moves until the session records or a file plays: an idle session holds the view still.
+        view.set_following(false).map_err(|e| e.to_string())?;
+        glide::open(&mut view, commands, &linked::view_context(ctx, key))?;
+        Ok(Self {
+            view,
+            moved: false,
+            replay: transport::Replay::default(),
+            run_end: Tick(commands.now().raw()),
+        })
+    }
+
+    /// Whether its playhead moves.
+    pub(crate) fn plays(&self) -> bool {
+        self.view.transport().playing().is_some()
+    }
+}
+
 impl Drawn {
+    /// The timeline of the session of `commands`, on the view `held` where it goes on with one.
     pub(crate) fn new(
         commands: &Commands,
         (ctx, window): (&egui::Context, &sw_panels::Home),
         ((actions, spans), sending): (Menus, &Sending),
         (clock, id): (Arc<dyn PlayClock>, TimelineId),
-        places: &place::Places,
+        held: Option<Held>,
     ) -> Result<Self, String> {
         // Counted first: a store taken after a move is drawn again at the next frame, never missed.
         let stores = commands.stores();
         let captures = commands.captures();
         let key = captures.clock().key();
-        let mut view = view_on(captures.clock().clone(), WINDOW_SPAN)?;
-        // Nothing moves until the session records or a file plays: an idle session holds the view still.
-        view.set_following(false).map_err(|e| e.to_string())?;
-        glide::open(&mut view, commands, &linked::view_context(ctx, key))?;
+        let held = held.map_or_else(|| Held::new(commands, ctx), Ok)?;
+        let Held { view, moved, replay, run_end } = held;
         // TODO(AI-8): put each actor's Who lane beside the device tracks its acts touched.
         let mut timeline = Timeline::new(Arc::clone(captures.store()), ctx, &view);
         // a tile that shows another project stays the active one
@@ -138,7 +169,7 @@ impl Drawn {
         let (layout, kept) = compared::Kept::of(commands, ("session", lane_folds));
         // a lane the project keeps settings of has had its axis set, and a person may have turned it since
         let fallen = layout.lanes.iter().map(|lane| lane.track).collect();
-        let mut drawn = Self {
+        Ok(Self {
             stores,
             timeline,
             store: Arc::clone(captures.store()),
@@ -152,9 +183,9 @@ impl Drawn {
             kept,
             lanes,
             lanes_area: egui::Rect::NOTHING,
-            moved: false,
-            replay: transport::Replay::default(),
-            run_end: Tick(commands.now().raw()),
+            moved,
+            replay,
+            run_end,
             folds: None,
             fallen,
             lane_folds,
@@ -165,14 +196,36 @@ impl Drawn {
             marked: Vec::new(),
             marks,
             own: crate::selected::Own::default(),
-        };
-        if places.put(&mut drawn, glide::recorded(commands))? && commands.records() {
-            // left off the live edge of a recording: the window stays there, and the follow button goes back
-            drawn.view.set_following(true).map_err(|e| e.to_string())?;
-            drawn.view.pan(FloatSecs::of(0.0)).map_err(|e| e.to_string())?;
-            drawn.moved = true;
+        })
+    }
+
+    /// Its view, for a timeline that goes on with it.
+    pub(crate) fn into_held(self) -> Held {
+        let Self { view, moved, replay, run_end, .. } = self;
+        Held { view, moved, replay, run_end }
+    }
+
+    /// Puts it, new, where `places` keep it, as far as `put` says.
+    ///
+    /// # Errors
+    ///
+    /// The window could not move there.
+    pub(crate) fn put(&mut self, ctx: &egui::Context, commands: &Commands, (places, put): (&place::Places, Put)) -> Result<(), String> {
+        if put == Put::Zoom {
+            return places.zoom(self);
         }
-        Ok(drawn)
+        // the last play may still be on its way to the session: the views share where it stopped
+        if put == Put::AtPlayhead && !sw_script_track_ui::is_leaving(ctx) {
+            let playhead = commands.playhead().map(|at| Tick(at.raw()));
+            self.view.set_cursor(playhead.or(self.view.cursor()));
+        }
+        if places.put(self, glide::recorded(commands), put)? && commands.records() {
+            // left off the live edge of a recording: the window stays there, and the follow button goes back
+            self.view.set_following(true).map_err(|e| e.to_string())?;
+            self.view.pan(FloatSecs::of(0.0)).map_err(|e| e.to_string())?;
+            self.moved = true;
+        }
+        Ok(())
     }
 
     /// Gives each lane of `states` its state, the last where it has several, and those no longer among them none:

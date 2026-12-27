@@ -121,6 +121,5 @@ without a tour. The person presses play; until then nothing moves.
 - A scroll by the person takes the view until play starts the next script. A selection of the person's stays, and so does an XY
   view they opened.
 
-Missing: play that goes on where it is when a stretch loads a layout with `layouts.load`, which builds the timeline's tile anew;
-scripts prepared ahead of their time; a check on a lane that an analysis made; scripts that a project carries; the demo's data as
+Missing: scripts prepared ahead of their time; a check on a lane that an analysis made; scripts that a project carries; the demo's data as
 a script, the tour as the demo's default, and the shipped start page as a script: until then a design begins from a small sample.
