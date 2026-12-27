@@ -439,18 +439,24 @@ pub struct EntryCall<'i> {
     pub effects: Effects,
 }
 
-/// How play met the entry whose script asks.
+/// How play met the entry whose script asks, and how the timeline plays now.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
 pub struct EntryHere {
     /// The entry.
     pub entry: EntryRef,
-    /// Its place on the timeline.
+    /// Its place on the timeline as the script started.
     pub place: EntryPlace,
-    /// When it was to start, in the session's time as it is now.
+    /// When it was to start, on the session's clock.
     pub planned: SessionTime,
-    /// When it started.
+    /// When it started, on the session's clock.
     pub started: SessionTime,
-    /// How fast play went, in times real time; negative backwards.
+    /// How fast play went as it started, in times real time; negative backwards.
+    pub started_speed: i8,
+    /// Where the playhead stands on the timeline now, at rest too.
+    pub playhead: SessionTime,
+    /// Whether the timeline plays now.
+    pub is_playing: bool,
+    /// How fast it plays now, in times real time; negative backwards, 0 at rest.
     pub speed: i8,
 }
 

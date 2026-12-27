@@ -7,6 +7,7 @@ use crate::bench::Bench;
 use crate::checks::CheckRuns;
 use crate::engine::{Due, Engine, Entry, Left, Met};
 use crate::stretch::{Stretches, is_stretch};
+use crate::whereabouts::{CameFrom, Rest};
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, ProjectKey};
@@ -125,7 +126,9 @@ struct State {
     waiting: VecDeque<Met>,
     last: HashMap<EntryRef, Last>,
     /// Where the runs the entries started came from, oldest first.
-    here: VecDeque<(ActorId, EntryHere)>,
+    here: VecDeque<(ActorId, CameFrom)>,
+    /// Where play came to rest; `None` while it plays, and where nobody saw it rest.
+    rest: Option<Rest>,
 }
 
 /// What the task that follows play does next.
@@ -150,6 +153,9 @@ impl Track {
         let starts = {
             let mut state = locked(&self.state);
             state.engine.told(told);
+            if state.engine.plays() {
+                state.rest = None;
+            }
             if !matches!(told, PlayTold::Corrected(_)) {
                 state.by = by;
                 // a pause leaves no stretch: one that waits starts once play goes on inside
@@ -161,6 +167,15 @@ impl Track {
         };
         self.nudge.nudge();
         starts
+    }
+
+    /// Notes where the playhead is at `now`, as play is about to rest; `cursor` is the view's then. Nothing where it rests
+    /// already.
+    pub(crate) fn rests(&self, now: SessionTime, cursor: Option<SessionTime>) {
+        let mut state = locked(&self.state);
+        if let Some(at) = state.engine.course().map(|course| course.at(now)) {
+            state.rest = Some(Rest { at, cursor });
+        }
     }
 
     /// Takes that nothing plays any more: its task ends.
@@ -216,7 +231,7 @@ impl Track {
         while state.here.len() >= RUNS_KEPT_MAX {
             state.here.pop_front();
         }
-        let here = EntryHere {
+        let here = CameFrom {
             entry: met.entry.entry,
             place: met.entry.place,
             planned: met.planned,
@@ -274,9 +289,17 @@ impl Track {
         state.last.values().filter_map(run).collect()
     }
 
-    /// Where the run of `actor` came from; `None` when no entry started it.
-    pub fn here(&self, actor: ActorId) -> Option<EntryHere> {
-        locked(&self.state).here.iter().rev().find(|(of, _)| *of == actor).map(|(_, here)| *here)
+    /// The entry that started the run of `actor`; `None` when none did.
+    pub(crate) fn entry_of(&self, actor: ActorId) -> Option<EntryRef> {
+        locked(&self.state).came_from(actor).map(|from| from.entry)
+    }
+
+    /// Where the run of `actor` came from, and how the timeline plays at `now`, where the view's cursor is `cursor`. `None`
+    /// when no entry started it.
+    pub fn here(&self, actor: ActorId, now: SessionTime, cursor: Option<SessionTime>) -> Option<EntryHere> {
+        let state = locked(&self.state);
+        let from = state.came_from(actor)?;
+        Some(from.here((state.engine.course(), now), (state.rest, cursor)))
     }
 
     /// Lets play start the entries, or none of them: then it leaves the stretches it is in.
@@ -318,6 +341,10 @@ impl Track {
 }
 
 impl State {
+    fn came_from(&self, actor: ActorId) -> Option<&CameFrom> {
+        self.here.iter().rev().find(|(of, _)| *of == actor).map(|(_, from)| from)
+    }
+
     /// What of `entries` is due at `now`, and the entries whose script is to stand ready. The runs of `ending` were left and
     /// still go on. While a bench run holds the bench, play starts none.
     fn step(&mut self, (entries, now): (&[Entry], SessionTime), ending: &[EntryRef], is_benched: bool) -> (Step, Vec<EntryRef>) {

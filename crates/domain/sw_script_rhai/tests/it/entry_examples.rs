@@ -126,7 +126,7 @@ fn tracks(host: &FakeHost, tracks: &[(&str, bool)]) {
 
 /// Answers `scripts.entries.here` with `place`.
 fn stands_at(host: &FakeHost, place: Value) {
-    host.answer("scripts.entries.here", Ok(map([("place", place), ("speed", Value::Integer(1))])));
+    host.answer("scripts.entries.here", Ok(map([("place", place), ("started_speed", Value::Integer(1))])));
 }
 
 #[test]

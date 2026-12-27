@@ -42,6 +42,9 @@ pub trait TrackHost: ScriptHost {
     /// Lets `actor` move the view of `session` as long as it is connected.
     fn let_move(&self, session: &Self::Session, actor: ActorId);
 
+    /// Where the playhead of the view of `session` stands; `None` for a view without one.
+    fn cursor(&self, session: &Self::Session) -> Option<SessionTime>;
+
     /// When the newest item of `track` starts; `None` for a track without one, or one that does not read.
     fn newest(&self, session: &Self::Session, track: TrackRef) -> Option<SessionTime>;
 
@@ -91,6 +94,9 @@ pub fn play_told<H: TrackHost>(host: &Arc<H>, cx: &CallContext, told: PlayTold) 
     let project = session.key();
     host.tracks().told_from(connection(cx), project);
     let track = host.tracks().of(project);
+    if matches!(told, PlayTold::Paused | PlayTold::Unknown(_)) {
+        track.rests(host.clock().now(), host.cursor(&session));
+    }
     if track.told(told, by) {
         let stage = Playing { host: Arc::downgrade(host), project, read: Mutex::new(None) };
         let work = follow(stage, track.clone());

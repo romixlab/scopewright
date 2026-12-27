@@ -11,6 +11,7 @@ code:
   - crates/domain/sw_script/src/unasked.rs
   - crates/domain/sw_script/src/start_sample.rhai
   - crates/domain/sw_script_track/src/lib.rs
+  - crates/domain/sw_script_track/src/whereabouts.rs
   - crates/domain/sw_commands/src/start_stage.rs
   - crates/domain/sw_scripts/src/entering.rs
   - crates/domain/sw_scripts/src/agreed.rs
@@ -45,6 +46,8 @@ name and how it went. Only play starts it: a cursor that is set, a jump and a pa
   saves the project without losing them. v0.37.0-beta.2 and older refuse a project with any script (SCR-1).
 - `scripts.entries` has the same for agents and scripts: `list`, `put`, `change`, `remove`, `check`, `run`, `stop_all`. Only the
   person agrees and switches.
+- `scripts.entries.here` tells a script its own entry, as it was met at the start, and where the playhead is, whether the
+  timeline plays and how fast now. A script that moves with play asks it and never counts time itself.
 
 A script can be the start page of this PC. The "Start page" menu on the start card opens it for writing ("Design my start
 page") and chooses between one's own, the shipped and the plain page.

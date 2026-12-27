@@ -33,6 +33,8 @@ one. A word in capitals stands for a value of an earlier answer.
 {"tool":"batch","arguments":{"calls":[{"path":"scripts.entries.check"},{"path":"scripts.entries.run","args":{"entry":"ENTRY"}}]}}
 ```
 
+   `scripts.entries.here` tells a script its own entry, and the `playhead`, `is_playing` and `speed` of now.
+
 5. A bench run makes a new recording and runs the entries of `span` at their times. A step over `late_max` fails it.
    Read the report again until its `state` is not `Running`. `scripts.entries.stop_all` stops the run.
 
