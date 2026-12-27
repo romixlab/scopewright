@@ -1,6 +1,6 @@
 //! A run from the call that asks for it to its thread: the script read and checked, what its starter saw, its actor.
 
-use super::entering::{Entering, Look, May};
+use super::entering::{Entering, Look, May, Prepared};
 use super::running::{ScriptConnection, ScriptTime, TakesBack};
 use super::texts::{self, List, Place};
 use super::{Read, Reply, SCRIPTS_FIRST, SCRIPTS_NUMBERS, ScriptHost, ScriptedSession as _, ScriptsArea, Told, actor_name, ending};
@@ -9,6 +9,7 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use sw_actors::{Connection, FarText, ProjectKey, Trust};
 use sw_api_types::{ActorId, ActorKind};
+use sw_script::run::ReadyRun;
 use sw_script::{Language, Limits, NewRun, RunOf, Safe, StartError, Started, Table, check};
 use sw_script_api::{ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError};
 use sw_session_api::ChangeKind;
@@ -17,6 +18,11 @@ use sw_session_host::lock::locked;
 use sw_settings::{ConfirmScript, ScriptsSettings};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
+
+/// The name of the work that notes what the person let run.
+const NOTE_TASK: &str = "sw-script-note";
+/// Why a run that stood ready did not go on.
+const ENDED: &str = "the script that stood ready ended before its time";
 
 /// A script about to run, read and checked.
 struct Ready<H: ScriptHost> {
@@ -46,17 +52,90 @@ struct Seen {
     is_new: bool,
 }
 
+/// What is left to do of a start once its run is let go.
+struct Start<H: ScriptHost> {
+    session: Arc<H::Session>,
+    text: ScriptTextOwned,
+    seen: Option<Seen>,
+}
+
+/// Why no run started, as the commands say it.
+fn refused(error: StartError) -> CallError<ScriptsError> {
+    match error {
+        StartError::Full => CallError::Api(ScriptsError::Runs),
+        error @ (StartError::Closing | StartError::Thread(_)) => Error::unavailable(error.to_string()).into(),
+    }
+}
+
 impl<H: ScriptHost> ScriptsArea<'_, H> {
     /// Runs the script `spec` names on the caller's session, for the caller of `cx`; `entering` for an entry of the timeline.
     pub(super) async fn launch(&self, cx: &CallContext, spec: ScriptRunSpec, entering: Option<Entering<'_>>) -> Reply<ScriptRunId> {
-        let started_by = self.actor(cx)?;
         let (may, joined) = entering.map_or((None, None), |entering| (entering.may, Some(entering.joined)));
-        let ready = self.ready(cx, &spec, may).await?;
+        let (new, start) = self.new_run(cx, &spec, may).await?;
+        if let Some(joined) = joined {
+            joined(new.of.actor);
+        }
+        let Started(run) = self.host.scripting().runs.start(new).map_err(refused)?;
+        self.tell_start(&start.session);
+        if let Some(seen) = start.seen {
+            self.note_started(&start.session, &start.text, seen).await;
+        }
+        Ok(run)
+    }
+
+    /// Starts the process of the script `spec` names for the caller of `cx`, held until [Prepared::go]. Its starter is not
+    /// asked here whether it may run: who lets it go asks that.
+    pub(super) async fn stand_ready(&self, cx: &CallContext, spec: ScriptRunSpec) -> Reply<Prepared> {
+        let mut read = None;
+        let may: May<'_> = Box::new(|look: &Look| {
+            read = Some(look.clone());
+            true
+        });
+        let (new, start) = self.new_run(cx, &spec, Some(may)).await?;
+        let look = read.ok_or_else(|| Error::internal("a script was made ready unread"))?;
+        let actor = new.of.actor;
+        let ready = self.host.scripting().runs.make_ready(new).map_err(refused)?;
+        // as after a start: whoever plays may have been stopped or have left before the run was in the list
+        self.stop_the_left();
+        let host = Arc::clone(self.host);
+        let go = move || ScriptsArea::new(&host).let_go(&spec, ready, start);
+        Ok(Prepared::new((look, actor), Box::new(go)))
+    }
+
+    /// Lets the run `ready` of the script `spec` names go, when that is still as it was.
+    fn let_go(&self, spec: &ScriptRunSpec, ready: ReadyRun, Start { session, text, seen }: Start<H>) -> Reply<ScriptRunId> {
+        texts::follow(&**self.host, &session);
+        let now = self.text(&session, spec.script)?.text.info;
+        super::check_is(&now, spec.revision).map_err(CallError::Api)?;
+        let run = ready.go().ok_or_else(|| Error::unavailable(ENDED))?;
+        self.tell_start(&session);
+        if let Some(seen) = seen {
+            let host = Arc::clone(self.host);
+            let work = async move { ScriptsArea::new(&host).note_started(&session, &text, seen).await };
+            // without a task the text stays as new as it was: the person is asked about it once more
+            self.host.tasks().spawn(NOTE_TASK, Box::pin(work)).ok();
+        }
+        Ok(run)
+    }
+
+    /// Tells `session` that a run of it started.
+    fn tell_start(&self, session: &H::Session) {
+        session.note(ChangeKind::Scripts);
+        // its agent may have been stopped or have left before the run was in the list
+        self.stop_the_left();
+    }
+
+    /// Stops the runs whose starter was stopped or left.
+    fn stop_the_left(&self) {
+        self.host.scripting().runs.stop_those_of(&self.host.actors().scripts_to_end());
+    }
+
+    /// All the run of the script `spec` names starts with, its actor joined, for the caller of `cx`.
+    async fn new_run(&self, cx: &CallContext, spec: &ScriptRunSpec, may: Option<May<'_>>) -> Reply<(NewRun, Start<H>)> {
+        let started_by = self.actor(cx)?;
+        let ready = self.ready(cx, spec, may).await?;
         let session = ready.session;
         let (held, actor) = self.join(cx, ready.project, (actor_name(&ready.text.info.name), ready.trust, ready.far))?;
-        if let Some(joined) = joined {
-            joined(actor);
-        }
         let new = NewRun {
             of: RunOf {
                 session: session.id(),
@@ -82,19 +161,8 @@ impl<H: ScriptHost> ScriptsArea<'_, H> {
             // dropped in this order: the end is told once the run's connection left
             keep: Box::new((held, Told::new(self.host, session.id()))),
         };
-        match self.host.scripting().runs.start(new) {
-            Ok(Started(run)) => {
-                session.note(ChangeKind::Scripts);
-                // its agent may have been stopped or have left before the run was in the list
-                self.host.scripting().runs.stop_those_of(&self.host.actors().scripts_to_end());
-                if let Some(seen) = ready.seen {
-                    self.note_started(&session, &ready.text, seen).await;
-                }
-                Ok(run)
-            }
-            Err(StartError::Full) => Err(CallError::Api(ScriptsError::Runs)),
-            Err(error @ (StartError::Closing | StartError::Thread(_))) => Err(Error::unavailable(error.to_string()).into()),
-        }
+        let start = Start { session, text: ready.text, seen: ready.seen };
+        Ok((new, start))
     }
 
     /// The program `spec` names, checked, with what its starter lets it do.
