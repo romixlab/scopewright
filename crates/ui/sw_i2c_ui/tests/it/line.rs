@@ -1,7 +1,7 @@
 //! The line, the last and the saved transactions of the tile over the fake bus: each sent, changed, removed and put back
 //! (I2C-1, I2C-4).
 
-use crate::{BUS, Bench, CHIP, MONITOR, ROLE, click, disabled, is_there, shown, type_in, until_there};
+use crate::{BUS, Bench, CHIP, MONITOR, ROLE, at, click, disabled, is_there, shown, type_in, until_there};
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -125,7 +125,7 @@ fn what_the_bus_does_not_do_is_neither_sent_nor_saved() {
     register_read(&mut h, "0x68", "75");
     until(&mut h, "the limits of the bus", |h| h.state().bus().capabilities().is_some());
     assert!(!disabled(&h, "Send"));
-    for (address, bytes) in [("0x07", "75"), ("0x78", "75"), ("0x68", ""), ("0x68", "zz")] {
+    for (address, bytes) in [("0x80", "75"), ("0x068", "75"), ("0x68", ""), ("0x68", "zz")] {
         type_in(&mut h, "Address of the transaction", address);
         if bytes.is_empty() {
             h.get_by_label("Bytes of the transaction").focus();
@@ -149,7 +149,7 @@ fn what_the_bus_does_not_do_is_neither_sent_nor_saved() {
 fn the_address_follows_the_picked_chip() {
     let bench = Bench::new();
     let mut h = open(&bench);
-    h.state_mut().bus_mut().pick(Some(MONITOR));
+    h.state_mut().bus_mut().pick(Some(at(MONITOR)));
     h.run_steps(2);
     assert_eq!(shown(&h, "Address of the transaction"), "0x08");
     type_in(&mut h, "Address of the transaction", "0x68");
@@ -209,6 +209,7 @@ fn a_saved_transaction_is_named_changed_and_there_in_the_next_tile() {
     until(&mut h, "the file kept", |h| !h.state().bus().is_file_unkept());
 
     let mut again = open(&bench);
+    click(&mut again, "Saved");
     assert_eq!(shown(&again, "Name of saved 1"), "WHO_AM_I");
     click(&mut again, "Saved 1: 0x68 W 6B R ×1");
     assert_eq!(shown(&again, "Bytes of the transaction"), "6B", "a click puts it into the line");
@@ -219,7 +220,7 @@ fn a_saved_transaction_is_named_changed_and_there_in_the_next_tile() {
 fn a_removed_transaction_comes_back_as_it_was() {
     let bench = Bench::new();
     let mut h = open(&bench);
-    assert!(disabled(&h, "Undo remove"), "nothing was removed");
+    assert!(!is_there(&h, "Undo remove"), "nothing was removed");
     register_read(&mut h, "0x68", "75");
     click(&mut h, "Save this one");
     type_in(&mut h, "Name of saved 1", "WHO_AM_I");
@@ -236,6 +237,7 @@ fn a_list_on_this_pc_is_brought_into_the_project_and_stays() {
     let transactions = MaxLen::new(vec![who_am_i()]).expect("one");
     block_on(bench.api.library().save_i2c_list(&bench.api.cx(), source(), I2cListOwned { transactions })).expect("saved");
     let mut h = open(&bench);
+    click(&mut h, "Saved");
     until_there(&mut h, "On this PC 1: 0x68 W 75 R ×1");
     click(&mut h, "Bring into the project");
     assert_eq!(shown(&h, "Name of saved 1"), "WHO_AM_I");
@@ -247,7 +249,8 @@ fn a_list_on_this_pc_is_brought_into_the_project_and_stays() {
 fn the_projects_list_is_kept_on_this_pc_and_removed_there() {
     let bench = Bench::new();
     let mut h = open(&bench);
-    until_there(&mut h, "Nothing is kept on this PC for this bus.");
+    click(&mut h, "Saved");
+    until_there(&mut h, "Nothing is saved for this bus. Save this one keeps the line above.");
     register_read(&mut h, "0x68", "75");
     click(&mut h, "Save this one");
     click(&mut h, "Keep on this PC");
@@ -270,6 +273,7 @@ fn a_removal_that_was_not_saved_leaves_nothing_to_undo() {
     let transactions = MaxLen::new(vec![who_am_i(), other]).expect("two");
     block_on(bench.api.library().save_i2c_list(&bench.api.cx(), source(), I2cListOwned { transactions })).expect("saved");
     let mut h = open(&bench);
+    click(&mut h, "Saved");
     until_there(&mut h, "On this PC 2: 0x68 W 75 R ×1");
     // a file where the folder of the lists was: no list can be written
     let lists = sw_paths::Folders::under(bench.root.path().to_owned()).i2c_lists();
@@ -279,5 +283,5 @@ fn a_removal_that_was_not_saved_leaves_nothing_to_undo() {
     click(&mut h, "Remove 1 from this PC");
     until(&mut h, "the refusal", |h| h.query_by_label_contains("The list on this PC: not saved").is_some());
     assert!(is_there(&h, "On this PC 2: 0x68 W 75 R ×1"), "both are still in the list");
-    assert!(disabled(&h, "Undo remove on this PC"), "so there is nothing to put back");
+    assert!(!is_there(&h, "Undo remove on this PC"), "so there is nothing to put back");
 }

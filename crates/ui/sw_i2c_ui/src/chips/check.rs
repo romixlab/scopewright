@@ -3,10 +3,10 @@
 use crate::bus::{Answered, Ticket, TileBus};
 use crate::draft::bounded;
 use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned, RegmapInfoOwned};
+use sw_i2c::ChipAddress;
 use sw_i2c::control::BusRequest;
 use sw_regmap::{ChipCheck, ExpectedByte};
 use ww_api::prelude::MaxLen;
-use ww_i2c::I2cAddress;
 use ww_si::Bytes;
 
 /// What a check does, in its tooltip.
@@ -44,7 +44,7 @@ pub(super) struct Told {
 
 impl Check {
     /// Starts a check with `map` of the chip at `address`.
-    pub(super) fn start(bus: &mut TileBus, address: u8, map: Told) -> Self {
+    pub(super) fn start(bus: &mut TileBus, address: ChipAddress, map: Told) -> Self {
         let stage = ask(bus, address, &map.check);
         Self { map, stage }
     }
@@ -55,7 +55,7 @@ impl Check {
     }
 
     /// Takes the answer of this frame, and sends the read once the question was taken; whether the chip fits by it.
-    pub(super) fn follow(&mut self, bus: &mut TileBus, address: u8) -> bool {
+    pub(super) fn follow(&mut self, bus: &mut TileBus, address: ChipAddress) -> bool {
         let (ticket, is_read) = match self.stage {
             Stage::Asking(ticket) => (ticket, false),
             Stage::Reading(ticket) => (ticket, true),
@@ -80,7 +80,7 @@ impl Check {
 /// # Errors
 ///
 /// Why there is none to check with.
-pub(super) fn told(bus: &mut TileBus, address: u8) -> Result<Vec<Told>, String> {
+pub(super) fn told(bus: &mut TileBus, address: ChipAddress) -> Result<Vec<Told>, String> {
     let chosen = bus.file().and_then(|file| file.chip(address)?.map.clone());
     let usual = match (&chosen, bus.chips_at(address)) {
         (Some(_), _) => Vec::new(),
@@ -89,7 +89,7 @@ pub(super) fn told(bus: &mut TileBus, address: u8) -> Result<Vec<Told>, String> 
     };
     let fits = |map: &&RegmapInfoOwned| match &chosen {
         Some(id) => map.id.as_str() == id,
-        None => map.address == Some(address) || usual.iter().any(|id| id.as_str() == map.id.as_str()),
+        None => address.usual().is_some_and(|usual| map.address == Some(usual)) || usual.iter().any(|id| id.as_str() == map.id.as_str()),
     };
     let maps = bus.maps().map_err(|why| format!("The register maps cannot be listed: {why}"))?;
     let told = maps.iter().filter(fits).filter_map(|map| {
@@ -117,7 +117,7 @@ pub(super) fn about_check(map: &Told) -> String {
 }
 
 /// Sends the question of `check` to the chip at `address`, or its read where nothing is asked first.
-fn ask(bus: &mut TileBus, address: u8, check: &ChipCheck) -> Stage {
+fn ask(bus: &mut TileBus, address: ChipAddress, check: &ChipCheck) -> Stage {
     if check.ask.is_empty() {
         return read(bus, address, check);
     }
@@ -126,7 +126,7 @@ fn ask(bus: &mut TileBus, address: u8, check: &ChipCheck) -> Stage {
 }
 
 /// Sends the read of the answer to `check`.
-fn read(bus: &mut TileBus, address: u8, check: &ChipCheck) -> Stage {
+fn read(bus: &mut TileBus, address: ChipAddress, check: &ChipCheck) -> Stage {
     let len = Bytes::new(check.expect.len() as u16);
     let read = if check.from.is_empty() {
         Ok(I2cTransactionKindOwned::Read { len })
@@ -137,10 +137,9 @@ fn read(bus: &mut TileBus, address: u8, check: &ChipCheck) -> Stage {
 }
 
 /// Sends `kind` to the chip at `address`: the `stage` it is in then, or why it was not sent.
-fn sent(bus: &mut TileBus, address: u8, kind: Result<I2cTransactionKindOwned, String>, stage: fn(Ticket) -> Stage) -> Stage {
+fn sent(bus: &mut TileBus, address: ChipAddress, kind: Result<I2cTransactionKindOwned, String>, stage: fn(Ticket) -> Stage) -> Stage {
     let ticket = kind.and_then(|kind| {
-        let addr = I2cAddress::seven(address).ok_or("no 7-bit address")?;
-        let send = BusRequest::Send(I2cTransactionOwned { name: MaxLen::default(), addr, kind });
+        let send = BusRequest::Send(I2cTransactionOwned { name: MaxLen::default(), addr: address.on_bus(), kind });
         bus.ask(send).map_err(|why| why.to_string())
     });
     match ticket {

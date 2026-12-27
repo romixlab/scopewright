@@ -6,10 +6,10 @@ use crate::bus::{Ticket, TileBus};
 use crate::draft::bounded;
 use std::collections::VecDeque;
 use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
+use sw_i2c::ChipAddress;
 use sw_i2c::control::BusRequest;
 use sw_regmap::RegisterWidth;
 use ww_api::prelude::MaxLen;
-use ww_i2c::I2cAddress;
 use ww_si::Bytes;
 
 /// The longest read of a bus that does not tell what it can do.
@@ -19,7 +19,7 @@ const LONGEST_UNTOLD: Bytes<u16> = Bytes::new(32);
 #[derive(Debug)]
 pub(crate) struct Reading {
     /// The 7-bit address of the chip.
-    chip: u8,
+    chip: ChipAddress,
     range: Stretch,
     /// What was not asked for yet.
     rest: VecDeque<Stretch>,
@@ -41,7 +41,7 @@ impl Reading {
     /// # Errors
     ///
     /// Why the bus was not asked.
-    pub(crate) fn start(bus: &mut TileBus, chip: u8, range: Stretch, width: RegisterWidth) -> Result<Self, String> {
+    pub(crate) fn start(bus: &mut TileBus, chip: ChipAddress, range: Stretch, width: RegisterWidth) -> Result<Self, String> {
         let Some(longest) = longest(bus) else {
             let ticket = bus.ask(BusRequest::Capabilities).map_err(|why| why.to_string())?;
             let asked = Asked::Abilities(ticket);
@@ -55,7 +55,7 @@ impl Reading {
     }
 
     /// The 7-bit address of the chip it reads.
-    pub(crate) const fn chip(&self) -> u8 {
+    pub(crate) const fn chip(&self) -> ChipAddress {
         self.chip
     }
 
@@ -109,38 +109,37 @@ fn longest(bus: &TileBus) -> Option<Bytes<u16>> {
 }
 
 /// Asks the chip at `chip` for the registers of `piece`: their address written, then their bytes read.
-fn ask(bus: &mut TileBus, chip: u8, piece: Stretch, width: RegisterWidth) -> Result<Asked, String> {
+fn ask(bus: &mut TileBus, chip: ChipAddress, piece: Stretch, width: RegisterWidth) -> Result<Asked, String> {
     let request = request(chip, piece, width)?;
     let ticket = bus.ask(request).map_err(|why| why.to_string())?;
     Ok(Asked::Piece(ticket, piece))
 }
 
-fn request(chip: u8, piece: Stretch, width: RegisterWidth) -> Result<BusRequest, String> {
+fn request(chip: ChipAddress, piece: Stretch, width: RegisterWidth) -> Result<BusRequest, String> {
     let pointer = u8::try_from(piece.first).map_err(|e| format!("the register: {e}"))?;
     let wanted = u16::try_from(piece.bytes(width)).map_err(|e| format!("the length: {e}"))?;
     let kind = I2cTransactionKindOwned::WriteRead { write: bounded(vec![pointer])?, len: Bytes::new(wanted) };
-    Ok(BusRequest::Send(I2cTransactionOwned {
-        name: MaxLen::default(),
-        addr: I2cAddress::seven(chip).ok_or_else(|| format!("0x{chip:02X} is no 7-bit address"))?,
-        kind,
-    }))
+    Ok(BusRequest::Send(I2cTransactionOwned { name: MaxLen::default(), addr: chip.on_bus(), kind }))
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
 
+    fn at(number: u8) -> ChipAddress {
+        ChipAddress::seven(number).expect("7-bit")
+    }
+
     #[test]
     fn a_piece_is_one_read_from_its_first_register() {
-        let sent = |piece, width| match request(0x68, piece, width) {
+        let sent = |piece, width| match request(at(0x68), piece, width) {
             Ok(BusRequest::Send(I2cTransactionOwned {
                 addr, kind: I2cTransactionKindOwned::WriteRead { write, len }, ..
-            })) => (addr, write.to_vec(), len.get()),
+            })) => (ChipAddress::from(addr), write.to_vec(), len.get()),
             other => panic!("{other:?}"),
         };
-        let chip = I2cAddress::seven(0x68).expect("7-bit");
+        let chip = at(0x68);
         assert_eq!(sent(Stretch { first: 0x3b, last: 0x48 }, RegisterWidth::One), (chip, vec![0x3b], 14));
         assert_eq!(sent(Stretch::one(0xff), RegisterWidth::Two), (chip, vec![0xff], 2));
-        assert!(request(0x80, Stretch::one(0), RegisterWidth::One).is_err());
     }
 }

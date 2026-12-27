@@ -24,6 +24,7 @@ use sw_capture::Tick;
 use sw_commands::{Commands, Limits};
 use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
+use sw_i2c::ChipAddress;
 use sw_i2c_ui::BusTile;
 use sw_panel_testkit::until;
 use sw_panels::PanelApi;
@@ -103,6 +104,11 @@ impl Bench {
     }
 }
 
+/// The 7-bit address `number`.
+fn at(number: u8) -> ChipAddress {
+    ChipAddress::seven(number).expect("7-bit")
+}
+
 /// The tile of [BUS] in a window of `size`, its bus and its file read.
 fn open(bench: &Bench, size: Vec2) -> Harness<'static, BusTile> {
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
@@ -125,6 +131,14 @@ fn scroll_and_click(h: &mut Harness<'_, BusTile>, label: &str) {
     h.get_by_label(label).scroll_to_me();
     h.run_steps(4);
     click(h, label);
+}
+
+/// Picks the register `name` in the list, whose `group` is folded until something of it was read or picked.
+fn pick_register(h: &mut Harness<'_, BusTile>, group: &str, name: &str) {
+    if h.query_by_label(name).is_none() {
+        scroll_and_click(h, group);
+    }
+    scroll_and_click(h, name);
 }
 
 /// Types `text` in place of what the field `label` holds.

@@ -52,11 +52,13 @@ enum Ask {
 }
 
 impl OnPc {
-    /// Takes the answers of this frame and draws it. A click puts a transaction into `line`, without sending it.
+    /// Whether there is anything of it to show: a transaction, one to put back, or why there is none.
+    pub(crate) fn has_something(&self) -> bool {
+        self.failed.is_some() || self.removed.is_some() || self.list.as_ref().is_some_and(|list| !list.is_empty())
+    }
+
+    /// Draws it. A click puts a transaction into `line`, without sending it.
     pub(crate) fn ui(&mut self, ui: &mut Ui, bus: &mut TileBus, line: &mut OneLine) {
-        if NO_FILES.is_none() {
-            self.follow(ui.ctx(), bus);
-        }
         let about = "The list kept on this PC for this bus, beside every project";
         Tip::new("On this PC").text(about).show(ui.strong("On this PC"));
         if let Some(why) = &self.failed {
@@ -127,7 +129,7 @@ impl OnPc {
                 asked = Some(Ask::Save([here, lacks.as_slice()].concat()));
             }
             let full = (here.len() >= TRANSACTIONS_MAX).then_some(crate::saved::FULL);
-            if undo_button(ui, self.removed.as_ref(), "Undo remove on this PC", why_not.or(full)) {
+            if self.removed.is_some() && undo_button(ui, self.removed.as_ref(), "Undo remove on this PC", why_not.or(full)) {
                 asked = Some(Ask::UndoRemove);
             }
         });
@@ -157,7 +159,10 @@ impl OnPc {
     }
 
     /// Reads the list in the first frame, and takes what a save came to.
-    fn follow(&mut self, ctx: &Context, bus: &TileBus) {
+    pub(crate) fn follow(&mut self, ctx: &Context, bus: &TileBus) {
+        if NO_FILES.is_some() {
+            return;
+        }
         let source = match source(bus.bus().role(), bus.bus().path()) {
             Ok(source) => source,
             Err(why) => {

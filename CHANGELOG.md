@@ -31,6 +31,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An I2C register read on a timer records its values as a lane and shows them as a chart (I2C-6).
 - The I2C tile shows a chip's registers by name, from any register map of the app, project or PC (I2C-3).
 - A filter finds registers by name or address; groups nothing was read of are folded (I2C-3).
+- The I2C tile takes chips at 10-bit and reserved addresses, with their registers by name (I2C-3, I2C-4).
 - `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
 - `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
 - `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).
@@ -218,6 +219,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - Scripts on the timeline start on their time: play makes them ready up to 2 s ahead (SCR-13).
 - The I2C tile took the place of the I2C commander; its saved lists and saved layouts still open (I2C-1).
+- The I2C tile folds the settings of a running bus to one line and shows each chip once (I2C-4).
 - The register editor takes any register map, shows bits as cells and opens with no register picked (I2C-3).
 - The board in the Pins and Device panels and the dips of the Power panel grow with their tile (DEV-2).
 - The Portwright's picture is drawn from its KiCad file; a chip's pad lights with what it carries (DEV-39).

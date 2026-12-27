@@ -3,7 +3,6 @@
 use sw_api::sw_library_api::{I2C_WRITE_MAX, I2C_WRITE_READ_MAX, I2cTransactionKindOwned, I2cTransactionOwned};
 use sw_i2c::READ_MAX;
 use sw_i2c::text::{address_text, bytes_text, parse_address, parse_bytes, parse_len};
-use sw_regmap::addresses::{ADDRESS_MAX, ADDRESS_MIN};
 use ww_api::prelude::MaxLen;
 use ww_i2c::{I2cAddress, I2cCapabilitiesOwned};
 use ww_si::Bytes;
@@ -159,9 +158,6 @@ fn some(bytes: Vec<u8>, why: &str) -> Result<Vec<u8>, String> {
 fn address(text: &str, limits: &Limits) -> Result<I2cAddress, String> {
     let addr = parse_address(text).map_err(|e| e.to_string())?;
     match addr {
-        I2cAddress::Seven(seven) if !(ADDRESS_MIN..=ADDRESS_MAX).contains(&seven.value()) => {
-            Err(format!("a chip's address is 0x{ADDRESS_MIN:02X} to 0x{ADDRESS_MAX:02X}"))
-        }
         I2cAddress::Ten(_) if !limits.has_ten_bit => Err("this bus has no 10-bit addresses".to_owned()),
         I2cAddress::Seven(_) | I2cAddress::Ten(_) => Ok(addr),
     }
@@ -246,14 +242,17 @@ mod tests {
     #[test]
     fn what_the_bus_does_not_do_is_refused_with_the_field() {
         let refused = |draft: Draft| draft.transaction(&SMALL).expect_err("refused");
-        assert_eq!(refused(draft("0x07", Kind::Read, "", "1")), "address: a chip's address is 0x08 to 0x77");
-        assert_eq!(refused(draft("0x78", Kind::Read, "", "1")), "address: a chip's address is 0x08 to 0x77");
+        assert!(refused(draft("0x80", Kind::Read, "", "1")).starts_with("address: "));
         assert_eq!(refused(draft("0x068", Kind::Read, "", "1")), "address: this bus has no 10-bit addresses");
         assert_eq!(refused(draft("0x68", Kind::Register, "01 02 03", "1")), "bytes: at most 2 bytes");
         assert!(refused(draft("0x68", Kind::Register, "", "1")).starts_with("bytes: a register read"));
         assert_eq!(refused(draft("0x68", Kind::Write, "", "")), "bytes: this bus writes at least one byte");
         assert!(refused(draft("0x68", Kind::Read, "", "5")).ends_with("from 1 to 4"));
         assert!(draft("0x68", Kind::Write, "01 02 03 04 05 06 07 08", "").transaction(&SMALL).is_ok());
+        for reserved in ["0x07", "0x78"] {
+            assert!(draft(reserved, Kind::Read, "", "1").transaction(&SMALL).is_ok(), "{reserved}: some chips sit there");
+        }
+        assert!(draft("0x068", Kind::Read, "", "1").transaction(&Limits { has_ten_bit: true, ..SMALL }).is_ok());
     }
 
     #[test]

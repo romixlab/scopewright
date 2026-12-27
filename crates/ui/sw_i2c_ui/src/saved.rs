@@ -1,19 +1,21 @@
-//! The saved transactions of the bus: those of the project, in the bus's file, and the list kept on this PC before a
-//! project held them, which can be brought into it (I2C-4).
+//! The saved transactions of the bus: those of the project, in the bus's file, and the list kept on this PC for every
+//! project, each brought into the other by a click (I2C-4). Every change of them is kept at once.
 
 use crate::bus::TileBus;
 use crate::draft;
 use crate::line::OneLine;
 use crate::named;
 use crate::on_pc::OnPc;
-use egui::{Button, RichText, TextEdit, Ui, WidgetType, vec2};
+use egui::{Align, Button, Layout, RichText, TextEdit, Ui, WidgetType, vec2};
 use sw_api::sw_library_api::{I2cTransactionOwned, NAME_MAX};
 use sw_i2c::bench::{BusFile, TRANSACTIONS_MAX};
+use sw_regmap_ui::control_row;
+use ve_theme::props::{Segmented, hint};
 use ve_theme::{Tip, Tone, UiExt as _, props};
 use ww_api::prelude::MaxLen;
 
 /// Width of the name field, in points.
-const NAME_WIDTH: f32 = 120.0;
+const NAME_WIDTH: f32 = 90.0;
 /// Why a full list takes no more.
 pub(crate) const FULL: &str = "The list is full. Remove a transaction first.";
 
@@ -85,6 +87,15 @@ enum Ask {
     Remove,
 }
 
+/// Which of the two lists of transactions shows below the line.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub(crate) enum Shown {
+    /// Those sent last.
+    #[default]
+    Last,
+    Saved,
+}
+
 /// What the tile keeps between frames for it.
 #[derive(Default)]
 pub(crate) struct SavedList {
@@ -93,54 +104,58 @@ pub(crate) struct SavedList {
 }
 
 impl SavedList {
-    /// Takes the answers of this frame and draws it. A click puts a transaction into `line`, without sending it.
+    /// The switch between the last and the saved transactions, and Save this one, which adds what `line` holds and shows
+    /// the saved ones. It also takes the answers of this frame.
+    pub(crate) fn bar(&mut self, ui: &mut Ui, bus: &mut TileBus, line: &OneLine, shown: &mut Shown) {
+        self.on_pc.follow(ui.ctx(), bus);
+        let held = line.transaction(bus);
+        let why = no_list(bus).or_else(|| held.as_ref().err().map(|why| format!("The line holds no transaction: {why}")));
+        control_row(ui, |ui| {
+            Segmented::new(shown)
+                .id_salt("sw_i2c_ui.shown")
+                .item(Shown::Last, "Last", "What this app sent on this bus, newest first")
+                .item(Shown::Saved, "Saved", "Your transactions for this bus, kept in the project or on this PC")
+                .show(ui);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let save = ui.add_enabled(why.is_none(), Button::new("Save this one"));
+                let about = "Puts the line above into the saved list of the project. Give it a name there.";
+                if Tip::new("Save this one").text(about).off_because(why).show(save).clicked()
+                    && let Ok(held) = held
+                {
+                    change(bus, |file| file.transactions.push(held));
+                    *shown = Shown::Saved;
+                }
+            });
+        });
+    }
+
+    /// The saved transactions. A click puts one into `line`, without sending it.
     pub(crate) fn ui(&mut self, ui: &mut Ui, bus: &mut TileBus, line: &mut OneLine) {
-        ui.section_header("Saved transactions", "Your list for this bus, kept in the project");
         if let Some(why) = bus.file_failure() {
             props::notice(ui, Tone::Crit, why);
         }
         let list = bus.file().map(|file| file.transactions.clone());
         let held = line.transaction(bus);
-        self.bar(ui, bus, (list.as_deref(), &held));
         for (transaction, at) in list.iter().flatten().zip(0..) {
             if let Some(ask) = row(ui, transaction, at, &held) {
                 self.done(ask, (transaction, at), bus, line);
             }
         }
-        if list.as_ref().is_some_and(Vec::is_empty) {
-            ui.muted_label("Nothing is saved in this project yet.");
+        if self.removed.is_some()
+            && undo_button(ui, self.removed.as_ref(), "Undo remove", no_list(bus).as_deref())
+            && let Some(removed) = self.removed.take()
+        {
+            change(bus, |file| removed.put_back(&mut file.transactions));
+        }
+        let is_empty = list.as_ref().is_some_and(Vec::is_empty);
+        if is_empty && !self.on_pc.has_something() {
+            hint(ui, "Nothing is saved for this bus. Save this one keeps the line above.");
+            return;
+        }
+        if is_empty {
+            ui.muted_label("Nothing is saved in this project.");
         }
         self.on_pc.ui(ui, bus, line);
-    }
-
-    /// Save this one, which adds what the line holds, and Undo remove.
-    fn bar(
-        &mut self,
-        ui: &mut Ui,
-        bus: &mut TileBus,
-        (list, held): (Option<&[I2cTransactionOwned]>, &Result<I2cTransactionOwned, String>),
-    ) {
-        let no_list = match list {
-            None => Some("The bus's file is not read".to_owned()),
-            Some(list) => no_room(list.len(), 1).map(|_full| FULL.to_owned()),
-        };
-        ui.horizontal(|ui| {
-            let why = no_list
-                .clone()
-                .or_else(|| held.as_ref().err().map(|why| format!("The line holds no transaction: {why}")));
-            let save = ui.add_enabled(why.is_none(), Button::new("Save this one"));
-            let about = "Puts the line above into the saved list";
-            if Tip::new("Save this one").text(about).off_because(why).show(save).clicked()
-                && let Ok(held) = held
-            {
-                change(bus, |file| file.transactions.push(held.clone()));
-            }
-            if undo_button(ui, self.removed.as_ref(), "Undo remove", no_list.as_deref())
-                && let Some(removed) = self.removed.take()
-            {
-                change(bus, |file| removed.put_back(&mut file.transactions));
-            }
-        });
     }
 
     /// Does what was asked of the `transaction` at the place `at`, from 0.
@@ -160,6 +175,14 @@ impl SavedList {
             }
             Ask::Change(held) => set(bus, at, |saved| (saved.addr, saved.kind) = (held.addr, held.kind)),
         }
+    }
+}
+
+/// Why the project's list takes no transaction now; `None` when it does.
+fn no_list(bus: &TileBus) -> Option<String> {
+    match bus.file() {
+        None => Some("The bus's file is not read".to_owned()),
+        Some(file) => no_room(file.transactions.len(), 1).map(|_full| FULL.to_owned()),
     }
 }
 
@@ -212,7 +235,7 @@ fn row(ui: &mut Ui, transaction: &I2cTransactionOwned, at: usize, held: &Result<
         {
             asked = Some(Ask::Change(held.clone()));
         }
-        // spirit-level: allow(ui-destructive-unconfirmed) Undo remove above the list puts it back
+        // spirit-level: allow(ui-destructive-unconfirmed) Undo remove below the list puts it back
         let remove = ui.button("Remove");
         named::name(&remove, WidgetType::Button, &format!("Remove saved {nth}"));
         let about = "Takes it out of the list; Undo remove puts it back";

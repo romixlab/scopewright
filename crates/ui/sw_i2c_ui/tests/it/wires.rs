@@ -4,7 +4,7 @@
 //! The fake bus gives the order of the steps, the lines that are held low and a device without pins of its own.
 //! Portwright's mock gives who has the pins, the level and the measurement.
 
-use crate::{BUS, Bench, ROLE};
+use crate::{BUS, Bench, ROLE, at};
 use egui::{Vec2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -102,7 +102,7 @@ fn turn_on_and_scan_asks_step_by_step() {
     assert_eq!(fake(&bench).steps(), [I2cStep::Pullups(false), I2cStep::On, I2cStep::Scan]);
     assert!(shows(&h, "on, 100 kHz"));
     assert!(shows(&h, "SCL high") && shows(&h, "SDA high"));
-    assert!(is_off(&h, "Turn on and scan"), "it is on");
+    assert!(!shows(&h, "Turn on and scan"), "it is on");
 
     click(&mut h, "Turn off");
     until(&mut h, "the bus off", |h| state(h) == BusState::Off { takes_from: None });
@@ -130,7 +130,7 @@ fn a_click_on_a_chip_picks_it() {
         h.state().bus().found().is_some_and(|found| found.len() == 2)
     });
     click(&mut h, "On the wires: 0x08");
-    until(&mut h, "the pick", |h| h.state().bus().picked() == Some(0x08));
+    until(&mut h, "the pick", |h| h.state().bus().picked() == Some(at(0x08)));
 }
 
 #[test]
@@ -141,7 +141,7 @@ fn a_narrow_tile_lists_the_chips() {
     turn_on(&mut h);
     assert!(shows(&h, "SCL high, SDA high"));
     click(&mut h, "On the wires: 0x68");
-    until(&mut h, "the pick", |h| h.state().bus().picked() == Some(0x68));
+    until(&mut h, "the pick", |h| h.state().bus().picked() == Some(at(0x68)));
 }
 
 #[test]
@@ -173,6 +173,9 @@ fn a_data_line_held_low_is_named_and_freed() {
     let bench = Bench::new();
     let mut h = on_fake(&bench, WIDE);
     turn_on(&mut h);
+    assert!(!shows(&h, "Free the bus"), "the settings of a bus that is on are folded");
+    click(&mut h, "Pull-ups on my board, stretch the device's own");
+    h.run_steps(4);
     assert!(is_off(&h, "Free the bus"), "no line is held");
     fake(&bench).stick(I2cLine::Sda, true);
     click(&mut h, "Scan");

@@ -10,17 +10,18 @@ use crate::lane::{self, News, Seen};
 use crate::line::OneLine;
 use crate::named;
 use crate::sent::{Run, SentLine, SentLines, Timer};
-use egui::{Button, Context, RichText, ScrollArea, Ui, WidgetType};
+use egui::{Align, Button, Context, Label, Layout, Rect, RichText, ScrollArea, Sense, Stroke, TextStyle, Ui, UiBuilder, WidgetType, vec2};
 use sw_api::sw_items::i2c::{I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
 use sw_api::sw_library_api::I2cTransactionOwned;
 use sw_api::sw_session_api::ChangeKind;
+use sw_i2c::ChipAddress;
+use sw_i2c::bench::RegisterTimer;
 use sw_i2c::sent::again;
 use sw_i2c::text::bytes_text;
 use sw_panels::{Changes, Failed, clock};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
 use ve_theme::{Tip, Tone, UiExt as _, props};
-use ww_i2c::I2cAddress;
 use ww_si::Millis;
 
 /// How many lines show before the fold.
@@ -49,10 +50,8 @@ const fn shows(kind: &ChangeKind) -> bool {
 }
 
 impl LastSent {
-    /// Takes what came on the lane and draws it. A click puts a transaction into `line` and sends it again.
+    /// Draws it. A click puts a transaction into `line` and sends it again.
     pub(crate) fn ui(&mut self, ui: &mut Ui, bus: &mut TileBus, line: &mut OneLine) {
-        self.follow(ui.ctx(), bus);
-        ui.section_header("Last transactions", "What this app sent on this bus, newest first");
         if let Some(why) = &self.failed {
             props::notice(ui, Tone::Crit, format!("The last transactions cannot be read: {why}"));
         }
@@ -75,8 +74,8 @@ impl LastSent {
         }
     }
 
-    /// Looks at the lane again when it changed.
-    fn follow(&mut self, ctx: &Context, bus: &mut TileBus) {
+    /// Looks at the lane again when it changed, and takes what came of it.
+    pub(crate) fn follow(&mut self, ctx: &Context, bus: &mut TileBus) {
         // the first look waits for the timers, so that their reads do not take the room of the others
         let Some(timers) = timers(bus) else { return };
         if timers != self.timers {
@@ -139,7 +138,7 @@ impl LastSent {
             format!("{older} older ones")
         };
         let (header, _) = ve_basics::fold_rest(ui, "i2c-last-older", title, |ui| {
-            let height = ui.spacing().interact_size.y;
+            let height = row_height(ui);
             ScrollArea::vertical()
                 .id_salt("i2c-last-older-rows")
                 .max_height(FOLD_HEIGHT)
@@ -162,7 +161,8 @@ fn timers(bus: &mut TileBus) -> Option<Vec<Timer>> {
         // without a file there is no timer
         return bus.file_failure().map(|_why| Vec::new());
     };
-    let of_a_map = file.timers.iter().filter_map(|timer| Some((timer.clone(), file.chip(timer.address)?.map.clone()?)));
+    let map_of = |timer: &RegisterTimer| file.chip(ChipAddress::seven(timer.address)?)?.map.clone();
+    let of_a_map = file.timers.iter().filter_map(|timer| Some((timer.clone(), map_of(timer)?)));
     let of_a_map: Vec<_> = of_a_map.collect();
     let mut timers = Vec::new();
     for (timer, map) in of_a_map {
@@ -179,8 +179,16 @@ fn timers(bus: &mut TileBus) -> Option<Vec<Timer>> {
     Some(timers)
 }
 
-/// The line `at`, from 1: what was sent, the answer, when, and what it means where a map knows it. The transaction when
-/// it was clicked; `why` says why none can be sent.
+/// Room between the two lines of a transaction and the line between two of them, in points.
+const ROW_GAP: f32 = 4.0;
+
+/// The height of a transaction in the list.
+fn row_height(ui: &Ui) -> f32 {
+    2.0 * ui.text_style_height(&TextStyle::Body) + 2.0 * ROW_GAP
+}
+
+/// The transaction `at`, from 1: what was sent and the answer, below them when and what it means where a map knows it.
+/// The transaction when it was clicked; `why` says why none can be sent.
 fn row(ui: &mut Ui, (line, at): (&SentLine, usize), bus: &mut TileBus, why: Option<&str>) -> Option<I2cTransactionOwned> {
     let call = &line.last.call;
     let same = again(call);
@@ -190,36 +198,61 @@ fn row(ui: &mut Ui, (line, at): (&SentLine, usize), bus: &mut TileBus, why: Opti
         (None, None) => Some("It has more parts or bytes than the line above holds"),
         (Some(_), None) => None,
     };
-    let clicked = ui.horizontal_wrapped(|ui| {
-        let sent = ui.add_enabled(why.is_none(), Button::new(RichText::new(&text).monospace()).frame(false));
+    let height = row_height(ui);
+    let (area, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    let t = ui.tokens();
+    ui.painter().hline(area.x_range(), area.bottom(), Stroke::new(t.stroke.thin, t.colors.line));
+    let (top, bottom) = area.shrink2(vec2(0.0, ROW_GAP / 2.0)).split_top_bottom_at_fraction(0.5);
+    let sent = in_line(ui, top, ("sent", at), |ui| {
+        let sent = ui.add_enabled(why.is_none(), Button::new(RichText::new(&text).monospace()).frame(false).truncate());
         named::name(&sent, WidgetType::Button, &format!("Last {at}: {text}"));
         let about = match line.run {
             Some(_) => "A timer reads it. Its reads share one line here; the timeline shows each. A click sends it once.",
             None => "A click puts it into the line above and sends it again.",
         };
         let sent = Tip::new(call.line()).text(about).off_because(why).show(sent);
-        match line.run {
+        from_the_right(ui, |ui| match line.run {
             Some(run) => every(ui, run),
             None => answer(ui, call, at),
-        }
-        let when = ui.muted_label(clock::text(line.last.at));
-        Tip::new("When").text("When it was sent, as the timeline counts").show(when);
-        if let Some(meaning) = meaning(bus, call) {
-            let about = "The register and its value, from the chip's register map";
-            Tip::new("Meaning").text(about).show(ui.label(meaning));
-        }
+        });
         sent.clicked()
     });
-    same.filter(|_| clicked.inner)
+    in_line(ui, bottom, ("when", at), |ui| {
+        let when = ui.muted_label(clock::text(line.last.at));
+        Tip::new("When").text("When it was sent, as the timeline counts").show(when);
+        if let Some(run) = line.run {
+            let shown = ui.muted_label(format!("{} reads, {} missed", run.reads.get(), run.missed.get()));
+            Tip::new("Reads").text("Reads of this timer, and those the chip did not answer").show(shown);
+        }
+        if let Some(meaning) = meaning(bus, call) {
+            let about = "The register and its value, from the chip's register map";
+            from_the_right(ui, |ui| {
+                Tip::new("Meaning").text(about).show(ui.add(Label::new(meaning).truncate()));
+            });
+        }
+    });
+    same.filter(|_| sent)
 }
 
-/// How often a timer reads, how many reads share the line and how many of them had no answer.
+/// Draws `content` on one line in `room`, from the left.
+fn in_line<R>(ui: &mut Ui, room: Rect, salt: (&str, usize), content: impl FnOnce(&mut Ui) -> R) -> R {
+    let layout = Layout::left_to_right(Align::Center);
+    let mut line = ui.new_child(UiBuilder::new().id_salt(salt).max_rect(room).layout(layout));
+    line.spacing_mut().interact_size.y = room.height();
+    line.spacing_mut().button_padding = vec2(0.0, 0.0);
+    content(&mut line)
+}
+
+/// Draws `content` at the right end of the line.
+fn from_the_right(ui: &mut Ui, content: impl FnOnce(&mut Ui)) {
+    ui.with_layout(Layout::right_to_left(Align::Center), content);
+}
+
+/// How often a timer reads.
 fn every(ui: &mut Ui, run: Run) {
     let good = ui.tokens().colors.good;
     let shown = ui.colored_label(good, format!("every {} ms", run.every.get()));
     Tip::new("Timer").text("The time between two reads").show(shown);
-    let shown = ui.muted_label(format!("{} reads, {} missed", run.reads.get(), run.missed.get()));
-    Tip::new("Reads").text("Reads of this timer, and those the chip did not answer").show(shown);
 }
 
 /// The answer of the transaction in line `at`: the bytes read, or why there are none.
@@ -231,7 +264,7 @@ fn answer(ui: &mut Ui, call: &I2cCallOwned, at: usize) {
     } else {
         colors.crit
     };
-    let shown = ui.colored_label(color, &text);
+    let shown = ui.add(Label::new(RichText::new(&text).monospace().color(color)).truncate());
     named::name(&shown, WidgetType::Label, &format!("Answer of last {at}: {text}"));
     Tip::new("Answer").text(whole).show(shown);
 }
@@ -267,8 +300,7 @@ fn written_and_read(call: &I2cCallOwned) -> Option<(&[u8], Option<&[u8]>)> {
 
 /// What `call` read or wrote, where the chip's map names the register: `Bus Voltage: 3.300 V`.
 fn meaning(bus: &mut TileBus, call: &I2cCallOwned) -> Option<String> {
-    let I2cAddress::Seven(address) = call.addr else { return None };
-    let map = bus.file()?.chip(address.value())?.map.clone()?;
+    let map = bus.file()?.chip(call.addr.into())?.map.clone()?;
     let map = bus.map(&map)?.ok()?;
     let (written, read) = written_and_read(call)?;
     let register = map.registers.iter().find(|register| written.starts_with(&map.pointer(register)))?;

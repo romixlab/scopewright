@@ -126,7 +126,7 @@ impl Form {
         ChipMap {
             id: id.to_owned().into(),
             chip: self.map.trim().to_owned().into(),
-            description: format!("Named by hand from the chip at 0x{:02X}", picked.chip).into(),
+            description: format!("Named by hand from the chip at {}", picked.chip.text()).into(),
             // where the chip stands on this bus does not say what its maker gave it
             address: None,
             register_address: AddressWidth::One,
@@ -225,11 +225,12 @@ impl Decimal {
 mod tests {
     use super::*;
     use crate::grid::Stretch;
+    use sw_i2c::ChipAddress;
 
     fn picked(first: u16, data: &[u8]) -> Picked {
         let after = u16::try_from(data.len()).expect("short") - 1;
         Picked {
-            chip: 0x68,
+            chip: ChipAddress::seven(0x68).expect("7-bit"),
             stretch: Stretch { first, last: first + after },
             width: RegisterWidth::One,
             data: data.to_vec(),

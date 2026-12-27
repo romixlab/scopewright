@@ -23,6 +23,8 @@ related: [DEC-2]
 - Done: no chip is chosen by itself: a new tile shows no register and no address until the person picks a chip.
 - Done: the tile shows it for the picked chip where it has a map of the app, the project or this PC, with how often
   the register picked is read (I2C-6). Another chip or map starts with nothing read.
+- Done: a chip at a 10-bit address or outside 0x08 to 0x77 is added by hand and read and written by name too. A timer
+  reads only a chip at 0x08 to 0x77.
 - Done: a group nothing was read of is folded and its header says how many registers it has; a field above the list finds
   registers by name or address.
 - Done: each transfer goes through the bus's one queue, so it stands on the bus's I2C track.

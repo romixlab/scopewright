@@ -16,6 +16,7 @@ use egui::{Button, Context, Label, Response, RichText, ScrollArea, TextEdit, Ui,
 use reading::Reading;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
+use sw_i2c::ChipAddress;
 use sw_i2c::text::bytes_text;
 use sw_regmap::{ByteOrder, ChipMap, RegisterWidth};
 use ve_theme::props::Segmented;
@@ -36,13 +37,13 @@ pub(crate) struct Grid {
     /// The range to read, as the person typed it.
     first: String,
     last: String,
-    /// What was read of each chip, by its 7-bit address.
-    chips: BTreeMap<u8, Cells>,
+    /// What was read of each chip, by its address.
+    chips: BTreeMap<ChipAddress, Cells>,
     reading: Option<Reading>,
     /// Why the last click did nothing.
     refused: Option<String>,
     /// The chip whose grid was drawn in this frame.
-    shown: Option<u8>,
+    shown: Option<ChipAddress>,
     /// The map whose names the cells carry.
     names: Option<Arc<ChipMap>>,
 }
@@ -50,8 +51,8 @@ pub(crate) struct Grid {
 /// The stretch picked in the grid that shows.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct Picked {
-    /// The 7-bit address of the chip.
-    pub(crate) chip: u8,
+    /// The address of the chip.
+    pub(crate) chip: ChipAddress,
     pub(crate) stretch: Stretch,
     /// How much one address of the chip holds.
     pub(crate) width: RegisterWidth,
@@ -75,7 +76,7 @@ impl Default for Grid {
 
 /// The picked chip and how much one of its addresses holds; `None` without one, for a chip with a map, and until the
 /// bus's file says whether it has one.
-fn plain_chip(bus: &TileBus) -> Option<(u8, RegisterWidth)> {
+fn plain_chip(bus: &TileBus) -> Option<(ChipAddress, RegisterWidth)> {
     let address = bus.picked()?;
     if bus.file().is_none() && bus.file_failure().is_none() {
         return None;
@@ -116,7 +117,7 @@ impl Grid {
     }
 
     /// The chip whose grid was drawn in this frame.
-    pub(crate) const fn shown(&self) -> Option<u8> {
+    pub(crate) const fn shown(&self) -> Option<ChipAddress> {
         self.shown
     }
 
@@ -138,7 +139,7 @@ impl Grid {
     }
 
     /// Forgets what was read of `chip` when its addresses hold another `width` now: those bytes stood elsewhere.
-    fn hold_to(&mut self, bus: &mut TileBus, chip: u8, width: RegisterWidth) {
+    fn hold_to(&mut self, bus: &mut TileBus, chip: ChipAddress, width: RegisterWidth) {
         let cells = self.chips.entry(chip).or_insert_with(|| Cells::new(width));
         if cells.width() == width {
             return;
@@ -150,7 +151,7 @@ impl Grid {
     }
 
     /// The range, how much an address holds, Read, and what the last read came to.
-    fn bar(&mut self, ui: &mut Ui, bus: &mut TileBus, chip: u8) {
+    fn bar(&mut self, ui: &mut Ui, bus: &mut TileBus, chip: ChipAddress) {
         ui.horizontal_wrapped(|ui| {
             Tip::new("Registers")
                 .text("The bytes of a chip without a register map, by the register's address")
@@ -167,7 +168,7 @@ impl Grid {
     }
 
     /// One or two bytes for each address, kept with the chip in the project.
-    fn width_choice(&mut self, ui: &mut Ui, bus: &mut TileBus, chip: u8) {
+    fn width_choice(&mut self, ui: &mut Ui, bus: &mut TileBus, chip: ChipAddress) {
         let Some(before) = self.chips.get(&chip).map(Cells::width) else {
             return;
         };
@@ -198,7 +199,7 @@ impl Grid {
     }
 
     /// Read, or Stop while this chip is read.
-    fn read_button(&mut self, ui: &mut Ui, bus: &mut TileBus, chip: u8) {
+    fn read_button(&mut self, ui: &mut Ui, bus: &mut TileBus, chip: ChipAddress) {
         if let Some(reading) = self.reading.take_if(|reading| reading.chip() == chip) {
             let stop = Tip::new("Stop").text("Ends the read. What was read so far stays.").show(ui.button("Stop"));
             name(&stop, WidgetType::Button, "Stop reading the registers");
@@ -210,7 +211,7 @@ impl Grid {
             return;
         }
         let range = Stretch::parse(&self.first, &self.last);
-        let other = self.reading.as_ref().map(|other| format!("The chip at 0x{:02X} is read now", other.chip()));
+        let other = self.reading.as_ref().map(|other| format!("The chip at {} is read now", other.chip()));
         let why = bus.state().why_not().or(other).or_else(|| range.as_ref().err().cloned());
         let read = ui.add_enabled(why.is_none(), Button::new("Read"));
         name(&read, WidgetType::Button, "Read the registers");
@@ -231,7 +232,7 @@ impl Grid {
     }
 
     /// What the last read came to, in a few words.
-    fn outcome(&self, ui: &mut Ui, chip: u8) {
+    fn outcome(&self, ui: &mut Ui, chip: ChipAddress) {
         let Some(cells) = self.chips.get(&chip) else { return };
         if self.reading.as_ref().is_some_and(|reading| reading.chip() == chip) {
             Tip::new("Reading").text("The registers are read, a piece at a time").show(ui.spinner());
@@ -254,7 +255,7 @@ impl Grid {
     }
 
     /// The registers, sixteen in a line; a click picks.
-    fn table(&mut self, ui: &mut Ui, bus: &TileBus, chip: u8) {
+    fn table(&mut self, ui: &mut Ui, bus: &TileBus, chip: ChipAddress) {
         let Some(cells) = self.chips.get_mut(&chip) else { return };
         let look = Look {
             is_away: matches!(bus.state(), BusState::Away { .. }),

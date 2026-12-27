@@ -4,11 +4,12 @@
 use crate::bus::{Ticket, TileBus};
 use crate::draft::{self, Draft, Kind, Limits};
 use crate::named;
-use egui::{Button, TextEdit, Ui, WidgetType, vec2};
+use egui::{Align, Button, Layout, TextEdit, Ui, WidgetType, vec2};
 use sw_api::sw_library_api::I2cTransactionOwned;
-use sw_i2c::Reply;
 use sw_i2c::control::{BusAnswer, BusRequest};
 use sw_i2c::text::bytes_text;
+use sw_i2c::{ChipAddress, Reply};
+use sw_regmap_ui::control_row;
 use ve_theme::props::Segmented;
 use ve_theme::{Tip, UiExt as _};
 
@@ -33,7 +34,7 @@ enum Came {
 pub(crate) struct OneLine {
     draft: Draft,
     /// The picked chip whose address was taken last.
-    followed: Option<u8>,
+    followed: Option<ChipAddress>,
     /// The question for the bus's limits was put; once is enough, a bus without the call has the limits of any.
     is_asked: bool,
     came: Option<Came>,
@@ -43,18 +44,19 @@ impl OneLine {
     /// Takes the answers of this frame and draws it.
     pub(crate) fn ui(&mut self, ui: &mut Ui, bus: &mut TileBus) {
         self.follow(bus);
-        ui.section_header("One transaction", "Sends one transaction now, without saving it");
-        ui.horizontal_wrapped(|ui| self.chip_and_kind(ui));
-        ui.horizontal_wrapped(|ui| {
+        control_row(ui, |ui| self.chip_and_kind(ui));
+        control_row(ui, |ui| {
             self.bytes_and_length(ui, bus);
             let why = self.why_not(bus);
-            let send = ui.add_enabled(why.is_none(), Button::new("Send"));
-            let about = "Sends it now. It also stands on the timeline.";
-            if Tip::new("Send").text(about).off_because(why).show(send).clicked() {
-                self.send(bus);
-            }
-            self.answer(ui);
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                let send = ui.add_enabled(why.is_none(), Button::new("Send"));
+                let about = "Sends it now, without saving it. It also stands on the timeline.";
+                if Tip::new("Send").text(about).off_because(why).show(send).clicked() {
+                    self.send(bus);
+                }
+            });
         });
+        self.answer(ui);
         let words = match self.transaction(bus) {
             Ok(transaction) => draft::steps(&transaction),
             Err(why) => format!("Nothing to send yet: {why}"),
@@ -100,7 +102,7 @@ impl OneLine {
         if bus.picked() != self.followed {
             self.followed = bus.picked();
             if let Some(address) = self.followed {
-                self.draft.address = format!("0x{address:02X}");
+                self.draft.address = address.text();
             }
         }
         if !self.is_asked && bus.capabilities().is_none() && bus.state().is_on() {
@@ -118,8 +120,8 @@ impl OneLine {
     }
 
     fn chip_and_kind(&mut self, ui: &mut Ui) {
-        let about = "The chip to talk to, 0x08 to 0x77. It follows the chip you pick.";
-        field(ui, &mut self.draft.address, ("Address", about), ADDRESS_WIDTH, None);
+        let about = "The chip to talk to: two hex digits for 7 bits, three for 10. 0x00 to 0x07 and 0x78 to 0x7F are reserved, and few chips use them. It follows the chip you pick.";
+        field(ui, &mut self.draft.address, ("Address", "0x68", about), ADDRESS_WIDTH, None);
         Segmented::new(&mut self.draft.kind)
             .id_salt("i2c-line-kind")
             .item(Kind::Register, "register", "Writes the register's address, then reads from it")
@@ -132,10 +134,10 @@ impl OneLine {
         let kind = self.draft.kind;
         let why = (!kind.writes()).then_some("a plain read writes no bytes. Choose register or write.");
         let about = "The bytes written, in hex, for example 6b 01";
-        field(ui, &mut self.draft.bytes, ("Bytes", about), BYTES_WIDTH, why);
+        field(ui, &mut self.draft.bytes, ("Bytes", "bytes, in hex", about), BYTES_WIDTH, why);
         let why = (!kind.reads()).then_some("a write reads nothing. Choose register or read.");
         let about = format!("How many bytes to read, 1 to {}", Limits::of(bus.capabilities()).read.get());
-        field(ui, &mut self.draft.len, ("Length", &about), LEN_WIDTH, why);
+        field(ui, &mut self.draft.len, ("Length", "1", &about), LEN_WIDTH, why);
         ui.muted_label("bytes");
     }
 
@@ -166,9 +168,8 @@ impl OneLine {
 }
 
 /// The text field `name` of the line, off while `why` says why.
-fn field(ui: &mut Ui, text: &mut String, (name, about): (&str, &str), width: f32, why: Option<&str>) {
-    Tip::new(name).text(about).show(ui.label(name));
-    let edit = TextEdit::singleline(text).min_size(vec2(width, 0.0)).desired_width(width);
+fn field(ui: &mut Ui, text: &mut String, (name, hint, about): (&str, &str, &str), width: f32, why: Option<&str>) {
+    let edit = TextEdit::singleline(text).hint_text(hint).min_size(vec2(width, 0.0)).desired_width(width);
     let edit = ui.add_enabled(why.is_none(), edit);
     named::name(&edit, WidgetType::TextEdit, &format!("{name} of the transaction"));
     Tip::new(name).text(about).off_because(why).show(edit);

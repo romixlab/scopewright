@@ -1,7 +1,7 @@
 //! The plain grid of a chip without a map (I2C-5): a range read from a click, changes marked, bytes as numbers, and a
 //! named stretch that becomes a register of a map of one's own.
 
-use crate::{BUS, Bench, CHIP, ROLE};
+use crate::{BUS, Bench, CHIP, ROLE, at};
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -27,7 +27,7 @@ fn tile(bench: &Bench, address: u8) -> Harness<'static, BusTile> {
     let mut h = sw_ui_testkit::settled(vec2(1000.0, 900.0), manual, BusTile::ui, tile);
     ve_theme::setup(&h.ctx);
     until_bus(&mut h, "the bus and its file", |bus| bus.state() != BusState::Reading && bus.file().is_some());
-    h.state_mut().bus_mut().pick(Some(address));
+    h.state_mut().bus_mut().pick(Some(at(address)));
     h.run_steps(2);
     h
 }
@@ -144,7 +144,7 @@ fn a_chip_of_two_bytes_for_each_address_is_read_register_by_register() {
     let mut h = tile(&bench, CHIP);
     click(&mut h, "2 bytes each");
     until_bus(&mut h, "the choice kept", |bus| !bus.is_file_unkept());
-    let kept = h.state().bus().file().and_then(|file| file.chip(CHIP)).map(|chip| chip.width);
+    let kept = h.state().bus().file().and_then(|file| file.chip(at(CHIP))).map(|chip| chip.width);
     assert_eq!(kept, Some(RegisterWidth::Two));
     read(&mut h, "74", "75");
     assert_eq!(transfers(&bench), 2);
@@ -173,7 +173,7 @@ fn the_first_and_the_last_of_a_stretch_show_as_numbers() {
 fn a_chip_with_a_map_has_no_plain_grid() {
     let bench = Bench::new();
     let mut h = tile(&bench, CHIP);
-    let give = |file: &mut sw_i2c::bench::BusFile| file.chip_mut(CHIP).map = Some("bq769x2".to_owned());
+    let give = |file: &mut sw_i2c::bench::BusFile| file.chip_mut(at(CHIP)).map = Some("bq769x2".to_owned());
     h.state_mut().bus_mut().change_file(give).expect("the file is read");
     h.run_steps(2);
     assert!(h.query_by_label("Read the registers").is_none());
@@ -196,7 +196,7 @@ fn a_named_stretch_becomes_a_map_that_the_chip_has() {
     type_in(&mut h, "Name of the register", "Accel X");
     type_in(&mut h, "Name of the map", "My motion sensor");
     click(&mut h, "Add to my map");
-    let map_of = |bus: &TileBus| bus.file().and_then(|file| file.chip(CHIP)?.map.clone());
+    let map_of = |bus: &TileBus| bus.file().and_then(|file| file.chip(at(CHIP))?.map.clone());
     until_bus(&mut h, "the map of the chip", |bus| map_of(bus).as_deref() == Some("my-motion-sensor"));
 
     let id = MaxLen::new("my-motion-sensor".to_owned()).expect("short");
@@ -216,13 +216,13 @@ fn the_grid_carries_the_names_and_refuses_one_that_is_taken() {
     click(&mut h, "Register 0x75");
     type_in(&mut h, "Name of the register", "WHO_AM_I");
     click(&mut h, "Add to my map");
-    let has_map = |bus: &TileBus| bus.file().and_then(|file| file.chip(CHIP)).is_some_and(|chip| chip.map.is_some());
+    let has_map = |bus: &TileBus| bus.file().and_then(|file| file.chip(at(CHIP))).is_some_and(|chip| chip.map.is_some());
     until_bus(&mut h, "the map of the chip", has_map);
     until_bus(&mut h, "the map listed", |bus| {
         bus.maps().is_ok_and(|maps| maps.iter().any(|map| map.id.as_str() == "chip-0x68"))
     });
 
-    let plain = |file: &mut sw_i2c::bench::BusFile| file.chip_mut(CHIP).map = None;
+    let plain = |file: &mut sw_i2c::bench::BusFile| file.chip_mut(at(CHIP)).map = None;
     h.state_mut().bus_mut().change_file(plain).expect("the file is read");
     until(&mut h, "the map read again", |h| h.query_by_label("1 register").is_some());
     assert_eq!(shown(&h, "Register 0x75"), "71", "what was read is still there");

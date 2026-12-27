@@ -2,7 +2,7 @@
 //! one, its values show as a chart, and a read without an answer is a gap. Each wait is for what the window shows, never
 //! for a time.
 
-use crate::{Bench, CHIP, MONITOR};
+use crate::{Bench, CHIP, MONITOR, at};
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -39,7 +39,7 @@ fn tile(bench: &Bench, address: u8) -> Harness<'static, BusTile> {
     });
     let known = h.state_mut().bus_mut().change_file(|file| {
         file.chips.push(BusChip {
-            address,
+            address: at(address),
             name: String::new(),
             map: Some("bq769x2".to_owned()),
             width: RegisterWidth::One,
@@ -47,7 +47,7 @@ fn tile(bench: &Bench, address: u8) -> Harness<'static, BusTile> {
         file.timers.push(RegisterTimer { address, register: CELL.to_owned(), every: Millis::new(20) });
     });
     known.expect("the file is read");
-    h.state_mut().bus_mut().pick(Some(address));
+    h.state_mut().bus_mut().pick(Some(at(address)));
     until(&mut h, "the timer the project knows", |h| h.query_by_label(STOPPED).is_some());
     h
 }
@@ -131,9 +131,9 @@ fn a_chip_that_does_not_answer_leaves_no_value() {
 fn only_the_picked_chip_shows_its_timers() {
     let bench = Bench::new();
     let mut h = tile(&bench, MONITOR);
-    h.state_mut().bus_mut().pick(Some(CHIP));
+    h.state_mut().bus_mut().pick(Some(at(CHIP)));
     until(&mut h, "the other chip", |h| h.query_by_label(STOPPED).is_none());
-    h.state_mut().bus_mut().pick(Some(MONITOR));
+    h.state_mut().bus_mut().pick(Some(at(MONITOR)));
     until(&mut h, "the monitor", |h| h.query_by_label(STOPPED).is_some());
 }
 
@@ -153,8 +153,9 @@ fn a_register_is_read_again_at_the_time_chosen() {
     let mut h = tile(&bench, MONITOR);
     click(&mut h, "Forget Cell 1 Voltage");
     turn_on(&mut h);
+    click(&mut h, "Cells");
     click(&mut h, CELL);
-    until(&mut h, "the size of an hour", |h| h.query_by_label_contains("per hour").is_some());
+    until(&mut h, "the size of an hour", |h| h.query_by_label_contains("/h").is_some());
     click(&mut h, "100 ms");
     until(&mut h, "the timer in the project", |h| every(h) == [Millis::new(100)]);
     until(&mut h, "its values", |h| h.query_by_label("3.700 to 3.700 V").is_some());

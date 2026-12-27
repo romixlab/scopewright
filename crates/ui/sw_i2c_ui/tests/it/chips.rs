@@ -1,7 +1,7 @@
 //! The chips of a bus over the fake bus: what each may be, its check, its name, one added by hand, and its register map
 //! (I2C-4, I2C-5).
 
-use crate::{BUS, Bench, CHIP, MONITOR, ROLE};
+use crate::{BUS, Bench, CHIP, MONITOR, ROLE, at};
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -45,7 +45,7 @@ fn scanned(bench: &Bench) -> Harness<'static, BusTile> {
     }
     // what may sit at each address is read once the chips are drawn
     until(&mut h, "the usual chips of both", |h| {
-        texts(h).iter().filter(|line| *line == "3 chips fit").count() >= 2
+        texts(h).iter().filter(|line| line.starts_with("may be ")).count() >= 2
     });
     h
 }
@@ -92,7 +92,7 @@ fn file(h: &Harness<'_, BusTile>) -> BusFile {
 
 /// The id of the map chosen for the chip at `address`.
 fn map_of(h: &Harness<'_, BusTile>, address: u8) -> Option<String> {
-    file(h).chip(address)?.map.clone()
+    file(h).chip(at(address))?.map.clone()
 }
 
 /// How often something was sent to a chip of [BUS].
@@ -143,11 +143,12 @@ fn keep_on_pc(bench: &Bench, name: &str, text: &str) {
 #[test]
 fn a_chip_found_may_be_what_its_address_says_and_is_not_asked() {
     let bench = Bench::new();
-    let h = scanned(&bench);
+    let mut h = scanned(&bench);
     assert!(shows(&h, "2 chips answered"));
-    assert!(shows(&h, "3 chips fit"), "0x68: an MPU-6050, a DS1307 or a PCA9685");
+    assert!(shows(&h, "may be InvenSense MPU-6050, Maxim DS1307, NXP PCA9685"), "0x68");
     assert!(!shows(&h, "checked"));
     assert_eq!(transfers(&bench), 0, "nothing is sent before a click");
+    click(&mut h, "Chip 0x68");
     assert!(is_off(&h, "Check 0x68"), "no map says how a chip of this address is told");
 }
 
@@ -156,8 +157,8 @@ fn the_picked_chip_lists_every_chip_of_its_address() {
     let bench = Bench::new();
     let mut h = scanned(&bench);
     click(&mut h, "Chip 0x08");
-    assert_eq!(h.state().bus().picked(), Some(MONITOR));
-    until(&mut h, "the names", |h| shows(h, "0x08 may be: TI BQ76952, TI BQ76920, TI BQ76942"));
+    assert_eq!(h.state().bus().picked(), Some(at(MONITOR)));
+    until(&mut h, "the names", |h| shows(h, "may be TI BQ76952, TI BQ76920, TI BQ76942"));
     assert_eq!(transfers(&bench), 0);
 }
 
@@ -166,6 +167,7 @@ fn a_check_that_fits_makes_the_chip_checked_and_gives_it_its_map() {
     let bench = Bench::new();
     number_the_monitor(&bench);
     let mut h = scanned(&bench);
+    click(&mut h, "Chip 0x08");
     click(&mut h, "Check 0x08");
     until(&mut h, "the check", |h| shows(h, "checked"));
     let registers = bench.device.i2cs()[0].registers(MONITOR).expect("the monitor");
@@ -182,6 +184,7 @@ fn a_check_that_fits_makes_the_chip_checked_and_gives_it_its_map() {
 fn a_check_that_does_not_fit_says_what_came_back() {
     let bench = Bench::new();
     let mut h = scanned(&bench);
+    click(&mut h, "Chip 0x08");
     click(&mut h, "Check 0x08");
     until(&mut h, "the check", |h| shows(h, "does not fit"));
     assert!(mentions(&h, "0x08 is not checked as TI BQ76952: 00 00 came back, not 95 76"));
@@ -194,8 +197,9 @@ fn a_check_that_does_not_fit_says_what_came_back() {
 fn a_check_of_a_chip_that_is_not_there_says_the_nack() {
     let bench = Bench::new();
     let mut h = scanned(&bench);
-    type_in(&mut h, "Address of a chip to add", ADDED);
     click(&mut h, "Add a chip");
+    type_in(&mut h, "Address of a chip to add", ADDED);
+    click(&mut h, "Add");
     click(&mut h, "Map");
     click(&mut h, "Map bq769x2");
     click(&mut h, "Check 0x4a");
@@ -204,24 +208,41 @@ fn a_check_of_a_chip_that_is_not_there_says_the_nack() {
 }
 
 #[test]
+fn the_buttons_of_a_chip_stay_in_place_while_its_map_is_read() {
+    let bench = Bench::new();
+    let mut h = scanned(&bench);
+    click(&mut h, "Chip 0x68");
+    click(&mut h, "Map");
+    h.get_by_label("Map bq769x2").click();
+    until(&mut h, "the map chosen", |h| !shows(h, "A map for 0x68"));
+    h.step();
+    let before = h.get_by_label("Check 0x68").rect();
+    assert!(shows(&h, "Read all"), "in its place before the map is read");
+    until(&mut h, "the map read", |h| !is_off(h, "Read all"));
+    assert_eq!(h.get_by_label("Check 0x68").rect(), before, "a click on it goes where it was aimed");
+}
+
+#[test]
 fn a_chip_is_added_by_hand_removed_and_put_back() {
     let bench = Bench::new();
     let mut h = open(&bench);
-    assert!(is_off(&h, "Add a chip"), "no address yet");
-    assert!(is_off(&h, "Put the chip back"), "none was removed");
-    type_in(&mut h, "Address of a chip to add", "0x78");
-    assert!(is_off(&h, "Add a chip"), "a reserved address");
+    assert!(!shows(&h, "Put the chip back"), "none was removed");
+    click(&mut h, "Add a chip");
+    assert!(is_off(&h, "Add"), "no address yet");
+    type_in(&mut h, "Address of a chip to add", "0x80");
+    assert!(is_off(&h, "Add"), "no address of 7 bits");
 
     let mut h = open(&bench);
-    type_in(&mut h, "Address of a chip to add", ADDED);
     click(&mut h, "Add a chip");
-    assert_eq!(h.state().bus().picked(), Some(0x4a));
+    type_in(&mut h, "Address of a chip to add", ADDED);
+    click(&mut h, "Add");
+    assert_eq!(h.state().bus().picked(), Some(at(0x4a)));
     assert!(shows(&h, "kept in the project"));
     type_in(&mut h, "Name of 0x4a", "board temperature");
     h.key_press(egui::Key::Enter);
     h.run_steps(4);
     until_kept(&mut h);
-    let named = |file: &BusFile| file.chip(0x4a).map(|chip| chip.name.clone());
+    let named = |file: &BusFile| file.chip(at(0x4a)).map(|chip| chip.name.clone());
     assert_eq!(named(&file(&open(&bench))).as_deref(), Some("board temperature"), "kept for the next tile");
 
     click(&mut h, "Remove 0x4a");
@@ -235,7 +256,7 @@ fn a_chip_is_added_by_hand_removed_and_put_back() {
 fn a_map_is_chosen_and_plain_registers_take_it_away() {
     let bench = Bench::new();
     let mut h = scanned(&bench);
-    assert!(is_off(&h, "Map"), "no chip is picked");
+    assert!(!shows(&h, "Map"), "no chip is picked");
     click(&mut h, "Chip 0x68");
     assert!(shows(&h, "Plain registers"));
     click(&mut h, "Map");
@@ -281,7 +302,7 @@ fn maps_of_the_project_and_of_this_pc_are_listed_and_a_file_that_is_none_is_not(
     click(&mut h, "Map");
     click(&mut h, "Map motion");
     assert_eq!(map_of(&h, CHIP).as_deref(), Some("motion"));
-    assert!(shows(&h, "My motion sensor"), "the map in use");
+    assert!(shows(&h, "may be My motion sensor"), "the map in use");
     let id = MaxLen::new("motion".to_owned()).expect("short");
     let page = block_on(bench.api.library().regmap(&bench.api.cx(), id, None)).expect("a map");
     assert_eq!((page.map.origin, page.registers.len()), (RegmapOrigin::Project, MAPS[0].registers.len()));

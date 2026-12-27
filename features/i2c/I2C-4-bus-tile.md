@@ -14,6 +14,7 @@ code:
   - crates/ui/sw_i2c_ui/src/line.rs
   - crates/ui/sw_i2c_ui/src/last.rs
   - crates/ui/sw_i2c_ui/src/saved.rs
+  - crates/domain/sw_i2c/src/address.rs
   - crates/domain/sw_i2c/src/bench.rs
   - crates/domain/sw_i2c/src/sent.rs
   - crates/domain/sw_i2c/src/control.rs
@@ -41,3 +42,7 @@ related: [I2C-1, I2C-3]
 - Missing: who sent a transaction, which the lane does not say.
 - Done: the wires and the power stand over two columns, the chips with their registers and the transactions; under
   700 points everything stands below each other. The tile took the place of the commander (I2C-1).
+- Done: the state, the speed, Scan and Turn off stand in one bar. The other settings are open until the bus is on, then
+  fold to one line.
+- Done: each chip stands once, on the wires. Its check, map and removal stand in the row of the picked chip.
+- Done: the last and the saved transactions share one place with a switch.

@@ -12,7 +12,7 @@ use sw_api::sw_session_api::ChangeKind;
 use sw_i2c::Reply;
 use sw_i2c::bench::BusFile;
 use sw_i2c::control::{BusAnswer, BusRequest};
-use sw_i2c::{BadBus, Bus};
+use sw_i2c::{BadBus, Bus, ChipAddress};
 use sw_panels::{Api, Changes, DevicePanel, Failed, PanelApi, Place};
 use sw_portwright::pins::Pins;
 use sw_regmap::ChipMap;
@@ -82,7 +82,7 @@ enum Done {
     Answered(Ticket, Result<BusAnswer, Refusal>, Option<I2cLinesState>),
     Kept(Result<(), String>),
     Map(String, Result<ChipMap, String>),
-    ChipsAt(u8, Result<Vec<UsualChipOwned>, String>),
+    ChipsAt(ChipAddress, Result<Vec<UsualChipOwned>, String>),
 }
 
 /// The bus of a tile, shared by its pieces.
@@ -98,7 +98,7 @@ pub struct TileBus {
     capabilities: Option<I2cCapabilitiesOwned>,
     /// The addresses the last scan found.
     found: Option<Vec<I2cAddress>>,
-    picked: Option<u8>,
+    picked: Option<ChipAddress>,
     file: Option<Result<BusFile, String>>,
     /// The file has a change that is not on its way yet, and one is on its way.
     is_changed: bool,
@@ -112,7 +112,7 @@ pub struct TileBus {
     /// The maps asked for by their id: `None` while one is on its way.
     read_maps: BTreeMap<String, Option<Result<Arc<ChipMap>, String>>>,
     /// The chips asked for by their address, as the maps.
-    usual: BTreeMap<u8, Option<Result<Vec<UsualChipOwned>, String>>>,
+    usual: BTreeMap<ChipAddress, Option<Result<Vec<UsualChipOwned>, String>>>,
     waiting: VecDeque<(Ticket, BusRequest)>,
     sent: Option<(Ticket, BusRequest)>,
     /// The answers that came in this frame.
@@ -248,13 +248,13 @@ impl TileBus {
         self.found.as_deref()
     }
 
-    /// The 7-bit address of the picked chip.
-    pub const fn picked(&self) -> Option<u8> {
+    /// The address of the picked chip.
+    pub const fn picked(&self) -> Option<ChipAddress> {
         self.picked
     }
 
     /// Picks the chip at `address`, or none.
-    pub const fn pick(&mut self, address: Option<u8>) {
+    pub const fn pick(&mut self, address: Option<ChipAddress>) {
         self.picked = address;
     }
 
@@ -322,12 +322,16 @@ impl TileBus {
     }
 
     /// The chips that may sit at `address`, read when they are first asked for: `None` while they are on their way.
-    pub fn chips_at(&mut self, address: u8) -> Option<Result<Vec<UsualChipOwned>, String>> {
+    /// The list of common chips has none at an address that is not a usual one.
+    pub fn chips_at(&mut self, address: ChipAddress) -> Option<Result<Vec<UsualChipOwned>, String>> {
         if let Some(chips) = self.usual.get(&address) {
             return chips.clone();
         }
+        let Some(usual) = address.usual() else {
+            return Some(Ok(Vec::new()));
+        };
         let api = &self.api;
-        let read = |api| sw_panels::answered(async move { Done::ChipsAt(address, calls::chips_at(api, address).await) });
+        let read = |api| sw_panels::answered(async move { Done::ChipsAt(address, calls::chips_at(api, usual).await) });
         if self.feed.send(|| sw_panels::spawn(api, "i2c.chips_at", read)).is_ok() {
             self.usual.insert(address, None);
         }

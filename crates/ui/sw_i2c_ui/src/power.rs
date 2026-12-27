@@ -1,5 +1,6 @@
-//! The level, the pull-ups, the speed, and the button that turns the bus on and scans it. Above them it names what
-//! keeps the bus from being used, and the step that helps (I2C-4).
+//! The bar with the speed, the scan and the way to turn the bus off, and below the wires how the bus is set up: the
+//! level, the pull-ups, the stretch timeout and the button that turns it on. Above them it names what keeps the bus from
+//! being used, and the step that helps (I2C-4). Once the bus is on they fold to one line.
 //!
 //! What a click does runs as the steps of a [Run], over the frames. The level is never kept: another board may be
 //! plugged in the next time. The speed, the stretch timeout and the place of the pull-ups go into the bus's file.
@@ -10,13 +11,17 @@ mod why;
 pub(crate) use run::volts;
 
 use crate::bus::{NotNow, TileBus};
+use crate::chips::Chips;
 use crate::state::{BusPins, BusState};
-use egui::Ui;
+use crate::tile::NARROW;
+use crate::wires::state_badge;
+use egui::{Align, Layout, Ui};
 use portwright_api::TargetState;
 use run::{Progress, Run, Step, Wanted, is_near, millivolts, too_high};
 use std::ops::RangeInclusive;
 use sw_i2c::control::{BusRequest, SPEED_MAX, SPEED_MIN, SPEED_PRESET, STRETCH_MAX};
 use sw_portwright::pins::found;
+use sw_regmap_ui::{control_row, labelled_row};
 use ve_theme::props::{ScalarField, Segmented, hint, notice};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 use why::{Seen, cause_text, free_off, level_off, measure_off, needs_on, pullups_about, turn_on_about, turn_on_off};
@@ -35,8 +40,6 @@ const STRETCH_FIRST: Millis<u32> = Millis::new(25);
 const STRETCH_MIN: Millis<u32> = Millis::new(1);
 /// The room of a number, points.
 const NUMBER_WIDTH: f32 = 96.0;
-/// The room of the names of the rows, points.
-const NAMES_WIDTH: f32 = 72.0;
 
 /// What the tile keeps between frames for it.
 #[derive(Debug, Default)]
@@ -96,21 +99,53 @@ pub(crate) fn speed_text(speed: Hz<u32>) -> String {
 }
 
 impl Power {
-    /// Takes the answers of this frame and draws it.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, bus: &mut TileBus) {
+    /// Takes the answers of this frame and draws the bar: the state, the speed, Scan and what it found at the left, Add a
+    /// chip and Turn off at the right end.
+    pub(crate) fn bar(&mut self, ui: &mut Ui, bus: &mut TileBus, chips: &mut Chips) {
         self.look_up(bus);
         self.take(bus);
         let seen = self.seen(bus);
+        let is_narrow = ui.available_width() < NARROW;
+        control_row(ui, |ui| {
+            state_badge(ui, &seen.state);
+            self.speed(ui, bus, &seen);
+            self.scan_button(ui, bus, &seen);
+            chips.count(ui, bus);
+            if is_narrow {
+                chips.add_button(ui);
+                return self.off_button(ui, bus, &seen);
+            }
+            ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
+                self.off_button(ui, bus, &seen);
+                chips.add_button(ui);
+            });
+        });
+    }
+
+    /// How the bus is set up, below the wires: open until it is on, then one line that a click opens.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, bus: &mut TileBus) {
+        let seen = self.seen(bus);
         cause(ui, &seen);
-        self.level_row(ui, bus, &seen);
-        self.pullups_row(ui, bus, &seen);
-        self.speed_row(ui, bus, &seen);
-        self.stretch_row(ui, bus, &seen);
-        self.buttons(ui, bus, &seen);
+        if matches!(seen.state, BusState::On { .. }) {
+            let text = set_up(bus, &seen);
+            let (fold, _) = ve_basics::fold_rest(ui, "sw_i2c_ui.power", text, |ui| self.rows(ui, bus, &seen));
+            Tip::new("How the bus is set up")
+                .text("Shows or hides the level, the pull-ups, the stretch timeout and the way to free the bus.")
+                .show(fold);
+        } else {
+            self.rows(ui, bus, &seen);
+        }
         self.outcome(ui, bus);
         if let Some((pins, _)) = bus.pins() {
             pins.question(ui);
         }
+    }
+
+    fn rows(&mut self, ui: &mut Ui, bus: &mut TileBus, seen: &Seen) {
+        self.level_row(ui, bus, seen);
+        self.pullups_row(ui, bus, seen);
+        self.stretch_row(ui, bus, seen);
+        self.buttons(ui, bus, seen);
     }
 
     /// Asks a device that is no Portwright once whether it has pull-ups.
@@ -195,7 +230,7 @@ impl Power {
             hint(ui, "The level of the lines is not set from here: this device has no VIO that can be.");
             return;
         };
-        row(ui, "Level", "The voltage of a high line, VIO. Set it to the one your board runs at.", |ui| {
+        labelled_row(ui, ("Level", "The voltage of a high line, VIO. Set it to the one your board runs at."), |ui| {
             let mut picked = LEVELS
                 .iter()
                 .map(|(_, level)| *level)
@@ -226,7 +261,7 @@ impl Power {
     }
 
     fn pullups_row(&mut self, ui: &mut Ui, bus: &mut TileBus, seen: &Seen) {
-        row(ui, "Pull-ups", "The resistors that hold both lines high while nobody talks.", |ui| {
+        labelled_row(ui, ("Pull-ups", "The resistors that hold both lines high while nobody talks."), |ui| {
             let mut is_pulled = seen.is_pulled && seen.no_pullups.is_none();
             let off = seen.off.clone().or_else(|| seen.no_pullups.clone());
             let too_high = off.clone().or_else(|| seen.too_high(seen.level));
@@ -243,44 +278,35 @@ impl Power {
         });
     }
 
-    fn speed_row(&mut self, ui: &mut Ui, bus: &mut TileBus, seen: &Seen) {
+    /// The choice of the speed, with the field of another one once that is chosen.
+    fn speed(&mut self, ui: &mut Ui, bus: &mut TileBus, seen: &Seen) {
         let kept = bus.file().and_then(|file| file.speed).unwrap_or(SPEED_PRESET);
         let is_usual = kept == SPEED_PRESET || kept == SPEED_MAX;
         let mut wanted = None;
-        row(
-            ui,
-            "Speed",
-            "The clock of the bus. The device may answer with a speed near it: that one stands at the wires.",
-            |ui| {
-                let mut picked = Some(kept).filter(|_| is_usual && self.speed.is_none());
-                let other = "Any speed from 10 to 400 kHz. The dongle answers with the speed it really set.";
-                let shown = Segmented::new(&mut picked)
-                    .id_salt("sw_i2c_ui.speed")
-                    .item_if(Some(SPEED_PRESET), "100 kHz", "Standard mode: every chip takes it.", seen.off.clone())
-                    .item_if(
-                        Some(SPEED_MAX),
-                        "400 kHz",
-                        "Fast mode: most chips take it. It needs stronger pull-ups.",
-                        seen.off.clone(),
-                    )
-                    .item_if(None, "Other", other, seen.off.clone())
-                    .show(ui);
-                if shown.changed() {
-                    self.speed = picked.is_none().then_some(kept);
-                    wanted = picked;
-                }
-                let off = seen.off.clone().or_else(|| picked.map(|_| "Choose Other to type a speed".to_owned()));
-                let mut typed = kilohertz(self.speed.unwrap_or(kept));
-                let range = f64::from(kilohertz(SPEED_MIN))..=f64::from(kilohertz(SPEED_MAX));
-                let edited = number(ui, &mut typed, ("kHz", other), range, off);
-                if edited != Edited::No {
-                    self.speed = Hertz::kilo(typed).to_fixed();
-                }
-                if edited == Edited::Done {
-                    wanted = self.speed;
-                }
-            },
-        );
+        let mut picked = Some(kept).filter(|_| is_usual && self.speed.is_none());
+        let off = || seen.off.clone();
+        let other = "Any speed from 10 to 400 kHz. The dongle answers with the speed it really set: that one stands at the left.";
+        let shown = Segmented::new(&mut picked)
+            .id_salt("sw_i2c_ui.speed")
+            .item_if(Some(SPEED_PRESET), "100 kHz", "Standard mode: every chip takes it.", off())
+            .item_if(Some(SPEED_MAX), "400 kHz", "Fast mode: most chips take it. It needs stronger pull-ups.", off())
+            .item_if(None, "Other", other, off())
+            .show(ui);
+        if shown.changed() {
+            self.speed = picked.is_none().then_some(kept);
+            wanted = picked;
+        }
+        if picked.is_none() {
+            let mut typed = kilohertz(self.speed.unwrap_or(kept));
+            let range = f64::from(kilohertz(SPEED_MIN))..=f64::from(kilohertz(SPEED_MAX));
+            let edited = number(ui, &mut typed, ("kHz", other), range, off());
+            if edited != Edited::No {
+                self.speed = Hertz::kilo(typed).to_fixed();
+            }
+            if edited == Edited::Done {
+                wanted = self.speed;
+            }
+        }
         if let Some(speed) = wanted {
             let kept = bus.change_file(|file| file.speed = Some(speed));
             self.set_up_again(bus, seen, kept);
@@ -291,7 +317,7 @@ impl Power {
         let kept = bus.file().and_then(|file| file.stretch_timeout);
         let mut wanted = None;
         let about = "How long a chip may hold the clock low while it works. A transfer that waits longer ends with an error.";
-        row(ui, "Stretch", about, |ui| {
+        labelled_row(ui, ("Stretch", about), |ui| {
             let mut is_set = kept.is_some();
             let shown = Segmented::new(&mut is_set)
                 .id_salt("sw_i2c_ui.stretch")
@@ -328,6 +354,26 @@ impl Power {
         }
     }
 
+    fn scan_button(&mut self, ui: &mut Ui, bus: &TileBus, seen: &Seen) {
+        let scan = if matches!(seen.state, BusState::Stuck { .. }) {
+            "Scan again"
+        } else {
+            "Scan"
+        };
+        let about = "Reads one byte at each address from 0x08 to 0x77. A few chips act on a read, for example by clearing a flag.";
+        if ui.add(ActionButton::new(scan, about).disabled_because(needs_on(seen))).clicked() {
+            self.start(bus, seen, (Step::Scan, Step::Scan));
+        }
+    }
+
+    fn off_button(&mut self, ui: &mut Ui, bus: &TileBus, seen: &Seen) {
+        let about = "Releases the pins, so that the UART, SWD or GPIO can have them. Timers of this bus stop.";
+        if ui.add(ActionButton::new("Turn off", about).disabled_because(needs_on(seen))).clicked() {
+            self.start(bus, seen, (Step::Off, Step::Off));
+        }
+    }
+
+    /// Turn on, until the bus is, and Free the bus.
     fn buttons(&mut self, ui: &mut Ui, bus: &TileBus, seen: &Seen) {
         let is_held = matches!(seen.state, BusState::Held { .. }) && seen.pins.is_some();
         let (label, first) = if is_held {
@@ -335,15 +381,12 @@ impl Power {
         } else {
             ("Turn on and scan", Step::Level)
         };
-        let scan = if matches!(seen.state, BusState::Stuck { .. }) {
-            "Scan again"
-        } else {
-            "Scan"
-        };
-        ui.horizontal_wrapped(|ui| {
-            let turn_on = ActionButton::new(label, turn_on_about(seen)).primary().disabled_because(turn_on_off(seen));
-            if ui.add(turn_on).clicked() {
-                self.start(bus, seen, (first, Step::Scan));
+        control_row(ui, |ui| {
+            if !seen.is_turned_on() {
+                let turn_on = ActionButton::new(label, turn_on_about(seen)).primary().disabled_because(turn_on_off(seen));
+                if ui.add(turn_on).clicked() {
+                    self.start(bus, seen, (first, Step::Scan));
+                }
             }
             if let BusState::Off { takes_from: Some(by) } = &seen.state {
                 let takes = ui.muted_label(format!("Takes H1 and H2. {by}: it loses them."));
@@ -351,17 +394,9 @@ impl Power {
                     .text("The dongle gives the header's pins to the bus without asking.")
                     .show(takes);
             }
-            let about = "Reads one byte at each address from 0x08 to 0x77. A few chips act on a read, for example by clearing a flag.";
-            if ui.add(ActionButton::new(scan, about).disabled_because(needs_on(seen))).clicked() {
-                self.start(bus, seen, (Step::Scan, Step::Scan));
-            }
             let about = "Sends up to 9 clock pulses and a stop. The dongle never does this by itself.";
             if ui.add(ActionButton::new("Free the bus", about).disabled_because(free_off(seen))).clicked() {
                 self.start(bus, seen, (Step::Free, Step::Free));
-            }
-            let about = "Releases the pins, so that the UART, SWD or GPIO can have them. Timers of this bus stop.";
-            if ui.add(ActionButton::new("Turn off", about).disabled_because(needs_on(seen))).clicked() {
-                self.start(bus, seen, (Step::Off, Step::Off));
             }
         });
     }
@@ -380,18 +415,18 @@ impl Power {
     }
 }
 
-/// A row: its name, what it is on hover, and its controls.
-fn row(ui: &mut Ui, name: &str, about: &str, add: impl FnOnce(&mut Ui)) {
-    ui.horizontal_wrapped(|ui| {
-        let room = egui::vec2(NAMES_WIDTH, ui.spacing().interact_size.y);
-        let layout = egui::Layout::left_to_right(egui::Align::Center);
-        let shown = ui.allocate_ui_with_layout(room, layout, |ui| {
-            ui.set_min_width(NAMES_WIDTH);
-            ui.muted_label(name)
-        });
-        Tip::new(name).text(about).show(shown.inner);
-        add(ui);
-    });
+/// How a bus that is on is set up, in one line; its speed stands above.
+fn set_up(bus: &TileBus, seen: &Seen) -> String {
+    let pullups = if seen.is_pulled && seen.no_pullups.is_none() {
+        "Pull-ups in the dongle"
+    } else {
+        "Pull-ups on my board"
+    };
+    let stretch = match bus.file().and_then(|file| file.stretch_timeout) {
+        None => "the device's own".to_owned(),
+        Some(time) => format!("at most {} ms", time.get()),
+    };
+    format!("{pullups}, stretch {stretch}")
 }
 
 /// What a person did to a number in a frame.

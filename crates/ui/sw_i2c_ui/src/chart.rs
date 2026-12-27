@@ -16,15 +16,20 @@ use read::{Change, Chip, Lane, Seen};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
+use sw_i2c::ChipAddress;
 use sw_i2c::bench::{BusFile, EVERY_PRESET, RegisterTimer, TIMERS_MAX};
 use sw_i2c::watch::{TimedRegister, source_path};
 use sw_panels::{Changes, Failed};
 use sw_regmap::{ChipMap, ChipRegister, ChipValue};
+use sw_regmap_ui::labelled_row;
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Spec};
 use ve_theme::props::{Segmented, TextField};
 use ve_theme::{ActionButton, UiExt as _};
 use ww_si::Millis;
+
+/// The row of the choice of the time, and what it is.
+const AGAIN: (&str, &str) = ("Read again", "Reads the register on a timer and records each value.");
 
 /// How often the values are read while a register is on a timer.
 const REFRESH: Duration = Duration::from_millis(500);
@@ -81,15 +86,18 @@ pub(crate) struct Chart {
 impl Chart {
     /// "Read again": how often `register` of the picked chip is read. For the detail of a register.
     pub(crate) fn again(&mut self, ui: &mut Ui, bus: &mut TileBus, register: &ChipRegister) {
-        let Some(chip) = chip_of(bus) else { return };
+        let Some(chip) = chip_of(bus) else {
+            let why = "A timer reads a chip at a 7-bit address from 0x08 to 0x77 only".to_owned();
+            labelled_row(ui, AGAIN, |ui| self.choice(ui, "", None, Some(&why)));
+            return;
+        };
         let path = source_path(&chip.bus, chip.address, register);
         self.picked = Some(path.clone());
         let map = map_of(bus, chip.address);
         let why_not = self.why_not(bus, &path, register, map.as_deref());
         let every = self.lane(&path).map(|lane| every_of(bus.file(), &chip, lane));
         let mut wanted = None;
-        ui.horizontal_wrapped(|ui| {
-            ui.muted_label("Read again").on_hover_text("Reads the register on a timer and records each value.");
+        labelled_row(ui, AGAIN, |ui| {
             wanted = self.choice(ui, &path, every, why_not.as_ref());
             if self.typed.as_ref() == Some(&path) || every.is_some_and(is_other) {
                 wanted = self.other(ui, every, why_not.as_ref()).map(Again::Every).or(wanted);
@@ -97,7 +105,7 @@ impl Chart {
             let shown = every.unwrap_or(EVERY_PRESET);
             if let Some(size) = size_text(bus, chip.address, register, map.as_deref(), shown) {
                 let about = format!(
-                    "What the project grows by with a read every {}: each keeps its transfer and its value.",
+                    "About what the project grows by in an hour with a read every {}: each keeps its transfer and its value.",
                     time::text(shown)
                 );
                 ui.muted_label(size).on_hover_text(about);
@@ -377,9 +385,9 @@ impl Chart {
     }
 }
 
-/// The picked chip of `bus`.
+/// The picked chip of `bus`; `None` for one at an address no timer reads.
 fn chip_of(bus: &TileBus) -> Option<Chip> {
-    let address = bus.picked()?;
+    let address = bus.picked()?.usual()?;
     Some(Chip {
         role: bus.bus().role().to_owned(),
         bus: bus.bus().path().to_owned(),
@@ -389,7 +397,7 @@ fn chip_of(bus: &TileBus) -> Option<Chip> {
 
 /// The id of the register map that the chip at `address` was given.
 fn map_of(bus: &TileBus, address: u8) -> Option<String> {
-    bus.file()?.chip(address)?.map.clone()
+    bus.file()?.chip(ChipAddress::seven(address)?)?.map.clone()
 }
 
 /// Whether the lane `name` is that of `register`: its unit may stand behind the name.
@@ -454,11 +462,11 @@ fn forget_timer(file: &mut BusFile, timer: &RegisterTimer) {
     file.timers.retain(|known| (known.address, &known.register) != (timer.address, &timer.register));
 }
 
-/// What an hour of reads of `register` every `every` takes in the project: "about 1.4 MB per hour".
+/// What an hour of reads of `register` every `every` takes in the project: "1.4 MB/h".
 fn size_text(bus: &mut TileBus, address: u8, register: &ChipRegister, map: Option<&str>, every: Millis<u32>) -> Option<String> {
     let map: Arc<ChipMap> = bus.map(map?)?.ok()?;
     let size = TimedRegister::new(&map, register, address)?.size_per_hour(every);
-    Some(format!("about {} per hour", time::size_text(size)))
+    Some(format!("{}/h", time::size_text(size)))
 }
 
 /// The times under the lanes.

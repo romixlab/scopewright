@@ -3,10 +3,11 @@
 //! The choice is the person's and is kept in the project with the chip. Nothing is sent to the chip for it.
 
 use crate::bus::TileBus;
-use crate::chips::{file_off, hex};
+use crate::chips::file_off;
 use crate::named::name;
 use egui::{Ui, WidgetType};
 use sw_api::sw_library_api::{RegmapInfoOwned, RegmapOrigin};
+use sw_i2c::ChipAddress;
 use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
@@ -33,7 +34,7 @@ const GROUPS: [(RegmapOrigin, &str, &str); 3] = [
 #[derive(Debug, Default)]
 pub(crate) struct Pick {
     /// The chip whose choice is open.
-    open: Option<u8>,
+    open: Option<ChipAddress>,
     /// Why the last choice was not kept.
     failure: Option<String>,
 }
@@ -48,23 +49,21 @@ enum Choice {
 }
 
 impl Pick {
-    /// Takes the answers of this frame and draws it.
+    /// Map, which opens the choice below the row of the picked chip.
+    pub(crate) fn button(&mut self, ui: &mut Ui, bus: &TileBus) {
+        let about = "Chooses another register map for this chip, or none. Lists the maps of the app, of this project and of this PC.";
+        if ui.add(ActionButton::new("Map", about).disabled_because(file_off(bus))).clicked() {
+            self.open = if self.open.is_some() { None } else { bus.picked() };
+        }
+    }
+
+    /// Takes the answers of this frame and draws the choice while it is open.
     pub(crate) fn ui(&mut self, ui: &mut Ui, bus: &mut TileBus) {
         let picked = bus.picked();
         // another chip was picked meanwhile
         self.open = self.open.filter(|open| Some(*open) == picked);
-        let chosen = picked.and_then(|address| bus.file()?.chip(address)?.map.clone());
-        let why = off(bus, picked);
-        ui.horizontal_wrapped(|ui| {
-            let about = "Chooses another register map for this chip, or none. Lists the maps of the app, of this project and of this PC.";
-            if ui.add(ActionButton::new("Map", about).disabled_because(why.clone())).clicked() {
-                self.open = if self.open.is_some() { None } else { picked };
-            }
-            if picked.is_some() {
-                current(ui, bus, chosen.as_deref());
-            }
-        });
-        if let Some(address) = self.open.filter(|_| why.is_none()) {
+        if let Some(address) = self.open.filter(|_| file_off(bus).is_none()) {
+            let chosen = bus.file().and_then(|file| file.chip(address)?.map.clone());
             self.list(ui, bus, address, chosen.as_deref());
         }
         if let Some(why) = &self.failure {
@@ -73,10 +72,10 @@ impl Pick {
     }
 
     /// The maps by where they come from, and the choice of none.
-    fn list(&mut self, ui: &mut Ui, bus: &mut TileBus, address: u8, chosen: Option<&str>) {
+    fn list(&mut self, ui: &mut Ui, bus: &mut TileBus, address: ChipAddress, chosen: Option<&str>) {
         let is_back = ui
             .horizontal(|ui| {
-                ui.strong(format!("A map for {}", hex(address)));
+                ui.strong(format!("A map for {address}"));
                 ui.add(ActionButton::new("Back", "Changes nothing")).clicked()
             })
             .inner;
@@ -116,7 +115,7 @@ impl Pick {
     }
 
     /// Keeps `choice` for the chip at `address`.
-    fn choose(&mut self, bus: &mut TileBus, address: u8, choice: Choice) {
+    fn choose(&mut self, bus: &mut TileBus, address: ChipAddress, choice: Choice) {
         let kept = bus.change_file(|file| match choice {
             Choice::Map(id) => file.chip_mut(address).map = Some(id),
             // a chip the project does not know has no map already
@@ -128,28 +127,16 @@ impl Pick {
     }
 }
 
-/// Why no map can be chosen now.
-fn off(bus: &TileBus, picked: Option<u8>) -> Option<String> {
-    if picked.is_none() {
-        return Some("No chip is picked. Click the address of one.".to_owned());
-    }
-    file_off(bus)
-}
-
-/// The map in use, `chosen`.
-fn current(ui: &mut Ui, bus: &TileBus, chosen: Option<&str>) {
-    let Some(id) = chosen else {
-        Tip::new(PLAIN).text("This chip has no register map").show(ui.label(PLAIN));
+/// That the chip at `address` has no map, or one that is not there; nothing for a map that is, which the row names.
+pub(crate) fn no_map(ui: &mut Ui, bus: &TileBus, address: ChipAddress) {
+    let Some(id) = bus.file().and_then(|file| file.chip(address)?.map.as_deref()) else {
+        Tip::new(PLAIN).text("This chip has no register map").show(ui.muted_label(PLAIN));
         return;
     };
-    let map = bus.maps().unwrap_or_default().iter().find(|map| map.id.as_str() == id);
-    match map {
-        Some(map) => drop(Tip::new(map.chip.as_str()).text(about(map)).show(ui.label(map.chip.as_str()))),
-        None => {
-            let label = ui.label(format!("{id}, which is not there"));
-            let about = "The project keeps this map's id for the chip, but no map of that id is listed. Its file is gone or has a mistake.";
-            Tip::new(id).text(about).show(label);
-        }
+    if !bus.maps().unwrap_or_default().iter().any(|map| map.id.as_str() == id) {
+        let label = ui.label(format!("{id}, which is not there"));
+        let about = "The project keeps this map's id for the chip, but no map of that id is listed. Its file is gone or has a mistake.";
+        Tip::new(id).text(about).show(label);
     }
 }
 
@@ -186,8 +173,8 @@ fn button(ui: &mut Ui, map: &RegmapInfoOwned, chosen: Option<&str>) -> Option<Ch
 }
 
 /// What a map covers, and the address its chip usually has.
-fn about(map: &RegmapInfoOwned) -> String {
-    let address = map.address.map(|address| format!("Usual address {}.", hex(address)));
+pub(crate) fn about(map: &RegmapInfoOwned) -> String {
+    let address = map.address.map(|address| format!("Usual address {address:#04x}."));
     let texts = [Some(map.description.to_string()), address];
     texts.into_iter().flatten().filter(|text| !text.is_empty()).collect::<Vec<_>>().join("\n")
 }

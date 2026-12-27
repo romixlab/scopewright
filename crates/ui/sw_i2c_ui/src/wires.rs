@@ -1,28 +1,43 @@
-//! The bus drawn as two wires with its pull-ups, its level and the chips that answered; a list in a narrow tile
-//! (I2C-4).
+//! The bus drawn as two wires with its level, the pull-ups of the device and the chips that answered; a list in a
+//! narrow tile (I2C-4). A click on the pull-ups switches them, one on a chip picks it.
 //!
 //! The levels of the lines are those the bus told with its last answer. While it is off both read low, which says
 //! nothing, so they stand as "not known". High alone does not prove a pull-up: the plug holds idle lines up weakly.
 
 use crate::bus::TileBus;
+use crate::chips::{self, Chips};
 use crate::power::{is_turned_on, no_pullups, pullups_refused, speed_text, switch_pullups, volts};
 use crate::state::BusState;
 use egui::text::{LayoutJob, TextFormat};
-use egui::{Align2, Color32, CornerRadius, FontId, Id, Rect, Response, ScrollArea, Sense, Stroke, StrokeKind, Ui, Vec2, pos2, vec2};
-use egui::{WidgetInfo, WidgetType};
+use egui::{Align2, Color32, CornerRadius, FontId, Id, Pos2, Rect, Response, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
+use egui::{WidgetInfo, WidgetType, pos2, vec2};
+use sw_i2c::ChipAddress;
 use sw_i2c::control::{self, BusAnswer, BusRequest};
 use ve_theme::props::{hint, notice};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
-use ww_i2c::I2cAddress;
+use ww_si::Volt;
 
 /// In a tile narrower than this, in points, the wires are a list.
 const WIDE_MIN: f32 = 560.0;
 /// The size of the box of a chip, points.
-const BOX: Vec2 = vec2(136.0, 58.0);
+const BOX: Vec2 = vec2(154.0, 42.0);
 /// The room of the names and levels of the lines at their left, points.
-const NAMES_WIDTH: f32 = 104.0;
-/// The room between the two lines, and above the first, points.
-const LINES_APART: f32 = 22.0;
+const NAMES_WIDTH: f32 = 92.0;
+/// Where the rail of the level, the two lines and the boxes are, points from the top.
+const RAIL_AT: f32 = 10.0;
+const LINES_AT: [f32; 2] = [50.0, 70.0];
+const BOXES_AT: f32 = 86.0;
+/// The room of the pull-ups on the lines, their words included, points.
+const PULLUPS_WIDTH: f32 = 176.0;
+/// Where the two resistors are in it, and where the words begin, points.
+const RESISTORS_AT: [f32; 2] = [16.0, 46.0];
+const WORDS_AT: f32 = 72.0;
+/// The height and half the width of the zigzag of a resistor, points.
+const ZIGZAG: Vec2 = vec2(4.0, 20.0);
+/// The zigzag's turns.
+const TURNS: usize = 6;
+/// The height of what a click on the pull-ups takes, from the top to above the first line, points.
+const PULLUPS_HEIGHT: f32 = 40.0;
 /// How far apart the two taps of a chip are, points.
 const TAPS_APART: f32 = 16.0;
 /// The size of the dot where a tap meets its line, points.
@@ -66,7 +81,7 @@ impl LineLevel {
 /// A chip on the wires.
 #[derive(Debug, Clone, PartialEq, Eq)]
 struct Hung {
-    address: u8,
+    address: ChipAddress,
     /// What a person called it; may be empty.
     name: String,
     /// What it may be, or that it did not answer.
@@ -80,7 +95,16 @@ struct Hung {
 impl Hung {
     /// The name its box and its row are found by.
     fn label(&self) -> String {
-        format!("On the wires: {:#04x}", self.address)
+        format!("On the wires: {}", self.address)
+    }
+
+    /// Its name, else what it may be; that it did not answer always.
+    fn words(&self) -> String {
+        match (self.name.as_str(), self.is_found) {
+            ("", _) => self.what.clone(),
+            (name, true) => name.to_owned(),
+            (name, false) => format!("{name}, {}", self.what),
+        }
     }
 
     fn about(&self) -> String {
@@ -93,7 +117,7 @@ impl Hung {
         } else {
             "It is in the project's list and did not answer a scan yet."
         };
-        format!("{state} {fits} A click picks it, and what it holds shows below.")
+        format!("{}. {state} {fits} A click picks it, and what it holds shows below.", self.what)
     }
 }
 
@@ -105,15 +129,19 @@ const LINES_ABOUT: &str = "As the bus told with its last answer. Both are high w
 
 impl Wires {
     /// Takes the answers of this frame and draws it.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, bus: &mut TileBus) {
+    pub(crate) fn ui(&mut self, ui: &mut Ui, bus: &mut TileBus, of_chips: &Chips) {
         self.take(bus);
         let state = bus.state();
-        let chips = hung(bus);
-        self.head(ui, bus, &state);
-        if ui.available_width() < WIDE_MIN {
-            list(ui, bus, &state, &chips);
+        let chips = hung(bus, of_chips);
+        let pullups = self.pullups(bus, &state);
+        let is_switched = if ui.available_width() < WIDE_MIN {
+            list(ui, bus, &state, (&chips, &pullups))
         } else {
-            draw(ui, bus, &state, &chips);
+            draw(ui, bus, &state, (&chips, &pullups))
+        };
+        if is_switched {
+            let switched = switch_pullups(bus, pullups.is_on != Some(true));
+            self.refused = switched.err().map(|why| format!("The pull-ups were not switched: {why}."));
         }
         if let Some(why) = &self.refused {
             notice(ui, Tone::Warn, why.clone());
@@ -130,6 +158,13 @@ impl Wires {
         }
     }
 
+    /// The pull-ups of the device and the level they pull to.
+    fn pullups(&self, bus: &mut TileBus, state: &BusState) -> Pullups {
+        let level = bus.pins().map(|(pins, _)| level_text(pins.model().vio));
+        let is_on = bus.pins().map_or(self.pullups, |(pins, _)| pins.model().pullups);
+        Pullups { is_on, level, off: pullups_off(bus, state, is_on) }
+    }
+
     /// Takes what a device without pins says of its pull-ups.
     fn take(&mut self, bus: &TileBus) {
         for answered in bus.answers() {
@@ -140,35 +175,38 @@ impl Wires {
             }
         }
     }
+}
 
-    /// The state in words, the level and the pull-ups.
-    fn head(&mut self, ui: &mut Ui, bus: &mut TileBus, state: &BusState) {
-        let level = bus.pins().map(|(pins, _)| pins.model().vio);
-        let pullups = bus.pins().map_or(self.pullups, |(pins, _)| pins.model().pullups);
-        let off = pullups_off(bus, state, pullups);
-        ui.horizontal_wrapped(|ui| {
-            ui.badge(
-                state_text(state),
-                tone(state),
-                "Where the bus stands: whether it is on, at which speed, or what keeps it off.",
-            );
-            if let Some(level) = level {
-                let text = match level {
-                    None => "VIO not known".to_owned(),
-                    Some(level) if level.to_f64() <= 0.0 => "VIO off".to_owned(),
-                    Some(level) => format!("VIO {}", volts(&level)),
-                };
-                ui.badge(text, Tone::Neutral, VIO_ABOUT);
-            }
-            let about = "Two resistors of 2.2 kΩ in the dongle, from the lines to VIO. A click switches both. Leave them off when your \
-                board has its own, or runs at another voltage.";
-            let shown = ui.add(ActionButton::new(pullups_text(pullups), about).disabled_because(off));
-            ve_basics::hover_link(ui, "sw_i2c_ui.pullups", &shown);
-            if shown.clicked() {
-                let switched = switch_pullups(bus, pullups != Some(true));
-                self.refused = switched.err().map(|why| format!("The pull-ups were not switched: {why}."));
-            }
-        });
+/// The pull-ups of the device as they are drawn.
+#[derive(Debug, Clone)]
+struct Pullups {
+    /// Whether they are on; `None` while that is not known.
+    is_on: Option<bool>,
+    /// VIO in words; `None` for a device that tells none.
+    level: Option<String>,
+    /// Why a click cannot switch them.
+    off: Option<String>,
+}
+
+/// What a click on the pull-ups does.
+const PULLUPS_ABOUT: &str = "Two resistors of 2.2 kΩ in the dongle, from the lines to VIO. A click switches both. Leave them off when your \
+    board has its own, or runs at another voltage.";
+
+/// Where the bus stands, as a badge.
+pub(crate) fn state_badge(ui: &mut Ui, state: &BusState) {
+    ui.badge(
+        state_text(state),
+        tone(state),
+        "Where the bus stands: whether it is on, at which speed, or what keeps it off.",
+    );
+}
+
+/// VIO in words.
+fn level_text(level: Option<Volt>) -> String {
+    match level {
+        None => "VIO not known".to_owned(),
+        Some(level) if level.to_f64() <= 0.0 => "VIO off".to_owned(),
+        Some(level) => format!("VIO {}", volts(&level)),
     }
 }
 
@@ -240,60 +278,46 @@ fn levels_text([scl, sda]: [LineLevel; 2]) -> String {
 }
 
 /// The chips of the bus, by rising address: those the last scan found, and those of the project's list.
-fn hung(bus: &mut TileBus) -> Vec<Hung> {
-    let seven = |address: &I2cAddress| match address {
-        I2cAddress::Seven(address) => Some(address.value()),
-        I2cAddress::Ten(_) => None,
-    };
-    let is_scanned = bus.found().is_some();
-    let found: Vec<u8> = bus.found().unwrap_or_default().iter().filter_map(seven).collect();
-    let kept = bus
-        .file()
-        .map(|file| file.chips.iter().map(|chip| (chip.address, chip.name.clone())).collect::<Vec<_>>());
-    let kept = kept.unwrap_or_default();
-    let mut addresses: Vec<u8> = found.iter().copied().chain(kept.iter().map(|(address, _)| *address)).collect();
-    addresses.sort_unstable();
-    addresses.dedup();
-    let hang = |address: u8| {
-        let usual = bus.chips_at(address);
-        let is_found = found.contains(&address);
-        let candidates = match &usual {
+fn hung(bus: &mut TileBus, of_chips: &Chips) -> Vec<Hung> {
+    let addresses = chips::addresses(bus);
+    let hang = |address: ChipAddress| {
+        let is_found = chips::has_answered(bus, address);
+        let what = match (is_found, bus.found()) {
+            (true, _) => of_chips.said(bus, address),
+            (false, Some(_)) => "no answer".to_owned(),
+            (false, None) => "not scanned yet".to_owned(),
+        };
+        let candidates = match bus.chips_at(address) {
             Some(Ok(chips)) => chips.iter().map(|chip| chip.chip.to_string()).collect(),
             _ => Vec::new(),
         };
-        let what = match (is_found, usual) {
-            (false, _) if is_scanned => "no answer".to_owned(),
-            (false, _) => "not scanned yet".to_owned(),
-            (true, None) => "looked up".to_owned(),
-            (true, Some(Err(_))) => "not looked up".to_owned(),
-            (true, Some(Ok(_))) => may_be(&candidates),
-        };
-        let name = kept.iter().find(|(of, _)| *of == address).map(|(_, name)| name.clone()).unwrap_or_default();
+        let name = bus.file().and_then(|file| file.chip(address)).map(|chip| chip.name.clone()).unwrap_or_default();
         Hung { address, name, what, candidates, is_found }
     };
     addresses.into_iter().map(hang).collect()
 }
 
-/// What a chip may be, of the chips that sit at its address. It is a guess until its ID was read.
-fn may_be(candidates: &[String]) -> String {
-    match candidates {
-        [] => "unknown chip".to_owned(),
-        [one] => format!("may be {one}"),
-        several => format!("{} chips fit", several.len()),
-    }
-}
-
-/// The narrow form: the levels in words, then a row for each chip.
-fn list(ui: &mut Ui, bus: &mut TileBus, state: &BusState, chips: &[Hung]) {
-    let words = ui.label(levels_text(levels(state, bus.lines().is_some())));
-    Tip::new("SCL and SDA").text(LINES_ABOUT).show(words);
+/// The narrow form: the level, the pull-ups and the lines in words, then a row for each chip. Whether the pull-ups were
+/// clicked.
+fn list(ui: &mut Ui, bus: &mut TileBus, state: &BusState, (chips, pullups): (&[Hung], &Pullups)) -> bool {
+    let is_clicked = ui.horizontal_wrapped(|ui| {
+        if let Some(level) = &pullups.level {
+            ui.badge(level.as_str(), Tone::Neutral, VIO_ABOUT);
+        }
+        let button = ActionButton::new(pullups_text(pullups.is_on), PULLUPS_ABOUT).disabled_because(pullups.off.clone());
+        let shown = ui.add(button);
+        ve_basics::hover_link(ui, "sw_i2c_ui.pullups", &shown);
+        let words = ui.label(levels_text(levels(state, bus.lines().is_some())));
+        Tip::new("SCL and SDA").text(LINES_ABOUT).show(words);
+        shown.clicked()
+    });
     for chip in chips {
         let is_picked = bus.picked() == Some(chip.address);
-        let text = [format!("{:#04x}", chip.address), chip.name.clone(), chip.what.clone()];
-        let text = text.into_iter().filter(|part| !part.is_empty()).collect::<Vec<_>>().join("  ");
+        let text = format!("{}  {}", chip.address, chip.words());
         let row = ui.push_id(("sw_i2c_ui.row", chip.address), |ui| ui.selectable_label(is_picked, text)).inner;
         picks(ui, bus, chip, row);
     }
+    is_clicked.inner
 }
 
 /// Names `shown` as the box or the row of `chip`, and picks the chip on a click.
@@ -307,29 +331,101 @@ fn picks(ui: &Ui, bus: &mut TileBus, chip: &Hung, shown: Response) {
     }
 }
 
-/// The wide form: the two lines from the left to the right, each chip on them in a box. It scrolls to the side.
-fn draw(ui: &mut Ui, bus: &mut TileBus, state: &BusState, chips: &[Hung]) {
+/// The wide form: the two lines from the left to the right, the pull-ups and each chip on them. It scrolls to the side.
+/// Whether the pull-ups were clicked.
+fn draw(ui: &mut Ui, bus: &mut TileBus, state: &BusState, (chips, pullups): (&[Hung], &Pullups)) -> bool {
     let t = Tokens::of_ui(ui);
     let levels = levels(state, bus.lines().is_some());
-    ScrollArea::horizontal().id_salt("sw_i2c_ui.wires").show(ui, |ui| {
+    let shown = ScrollArea::horizontal().id_salt("sw_i2c_ui.wires").show(ui, |ui| {
         let step = BOX.x + t.space.m;
         let boxes = chips.iter().fold(0.0, |width, _| width + step);
-        let below = if chips.is_empty() { 0.0 } else { BOX.y + t.space.m };
-        let size = vec2((NAMES_WIDTH + boxes).max(ui.available_width()), LINES_APART * 2.5 + below);
+        let below = if chips.is_empty() { 0.0 } else { BOX.y };
+        let size = vec2((NAMES_WIDTH + PULLUPS_WIDTH + boxes).max(ui.available_width()), BOXES_AT + below);
         let (area, _) = ui.allocate_exact_size(size, Sense::hover());
-        let ys = [area.top() + LINES_APART * 0.5, area.top() + LINES_APART * 1.5];
+        let ys = LINES_AT.map(|at| area.top() + at);
         for ((name, level), y) in ["SCL", "SDA"].into_iter().zip(levels).zip(ys) {
             line(ui, &t, (name, level), Rect::from_min_max(pos2(area.left(), y), pos2(area.right(), y)));
         }
-        let mut left = area.left() + NAMES_WIDTH;
+        let is_clicked = pull(ui, &t, area.min + vec2(NAMES_WIDTH, 0.0), pullups);
+        let mut left = area.left() + NAMES_WIDTH + PULLUPS_WIDTH;
         for chip in chips {
-            let rect = Rect::from_min_size(pos2(left, area.top() + LINES_APART * 2.5), BOX);
+            let rect = Rect::from_min_size(pos2(left, area.top() + BOXES_AT), BOX);
             taps(ui, &t, rect, ys, levels);
             let id = ui.id().with(("sw_i2c_ui.box", chip.address));
             hang(ui, &t, bus, chip, (rect, id));
             left += step;
         }
+        is_clicked
     });
+    shown.inner
+}
+
+/// The rail of the level at the top and the two resistors from it to the lines, from `at` on; whether they were clicked.
+/// Resistors that are off hang from the rail and do not reach the lines.
+fn pull(ui: &mut Ui, t: &Tokens, at: Pos2, pullups: &Pullups) -> bool {
+    let room = Rect::from_min_size(at, vec2(PULLUPS_WIDTH, PULLUPS_HEIGHT));
+    let sense = if pullups.off.is_none() { Sense::click() } else { Sense::hover() };
+    let shown = ui.interact(room, ui.id().with("sw_i2c_ui.pull"), sense);
+    let is_on = pullups.is_on == Some(true);
+    shown.widget_info(|| WidgetInfo::labeled(WidgetType::Button, pullups.off.is_none(), pullups_text(pullups.is_on)));
+    ve_basics::hover_link(ui, "sw_i2c_ui.pullups", &shown);
+    if shown.has_focus() || (shown.hovered() && pullups.off.is_none()) {
+        ui.painter().rect_filled(room, CornerRadius::same(t.radius.s), t.colors.hover);
+    }
+    let ink = if is_on { t.colors.accent } else { t.colors.text_muted };
+    let wire = Stroke::new(t.stroke.medium, ink);
+    let rail = at.y + RAIL_AT;
+    ui.painter().hline(at.x..=at.x + RESISTORS_AT[1] + RESISTORS_AT[0], rail, wire);
+    for (x, line) in RESISTORS_AT.into_iter().zip(LINES_AT) {
+        let end = is_on.then_some(at.y + line);
+        resistor(ui, pos2(at.x + x, rail), end, wire);
+    }
+    let words = resistors_text(pullups);
+    let small = t.type_scale.small.font_id();
+    let write = |y: f32, text: &str, ink: Color32| {
+        ui.painter().text(pos2(at.x + WORDS_AT, y), Align2::LEFT_CENTER, text, small.clone(), ink);
+    };
+    let level_ink = if is_on { t.colors.accent } else { t.colors.text };
+    let level = pullups.level.as_deref().unwrap_or("high level");
+    write(rail, level, level_ink);
+    write(rail + t.type_scale.small.line_height + t.space.xs, &words, t.colors.text_muted);
+    let text = Rect::from_min_max(pos2(at.x + WORDS_AT, at.y), pos2(room.right(), rail + RAIL_AT));
+    let named = ui.interact(text, ui.id().with("sw_i2c_ui.level"), Sense::hover());
+    named.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, level));
+    Tip::new("VIO").value(level).text(VIO_ABOUT).show(named);
+    Tip::new(pullups_text(pullups.is_on))
+        .text(PULLUPS_ABOUT)
+        .off_because(pullups.off.as_deref())
+        .show(shown)
+        .clicked()
+}
+
+/// The resistors in words, at them; without their value for a device that is no Portwright.
+fn resistors_text(pullups: &Pullups) -> String {
+    let which = if pullups.level.is_some() { "2.2 kΩ" } else { "pull-ups" };
+    let how = match pullups.is_on {
+        Some(true) => "on",
+        Some(false) => "off",
+        None => "not known",
+    };
+    format!("{which} {how}")
+}
+
+/// A resistor hanging down from `top`, wired to `end` with a dot there; `None` for one that is not connected.
+fn resistor(ui: &Ui, top: Pos2, end: Option<f32>, wire: Stroke) {
+    let from = top.y + ZIGZAG.x;
+    let turn = |nth: usize| {
+        let side = if nth.is_multiple_of(2) { 1.0 } else { -1.0 };
+        pos2(top.x + side * ZIGZAG.x, from + ZIGZAG.y * (nth as f32 + 0.5) / TURNS as f32)
+    };
+    let foot = pos2(top.x, from + ZIGZAG.y);
+    let ends = [top, pos2(top.x, from)].into_iter().chain((0..TURNS).map(turn)).chain([foot]);
+    let mut path: Vec<Pos2> = ends.collect();
+    if let Some(end) = end {
+        path.push(pos2(top.x, end));
+        ui.painter().circle_filled(pos2(top.x, end), DOT, wire.color);
+    }
+    ui.painter().add(Shape::line(path, wire));
 }
 
 /// One line with its name and its level at the left, along `at`.
@@ -339,7 +435,7 @@ fn line(ui: &mut Ui, t: &Tokens, (name, level): (&str, LineLevel), at: Rect) {
     ui.painter().text(at.left_center(), Align2::LEFT_CENTER, &text, t.type_scale.small.font_id(), ink);
     let wire = Stroke::new(t.stroke.medium, if level == LineLevel::Unknown { t.colors.line_strong } else { ink });
     ui.painter().hline(at.left() + NAMES_WIDTH..=at.right(), at.center().y, wire);
-    let room = Rect::from_center_size(pos2(at.left() + NAMES_WIDTH * 0.5, at.center().y), vec2(NAMES_WIDTH, LINES_APART));
+    let room = Rect::from_center_size(pos2(at.left() + NAMES_WIDTH * 0.5, at.center().y), vec2(NAMES_WIDTH, LINES_AT[1] - LINES_AT[0]));
     let shown = ui.interact(room, ui.id().with(("sw_i2c_ui.line", name)), Sense::hover());
     shown.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &text));
     Tip::new(name).text(LINES_ABOUT).show(shown);
@@ -374,14 +470,12 @@ fn hang(ui: &mut Ui, t: &Tokens, bus: &mut TileBus, chip: &Hung, (rect, id): (Re
     ui.painter().rect(rect, radius, fill, Stroke::new(t.stroke.thin, edge), StrokeKind::Inside);
     let inner = rect.shrink(t.space.s);
     let small = t.type_scale.small.font_id();
-    let address = (format!("{:#04x}", chip.address), t.type_scale.monospace.font_id(), ink);
     let parts = [
-        address,
-        (chip.name.clone(), small.clone(), ink),
-        (chip.what.clone(), small, t.colors.text_muted),
+        (chip.address.to_string(), t.type_scale.monospace.font_id(), ink),
+        (chip.words(), small, t.colors.text_muted),
     ];
     let mut top = inner.top();
-    for part in parts.into_iter().filter(|(text, _, _)| !text.is_empty()) {
+    for part in parts {
         top += one_line(ui, part, Rect::from_min_max(pos2(inner.left(), top), inner.max));
     }
     picks(ui, bus, chip, shown);
@@ -427,13 +521,5 @@ mod tests {
         assert_eq!(state_text(&BusState::On { config: None }), "on, speed not known");
         let config = Some(control::on(SPEED_PRESET, None));
         assert_eq!(state_text(&BusState::On { config }), "on, 100 kHz");
-    }
-
-    #[test]
-    fn several_chips_at_one_address_are_no_guess() {
-        let known = ["TI BQ76952".to_owned(), "TI INA226".to_owned()];
-        assert_eq!(may_be(&known[..1]), "may be TI BQ76952");
-        assert_eq!(may_be(&known), "2 chips fit");
-        assert_eq!(may_be(&[]), "unknown chip");
     }
 }

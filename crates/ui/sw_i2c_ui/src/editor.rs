@@ -8,14 +8,13 @@ use crate::state::BusState;
 use egui::Ui;
 use std::sync::Arc;
 use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
-use sw_i2c::Reply;
 use sw_i2c::control::{BusAnswer, BusRequest};
+use sw_i2c::{ChipAddress, Reply};
 use sw_regmap::ChipMap;
-use sw_regmap_ui::{Reach, RegisterEditor, RegisterRequest};
+use sw_regmap_ui::{Reach, RegisterEditor, RegisterRequest, read_all_off};
 use ve_theme::props::notice;
 use ve_theme::{Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
-use ww_i2c::I2cAddress;
 use ww_si::Bytes;
 
 /// What the tile keeps between frames for it.
@@ -26,8 +25,7 @@ pub(crate) struct Registers {
 
 /// The registers of one chip.
 struct Open {
-    /// The chip's 7-bit address.
-    address: u8,
+    address: ChipAddress,
     editor: RegisterEditor,
     /// The request on its way: its ticket at the bus, and the editor's.
     sent: Option<(Ticket, u64)>,
@@ -56,18 +54,32 @@ impl Registers {
         if !self.open.as_ref().is_some_and(|open| open.is_of(address, &map)) {
             self.close(bus);
         }
-        let open = self.open.get_or_insert_with(|| Open { address, editor: RegisterEditor::new(map), sent: None });
+        let open = self.open.get_or_insert_with(|| {
+            // Read all stands above, in the row of the chip, from the next frame on
+            ui.ctx().request_repaint();
+            Open { address, editor: RegisterEditor::new(map), sent: None }
+        });
         open.follow(bus);
         ui.push_id(("sw_i2c_ui.registers", address), |ui| {
             if ui.available_width() >= RegisterEditor::WIDE_MIN {
                 ui.set_max_height(height);
             }
-            open.editor.ui_with(ui, &mut |ui, register| chart.again(ui, bus, register));
+            open.editor.body_with(ui, &mut |ui, register| chart.again(ui, bus, register));
         });
         open.send(bus);
         if open.sent.is_some() {
             // the answer comes in the frame after it, and the next request goes out with it
             ui.ctx().request_repaint();
+        }
+    }
+
+    /// Read all, for the row of the picked chip; nothing for a chip without a map. It is off while the map is read, so
+    /// that it takes its place at once and a click on the button beside it does not go astray.
+    pub(crate) fn read_all_button(&mut self, ui: &mut Ui, bus: &TileBus) {
+        let Some((address, _)) = mapped(bus) else { return };
+        match self.open.as_mut().filter(|open| open.address == address) {
+            Some(open) => open.editor.read_all_button(ui),
+            None => read_all_off(ui, "The register map of this chip is not read"),
         }
     }
 
@@ -80,13 +92,13 @@ impl Registers {
 }
 
 /// The picked chip and the id of its map; `None` without one of them.
-fn mapped(bus: &TileBus) -> Option<(u8, String)> {
+fn mapped(bus: &TileBus) -> Option<(ChipAddress, String)> {
     let address = bus.picked()?;
     Some((address, bus.file()?.chip(address)?.map.clone()?))
 }
 
 impl Open {
-    fn is_of(&self, address: u8, map: &Arc<ChipMap>) -> bool {
+    fn is_of(&self, address: ChipAddress, map: &Arc<ChipMap>) -> bool {
         self.address == address && **self.editor.map() == **map
     }
 
@@ -130,8 +142,7 @@ impl Open {
 }
 
 /// `request` as a transaction with the chip at `address`.
-fn transaction(address: u8, request: &RegisterRequest) -> Result<I2cTransactionOwned, String> {
-    let addr = I2cAddress::seven(address).ok_or_else(|| format!("0x{address:02X} is no address of 7 bits"))?;
+fn transaction(address: ChipAddress, request: &RegisterRequest) -> Result<I2cTransactionOwned, String> {
     let bytes = request.write.clone();
     let kind = match request.read {
         None => I2cTransactionKindOwned::Write { data: MaxLen::new(bytes).map_err(|e| format!("bytes: {e}"))? },
@@ -141,5 +152,5 @@ fn transaction(address: u8, request: &RegisterRequest) -> Result<I2cTransactionO
             I2cTransactionKindOwned::WriteRead { write, len: Bytes::new(len) }
         }
     };
-    Ok(I2cTransactionOwned { name: MaxLen::default(), addr, kind })
+    Ok(I2cTransactionOwned { name: MaxLen::default(), addr: address.on_bus(), kind })
 }

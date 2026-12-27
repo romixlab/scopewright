@@ -1,6 +1,6 @@
 //! The frame of the tile over the fake bus: every state a bus can be in, and a register read from a bus that was off.
 
-use crate::{BUS, Bench, CHIP, ROLE};
+use crate::{BUS, Bench, CHIP, ROLE, at};
 use egui::vec2;
 use egui_kittest::Harness;
 use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
@@ -131,23 +131,23 @@ fn clock_pulses_free_a_chip_and_not_a_short() {
 fn what_is_kept_of_a_bus_is_there_in_the_next_tile() {
     let bench = Bench::new();
     let mut h = open(&bench);
-    let named = |file: &mut sw_i2c::bench::BusFile| "gyro".clone_into(&mut file.chip_mut(CHIP).name);
+    let named = |file: &mut sw_i2c::bench::BusFile| "gyro".clone_into(&mut file.chip_mut(at(CHIP)).name);
     h.state_mut().bus_mut().change_file(named).expect("the file is read");
     until_bus(&mut h, "the file kept", |bus| !bus.is_file_unkept());
     assert_eq!(h.state().bus().file_failure(), None);
 
     let other = open(&bench);
     let file = other.state().bus().file().expect("a file").clone();
-    assert_eq!(file.chip(CHIP).map(|chip| chip.name.as_str()), Some("gyro"));
+    assert_eq!(file.chip(at(CHIP)).map(|chip| chip.name.as_str()), Some("gyro"));
 }
 
 #[test]
 fn a_register_map_of_the_library_comes_whole() {
     let bench = Bench::new();
     let mut h = open(&bench);
-    let id = h.state_mut().bus_mut().chips_at(0x08);
+    let id = h.state_mut().bus_mut().chips_at(at(0x08));
     assert_eq!(id, None, "asked for the first time");
-    let chips = until_some(&mut h, "the chips", |h| h.state_mut().bus_mut().chips_at(0x08)).expect("chips");
+    let chips = until_some(&mut h, "the chips", |h| h.state_mut().bus_mut().chips_at(at(0x08))).expect("chips");
     let id = chips[0].map.as_ref().expect("a chip with a map").to_string();
     assert_eq!(h.state_mut().bus_mut().map(&id), None, "asked for the first time");
     let map = until_some(&mut h, "the map", |h| h.state_mut().bus_mut().map(&id)).expect("a map");

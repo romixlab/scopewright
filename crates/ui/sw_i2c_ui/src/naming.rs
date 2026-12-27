@@ -14,6 +14,7 @@ use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_library_api::{RegmapInfoOwned, RegmapOrigin};
+use sw_i2c::ChipAddress;
 use sw_panels::Failed;
 use sw_regmap::{Access, ByteOrder, ChipMap, NAME_MAX, RegisterWidth, UNIT_MAX};
 use ve_basics::calls::im_promise::Promise;
@@ -33,11 +34,11 @@ const NUMBER_CHARS_MAX: usize = 12;
 #[derive(Default)]
 pub(crate) struct Naming {
     form: Form,
-    /// The chip the form is filled for, by its 7-bit address.
-    chip: Option<u8>,
-    /// What the person calls the map of their own that a chip had last, by the chip's 7-bit address: the bus's file
+    /// The chip the form is filled for.
+    chip: Option<ChipAddress>,
+    /// What the person calls the map of their own that a chip had last, by the chip's address: the bus's file
     /// does not say it any more once the chip shows its plain registers.
-    own: BTreeMap<u8, String>,
+    own: BTreeMap<ChipAddress, String>,
     writing: Option<Writing>,
     /// Why the last name was not kept.
     refused: Option<String>,
@@ -45,7 +46,7 @@ pub(crate) struct Naming {
 
 /// A register on its way into its map.
 struct Writing {
-    chip: u8,
+    chip: ChipAddress,
     /// The id of the map.
     map: String,
     answer: Promise<Result<(), String>, Failed>,
@@ -179,7 +180,7 @@ impl Naming {
 
     /// Fills the form for `chip` when it was for another one: no name yet, and the map it had last or one called
     /// after the chip.
-    fn fill_for(&mut self, bus: &TileBus, chip: u8) {
+    fn fill_for(&mut self, bus: &TileBus, chip: ChipAddress) {
         if self.chip == Some(chip) {
             return;
         }
@@ -188,7 +189,7 @@ impl Naming {
         let named = || bus.file()?.chip(chip).map(|chip| chip.name.clone());
         self.form.map = self.own.get(&chip).cloned().or_else(named).unwrap_or_default();
         if self.form.map_id().is_err() {
-            self.form.map = format!("Chip 0x{chip:02X}");
+            self.form.map = format!("Chip {}", chip.text());
         }
     }
 
