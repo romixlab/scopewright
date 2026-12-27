@@ -110,6 +110,12 @@ impl Stretches {
     pub(crate) fn end(&self, entry: EntryRef) {
         locked(&self.0).remove(&entry);
     }
+
+    /// Forgets all: who waits for a start goes on without it.
+    pub(crate) fn forget(&self) {
+        let gone = std::mem::take(&mut *locked(&self.0));
+        gone.into_values().filter_map(|visit| visit.waker).for_each(Waker::wake);
+    }
 }
 
 /// Ends the run of a stretch that was left, waits until its `on_end` is through, and puts back what it changed of the
@@ -262,6 +268,18 @@ mod tests {
         assert!(matches!(state(&track), Some(ScriptEntryStateOwned::Refused { .. })), "and it says why");
         plays(&track, 160, 30);
         assert_eq!(start(&look(&track, 30)).planned, time(30));
+    }
+
+    #[test]
+    fn a_stretch_whose_window_is_gone_starts_when_play_begins_in_it_again() {
+        let track = Track::default();
+        plays(&track, 150, 0);
+        assert_eq!(look(&track, 0).starts.len(), 1);
+        track.unfollowed();
+        assert!(track.stretches.ending().is_empty());
+        plays(&track, 150, 10);
+        let step = look(&track, 10);
+        assert_eq!((step.left.len(), step.starts.len()), (0, 1), "nothing is left to end, and it starts anew");
     }
 
     #[test]

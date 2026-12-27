@@ -1,8 +1,10 @@
-//! The lane of the scripts: a flag at each one's time with its name and how it went, and a line there over the lanes.
+//! The lane of the scripts: a flag at each one's time or a bar over its span, with its name and how it went, and lines there
+//! over the lanes.
 
+mod drag;
 mod flag;
 
-use crate::flags::{self, Look, spots, start, word};
+use crate::flags::{self, Look, Place, ROWS_MAX, spots, start, stretch, word};
 use crate::track::{Ask, Left, Shared, lock};
 use egui::{Align2, Painter, Rect, Stroke, Ui, vec2};
 use eventfull_timeline::card::Card;
@@ -12,7 +14,9 @@ use eventfull_timeline::theme::Theme;
 use eventfull_timeline::widget::LaneAction;
 use eventfull_view::{Orientation, ViewState};
 use flag::{FLAG_PAD_PX, pole};
+use std::ops::Range;
 use std::sync::Arc;
+use sw_api_types::SessionTime;
 use sw_capture::Tick;
 use sw_script_api::{EntriesSwitch, EntryListOwned, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptRunId};
 use ve_theme::ActionButton;
@@ -32,6 +36,46 @@ const FLAG_MIN_PX: f32 = 84.0;
 const SWITCH: &str = "scripts.on";
 const STOP: &str = "scripts.stop";
 const SHOW: &str = "scripts.show";
+
+/// Where `entry` starts and ends: the same time for one at a time; `None` off the timeline.
+fn ends(entry: &ScriptEntryInfoOwned) -> Option<(SessionTime, SessionTime)> {
+    let start = start(entry)?;
+    Some((start, stretch(entry).map_or(start, |range| range.end)))
+}
+
+/// How many rows the entries take that stand in the rows `of`.
+fn rows_of(of: &[usize]) -> usize {
+    of.iter().max().map_or(1, |last| last + 1).min(ROWS_MAX)
+}
+
+/// The rows of the lane as they are shown, in points across it.
+struct Rows {
+    count: usize,
+    /// Where the first begins.
+    top: f32,
+    /// How much each takes.
+    each: f32,
+}
+
+impl Rows {
+    /// Those of the `wanted` rows that fit under `top` in `own`, one at least.
+    fn fit((theme, own): (&Theme, &Frame), top: f32, wanted: usize) -> Self {
+        let room = own.thick() - top;
+        match own.o {
+            Orientation::Horizontal => {
+                let each = theme.sizes.comment_row_px;
+                let fit = (room / each).floor().max(1.0) as usize;
+                Self { count: wanted.min(fit), top, each }
+            }
+            Orientation::Vertical => Self { count: wanted, top, each: room / wanted as f32 },
+        }
+    }
+
+    fn across(&self, row: usize) -> Range<f32> {
+        let start = self.top + row as f32 * self.each;
+        start..start + self.each
+    }
+}
 
 /// The scripts of a project as a view lane.
 pub(crate) struct ScriptsLane {
@@ -114,12 +158,20 @@ impl ScriptsLane {
 }
 
 /// The lines of the entries of `list` at `places` over all lanes, past the clip of their own.
-fn poles(ui: &Ui, (theme, area): (&Theme, &Frame), list: &EntryListOwned, places: &[(usize, f32)]) {
+fn poles(ui: &Ui, (theme, area): (&Theme, &Frame), list: &EntryListOwned, places: &[Place]) {
     let over = Painter::new(ui.ctx().clone(), ui.layer_id(), area.rect);
-    for (n, at) in places {
+    let len = area.len() as f32;
+    for Place { n, from, to } in places {
         let look = list.entries.get(*n).map_or(Look::Quiet, |entry| word(entry, list.switch).1);
         let line = Stroke::new(theme.sizes.hairline_px, look.colour(theme).gamma_multiply(0.6));
-        pole(&over, area, f64::from(*at), line);
+        if to <= from {
+            pole(&over, area, f64::from(*from), line);
+            continue;
+        }
+        // an end that the window cuts off is not there
+        for end in [from, to].into_iter().filter(|end| **end > 0.0 && **end < len) {
+            pole(&over, area, f64::from(*end), line);
+        }
     }
 }
 
@@ -133,14 +185,16 @@ impl LaneView for ScriptsLane {
     }
 
     fn across_px(&self, theme: &Theme, o: Orientation) -> f32 {
-        let rows = if self.list().is_some_and(|list| banner(&list).is_some()) {
-            2.0
-        } else {
+        let list = self.list();
+        let rows = list.as_ref().map_or(1, |list| rows_of(&flags::rows(&list.entries))) as f32;
+        let top = if list.is_some_and(|list| banner(&list).is_some()) {
             1.0
+        } else {
+            0.0
         };
         match o {
-            Orientation::Horizontal => rows * theme.sizes.comment_row_px + 2.0 * PAD_PX,
-            Orientation::Vertical => COLUMN_PX,
+            Orientation::Horizontal => (top + rows) * theme.sizes.comment_row_px + 2.0 * PAD_PX,
+            Orientation::Vertical => COLUMN_PX * f32::midpoint(1.0, rows),
         }
     }
 
@@ -155,20 +209,30 @@ impl LaneView for ScriptsLane {
         let own = frame(cx.rect);
         let edge = [own.pt(0.0, own.thick()), own.pt(own.len(), own.thick())];
         ui.painter().line_segment(edge, Stroke::new(theme.sizes.hairline_px, theme.colors.line));
-        let along = |entry: &ScriptEntryInfoOwned| {
-            let offset = cx.axis.offset_of(view.clock(), Tick(start(entry)?.raw()))?;
-            let is_off = offset.get() < cx.axis.start().get() || offset.get() > cx.axis.end().get();
-            (!is_off).then(|| cx.axis.along_clamped(offset) as f32)
+        let place = |(n, entry): (usize, &ScriptEntryInfoOwned)| {
+            let (start, end) = ends(entry)?;
+            let offset = |at: SessionTime| cx.axis.offset_of(view.clock(), Tick(at.raw()));
+            let (start, end) = (offset(start)?, offset(end)?);
+            let is_off = end.get() < cx.axis.start().get() || start.get() > cx.axis.end().get();
+            let along = |offset| cx.axis.along_clamped(offset) as f32;
+            (!is_off).then(|| Place { n, from: along(start), to: along(end) })
         };
-        let places: Vec<_> = list.entries.iter().enumerate().filter_map(|(n, entry)| Some((n, along(entry)?))).collect();
+        let places: Vec<_> = list.entries.iter().enumerate().filter_map(place).collect();
         poles(ui, (theme, &frame(cx.lanes_area)), &list, &places);
         let least = match cx.orientation {
             Orientation::Horizontal => FLAG_MIN_PX,
             Orientation::Vertical => theme.sizes.comment_row_px,
         };
         let across = self.top(ui, (cx, &own), &list);
-        for spot in spots(&places, (own.len() as f32, least)) {
-            self.flag(ui, (cx, view, &own), (&spot, across), &list);
+        let of = flags::rows(&list.entries);
+        let shown = Rows::fit((theme, &own), across, rows_of(&of));
+        for row in 0..shown.count {
+            // a lane made too low for its rows joins the rest into the last
+            let is_here = |place: &Place| of.get(place.n).is_some_and(|n| (*n).min(shown.count - 1) == row);
+            let here = places.iter().copied().filter(is_here);
+            for spot in spots(here, (own.len() as f32, least)) {
+                self.flag(ui, (cx, view, &own), (&spot, &shown.across(row), least), &list);
+            }
         }
         if places.is_empty() && cx.orientation == Orientation::Horizontal {
             let hint = format!("No script in this window, {} outside it", list.entries.len());
@@ -223,7 +287,8 @@ impl LaneView for ScriptsLane {
     fn head_tip(&self, ui: &mut Ui, theme: &Theme) {
         let mut card = Card::new(ui, theme);
         card.text("Each starts when play crosses it. Moving the cursor or jumping past one starts nothing.");
-        card.text("A right click on a lane puts another there.");
+        card.text("One over a span starts as play enters it and ends as play leaves it.");
+        card.text("A right click on a lane or a selected span puts another there.");
         if self.list().is_some_and(|list| list.more) {
             card.note("The project holds more than the timeline runs; the last ones do not start");
         }
@@ -234,11 +299,15 @@ impl LaneView for ScriptsLane {
         let frame = Frame { rect, o, k: 1.0, pixels: PixelGrid::POINTS };
         let (from, len) = (run.start().0 as f64, (run.end().0 as f64 - run.start().0 as f64).max(1.0));
         for entry in list.entries.iter() {
-            let Some(at) = start(entry) else { continue };
-            let share = (at.raw() as f64 - from) / len;
-            if (0.0..=1.0).contains(&share) {
-                let look = flags::word(entry, list.switch).1;
-                pole(painter, &frame, share * frame.len(), Stroke::new(theme.sizes.hairline_px, look.colour(theme)));
+            let Some((start, end)) = ends(entry) else { continue };
+            let line = Stroke::new(theme.sizes.hairline_px, word(entry, list.switch).1.colour(theme));
+            let [start, end] = [start, end].map(|at| (at.raw() as f64 - from) / len);
+            if (0.0..=1.0).contains(&start) {
+                pole(painter, &frame, start * frame.len(), line);
+            }
+            let [start, end] = [start, end].map(|share| share.clamp(0.0, 1.0) * frame.len());
+            if end > start {
+                painter.line_segment([frame.pt(start, frame.thick() / 2.0), frame.pt(end, frame.thick() / 2.0)], line);
             }
         }
     }

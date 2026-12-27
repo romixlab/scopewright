@@ -169,9 +169,16 @@ impl Track {
         debug_assert!(!follows, "a pause starts no task");
     }
 
-    /// The task that was to follow play did not start.
+    /// The task that was to follow play did not start, or its project or window is gone: play is in no stretch then, and
+    /// nobody is left to end one.
     pub(crate) fn unfollowed(&self) {
-        locked(&self.state).is_followed = false;
+        {
+            let mut state = locked(&self.state);
+            state.is_followed = false;
+            state.engine.leave_all();
+            state.drop_waiting(|_| true);
+        }
+        self.stretches.forget();
     }
 
     /// The window that told last how the timeline plays.
