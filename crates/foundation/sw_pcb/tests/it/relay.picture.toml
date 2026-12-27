@@ -1,0 +1,48 @@
+format = 1
+name = "Relay board"
+about = "Two relays and their driver."
+hide = ["TP*"]
+
+[[part]]
+ref = "J1"
+name = "Header"
+about = "To the bench supply."
+
+[[part]]
+ref = "J2"
+name = "Plug"
+
+[[part]]
+ref = "U1"
+name = "Driver"
+
+[[net]]
+net = "GND"
+name = "G"
+about = "Ground."
+carries = "ground"
+
+[[net]]
+net = "+VBUS"
+name = "VB"
+about = "The supply."
+carries = "power"
+value = "always"
+
+[[net]]
+net = "/Drive/RL1_EXT"
+name = "R1"
+about = "One end of the relay contact."
+carries = "power"
+value = "relay.0"
+
+[[pin]]
+part = "J1"
+number = "4"
+name = "key"
+carries = "nothing"
+
+[[pin]]
+part = "U1"
+number = "2"
+name = "supply"

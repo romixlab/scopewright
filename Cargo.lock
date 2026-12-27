@@ -9359,6 +9359,22 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_pcb"
+version = "0.37.0-beta.2"
+dependencies = [
+ "serde",
+ "toml",
+]
+
+[[package]]
+name = "sw_pcb_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_pcb",
+ "ve_device",
+]
+
+[[package]]
 name = "sw_portwright"
 version = "0.37.0-beta.2"
 dependencies = [

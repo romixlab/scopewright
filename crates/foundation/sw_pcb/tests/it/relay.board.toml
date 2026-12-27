@@ -1,0 +1,116 @@
+format = 1
+board = "relay.kicad_pcb"
+sha256 = "0000000000000000000000000000000000000000000000000000000000000000"
+origin = [100.0, 100.0]
+nets = true
+detail_layers = ["User.7"]
+
+[outline]
+start = [0.0, 2.0]
+edges = [
+  { to = [2.0, 0.0], mid = [0.585786, 0.585786] },
+  { to = [40.0, 0.0] },
+  { to = [40.0, 20.0] },
+  { to = [0.0, 20.0] },
+  { to = [0.0, 2.0] },
+]
+
+[[cutout]]
+start = [30.0, 14.0]
+edges = [{ to = [34.0, 14.0] }, { to = [34.0, 16.0] }, { to = [30.0, 16.0] }, { to = [30.0, 14.0] }]
+
+[[hole]]
+at = [36.0, 4.0]
+diameter = 3.2
+
+[[footprint]]
+ref = "H1"
+value = "MountingHole"
+library = "Mechanical:Hole"
+at = [36.0, 4.0]
+body = [[-3.0, -3.0], [3.0, 3.0]]
+
+# two rows of two pins, turned by 90 degrees counterclockwise
+[[footprint]]
+ref = "J1"
+value = "Header 2x2"
+library = "Connector:Header"
+at = [10.0, 5.0]
+rotation = 90.0
+body = [[-1.0, -1.0], [4.0, 4.0]]
+connector = true
+pads = [
+  { number = "1", at = [0.0, 0.0], size = [1.7, 1.7], shape = "circle", drill = 1.0, net = "/Drive/RL1_EXT" },
+  { number = "2", at = [2.54, 0.0], size = [1.7, 1.7], shape = "circle", drill = 1.0, net = "/Drive/RL2_EXT" },
+  { number = "3", at = [0.0, 2.54], size = [1.7, 1.7], shape = "circle", drill = 1.0, net = "GND" },
+  { number = "4", at = [2.54, 2.54], size = [1.7, 1.7], shape = "circle", drill = 1.0 },
+]
+detail = [{ line = [[-1.0, 1.27], [4.0, 1.27]] }]
+
+# a plug that reaches 3 mm past the left edge
+[[footprint]]
+ref = "J2"
+value = "Plug"
+library = "Connector:Plug"
+at = [0.0, 12.0]
+body = [[-3.0, -3.0], [3.0, 3.0]]
+outline = [[-3.0, -2.0], [2.0, -2.0], [2.0, -3.0], [3.0, -3.0], [3.0, 3.0], [2.0, 3.0], [2.0, 2.0], [-3.0, 2.0]]
+connector = true
+pads = [
+  { at = [0.0, 0.0], size = [0.6, 0.6], shape = "circle", drill = 0.6 },
+  { number = "A1", at = [2.0, -1.0], size = [1.0, 0.4], shape = "rect", net = "GND" },
+  { number = "A4", at = [2.0, 0.0], size = [1.0, 0.4], shape = "rect", net = "+VBUS" },
+  { number = "S", at = [0.0, -2.5], size = [2.0, 1.0], shape = "oval", rotation = 90.0, drill = 0.5, net = "GND" },
+  { number = "S", at = [0.0, 2.5], size = [2.0, 1.0], shape = "oval", rotation = 90.0, drill = 0.5, net = "GND" },
+]
+detail = [
+  { circle = { at = [0.0, 0.0], diameter = 1.0 } },
+  { arc = [[-1.0, 0.0], [0.0, -1.0], [1.0, 0.0]] },
+  { polygon = [[0.0, 0.0], [1.0, 0.0], [1.0, 1.0]] },
+]
+
+# a chip with pads, which the snapshot may give any part
+[[footprint]]
+ref = "U1"
+value = "Driver"
+library = "Package:SOT-23"
+at = [20.0, 10.0]
+body = [[-2.0, -1.0], [2.0, 1.0]]
+pads = [
+  { number = "1", at = [-2.0, 0.5], size = [0.8, 0.4], shape = "rect", net = "/Drive/RL1_EXT" },
+  { number = "2", at = [2.0, 0.5], size = [0.8, 0.4], shape = "rect", net = "+VBUS" },
+]
+
+[[footprint]]
+ref = "R1"
+value = "10k"
+library = "Resistor:0603"
+at = [26.0, 10.0]
+rotation = 90.0
+body = [[-0.8, -0.4], [0.8, 0.4]]
+
+[[footprint]]
+ref = "TP1"
+value = "TestPoint"
+library = "TestPoint:Pad"
+at = [26.0, 15.0]
+body = [[-0.5, -0.5], [0.5, 0.5]]
+
+[[footprint]]
+ref = "NT1"
+value = "NetTie"
+library = "NetTie:2"
+at = [28.0, 15.0]
+
+[[footprint]]
+ref = "U2"
+value = "Regulator"
+library = "Package:SOT-23"
+side = "back"
+at = [30.0, 10.0]
+body = [[-1.0, -1.0], [1.0, 1.0]]
+
+[[region]]
+layer = "blocks"
+label = "Drive"
+points = [[5.0, 5.0], [15.0, 5.0], [15.0, 12.0], [5.0, 12.0]]
