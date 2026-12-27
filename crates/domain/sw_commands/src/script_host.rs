@@ -15,7 +15,7 @@ use sw_script_api::{
     BenchReportOwned, ChecksOwned, EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse,
     ScriptsError,
 };
-use sw_script_track::{EntriesArea, StartArea, StartDesk, StartHost, TrackHost, Tracks};
+use sw_script_track::{Analysed, EntriesArea, StartArea, StartDesk, StartHost, TrackHost, Tracks};
 use sw_scripts::{ScriptDraft, ScriptHost, ScriptedSession, Scripting, ScriptsEnd, StaysOn};
 use sw_session::{Editor, ItemError, Tapes};
 use sw_session_api::{ChangeKind, SessionInfoOwned};
@@ -207,6 +207,12 @@ impl TrackHost for Process {
     fn caller(self: &Arc<Self>, cx: &CallContext) -> Caller {
         let commands = Commands { process: self.clone(), caller: connection(cx), project: None };
         Caller::in_context(Arc::new(commands.served()), cx.clone())
+    }
+
+    fn analysed(&self, session: &Session) -> Analysed {
+        let lanes = sw_jobs::scripted::list(session);
+        let jobs = session.work.jobs().list().cloned().collect();
+        Analysed { lanes, jobs }
     }
 
     fn tour_began(&self, session: &Session, entry: EntryRef, actor: ActorId) {
