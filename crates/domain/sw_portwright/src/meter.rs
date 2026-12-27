@@ -1,4 +1,4 @@
-//! The power meter: the readings of the last seconds, the totals, and how a value is averaged and marked.
+//! The power meter: the newest reading, the range of the last seconds, the totals, and how a value is averaged and marked.
 
 use core::ops::RangeInclusive;
 use portwright_api::{MeterDeadband, MeterReading, MeterTotals};
@@ -7,12 +7,11 @@ use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
 use wire_weaver::call::Error;
 use ww_si::units::Sample;
-use ww_si::{Ampere, Count, Micros, Millis, Second, Volt, Watt};
+use ww_si::{Ampere, Count, Micros, Millis, Second, Watt};
 
-/// How far back [Trace] reaches.
-pub const TRACE: Millis<u32> = Millis::new(8_000);
-/// The samples of a lane: one per 50 ms, the shortest time between two readings.
-pub const TRACE_SAMPLES: Count<Sample, u16> = Count::new(160);
+/// The steps of [Spans], and how long each is: 8 s in all, none shorter than the longest time between two readings.
+const STEPS: i64 = 16;
+const STEP: Millis<u32> = Millis::new(500);
 /// How much older than the newest reading one may be and still belongs to the same run of the device. The samples of a
 /// batch come up to 0.1 s after a single value taken later; a device that restarted needs longer than this to be found.
 const LATE_MAX: Millis<u32> = Millis::new(1_000);
@@ -32,8 +31,7 @@ pub struct Meter {
     pub window: Option<Second>,
     /// How far a value moves before it is marked on the timeline.
     pub deadband: Option<MeterDeadband>,
-    /// The readings of the last [TRACE].
-    pub trace: Trace,
+    spans: Spans,
     powers: Powers,
 }
 
@@ -49,7 +47,7 @@ impl Model for Meter {
         match value.name.as_str() {
             "meter.reading" => {
                 let reading: MeterReading = value.read()?;
-                self.trace.push(value.at, &reading);
+                self.spans.push(value.at, &reading);
                 if self.powers.push(value.at, power(&reading)) {
                     self.reading = Some(reading);
                 }
@@ -67,6 +65,16 @@ impl Meter {
     /// The power now: VBUS in times the current.
     pub fn power(&self) -> Option<Watt> {
         self.reading.as_ref().map(power)
+    }
+
+    /// The lowest and the highest current of the last 8 s, by the device's clock; `None` before the first reading.
+    pub fn current_span(&self) -> Option<(Ampere, Ampere)> {
+        self.spans.of(|step| step.current, Ampere::to_f64)
+    }
+
+    /// The lowest and the highest power, as [Self::current_span].
+    pub fn power_span(&self) -> Option<(Watt, Watt)> {
+        self.spans.of(|step| step.power, Watt::to_f64)
     }
 
     /// The power of each reading after the one the device took at `last`, oldest first and with its time on the device's
@@ -119,100 +127,74 @@ impl Powers {
     }
 }
 
-/// [TRACE] on the scale of the readings' times.
-fn trace() -> Second {
-    Second::from(TRACE)
-}
-
-/// The step of a lane `at` lies in, counted from the start of the device's clock.
-fn step_of(at: Second) -> i64 {
-    (at.to_f64() * f64::from(TRACE_SAMPLES.get()) / trace().to_f64()).floor() as i64
-}
-
 /// VBUS in times the current of `reading`.
 fn power(reading: &MeterReading) -> Watt {
     Watt::base((reading.vbus_in.to_f64() * reading.current.to_f64()) as f32)
 }
 
-/// One reading at its time on the device's clock.
+/// The lowest and the highest of the readings in one [STEP] of the device's clock.
 #[derive(Debug, Clone)]
-struct Point {
-    at: Second,
-    current: Ampere,
-    vbus_in: Volt,
+struct Step {
+    /// Which step it is, counted from the start of that clock.
+    number: i64,
+    /// When the last reading in it was taken.
+    last: Second,
+    current: (Ampere, Ampere),
+    power: (Watt, Watt),
 }
 
-/// The readings of the last [TRACE], by the device's clock.
+/// The ranges of the last [STEPS], by time. They stay as few while the device sends every sample, 1 600 a second.
 #[derive(Debug, Clone, Default)]
-pub struct Trace {
-    points: VecDeque<Point>,
+struct Spans(VecDeque<Step>);
+
+impl Spans {
+    /// Adds `reading`, taken at `at`; one without a time has no step. A restart of the device starts anew.
+    fn push(&mut self, at: Option<Second>, reading: &MeterReading) {
+        let Some(at) = at else { return };
+        if self.0.back().is_some_and(|newest| is_restart(newest.last, at)) {
+            self.0.clear();
+        }
+        let number = (at.to_f64() / Second::from(STEP).to_f64()).floor() as i64;
+        let (current, power) = (reading.current, power(reading));
+        let place = self.0.partition_point(|step| step.number < number);
+        match self.0.get_mut(place) {
+            Some(step) if step.number == number => {
+                step.current = widened(step.current, current, Ampere::to_f64);
+                step.power = widened(step.power, power, Watt::to_f64);
+                if step.last.to_f64() < at.to_f64() {
+                    step.last = at;
+                }
+            }
+            _ => self.0.insert(
+                place,
+                Step {
+                    number,
+                    last: at,
+                    current: (current, current),
+                    power: (power, power),
+                },
+            ),
+        }
+        let oldest = self.0.back().map_or(number, |newest| newest.number) - STEPS;
+        while self.0.front().is_some_and(|step| step.number <= oldest) {
+            self.0.pop_front();
+        }
+    }
+
+    /// The lowest and the highest of what `range` takes out of each step.
+    fn of<T: Copy>(&self, range: impl Fn(&Step) -> (T, T), number: impl Fn(&T) -> f64 + Copy) -> Option<(T, T)> {
+        let ranges = self.0.iter().map(range);
+        ranges.reduce(|all, (lowest, highest)| widened(widened(all, lowest, number), highest, number))
+    }
 }
 
-impl Trace {
-    /// Adds `reading`, taken at `at`; whether it is the newest. One without a time is, and is not drawn.
-    ///
-    /// The device sends every sample while a recording or a level wants them, 1 600 a second: of those in one step of
-    /// the lane the last is kept. A single value and the samples of a batch come in no fixed order, so a late one goes
-    /// to its place. One more than [LATE_MAX] older starts the trace anew: the device restarted.
-    fn push(&mut self, at: Option<Second>, reading: &MeterReading) -> bool {
-        let Some(at) = at else { return true };
-        let time = at.to_f64();
-        let newest = self.points.back().map(|last| last.at.to_f64());
-        if newest.is_some_and(|newest| newest - time > Second::from(LATE_MAX).to_f64()) {
-            self.points.clear();
-        }
-        let is_newest = self.points.back().is_none_or(|last| last.at.to_f64() <= time);
-        let point = Point { at, current: reading.current, vbus_in: reading.vbus_in };
-        let place = self.points.partition_point(|point| point.at.to_f64() <= time);
-        let is_in_step = |point: &Point| step_of(point.at) == step_of(at);
-        if place > 0 && is_in_step(&self.points[place - 1]) {
-            self.points[place - 1] = point;
-        } else if self.points.get(place).is_none_or(|next| !is_in_step(next)) {
-            self.points.insert(place, point);
-        }
-        // The point before the span stays: its value holds until the first one inside.
-        let from = self.points.back().map_or(time, |last| last.at.to_f64()) - trace().to_f64();
-        while self.points.get(1).is_some_and(|second| second.at.to_f64() <= from) {
-            self.points.pop_front();
-        }
-        is_newest
-    }
-
-    /// The current in amperes, oldest first and one per [TRACE_SAMPLES] of the span; empty before the first reading.
-    /// The part of the span before it is NaN: nothing was measured.
-    pub fn current(&self) -> Vec<f32> {
-        self.sampled(|point| point.current.to_f64())
-    }
-
-    /// VBUS in volts, as [Self::current].
-    pub fn vbus_in(&self) -> Vec<f32> {
-        self.sampled(|point| point.vbus_in.to_f64())
-    }
-
-    /// The power in watts, as [Self::current].
-    pub fn power(&self) -> Vec<f32> {
-        self.sampled(|point| point.vbus_in.to_f64() * point.current.to_f64())
-    }
-
-    /// `of` each sample of the span that ends at the last reading; a value holds until the next one, and before the
-    /// first reading there is none.
-    fn sampled(&self, of: impl Fn(&Point) -> f64) -> Vec<f32> {
-        let Some(last) = self.points.back() else { return Vec::new() };
-        let from = last.at.to_f64() - trace().to_f64();
-        let samples = TRACE_SAMPLES.get();
-        let step = trace().to_f64() / f64::from(samples);
-        let mut points = self.points.iter().peekable();
-        let mut held = f64::NAN;
-        let sample = |k: u16| {
-            let until = from + step * f64::from(k + 1);
-            // half a step more, so the last reading is in the last sample however the sum rounds
-            while let Some(point) = points.next_if(|point| point.at.to_f64() <= until + step / 2.0) {
-                held = of(point);
-            }
-            held as f32
-        };
-        (0..samples).map(sample).collect()
-    }
+/// The range from `lowest` to `highest` widened to hold `value`, compared by `number`.
+fn widened<T: Copy>((lowest, highest): (T, T), value: T, number: impl Fn(&T) -> f64) -> (T, T) {
+    let at = number(&value);
+    (
+        if at < number(&lowest) { value } else { lowest },
+        if at > number(&highest) { value } else { highest },
+    )
 }
 
 /// The averaging windows the meter takes.
@@ -221,6 +203,7 @@ pub const WINDOWS: RangeInclusive<Micros<u32>> = Micros::new(700)..=Micros::new(
 #[cfg(test)]
 mod tests {
     use super::*;
+    use ww_si::Volt;
 
     fn reading(amps: f32) -> MeterReading {
         MeterReading { vbus_in: Volt::base(5.0), current: Ampere::base(amps) }
@@ -231,52 +214,54 @@ mod tests {
     }
 
     #[test]
-    fn a_reading_is_shown_and_drawn() {
+    fn the_newest_reading_is_shown() {
         let mut meter = Meter::default();
         meter.take(&told(10.0, 0.1)).expect("a reading");
         meter.take(&told(11.0, 0.2)).expect("a reading");
         assert_eq!(meter.reading, Some(reading(0.2)));
         assert!((meter.power().expect("a power").to_f64() - 1.0).abs() < 1e-6);
-        let trace = meter.trace.current();
-        assert_eq!(trace.len(), usize::from(TRACE_SAMPLES.get()));
-        assert!(trace[0].is_nan(), "nothing was measured then");
-        assert!(trace.ends_with(&[0.1, 0.2]));
+    }
+
+    /// The lowest and the highest current of the last seconds, in amperes.
+    fn currents(meter: &Meter) -> Option<(f64, f64)> {
+        meter.current_span().map(|(lowest, highest)| (lowest.to_f64(), highest.to_f64()))
     }
 
     #[test]
-    fn the_trace_holds_the_last_seconds_and_starts_anew_with_the_device() {
+    fn the_range_is_of_the_last_seconds_and_starts_anew_with_the_device() {
         let mut meter = Meter::default();
+        assert_eq!(currents(&meter), None, "no zero stands for what was not measured");
         for second in 0..100_u8 {
             meter.take(&told(f32::from(second), f32::from(second))).expect("a reading");
         }
-        assert_eq!(meter.trace.current()[0], 91.0);
-        assert!(meter.trace.points.len() <= 9);
-        meter.take(&told(0.5, 3.0)).expect("a reading");
-        assert_eq!(meter.trace.points.len(), 1);
+        assert_eq!(currents(&meter), Some((92.0, 99.0)));
+        meter.take(&told(0.5, -3.0)).expect("a reading");
+        assert_eq!(currents(&meter), Some((-3.0, -3.0)));
+        let watts = meter.power_span().map(|(lowest, highest)| (lowest.to_f64(), highest.to_f64()));
+        assert_eq!(watts, Some((-15.0, -15.0)));
     }
 
     #[test]
-    fn a_late_reading_goes_to_its_place() {
+    fn a_late_reading_is_in_the_range() {
         let mut meter = Meter::default();
-        for (at, amps) in [(20.0, 0.1), (21.0, 0.2), (20.5, 0.9), (22.0, 0.3)] {
+        for (at, amps) in [(20.0, 0.25), (21.0, 0.5), (20.5, 2.0), (22.0, 0.25)] {
             meter.take(&told(at, amps)).expect("a reading");
-            assert!(meter.reading != Some(reading(0.9)), "the newest is shown");
         }
-        let times: Vec<_> = meter.trace.points.iter().map(|point| point.at.to_f64()).collect();
-        assert_eq!(times, [20.0, 20.5, 21.0, 22.0]);
+        assert_eq!(currents(&meter), Some((0.25, 2.0)));
     }
 
     #[test]
-    fn every_sample_of_the_meter_leaves_the_whole_span() {
+    fn every_sample_of_the_meter_leaves_the_range_of_the_whole_span() {
         let mut meter = Meter::default();
         // 1 600 a second for 10 s
         for sample in 0..16_000_u16 {
             let at = f32::from(sample) / 1_600.0;
             meter.take(&told(at, at)).expect("a reading");
         }
-        let trace = meter.trace.current();
-        assert!((1.9..2.2).contains(&trace[0]), "8 s back: {}", trace[0]);
-        assert!(meter.trace.points.len() <= usize::from(TRACE_SAMPLES.get()) + 2);
+        let (lowest, highest) = currents(&meter).expect("a range");
+        assert!((1.9..2.6).contains(&lowest), "8 s back: {lowest}");
+        assert!(highest > 9.9, "{highest}");
+        assert!(meter.spans.0.len() <= 16);
     }
 
     /// The times of what [Meter::powers_after] gives.
