@@ -87,7 +87,7 @@ fn ready() -> [(&'static str, Value); 6] {
 
 /// A made-up line in the form of an unencrypted secret key.
 fn key() -> String {
-    format!("RWQAAEIy{}=", "A".repeat(203))
+    format!("RWQAAEI{:A<204}=", "y")
 }
 
 struct Stored {
@@ -223,7 +223,7 @@ fn the_key_is_not_stored_while_a_rule_is_missing_or_wider() {
 #[test]
 fn only_an_unencrypted_minisign_secret_key_is_stored() {
     let public = format!("RW{}", "A".repeat(54));
-    let encrypted = format!("RWRTY0Iy{}=", "A".repeat(203));
+    let encrypted = format!("RWRTY0I{:A<204}=", "y");
     let two = format!("{0}\n{0}\n", key());
     for text in ["", "untrusted comment: a key\n", &public, &encrypted, &two] {
         store(&ready(), &[], text).refused("stdin holds no minisign secret key");
