@@ -3,6 +3,7 @@
 use crate::clock::Follower;
 use crate::items::{FeederId, Giver, Origin};
 use crate::own::{Described, OwnKind};
+use crate::track::HOLD_EVERY;
 use crate::{Live, LiveItem};
 use std::sync::Arc;
 use sw_capture::Tick;
@@ -81,6 +82,14 @@ impl Feeder {
         }
         let at = placed.map_or(arrived, |placed| placed.at);
         items.give(by, (&value.name, Origin::Device(device)), (at, value.bytes()));
+    }
+
+    /// All changes that came up to `now` were taken: as long as the link is up, a property the device sends after a change
+    /// alone still has its last value. To be called after the changes of each frame; the readers are told each 100 ms at
+    /// most. Gives after which time to call it again where nothing else draws a frame; `None` while nothing holds.
+    pub fn hold(&mut self, now: Tick) -> Option<Millis<u32>> {
+        let by = Giver { id: self.id, role: &self.role, every: self.every };
+        self.live.items().hold(by, now).then_some(HOLD_EVERY)
     }
 
     /// Where what the device took at `time` stands on the session's clock, as [Self::take] places it; `None` before the

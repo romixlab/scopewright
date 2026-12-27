@@ -4,13 +4,15 @@ use crate::items::FeederId;
 use crate::pace::{Pace, Thinning, Verdict, nanos};
 use crate::runs::Opened;
 use std::sync::Arc;
-use sw_capture::Tick;
 use sw_capture::eventfull_store::{EventsWriter, LaneTrack, Refused, StoreError};
+use sw_capture::{Tick, TickSpan};
 use ww_si::{Millis, Nanos};
 
 /// How long an item may be without a writer before its next value stands behind a gap, or twice the time between two of its
 /// values where that is longer.
 const SILENCE_MAX: Nanos<i64> = Nanos::new(2_000_000_000);
+/// How far a value that stays the same is known at a time: each step wakes the windows that show it.
+pub(crate) const HOLD_EVERY: Millis<u32> = Millis::new(100);
 
 /// The track of an item as it is written.
 pub(crate) struct Track {
@@ -23,10 +25,13 @@ pub(crate) struct Track {
     thinning: Thinning,
     /// The feeder that wrote last.
     by: Option<FeederId>,
-    /// Where the last value stands that came, kept or not.
-    seen: Option<Tick>,
-    /// Nothing is known from the last value to the next one.
+    /// Up to where the value is known: the last one that came, kept or not, or as far as it held since.
+    known: Option<Tick>,
+    /// Nothing is known from there to the next value.
     lost: bool,
+    /// The last change since the newest kept value that was passed over: where it stands, and its bytes.
+    passed_at: Option<Tick>,
+    passed: Vec<u8>,
 }
 
 /// One value of the feeder `by`, which gets one each `every`.
@@ -49,54 +54,121 @@ impl Track {
             // a late put would change what a held value is taken to be from then on, so it stays out
             thinning: Thinning::new((pace, !holds), last),
             by: None,
-            seen: last,
+            known: last,
             lost: last.is_some(),
+            passed_at: None,
+            passed: Vec::new(),
         }
     }
 
-    /// Where its newest value stands.
-    pub(crate) fn newest(&self) -> Option<Tick> {
-        self.thinning.newest()
+    /// Up to where the store may be told that it is written: every value that stands before is there or was passed over.
+    pub(crate) fn known(&self) -> Option<Tick> {
+        self.known
     }
 
     /// Writes `value`, or passes it over: one that comes too soon, or late with no place left.
     pub(crate) fn write(&mut self, value: Written<'_>) -> Result<(), StoreError> {
-        let Written { by, every, at, bytes } = value;
+        let Written { by, every, mut at, bytes } = value;
         if self.by != Some(by) {
             self.taken_over(by, every, at)?;
         }
-        self.seen = self.seen.max(Some(at));
+        if let Some(start) = self.gap_start().filter(|start| at < *start) {
+            // it was on its way already when the value was said to hold up to there; it may be the last for hours
+            at = start;
+        }
         if self.thinning.take(at, every) == Verdict::Drop {
+            self.pass_over(at, bytes);
             return Ok(());
         }
-        if self.lost {
+        self.passed_at = self.passed_at.filter(|passed| at < *passed);
+        self.put(at, bytes)
+    }
+
+    /// The device would have told a change of the value up to `now`, its writer getting one each `every`: the value holds
+    /// up to there. Nothing in a gap.
+    pub(crate) fn hold(&mut self, every: Millis<u32>, now: Tick) -> Result<(), StoreError> {
+        if let Some(passed) = self.passed_at {
+            if passed.0.saturating_add(nanos(every).get()) > now.0 {
+                return Ok(());
+            }
+            self.settle()?;
+        }
+        if !self.lost && self.known.is_some_and(|known| known.0.saturating_add(nanos(HOLD_EVERY).get()) <= now.0) {
+            self.known = Some(now);
+        }
+        Ok(())
+    }
+
+    /// Leaves a gap from where the value was known last, or from `from` where that is later; once more changes nothing.
+    pub(crate) fn lose(&mut self, from: Option<Tick>) -> Result<(), StoreError> {
+        self.settle()?;
+        if self.lost || self.thinning.newest().is_none() {
+            return Ok(());
+        }
+        self.known = self.known.max(from.map(|from| Tick(from.0.saturating_sub(1))));
+        self.lost = true;
+        self.thinning.cut();
+        if self.holds
+            && let Some(start) = self.gap_start()
+        {
+            self.writer.gap_from(start)?;
+        }
+        Ok(())
+    }
+
+    /// Whether [Self::hold] has more to do later: the value holds, or one passed over waits for its time.
+    pub(crate) fn is_held(&self) -> bool {
+        !self.lost || self.passed_at.is_some()
+    }
+
+    /// Where the gap it is in starts.
+    fn gap_start(&self) -> Option<Tick> {
+        let known = self.known.filter(|_| self.lost)?;
+        Some(Tick(known.0.saturating_add(1)))
+    }
+
+    /// Notes that the value `bytes` at `at` was not kept.
+    fn pass_over(&mut self, at: Tick, bytes: &[u8]) {
+        if !self.lost {
+            self.known = self.known.max(Some(at));
+        }
+        // the last of many changes at once is the one that holds from then on
+        if self.thinning.newest() < Some(at) && self.passed_at <= Some(at) {
+            self.passed_at = Some(at);
+            self.passed.clear();
+            self.passed.extend_from_slice(bytes);
+        }
+    }
+
+    /// Writes the change that was passed over last, if no later one was kept.
+    fn settle(&mut self) -> Result<(), StoreError> {
+        let Some(at) = self.passed_at.take() else {
+            return Ok(());
+        };
+        self.thinning.keep(at);
+        let passed = core::mem::take(&mut self.passed);
+        let written = self.put(at, &passed);
+        self.passed = passed;
+        written
+    }
+
+    /// Writes the value `bytes` at `at`, behind the gap the track is in.
+    fn put(&mut self, at: Tick, bytes: &[u8]) -> Result<(), StoreError> {
+        if let Some(start) = self.gap_start() {
             // a held value's gap ends with the next write by itself
-            if !self.holds {
-                self.writer.gap(at)?;
+            if !self.holds
+                && let Some(gap) = TickSpan::new(start, at)
+            {
+                self.writer.gap_over(gap)?;
             }
             self.lost = false;
         }
+        self.known = self.known.max(Some(at));
         match self.writer.push(at, at, 0, bytes) {
             // a late value whose place a gap took meanwhile, or one larger than a track takes
             Err(StoreError::Refused(Refused::BadItem { .. })) => Ok(()),
             written => written,
         }
-    }
-
-    /// Leaves a gap from the last value on, or from `from` where that is later; once more changes nothing.
-    pub(crate) fn lose(&mut self, from: Option<Tick>) -> Result<(), StoreError> {
-        if self.lost || self.newest().is_none() {
-            return Ok(());
-        }
-        self.lost = true;
-        self.thinning.cut();
-        if self.holds {
-            let after = self.seen.map(|seen| Tick(seen.0.saturating_add(1)));
-            if let Some(from) = after.max(from) {
-                self.writer.gap_from(from)?;
-            }
-        }
-        Ok(())
     }
 
     /// The feeder `by` writes from now on, its first value at `at`.
@@ -105,7 +177,7 @@ impl Track {
         if first {
             return Ok(());
         }
-        let silence = self.seen.map_or(0, |seen| at.0.saturating_sub(seen.0));
+        let silence = self.known.map_or(0, |known| at.0.saturating_sub(known.0));
         if silence > SILENCE_MAX.get().max(nanos(every).get().saturating_mul(2)) {
             self.lose(None)?;
         }

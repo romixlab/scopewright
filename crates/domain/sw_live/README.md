@@ -11,5 +11,7 @@ is ever saved. A panel has a `Feeder`, which gets each change the panel follows.
 - Samples are thinned to one per `every` of the panel that writes the item. Of several panels the one with the shortest
   time writes.
 - A lost link, lost updates and a restart of the device leave a gap. What the store forgets leaves none.
+- A property that the device sends after a change alone holds while the link is up: `Feeder::hold` tells the readers of its
+  track, each 100 ms at most. A gap starts where the value was known last.
 - `Feeder::put` takes values the panel makes itself: a power, the level of a pin, a reading in its own unit. The API in
   `own` describes them.
