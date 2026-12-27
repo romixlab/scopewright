@@ -28,7 +28,6 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::{Access, Actors};
-#[cfg(not(target_arch = "wasm32"))]
 use sw_api_types::LimitError;
 use sw_capture::{CaptureError, Captures, SessionClock, Tick, project_file};
 use sw_paths::Folders;

@@ -282,7 +282,7 @@ for column in 0..120 {
     if !ids.is_empty() {
         let x = sides[0] + (column + 0.5) / 120.0 * (sides[1] - sides[0]);
         let data = blob();
-        for _ in 0..8 { data.append(letter_at(x, reaches, letter_of)); }
+        for place in 0..8 { data.append(letter_at(x, reaches, letter_of)); }
         let from = start + q("1 s") * begins.can + q("50 ms") * column;
         let apart = q("1 ns") * (50000000 / ids.len());
         let some = [];

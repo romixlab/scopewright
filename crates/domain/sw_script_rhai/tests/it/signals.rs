@@ -64,11 +64,11 @@ fn points_and_steps_lie_evenly() {
 #[test]
 fn a_pulse_is_as_wide_as_its_duty_and_a_filter_smooths_it() {
     let duties = "let half = []; half.pad(40, 0.5); let out = pulse_width(4); let levels = out.next(half);";
-    assert_eq!(shown(duties, "levels.len()"), "40");
+    assert_eq!(shown(duties, "levels.len()"), "160", "a period for each duty");
     let high = "let high = 0; for level in levels { high += level; }";
-    assert_eq!(shown(&format!("{duties} {high}"), "high"), "20", "half of the time");
+    assert_eq!(shown(&format!("{duties} {high}"), "high"), "80", "half of the time");
     let filtered = format!("{duties} let f = low_pass(10.0, 1000.0, 0.5);");
-    assert_eq!(shown(&filtered, "f.next(levels, 4, 0).len()"), "10", "each fourth");
+    assert_eq!(shown(&filtered, "f.next(levels, 4, 0).len()"), "40", "each fourth");
 }
 
 #[test]

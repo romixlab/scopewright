@@ -87,7 +87,7 @@ let tone = capture.create_tracks(#{ tracks: [#{ name: "tone", kind: "Series", un
 capture.append_samples(tone, [0.0, 0.5, 1.0, 0.5], ());
 let hiss = capture.create_block_tracks(#{ tape: (), tracks: [#{ name: "hiss", holds: #{ Numbers: pace } }] })[0];
 let source = noise(1, 1024, 256); let loud = []; loud.pad(512, 0.001);   // seed, points, hop; how loud each frequency is, from 0 up
-for _ in 0..100 { capture.append_samples(hiss, source.next(loud), ()); }   // 256 numbers each
+for block in 0..100 { capture.append_samples(hiss, source.next(loud), ()); }   // 256 numbers each
 ```
 
 ## Tables

@@ -4791,6 +4791,47 @@
         ]
       }
     },
+    "session.reset_demo": {
+      "description": "Brings the shipped scripts of the demo back into the caller's session, where it is a demo that came with its tour as scripts (SCR-13): their texts, their names and their places on the timeline, those removed too. What else is in the project stays, and undo takes each step back.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "capture.record": {
       "description": "Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources join it, each on a track of its own; those it records already are left as they are. A source that does not open is left out and named in the answer; it is an error when none does.",
       "effects": [
@@ -5894,6 +5935,188 @@
                   "$ref": "#/$defs/FieldInfo"
                 },
                 "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.create_block_tracks": {
+      "description": "Makes tracks for generated data on a run of their own, as `create_tracks` does: levels of digital lines, numbers in single precision, CAN frames. They are kept as recorded ones are, so a sound plays and a filter reads frames. A block of a call fills them, until `finish`.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "tracks": {
+            "$ref": "#/$defs/NewBlockTracks"
+          }
+        },
+        "required": [
+          "tracks"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/TrackRef"
+                },
+                "maxItems": 16
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.append_levels": {
+      "description": "Appends samples to a track of `Levels`, a byte each: bit 0 is the level of the first line. They go on from the last sample at the track's pace. `at` leaves a gap: the first of them is taken then.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "levels": {
+            "anyOf": [
+              {
+                "type": "string",
+                "pattern": "^([0-9a-fA-F]{2})*$",
+                "maxLength": 200000
+              },
+              {
+                "type": "array",
+                "items": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255
+                },
+                "maxItems": 100000
+              }
+            ],
+            "description": "At most 100000 bytes: a hex string of at most 200000 digits, or a list of at most 100000 numbers 0 to 255."
+          },
+          "at": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Appended"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/CaptureError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "capture.append_frames": {
+      "description": "Appends frames to a track of `CanFrames`, each at or after the start of the one before. A frame ends when its last bit has passed at the bus's bit rate.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "frames": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/BusFrame"
+            },
+            "maxItems": 1024
+          }
+        },
+        "required": [
+          "track"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Appended"
               }
             },
             "required": [
@@ -18289,6 +18512,60 @@
       "description": "Why a spot of a picture is blanked.",
       "title": "BlankedWhy"
     },
+    "BlockKind": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Levels": {
+              "$ref": "#/$defs/Sampled"
+            }
+          },
+          "required": [
+            "Levels"
+          ],
+          "additionalProperties": false,
+          "description": "Levels of 1 to [BLOCK_LINES_MAX] digital lines, a channel each: `append_levels` fills it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Numbers": {
+              "$ref": "#/$defs/Sampled"
+            }
+          },
+          "required": [
+            "Numbers"
+          ],
+          "additionalProperties": false,
+          "description": "Plain numbers in single precision, as a sound file keeps them: `append_samples` fills it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "CanFrames": {
+              "type": "string",
+              "description": "A quantity of Baud, written as text with its unit: `5 Bd`, in whole Bd (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as Bd.",
+              "x-quantity": "fixed",
+              "x-unit": "Bd",
+              "x-storage": "u32"
+            }
+          },
+          "required": [
+            "CanFrames"
+          ],
+          "additionalProperties": false,
+          "description": "Frames of a CAN bus at this bit rate: `append_frames` fills it. The name of the track is that of the bus."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a track of generated data holds.",
+      "title": "BlockKind"
+    },
     "BlockTimes": {
       "oneOf": [
         {
@@ -18801,6 +19078,51 @@
       "additionalProperties": false,
       "description": "How the bursts of a series track are found.",
       "title": "BurstsSettings"
+    },
+    "BusFrame": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "When it starts, at or after the start of the frame before. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "id": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 65535,
+          "description": "Its standard identifier, 0 to [FRAME_ID_MAX]."
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{2})*$",
+              "maxLength": 16
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "maxItems": 8
+            }
+          ],
+          "description": "Its data. At most 8 bytes: a hex string of at most 16 digits, or a list of at most 8 numbers 0 to 255."
+        }
+      },
+      "required": [
+        "at",
+        "id",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A classic CAN data frame to append.",
+      "title": "BusFrame"
     },
     "CallListId": {
       "anyOf": [
@@ -19712,6 +20034,70 @@
       "description": "What a check found.",
       "title": "CheckFound"
     },
+    "CheckLane": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What the lane is called now, with its settings in words: \"Rate, per 1 s\"; as it was called last once it is gone. At most 128 bytes of UTF-8."
+        },
+        "state": {
+          "$ref": "#/$defs/CheckLaneState",
+          "description": "How it stands to what the check was put on."
+        }
+      },
+      "required": [
+        "name",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "The lane of an analysis that a check reads.",
+      "title": "CheckLane"
+    },
+    "CheckLaneState": {
+      "oneOf": [
+        {
+          "const": "AsPut",
+          "description": "It is computed as it was then."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Changed": {
+              "type": "object",
+              "properties": {
+                "was": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "What it was called then. At most 128 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "was"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Changed"
+          ],
+          "additionalProperties": false,
+          "description": "It is computed with other settings since."
+        },
+        {
+          "const": "Gone",
+          "description": "It is not in the project now, so the check cannot run; undo, or the same analysis again, brings both back."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How the lane a check reads stands to what the check was put on.",
+      "title": "CheckLaneState"
+    },
     "CheckReport": {
       "type": "object",
       "properties": {
@@ -19769,70 +20155,6 @@
       "description": "What the check of a script found.",
       "title": "CheckReport"
     },
-    "CheckLane": {
-      "type": "object",
-      "properties": {
-        "name": {
-          "type": "string",
-          "maxLength": 128,
-          "description": "What the lane is called now, with its settings in words: \"Rate, per 1 s\"; as it was called last once it is gone. At most 128 bytes of UTF-8."
-        },
-        "state": {
-          "$ref": "#/$defs/CheckLaneState",
-          "description": "How it stands to what the check was put on."
-        }
-      },
-      "required": [
-        "name",
-        "state"
-      ],
-      "additionalProperties": false,
-      "description": "The lane of an analysis that a check reads.",
-      "title": "CheckLane"
-    },
-    "CheckLaneState": {
-      "oneOf": [
-        {
-          "const": "AsPut",
-          "description": "It is computed as it was then."
-        },
-        {
-          "type": "object",
-          "properties": {
-            "Changed": {
-              "type": "object",
-              "properties": {
-                "was": {
-                  "type": "string",
-                  "maxLength": 128,
-                  "description": "What it was called then. At most 128 bytes of UTF-8."
-                }
-              },
-              "required": [
-                "was"
-              ],
-              "additionalProperties": false,
-              "description": "It is computed with other settings since."
-            }
-          },
-          "required": [
-            "Changed"
-          ],
-          "additionalProperties": false
-        },
-        {
-          "const": "Gone",
-          "description": "It is not in the project now, so the check cannot run; undo, or the same analysis again, brings both back."
-        },
-        {
-          "type": "string",
-          "pattern": "^<unknown [0-9]+>$",
-          "description": "A variant from a newer version of the API, as a device sends it."
-        }
-      ],
-      "description": "How the lane a check reads stands to what the check was put on.",
-      "title": "CheckLaneState"
-    },
     "CheckResult": {
       "type": "object",
       "properties": {
@@ -19879,8 +20201,7 @@
         "track",
         "range",
         "found",
-        "is_stale",
-        "lane"
+        "is_stale"
       ],
       "additionalProperties": false,
       "description": "What a check found last.",
@@ -29487,6 +29808,59 @@
       "additionalProperties": false,
       "description": "An axis to make: `load current`, 24 places from 0.05 to 3 `A`.",
       "title": "NewAxis"
+    },
+    "NewBlockTrack": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "holds": {
+          "$ref": "#/$defs/BlockKind",
+          "description": "What it holds. The pace of its samples is a whole number of samples a second: `500 kHz`."
+        }
+      },
+      "required": [
+        "name",
+        "holds"
+      ],
+      "additionalProperties": false,
+      "description": "A track of generated data to make.",
+      "title": "NewBlockTrack"
+    },
+    "NewBlockTracks": {
+      "type": "object",
+      "properties": {
+        "tape": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The tape they go on, by name; `None` takes the gathering tape."
+        },
+        "tracks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/NewBlockTrack"
+          },
+          "maxItems": 16,
+          "description": "The tracks, at least one."
+        }
+      },
+      "required": [
+        "tracks"
+      ],
+      "additionalProperties": false,
+      "description": "Tracks of generated data to make at once, on a run of their own.",
+      "title": "NewBlockTracks"
     },
     "NewCells": {
       "oneOf": [
