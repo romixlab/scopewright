@@ -19,7 +19,7 @@ mod tests;
 mod thread_tests;
 mod threads;
 
-pub use entries::{EntryEdit, EntryShown, entries};
+pub use entries::{EntryEdit, EntryShown};
 pub use error::{ArgumentError, ItemError, TakeBackError, ThreadError};
 pub use marks::{MarkSpot, MarkerShown, markers};
 

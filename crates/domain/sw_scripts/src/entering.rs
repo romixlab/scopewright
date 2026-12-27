@@ -12,8 +12,10 @@ use sw_script_api::{
 };
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, Error};
 
+/// Why no script stands ready.
+const NOT_AHEAD: &str = "this version starts a script when it is due";
 /// Where the devices' own commands lie.
 const DEVICES: &str = "devices.";
 
@@ -89,13 +91,22 @@ impl<H: ScriptHost> ScriptsArea<'_, H> {
     ///
     /// As `scripts.check`, and [ScriptsError::NotAProgram] for an analysis, a decoder or a look.
     pub async fn look(&self, cx: &CallContext, script: ScriptId) -> Reply<Look> {
+        self.look_as(cx, script, ScriptUse::Program).await
+    }
+
+    /// What the script `script` of the caller's session does, which is to be used as `used_as`.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::look]; [ScriptsError::NotAProgram] also for a program where another use is wanted.
+    pub async fn look_as(&self, cx: &CallContext, script: ScriptId, used_as: ScriptUse) -> Reply<Look> {
         let (language, _) = self.language()?;
         let session = self.here(cx).await?;
         let Read { text, .. } = self.text(&session, script)?;
         if text.info.is_old {
             return Err(CallError::Api(ScriptsError::Old));
         }
-        if text.info.used_as != ScriptUse::Program {
+        if text.info.used_as != used_as {
             return Err(CallError::Api(ScriptsError::NotAProgram));
         }
         let (_, checked) = self.checked(cx, &language, &text).await?;
@@ -117,5 +128,46 @@ impl<H: ScriptHost> ScriptsArea<'_, H> {
     /// Whether the setting says that the person is not asked about scripts written here.
     pub fn never_confirms(&self) -> bool {
         self.language().is_ok_and(|(_, settings)| settings.confirm == sw_settings::ConfirmScript::Never)
+    }
+}
+
+/// A run whose process stands ready and has not called a command. Dropped without [Self::go] it ends, and nothing ran.
+// TODO(SCR-13): none is made yet.
+#[derive(Debug)]
+pub struct Prepared {
+    look: Look,
+    actor: ActorId,
+}
+
+impl Prepared {
+    /// What its script does, as it was read.
+    pub const fn look(&self) -> &Look {
+        &self.look
+    }
+
+    /// The actor its calls come from.
+    pub const fn actor(&self) -> ActorId {
+        self.actor
+    }
+
+    /// Lets it run.
+    ///
+    /// # Errors
+    ///
+    /// [ScriptsError::UnknownScript] and [ScriptsError::Changed] when the script is gone or another by now.
+    pub fn go(self) -> Reply<ScriptRunId> {
+        Err(Error::unavailable(NOT_AHEAD).into())
+    }
+}
+
+impl<H: ScriptHost> ScriptsArea<'_, H> {
+    /// Starts the process of the program `script` and compiles it there. It does nothing before [Prepared::go].
+    ///
+    /// # Errors
+    ///
+    /// As [Self::look], and that no process is free.
+    #[expect(clippy::unused_async, reason = "TODO(SCR-13): it waits for the process")]
+    pub async fn prepare(&self, _cx: &CallContext, _script: ScriptId) -> Reply<Prepared> {
+        Err(Error::unavailable(NOT_AHEAD).into())
     }
 }

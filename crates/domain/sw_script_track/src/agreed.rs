@@ -11,7 +11,7 @@ use sw_script::effects::is_harmless;
 use sw_script::known::TextHash;
 use sw_script_api::{
     CallListId, CommandCallOwned, ENTRIES_MAX, ENTRY_CALLS_MAX, ENTRY_SCRIPTS_MAX, EntriesError, EntriesReportOwned, EntryCallOwned,
-    EntryScriptOwned, ScriptId,
+    EntryRuns, EntryScriptOwned, ScriptId,
 };
 use sw_scripts::Look;
 use wire_weaver::CallContext;
@@ -43,7 +43,8 @@ impl<H: TrackHost> EntriesArea<'_, H> {
         let session = self.host.session_of(cx)?;
         let mut entries = held::<H>(&session);
         entries.truncate(ENTRIES_MAX);
-        entries.retain(|entry| entry.shown.entry.is_on);
+        // a check calls no command: its script runs as any analysis does
+        entries.retain(|entry| entry.shown.entry.is_on && entry.when.runs != EntryRuns::AsCheck);
         let mut by_script: BTreeMap<ScriptId, Vec<Held>> = BTreeMap::new();
         for entry in entries {
             by_script.entry(entry.script()).or_default().push(entry);

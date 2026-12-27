@@ -37,9 +37,31 @@ pub struct Met {
     pub speed: i8,
 }
 
+/// A stretch play left.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Left {
+    /// Its entry.
+    pub entry: EntryRef,
+    /// Why.
+    pub why: LeftWhy,
+}
+
+/// Why play is out of a stretch.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum LeftWhy {
+    /// Play passed its end.
+    Passed,
+    /// Play went on elsewhere.
+    Jumped,
+    /// Nothing plays it any more: the project closed, or the entries were switched off.
+    Over,
+}
+
 /// What became due.
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct Due {
+    /// The stretches play left, before what starts.
+    pub left: Vec<Left>,
     /// To start, in their order.
     pub starts: Vec<Met>,
     /// Met and not started.
@@ -105,6 +127,22 @@ impl Engine {
         ways.min().map(|way| course.when(way))
     }
 
+    /// The entries due after `now` and within `ahead` of it, the next first, each once.
+    pub fn coming(&self, entries: &[Entry], now: SessionTime, ahead: Nanos<i64>) -> Vec<Met> {
+        let Some(course) = self.course else { return Vec::new() };
+        let last = SessionTime::new(Nanos::new(now.raw().saturating_add(ahead.get())));
+        let done = self.done.max(course.way(now));
+        let mut coming: Vec<(Way, Entry)> = entries
+            .iter()
+            .filter(|entry| matches!(entry.place, EntryPlace::Moment(_)) && self.may_meet(&course, entry))
+            .filter_map(|entry| Some((meets(&course, entry, done)?, *entry)))
+            .filter(|(way, _)| course.when(*way) <= last)
+            .collect();
+        coming.sort_by_key(|(way, entry)| (*way, entry.entry));
+        let met = |(way, entry)| Met { entry, planned: course.when(way), speed: course.told().speed };
+        coming.into_iter().map(met).collect()
+    }
+
     /// What of `entries` became due up to `now`, each once: of passes of a loop that went by meanwhile the last counts.
     pub fn take_due(&mut self, entries: &[Entry], now: SessionTime) -> Due {
         let Some(course) = self.course else { return Due::default() };
@@ -118,7 +156,7 @@ impl Engine {
         self.done = self.done.max(way);
         let mut due = Due::default();
         for ((at, id), entry) in met {
-            if matches!(entry.place, EntryPlace::Stretch(_) | EntryPlace::Unknown(_)) {
+            if matches!(entry.place, EntryPlace::Stretch(_) | EntryPlace::OnTrack { .. } | EntryPlace::Unknown(_)) {
                 due.skipped.push((id, EntrySkipped::Stretch));
                 continue;
             }
@@ -161,7 +199,8 @@ fn place(course: &Course, entry: &Entry) -> Option<SessionTime> {
         EntryPlace::Moment(at) => Some(at),
         EntryPlace::Stretch(span) if course.is_backwards() => Some(span.end),
         EntryPlace::Stretch(span) => Some(span.start),
-        EntryPlace::Unknown(_) => None,
+        // a check is not played
+        EntryPlace::OnTrack { .. } | EntryPlace::Unknown(_) => None,
     }
 }
 
@@ -291,6 +330,20 @@ mod tests {
         let due = engine.take_due(&entries, time(1100));
         assert_eq!(started(&due), [(id(2), 1030)]);
         assert_eq!(due.starts[0].speed, -2);
+    }
+
+    #[test]
+    fn what_comes_within_a_time_is_known_ahead() {
+        let (mut engine, entries) = (Engine::default(), [moment(1, 150), moment(2, 120), moment(3, 400), moment(4, 90)]);
+        let coming = |engine: &Engine, now, ahead| -> Vec<_> {
+            let met = engine.coming(&entries, time(now), Nanos::new(ahead)).into_iter();
+            met.map(|met| (met.entry.entry, met.planned.raw())).collect()
+        };
+        assert_eq!(coming(&engine, 1000, 500), [], "nothing plays");
+        engine.told(PlayTold::Playing(plays((100, 1000), 1)));
+        assert_eq!(coming(&engine, 1000, 100), [(id(2), 1020), (id(1), 1050)], "the next first, none behind it");
+        assert_eq!(coming(&engine, 1030, 270), [(id(1), 1050), (id(3), 1300)]);
+        assert_eq!(coming(&engine, 1030, 269), [(id(1), 1050)]);
     }
 
     #[test]

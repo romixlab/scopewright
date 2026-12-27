@@ -7478,6 +7478,94 @@
         ]
       }
     },
+    "view.captioned": {
+      "description": "The caption now; `None` for none.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/Caption"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.next": {
+      "description": "Presses the Next button of the caption: whoever waits for it goes on. Without one nothing happens. Persons alone may call it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "layouts.list": {
       "description": "The saved layouts, at most [LAYOUTS_MAX].",
       "effects": [
@@ -11253,6 +11341,133 @@
               "Ok": {
                 "type": "array",
                 "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.bench_report": {
+      "description": "How the last bench run went, or goes; `None` before the first of this run of the app.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/BenchReport"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.checks": {
+      "description": "The checks of the project and what each found last.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Checks"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.fire": {
+      "description": "For a script that a recording started: whether it may act on what it found now. False past the limit of its entry, which counts as left out. Ask it before each marker, notice or stop.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "boolean"
               }
             },
             "required": [
@@ -17563,6 +17778,173 @@
       "description": "The places of one axis a box takes.",
       "title": "AxisSpan"
     },
+    "BenchReport": {
+      "type": "object",
+      "properties": {
+        "span": {
+          "$ref": "#/$defs/TimeRange",
+          "description": "The span whose entries it runs."
+        },
+        "late_max": {
+          "type": "string",
+          "description": "How late a step may start. A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ms",
+          "x-storage": "u32"
+        },
+        "state": {
+          "$ref": "#/$defs/BenchState",
+          "description": "How it goes, or how it ended."
+        },
+        "run": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/RunId"
+            }
+          ],
+          "description": "The new recording; `None` when it did not start."
+        },
+        "steps": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BenchStep"
+          },
+          "maxItems": 256,
+          "description": "Its steps, in their order."
+        }
+      },
+      "required": [
+        "span",
+        "late_max",
+        "state",
+        "steps"
+      ],
+      "additionalProperties": false,
+      "description": "How a bench run goes, or went.",
+      "title": "BenchReport"
+    },
+    "BenchState": {
+      "oneOf": [
+        {
+          "const": "Running",
+          "description": "It goes on."
+        },
+        {
+          "const": "Passed",
+          "description": "Each step started in time and ran without an error."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Late": {
+              "type": "object",
+              "properties": {
+                "entry": {
+                  "$ref": "#/$defs/EntryRef",
+                  "description": "The step's entry."
+                }
+              },
+              "required": [
+                "entry"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Late"
+          ],
+          "additionalProperties": false,
+          "description": "A step was later than allowed."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "What. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "Something else ended it."
+        },
+        {
+          "const": "Stopped",
+          "description": "Somebody stopped it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a bench run goes, or how it ended.",
+      "title": "BenchState"
+    },
+    "BenchStep": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/EntryRef",
+          "description": "The entry."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its script's name. At most 64 bytes of UTF-8."
+        },
+        "planned": {
+          "type": "string",
+          "description": "When it was to start, from the start of the span. A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ns",
+          "x-storage": "i64"
+        },
+        "late": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Second, written as text with its unit: `5 ns`, in whole ns (stored as i64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ns. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "fixed",
+              "x-unit": "ns",
+              "x-storage": "i64"
+            }
+          ],
+          "description": "How much later than that it started; `None` for one not sent."
+        },
+        "state": {
+          "$ref": "#/$defs/ScriptEntryState",
+          "description": "How its script went."
+        }
+      },
+      "required": [
+        "entry",
+        "name",
+        "planned",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "A step of a bench run: the start of one entry.",
+      "title": "BenchStep"
+    },
     "Blanked": {
       "type": "object",
       "properties": {
@@ -18133,6 +18515,32 @@
         "18446744073709551615"
       ],
       "title": "CallListId"
+    },
+    "Caption": {
+      "type": "object",
+      "properties": {
+        "text": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "Its text, never empty. At most 512 bytes of UTF-8."
+        },
+        "waits": {
+          "type": "boolean",
+          "description": "Somebody waits for its Next button."
+        },
+        "by": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Who set it."
+        }
+      },
+      "required": [
+        "text",
+        "waits",
+        "by"
+      ],
+      "additionalProperties": false,
+      "description": "What the strip under the timeline shows.",
+      "title": "Caption"
     },
     "CaptureError": {
       "oneOf": [
@@ -18913,6 +19321,92 @@
       "description": "A kind of chart.",
       "title": "ChartKind"
     },
+    "CheckFound": {
+      "oneOf": [
+        {
+          "const": "NotRun",
+          "description": "It did not run yet."
+        },
+        {
+          "const": "Running",
+          "description": "It runs."
+        },
+        {
+          "const": "Ok",
+          "description": "All of the stretch is as it should be."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Bad": {
+              "type": "object",
+              "properties": {
+                "count": {
+                  "type": "string",
+                  "description": "How many places are not. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u64"
+                },
+                "first": {
+                  "type": "string",
+                  "description": "The first of them. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                  "x-quantity": "point",
+                  "x-origin": "SessionZero",
+                  "x-unit": "s"
+                },
+                "value": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "description": "The value there, with its unit. At most 32 bytes of UTF-8."
+                },
+                "limit": {
+                  "type": "string",
+                  "maxLength": 32,
+                  "description": "The limit it broke, with its unit. At most 32 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "count",
+                "first",
+                "value",
+                "limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Bad"
+          ],
+          "additionalProperties": false,
+          "description": "Some of it is not."
+        },
+        {
+          "const": "Nothing",
+          "description": "The stretch holds no data: that is no pass."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Error": {
+              "$ref": "#/$defs/ScriptError"
+            }
+          },
+          "required": [
+            "Error"
+          ],
+          "additionalProperties": false,
+          "description": "An error ended its script."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a check found.",
+      "title": "CheckFound"
+    },
     "CheckReport": {
       "type": "object",
       "properties": {
@@ -18969,6 +19463,47 @@
       "additionalProperties": false,
       "description": "What the check of a script found.",
       "title": "CheckReport"
+    },
+    "CheckResult": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/EntryRef",
+          "description": "Its entry."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its script's name. At most 64 bytes of UTF-8."
+        },
+        "track": {
+          "$ref": "#/$defs/TrackRef",
+          "description": "The track it checks."
+        },
+        "range": {
+          "$ref": "#/$defs/TimeRange",
+          "description": "The stretch of it."
+        },
+        "found": {
+          "$ref": "#/$defs/CheckFound",
+          "description": "What it found."
+        },
+        "is_stale": {
+          "type": "boolean",
+          "description": "The data, the script or the settings changed since: it says nothing of what is there now."
+        }
+      },
+      "required": [
+        "entry",
+        "name",
+        "track",
+        "range",
+        "found",
+        "is_stale"
+      ],
+      "additionalProperties": false,
+      "description": "What a check found last.",
+      "title": "CheckResult"
     },
     "CheckState": {
       "oneOf": [
@@ -19157,6 +19692,33 @@
       ],
       "description": "What the update check does.",
       "title": "CheckState"
+    },
+    "Checks": {
+      "type": "object",
+      "properties": {
+        "checks": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CheckResult"
+          },
+          "maxItems": 256,
+          "description": "The checks by time."
+        },
+        "running": {
+          "type": "string",
+          "description": "How many still run. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+          "x-quantity": "fixed",
+          "x-unit": "entry",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "checks",
+        "running"
+      ],
+      "additionalProperties": false,
+      "description": "The checks of a project and what each found last.",
+      "title": "Checks"
     },
     "ClipEnd": {
       "oneOf": [
@@ -21803,6 +22365,18 @@
           "description": "The settings are no JSON."
         },
         {
+          "const": "BenchRuns",
+          "description": "A bench run goes on already."
+        },
+        {
+          "const": "NoDevice",
+          "description": "A device the scripts of the span drive is not there."
+        },
+        {
+          "const": "AlreadyRecords",
+          "description": "The project records already, and a bench run makes a recording of its own."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -22534,6 +23108,34 @@
           ],
           "additionalProperties": false,
           "description": "Over a span: a stretch."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "OnTrack": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "$ref": "#/$defs/TrackRef",
+                  "description": "The track."
+                },
+                "range": {
+                  "$ref": "#/$defs/TimeRange",
+                  "description": "The stretch."
+                }
+              },
+              "required": [
+                "track",
+                "range"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "OnTrack"
+          ],
+          "additionalProperties": false,
+          "description": "On the stretch of a track: a check of it."
         },
         {
           "type": "string",
@@ -33950,6 +34552,48 @@
           ],
           "additionalProperties": false,
           "description": "It was to start, and could not."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Armed": {
+              "type": "object",
+              "properties": {
+                "fired": {
+                  "type": "string",
+                  "description": "How often it acted. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u32"
+                },
+                "left_out": {
+                  "type": "string",
+                  "description": "How often it was not let act: past its limit in a minute. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+                  "x-quantity": "fixed",
+                  "x-unit": "item",
+                  "x-storage": "u32"
+                },
+                "behind": {
+                  "type": "string",
+                  "description": "How far what it read last lies behind the newest. A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "x-quantity": "fixed",
+                  "x-unit": "ms",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "fired",
+                "left_out",
+                "behind"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Armed"
+          ],
+          "additionalProperties": false,
+          "description": "A recording started its script, which waits for what it looks for."
         },
         {
           "type": "string",

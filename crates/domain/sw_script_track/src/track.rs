@@ -1,7 +1,12 @@
 //! What the entries of one project do in this run of the app: whether play starts them, what is due, and how each went
 //! last (SCR-13). Nothing of it is saved.
 
-use crate::engine::{Due, Engine, Entry, Met};
+use crate::ahead::{AHEAD_MAX, Ahead, PREPARED_MAX};
+use crate::armed::Armed;
+use crate::bench::Bench;
+use crate::checks::CheckRuns;
+use crate::engine::{Due, Engine, Entry, Left, Met};
+use crate::stretch::Stretches;
 use std::collections::{HashMap, VecDeque};
 use std::sync::{Arc, Mutex};
 use sw_actors::{Connection, ProjectKey};
@@ -48,6 +53,7 @@ impl Tracks {
         let gone: Vec<_> = locked(&self.0).extract_if(|project, _| project.session == id).collect();
         for (_, track) in gone {
             track.pause();
+            track.stop_all();
         }
     }
 }
@@ -94,6 +100,14 @@ pub struct Track {
     state: Mutex<State>,
     /// Wakes the task that follows play.
     pub(crate) nudge: Nudge,
+    /// The runs that stand ready for what comes next.
+    pub(crate) ahead: Ahead,
+    /// The stretches play is in.
+    pub(crate) stretches: Stretches,
+    pub(crate) bench: Bench,
+    pub(crate) checks: CheckRuns,
+    /// The scripts a recording started.
+    pub(crate) armed: Armed,
 }
 
 #[derive(Default)]
@@ -115,6 +129,10 @@ struct State {
 /// What the task that follows play does next.
 #[derive(Debug, Default, PartialEq, Eq)]
 pub struct Step {
+    /// Leave these first: play is out of them.
+    pub left: Vec<Left>,
+    /// Make these ready: they are due soon, the next first.
+    pub soon: Vec<Met>,
     /// Start these.
     pub starts: Vec<Met>,
     /// Look again then; `None` ends the task.
@@ -170,15 +188,25 @@ impl Track {
             state.is_followed = false;
             return Step::default();
         }
-        let due = state.engine.take_due(entries, now);
+        let mut due = state.engine.take_due(entries, now);
+        let left = std::mem::take(&mut due.left);
         let (starts, is_changed) = if state.off.is_some() {
             (Vec::new(), false)
         } else {
             state.take(due)
         };
+        let mut soon = if state.off.is_some() {
+            Vec::new()
+        } else {
+            state.engine.coming(entries, now, AHEAD_MAX)
+        };
+        soon.truncate(PREPARED_MAX);
+        self.ahead.keep(&soon.iter().map(|met| met.entry.entry).collect::<Vec<_>>());
         let look = now.raw().saturating_add(LOOK_EVERY.get());
         let next = state.engine.next_due(entries).map_or(look, |due| due.raw().min(look));
         Step {
+            left,
+            soon,
             starts,
             next: Some(SessionTime::new(Nanos::new(next))),
             is_changed,
@@ -264,9 +292,15 @@ impl Track {
         state.drop_waiting();
     }
 
-    /// Forgets the entries that wait for a free place.
-    pub fn drop_waiting(&self) {
+    /// Ends what the pieces keep under way for the entries, and forgets those that wait for a free place. The runs
+    /// themselves are stopped by who calls it.
+    pub fn stop_all(&self) {
         locked(&self.state).drop_waiting();
+        self.ahead.stop();
+        self.stretches.stop();
+        self.bench.stop();
+        self.checks.stop();
+        self.armed.stop();
     }
 
     /// Why play starts no entry; `None` while it does.

@@ -1,8 +1,8 @@
 //! `scripts.entries`: scripts tied to places of the timeline, which play starts (SCR-13).
 //!
 //! An entry on a time is a moment: its script starts when play crosses it. One on a span is a stretch: its script starts
-//! when play enters it and is stopped when play leaves. Only playing starts one: a cursor put somewhere, a jump and an
-//! opened project never do.
+//! when play enters it and is stopped when play leaves. One on a track is a check, which reads and is not played. Only
+//! playing starts an entry: a cursor put somewhere, a jump and an opened project never do.
 //!
 //! A person sees what all entries do before their first play, as one list ([EntriesApi::check]), and agrees to it. The
 //! agreement stays on this PC. An agent's play runs with the agent's own permissions.
@@ -10,10 +10,10 @@
 #[cfg(feature = "std")]
 use crate::ScriptErrorOwned;
 use crate::{CallListId, MESSAGE_MAX, SCRIPT_NAME_MAX, ScriptError, ScriptId, ScriptRevision, ScriptRunId, ScriptsError, TextPlace};
-use sw_api_types::{Effects, EntryRef, LimitError, PATH_MAX, SessionTime, TimeRange};
+use sw_api_types::{Effects, EntryRef, LimitError, PATH_MAX, RunId, SessionTime, TimeRange, TrackRef};
 use ww_api::prelude::*;
 use ww_si::units::{Entry, Item};
-use ww_si::{Count, Millis};
+use ww_si::{Count, Millis, Nanos};
 
 /// Most entries in a project.
 pub const ENTRIES_MAX: usize = 256;
@@ -23,6 +23,8 @@ pub const ENTRY_SETTINGS_MAX: usize = 512;
 pub const ENTRY_CALLS_MAX: usize = 512;
 /// Most scripts one report names: as many as a project holds.
 pub const ENTRY_SCRIPTS_MAX: usize = 128;
+/// Longest value or limit a check names, in bytes, its unit included.
+pub const CHECK_WORD_MAX: usize = 32;
 
 /// Commands on the scripts that play starts.
 #[ww_trait(local = "Entries")]
@@ -76,6 +78,19 @@ pub trait EntriesApi {
     #[effect(job)]
     fn verify(span: Option<TimeRange>) -> Result<(), EntriesError>;
 
+    /// How the last bench run went, or goes; `None` before the first of this run of the app.
+    #[effect(read)]
+    fn bench_report() -> Result<Option<BenchReport<'i>>, EntriesError>;
+
+    /// The checks of the project and what each found last.
+    #[effect(read)]
+    fn checks() -> Result<Checks<'i>, EntriesError>;
+
+    /// For a script that a recording started: whether it may act on what it found now. False past the limit of its entry,
+    /// which counts as left out. Ask it before each marker, notice or stop.
+    #[effect(edit)]
+    fn fire() -> Result<bool, EntriesError>;
+
     /// For a script that an entry started: where it is, and how play met it. `None` for any other caller.
     #[effect(read)]
     fn here() -> Result<Option<EntryHere>, EntriesError>;
@@ -117,6 +132,13 @@ pub enum EntryPlace {
     Moment(SessionTime),
     /// Over a span: a stretch.
     Stretch(TimeRange),
+    /// On the stretch of a track: a check of it.
+    OnTrack {
+        /// The track.
+        track: TrackRef,
+        /// The stretch.
+        range: TimeRange,
+    },
 }
 
 /// When the script of an entry runs.
@@ -237,6 +259,118 @@ pub enum ScriptEntryState<'i> {
         /// Why.
         why: MaxLen<&'i str, MESSAGE_MAX>,
     },
+    /// A recording started its script, which waits for what it looks for.
+    Armed {
+        /// How often it acted.
+        fired: Count<Item, u32>,
+        /// How often it was not let act: past its limit in a minute.
+        left_out: Count<Item, u32>,
+        /// How far what it read last lies behind the newest.
+        behind: Millis<u32>,
+    },
+}
+
+/// How a bench run goes, or went.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct BenchReport<'i> {
+    /// The span whose entries it runs.
+    pub span: TimeRange,
+    /// How late a step may start.
+    pub late_max: Millis<u32>,
+    /// How it goes, or how it ended.
+    pub state: BenchState<'i>,
+    /// The new recording; `None` when it did not start.
+    pub run: Option<RunId>,
+    /// Its steps, in their order.
+    pub steps: MaxLen<RefVec<'i, BenchStep<'i>>, ENTRIES_MAX>,
+}
+
+/// How a bench run goes, or how it ended.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum BenchState<'i> {
+    /// It goes on.
+    Running,
+    /// Each step started in time and ran without an error.
+    Passed,
+    /// A step was later than allowed.
+    Late {
+        /// The step's entry.
+        entry: EntryRef,
+    },
+    /// Something else ended it.
+    Failed {
+        /// What.
+        why: MaxLen<&'i str, MESSAGE_MAX>,
+    },
+    /// Somebody stopped it.
+    Stopped,
+}
+
+/// A step of a bench run: the start of one entry.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct BenchStep<'i> {
+    /// The entry.
+    pub entry: EntryRef,
+    /// Its script's name.
+    pub name: MaxLen<&'i str, SCRIPT_NAME_MAX>,
+    /// When it was to start, from the start of the span.
+    pub planned: Nanos<i64>,
+    /// How much later than that it started; `None` for one not sent.
+    pub late: Option<Nanos<i64>>,
+    /// How its script went.
+    pub state: ScriptEntryState<'i>,
+}
+
+/// The checks of a project and what each found last.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct Checks<'i> {
+    /// The checks by time.
+    pub checks: MaxLen<RefVec<'i, CheckResult<'i>>, ENTRIES_MAX>,
+    /// How many still run.
+    pub running: Count<Entry, u32>,
+}
+
+/// What a check found last.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct CheckResult<'i> {
+    /// Its entry.
+    pub entry: EntryRef,
+    /// Its script's name.
+    pub name: MaxLen<&'i str, SCRIPT_NAME_MAX>,
+    /// The track it checks.
+    pub track: TrackRef,
+    /// The stretch of it.
+    pub range: TimeRange,
+    /// What it found.
+    pub found: CheckFound<'i>,
+    /// The data, the script or the settings changed since: it says nothing of what is there now.
+    pub is_stale: bool,
+}
+
+/// What a check found.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum CheckFound<'i> {
+    /// It did not run yet.
+    NotRun,
+    /// It runs.
+    Running,
+    /// All of the stretch is as it should be.
+    Ok,
+    /// Some of it is not.
+    Bad {
+        /// How many places are not.
+        count: Count<Item, u64>,
+        /// The first of them.
+        first: SessionTime,
+        /// The value there, with its unit.
+        value: MaxLen<&'i str, CHECK_WORD_MAX>,
+        /// The limit it broke, with its unit.
+        limit: MaxLen<&'i str, CHECK_WORD_MAX>,
+    },
+    /// The stretch holds no data: that is no pass.
+    Nothing,
+    /// An error ended its script.
+    Error(ScriptError<'i>),
 }
 
 /// Why play did not start an entry it met.
@@ -350,6 +484,12 @@ pub enum EntriesError {
     NoSpan,
     /// The settings are no JSON.
     NotJson,
+    /// A bench run goes on already.
+    BenchRuns,
+    /// A device the scripts of the span drive is not there.
+    NoDevice,
+    /// The project records already, and a bench run makes a recording of its own.
+    AlreadyRecords,
 }
 ww_api::api_error!(EntriesError);
 

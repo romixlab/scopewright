@@ -4,9 +4,8 @@ use super::read::range;
 use super::{ArgumentError, Editor, ItemError, Placed, ThreadError, edit_call, new_item, placed};
 use crate::tapes::Tapes;
 use std::collections::BTreeSet;
-use sw_api_types::eventfull_core::{DeleteItem, ItemEditOwned, ProjectModel, TypedItemOwned, UserItemOwned};
-use sw_api_types::{EntryRef, LookupError, TargetOwned, TimeRange};
-use sw_capture::Captures;
+use sw_api_types::eventfull_core::{AnchorOwned, DeleteItem, ItemEditOwned, OnOwned, ProjectModel, TypedItemOwned, UserItemOwned};
+use sw_api_types::{EntryRef, LookupError, TargetOwned, TimeRange, TrackRef};
 use sw_items::script_entry::{self, SCRIPT_ENTRY_PATH, ScriptEntryOwned};
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 
@@ -19,6 +18,8 @@ pub struct EntryShown {
     pub version: EntryRef,
     /// Where it is on the session's timeline: a moment starts and ends at its time. `None` when it is on no clock placed.
     pub range: Option<TimeRange>,
+    /// The track it sits on; `None` for one at a time or over a range of times, and once no tape holds its track.
+    pub track: Option<TrackRef>,
     /// Which script, and when it runs.
     pub entry: ScriptEntryOwned,
 }
@@ -32,31 +33,43 @@ pub struct EntryEdit {
     pub to: Option<TargetOwned>,
 }
 
-/// Every entry of the project of `captures` this version reads, by time, those without a place last.
-pub fn entries(captures: &Captures) -> Vec<EntryShown> {
-    let (project, placement) = (captures.store().project(), captures.placement());
-    let shown = |(item, version): (UserItemOwned, EntryRef)| {
-        let entry = read(&item.payload)?;
-        Some(EntryShown {
-            id: item.id,
-            version,
-            range: item.anchors.first().and_then(|anchor| range(&placement, anchor)),
-            entry,
-        })
-    };
-    let mut entries: Vec<_> = project.user_items().into_iter().filter_map(shown).collect();
-    entries.sort_by_key(|entry| (entry.range.is_none(), entry.range.map(|range| range.start), entry.id));
-    entries
-}
-
 impl Tapes {
-    /// Puts the script `entry` names at `target`, a time or a range of times.
+    /// Every entry of the project this version reads, by time, those without a place last.
+    pub fn entries(&self) -> Vec<EntryShown> {
+        let (project, placement) = (self.captures().store().project(), self.captures().placement());
+        let shown = |(item, version): (UserItemOwned, EntryRef)| {
+            let entry = read(&item.payload)?;
+            Some(EntryShown {
+                id: item.id,
+                version,
+                range: item.anchors.first().and_then(|anchor| range(&placement, anchor)),
+                track: item.anchors.first().and_then(|anchor| self.track_of(anchor)),
+                entry,
+            })
+        };
+        let mut entries: Vec<_> = project.user_items().into_iter().filter_map(shown).collect();
+        entries.sort_by_key(|entry| (entry.range.is_none(), entry.range.map(|range| range.start), entry.id));
+        entries
+    }
+
+    /// The track `anchor` is on.
+    fn track_of(&self, anchor: &AnchorOwned) -> Option<TrackRef> {
+        if !matches!(anchor.on, OnOwned::Track(_)) {
+            return None;
+        }
+        match self.targets_of(std::slice::from_ref(anchor)).pop()?? {
+            TargetOwned::Track(track) | TargetOwned::Stretch { track, .. } => Some(track),
+            _ => None,
+        }
+    }
+
+    /// Puts the script `entry` names at `target`: a time, a range of times, or a stretch of a track.
     ///
     /// # Errors
     ///
-    /// [ItemError] when the target is no time or the project refuses the entry.
+    /// [ItemError] when the target is none of these or the project refuses the entry.
     pub fn put_entry(&mut self, by: Editor<'_>, target: &TargetOwned, entry: &ScriptEntryOwned) -> Result<Placed, ItemError> {
-        let (payload, spot) = (payload(entry)?, self.time_spot(target, by)?);
+        let (payload, spot) = (payload(entry)?, self.entry_spot(target, by)?);
         let clock = self.captures().saved_clock();
         let entry = self.edit(by, |model, at| new_item(at, vec![spot.anchor(model, (by.now, clock))?], None, payload))?;
         placed(entry)
@@ -70,7 +83,7 @@ impl Tapes {
     /// `base`.
     pub fn change_entry(&mut self, by: Editor<'_>, (id, base): (EntryRef, EntryRef), edit: EntryEdit) -> Result<EntryRef, ItemError> {
         let payload = edit.entry.as_ref().map(payload).transpose()?;
-        let spot = edit.to.as_ref().map(|target| self.time_spot(target, by)).transpose()?;
+        let spot = edit.to.as_ref().map(|target| self.entry_spot(target, by)).transpose()?;
         let clock = self.captures().saved_clock();
         self.edit(by, |model, _| {
             let mut item = held(model, id)?.clone();
@@ -100,10 +113,10 @@ impl Tapes {
         })
     }
 
-    /// The spot of `target`, which is a time or a range of times.
-    fn time_spot(&self, target: &TargetOwned, by: Editor<'_>) -> Result<super::place::Spot, ItemError> {
+    /// The spot of `target`, where an entry may be.
+    fn entry_spot(&self, target: &TargetOwned, by: Editor<'_>) -> Result<super::place::Spot, ItemError> {
         match target {
-            TargetOwned::Time(_) | TargetOwned::Range(_) => self.spot(target, by.now),
+            TargetOwned::Time(_) | TargetOwned::Range(_) | TargetOwned::Stretch { .. } => self.spot(target, by.now),
             _ => Err(ItemError::Argument(ArgumentError::UnknownTarget)),
         }
     }
@@ -128,9 +141,10 @@ fn payload(entry: &ScriptEntryOwned) -> Result<TypedItemOwned, ItemError> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::fixtures::{at, clock, doer};
+    use crate::fixtures::{act, at, clock, doer};
     use sw_api_types::ActorId;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
+    use sw_capture::Captures;
     use sw_items::script_entry::{EntryPasses, EntryRuns, EntryWays};
     use ww_api::prelude::MaxLen;
 
@@ -165,7 +179,7 @@ mod tests {
         let late = tapes.put_entry(by(), &time(50), &script(1)).expect("put").item;
         let span = TimeRange { start: at(10), end: at(20) };
         let stretch = tapes.put_entry(by(), &TargetOwned::Range(span), &script(2)).expect("put").item;
-        let read = entries(tapes.captures());
+        let read = tapes.entries();
         let told: Vec<_> = read.iter().map(|entry| (entry.id, entry.range, entry.entry.script)).collect();
         let moment = TimeRange { start: at(50), end: at(50) };
         assert_eq!(told, [(stretch, Some(span), 2), (late, Some(moment), 1)]);
@@ -176,10 +190,10 @@ mod tests {
     fn a_change_of_a_version_read_is_refused_after_another() {
         let mut tapes = tapes();
         let id = tapes.put_entry(by(), &time(50), &script(1)).expect("put").item;
-        let base = entries(tapes.captures())[0].version;
+        let base = tapes.entries()[0].version;
         let moved = EntryEdit { to: Some(time(70)), entry: None };
         let now = tapes.change_entry(by(), (id, base), moved.clone()).expect("the version read");
-        let read = entries(tapes.captures());
+        let read = tapes.entries();
         assert_eq!((read[0].version, read[0].range.map(|range| range.start)), (now, Some(at(70))));
         assert_eq!(read[0].entry, script(1), "a move leaves the rest");
         let refused = tapes.change_entry(by(), (id, base), moved);
@@ -196,11 +210,24 @@ mod tests {
             .item;
         let refused = tapes.remove_entries(by(), &[ids[0], marker]);
         assert!(matches!(refused, Err(ItemError::Lookup(LookupError::UnknownEntry))), "a marker is no entry");
-        assert_eq!(entries(tapes.captures()).len(), 2, "none went");
+        assert_eq!(tapes.entries().len(), 2, "none went");
         tapes.remove_entries(by(), &ids).expect("removed");
-        assert!(entries(tapes.captures()).is_empty());
+        assert!(tapes.entries().is_empty());
         tapes.undo(by()).expect("undone");
-        assert_eq!(entries(tapes.captures()).len(), 2);
+        assert_eq!(tapes.entries().len(), 2);
+    }
+
+    #[test]
+    fn an_entry_on_a_track_names_it_and_keeps_its_stretch() {
+        let mut tapes = tapes();
+        let lane = tapes.record_act(&act(2, 10), doer("agent")).expect("an act");
+        tapes.record_act(&act(2, 30), doer("agent")).expect("an act");
+        let track = TrackRef { run: lane.at.run, track: lane.track };
+        let range = TimeRange { start: at(12), end: at(20) };
+        tapes.put_entry(by(), &TargetOwned::Stretch { track, range }, &script(1)).expect("put");
+        tapes.put_entry(by(), &TargetOwned::Range(range), &script(2)).expect("put");
+        let told: Vec<_> = tapes.entries().iter().map(|entry| (entry.track, entry.range)).collect();
+        assert_eq!(told, [(Some(track), Some(range)), (None, Some(range))]);
     }
 
     #[test]

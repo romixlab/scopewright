@@ -42,4 +42,17 @@ impl App {
         self.main
             .tell(left.into_iter().map(|left| Notice::new(Tone::Warn, sw_script_ui::left_on_text(&left))));
     }
+
+    /// Shows in the main window what scripts and agents tell the person, each with who says it. Call it once per frame.
+    pub(super) fn tell_notices(&self) {
+        let commands = self.session.commands();
+        let said = commands.take_notices().into_iter().map(|notice| {
+            let by = commands
+                .actors()
+                .get(notice.by)
+                .map_or_else(|| "A script that ended".to_owned(), |actor| actor.name.to_string());
+            Notice::new(Tone::Accent, format!("{by}: {}", notice.text))
+        });
+        self.main.tell(said);
+    }
 }

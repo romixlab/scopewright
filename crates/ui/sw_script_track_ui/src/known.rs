@@ -6,7 +6,9 @@ use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
 use sw_capture::Placement;
 use sw_panels::{Changes, Failed, Started};
-use sw_script_api::{EntriesReportOwned, EntriesSwitch, EntryListOwned, EntryRuns, ScriptEntryInfoOwned, ScriptEntryStateOwned};
+use sw_script_api::{
+    ChecksOwned, EntriesReportOwned, EntriesSwitch, EntryListOwned, EntryRuns, ScriptEntryInfoOwned, ScriptEntryStateOwned,
+};
 use ve_basics::calls::Trigger as _;
 use ww_si::Millis;
 
@@ -32,6 +34,8 @@ pub(crate) struct Known {
     at: Option<((u64, u64), Arc<Placement>)>,
     changes: Option<Changes>,
     list: Option<Arc<EntryListOwned>>,
+    /// The checks and what each found; `None` without one.
+    checks: Option<Arc<ChecksOwned>>,
     report: Option<(ReportOf, Result<Arc<EntriesReportOwned>, String>)>,
     reading: Started<EntriesReportOwned>,
     /// What the report under way is of.
@@ -46,7 +50,7 @@ fn is_met(entry: &ScriptEntryInfoOwned) -> bool {
 }
 
 impl Known {
-    /// Reads what changed since the last frame; whether the list is another now.
+    /// Reads what changed since the last frame; whether the list or what the checks found is another now.
     pub(crate) fn follow(&mut self, stage: &Stage<'_>) -> bool {
         let is_news = self.is_news(stage);
         let captures = stage.commands.captures();
@@ -60,6 +64,12 @@ impl Known {
             is_other = self.list.as_deref() != Some(&list);
             if is_other {
                 self.list = Some(Arc::new(list));
+            }
+            let is_check = |entry: &ScriptEntryInfoOwned| entry.when.runs == EntryRuns::AsCheck;
+            let checks = self.entries().iter().any(is_check).then(|| stage.commands.script_checks());
+            if self.checks.as_deref() != checks.as_ref() {
+                self.checks = checks.map(Arc::new);
+                is_other = true;
             }
         }
         if self.is_active() {
@@ -132,6 +142,10 @@ impl Known {
 
     pub(crate) fn list(&self) -> Option<&Arc<EntryListOwned>> {
         self.list.as_ref()
+    }
+
+    pub(crate) const fn checks(&self) -> Option<&Arc<ChecksOwned>> {
+        self.checks.as_ref()
     }
 
     pub(crate) fn entries(&self) -> &[ScriptEntryInfoOwned] {

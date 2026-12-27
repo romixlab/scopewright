@@ -15,6 +15,10 @@ use sw_api_types::{AreaOwned, TargetOwned};
 use ww_api::prelude::*;
 use ww_si::Millis;
 
+pub use tour::Caption;
+#[cfg(feature = "std")]
+pub use tour::CaptionOwned;
+
 /// Most actors the presence stream lists.
 pub const PRESENCE_MAX: usize = 32;
 /// Longest marker name, in bytes.
@@ -143,6 +147,15 @@ pub trait ViewApi {
     /// Pauses the timeline and shows `text` with a Next button; answers once the person pressed it, and play goes on.
     #[effect(edit)]
     fn wait_next(text: MaxLen<&'i str, CAPTION_MAX>) -> Result<(), ViewError>;
+
+    /// The caption now; `None` for none.
+    #[effect(read)]
+    fn captioned() -> Result<Option<Caption<'i>>, ViewError>;
+
+    /// Presses the Next button of the caption: whoever waits for it goes on. Without one nothing happens. Persons alone may
+    /// call it.
+    #[effect(edit)]
+    fn next() -> Result<(), ViewError>;
 }
 
 /// The longest [ViewApi::glide].
