@@ -1,8 +1,10 @@
 //! What the person set for the next start, held once for the start pages and the panels of all windows (AI-38).
 
 use super::folder::From;
-use super::remote::command_of;
-use super::{Choice, Place, StartPage};
+#[cfg(not(target_arch = "wasm32"))]
+use super::looked::Look;
+use super::looked::Looks;
+use super::{Choice, StartPage};
 use std::collections::BTreeMap;
 use std::path::{Path, PathBuf};
 use sw_across::Across;
@@ -44,12 +46,28 @@ pub(super) fn project_of(commands: &Commands, session: SessionId) -> Project {
     Project { session, file, folder }
 }
 
+/// Another PC that the cards start programs on.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(super) struct Pc {
+    /// It as `ssh` takes it: a name of its settings, or `user@host`.
+    pub(super) host: String,
+    /// The folder there; empty for the home folder.
+    pub(super) folder: String,
+}
+
+impl Pc {
+    /// Its name in the name of an agent: `build-1` of `ann@build-1.example.org`.
+    pub(super) fn short(&self) -> String {
+        sw_agent::short_host(&self.host)
+    }
+}
+
 /// What is set for every project alike.
 #[derive(Debug, Clone, PartialEq)]
 pub(super) struct Picks {
-    /// Where the panel starts an agent: [Place::Here] or [Place::There].
-    pub(super) place: Place,
-    /// The agent on another PC, as its fields have it.
+    /// The PC the cards start programs on; `None` for this one. The app starts with this one.
+    pub(super) pc: Option<Pc>,
+    /// The agent on another PC that starts next, as the fields of the form have it.
     pub(super) far: Remote,
     /// The files the person named, by the program's name.
     pub(super) given: BTreeMap<&'static str, PathBuf>,
@@ -61,10 +79,10 @@ impl Default for Picks {
             name: String::new(),
             host: String::new(),
             preset: Preset::Claude,
-            command: command_of(Preset::Claude).to_owned(),
+            command: Remote::own_command(Preset::Claude).to_owned(),
             folder: String::new(),
         };
-        Self { place: Place::Here, far, given: BTreeMap::new() }
+        Self { pc: None, far, given: BTreeMap::new() }
     }
 }
 
@@ -72,6 +90,8 @@ impl Default for Picks {
 #[derive(Default)]
 struct Shared {
     picks: Picks,
+    /// What the app found on other PCs.
+    looks: Looks,
     /// The folder on this PC that the person typed, by project; an empty one is the project's own.
     folders: Vec<(Project, String)>,
     /// The starts asked for outside of their tiles.
@@ -121,6 +141,25 @@ pub(crate) fn wanted(ctx: &egui::Context, tile: TileId) -> Option<Choice> {
     })
 }
 
+/// Notes that a look at the PC `host` begins, for all windows; whether it may ([Looks::begin]).
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn begin_look(ctx: &egui::Context, host: &str) -> bool {
+    let across = Across::of(ctx);
+    // asked in each frame: only one that begins wakes the windows
+    across.with(|shared: &mut Shared| shared.looks.begin(host)) && across.change(|_: &mut Shared| true)
+}
+
+/// The look at the PC `host` is over and found `look`.
+#[cfg(not(target_arch = "wasm32"))]
+pub(super) fn end_look(across: &Across, host: &str, look: Look) {
+    across.change(|shared: &mut Shared| shared.looks.keep(host, look));
+}
+
+/// Lets the PC `host` be looked at once more.
+pub(super) fn look_again(ctx: &egui::Context, host: &str) {
+    Across::of(ctx).change(|shared: &mut Shared| shared.looks.forget(host));
+}
+
 /// How often this PC's file of the agents changed, for the window of `ctx`, which is drawn again at the next change.
 #[cfg(not(target_arch = "wasm32"))]
 pub(super) fn changes(ctx: &egui::Context) -> u64 {
@@ -156,6 +195,7 @@ impl StartPage {
     pub(crate) fn pull(&mut self, ctx: &egui::Context, project: Option<&Project>) {
         Across::of(ctx).show(ctx, |shared: &mut Shared| {
             self.picks.clone_from(&shared.picks);
+            self.there = self.picks.pc.as_ref().and_then(|pc| shared.looks.of(&pc.host)).cloned();
             self.project = project.cloned();
             let Some(project) = project else { return };
             let own = project.folder.as_ref().map(|folder| folder.display().to_string());
@@ -186,7 +226,8 @@ impl StartPage {
 
 #[cfg(test)]
 mod tests {
-    use super::{Project, StartPage};
+    use super::super::looked::Look;
+    use super::{Pc, Project, StartPage};
     use sw_across::Across;
     use sw_api::sw_api_types::SessionId;
 
@@ -215,6 +256,28 @@ mod tests {
         let mut there = StartPage::default();
         there.pull(&other, Some(&OTHER));
         assert_eq!(there.picks.far.host, "build", "a PC is no project's");
+    }
+
+    #[test]
+    fn what_a_look_found_shows_in_every_window_until_the_person_looks_again() {
+        let across = Across::default();
+        let (one, other) = (egui::Context::default(), egui::Context::default());
+        let _joined = (across.join(&one), across.join(&other));
+        let there = |ctx: &egui::Context| {
+            let mut page = StartPage::default();
+            page.pull(ctx, None);
+            page.there
+        };
+        StartPage::default().on_shared(&one, None, |page| {
+            page.picks.pc = Some(Pc { host: "build".to_owned(), folder: String::new() });
+        });
+        assert_eq!(there(&other), None);
+        assert!(super::begin_look(&one, "build") && !super::begin_look(&other, "build"));
+        assert_eq!(there(&other), Some(Look::Runs));
+        super::end_look(&across, "build", Look::Asks);
+        assert_eq!(there(&one), Some(Look::Asks));
+        super::look_again(&other, "build");
+        assert_eq!(there(&one), None);
     }
 
     #[test]

@@ -38,22 +38,24 @@ pub(super) enum State {
     Plain,
     /// One starts now.
     Starting,
-    /// It is not on this PC; the page tells how to get it.
+    /// It is not on the PC; the page tells how to get it.
     Missing(&'static str),
-    /// It starts on another PC.
+    /// It starts on another PC, which the tile names.
     There,
-    /// It does not start on another PC.
-    HereOnly,
+    /// It starts on another PC, where `ssh` asks something first.
+    Asks,
 }
 
 /// The tile of a program.
 pub(super) struct Tile<'a> {
     pub(super) preset: Preset,
     pub(super) state: State,
+    /// The other PC it starts on, short; `None` for this one.
+    pub(super) pc: Option<&'a str>,
     /// Why it cannot start.
     pub(super) off: Option<&'a str>,
     /// What a click does.
-    pub(super) does: &'a str,
+    pub(super) does: String,
 }
 
 /// Lays out `text` in one line at most `width` wide, its end cut.
@@ -139,9 +141,9 @@ impl Tile<'_> {
             ui.painter().galley(at, title, text);
             self.state_ui(ui, Rect::from_min_max(at + vec2(0.0, body.line_height), inner.max));
         }
-        let response = Tip::new(format!("Start {name}")).text(self.does).off_because(self.off).show(response);
+        let response = Tip::new(format!("Start {name}")).text(self.does.as_str()).off_because(self.off).show(response);
         if let State::Missing(page) = self.state {
-            get(ui, rect.shrink2(PAD), (name, page));
+            get(ui, rect.shrink2(PAD), (name, page), self.pc);
         }
         is_on && response.clicked()
     }
@@ -150,12 +152,13 @@ impl Tile<'_> {
     fn state_ui(&self, ui: &mut Ui, rect: Rect) {
         let tokens = Tokens::of_ui(ui);
         let colors = &tokens.colors;
+        let on = self.pc.map(|pc| format!("on {pc}")).unwrap_or_default();
         let (text, color) = match self.state {
             State::Plain => return,
             State::Starting => ("starting", colors.status.info.solid),
             State::Missing(_) => ("not found", colors.warn),
-            State::There => ("over ssh", colors.text_muted),
-            State::HereOnly => ("only on this PC", colors.text_muted),
+            State::There => (on.as_str(), colors.text_muted),
+            State::Asks => ("ssh asks in the tile", colors.text_muted),
         };
         let mut at = rect.min;
         if self.state == State::Starting {
@@ -171,8 +174,9 @@ impl Tile<'_> {
     }
 }
 
-/// Draws the way to the `page` that tells how to install `name`, in the corner of its tile's `inner`.
-fn get(ui: &mut Ui, inner: Rect, (name, page): (&str, &str)) {
+/// Draws the way to the `page` that tells how to install `name`, in the corner of its tile's `inner`; `pc` is the other PC it is
+/// missing on.
+fn get(ui: &mut Ui, inner: Rect, (name, page): (&str, &str), pc: Option<&str>) {
     let corner = UiBuilder::new().max_rect(inner).layout(Layout::right_to_left(egui::Align::Min));
     let mut corner = ui.new_child(corner);
     // Not the link's own colour: that is the app's red, which stands for trouble here.
@@ -180,7 +184,11 @@ fn get(ui: &mut Ui, inner: Rect, (name, page): (&str, &str)) {
     let link = corner.link(egui::RichText::new("Get it").small().underline().color(color));
     let label = format!("How to install {name}");
     link.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, label.as_str()));
-    let does = format!("Opens {page} in your browser. The panel looks again when you come back");
+    let then = match pc {
+        Some(pc) => format!("Install it on {pc}, then look again there"),
+        None => "The panel looks again when you come back".to_owned(),
+    };
+    let does = format!("Opens {page} in your browser. {then}");
     if Tip::new(label.as_str()).text(does).show(link).clicked() {
         ui.ctx().open_url(egui::OpenUrl::new_tab(page));
     }

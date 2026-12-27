@@ -15,6 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `scopewright check FILE` runs a project's checks, exits with 0 or 1, and writes JSON or a report page (SCR-13).
 - Entries set to "while recording" start their scripts with a recording; scripts and agents show short notices (SCR-13).
 - Example scripts for the timeline, a guide topic for agents, and a page about entries, benches, checks and triggers (SCR-13).
+- The agent cards start Claude, Codex, Gemini or a shell on any PC of the ssh settings too (AI-32).
 - `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
 - `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
 - `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).
@@ -36,6 +37,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An example script measures power over supply into a table (DATA-9).
 - "Put in example data" on the Data page has a script make two small tables (DATA-1).
 - The agents' guide has a topic `data`: make, fill and read tables (DATA-9).
+- "Runs on" picks another PC for the cards of Claude, Codex, Gemini and Shell; missing programs say so (AI-32, AI-38).
 - `data.derive` makes a table of a track's events or samples, a histogram or a spectrum, over any span (DATA-7).
 - A table made from a track names its span, and says when the track shows another recording (DATA-7).
 - A right-click on a timeline selection makes a table of its events, samples, histogram or spectrum (DATA-7).

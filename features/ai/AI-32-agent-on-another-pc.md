@@ -4,6 +4,7 @@ title: Agent on another PC
 status: done
 summary: A tile starts an agent on another PC over ssh; it works in the open projects through the tailnet.
 code:
+  - crates/domain/sw_agent/src/far_look.rs
   - crates/domain/sw_agent/src/proof.rs
   - crates/domain/sw_agent/src/remote.rs
   - crates/domain/sw_agent/src/remote_bridge.rs
@@ -14,20 +15,34 @@ code:
   - crates/faces/sw_serve/src/handshake.rs
   - crates/faces/sw_serve/src/outside.rs
   - crates/faces/sw_serve/src/bridge.rs
+  - crates/ui/sw_agent_ui/src/start/pcs.rs
+  - crates/ui/sw_agent_ui/src/start/looked.rs
   - crates/ui/sw_agent_ui/src/start/remote.rs
+  - crates/ui/sw_agent_ui/src/start/native/look.rs
   - crates/ui/sw_agent_ui/src/start/native/remote.rs
 tests:
   - crates/faces/sw_serve/tests/it/outside.rs
   - crates/faces/sw_serve/tests/it/reach.rs
   - crates/faces/sw_serve/tests/it/reads.rs
+  - crates/ui/sw_agent_ui/src/start/there.rs
+  - crates/tests/sw_fake_agent/tests/it/far_cards.rs
   - crates/tests/sw_fake_agent/tests/it/remote.rs
 ---
 
-- The start page's part "On another PC" takes a host of the ssh settings or `user@host`, a command, a folder there and a
+- "Runs on", on top of the panel (AI-38) and of the start page, picks this PC, one used before or a host of the ssh settings.
+  The cards of Claude, Codex, Gemini and Shell then start there. A name that `ssh` could read as an option is not offered.
+- Once a PC is picked the app looks there which of the programs its login shell finds: one `ssh` without a terminal, which
+  asks nothing and takes in no unknown host key, for at most 10 seconds. One look runs at a time, and its answer holds while
+  the app runs or until "Look again there". Nothing connects before a PC is picked.
+- A program that is missing there is "not found", with the way to get it. Where the look does not get in, the cards stay on
+  and say "ssh asks in the tile".
+- Gemini takes no MCP server for one start, so it gets the variables below only: its settings there need the server. A shell
+  gets them too, and no agent runs in it by itself.
+- The start page's part "On another PC", for a command, folder or name of one's own, takes a host of the ssh settings or `user@host`, a command, a folder there and a
   name. Started ones are kept on this PC only: start again, edit, forget. A project never names the PC:
   it keeps the agent, its comments and its acts under the name without it, `Claude` or `Claude 2`.
 - `ssh -t` runs in the tile. The person's ssh settings hold; ssh asks about an unknown host or a password in the terminal.
-- Scopewright knows nothing of logins. The command may be `claude`, `codex`, a script or a wrapper. Claude and Codex get
+- Scopewright knows nothing of logins. The command may be `claude`, `codex`, `gemini`, a script or a wrapper. Claude and Codex get
   the arguments that connect them; any command finds these variables:
 
 | Variable | What |

@@ -10,4 +10,5 @@ no tile shows it.
 - `Token`, `Seat`, `Agents`: who connects from which tile (AI-27).
 - `KeptTile`, `KeptHere`: what the project keeps of a tile, and what only this PC keeps (AI-25).
 - `Remote`, `remote_command`, `Handover`, `Door`: an agent on another PC, its start over ssh and its way back (AI-32).
+- `look_there`, `FarPrograms`: which agents another PC has, asked over ssh without a question (AI-32).
 - `line_of`: the line that hands something of the timeline to an agent (AI-29).
