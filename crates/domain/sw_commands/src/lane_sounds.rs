@@ -37,11 +37,7 @@ impl Commands {
     ///
     /// The project is the one the caller shows now. A lane it does not hold is looked for in the other open projects.
     pub fn lane_sounds(&self) -> Box<dyn LaneSounds> {
-        Box::new(OpenLanes {
-            commands: self.clone(),
-            own: self.shown().id,
-            open: Vec::new(),
-        })
+        Box::new(OpenLanes { commands: self.clone(), own: self.shown().id, open: Vec::new() })
     }
 
     /// The lane whose take the sound card `key` records onto now, in the caller's project before the other open ones;

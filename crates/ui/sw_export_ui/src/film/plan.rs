@@ -253,7 +253,11 @@ mod tests {
         assert_eq!(of(30, 1, 1), 30);
         assert_eq!(of(60, 1, 1000), 60_000);
         assert_eq!(of(30, 1000, 1), 1, "a video has a frame at least");
-        assert_eq!(plan(range(0, 1_000_000_001), None, (30, Speed::RECORDED)).frames().get(), 31, "31 begin before its end");
+        assert_eq!(
+            plan(range(0, 1_000_000_001), None, (30, Speed::RECORDED)).frames().get(),
+            31,
+            "31 begin before its end"
+        );
     }
 
     #[test]

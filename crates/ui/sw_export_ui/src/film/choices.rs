@@ -144,7 +144,11 @@ impl FilmPart {
         let other_speed = (self.how.speed != Speed::RECORDED).then_some(ONLY_AS_RECORDED);
         let chosen = self.heard(asked);
         let mut heard = if other_speed.is_some() { Heard::Nothing } else { chosen };
-        let not_own = if asked.is_xy() { "The view shows no sound" } else { "This lane is no sound" };
+        let not_own = if asked.is_xy() {
+            "The view shows no sound"
+        } else {
+            "This lane is no sound"
+        };
         let own_off = other_speed.or((!asked.is_sound()).then_some(not_own));
         let other_off = other_speed.or(asked.sounds().is_empty().then_some("The project has no other lane that is a sound"));
         PropertyRow::new("Sound").tooltip("What is heard in the video").inline().show(ui, |ui| {

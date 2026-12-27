@@ -63,8 +63,6 @@ enum GoesWith {
 #[derive(Clone)]
 pub(super) struct Spot {
     pub(super) window: WindowId,
-    /// The window in its context.
-    pub(super) viewport: ViewportId,
     pub(super) cut: Cut,
     /// What the viewer does not see there, in the window's points.
     pub(super) grey: Vec<Rect>,
@@ -159,13 +157,7 @@ impl Subject {
                     (Some(track), Cut::Place(place)) => self.lane(*track, place, &lanes(place.layer))?,
                     (_, cut) => (cut, aim.title),
                 };
-                Ok(Spot {
-                    window: aim.window,
-                    viewport: aim.viewport,
-                    cut,
-                    grey: Vec::new(),
-                    title,
-                })
+                Ok(Spot { window: aim.window, cut, grey: Vec::new(), title })
             }
             Of::Window { order, window } => {
                 let aim = Scene { windows }.aim(order)?;
@@ -173,7 +165,6 @@ impl Subject {
                 let shown = shown.ok_or(PictureError::Hidden)?;
                 Ok(Spot {
                     window: aim.window,
-                    viewport: aim.viewport,
                     cut: aim.cut,
                     grey: self.closed(shown, Rect::EVERYTHING),
                     title: aim.title,
@@ -219,7 +210,6 @@ impl Subject {
         grey.extend(tile.into_iter().flat_map(|tile| beside(outline.bounds(), tile)));
         Spot {
             window: shown.id,
-            viewport: outline.window,
             cut: Cut::Lasso(outline),
             grey,
             title: title.to_owned(),
@@ -258,7 +248,8 @@ impl AreaAt {
         Self {
             tool: match area.tool {
                 AreaTool::Rectangle => Tool::Rectangle,
-                AreaTool::Lasso => Tool::Lasso,
+                // one this version does not know has an outline too
+                AreaTool::Lasso | AreaTool::Unknown(_) => Tool::Lasso,
                 AreaTool::Stroke => Tool::Stroke,
             },
             points: area.outline.iter().map(|point| pos2(point.x, point.y)).collect(),

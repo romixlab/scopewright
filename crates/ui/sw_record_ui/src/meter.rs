@@ -429,7 +429,8 @@ pub(crate) fn voice(ui: &mut Ui, level: Percent<u8>) -> Response {
     };
     let height = Size::Row.bar();
     let (bar, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
-    paint(ui, &ui.tokens(), bar, &look, &scale, Told { scale: None, settings: &settings });
+    let t = ui.tokens();
+    paint(ui, &t, bar, &look, &scale, Told { scale: None, settings: &settings });
     response
 }
 

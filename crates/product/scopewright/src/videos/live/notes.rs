@@ -336,7 +336,6 @@ mod tests {
         let outline = Outline::new(ViewportId::ROOT, Tool::Rectangle, &line).expect("more than a click");
         Some(Spot {
             window: WindowId::of(&Context::default()),
-            viewport: ViewportId::ROOT,
             cut: Cut::Lasso(outline),
             grey: grey.to_vec(),
             title: "Tile".to_owned(),

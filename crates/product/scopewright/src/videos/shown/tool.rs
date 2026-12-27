@@ -345,7 +345,10 @@ mod tests {
 
     fn timeline(lanes: PictureRect) -> TimelineSeenOwned {
         let track = |number: u32, y: u16| TrackSeenOwned {
-            track: cut_list([TrackRef { run: RunId(1), track: TrackId(number) }]),
+            track: cut_list([TrackRef {
+                run: RunId { record: [1; 16], nonce: 1 },
+                track: TrackId(number.into()),
+            }]),
             name: cut_text("SDA"),
             rect: rect(10, y, 500, 40),
             scale: None,

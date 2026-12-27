@@ -313,11 +313,11 @@ fn what(ctx: &Context, of: Subject) -> String {
         Subject::Track(_) | Subject::Lane(_) => "a lane".to_owned(),
         Subject::Area(_) => "an area you drew".to_owned(),
         Subject::Xy(_) => "an XY view".to_owned(),
+        Subject::Unknown(_) => "a part of the app".to_owned(),
     }
 }
 
 /// What a click on a note opens.
-#[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a browser page opens no program"))]
 #[derive(Clone, Copy)]
 enum Opens {
     File,

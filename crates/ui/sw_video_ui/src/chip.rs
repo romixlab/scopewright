@@ -59,7 +59,9 @@ impl Running {
         let is_paused = match info.state {
             ClipStateOwned::Filming => false,
             ClipStateOwned::Paused => true,
-            ClipStateOwned::Rendering(_) | ClipStateOwned::Ready(_) | ClipStateOwned::Failed { .. } => return None,
+            ClipStateOwned::Rendering(_) | ClipStateOwned::Ready(_) | ClipStateOwned::Failed { .. } | ClipStateOwned::Unknown(_) => {
+                return None;
+            }
         };
         Some(Self {
             clip: info.clip,

@@ -120,6 +120,9 @@ eventfull_audio_in = { workspace = true }
 sw_session_host = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# films: their pictures, and the file they are written to (PLAT-82, PLAT-83)
+eventfull_export_picture = { workspace = true }
+eventfull_export_video = { workspace = true }
 sw_serve = { workspace = true }
 # files and a picture on the clipboard, which egui tells nothing of, and the picture as a PNG (DATA-1)
 arboard = { workspace = true }

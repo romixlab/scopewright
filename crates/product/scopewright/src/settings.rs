@@ -5,6 +5,7 @@
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_across::Across;
+use sw_settings::VideoSettings;
 use ve_theme::settings::SettingsUi;
 
 pub use ve_settings::Sources;
@@ -78,6 +79,25 @@ impl Shared {
     /// Why changes since the last call were not saved.
     pub(crate) fn take_failed(&self) -> Vec<String> {
         std::mem::take(&mut *self.0.failed.lock().unwrap_or_else(PoisonError::into_inner))
+    }
+
+    /// Keeps the choices of the film tool in the user's file. A change reaches every window in its next frame, and one that
+    /// is not saved is told as [Self::take_failed].
+    pub(crate) fn keep_video(&self, ctx: &egui::Context, video: &VideoSettings) {
+        let mut layered = self.layered();
+        let before = layered.settings().video.clone();
+        let VideoSettings { frame_rate, pointer, sound, card } = video;
+        let kept = [
+            (*frame_rate != before.frame_rate).then(|| layered.set("video.frame_rate", frame_rate)),
+            (*pointer != before.pointer).then(|| layered.set("video.pointer", pointer)),
+            (*sound != before.sound).then(|| layered.set("video.sound", sound)),
+            (*card != before.card).then(|| layered.set("video.card", card)),
+        ];
+        drop(layered);
+        let failed = kept.into_iter().flatten().filter_map(Result::err).map(|error| error.to_string());
+        self.0.failed.lock().unwrap_or_else(PoisonError::into_inner).extend(failed);
+        self.0.version.fetch_add(1, Ordering::Release);
+        Across::of(ctx).wake_all();
     }
 
     fn version(&self) -> u64 {

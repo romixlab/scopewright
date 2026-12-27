@@ -44,7 +44,7 @@ fn filmed(folder: &Path, size: [u32; 2], frames: u64, shows: &[ShownStretch], pa
     }
     film.end(Duration::from_nanos(at(frames))).expect("it ends");
     let clips = Clips::default();
-    let teller = clips.begin(NewClip { by: ActorId(1), job: None }).expect("room");
+    let teller = clips.begin(NewClip { by: ActorId(1), job: None, stays: false }).expect("room");
     teller.began(Began {
         title: "Timeline: motor".to_owned(),
         file,

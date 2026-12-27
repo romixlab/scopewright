@@ -48,6 +48,7 @@ mod import;
 mod joining;
 mod kept_grants;
 mod lane_list;
+mod lane_sounds;
 mod lanes;
 mod layouts;
 mod leaving;

@@ -142,8 +142,8 @@ impl Notes {
 /// The quiet line about the film `info` of `who`.
 fn quiet(who: &str, info: &ClipInfoOwned) -> String {
     match &info.state {
-        ClipStateOwned::Failed { why } => format!("{who}'s video of {} failed: {why}", info.title),
-        _ => format!("{who} filmed {}, {}", info.title, clock(info.length)),
+        ClipStateOwned::Failed { why } => format!("{who}'s video of {} failed: {}", info.title.as_str(), why.as_str()),
+        _ => format!("{who} filmed {}, {}", info.title.as_str(), clock(info.length)),
     }
 }
 
@@ -199,7 +199,7 @@ fn settled(ui: &mut Ui, t: &Tokens, info: &ClipInfoOwned) -> Option<Done> {
         ClipStateOwned::Failed { why } => {
             let is_closed = toned(ui, t, Tone::Crit, |ui| {
                 let is_closed = head(ui, "There is no video");
-                ui.muted_label(format!("{}: {why}", info.title));
+                ui.muted_label(format!("{}: {}", info.title.as_str(), why.as_str()));
                 is_closed
             });
             return is_closed.then_some((clip, None));

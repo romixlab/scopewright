@@ -17,13 +17,15 @@ mod sound;
 mod store;
 mod voice;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use disk::SystemDisk;
 pub use disk::{Disk, DiskWatch, Room};
 #[cfg(feature = "test-support")]
 pub use fake::{FakeDisk, FakeReader, FakeVoices};
-pub use film::{Film, FilmError};
+pub use film::{Film, FilmError, discard, recover};
 pub use limits::{FRAMES_QUEUED_MAX, FREE_MIN, VOICE_QUEUED_MAX};
 pub use names::free_name;
 pub use read::{ClipRead, ClipReader, FileReader};
 pub use sound::{Heard, LaneSounds, SoundLost, heard};
-pub use store::{Began, ClipTeller, Clips, Looks, NewClip, Progress};
+pub use store::{Began, ClipTeller, Clips, Looks, NewClip, Progress, RoomSaid};
 pub use voice::{Voice, VoiceLost};

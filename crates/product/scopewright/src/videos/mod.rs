@@ -11,7 +11,7 @@ mod live;
 #[path = "live/absent.rs"]
 mod live;
 mod render;
-mod shown;
+pub(crate) mod shown;
 
 use eframe::egui::Rect;
 use sw_across::WindowId;
@@ -19,9 +19,6 @@ use sw_api::sw_picture_api::video::ClipId;
 use ww_si::Percent;
 
 pub(crate) use live::{Films, follow, follow_drawn};
-
-// The edge of the crate map; it goes once `shown` names the crate.
-use sw_video_ui as _;
 
 /// A film of the screen, for its outline and its chip.
 #[derive(Debug, Clone, Copy, PartialEq)]

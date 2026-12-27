@@ -145,10 +145,7 @@ fn a_note_before_the_first_moment_still_counts() {
 
 #[test]
 fn muted_and_another_speed_are_silence() {
-    let fast = Heard {
-        speed: Speed { times: 2, over: 1 },
-        ..note(0, 0, Some(LANE))
-    };
+    let fast = Heard { speed: Speed { times: 2, over: 1 }, ..note(0, 0, Some(LANE)) };
     let mut lane = Indexed::new(48_000);
     for notes in [vec![], vec![note(0, 0, None)], vec![fast]] {
         let film = left(&notes, [0, SECOND], &mut lane);

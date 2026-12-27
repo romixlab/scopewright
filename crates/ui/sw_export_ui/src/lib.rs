@@ -8,6 +8,7 @@
 
 mod asks;
 mod data;
+mod film;
 mod kinds;
 mod layers;
 mod model;
@@ -27,6 +28,6 @@ pub use eventfull_export_picture::{PictureFact, Pixels, Readiness, write_png};
 pub use model::{copy, table_facts};
 pub use photo::{Photo, PhotoSize};
 pub use picture::DrawsPicture;
-pub use request::{ExportRequest, ExportSource, First, PictureOf, PictureRequest, PictureView, RunChoice, ViewSpans};
+pub use request::{ExportRequest, ExportSource, FilmView, First, PictureOf, PictureRequest, PictureView, RunChoice, ViewSpans};
 pub use saving::{SavePicker, file_name, picker, set_picker};
 pub use windows::ExportWindows;

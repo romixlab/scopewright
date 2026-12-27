@@ -480,7 +480,10 @@ fn a_tile_that_is_not_on_screen_gives_no_film_and_leaves_no_clip() {
     let served = session.served();
     let picture = served.picture();
     let refused = while_drawn(&mut h, picture.video().start(&cx, Subject::Tile(red), HOW));
-    let hidden = wire_weaver::call::CallError::Api(PictureError::Hidden.into());
-    assert_eq!(refused.expect_err("it is behind another tab"), hidden);
+    let hidden = PictureError::Hidden.into();
+    match refused.expect_err("it is behind another tab") {
+        wire_weaver::call::CallError::Api(why) => assert_eq!(why, hidden),
+        other => panic!("refused by the app: {other}"),
+    }
     assert_eq!(session.commands().clips().seen(Looks::Person).len(), 0);
 }

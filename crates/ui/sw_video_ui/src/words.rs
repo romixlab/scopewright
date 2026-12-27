@@ -47,6 +47,7 @@ pub(crate) fn ended(end: ClipEnd) -> Option<&'static str> {
         ClipEnd::TileGone => Some("It ended because what it showed was closed"),
         ClipEnd::ProjectClosed => Some("It ended because the project was closed"),
         ClipEnd::CallerGone => Some("It ended because the program that began it ended"),
+        ClipEnd::Unknown(_) => Some("It ended for a reason this version does not know"),
     }
 }
 

@@ -84,7 +84,12 @@ fn move_away(h: &mut Harness<'static, State>, commands: &TestSession) {
 
 /// An app that can do all of it.
 fn able() -> HostOffer {
-    HostOffer { start_agent: Ok(()), report: Ok(()), picture: Ok(()) }
+    HostOffer {
+        start_agent: Ok(()),
+        report: Ok(()),
+        picture: Ok(()),
+        video: Ok(()),
+    }
 }
 
 #[test]

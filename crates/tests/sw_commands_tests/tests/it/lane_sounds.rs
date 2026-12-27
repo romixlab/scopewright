@@ -60,7 +60,9 @@ async fn open(bench: &Bench, file: &Path) -> TrackRef {
 
 /// The left channel of `samples` samples of `lane` from `from` on; the right one is checked to be the same.
 fn left(lanes: &mut dyn LaneSounds, lane: TrackId, from: i64, samples: u32) -> Vec<f32> {
-    let sound = lanes.samples(lane, SessionTime::new(Nanos::new(from)), Count::new(samples)).expect("the lane reads");
+    let sound = lanes
+        .samples(lane, SessionTime::new(Nanos::new(from)), Count::new(samples))
+        .expect("the lane reads");
     assert_eq!(sound.len(), samples as usize * 2, "every sample asked for");
     let sides = sound.chunks_exact(2).map(|sides| {
         assert_eq!(sides[0], sides[1], "one channel sounds on both sides");
@@ -88,7 +90,11 @@ async fn a_lane_reads_on_jumps_and_is_silent_where_it_holds_nothing() {
     // 1 000 samples take no whole nanoseconds
     for at in 0..10_i64 {
         let from = START + SECOND / 100 + at * 1_000 * SECOND / 48_000;
-        assert_eq!(left(&mut *lanes, lane.track, from, 1_000), values(481 + at as usize * 1_000, 1_000), "read on, part {at}");
+        assert_eq!(
+            left(&mut *lanes, lane.track, from, 1_000),
+            values(481 + at as usize * 1_000, 1_000),
+            "read on, part {at}"
+        );
     }
     assert_eq!(left(&mut *lanes, lane.track, START, 480), values(1, 480), "a jump back");
     let end = left(&mut *lanes, lane.track, START + SECOND - SECOND / 100, 960);
@@ -159,7 +165,10 @@ async fn a_lane_at_another_rate_does_not_drift() {
         if second == 0 || second + 1 == 60 * MINUTES as u64 {
             continue;
         }
-        let off = sound.chunks_exact(2).enumerate().map(|(at, sides)| (sides[0] - tone(at % PERIOD[1], PERIOD[1])).abs());
+        let off = sound
+            .chunks_exact(2)
+            .enumerate()
+            .map(|(at, sides)| (sides[0] - tone(at % PERIOD[1], PERIOD[1])).abs());
         let most = off.fold(0.0, f32::max);
         assert!(most < 0.003, "less than half a sample off in second {second}: {most}");
     }
