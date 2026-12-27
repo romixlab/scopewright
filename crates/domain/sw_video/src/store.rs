@@ -3,7 +3,11 @@
 //! A person sees every clip, an agent its own. The app that makes a film tells of it through a [ClipTeller]; one that is
 //! dropped before the end tells that the film failed. A film of the screen that
 //! had no frame yet leaves the list instead.
+//!
+//! The file of a person's clip stays. That of an agent's stays once somebody asked for it, saved it or clicked it; the
+//! others are named by [Clips::unwanted] as the app closes.
 
+use crate::limits::UNWANTED_MAX;
 use crate::read::ClipRead;
 use futures_channel::oneshot;
 use std::collections::VecDeque;
@@ -34,6 +38,19 @@ pub struct NewClip {
     pub by: ActorId,
     /// The job that draws it; `None` for a film of the screen.
     pub job: Option<JobId>,
+    /// Whether its file stays without anybody asking for it: a person's does.
+    pub stays: bool,
+}
+
+/// What the person said to a film for which the disk runs short.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum RoomSaid {
+    /// Nothing yet, or nobody asked.
+    Nothing,
+    /// It may go on, down to [FREE_MIN](crate::FREE_MIN).
+    GoOn,
+    /// It ends.
+    Stop,
 }
 
 /// What is known of a film with its first frame.
@@ -66,6 +83,10 @@ struct Clip {
     info: ClipInfoOwned,
     /// `None` before its first frame.
     file: Option<PathBuf>,
+    /// Whether the file stays as the app closes.
+    stays: bool,
+    /// What the person said about the room on the disk; `None` while nobody asked.
+    room: Option<RoomSaid>,
     /// Those told once it is ready or failed.
     waiting: Vec<oneshot::Sender<()>>,
 }
@@ -77,6 +98,16 @@ impl Clip {
 
     fn is_drawn(&self) -> bool {
         matches!(self.info.state, ClipStateOwned::Rendering(_))
+    }
+
+    /// Its file, once it is whole.
+    fn whole(&self) -> Option<&PathBuf> {
+        self.file.as_ref().filter(|_| matches!(self.info.state, ClipStateOwned::Ready(_)))
+    }
+
+    /// Its file, when it is whole and nobody wants it.
+    fn unwanted(&self) -> Option<&PathBuf> {
+        self.whole().filter(|_| !self.stays)
     }
 
     fn is_seen(&self, looks: Looks) -> bool {
@@ -91,12 +122,32 @@ impl Clip {
 struct Held {
     next: u32,
     clips: VecDeque<Clip>,
+    /// The files nobody wanted of clips that left the list.
+    unwanted: Vec<(ClipId, PathBuf)>,
 }
 
 impl Held {
     fn seen(&self, looks: Looks, clip: ClipId) -> Result<&Clip, VideoError> {
         let found = self.clips.iter().find(|held| held.info.clip == clip && held.is_seen(looks));
         found.ok_or(VideoError::UnknownClip)
+    }
+
+    /// Notes that somebody wants the file of `clip`, whether it is listed or not.
+    fn keep(&mut self, clip: ClipId) {
+        self.unwanted.retain(|(left, _)| *left != clip);
+        if let Some(clip) = self.clips.iter_mut().find(|held| held.info.clip == clip) {
+            clip.stays = true;
+        }
+    }
+
+    /// Takes the clip at `index` off the list and remembers its file where nobody wanted it.
+    fn drop_out(&mut self, index: usize) {
+        let Some(clip) = self.clips.remove(index) else { return };
+        if self.unwanted.len() < UNWANTED_MAX
+            && let Some(file) = clip.unwanted()
+        {
+            self.unwanted.push((clip.info.clip, file.clone()));
+        }
     }
 }
 
@@ -126,7 +177,7 @@ impl Clips {
             let Some(oldest) = held.clips.iter().position(|clip| !clip.is_made()) else {
                 return Err(VideoError::Busy);
             };
-            held.clips.remove(oldest);
+            held.drop_out(oldest);
         }
         held.next += 1;
         let clip = ClipId(held.next);
@@ -144,7 +195,13 @@ impl Clips {
             blanked: cut_list([]),
             shows: cut_list([]),
         };
-        held.clips.push_back(Clip { info, file: None, waiting: Vec::new() });
+        held.clips.push_back(Clip {
+            info,
+            file: None,
+            stays: new.stays,
+            room: None,
+            waiting: Vec::new(),
+        });
         Ok(ClipTeller { clips: self.clone(), clip, is_done: false })
     }
 
@@ -170,10 +227,63 @@ impl Clips {
     pub fn readable(&self, looks: Looks, clip: ClipId) -> Result<ClipRead, VideoError> {
         let held = self.held();
         let clip = held.seen(looks, clip)?;
-        match (&clip.info.state, &clip.file) {
-            (ClipStateOwned::Ready(_), Some(file)) => Ok(ClipRead { file: file.clone(), info: clip.info.clone() }),
-            _ => Err(VideoError::NotReady),
-        }
+        let file = clip.whole().ok_or(VideoError::NotReady)?.clone();
+        Ok(ClipRead { file, info: clip.info.clone() })
+    }
+
+    /// The file of `clip`, for the caller who does something with it; it is kept from then on.
+    ///
+    /// # Errors
+    ///
+    /// As [Clips::readable].
+    pub fn file(&self, looks: Looks, clip: ClipId) -> Result<PathBuf, VideoError> {
+        let mut held = self.held();
+        let file = held.seen(looks, clip)?.whole().ok_or(VideoError::NotReady)?.clone();
+        held.keep(clip);
+        Ok(file)
+    }
+
+    /// Keeps the file of `clip`: somebody saved it or clicked it.
+    pub fn keep(&self, clip: ClipId) {
+        self.held().keep(clip);
+    }
+
+    /// Takes the clip `clip` that `by` began off the list; its file, for the trash.
+    ///
+    /// # Errors
+    ///
+    /// [VideoError::UnknownClip] for one that is not there or that somebody else began, [VideoError::NotReady] for one that
+    /// has no whole file.
+    pub fn take_off(&self, by: ActorId, clip: ClipId) -> Result<PathBuf, VideoError> {
+        let mut held = self.held();
+        let file = held.seen(Looks::Own(by), clip)?.whole().ok_or(VideoError::NotReady)?.clone();
+        held.clips.retain(|held| held.info.clip != clip);
+        Ok(file)
+    }
+
+    /// The files of agents that nobody asked for, for the end of the app: they are removed. A film that is still being made
+    /// is not among them.
+    pub fn unwanted(&self) -> Vec<PathBuf> {
+        let held = self.held();
+        let left = held.unwanted.iter().map(|(_, file)| file);
+        left.chain(held.clips.iter().filter_map(Clip::unwanted)).cloned().collect()
+    }
+
+    /// The clips that ask whether they may go on, as the disk runs short.
+    pub fn asking(&self) -> Vec<ClipId> {
+        let held = self.held();
+        let asks = |clip: &&Clip| clip.is_made() && clip.room == Some(RoomSaid::Nothing);
+        held.clips.iter().filter(asks).map(|clip| clip.info.clip).collect()
+    }
+
+    /// The person answers for `clip`. False ends a film of the screen and gives up a drawn one. The first answer holds; one
+    /// to a clip that does not ask does nothing.
+    pub fn answer_room(&self, clip: ClipId, goes_on: bool) {
+        self.change(clip, |clip| {
+            if clip.room == Some(RoomSaid::Nothing) {
+                clip.room = Some(if goes_on { RoomSaid::GoOn } else { RoomSaid::Stop });
+            }
+        });
     }
 
     /// Ready once `clip` is ready or failed; at once when it is, or is not there.
@@ -269,6 +379,20 @@ impl ClipTeller {
                 clip.info.blanked = cut_list(clip.info.blanked.iter().copied().chain([why]));
             }
         });
+    }
+
+    /// The disk runs short: the person is asked, once for each film.
+    pub fn ask_room(&self) {
+        self.clips.change(self.clip, |clip| {
+            clip.room.get_or_insert(RoomSaid::Nothing);
+        });
+    }
+
+    /// What the person said since; the answer stays the same from then on.
+    pub fn room_said(&self) -> RoomSaid {
+        let held = self.clips.held();
+        let clip = held.clips.iter().find(|held| held.info.clip == self.clip);
+        clip.and_then(|clip| clip.room).unwrap_or(RoomSaid::Nothing)
     }
 
     /// Its file is whole, ended for `end`.
