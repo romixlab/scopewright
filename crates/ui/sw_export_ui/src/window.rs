@@ -1,6 +1,7 @@
-//! The export window itself: what is exported, its span, and then the choices of data or of a picture.
+//! The export window itself: what is exported, its span, and then the choices of data, of a picture or of a video.
 
 use crate::data::{DataPart, Of};
+use crate::film::{self, Asked, FilmPart};
 use crate::kinds::{self, Kind};
 use crate::picture::{DrawsPicture, PicturePart, Shown};
 use crate::request::{ExportRequest, ExportSource, First};
@@ -50,6 +51,7 @@ pub(crate) struct ExportWindow {
     span: SpanPick,
     data: DataPart,
     picture: PicturePart,
+    film: FilmPart,
 }
 
 impl ExportWindow {
@@ -69,6 +71,7 @@ impl ExportWindow {
             span: SpanPick::new(&request.spans),
             data: DataPart::new(source),
             picture: PicturePart::new(&request.picture),
+            film: FilmPart::new(&request),
             request,
         })
     }
@@ -80,37 +83,53 @@ impl ExportWindow {
         if !self.poll(ctx, (api, state), view) {
             return false;
         }
-        if self.data.in_background() {
+        if self.data.in_background() || self.film.in_background() {
             return true;
         }
         let height = ctx.content_rect().height() * HEIGHT_SHARE;
-        let outcome = Dialog::new("sw_export_ui", self.title()).width(WIDTH).show(ctx, |ui, answers| {
-            if let Some(running) = self.data.running() {
-                running.ui(ui, answers);
-                return;
-            }
-            if self.picture.is_working() {
-                self.picture.working(ui, answers);
-                return;
-            }
-            // Without a least height it would keep that of the first frame, before the formats are read.
-            ScrollArea::vertical()
-                .max_height(height)
-                .min_scrolled_height(height)
-                .show(ui, |ui| self.choices(ui, api));
-            self.answers(ui, answers, state);
-        });
+        let dialog = Dialog::new("sw_export_ui", self.title()).width(WIDTH);
+        let outcome = dialog.show(ctx, |ui, answers| self.body(ui, answers, (api, state), height));
         match outcome {
             None => true,
             Some(DialogOutcome::Answer(button)) => self.act(button, ctx, (api, state), view),
-            Some(DialogOutcome::Dismissed) if self.picture.is_working() => self.picture.stop(),
-            Some(DialogOutcome::Dismissed) => self.data.dismissed(),
+            Some(DialogOutcome::Dismissed) => self.dismissed(),
         }
+    }
+
+    /// The job that runs, else the choices in at most `height` points and the buttons.
+    fn body(&mut self, ui: &mut Ui, answers: &mut Answers<Button>, (api, state): (&Api, Option<&RenderState>), height: f32) {
+        if let Some(running) = self.data.running() {
+            running.ui(ui, answers);
+            return;
+        }
+        if self.picture.is_working() {
+            self.picture.working(ui, answers);
+            return;
+        }
+        if self.film.is_working() {
+            self.film.working(ui, answers);
+            return;
+        }
+        // Without a least height it would keep that of the first frame, before the formats are read.
+        ScrollArea::vertical()
+            .max_height(height)
+            .min_scrolled_height(height)
+            .show(ui, |ui| self.choices(ui, api));
+        self.answers(ui, answers, state);
+    }
+
+    /// The window was closed: a job goes on without it; `false` when nothing does.
+    fn dismissed(&mut self) -> bool {
+        if self.picture.is_working() {
+            return self.picture.stop();
+        }
+        self.film.dismissed() || self.data.dismissed()
     }
 
     fn title(&self) -> String {
         let of = match self.kind {
             Some(Kind::Picture) => self.picture.title(&self.request.picture),
+            Some(Kind::Film) => film::title(&self.request),
             _ => self.data.title(),
         };
         of.map_or_else(|| "Export".to_owned(), |of| format!("Export {of}"))
@@ -123,6 +142,10 @@ impl ExportWindow {
         if self.kind == Some(Kind::Picture) {
             let shown = shown(&self.request, (source, &self.span), &self.picture);
             return self.picture.act(button, (ctx, api, state), &shown, view);
+        }
+        if self.kind == Some(Kind::Film) {
+            let asked = Asked::of(&self.request, (source, &self.span));
+            return self.film.act(button, api, &asked);
         }
         let of = of((self.kind, &self.span), &self.request, source);
         self.data.act(button, (ctx, api), &of)
@@ -149,29 +172,67 @@ impl ExportWindow {
         if self.request.no_data.is_none() && !self.data.poll((ctx, api), &of) {
             return false;
         }
-        if self.kind != Some(Kind::Picture) {
-            self.picture.rest();
-            return true;
-        }
-        let shown = shown(&self.request, (source, &self.span), &self.picture);
-        self.picture.poll(ctx, state, &shown, view)
+        self.poll_view(ctx, (api, state), view)
     }
 
-    /// The choices: what, over which span, and those of the data or of the picture.
+    /// Goes on with the picture or the video, whichever is chosen: the view draws one of them at a time.
+    fn poll_view(&mut self, ctx: &Context, (api, state): (&Api, Option<&RenderState>), view: &mut dyn DrawsPicture) -> bool {
+        let Some(source) = self.request.sources.get(self.source) else {
+            return false;
+        };
+        if self.kind != Some(Kind::Picture) {
+            self.picture.rest();
+        }
+        if self.kind != Some(Kind::Film) {
+            self.film.rest();
+        }
+        match self.kind {
+            Some(Kind::Picture) => {
+                let shown = shown(&self.request, (source, &self.span), &self.picture);
+                self.picture.poll(ctx, state, &shown, view)
+            }
+            Some(Kind::Film) => {
+                let asked = Asked::of(&self.request, (source, &self.span));
+                self.film.poll(ctx, (api, state), &asked, view)
+            }
+            Some(Kind::Data(_)) | None => true,
+        }
+    }
+
+    /// What is exported, where that is known.
+    fn kind_ui(&mut self, ui: &mut Ui) {
+        let Some(mut kind) = self.kind else { return };
+        let offers = self.data.offers();
+        let off = |kind: Kind| match (kind, offers) {
+            (Kind::Picture, _) => None,
+            (Kind::Film, _) => film::off(&self.request).map(str::to_owned),
+            _ if self.request.no_data.is_some() => self.request.no_data.clone(),
+            (Kind::Data(kind), Some(offers)) => kinds::off(offers, Some(kind)),
+            (Kind::Data(_), None) => Some("The formats are not read yet".to_owned()),
+        };
+        let is_table = self.request.sources.get(self.source).is_some_and(|source| source.table_path().is_some());
+        PropertyRow::new("What").tooltip("What of the view goes into the file").inline().show(ui, |ui| {
+            kinds::kind_ui(ui, is_table, &off, &mut kind);
+        });
+        self.kind = Some(kind);
+    }
+
+    /// The span and the choices of the video.
+    fn film_choices(&mut self, ui: &mut Ui) {
+        let Some(source) = self.request.sources.get(self.source) else {
+            return;
+        };
+        self.span.ui(ui, (source, &self.request.spans), (None, film::extent(&self.request)));
+        let asked = Asked::of(&self.request, (source, &self.span));
+        self.film.choices(ui, &asked);
+    }
+
+    /// The choices: what, over which span, and those of the data, of the picture or of the video.
     fn choices(&mut self, ui: &mut Ui, api: &Api) {
-        if let Some(mut kind) = self.kind {
-            let offers = self.data.offers();
-            let off = |kind: Kind| match (kind, offers) {
-                (Kind::Picture, _) => None,
-                _ if self.request.no_data.is_some() => self.request.no_data.clone(),
-                (Kind::Data(kind), Some(offers)) => kinds::off(offers, Some(kind)),
-                (Kind::Data(_), None) => Some("The formats are not read yet".to_owned()),
-            };
-            let is_table = self.request.sources.get(self.source).is_some_and(|source| source.table_path().is_some());
-            PropertyRow::new("What").tooltip("What of the view goes into the file").inline().show(ui, |ui| {
-                kinds::kind_ui(ui, is_table, &off, &mut kind);
-            });
-            self.kind = Some(kind);
+        self.kind_ui(ui);
+        if self.kind == Some(Kind::Film) {
+            self.film_choices(ui);
+            return;
         }
         let no_span = self.picture.no_span(&self.request.picture);
         // a picture of the view as it stands is of no one track
@@ -221,14 +282,22 @@ impl ExportWindow {
         let Some(source) = self.request.sources.get(self.source) else {
             return;
         };
-        let picture = self.kind == Some(Kind::Picture);
-        let failed = if picture { self.picture.failed() } else { self.data.failed() };
+        let failed = match self.kind {
+            Some(Kind::Picture) => self.picture.failed(),
+            Some(Kind::Film) => self.film.failed(),
+            Some(Kind::Data(_)) | None => self.data.failed(),
+        };
         if let Some(failed) = failed {
             notice(ui, Tone::Crit, failed);
         }
-        if picture {
+        if self.kind == Some(Kind::Picture) {
             let shown = shown(&self.request, (source, &self.span), &self.picture);
             self.picture.answers(ui, answers, (&shown, state));
+            return;
+        }
+        if self.kind == Some(Kind::Film) {
+            let asked = Asked::of(&self.request, (source, &self.span));
+            self.film.answers(ui, answers, &asked);
             return;
         }
         if self.kind.is_none() && failed.is_none() {
@@ -252,7 +321,7 @@ fn of<'a>((kind, span): (Option<Kind>, &SpanPick), request: &ExportRequest, sour
         source,
         kind: match kind {
             Some(Kind::Data(kind)) => Some(kind),
-            Some(Kind::Picture) | None => None,
+            Some(Kind::Picture | Kind::Film) | None => None,
         },
         span: span.span(source, &request.spans),
     }

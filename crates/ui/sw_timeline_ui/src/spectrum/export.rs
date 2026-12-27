@@ -7,7 +7,7 @@ use crate::exporting::{other_project, range, source, spans};
 use sw_api::sw_session_api::{ExportKind, ExportWhatOwned, SpectrumExportOwned, SpectrumWindow};
 use sw_capture::Captures;
 use sw_commands::Commands;
-use sw_export_ui::{ExportRequest, ExportWindows, First};
+use sw_export_ui::{ExportRequest, ExportWindows, FilmView, First};
 use sw_panels::{Api, Failed, Home, notice};
 use sw_sound::WindowKind;
 use ve_basics::calls::im_promise::Promise;
@@ -126,6 +126,7 @@ pub(super) fn request(ctx: &egui::Context, (commands, captures): (&Commands, &Ca
         first: First::Kind(ExportKind::Spectrum),
         spans: spans(ctx, captures, (Some(target.span), "The span this view shows the spectrum of")),
         no_data: other_project(commands, captures).map(str::to_owned),
+        film: Err(FilmView::ONLY),
     }
 }
 
