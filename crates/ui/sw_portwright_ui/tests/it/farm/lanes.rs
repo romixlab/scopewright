@@ -22,10 +22,8 @@ const PAST_THE_LANE: Millis<u32> = Millis::new(9_000);
 /// The lane in the tile of the dongle of `index`: it has the dongle's role as its name, as the tile has.
 fn lane<'h>(h: &'h View<'_>, index: usize) -> Option<Node<'h>> {
     let name = role(index);
-    let mut named = h.query_all(By::new().predicate(move |node| {
-        let node = node.accesskit_node();
-        node.label().as_deref() == Some(name.as_str()) && node.role() == Role::Unknown
-    }));
+    let mut named =
+        h.query_all(By::new().predicate(move |node| node.label().as_deref() == Some(name.as_str()) && node.role() == Role::Unknown));
     named.next()
 }
 

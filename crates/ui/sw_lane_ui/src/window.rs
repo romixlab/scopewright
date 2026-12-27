@@ -138,7 +138,7 @@ impl Reader {
     /// The colour the person picked for `track` on the timeline.
     pub(crate) fn colour(&self, track: LaneTrack, theme: &Theme) -> Option<Color32> {
         let picked = self.colours.layout.as_ref()?.lane(track.track)?.colour?;
-        Some(theme.lane(picked))
+        Some(theme.colors.lane(picked))
     }
 }
 

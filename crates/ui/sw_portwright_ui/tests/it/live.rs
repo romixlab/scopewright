@@ -70,7 +70,7 @@ struct Stand {
 #[derive(Debug)]
 struct Track {
     currents: Vec<Current>,
-    gaps: Count<Item, usize>,
+    gaps: Count<Item, u32>,
 }
 
 impl Stand {
@@ -162,7 +162,7 @@ impl Stand {
         };
         Track {
             currents: read.items.iter().map(|item| current(&item.payload)).collect(),
-            gaps: Count::new(store.gaps(run, lane.track).len()),
+            gaps: Count::new(u32::try_from(store.gaps(run, lane.track).len()).expect("few gaps")),
         }
     }
 }
