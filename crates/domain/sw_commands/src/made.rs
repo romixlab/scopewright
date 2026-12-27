@@ -7,8 +7,7 @@ use crate::memory::{Room, room_for};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
-use sw_actors_api::ActorInfoOwned;
-use sw_api_types::{ActorId, ActorKind, EntryRef, LookupError, SessionTime, TAPE_NAME_MAX, TapeRun, TrackRef};
+use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, EntryRef, LookupError, SessionTime, TAPE_NAME_MAX, TapeRun, TrackRef};
 use sw_capture_api::{Appended, CaptureError, MADE_OPEN_MAX, MADE_TRACKS_MAX, MadeItemOwned, NewTrackOwned, NewTracksOwned};
 use sw_session::{
     AddedBy, ItemError, Joins, MadeError, MadePayload, MadeRun, MadeSamples, NewMade, SampleValues, Tape, TapeError, Tapes, Unfit, Unmade,

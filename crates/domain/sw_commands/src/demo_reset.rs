@@ -66,7 +66,7 @@ fn put_entry(session: &Session, cx: &CallContext, (range, entry): (TimeRange, &S
     let to = TargetOwned::Range(range);
     match of_script.next() {
         Some(shown) => {
-            let edit = EntryEdit { entry: Some(entry.clone()), to: Some(to) };
+            let edit = EntryEdit { entry: Some(entry.clone()), to: Some(to), source: Some(None) };
             let changed = session.edit(cx, Args::FIRST, |tapes, by| tapes.change_entry(by, (shown.id, shown.version), edit), |_| None);
             changed.map(drop)
         }
