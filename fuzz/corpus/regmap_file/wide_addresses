@@ -1,0 +1,11 @@
+format = "scopewright-regmap"
+version = 1
+id = "wide"
+chip = "Wide"
+register_address_bytes = 2
+step = "register"
+register = [
+    { address = "0x0100", name = "ID", bytes = 1 },
+    { address = "0x0101", name = "Count", bytes = 4, order = "low-first" },
+    { address = "0xffff", name = "Flags", bytes = 1, field = [{ bits = "7:4", name = "A" }, { bits = "0", name = "B", values = ["off", "on"] }] },
+]
