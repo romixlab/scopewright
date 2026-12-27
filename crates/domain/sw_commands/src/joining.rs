@@ -139,7 +139,7 @@ fn reopen(session: &Session, (folder, app_session): (&Path, u64), (captures, uns
 }
 
 /// Puts `path` in `trash`: the system's, or the app's own folder under a name not taken there.
-fn to_trash(trash: &Trash, path: &Path) -> Result<(), Box<dyn core::error::Error>> {
+pub(crate) fn to_trash(trash: &Trash, path: &Path) -> Result<(), Box<dyn core::error::Error>> {
     let dir = match trash {
         Trash::System => return Ok(trash::delete(path)?),
         Trash::Folder(dir) => dir,

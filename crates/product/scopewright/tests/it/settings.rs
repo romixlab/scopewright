@@ -182,6 +182,10 @@ fn config_show_names_the_origin_of_each_value() {
         r#"data.paths_max = "off"  # default"#.to_owned(),
         "undo.step_over = []  # default".to_owned(),
         "live.memory = 8388608  # default".to_owned(),
+        "video.frame_rate = 30  # default".to_owned(),
+        "video.pointer = true  # default".to_owned(),
+        "video.sound = true  # default".to_owned(),
+        r#"video.card = ""  # default"#.to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }

@@ -1,24 +1,76 @@
-//! An app that films without a window: each film begins at once under the rules of the real one and has a known length.
+//! An app that films without a window: each film begins at once under the rules of the real one and has a known length. Its
+//! files are films without a picture. A film of recorded time waits until the test has it drawn.
 
-use crate::{FakePhotographer, FilmOf, FilmWanted, RenderWanted, Videographer};
+use crate::{Commands, FakePhotographer, FilmOf, FilmWanted, RenderWanted, Videographer};
+use eventfull_export_video::{Encoder, FilmSettings, Sound, Sounds};
+use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex};
+use std::time::Duration;
+use sw_jobs::Ended;
 use sw_picture_api::PictureError;
-use sw_picture_api::video::{ClipEnd, ClipId, ClipSpan, ShownStretch, Speed};
+use sw_picture_api::video::{ClipEnd, ClipId, ClipSound, ClipSpan, SceneSound, ShownStretch, Speed};
 use sw_session_host::lock::locked;
 use sw_video::{Began, ClipTeller, Progress};
 use wire_weaver::call::BoxFuture;
-use ww_si::{Bytes, Count};
+use ww_si::{Bytes, Count, Permille};
 
 /// The length of each of its films.
 const LENGTH: ClipSpan = ClipSpan::new(4_000_000_000);
 
-/// What is known of each of its films.
-fn began(folder: &std::path::Path, clip: ClipId, title: &str) -> Began {
-    Began {
-        title: title.to_owned(),
-        file: folder.join(format!("{title} {}.mp4", clip.0)),
-        size: [64, 32],
-        sounds: Vec::new(),
+/// The width and the height of each of its films, in pixels.
+const SIZE: [u16; 2] = [64, 32];
+
+/// What a film whose job was cancelled says.
+const CANCELLED: &str = "cancelled";
+
+/// A film that began.
+struct Filming {
+    teller: ClipTeller,
+    file: PathBuf,
+    sounds: Sounds,
+}
+
+impl Filming {
+    /// Begins the film of `teller`, headed `title`, with its file in `folder`.
+    fn begin(teller: ClipTeller, (folder, title): (&Path, &str), sounds: Sounds) -> Self {
+        let file = folder.join(format!("{title} {}.mp4", teller.clip().0));
+        teller.began(Began {
+            title: title.to_owned(),
+            file: file.clone(),
+            size: SIZE,
+            sounds: match sounds {
+                Sounds::None => Vec::new(),
+                Sounds::One(Sound::Data) => vec![ClipSound::Data],
+                Sounds::One(Sound::Voice) => vec![ClipSound::Voice],
+                Sounds::Both => vec![ClipSound::Mix, ClipSound::Data, ClipSound::Voice],
+            },
+        });
+        teller.shows(ShownStretch { from: ClipSpan::new(0), playhead: None, speed: Speed::RECORDED });
+        Self { teller, file, sounds }
+    }
+
+    /// Writes its file and ends it for `end`.
+    fn end(self, end: ClipEnd) {
+        let bytes = self.write();
+        self.teller.grew(Progress {
+            length: LENGTH,
+            bytes,
+            frames: Count::new(40),
+            missed: Count::new(0),
+        });
+        self.teller.ready(end);
+    }
+
+    /// Writes a black and silent film.
+    fn write(&self) -> Bytes<u64> {
+        std::fs::create_dir_all(self.file.parent().expect("it lies in a folder")).expect("the folder of a test");
+        let file = std::fs::File::create(&self.file).expect("a file of a test");
+        let settings = FilmSettings { size: SIZE.map(u32::from), rate_max: 30, sounds: self.sounds };
+        let mut film = Encoder::new(file, settings).expect("a film starts");
+        let black = vec![0; usize::from(SIZE[0]) * usize::from(SIZE[1]) * 4];
+        film.frame(Duration::ZERO, &black).expect("a frame of its size");
+        let (filmed, _file) = film.finish(Duration::from_nanos(LENGTH.get())).expect("it has a frame");
+        Bytes::new(filmed.bytes)
     }
 }
 
@@ -26,14 +78,21 @@ fn began(folder: &std::path::Path, clip: ClipId, title: &str) -> Began {
 pub struct FakeVideographer {
     /// The app whose tiles it films.
     app: Arc<FakePhotographer>,
-    filming: Mutex<Vec<ClipTeller>>,
+    filming: Mutex<Vec<Filming>>,
     films: Mutex<Vec<FilmWanted>>,
+    /// The films of recorded time not drawn yet, in the order asked.
+    drawing: Mutex<Vec<(RenderWanted, ClipTeller)>>,
 }
 
 impl FakeVideographer {
     /// Films the tiles of `app`.
     pub fn new(app: Arc<FakePhotographer>) -> Arc<Self> {
-        Arc::new(Self { app, filming: Mutex::default(), films: Mutex::default() })
+        Arc::new(Self {
+            app,
+            filming: Mutex::default(),
+            films: Mutex::default(),
+            drawing: Mutex::default(),
+        })
     }
 
     /// The films asked of it so far, those it refused too.
@@ -41,14 +100,35 @@ impl FakeVideographer {
         locked(&self.films).clone()
     }
 
-    fn end(teller: ClipTeller, end: ClipEnd) {
-        teller.grew(Progress {
-            length: LENGTH,
-            bytes: Bytes::new(1_000),
-            frames: Count::new(40),
-            missed: Count::new(0),
-        });
-        teller.ready(end);
+    /// The films of recorded time that wait to be drawn.
+    pub fn drawing(&self) -> Vec<RenderWanted> {
+        locked(&self.drawing).iter().map(|(wanted, _)| wanted.clone()).collect()
+    }
+
+    /// Tells `commands` that each film of recorded time that waits is half drawn.
+    pub fn draw_half(&self, commands: &Commands) {
+        for wanted in self.drawing() {
+            commands.render_progress(wanted.session, wanted.job, Permille::new(500), "drawing");
+        }
+    }
+
+    /// Draws each film of recorded time that waits, or gives up the one whose job was cancelled, and tells `commands`.
+    pub fn draw(&self, commands: &Commands) {
+        let drawing = std::mem::take(&mut *locked(&self.drawing));
+        for (wanted, teller) in drawing {
+            if wanted.stop.asked() {
+                teller.failed(CANCELLED);
+                commands.render_ended(wanted.session, wanted.job, Ended::Cancelled);
+                continue;
+            }
+            let sounds = if wanted.how.sound == SceneSound::Silent {
+                Sounds::None
+            } else {
+                Sounds::One(Sound::Data)
+            };
+            Filming::begin(teller, (&wanted.folder, "Lane"), sounds).end(ClipEnd::Done);
+            commands.render_ended(wanted.session, wanted.job, Ended::Done);
+        }
     }
 }
 
@@ -61,9 +141,14 @@ impl Videographer for FakeVideographer {
         let begun = match refusal {
             Some(why) => Err(why),
             None => {
-                teller.began(began(&wanted.folder, teller.clip(), "Timeline"));
-                teller.shows(ShownStretch { from: ClipSpan::new(0), playhead: None, speed: Speed::RECORDED });
-                locked(&self.filming).push(teller);
+                let sounds = match (wanted.how.sound, wanted.voice.is_some()) {
+                    (true, true) => Sounds::Both,
+                    (true, false) => Sounds::One(Sound::Data),
+                    (false, true) => Sounds::One(Sound::Voice),
+                    (false, false) => Sounds::None,
+                };
+                let film = Filming::begin(teller, (&wanted.folder, "Timeline"), sounds);
+                locked(&self.filming).push(film);
                 Ok(())
             }
         };
@@ -72,17 +157,13 @@ impl Videographer for FakeVideographer {
     }
 
     fn stop(&self, clip: ClipId, end: ClipEnd) {
-        let stopped: Vec<_> = locked(&self.filming).extract_if(.., |teller| teller.clip() == clip).collect();
-        for teller in stopped {
-            Self::end(teller, end);
+        let stopped: Vec<_> = locked(&self.filming).extract_if(.., |film| film.teller.clip() == clip).collect();
+        for film in stopped {
+            film.end(end);
         }
     }
 
     fn render(&self, wanted: RenderWanted, teller: ClipTeller) {
-        if wanted.stop.asked() {
-            return teller.failed("cancelled");
-        }
-        teller.began(began(&wanted.folder, teller.clip(), "Lane"));
-        Self::end(teller, ClipEnd::Done);
+        locked(&self.drawing).push((wanted, teller));
     }
 }

@@ -11,13 +11,19 @@ publish = false
 
 [features]
 # FakeDisk, FakeReader and FakeVoices: a disk a test fills, frames without a film, cards that count who opened them
-test-support = ["dep:eventfull_audio_in"]
+test-support = []
 
 [dependencies]
 # the film's file: frames and sound in, single frames out
 eventfull_export_video = { workspace = true }
-# the refusal of a card that is not there, as the real cards answer
-eventfull_audio_in = { workspace = true, optional = true }
+# the sound of a voice, and the refusal of a card that is not there
+eventfull_audio_in = { workspace = true }
+# the font and the drawing of the times on a sheet of frames
+epaint_default_fonts = { workspace = true }
+skrifa = { workspace = true, features = ["std"] }
+vello_cpu = { workspace = true, features = ["std", "u8_pipeline"] }
+png = { workspace = true }
+logweaver_marks = { workspace = true }
 # the wait for a clip to be ready
 futures-channel = { workspace = true }
 # the date in a film's name
@@ -29,7 +35,13 @@ sw_picture_api = { workspace = true }
 sw_session_api = { workspace = true }
 ww_si = { workspace = true, features = ["std"] }
 
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the space left on the disk of a film, and the lock of the file being written
+fs4 = { workspace = true }
+
 [dev-dependencies]
+eventfull_audio_in = { workspace = true, features = ["fakes", "serve"] }
+futures-lite = { workspace = true }
 sw_video = { workspace = true, features = ["test-support"] }
 tempfile = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }

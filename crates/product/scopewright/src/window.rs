@@ -6,6 +6,7 @@
 //! brings its project back to a tab of the main window.
 
 mod desks;
+mod films;
 mod follow;
 mod recording;
 
@@ -17,11 +18,11 @@ use sw_agent_ui::{StartAsk, is_agent};
 use sw_api::sw_api_types::SessionId;
 use sw_commands::Commands;
 use sw_session_ui::{Dialogs, Files, Keeper, Notice, PickKind, ProjectTabs, Projects, Recoverer};
-use ve_app::prelude::Widget;
-use ve_app::{Layout, Shell, ShellOptions, ShellOutput, Side, Slots};
+use ve_app::{Shell, ShellOutput, Side, Slots};
 use ve_dash::{Item, Message};
 
 use crate::agent_panel::Starter;
+use crate::anchor::{Anchor, anchor};
 use crate::data_import::DataImports;
 use crate::data_outside::DataOutside;
 use crate::edit::{self, AgentsWindow, Waits};
@@ -32,10 +33,13 @@ use crate::pages::{self, AGENT_TOOL, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL
 use crate::project_settings::ProjectSettingsPage;
 use crate::record;
 use crate::record_panel::RecordTool;
+use crate::scene;
 use crate::settings;
 use crate::starts::Starts;
 use crate::tiler::Tiler;
 use crate::undo::UndoMenu;
+
+pub(crate) use films::WindowFilms;
 
 /// The bottom bar's slot of the only timeline's readout (TL-233).
 const TIMELINE_READOUT: &str = "timeline.readout";
@@ -43,42 +47,6 @@ const TIMELINE_READOUT: &str = "timeline.readout";
 const TIMELINE_TOOLS: &str = "timeline.tools";
 /// The bottom bar's slot of the window's drawing tools.
 const WINDOW_TOOLS: &str = "window.tools";
-
-/// The widget a page always holds ([Page::is_anchored]).
-pub(crate) struct Anchor {
-    /// Whether a widget is it.
-    pub(crate) is: fn(&dyn Widget) -> bool,
-    /// A new one.
-    pub(crate) new: fn() -> Box<dyn Widget>,
-}
-
-/// The widget `page` always holds: the timeline on the Timeline page, the list of the project's data on the
-/// Data page, the device list on the Devices page.
-pub(crate) fn anchor(page: Page) -> Option<Anchor> {
-    match page {
-        Page::Timeline => Some(Anchor {
-            is: sw_timeline_ui::is_timeline,
-            new: || Box::new(sw_timeline_ui::TimelinePanel::default()),
-        }),
-        Page::Devices => Some(Anchor {
-            is: sw_devices_ui::is_devices,
-            new: || Box::new(sw_devices_ui::DevicesWidget::default()),
-        }),
-        Page::Data => Some(Anchor {
-            is: sw_data_ui::is_data,
-            new: || Box::new(sw_data_ui::DataWidget::default()),
-        }),
-        Page::Captures => None,
-    }
-}
-
-/// `options` with each page's anchor as its first layout.
-pub(crate) fn anchored(options: ShellOptions) -> ShellOptions {
-    Page::ALL.into_iter().fold(options, |options, page| match anchor(page) {
-        Some(Anchor { new, .. }) => options.page_layout(page.key(), move || Layout::Widget(new())),
-        None => options,
-    })
-}
 
 /// What a window's frame asks of the app, beyond the window itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,6 +99,8 @@ pub(crate) struct Window {
     starts: Starts,
     /// The arrangements of the tiles an agent asked for (AI-28).
     pub(crate) tiler: Tiler,
+    /// The tiles on the screen as it was drawn last, until they are told.
+    drawn: Vec<scene::Tile>,
     /// What the record button reads: whether a session records.
     pub(crate) commands: Commands,
     /// The Agents window of the Edit menu, read again at each start.
@@ -141,6 +111,8 @@ pub(crate) struct Window {
     recoverer: Option<Recoverer>,
     /// The toasts of the sound inputs' takes (DEV-20); the main window's alone, so each shows once.
     inputs: Option<Inputs>,
+    /// The films of the app (PLAT-82); the main window's alone.
+    pub(crate) films: Option<WindowFilms>,
     /// The updates in the top bar's badge (PLAT-48); the main window's alone, once the app gave it a source.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) updates: Option<crate::updates::Updates>,
@@ -191,6 +163,8 @@ impl Window {
             agents: AgentsWindow::new(AgentsPanel::new(caller, now(commands))),
             recoverer: None,
             inputs: None,
+            films: None,
+            drawn: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             updates: None,
         }
@@ -199,6 +173,12 @@ impl Window {
     /// The window, also offering the spilled untitled projects left to recover (PLAT-20), calling through `api`.
     pub(crate) fn recovering(mut self, api: sw_panels::Api) -> Self {
         self.recoverer = Some(Recoverer::new(api));
+        self
+    }
+
+    /// The window, also showing the app's `films`.
+    pub(crate) fn filming(mut self, films: WindowFilms) -> Self {
+        self.films = Some(films);
         self
     }
 
@@ -305,6 +285,11 @@ impl Window {
         }
     }
 
+    /// The tiles that were on the screen as the window was drawn last, once.
+    pub(crate) fn take_drawn(&mut self) -> Vec<scene::Tile> {
+        core::mem::take(&mut self.drawn)
+    }
+
     /// Runs the File menu's action `id`. An untitled session has no file of its own to save to: Save asks where, as
     /// Save as does, except on a page that downloads.
     fn fire(&mut self, id: &str) {
@@ -334,6 +319,7 @@ impl Window {
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
         let goes_on = self.follow_starter(ui.ctx());
         let out = self.show(ui, settings, waits);
+        self.drawn = scene::drawn(ui.ctx(), &self.commands, &self.shell);
         // a project window's tiles look for their projects as it draws
         self.close_outlived();
         self.agents.show(ui.ctx(), self.shell.chrome().scope());
@@ -439,6 +425,11 @@ impl Window {
         let slots = slots
             .bottom_left(record::item(&transport))
             .bottom_content(record::TRANSPORT, |ui| pressed.set(transport.ui(ui)));
+        // a bar too narrow for all folds its left from the last on: the films and their stop buttons go late
+        let slots = match self.films.as_mut() {
+            Some(films) => films.chips(slots, ui.ctx()),
+            None => slots,
+        };
         let slots = with_timeline_bar(slots, timeline, ui.ctx());
         let slots = storage
             .into_iter()
@@ -485,6 +476,7 @@ fn with_timeline_bar<'a>(slots: Slots<'a>, bar: Option<sw_timeline_ui::AppBar>, 
     let tools = sw_timeline_ui::window_tools(ctx);
     let item = Item::slot(WINDOW_TOOLS, "Drawing tools", tools.width(ctx)).flush();
     let slots = slots.bottom_right(item).bottom_content(WINDOW_TOOLS, move |ui| tools.ui(ui));
+    let slots = films::with_tool(slots, ctx);
     let Some(bar) = bar else { return slots };
     let selection = bar.clone();
     let item = Item::slot(TIMELINE_TOOLS, "Timeline selection", bar.tools_width(ctx)).flush();

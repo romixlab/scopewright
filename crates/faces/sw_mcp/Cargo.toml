@@ -49,6 +49,8 @@ sw_layouts = { workspace = true }
 # the folders of a session on files, which an export needs
 sw_paths = { workspace = true }
 sw_fake_device = { workspace = true }
+# frames of a film that is on no disk (PLAT-82)
+sw_video = { workspace = true, features = ["test-support"] }
 # the scripts the worked calls write and run
 sw_script_rhai = { workspace = true }
 tokio = { workspace = true, features = ["io-util", "sync", "test-util"] }

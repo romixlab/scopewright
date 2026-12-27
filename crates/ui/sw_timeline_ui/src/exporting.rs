@@ -13,7 +13,7 @@ use sw_api_types::ww_si::Nanos;
 use sw_api_types::{RunId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::Commands;
-use sw_export_ui::{ExportRequest, ExportSource, RunChoice, ViewSpans};
+use sw_export_ui::{ExportRequest, ExportSource, FilmView, RunChoice, ViewSpans};
 use sw_sound::SpectrumSettings;
 use ww_api::prelude::MaxLen;
 
@@ -93,7 +93,7 @@ pub(crate) fn of_lane(
     let track = chosen.track.track;
     let source = source(commands, captures, track);
     let no_data = if chosen.track.project.is_some() {
-        Some("The lane is of a compared project: open that project to export its data")
+        Some("The lane is of a compared project: open that project to export it")
     } else if source.whats.is_empty() {
         Some("The lane holds no recording yet")
     } else {
@@ -105,6 +105,7 @@ pub(crate) fn of_lane(
         first: sw_export_ui::First::Track,
         spans: spans_of(view),
         no_data: no_data.map(str::to_owned),
+        film: no_data.map_or(Ok(FilmView::Lane(track)), Err),
     }
 }
 
@@ -119,8 +120,17 @@ pub(crate) fn source(commands: &Commands, captures: &Captures, track: TrackId) -
         whats: first.and_then(whats).unwrap_or_default(),
         channels: first.map(|first| sw_sound::channel_names(captures, (first.run, track))).unwrap_or_default(),
         is_sound: sw_jobs::spectrogram::sound_of(store, track).is_some(),
+        sounds: sounds(captures, track),
         runs: runs(commands, captures, track),
     }
+}
+
+/// The lanes of `captures` that are a sound, with their names, but the lane of `track`.
+fn sounds(captures: &Captures, track: TrackId) -> Vec<(TrackId, String)> {
+    let store = captures.store();
+    let others = store.all_layers().into_keys().filter(|other| *other != track);
+    let sounds = others.filter(|other| sw_jobs::spectrogram::sound_of(store, *other).is_some());
+    sounds.map(|other| (other, crate::names::lane_name(captures, other))).collect()
 }
 
 /// Every kind of data a file can hold of `track`; the formats say which of them the track has.

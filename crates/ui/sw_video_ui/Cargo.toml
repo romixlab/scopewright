@@ -11,7 +11,7 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
-# the armed tool of a window and what it points at
+# the outline of a dragged area, and what a line drawn over a window holds
 ve_picture = { workspace = true }
 ve_basics = { workspace = true }
 ve_theme = { workspace = true, features = ["phosphor"] }
@@ -19,15 +19,23 @@ ve_theme = { workspace = true, features = ["phosphor"] }
 sw_across = { workspace = true }
 sw_api = { workspace = true }
 sw_commands = { workspace = true }
+# where the sound cards are
+sw_devices = { workspace = true }
 sw_panels = { workspace = true }
 # the choice of the microphone and its level
 sw_record_ui = { workspace = true }
 # the clips and how each stands
 sw_video = { workspace = true }
+ww_si = { workspace = true, features = ["information", "std", "time"] }
 
 [dev-dependencies]
+egui = { workspace = true, features = ["default_fonts"] }            # text has no height without a font
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true, features = ["test-support"] }
+sw_session_host = { workspace = true, features = ["test-support"] }
 sw_ui_testkit = { workspace = true }
+sw_video = { workspace = true, features = ["test-support"] }
 
 [lints]
 workspace = true

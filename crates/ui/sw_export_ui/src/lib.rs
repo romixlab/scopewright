@@ -7,7 +7,9 @@
 //! script would export it; a picture is drawn by the view, off screen. The tests of the views that open it test it too.
 
 mod asks;
+mod button;
 mod data;
+mod film;
 mod kinds;
 mod layers;
 mod model;
@@ -27,6 +29,6 @@ pub use eventfull_export_picture::{PictureFact, Pixels, Readiness, write_png};
 pub use model::{copy, table_facts};
 pub use photo::{Photo, PhotoSize};
 pub use picture::DrawsPicture;
-pub use request::{ExportRequest, ExportSource, First, PictureOf, PictureRequest, PictureView, RunChoice, ViewSpans};
+pub use request::{ExportRequest, ExportSource, FilmView, First, PictureOf, PictureRequest, PictureView, RunChoice, ViewSpans};
 pub use saving::{SavePicker, file_name, picker, set_picker};
 pub use windows::ExportWindows;

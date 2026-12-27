@@ -4,9 +4,24 @@ use sw_commands::Commands;
 use ve_app::Shell;
 use ve_basics::StartupGuard;
 use ve_dash::{Message, MessageHandle};
+use ve_native::WindowCx;
 use ve_theme::Tone;
 
+use crate::arrange::Arrangements;
+use crate::pictures::Pictures;
+use crate::report::Reports;
 use crate::settings::Layered;
+
+/// Gives `commands` what lays tiles out, takes pictures and makes reports in the windows of `cc`.
+pub(super) fn give_desks(cc: &WindowCx<'_>, commands: &Commands) -> (Arrangements, Pictures, Reports) {
+    let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
+    commands.use_arranger(arranger);
+    let (pictures, photographer) = Pictures::new(&cc.egui_ctx, cc.render_state.clone());
+    commands.use_photographer(photographer);
+    let (reports, desk) = Reports::new(&cc.egui_ctx, cc.render_state.clone());
+    commands.use_report_desk(desk);
+    (arrangements, pictures, reports)
+}
 
 /// Gives `commands` the settings of `layered`. Each problem of a setting is a warning in the bottom bar of `shell`.
 /// Answers those of the bursts presets, as [give_bursts] does.

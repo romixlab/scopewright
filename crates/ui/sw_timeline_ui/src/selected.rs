@@ -45,12 +45,14 @@ pub struct HostOffer {
     pub report: Result<(), String>,
     /// Copy its picture ([take_area_wanted]).
     pub picture: Result<(), String>,
+    /// Film its place ([take_area_wanted]).
+    pub video: Result<(), String>,
 }
 
 impl Default for HostOffer {
     fn default() -> Self {
         let off = || Err(NO_HOST.to_owned());
-        Self { start_agent: off(), report: off(), picture: off() }
+        Self { start_agent: off(), report: off(), picture: off(), video: off() }
     }
 }
 
@@ -68,7 +70,7 @@ pub struct AreaMade {
     pub number: u64,
 }
 
-/// A selection whose picture the app is to report or copy: as if it was drawn in the window and that entry chosen.
+/// A selection the app is to report, copy or film: as if it was drawn in the window and that entry chosen.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AreaWanted {
     /// The project of the timeline.
@@ -79,7 +81,7 @@ pub struct AreaWanted {
     pub outline: Outline,
     /// The number of its [AreaMade]; 0, which none has, when no release made it: the keyboard or an agent did.
     pub number: u64,
-    /// [Choice::Report] or [Choice::CopyPicture].
+    /// [Choice::Report], [Choice::CopyPicture] or [Choice::RecordVideo].
     pub choice: Choice,
 }
 
@@ -197,7 +199,7 @@ pub fn take_area_made(ctx: &egui::Context) -> Option<AreaMade> {
     Across::of(ctx).show(ctx, |board: &mut Board| board.made.take())
 }
 
-/// The selection whose picture is to be reported or copied, once.
+/// The selection that is to be reported, copied or filmed, once.
 pub fn take_area_wanted(ctx: &egui::Context) -> Option<AreaWanted> {
     Across::of(ctx).show(ctx, |board: &mut Board| board.area.take())
 }
@@ -419,7 +421,8 @@ fn offer(commands: &Commands, selection: &Selection, (host, is_shown): (&HostOff
         agents: agents(commands, selection, host),
         comment: if is_signed { Ok(()) } else { Err(NO_PERSON.to_owned()) },
         report: host.report.clone().and(shown.clone()),
-        picture: host.picture.clone().and(shown),
+        picture: host.picture.clone().and(shown.clone()),
+        video: host.video.clone().and(shown),
     }
 }
 
@@ -465,7 +468,7 @@ fn act(ctx: &egui::Context, commands: &Commands, drawn: &mut Drawn, choice: Choi
             let what = selected(drawn).and_then(|(tracks, span)| handed(commands, (&tracks, Some(span))));
             what.map(|what| Across::of(ctx).change(|board: &mut Board| board.agent = Some((commands.focused(), what))))
         }
-        Choice::Report | Choice::CopyPicture => {
+        Choice::Report | Choice::CopyPicture | Choice::RecordVideo => {
             let now = |outline| (commands.focused(), WindowId::of(ctx), outline, 0);
             let made = made_of(drawn).cloned().map(|made| (made.session, made.window, made.outline, made.number));
             let made = made.or_else(|| outline_of(ctx, drawn).map(now)).ok_or_else(|| NOT_SHOWN.to_owned());
@@ -537,62 +540,4 @@ fn along(view: &ViewState, len: f32, tick: Tick) -> Option<f32> {
 }
 
 #[cfg(test)]
-mod tests {
-    use super::{AreaWanted, Board, HostOffer, drawing_taken, offer_drawing, take_area_wanted};
-    use egui::{Context, RawInput, ViewportId, pos2};
-    use sw_across::{Across, WindowId};
-    use sw_api_types::SessionId;
-    use sw_areas_ui::menu::Choice;
-    use ve_picture::{Outline, Tool};
-
-    fn drawn() -> Outline {
-        Outline::new(ViewportId::ROOT, Tool::Rectangle, &[pos2(10.0, 10.0), pos2(90.0, 60.0)]).expect("a drag")
-    }
-
-    /// A frame of a window without a timeline, which asks for the answer at its start.
-    fn frame(ctx: &Context) -> Option<bool> {
-        let mut answer = None;
-        let mut output = ctx.run_ui(RawInput::default(), |ui| answer = drawing_taken(ui.ctx()));
-        output.textures_delta.clear();
-        answer
-    }
-
-    #[test]
-    fn a_drawing_in_a_window_without_a_timeline_is_the_apps_after_a_whole_frame() {
-        let ctx = Context::default();
-        frame(&ctx);
-        offer_drawing(&ctx, WindowId::of(&ctx), (&drawn(), true));
-        assert_eq!(frame(&ctx), None, "a timeline of this frame may draw after the question");
-        let answers: Vec<_> = (0..2).map(|_| frame(&ctx)).collect();
-        assert!(answers.contains(&Some(false)), "{answers:?}");
-    }
-
-    #[test]
-    fn a_drawing_in_a_closed_window_is_the_apps_at_once() {
-        let ctx = Context::default();
-        frame(&ctx);
-        offer_drawing(&ctx, WindowId::at(&ctx, ViewportId::from_hash_of("closed")), (&drawn(), true));
-        assert_eq!(drawing_taken(&ctx), Some(false));
-    }
-
-    #[test]
-    fn what_the_app_is_to_do_is_taken_once() {
-        let ctx = Context::default();
-        let wanted = AreaWanted {
-            session: SessionId(3),
-            window: WindowId::of(&ctx),
-            outline: drawn(),
-            number: 1,
-            choice: Choice::Report,
-        };
-        Across::of(&ctx).change(|board: &mut Board| board.area = Some(wanted.clone()));
-        assert_eq!(take_area_wanted(&ctx), Some(wanted));
-        assert_eq!(take_area_wanted(&ctx), None);
-    }
-
-    #[test]
-    fn the_app_does_nothing_until_it_says_so() {
-        let host = HostOffer::default();
-        assert!([host.start_agent, host.report, host.picture].iter().all(Result::is_err));
-    }
-}
+mod tests;

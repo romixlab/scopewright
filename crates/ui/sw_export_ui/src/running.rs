@@ -1,7 +1,7 @@
 //! The job of an export, followed to its end.
 
+use crate::button::Button;
 use crate::model::{self, TASK, taken};
-use crate::window::Button;
 use egui::{Context, Ui};
 use sw_api::sw_session_api::{JobId, JobInfoOwned, JobStateOwned};
 use sw_api_types::ww_si::Millis;
@@ -24,6 +24,8 @@ pub(crate) struct Running {
     done: f32,
     /// What it does now.
     phase: Phase,
+    /// The phase as the job calls it.
+    told: String,
     /// The cancel sent.
     stopping: Option<Promise<(), Failed>>,
 }
@@ -59,6 +61,23 @@ impl Phase {
     }
 }
 
+/// What the window says of a job while it runs.
+pub(crate) struct Says {
+    /// What the ring waits for.
+    pub(crate) waits: &'static str,
+    /// The button that stops it, and what that does.
+    pub(crate) stop: (&'static str, &'static str),
+    /// The button that closes the window over it, and what that does.
+    pub(crate) background: (&'static str, &'static str),
+}
+
+/// What is said of the export of data.
+const OF_DATA: Says = Says {
+    waits: "The file being written",
+    stop: ("Cancel export", "Stops it and leaves no file"),
+    background: ("In background", "Closes this window; a notice tells when it is done"),
+};
+
 /// How a job ended.
 pub(crate) enum Ended {
     Written,
@@ -77,6 +96,7 @@ impl Running {
             next: 0.0,
             done: 0.0,
             phase: Phase::Writing,
+            told: String::new(),
             stopping: None,
         }
     }
@@ -104,6 +124,7 @@ impl Running {
             Ok(info) => {
                 self.done = f32::from(info.done.get()) / 1000.0;
                 self.phase = Phase::named(info.phase.as_str());
+                info.phase.as_str().clone_into(&mut self.told);
                 match info.state {
                     JobStateOwned::Running => None,
                     JobStateOwned::Done => Some(Ended::Written),
@@ -116,21 +137,27 @@ impl Running {
         }
     }
 
+    /// The phase as the job last called it; empty before the first look.
+    pub(crate) fn told(&self) -> &str {
+        &self.told
+    }
+
     /// Its progress, and what can be done while it runs.
     pub(crate) fn ui(&self, ui: &mut Ui, answers: &mut Answers<Button>) {
+        self.ui_as(ui, answers, self.phase.words(), &OF_DATA);
+    }
+
+    /// [Self::ui] with `now`, what it does now, and what `says` calls the rest.
+    pub(crate) fn ui_as(&self, ui: &mut Ui, answers: &mut Answers<Button>, now: &str, says: &Says) {
         ui.horizontal(|ui| {
-            ui.add(ProgressRing::new(self.done).waiting_for("The file being written"));
-            ui.label(self.phase.words());
+            ui.add(ProgressRing::new(self.done).waiting_for(says.waits));
+            ui.label(now);
         });
         let sent = self.stopping.is_some().then_some("The cancel is sent");
-        answers.button(
-            ActionButton::new("Cancel export", "Stops it and leaves no file").disabled_because(sent),
-            Button::Stop,
-        );
-        answers.button(
-            ActionButton::new("In background", "Closes this window; a notice tells when it is done"),
-            Button::Background,
-        );
+        let (stop, about) = says.stop;
+        answers.button(ActionButton::new(stop, about).disabled_because(sent), Button::Stop);
+        let (background, about) = says.background;
+        answers.button(ActionButton::new(background, about), Button::Background);
     }
 }
 

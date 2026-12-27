@@ -17,14 +17,13 @@ use sw_commands::{Commands, DeskKey, Order, Terminal, TileHere, TileSeen, TilesT
 use sw_layouts::tiles::Tiles;
 use sw_panels::tile::{Is, Told, give_numbers, held, tiles_told};
 use ve_app::prelude::Widget;
-use ve_app::{Grid, Open, TileKey};
+use ve_app::{Grid, Open, Shell, TileKey};
 use ve_picture::{Outline, Place};
 
 use crate::context::{self, Of};
 use crate::note_tiles as tiles;
 use crate::own_tabs;
 use crate::pages::Page;
-use crate::window::Window;
 use desks::DeskHere;
 use named::Names;
 
@@ -81,6 +80,9 @@ pub(crate) struct Shown {
     /// The desks it holds, whose tiles may be in windows of their own too.
     desks: Vec<DeskHere>,
     pub(crate) tiles: Vec<Tile>,
+    /// The tiles that were drawn in its last pass and closed at the end of it: they are on its picture.
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "only films read it, and the web makes none"))]
+    pub(crate) gone: Vec<Tile>,
 }
 
 impl Shown {
@@ -278,24 +280,39 @@ pub(crate) struct Teller<'a> {
     pub(crate) session: Option<SessionId>,
     pub(crate) is_main: bool,
     pub(crate) commands: &'a Commands,
+    /// The tiles on its screen as its shell drew them, from [drawn]; none where it drew nothing.
+    pub(crate) drawn: Vec<Tile>,
 }
 
-/// Tells the others and the commands what `window` shows, at the end of its frame.
-pub(crate) fn tell(ctx: &Context, teller: &Teller<'_>, window: &Window) {
+/// The tiles on the screen of the window `ctx` draws, once its `shell` drew them and before anything closes one.
+pub(crate) fn drawn(ctx: &Context, commands: &Commands, shell: &Shell) -> Vec<Tile> {
+    let named = |tile| name_of(commands, tile);
+    let on_screen = shell.open_widgets().filter(|open| open.frame.place(ctx).is_some());
+    on_screen.map(|open| of_open(ctx, &open, &named)).collect()
+}
+
+/// Tells the others and the commands what a window shows, its `shell` on `page`, at the end of its frame.
+pub(crate) fn tell(ctx: &Context, mut teller: Teller<'_>, (shell, page): (&Shell, Page)) {
     let named = |tile| name_of(teller.commands, tile);
-    let on_pages = || Page::ALL.into_iter().flat_map(|page| window.shell.page_widgets(page.key()));
-    let open: Vec<Open<'_>> = window.shell.open_widgets().collect();
+    let on_pages = || Page::ALL.into_iter().flat_map(|page| shell.page_widgets(page.key()));
+    let open: Vec<Open<'_>> = shell.open_widgets().collect();
     let widgets: Vec<&dyn Widget> = open.iter().map(|open| open.widget).collect();
+    let mut gone = core::mem::take(&mut teller.drawn);
+    gone.retain(|tile| open.iter().all(|open| open.tile != tile.key));
     let shown = Shown {
+        gone,
         id: teller.id,
         viewport: teller.viewport,
         session: teller.session,
         is_main: teller.is_main,
         inside: (teller.id != WindowId::at(ctx, teller.viewport)).then(|| ctx.cumulative_pass_nr()),
-        page: Id::new((teller.session, window.page().key())),
-        desks: DeskHere::all(&window.shell),
+        page: Id::new((teller.session, page.key())),
+        desks: DeskHere::all(shell),
         tiles: open.iter().map(|open| of_open(ctx, open, &named)).collect(),
     };
+    for (tile, widget) in shown.tiles.iter().zip(&widgets) {
+        tell_context(ctx, *widget, tile);
+    }
     tiles::use_tiles(ctx, teller.commands);
     tell_noted(ctx, |note| {
         let shows = |widget: &dyn Widget| context::is_noted_by(note, widget);
@@ -354,6 +371,8 @@ pub(crate) fn tell_tiles(ctx: &Context, commands: &Commands) {
         page: Id::new(("sw.tiles", WindowId::of(ctx))),
         tiles: told.into_iter().map(|told| of_told(ctx, told, &named)).collect(),
         desks: Vec::new(),
+        // they told of themselves as they were drawn
+        gone: Vec::new(),
     };
     tell_shown(ctx, commands, (shown, &[]));
 }
@@ -373,18 +392,26 @@ fn title_of(terminal: Option<Terminal>, title: &str, base: &str, named: &dyn Fn(
     }
 }
 
+/// Tells the areas of the open `widget`, the tile `tile`: once a pass, else an area holds it twice.
+fn tell_context(ctx: &Context, widget: &dyn Widget, tile: &Tile) {
+    if let Some(place) = &tile.place {
+        let of = Of {
+            place,
+            kind: tile.kind,
+            title: &tile.seen.title,
+            base_title: widget.base_title(),
+        };
+        context::tell(ctx, &of, || serde_json::to_value(widget).ok());
+    }
+}
+
 /// The tile `open`.
 fn of_open(ctx: &Context, open: &Open<'_>, named: &dyn Fn(TileId) -> Option<String>) -> Tile {
     let widget = open.widget;
     let place = open.frame.place(ctx);
     let terminal = sw_agent_ui::is_agent(widget).then(|| sw_agent_ui::tile_of(widget).map_or(Terminal::Unused, Terminal::Of));
     let project = own_tabs::project_of(widget);
-    let (kind, base_title) = (widget.typetag_name(), widget.base_title());
-    let title = title_of(terminal, widget.widget_text().text(), base_title, named);
-    if let Some(place) = &place {
-        let of = Of { place, kind, title: &title, base_title };
-        context::tell(ctx, &of, || serde_json::to_value(widget).ok());
-    }
+    let title = title_of(terminal, widget.widget_text().text(), widget.base_title(), named);
     Tile {
         seen: TileSeen {
             tile: TileNumber(0),

@@ -302,6 +302,10 @@ close_fds = { version = "0.3.2", default-features = false }
 arboard = { version = "3.6", default-features = false, features = ["image-data"] }
 # a picture's head and pixels, for a comment on an area (TL-364)
 png = { version = "0.18", default-features = false }
+# the times on a sheet of a film's frames: egui's own font, drawn without egui (PLAT-82)
+epaint_default_fonts = { version = "0.36", default-features = false }
+skrifa = { version = "0.44", default-features = false }
+vello_cpu = { version = "0.1", default-features = false }
 rustix = { version = "1", default-features = false, features = ["std", "process", "param", "system"] }
 # The version of a Portwright release (DEV-4)
 semver = { version = "1", default-features = false, features = ["std"] }
