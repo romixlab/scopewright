@@ -719,7 +719,7 @@ fn watched(exe: PathBuf, keys: Option<ve_release::manifest::Keys>, launcher: Opt
     let (tx, rx) = sync_channel(1);
     let releases = SelfManaged::start(
         config,
-        scopewright::updates::settings_of(&UpdatesRead { settings, channel_unread: false }),
+        scopewright::updates::settings_of(&UpdatesRead { settings, ..UpdatesRead::default() }),
         move || {
             // a full channel holds a signal already
             tx.try_send(()).ok();

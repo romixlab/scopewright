@@ -10,7 +10,7 @@ use sw_settings::{UpdatesChannel, UpdatesMode, UpdatesSettings};
 use vc_settings::{Layer, Problem, ProblemKind};
 use ve_launch::Launched;
 use ve_release::manifest::{Channel, KeyError, Keys};
-use ve_self_update::{Config, Hours, Mib, Mode, Secs, SelfManaged, Settings};
+use ve_self_update::{ChannelFrom, Config, Hours, Mib, Mode, Secs, SelfManaged, Settings};
 use ve_update::{Relaunch, Releases, Watcher};
 
 /// Where the release manifests are: `MANIFESTS_URL/CHANNEL.json` and its signature.
@@ -43,29 +43,33 @@ impl UpdateSource for SelfManaged {
 pub struct UpdatesRead {
     /// The values in use.
     pub settings: UpdatesSettings,
-    /// The channel is the default only because a file, or a value in it, did not read: it is nobody's choice.
-    pub channel_unread: bool,
+    /// What names the channel: only a file that reads is somebody's choice to leave nightly.
+    pub channel_from: ChannelFrom,
 }
 
 /// The setting of the update channel.
-const CHANNEL: &str = "updates.channel";
+pub(crate) const CHANNEL: &str = "updates.channel";
 
 impl UpdatesRead {
     /// The settings of `layered`. The channel counts as unread when the person's or the machine's file does not read,
     /// its own value is wrong, or nothing names it while something else in the settings is wrong, such as a misspelled
-    /// key.
+    /// key. Without a line in a file that reads it comes from elsewhere: a file that is gone or empty chooses nothing.
     #[must_use]
     pub fn of(layered: &ve_settings::Layered<sw_settings::Settings>) -> Self {
         // a project cannot set these, so its file says nothing about them
         let mut problems = layered.problems().iter().filter(|p| p.origin.layer != Layer::Project).peekable();
-        let is_named = layered.entries().iter().any(|e| e.key == CHANNEL && e.origin.layer != Layer::Default);
-        let unnamed = !is_named && problems.peek().is_some();
+        let named_by = layered.entries().iter().find(|e| e.key == CHANNEL).map_or(Layer::Default, |e| e.origin.layer);
+        let unnamed = named_by == Layer::Default && problems.peek().is_some();
         let is_bad = |p: &Problem| {
             p.kind == ProblemKind::Unreadable || (p.kind == ProblemKind::BadValue && [CHANNEL, "updates", ""].contains(&p.key.as_str()))
         };
         Self {
             settings: layered.settings().updates,
-            channel_unread: unnamed || problems.any(is_bad),
+            channel_from: match named_by {
+                _ if unnamed || problems.any(is_bad) => ChannelFrom::Unread,
+                Layer::System | Layer::User => ChannelFrom::File,
+                Layer::Default | Layer::Project | Layer::Env | Layer::Flags => ChannelFrom::Elsewhere,
+            },
         }
     }
 }
@@ -169,7 +173,7 @@ pub fn settings_of(read: &UpdatesRead) -> Settings {
             UpdatesChannel::Beta => Channel::Beta,
             UpdatesChannel::Nightly => Channel::Nightly,
         },
-        channel_unread: read.channel_unread,
+        channel_from: read.channel_from,
         check_interval: Hours(hours),
         keep_releases: settings.keep_releases.get(),
         download_max: Mib(NonZeroU32::new(download_max.get()).unwrap_or(NonZeroU32::MIN)),
@@ -227,6 +231,11 @@ mod tests {
 
     /// The updates' settings of a person whose file says `user`, in a project whose file says `project`.
     fn read(user: &str, project: &str) -> UpdatesRead {
+        read_with(user, project, None)
+    }
+
+    /// As [`read`], with the channel in the variable `env`.
+    fn read_with(user: &str, project: &str, env: Option<&str>) -> UpdatesRead {
         let folder = tempfile::tempdir().expect("a scratch folder");
         let file = |name: &str, text: &str| {
             let path = folder.path().join(name);
@@ -239,23 +248,33 @@ mod tests {
             ..Files::default()
         };
         let tool = || sw_settings::tool("0.0.0");
-        UpdatesRead::of(&Layered::load(tool(), Sources::new(&tool(), files, |_| None, Vec::new())))
+        let var = |name: &str| env.filter(|_| name == "SCOPEWRIGHT_UPDATES_CHANNEL").map(Into::into);
+        UpdatesRead::of(&Layered::load(tool(), Sources::new(&tool(), files, var, Vec::new())))
     }
 
     #[test]
-    fn a_channel_that_is_named_or_left_out_is_the_persons_choice() {
+    fn only_a_file_that_names_the_channel_is_the_persons_choice() {
         for (text, channel) in [
-            ("", UpdatesChannel::Stable),
             ("[updates]\nchannel = \"stable\"\n", UpdatesChannel::Stable),
             ("[updates]\nchannel = \"nightly\"\n", UpdatesChannel::Nightly),
             // something else is wrong, and the channel is named all the same
             ("[updates]\nchannel = \"beta\"\nmoode = \"off\"\n", UpdatesChannel::Beta),
         ] {
             let read = read(text, "");
-            assert_eq!((read.settings.channel, read.channel_unread), (channel, false), "{text}");
-            assert!(!settings_of(&read).channel_unread);
+            assert_eq!((read.settings.channel, read.channel_from), (channel, ChannelFrom::File), "{text}");
+            assert_eq!(settings_of(&read).channel_from, ChannelFrom::File);
         }
-        assert!(!self::read("", "[broken").channel_unread, "a project says nothing about updates");
+        // a file that is empty, says something else or is overruled; a project says nothing about updates
+        for (user, project, env) in [
+            ("", "", None),
+            ("[updates]\nmode = \"notify\"\n", "", None),
+            ("", "[broken", None),
+            ("[updates]\nchannel = \"nightly\"\n", "", Some("beta")),
+        ] {
+            let read = read_with(user, project, env);
+            assert_eq!(read.channel_from, ChannelFrom::Elsewhere, "{user}{project}");
+            assert_eq!(settings_of(&read).channel_from, ChannelFrom::Elsewhere);
+        }
     }
 
     #[test]
@@ -268,8 +287,8 @@ mod tests {
             "[updates]\nchannel = \"nightly\"\n[timeline]\nx = \"no end\n",
         ] {
             let read = read(text, "");
-            assert!(read.channel_unread, "{text}");
-            assert!(settings_of(&read).channel_unread, "{text}");
+            assert_eq!(read.channel_from, ChannelFrom::Unread, "{text}");
+            assert_eq!(settings_of(&read).channel_from, ChannelFrom::Unread, "{text}");
         }
     }
 }

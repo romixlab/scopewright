@@ -11,7 +11,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The update channel `nightly` offers builds of the newest work, started by hand, once a build carries its key (PLAT-84).
 - Leaving or choosing `nightly` moves the app at once, also to an older version; no update does (PLAT-84).
 - `just nightly` builds, signs and publishes the branch `nightly` by hand, `just nightly COMMIT` a chosen commit (PLAT-84).
-- The app stays on its update channel while the settings do not read, and says so in the badge (PLAT-84).
+- The app leaves `nightly` only when a settings file that reads names another channel; the badge says why it stays (PLAT-84).
+- Reset of `updates.channel` in the Settings window writes `stable` into the file (PLAT-84).
 - `just release-sign` refuses on a PC that follows the channel `nightly` or keeps a nightly release (PLAT-84).
 - `deploy/nightly-signing.sh` limits the nightly key's environment to one closed branch before it stores the key (PLAT-84).
 - `install.sh` fetches from the tag of its own release, so a nightly's installs that nightly (PLAT-84).

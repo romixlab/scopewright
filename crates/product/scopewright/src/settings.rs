@@ -59,7 +59,8 @@ impl Shared {
     /// `layered`, for the windows to share.
     pub(crate) fn new(layered: Layered) -> Self {
         Self(Arc::new(Held {
-            layered: Mutex::new(layered),
+            // stable in the file is a choice to leave nightly, no line at all is none
+            layered: Mutex::new(layered.reset_writes(crate::updates::CHANNEL)),
             version: AtomicU64::new(0),
             failed: Mutex::default(),
         }))

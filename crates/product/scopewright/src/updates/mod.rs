@@ -16,6 +16,7 @@ use sw_commands::Commands;
 use ve_theme::topbar::BadgeExtra;
 use ve_update::{CrashNotice, Relaunch, Running, UpdateBadge};
 
+pub(crate) use source::CHANNEL;
 pub use source::{KeyTexts, MANIFESTS_URL, UpdateSource, UpdatesRead, config, keys, launched, relaunch, settings_of, start, usable_keys};
 #[cfg(target_os = "linux")]
 pub use source::{LINUX_INSTALL, place};
