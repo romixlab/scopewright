@@ -147,6 +147,11 @@ impl Armed {
         locked(&self.0).runs()
     }
 
+    /// Whether the last recording has scripts: those that wait, run or ran.
+    fn has_scripts(&self) -> bool {
+        !locked(&self.0).scripts.is_empty()
+    }
+
     /// Starts no more of them, and forgets those that wait: the runs were stopped, or are by who calls it.
     pub(crate) fn stop(&self) {
         let mut state = locked(&self.0);
@@ -279,7 +284,7 @@ fn begin<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &Arc<Tra
     let Some(before) = track.armed.begin(run) else { return };
     // those of a recording whose end nobody told
     stop_runs(host, before);
-    let by = whose(&**host, by).filter(|_| track.off().is_none());
+    let by = whose(&**host, by).filter(|_| track.off().is_none() && !entries::<H>(session).is_empty());
     let Some(by) = by else { return track.armed.stop() };
     let began = host.clock().now();
     let work = follow(Arc::downgrade(host), session.key(), (run, by, began));
@@ -301,9 +306,12 @@ fn whose<H: ScriptHost>(host: &H, by: Connection) -> Option<By> {
 
 /// Stops the scripts of a recording that ended; the `on_end` of each runs.
 fn over<H: TrackHost>(host: &Arc<H>, session: &H::Session, track: &Track) {
+    let had_scripts = track.armed.has_scripts();
     track.armed.stop();
     stop_runs(host, track.armed.runs());
-    session.note(ChangeKind::Scripts);
+    if had_scripts {
+        session.note(ChangeKind::Scripts);
+    }
 }
 
 fn stop_runs<H: ScriptHost>(host: &Arc<H>, runs: Vec<ScriptRunId>) {
