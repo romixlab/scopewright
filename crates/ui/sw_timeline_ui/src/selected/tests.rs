@@ -53,5 +53,5 @@ fn what_the_app_is_to_do_is_taken_once() {
 #[test]
 fn the_app_does_nothing_until_it_says_so() {
     let host = HostOffer::default();
-    assert!([host.start_agent, host.report, host.picture].iter().all(Result::is_err));
+    assert!([host.start_agent, host.report, host.picture, host.video].iter().all(Result::is_err));
 }

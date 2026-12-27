@@ -45,12 +45,14 @@ pub struct HostOffer {
     pub report: Result<(), String>,
     /// Copy its picture ([take_area_wanted]).
     pub picture: Result<(), String>,
+    /// Film its place ([take_area_wanted]).
+    pub video: Result<(), String>,
 }
 
 impl Default for HostOffer {
     fn default() -> Self {
         let off = || Err(NO_HOST.to_owned());
-        Self { start_agent: off(), report: off(), picture: off() }
+        Self { start_agent: off(), report: off(), picture: off(), video: off() }
     }
 }
 
@@ -68,7 +70,7 @@ pub struct AreaMade {
     pub number: u64,
 }
 
-/// A selection whose picture the app is to report or copy: as if it was drawn in the window and that entry chosen.
+/// A selection the app is to report, copy or film: as if it was drawn in the window and that entry chosen.
 #[derive(Debug, Clone, PartialEq)]
 pub struct AreaWanted {
     /// The project of the timeline.
@@ -79,7 +81,7 @@ pub struct AreaWanted {
     pub outline: Outline,
     /// The number of its [AreaMade]; 0, which none has, when no release made it: the keyboard or an agent did.
     pub number: u64,
-    /// [Choice::Report] or [Choice::CopyPicture].
+    /// [Choice::Report], [Choice::CopyPicture] or [Choice::RecordVideo].
     pub choice: Choice,
 }
 
@@ -197,7 +199,7 @@ pub fn take_area_made(ctx: &egui::Context) -> Option<AreaMade> {
     Across::of(ctx).show(ctx, |board: &mut Board| board.made.take())
 }
 
-/// The selection whose picture is to be reported or copied, once.
+/// The selection that is to be reported, copied or filmed, once.
 pub fn take_area_wanted(ctx: &egui::Context) -> Option<AreaWanted> {
     Across::of(ctx).show(ctx, |board: &mut Board| board.area.take())
 }
@@ -419,7 +421,8 @@ fn offer(commands: &Commands, selection: &Selection, (host, is_shown): (&HostOff
         agents: agents(commands, selection, host),
         comment: if is_signed { Ok(()) } else { Err(NO_PERSON.to_owned()) },
         report: host.report.clone().and(shown.clone()),
-        picture: host.picture.clone().and(shown),
+        picture: host.picture.clone().and(shown.clone()),
+        video: host.video.clone().and(shown),
     }
 }
 
@@ -465,7 +468,7 @@ fn act(ctx: &egui::Context, commands: &Commands, drawn: &mut Drawn, choice: Choi
             let what = selected(drawn).and_then(|(tracks, span)| handed(commands, (&tracks, Some(span))));
             what.map(|what| Across::of(ctx).change(|board: &mut Board| board.agent = Some((commands.focused(), what))))
         }
-        Choice::Report | Choice::CopyPicture => {
+        Choice::Report | Choice::CopyPicture | Choice::RecordVideo => {
             let now = |outline| (commands.focused(), WindowId::of(ctx), outline, 0);
             let made = made_of(drawn).cloned().map(|made| (made.session, made.window, made.outline, made.number));
             let made = made.or_else(|| outline_of(ctx, drawn).map(now)).ok_or_else(|| NOT_SHOWN.to_owned());
