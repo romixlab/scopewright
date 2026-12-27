@@ -1,6 +1,6 @@
 //! `session.demo` with its data made by the Rust scenes and by the script `demo data` (SCR-13), and where the time goes.
 
-use crate::timed::{Book, Timed};
+use crate::timed::{RunTime, Timed};
 use futures_lite::future::block_on;
 use std::fmt::Write as _;
 use std::sync::Arc;
@@ -18,7 +18,7 @@ use sw_settings::{ScriptsSettings, Settings};
 use wire_weaver::CallContext;
 
 /// How often each is opened, in a session of its own.
-const OPENS: usize = 5;
+pub(crate) const OPENS: usize = 5;
 
 /// How long one demo took to open, its data made by a script of `language` or by the scenes.
 fn opened(language: Option<Arc<dyn Language>>) -> Duration {
@@ -38,10 +38,13 @@ fn opened(language: Option<Arc<dyn Language>>) -> Duration {
 }
 
 /// The shortest and the longest of some opens, with the book of the shortest.
-fn opens(language: Option<Arc<dyn Language>>) -> (Duration, Duration, Book) {
+fn opens(language: Option<Arc<dyn Language>>) -> (Duration, Duration, Vec<RunTime>) {
     let timed = language.map(|inner| Arc::new(Timed::new(inner)));
-    let mut took: Vec<(Duration, Book)> = (0..OPENS)
+    let mut took: Vec<(Duration, Vec<RunTime>)> = (0..OPENS)
         .map(|_| {
+            if let Some(timed) = &timed {
+                timed.begin();
+            }
             let whole = opened(timed.clone().map(|timed| timed as Arc<dyn Language>));
             (whole, timed.as_ref().map(|timed| timed.take()).unwrap_or_default())
         })
@@ -76,22 +79,22 @@ pub(crate) fn run() -> String {
     format!("{table}{parts}")
 }
 
-fn millis(time: Duration) -> String {
+pub(crate) fn millis(time: Duration) -> String {
     format!("{:.0} ms", time.as_secs_f64() * 1_000.0)
 }
 
-/// Where the time of one open went: the script by itself, its calls by command, what comes before and after it, and when
-/// each part of the data was begun.
-fn parts_of(from: &str, whole: Duration, book: &Book) -> String {
-    let mut table = format!("\n| Of {from} | Calls | Time |\n|---|---:|---:|\n");
-    let called: Duration = book.calls.values().map(|(_, took)| *took).sum();
-    let mut row = |what: &str, calls: usize, took| writeln!(table, "| {what} | {calls} | {} |", millis(took)).expect("a string");
-    row("the script itself, and the way to its host", 0, book.run.saturating_sub(called));
-    for (path, (calls, took)) in &book.calls {
-        row(path, *calls, *took);
+/// Where the time of one open went, run by run: when each began and ended after the demo was asked for, its calls by command,
+/// and the script by itself.
+fn parts_of(from: &str, whole: Duration, runs: &[RunTime]) -> String {
+    let mut table =
+        format!("\n| Of {from} | Began | Its calls | The script itself, and the way to its host | Ended |\n|---|---:|---|---:|---:|\n");
+    for run in runs {
+        let called: Duration = run.calls.values().map(|(_, took)| *took).sum();
+        let calls: Vec<String> = run.calls.iter().map(|(path, (calls, took))| format!("{calls} {path} {}", millis(*took))).collect();
+        let itself = millis(run.whole.saturating_sub(called));
+        let ended = millis(run.began + run.whole);
+        writeln!(table, "| `{}` | {} | {} | {itself} | {ended} |", run.makes, millis(run.began), calls.join(", ")).expect("a string");
     }
-    row("before and after the script", 0, whole.saturating_sub(book.run));
-    let begun: Vec<String> = book.made.iter().map(|at| millis(*at)).collect();
-    writeln!(table, "\nIts parts begin at {}, and it ends at {}.", begun.join(", "), millis(book.run)).expect("a string");
+    writeln!(table, "\nThe demo was open after {}.", millis(whole)).expect("a string");
     table
 }

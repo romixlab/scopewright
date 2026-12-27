@@ -1,7 +1,7 @@
 //! A language whose runs are timed: what a script takes by itself, and each command it calls.
 
 use std::collections::BTreeMap;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::{Duration, Instant};
 use sw_api_types::SessionTime;
 use sw_decode_api::DecoderKind;
@@ -11,30 +11,43 @@ use sw_script::{
 use sw_script_api::{RunProgress, ScriptUse, TextPlace};
 
 /// What a run took.
-#[derive(Default)]
-pub(crate) struct Book {
+pub(crate) struct RunTime {
+    /// The line of its text that says what it makes.
+    pub(crate) makes: String,
+    /// When it began, from [Timed::begin] on.
+    pub(crate) began: Duration,
     /// The whole run.
-    pub(crate) run: Duration,
+    pub(crate) whole: Duration,
     /// The calls of each command and their time in all.
     pub(crate) calls: BTreeMap<String, (usize, Duration)>,
-    /// When, from the start of the run, each run of tracks was made.
-    pub(crate) made: Vec<Duration>,
 }
 
-/// `inner`, whose last run of a program stands in the book.
+/// `inner`, whose runs of a program stand in the book.
 pub(crate) struct Timed {
     inner: Arc<dyn Language>,
-    book: Arc<Mutex<Book>>,
+    book: Mutex<(Instant, Vec<RunTime>)>,
 }
 
 impl Timed {
     pub(crate) fn new(inner: Arc<dyn Language>) -> Self {
-        Self { inner, book: Arc::default() }
+        Self { inner, book: Mutex::new((Instant::now(), Vec::new())) }
     }
 
-    pub(crate) fn take(&self) -> Book {
-        std::mem::take(&mut *self.book.lock().unwrap_or_else(PoisonError::into_inner))
+    /// Opens an empty book at this moment.
+    pub(crate) fn begin(&self) {
+        *locked(&self.book) = (Instant::now(), Vec::new());
     }
+
+    /// The runs since then, by when they began.
+    pub(crate) fn take(&self) -> Vec<RunTime> {
+        let mut runs = std::mem::take(&mut locked(&self.book).1);
+        runs.sort_by_key(|run| run.began);
+        runs
+    }
+}
+
+fn locked<T>(lock: &Mutex<T>) -> MutexGuard<'_, T> {
+    lock.lock().unwrap_or_else(PoisonError::into_inner)
 }
 
 impl Language for Timed {
@@ -44,9 +57,14 @@ impl Language for Timed {
 
     fn run(&self, text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
         let from = Instant::now();
-        let host: Arc<dyn Host> = Arc::new(TimedHost { inner: host.clone(), from, book: self.book.clone() });
+        let timed = Arc::new(TimedHost { inner: host.clone(), calls: Mutex::default() });
+        let host: Arc<dyn Host> = timed.clone();
         let ended = self.inner.run(text, &host, limits);
-        self.book.lock().unwrap_or_else(PoisonError::into_inner).run = from.elapsed();
+        let whole = from.elapsed();
+        let calls = std::mem::take(&mut *locked(&timed.calls));
+        let makes = text.lines().find(|line| line.starts_with("let parts")).unwrap_or_default().to_owned();
+        let (origin, runs) = &mut *locked(&self.book);
+        runs.push(RunTime { makes, began: from.duration_since(*origin), whole, calls });
         ended
     }
 
@@ -69,8 +87,7 @@ impl Language for Timed {
 /// The host of a timed run.
 struct TimedHost {
     inner: Arc<dyn Host>,
-    from: Instant,
-    book: Arc<Mutex<Book>>,
+    calls: Mutex<BTreeMap<String, (usize, Duration)>>,
 }
 
 impl Host for TimedHost {
@@ -86,11 +103,8 @@ impl Host for TimedHost {
         let from = Instant::now();
         let answer = self.inner.call(call);
         let took = from.elapsed();
-        let mut book = self.book.lock().unwrap_or_else(PoisonError::into_inner);
-        if call.path.starts_with("capture.create") {
-            book.made.push(from.duration_since(self.from));
-        }
-        let entry = book.calls.entry(call.path.clone()).or_default();
+        let mut calls = locked(&self.calls);
+        let entry = calls.entry(call.path.clone()).or_default();
         entry.0 += 1;
         entry.1 += took;
         answer
