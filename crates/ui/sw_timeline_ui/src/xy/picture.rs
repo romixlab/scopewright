@@ -1,7 +1,7 @@
 //! The XY view as a picture (TL-61) and its menu's entry "Export…", which offers that and the data of its two series.
 
 use super::{Look, PairRead, XyWidget};
-use crate::exporting::{other_project, source, spans};
+use crate::exporting::{other_project, range, source, spans};
 use crate::linked::{lane_theme, view_context};
 use crate::names::times_words;
 use crate::pictures::{fact, gpu};
@@ -18,7 +18,7 @@ use sw_across::Across;
 use sw_api_types::{TrackId, TrackPair};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::Commands;
-use sw_export_ui::{DrawsPicture, ExportRequest, First, PictureOf, PictureRequest, PictureView, Readiness, RenderState};
+use sw_export_ui::{DrawsPicture, ExportRequest, FilmView, First, PictureOf, PictureRequest, PictureView, Readiness, RenderState};
 use sw_settings::XySamplesMax;
 use ve_theme::menu::LinkButton;
 
@@ -94,6 +94,7 @@ fn request(
         first: First::Picture,
         spans: spans(ctx, captures, (selected, "The span selected on the timeline")),
         no_data: other_project(commands, captures).map(str::to_owned),
+        film: other_project(commands, captures).map_or(Ok(FilmView::Xy(pair)), Err),
     }
 }
 
@@ -121,17 +122,32 @@ struct Rest {
 pub(crate) struct Path {
     clock: Clock,
     layer: XyLayer,
+    /// The track both series are channels of; `None` of two tracks, and of a view that was on screen.
+    track: Option<TrackId>,
     look: XyLook,
     cursor: Option<Tick>,
+    /// Where the playhead stood when the picture was asked.
+    stood: Option<Tick>,
     selection: Selection,
     /// The part shown, and the size it was shown at.
     part: Option<(XyTransform, egui::Vec2)>,
     /// What still reads the path, a step a pass; `None` once it is whole.
     reading: Option<Rest>,
+    /// Why the path stops before its run does; `None` where it does not.
+    limited: Option<String>,
     /// Why it does not read.
     failed: Option<String>,
     /// The view in the context it was last drawn in.
-    built: Option<(egui::Context, XyView, Option<GpuLanes>)>,
+    built: Option<BuiltPath>,
+}
+
+/// The view of a [Path], in one context.
+struct BuiltPath {
+    ctx: egui::Context,
+    /// What the view follows: the playhead moves there.
+    own: ViewContext,
+    view: XyView,
+    lanes: Option<GpuLanes>,
 }
 
 impl Path {
@@ -141,11 +157,14 @@ impl Path {
         Some(Self {
             clock: clock.clone(),
             layer: view.path()?.clone(),
+            track: None,
             look: view.look(),
             cursor: shared.cursor,
+            stood: shared.cursor,
             selection: shared.selection,
             part: view.transform().map(|part| (part, size)),
             reading: None,
+            limited: None,
             failed: None,
             built: None,
         })
@@ -171,14 +190,22 @@ impl Path {
         Ok(Self {
             clock: captures.clock().clone(),
             layer,
+            track: (pair.x.track == pair.y.track).then_some(pair.x.track),
             look: look_of(ctx, pair).unwrap_or_else(first).into(),
             cursor: at,
+            stood: at,
             selection: Selection::default(),
             part: None,
+            limited: read.limit(),
             reading: Some(Rest { read, captures, samples_max }).filter(|rest| rest.read.done().is_some()),
             failed: None,
             built: None,
         })
+    }
+
+    /// The track both series are channels of; `None` of two tracks.
+    pub(crate) fn track(&self) -> Option<TrackId> {
+        self.track
     }
 
     /// The two series, the one across first.
@@ -186,11 +213,43 @@ impl Path {
         &self.layer.name
     }
 
+    /// The time its path covers, as far as it is read; `None` before it has a point.
+    fn covers(&self) -> Option<TickSpan> {
+        let ticks = self.layer.path.ticks();
+        ticks.first().zip(ticks.last()).and_then(|(from, to)| TickSpan::new(Tick(*from), Tick(*to)))
+    }
+
+    /// Moves the playhead: the next pass draws it there, with the light of that time.
+    ///
+    /// # Errors
+    ///
+    /// When the view does not take it.
+    pub(crate) fn go_to(&mut self, at: Tick) -> Result<(), String> {
+        self.cursor = Some(at);
+        let Some(built) = &self.built else { return Ok(()) };
+        built.own.update(|shared| shared.cursor = Some(at)).map(drop).map_err(|e| e.to_string())
+    }
+
+    /// Reads the next step of the path for a film whose playhead goes up to `end`; whether it is whole.
+    ///
+    /// # Errors
+    ///
+    /// In words, when it cannot be read, or the run has more samples than a view draws and they stop before `end`.
+    pub(crate) fn read_for_film(&mut self, end: Tick) -> Result<bool, String> {
+        let is_whole = self.read_on();
+        if let Some(why) = &self.failed {
+            return Err(why.clone());
+        }
+        match &self.limited {
+            Some(why) if is_whole && self.covers().is_none_or(|covered| covered.end() < end) => Err(why.clone()),
+            _ => Ok(is_whole),
+        }
+    }
+
     /// What the window asks about, the view being of the project `name` and `points` large on screen.
     fn request(&self, name: &str, points: egui::Vec2) -> PictureRequest {
         let mut facts = vec![fact("Project", name), fact("Series", self.layer.name.as_str())];
-        let ticks = self.layer.path.ticks();
-        let span = ticks.first().zip(ticks.last()).and_then(|(from, to)| TickSpan::new(Tick(*from), Tick(*to)));
+        let span = self.covers();
         if let Some(span) = span {
             facts.push(fact("Session time", times_words(span)));
         }
@@ -202,7 +261,7 @@ impl Path {
                 facts,
                 points,
                 no_span: Some("The picture is of the path shown: select another span on the timeline to draw that one"),
-                extent: None,
+                extent: span.map(range),
             }],
         }
     }
@@ -216,13 +275,15 @@ impl Path {
             return false;
         }
         if rest.read.done().is_none() {
+            self.limited = rest.read.limit();
             self.reading = None;
         }
         self.reading.is_none()
     }
 
-    /// The view in a context of its own, the part shown scaled to `size`; `None` where its marks are not taken.
-    fn build(&self, size: egui::Vec2) -> Option<XyView> {
+    /// The view for `ctx` in a view context of its own, the part shown scaled to `size`; `None` where its marks are not
+    /// taken.
+    fn build(&self, ctx: &egui::Context, size: egui::Vec2, state: &RenderState) -> Option<BuiltPath> {
         let own = ViewContext::new(self.clock.key());
         let marks = Shared {
             cursor: self.cursor,
@@ -241,12 +302,13 @@ impl Path {
         if let Some(part) = part {
             view.set_transform(part);
         }
-        Some(view)
+        Some(BuiltPath { ctx: ctx.clone(), own, view, lanes: gpu(ctx, state) })
     }
 }
 
 impl DrawsPicture for Path {
-    fn begin(&mut self, _of: PictureOf) -> Result<(), String> {
+    fn begin(&mut self, of: PictureOf) -> Result<(), String> {
+        self.cursor = of.at.map_or(self.stood, |at| Some(Tick(at.raw())));
         self.built = None;
         Ok(())
     }
@@ -263,10 +325,10 @@ impl DrawsPicture for Path {
             return Readiness::Waiting;
         }
         let rect = ui.available_rect_before_wrap();
-        if self.built.as_ref().is_none_or(|(ctx, ..)| ctx != ui.ctx()) {
-            self.built = self.build(rect.size()).map(|view| (ui.ctx().clone(), view, gpu(ui.ctx(), state)));
+        if self.built.as_ref().is_none_or(|built| built.ctx != *ui.ctx()) {
+            self.built = self.build(ui.ctx(), rect.size(), state);
         }
-        let Some((_, view, lanes)) = &mut self.built else {
+        let Some(BuiltPath { view, lanes, .. }) = &mut self.built else {
             return Readiness::Waiting;
         };
         let beams = lanes.as_mut().map(|lanes| lanes as &mut dyn BeamProvider);
