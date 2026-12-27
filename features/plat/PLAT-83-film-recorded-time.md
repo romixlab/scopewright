@@ -1,7 +1,7 @@
 ---
 id: PLAT-83
 title: Films drawn from recorded time
-status: planned
+status: done
 summary: A stretch of a lane or of an XY view is drawn frame by frame off screen as an MP4 file, at any speed.
 code:
   - crates/contracts/sw_picture_api/src/video.rs

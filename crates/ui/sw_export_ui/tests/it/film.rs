@@ -30,8 +30,6 @@ use ww_api::prelude::MaxLen;
 const SIZE: egui::Vec2 = vec2(1100.0, 900.0);
 /// Against a hang only: a call answers within a few frames.
 const FRAMES_MAX: usize = 500;
-/// Another lane of the project, which is a sound.
-const HUM: TrackId = TrackId(9);
 
 /// The app that draws films: it keeps what it is asked for and never ends one.
 #[derive(Default)]
@@ -94,6 +92,8 @@ struct Bench {
     h: Shown,
     drawing: Arc<Drawing>,
     track: TrackId,
+    /// Another lane, offered as a sound.
+    hum: TrackId,
     _folder: tempfile::TempDir,
 }
 
@@ -104,8 +104,8 @@ impl Bench {
         let commands = session(folder.path(), tasks.clone());
         let drawing = Arc::new(Drawing::default());
         commands.use_videographer(drawing.clone());
-        let track = lane(&commands);
-        let mut request = request(track);
+        let [track, hum] = [lane(&commands), lane(&commands)];
+        let mut request = request(track, hum);
         change(&mut request);
         let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
         let mut window = Window {
@@ -117,7 +117,7 @@ impl Bench {
         let draw = |window: &mut Window, ui: &mut Ui| window.windows.show(ui.ctx(), (&window.api, &window.home));
         let h = sw_ui_testkit::settled_with(SIZE, (manual, tasks), draw, window);
         ve_theme::setup(&h.ctx);
-        let mut bench = Self { h, drawing, track, _folder: folder };
+        let mut bench = Self { h, drawing, track, hum, _folder: folder };
         until(&mut bench.h, "the kinds", |h| choice(h, "Video").is_some());
         bench
     }
@@ -161,15 +161,15 @@ fn lane(commands: &Commands) -> TrackId {
     track.track
 }
 
-/// What a lane that is a sound of 10 s offers.
-fn request(track: TrackId) -> ExportRequest {
+/// What the lane `track`, a sound of 10 s, offers in a project where `hum` is one too.
+fn request(track: TrackId, hum: TrackId) -> ExportRequest {
     ExportRequest {
         sources: vec![ExportSource {
             name: "Hall".to_owned(),
             whats: Vec::new(),
             channels: Vec::new(),
             is_sound: true,
-            sounds: vec![(HUM, "Hum".to_owned())],
+            sounds: vec![(hum, "Hum".to_owned())],
             runs: vec![RunChoice { name: None, span: range(0, 10) }],
         }],
         picture: PictureRequest {
@@ -269,7 +269,7 @@ fn a_lane_is_drawn_as_the_window_says() {
         rate: Count::new(60),
         speed: Speed::RECORDED,
         scale: Percent::new(200),
-        sound: SceneSound::Of(HUM),
+        sound: SceneSound::Of(bench.hum),
     };
     assert_eq!(how, as_chosen);
 }
