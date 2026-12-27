@@ -17,7 +17,7 @@ use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::{Api, Failed, Started};
-use sw_script_api::{ChecksOwned, EntriesReportOwned, EntryListOwned, ScriptEntryChangeOwned, ScriptId, ScriptRunId};
+use sw_script_api::{ChecksOwned, EntriesReportOwned, EntryListOwned, EntryRuns, ScriptEntryChangeOwned, ScriptId, ScriptRunId};
 use ww_si::Index;
 
 /// The id of the scripts' lane among the timeline's view lanes: a layout names it.
@@ -56,6 +56,10 @@ pub(crate) struct Left {
     pub(crate) checks: Option<Arc<ChecksOwned>>,
     /// What the scripts do, once it was read.
     pub(crate) report: Option<Arc<EntriesReportOwned>>,
+    /// Whether the person agreed to that, as it was read last.
+    pub(crate) is_agreed: Option<bool>,
+    /// A recording goes on.
+    pub(crate) records: bool,
     pub(crate) ask: Option<Ask>,
     /// What a lane's menu offers of putting a script, while one may be open.
     pub(crate) offered: Vec<LaneAction>,
@@ -96,6 +100,8 @@ pub struct ScriptTrack {
     /// A play that waits for what the scripts do to be read.
     waits: Option<Resume>,
     card: Option<AskCard>,
+    /// The person set a script to start with a recording: the card shows once it is read that they have not agreed.
+    asks_soon: bool,
     bench: BenchPanel,
     /// The next play goes on without asking: the person just answered.
     is_answered: bool,
@@ -135,7 +141,8 @@ impl ScriptTrack {
         let is_new = self.laned != Some(stores);
         if is_new {
             // what was asked is of another project
-            (self.card, self.waits) = (None, None);
+            (self.card, self.waits, self.asks_soon) = (None, None, false);
+            lock(&self.shared).is_agreed = None;
             self.bench.clear();
             self.laned = Some(stores);
         }
@@ -160,7 +167,10 @@ impl ScriptTrack {
             Report::Reading | Report::Failed(_) => None,
         };
         let mut left = lock(&self.shared);
+        // while it is read again, what was read last stands
+        left.is_agreed = report.as_ref().map(|report| report.is_agreed).or(left.is_agreed);
         (left.offered, left.report) = (offered, report);
+        left.records = stage.commands.records();
         left.no_scripts = stage.commands.no_scripts();
     }
 
@@ -270,6 +280,7 @@ impl ScriptTrack {
             self.calls.push(Call::Next);
         }
         let answered = self.answers(stage, view);
+        self.ask_soon();
         if let Some(answer) = self.card.as_ref().and_then(|card| card.show(ui, lanes, &self.known)) {
             self.answer(answer);
             stage.ctx.request_repaint();
@@ -300,6 +311,20 @@ impl ScriptTrack {
             Ask::GoTo(_) => {}
         }
         stage.ctx.request_repaint();
+    }
+
+    /// Shows the card where a script was set to start with a recording and the person has not agreed to what it does: none
+    /// opens over a recording that starts.
+    fn ask_soon(&mut self) {
+        if !self.asks_soon || self.card.is_some() {
+            return;
+        }
+        match self.known.report() {
+            Report::Reading => return,
+            Report::Known(report) if !report.is_agreed && !self.known.is_off() => self.card = Some(AskCard::new(For::Look)),
+            Report::Known(_) | Report::Failed(_) => {}
+        }
+        self.asks_soon = false;
     }
 
     /// Runs `entry` now.
@@ -364,6 +389,9 @@ impl ScriptTrack {
     /// `call` was made; the play that waited for it.
     fn did(&mut self, call: &Call) -> Option<Resume> {
         self.known.renew();
+        if let Call::Change(_, _, ScriptEntryChangeOwned::When(when)) = call {
+            self.asks_soon = when.runs == EntryRuns::WhileRecording;
+        }
         if !matches!(call, Call::Agree(_) | Call::Switch(false)) {
             return None;
         }

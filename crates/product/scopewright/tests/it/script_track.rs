@@ -28,18 +28,23 @@ use crate::ui::{Settled, app_on};
 
 const PLAY: &str = "Play";
 /// The script of these tests.
-const NAME: &str = "greets";
+pub(crate) const NAME: &str = "greets";
 /// The samples of the sound on the timeline: 8 s at 48 kHz.
 const SAMPLES: usize = 384_000;
 
-/// The app on `session` with a sound and the script [NAME].
+/// The app on `session` with a sound and the script [NAME], which prints a line.
 fn app(session: &TestSession) -> Harness<'static, Settled> {
+    app_with(session, "print(\"met\");")
+}
+
+/// The app on `session` with a sound and the script [NAME] of `text`.
+pub(crate) fn app_with(session: &TestSession, text: &str) -> Harness<'static, Settled> {
     let dir = tempfile::tempdir().expect("a folder");
     let clicks = sw_sound_testkit::clicks(16, SAMPLES, &[SAMPLES / 4], 96);
     clip(session, &dir.path().join("sound.wav"), SessionTime::new(Nanos::new(0)), &clicks);
     worker_beside();
     let mut h = app_on(session.clone());
-    make(session, "print(\"met\");");
+    make(session, text);
     h.run_steps(4);
     h
 }
@@ -53,7 +58,7 @@ fn make(session: &TestSession, text: &str) -> ScriptId {
     block_on(session.served().scripts().create(&CallContext::local(), script)).expect("made")
 }
 
-fn entries(session: &TestSession) -> EntryListOwned {
+pub(crate) fn entries(session: &TestSession) -> EntryListOwned {
     session.commands().script_entries()
 }
 
@@ -62,7 +67,7 @@ fn state(session: &TestSession) -> ScriptEntryStateOwned {
 }
 
 /// Steps frames until the card asks: its first frame only measures it.
-fn asks(h: &mut Harness<'static, Settled>) {
+pub(crate) fn asks(h: &mut Harness<'static, Settled>) {
     until(h, "the card asks", |h| h.query_by_label(RUN_THEM).is_some());
     h.run_steps(4);
 }
@@ -84,13 +89,13 @@ fn runs(session: &TestSession) -> usize {
 }
 
 /// The point at `share` of the width of the lane of the sound.
-fn on_lane(h: &Harness<'static, Settled>, share: f32) -> Pos2 {
+pub(crate) fn on_lane(h: &Harness<'static, Settled>, share: f32) -> Pos2 {
     let head = h.get_by_label(SOUND_LANE).rect();
     let (left, right) = (330.0, 1_080.0);
     pos2(left + (right - left) * share, head.center().y)
 }
 
-fn press(h: &mut Harness<'static, Settled>, pos: Pos2, button: PointerButton) {
+pub(crate) fn press(h: &mut Harness<'static, Settled>, pos: Pos2, button: PointerButton) {
     h.hover_at(pos);
     h.step();
     for pressed in [true, false] {
@@ -100,13 +105,13 @@ fn press(h: &mut Harness<'static, Settled>, pos: Pos2, button: PointerButton) {
     h.run_steps(2);
 }
 
-fn click(h: &mut Harness<'static, Settled>, label: &str) {
+pub(crate) fn click(h: &mut Harness<'static, Settled>, label: &str) {
     h.get_by_label(label).click();
     h.run_steps(3);
 }
 
 /// Puts the script at the middle of the lane, by its menu.
-fn put(h: &mut Harness<'static, Settled>, session: &TestSession) {
+pub(crate) fn put(h: &mut Harness<'static, Settled>, session: &TestSession) {
     let middle = on_lane(h, 0.5);
     press(h, middle, PointerButton::Secondary);
     click(h, &format!("{PUT_MENU} \u{23f5}"));

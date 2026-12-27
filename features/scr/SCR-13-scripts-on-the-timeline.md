@@ -15,6 +15,8 @@ code:
   - crates/domain/sw_scripts/src/entering.rs
   - crates/domain/sw_scripts/src/agreed.rs
   - crates/ui/sw_script_track_ui/src/lib.rs
+  - crates/ui/sw_script_track_ui/src/when.rs
+  - crates/ui/sw_script_track_ui/src/armed.rs
   - crates/ui/sw_script_track_ui/src/design.rs
   - crates/ui/sw_script_ui/src/start.rs
   - crates/ui/sw_timeline_ui/src/scripts.rs
@@ -23,7 +25,10 @@ code:
   - crates/product/scopewright/src/start_keeper.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/entries.rs
+  - crates/tests/sw_commands_tests/tests/it/entries_armed.rs
   - crates/product/scopewright/tests/it/script_track.rs
+  - crates/product/scopewright/tests/it/script_menu.rs
+  - crates/product/scopewright/tests/it/script_tour.rs
   - crates/domain/sw_script_rhai/tests/it/start_page.rs
   - crates/product/scopewright/tests/it/start_page.rs
 related: [SCR-1, TL-286, AI-1, PLAT-8, PLAT-56]
@@ -46,6 +51,14 @@ name and how it went. Only play starts it: a cursor that is set, a jump and a pa
 - `scripts.entries` has the same for agents and scripts: `list`, `put`, `change`, `remove`, `check`, `run`, `stop_all`. Only the
   person agrees and switches.
 
+"When it runs" in the menu of a flag sets what starts the script: play, a recording, or a check. A choice that does not fit its
+place is off with the reason: only an entry on a track is a check.
+
+- One set to run while recording starts with each recording and ends with it. What the person has not agreed to does not start.
+  The card asks when the script is set so, and at a click on its flag. It never opens over a recording that starts.
+- Its flag says "waits for a recording", "waits for your yes", "waiting, fired 3 times", "runs" or "failed". The card over it
+  says how often it was held back and how far it lies behind.
+
 A script can be the start page of this PC. The "Start page" menu on the start card opens it for writing ("Design my start
 page") and chooses between one's own, the shipped and the plain page.
 
@@ -63,6 +76,5 @@ page") and chooses between one's own, the shipped and the plain page.
 - The choice and the text belong to this PC. No project can set them, so nothing that came with a file runs by itself.
 - The web build shows one's own page as off, with the reason.
 
-Missing: scripts prepared ahead of their time, stretches with a layout, tours with captions, test benches and checks with a
-report, scripts armed for a live recording, scripts that a
-project carries, and the shipped start page as a script: until then a design begins from a small sample.
+Missing: scripts prepared ahead of their time, a check on a lane that an analysis made, scripts that a project carries, and the
+shipped start page as a script: until then a design begins from a small sample.

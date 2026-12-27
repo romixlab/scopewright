@@ -64,6 +64,7 @@ mod reveal;
 mod saved;
 mod script_cli;
 mod script_hold;
+mod script_menu;
 mod script_on_time;
 mod script_safe;
 mod script_tour;
