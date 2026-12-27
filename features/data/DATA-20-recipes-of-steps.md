@@ -8,9 +8,11 @@ code:
   - crates/contracts/sw_items/src/recipe.rs
   - crates/domain/sw_recipes
   - crates/domain/sw_commands/src/data_recipes.rs
+  - crates/domain/sw_script_rhai/src/data/recipe.rs
 tests:
   - crates/domain/sw_recipes/tests/it
   - crates/tests/sw_commands_tests/tests/it/data_steps/recipes.rs
+  - crates/domain/sw_script_rhai/tests/it/data.rs
 related: [DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 ---
 
@@ -19,6 +21,8 @@ related: [DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 - Done: the result is a new table and one step of undo. It names the tables it read, and per step the version, the settings and what it found. The table it ran on never changes.
 - Done: a result is stale once a table it read is another or longer, once its recipe does another thing, or once a table it read is stale itself.
 - Done: `data.recipes` has `get`, `put`, `try_recipe`, `run`, `tried` and `made`. A recipe with a program on the network counts as outbound.
+- Done: `data.run_recipe` in a script runs one and gives the paths of its results; a stop of the script stops it.
+- Left: a step of one's own as a script, in the same menu.
 - Left: a recipe kept on this PC, for every project (DATA-8).
 - Left: a view of a recipe with its steps, their switches and their settings.
 - Left: a table over 64 MiB in memory.

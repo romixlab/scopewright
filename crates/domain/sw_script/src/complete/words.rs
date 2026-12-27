@@ -38,7 +38,7 @@ const DECODER: Option<ScriptUse> = Some(ScriptUse::Decoder);
 const INPUT: After = After::Name("input");
 
 /// The functions and properties `sw_script_rhai` gives a script.
-const WORDS: [Word; 60] = [
+const WORDS: [Word; 69] = [
     word(None, After::Nothing, "q", "(text)", "A number with its unit: q(\"3.3 V\")."),
     word(None, After::Nothing, "print", "(value)", "Writes a line to the output."),
     word(None, After::Nothing, "xor", "(data)", "The bytes of a text, or bytes, combined by exclusive or."),
@@ -217,6 +217,51 @@ const WORDS: [Word; 60] = [
         "(role, at_most)",
         "The next error of a device, a source or a track, () when none came within the time.",
     ),
+    word(
+        PROGRAM,
+        After::Name("data"),
+        "table",
+        "(name, columns)",
+        "Makes a table of the project; the end of the script finishes it.",
+    ),
+    word(
+        PROGRAM,
+        After::Name("data"),
+        "column",
+        "(table, name)",
+        "The values of a column, () for a missing one.",
+    ),
+    word(
+        PROGRAM,
+        After::Name("data"),
+        "tables",
+        "()",
+        "The paths of the tables; `tables(folder)` lists one folder.",
+    ),
+    word(
+        PROGRAM,
+        After::Name("data"),
+        "run_recipe",
+        "(recipe, table, path)",
+        "Runs a recipe on a table, waits, and gives the paths of what it made.",
+    ),
+    word(
+        PROGRAM,
+        After::Variable,
+        "row",
+        "(cells)",
+        "Adds a row to a table: a cell for each column, or a map by names.",
+    ),
+    word(PROGRAM, After::Variable, "rows", "(rows)", "Adds many rows to a table in few calls."),
+    word(PROGRAM, After::Variable, "column", "(name)", "The values of a column of a table."),
+    word(
+        PROGRAM,
+        After::Variable,
+        "plot",
+        "(across, curves)",
+        "Opens a plot of a table; `plot()` chooses the columns.",
+    ),
+    word(PROGRAM, After::Variable, "finish", "()", "Ends a table: no row is added after it."),
     word(ANALYSIS, After::Nothing, "track", "(name, unit)", "Makes a track; without a unit it holds items."),
     word(ANALYSIS, INPUT, "mean", "(from, to)", "The mean over a span."),
     word(ANALYSIS, INPUT, "min", "(from, to)", "The least value in a span."),

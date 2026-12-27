@@ -165,5 +165,7 @@ fn the_functions_over_bytes_and_quantities_are_offered() {
     }
     assert_eq!(names("chunk.sta^", ScriptUse::Decoder), ["start"]);
     assert_eq!(names("session.wait_e^", ScriptUse::Program), ["wait_error"]);
+    assert_eq!(names("data.run_r^", ScriptUse::Program), ["run_recipe"]);
+    assert_eq!(names("data.run_r^", ScriptUse::Decoder), Vec::<String>::new(), "a decoder has no commands");
     assert_eq!(names("pw0.wait_e^", ScriptUse::Program), Vec::<String>::new(), "only the session has it");
 }

@@ -16,6 +16,7 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
   layouts of them. Topic `views`; `layouts`, `view`, `picture`.
 - Charts of numbers for a report, as SVG, PDF or PNG: Bode plot, fit, eye, chromatogram and more, with what is read from
   them. Topics `charts`, `chart-tiles`; `charts`.
+- Tables of the project: results with units, files, notes; steps and recipes on them. Topics `data`, `steps`; `data`.
 - Comparing: several open projects on one timeline, lined up by an event of each. `session.compare`, `session.align`;
   numbers side by side come from `capture.ask`, topic `questions`.
 - Files: a project, or sound files (WAV, FLAC) placed on the timeline by their date or by hand, also several on one lane.

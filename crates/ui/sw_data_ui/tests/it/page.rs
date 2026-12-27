@@ -276,12 +276,18 @@ fn the_inspector_shows_the_entry_picked() {
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(Some(SCRIPT))));
 }
 
+#[test]
+fn the_example_data_is_a_wish_of_the_page() {
+    let mut h = panel();
+    click(&mut h, "Put in example data");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Example));
+}
+
 /// Every action that cannot run stays in sight, off, and its card says why in words.
 #[test]
 fn each_action_that_is_off_says_why() {
     let mut h = panel();
     for (label, why) in [
-        ("Put in example data", "cannot keep the example"),
         ("Let go", "Pick an attached place first"),
         ("In files", "the text inside files is not"),
         ("Open", "Pick an entry in the list first"),

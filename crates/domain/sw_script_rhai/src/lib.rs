@@ -9,6 +9,7 @@
 
 mod analyse;
 mod bytes;
+mod data;
 mod decode;
 mod engine;
 mod functions;

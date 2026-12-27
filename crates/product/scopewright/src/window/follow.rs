@@ -159,6 +159,20 @@ impl Window {
         }
     }
 
+    /// Takes `text` into the project's data, or what the clipboard holds.
+    fn paste_data(&mut self, ctx: &egui::Context, text: Option<String>) {
+        if let Err(why) = self.outside.paste(ctx, &self.commands, text) {
+            self.warn(why);
+        }
+    }
+
+    /// Puts the example data into the project in front.
+    fn put_example_data(&mut self) {
+        if let Err(why) = self.example_data.put(self.commands.focused()) {
+            self.warn(why);
+        }
+    }
+
     /// Does what the Data page asked for.
     pub(super) fn follow_wish(&mut self, ctx: &egui::Context) {
         let Some(wish) = sw_data_ui::take_wish(ctx, |id| id == self.commands.focused()) else {
@@ -167,14 +181,11 @@ impl Window {
         match wish {
             DataWish::Import => self.files.ask_data(),
             DataWish::KeepFile => self.files.ask_file(),
-            DataWish::Paste(text) => {
-                if let Err(why) = self.outside.paste(ctx, &self.commands, text) {
-                    self.warn(why);
-                }
-            }
+            DataWish::Paste(text) => self.paste_data(ctx, text),
             DataWish::OnTimeline(wish) => self.follow_to_timeline(ctx, wish),
             DataWish::Entry(path) => crate::data_page::open_entry(&mut self.shell, &path),
             DataWish::Elsewhere(at) => crate::data_page::open_elsewhere(&mut self.shell, &at),
+            DataWish::Example => self.put_example_data(),
             DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
             DataWish::Script(script) => crate::data_page::open_script(&mut self.shell, script),
             DataWish::Step(path) => crate::data_page::open_step(&mut self.shell, &path),

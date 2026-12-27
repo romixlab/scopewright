@@ -94,10 +94,8 @@ fn starts(ui: &mut Ui, tokens: &Tokens) -> Option<Act> {
         }
         ui.muted_label(act.help());
     }
-    if Act::STARTS.iter().any(|act| act.off().is_some()) {
-        ui.add_space(tokens.space.s);
-        ui.label("The hatched ones are not built yet. A table, a note or a script is written here: New.");
-    }
+    ui.add_space(tokens.space.s);
+    ui.label("A table, a note or a script is written here: New.");
     clicked
 }
 

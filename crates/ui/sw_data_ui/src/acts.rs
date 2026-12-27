@@ -141,8 +141,8 @@ const WORDS: [Words; 23] = [
         act: Act::Example,
         label: "Put in example data",
         icon: ph::SPARKLE,
-        help: "A small table with a plot and a note, to look around in; one undo takes it out again",
-        off: Some("Not built yet: this page cannot keep the example's table and note in this version"),
+        help: "Two small tables to look around in. A script makes them, which stays under Scripts",
+        off: None,
     },
     Words {
         act: Act::SetSetting,
@@ -401,6 +401,9 @@ impl Act {
             }
             Self::FromSelection if cfg!(target_arch = "wasm32") => {
                 Some("The timeline of a web page makes no tables. The app on this PC does it")
+            }
+            Self::Example if cfg!(target_arch = "wasm32") => {
+                Some("A script makes it, and a web page runs none. The app on this PC does it")
             }
             Self::Paste if cfg!(target_arch = "wasm32") => Some("A browser gives a page the clipboard on Ctrl+V alone: press it here"),
             _ => None,
