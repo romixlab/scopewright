@@ -32,6 +32,9 @@ const LONG: &str = r#"{
     "lanes": { "current": { "span_ms": 120000 }, "VBUS in": { "span_ms": 120000 }, "power": { "span_ms": 120000 } }
 }"#;
 
+/// Where the session's clock starts, in nanoseconds: later than the dongle's own, which starts at zero.
+const START: i64 = 1_000_000_000_000;
+
 /// A session clock that moves only when a test moves it.
 struct TestClock(AtomicI64);
 
@@ -64,7 +67,7 @@ struct Timed {
 impl Timed {
     fn start() -> Self {
         // later than the dongle's own clock, which starts at zero
-        let clock = Arc::new(TestClock(AtomicI64::new(1_000_000_000_000)));
+        let clock = Arc::new(TestClock(AtomicI64::new(START)));
         let actors = Actors::new("tester", Settings::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock.clone(), Arc::new(Threads), [1; 16]);
         let mock = dongle(0.3);
@@ -93,12 +96,13 @@ impl Timed {
         read.items.iter().map(|item| item.start).collect()
     }
 
-    /// How many gaps the live value `name` has.
-    fn gaps(&self, name: &str) -> usize {
+    /// When each gap of the live value `name` ended, in milliseconds after the first reading.
+    fn gap_ends(&self, name: &str) -> Vec<i64> {
         let live = self.bench.commands.live().expect("the live values are kept");
         let lane = live.track(&item(name)).expect("the value has a track");
         let run = lane.run.expect("the track is in a run");
-        live.captures().store().gaps(run, lane.track).len()
+        let gaps = live.captures().store().gaps(run, lane.track);
+        gaps.iter().map(|gap| (gap.end().0 - START) / 1_000_000).collect()
     }
 }
 
@@ -210,7 +214,7 @@ fn the_lanes_go_on_over_a_new_observation_and_a_restart_of_the_dongle() {
     until(&mut h, "the dongle to be back", |h| !shows(h, "Not connected."));
     timed.measure(&mut h, 0.5);
     assert!(spans(&h, "current", (0.3, 0.9)), "a new observation: {:?}", lane(&h, "current"));
-    assert_eq!(timed.gaps("meter.reading"), 1);
+    assert_eq!(timed.gap_ends("meter.reading"), [2_200]);
 
     bench.unplug();
     until(&mut h, "the dongle to be gone", |h| shows(h, "Not connected."));
@@ -222,8 +226,9 @@ fn the_lanes_go_on_over_a_new_observation_and_a_restart_of_the_dongle() {
     });
     assert!(spans(&h, "current", (0.3, 0.9)), "a restart: {:?}", lane(&h, "current"));
     assert!(spans(&h, "power", (1.5, 4.5)), "the panel's own power too: {:?}", lane(&h, "power"));
-    assert_eq!(timed.gaps("meter.reading"), 2, "nothing was measured while the dongle was away");
-    assert_eq!(timed.gaps("meter.power"), 2);
+    let back = [2_200, 4_300];
+    assert_eq!(timed.gap_ends("meter.reading"), back, "nothing was measured while the dongle was away");
+    assert_eq!(timed.gap_ends("meter.power"), back, "a dongle that restarts early tells earlier times");
 }
 
 /// P2482#27dec-0011b: the charts showed zero before the first reading.
@@ -348,7 +353,7 @@ fn the_readings_go_on_while_others_follow_every_sample() {
         }
     }
     drop(other);
-    let powers: Vec<_> = live.model.powers_after(None).map(|(at, power)| (at.to_f64(), power.to_f64())).collect();
+    let powers: Vec<_> = live.model.powers_after(None).map(|(taken, power)| (taken.at.to_f64(), power.to_f64())).collect();
     let told = format!("{starts} starts, steps back in time (step, seconds): {back:?}, powers: {powers:?}");
     assert_eq!(starts, 1, "{told}");
     assert!(powers.is_sorted_by_key(|(at, _)| *at), "{told}");
