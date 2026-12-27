@@ -98,6 +98,7 @@ impl Portrait {
         let (made, span, follows) = match scene {
             Scene::Lane { picture, follows } => (Self::of_lane(ctx, commands, (picture.track, picture.span))?, picture.span, *follows),
             Scene::Xy { pair, span, .. } => (Self::of_xy(ctx, commands, (*pair, Some(span.start)))?, Some(*span), None),
+            Scene::Unknown(_) => return Err("A kind of scene this version does not know".to_owned()),
         };
         let span = span.or(made.of.span).ok_or("The film has no span")?;
         ticks(span).filter(|span| !span.is_instant()).ok_or("The span has no length")?;
