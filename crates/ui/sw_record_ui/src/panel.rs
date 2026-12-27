@@ -4,6 +4,7 @@ use crate::drawn::{Drawn, View};
 use crate::empty::Way;
 use crate::follow::Follow;
 use crate::laid::{Laid, Slot};
+use crate::lanes::Lanes;
 use crate::model::{Ask, Done, Key, Shown};
 use crate::parts::{InputParts, Parts};
 use crate::refusals::{self, Answer};
@@ -16,7 +17,7 @@ use std::collections::BTreeSet;
 use std::time::Duration;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_session_api::{InputInfoOwned, InputState};
-use sw_panels::{Api, Changes, Failed};
+use sw_panels::{Api, Changes, Failed, LaneHost};
 use sw_settings::RecordSettings;
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{self, Spec};
@@ -130,6 +131,13 @@ impl RecordPanel {
         self
     }
 
+    /// Draws the averages of each quantity as small lanes on `host`, and gives them to its live values (REC-25).
+    #[must_use]
+    pub fn with_lanes(mut self, host: LaneHost) -> Self {
+        self.view.lanes = Lanes::on(host);
+        self
+    }
+
     /// Judges and shows levels by `settings` from the next frame on; the defaults until then.
     pub fn use_settings(&mut self, settings: RecordSettings) {
         self.settings = settings;
@@ -162,6 +170,7 @@ impl RecordPanel {
     fn stop_listening(&mut self, ctx: &egui::Context) {
         self.follow = Follow::default();
         self.view.previews.clear();
+        self.view.lanes.keep(&BTreeSet::new());
         self.is_stale = true;
         self.feed.read_within(ctx, Duration::ZERO);
     }
@@ -239,12 +248,14 @@ impl RecordPanel {
             self.feed.read_within(ctx, UNHEARD_EVERY.into());
         }
         self.view.heard.retain(|key, _| followed.contains(key));
+        self.view.lanes.keep(&followed);
         for reading in self.follow.poll(ctx, &self.api, followed, &self.view.previews) {
             let key = Key::of(&reading.source);
             // found and not open: it did not connect, or was disconnected
             if reading.state == InputState::Absent && self.shown.as_ref().is_some_and(|shown| shown.is_closed(&key.role)) {
                 self.view.previews.remove(&key);
             }
+            self.view.lanes.take(&reading);
             self.view.heard.entry(key).or_default().take(reading);
         }
         for info in self.shown.iter().flat_map(|shown| shown.inputs.values()) {

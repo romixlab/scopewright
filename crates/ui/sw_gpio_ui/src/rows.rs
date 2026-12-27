@@ -1,10 +1,12 @@
 //! The line of one pin.
 
 use crate::request::{Ask, Control, Set, request};
-use egui::{Align, RichText, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align, Rect, RichText, Ui, WidgetInfo, WidgetType, vec2};
 use sw_gpio::bank::{Bank, Pin, PinIndex};
+use sw_lane_ui::PanelLane;
+use sw_live::LiveItem;
 use sw_panels::DevicePanel;
-use ve_device::{Choice, Kind, Lane, State, row_with};
+use ve_device::{Choice, State, row_with};
 use ve_theme::Tip;
 use ww_gpio::{Level, Mode, Pull, Speed};
 
@@ -19,25 +21,32 @@ const DRIVES: f32 = 48.0;
 const SPEEDS: f32 = 260.0;
 /// The room of the text in place of the modes and pulls of a pin that is held.
 const HOLDER: egui::Vec2 = vec2(MODES + GAP + PULLS, 24.0);
-/// The room of the level's last seconds.
-const LANE: egui::Vec2 = vec2(40.0, 18.0);
+/// What a level is called on its lane.
+const LEVEL_WORDS: [(f64, &str); 2] = [(0.0, "low"), (1.0, "high")];
+/// The least room of the level over time: high enough for the highest level over the lowest, and wide enough for a line
+/// beside them.
+const LANE_LEAST: egui::Vec2 = vec2(56.0, 28.0);
+/// The height of a line without a lane.
+const LINE: f32 = 24.0;
 /// The room of the level now.
 const LEVEL: egui::Vec2 = vec2(12.0, 24.0);
 /// Where the pulls, the levels to drive and the level start.
 const PULL_AT: f32 = NAME + MODES + 2.0 * GAP;
 const DRIVE_AT: f32 = PULL_AT + PULLS + GAP;
 const LEVEL_AT: f32 = DRIVE_AT + DRIVES + GAP;
+/// The room of all that stands in a row between the pin's name and the lane.
+const CONTROLS: f32 = MODES + PULLS + DRIVES + LEVEL.x + 4.0 * GAP;
 /// The names over the columns; the modes stand under the bank's own name.
 pub(crate) const COLUMNS: [(f32, Align, &str); 3] = [
     (PULL_AT, Align::LEFT, "pull"),
     (DRIVE_AT, Align::LEFT, "drive"),
     (LEVEL_AT, Align::LEFT, "level"),
 ];
-/// The top of the trace: a high stays a little under it.
-const TRACE_TOP: f32 = 1.2;
 
 /// What a held pin says of itself.
 const HELD: &str = "Another function of the device uses this pin. It is free once that lets go.";
+/// What the lane of a pin says that was off since the device is known.
+const OFF: &str = "The pin is off: it has no level.";
 /// Why a mode, a pull or a speed is off for good.
 const NOT_OFFERED: &str = "This pin cannot do this.";
 
@@ -53,6 +62,38 @@ const SPEED_ITEMS: [(Speed, &str, &str); 4] = [
     (Speed::Fast, "Fast", "For signals of tens of MHz."),
     (Speed::VeryFast, "Very fast", "The fastest edges: they ring on a long wire."),
 ];
+
+/// The full name of the `item` of the pin `at` in the bank at `path`: `gpio[1].pin[3].mode`.
+pub(crate) fn item_name(path: &str, at: PinIndex, item: &str) -> String {
+    format!("{path}.pin[{}].{item}", at.get())
+}
+
+/// The width from here to the end of the line, no more than is in view: controls cut by a narrow panel widen the lines after
+/// them.
+fn seen_width(ui: &Ui) -> f32 {
+    ui.available_width().min(ui.clip_rect().right() - ui.cursor().left())
+}
+
+/// Draws `add` in a line of its own, `height` high. Out of view the line only keeps its place; the one next to the view is
+/// drawn, so the Tab key reaches it, and it comes into view then.
+fn in_view(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
+    let room = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height));
+    let next = height + ui.spacing().item_spacing.y;
+    if !ui.is_rect_visible(room.expand2(vec2(0.0, next))) {
+        ui.allocate_space(room.size());
+        return;
+    }
+    let drawn = ui.scope(|ui| {
+        // the line starts as high as its highest part, so all of it stands on one middle
+        ui.spacing_mut().interact_size.y = height;
+        add(ui);
+    });
+    let line = drawn.response.rect;
+    let focused = ui.memory(|memory| memory.focused()).and_then(|id| ui.ctx().read_response(id));
+    if focused.is_some_and(|focused| focused.gained_focus() && line.intersects(focused.rect)) {
+        ui.scroll_to_rect(line, None);
+    }
+}
 
 /// One pin of the table.
 pub(crate) struct Row<'a> {
@@ -74,9 +115,13 @@ impl<'a> Row<'a> {
         Self { device, line, at, pin, name, held }
     }
 
-    /// Mode, pull, drive and level.
+    /// Mode, pull, drive and level. The level over time stands after them where the row has room for it, else in a line of its
+    /// own under them; it is never cut.
     pub fn show(&self, ui: &mut Ui, asks: &mut Vec<Ask>) {
-        row_with(ui, &self.name, NAME, |ui| {
+        let indent = NAME + ui.spacing().item_spacing.x;
+        let room = seen_width(ui);
+        let has_room = room >= indent + CONTROLS + LANE_LEAST.x;
+        self.line(ui, if has_room { LANE_LEAST.y } else { LINE }, |ui| {
             ui.spacing_mut().item_spacing.x = GAP;
             if let Some(held) = &self.held {
                 let text = RichText::new(held).weak();
@@ -88,12 +133,23 @@ impl<'a> Row<'a> {
             }
             self.drives(ui, asks);
             self.level(ui);
+            if has_room {
+                self.lane(ui);
+            }
         });
+        if !has_room && room >= indent + LANE_LEAST.x {
+            in_view(ui, LANE_LEAST.y, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(indent);
+                    self.lane(ui);
+                });
+            });
+        }
     }
 
     /// The speed of its edges.
     pub fn show_speed(&self, ui: &mut Ui, asks: &mut Vec<Ask>) {
-        row_with(ui, &self.name, NAME, |ui| {
+        self.line(ui, LINE, |ui| {
             let name = format!("{} speed", self.name);
             let state = self.state(Control::Speed, "speed", None);
             let picked = SPEED_ITEMS.iter().position(|(speed, ..)| self.pin.speed == Some(*speed));
@@ -105,6 +161,11 @@ impl<'a> Row<'a> {
             let speed = wanted.and_then(|at| SPEED_ITEMS.get(at));
             asks.extend(speed.map(|(speed, ..)| self.ask(Set::Speed(*speed))));
         });
+    }
+
+    /// The pin's name and what `add` puts beside it, `height` high.
+    fn line(&self, ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
+        in_view(ui, height, |ui| row_with(ui, &self.name, NAME, add));
     }
 
     fn modes(&self, ui: &mut Ui, asks: &mut Vec<Ask>) {
@@ -167,16 +228,13 @@ impl<'a> Row<'a> {
         asks.extend(level.map(|level| self.ask(Set::Drive(level))));
     }
 
-    /// What the pin reads, and its last seconds.
+    /// What the pin reads.
     fn level(&self, ui: &mut Ui) {
         let about = "What the pin reads, and its last 8 s.";
         let state = match self.missing("input_level") {
             Some(why) => State::not_now(why),
             None => self.device.state(),
         };
-        let trace = self.pin.trace();
-        // no name: the lane is too narrow to say "no data yet", the level beside it is a dash then
-        ui.add(Lane::new("", about).trace(Kind::Header, &trace, TRACE_TOP).size(LANE).state(state.clone()));
         let digit = match self.pin.level() {
             Some(Level::High) => "1",
             Some(Level::Low) => "0",
@@ -191,6 +249,28 @@ impl<'a> Row<'a> {
         let said = format!("{} level {digit}", self.name);
         shown.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &said));
         Tip::new(format!("{} level", self.name)).value(digit).text(about).show(shown);
+    }
+
+    /// The level over time, in the rest of the line.
+    fn lane(&self, ui: &mut Ui) {
+        let size = vec2(seen_width(ui), LANE_LEAST.y);
+        let place = self.device.place();
+        let item = LiveItem {
+            role: place.role.clone(),
+            name: item_name(&place.path, self.at, "level"),
+        };
+        let name = format!("{} level over time", self.name);
+        // a pin that had a level shows it, and the gap since
+        let why = match self.missing("input_level") {
+            _ if self.pin.had_level() => None,
+            Some(why) => Some(why),
+            None => self.pin.is_off().then_some(OFF),
+        };
+        PanelLane::new(&name, &item)
+            .words(&LEVEL_WORDS)
+            .size(size)
+            .refused(why)
+            .show(ui, self.device.lanes());
     }
 
     /// The state of the control `control`, which shows the pin's `item`; `why` it is of no use in the pin's mode.
@@ -209,7 +289,7 @@ impl<'a> Row<'a> {
 
     /// Why the pin's `item` cannot be had.
     fn missing(&self, item: &str) -> Option<&str> {
-        self.device.missing(&format!("{}.pin[{}].{item}", self.device.place().path, self.at.get()))
+        self.device.missing(&item_name(&self.device.place().path, self.at, item))
     }
 
     /// What lights up together: every control of the pin.

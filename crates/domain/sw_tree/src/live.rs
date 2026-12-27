@@ -66,6 +66,7 @@ pub struct Plan {
     levels: Vec<Level>,
     streams: Vec<String>,
     once: Vec<(String, Once)>,
+    every: Option<Millis<u32>>,
 }
 
 impl Plan {
@@ -77,14 +78,25 @@ impl Plan {
     /// Observes the properties `names` of `level` (`""` for the root), each change at most every `min`.
     #[must_use]
     pub fn follow(self, level: &str, names: &[&str], min: Millis<u32>) -> Self {
-        self.follow_as(level, names, ObserveMode::OnChange { min: micros(min) })
+        self.at_most_every(min).follow_as(level, names, ObserveMode::OnChange { min: micros(min) })
     }
 
     /// Observes the properties `names` of `level` as [Self::follow] does, and at least every `max` even unchanged: for
     /// a value that is drawn over time.
     #[must_use]
     pub fn follow_beating(self, level: &str, names: &[&str], (min, max): (Millis<u32>, Millis<u32>)) -> Self {
-        self.follow_as(level, names, ObserveMode::OnChangeOrBeat { min: micros(min), max: micros(max) })
+        let mode = ObserveMode::OnChangeOrBeat { min: micros(min), max: micros(max) };
+        self.at_most_every(min).follow_as(level, names, mode)
+    }
+
+    /// The shortest time the plan asks for between two values of a property; `None` while it observes none.
+    pub fn every(&self) -> Option<Millis<u32>> {
+        self.every
+    }
+
+    fn at_most_every(mut self, min: Millis<u32>) -> Self {
+        self.every = Some(self.every.map_or(min, |every| every.min(min)));
+        self
     }
 
     fn follow_as(mut self, level: &str, names: &[&str], mode: ObserveMode) -> Self {
@@ -143,8 +155,16 @@ pub enum Change {
 
 /// What `M` wants of `device`, from now on: [Change::Up], then the values.
 pub fn changes<M: Model>(device: Device) -> impl Stream<Item = Change> + Send + 'static {
+    changes_planned::<M>(device, |_plan| {})
+}
+
+/// As [changes], and `planned` learns the plan before the first change comes.
+pub fn changes_planned<M: Model>(
+    device: Device,
+    planned: impl FnOnce(&Plan) + Send + 'static,
+) -> impl Stream<Item = Change> + Send + 'static {
     stream::once_future(async move {
-        match start::<M>(&device).await {
+        match start::<M>(&device, planned).await {
             Ok(changes) => changes,
             Err(error) => stream::once(Change::Failed(error.to_string())).boxed(),
         }
@@ -154,8 +174,9 @@ pub fn changes<M: Model>(device: Device) -> impl Stream<Item = Change> + Send + 
 
 /// The changes of the plan of `M`: what is observed and streamed is open before the rest is read, so nothing falls
 /// between the two.
-async fn start<M: Model>(device: &Device) -> Result<stream::Boxed<Change>, Error> {
+async fn start<M: Model>(device: &Device, planned: impl FnOnce(&Plan) + Send) -> Result<stream::Boxed<Change>, Error> {
     let plan = M::plan(device).await?;
+    planned(&plan);
     let mut first = vec![Change::Up];
     let mut parts = Vec::new();
     for level in &plan.levels {
@@ -374,6 +395,14 @@ mod tests {
             live.take(change);
         }
         assert_eq!(live.model.1, [("log".to_owned(), Count::new(4))]);
+    }
+
+    #[test]
+    fn a_plan_tells_the_shortest_time_it_asks_for() {
+        let slow = Plan::new().read("name").follow("plug", &["vbus"], Millis::new(100));
+        assert_eq!((Plan::new().read("name").every(), slow.every()), (None, Some(Millis::new(100))));
+        let both = slow.follow_beating("meter", &["reading"], (Millis::new(50), Millis::new(500)));
+        assert_eq!(both.every(), Some(Millis::new(50)), "of all its levels");
     }
 
     #[test]

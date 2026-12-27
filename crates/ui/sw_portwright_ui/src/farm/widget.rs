@@ -3,6 +3,7 @@
 use super::{Farm, Look};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
+use sw_panels::{LaneHost, LaneLooks};
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget, WidgetInfo};
 
@@ -15,11 +16,14 @@ pub const FARM_INFO: WidgetInfo = WidgetInfo {
 };
 inventory::submit!(FARM_INFO);
 
-/// The farm in a tile. How it shows is saved; what is picked is not.
+/// The farm in a tile. How it and its lanes show is saved; what is picked is not.
 #[derive(Default, Serialize, Deserialize)]
 pub struct FarmWidget {
     #[serde(default)]
     look: Look,
+    /// How the person wants the lane of each dongle, by its role (TL-379).
+    #[serde(default, skip_serializing_if = "LaneLooks::is_empty")]
+    lanes: LaneLooks,
     #[serde(skip)]
     farm: Option<Farm>,
     #[serde(skip)]
@@ -30,7 +34,11 @@ pub struct FarmWidget {
 impl Widget for FarmWidget {
     fn init(&mut self, cx: &Context) {
         self.home = sw_panels::Home::of(cx);
-        self.farm = sw_panels::api(cx, &self.home).map(|api| Farm::new(api, self.look));
+        let given = sw_panels::api(cx, &self.home).zip(sw_panels::commands(cx));
+        self.farm = given.map(|(api, commands)| {
+            let lanes = LaneHost::new(commands, self.home.clone(), self.lanes.clone());
+            Farm::new(api, self.look, lanes)
+        });
     }
 
     fn moved(&mut self, ctx: &egui::Context) {

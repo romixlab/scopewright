@@ -255,7 +255,7 @@ pub(crate) fn meter(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned
 }
 
 /// The channels `source` tells it has; 1 for one that tells none.
-fn channels(source: &SourceInfoOwned) -> usize {
+pub(crate) fn channels(source: &SourceInfoOwned) -> usize {
     let told = source.takes.as_ref().and_then(|takes| takes.channels);
     told.map_or(1, |channels| usize::from(channels.get()).max(1))
 }

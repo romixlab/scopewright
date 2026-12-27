@@ -23,6 +23,7 @@ mod closed;
 mod closing;
 mod device;
 mod failed;
+mod feed;
 mod home;
 mod kinds;
 mod lanes;
@@ -49,6 +50,7 @@ pub use closed::{closed_project, outlived_project};
 pub use closing::{Closing, ask_to_close, take_closing};
 pub use device::{DevicePanel, held_back, role_colour};
 pub use failed::Failed;
+pub use feed::{LiveFeed, PlanPace};
 pub use home::Home;
 pub use kinds::{DEVICE_API, TraitName, WidgetKind, device_source, open_widget, views_of, views_of_crate, widget_kind, widget_kinds};
 pub use lanes::{LaneHost, LaneLooks};
@@ -61,9 +63,6 @@ pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_s
 pub use unknown::unknown_parts;
 pub use view::{DeviceView, ViewPanel};
 pub use whole::{approve, no_always, no_grant, not_whole, project_of, refusal_only, shown, shown_name, whole};
-
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_live as _;
 
 /// For [role_panel!].
 #[doc(hidden)]
@@ -145,6 +144,12 @@ pub fn commands(cx: &Context) -> Option<Commands> {
 fn window_of(cx: &Context) -> Option<(egui::Context, Option<RenderState>)> {
     let user = cx.user.try_read().ok()?;
     user.downcast_ref::<Shared>().map(|shared| (shared.ctx.clone(), shared.render_state.clone()))
+}
+
+/// What the calls of the widgets in the context `cx` run on.
+fn runtime_of(cx: &Context) -> Option<Runtime> {
+    let user = cx.user.try_read().ok()?;
+    user.downcast_ref::<Shared>().map(|shared| shared.runtime.clone())
 }
 
 /// A panel's command API on a caller of its own that asks the person's questions where the panel shows them

@@ -2,6 +2,7 @@
 
 mod acts;
 mod follows;
+mod lanes;
 mod looks;
 mod rack;
 mod tiles;

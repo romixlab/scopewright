@@ -7,20 +7,26 @@ use egui::{Align2, Color32, FontId, Painter, Rect, Response, Sense, Stroke, Stro
 use std::sync::Arc;
 use std::time::Duration;
 use sw_dfu::version_text;
-use sw_portwright::meter::Trace;
+use sw_lane_ui::PanelLane;
+use sw_live::LiveItem;
+use sw_panels::LaneHost;
 use sw_portwright_farm::{Dongle, Host, Presence, Standing};
 use ve_dash::{Status, StatusLight};
-use ve_device::{Kind, Lane, Number, PanelButton, State, WordSwitch, sign};
+use ve_device::{Number, PanelButton, State, WordSwitch, sign};
 use ve_theme::{Tip, Tokens, UiExt as _, number_font};
 use ww_si::Millis;
 
 /// The size of a tile, and of a small one.
-const LARGE: Vec2 = vec2(204.0, 124.0);
+const LARGE: Vec2 = vec2(204.0, 156.0);
 const SMALL: Vec2 = vec2(204.0, 58.0);
 /// The height of its controls.
 const CONTROL: f32 = 24.0;
-/// The least current at the top of the trace, so that the noise of an idle device draws no mountains.
-const TRACE_TOP_MIN: f32 = 0.01;
+/// The height of its lane: the highest value stands over the lowest beside the graph.
+const LANE: f32 = 30.0;
+/// The least current the top of its lane reaches, in amperes, so that the noise of an idle device draws no mountains.
+const REACH: f64 = 0.01;
+/// The property its lane draws the current of.
+const READING: &str = "meter.reading";
 
 /// The size of a tile that is `small` or not.
 pub(super) fn size(small: bool) -> Vec2 {
@@ -31,6 +37,8 @@ pub(super) fn size(small: bool) -> Vec2 {
 pub(super) struct Tile<'a> {
     pub dongle: &'a Dongle,
     pub member: &'a Member,
+    /// What its lane is drawn on.
+    pub lanes: &'a LaneHost,
     pub standing: &'a Standing,
     /// The version of a newer firmware that is there for it.
     pub newer: Option<&'a str>,
@@ -81,7 +89,7 @@ impl Tile<'_> {
         // its place is taken above: a scope would take it again, by what is in it
         let mut inner = ui.new_child(UiBuilder::new().id_salt(id).max_rect(rect));
         if !self.is_small {
-            self.trace(&mut inner, &look, rect);
+            asked.opens_panel |= self.lane(&mut inner, rect);
             asked.opens_console = self.console(&mut inner, &look, rect);
         }
         asked.request = self.controls(&mut inner, rect);
@@ -179,29 +187,41 @@ impl Tile<'_> {
         ui.painter().text(pos2(rect.left() + 67.0, y), Align2::LEFT_CENTER, current.unit(), unit.0, unit.1);
     }
 
-    /// The current of the last seconds.
-    fn trace(&self, ui: &mut Ui, look: &Look, rect: Rect) {
-        let place = Rect::from_min_size(rect.min + vec2(90.0, 32.0), vec2(rect.width() - 102.0, 20.0));
-        let trace: &Trace = &self.member.power().meter.trace;
-        let sizes: Vec<f32> = trace.current().iter().map(|sample| sample.abs()).collect();
-        if sizes.is_empty() || *self.standing == Standing::Old {
-            let line = Stroke::new(look.t.stroke.thin, look.t.colors.line_strong);
-            ui.painter().hline(place.x_range(), place.bottom() - 0.5, line);
-            return;
+    /// The current of the last seconds as a small lane; answers whether a double click on it opens the power panel. A
+    /// single click is the lane's own.
+    fn lane(&self, ui: &mut Ui, rect: Rect) -> bool {
+        // a dongle without a role was never connected: it has no value to draw
+        let Some(role) = &self.dongle.role else { return false };
+        let place = Rect::from_min_size(rect.min + vec2(8.0, 54.0), vec2(rect.width() - 16.0, LANE));
+        let item = LiveItem { role: role.clone(), name: READING.to_owned() };
+        let refused = self.why_no_lane();
+        let lane = PanelLane::new(role, &item)
+            .field("current")
+            .reach(Some(REACH))
+            .size(place.size())
+            .refused(refused.as_deref());
+        // an id of its own, so the lane is the same one wherever its tile moves
+        let own = UiBuilder::new().id(ui.id().with("lane")).max_rect(place);
+        ui.scope_builder(own, |ui| lane.show(ui, self.lanes)).inner.response.double_clicked()
+    }
+
+    /// Why its lane has nothing to draw; `None` while it has values, or they are on their way.
+    fn why_no_lane(&self) -> Option<String> {
+        match self.standing {
+            Standing::Old => Some(self.standing.reason()),
+            Standing::Unconnected | Standing::Busy(_) | Standing::Failed(_) => {
+                self.member.power().meter.reading.is_none().then(|| self.standing.reason())
+            }
+            Standing::Reading | Standing::Live | Standing::Tripped(_) | Standing::Fault | Standing::Gone => {
+                let lacks = self.member.device().is_some_and(|device| !device.has(READING));
+                lacks.then(|| "This firmware does not have it.".to_owned())
+            }
         }
-        let top = 1.2 * sizes.iter().copied().fold(TRACE_TOP_MIN, f32::max);
-        let state = if self.standing.is_answering() {
-            State::Ready
-        } else {
-            State::gone("The last values it gave.")
-        };
-        let lane = Lane::new("Current", "Current to the device, over the last 8 s.").trace(Kind::Current, &sizes, top);
-        ui.put(place, lane.size(place.size()).state(state));
     }
 
     /// The last line of its console; answers whether a click opens the console.
     fn console(&self, ui: &mut Ui, look: &Look, rect: Rect) -> bool {
-        let place = Rect::from_min_size(rect.min + vec2(8.0, 60.0), vec2(rect.width() - 16.0, 22.0));
+        let place = Rect::from_min_size(rect.min + vec2(8.0, 92.0), vec2(rect.width() - 16.0, 22.0));
         let c = &look.t.colors;
         let line = self.member.glance().console.line();
         let is_open = self.standing.is_answering();
@@ -243,7 +263,7 @@ impl Tile<'_> {
 
     /// The switch and the power cycle, or how the dongle is connected.
     fn controls(&self, ui: &mut Ui, rect: Rect) -> Option<Request> {
-        let y = rect.top() + if self.is_small { 28.0 } else { 90.0 };
+        let y = rect.top() + if self.is_small { 28.0 } else { 122.0 };
         if *self.standing == Standing::Unconnected {
             let width = if self.is_small { 104.0 } else { rect.width() - 16.0 };
             let place = Rect::from_min_size(pos2(rect.right() - 8.0 - width, y), vec2(width, CONTROL));

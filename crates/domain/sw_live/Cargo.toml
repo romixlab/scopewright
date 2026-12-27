@@ -9,6 +9,10 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+# Wire version of the API the panels' own values are described with: a stable line, as a track needs it
+[package.metadata.wire_weaver]
+wire = "w1.0"
+
 [dependencies]
 # the store in memory, its runs and tracks as a recording has them
 sw_capture = { workspace = true }
@@ -16,8 +20,19 @@ sw_capture = { workspace = true }
 sw_devices = { workspace = true }
 # the changes and values a panel follows
 sw_tree = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+# the API of the values a panel makes itself
+ww_api = { workspace = true, features = ["std"] }
 ww_self = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std", "information", "counting", "time"] }
+ww_si = { workspace = true, features = ["std", "information", "counting", "dimensionless", "electrical", "time"] }
+
+[dev-dependencies]
+# lists a device's streams, as a recording does
+futures-lite = { workspace = true }
+# a device with numbers, samples and values that hold
+sw_fake_device = { workspace = true }
+# a track's definition, compared with a recording's
+ww_tape = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

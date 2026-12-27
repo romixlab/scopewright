@@ -19,11 +19,14 @@ egui = { workspace = true }
 eventfull_gpu = { workspace = true }
 # the drawing of one lane, as the timeline draws it
 eventfull_timeline = { workspace = true }
+# the colour a person picked for a track, in the timeline's layout
+eventfull_view = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_capture = { workspace = true }
 sw_commands = { workspace = true }
 sw_live = { workspace = true }
 sw_panels = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 
 # as in sw_panels: without both, egui-wgpu does not build for wasm32
@@ -32,8 +35,23 @@ egui-wgpu = { workspace = true, features = ["fragile-send-sync-non-atomic-wasm"]
 wgpu = { workspace = true, features = ["webgpu"] }
 
 [dev-dependencies]
-# a live track a test writes
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+# the harness's render state, which the lanes' bodies are drawn through
+eventfull_headless = { workspace = true }
+futures-lite = { workspace = true }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true, features = ["test-support"] }
+# the meter whose current the tests follow and record
+sw_fake_device = { workspace = true }
+# a recording a test writes
 sw_live_testkit = { workspace = true }
+sw_session_host = { workspace = true }
+sw_tree = { workspace = true }
+sw_ui_testkit = { workspace = true }
+ve_basics = { workspace = true }
+ve_widget = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

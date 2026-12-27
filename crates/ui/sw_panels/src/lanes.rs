@@ -1,7 +1,8 @@
 //! What the small lanes of a panel need of the app (TL-379): the session's commands, the window, and how the person wants
 //! each lane, which is saved with the layout.
 
-use crate::Home;
+use crate::{Api, Home};
+use core::any::Any;
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
@@ -82,18 +83,23 @@ impl LaneLooks {
     }
 }
 
-/// What the small lanes of a panel are drawn on.
+/// Something the lanes of a panel keep, of a type their crate knows.
+type Kept = Arc<dyn Any + Send + Sync>;
+
+/// What the small lanes of a panel are drawn on. A panel makes it once and holds it for as long as it is open: what the
+/// lanes keep between two frames goes with the last clone.
 #[derive(Clone)]
 pub struct LaneHost {
     commands: Commands,
     home: Home,
     looks: LaneLooks,
+    kept: Arc<Mutex<Option<Kept>>>,
 }
 
 impl LaneHost {
     /// For a widget of its own, such as the farm; a role's panel has one ([DevicePanel::lanes](crate::DevicePanel::lanes)).
     pub fn new(commands: Commands, home: Home, looks: LaneLooks) -> Self {
-        Self { commands, home, looks }
+        Self { commands, home, looks, kept: Arc::default() }
     }
 
     /// The session's commands, with its live values.
@@ -109,6 +115,24 @@ impl LaneHost {
     /// How the person wants the panel's lanes.
     pub fn looks(&self) -> &LaneLooks {
         &self.looks
+    }
+
+    /// The command API on the connection of the window's commands; its answers wake the window the panel is in then.
+    /// `None` for a widget in a context [crate::context] did not make.
+    pub fn api(&self) -> Option<Api> {
+        self.home.runtime().map(|runtime| self.commands.caller().promises(runtime))
+    }
+
+    /// What the lanes keep between two frames, one value for each host, empty at first. Asked for as another type, it
+    /// starts anew.
+    pub fn kept<T: Default + Send + 'static>(&self) -> Arc<Mutex<T>> {
+        let mut kept = self.kept.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(found) = kept.clone().and_then(|kept| kept.downcast::<Mutex<T>>().ok()) {
+            return found;
+        }
+        let made = Arc::new(Mutex::new(T::default()));
+        *kept = Some(made.clone());
+        made
     }
 }
 

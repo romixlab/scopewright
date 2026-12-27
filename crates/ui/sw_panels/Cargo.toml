@@ -22,6 +22,8 @@ egui-wgpu = { workspace = true }
 inventory = { workspace = true }
 # a session time shown and typed as a date in UTC
 jiff = { workspace = true }
+# why a panel's charts have a gap: an observation opened anew, a device's clock that started again
+logweaver_marks = { workspace = true }
 # a role's panel as a widget, saved with its layout
 serde = { workspace = true }
 # the tile a widget is, read from what is saved of it

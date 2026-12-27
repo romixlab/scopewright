@@ -24,7 +24,7 @@ use ww_si::units::Item;
 use ww_si::{Count, Millis, Nanos};
 
 /// The time between two readings of an input: the bars move on their own between them.
-const EVERY: Millis<u32> = Millis::new(50);
+pub(crate) const EVERY: Millis<u32> = Millis::new(50);
 
 /// How long after a stream ended or was refused it is opened again.
 const REOPEN: Millis<u64> = Millis::new(1_000);
