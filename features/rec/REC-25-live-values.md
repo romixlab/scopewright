@@ -13,8 +13,8 @@ tests:
 related: [TL-379, PWR-2]
 ---
 
-Each open project has one store in memory for them, on its session's clock. The setting `live.memory` bounds it, 8 MiB by
-default; past it the oldest values go.
+Each open project has one store in memory for them, on its session's clock. The setting `live.memory` bounds it, 32 MiB by
+default, taken only as values come; past it the oldest go. The default holds at least 2 min of 64 values read 20 times a second.
 
 - A panel gives each value it follows to the store, so the device is not asked twice. Of several panels that follow one
   value, the one that asked for the shortest time between two values writes it.

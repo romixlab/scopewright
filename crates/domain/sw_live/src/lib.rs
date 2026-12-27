@@ -25,7 +25,7 @@ pub use feeder::{Feeder, OwnValue};
 
 /// Most values followed live at once in one project.
 pub const LIVE_TRACKS_MAX: Count<Item, u16> = Count::new(256);
-/// The longest span the app promises to hold: with 64 values of 20 readings a second, 8 MiB hold about twice of it.
+/// The longest span the app promises to hold: 64 values of 20 readings a second need 32 MiB for it.
 pub const SPAN_MAX: Millis<u32> = Millis::new(120_000);
 
 /// A value that is followed live: an item of the device under a role, or one its panel makes itself.

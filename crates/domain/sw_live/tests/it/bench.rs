@@ -27,7 +27,12 @@ pub const EVERY: Millis<u32> = Millis::new(50);
 
 /// A store of 8 MiB.
 pub fn live() -> Live {
-    Live::new(Count::new(8 << 20), SessionClock::new([1; 16], Tick(0))).expect("a store in memory")
+    live_within(8 << 20)
+}
+
+/// A store of `memory` bytes.
+pub fn live_within(memory: u64) -> Live {
+    Live::new(Count::new(memory), SessionClock::new([1; 16], Tick(0))).expect("a store in memory")
 }
 
 /// The API of the meter.

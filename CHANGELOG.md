@@ -19,7 +19,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
 - `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).
 - `library.boards`, `library.board` and `library.board_pins` tell a circuit board's parts and pins, read from its snapshot (DEV-39).
-- The setting `live.memory` bounds the RAM of the open panels' live values, 8 MiB by default (REC-25).
+- The setting `live.memory` bounds the RAM of the open panels' live values, 32 MiB by default (REC-25).
 - A device's card shows what it did last to protect itself, when and why, and who holds its outputs (DEV-38).
 - A device's card marks outputs without a safe state declared, and firmware too old to say (DEV-38).
 - A person sets how long a hold lasts, and whether a level keeps going without a program (DEV-38).
