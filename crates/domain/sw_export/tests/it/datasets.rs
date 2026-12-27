@@ -202,7 +202,7 @@ fn json_and_the_clipboard_take_a_table_too() {
     serde_json::from_str::<serde_json::Value>(&json).expect("JSON");
     assert!(json.contains("=1+1") && json.contains("supply"), "{json}");
     let cells = text(opened(&captures, &table(PATH)), &clipboard()).expect("a text");
-    assert!(cells.contains("@home"), "{cells}");
+    assert!(cells.contains("@home"), "{cells:?}");
 }
 
 #[test]
