@@ -4,7 +4,7 @@
 use crate::{click, disabled, plug, session_on, type_in, value};
 use egui::{Key, vec2};
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::sync::Arc;
 use sw_devices::FakeHub;
 use sw_devices_ui::DevicesPanel;
@@ -122,6 +122,45 @@ fn a_refusal_shows_the_devices_reason() {
     let why = ww_lifecycle::ChoiceError::TimeOutOfRange { min: ms(50), max: ms(1_000) }.to_string();
     assert!(h.query_all_by_label_contains(&why).next().is_some(), "the card says: {why}");
     assert_eq!(bench.chosen()[1], (None, WithoutHost::Stop), "nothing changed");
+}
+
+/// What the control labelled `label` says of its state: the reason of a refusal, nothing while it is plain.
+fn said_at(h: &Harness<'_, DevicesPanel>, label: &str) -> Option<String> {
+    h.get_by_label(label).accesskit_node().description()
+}
+
+#[test]
+fn a_refusal_marks_only_the_control_it_was_for() {
+    let bench = Arc::new(FakeBench::new());
+    let mut h = on_card(&bench);
+    type_in(&mut h, "Hold time of motor", "700 ms", Key::Enter);
+    h.run_steps(4);
+    let plain = said_at(&h, "Without a program, motor");
+    assert!(!disabled(&h, "Own time 500 ms"), "a time is chosen");
+    let own = said_at(&h, "Own time 500 ms");
+
+    type_in(&mut h, "Hold time of motor", "3 s", Key::Enter);
+    h.run_steps(4);
+    let why = ww_lifecycle::ChoiceError::TimeOutOfRange { min: ms(50), max: ms(1_000) }.to_string();
+    let field = said_at(&h, "Hold time of motor").unwrap_or_default();
+    assert!(field.contains(&why), "the field says why: {field}");
+    assert_eq!(said_at(&h, "Without a program, motor"), plain, "nobody asked for this");
+    assert_eq!(said_at(&h, "Own time 500 ms"), own, "nor for the device's own time");
+}
+
+#[test]
+fn the_age_of_the_last_action_follows_the_clock_not_the_frames() {
+    let bench = Arc::new(FakeBench::new());
+    let mut h = on_card(&bench);
+    let [supply, _] = levels(&bench);
+    bench.acts(action((Event::Lost, &supply), "Scopewright", Outcome::Done));
+    h.run_steps(6);
+    h.get_by_label("supply[1] went to its safe state 3 min ago: Scopewright was lost.");
+    // one frame, ten minutes later
+    let later = h.ctx.input(|input| input.time) + 600.0;
+    h.input_mut().time = Some(later);
+    h.step();
+    h.get_by_label("supply[1] went to its safe state 13 min ago: Scopewright was lost.");
 }
 
 #[test]

@@ -55,26 +55,33 @@ async fn a_face_keeps_to_the_limits_it_was_given() {
     assert!(refused.contains("1 to 2 calls"), "{refused}");
 }
 
+/// The commands `list` names, page by page to its end.
+async fn pages(bench: &Bench) -> Vec<Vec<Value>> {
+    let mut after = Value::Null;
+    let mut pages = Vec::new();
+    loop {
+        let page = bench.ok("list", json!({ "after": after })).await;
+        pages.push(page["commands"].as_array().expect("a list").clone());
+        after = page["next"].clone();
+        if after.is_null() {
+            return pages;
+        }
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_reply_over_the_limit_is_refused_and_a_page_ends_before_it() {
     let reply_max = ReplySize::new(400);
     let bench = Bench::with(McpSettings { reply_max, ..McpSettings::default() }).await;
     let refused = bench.error("batch", reads(20)).await;
     assert!(refused.contains("over 400"), "{refused}");
-    let whole = Bench::new().await.ok("list", json!({})).await;
-    let mut after = Value::Null;
-    let mut paged = Vec::new();
-    loop {
-        let page = bench.ok("list", json!({ "after": after })).await;
-        let commands = page["commands"].as_array().expect("a list");
-        assert!(commands.len() == 1 || Value::from(commands.clone()).to_string().len() <= 500, "{page}");
-        paged.extend(commands.iter().cloned());
-        after = page["next"].clone();
-        if after.is_null() {
-            break;
-        }
+    let whole = pages(&Bench::new().await).await;
+    let paged = pages(&bench).await;
+    for page in &paged {
+        assert!(page.len() == 1 || Value::from(page.clone()).to_string().len() <= 500, "{page:?}");
     }
-    assert_eq!(Value::from(paged), whole["commands"], "the pages hold every command once");
+    assert!(paged.len() > whole.len(), "a smaller reply makes more pages");
+    assert_eq!(paged.concat(), whole.concat(), "the pages hold every command once");
 }
 
 #[tokio::test(start_paused = true)]
