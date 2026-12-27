@@ -137,6 +137,13 @@ pub fn unknown_from(live: &Live, name: &str) -> Option<Tick> {
     live.captures().store().open_gap(lane.run.expect("a live track is read in its run"), lane.track)
 }
 
+/// Up to where the readers of the run of `name` are told that all its tracks are written: with one track, that one.
+pub fn covered(live: &Live, name: &str) -> Option<Tick> {
+    let lane = live.track(&item(name)).expect("the item has a track");
+    let captures = live.captures();
+    captures.store().covered(lane.run.expect("a live track is read in its run"), captures.clock().key())
+}
+
 /// The tick after `at`.
 pub fn after(at: Tick) -> Tick {
     Tick(at.0 + 1)

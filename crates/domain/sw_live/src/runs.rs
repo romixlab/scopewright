@@ -20,7 +20,7 @@ const RUN_ITEMS_MAX: Count<Item, u16> = Count::new(1024);
 struct Known {
     /// Its place among the items of the run.
     index: Index<Item, u32>,
-    /// Its newest value when its track ended last.
+    /// Up to where its value was known when its track ended last.
     last: Option<Tick>,
 }
 
@@ -35,7 +35,7 @@ struct Run {
 pub(crate) struct Opened {
     pub lane: LaneTrack,
     pub writer: EventsWriter,
-    /// Where its newest value from before stands; `None` for a new track.
+    /// Up to where its value was known before; `None` for a new track.
     pub last: Option<Tick>,
 }
 
@@ -82,7 +82,15 @@ impl Runs {
         })
     }
 
-    /// The track `lane` of `item` ended with its newest value at `last`.
+    /// Tells the readers that the track `lane` is written up to `to`, and nothing of the others of its run: they may be of
+    /// other devices.
+    pub(crate) fn cover(&mut self, lane: LaneTrack, to: Tick) {
+        if let Some(run) = self.runs.iter_mut().find(|run| Some(run.capture.id()) == lane.run) {
+            run.capture.writer().0.cover_track_to(lane.track, to);
+        }
+    }
+
+    /// The track `lane` of `item` ended, its value known up to `last`.
     pub(crate) fn ended(&mut self, item: &LiveItem, lane: LaneTrack, last: Option<Tick>) {
         let run = self.runs.iter_mut().find(|run| Some(run.capture.id()) == lane.run);
         if let Some(known) = run.and_then(|run| run.known.get_mut(item)) {

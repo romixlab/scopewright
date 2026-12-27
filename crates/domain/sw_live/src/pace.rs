@@ -99,12 +99,17 @@ impl Thinning {
             return Verdict::Drop;
         }
         self.due = later(self.due.max(at), every);
+        self.keep(at);
+        Verdict::Keep
+    }
+
+    /// The value at `at`, later than all kept ones, is kept though it came too soon.
+    pub(crate) fn keep(&mut self, at: Tick) {
         self.newest = Some(at);
         if self.recent.len() == RECENT_MAX {
             self.recent.pop_front();
         }
         self.recent.push_back(at);
-        Verdict::Keep
     }
 
     fn take_late(&mut self, at: Tick, every: Nanos<i64>) -> Verdict {

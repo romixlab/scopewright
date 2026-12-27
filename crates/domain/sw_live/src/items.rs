@@ -92,6 +92,15 @@ impl Slot {
         }
     }
 
+    /// Tells the readers of its track how far it is written.
+    fn cover(&mut self, runs: &mut Runs) {
+        if let Some(track) = self.track()
+            && let Some(known) = track.known()
+        {
+            runs.cover(track.lane, known);
+        }
+    }
+
     /// What a store that refuses a write leaves: no track, with the reason.
     fn settle(&mut self, written: Result<(), StoreError>) {
         if let Err(error) = written {
@@ -206,6 +215,7 @@ impl Items {
         {
             let written = track.write(Written { by: by.id, every: by.every, at, bytes });
             slot.settle(written);
+            slot.cover(&mut self.runs);
         }
     }
 
@@ -228,7 +238,7 @@ impl Items {
         {
             // it takes no more values: a store that refuses the gap refuses the next track with the reason
             let _gap = track.lose(None);
-            let (lane, last) = (track.lane, track.newest());
+            let (lane, last) = (track.lane, track.known());
             // its writer goes back to the run before another opens it
             slot.state = State::Refused { why: Arc::clone(&self.too_many), with: None };
             self.runs.ended(item, lane, last);
@@ -319,8 +329,32 @@ impl Items {
             {
                 let lost = track.lose(from);
                 slot.settle(lost);
+                slot.cover(&mut self.runs);
             }
         }
+    }
+
+    /// The link of the feeder `by` is up and all that came was given: what it writes and the device sends after a change
+    /// alone holds up to `now`, and so does a power computed from it. Whether anything holds.
+    pub(crate) fn hold(&mut self, by: Giver<'_>, now: Tick) -> bool {
+        let mut any = false;
+        for slot in self.slots.values_mut() {
+            // a panel reads the other values of its own again itself
+            if matches!(slot.own, None | Some(OwnKind::Power))
+                && slot.writer() == Some(by.id)
+                && let Some(track) = slot.track()
+            {
+                let before = track.known();
+                let held = track.hold(by.every, now);
+                let moved = track.known() != before;
+                any |= track.is_held();
+                slot.settle(held);
+                if moved {
+                    slot.cover(&mut self.runs);
+                }
+            }
+        }
+        any
     }
 
     /// The link of the feeder `id` is down or its device gone: a gap in what it writes, and others may write.
