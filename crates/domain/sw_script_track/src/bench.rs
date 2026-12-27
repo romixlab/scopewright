@@ -157,12 +157,7 @@ pub(crate) fn report(track: &Track) -> Option<BenchReportOwned> {
 
 /// Runs the entries of `span` against the devices while a new recording is made. Answers once that records; the steps
 /// follow in a task of their own.
-pub(crate) async fn start<H: TrackHost>(
-    area: &EntriesArea<'_, H>,
-    cx: &CallContext,
-    span: TimeRange,
-    late_max: Millis<u32>,
-) -> Reply<()> {
+pub(crate) async fn start<H: TrackHost>(area: &EntriesArea<'_, H>, cx: &CallContext, span: TimeRange, late_max: Millis<u32>) -> Reply<()> {
     if span.start >= span.end {
         return Err(CallError::Api(EntriesError::NoSpan));
     }
@@ -224,7 +219,10 @@ fn asker<H: TrackHost>(host: &H, cx: &CallContext) -> Result<(By, ActorId), Erro
     let actors = host.actors();
     let me = actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
     let Some(starter) = host.scripting().runs.starter_of(me.id) else {
-        let by = By { connection: connection(cx), is_agents: me.kind != ActorKind::Person };
+        let by = By {
+            connection: connection(cx),
+            is_agents: me.kind != ActorKind::Person,
+        };
         return Ok((by, me.id));
     };
     let is_theirs = |connection: &Connection| actors.me(*connection).is_ok_and(|me| me.id == starter);
