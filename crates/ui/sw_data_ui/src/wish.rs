@@ -5,6 +5,7 @@ use crate::moment::RowTimes;
 use sw_across::Across;
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId, TimeRange};
 use sw_api::sw_script_api::ScriptId;
+use sw_recipe_ui::StepName;
 
 /// What a table asks the timeline to show.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -34,6 +35,10 @@ pub enum DataWish {
     Step(DataPathOwned),
     /// Show something on the timeline.
     OnTimeline(TimelineWish),
+    /// Open that view with this step, which the person chose in the menu of the table there.
+    StepOf(DataPathOwned, StepName),
+    /// Open the panel of the recipe there, of the one that made the table there, or of a new one on that table.
+    Recipe(DataPathOwned),
     /// Open the settings of the project, in the Settings window.
     Settings,
     /// Open the tile of this script, or one that offers a new script.

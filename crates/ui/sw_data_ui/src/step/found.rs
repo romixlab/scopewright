@@ -1,30 +1,14 @@
 //! What a step found, beside the plot: notes with their level, figures and bands with their errors, marks.
 
 use super::run::Done;
-use super::words::{measured, said};
 use core::fmt::Write as _;
 use egui::{Label, Ui};
 use eventfull_dataset::{Columns, TableSource};
 use eventfull_step_api::{FigureOwned, FindingsOwned, LimitOwned};
 use eventfull_table_api::{BandOwned, ColumnAt, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place};
+use sw_recipe_ui::{listed, measured, said};
 use ve_theme::props::notice;
 use ve_theme::{Tip, Tone, UiExt as _};
-
-/// How many of a list are shown before the rest goes under a fold.
-const FIRST: usize = 8;
-
-/// Shows each of `items`: the first few, and the rest under a fold that says it holds more `what`.
-pub(super) fn listed<T>(ui: &mut Ui, what: &str, items: &[T], mut each: impl FnMut(&mut Ui, &T)) {
-    let (first, rest) = items.split_at(items.len().min(FIRST));
-    first.iter().for_each(|item| each(ui, item));
-    if rest.is_empty() {
-        return;
-    }
-    let (header, _) = ve_basics::fold_rest(ui, ("step-list", what), format!("{} more {what}", rest.len()), |ui| {
-        rest.iter().for_each(|item| each(ui, item));
-    });
-    Tip::new("The rest of the list").text("Opens or closes it.").show(header);
-}
 
 /// The units the bands of a result are in, by the columns that went in.
 pub(super) struct Units<'a> {

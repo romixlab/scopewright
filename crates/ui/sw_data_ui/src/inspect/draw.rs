@@ -43,6 +43,8 @@ pub(super) enum Did {
     Show(TimeRange),
     /// Make the table once more.
     MakeAgain,
+    /// Open the recipe that made it.
+    OpenRecipe,
 }
 
 /// A heading with what stands under it.
@@ -231,7 +233,8 @@ fn origin(ui: &mut Ui, entry: &EntryDetailOwned, ways: Ways) -> Option<Did> {
         1 => drop(ui.muted_label("It was made from 1 other entry or recording")),
         many => drop(ui.muted_label(format!("It was made from {many} other entries or recordings"))),
     }
-    did.or(stale(ui, entry, ways))
+    let again = stale(ui, entry, ways);
+    did.or(again).or_else(|| open_recipe(ui, entry))
 }
 
 /// What changed since a stale entry was made, and the way to make it once more where it is a table made from a track.
@@ -263,6 +266,15 @@ fn make_again(ui: &mut Ui, ways: Ways) -> Option<Did> {
     ui.add(ActionButton::new("Make it again", help).disabled_because(making))
         .clicked()
         .then_some(Did::MakeAgain)
+}
+
+/// The way to the recipe that made the entry; none for one made otherwise.
+fn open_recipe(ui: &mut Ui, entry: &EntryDetailOwned) -> Option<Did> {
+    if entry.origin != OriginOwned::Recipe {
+        return None;
+    }
+    let open = ActionButton::new("Open its recipe", "Shows the steps that made it, their settings and what each found.");
+    ui.add(open).clicked().then_some(Did::OpenRecipe)
 }
 
 fn versions(ui: &mut Ui, detail: &Detail) -> Option<Did> {

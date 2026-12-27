@@ -257,6 +257,9 @@ impl DataPanel {
                 )
             }
         }));
+        if let Some(made) = self.inspector.take_recipe() {
+            self.wish = Some(DataWish::Recipe(made));
+        }
         lines(ui, area, &parts);
         ui.advance_cursor_after_rect(area);
         if let Some(act) = act {
@@ -482,6 +485,7 @@ fn opens(entry: EntryInfoOwned, place: &Place) -> DataWish {
         _ if *place != Place::Project => DataWish::Elsewhere(DataRefOwned { place: place.asked(), path: entry.path }),
         EntryKindOwned::Script { script, .. } => DataWish::Script(Some(script)),
         EntryKindOwned::Setting => DataWish::Settings,
+        EntryKindOwned::Recipe { .. } => DataWish::Recipe(entry.path),
         _ => DataWish::Entry(entry.path),
     }
 }

@@ -5,6 +5,7 @@ use crate::kind::{self, Chosen, KindView, Told};
 use crate::open::OpenTable;
 use crate::plot::PlotView;
 use crate::reading::Reader;
+use crate::step::{StepsMenu, StepsWish};
 use egui::Ui;
 use eventfull_store::Store;
 use std::sync::{Arc, Weak};
@@ -45,6 +46,8 @@ pub struct TableTile {
     rows: RowsView,
     split: SplitState,
     folded: Folded,
+    /// The menu of the steps that run on it; none for a table of another place.
+    steps: Option<StepsMenu>,
 }
 
 impl TableTile {
@@ -61,7 +64,19 @@ impl TableTile {
             unread: None,
             split: SplitState::default(),
             folded: Folded::Nothing,
+            steps: None,
         }
+    }
+
+    /// The same tile with the menu `steps` beside that of its charts.
+    #[must_use]
+    pub fn with_steps(self, steps: StepsMenu) -> Self {
+        Self { steps: Some(steps), ..self }
+    }
+
+    /// What was chosen in the menu of the steps since the last call.
+    pub fn take_step(&mut self) -> Option<StepsWish> {
+        self.steps.as_mut().and_then(StepsMenu::take)
     }
 
     /// The same tile, whose charts can take columns of the other tables of `project` too.
@@ -188,6 +203,9 @@ impl TableTile {
             let now = self.kind.as_ref().map(|kind| kind.chart().kind());
             if let Some(chosen) = kind::menu(ui, now, self.table.source.columns()) {
                 self.choose(chosen);
+            }
+            if let Some(steps) = &mut self.steps {
+                steps.ui(ui);
             }
             if let Some(kind) = &mut self.kind {
                 let button = if kind.is_folded() {

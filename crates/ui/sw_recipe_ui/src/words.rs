@@ -10,12 +10,12 @@ const PLAIN: core::ops::Range<f64> = 1e-4..1e9;
 const DECIMALS_MAX: i32 = 9;
 
 /// `text` of a module as a sentence: cut where it is long, characters that do not show written out.
-pub(super) fn said(text: &str) -> String {
+pub fn said(text: &str) -> String {
     sw_panels::shown(&text.chars().take(SENTENCE_MAX).collect::<String>())
 }
 
 /// A field of a settings group as its row is called: `Left out` for `left_out`.
-pub(super) fn field_title(field: &str) -> String {
+pub fn field_title(field: &str) -> String {
     let words = field.replace('_', " ");
     let mut chars = words.chars();
     let title: String = chars.next().into_iter().flat_map(char::to_uppercase).chain(chars).collect();
@@ -24,7 +24,7 @@ pub(super) fn field_title(field: &str) -> String {
 
 /// `measure` with `unit`: `1580.2 ± 0.3 1/cm`. The error has one digit, or two where it starts with 1 or 2, and the number
 /// ends at the same place.
-pub(super) fn measured(measure: Measure, unit: &str) -> String {
+pub fn measured(measure: Measure, unit: &str) -> String {
     let number = match measure.error {
         Some(error) if error.is_finite() && error > 0.0 => with_error(measure.value, error),
         Some(_) | None => plain(measure.value),

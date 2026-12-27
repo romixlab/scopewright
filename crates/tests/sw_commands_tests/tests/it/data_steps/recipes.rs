@@ -169,6 +169,29 @@ async fn a_recipe_runs_over_all_samples_and_stays_with_the_project() {
     assert_eq!(told.stale.expect("it is stale").as_str(), "the recipe data/recipes/usual was changed");
 }
 
+/// A module that is taken back or gone takes no result with it: it is told, and all that was found stays.
+#[tokio::test(start_paused = true)]
+async fn a_result_whose_module_is_gone_stays_and_says_that_it_can_not_be_made_again() {
+    let bench = bench_with(Vec::new());
+    put_table(&bench, SAMPLES[0]).await;
+    let run = running(&json!({"Given": usual()}), SAMPLES[0], "data/fits/one");
+    let job = job_of(&agent(&bench, "run", run).await);
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    let asked = json!({"at": at("data/fits/one"), "from": null});
+    let before = agent(&bench, "made", asked.clone()).await;
+    assert_eq!(before["Ok"]["stale"], Value::Null);
+
+    bench.commands.use_modules(InUse { steps: Vec::new(), ..InUse::own() });
+    let mut after = agent(&bench, "made", asked).await;
+    let why = after["Ok"]["stale"].take();
+    assert!(why.as_str().is_some_and(|why| why.contains("cannot be made again")), "{why}");
+    assert_eq!(after, before, "nothing of it is lost");
+    let told = described(&bench, "data/fits/one").await;
+    assert!(told.stale.is_some_and(|why| why.contains("cannot be made again")));
+    let raw = described(&bench, SAMPLES[0]).await;
+    assert!(raw.stale.is_none(), "no recipe made it");
+}
+
 /// What `data.describe` tells the person of the entry at `path`.
 async fn described(bench: &Bench, path: &str) -> EntryDetailOwned {
     use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};

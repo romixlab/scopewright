@@ -55,6 +55,8 @@ pub(crate) struct Inspector {
     is_making: bool,
     /// Transient: the span to show on the timeline.
     span: Option<TimeRange>,
+    /// The entry whose recipe is to open, until the page takes it.
+    recipe: Option<DataPathOwned>,
 }
 
 impl Inspector {
@@ -71,6 +73,7 @@ impl Inspector {
             again: None,
             is_making: false,
             span: None,
+            recipe: None,
         }
     }
 
@@ -135,6 +138,11 @@ impl Inspector {
         self.shown.as_ref().map(|shown| shown.entry.note.as_str())
     }
 
+    /// The entry of the project whose recipe was asked for since the last call.
+    pub(crate) fn take_recipe(&mut self) -> Option<DataPathOwned> {
+        self.recipe.take()
+    }
+
     /// Draws what is known of `picked` under its headings.
     pub(crate) fn ui(&mut self, ui: &mut Ui, picked: Option<&EntryInfoOwned>) {
         for why in [&self.failed, &self.refused].into_iter().flatten() {
@@ -152,6 +160,10 @@ impl Inspector {
             Some(draw::Did::GoBack(version)) => self.go_back(version),
             Some(draw::Did::Show(range)) => self.span = Some(range),
             Some(draw::Did::MakeAgain) => self.make_again(),
+            Some(draw::Did::OpenRecipe) => {
+                let here = self.asked.as_ref().filter(|asked| asked.place == DataPlaceOwned::Project);
+                self.recipe = here.map(|asked| asked.path.clone());
+            }
             None => {}
         }
     }

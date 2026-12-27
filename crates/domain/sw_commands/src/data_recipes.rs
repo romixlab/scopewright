@@ -360,6 +360,13 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
     }
 
     async fn made(&self, cx: &CallContext, at: DataRefOwned, from: Option<Index<Item, u32>>) -> Reply<RecipeMadeOwned> {
-        self.on_disk(cx, move |store| sw_recipes::made(store, &in_project(at)?, from)).await
+        let modules = self.process.modules_in_use();
+        self.on_disk(cx, move |store| {
+            let path = in_project(at)?;
+            let mut made = sw_recipes::made(store, &path, from)?;
+            sw_recipes::add_lack(&mut made.stale, store, &modules, &path);
+            Ok(made)
+        })
+        .await
     }
 }

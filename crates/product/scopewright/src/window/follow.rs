@@ -177,7 +177,9 @@ impl Window {
             DataWish::Elsewhere(at) => crate::data_page::open_elsewhere(&mut self.shell, &at),
             DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
             DataWish::Script(script) => crate::data_page::open_script(&mut self.shell, script),
-            DataWish::Step(path) => crate::data_page::open_step(&mut self.shell, &path),
+            DataWish::Step(path) => crate::data_page::open_step(&mut self.shell, &path, None),
+            DataWish::StepOf(path, step) => crate::data_page::open_step(&mut self.shell, &path, Some(step)),
+            DataWish::Recipe(path) => crate::data_page::open_recipe(&mut self.shell, &path),
         }
         ctx.request_repaint();
     }
