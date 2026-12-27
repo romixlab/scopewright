@@ -6,7 +6,7 @@ use crate::list::{Held, held, listed};
 use crate::stage::TrackHost;
 use crate::{armed, bench, checks};
 use std::sync::Arc;
-use sw_api_types::{ActorKind, EntryRef, LimitError, TargetOwned, TimeRange};
+use sw_api_types::{ActorKind, EntryRef, LimitError, LookupError, TargetOwned, TimeRange};
 use sw_items::script_entry::{self, ScriptEntryOwned};
 use sw_script_api::{
     BenchReportOwned, CallListId, ChecksOwned, ENTRIES_MAX, ENTRY_SETTINGS_MAX, EntriesError, EntriesReportOwned, EntryHere,
@@ -101,18 +101,26 @@ impl<'a, H: TrackHost> EntriesArea<'a, H> {
     /// Writes `edit` over the entry `of` read as `base`; tells how it is now when another changed it since.
     fn write(&self, cx: &CallContext, session: &H::Session, (of, base): (EntryRef, EntryRef), edit: EntryEdit) -> Reply<EntryRef> {
         let is_changed = core::cell::Cell::new(false);
+        let no_place = core::cell::Cell::new(None);
         let made = self.host.edit_entries(
             cx,
             session,
             |tapes, by| tapes.change_entry(by, (of, base), edit),
             |error| {
                 is_changed.set(matches!(error, ItemError::Thread(ThreadError::Conflict)));
+                no_place.set(match error {
+                    ItemError::Lookup(lookup) if *lookup != LookupError::UnknownEntry => Some(*lookup),
+                    _ => None,
+                });
                 unknown(error)
             },
         );
         if is_changed.get() {
             let now = Self::entry(session, of)?.shown.version;
             return Err(CallError::Api(EntriesError::Changed { now }));
+        }
+        if let Some(lookup) = no_place.get() {
+            return Err(invalid(2, &lookup.to_string()));
         }
         made
     }
@@ -298,7 +306,7 @@ pub(crate) fn of_script(error: CallError<ScriptsError>) -> CallError<EntriesErro
 }
 
 fn unknown(error: &ItemError) -> Option<EntriesError> {
-    matches!(error, ItemError::Lookup(_)).then_some(EntriesError::UnknownEntry)
+    matches!(error, ItemError::Lookup(LookupError::UnknownEntry)).then_some(EntriesError::UnknownEntry)
 }
 
 /// The place of an entry as the project takes it.

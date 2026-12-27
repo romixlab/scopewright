@@ -381,10 +381,26 @@ fn is_stale<H: TrackHost>(session: &H::Session, runs: &CheckRuns, seen: &Seen<'_
     let store = session.tapes().captures().store().clone();
     // what does not read is not known to be of now
     let Ok(timeline) = store.timeline() else { return true };
+    let shown = timeline.layers(check.track.track).iter().map(|layer| layer.run);
+    if lacks_a_run::<H>(session, seen, shown) {
+        return true;
+    }
     seen.parts.iter().any(|part| {
         timeline
             .stale(part.output.track)
             .map_or(true, |stale| stale.iter().any(|input| input.run == part.output.run))
+    })
+}
+
+/// Whether one of the runs `shown` on the track, such as a file placed there later, lies in the stretch and has no part in
+/// the result.
+fn lacks_a_run<H: TrackHost>(session: &H::Session, seen: &Seen<'_>, shown: impl Iterator<Item = RunId>) -> bool {
+    let is_read = |run: RunId| seen.parts.iter().any(|part| part.input.run == run);
+    let TimeRange { start, end } = seen.check.range;
+    let tapes = session.tapes();
+    shown.filter(|run| !is_read(*run)).any(|run| {
+        let held = tapes.run(run);
+        held.is_some_and(|(_, run)| run.start() < end && run.end().is_none_or(|ended| ended > start))
     })
 }
 
