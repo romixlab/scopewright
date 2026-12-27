@@ -62,6 +62,7 @@ pub fn register(engine: &mut Engine, meter: &Arc<Meter>) {
     noises(engine, &cost);
     pictures(engine, &cost);
     paths(engine, &cost);
+    lists(engine, &cost);
     levels(engine, &cost);
 }
 
@@ -147,7 +148,7 @@ fn pictures(engine: &mut Engine, cost: &Cost) {
     });
 }
 
-/// `nearest_points`, `points_along`, `straight_between` and `scaled`.
+/// `nearest_points` and `points_along`, of lists of points.
 fn paths(engine: &mut Engine, cost: &Cost) {
     let paying = cost.clone();
     engine.register_fn("nearest_points", move |cx: Cx<'_>, a: Array, b: Array| -> Result<Array, Failed> {
@@ -166,6 +167,10 @@ fn paths(engine: &mut Engine, cost: &Cost) {
         let of = |axis: usize| listed(along.iter().map(|point| point[axis]).collect(), &paying, at);
         Ok(Map::from([("x".into(), of(0)?.into()), ("y".into(), of(1)?.into())]))
     });
+}
+
+/// `straight_between` and `scaled`, of lists of numbers.
+fn lists(engine: &mut Engine, cost: &Cost) {
     let paying = cost.clone();
     engine.register_fn("straight_between", move |cx: Cx<'_>, list: Array, steps: INT| -> Result<Array, Failed> {
         let at = cx.call_position();
