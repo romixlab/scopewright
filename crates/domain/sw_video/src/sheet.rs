@@ -48,7 +48,7 @@ pub(crate) fn sheet(clip: &ClipRead, times: &SheetTimesOwned, width: u16) -> Res
 fn drawn(clip: &ClipRead, asked: &[Asked], width: usize) -> Result<SheetOwned, Unread> {
     let mut movie = open(clip)?;
     let film = movie.size().map(|side| side as usize);
-    let letters = Letters::new(if width < WIDE { TEXT_SMALL } else { TEXT })?;
+    let letters = Letters::new(text_size(width))?;
     let plan = Plan::of((clip, asked), &letters, (width, film));
     let mut grid = plan.grid(film[0]).ok_or(Unread::NoRoom)?;
     let mut shots = shots(clip, &mut movie, (asked, grid.frame))?;
@@ -65,6 +65,11 @@ fn drawn(clip: &ClipRead, asked: &[Asked], width: usize) -> Result<SheetOwned, U
             shot.pixels = shot.pixels.scaled(grid.frame);
         }
     }
+}
+
+/// The size of the text on a sheet `width` pixels wide.
+const fn text_size(width: usize) -> f32 {
+    if width < WIDE { TEXT_SMALL } else { TEXT }
 }
 
 /// Where each of the `shots` is on the sheet, and its times.
