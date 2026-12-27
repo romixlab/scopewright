@@ -7,6 +7,7 @@ mod data;
 mod decoders;
 mod effects;
 mod ends;
+mod entry_examples;
 mod examples;
 mod files;
 mod gate;

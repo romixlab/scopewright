@@ -9,7 +9,7 @@ use std::sync::atomic::Ordering;
 use std::sync::{Arc, MutexGuard};
 use sw_actors::{Actors, Connection, ProjectKey};
 use sw_api::{Caller, ScopewrightByPath};
-use sw_api_types::{ActorId, EntryRef, SessionId};
+use sw_api_types::{ActorId, EntryRef, SessionId, SessionTime, TrackRef};
 use sw_script::{Api, Guards};
 use sw_script_api::{
     ChecksOwned, EntriesError, EntryListOwned, ScriptId, ScriptInfoOwned, ScriptRunId, ScriptRunSpec, ScriptUse, ScriptsError,
@@ -24,6 +24,7 @@ use sw_session_host::{Clock, Tasks};
 use sw_view_api::CaptionOwned;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
+use ww_si::Nanos;
 
 impl ScriptedSession for Session {
     fn id(&self) -> SessionId {
@@ -213,6 +214,11 @@ impl TrackHost for Process {
 
     fn tour_ended(&self, session: &Session, entry: EntryRef) {
         crate::tour::ended(self, session, entry);
+    }
+
+    fn newest(&self, session: &Session, track: TrackRef) -> Option<SessionTime> {
+        let end = SessionTime::new(Nanos::new(i64::MAX));
+        sw_track_reads::value_at(session, track, end).ok()?.map(|item| item.at)
     }
 
     fn edit_entries(

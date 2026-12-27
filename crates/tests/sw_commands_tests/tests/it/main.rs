@@ -33,6 +33,7 @@ mod device_fields;
 mod edits;
 mod ended;
 mod entries;
+mod entries_armed;
 mod entries_stretch;
 mod export_modules;
 mod exports;

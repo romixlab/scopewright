@@ -20,6 +20,7 @@ use sw_recording::waiting::WaitingLane;
 use sw_recording::{RecordHost, RecordedSession};
 use sw_session::Tapes;
 use sw_session_api::ChangeKind;
+use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use sw_session_host::mounts::Devices;
 use sw_session_host::recorders::Recorders;
@@ -137,7 +138,9 @@ pub(crate) async fn record(
     let of = process.fixed(cx)?;
     // a sound card listed but not open yet is opened for its recording
     let closed = sw_recording::record::connect(process, cx, &spec).await;
-    within(&of, sw_recording::record::record(process, cx, &of, (spec, closed))).await
+    let started = within(&of, sw_recording::record::record(process, cx, &of, (spec, closed))).await?;
+    sw_script_track::recording(process, &of.1, connection(cx), true);
+    Ok(started)
 }
 
 impl Commands {

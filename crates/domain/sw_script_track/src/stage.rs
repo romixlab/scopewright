@@ -10,7 +10,7 @@ use crate::stretch;
 use crate::track::{By, NotStarted, Track, Tracks};
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::{Connection, ProjectKey};
-use sw_api_types::{ActorId, ActorKind, EntryRef, SessionTime};
+use sw_api_types::{ActorId, ActorKind, EntryRef, SessionTime, TrackRef};
 use sw_script_api::{ENTRIES_MAX, EntriesError, EntrySkipped, ScriptRunId, ScriptsError};
 use sw_scripts::{Entering, Look, Prepared, ScriptHost, ScriptedSession as _};
 use sw_session::{Editor, ItemError, Tapes};
@@ -40,6 +40,9 @@ pub trait TrackHost: ScriptHost {
 
     /// Lets `actor` move the view of `session` as long as it is connected.
     fn let_move(&self, session: &Self::Session, actor: ActorId);
+
+    /// When the newest item of `track` starts; `None` for a track without one, or one that does not read.
+    fn newest(&self, session: &Self::Session, track: TrackRef) -> Option<SessionTime>;
 
     /// Runs `edit` as the caller of `cx`, and notes the entry it made. `refused` gives the answer to an error the commands
     /// have a variant for.
@@ -227,6 +230,17 @@ async fn start<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &A
     let Some(by) = track.by() else {
         return Err(NotStarted::Refused("who asked to play is gone".to_owned()));
     };
+    start_for(host, session, track, met, by).await
+}
+
+/// Starts the script of `met` for `by`.
+pub(crate) async fn start_for<H: TrackHost>(
+    host: &Arc<H>,
+    session: &Arc<H::Session>,
+    track: &Arc<Track>,
+    met: &Met,
+    by: By,
+) -> Result<ScriptRunId, NotStarted> {
     let area = EntriesArea::new(host);
     let entry = entry_of::<H>(session, met).ok_or(NotStarted::Skipped(EntrySkipped::Changed))?;
     let why = Mutex::new(None);

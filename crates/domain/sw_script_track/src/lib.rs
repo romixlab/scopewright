@@ -23,7 +23,7 @@ mod stretch;
 mod track;
 
 pub use area::EntriesArea;
-pub use armed::recording;
+pub use armed::{read_by, recording};
 pub use checks::found as checks_found;
 pub use course::{Course, OFF_COURSE_MAX};
 pub use engine::{Due, Engine, Entry, Left, LeftWhy, Met};

@@ -340,10 +340,9 @@ fn fits(at: Option<EntryPlace>, when: EntryWhen) -> Result<(), &'static str> {
 }
 
 /// Refuses what is not started yet, so that nobody waits for it.
-// TODO(SCR-13): each piece takes its line out: recordings, checks.
+// TODO(SCR-13): the checks take their line out.
 const fn built(at: Option<EntryPlace>, when: EntryWhen) -> Result<(), &'static str> {
     match (at, when.runs) {
-        (_, EntryRuns::WhileRecording) => Err("this version does not start entries with a recording"),
         (_, EntryRuns::AsCheck) => Err("this version does not run checks"),
         _ => Ok(()),
     }
