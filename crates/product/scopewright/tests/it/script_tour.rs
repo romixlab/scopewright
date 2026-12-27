@@ -7,6 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicI64, Ordering};
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{RoleOwned, SessionTime, SourceRefOwned, TileNumber, TimeRange, WidgetSourceOwned};
@@ -16,7 +17,9 @@ use sw_script_api::entries::Entries as _;
 use sw_script_api::{
     EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, NewScriptOwned, ScriptEntryStateOwned, ScriptUse, Scripts as _,
 };
+use sw_session_host::Clock;
 use wire_weaver::CallContext;
+use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
 use ww_si::{Nanos, Percent};
 
@@ -34,6 +37,14 @@ const SAMPLES: usize = 1_920_000;
 /// The stretches of the tour, each from and to, in milliseconds. A frame of the test plays 250 ms, and the session answers
 /// some frames later: each stretch, and the room between two, is many frames long.
 const STRETCHES: [(i64, i64); 3] = [(2_000, 12_000), (16_000, 26_000), (30_000, 36_000)];
+/// The layout a script of the tour loads.
+const WIDE: &str = "wide";
+/// How much wider the tile is in [WIDE], in points.
+const WIDER: f32 = 200.0;
+/// A time behind the first stretch and before the second, in milliseconds.
+const BEHIND: i64 = 13_000;
+/// Longer than the app has to show the tiles of a layout.
+const SHOWN: Nanos<i64> = Nanos::new(10_000_000_000);
 /// The button of the strip.
 const NEXT: &str = "Next";
 /// Longest a script takes to wait for the person.
@@ -58,17 +69,73 @@ fn shows(tile: TileNumber, percent: u8, said: &str) -> String {
     )
 }
 
+/// A script that loads the layout [WIDE] under the caption `said`, for as long as play is in its stretch.
+fn loads(said: &str) -> String {
+    format!(
+        "on_end(|| {{ view.caption(\"\"); }});\n\
+         layouts.load(\"{WIDE}\");\n\
+         view.caption(\"{said}\");\n\
+         loop {{ sleep(q(\"1 h\")); }}"
+    )
+}
+
+/// A session clock that stands where the test puts it.
+#[derive(Default)]
+struct MovedClock(AtomicI64);
+
+impl Clock for MovedClock {
+    fn now(&self) -> SessionTime {
+        SessionTime::new(Nanos::new(self.0.load(Ordering::Relaxed)))
+    }
+
+    fn wall_zero(&self) -> sw_commands::Tick {
+        sw_commands::Tick(0)
+    }
+
+    fn sleep_until(&self, _at: SessionTime) -> BoxFuture<'static, ()> {
+        Box::pin(futures_lite::future::pending())
+    }
+}
+
 /// A tour in the app, and the tile it arranges.
 struct Tour {
     session: TestSession,
     h: App,
     tile: TileNumber,
+    /// What the tile is headed: one laid out again has another number.
+    title: String,
 }
 
 impl Tour {
     /// The app with a sound, a tile beside the timeline, and a script over each stretch, which the person agreed to.
     fn new() -> Self {
-        let session = TestSession::on_clock("roman", [1; 16], Arc::new(StillClock));
+        let mut tour = Self::without_scripts(TestSession::on_clock("roman", [1; 16], Arc::new(StillClock)));
+        let tile = tour.tile;
+        tour.put_all(&[
+            shows(tile, 60, "Here it starts"),
+            "view.wait_next(\"Look at the dip\");\nloop { sleep(q(\"1 h\")); }".to_owned(),
+            shows(tile, 60, "Here it ends"),
+        ]);
+        tour
+    }
+
+    /// The app on files under `root` at the time of `clock`: the layout [WIDE] is saved, in which the tile is wider than now, and a
+    /// script over the first stretch loads it. The width of the tile there too.
+    fn of_layout(root: &std::path::Path, clock: Arc<MovedClock>) -> (Self, f32) {
+        let place = (root.to_owned(), sw_commands::Limits::default());
+        let session = TestSession::on_files_at("roman", [1; 16], place, clock).expect("an untitled project");
+        let mut tour = Self::without_scripts(session);
+        tour.drags_the_edge(-WIDER);
+        let wide = tour.width();
+        let served = tour.session.served();
+        while_drawn(&mut tour.h, served.layouts().save(&CallContext::local(), text(WIDE))).expect("a new name");
+        tour.drags_the_edge(WIDER);
+        tour.put_all(&[loads("Another layout")]);
+        (tour, wide)
+    }
+
+    /// The app on `session` with a sound and a tile beside the timeline.
+    fn without_scripts(session: TestSession) -> Self {
         let dir = tempfile::tempdir().expect("a folder");
         let clicks = sw_sound_testkit::clicks(16, SAMPLES, &[SAMPLES / 4], 96);
         clip(&session, &dir.path().join("sound.wav"), millis(0), &clicks);
@@ -76,21 +143,21 @@ impl Tour {
         let mut h = app_on(session.clone());
         h.run_steps(4);
         let tile = opened(&mut h, &session);
-        let mut tour = Self { session, h, tile };
-        let texts = [
-            shows(tile, 60, "Here it starts"),
-            "view.wait_next(\"Look at the dip\");\nloop { sleep(q(\"1 h\")); }".to_owned(),
-            shows(tile, 60, "Here it ends"),
-        ];
+        let known = tiles(&mut h, &session);
+        let title = known.iter().find(|place| place.tile == tile).expect("it is open").title.to_string();
+        Self { session, h, tile, title }
+    }
+
+    /// Puts each script of `texts` over its stretch, and the person agrees to all of them.
+    fn put_all(&mut self, texts: &[String]) {
         for (nth, text) in texts.iter().enumerate() {
-            tour.put(nth, text);
+            self.put(nth, text);
         }
-        let (cx, served) = (CallContext::local(), tour.session.served());
+        let (cx, served) = (CallContext::local(), self.session.served());
         let scripts = served.scripts();
         let report = block_on(scripts.entries().check(&cx)).expect("read");
         block_on(scripts.entries().agree(&cx, report.list)).expect("the person agrees");
-        tour.h.run_steps(4);
-        tour
+        self.h.run_steps(4);
     }
 
     /// Puts a script of `script` over the stretch `nth`.
@@ -145,7 +212,12 @@ impl Tour {
 
     /// Plays on out of the stretch `nth`, and stands behind it until its script has cleaned up.
     fn leaves(&mut self, nth: usize) {
-        self.play(None);
+        self.leaves_from(nth, None);
+    }
+
+    /// As [Self::leaves], with a play from `from`, else from where it paused.
+    fn leaves_from(&mut self, nth: usize, from: Option<i64>) {
+        self.play(from);
         let session = self.session.clone();
         let is_inside = |state: &ScriptEntryStateOwned| matches!(state, ScriptEntryStateOwned::Waiting | ScriptEntryStateOwned::Running(_));
         until(&mut self.h, "play leaves the stretch", |_| !is_inside(&state(&session, nth)));
@@ -158,18 +230,27 @@ impl Tour {
         self.h.run_steps(4);
     }
 
+    /// How wide the tile is, in points; `None` while a layout that loads has not drawn it.
+    fn drawn_width(&mut self) -> Option<f32> {
+        let tiles = tiles(&mut self.h, &self.session);
+        let place = tiles.iter().find(|place| place.title.as_str() == self.title)?;
+        Some(place.size?.width.into())
+    }
+
     /// How wide the tile is, in points.
     fn width(&mut self) -> f32 {
-        let tiles = tiles(&mut self.h, &self.session);
-        let place = tiles.iter().find(|place| place.tile == self.tile).expect("it is open");
-        place.size.expect("it was drawn").width.into()
+        self.drawn_width().expect("it is open and was drawn")
     }
 
     /// Steps until the tile is about as wide as `width`.
     fn until_wide(&mut self, what: &str, width: f32) {
         let from = Instant::now();
-        while (self.width() - width).abs() > 1.5 {
-            assert!(from.elapsed() < WAIT_MAX, "{what}: {} is not {width}", self.width());
+        loop {
+            let now = self.drawn_width();
+            if now.is_some_and(|now| (now - width).abs() <= 1.5) {
+                return;
+            }
+            assert!(from.elapsed() < WAIT_MAX, "{what}: {now:?} is not {width}");
             self.h.step();
         }
     }
@@ -289,6 +370,42 @@ fn a_tile_moved_by_hand_stays_after_the_tour() {
     assert!((arranged - by_hand - 60.0).abs() < 10.0, "{arranged} to {by_hand}");
 
     tour.leaves(2);
+    let after = tour.width();
+    assert!((after - by_hand).abs() <= 1.5, "{after}, by hand {by_hand}, before {before}");
+}
+
+#[test]
+fn a_layout_a_script_loads_goes_back_to_the_one_before() {
+    let root = tempfile::tempdir().expect("a folder");
+    let (mut tour, wide) = Tour::of_layout(root.path(), Arc::default());
+    let before = tour.width();
+    assert!(wide > before + WIDER / 2.0, "{wide} is much wider than {before}");
+    tour.play(Some(0));
+    tour.stands_in(0, "Another layout");
+    tour.until_wide("the script loaded the layout", wide);
+
+    // a layout has its own place of the playhead, so play starts behind the stretch
+    tour.leaves_from(0, Some(BEHIND));
+    tour.until_wide("the layout from before is back", before);
+}
+
+#[test]
+fn a_loaded_layout_stays_once_a_tile_was_moved_by_hand() {
+    let root = tempfile::tempdir().expect("a folder");
+    let clock = Arc::<MovedClock>::default();
+    let (mut tour, wide) = Tour::of_layout(root.path(), clock.clone());
+    let before = tour.width();
+    assert!(wide > before + WIDER / 2.0, "{wide} is much wider than {before}");
+    tour.play(Some(0));
+    tour.stands_in(0, "Another layout");
+    tour.until_wide("the script loaded the layout", wide);
+    clock.0.fetch_add(SHOWN.get(), Ordering::Relaxed);
+    tour.h.run_steps(4);
+    tour.drags_the_edge(60.0);
+    let by_hand = tour.width();
+    assert!((wide - 60.0 - by_hand).abs() < 10.0, "{by_hand}, before {before}");
+
+    tour.leaves_from(0, Some(BEHIND));
     let after = tour.width();
     assert!((after - by_hand).abs() <= 1.5, "{after}, by hand {by_hand}, before {before}");
 }

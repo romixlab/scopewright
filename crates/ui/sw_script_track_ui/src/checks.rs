@@ -106,6 +106,9 @@ fn place(commands: &Commands, span: Option<TimeRange>, tracks: &[TrackRef]) -> R
         [track] => *track,
         _ => return Err("A check reads one track: select the span on one lane only"),
     };
+    if !commands.is_on_tape(track.run) {
+        return Err("An analysis made this lane, so it has no tape to check. Select the span on the lane it was made from");
+    }
     let described = commands.captures().store().described(track.run).ok();
     let def = described.as_ref().and_then(|described| described.track_by_id(track.track));
     let Some((TrackKindOwned::Series(series), ItemsOwned::Numbers { element, .. })) = def.map(|def| (&def.kind, &def.items)) else {

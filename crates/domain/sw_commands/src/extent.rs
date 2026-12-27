@@ -2,7 +2,7 @@
 //! being opened, and its analyses.
 
 use crate::Commands;
-use sw_api_types::SessionTime;
+use sw_api_types::{RunId, SessionTime};
 use sw_session::RunsExtent;
 use ww_si::Nanos;
 
@@ -23,6 +23,13 @@ impl Commands {
     /// comparison, which has none of its own.
     pub fn runs_extent(&self) -> Option<RunsExtent> {
         self.shown().tapes().runs_extent()
+    }
+
+    /// Whether `run` lies on a tape of the shown session, or in a project it compares: an analysis' own run does not.
+    pub fn is_on_tape(&self, run: RunId) -> bool {
+        let session = self.shown();
+        let tapes = session.tapes();
+        tapes.run(run).is_some() || matches!(tapes.attached_run(run), Ok(Some(_)))
     }
 
     /// The names of the scripts and agents that fill tracks they made in the shown session now (SCR-1).

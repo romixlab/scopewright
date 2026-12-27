@@ -5,6 +5,7 @@ use crate::flags::{self, Look, Spot, Told, name, start};
 use crate::menu::{of_flag, when};
 use crate::stretch;
 use crate::track::{Ask, lock};
+use crate::{armed, when as runs_when};
 use egui::{Align2, Key, Modifiers, Painter, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, vec2};
 use eventfull_timeline::card::Card;
 use eventfull_timeline::cut;
@@ -93,6 +94,8 @@ impl ScriptsLane {
                 response.request_focus();
                 if let Some(at) = told.first(entry) {
                     self.ask(Ask::GoTo(at));
+                } else if armed::waits_for_yes(entry, told) {
+                    self.ask(Ask::Show);
                 }
             }
             let delete = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
@@ -216,9 +219,10 @@ const fn rank(look: Look) -> u8 {
     match look {
         Look::Quiet => 0,
         Look::Went | Look::Passed { .. } => 1,
-        Look::Warns => 2,
-        Look::Runs => 3,
-        Look::Fails | Look::Broke { .. } => 4,
+        Look::Live => 2,
+        Look::Warns => 3,
+        Look::Runs => 4,
+        Look::Fails | Look::Broke { .. } => 5,
     }
 }
 
@@ -240,6 +244,7 @@ fn tip(ui: &mut Ui, theme: &Theme, (entries, told): (&[&ScriptEntryInfoOwned], T
             Some(span) => format!("from {}", stretch::from_to(span)),
             None => format!("at {}", at(entry)),
         });
+        card.line(&runs_when::said(entry.when));
         if let Some(why) = told.why(entry) {
             card.text(&why);
         }

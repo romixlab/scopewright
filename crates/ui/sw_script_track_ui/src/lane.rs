@@ -102,9 +102,9 @@ fn banner(list: &EntryListOwned) -> Option<Banner> {
             Ask::Show,
         ),
         EntriesSwitch::Off => (
-            "Off: play starts no script".to_owned(),
+            "Off: no script starts".to_owned(),
             "Switch on",
-            "Play starts the scripts again",
+            "Play and recordings start the scripts again",
             Ask::Switch(true),
         ),
         EntriesSwitch::Circling { .. } => (
@@ -127,6 +127,17 @@ impl ScriptsLane {
 
     fn checks(&self) -> Option<Arc<ChecksOwned>> {
         lock(&self.shared).checks.clone()
+    }
+
+    /// What tells how the entries of `list` stand, with what the `checks` found.
+    fn told<'a>(&self, list: &EntryListOwned, checks: Option<&'a ChecksOwned>) -> Told<'a> {
+        let left = lock(&self.shared);
+        Told {
+            switch: list.switch,
+            checks,
+            is_agreed: left.is_agreed,
+            records: left.records,
+        }
     }
 
     fn ask(&self, ask: Ask) {
@@ -224,7 +235,7 @@ impl LaneView for ScriptsLane {
         };
         let places: Vec<_> = list.entries.iter().enumerate().filter_map(place).collect();
         let checks = self.checks();
-        let told = Told { switch: list.switch, checks: checks.as_deref() };
+        let told = self.told(&list, checks.as_deref());
         poles(ui, (theme, &frame(cx.lanes_area)), (&list, told), &places);
         let least = match cx.orientation {
             Orientation::Horizontal => FLAG_MIN_PX,
@@ -252,10 +263,11 @@ impl LaneView for ScriptsLane {
         let left = lock(&self.shared);
         let Some(list) = &left.list else { return Vec::new() };
         let is_on = list.switch == EntriesSwitch::On;
-        let runs = list
-            .entries
-            .iter()
-            .any(|entry| matches!(entry.state, ScriptEntryStateOwned::Running(_) | ScriptEntryStateOwned::Waiting));
+        let goes_on = |entry: &ScriptEntryInfoOwned| {
+            use ScriptEntryStateOwned::{Armed, Running, Waiting};
+            matches!(entry.state, Running(_) | Waiting | Armed { .. })
+        };
+        let runs = list.entries.iter().any(goes_on);
         let off = |why: &'static str| left.no_scripts.unwrap_or(why).to_owned();
         let entry = |id: &str, (label, hover): (&str, &str)| LaneAction {
             id: id.to_owned(),
@@ -269,14 +281,17 @@ impl LaneView for ScriptsLane {
                 off: left.no_scripts.map(str::to_owned),
                 ..entry(
                     SWITCH,
-                    ("Play starts scripts", "Off, play goes past all of them. It is so until the project closes"),
+                    (
+                        "Play starts scripts",
+                        "Off, neither play nor a recording starts one. It is so until the project closes",
+                    ),
                 )
             },
             LaneAction {
                 off: (!runs).then(|| off("none of them runs")),
                 ..entry(STOP, ("Stop all", "Stops every script that the timeline started"))
             },
-            entry(SHOW, ("Show what they do", "Lists what the scripts do when play starts them")),
+            entry(SHOW, ("Show what they do", "Lists what the scripts do when play or a recording starts them")),
         ];
         entries.extend(checks::of_lane(left.checks.as_deref(), left.no_scripts));
         entries
@@ -300,6 +315,7 @@ impl LaneView for ScriptsLane {
         let mut card = Card::new(ui, theme);
         card.text("Each starts when play crosses it. Moving the cursor or jumping past one starts nothing.");
         card.text("One over a span starts as play enters it and ends as play leaves it.");
+        card.text("One set to run while recording starts with a recording and ends with it.");
         card.text("A right click on a lane or a selected span puts another there.");
         if self.list().is_some_and(|list| list.more) {
             card.note("The project holds more than the timeline runs; the last ones do not start");
@@ -309,7 +325,7 @@ impl LaneView for ScriptsLane {
     fn overview(&mut self, painter: &Painter, theme: &Theme, (rect, o): (Rect, Orientation), run: eventfull_time::TickSpan) {
         let Some(list) = self.list() else { return };
         let checks = self.checks();
-        let told = Told { switch: list.switch, checks: checks.as_deref() };
+        let told = self.told(&list, checks.as_deref());
         let frame = Frame { rect, o, k: 1.0, pixels: PixelGrid::POINTS };
         let (from, len) = (run.start().0 as f64, (run.end().0 as f64 - run.start().0 as f64).max(1.0));
         for entry in list.entries.iter() {
