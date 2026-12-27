@@ -3,7 +3,7 @@
 use egui::Vec2;
 use eventfull_export_picture::PictureFact;
 use sw_api::sw_session_api::{ExportKind, ExportWhatOwned, TableExportOwned};
-use sw_api_types::{DataPathOwned, TimeRange};
+use sw_api_types::{DataPathOwned, SessionTime, TimeRange, TrackId, TrackPair};
 
 /// What a view offers to export.
 #[derive(Clone, Debug, PartialEq)]
@@ -18,6 +18,22 @@ pub struct ExportRequest {
     pub spans: ViewSpans,
     /// Why no data can be exported, only a picture: the view is of another project than the one in front.
     pub no_data: Option<String>,
+    /// The film of it, or why there is none.
+    pub film: Result<FilmView, &'static str>,
+}
+
+/// The film a view offers: its playhead moves over the span chosen.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum FilmView {
+    /// A lane with its head and the time axis.
+    Lane(TrackId),
+    /// Two series against each other.
+    Xy(TrackPair),
+}
+
+impl FilmView {
+    /// Why a table, a chart and a spectrum have no film.
+    pub const ONLY: &'static str = "Only a lane or an XY view can be a video";
 }
 
 /// What a window has chosen at first.
@@ -42,6 +58,8 @@ pub struct ExportSource {
     pub channels: Vec<String>,
     /// Whether its samples are a sound, which goes to sound formats first.
     pub is_sound: bool,
+    /// The other lanes of its project that are a sound, with their names: a film of the source may play one of them.
+    pub sounds: Vec<(TrackId, String)>,
     /// The runs that draw its lane, in order of their starts.
     pub runs: Vec<RunChoice>,
 }
@@ -55,6 +73,7 @@ impl ExportSource {
             whats: vec![ExportWhatOwned::Table(asked.clone()), ExportWhatOwned::Findings(asked)],
             channels: Vec::new(),
             is_sound: false,
+            sounds: Vec::new(),
             runs: Vec::new(),
         }
     }
@@ -127,4 +146,6 @@ pub struct PictureOf {
     pub view: usize,
     /// The span; `None`: as the view stood.
     pub span: Option<TimeRange>,
+    /// Where the playhead stands, for a frame of a film; `None`: as the view stood.
+    pub at: Option<SessionTime>,
 }

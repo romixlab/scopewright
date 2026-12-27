@@ -13,6 +13,7 @@
 //! ([Replay]).
 
 mod bar;
+pub(crate) mod now;
 mod unseen;
 
 use core::time::Duration;

@@ -10,6 +10,22 @@ pub trait Disk: Send + Sync {
     fn free(&self, folder: &Path) -> Option<Bytes<u64>>;
 }
 
+/// The disk of this PC.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone, Copy, Default)]
+pub struct SystemDisk;
+
+#[cfg(not(target_arch = "wasm32"))]
+impl Disk for SystemDisk {
+    /// A folder not made yet will lie on the drive of its nearest parent that is there.
+    fn free(&self, folder: &Path) -> Option<Bytes<u64>> {
+        let is_missing = |error: &std::io::Error| error.kind() == std::io::ErrorKind::NotFound;
+        let mut answers = folder.ancestors().map(|at| fs4::available_space(at));
+        let answer = answers.find(|answer| !answer.as_ref().is_err_and(is_missing))?;
+        answer.ok().map(Bytes::new)
+    }
+}
+
 /// What a film does about the room left.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum Room {
@@ -50,7 +66,7 @@ impl DiskWatch {
 
 #[cfg(test)]
 mod tests {
-    use super::{DiskWatch, Room};
+    use super::{Disk as _, DiskWatch, Room, SystemDisk};
     use crate::limits::FREE_MIN;
     use ww_si::Bytes;
 
@@ -63,5 +79,13 @@ mod tests {
         assert_eq!(watch.look(gib(8)), Room::Enough, "asked already");
         assert_eq!(watch.look(None), Room::Enough);
         assert_eq!(watch.look(Some(FREE_MIN)), Room::Full);
+    }
+
+    #[test]
+    fn a_folder_that_is_not_made_yet_has_the_room_of_its_parent() {
+        let scratch = tempfile::tempdir().expect("a scratch folder");
+        let folder = scratch.path().join("videos/agents");
+        assert!(SystemDisk.free(&folder).is_some());
+        assert!(!folder.exists(), "to ask makes nothing");
     }
 }

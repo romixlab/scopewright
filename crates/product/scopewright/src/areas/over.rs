@@ -21,11 +21,13 @@ pub(crate) fn over_tiles(ctx: &Context) {
     let Some(commands) = commands(ctx) else { return };
     follow_drawing(ctx);
     scene::tell_tiles(ctx, &commands);
+    crate::videos::follow_drawn(ctx);
     let has_timeline = scene::own(ctx).is_some_and(|shown| shown.tiles.iter().any(|tile| tile.is_timeline));
     sw_areas_ui::tools::keys(ctx, has_timeline);
     crate::pictures::take(ctx);
     crate::puck::frame(ctx);
     over(ctx);
+    crate::videos::shown::over(ctx, &commands);
     sw_panels::notice::show(ctx);
 }
 

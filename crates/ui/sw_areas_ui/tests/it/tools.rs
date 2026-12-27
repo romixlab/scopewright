@@ -4,7 +4,7 @@
 use egui::{Event, Id, Key, Modifiers, Pos2, Sense, Ui, ViewportId, pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use sw_across::Across;
+use sw_across::{Across, WindowId};
 use sw_areas_ui::tools::{self, WindowTool};
 use ve_basics::actions::{Actions, KeyGrab};
 use ve_picture::{Drawn, Ended, Outline, Tool, armed_tool};
@@ -240,6 +240,33 @@ fn a_window_keeps_its_own_tool() {
     run(other, &mut |ctx| tools::take(ctx, WindowTool::Stroke, true).expect("never off"));
     run(ViewportId::ROOT, &mut |ctx| assert_eq!(tools::picked(ctx), WindowTool::Range));
     run(other, &mut |ctx| assert_eq!(tools::picked(ctx), WindowTool::Stroke));
+}
+
+#[test]
+fn the_film_tool_is_taken_by_its_key_and_ends_with_the_tool_before() {
+    let mut h = window(Focus::Nowhere);
+    tools::take(&h.ctx, WindowTool::Lasso, false).expect("never off");
+    alt(&mut h, Key::Num5, "5");
+    assert_eq!(tools::picked(&h.ctx), WindowTool::Film);
+    assert_eq!(tools::filming(&h.ctx), Some(WindowId::of(&h.ctx)));
+    assert_eq!(armed_tool(&h.ctx), None, "the lasso is given back: the film tool takes the pointer itself");
+    tools::end_film(&h.ctx);
+    assert_eq!(tools::filming(&h.ctx), None);
+    assert_eq!(tools::picked(&h.ctx), WindowTool::Range, "the one before both");
+    tools::end_film(&h.ctx);
+    assert_eq!(tools::picked(&h.ctx), WindowTool::Range, "a second end changes nothing");
+}
+
+#[test]
+fn another_tool_ends_the_film_tool() {
+    let mut h = window(Focus::Nowhere);
+    tools::take(&h.ctx, WindowTool::Film, false).expect("it needs no timeline");
+    tools::take(&h.ctx, WindowTool::Rectangle, false).expect("never off");
+    assert_eq!(tools::filming(&h.ctx), None, "one tool at a time");
+    h.step();
+    h.key_press(Key::Escape);
+    h.run_steps(2);
+    assert_eq!(tools::picked(&h.ctx), WindowTool::Range, "the one before the first");
 }
 
 /// The first drawing opens the menu also in a window the tool was not taken in; a later one does not.

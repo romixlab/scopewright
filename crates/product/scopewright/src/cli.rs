@@ -610,6 +610,10 @@ mod tests {
             "data.keep_free",
             "data.paths_max",
             "undo.step_over",
+            "video.frame_rate",
+            "video.pointer",
+            "video.sound",
+            "video.card",
         ];
         let sections = [
             "mcp",
@@ -633,6 +637,7 @@ mod tests {
             "record",
             "data",
             "undo",
+            "video",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());
         let set: Vec<String> = super::set_keys().iter().map(|c| c.get_value().to_string_lossy().into_owned()).collect();

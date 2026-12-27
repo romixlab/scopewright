@@ -6,6 +6,8 @@
 //!
 //! [`InputParts`] is what one kind of input adds: a sound card its gain, its knob and its driver. The product crate
 //! hands the parts in, so this crate depends on no kind of input.
+//!
+//! [level_bar] and [card_choice] are the panel's level and choice of a card for a voice that is in no recording (PLAT-82).
 
 mod drawn;
 mod empty;
@@ -13,6 +15,7 @@ mod follow;
 mod header;
 mod inputs;
 mod laid;
+mod level;
 mod list;
 mod meter;
 mod missing;
@@ -34,6 +37,7 @@ mod wide;
 
 pub use empty::{NO_INPUT, Way};
 pub use header::{RECORD, STOP};
+pub use level::{card_choice, level_bar};
 pub use model::{Ask, Key};
 pub use panel::{RECORD_TITLE, RecordPanel};
 pub use parts::{Help, Input, InputParts, LevelControl, Trouble};

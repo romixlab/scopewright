@@ -115,6 +115,10 @@ const KEYS: &[(&str, Side)] = &[
     ("data.keep_free", Out),
     ("data.paths_max", Out),
     ("undo.step_over", Out),
+    ("video.frame_rate", Out),
+    ("video.pointer", Out),
+    ("video.sound", Out),
+    ("video.card", Out),
 ];
 
 /// Lays the fields of each group of `from` over those of `to`, as a later settings file does.

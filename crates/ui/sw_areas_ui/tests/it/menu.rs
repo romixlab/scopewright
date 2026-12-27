@@ -30,6 +30,7 @@ fn offer(agents: &[(u64, &str)]) -> Offer {
         comment: Ok(()),
         report: Ok(()),
         picture: Ok(()),
+        video: Ok(()),
     }
 }
 
@@ -71,7 +72,7 @@ fn is_field_focused(h: &Harness<'_, Window>) -> bool {
 fn it_stands_beside_the_drawing_and_does_not_cover_it() {
     let h = window(offer(&[(1, "Claude")]));
     assert!(h.query_by_label(HEAD).is_some(), "it says what it is about");
-    for label in ["Comment", "Send to Claude", "Prepare a bug report", "Copy picture"] {
+    for label in ["Comment", "Send to Claude", "Prepare a bug report", "Copy picture", "Record video"] {
         let entry = h.get_by_label(label).rect();
         assert!(!entry.intersects(h.state().drawing), "{label} at {entry:?} covers the drawing");
         assert!(h.ctx.content_rect().contains_rect(entry), "{label} at {entry:?} is in the window");
@@ -85,6 +86,7 @@ fn each_entry_answers_with_its_choice() {
         ("Send to Claude", Choice::Give(TileId(1))),
         ("Prepare a bug report", Choice::Report),
         ("Copy picture", Choice::CopyPicture),
+        ("Record video", Choice::RecordVideo),
     ];
     for (label, choice) in entries {
         let mut h = window(offer(&[(1, "Claude")]));
@@ -166,4 +168,14 @@ fn an_entry_that_is_off_stays_does_nothing_and_says_why() {
     h.get_by_label("Comment").hover();
     h.run_steps(60);
     assert!(h.query_by_label_contains(NO_PROJECT).is_some(), "its card says why");
+}
+
+#[test]
+fn a_browser_keeps_record_video_and_says_why_it_is_off() {
+    let why = "Only the desktop app makes videos";
+    let mut h = window(Offer { video: Err(why.to_owned()), ..offer(&[]) });
+    assert!(h.get_by_label("Record video").accesskit_node().is_disabled());
+    h.get_by_label("Record video").hover();
+    h.run_steps(60);
+    assert!(h.query_by_label_contains(why).is_some(), "its card says why");
 }

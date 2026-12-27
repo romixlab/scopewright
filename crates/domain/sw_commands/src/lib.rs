@@ -61,6 +61,8 @@ mod gate;
 mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
+#[cfg(not(target_arch = "wasm32"))]
+mod lane_sounds;
 mod layouts;
 mod level_choice;
 mod library;
@@ -122,6 +124,7 @@ mod undo_next;
 mod updates;
 mod videos;
 mod view;
+mod voices_wanted;
 mod window;
 mod working;
 mod xy;
@@ -155,7 +158,7 @@ pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]
 pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
-pub use recent::show as show_folder;
+pub use recent::{open as open_file, show as show_folder};
 pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsArea};
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
@@ -169,6 +172,7 @@ pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, ReportPngs};
 pub use sw_capture::Tick;
 pub use sw_entries::EditTold;
+pub use sw_jobs::Ended;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_links::{Followed, HandOver, HandOverError, LinkCard};
 pub use sw_looks::{Listening, Wake};
@@ -190,6 +194,7 @@ pub use undo_next::{NextStep, NextSteps};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use videos::{FilmOf, FilmWanted, RenderWanted, VideoArea, Videographer};
 pub use view::ViewArea;
+pub use voices_wanted::{VOICE_ANSWER_MAX, VOICES_WANTED_MAX, VoiceAnswer, VoiceWanted, VoiceWantedId};
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use working::{CallProject, WorkingProject};
 pub use xy::{XyViewLink, XyWanted};

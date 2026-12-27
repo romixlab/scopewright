@@ -226,6 +226,13 @@ impl Commands {
         *locked(&self.process.files) = Some(Arc::new(crate::layouts::Files::new(folders)));
     }
 
+    /// The folders the films of the person and those of agents are written to (PLAT-82); `None` for a session in memory.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn video_folders(&self) -> Option<[std::path::PathBuf; 2]> {
+        let folders = locked(&self.process.folders).clone()?;
+        Some([folders.videos(), folders.agent_videos()])
+    }
+
     /// Opens and saves projects through `files`, the page the process runs in, where it has no folders (PLAT-6).
     pub fn use_page_files(&self, files: Arc<dyn PageFiles>) {
         *locked(&self.process.page_files) = Some(files);

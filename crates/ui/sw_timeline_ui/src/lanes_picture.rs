@@ -30,6 +30,8 @@ use sw_jobs::heads::Head;
 
 /// The passes after which the lanes of a running recording are taken as they are: its store never comes to rest.
 const LIVE_PASSES: u32 = 300;
+/// The passes after which the lanes of a running recording are taken for a frame of a film, once their bins are built.
+const LIVE_FILM_PASSES: u32 = 4;
 /// The place of the picture of one lane among those of a lane's menu.
 const LANE: usize = 0;
 /// The size first offered for a picture of one lane, in points: at least this wide.
@@ -40,6 +42,8 @@ pub(crate) struct Lanes {
     commands: Commands,
     captures: Captures,
     view: ViewState,
+    /// Where the playhead stood when the picture was asked.
+    stood: Option<Tick>,
     layout: LayoutOwned,
     /// The project's name, which heads the window.
     name: String,
@@ -59,6 +63,8 @@ pub(crate) struct Lanes {
     lane: LaneTrack,
     /// The one picture drawn next.
     of: PictureOf,
+    /// Whether it is drawn again and again, as the frames of a film.
+    is_film: bool,
     /// The timeline in the context it was last drawn in.
     built: Option<BuiltLanes>,
 }
@@ -96,6 +102,7 @@ impl Lanes {
         Ok(Self {
             commands: commands.clone(),
             captures: drawn.captures.clone(),
+            stood: view.cursor(),
             view,
             layout: drawn.layout.clone(),
             name: drawn.name.clone(),
@@ -107,7 +114,8 @@ impl Lanes {
             states: drawn.marked.iter().filter_map(state).collect(),
             live: now.records,
             lane,
-            of: PictureOf { view: LANE, span: None },
+            of: PictureOf { view: LANE, span: None, at: None },
+            is_film: false,
             built: None,
         })
     }
@@ -143,6 +151,7 @@ impl Lanes {
         let span = span.or_else(hull);
         Ok(Self {
             commands: commands.clone(),
+            stood: None,
             view,
             layout,
             name: commands.session_name(),
@@ -154,7 +163,8 @@ impl Lanes {
             states: Vec::new(),
             live: now.records,
             lane: LaneTrack::of(track),
-            of: PictureOf { view: LANE, span },
+            of: PictureOf { view: LANE, span, at: None },
+            is_film: false,
             built: None,
             captures,
         })
@@ -163,6 +173,29 @@ impl Lanes {
     /// The span drawn next, where one is set.
     pub(crate) fn span(&self) -> Option<TimeRange> {
         self.of.span
+    }
+
+    /// The lane whose menu asked for it, or the one it shows alone.
+    pub(crate) fn track(&self) -> TrackId {
+        self.lane.track
+    }
+
+    /// Moves the playhead, and the time shown to `span`: the next pass draws it so, in the timeline built already.
+    ///
+    /// # Errors
+    ///
+    /// When a view cannot show `span`.
+    pub(crate) fn go_to(&mut self, at: Tick, span: TimeRange) -> Result<(), String> {
+        let shown = ticks(span).filter(|span| !span.is_instant()).ok_or("The span has no length")?;
+        self.view.fit(shown).map_err(|e| e.to_string())?;
+        self.is_film = true;
+        self.of.span = Some(span);
+        self.view.set_cursor(Some(at));
+        if let Some(built) = &mut self.built {
+            built.view.set_cursor(Some(at));
+            built.passes = 0;
+        }
+        Ok(())
     }
 
     /// The name on the lane.
@@ -241,11 +274,20 @@ impl Lanes {
 }
 
 impl BuiltLanes {
+    /// Whether what was drawn last is whole, or enough of it for a `live` lane, in a film after fewer passes.
+    fn is_ready(&self, live: bool, is_film: bool) -> bool {
+        let is_built = !self.timeline.bins_pending();
+        let is_enough = self.passes >= LIVE_PASSES || (is_film && is_built && self.passes >= LIVE_FILM_PASSES);
+        (self.timeline.settled() && is_built) || (live && is_enough)
+    }
+
     /// Shows exactly `span`; whether the window moved. A gap folded takes less room, and which gaps there are is known once
     /// the lanes were drawn: so it is asked before each pass.
     fn show_span(&mut self, span: Option<TickSpan>) -> Result<bool, String> {
         let Some(span) = span else { return Ok(false) };
         let before = self.view.window();
+        // the timeline drawn last gave the view its own glide: the frames of a film stand
+        self.view.set_glide_length(Duration::ZERO);
         self.view.fit(span).map_err(|e| e.to_string())?;
         let after = self.view.window();
         Ok((before.start().get(), before.end().get()) != (after.start().get(), after.end().get()))
@@ -279,6 +321,7 @@ impl DrawsPicture for Lanes {
             let span = ticks(span).filter(|span| !span.is_instant()).ok_or("The span has no length")?;
             self.view.fit(span).map_err(|e| e.to_string())?;
         }
+        self.view.set_cursor(of.at.map_or(self.stood, |at| Some(Tick(at.raw()))));
         (self.of, self.built) = (of, None);
         Ok(())
     }
@@ -309,9 +352,7 @@ impl DrawsPicture for Lanes {
         // a lane's height and head are known once it was drawn: what they change shows in the next pass
         moved |= built.facts.give(&mut built.timeline, self.captures.store(), &self.texts);
         moved |= self.of.view == LANE && built.fill(self.lane);
-        let whole = built.timeline.settled() && !built.timeline.bins_pending();
-        let taken = self.live && built.passes >= LIVE_PASSES;
-        if shown.is_ok() && !moved && (whole || taken) {
+        if shown.is_ok() && !moved && built.is_ready(self.live, self.is_film) {
             Readiness::Ready
         } else {
             Readiness::Waiting

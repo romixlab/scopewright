@@ -1,18 +1,25 @@
 ---
 id: PLAT-82
 title: Films of what the app shows
-status: wip
+status: done
 summary: A person or an agent films a tile, a lane, the window or an area as an MP4 file, with data sound and voice.
 code:
   - crates/contracts/sw_picture_api/src/video.rs
   - crates/domain/sw_video
   - crates/domain/sw_devices/src/sound/voice.rs
   - crates/domain/sw_commands/src/videos.rs
+  - crates/domain/sw_commands/src/voices_wanted.rs
+  - crates/domain/sw_commands/src/lane_sounds.rs
+  - crates/foundation/sw_settings/src/video.rs
+  - crates/faces/sw_mcp/src/pictures.rs
   - crates/ui/sw_video_ui
   - crates/product/scopewright/src/videos
+  - crates/product/scopewright/src/window/films.rs
 tests:
   - crates/domain/sw_video/tests/it
   - crates/tests/sw_commands_tests/tests/it/videos.rs
+  - crates/product/scopewright/tests/it/video_live.rs
+  - crates/product/scopewright/tests/it/video_private.rs
 ---
 
 - `picture.video.start` films what is on screen until `stop`, or until the length it was given. Without one there is no limit.
@@ -26,5 +33,7 @@ tests:
 - A person sees every clip, an agent its own.
 - Short of room, the disk is asked about once; at 1 GiB left a film ends and is kept.
 - The outline, the name of who films and the stop button stay in sight for as long as it runs.
-- Built: the contract, the clips and who sees them, the file, the watch over the disk. Not built: the app that films, the sound, the
-  voice, the frames and sheets, the person's side; `start` and `stop` refuse with "no app here makes films".
+- The film tool is the last of the drawing tools of every window, with the key Alt+5. The settings `video` keep its frame rate, pointer,
+  sound and card, never that the microphone was on.
+- As the app closes, the films that run are finished, and those of agents that nobody asked for are removed.
+- Not built: a voice on a film of the whole window; "This window" is off while the microphone is on.

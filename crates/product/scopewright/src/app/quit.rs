@@ -320,6 +320,9 @@ impl App {
             self.end_programs()
         };
         self.session.commands().quit();
+        if let Some(films) = self.main.films.take() {
+            films.end();
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if !programs.wait(PROGRAMS_MAX) {
             logweaver_marks::warn!("an agent's program did not end with the app");
