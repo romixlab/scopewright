@@ -177,7 +177,6 @@ impl BenchByPath {
     }
 
     fn answer(&self, path: &[u32], op: PathOp) -> Result<PathAnswer, Error> {
-        let state = &self.served.0;
         let (level, item) = match path {
             [level] => (*level, None),
             [level, item] => (*level, self.name(*item)),
@@ -186,20 +185,29 @@ impl BenchByPath {
         if Some(level) != self.level_id() {
             return Err(no_item(path));
         }
-        let bytes = match (item, op) {
-            (None, PathOp::Observe(properties)) if path.len() == 1 => return Ok(self.observe(properties)),
-            (None, _) => return Err(no_item(path)),
-            (Some("last_action"), PathOp::Read) => encode(&*state.last.borrow())?,
-            (Some("open_holds"), PathOp::Read) => encode(&*state.holds.borrow())?,
-            (Some("levels"), PathOp::Read) => encode(&*state.choices.borrow())?,
-            (Some("set_level"), PathOp::Call(args)) => encode(&state.set_level(decode_args(&args)?))?,
-            (Some("reset_levels"), PathOp::Call(_)) => {
-                state.reset_levels();
-                Vec::new()
-            }
-            (Some(_), op) => return Err(not_done(&op, path)),
+        let Some(item) = item else {
+            return match op {
+                PathOp::Observe(properties) if path.len() == 1 => Ok(self.observe(properties)),
+                _ => Err(no_item(path)),
+            };
         };
-        Ok(PathAnswer::Bytes(bytes))
+        self.serve(item, op, path).map(PathAnswer::Bytes)
+    }
+
+    /// Reads or calls the `item` of the lifecycle level, which lies at `path`.
+    fn serve(&self, item: &str, op: PathOp, path: &[u32]) -> Result<Vec<u8>, Error> {
+        let state = &self.served.0;
+        match (item, op) {
+            ("last_action", PathOp::Read) => encode(&*state.last.borrow()),
+            ("open_holds", PathOp::Read) => encode(&*state.holds.borrow()),
+            ("levels", PathOp::Read) => encode(&*state.choices.borrow()),
+            ("set_level", PathOp::Call(args)) => encode(&state.set_level(decode_args(&args)?)),
+            ("reset_levels", PathOp::Call(_)) => {
+                state.reset_levels();
+                Ok(Vec::new())
+            }
+            (_, op) => Err(not_done(&op, path)),
+        }
     }
 }
 
