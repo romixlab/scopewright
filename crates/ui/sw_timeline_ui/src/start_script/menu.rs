@@ -18,13 +18,13 @@ fn pick_id() -> egui::Id {
 }
 
 /// Leaves `pick` for the timeline that shows the page.
-pub(super) fn tell(ctx: &egui::Context, pick: Pick) {
+pub(crate) fn tell(ctx: &egui::Context, pick: Pick) {
     ctx.data_mut(|data| data.insert_temp(pick_id(), Some(pick)));
     ctx.request_repaint();
 }
 
 /// What the person picked since the last call.
-pub(super) fn take_pick(ctx: &egui::Context) -> Option<Pick> {
+pub(crate) fn take_pick(ctx: &egui::Context) -> Option<Pick> {
     ctx.data_mut(|data| data.remove_temp::<Option<Pick>>(pick_id())).flatten()
 }
 

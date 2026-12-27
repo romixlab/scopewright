@@ -19,6 +19,13 @@ use sw_api_types::SessionId;
 use sw_api_types::ww_si::{Micros, Millis};
 use sw_capture::{Captures, TickSpan};
 use sw_demo::{LaneKind, XyPair};
+use ve_widget::Widget;
+
+/// A timeline for the stage of a start page: it shows no start page of its own while its session holds no track.
+pub(crate) fn on_stage() -> Box<dyn Widget> {
+    let start = StartPage { is_off: true, ..StartPage::default() };
+    Box::new(TimelinePanel { start, ..TimelinePanel::default() })
+}
 
 /// How often a timeline that shows no page looks whether the one that does is still there.
 const HOST_CHECK: Millis<u64> = Millis::new(500);
@@ -276,11 +283,6 @@ impl StartPage {
     pub(crate) fn moved(&mut self) {
         self.scene = Scene::default();
         self.own.end();
-    }
-
-    /// The part of a timeline that never shows a start page.
-    pub(crate) fn none() -> Self {
-        Self { is_off: true, ..Self::default() }
     }
 
     /// Takes its turn over `session` in `ui`, `id` the panel's widget, and plays a frame of the demo loop if it shows

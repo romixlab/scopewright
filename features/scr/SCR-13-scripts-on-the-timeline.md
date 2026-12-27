@@ -19,6 +19,7 @@ code:
   - crates/ui/sw_script_ui/src/start.rs
   - crates/ui/sw_timeline_ui/src/scripts.rs
   - crates/ui/sw_timeline_ui/src/start_script.rs
+  - crates/ui/sw_timeline_ui/src/stage.rs
   - crates/product/scopewright/src/start_keeper.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/entries.rs

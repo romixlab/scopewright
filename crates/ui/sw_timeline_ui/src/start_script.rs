@@ -1,56 +1,25 @@
-//! The start page as a script (SCR-13): the person's own page above the ways to start, the menu that chooses the page, and
-//! the tile that plays a text tried out.
+//! The start page as a script (SCR-13): the person's own page above the ways to start.
 //!
-//! The script plays on a session of its own ([view]). It joins when its process is up: the ways to start are drawn first and
+//! The script plays on a session of its own ([crate::stage]). It joins when its process is up: the ways to start are drawn first and
 //! wait for nothing. A click, a key or a scroll pauses it, as the demo loop.
 
-mod menu;
-mod panel;
-mod view;
-
-pub(crate) use menu::menu;
-pub use panel::StagePanel;
-
-use crate::TimelinePanel;
 use crate::demo::{Session, interrupted};
 use crate::demo_leave::has_ended;
 use crate::hints;
-use crate::start_page::StartPage;
+use crate::stage::{Look, OWN_TITLE, StageView, StartShows, controls, stopped, take_pick, tell};
+use crate::start_page::on_stage;
 use crate::transport::{self, Ask, State};
-use menu::take_pick;
 use std::sync::Arc;
 use sw_across::Across;
-use sw_commands::{Commands, StageStop};
+use sw_commands::StageStop;
 use sw_panels::{Api, Failed};
 use sw_script_track_ui::{Pick, design, open_design, pick};
 use sw_settings::StartPlays;
 use ve_basics::calls::im_promise::Promise;
 use ve_theme::{ActionButton, Tokens, Tone, UiExt as _};
-use view::{Look, StageView};
-
-/// What the page is headed while the person's own script plays.
-pub const OWN_TITLE: &str = "Your start page";
 
 /// The share of the page's height the script has; the ways to start have the rest.
 const STAGE_SHARE: f32 = 0.62;
-
-/// Which start page this PC shows. The app gives it to all windows ([give_start_page]).
-#[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct StartShows {
-    /// The one chosen.
-    pub plays: StartPlays,
-    /// The person's own text, kept also while another page is chosen.
-    pub own: Option<Arc<str>>,
-    /// Why the person's own page does not play although it is chosen, such as starts that failed.
-    pub held: Option<String>,
-    /// Why no script runs in this app.
-    pub no_scripts: Option<&'static str>,
-}
-
-/// Tells all windows which start page this PC shows.
-pub fn give_start_page(ctx: &egui::Context, shows: StartShows) {
-    Across::of(ctx).give(shows);
-}
 
 /// Why the person's own page stopped, and the text that did. It stays stopped in all windows until the text changes or Play is
 /// pressed.
@@ -115,7 +84,7 @@ impl OwnPage {
             return false;
         }
         if self.stage.as_ref().is_none_or(|(of, _)| *of != text) {
-            self.stage = Some((text.clone(), StageView::play(ui.ctx(), &asking.commands, &text)));
+            self.stage = Some((text.clone(), StageView::play(ui.ctx(), &asking.commands, (&text, on_stage))));
         }
         let Some((_, view)) = &mut self.stage else { return false };
         match play(ui, view, (session, &asking.api), ask) {
@@ -124,7 +93,7 @@ impl OwnPage {
                 self.stage = None;
                 ui.ctx().request_repaint();
             }
-            Look::Anew => self.stage = Some((text.clone(), StageView::play(ui.ctx(), &asking.commands, &text))),
+            Look::Anew => self.stage = Some((text.clone(), StageView::play(ui.ctx(), &asking.commands, (&text, on_stage)))),
             Look::Shown => {}
         }
         true
@@ -177,12 +146,6 @@ impl OwnPage {
     }
 }
 
-/// The session's commands as a start page calls them.
-pub(crate) struct Asking {
-    pub(crate) api: Api,
-    pub(crate) commands: Commands,
-}
-
 /// That a page that stopped may be played again.
 struct Again;
 
@@ -192,28 +155,19 @@ fn line(ui: &mut egui::Ui, says: &str, again: Option<Again>) {
         ui.badge(says, Tone::Warn, "The plain start page shows instead. The text of your page is kept.");
         let edit = ActionButton::new("Edit", "Opens your start page as a script, with the tile that plays it beside it");
         if ui.add(edit).clicked() {
-            menu::tell(ui.ctx(), Pick::Design);
+            tell(ui.ctx(), Pick::Design);
         }
         let shipped = ActionButton::new("Use the shipped one", "Plays the demo that comes with the app from now on. Your text is kept");
         if ui.add(shipped).clicked() {
-            menu::tell(ui.ctx(), Pick::Shipped);
+            tell(ui.ctx(), Pick::Shipped);
         }
         if again.is_some() {
             let play = ActionButton::new("Play again", "Plays your start page anew. It does not start again by itself after it stopped");
             if ui.add(play).clicked() {
-                menu::tell(ui.ctx(), Pick::Again);
+                tell(ui.ctx(), Pick::Again);
             }
         }
     });
-}
-
-/// `stop` in words, for the person.
-fn stopped(stop: &StageStop) -> String {
-    let message = sw_panels::shown(&stop.message);
-    stop.at.map_or_else(
-        || format!("Your start page stopped: {message}"),
-        |at| format!("Your start page stopped at line {}: {message}", at.line),
-    )
 }
 
 /// Draws the page that plays on `view`, and under it the ways to start.
@@ -252,45 +206,19 @@ fn play(ui: &mut egui::Ui, view: &mut StageView, (session, api): (&Session, &Api
     if is_anew { Look::Anew } else { look }
 }
 
-/// Play or Pause of `view`, and Play from the start; whether that one was pressed.
-fn controls(ui: &mut egui::Ui, view: &StageView) -> bool {
-    let is_paused = view.is_paused();
-    let (label, help) = if is_paused {
-        ("Play", "Lets the page go on where it was paused")
-    } else {
-        ("Pause", "Holds the page where it is. A click or a key anywhere else does so too")
-    };
-    if ui.add(ActionButton::new(label, help)).clicked() {
-        view.pause(!is_paused);
-    }
-    ui.add(ActionButton::new(
-        "Play from the start",
-        "Starts the page anew, with nothing of what it made so far",
-    ))
-    .clicked()
-}
-
-impl TimelinePanel {
-    /// The timeline of a stage: it shows no start page of its own while its session holds no track.
-    pub(crate) fn on_stage() -> Self {
-        Self { start: StartPage::none(), ..Self::default() }
-    }
-}
-
 #[cfg(test)]
 mod tests {
     use super::*;
     use sw_script_track_ui::TextPlace;
 
     #[test]
-    fn a_page_that_stopped_says_where_and_stays_stopped_until_its_text_changes() {
+    fn a_page_that_stopped_stays_stopped_until_its_text_changes() {
         let ctx = egui::Context::default();
         let (text, other): (Arc<str>, Arc<str>) = ("a".into(), "b".into());
         let stop = StageStop {
             at: Some(TextPlace { line: 12, column: 1 }),
             message: "no such track".to_owned(),
         };
-        assert_eq!(stopped(&stop), "Your start page stopped at line 12: no such track");
         Stopped::set(&ctx, Some((text.clone(), stop.clone())));
         assert_eq!(Stopped::of(&ctx, &text), Some(stop));
         assert_eq!(Stopped::of(&ctx, &other), None, "another text is started");

@@ -96,6 +96,9 @@ mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
 mod spotlight;
+mod stage;
+#[path = "start_script/panel.rs"]
+mod stage_panel;
 mod start_page;
 mod start_script;
 mod table;
@@ -159,7 +162,7 @@ pub use selected::{
 };
 pub use shown::{is_pointed, point_at};
 pub use spotlight::give_spotlight;
-pub use start_script::{OWN_TITLE, StagePanel, StartShows, give_start_page};
+pub use stage::{OWN_TITLE, StartShows, give_start_page};
 pub use sw_demo::NAME as DEMO_NAME;
 
 /// Whether `widget` is the timeline panel.
@@ -360,7 +363,7 @@ impl TimelinePanel {
             describers: Arc::clone(commands.describers()),
             snapshots: commands.snapshots(),
             timeline: key,
-            asking: self.api.clone().map(|api| start_script::Asking { api, commands: commands.clone() }),
+            asking: self.api.clone().map(|api| stage::Asking { api, commands: commands.clone() }),
         }
     }
 

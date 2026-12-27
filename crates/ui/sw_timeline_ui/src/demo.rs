@@ -100,7 +100,7 @@ pub(crate) struct Session {
     /// The panel's name among the timelines, which the scene's timeline takes.
     pub(crate) timeline: TimelineId,
     /// What a start page of the person's own calls (SCR-13); `None` while the panel has no commands.
-    pub(crate) asking: Option<crate::start_script::Asking>,
+    pub(crate) asking: Option<crate::stage::Asking>,
 }
 
 /// A session's demo loop: none until a frame finds the session empty and the loop allowed. The panel that draws it

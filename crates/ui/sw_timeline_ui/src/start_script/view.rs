@@ -1,6 +1,6 @@
 //! The stage as a window draws it: the real widgets over the session the script plays on, where the script arranged them.
 
-use crate::TimelinePanel;
+use super::Timelines;
 use egui::{Rect, Ui, UiBuilder};
 use std::time::Duration;
 use sw_api_types::TileNumber;
@@ -17,7 +17,7 @@ use ve_widget::context::Context;
 const FRAME_WITHIN: Duration = Duration::from_secs(1);
 
 /// What a frame of the stage came to.
-pub(super) enum Look {
+pub(crate) enum Look {
     /// It was drawn.
     Shown,
     /// It is to start from its beginning.
@@ -27,32 +27,34 @@ pub(super) enum Look {
 }
 
 /// A script that plays, and its widgets.
-pub(super) struct StageView {
+pub(crate) struct StageView {
     stage: StartStage,
     /// The widgets over the session of this pass.
     pass: Option<Pass>,
+    timelines: Timelines,
 }
 
 impl StageView {
-    /// Plays `text` over the app of `commands`; the window of `ctx` draws it.
-    pub(super) fn play(ctx: &egui::Context, commands: &Commands, text: &str) -> Self {
+    /// Plays `text` over the app of `commands`; the window of `ctx` draws it, its timelines made by `timelines`.
+    pub(crate) fn play(ctx: &egui::Context, commands: &Commands, (text, timelines): (&str, Timelines)) -> Self {
         let ctx = ctx.clone();
         Self {
             stage: commands.play_start_page(text.to_owned(), move || ctx.request_repaint()),
             pass: None,
+            timelines,
         }
     }
 
-    pub(super) fn is_paused(&self) -> bool {
+    pub(crate) fn is_paused(&self) -> bool {
         self.stage.is_paused()
     }
 
-    pub(super) fn pause(&self, is_paused: bool) {
+    pub(crate) fn pause(&self, is_paused: bool) {
         self.stage.pause(is_paused);
     }
 
     /// Draws it in `area` of `ui`. Its widgets call on `runtime` and draw as those of the window `home`.
-    pub(super) fn show(&mut self, ui: &mut Ui, area: Rect, (runtime, home): (&Runtime, &Home)) -> Look {
+    pub(crate) fn show(&mut self, ui: &mut Ui, area: Rect, (runtime, home): (&Runtime, &Home)) -> Look {
         self.stage.drawn();
         ui.ctx().request_repaint_after(FRAME_WITHIN);
         match self.stage.state() {
@@ -65,7 +67,7 @@ impl StageView {
                     self.pass = Some(Pass::new(ui.ctx(), &shown, (runtime, home)));
                 }
                 if let (Some(pass), Some(root)) = (&mut self.pass, shown.desk.root()) {
-                    pass.follow(&shown.desk, &root);
+                    pass.follow(&shown.desk, &root, self.timelines);
                     pass.node(ui, area, (&root, &shown.desk));
                 }
             }
@@ -96,14 +98,14 @@ impl Pass {
     }
 
     /// Makes the widgets of the tiles that came to `desk`, whose tiles are in `root`, and drops those of the tiles that went.
-    fn follow(&mut self, desk: &StageDesk, root: &Node) {
+    fn follow(&mut self, desk: &StageDesk, root: &Node, timelines: Timelines) {
         let there = root.tiles();
         self.tiles.retain(|(tile, _)| there.contains(tile));
         for tile in there {
             if self.tiles.iter().any(|(known, _)| *known == tile) {
                 continue;
             }
-            let mut widget = widget_of(desk, tile);
+            let mut widget = widget_of(desk, tile).unwrap_or_else(timelines);
             widget.init(&self.cx);
             self.tiles.push((tile, widget));
         }
@@ -149,11 +151,11 @@ impl Pass {
     }
 }
 
-/// The widget in `tile` of `desk`. The stage opens only kinds that draw tracks; a timeline has no kind of its own.
-fn widget_of(desk: &StageDesk, tile: TileNumber) -> Box<dyn Widget> {
-    let shown = desk.widget(tile);
-    let made = shown.and_then(|shown| sw_panels::widget_kind(&shown.kind).map(|kind| (kind.spawn)(shown.source.as_ref())));
-    made.unwrap_or_else(|| Box::new(TimelinePanel::on_stage()))
+/// The widget in `tile` of `desk`; `None` for a timeline, which has no kind of its own. The stage opens only kinds that draw
+/// tracks.
+fn widget_of(desk: &StageDesk, tile: TileNumber) -> Option<Box<dyn Widget>> {
+    let shown = desk.widget(tile)?;
+    sw_panels::widget_kind(&shown.kind).map(|kind| (kind.spawn)(shown.source.as_ref()))
 }
 
 /// The part of `area` from `from` to `to`, shares of its length along `axis`.

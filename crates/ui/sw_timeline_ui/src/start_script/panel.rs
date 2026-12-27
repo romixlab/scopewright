@@ -1,7 +1,7 @@
 //! The Start page tile (SCR-13): plays the text a person or an agent tried out, before it is the start page.
 
-use super::view::{Look, StageView};
-use super::{controls, stopped};
+use crate::stage::{Look, StageView, controls, stopped};
+use crate::start_page::on_stage;
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
 use sw_commands::{Commands, StageStop};
@@ -31,7 +31,7 @@ inventory::submit!(WidgetKind {
 /// The tile. It plays nothing before a text is tried: the layout keeps none.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
-pub struct StagePanel {
+pub(crate) struct StagePanel {
     #[serde(skip)]
     commands: Option<Commands>,
     #[serde(skip)]
@@ -52,7 +52,7 @@ impl StagePanel {
     /// Plays the try under way from its start.
     fn play(&mut self, ctx: &egui::Context, commands: &Commands) {
         self.stop = None;
-        self.view = self.tried.as_ref().map(|tried| StageView::play(ctx, commands, &tried.text));
+        self.view = self.tried.as_ref().map(|tried| StageView::play(ctx, commands, (&tried.text, on_stage)));
     }
 }
 
