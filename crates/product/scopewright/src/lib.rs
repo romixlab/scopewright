@@ -20,6 +20,7 @@ mod data_page;
 mod decoders;
 mod drawing;
 mod edit;
+mod example_data;
 pub mod export_modules;
 mod inputs;
 #[cfg(not(target_arch = "wasm32"))]

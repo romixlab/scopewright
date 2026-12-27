@@ -7,9 +7,12 @@ code:
   - crates/domain/sw_actors/src/data.rs
   - crates/domain/sw_commands/src/data_asks.rs
   - crates/domain/sw_commands/src/data_shown.rs
+  - crates/domain/sw_script_rhai/src/data.rs
+  - crates/contracts/sw_api/guide/data.md
 tests:
   - crates/tests/sw_commands_tests/tests/it/data.rs
   - crates/tests/sw_commands_tests/tests/it/data_shown.rs
+  - crates/domain/sw_script_rhai/tests/it/data.rs
 related: [AI-1]
 ---
 
@@ -21,5 +24,9 @@ related: [AI-1]
 - Done: so does a yes to keep entries on this PC, and to take them from there over those of the project.
 - Done: the app's own folders and any `scopewright.toml` are never a target; none is read among the projects.
 - Done: `data.open_outside`, `data.rename_on_pc` and `data.remove_on_pc` are refused to agents.
+- Done: a script has `data.table`, `row`, `rows`, `finish`, `plot`, `data.column` and `data.tables`. Each is made of the commands of `data`, so the gate rules them.
+- Done: a cell in another unit, or a bare number in a column with a unit, is refused. The end of a script, an error and a stop finish its tables.
+- Left: the list before a first run names the commands, not the path of the table they write.
+- Left: a table that a script made does not name the script.
 - Left: the maker of an entry. Until it is known, each entry counts as a person's when `remove` is on.
 - Left: the commands answer once the project's store holds data.

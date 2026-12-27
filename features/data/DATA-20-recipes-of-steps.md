@@ -10,11 +10,13 @@ code:
   - crates/domain/sw_commands/src/data_recipes.rs
   - crates/ui/sw_recipe_ui
   - crates/ui/sw_data_ui/src/recipe.rs
+  - crates/domain/sw_script_rhai/src/data/recipe.rs
 tests:
   - crates/domain/sw_recipes/tests/it
   - crates/tests/sw_commands_tests/tests/it/data_steps/recipes.rs
   - crates/ui/sw_recipe_ui/src
   - crates/ui/sw_data_ui/tests/it/recipe_tile.rs
+  - crates/domain/sw_script_rhai/tests/it/data.rs
 related: [DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 ---
 
@@ -28,5 +30,7 @@ related: [DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 - Done: the tile tries the steps, keeps their result and keeps the recipe. Nothing runs without a click.
 - Done: a result whose module or step is gone, or whose program is of another version, says that it cannot be made again. The table and all it says of its steps stay.
 - Left: the tables and columns of a step cannot be chosen in the tile, only be left to the step.
+- Done: `data.run_recipe` in a script runs one and gives the paths of its results; a stop of the script stops it.
+- Left: a step of one's own as a script, in the same menu.
 - Left: a recipe kept on this PC, for every project (DATA-8).
 - Left: a table over 64 MiB in memory.

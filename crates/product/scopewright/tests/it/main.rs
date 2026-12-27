@@ -26,6 +26,7 @@ mod demo_tiles;
 mod desks;
 mod devices;
 mod drawing;
+mod example_data;
 mod export_cli;
 mod export_modules;
 mod first_device;

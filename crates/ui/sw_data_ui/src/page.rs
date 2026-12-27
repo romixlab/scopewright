@@ -430,6 +430,7 @@ impl DataPanel {
             Act::Import => Some(DataWish::Import),
             Act::FromSelection => Some(DataWish::OnTimeline(TimelineWish::Selection)),
             Act::KeepFile => Some(DataWish::KeepFile),
+            Act::Example => Some(DataWish::Example),
             Act::Step => self.picked_for(act).map(|(entry, _)| DataWish::Step(entry.path)),
             Act::Open => self.picked_for(act).map(|(entry, place)| opens(entry, &place)),
             _ => {

@@ -8,6 +8,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A script makes a table with `data.table(name, columns)` and `row(..)`: units checked, finished however the script ends (DATA-9).
+- A script reads a column with `data.column`, lists tables with `data.tables`, and plots a table (DATA-9).
+- `data.run_recipe` in a script runs a recipe, waits, and gives the paths of its results (DATA-20).
+- An example script measures power over supply into a table (DATA-9).
+- "Put in example data" on the Data page has a script make two small tables (DATA-1).
+- The agents' guide has a topic `data`: make, fill and read tables (DATA-9).
 - `data.derive` makes a table of a track's events or samples, a histogram or a spectrum, over any span (DATA-7).
 - A table made from a track names its span, and says when the track shows another recording (DATA-7).
 - A right-click on a timeline selection makes a table of its events, samples, histogram or spectrum (DATA-7).

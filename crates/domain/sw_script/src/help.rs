@@ -1,6 +1,7 @@
 //! What a person reads of a command: its docs, what it takes, what it does and a line that uses it.
 
 pub mod shape;
+mod tables;
 
 use crate::help::shape::{Member, Shape, WRITTEN_VALUES_MAX, written};
 use crate::table::{ANY_INDEX, Command, CommandKind, Table};
@@ -55,7 +56,7 @@ pub fn help(path: &str, table: &Table) -> Option<Help> {
         return match rooted.as_str() {
             WAIT_ERROR => Some(wait_error()),
             SAFE => Some(safe()),
-            _ => None,
+            other => tables::help(other),
         };
     };
     let docs: Vec<&str> = command.item.docs.iter().map(|line| line.strip_prefix(' ').unwrap_or(line)).collect();
@@ -266,6 +267,18 @@ mod tests {
             ["role", "at_most"]
         );
         assert_eq!(wait.does, "changes nothing");
+    }
+
+    #[test]
+    fn the_functions_over_tables_have_help_too() {
+        let table = told("data.table");
+        assert!(table.example.starts_with("let t = data.table(\"efficiency\", ["), "{}", table.example);
+        assert!(table.effects.contains(Effects::EDIT), "{:?}", table.effects);
+        assert!(table.arguments[2].is_optional, "the options may be left out");
+        for path in ["data.column", "data.tables"] {
+            assert_eq!(told(path).does, "changes nothing", "{path}");
+        }
+        assert!(told("data.run_recipe").docs.contains("waits"));
     }
 
     #[test]

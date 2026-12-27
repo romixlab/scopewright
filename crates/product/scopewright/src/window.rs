@@ -25,6 +25,7 @@ use crate::agent_panel::Starter;
 use crate::data_import::DataImports;
 use crate::data_outside::DataOutside;
 use crate::edit::{self, AgentsWindow, Waits};
+use crate::example_data::PutExampleData;
 use crate::inputs::Inputs;
 use crate::own_tabs::{BESIDE_SHARE, Desks};
 use crate::pages::{self, AGENT_TOOL, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL};
@@ -119,6 +120,8 @@ pub(crate) struct Window {
     record: RecordTool,
     /// The files dropped on the Data page, and what is pasted there (DATA-1).
     pub(crate) outside: DataOutside,
+    /// The example data on its way into a project (DATA-1).
+    example_data: PutExampleData,
     /// The files taken into the project's data in windows of their own (DATA-6).
     data_imports: DataImports,
     /// The frame the record button was pressed in, until the next one opens or closes the Record panel: egui may draw a
@@ -178,6 +181,7 @@ impl Window {
             tabs,
             record: RecordTool::new(commands, caller.clone()),
             outside: DataOutside::default(),
+            example_data: PutExampleData::new(caller.clone()),
             data_imports: DataImports::default(),
             record_pressed: None,
             starts: Starts::new(caller.clone()),
@@ -211,6 +215,9 @@ impl Window {
         self.poll_record(ctx);
         self.project_settings.poll(ctx);
         if let Some(why) = self.undo.poll(ctx) {
+            self.warn(why);
+        }
+        for why in self.example_data.poll(ctx) {
             self.warn(why);
         }
         for why in self.starts.poll(ctx) {

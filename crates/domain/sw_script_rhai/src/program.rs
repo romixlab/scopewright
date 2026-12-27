@@ -1,6 +1,7 @@
 //! A program: it runs once, calls commands, and ends with its `on_end`.
 
 use crate::bytes;
+use crate::data;
 use crate::engine::{Failed, compile, engine, fail, fault, meter};
 use crate::node::{self, Reach};
 use crate::value::span;
@@ -27,6 +28,7 @@ pub fn run(text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Faul
     let reach = Reach::new(host.clone(), meter.clone());
     node::register(&mut engine, &reach, text);
     waits::register(&mut engine, &reach);
+    let kept = data::register(&mut engine, &reach);
     let at_end = AtEnd::default();
     register(&mut engine, &reach, &at_end);
     let program = program.into_shared();
@@ -34,17 +36,22 @@ pub fn run(text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Faul
     let ran = vm.eval_with_callbacks(&mut Scope::new(), &program);
     let ran = ran.map(|_| ()).map_err(|error| fault(error, &meter));
     let given = at_end.lock().unwrap_or_else(PoisonError::into_inner).take();
-    let ended = given.map_or(Ok(()), |given| {
+    if given.is_some() || kept.is_open() {
         host.ending();
         meter.go_on();
-        call_end(&mut vm, &program, &given).map_err(|error| fault(error, &meter))
-    });
+    }
+    let ended = given.map_or(Ok(()), |given| call_end(&mut vm, &program, &given).map_err(|error| fault(error, &meter)));
     // the first error is the one that matters; that of an `on_end` after it is told in the output, as what the script
     // switched on may still be on
     if let (Err(_), Err(ended)) = (&ran, &ended) {
         host.print(&format!("`on_end` failed: {ended}"));
     }
-    ran.and(ended)
+    // after `on_end`, which may still add a row
+    let finished = kept.end().map_err(|error| fault(error, &meter));
+    if let (Err(_), Err(finished)) = (ran.as_ref().and(ended.as_ref()), &finished) {
+        host.print(&format!("a table was not finished: {finished}"));
+    }
+    ran.and(ended).and(finished)
 }
 
 /// Calls the function given to `on_end`, with what it captured.

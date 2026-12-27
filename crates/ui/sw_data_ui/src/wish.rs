@@ -33,6 +33,8 @@ pub enum DataWish {
     Elsewhere(DataRefOwned),
     /// Open the view that runs a step on this entry of the project.
     Step(DataPathOwned),
+    /// Put the example data into the project.
+    Example,
     /// Show something on the timeline.
     OnTimeline(TimelineWish),
     /// Open that view with this step, which the person chose in the menu of the table there.
