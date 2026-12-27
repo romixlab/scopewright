@@ -404,6 +404,7 @@ sw_jobs = { path = "crates/domain/sw_jobs" }
 sw_launch = { path = "crates/product/sw_launch" }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
 sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = false }
+sw_library = { path = "crates/domain/sw_library" }
 sw_library_api = { path = "crates/contracts/sw_library_api", default-features = false }
 sw_producers = { path = "crates/domain/sw_producers" }
 sw_script = { path = "crates/domain/sw_script" }
@@ -425,6 +426,7 @@ sw_report = { path = "crates/domain/sw_report" }
 sw_data_api = { path = "crates/contracts/sw_data_api", default-features = false }
 sw_report_api = { path = "crates/contracts/sw_report_api", default-features = false }
 sw_charts_api = { path = "crates/contracts/sw_charts_api", default-features = false }
+sw_pictures = { path = "crates/domain/sw_pictures" }
 sw_picture_api = { path = "crates/contracts/sw_picture_api", default-features = false }
 sw_firmware_api = { path = "crates/contracts/sw_firmware_api", default-features = false }
 sw_updates_api = { path = "crates/contracts/sw_updates_api", default-features = false }

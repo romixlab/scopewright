@@ -1,7 +1,6 @@
 //! The films being made: each ends with the connection and the project of its call.
 
-use crate::process::Process;
-use crate::state::Session;
+use crate::host::{PictureHost, PicturedSession};
 use std::sync::Mutex;
 use sw_actors::{Connection, ProjectKey};
 use sw_picture_api::video::{ClipEnd, ClipId, ClipInfoOwned, ClipStateOwned};
@@ -45,28 +44,35 @@ pub(super) fn is_being_made(info: &ClipInfoOwned) -> bool {
 }
 
 /// Ends the films of the screen whose caller left, for [ClipEnd::CallerGone]; called when the connections change.
-pub(crate) fn follow_connections(process: &Process) {
+pub fn follow_connections<H: PictureHost>(process: &H) {
     // the films first: one that begins meanwhile on a new connection is none of these
-    let filmed: Vec<ClipId> = locked(&process.films.0).iter().filter(|film| film.job.is_none()).map(|film| film.clip).collect();
-    let connected = process.actors.connections();
-    let left = process.films.take(|film| filmed.contains(&film.clip) && !connected.contains(&film.connection));
+    let filmed: Vec<ClipId> = locked(&process.studio().films.0)
+        .iter()
+        .filter(|film| film.job.is_none())
+        .map(|film| film.clip)
+        .collect();
+    let connected = process.actors().connections();
+    let left = process
+        .studio()
+        .films
+        .take(|film| filmed.contains(&film.clip) && !connected.contains(&film.connection));
     stop_all(process, &left, ClipEnd::CallerGone);
 }
 
 /// Ends the films of the project `key` of `session`, which closes: those of the screen for [ClipEnd::ProjectClosed]; the
 /// jobs of the drawn ones are cancelled.
-pub(crate) fn end_project(process: &Process, session: &Session, key: ProjectKey) {
-    let ended = process.films.take(|film| film.project == key);
+pub fn end_project<H: PictureHost>(process: &H, session: &H::Session, key: ProjectKey) {
+    let ended = process.studio().films.take(|film| film.project == key);
     for job in ended.iter().filter_map(|film| film.job) {
-        session.work.jobs().cancel(job);
+        session.jobs().cancel(job);
     }
     let filmed: Vec<Making> = ended.into_iter().filter(|film| film.job.is_none()).collect();
     stop_all(process, &filmed, ClipEnd::ProjectClosed);
 }
 
 /// Has the app end `films` for the reason `end`.
-fn stop_all(process: &Process, films: &[Making], end: ClipEnd) {
-    let videographer = locked(&process.videographer).clone();
+fn stop_all<H: PictureHost>(process: &H, films: &[Making], end: ClipEnd) {
+    let videographer = process.studio().videographer();
     let Some(videographer) = videographer else { return };
     for film in films {
         videographer.stop(film.clip, end);

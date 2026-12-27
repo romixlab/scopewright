@@ -1,0 +1,42 @@
+[package]
+name = "sw_library"
+description = "The library as the commands serve it: the decoders and register maps the app knows, the pictures of boards, and the I2C lists saved per bus"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# map files left out, in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
+# texts cut to what an answer or a mark holds
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# the decoder scripts, compiled for what the library tells of them (DEC-6)
+sw_attach = { workspace = true }
+# the store of a project's files
+sw_capture = { workspace = true }
+sw_data = { workspace = true }
+sw_data_api = { workspace = true, features = ["std"] }
+sw_decode = { workspace = true }
+# the shelf of the saved lists (I2C-1)
+sw_i2c = { workspace = true }
+sw_library_api = { workspace = true, features = ["local"] }
+sw_pcb = { workspace = true }
+# the board the app has a picture of (DEV-39)
+sw_portwright = { workspace = true }
+sw_regmap = { workspace = true, features = ["std"] }
+sw_script_api = { workspace = true }
+# the scripts of a session that decode
+sw_scripts = { workspace = true }
+sw_session = { workspace = true }
+sw_session_host = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true
