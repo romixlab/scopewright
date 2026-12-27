@@ -4,6 +4,7 @@
 use crate::analyses::analysed;
 use crate::project::at;
 use crate::scripts::{person, text};
+use crate::sound::path;
 use crate::split::{a_round, converter_at};
 use crate::{Bench, WALL_ZERO};
 use std::sync::Arc;
@@ -17,16 +18,22 @@ use sw_items::script::{FieldValueOwned, ScriptFieldOwned, ScriptItemOwned, Verdi
 use sw_script::{Checked, Fault, FaultKind, Go, Host, Language, Limits, MadeData, MadeTrack, Samples, Table, Value};
 use sw_script_api::entries::Entries as _;
 use sw_script_api::{
-    CheckFoundOwned, CheckResultOwned, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, ScriptEntryChangeOwned,
-    ScriptId, ScriptUse, Scripts as _, TextPlace,
+    CheckFoundOwned, CheckResultOwned, EntriesError, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned,
+    ScriptEntryChangeOwned, ScriptId, ScriptUse, Scripts as _, TextPlace,
 };
-use sw_session_api::{Project as _, ScriptedInfoOwned, Session as _};
-use sw_settings::{AnalysisSettings, SaveData, ScriptsSettings};
+use sw_session_api::{FileOpened, FilePathOwned, OntoStart, Project as _, ScriptedInfoOwned, Session as _, Spill, Tapes as _};
+use sw_settings::{AddedRun, AnalysisKind, AnalysisSettings, SaveData, ScriptsSettings};
+use sw_sound_testkit::Clip;
 use wire_weaver::CallContext;
+use wire_weaver::call::CallError;
 use ww_si::Nanos;
 
 /// Most looks of a test for the end of the checks.
 const LOOKS_MAX: usize = 100;
+/// Samples a second of a ramp.
+const RATE: u32 = 1_000;
+/// What a sample of a ramp is worth 1 of: its file is 16 bits wide, and full scale reads as 1.
+const FULL_SCALE: f64 = 32_768.0;
 /// The limit of a check whose entry sets none.
 const HIGH: i64 = 40;
 
@@ -67,9 +74,9 @@ impl Language for AtMost {
         let mut bad = Vec::new();
         if let Some((start, last)) = input.span() {
             let end = SessionTime::new(Nanos::new(last.raw() + 1));
-            let over = input.edges((start, end), high as f64 + 0.5, 1, &|_| true);
+            let over = input.edges((start, end), (high as f64 + 0.5) / FULL_SCALE, 1, &|_| true);
             if let Some(first) = over.first() {
-                let max = input.stats(first.at, end, &|_| true).expect("a sample over it").max;
+                let max = input.stats(first.at, end, &|_| true).expect("a sample over it").max * FULL_SCALE;
                 let field = |name: &str, value: String| ScriptFieldOwned { name: text(name), value: FieldValueOwned::Text(text(&value)) };
                 let values = vec![field("value", format!("{max} V")), field("limit", format!("{high} V"))];
                 let item = ScriptItemOwned {
@@ -107,21 +114,45 @@ struct Lab {
 
 impl Lab {
     fn on(bench: Bench) -> Self {
+        Self::with(bench, AddedRun::Compute)
+    }
+
+    /// [Self::on], where a file placed on a checked track later is `added`.
+    fn with(bench: Bench, added: AddedRun) -> Self {
         let language = Arc::new(AtMost::default());
         bench.commands.use_scripts(language.clone(), ScriptsSettings::default());
         let mut settings = AnalysisSettings::default();
-        settings.script.save = SaveData::Always;
+        settings.script = AnalysisKind { save: SaveData::Always, added };
         bench.commands.use_analysis_settings(settings);
         Self { bench, language, cx: Bench::person() }
     }
 
-    /// A finished ramp: a sample each millisecond from 0, worth 0 to 99.
-    fn ramp(&self) -> TrackRef {
-        let (capture, mut writer, track) = converter_at(&self.bench, 1, (1, Tick(0)));
-        writer.push_samples(&(0..100).collect::<Vec<i16>>()).expect("written");
-        drop(writer);
-        capture.close().expect("closed");
-        track
+    /// The file of a ramp of `length` samples, one each millisecond, worth 0, 1, 2 and so on.
+    fn file(&self, name: &str, length: i64) -> FilePathOwned {
+        let file = self.bench.root.path().join(name);
+        let samples: Vec<i64> = (0..length).collect();
+        Clip { rate: RATE, bytes: 2 }.wav(&file, &samples).expect("the clip written");
+        path(file.to_str().expect("a scratch path is text"))
+    }
+
+    /// A ramp of `length` samples opened at 0, as a file of the session's tape: only what is on a tape takes an entry.
+    async fn ramp(&self, length: i64) -> TrackRef {
+        let (session, file) = (self.bench.served.session(), self.file("ramp.wav", length));
+        let opened = session.tapes().open_sound(&self.cx, file, Some(ms(0)), false).await.expect("opened");
+        let run = self.bench.read(opened).await.run;
+        let captures = self.bench.commands.captures();
+        let (track, _) = sw_sound::sound_track(captures.store(), run).expect("readable").expect("a sound track");
+        TrackRef { run, track }
+    }
+
+    /// Places a second ramp of `length` samples on `track`, from `start` on.
+    async fn ramp_onto(&self, track: TrackRef, start: SessionTime, length: i64) {
+        let (session, file) = (self.bench.served.session(), self.file("later.wav", length));
+        let opened = session.tapes().open_file_onto(&self.cx, file, track, OntoStart::At(start), Spill::Ask).await;
+        let FileOpened::Sound(opened) = opened.expect("placed") else {
+            panic!("a sound, read at once")
+        };
+        self.bench.read(opened).await;
     }
 
     async fn script(&self, holds: &str) -> ScriptId {
@@ -129,7 +160,16 @@ impl Lab {
     }
 
     /// Puts a check by `script` on the stretch `range` of `track`.
-    async fn put(&self, script: ScriptId, (track, range): (TrackRef, TimeRange), settings: &str) -> EntryRef {
+    async fn put(&self, script: ScriptId, on: (TrackRef, TimeRange), settings: &str) -> EntryRef {
+        self.try_put(script, on, settings).await.expect("put")
+    }
+
+    async fn try_put(
+        &self,
+        script: ScriptId,
+        (track, range): (TrackRef, TimeRange),
+        settings: &str,
+    ) -> Result<EntryRef, CallError<EntriesError>> {
         let new = NewEntryOwned {
             place: EntryPlace::OnTrack { track, range },
             script,
@@ -140,10 +180,14 @@ impl Lab {
             },
             settings: text(settings),
         };
-        self.bench.served.scripts().entries().put(&self.cx, new).await.expect("put")
+        self.bench.served.scripts().entries().put(&self.cx, new).await
     }
 
     async fn change(&self, entry: EntryRef, change: ScriptEntryChangeOwned) {
+        self.try_change(entry, change).await.expect("changed");
+    }
+
+    async fn try_change(&self, entry: EntryRef, change: ScriptEntryChangeOwned) -> Result<EntryRef, CallError<EntriesError>> {
         let base = self
             .bench
             .commands
@@ -153,7 +197,7 @@ impl Lab {
             .find(|info| info.entry == entry)
             .expect("listed")
             .version;
-        self.bench.served.scripts().entries().change(&self.cx, entry, base, change).await.expect("changed");
+        self.bench.served.scripts().entries().change(&self.cx, entry, base, change).await
     }
 
     /// Runs the checks, those within `span` where one is given, to their end; what each found.
@@ -203,7 +247,7 @@ fn failed(found: &CheckFoundOwned) -> (u64, SessionTime, &str, &str) {
 #[tokio::test(start_paused = true)]
 async fn a_ramp_fails_with_its_value_its_limit_and_the_first_place() {
     let lab = Lab::on(Bench::new());
-    let (track, script) = (lab.ramp(), lab.script("at most").await);
+    let (track, script) = (lab.ramp(100).await, lab.script("at most").await);
     lab.put(script, (track, span(10, 90)), "").await;
     assert_eq!(only(&lab.found().await), (&CheckFoundOwned::NotRun, false), "nothing runs before it is asked for");
 
@@ -217,7 +261,7 @@ async fn a_ramp_fails_with_its_value_its_limit_and_the_first_place() {
 #[tokio::test(start_paused = true)]
 async fn only_checks_that_are_on_and_within_the_span_run() {
     let lab = Lab::on(Bench::new());
-    let (track, script) = (lab.ramp(), lab.script("at most").await);
+    let (track, script) = (lab.ramp(100).await, lab.script("at most").await);
     lab.put(script, (track, span(0, 20)), "").await;
     lab.put(script, (track, span(30, 60)), "").await;
     let off = lab.put(script, (track, span(5, 15)), "").await;
@@ -233,7 +277,7 @@ async fn only_checks_that_are_on_and_within_the_span_run() {
 #[tokio::test(start_paused = true)]
 async fn a_span_without_a_sample_is_no_pass() {
     let lab = Lab::on(Bench::new());
-    let (track, script) = (lab.ramp(), lab.script("at most").await);
+    let (track, script) = (lab.ramp(100).await, lab.script("at most").await);
     lab.put(script, (track, span(5_000, 6_000)), "").await;
     assert_eq!(only(&lab.verify(None).await), (&CheckFoundOwned::Nothing, false));
 }
@@ -241,7 +285,7 @@ async fn a_span_without_a_sample_is_no_pass() {
 #[tokio::test(start_paused = true)]
 async fn another_limit_makes_the_result_old_and_runs_again_on_its_lane() {
     let lab = Lab::on(Bench::new());
-    let (track, script) = (lab.ramp(), lab.script("at most").await);
+    let (track, script) = (lab.ramp(100).await, lab.script("at most").await);
     let entry = lab.put(script, (track, span(10, 90)), "").await;
     lab.verify(None).await;
 
@@ -255,36 +299,70 @@ async fn another_limit_makes_the_result_old_and_runs_again_on_its_lane() {
     assert_eq!(lab.lanes().await.len(), 1, "no second lane");
 }
 
+/// A file placed within the stretch is data the result knows nothing of, until its part is made.
 #[tokio::test(start_paused = true)]
-async fn a_check_stopped_while_its_recording_grows_never_passes() {
-    let lab = Lab::on(Bench::new());
-    let script = lab.script("at most").await;
-    let (_capture, mut writer, track) = converter_at(&lab.bench, 1, (1, Tick(0)));
-    writer.push_samples(&(0..20).collect::<Vec<i16>>()).expect("written");
-    lab.put(script, (track, span(0, 90)), "").await;
-    let entries = lab.bench.served.scripts();
-    entries.entries().verify(&lab.cx, None).await.expect("queued");
-    a_round().await;
-    assert_eq!(only(&lab.found().await).0, &CheckFoundOwned::Running, "20 of 90 samples say nothing of the rest");
+async fn a_file_added_within_the_stretch_makes_the_result_old() {
+    let lab = Lab::with(Bench::new(), AddedRun::Wait);
+    let (track, script) = (lab.ramp(30).await, lab.script("at most").await);
+    lab.put(script, (track, span(0, 200)), "").await;
+    assert_eq!(only(&lab.verify(None).await), (&CheckFoundOwned::Ok, false));
 
-    entries.entries().stop_all(&lab.cx).await.expect("stopped");
+    lab.ramp_onto(track, ms(300), 100).await;
+    assert_eq!(
+        only(&lab.found().await),
+        (&CheckFoundOwned::Ok, false),
+        "a file outside the stretch changes nothing"
+    );
+    lab.ramp_onto(track, ms(100), 100).await;
+    assert_eq!(only(&lab.found().await), (&CheckFoundOwned::Ok, true), "no pass: the new file was not read");
+
+    let found = lab.verify(None).await;
+    let (found, is_stale) = only(&found);
+    let (_, first, value, _) = failed(found);
+    assert_eq!((value, is_stale), ("99 V", false), "both files are read");
+    assert!(first > ms(139) && first <= ms(141), "the place in the second file: {first:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_check_stopped_before_its_end_is_no_pass() {
+    let lab = Lab::on(Bench::new());
+    let (track, script) = (lab.ramp(30).await, lab.script("at most").await);
+    lab.put(script, (track, span(0, 30)), "").await;
+    let scripts = lab.bench.served.scripts();
+    scripts.entries().verify(&lab.cx, None).await.expect("queued");
+    scripts.entries().stop_all(&lab.cx).await.expect("stopped");
     for _ in 0..3 {
         // the task of the checks looks each 100 ms
         tokio::time::sleep(Duration::from_millis(100)).await;
         a_round().await;
     }
-    writer.push_samples(&(20..60).collect::<Vec<i16>>()).expect("written");
-    a_round().await;
-    let found = lab.found().await;
-    let (found, is_stale) = only(&found);
-    assert!(is_stale || *found != CheckFoundOwned::Ok, "the samples over the limit were not read: {found:?}");
-    assert_ne!(*found, CheckFoundOwned::Running, "it was stopped");
+    assert_eq!(only(&lab.found().await), (&CheckFoundOwned::NotRun, false));
+}
+
+/// A recording on no tape, or another project's, is a place the caller names: that is no fault of the app.
+#[tokio::test(start_paused = true)]
+async fn a_track_the_session_does_not_hold_is_refused_as_an_argument() {
+    let lab = Lab::on(Bench::new());
+    let (track, script) = (lab.ramp(30).await, lab.script("at most").await);
+    let (_capture, _writer, stray) = converter_at(&lab.bench, 1, (1, Tick(0)));
+    let refused = lab.try_put(script, (stray, span(0, 20)), "").await;
+    assert!(matches!(refused, Err(CallError::Common(_))), "{refused:?}");
+    assert!(lab.found().await.is_empty(), "nothing is put");
+
+    let entry = lab.put(script, (track, span(0, 20)), "").await;
+    let to = EntryPlace::OnTrack { track: stray, range: span(0, 20) };
+    let refused = lab.try_change(entry, ScriptEntryChangeOwned::Move(to)).await;
+    assert!(
+        matches!(refused, Err(CallError::Common(_))),
+        "the entry is known, its new place is not: {refused:?}"
+    );
+    assert_eq!(lab.found().await[0].track, track, "it stays where it was");
 }
 
 #[tokio::test(start_paused = true)]
 async fn a_script_that_fails_says_its_line() {
     let lab = Lab::on(Bench::new());
-    let (track, script) = (lab.ramp(), lab.script("broken").await);
+    let (track, script) = (lab.ramp(100).await, lab.script("broken").await);
     lab.put(script, (track, span(10, 90)), "").await;
     let found = lab.verify(None).await;
     let (CheckFoundOwned::Error(error), _) = only(&found) else {
@@ -297,7 +375,7 @@ async fn a_script_that_fails_says_its_line() {
 #[tokio::test(start_paused = true)]
 async fn undo_takes_the_check_off_and_leaves_its_result() {
     let lab = Lab::on(Bench::new());
-    let (track, script) = (lab.ramp(), lab.script("at most").await);
+    let (track, script) = (lab.ramp(100).await, lab.script("at most").await);
     lab.put(script, (track, span(10, 90)), "").await;
     lab.verify(None).await;
     person(&lab.bench).undo().await;
@@ -328,7 +406,7 @@ async fn a_check_of_another_person_waits_for_the_first_run() {
 #[tokio::test(start_paused = true)]
 async fn a_saved_result_is_there_in_a_project_open_to_read() {
     let writer = Lab::on(Bench::on_files());
-    let (track, script) = (writer.ramp(), writer.script("at most").await);
+    let (track, script) = (writer.ramp(100).await, writer.script("at most").await);
     writer.put(script, (track, span(10, 90)), "").await;
     writer.verify(None).await;
     let file = writer.bench.root.path().join("held.wwt");
