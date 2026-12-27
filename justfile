@@ -86,17 +86,21 @@ _release-tools:
 
 # Starts the nightly workflow on GitHub (PLAT-84) for the newest commit of the branch nightly, or for COMMIT, all 40
 # digits of a commit on it. The app's channel nightly gets it once the packages pass their checks.
+# Nothing else starts one, and a commit that the channel has already is not built again.
 # Build, sign and publish a nightly now
 nightly commit="":
-    gh workflow run nightly.yml -R romixlab/scopewright --ref nightly -f commit={{ quote(commit) }}
+    gh workflow run nightly.yml -R romixlab/scopewright --ref nightly-signing -f commit={{ quote(commit) }}
 
 # After a release tag is pushed (PLAT-50): waits for the release workflow, verifies each package's attestation and
 # checksum, signs the manifest with the minisign secret key, publishes the draft, moves the channel's manifest and
 # then the site of the web build. The key is the attachment scopewright.key of the entry "Scopewright signing key" in
 # the KeePassXC database at SCOPEWRIGHT_RELEASE_KDBX; ve-release reads it into memory, never into a file. FLAGS go to
-# `ve-release sign`, such as `--dry-run`.
+# `ve-release sign`, such as `--dry-run`. It refuses on a PC whose app follows the channel nightly or keeps a nightly.
 # Sign and publish the release VERSION, and its web build
-release-sign version *flags: _release-tools
+release-sign version *flags: && (_release-sign version flags)
+    deploy/check-signing-pc.sh
+
+_release-sign version flags: _release-tools
     target/release-tools/bin/ve-release sign --app scopewright --repo romixlab/scopewright --version {{ version }} --keys deploy/release-keys --key-database-env SCOPEWRIGHT_RELEASE_KDBX --key-entry "Scopewright signing key" --key-attachment scopewright.key --wait {{ web-site }} --web-later "just web-publish {{ version }}" {{ flags }}
 
 # After an upload that broke, or to move the site back to an older version. It asks first. FLAGS go to

@@ -15,8 +15,8 @@ needs a few tools that Linux has by default.
 A fix for a beta lands on `beta` first; `beta` is then merged back into `nightly`. `main` only moves by fast-forward to
 a commit of `beta`.
 
-The branch `nightly` is also built each night, stamped `X.Y.Z-nightly.YYYYMMDD.N` and offered on the update channel
-`nightly` (PLAT-84). `just nightly` starts such a build at once, `just nightly COMMIT` of an older commit of the branch.
+The update channel `nightly` (PLAT-84) offers builds of the branch `nightly`, stamped `X.Y.Z-nightly.YYYYMMDD.N`. Each
+is started by hand: `just nightly` builds the newest commit, `just nightly COMMIT` an older one. There is no timer.
 
 ## Building on Windows
 

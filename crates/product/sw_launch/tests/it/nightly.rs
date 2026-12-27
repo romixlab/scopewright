@@ -15,10 +15,10 @@ const GH: &str = r#"#!/bin/bash
 echo "$*" >> "$FAKE/calls"
 case "$1 $2" in
   "release view") cat "$FAKE/assets" ;;
-  "release download") cp "$FAKE/last.json" last.json ;;
+  "release download") for to; do :; done; cp "$FAKE/$to" "$to" ;;
   "release list") cat "$FAKE/releases.json" ;;
-  "release delete") ;;
-  "run download") mkdir -p built && cp "$FAKE/built.json" built/nightly.json ;;
+  "release delete" | "release create" | "release upload") ;;
+  "run download") if [[ -d $FAKE/artifacts ]]; then cp -r "$FAKE/artifacts" artifacts; else mkdir -p built && cp "$FAKE/built.json" built/nightly.json; fi ;;
   "api repos/"*) cat "$FAKE/compare" ;;
   "api -H") cat "$FAKE/nightly.pub" ;;
   *) echo "no answer to gh $*" >&2; exit 1 ;;
@@ -119,11 +119,13 @@ impl Scratch {
     /// The repository with a nightly key, committed; the commit.
     fn with_key(&self) -> String {
         self.write(&format!("repo/{PUB}"), "untrusted comment: a test key\nKEY-A\n");
+        self.write("repo/deploy/release-keys/backup.pub", "untrusted comment: a test key\nKEY-SPARE\n");
         self.commit()
     }
 
     /// Has the channel's last nightly be `version` of `commit`.
     fn published(&self, version: &str, commit: &str, serial: u64) {
+        self.write("fake/last.json.minisig", "KEY-A\n");
         self.write("fake/assets", "stable.json\nnightly.json\nnightly.json.minisig\n");
         let last = json!({ "version": version, "commit": commit, "serial": serial });
         self.write("fake/last.json", &last.to_string());
@@ -141,7 +143,8 @@ impl Scratch {
             .env("GITHUB_OUTPUT", self.path("fake/output"))
             .env("GITHUB_STEP_SUMMARY", self.path("fake/summary"))
             .env("GITHUB_REPOSITORY", "example/app")
-            .env("GITHUB_REF", "refs/heads/nightly")
+            .env("GITHUB_REF", "refs/heads/nightly-signing")
+            .env("GITHUB_SERVER_URL", "https://github.com")
             .env("GITHUB_RUN_ID", "7")
             .envs(env.iter().copied())
             .output()
@@ -152,9 +155,9 @@ impl Scratch {
         }
     }
 
-    fn plan(&self, tip: &str, chosen: &str, only_if_changed: bool) -> Ran {
-        let only = only_if_changed.to_string();
-        let env = [("GITHUB_SHA", tip), ("CHOSEN", chosen), ("ONLY_IF_CHANGED", only.as_str())];
+    /// Runs the plan's step over the checked out branch nightly; the run's own commit is one of another branch.
+    fn plan(&self, chosen: &str) -> Ran {
+        let env = [("GITHUB_SHA", COMMIT), ("CHOSEN", chosen), ("MINISIGN", "minisign")];
         self.run(&step("Choose the commit and the version"), &env)
     }
 }
@@ -195,7 +198,7 @@ impl Ran {
 fn the_newest_commit_gets_the_days_next_version() {
     let scratch = Scratch::new();
     let tip = scratch.with_key();
-    let ran = scratch.plan(&tip, "", true);
+    let ran = scratch.plan("");
     assert_eq!(ran.get("version"), "0.37.0-nightly.20261227.1");
     assert_eq!(ran.get("serial"), "202612270001");
     assert_eq!((ran.get("commit"), ran.get("build"), ran.get("newest")), (tip.as_str(), "true", "true"));
@@ -209,7 +212,7 @@ fn the_newest_commit_gets_the_days_next_version() {
     ] {
         scratch.git(&["tag", tag]);
     }
-    assert_eq!(scratch.plan(&tip, "", true).get("version"), "0.37.0-nightly.20261227.11");
+    assert_eq!(scratch.plan("").get("version"), "0.37.0-nightly.20261227.11");
 }
 
 #[test]
@@ -217,18 +220,38 @@ fn a_finished_version_makes_nightlies_of_the_next_patch() {
     let scratch = Scratch::new();
     scratch.write("repo/Cargo.toml", &manifest("0.37.9"));
     let tip = scratch.with_key();
-    assert_eq!(scratch.plan(&tip, "", false).get("version"), "0.37.10-nightly.20261227.1");
+    assert_eq!(scratch.plan("").get("version"), "0.37.10-nightly.20261227.1");
 }
 
 #[test]
-fn an_unchanged_branch_ends_green_without_a_build_unless_asked_by_hand() {
+fn a_commit_the_channel_has_already_is_not_built_again() {
     let scratch = Scratch::new();
-    let tip = scratch.with_key();
+    let older = scratch.with_key();
+    scratch.write("repo/more", "work");
+    let tip = scratch.commit();
     scratch.published("0.37.0-nightly.20261226.1", &tip, 202_612_260_001);
-    let ran = scratch.plan(&tip, "", true);
-    assert_eq!(ran.get("build"), "false");
-    assert!(ran.said().contains("nightly has not changed since 0.37.0-nightly.20261226.1"), "{}", ran.said());
-    assert_eq!(scratch.plan(&tip, "", false).get("version"), "0.37.0-nightly.20261227.1");
+    for chosen in ["", &tip] {
+        let ran = scratch.plan(chosen);
+        assert_eq!(ran.get("build"), "false");
+        assert!(ran.said().contains("has 0.37.0-nightly.20261226.1 of this commit already"), "{}", ran.said());
+    }
+    // the way back to an older commit, and from there to the newest
+    assert_eq!(scratch.plan(&older).get("version"), "0.37.0-nightly.20261227.1");
+    scratch.published("0.37.0-nightly.20261227.1", &older, 202_612_270_001);
+    scratch.git(&["tag", "0.37.0-nightly.20261227.1"]);
+    let ran = scratch.plan("");
+    assert_eq!((ran.get("commit"), ran.get("version")), (tip.as_str(), "0.37.0-nightly.20261227.2"));
+}
+
+#[test]
+fn a_run_on_another_branch_stops_with_the_way_to_start_one() {
+    let scratch = Scratch::new();
+    scratch.with_key();
+    for branch in ["refs/heads/main", "refs/heads/nightly"] {
+        let env = [("GITHUB_REF", branch), ("CHOSEN", ""), ("MINISIGN", "minisign")];
+        let ran = scratch.run(&step("Choose the commit and the version"), &env);
+        ran.refused(&format!("not on {branch}: start one with 'just nightly'"));
+    }
 }
 
 #[test]
@@ -240,25 +263,23 @@ fn a_chosen_commit_must_lie_on_the_branch_and_be_named_whole() {
     scratch.git(&["checkout", "-q", "nightly"]);
     scratch.write("repo/more", "work");
     let tip = scratch.commit();
-    let ran = scratch.plan(&tip, &older, false);
+    let ran = scratch.plan(&older);
     assert_eq!((ran.get("commit"), ran.get("newest")), (older.as_str(), "false"));
-    scratch.plan(&tip, &other, false).refused("is not on the branch nightly");
-    scratch.plan(&tip, &older[..12], false).refused("is no commit's 40 digits");
-    scratch.plan(&tip, "$(touch hit)", false).refused("is no commit's 40 digits");
+    scratch.plan(&other).refused("is not on the branch nightly");
+    scratch.plan(&older[..12]).refused("is no commit's 40 digits");
+    scratch.plan("$(touch hit)").refused("is no commit's 40 digits");
     assert!(!scratch.path("repo/hit").exists());
 }
 
 #[test]
 fn a_commit_without_the_nightly_key_is_refused_in_words() {
     let scratch = Scratch::new();
-    let before = scratch.commit();
-    scratch.plan(&before, "", true).refused("deploy/release-keys/nightly.pub is not in");
+    scratch.commit();
+    scratch.plan("").refused("deploy/release-keys/nightly.pub is not in");
     let first = scratch.with_key();
     scratch.write(&format!("repo/{PUB}"), "untrusted comment: a test key\nKEY-B\n");
     let tip = scratch.commit();
-    scratch
-        .plan(&tip, &first, false)
-        .refused(&format!("{first} has another nightly key than the branch"));
+    scratch.plan(&first).refused(&format!("{first} has another nightly key than the branch"));
 }
 
 #[test]
@@ -267,10 +288,10 @@ fn a_version_or_serial_not_above_the_last_nightly_is_refused() {
     let tip = scratch.with_key();
     scratch.published("0.38.0-nightly.20261226.1", "0", 202_612_260_001);
     scratch
-        .plan(&tip, "", true)
+        .plan("")
         .refused("0.37.0-nightly.20261227.1 is not above the last nightly, 0.38.0-nightly.20261226.1");
     scratch.published("0.36.0-nightly.20270101.1", "0", 202_701_010_001);
-    scratch.plan(&tip, "", true).refused("the serial 202612270001 is not above the last nightly's");
+    scratch.plan("").refused("the serial 202612270001 is not above the last nightly's");
 }
 
 /// What the attest job measured of the packages of `version`.
@@ -357,7 +378,11 @@ fn a_manifest_that_differs_in_anything_is_not_signed() {
 #[test]
 fn the_signing_job_checks_the_branch_the_version_the_commit_and_the_packages_itself() {
     let refuses = |compare: &str, env: (&str, &str), why: &str| checked(&built(), compare, &[env]).1.refused(why);
-    refuses("ahead", ("GITHUB_REF", "refs/heads/other"), "refs/heads/other is not the branch nightly");
+    refuses(
+        "ahead",
+        ("GITHUB_REF", "refs/heads/nightly"),
+        "refs/heads/nightly is not the branch nightly-signing",
+    );
     refuses("diverged", ("COMMIT", COMMIT), "is not on the branch nightly");
     refuses("behind", ("COMMIT", COMMIT), "is not on the branch nightly");
     refuses("ahead", ("COMMIT", "nightly"), "is no commit's 40 digits");
@@ -463,4 +488,142 @@ fn a_stamped_checkout_builds_that_version_and_is_not_dirty() {
     assert_eq!(read("repo/Cargo.toml"), manifest(VERSION));
     assert_eq!(read("repo/Cargo.lock"), lock(VERSION));
     assert_eq!(scratch.git(&["status", "--porcelain"]), "");
+}
+
+#[test]
+fn a_run_says_when_the_workflow_on_nightly_is_another_than_its_own() {
+    let scratch = Scratch::new();
+    scratch.write("repo/.github/workflows/nightly.yml", "name: Nightly\n");
+    scratch.with_key();
+    scratch.git(&["update-ref", "refs/remotes/origin/nightly-signing", "HEAD"]);
+    let warning = "nightly has another nightly.yml or release.yml than nightly-signing";
+    let ran = scratch.plan("");
+    assert_eq!(ran.get("build"), "true");
+    assert!(!ran.said().contains(warning), "{}", ran.said());
+    scratch.write("repo/.github/workflows/nightly.yml", "name: Nightly 2\n");
+    scratch.commit();
+    let ran = scratch.plan("");
+    assert_eq!(ran.get("build"), "true");
+    assert!(ran.said().contains(warning), "{}", ran.said());
+}
+
+#[test]
+fn a_half_upload_or_a_manifest_of_another_key_holds_no_build_back() {
+    let scratch = Scratch::new();
+    let tip = scratch.with_key();
+    scratch.published("0.38.0-nightly.20261226.1", &tip, 202_612_260_001);
+    let builds = || {
+        let ran = scratch.plan("");
+        assert_eq!(ran.get("version"), "0.37.0-nightly.20261227.1");
+        assert!(ran.said().contains("no whole nightly signed with today's key"), "{}", ran.said());
+    };
+    // the signature is another manifest's, or another key's
+    scratch.write("fake/last.json.minisig", "KEY-B\n");
+    builds();
+    scratch.write("fake/last.json.minisig", "KEY-A\n");
+    scratch.write("fake/assets", "nightly.json\n");
+    builds();
+    // the backup key's manifest counts as the nightly key's own
+    scratch.published("0.37.0-nightly.20261226.1", &tip, 202_612_260_001);
+    scratch.write("fake/last.json.minisig", "KEY-SPARE\n");
+    assert_eq!(scratch.plan("").get("build"), "false");
+}
+
+/// Runs the publishing step over the build's files with `more` put in after the measuring; the calls of `gh`.
+fn publish(more: &[(&str, &str)]) -> (Ran, Vec<String>) {
+    let scratch = Scratch::new();
+    let sha256 = |name: &str| {
+        scratch
+            .run(&format!("sha256sum < '{}' | cut -c1-64", scratch.path(name).display()), &[])
+            .said()
+            .trim()
+            .to_owned()
+    };
+    let mut manifest = built();
+    let (mut files, mut web) = (json!({ "nightly.json": "0".repeat(64) }), json!({}));
+    for (target, package) in packages(VERSION).as_object().expect("the targets") {
+        let name = package["file"].as_str().expect("a file");
+        let path = format!("fake/artifacts/package-{target}/{name}");
+        scratch.write(&path, target);
+        files[name] = json!(sha256(&path));
+        manifest["targets"][target]["sha256"] = files[name].clone();
+    }
+    scratch.write("fake/artifacts/web/web.tar.gz", "web");
+    web["web.tar.gz"] = json!(sha256("fake/artifacts/web/web.tar.gz"));
+    scratch.write("fake/artifacts/manifest/install.sh", "install");
+    files["install.sh"] = json!(sha256("fake/artifacts/manifest/install.sh"));
+    for (name, text) in more {
+        scratch.write(&format!("fake/artifacts/{name}"), text);
+    }
+    scratch.write("fake/text", &manifest.to_string());
+    let text = scratch.run(&format!("base64 -w0 '{}'", scratch.path("fake/text").display()), &[]).said();
+    let env = [
+        ("MANIFEST", text.as_str()),
+        ("SIGNATURE", "S0VZLUEK"),
+        ("FILES", &files.to_string()),
+        ("WEB_FILES", &web.to_string()),
+        ("REPO_URL", "https://github.com/example/app"),
+        ("COMMIT", COMMIT),
+        ("VERSION", VERSION),
+    ];
+    let ran = scratch.run(&step("Publish the nightly as a prerelease, then move the channel to it"), &env);
+    let calls = fs::read_to_string(scratch.path("fake/calls")).expect("the calls");
+    (ran, calls.lines().filter(|call| call.starts_with("release ")).map(str::to_owned).collect())
+}
+
+#[test]
+fn the_release_is_whole_before_the_channel_moves_to_it() {
+    let (ran, calls) = publish(&[]);
+    assert!(ran.output.status.success(), "{}", ran.said());
+    assert!(calls[0].starts_with(&format!("release create {VERSION} ")), "{calls:?}");
+    assert!(calls[0].contains("--prerelease --latest=false"), "{calls:?}");
+    let moved = "release upload manifest signed/nightly.json signed/nightly.json.minisig --clobber";
+    assert_eq!(calls[1..], [moved]);
+    let text =
+        fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.github/workflows/nightly.yml")).expect("nightly.yml");
+    assert!(
+        text.contains("are of the default branch, not of this build"),
+        "the text says what the source archives hold"
+    );
+}
+
+#[test]
+fn a_file_that_is_not_the_one_measured_is_not_published() {
+    for file in ["web/web.tar.gz", "manifest/install.sh", "web/more.sh", "package-x/more.exe"] {
+        let (ran, calls) = publish(&[(file, "changed")]);
+        ran.refused("the files to publish are not the ones measured after the build");
+        assert_eq!(calls, Vec::<String>::new(), "{file}");
+    }
+}
+
+#[test]
+fn nothing_runs_the_packages_before_they_are_measured() {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.github/workflows/release.yml");
+    let workflow = fs::read_to_string(path).expect("release.yml");
+    for job in ["smoke", "install"] {
+        let (_, rest) = workflow.split_once(&format!("\n  {job}:\n")).expect("the job");
+        let needs = rest.lines().find(|line| line.starts_with("    needs: ")).expect("its needs");
+        assert!(needs.contains("attest, attest-web]"), "{job}: {needs}");
+    }
+}
+
+#[test]
+fn install_sh_fetches_from_the_tag_of_its_own_release() {
+    let scratch = Scratch::new();
+    let script = fs::read_to_string(Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../deploy/install.sh")).expect("install.sh");
+    scratch.write("bin/curl", "#!/bin/sh\necho \"$*\" >> \"$FAKE/calls\"\nexit 22\n");
+    fs::set_permissions(scratch.path("bin/curl"), fs::Permissions::from_mode(0o755)).expect("a program");
+    for (version, tag) in [("0.37.0", "v0.37.0"), (VERSION, VERSION)] {
+        scratch.write("fake/calls", "");
+        scratch.write("repo/install.sh", &script.replace("@VERSION@", version).replace("@TAG@", tag));
+        assert!(
+            !scratch.run("sh ./install.sh", &[]).output.status.success(),
+            "the stand-in for curl fetches nothing"
+        );
+        let calls = fs::read_to_string(scratch.path("fake/calls")).expect("the calls");
+        assert!(
+            calls.contains(&format!("https://github.com/romixlab/scopewright/releases/download/{tag}/scopewright-{version}-")),
+            "{calls}"
+        );
+    }
 }

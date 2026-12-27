@@ -14,7 +14,7 @@ pub struct UpdatesSettings {
     /// download on a click, or `"off"`, which checks nothing unasked and refuses a check.
     pub mode: UpdatesMode,
     /// Which releases the app offers: `"stable"` (the default); `"beta"`, the newer of the latest beta and the latest
-    /// stable release; or `"nightly"`, each night's newest work, which nobody has tried yet and which may break.
+    /// stable release; or `"nightly"`, the newest work, which nobody has tried yet and which may break.
     pub channel: UpdatesChannel,
     /// Hours between checks, after the first one at the start; 0 counts as 1.
     #[schemars(with = "u16")]
@@ -78,7 +78,7 @@ pub enum UpdatesChannel {
     Stable,
     /// The newer of the latest beta and the latest stable release.
     Beta,
-    /// Each night's newest work, which nobody has tried yet and which may break. Only a build with the nightly key has
+    /// The newest work, which nobody has tried yet and which may break. Only a build with the nightly key has
     /// this channel.
     Nightly,
 }

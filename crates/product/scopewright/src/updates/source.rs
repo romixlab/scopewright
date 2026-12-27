@@ -7,6 +7,7 @@ use std::sync::Arc;
 
 use exact_units::{Mebibytes, Rounding};
 use sw_settings::{UpdatesChannel, UpdatesMode, UpdatesSettings};
+use vc_settings::{Layer, Problem, ProblemKind};
 use ve_launch::Launched;
 use ve_release::manifest::{Channel, KeyError, Keys};
 use ve_self_update::{Config, Hours, Mib, Mode, Secs, SelfManaged, Settings};
@@ -24,7 +25,7 @@ pub trait UpdateSource: Releases + Send + Sync {
     fn mark_good(&self) {}
 
     /// Takes changed `[updates]` settings.
-    fn set_settings(&self, _settings: &UpdatesSettings) {}
+    fn set_settings(&self, _settings: &UpdatesRead) {}
 }
 
 impl UpdateSource for SelfManaged {
@@ -32,8 +33,40 @@ impl UpdateSource for SelfManaged {
         Self::mark_good(self);
     }
 
-    fn set_settings(&self, settings: &UpdatesSettings) {
+    fn set_settings(&self, settings: &UpdatesRead) {
         Self::set_settings(self, settings_of(settings));
+    }
+}
+
+/// The `[updates]` settings as the app read them.
+#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+pub struct UpdatesRead {
+    /// The values in use.
+    pub settings: UpdatesSettings,
+    /// The channel is the default only because a file, or a value in it, did not read: it is nobody's choice.
+    pub channel_unread: bool,
+}
+
+/// The setting of the update channel.
+const CHANNEL: &str = "updates.channel";
+
+impl UpdatesRead {
+    /// The settings of `layered`. The channel counts as unread when the person's or the machine's file does not read,
+    /// its own value is wrong, or nothing names it while something else in the settings is wrong, such as a misspelled
+    /// key.
+    #[must_use]
+    pub fn of(layered: &ve_settings::Layered<sw_settings::Settings>) -> Self {
+        // a project cannot set these, so its file says nothing about them
+        let mut problems = layered.problems().iter().filter(|p| p.origin.layer != Layer::Project).peekable();
+        let is_named = layered.entries().iter().any(|e| e.key == CHANNEL && e.origin.layer != Layer::Default);
+        let unnamed = !is_named && problems.peek().is_some();
+        let is_bad = |p: &Problem| {
+            p.kind == ProblemKind::Unreadable || (p.kind == ProblemKind::BadValue && [CHANNEL, "updates", ""].contains(&p.key.as_str()))
+        };
+        Self {
+            settings: layered.settings().updates,
+            channel_unread: unnamed || problems.any(is_bad),
+        }
     }
 }
 
@@ -121,7 +154,8 @@ pub fn place(home: ve_release::install::Home) -> ve_self_update::Place {
 }
 
 /// The updater's settings from the `[updates]` settings.
-pub fn settings_of(settings: &UpdatesSettings) -> Settings {
+pub fn settings_of(read: &UpdatesRead) -> Settings {
+    let settings = &read.settings;
     let hours = NonZeroU32::new(u32::from(settings.check_interval.get())).unwrap_or(NonZeroU32::MIN);
     let download_max: Mebibytes<u32> = settings.download_max.to_saturating(Rounding::Floor);
     Settings {
@@ -135,6 +169,7 @@ pub fn settings_of(settings: &UpdatesSettings) -> Settings {
             UpdatesChannel::Beta => Channel::Beta,
             UpdatesChannel::Nightly => Channel::Nightly,
         },
+        channel_unread: read.channel_unread,
         check_interval: Hours(hours),
         keep_releases: settings.keep_releases.get(),
         download_max: Mib(NonZeroU32::new(download_max.get()).unwrap_or(NonZeroU32::MIN)),
@@ -172,7 +207,7 @@ pub fn relaunch(launched: Option<&Launched>) -> Relaunch {
 /// The program this process runs is unknown.
 pub fn start(
     ctx: &egui::Context,
-    settings: &UpdatesSettings,
+    settings: &UpdatesRead,
     launched: Option<&Launched>,
     keys: Option<KeyTexts<'_>>,
 ) -> std::io::Result<(Arc<SelfManaged>, Vec<String>)> {
@@ -182,4 +217,59 @@ pub fn start(
     let ctx = ctx.clone();
     let source = SelfManaged::start(config, settings_of(settings), move || ctx.request_repaint());
     Ok((Arc::new(source), warning.into_iter().collect()))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::settings::{Layered, Sources};
+    use vc_settings::Files;
+
+    /// The updates' settings of a person whose file says `user`, in a project whose file says `project`.
+    fn read(user: &str, project: &str) -> UpdatesRead {
+        let folder = tempfile::tempdir().expect("a scratch folder");
+        let file = |name: &str, text: &str| {
+            let path = folder.path().join(name);
+            std::fs::write(&path, text).expect("a settings file");
+            Some(path)
+        };
+        let files = Files {
+            user: file("user.toml", user),
+            project: file("project.toml", project),
+            ..Files::default()
+        };
+        let tool = || sw_settings::tool("0.0.0");
+        UpdatesRead::of(&Layered::load(tool(), Sources::new(&tool(), files, |_| None, Vec::new())))
+    }
+
+    #[test]
+    fn a_channel_that_is_named_or_left_out_is_the_persons_choice() {
+        for (text, channel) in [
+            ("", UpdatesChannel::Stable),
+            ("[updates]\nchannel = \"stable\"\n", UpdatesChannel::Stable),
+            ("[updates]\nchannel = \"nightly\"\n", UpdatesChannel::Nightly),
+            // something else is wrong, and the channel is named all the same
+            ("[updates]\nchannel = \"beta\"\nmoode = \"off\"\n", UpdatesChannel::Beta),
+        ] {
+            let read = read(text, "");
+            assert_eq!((read.settings.channel, read.channel_unread), (channel, false), "{text}");
+            assert!(!settings_of(&read).channel_unread);
+        }
+        assert!(!self::read("", "[broken").channel_unread, "a project says nothing about updates");
+    }
+
+    #[test]
+    fn a_channel_that_does_not_read_is_nobodys_choice() {
+        for text in [
+            "[updates]\nchannel = \"nightli\"\n",
+            "[updates]\nchanel = \"nightly\"\n",
+            "[update]\nchannel = \"nightly\"\n",
+            "updates = \"nightly\"\n",
+            "[updates]\nchannel = \"nightly\"\n[timeline]\nx = \"no end\n",
+        ] {
+            let read = read(text, "");
+            assert!(read.channel_unread, "{text}");
+            assert!(settings_of(&read).channel_unread, "{text}");
+        }
+    }
 }

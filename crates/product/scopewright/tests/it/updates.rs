@@ -33,7 +33,7 @@ use wire_weaver::prelude::MaxLen;
 
 use scopewright::App;
 use scopewright::session::Session;
-use scopewright::updates::{KeyTexts, RECORDING, UpdateSource, Updates};
+use scopewright::updates::{KeyTexts, RECORDING, UpdateSource, Updates, UpdatesRead};
 
 use crate::settled::TestSession;
 use crate::ui::MemStorage;
@@ -73,7 +73,7 @@ struct Fake {
     follows: AtomicUsize,
     marks: AtomicUsize,
     switched: Mutex<Vec<String>>,
-    settings: Mutex<Vec<UpdatesSettings>>,
+    settings: Mutex<Vec<UpdatesRead>>,
 }
 
 impl Fake {
@@ -121,7 +121,7 @@ impl UpdateSource for Fake {
         self.marks.fetch_add(1, Ordering::Relaxed);
     }
 
-    fn set_settings(&self, settings: &UpdatesSettings) {
+    fn set_settings(&self, settings: &UpdatesRead) {
         self.settings.lock().unwrap_or_else(PoisonError::into_inner).push(*settings);
     }
 }
@@ -212,7 +212,7 @@ fn recording(session: &Session) {
 /// The top bar alone in a window of `size`, its badge with the updates over `fake`, Restart asking first while
 /// `session` records.
 fn bar(fake: &Arc<Fake>, session: &Session, relaunch: &Relaunch, size: egui::Vec2) -> Harness<'static, Updates> {
-    let updates = Updates::new(fake.clone(), UpdatesSettings::default(), relaunch.clone(), session.commands().clone());
+    let updates = Updates::new(fake.clone(), UpdatesRead::default(), relaunch.clone(), session.commands().clone());
     let mut h = Harness::builder().with_size(size).with_theme(Theme::Dark).wgpu().build_ui_state(
         |ui, u: &mut Updates| {
             let bg = ve_theme::Tokens::of(ui.ctx(), Theme::Dark).colors.bg;
@@ -449,7 +449,7 @@ fn app(fake: &Arc<Fake>, session: TestSession, storage: &'static MemStorage, rel
         let layered = crate::ui::layered(&[]);
         let commands = session.commands().clone();
         let app = Settled::new(cc, &session, |cx, with| App::with_session(cx, None, crate::ui::fixed, with, layered));
-        let updates = Updates::new(fake, UpdatesSettings::default(), relaunch, commands).now_unix(NOW);
+        let updates = Updates::new(fake, UpdatesRead::default(), relaunch, commands).now_unix(NOW);
         app.app_mut().show_updates(&cc.egui_ctx, updates);
         app
     });
@@ -717,10 +717,14 @@ fn watched(exe: PathBuf, keys: Option<ve_release::manifest::Keys>, launcher: Opt
         ..UpdatesSettings::default()
     };
     let (tx, rx) = sync_channel(1);
-    let releases = SelfManaged::start(config, scopewright::updates::settings_of(&settings), move || {
-        // a full channel holds a signal already
-        tx.try_send(()).ok();
-    });
+    let releases = SelfManaged::start(
+        config,
+        scopewright::updates::settings_of(&UpdatesRead { settings, channel_unread: false }),
+        move || {
+            // a full channel holds a signal already
+            tx.try_send(()).ok();
+        },
+    );
     Watched { exe, releases, changed: rx }
 }
 

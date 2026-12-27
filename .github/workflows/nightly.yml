@@ -1,31 +1,27 @@
 name: Nightly
 
-# The nightly channel (PLAT-84): the newest commit of the branch nightly, built once a night when it changed, or a
-# commit of that branch chosen by hand. release.yml builds and checks the packages, as for a release; the jobs here
-# choose the commit and the version, sign the manifest with the nightly key, publish and clean up.
+# The nightly channel (PLAT-84): the newest commit of the branch nightly, or a chosen commit of it, built when
+# somebody starts this workflow by hand; there is no timer. release.yml builds and checks the packages, as for a
+# release; the jobs here choose the commit and the version, sign the manifest with the nightly key, publish and clean
+# up.
 #
-# - Start by hand: `gh workflow run nightly.yml --ref nightly`, with `-f commit=SHA` for an older commit.
-# - GitHub runs a schedule, and offers a start by hand, only for a workflow file on the default branch. A run there
-#   does one thing: it starts this workflow on nightly.
-# - The nightly key is the secret NIGHTLY_SIGNING_KEY of the environment nightly-signing, which only the branch nightly
-#   may use. Only the job sign names that environment. It uses no action, checks nothing out and runs nothing that this
-#   run built. The app takes the key for the channel nightly alone.
+# - It runs on the branch nightly-signing, which holds this file and release.yml and nothing else, and which nobody
+#   pushes to without lifting its rule first (deploy/release-keys/README.md). What it builds is a commit of nightly.
+# - Start: `gh workflow run nightly.yml --ref nightly-signing`, with `-f commit=SHA` for an older commit. GitHub offers
+#   a start by hand only for a workflow file that the default branch has too; a run on another branch than
+#   nightly-signing stops at once. When a run fails, GitHub tells the person who started it.
+# - The nightly key is the secret NIGHTLY_SIGNING_KEY of the environment nightly-signing, which only the branch
+#   nightly-signing may use. Only the job sign names that environment. It uses no action, checks nothing out and runs
+#   nothing that this run built. The app takes the key for the channel nightly alone.
 # - The full tests are a run of CI of their own beside this one; nothing here waits for them.
 
 on:
-  schedule:
-    # an odd minute: the full hours are the busy ones
-    - cron: "17 21 * * *"
   workflow_dispatch:
     inputs:
       commit:
         description: A commit of the branch nightly, all 40 digits; empty for the newest
         type: string
         default: ""
-      only_if_changed:
-        description: End without a build when the last nightly is of this commit
-        type: boolean
-        default: false
 
 # one at a time: two would count the same number for their version
 concurrency:
@@ -39,26 +35,13 @@ defaults:
   run:
     shell: bash
 
-jobs:
-  start:
-    name: start on nightly
-    if: github.ref != 'refs/heads/nightly'
-    runs-on: ubuntu-latest
-    permissions:
-      actions: write
-    steps:
-      - name: Start this workflow on the branch nightly
-        env:
-          GH_TOKEN: ${{ github.token }}
-          COMMIT: ${{ inputs.commit }}
-          ONLY_IF_CHANGED: ${{ github.event_name == 'schedule' || inputs.only_if_changed }}
-        run: >-
-          gh workflow run nightly.yml -R "$GITHUB_REPOSITORY" --ref nightly
-          -f commit="$COMMIT" -f only_if_changed="$ONLY_IF_CHANGED"
+env:
+  MINISIGN_URL: https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-linux.tar.gz
+  MINISIGN_SHA256: a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d
 
+jobs:
   plan:
     name: commit and version
-    if: github.ref == 'refs/heads/nightly'
     runs-on: ubuntu-latest
     permissions:
       contents: read
@@ -71,19 +54,28 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
+          ref: refs/heads/nightly
           fetch-depth: 0
           persist-credentials: false
+      # the official static build of minisign, held to its checksum
+      - name: Fetch minisign
+        run: |
+          curl -fsSL --proto '=https' --retry 3 -o minisign.tar.gz "$MINISIGN_URL"
+          echo "$MINISIGN_SHA256  minisign.tar.gz" | sha256sum -c -
+          tar -xzf minisign.tar.gz minisign-linux/x86_64/minisign
       # reads git and the published manifest, runs nothing of the checkout
       - name: Choose the commit and the version
         id: plan
         env:
           GH_TOKEN: ${{ github.token }}
           CHOSEN: ${{ inputs.commit }}
-          ONLY_IF_CHANGED: ${{ github.event_name == 'schedule' || inputs.only_if_changed }}
+          MINISIGN: ./minisign-linux/x86_64/minisign
         run: |
           stop() { echo "::error::$1"; exit 1; }
+          [[ $GITHUB_REF == refs/heads/nightly-signing ]] ||
+            stop "nightlies run on the branch nightly-signing alone, not on $GITHUB_REF: start one with 'just nightly'"
           key=deploy/release-keys/nightly.pub
-          tip=$GITHUB_SHA
+          tip=$(git rev-parse HEAD)
           commit=${CHOSEN:-$tip}
           [[ $commit =~ ^[0-9a-f]{40}$ ]] || stop "$commit is no commit's 40 digits"
           git merge-base --is-ancestor "$commit" "$tip" || stop "$commit is not on the branch nightly"
@@ -92,15 +84,27 @@ jobs:
           [[ $(git rev-parse "$commit:$key") == $(git rev-parse "$tip:$key") ]] ||
             stop "$commit has another nightly key than the branch: apps of today would refuse it"
 
+          # the branch nightly-signing holds copies: a change of them on nightly counts once it is copied there
+          git diff --quiet origin/nightly-signing "$tip" -- .github/workflows/nightly.yml .github/workflows/release.yml ||
+            echo "::warning::nightly has another nightly.yml or release.yml than nightly-signing, whose files this run uses"
+
           last_commit= last_version=
           assets=$(gh release view manifest -R "$GITHUB_REPOSITORY" --json assets -q '.assets[].name')
-          if grep -qx nightly.json <<< "$assets"; then
+          if grep -qx nightly.json <<< "$assets" && grep -qx nightly.json.minisig <<< "$assets"; then
             gh release download manifest -R "$GITHUB_REPOSITORY" -p nightly.json -O last.json
-            last_commit=$(jq -r .commit last.json) last_version=$(jq -r .version last.json)
+            gh release download manifest -R "$GITHUB_REPOSITORY" -p nightly.json.minisig -O last.json.minisig
+            for by in "$key" deploy/release-keys/backup.pub; do
+              git show "$tip:$by" > by.pub
+              "$MINISIGN" -V -p by.pub -m last.json -x last.json.minisig > /dev/null || continue
+              last_commit=$(jq -r .commit last.json) last_version=$(jq -r .version last.json)
+              break
+            done
           fi
-          if [[ $ONLY_IF_CHANGED == true && $commit == "$last_commit" ]]; then
+          # an upload that broke off, or a new key: apps take nothing from it, so it holds no build back
+          [[ -n $last_version ]] || echo "The channel has no whole nightly signed with today's key" | tee -a "$GITHUB_STEP_SUMMARY"
+          if [[ $commit == "$last_commit" ]]; then
             echo "build=false" >> "$GITHUB_OUTPUT"
-            echo "nightly has not changed since $last_version" | tee -a "$GITHUB_STEP_SUMMARY"
+            echo "The channel has $last_version of this commit already: nothing to build" | tee -a "$GITHUB_STEP_SUMMARY"
             exit 0
           fi
 
@@ -187,7 +191,7 @@ jobs:
           GH_TOKEN: ${{ github.token }}
         run: |
           stop() { echo "::error::$1"; exit 1; }
-          [[ $GITHUB_REF == refs/heads/nightly ]] || stop "$GITHUB_REF is not the branch nightly"
+          [[ $GITHUB_REF == refs/heads/nightly-signing ]] || stop "$GITHUB_REF is not the branch nightly-signing"
           [[ $COMMIT =~ ^[0-9a-f]{40}$ ]] || stop "$COMMIT is no commit's 40 digits"
           [[ $VERSION =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)-nightly\.([0-9]{8})\.([1-9][0-9]{0,3})$ ]] ||
             stop "$VERSION is no nightly's version, X.Y.Z-nightly.YYYYMMDD.N"
@@ -221,9 +225,6 @@ jobs:
             "repos/$GITHUB_REPOSITORY/contents/deploy/release-keys/nightly.pub?ref=$COMMIT" > nightly.pub
       # the official static build of minisign, held to its checksum
       - name: Fetch minisign
-        env:
-          MINISIGN_URL: https://github.com/jedisct1/minisign/releases/download/2.0.1/minisign-2.0.1-linux.tar.gz
-          MINISIGN_SHA256: a6e6f0eb5affcd13b730fcd04acc0537c9260ef03eee0b510af2c35255c4273d
         run: |
           curl -fsSL --proto '=https' --retry 3 -o minisign.tar.gz "$MINISIGN_URL"
           echo "$MINISIGN_SHA256  minisign.tar.gz" | sha256sum -c -
@@ -252,7 +253,7 @@ jobs:
   # Its token can write to every release: it runs no action, no checkout and nothing that was built
   publish:
     name: publish
-    needs: [plan, sign]
+    needs: [plan, packages, sign]
     runs-on: ubuntu-latest
     permissions:
       contents: write
@@ -267,19 +268,29 @@ jobs:
         env:
           MANIFEST: ${{ needs.sign.outputs.manifest }}
           SIGNATURE: ${{ needs.sign.outputs.signature }}
+          FILES: ${{ needs.packages.outputs.files }}
+          WEB_FILES: ${{ needs.packages.outputs.web_files }}
           REPO_URL: https://github.com/${{ github.repository }}
         run: |
+          stop() { echo "::error::$1"; exit 1; }
           gh run download "$GITHUB_RUN_ID" -D artifacts
           mkdir dist signed
           mv artifacts/package-*/* artifacts/web/* artifacts/manifest/install.sh dist/
           base64 -d <<< "$MANIFEST" > signed/nightly.json
           base64 -d <<< "$SIGNATURE" > signed/nightly.json.minisig
-          jq -r '.targets[] | "\(.sha256)  \(.url | split("/") | last)"' signed/nightly.json > dist/signed.sha256
-          (cd dist && sha256sum -c signed.sha256 && rm signed.sha256)
+          # every file is the one measured before anything else could touch it, and none is missing or added
+          measured=$(jq -n --argjson files "$FILES" --argjson web "$WEB_FILES" '$files + $web | del(."nightly.json")')
+          found=$(cd dist && sha256sum -- * | jq -Rn '[inputs | capture("^(?<value>[0-9a-f]{64})  (?<key>.+)$")] | from_entries')
+          diff <(jq -S . <<< "$measured") <(jq -S . <<< "$found") ||
+            stop "the files to publish are not the ones measured after the build"
+          jq -r '.targets[] | "\(.sha256)  \(.url | split("/") | last)"' signed/nightly.json > signed.sha256
+          (cd dist && sha256sum -c ../signed.sha256)
           # Without a target the tag is on the default branch: GitHub's token may not tag a commit whose workflow files
           # differ from that branch's. The text and the manifest name the commit.
           gh release create "$VERSION" dist/* signed/* --prerelease --latest=false --title "Scopewright $VERSION" \
-            --notes "Built from [${COMMIT:0:9}]($REPO_URL/commit/$COMMIT) of the branch nightly before its full tests ended. For the update channel nightly. Changes: $REPO_URL/blob/$COMMIT/CHANGELOG.md"
+            --notes "Built from [${COMMIT:0:9}]($REPO_URL/commit/$COMMIT) of the branch nightly before its full tests ended. For the update channel nightly. Changes: $REPO_URL/blob/$COMMIT/CHANGELOG.md
+
+          The source of this build is [at that commit]($REPO_URL/tree/$COMMIT). The tag and the archives \"Source code\" that GitHub adds below are of the default branch, not of this build, and the attestations name the branch nightly-signing, which holds the workflow."
           gh release upload manifest signed/nightly.json signed/nightly.json.minisig --clobber
       # Releases only: every tag stays where it is
       - name: Remove nightlies past the newest 7

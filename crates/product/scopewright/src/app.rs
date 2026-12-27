@@ -438,7 +438,7 @@ impl App {
         start::give_scripts(commands, &settings);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(updates) = self.main.updates.as_mut() {
-            updates.follow(settings.updates);
+            updates.follow(crate::updates::UpdatesRead::of(&self.host.settings.layered()));
         }
         self.main.tabs.set_similar_opens(settings.projects.similar_opens);
         #[cfg(not(target_arch = "wasm32"))]

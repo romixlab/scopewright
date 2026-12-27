@@ -8,9 +8,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- The update channel `nightly` offers each night's newest work, once a build carries its key (PLAT-84).
+- The update channel `nightly` offers builds of the newest work, started by hand, once a build carries its key (PLAT-84).
 - Leaving or choosing `nightly` moves the app at once, also to an older version; no update does (PLAT-84).
-- A workflow builds, signs and publishes the branch `nightly` each night, or a chosen commit of it (PLAT-84).
+- `just nightly` builds, signs and publishes the branch `nightly` by hand, `just nightly COMMIT` a chosen commit (PLAT-84).
+- The app stays on its update channel while the settings do not read, and says so in the badge (PLAT-84).
+- `just release-sign` refuses on a PC that follows the channel `nightly` or keeps a nightly release (PLAT-84).
+- `deploy/nightly-signing.sh` limits the nightly key's environment to one closed branch before it stores the key (PLAT-84).
+- `install.sh` fetches from the tag of its own release, so a nightly's installs that nightly (PLAT-84).
 - All sound tracks play together, mixed; M and S on their heads mute and solo them, like `view.solo` (FILE-19).
 - Scripts run over a span of the timeline: they start as play enters it and end as it leaves (SCR-13).
 - Scripts on the timeline show captions, wait for Next, and put the tiles back after their stretch (SCR-13).
