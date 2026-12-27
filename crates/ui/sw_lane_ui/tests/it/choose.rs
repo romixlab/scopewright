@@ -76,8 +76,8 @@ fn a_click_shows_a_recorded_moment_on_the_timeline() {
     click(&mut h);
 
     let view = view(&stand);
-    let tracks: Vec<_> = view.selection.tracks.iter().map(|track| track.track).collect();
-    assert_eq!(tracks, [recorded.track().track]);
+    let tracks: Vec<_> = view.selection.tracks.iter().copied().collect();
+    assert_eq!(tracks, [recorded]);
     let playhead = view.cursors.playhead.expect("it went to the moment").raw();
     // the window is the last 8 s, and the pointer three quarters along
     assert!((5 * STEP..7 * STEP).contains(&playhead), "{playhead}");

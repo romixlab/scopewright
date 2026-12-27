@@ -1,6 +1,7 @@
 //! What a lane draws and says.
 
-use crate::stand::{Gpu, Stand, Wanted, current, opened, said, settle, window};
+use crate::stand::{Gpu, Panels, Stand, Wanted, current, opened, said, settle, window};
+use egui_kittest::Harness;
 use eventfull_timeline::small::LaneState;
 use sw_commands::Tick;
 use sw_live::LiveItem;
@@ -58,6 +59,26 @@ fn a_lost_link_makes_the_lane_quiet_and_keeps_its_values() {
     assert_eq!(shown.newest.as_ref().map(|newest| newest.tick), Some(last));
 }
 
+/// Longer than a lane shows before anyone chose a span.
+const PAST_THE_WINDOW: i64 = 20_000_000_000;
+
+/// The state, the newest value and the extremes of the lane in `h`.
+fn shows(h: &Harness<'static, Panels>) -> (LaneState, Option<f64>, bool) {
+    let shown = h.state().first();
+    (shown.state.clone(), shown.newest.as_ref().and_then(|newest| newest.value), shown.extremes.is_some())
+}
+
+#[test]
+fn a_sample_does_not_hold_past_the_window() {
+    let mut stand = Stand::new();
+    stand.measure(480);
+    let mut h = window(&stand);
+    stand.move_on(PAST_THE_WINDOW);
+    settle(&mut h);
+    let (state, _, has_extremes) = shows(&h);
+    assert_eq!((state, has_extremes), (LaneState::Quiet, false), "{}", said(&h));
+}
+
 /// The state of `lane` over a meter that is read, and what the lane says.
 fn stands(lane: Wanted, gpu: Gpu) -> (LaneState, String) {
     let mut stand = Stand::new();
@@ -110,6 +131,6 @@ fn the_live_track_of_a_value_is_the_one_a_recording_has() {
     let recorded = stand.record_eight();
     let live = stand.commands.live().expect("a store in memory");
     let track = live.track(&current()).expect("the meter was read");
-    assert_eq!(track.track, recorded.track().track);
+    assert_eq!(track.track, recorded.track);
     assert_ne!(stand.now(), Tick(0));
 }
