@@ -9788,6 +9788,7 @@ dependencies = [
  "sw_sound",
  "sw_sound_take",
  "sw_track_reads",
+ "sw_tree",
  "sw_uart",
  "wire_weaver",
  "ww_api",

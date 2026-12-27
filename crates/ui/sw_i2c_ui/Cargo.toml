@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
+# the values of a lane come as a stream (I2C-6)
+futures-lite = { workspace = true }
 # the commander as a widget of the app's tiles: its kind for layouts, its saved form
 inventory = { workspace = true }
 serde = { workspace = true }
@@ -41,7 +43,6 @@ ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
-futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 sw_commands = { workspace = true }
 sw_devices = { workspace = true, features = ["test-support"] }

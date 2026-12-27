@@ -98,6 +98,20 @@ pub trait RecordHost: Send + Sync + 'static {
     /// When the caller has none.
     fn session_of(&self, cx: &CallContext) -> Result<Arc<Self::Session>, Error>;
 
+    /// The project the caller of `cx` works in, and its session.
+    ///
+    /// # Errors
+    ///
+    /// When that project closed, or the caller has none.
+    fn fixed_of(&self, cx: &CallContext) -> Result<(ProjectKey, Arc<Self::Session>), Error>;
+
+    /// The register map `id` as the library has it (I2C-5).
+    ///
+    /// # Errors
+    ///
+    /// Why there is none, in words.
+    fn regmap(&self, id: &str) -> Result<sw_regmap::ChipMap, String>;
+
     /// Notes that `what` changed, in the feed of every session.
     fn note(&self, what: ChangeKind);
 

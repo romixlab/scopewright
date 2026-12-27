@@ -255,18 +255,21 @@ impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {
 
     async fn watch_register(
         &self,
-        _cx: &CallContext,
-        _bus: SourceRefOwned,
-        _address: u8,
-        _map: MaxLen<String, WATCH_NAME_MAX>,
-        _register: MaxLen<String, WATCH_NAME_MAX>,
-        _every: Millis<u32>,
+        cx: &CallContext,
+        bus: SourceRefOwned,
+        address: u8,
+        map: MaxLen<String, WATCH_NAME_MAX>,
+        register: MaxLen<String, WATCH_NAME_MAX>,
+        every: Millis<u32>,
     ) -> Reply<SourceRefOwned> {
-        crate::registers::watch()
+        let of = self.process.fixed_of(cx)?;
+        let map = self.process.regmap(&map).map_err(|why| invalid(2, &why))?;
+        let asked = crate::registers::Asked { bus: &bus, address, register: &register, every };
+        crate::registers::watch(self.process, cx, &of, &map, &asked).await
     }
 
-    async fn unwatch(&self, _cx: &CallContext, _source: SourceRefOwned) -> Reply<()> {
-        crate::registers::unwatch()
+    async fn unwatch(&self, cx: &CallContext, source: SourceRefOwned) -> Reply<()> {
+        crate::registers::unwatch(&**self.process, &self.process.fixed_of(cx)?, &source)
     }
 
     // Kept by the device, so it holds for each of its inputs.

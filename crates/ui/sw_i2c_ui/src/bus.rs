@@ -134,6 +134,11 @@ impl TileBus {
         })
     }
 
+    /// The session's commands, for a piece with calls of its own.
+    pub(crate) const fn api(&self) -> &Api {
+        &self.api
+    }
+
     /// Takes what came since the last frame and sends what waits. First in each frame; it never blocks.
     pub fn poll(&mut self, ctx: &egui::Context) {
         self.answers.clear();
@@ -293,11 +298,6 @@ impl TileBus {
     /// Has the register map `id` read anew when it is asked for next: its file changed.
     pub(crate) fn forget_map(&mut self, id: &str) {
         self.read_maps.remove(id);
-    }
-
-    /// The command API, for a call of a piece that is no request to the bus.
-    pub(crate) const fn api(&self) -> &Api {
-        &self.api
     }
 
     /// The chips that may sit at `address`, read when they are first asked for: `None` while they are on their way.

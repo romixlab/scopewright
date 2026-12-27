@@ -45,7 +45,7 @@ impl BusTile {
             pick: Pick::default(),
             grid: Grid::default(),
             naming: Naming::default(),
-            chart: Chart,
+            chart: Chart::default(),
             line: OneLine::default(),
             last: LastSent::default(),
             saved: SavedList::default(),

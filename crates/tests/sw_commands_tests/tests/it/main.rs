@@ -113,6 +113,7 @@ mod updates;
 mod videos;
 mod view;
 mod wait_item;
+mod watch;
 mod windows;
 mod ww_hub;
 mod xy;

@@ -4,6 +4,7 @@
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
+mod chart;
 mod chips;
 mod grid;
 mod line;

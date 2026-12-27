@@ -1,15 +1,18 @@
 ---
 id: I2C-6
 title: A register on a timer
-status: planned
+status: testing
 summary: A register read again and again is a source like an ADC channel, always recorded.
 code:
+  - crates/domain/sw_i2c/src/watch.rs
   - crates/domain/sw_recording/src/registers.rs
+  - crates/ui/sw_i2c_ui/src/chart.rs
 related: [ADC-1, I2C-3, I2C-4]
 ---
 
-- `session.inputs.watch_register` starts it and `unwatch` stops it. Both are in the API with their effects and limits, and
-  answer that they are not built yet.
+- `session.inputs.watch_register` starts it and `unwatch` stops it.
 - An agent is asked once, at the start. Opening a project starts no timer.
 - A read that comes late is skipped and counted. At most 32 timers run on a bus, each every 10 ms to 1 h.
+- A read without an answer leaves a gap. While the bus is off the timer tries once a second.
+- The bus's file keeps which registers were read and how often; the tile lists those as stopped.
 - The tile charts the last minute; the values stand on a lane of the timeline.

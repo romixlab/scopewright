@@ -204,7 +204,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [I2C-3 Register editor in the commander](features/i2c/I2C-3-register-editor-in-the.md): The commander's register view reads a chip's registers by name and writes them bit by bit, each read back after a write; BQ76952 for now.
 - 🚧 [I2C-4 Bus tile](features/i2c/I2C-4-bus-tile.md): One tile per bus turns it on, scans it, and says why it does not work.
 - 🚧 [I2C-5 Chips without a map, and map files](features/i2c/I2C-5-chips-without-a-map.md): A chip without a register map shows as a grid of bytes, and named bytes become a map file.
-- 📋 [I2C-6 A register on a timer](features/i2c/I2C-6-register-on-a-timer.md): A register read again and again is a source like an ADC channel, always recorded.
+- 🧪 [I2C-6 A register on a timer](features/i2c/I2C-6-register-on-a-timer.md): A register read again and again is a source like an ADC channel, always recorded.
 
 ## GPIO (`GPIO`)
 

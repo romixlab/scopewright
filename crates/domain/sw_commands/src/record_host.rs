@@ -119,6 +119,18 @@ impl RecordHost for Process {
         Self::session(self, cx)
     }
 
+    fn fixed_of(&self, cx: &CallContext) -> Result<(ProjectKey, Arc<Session>), Error> {
+        Self::fixed(self, cx)
+    }
+
+    fn regmap(&self, id: &str) -> Result<sw_regmap::ChipMap, String> {
+        let mut pages = vec![crate::regmaps::page(id, None).map_err(|why| why.to_string())?];
+        while let Some(next) = pages.last().and_then(|page| page.next.clone()) {
+            pages.push(crate::regmaps::page(id, Some(next.as_str())).map_err(|why| why.to_string())?);
+        }
+        sw_i2c::chip_map(&pages).map_err(|why| why.to_string())
+    }
+
     fn note(&self, what: ChangeKind) {
         Self::note(self, what);
     }

@@ -122,9 +122,10 @@ async fn served_by<H: RecordHost>(process: &H, cx: &CallContext, role: String, d
     };
     let streams = if sound.is_some() { vec![samples()] } else { streams };
     let (mount, served) = (device.clone(), hash.clone());
+    let registers = crate::registers::streaming(process, &role, &mount, &served);
     let device = Arc::new(Filled::new(device, &streams));
     let whole = Streaming { role, device, mount, served, api, hash, streams, clock, sound };
-    core::iter::once(whole).chain(channels).collect()
+    core::iter::once(whole).chain(channels).chain(registers).collect()
 }
 
 /// The channels of the converter of `device`, under `role`; `None` for a device without one, or whose converter does
@@ -313,6 +314,8 @@ pub struct Inputs {
     opening: Opening,
     /// The inputs that are not on their devices.
     lacking: Lacking,
+    /// The registers read on a timer (I2C-6).
+    pub(crate) registers: crate::registers::Registers,
 }
 
 /// The readings of a stream over one connection of its device.
