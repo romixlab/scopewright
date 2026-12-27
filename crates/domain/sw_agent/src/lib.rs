@@ -8,6 +8,8 @@
 //!
 //! Nothing here changes what an agent trusts, its sandbox or its permissions.
 
+#[cfg(any(unix, windows))]
+mod alone;
 mod ask;
 mod command;
 mod find;
