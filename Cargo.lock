@@ -9918,9 +9918,11 @@ name = "sw_script"
 version = "0.37.0-beta.2"
 dependencies = [
  "atomic-waker",
+ "eventfull_dsp",
  "eventfull_show_api",
  "futures-lite",
  "inventory",
+ "libm",
  "serde_json",
  "sha2",
  "sw_actors",

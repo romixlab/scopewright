@@ -33,6 +33,9 @@ A script puts its values on the timeline. Its tracks behave like recorded ones: 
 - `now()` is the session's time. `append` takes up to 1,024 items a call, `append_samples` up to 16,384 numbers:
   fill in blocks. Both go in order of time.
 - `period` is a time, `q("125 us")`, or a rate. `at` in place of the last `()` leaves a gap in a series.
+- `capture.create_block_tracks` makes tracks for much data: `Levels` of digital lines for `append_levels`, a byte a
+  sample; `Numbers` in single precision for `append_samples`; `CanFrames` for `append_frames`. In a script `noise`,
+  `random`, `pulse_width` and `low_pass` make a block at once.
 - The script's end ends the run of its tracks. Without a script, `capture.finish` does: its `run` names the tape
   in `session.tapes.list` and the run.
 - `capture.save_span` copies a range of time with its tracks to a named tape.

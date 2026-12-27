@@ -38,7 +38,7 @@ const DECODER: Option<ScriptUse> = Some(ScriptUse::Decoder);
 const INPUT: After = After::Name("input");
 
 /// The functions and properties `sw_script_rhai` gives a script.
-const WORDS: [Word; 69] = [
+const WORDS: [Word; 79] = [
     word(None, After::Nothing, "q", "(text)", "A number with its unit: q(\"3.3 V\")."),
     word(None, After::Nothing, "print", "(value)", "Writes a line to the output."),
     word(None, After::Nothing, "xor", "(data)", "The bytes of a text, or bytes, combined by exclusive or."),
@@ -192,6 +192,69 @@ const WORDS: [Word; 69] = [
     word(
         PROGRAM,
         After::Nothing,
+        "random",
+        "(seed)",
+        "Random numbers, the same for a seed each time: `.next()` is 0 to 1, `.next(count)` a list.",
+    ),
+    word(
+        PROGRAM,
+        After::Nothing,
+        "noise",
+        "(seed, points, hop)",
+        "Noise in frames of so many samples; `.next(amplitudes)` gives the next `hop` samples, as loud at each of points / 2 frequencies as told.",
+    ),
+    word(
+        PROGRAM,
+        After::Nothing,
+        "fill_outline",
+        "(rings, columns, rows)",
+        "A drawing by its outline, rings of `x, y, x, y`, as a picture; `.cells(column)` is how much of each cell it covers.",
+    ),
+    word(
+        PROGRAM,
+        After::Nothing,
+        "scaled",
+        "(numbers, factor, offset)",
+        "Each number times a factor, and an offset added, in single precision.",
+    ),
+    word(
+        PROGRAM,
+        After::Nothing,
+        "nearest_points",
+        "(a, b)",
+        "Which point of a list and which of another are nearest: two places, from 0.",
+    ),
+    word(
+        PROGRAM,
+        After::Nothing,
+        "points_along",
+        "(path, count)",
+        "So many points along a path, evenly spaced: `x` and `y`.",
+    ),
+    word(
+        PROGRAM,
+        After::Nothing,
+        "straight_between",
+        "(numbers, steps)",
+        "So many numbers from each to the next, in a straight line.",
+    ),
+    word(
+        PROGRAM,
+        After::Nothing,
+        "pulse_width",
+        "(period)",
+        "A PWM output of so many samples a period; `.next(duties)` gives its levels, a byte a sample.",
+    ),
+    word(
+        PROGRAM,
+        After::Nothing,
+        "low_pass",
+        "(cutoff, rate, held)",
+        "A low-pass filter, in Hz; `.next(levels, every, first)` gives one of so many samples.",
+    ),
+    word(
+        PROGRAM,
+        After::Nothing,
         "on_end",
         "(function)",
         "Runs a function when the script ends, fails or is stopped.",
@@ -260,6 +323,13 @@ const WORDS: [Word; 69] = [
         "plot",
         "(across, curves)",
         "Opens a plot of a table; `plot()` chooses the columns.",
+    ),
+    word(
+        PROGRAM,
+        After::Variable,
+        "cells",
+        "(column)",
+        "How much a drawing covers of each cell of a column of its picture.",
     ),
     word(PROGRAM, After::Variable, "finish", "()", "Ends a table: no row is added after it."),
     word(ANALYSIS, After::Nothing, "track", "(name, unit)", "Makes a track; without a unit it holds items."),

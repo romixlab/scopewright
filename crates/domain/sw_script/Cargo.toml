@@ -16,11 +16,15 @@ test-support = []
 [dependencies]
 # the one waiting future of a run's thread, and its waker
 atomic-waker = { workspace = true }
+# the transform of the noise a script makes (SCR-13)
+eventfull_dsp = { workspace = true }
 # how the items of a track are shown (SCR-12)
 eventfull_show_api = { workspace = true, features = ["std"] }
 futures-lite = { workspace = true }
 # the describer of a script's items registers itself (SCR-1)
 inventory = { workspace = true }
+# sines, cosines and roots with the same bits on every machine
+libm = { workspace = true }
 serde_json = { workspace = true }
 # a known text is kept as its hash (SCR-1)
 sha2 = { workspace = true }

@@ -12,6 +12,8 @@ code:
   - crates/domain/sw_session/src/made_blocks.rs
   - crates/domain/sw_commands/src/blocks.rs
   - crates/domain/sw_script/src/unasked.rs
+  - crates/domain/sw_script/src/signals/mod.rs
+  - crates/domain/sw_script_rhai/src/signals.rs
   - crates/domain/sw_script/src/start_sample.rhai
   - crates/domain/sw_script/src/shipped.rs
   - crates/domain/sw_script/src/tour/word.rhai
@@ -135,6 +137,19 @@ plays, a filter reads the frames, and the store holds them as small as a recordi
 
 They have the owner, the limits and the undo of the tracks of `capture.create_tracks`. An agent's script writes them under the rights
 it has.
+
+Where a loop for each sample is too slow, a function of the language makes a block at once. Each gives the same at every run, on every
+PC, and costs steps by its length.
+
+| Function | Gives |
+|---|---|
+| `random(seed)`, `.next()`, `.next(count)` | Numbers from 0 to 1 |
+| `noise(seed, points, hop)`, `.next(amplitudes)` | The next `hop` samples of a noise that is as loud at each frequency as asked |
+| `fill_outline(rings, columns, rows)`, `.cells(column)` | How much of each cell of a grid the outline covers, 0 to 1 |
+| `points_along(path, count)`, `nearest_points(a, b)` | Points an even way apart; where two rings are closest |
+| `straight_between(list, steps)`, `scaled(list, factor, offset)` | Steps from each number to the next; numbers in single precision |
+| `pulse_width(period)`, `.next(duties)` | The levels of a PWM output |
+| `low_pass(cutoff, rate, held)`, `.next(levels, every, first)` | Levels or numbers through a filter of second order |
 
 Missing: scripts prepared ahead of their time; a check on a lane that an analysis made; scripts that a project carries; the demo's data as
 a script, the tour as the demo's default, and the shipped start page as a script: until then a design begins from a small sample.

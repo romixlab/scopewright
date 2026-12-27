@@ -1,13 +1,14 @@
 //! The functions of the language by what they do with a value, and what a script may not write.
 
 /// Functions that give back no path, keep none, and leave their values as they are.
-const PLAIN: [&str; 48] = [
+const PLAIN: [&str; 57] = [
     "abs",
     "ceiling",
     "contains",
     "debug",
     "ends_with",
     "exp",
+    "fill_outline",
     "floor",
     "is_def_fn",
     "is_def_var",
@@ -20,23 +21,31 @@ const PLAIN: [&str; 48] = [
     "len",
     "ln",
     "log",
+    "low_pass",
+    "nearest_points",
     "next",
+    "noise",
     "now",
     "on_end",
     "open",
     "parse_float",
     "parse_int",
+    "points_along",
     "print",
     "progress",
+    "pulse_width",
     "q",
+    "random",
     "round",
     "safe",
+    "scaled",
     "send",
     "sign",
     "sleep",
     "sleep_until",
     "sqrt",
     "starts_with",
+    "straight_between",
     "sub_string",
     "to_binary",
     "to_debug",
@@ -53,9 +62,10 @@ const PLAIN: [&str; 48] = [
 ];
 
 /// More functions that leave the value before their dot as it is; they may give back a part of it.
-const READING: [&str; 23] = [
+const READING: [&str; 24] = [
     "all",
     "bytes",
+    "cells",
     "chars",
     "extract",
     "filter",

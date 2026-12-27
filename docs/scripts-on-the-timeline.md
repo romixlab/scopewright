@@ -195,7 +195,7 @@ Nobody is asked before a start page runs, so its script can use only the followi
 
 | Commands | What they allow |
 |---|---|
-| `capture.create_tracks`, `append`, `append_samples`, `finish`, `tracks` | Make tracks and fill them with data |
+| `capture.create_tracks`, `create_block_tracks`, `append`, `append_samples`, `append_levels`, `append_frames`, `finish`, `tracks` | Make tracks and fill them with data |
 | `view.get`, `glide`, `pause`, `play`, `set_cursor`, `show` | Move and play the timeline of the start page |
 | `layouts.open_widget`, `close_widget`, `widgets`, `reveal` | Open a timeline, a chart, or an XY view |
 | `layouts.set_xy_grid`, `set_xy_screen`, `set_xy_tube` | Change how an XY view looks |

@@ -74,20 +74,20 @@ if chunk != () && chunk != "Ended" { print(text(from_hex(chunk.bytes))); }
 
 ## Tracks
 
-A program puts its own values on the timeline. `append` takes a list, so many values can go in one call:
+A program puts its own values on the timeline. `append` takes a list of them. A `Series` holds samples at a fixed pace, which an XY view,
+a spectrum, and a spectrogram need: up to 16,384 plain numbers in a call; a time in place of the last `()` leaves a gap before them.
+Much data goes in blocks of `Levels`, `Numbers`, or `CanFrames`. `noise`, `random`, `pulse_width`, `low_pass`, `points_along`, `scaled`,
+`nearest_points`, `straight_between`, and `fill_outline` make a block at once, the same at every run. The script's end ends the tracks.
 
 ```rust
 let made = capture.create_tracks(#{ tape: (), tracks: [#{ name: "current", kind: "State", unit: "A" }] });
 capture.append(made[0], [#{ at: now(), end: (), value: #{ Quantity: pw0.meter.reading.current } }]);
-```
-
-A `Series` holds samples at a fixed pace, which an XY view, a spectrum, and a spectrogram need. It takes plain numbers in
-its unit, up to 16,384 in one call; a time in place of the last `()` leaves a gap before them. The end of the script ends them.
-
-```rust
 let pace = #{ start: now(), period: q("48 kHz"), channels: 1 };
 let tone = capture.create_tracks(#{ tracks: [#{ name: "tone", kind: "Series", unit: "V", sampled: pace }] })[0];
 capture.append_samples(tone, [0.0, 0.5, 1.0, 0.5], ());
+let hiss = capture.create_block_tracks(#{ tape: (), tracks: [#{ name: "hiss", holds: #{ Numbers: pace } }] })[0];
+let source = noise(1, 1024, 256); let loud = []; loud.pad(512, 0.001);   // seed, points, hop; how loud each frequency is, from 0 up
+for _ in 0..100 { capture.append_samples(hiss, source.next(loud), ()); }   // 256 numbers each
 ```
 
 ## Tables
