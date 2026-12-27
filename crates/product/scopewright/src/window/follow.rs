@@ -264,11 +264,15 @@ impl Window {
         asked
     }
 
-    /// Follows entry `pick` of a project tab's menu: move the project out or back, or give it a colour.
+    /// Follows entry `pick` of a project tab's menu: move the project out or back, reset the demo, or give it a colour.
     fn follow_tab_menu(&mut self, pick: &ve_theme::topbar::DocMenuPick) -> Option<Asked> {
         match (pick.entry.as_str(), self.tabs.session_of(&pick.document)) {
             (entry, Some(id)) if entry == sw_session_ui::OWN_WINDOW.0 => Some(Asked::MoveOut(id)),
             (entry, Some(_)) if entry == sw_session_ui::BACK.0 => Some(Asked::Back),
+            (entry, Some(id)) if entry == sw_session_ui::RESET_DEMO.0 => {
+                self.tabs.reset_demo(id);
+                None
+            }
             (entry, Some(id)) => {
                 if let Some(index) = sw_session_ui::colour_of(entry) {
                     self.tabs.set_colour(id, index);

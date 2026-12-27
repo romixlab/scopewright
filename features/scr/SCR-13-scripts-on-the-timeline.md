@@ -24,6 +24,7 @@ code:
   - crates/domain/sw_commands/src/start_stage.rs
   - crates/domain/sw_commands/src/demo.rs
   - crates/domain/sw_commands/src/demo_fill.rs
+  - crates/domain/sw_commands/src/demo_reset.rs
   - crates/domain/sw_scripts/src/entering.rs
   - crates/domain/sw_scripts/src/agreed.rs
   - crates/ui/sw_script_track_ui/src/lib.rs
@@ -158,6 +159,9 @@ outputs and the CAN frames, the same at every run. It lies in the demo's project
 change and run. Opening the demo runs it as the job `session.demo` of the session the caller is on, with its progress; a cancel stops
 it, and the demo does not open then. It runs without a click, so it reaches only the commands that make tracks and fill them, for at
 most 60 s, 64 MB and 64 tracks. In a build without a language for scripts the Rust scenes write the tracks, as with the setting off.
+
+**Reset the demo** in the menu of the project's tab (`session.reset_demo`) brings the shipped scripts and their places on the timeline
+back. Tracks, comments and other scripts stay, and undo takes each step back. A changed copy of a script asks as any project's does.
 
 Missing: scripts prepared ahead of their time; a check on a lane that an analysis made; scripts that a project carries; the demo's
 data kept for its next opening, the tour as the demo's default, and the shipped start page as a script: until then a design begins from a small sample.

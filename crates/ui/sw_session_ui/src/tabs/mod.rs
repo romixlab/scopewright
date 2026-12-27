@@ -36,6 +36,16 @@ pub const OWN_WINDOW: (&str, &str) = ("own_window", "Move to its own window");
 /// The tab menu's entry that moves a project from its own window back to a tab of the main window: its id and label.
 pub const BACK: (&str, &str) = ("back", "Back to the main window");
 
+/// The tab menu's entry that brings the shipped scripts of a demo back (SCR-13): its id and label.
+pub const RESET_DEMO: (&str, &str) = ("reset_demo", "Reset the demo");
+
+/// What picking [RESET_DEMO] does.
+const RESET_TOOLTIP: &str = "Brings the demo's shipped scripts back, with their places on the timeline. Tracks, comments and other \
+     scripts stay; undo takes it back";
+
+/// Why a project has nothing to reset.
+const NO_TOUR: &str = "This project is no demo with a tour of scripts";
+
 /// Why the main window's last tab stays.
 pub const KEEPS_ONE: &str = "The main window keeps one project: open or make another first";
 
@@ -106,6 +116,8 @@ pub struct ProjectTabs {
     /// A session whose tab says another name than its own, and that name: the demo loop's over the empty session it
     /// plays in.
     stand_in: Option<(SessionId, &'static str)>,
+    /// The demos that came with their tour as scripts, which can be reset.
+    demos: Vec<SessionId>,
     similar_opens: SimilarOpens,
     notices: Vec<Notice>,
 }
@@ -125,6 +137,7 @@ impl ProjectTabs {
             ended: false,
             elsewhere: Vec::new(),
             stand_in: None,
+            demos: Vec::new(),
             similar_opens: SimilarOpens::default(),
             notices: Vec::new(),
         }
@@ -246,6 +259,11 @@ impl ProjectTabs {
         self.stand_in = stand_in;
     }
 
+    /// Takes the open demos that came with their tour as scripts: [RESET_DEMO] is on for their tabs alone.
+    pub fn set_demos(&mut self, demos: Vec<SessionId>) {
+        self.demos = demos;
+    }
+
     /// Opens a project similar to an open one as `opens` says: the setting `projects.similar_opens`.
     pub fn set_similar_opens(&mut self, opens: SimilarOpens) {
         self.similar_opens = opens;
@@ -278,6 +296,7 @@ impl ProjectTabs {
                  it back here",
             ))
         };
+        let strip = strip.menu(DocMenuEntry::new(RESET_DEMO.0, RESET_DEMO.1).tooltip(RESET_TOOLTIP));
         let strip = COLOURS
             .iter()
             .fold(strip, |strip, (_, id, label)| strip.menu(DocMenuEntry::new(id, label).tooltip(COLOUR_TOOLTIP)));
@@ -317,6 +336,11 @@ impl ProjectTabs {
             renaming(doc, info)
         };
         let doc = if info.read_only { doc.tag(READ_ONLY.0, READ_ONLY.1) } else { doc };
+        let doc = if self.demos.contains(&info.id) {
+            doc
+        } else {
+            doc.menu_off(RESET_DEMO.0, NO_TOUR)
+        };
         let doc = if info.compares { doc.tag(COMPARISON.0, COMPARISON.1) } else { doc };
         if self.own {
             return doc;
@@ -334,6 +358,11 @@ impl ProjectTabs {
     /// call this.
     pub fn set_colour(&mut self, id: SessionId, index: Index<Entry, u8>) {
         self.send(Command::SetColour { session: id, index });
+    }
+
+    /// Focuses the demo `id` and brings its shipped scripts back (SCR-13); the tab menu's entry [RESET_DEMO] calls this.
+    pub fn reset_demo(&mut self, id: SessionId) {
+        self.send(Command::ResetDemo(id));
     }
 
     /// Why the tabs show no session, when the last read failed.

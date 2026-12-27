@@ -57,6 +57,8 @@ pub(crate) enum Command {
     New,
     /// Open the demo in a new, untitled session and focus it (PLAT-60).
     Demo,
+    /// Focus the demo and bring its shipped scripts back (SCR-13).
+    ResetDemo(SessionId),
     /// Open the project at the path in a project window: in a new, empty session of the caller's, which the project
     /// takes the place of. The answer holds the project's session.
     OpenOwn(String),
@@ -121,6 +123,7 @@ pub(crate) fn send(api: Caller, command: Command) -> impl Future<Output = Result
                 area.new(&cx, name).await.map(|_| Vec::new()).map_err(|e| e.to_string())
             }
             Command::Demo => area.demo(&cx).await.map(|_| Vec::new()).map_err(|e| e.to_string()),
+            Command::ResetDemo(id) => reset_demo(&api, *id).await.map(|()| Vec::new()),
             Command::OpenOwn(path) => open_own(&api, path).await.map(|id| vec![id]),
             Command::Similar { .. } => area.similar(&cx).await.map(MaxLen::into_inner).map_err(|e| e.to_string()),
             Command::Compare(ids) => {
@@ -143,6 +146,13 @@ async fn rename(api: &Caller, session: SessionId, name: &str) -> Result<(), Stri
         .map_err(|error| format!("a name is at most {SESSION_NAME_MAX} bytes: {error}"))?;
     api.session().attach(&cx, session).await.map_err(|e| e.to_string())?;
     api.session().project().rename(&cx, name).await.map_err(|e| e.to_string())
+}
+
+/// Binds the caller to the demo `session`, then brings its shipped scripts back.
+async fn reset_demo(api: &Caller, session: SessionId) -> Result<(), String> {
+    let cx = api.cx();
+    api.session().attach(&cx, session).await.map_err(|e| e.to_string())?;
+    api.session().reset_demo(&cx).await.map_err(|e| e.to_string())
 }
 
 /// Opens the project at `path` from a new, empty session of the caller's, so it takes that one's place and leaves the
@@ -171,6 +181,7 @@ impl What for Command {
             Self::Attach(id) => format!("Focusing session {id}"),
             Self::New => "A new project".to_owned(),
             Self::Demo => "The demo project".to_owned(),
+            Self::ResetDemo(id) => format!("Resetting the demo in session {id}"),
             Self::OpenOwn(path) => format!("Opening {path} in a window of its own"),
             Self::Similar { opened } => format!("Comparing session {opened} with the open ones"),
             Self::Compare(ids) => format!("Comparing {} sessions on one timeline", ids.len()),

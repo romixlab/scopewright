@@ -36,4 +36,4 @@ pub use projects::{DOWNLOAD, NAME_CANCEL, NAME_FIELD, NAME_TITLE, OPEN_FOLDER, P
 pub use recover::{Recoverer, UNTITLED};
 pub use saves::{NoDialog, Saves};
 pub use sw_panels::Api;
-pub use tabs::{BACK, KEEPS_ONE, NEW_PROJECT, OWN_WINDOW, ProjectTabs, colour_of};
+pub use tabs::{BACK, KEEPS_ONE, NEW_PROJECT, OWN_WINDOW, ProjectTabs, RESET_DEMO, colour_of};

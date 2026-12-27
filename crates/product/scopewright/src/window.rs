@@ -317,6 +317,7 @@ impl Window {
         self.agents.check(&mut self.shell);
         let demo = self.tabs.current().filter(|&id| sw_timeline_ui::demo_plays_over(ui.ctx(), id));
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
+        self.tabs.set_demos(self.commands.tour_demos());
         let goes_on = self.follow_starter(ui.ctx());
         let out = self.show(ui, settings, waits);
         self.drawn = scene::drawn(ui.ctx(), &self.commands, &self.shell);

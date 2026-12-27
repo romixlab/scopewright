@@ -189,6 +189,54 @@ impl Tapes {
         self.edit(by, |model, _| put_all(model, scripts, beside))
     }
 
+    /// Whether each of `scripts` is in the project as given, whatever its revision.
+    pub fn has_scripts(&self, scripts: &[(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)]) -> bool {
+        let now = self.scripts().scripts;
+        scripts.iter().all(|given| now.iter().any(|had| is_as(had, given)))
+    }
+
+    /// Puts each of `scripts` that is not as given ([Self::has_scripts]) back so, by one entry of `by`: its text, and its name
+    /// where the script of its number has another.
+    ///
+    /// # Errors
+    ///
+    /// Nothing is put then: [ItemError::PathTaken] when something other than a script lies at a path, [ItemError::Encode] and
+    /// [ItemError::Store] when the project refuses.
+    pub fn restore_scripts(
+        &mut self,
+        by: Editor<'_>,
+        scripts: &[(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)],
+    ) -> Result<EntryRef, ItemError> {
+        let now = self.scripts().scripts;
+        let names: BTreeSet<&str> = scripts.iter().map(|(name, _)| name.as_str()).collect();
+        let (mut puts, mut left) = (Vec::new(), Vec::new());
+        for given in scripts {
+            let (name, script) = given;
+            let had = now.iter().find(|had| had.value.id == script.id);
+            if had.is_some_and(|had| is_as(had, given)) {
+                continue;
+            }
+            // whoever read the text as of a revision sees that it is another one now
+            let before = now.iter().filter(|other| other.value.id == script.id || other.name == *name);
+            let revision = before.map(|other| other.value.revision.saturating_add(1)).fold(script.revision, u32::max);
+            let value = value(&StoredScriptOwned { revision, ..script.clone() })?;
+            // a path that another of `scripts` takes is not left
+            let moved_from = had.map(|had| had.name.as_str()).filter(|had| !names.contains(had)).map(path_of);
+            left.extend(moved_from.clone());
+            puts.push((name.as_str(), PutPathOwned { path: path_of(name), value, moved_from }));
+        }
+        self.edit(by, |model, _| {
+            for (name, _) in &puts {
+                if held(model, name).is_err() {
+                    check_free(model, name)?;
+                }
+            }
+            let puts = puts.into_iter().map(|(_, put)| PathEditOwned::Put(put));
+            let left = left.into_iter().map(|path| PathEditOwned::Remove(RemovePathOwned { path }));
+            Ok(edit_paths(puts.chain(left).collect()))
+        })
+    }
+
     /// Puts each of `scripts` at the path of its name as the app's own entry, which comes with what the app wrote: no undo
     /// meets it, and it is no unsaved change.
     ///
@@ -218,6 +266,12 @@ fn put_all(
     }
     edits.extend(beside);
     Ok(edit_paths(edits))
+}
+
+/// Whether `had` is the script `given`, whatever its revision.
+fn is_as(had: &PathScript, (name, given): &(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)) -> bool {
+    let is_same = had.value.id == given.id && had.value.used_as == given.used_as;
+    is_same && had.name == *name && had.value.text == given.text
 }
 
 /// The path of the script called `name`.

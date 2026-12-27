@@ -313,6 +313,10 @@ impl sw_session_api::Session for SessionArea<'_> {
         crate::demo::open(self.process, cx).await
     }
 
+    async fn reset_demo(&self, cx: &CallContext) -> Reply<()> {
+        crate::demo_reset::reset(self.process, cx).await
+    }
+
     async fn open(&self, cx: &CallContext, path: ProjectPathOwned) -> Reply<SessionId> {
         if let Some(files) = crate::page_files::of(self.process) {
             return crate::page_files::open(self.process, cx, &*files, &path.0);

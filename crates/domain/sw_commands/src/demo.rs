@@ -94,6 +94,8 @@ async fn fill(process: &Arc<Process>, cx: &CallContext, (session, actor): (&Arc<
         crate::marks::demo_failed("its tour was not put on the timeline", &error);
         Error::internal(error.to_string())
     })?;
+    // a session shows one demo, filled once
+    let _ = session.tour_from.set(from);
     sw_scripts::project_changed(&**process, session, actor).await;
     Ok(())
 }
@@ -121,7 +123,7 @@ fn numbered() -> impl Iterator<Item = (u32, TourStretch)> {
 }
 
 /// The scripts of the tour and the one that wrote the data, each with its name.
-fn tour_scripts() -> Vec<(Name, StoredScriptOwned)> {
+pub(crate) fn tour_scripts() -> Vec<(Name, StoredScriptOwned)> {
     let script = |(id, Shipped { name, text }): (u32, Shipped)| {
         let script = StoredScriptOwned {
             id,
@@ -136,7 +138,7 @@ fn tour_scripts() -> Vec<(Name, StoredScriptOwned)> {
 }
 
 /// The stretches of the tour of a demo whose first scene begins at `from`. Play starts the script of each forwards only.
-fn tour_entries(from: SessionTime) -> Vec<(TimeRange, ScriptEntryOwned)> {
+pub(crate) fn tour_entries(from: SessionTime) -> Vec<(TimeRange, ScriptEntryOwned)> {
     let entry = |(script, stretch): (u32, TourStretch)| {
         let range = TimeRange { start: later(from, stretch.from), end: later(from, stretch.to) };
         let entry = ScriptEntryOwned {
