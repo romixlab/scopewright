@@ -21,7 +21,8 @@ Only the desktop app makes videos. The version that runs in a browser shows the 
    - Click a tile to film that tile. It lights up under the pointer first.
    - Click the head of a lane to film that lane.
    - Drag a rectangle to film the area inside it.
-   - Open the small menu of the tool and choose **This window** to film all of the window.
+   - Open the small menu of the tool and choose **This window** to film all of the window. This choice is off while the
+     microphone is on: a video of the whole window cannot have your voice.
 3. Work as usual. A thin outline stands around what is filmed, and the bottom bar shows the time and the size of the file.
 4. Click the stop button in the bottom bar.
 
@@ -31,8 +32,10 @@ The menu of the tool also sets the number of frames per second, whether the mous
 has the sound that plays on the timeline. That sound comes from the recorded data. Sounds of other programs on the PC are
 never in the video.
 
-A video has no maximum duration in practice: it can hold 8,388,608 frames, which is 38 hours at 60 frames per second. Two
-recordings of the screen can run at the same time.
+A video has no maximum duration in practice: it can hold 8,388,608 frames, which is 38 hours at 60 frames per second.
+
+Two recordings of the screen can run at the same time. While one of yours runs, the film camera stops it. To start a second
+one, use the entry **Record video** in the menu of an area.
 
 When a filmed tile is hidden behind another tab, the recording pauses, and it continues when the tile is visible again. The
 pause is not in the video. The recording ends by itself when the tile or its project closes, or when the window has drawn
@@ -81,7 +84,8 @@ At the end of a recording, a notice offers to play the video, to show it in its 
 it. Deleted videos go to the trash.
 
 Your own videos stay until you delete them. Videos that an agent made are in the folder `videos/agents`. When the app
-closes, it removes those that nobody saved or clicked and whose path nobody asked for.
+closes, it removes those that nobody saved or clicked and whose path nobody asked for. To keep one, click the line about it
+in the bottom bar. After a crash of the app, the videos of agents stay in the folder.
 
 ## Playing and sending a video
 
@@ -136,4 +140,4 @@ while the question is open, and a drawn video waits. The setting `data.keep_free
 a recording ends and is kept, and a drawn video is given up.
 
 The app writes a recording to the disk second by second. If the app or the PC stops suddenly, the next start of the app
-repairs the file. The video then has every full second up to that moment. If it had three sound tracks, only the mix is left.
+repairs the file, unless the app starts again within 3 seconds. The video then has every full second up to that moment. If it had three sound tracks, only the mix is left.
