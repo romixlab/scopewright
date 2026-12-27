@@ -9131,9 +9131,13 @@ dependencies = [
 name = "sw_live"
 version = "0.37.0-beta.2"
 dependencies = [
+ "futures-lite",
  "sw_capture",
  "sw_devices",
+ "sw_fake_device",
  "sw_tree",
+ "wire_weaver",
+ "ww_api",
  "ww_self",
  "ww_si",
 ]

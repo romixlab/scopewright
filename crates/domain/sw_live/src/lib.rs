@@ -6,18 +6,22 @@
 //! the device is asked nothing more. Of the feeders of one value the one that asked for the shortest time between two
 //! values writes; when it is dropped, the next goes on.
 
+mod clock;
 mod feeder;
+mod items;
+pub mod own;
+mod pace;
+mod runs;
+mod track;
 
-use std::sync::Arc;
+use items::{FeederId, Items};
+use std::sync::{Arc, Mutex, MutexGuard};
 use sw_capture::eventfull_store::{LaneTrack, MEMORY_BYTES_MIN};
 use sw_capture::{CaptureError, Captures, SessionClock};
 use ww_si::units::{Byte, Item};
 use ww_si::{Count, Millis};
 
 pub use feeder::{Feeder, OwnValue};
-
-// The edges of the crate map; each `as _` goes once code names the crate.
-use sw_devices as _;
 
 /// Most values followed live at once in one project.
 pub const LIVE_TRACKS_MAX: Count<Item, u16> = Count::new(256);
@@ -76,6 +80,8 @@ impl From<CaptureError> for LiveError {
 #[derive(Clone)]
 pub struct Live {
     captures: Captures,
+    /// Locked for one value or one question at a time. The store takes its own locks after it, and never calls back.
+    items: Arc<Mutex<Items>>,
 }
 
 impl Live {
@@ -87,7 +93,9 @@ impl Live {
     /// [LiveError::Store] when the store cannot be made.
     pub fn new(bytes_max: Count<Byte, u64>, clock: SessionClock) -> Result<Self, LiveError> {
         let bytes_max = Count::new(bytes_max.get().max(MEMORY_BYTES_MIN));
-        Ok(Self { captures: Captures::in_memory_up_to(bytes_max, clock)? })
+        let captures = Captures::in_memory_up_to(bytes_max, clock)?;
+        let items = Arc::new(Mutex::new(Items::new(captures.clone())));
+        Ok(Self { captures, items })
     }
 
     /// The store, for what reads it. Nothing but this crate writes it.
@@ -100,15 +108,27 @@ impl Live {
         Feeder::new(self.clone(), role, every)
     }
 
-    /// The track of `item`; `None` before its first value.
-    pub fn track(&self, _item: &LiveItem) -> Option<LaneTrack> {
-        // TODO(REC-25): the track the item's writer opened
-        None
+    /// The track of `item`; `None` before its first value, and once nothing follows it any more. An item goes on on its
+    /// track, but gets another when its device comes back with another API.
+    pub fn track(&self, item: &LiveItem) -> Option<LaneTrack> {
+        self.items().track(item)
     }
 
     /// Why `item` has no track although a feeder got values of it.
-    pub fn refused(&self, _item: &LiveItem) -> Option<Arc<LiveError>> {
-        // TODO(REC-25): what adding the track answered
-        None
+    pub fn refused(&self, item: &LiveItem) -> Option<Arc<LiveError>> {
+        self.items().refused(item)
+    }
+
+    /// The items, locked.
+    fn items(&self) -> MutexGuard<'_, Items> {
+        self.items.lock().expect("a panic while a value was written poisoned it")
+    }
+
+    /// The feeder `id` is dropped.
+    fn leave(&self, id: FeederId) {
+        // a feeder may be dropped while a panic unwinds, and a second panic would end the process
+        if let Ok(mut items) = self.items.lock() {
+            items.leave(id);
+        }
     }
 }
