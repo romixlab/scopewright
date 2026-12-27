@@ -125,7 +125,7 @@ fn numbers_are_written_as_in_a_datasheet() {
 fn a_wrong_key_or_kind_is_refused_with_its_line() {
     for (old, new, part) in [
         ("decimals = 3", "decimal = 3", "decimal"),
-        ("name = \"RST\"", "nam = \"RST\"", "nam"),
+        ("name = \"RST\"", "names = \"RST\"", "names"),
         ("from = \"FE\"", "form = \"FE\"", "form"),
         ("chip = \"Example Monitor\"", "chips = \"Example Monitor\"", "chips"),
         ("times = 125", "times = 1.25", "1.25"),

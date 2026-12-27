@@ -11,6 +11,8 @@ livetime = "livetime"
 # short for inhibit, as the header of a board has it
 INH = "INH"
 inh = "inh"
+# from the number of TE's data sheet DA5611-01BA03
+BA = "BA"
 
 [files]
 # names of parts and nets, as the circuit board has them
