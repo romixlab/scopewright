@@ -118,7 +118,7 @@ fn a_large_tile_draws_the_current_of_its_own_dongle_and_a_small_one_has_no_lane(
     let tile = h.get_by_role_and_label(Role::CheckBox, "pw0").rect();
     let place = lane(&h, 0).expect("the tile has a lane").rect();
     assert!(tile.contains_rect(place), "{place:?} in {tile:?}");
-    assert_eq!(place.height(), 20.0);
+    assert_eq!(place.height(), 30.0);
     click(&mut h, "small");
     h.run_steps(2);
     assert!(lane(&h, 0).is_none() && lane(&h, 1).is_none());
