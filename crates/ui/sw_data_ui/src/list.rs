@@ -178,16 +178,21 @@ pub(crate) fn fact(entry: &EntryInfoOwned) -> String {
         EntryKindOwned::Table { rows, .. } if rows.get() == 1 => "1 row".to_owned(),
         EntryKindOwned::Table { rows, .. } => format!("{} rows", rows.get()),
         EntryKindOwned::Grid { cells, .. } => format!("{} cells", cells.get()),
-        EntryKindOwned::Script { used_as, .. } => match used_as {
-            ScriptUse::Program => "program".to_owned(),
-            ScriptUse::Analysis => "analysis".to_owned(),
-            ScriptUse::Decoder => "decoder".to_owned(),
-            ScriptUse::Look => "look".to_owned(),
-            ScriptUse::Unknown(_) => "script".to_owned(),
-        },
+        EntryKindOwned::Script { used_as, .. } => used_for(*used_as).to_owned(),
         EntryKindOwned::Recipe { steps } if steps.get() == 1 => "1 step".to_owned(),
         EntryKindOwned::Recipe { steps } => format!("{} steps", steps.get()),
         EntryKindOwned::Setting | EntryKindOwned::File { .. } | EntryKindOwned::Unknown(_) => bytes_text(entry.size.get()),
+    }
+}
+
+/// What a script of the use `used_as` is, in a word.
+fn used_for(used_as: ScriptUse) -> &'static str {
+    match used_as {
+        ScriptUse::Program => "program",
+        ScriptUse::Analysis => "analysis",
+        ScriptUse::Decoder => "decoder",
+        ScriptUse::Look => "look",
+        ScriptUse::Unknown(_) => "script",
     }
 }
 
