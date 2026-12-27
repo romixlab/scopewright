@@ -15,7 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The app leaves `nightly` only when a readable settings file names another channel; the badge says why it stays (PLAT-84).
 - Reset of `updates.channel` in the Settings window writes `stable` into the file (PLAT-84).
 - `just release-sign` refuses on a PC that follows the channel `nightly` or keeps a nightly release (PLAT-84).
-- `deploy/nightly-signing.sh` stores the nightly key only once its branch, runs and environment are checked (PLAT-84).
+- `deploy/nightly-signing.sh` stores the nightly key only once its branch, pull requests, runs and environment are checked (PLAT-84).
 - `install.sh` fetches from the tag of its own release, so a nightly's installs that nightly (PLAT-84).
 - The Power panel counts down when the plug goes off by itself; Renew and a menu set the time (PWR-1).
 - The Power panel and the timeline say when a plug is off because its set time ran out (PWR-1).

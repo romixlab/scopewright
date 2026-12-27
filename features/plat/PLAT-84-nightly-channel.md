@@ -41,8 +41,9 @@ channel went back from; it stops nothing.
   It runs no action and nothing that was built, checks the branch, the version, the commit and the packages' digests,
   and signs a manifest it wrote itself.
   `deploy/nightly-signing.sh` makes the branch's rule and the environment and reads both back. Then the branch must hold
-  exactly the two files of a clean checkout on `nightly`, and no run of another commit may be left that could take the
-  key. Only then it stores the key.
+  exactly the two files of a clean checkout on `nightly`, no pull request into it may be open or merged, and no run of
+  another commit may be left that could take the key. Only then it opens the environment to the branch and stores the
+  key. `deploy/release-keys/README.md` has the steps for a later change of the two files.
 - `just release-sign` refuses on a PC that follows the channel `nightly` or keeps a nightly.
 - `install.sh` fetches from the tag of its own release, so that of a nightly installs that nightly.
 

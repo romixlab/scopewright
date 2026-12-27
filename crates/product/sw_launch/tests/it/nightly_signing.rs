@@ -61,7 +61,7 @@ const FILES: [(&str, &str, &str); 2] = [
 ];
 
 /// GitHub as the script leaves it: each address and its answer.
-fn ready() -> [(&'static str, Value); 11] {
+fn ready() -> [(&'static str, Value); 13] {
     let file = |(path, _, sha): (&str, &str, &str)| json!({ "type": "blob", "path": path, "sha": sha });
     [
         ("git_ref_heads_nightly", json!({ "object": { "sha": "e".repeat(40) } })),
@@ -85,7 +85,12 @@ fn ready() -> [(&'static str, Value); 11] {
                 "rules": [{ "type": "deletion" }, { "type": "non_fast_forward" }, { "type": "update" }],
             }),
         ),
+        (
+            "pulls",
+            json!([{ "state": "closed", "merged_at": null, "html_url": "https://github.com/example/app/pull/3" }]),
+        ),
         ("environments", json!({ "environments": [{ "name": "nightly-signing" }] })),
+        ("environments_nightly-signing_secrets", json!({ "secrets": [] })),
         (
             "environments_nightly-signing",
             json!({
@@ -128,7 +133,7 @@ impl Stored {
     fn refused(&self, why: &str) {
         assert!(!self.output.status.success(), "it passed");
         let said = said(&self.output);
-        assert!(said.contains(why) && said.ends_with("the key is not stored"), "{said}");
+        assert!(said.contains(why) && said.ends_with("this run stored no key"), "{said}");
         assert_eq!(self.read("secret"), None);
         assert!(!self.read("calls").unwrap_or_default().contains("secret set"));
     }
@@ -262,7 +267,6 @@ fn the_key_is_not_stored_while_a_rule_is_missing_or_wider() {
             json!(null),
             "is not limited to chosen branches",
         ),
-        (policies, "", json!({ "total_count": 0, "branch_policies": [] }), "is open to another"),
         (
             policies,
             "",
@@ -280,7 +284,96 @@ fn the_key_is_not_stored_while_a_rule_is_missing_or_wider() {
     }
     for (address, _) in ready() {
         let now: Vec<_> = ready().into_iter().filter(|(name, _)| *name != address).collect();
-        store(&now, &[], &key()).refused("the key is not stored");
+        store(&now, &[], &key()).refused("this run stored no key");
+    }
+}
+
+/// [`ready`] with `value` in place of the answer of `address`.
+fn ready_but(address: &str, value: Value) -> Vec<(&'static str, Value)> {
+    let mut now = ready().to_vec();
+    now.iter_mut().find(|(name, _)| *name == address).expect("the address").1 = value;
+    now
+}
+
+const SECRETS: &str = "environments_nightly-signing_secrets";
+const POLICIES: &str = "environments_nightly-signing_deployment-branch-policies";
+const LEAKED: &str = "it counts as leaked, so make a new one";
+
+fn a_key() -> Value {
+    json!({ "secrets": [{ "name": "NIGHTLY_SIGNING_KEY" }] })
+}
+
+/// GitHub lists the run of a merged pull request under the branch it came from.
+#[test]
+fn a_pull_request_merged_into_the_branch_or_open_stops_the_key() {
+    let pull = |id: u32, state: &str, merged: Value| json!({ "state": state, "merged_at": merged, "html_url": format!("https://github.com/example/app/pull/{id}") });
+    let open = store(&ready_but("pulls", json!([pull(4, "open", json!(null))])), &[], &key());
+    open.refused("is open: open https://github.com/example/app/pull/4. Close it without a merge, then run this again");
+    let both = json!([pull(4, "open", json!(null)), pull(5, "closed", json!("2020-01-01T00:00:00Z"))]);
+    let mut now = ready_but("pulls", both);
+    let merged = store(&now, &[], &key());
+    merged.refused("merged https://github.com/example/app/pull/5. It cannot be deleted");
+    assert!(said(&merged.output).contains("need another branch name"));
+    assert!(!said(&merged.output).contains(LEAKED));
+    now.iter_mut().find(|(name, _)| *name == SECRETS).expect("the secrets").1 = a_key();
+    store(&now, &[], &key()).refused(LEAKED);
+}
+
+/// A later change of the files closes the environment first: only the script opens it, once all is checked.
+#[test]
+fn a_closed_environment_gets_its_branch_back_last_and_keeps_its_key() {
+    let mut closed = ready_but(POLICIES, json!({ "total_count": 0, "branch_policies": [] }));
+    let opened: Vec<_> = ready().into_iter().filter(|(name, _)| *name == POLICIES).collect();
+    let empty = store(&closed, &opened, &key());
+    assert!(empty.output.status.success(), "{}", said(&empty.output));
+
+    closed.iter_mut().find(|(name, _)| *name == SECRETS).expect("the secrets").1 = a_key();
+    let stored = store(&closed, &opened, "");
+    assert!(stored.output.status.success(), "{}", said(&stored.output));
+    assert!(String::from_utf8_lossy(&stored.output.stdout).contains("keeps the key stored before"));
+    assert_eq!(stored.read("secret"), None);
+    let calls = stored.read("calls").expect("the calls");
+    let at = |part: &str| calls.lines().position(|call| call.contains(part)).unwrap_or_else(|| panic!("no {part}: {calls}"));
+    let order = ["/git/trees/", "/pulls?state=all&base=nightly-signing", "/actions/runs?", "-X POST"].map(at);
+    assert!(order.is_sorted(), "{calls}");
+    assert!(!calls.contains("DELETE"), "{calls}");
+
+    // what is not right leaves it closed
+    let foreign = json!({ "workflow_runs": [run(7, OLD, "completed", "2999-01-01")] });
+    for (address, value) in [
+        ("actions_runs", foreign),
+        (TREE, json!({ "tree": [] })),
+        ("pulls", json!([{ "state": "open", "html_url": "x" }])),
+    ] {
+        let mut now = closed.clone();
+        now.iter_mut().find(|(name, _)| *name == address).expect("the address").1 = value;
+        let stored = store(&now, &opened, "");
+        stored.refused("");
+        assert!(!stored.read("calls").expect("the calls").contains("-X"), "{address}");
+    }
+}
+
+/// What could have reached a stored key counts as if it had; nothing says to delete the environment that holds it.
+#[test]
+fn a_stored_key_that_something_foreign_could_reach_counts_as_leaked() {
+    let foreign = json!({ "workflow_runs": [run(7, OLD, "completed", "2999-01-01")] });
+    let wide = json!({ "total_count": 1, "branch_policies": [{ "name": "*", "type": "branch" }] });
+    let unlimited = json!({ "can_admins_bypass": false, "deployment_branch_policy": null });
+    for (address, value) in [
+        ("actions_runs", foreign),
+        (POLICIES, wide),
+        ("environments_nightly-signing", unlimited),
+    ] {
+        for (secrets, leaked) in [(a_key(), true), (json!({ "secrets": [] }), false)] {
+            let mut now = ready_but(address, value.clone());
+            now.iter_mut().find(|(name, _)| *name == SECRETS).expect("the secrets").1 = secrets;
+            let stored = store(&now, &[], &key());
+            stored.refused("");
+            let said = said(&stored.output);
+            assert_eq!(said.contains(LEAKED), leaked, "{address}: {said}");
+            assert!(!said.contains("delete the environment"), "{said}");
+            assert_eq!(said.contains("delete it, then run this again"), address == "actions_runs" && !leaked, "{said}");
+        }
     }
 }
 
@@ -312,11 +405,22 @@ fn the_branch_and_its_runs_are_read_after_the_rule() {
         "/rulesets/5",
         "/git/ref/heads/nightly-signing",
         "/git/trees/",
+        "/pulls?state=all",
         "/actions/runs?branch=nightly-signing",
         "secret set",
     ]
     .map(at);
     assert!(order.is_sorted(), "{calls}");
+}
+
+/// Other files than the checkout's: the checkout is newer than the branch, or somebody else put them there.
+#[test]
+fn other_files_beside_a_stored_key_say_what_they_may_mean() {
+    let mut now = ready_but(TREE, json!({ "tree": [] }));
+    let why = "If they were never copied from nightly, the key stored there counts as leaked";
+    assert!(!said(&store(&now, &[], "").output).contains(why));
+    now.iter_mut().find(|(name, _)| *name == SECRETS).expect("the secrets").1 = a_key();
+    store(&now, &[], "").refused(why);
 }
 
 #[test]

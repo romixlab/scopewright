@@ -36,14 +36,26 @@ choice.
 3. Run it again with the secret key on stdin. It checks all of that anew and only then stores the key. Without the
    environment's limit any branch could read the secret, so never store it another way.
 
-If the script stops between the environment and its branch, delete the environment and run it again.
+No pull request into `nightly-signing` may be open or ever have been merged: the run of a merged one could take the key
+unseen. Close an open one without a merge. A merged one cannot be deleted, so the branch then needs another name.
+
+## Changing the two workflow files
 
 A later change of the two files counts for nightlies once it is on `nightly-signing`; a run warns while they differ.
-While the rule is off, anybody who can push could change the branch, so check it again each time:
+While the branch's rule is off, anybody who can push could put a workflow there that takes the key. So the environment
+is closed first, and the script opens it last:
 
-1. Turn the branch's rule off, push the copies, and turn it on again.
-2. Delete the runs of the commit before.
-3. Run the script with `< /dev/null`.
+1. Read the difference between the branch's two files and the new ones on `nightly` before copying them: whoever can
+   push to `nightly` can change them there.
+2. Take the one branch away in the settings of the environment `nightly-signing`. No run gets the key from here on.
+3. Look at the runs of the branch. One of another commit than the branch's means that the key counts as leaked. Cancel
+   what is not over and delete all the others.
+4. Turn the branch's rule off, push the copies, and turn it on again.
+5. Run the script with `< /dev/null`. It gives the environment its branch back once the files, the pull requests and the
+   runs are checked. All is right when it says "Every rule holds".
+
+Never delete the environment while it holds the key: the key would go with it. When the script finds a run of another
+commit while a key is stored, that key counts as leaked: make a new one as below.
 
 ## A new nightly key
 
@@ -56,3 +68,10 @@ After a lost or leaked key, installed nightlies trust the old one until they run
    `nightly.json.minisig` on the release `manifest`. Installed nightlies take it and know the new key from then on.
 5. Give people some weeks before the next `just nightly`. A PC that was off all that time chooses another
    channel once, then `nightly` again.
+
+After a leaked key the notes of the next beta also say how to leave nightly in the Settings window, page Updates, since
+choosing the value it already shows does nothing:
+
+- It shows `stable`: choose `beta`, then at once `stable`.
+- It shows `beta`: choose `stable`, then at once `beta`.
+- It shows `nightly`: choose `stable` or `beta`.
