@@ -298,8 +298,9 @@ fn lane_of(check: &CheckResultOwned) -> Option<String> {
     let name = lane.name.as_str();
     match &lane.state {
         CheckLaneStateOwned::Changed { was } => Some(format!(
-            "It reads the lane {name}, which was {was} when the check was put. New settings or a new place of the check take the \
-             lane as it is"
+            "It reads the lane {name}, which was {} when the check was put. New settings or a new place of the check take the \
+             lane as it is",
+            was.as_str()
         )),
         CheckLaneStateOwned::Gone => None,
         _ => Some(format!("It reads the lane {name}")),
