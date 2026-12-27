@@ -9,18 +9,23 @@ use core::fmt;
 use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
 use portwright_mock::MockState;
+use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_demo_dongle::{Backlog, Mount};
+use sw_tree::Path as ItemPath;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
+use wire_weaver::observe::Observed;
 use wire_weaver::prelude::SerializeShrinkWrapOwned;
 use wire_weaver::slot::MountBackend;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_self::ApiBundleOwned;
 use ww_si::units::Item;
 use ww_si::{Count, Millis, Second};
+use ww_snapshots::Resolver;
+use ww_version::{FullVersionOwned, VersionOwned};
 
 pub use portwright_mock as mock;
 pub use portwright_mock::scene::Scene;
@@ -30,6 +35,9 @@ pub use sw_demo_dongle::FED_MAX;
 /// between two changes of an observed property, so each change goes out at once.
 pub const REQUEST_TIME: Millis<u32> = Millis::new(1);
 
+/// The trait of `portwright_api` that a dongle serves.
+const API_TRAIT: &str = "PortwrightApi";
+
 /// The longest [MockPortwright::next] waits.
 pub const WAIT_MAX: Millis<u32> = Millis::new(5_000);
 
@@ -37,6 +45,10 @@ pub const WAIT_MAX: Millis<u32> = Millis::new(5_000);
 pub struct MockPortwright {
     mount: Mount,
     miss: Miss,
+    /// The API the dongle declares in place of the newest.
+    older: Option<Arc<ApiBundleOwned>>,
+    /// The ids of the property it declares and does not serve.
+    unserved: Option<Vec<u32>>,
 }
 
 /// Whether the next write gets no answer: set by a test, taken back by that write.
@@ -58,16 +70,41 @@ impl MissedWrite {
 struct Line {
     dongle: Arc<dyn MountBackend>,
     miss: Miss,
+    older: Option<Arc<ApiBundleOwned>>,
+    unserved: Option<Vec<u32>>,
+}
+
+impl Line {
+    /// Observes the level that has the property `index`, which the firmware does not serve: it grants the observation,
+    /// and in place of each value of that property it counts a missed update.
+    async fn observe_without(&self, cx: &CallContext, level: &[u32], op: PathOp, index: u32) -> Result<PathAnswer, Error> {
+        let mut observation = self.dongle.request(cx, level, op).await?.into_observation()?;
+        let left_out = move |update| match update {
+            Observed::Value { index: of, .. } if of == index => Observed::Missed { updates: 1 },
+            update => update,
+        };
+        observation.updates = Box::pin(observation.updates.map(move |update| update.map(left_out)));
+        Ok(PathAnswer::Observed(observation))
+    }
 }
 
 impl ByPath for Line {
     fn api(&self) -> Option<Arc<ApiBundleOwned>> {
-        ByPath::api(&*self.dongle)
+        self.older.clone().or_else(|| ByPath::api(&*self.dongle))
     }
 
     fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
         if matches!(op, PathOp::Write(_)) && self.miss.swap(false, Ordering::SeqCst) {
             return Box::pin(core::future::pending());
+        }
+        if let Some((&index, level)) = self.unserved.as_deref().and_then(<[u32]>::split_last) {
+            match &op {
+                PathOp::Observe(_) if path == level => return Box::pin(self.observe_without(cx, path, op, index)),
+                PathOp::Read if path.split_last() == Some((&index, level)) => {
+                    return Box::pin(core::future::ready(Err(Error::unimplemented("the firmware does not serve it"))));
+                }
+                _ => {}
+            }
         }
         self.dongle.request(cx, path, op)
     }
@@ -129,13 +166,54 @@ impl MockPortwright {
         Self {
             mount: mount.expect("the mock starts and takes a connection"),
             miss: Miss::default(),
+            older: None,
+            unserved: None,
         }
+    }
+
+    /// Starts a dongle whose firmware declares the observed property at `path` (`"plug.cc"`) and does not serve it: a
+    /// read answers `Unimplemented`, and an observation is granted and never has its value.
+    ///
+    /// # Panics
+    ///
+    /// When `path` names nothing, or the connection fails.
+    #[must_use]
+    pub fn start_unserved(path: &str) -> Self {
+        let mock = Self::start();
+        let api = ByPath::api(&*mock.mount.api()).expect("the mock declares its API");
+        let property = ItemPath::parse(path, &api).expect("a path of the API").wire();
+        Self { unserved: Some(property), ..mock }
+    }
+
+    /// Starts a dongle whose firmware serves `portwright_api` of `version`, as its saved snapshot declares it. Items
+    /// that came later are not in its API, so nothing of the app finds them.
+    ///
+    /// # Panics
+    ///
+    /// When Portwright kept no snapshot of `version`, a definition in it is unknown, or the connection fails.
+    #[must_use]
+    pub fn start_older(version: VersionOwned) -> Self {
+        let resolver = Resolver::offline(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../.."));
+        let version = FullVersionOwned::new("portwright_api".to_owned(), version);
+        let mut api = resolver.snapshot(&version).expect("a snapshot of that version").clone();
+        let left_out = resolver.inline_skipped(&mut api).not_inlined;
+        assert!(left_out.is_empty(), "definitions unknown to this app: {left_out:?}");
+        // the root of a snapshot lists what the crate defines: the dongle serves one of its traits
+        let mut defined = api.root.items.iter();
+        let served = defined.find(|item| item.ident == API_TRAIT).expect("the crate defines the dongle's API");
+        api.root = served.get_as_level(&api).expect("the snapshot has it").clone();
+        Self { older: Some(Arc::new(api)), ..Self::start() }
     }
 
     /// The dongle's API, as a hub's connection gives it: `FakeHub::plug` and `Commands::mount` take it.
     #[must_use]
     pub fn api(&self) -> Arc<dyn MountBackend> {
-        Arc::new(Line { dongle: self.mount.api(), miss: self.miss.clone() })
+        Arc::new(Line {
+            dongle: self.mount.api(),
+            miss: self.miss.clone(),
+            older: self.older.clone(),
+            unserved: self.unserved.clone(),
+        })
     }
 
     /// Runs `change` on the mock's state and answers what it returns; every observed property is sent anew after it.

@@ -2,15 +2,17 @@
 //! the one queue that sends to the bus.
 
 use crate::calls::{self, Line, Loaded, Refusal};
+use crate::line::reply_text;
 use crate::state::{BusPins, BusState, Facts};
 use std::collections::{BTreeMap, VecDeque};
 use std::fmt;
 use std::sync::Arc;
 use sw_api::sw_library_api::{RegmapInfoOwned, UsualChipOwned};
 use sw_api::sw_session_api::ChangeKind;
+use sw_i2c::Reply;
 use sw_i2c::bench::BusFile;
 use sw_i2c::control::{BusAnswer, BusRequest};
-use sw_i2c::{BadBus, Bus};
+use sw_i2c::{BadBus, Bus, ChipAddress};
 use sw_panels::{Api, Changes, DevicePanel, Failed, PanelApi, Place};
 use sw_portwright::pins::Pins;
 use sw_regmap::ChipMap;
@@ -39,6 +41,19 @@ pub struct Answered {
     pub answer: Result<BusAnswer, Refusal>,
 }
 
+impl Answered {
+    /// The bytes the chip sent, or why there are none.
+    pub(crate) fn bytes(&self) -> Result<Vec<u8>, String> {
+        match &self.answer {
+            Ok(BusAnswer::Reply(Reply::Done(bytes))) => Ok(bytes.clone()),
+            Ok(BusAnswer::Reply(refused)) => Err(reply_text(refused)),
+            Ok(BusAnswer::Refused(why)) => Err(why.to_string()),
+            Ok(_) => Err("the bus gave another answer".to_owned()),
+            Err(refusal) => Err(refusal.text.clone()),
+        }
+    }
+}
+
 /// Why nothing was asked or kept.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum NotNow {
@@ -62,11 +77,12 @@ impl std::error::Error for NotNow {}
 
 /// What a finished call gave.
 enum Done {
-    Loaded(Box<Loaded>),
+    /// What was read, and [TileBus::file_turn] as the read began.
+    Loaded(Box<Loaded>, u64),
     Answered(Ticket, Result<BusAnswer, Refusal>, Option<I2cLinesState>),
     Kept(Result<(), String>),
     Map(String, Result<ChipMap, String>),
-    ChipsAt(u8, Result<Vec<UsualChipOwned>, String>),
+    ChipsAt(ChipAddress, Result<Vec<UsualChipOwned>, String>),
 }
 
 /// The bus of a tile, shared by its pieces.
@@ -82,18 +98,21 @@ pub struct TileBus {
     capabilities: Option<I2cCapabilitiesOwned>,
     /// The addresses the last scan found.
     found: Option<Vec<I2cAddress>>,
-    picked: Option<u8>,
+    picked: Option<ChipAddress>,
     file: Option<Result<BusFile, String>>,
     /// The file has a change that is not on its way yet, and one is on its way.
     is_changed: bool,
     is_keeping: bool,
+    /// Counts the changes of the file and the ends of their writes: a read that began before one of them holds an older
+    /// file.
+    file_turn: u64,
     /// Why the last change of the file was not kept.
     not_kept: Option<String>,
     maps: Result<Vec<RegmapInfoOwned>, String>,
     /// The maps asked for by their id: `None` while one is on its way.
     read_maps: BTreeMap<String, Option<Result<Arc<ChipMap>, String>>>,
     /// The chips asked for by their address, as the maps.
-    usual: BTreeMap<u8, Option<Result<Vec<UsualChipOwned>, String>>>,
+    usual: BTreeMap<ChipAddress, Option<Result<Vec<UsualChipOwned>, String>>>,
     waiting: VecDeque<(Ticket, BusRequest)>,
     sent: Option<(Ticket, BusRequest)>,
     /// The answers that came in this frame.
@@ -123,6 +142,7 @@ impl TileBus {
             file: None,
             is_changed: false,
             is_keeping: false,
+            file_turn: 0,
             not_kept: None,
             maps: Ok(Vec::new()),
             read_maps: BTreeMap::new(),
@@ -134,14 +154,19 @@ impl TileBus {
         })
     }
 
+    /// The session's commands, for a piece with calls of its own.
+    pub(crate) const fn api(&self) -> &Api {
+        &self.api
+    }
+
     /// Takes what came since the last frame and sends what waits. First in each frame; it never blocks.
     pub fn poll(&mut self, ctx: &egui::Context) {
         self.answers.clear();
         let (role, bus) = (self.bus.role().to_owned(), self.bus.path().to_owned());
-        let (api, file) = (&self.api, BusFile::path(&self.bus));
+        let (api, file, turn) = (&self.api, BusFile::path(&self.bus), self.file_turn);
         let load = move |api| {
             let load = calls::load(api, role.clone(), bus.clone(), file.clone());
-            sw_panels::answered(async move { Done::Loaded(Box::new(load.await)) })
+            sw_panels::answered(async move { Done::Loaded(Box::new(load.await), turn) })
         };
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("i2c.bus"), load)) {
             self.take(done);
@@ -223,13 +248,13 @@ impl TileBus {
         self.found.as_deref()
     }
 
-    /// The 7-bit address of the picked chip.
-    pub const fn picked(&self) -> Option<u8> {
+    /// The address of the picked chip.
+    pub const fn picked(&self) -> Option<ChipAddress> {
         self.picked
     }
 
     /// Picks the chip at `address`, or none.
-    pub const fn pick(&mut self, address: Option<u8>) {
+    pub const fn pick(&mut self, address: Option<ChipAddress>) {
         self.picked = address;
     }
 
@@ -256,6 +281,7 @@ impl TileBus {
             Some(Ok(file)) => change(file),
         }
         self.is_changed = true;
+        self.file_turn = self.file_turn.wrapping_add(1);
         Ok(())
     }
 
@@ -290,13 +316,22 @@ impl TileBus {
         None
     }
 
+    /// Has the register map `id` read anew when it is asked for next: its file changed.
+    pub(crate) fn forget_map(&mut self, id: &str) {
+        self.read_maps.remove(id);
+    }
+
     /// The chips that may sit at `address`, read when they are first asked for: `None` while they are on their way.
-    pub fn chips_at(&mut self, address: u8) -> Option<Result<Vec<UsualChipOwned>, String>> {
+    /// The list of common chips has none at an address that is not a usual one.
+    pub fn chips_at(&mut self, address: ChipAddress) -> Option<Result<Vec<UsualChipOwned>, String>> {
         if let Some(chips) = self.usual.get(&address) {
             return chips.clone();
         }
+        let Some(usual) = address.usual() else {
+            return Some(Ok(Vec::new()));
+        };
         let api = &self.api;
-        let read = |api| sw_panels::answered(async move { Done::ChipsAt(address, calls::chips_at(api, address).await) });
+        let read = |api| sw_panels::answered(async move { Done::ChipsAt(address, calls::chips_at(api, usual).await) });
         if self.feed.send(|| sw_panels::spawn(api, "i2c.chips_at", read)).is_ok() {
             self.usual.insert(address, None);
         }
@@ -305,10 +340,11 @@ impl TileBus {
 
     fn take(&mut self, done: Result<Done, Failure<Failed>>) {
         match done {
-            Ok(Done::Loaded(loaded)) => self.loaded(*loaded),
+            Ok(Done::Loaded(loaded, turn)) => self.loaded(*loaded, turn),
             Ok(Done::Answered(ticket, answer, lines)) => self.answered(ticket, answer, lines),
             Ok(Done::Kept(kept)) => {
                 self.is_keeping = false;
+                self.file_turn = self.file_turn.wrapping_add(1);
                 self.not_kept = kept.err();
             }
             Ok(Done::Map(id, map)) => drop(self.read_maps.insert(id, Some(map.map(Arc::new)))),
@@ -317,7 +353,7 @@ impl TileBus {
         }
     }
 
-    fn loaded(&mut self, loaded: Loaded) {
+    fn loaded(&mut self, loaded: Loaded, turn: u64) {
         let was_there = self.line.is_some();
         match loaded.line {
             Ok((line, lines)) => {
@@ -331,8 +367,9 @@ impl TileBus {
             }
             Err(why) => (self.facts.reached, self.line) = (Some(Err(why)), None),
         }
-        // a change of the person that is not kept yet is newer than what was read
-        if !self.is_changed && !self.is_keeping {
+        // a change of the person that was not kept as the read began is newer than what was read; its write has the
+        // file read again
+        if turn == self.file_turn && !self.is_changed && !self.is_keeping {
             self.file = Some(loaded.file);
         }
         if loaded.maps != self.maps {

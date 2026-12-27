@@ -4,7 +4,7 @@ use super::copper::power_and_data;
 use super::{Ask, DATA, ORIENTATION, sbu_said};
 use crate::board::{BOARD, HEADER, PLUG, contact_tone, header_io_tone, part, plug_tone, sbu_tone};
 use egui::Ui;
-use portwright_api::{CcPolarity, CcPull, CcState, DataPath, Orientation, SbuFunction};
+use portwright_api::{CcPull, CcState, DataPath, Orientation, SbuFunction};
 use sw_panels::DevicePanel;
 use sw_pcb::{Carries, Pin};
 use sw_pcb_ui::Drawn;
@@ -133,8 +133,7 @@ pub(super) fn plug(ui: &mut Ui, device: &DevicePanel<Pins>, asks: &mut Vec<Ask>)
                 .show(ui);
             let data = row(ui, "USB data", |ui| data_switch(ui, device));
             row(ui, "CC", |ui| {
-                let about = "What the device does with the plug’s CC line. It is known once USB Power Delivery runs.";
-                ui.add(Value::new("CC", about, Number::text(pins.cc.map(cc_words), "")).quiet().state(device.state()));
+                ui.add(Value::new("CC", CC_ABOUT, Number::text(pins.cc.map(cc_words), "")).quiet().state(device.state()));
             });
             data
         },
@@ -176,20 +175,21 @@ fn plug_contact<'a>(pins: &Pins, number: &str, held: &'a str) -> PlugContact<'a>
     drawn.carries(plug_tone(pins, number))
 }
 
-/// What pulls the CC line, and which of the two.
+/// What the value of the CC line tells, and what it does not.
+const CC_ABOUT: &str = "What is on the plug’s CC line: a device that takes power (Rd), a cable chip or an accessory (Ra), a charger (Rp), \
+     or nothing, which another source may look like too. Not known while the dongle has no pull of its own on the line, as with plug \
+     VBUS off. It does not say which way round the plug sits.";
+
+/// What is on the CC line. The plug has one CC contact, so which line it is tells nothing.
 fn cc_words(cc: CcState) -> String {
-    let pull = match cc.pull {
+    let on_it = match cc.pull {
         CcPull::Open => "nothing",
         CcPull::Rd => "device (Rd)",
         CcPull::Ra => "cable chip (Ra)",
-        CcPull::Rp => "source (Rp)",
+        CcPull::Rp => "charger (Rp)",
         _ => "not known",
     };
-    match cc.polarity {
-        CcPolarity::Cc1 => format!("{pull} on CC1"),
-        CcPolarity::Cc2 => format!("{pull} on CC2"),
-        _ => pull.to_owned(),
-    }
+    on_it.to_owned()
 }
 
 #[cfg(test)]

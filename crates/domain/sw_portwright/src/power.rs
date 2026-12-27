@@ -22,6 +22,9 @@ const READING_TIMES: (Millis<u32>, Millis<u32>) = (Millis::new(50), Millis::new(
 /// Why the plug's switch and its cycles take nothing while the PD source runs.
 pub const HELD: &str = "The PD source drives plug VBUS. Switch the source off first.";
 
+/// Why the plug is off after the time that was set for it.
+pub const TIME_UP: &str = "The time set for plug VBUS ran out, so the dongle switched it off.";
+
 /// What the power switches last said.
 #[derive(Debug, Clone, Default)]
 pub struct Power {
@@ -138,6 +141,7 @@ pub fn state_text(state: VbusState) -> String {
         VbusState::On => "on".to_owned(),
         VbusState::Fault => "fault: it went off on its own".to_owned(),
         VbusState::Tripped(trip) => format!("cut: {}", trip_word(trip)),
+        VbusState::TimeUp => "off: its time ran out".to_owned(),
         VbusState::Unknown(_) => "a state this app does not know".to_owned(),
     }
 }

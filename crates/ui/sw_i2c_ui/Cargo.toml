@@ -1,6 +1,6 @@
 [package]
 name = "sw_i2c_ui"
-description = "The I2C commander: transactions to send, saved per device, with the register editor"
+description = "The tile of an I2C bus: its power, chips, registers and transactions"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -11,12 +11,14 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
-# the commander as a widget of the app's tiles: its kind for layouts, its saved form
+# the values of a lane come as a stream (I2C-6)
+futures-lite = { workspace = true }
+# the tile as a widget of the app's tiles: its kind for layouts, its saved form
 inventory = { workspace = true }
 serde = { workspace = true }
 typetag = { workspace = true }
 ve_widget = { workspace = true }
-# the session's commands, the runner of the commander's requests, and the dedicated view of ww_i2c::I2c
+# the session's commands, the runner of the tile's requests, and the dedicated view of ww_i2c::I2c
 sw_panels = { workspace = true }
 # the command API's local traits: the library's lists and the devices through the gate
 sw_api = { workspace = true, features = ["local"] }
@@ -41,8 +43,9 @@ ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
-futures-lite = { workspace = true }
 sw_actors = { workspace = true }
+# the wall clock of a session whose time stands still
+sw_capture = { workspace = true }
 sw_commands = { workspace = true }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }

@@ -19,5 +19,9 @@ sw_items = { workspace = true }
 serde = { workspace = true, optional = true }
 toml = { workspace = true, features = ["parse"], optional = true }
 
+[dev-dependencies]
+# the tests of the map files
+sw_regmap = { workspace = true, features = ["std"] }
+
 [lints]
 workspace = true
