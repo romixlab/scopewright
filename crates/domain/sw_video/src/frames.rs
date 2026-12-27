@@ -160,7 +160,6 @@ fn within(stretch: ShownStretch, end: ClipSpan, at: SessionTime) -> Option<ClipS
 }
 
 /// Where the playhead stood in `clip` at `at`.
-#[cfg(feature = "test-support")]
 pub(crate) fn playhead(clip: &ClipRead, at: ClipSpan) -> Option<SessionTime> {
     let stretch = clip.info.shows.iter().rfind(|stretch| stretch.from <= at)?;
     let passed = stretch.speed.shown(ClipSpan::new(at.get() - stretch.from.get()))?;
