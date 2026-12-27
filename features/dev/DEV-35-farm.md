@@ -10,12 +10,15 @@ code:
 tests:
   - crates/ui/sw_portwright_ui/tests/it/farm/
   - crates/domain/sw_portwright_farm/src/tests.rs
-related: [DEV-4, DEV-34, PWR-1, PWR-2]
+related: [DEV-4, DEV-34, PWR-1, PWR-2, TL-379]
 ---
 
 A tile has the dongle's colour and role, its current with the last seconds, its last console line, its switch and its
 power cycle. A click picks it, a double click opens its power panel, a click on the line opens the console. The tooltip
 adds serial number, place and firmware.
+
+- The last seconds are a small lane (TL-379) with the lowest and highest value. A click on it shows the moment on the
+  timeline and does not pick the tile. The look of each lane is saved by the dongle's role.
 
 - Red is trouble and has a word: the trip, "gone 8 s", "failed". A dongle that left keeps its last values, greyed, until
   it is forgotten or returns.
@@ -29,6 +32,7 @@ adds serial number, place and firmware.
   as not started. The question names what each dongle records and drives, which the update ends (DEV-4).
 - What the firmware lacks is off with the reason. One too old for the introspection shows as old.
 - Tiles in view are followed closely, the others at most once a second and without their console. Twenty mock dongles in
-  view, each with a new current every 16 ms: 1.7 ms a frame on average, 2.9 ms at the 99th percentile (dev build, CPU
-  part of the frame). A dongle in view sends about 64 values a second, one out of view about 4.
+  view, each with a new current every 16 ms: 1.4 ms a frame on average, 2.9 ms at the 99th percentile (release build,
+  CPU time of the frame), of which the lanes take 0.6 and 0.9 ms. Few lanes are laid out in one frame, so with twenty
+  one shows a new value up to 4 frames late. A dongle in view sends about 64 values a second, one out of view about 4.
 - The filter and the size of the tiles are saved with the layout, the picked dongles are not.

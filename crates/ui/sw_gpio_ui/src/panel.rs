@@ -4,6 +4,7 @@
 //! `draw` draws the [Bank] and collects what the person asked for, `send` sends each to the device. A control moves
 //! only when the device has answered.
 
+use crate::levels::Levels;
 use crate::request::{Ask, Set};
 use crate::rows::{COLUMNS, NAME, Row};
 use egui::Ui;
@@ -20,15 +21,18 @@ sw_panels::role_panel! {
     view: BankView,
 }
 
-/// The GPIO panel; nothing is typed in it, so it keeps nothing.
+/// The GPIO panel; nothing is typed in it, so it keeps only what the live values were given.
 #[derive(Default)]
-struct BankView;
+struct BankView {
+    levels: Levels,
+}
 
 impl DeviceView for BankView {
     type Model = Bank;
     type Ask = Ask;
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Bank>) -> Vec<Ask> {
+        self.levels.give(ui.ctx(), device);
         let mut asks = Vec::new();
         device.card(ui).show(ui, |ui| {
             pins(ui, device, &mut asks);

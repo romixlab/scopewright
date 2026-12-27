@@ -1,6 +1,7 @@
 //! A GPIO bank as a panel shows it (GPIO-1). A device can have several: the panel's one is at [Device::path].
 
-use std::collections::{BTreeMap, VecDeque};
+use std::collections::BTreeMap;
+use std::sync::Arc;
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
 use wire_weaver::call::Error;
@@ -12,12 +13,8 @@ pub type PinIndex = Index<units::Pin, u32>;
 
 /// Most pins of a bank that are read: the first ones. Each costs a few requests a round.
 pub const PINS_MAX: usize = 32;
-/// How far back [Pin::trace] reaches.
-pub const TRACE: Millis<u32> = Millis::new(8_000);
 /// The time between two readings of the levels: a device does not tell of a change by itself.
 const LEVELS_EVERY: Millis<u32> = Millis::new(500);
-/// The readings of [TRACE].
-const LEVELS_MAX: usize = (TRACE.get() / LEVELS_EVERY.get()) as usize;
 /// What is read of each pin. The mode comes before the level: it says whether the level means anything.
 const PIN_METHODS: [&str; 4] = ["capabilities", "mode", "output_level", "input_level"];
 /// The properties of each pin.
@@ -34,6 +31,26 @@ pub struct Bank {
     pub pins: BTreeMap<PinIndex, Pin>,
 }
 
+/// One reading of a pin's level. Two are equal only when they are the same reading, not when they found the same level: so
+/// whoever keeps the last one it took knows a new one, also after the device came back and its pins started anew.
+#[derive(Debug, Clone)]
+pub struct Reading(Arc<Level>);
+
+impl Reading {
+    /// The level it found.
+    pub fn level(&self) -> Level {
+        *self.0
+    }
+}
+
+impl PartialEq for Reading {
+    fn eq(&self, other: &Self) -> bool {
+        Arc::ptr_eq(&self.0, &other.0)
+    }
+}
+
+impl Eq for Reading {}
+
 /// What one pin last said.
 #[derive(Debug, Clone, Default)]
 pub struct Pin {
@@ -47,10 +64,10 @@ pub struct Pin {
     pub speed: Option<Speed>,
     /// The level its output drives, or would drive.
     pub output: Option<Level>,
-    /// The level it reads.
-    pub input: Option<Level>,
-    /// The readings of the last [TRACE], the newest last.
-    levels: VecDeque<Level>,
+    /// The newest reading of its level, also one taken while it was off.
+    input: Option<Reading>,
+    /// Whether a reading ever found a level, which one of a pin that is off does not.
+    had_level: bool,
 }
 
 impl Model for Bank {
@@ -125,16 +142,10 @@ impl Pin {
         Ok(())
     }
 
-    /// Takes `level` as the newest reading. A pin that is off reads nothing, so its trace starts anew.
+    /// Takes `level` as the newest reading. A pin that is off reads nothing.
     fn read_level(&mut self, level: Level) {
-        self.input = Some(level);
-        if self.is_off() {
-            return self.levels.clear();
-        }
-        if self.levels.len() >= LEVELS_MAX {
-            self.levels.pop_front();
-        }
-        self.levels.push_back(level);
+        self.input = Some(Reading(Arc::new(level)));
+        self.had_level |= !self.is_off();
     }
 
     /// The name printed beside it: `H0`.
@@ -162,14 +173,18 @@ impl Pin {
 
     /// The level it reads now; `None` while it is off or not read yet.
     pub fn level(&self) -> Option<Level> {
-        self.input.filter(|_| !self.is_off())
+        self.input.as_ref().filter(|_| !self.is_off()).map(Reading::level)
     }
 
-    /// The levels it read in the last [TRACE], 1 for high, the newest last. The first reading alone counts twice, so it
-    /// already draws as a line.
-    pub fn trace(&self) -> Vec<f32> {
-        let first = self.levels.front().filter(|_| self.levels.len() == 1);
-        first.into_iter().chain(&self.levels).map(|level| if level.is_high() { 1.0 } else { 0.0 }).collect()
+    /// The newest reading, also one taken while the pin was off, which says nothing of its level: [Self::level] is `None`
+    /// then.
+    pub fn reading(&self) -> Option<&Reading> {
+        self.input.as_ref()
+    }
+
+    /// Whether it had a level at any time since the device is known.
+    pub fn had_level(&self) -> bool {
+        self.had_level
     }
 
     /// Whether it can be set to `mode`; `None` while the pin has not said.
@@ -247,22 +262,30 @@ mod tests {
         let mut bank = Bank::default();
         take(&mut bank, "gpio[1].pin[0].mode", &Mode::Input);
         take(&mut bank, "gpio[1].pin[0].input_level", &Level::High);
-        assert_eq!(pin(&bank, 0).trace(), [1.0, 1.0]);
+        assert_eq!((pin(&bank, 0).level(), pin(&bank, 0).had_level()), (Some(Level::High), true));
         take(&mut bank, "gpio[1].pin[0].mode", &Mode::Analog);
         take(&mut bank, "gpio[1].pin[0].input_level", &Level::Low);
         assert_eq!(pin(&bank, 0).level(), None);
-        assert!(pin(&bank, 0).trace().is_empty(), "the trace of before is gone");
+        assert!(pin(&bank, 0).had_level(), "before it was off");
     }
 
     #[test]
-    fn the_trace_keeps_the_last_eight_seconds() {
+    fn a_pin_that_was_always_off_never_had_a_level() {
         let mut bank = Bank::default();
-        take(&mut bank, "gpio[1].pin[0].mode", &Mode::Input);
+        take(&mut bank, "gpio[1].pin[0].mode", &Mode::Analog);
+        take(&mut bank, "gpio[1].pin[0].input_level", &Level::Low);
+        assert!(!pin(&bank, 0).had_level());
+    }
+
+    #[test]
+    fn two_readings_of_one_level_are_two() {
+        let mut bank = Bank::default();
         take(&mut bank, "gpio[1].pin[0].input_level", &Level::High);
-        for _ in 0..LEVELS_MAX {
-            take(&mut bank, "gpio[1].pin[0].input_level", &Level::Low);
-        }
-        assert_eq!(pin(&bank, 0).trace(), vec![0.0; LEVELS_MAX]);
+        let first = pin(&bank, 0).reading().cloned();
+        assert_eq!(first.as_ref(), pin(&bank, 0).reading(), "nothing was read since");
+        take(&mut bank, "gpio[1].pin[0].input_level", &Level::High);
+        assert_ne!(first.as_ref(), pin(&bank, 0).reading());
+        assert_eq!(first.map(|first| first.level()), pin(&bank, 0).level());
     }
 
     #[test]

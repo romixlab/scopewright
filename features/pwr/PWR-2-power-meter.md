@@ -14,8 +14,7 @@ related: [PLAT-75]
 ---
 
 The Meter panel shows the values, follows them live, resets the totals and sets the averaging window and the deadband.
-- The charts keep their 8 s while a recording or a level takes every sample of the meter, 1 600 a second: one reading
-  per 50 ms is kept, and one that comes late goes to its place. A step back of over 1 s is a restart of the dongle.
+- The lanes show the live values (REC-25): they go on over a new observation and a restart of the dongle, with a gap.
 - A chart is empty where nothing was measured yet. Back flow is under the line at zero.
 - The line under the current always says who feeds whom, so it moves nothing; under 10 mA it is noise.
 

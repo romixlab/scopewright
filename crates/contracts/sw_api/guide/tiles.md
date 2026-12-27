@@ -35,6 +35,31 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"layouts.tiles.undo"}}
 ```
 
-The person sees your name in a notice and can undo it too. They are asked first when you close, cover, shrink much or take
-to another window a terminal that is not yours (`is_private`). `Dragging` and `Typing`
-mean the person has the tiles in hand: try again later, not at once. `Nothing`: they changed the tiles since; leave them so.
+5. A small lane in a panel draws a device's value over the last seconds. The list gives the `tile` and `name` of each lane
+   of the call's project, its device and property, its unit, how it stands, its newest value, and the lowest and highest shown:
+
+```json
+{"tool":"query","arguments":{"path":"layouts.panel_lanes"}}
+```
+
+   Change one by its tile and name. `span` is at most 120 s, `scale` is `FromZero` or `Fitted`. The panel keeps it:
+
+```json
+{"tool":"execute","arguments":{"path":"layouts.set_panel_lane","args":{"tile":"TILE","lane":"Current","look":{"span":"30 s","scale":"Fitted"}}}}
+```
+
+6. Show a stretch of a track on the timeline, or a moment: `start` and `end` the same. A lane's values are live, not
+   recorded: `NotRecorded` means the track holds nothing then. `NotFollowed`: the person does not follow you, so give a
+   link. A device's track, once it is recorded, is in:
+
+```json
+{"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{},"limit":100}}}
+```
+
+```json
+{"tool":"execute","arguments":{"path":"view.show_target","args":{"target":{"Stretch":{"track":"TRACK","range":{"start":"1 s","end":"2 s"}}}}}}
+```
+
+After a change of the tiles the person sees your name in a notice and can undo it too. They are asked first when you close,
+cover, shrink much or take to another window a terminal that is not yours (`is_private`). `Dragging` and `Typing` mean the
+person has the tiles in hand: try again later, not at once. `Nothing`: they changed the tiles since; leave them so.

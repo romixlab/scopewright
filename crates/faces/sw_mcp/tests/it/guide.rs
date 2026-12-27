@@ -8,6 +8,7 @@ use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api::guide::{START, TOPICS};
 use sw_api::sw_actors_api::Actors as _;
+use sw_api::sw_view_api::View as _;
 use sw_api_types::AnswerOwned;
 use sw_commands::FakeReportDesk;
 use wire_weaver::CallContext;
@@ -281,6 +282,11 @@ async fn run_all(name: &str, guide: &str) {
     let folder = SoundFolder::new(name);
     let bench = example_bench(&folder).await;
     let films = crate::films::filming(&bench);
+    let _lane = crate::pictures::laned(&bench);
+    if guide.contains("view.show_target\"") {
+        let agent = sw_actors::actor_id("claude-code#1");
+        bench.served.view().follow(&CallContext::local(), agent, true).await.expect("the agent is there");
+    }
     if !guide.contains("capture.record\"") {
         recorded(&bench).await;
     }
