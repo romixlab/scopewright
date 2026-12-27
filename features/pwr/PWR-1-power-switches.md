@@ -7,14 +7,19 @@ code:
   - crates/domain/sw_portwright/src/power.rs
   - crates/domain/sw_portwright/src/power/describe.rs
   - crates/domain/sw_portwright/src/power/limits.rs
+  - crates/domain/sw_portwright/src/power/off_after.rs
   - crates/ui/sw_portwright_ui/src/power.rs
+  - crates/ui/sw_portwright_ui/src/power/auto_off.rs
   - crates/ui/sw_portwright_ui/src/power/cycle.rs
   - crates/ui/sw_portwright_ui/src/power/guard.rs
 tests:
   - crates/ui/sw_portwright_ui/tests/it/power.rs
+  - crates/ui/sw_portwright_ui/tests/it/auto_off.rs
   - crates/ui/sw_portwright_ui/tests/it/older.rs
 media:
   - crates/ui/sw_portwright_ui/tests/snapshots/power.png
+  - crates/ui/sw_portwright_ui/tests/snapshots/power_auto_off-dark.png
+  - crates/ui/sw_portwright_ui/tests/snapshots/power_auto_off-light.png
 related: [PLAT-75]
 ---
 
@@ -30,6 +35,11 @@ guard, the power cycle and the short pulse are drawn as what they do. The header
   while VBUS is off.
 - A cycle shows its time from the moment the dongle says that the lines are cut.
 - A plug whose set time ran out (`plug.vbus_off_after`, API 0.13.3) is off, not cut, and says why. A click switches it on.
+- "Auto-off" counts down how long the plug stays on. The dongle counts and says no ticks: the panel counts from the time
+  on the dongle's clock at which it said the value.
+- Renew sets the same time again. "Set time" sets another one, or never. Both write `plug.vbus_off_after` alone, as a
+  write of the mode sets the limits anew.
+- Both need the plug on. On a firmware without the property, 0.38.1 and older, they are off and say why.
 - The states and the modes of a VBUS switch read as words on a track, with the reason of a cut.
 
 Left: the measured value and the time of a cut, and how long the switch has been on: the dongle does not say them.

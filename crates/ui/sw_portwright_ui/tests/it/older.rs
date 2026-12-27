@@ -1,12 +1,12 @@
 //! The panels on a dongle with the API of firmware 0.38.1, `portwright_api` 0.12.3 on wire `w4.3`: they connect and work.
 
 use egui::vec2;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use portwright_api::{VbusMode, VbusState};
 use sw_mock_portwright::MockPortwright;
 use sw_panel_testkit::{Bench, shows, until};
 use wire_weaver::by_path::ByPath as _;
-use ww_si::Millis;
+use ww_si::{Millis, Volt};
 use ww_version::VersionOwned;
 
 /// A session with a dongle of firmware 0.38.1.
@@ -32,6 +32,27 @@ fn the_power_panel_switches_its_plug() {
     until(&mut h, "the plug to be on", |h| shows(h, "Plug VBUS: on"));
     let is_on = |state: &sw_mock_portwright::mock::MockState| (state.plug_vbus, matches!(state.plug_vbus_mode, VbusMode::ForceOn { .. }));
     assert_eq!(bench.mock.look(is_on), (VbusState::On, true));
+}
+
+#[test]
+fn its_plug_has_no_time_to_go_off_and_says_why() {
+    let bench = bench();
+    bench.mock.with(|state| {
+        state.plug_vbus = VbusState::On;
+        state.plug_vbus_mode = VbusMode::ForceOn { max_voltage: Volt::milli(5_500) };
+    });
+    bench.mock.advance(Millis::new(100));
+    let mut h = bench.open("portwright-power", "plug", vec2(420.0, 640.0));
+    until(&mut h, "the plug to be on", |h| shows(h, "Plug VBUS: on"));
+    assert!(
+        !shows(&h, "Auto-off: in ") && !shows(&h, "Auto-off: never"),
+        "it does not say what it does not know"
+    );
+    for name in ["Renew", "Set time"] {
+        assert!(h.get_by_label(name).accesskit_node().is_disabled(), "{name}");
+    }
+    h.get_by_label("Set time").hover();
+    until(&mut h, "the reason", |h| shows(h, "Needs a newer firmware of the dongle"));
 }
 
 #[test]
