@@ -4,13 +4,15 @@
 use egui::accesskit::{Role, Toggled};
 use egui::{Ui, vec2};
 use egui_kittest::kittest::{By, NodeT as _, Queryable as _};
+use egui_kittest::wgpu::{create_render_state, default_wgpu_setup};
 use egui_kittest::{Harness, Node};
+use egui_wgpu::RendererOptions;
 use futures_lite::future::block_on;
 use std::path::Path;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_actors::{Actors, Settings as ActorSettings};
 use sw_api::sw_api_types::ww_si::{Count, Nanos, Percent};
-use sw_api::sw_api_types::{DataPathOwned, SessionTime, TimeRange, TrackId, cut_text};
+use sw_api::sw_api_types::{DataPathOwned, RunId, SeriesChannel, SessionTime, TimeRange, TrackId, TrackPair, cut_text};
 use sw_api::sw_capture_api::{MadeItemOwned, MadeValueOwned, NewTrackOwned, NewTracksOwned, TrackKind};
 use sw_api::sw_picture_api::video::{ClipEnd, ClipId, Rendering, Scene, SceneSound, Speed};
 use sw_api::sw_picture_api::{LanePicture, PictureError};
@@ -56,7 +58,7 @@ impl Videographer for Drawing {
     }
 }
 
-/// A view that draws nothing: the window of these tests has no GPU for a preview.
+/// A view that draws nothing.
 struct Blank;
 
 impl DrawsPicture for Blank {
@@ -99,6 +101,11 @@ struct Bench {
 
 impl Bench {
     fn new(change: impl FnOnce(&mut ExportRequest)) -> Self {
+        Self::on(Some(create_render_state(default_wgpu_setup(), RendererOptions::default())), change)
+    }
+
+    /// In a window that draws with `gpu`.
+    fn on(gpu: Option<RenderState>, change: impl FnOnce(&mut ExportRequest)) -> Self {
         let folder = tempfile::tempdir().expect("a scratch folder");
         let tasks = Arc::new(SettledTasks::new());
         let commands = session(folder.path(), tasks.clone());
@@ -108,11 +115,9 @@ impl Bench {
         let mut request = request(track, hum);
         change(&mut request);
         let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
-        let mut window = Window {
-            windows: ExportWindows::default(),
-            api: commands.caller().promises(runtime),
-            home: Home::default(),
-        };
+        let api = commands.caller().promises(runtime.clone());
+        let home = Home::of(&sw_panels::context(commands, runtime, (egui::Context::default(), gpu)));
+        let mut window = Window { windows: ExportWindows::default(), api, home };
         window.windows.open(request, Box::new(Blank));
         let draw = |window: &mut Window, ui: &mut Ui| window.windows.show(ui.ctx(), (&window.api, &window.home));
         let h = sw_ui_testkit::settled_with(SIZE, (manual, tasks), draw, window);
@@ -275,6 +280,22 @@ fn a_lane_is_drawn_as_the_window_says() {
 }
 
 #[test]
+fn an_xy_view_of_two_lanes_has_no_sound_of_its_own() {
+    let mut bench = Bench::new(|request| {
+        let of = |track| SeriesChannel { run: RunId { record: [1; 16], nonce: 1 }, track, channel: 0 };
+        let Ok(FilmView::Lane(across)) = request.film else {
+            panic!("a lane")
+        };
+        request.film = Ok(FilmView::Xy(TrackPair { x: of(across), y: of(TrackId(across.0 + 1_000)) }));
+    });
+    let h = &mut bench.h;
+    pick(h, "Video");
+    assert!(is_off(h, "Its own") && chosen(h, "None"), "neither lane alone is what it shows");
+    pick(h, "Another lane's");
+    h.get(By::new().predicate(|node| node.role() == Role::ComboBox && node.value().as_deref() == Some("Hall")));
+}
+
+#[test]
 fn a_speed_turns_the_sound_off_and_the_recordings_brings_it_back() {
     let mut bench = Bench::new(|_| {});
     let h = &mut bench.h;
@@ -328,6 +349,18 @@ fn a_film_too_long_cannot_be_started() {
     assert!(!ready(h, "Export"), "30 million frames are none");
     assert!(h.query_by_label_contains("at most 8 388 608 frames").is_some(), "the reason is written");
     assert!(bench.drawing.asked().is_none());
+}
+
+#[test]
+fn a_window_without_a_gpu_makes_no_video_and_says_why() {
+    let mut bench = Bench::on(None, |_| {});
+    let h = &mut bench.h;
+    pick(h, "Video");
+    assert!(!ready(h, "Export"));
+    assert!(
+        h.query_by_label_contains("without the GPU interface a video needs").is_some(),
+        "the reason is written"
+    );
 }
 
 #[test]

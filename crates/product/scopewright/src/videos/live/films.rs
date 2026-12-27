@@ -19,7 +19,7 @@ use super::take::{Followed, Running, Take};
 use super::writer;
 use crate::scene::{self, Shown};
 use crate::videos::FilmShown;
-use crate::videos::render::Renders;
+use crate::videos::render::{Renders, SETTLE_MAX};
 
 /// The thread of a film.
 const FILM_TASK: &str = "sw-film";
@@ -29,9 +29,6 @@ const RECOVER_TASK: &str = "sw-film-recover";
 
 /// How often the windows are looked through for films whose tile closed.
 const LOOK_AGAIN: Duration = Duration::from_millis(500);
-
-/// How long the end of the app waits for the files of its films.
-const SETTLE_MAX: Duration = Duration::from_secs(3);
 
 /// Who asked for a film hears whether it began.
 pub(super) type Answer = oneshot::Sender<Result<(), PictureError>>;

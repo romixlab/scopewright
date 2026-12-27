@@ -144,7 +144,9 @@ impl FilmPart {
         let other_speed = (self.how.speed != Speed::RECORDED).then_some(ONLY_AS_RECORDED);
         let chosen = self.heard(asked);
         let mut heard = if other_speed.is_some() { Heard::Nothing } else { chosen };
-        let not_own = if asked.is_xy() {
+        let not_own = if asked.across().is_some() {
+            "The view shows two lanes: choose one of them as another lane's"
+        } else if asked.is_xy() {
             "The view shows no sound"
         } else {
             "This lane is no sound"
@@ -176,15 +178,15 @@ impl FilmPart {
         let sounds = asked.sounds();
         self.other = self.other.or_else(|| sounds.first().map(|(track, _)| *track));
         PropertyRow::new("Heard").tooltip("The lane whose sound is heard").inline().show(ui, |ui| {
-            let name = sounds.iter().find(|(track, _)| Some(*track) == self.other).map_or("", |(_, name)| name.as_str());
+            let name = sounds.iter().find(|(track, _)| Some(*track) == self.other).map_or("", |(_, name)| *name);
             let list = ComboBox::from_id_salt("sw_export_ui.film.heard").width(LIST_WIDTH);
             let list = list.selected_text(name).show_ui(ui, |ui| {
-                for (track, name) in sounds {
-                    let option = ui.selectable_label(self.other == Some(*track), name.as_str());
+                for (track, name) in &sounds {
+                    let option = ui.selectable_label(self.other == Some(*track), *name);
                     if option.clicked() {
                         self.other = Some(*track);
                     }
-                    Tip::new(name.as_str()).text("The sound of this lane").show(option);
+                    Tip::new(*name).text("The sound of this lane").show(option);
                 }
             });
             Tip::new("Heard").text("Opens the list of the lanes that are a sound").show(list.response);
@@ -202,7 +204,7 @@ impl FilmPart {
                 .show(ui);
         });
         // a video that cannot be made has no preview: the line at the buttons says why
-        if plan.fault().is_none() {
+        if plan.fault().is_none() && !self.is_undrawable {
             self.thumb.ui(ui, "video");
         }
         hint(ui, plan.words());

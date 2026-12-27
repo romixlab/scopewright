@@ -88,13 +88,25 @@ impl<'a> Asked<'a> {
         Self { view: request.film, span, heard: request.sources.first() }
     }
 
+    /// The track across of an XY view of two tracks: neither of them alone is what the video shows.
+    fn across(&self) -> Option<TrackId> {
+        match self.view {
+            Ok(FilmView::Xy(pair)) => (pair.x.track != pair.y.track).then_some(pair.x.track),
+            Ok(FilmView::Lane(_)) | Err(_) => None,
+        }
+    }
+
+    /// Whether the video has a sound of its own.
     fn is_sound(&self) -> bool {
-        self.heard.is_some_and(|source| source.is_sound)
+        self.across().is_none() && self.heard.is_some_and(|source| source.is_sound)
     }
 
     /// The other lanes that are a sound.
-    fn sounds(&self) -> &'a [(TrackId, String)] {
-        self.heard.map_or(&[], |source| source.sounds.as_slice())
+    fn sounds(&self) -> Vec<(TrackId, &'a str)> {
+        let Some(source) = self.heard else { return Vec::new() };
+        let across = self.across().filter(|_| source.is_sound).map(|track| (track, source.name.as_str()));
+        let others = source.sounds.iter().map(|(track, name)| (*track, name.as_str()));
+        across.into_iter().chain(others).collect()
     }
 
     const fn is_xy(&self) -> bool {
@@ -145,6 +157,8 @@ pub(crate) struct FilmPart {
     /// The frame the preview shows.
     moment: Moment,
     thumb: Thumb,
+    /// Whether this window has no GPU to draw with.
+    is_undrawable: bool,
     stage: Stage,
     /// Whether the job goes on without the window.
     background: bool,
@@ -166,6 +180,7 @@ impl FilmPart {
             remembered: false,
             moment: Moment::Middle,
             thumb: Thumb::default(),
+            is_undrawable: false,
             stage: Stage::Choosing,
             background: false,
             failed: None,
@@ -339,6 +354,7 @@ impl FilmPart {
 
     /// Draws the preview where what is chosen changed.
     fn thumb_due(&mut self, ctx: &Context, state: Option<&RenderState>, asked: &Asked<'_>, view: &mut dyn DrawsPicture) {
+        self.is_undrawable = state.is_none();
         let Some(state) = state else { return };
         let plan = self.plan(asked).ok().filter(|plan| plan.fault().is_none());
         let of = plan.map(|plan| (plan.frame(self.moment), self.points, None));
@@ -354,6 +370,8 @@ impl FilmPart {
             Ok(plan) => plan.fault(),
             Err(why) => Some(why),
         };
+        let undrawable = self.is_undrawable.then(|| "This window draws without the GPU interface a video needs".to_owned());
+        let fault = fault.or(undrawable);
         fault.or_else(|| self.thumb.failed().map(ToOwned::to_owned))
     }
 
@@ -372,7 +390,7 @@ impl FilmPart {
     pub(crate) fn working(&self, ui: &mut Ui, answers: &mut Answers<Button>) {
         let Stage::Running(running) = &self.stage else { return };
         let now = match running.told() {
-            "" => "The video waits to be drawn".to_owned(),
+            "" | plan::QUEUED => "The video waits to be drawn".to_owned(),
             phase => plan::phase_words(phase),
         };
         running.ui_as(ui, answers, &now, &SAYS);

@@ -15,7 +15,7 @@ use reel::{Canvas, Reel};
 use room::RoomLeft;
 use std::collections::VecDeque;
 use std::path::{Path, PathBuf};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Condvar, Mutex};
 use std::thread::{Builder, park_timeout};
 use std::time::{Duration, Instant};
 use sw_api::sw_api_types::{SessionId, TrackId};
@@ -46,6 +46,9 @@ const GPU_PATIENCE: Duration = Duration::from_millis(20);
 const GPU_WAIT_MAX: Duration = Duration::from_secs(30);
 /// How much sound is read at once.
 const SOUND_STEP: ClipSpan = ClipSpan::new(1_000_000_000);
+
+/// How long the end of the app waits for the files of its films.
+pub(super) const SETTLE_MAX: Duration = Duration::from_secs(3);
 
 /// Why a film is not made.
 enum Halt {
@@ -82,6 +85,8 @@ struct Shared {
     state: Option<RenderState>,
     commands: Commands,
     queue: Mutex<Queue>,
+    /// Wakes the end of the app once the thread is done.
+    done: Condvar,
 }
 
 #[derive(Default)]
@@ -107,6 +112,7 @@ impl Renders {
             state,
             commands: commands.clone(),
             queue: Mutex::default(),
+            done: Condvar::new(),
         }))
     }
 
@@ -136,6 +142,7 @@ impl Renders {
 }
 
 impl Drop for Renders {
+    /// The app ends: the film that is drawn is given up, and its file goes with it.
     fn drop(&mut self) {
         let waiting = {
             let mut queue = locked(&self.0.queue);
@@ -143,6 +150,9 @@ impl Drop for Renders {
             core::mem::take(&mut queue.waiting)
         };
         drop(waiting);
+        let queue = locked(&self.0.queue);
+        // one that takes longer leaves its part, which the next start finds
+        let _settled = self.0.done.wait_timeout_while(queue, SETTLE_MAX, |queue| queue.is_drawing);
     }
 }
 
@@ -174,6 +184,9 @@ impl Shared {
         let mut queue = locked(&self.queue);
         let next = queue.waiting.pop_front();
         queue.is_drawing = next.is_some();
+        if next.is_none() {
+            self.done.notify_all();
+        }
         next
     }
 
@@ -562,9 +575,15 @@ impl Studio<'_> {
             speed: Speed::RECORDED,
             lane: Some(track.lane),
         };
+        // the end of the film fades the sound out
+        let notes = [note, Heard { from: end, lane: None, ..note }];
+        let nothing = [Heard { lane: None, ..note }];
         while track.until <= at && track.until < end {
             let next = Nanos::new(track.until.get().saturating_add(SOUND_STEP.get())).min(end);
-            let pcm = heard(&[note], [track.until, next], &mut *track.lanes).map_err(failed)?;
+            let span = [track.until, next];
+            // a piece of the lane that cannot be read is silence, and the film goes on
+            let pcm = heard(&notes, span, &mut *track.lanes).or_else(|_silent| heard(&nothing, span, &mut *track.lanes));
+            let pcm = pcm.map_err(failed)?;
             self.file.write(|film| film.sound(Sound::Data, &pcm))?;
             track.until = next;
         }

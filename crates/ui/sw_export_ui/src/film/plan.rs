@@ -90,7 +90,7 @@ impl Plan {
             Scene::Xy { width, height, .. } => [width, height],
             Scene::Unknown(_) => [0, 0],
         };
-        points.map(|side| (u32::from(side) * u32::from(self.how.scale.get()) / 100) & !1)
+        points.map(|side| (u32::from(side) * u32::from(self.how.scale.get()) / 100).max(SIDE_MIN) & !1)
     }
 
     /// Why no video is made so; `None`: it can be.
@@ -214,6 +214,12 @@ pub(super) fn phase_words(phase: &str) -> String {
     let word = |word: &str| word.parse().map_or_else(|_| word.to_owned(), grouped);
     phase.split(' ').map(word).collect::<Vec<_>>().join(" ")
 }
+
+/// The phase of its job while those before it are drawn.
+pub(super) const QUEUED: &str = "waiting";
+
+/// The shortest side of a video, in pixels: a smaller one is drawn as large.
+const SIDE_MIN: u32 = 16;
 
 /// How a video is drawn at first: `rate` frames a second, as fast as recorded, two pixels a point.
 pub(super) const fn drawn_at(rate: Count<Frame, u8>) -> Rendering {
