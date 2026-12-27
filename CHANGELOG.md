@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- All sound tracks play together, mixed; M and S on their heads mute and solo them, as does `view.solo` (FILE-19).
 - Scripts run over a span of the timeline: they start as play enters it and end as it leaves (SCR-13).
 - Scripts on the timeline show captions, wait for Next, and put the tiles back after their stretch (SCR-13).
 - Run the scripts of a selected span on the bench, with a new recording and each step's lateness (SCR-13).

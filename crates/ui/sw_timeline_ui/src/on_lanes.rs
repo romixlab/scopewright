@@ -5,7 +5,7 @@ use crate::TimelinePanel;
 use crate::drawn::Menus;
 use crate::head::Heads;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{analyse, exporting, lane_asks, lane_entries, lane_looks};
+use crate::{analyse, exporting, lane_asks, lane_entries, lane_looks, sounds};
 use eventfull_view::status::LaneState;
 use sw_api_types::TrackId;
 use sw_capture::eventfull_store::LaneTrack;
@@ -20,17 +20,29 @@ impl TimelinePanel {
         let lanes = exporting::offered_on_lane(lane_asks::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
         let lanes = lane_looks::offered_on_lane(commands.clone(), lanes);
         let lanes = lane_entries::offered_again(commands.clone(), lanes);
+        let lanes = sounds::offered_on_lane(commands.clone(), lanes);
         (Some(lanes), Some(spans))
     }
 
-    /// What the heads of the session's result lanes hold.
+    /// What the heads of the session's result lanes and sound tracks hold.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn heads(&self, commands: &Commands) -> Heads {
-        let analyses = self.analyses.as_ref();
-        analyses
-            .map(|analyses| analyses.heads(commands.captures().store(), self.wall_zero()))
-            .unwrap_or_default()
+        let Some(analyses) = &self.analyses else { return Heads::default() };
+        let heads = analyses.heads(commands.captures().store(), self.wall_zero());
+        Heads { sounds: self.sounds.heads(commands, &self.playback), ..heads }
     }
+
+    /// Follows the sound tracks of the project `commands` shows, and leaves out of what plays those the person chose not
+    /// to hear (FILE-19).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn follow_sounds(&mut self, commands: &Commands) {
+        self.sounds.follow(commands);
+        self.playback.leave_out(self.sounds.left_out(commands));
+    }
+
+    /// The web build plays no sound, so none is left out.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) const fn follow_sounds(&self, _commands: &Commands) {}
 
     /// The tracks of the heat maps whose lowest bin draws on top (TL-266).
     #[cfg(not(target_arch = "wasm32"))]

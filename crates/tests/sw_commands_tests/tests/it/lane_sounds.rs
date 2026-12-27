@@ -1,4 +1,4 @@
-//! The lanes of a project as the sound of a film (PLAT-82): what a sound file's lane holds at its samples, silence where
+//! The lanes of a project as the sound of a film (PLAT-82), one alone or all together (FILE-19): what a sound file's lane holds at its samples, silence where
 //! it holds none, and the lane a sound card records onto now (PLAT-83).
 
 use crate::Bench;
@@ -8,6 +8,7 @@ use crate::sound::path;
 use crate::sound_card::{card, of_card};
 use core::f32::consts::TAU;
 use eventfull_audio_in::{FakeEndpoint, UMC202HD_ID};
+use std::collections::BTreeSet;
 use std::path::Path;
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime, TrackId, TrackRef};
@@ -17,7 +18,7 @@ use sw_picture_api::video::{ClipSpan, Speed};
 use sw_session_api::{FileOpened, JobStateOwned, Jobs as _, OntoStart, OpenedFile, Session as _, Spill, Tapes as _};
 use sw_sound::LaneSound;
 use sw_sound_testkit::Clip;
-use sw_video::{Heard, LaneSounds, SoundLost, heard};
+use sw_video::{Heard, LaneSounds, SoundLost, Sounds, heard};
 use ww_si::{Count, Nanos};
 
 const SECOND: i64 = 1_000_000_000;
@@ -136,6 +137,36 @@ async fn a_lane_of_no_open_project_is_unread() {
     assert!(matches!(gone, Err(SoundLost::Unread(_))), "{gone:?}");
 }
 
+/// FILE-19: a film hears all tracks together as the timeline plays them, one that comes later too, but those left out.
+#[tokio::test(start_paused = true)]
+async fn all_lanes_are_heard_together_but_those_left_out() {
+    let bench = Bench::new();
+    let (first, second) = (bench.root.path().join("first.wav"), bench.root.path().join("second.wav"));
+    counted(&first, 1, 9_600);
+    counted(&second, 100_001, 4_800);
+    let mut lanes = bench.commands.lane_sounds();
+    let mut mixed = |left_out: &[TrackId], from: i64, samples: u32| {
+        let left_out: BTreeSet<TrackId> = left_out.iter().copied().collect();
+        let sound = lanes
+            .mixed(&left_out, SessionTime::new(Nanos::new(from)), Count::new(samples))
+            .expect("the project reads");
+        assert_eq!(sound.len(), samples as usize * 2, "every sample asked for");
+        sound.chunks_exact(2).map(|sides| sides[0]).collect::<Vec<f32>>()
+    };
+    assert_eq!(mixed(&[], START, 480), [0.0; 480], "a project without sound");
+    let one = open(&bench, &first).await.track;
+    assert_eq!(mixed(&[], START, 480), values(1, 480), "one track sounds as it is");
+
+    let two = open(&bench, &second).await.track;
+    let sum: Vec<f32> = values(481, 480).iter().zip(values(100_481, 480)).map(|(a, b)| a + b).collect();
+    let on = START + SECOND / 100;
+    assert_eq!(mixed(&[], on, 480), sum, "the second joins where it stands, and neither is quieter for it");
+    assert_eq!(mixed(&[two], on, 480), values(481, 480), "without the second");
+    assert_eq!(mixed(&[one], on, 480), values(100_481, 480), "without the first");
+    assert_eq!(mixed(&[one, two], on, 480), [0.0; 480]);
+    assert_eq!(mixed(&[], START + SECOND / 10, 480), values(4_801, 480), "the second has ended");
+}
+
 /// Five minutes at 44.1 kHz heard a second at a time: a tone of 100 Hz, of which a step at its zeros is 0.0065 a sample.
 #[tokio::test(start_paused = true)]
 async fn a_lane_at_another_rate_does_not_drift() {
@@ -155,11 +186,11 @@ async fn a_lane_at_another_rate_does_not_drift() {
         from: ClipSpan::new(0),
         playhead: SessionTime::new(Nanos::new(START)),
         speed: Speed::RECORDED,
-        lane: Some(lane.track),
+        sounds: Sounds::Lane(lane.track),
     };
     for second in 0..60 * MINUTES as u64 {
         let span = [second, second + 1].map(|at| ClipSpan::new(at * SECOND.unsigned_abs()));
-        let sound = heard(&[note], span, &mut *lanes).expect("the lane reads");
+        let sound = heard(std::slice::from_ref(&note), span, &mut *lanes).expect("the lane reads");
         assert_eq!(sound.len(), RATE * 2, "second {second}");
         // the file begins and ends at once, which a resampler rounds off
         if second == 0 || second + 1 == 60 * MINUTES as u64 {

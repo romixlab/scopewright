@@ -1,13 +1,27 @@
 //! The sound of a film of the screen: what the playhead passed, read again from the recorded data.
 
 use eventfull_export_video::{SOUND_CHANNELS, SOUND_RATE};
+use std::collections::BTreeSet;
+use std::sync::Arc;
 use sw_api_types::{SessionTime, TrackId};
 use sw_picture_api::video::{ClipSpan, Speed};
 use ww_si::units::Sample;
 use ww_si::{Count, Nanos};
 
-/// Which lane is heard from a moment of the film on.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+/// What of a project is heard.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub enum Sounds {
+    /// Nothing: playback stands, or no sound plays.
+    #[default]
+    Nothing,
+    /// This lane alone.
+    Lane(TrackId),
+    /// Every sound track together, as the timeline plays them, but these.
+    AllBut(Arc<BTreeSet<TrackId>>),
+}
+
+/// What is heard from a moment of the film on.
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Heard {
     /// The moment.
     pub from: ClipSpan,
@@ -15,8 +29,8 @@ pub struct Heard {
     pub playhead: SessionTime,
     /// How it moved: only [Speed::RECORDED] is heard.
     pub speed: Speed,
-    /// The lane that sounds; `None` while playback stands or is muted.
-    pub lane: Option<TrackId>,
+    /// What sounds.
+    pub sounds: Sounds,
 }
 
 /// Why a stretch of sound is not there.
@@ -44,12 +58,20 @@ pub trait LaneSounds: Send {
     ///
     /// [SoundLost] when the lane cannot be read.
     fn samples(&mut self, lane: TrackId, from: SessionTime, count: Count<Sample, u32>) -> Result<Vec<f32>, SoundLost>;
+
+    /// The next `count` samples of each channel of every sound track together but those `left_out`, as [Self::samples]
+    /// gives those of one lane: added up, and turned down softly where the sum goes past full scale.
+    ///
+    /// # Errors
+    ///
+    /// [SoundLost] when the project cannot be read; one track that cannot be read is silent.
+    fn mixed(&mut self, left_out: &BTreeSet<TrackId>, from: SessionTime, count: Count<Sample, u32>) -> Result<Vec<f32>, SoundLost>;
 }
 
 /// The sound of a film between two of its moments, after `notes`: 48 kHz, left and right by turns.
 ///
-/// The notes are in the order of their moments. Each counts up to the next, also one before the first moment; the lane
-/// is heard from its playhead on, fading in at its start and out at its end, and elsewhere there is silence. The answer
+/// The notes are in the order of their moments. Each counts up to the next, also one before the first moment; what
+/// it names is heard from its playhead on, fading in at its start and out at its end, and elsewhere there is silence. The answer
 /// holds exactly the samples between the two moments, so calls for one stretch after another miss none and repeat none.
 /// It fades out only before a note it is given, so `notes` reach past the second moment where they can.
 ///
@@ -61,10 +83,10 @@ pub fn heard(notes: &[Heard], span: [ClipSpan; 2], lanes: &mut dyn LaneSounds) -
     let mut sound = vec![0.0; values(last.saturating_sub(first))?];
     let nexts = notes.iter().skip(1).map(|next| Some(sample_at(next.from))).chain([None]);
     for (note, next) in notes.iter().zip(nexts) {
-        let Some(lane) = note.lane.filter(|_| note.speed == Speed::RECORDED) else {
+        if note.speed != Speed::RECORDED || note.sounds == Sounds::Nothing {
             continue;
-        };
-        let stretch = Stretch { note: *note, lane, begins: sample_at(note.from), ends: next };
+        }
+        let stretch = Stretch { note, begins: sample_at(note.from), ends: next };
         let (from, to) = (stretch.begins.max(first), next.map_or(last, |next| next.min(last)));
         if from >= to {
             continue;
@@ -101,18 +123,17 @@ fn values(each: u64) -> Result<usize, SoundLost> {
     values.ok_or_else(|| SoundLost::Unread("more sound was asked for at once than memory holds".to_owned()))
 }
 
-/// The film's samples over which one lane is heard.
-struct Stretch {
-    note: Heard,
-    lane: TrackId,
+/// The film's samples over which one note is heard.
+struct Stretch<'a> {
+    note: &'a Heard,
     /// Its first sample, counted from the film's start.
     begins: u64,
     /// Just after its last; `None` while no note ends it.
     ends: Option<u64>,
 }
 
-impl Stretch {
-    /// Fills `room` with the lane's sound from the film's sample `from` on; what the lane does not give stays silent.
+impl Stretch<'_> {
+    /// Fills `room` with the note's sound from the film's sample `from` on; what the project does not give stays silent.
     fn read(&self, from: u64, room: &mut [f32], lanes: &mut dyn LaneSounds) -> Result<(), SoundLost> {
         let mut at = from;
         for piece in room.chunks_mut(ASKED_MAX.get() as usize * CHANNELS) {
@@ -121,7 +142,12 @@ impl Stretch {
             let Some(playhead) = self.playhead_at(at) else {
                 return Ok(());
             };
-            let given = lanes.samples(self.lane, playhead, Count::new(asked))?;
+            let count = Count::new(asked);
+            let given = match &self.note.sounds {
+                Sounds::Nothing => return Ok(()),
+                Sounds::Lane(lane) => lanes.samples(*lane, playhead, count)?,
+                Sounds::AllBut(left_out) => lanes.mixed(left_out, playhead, count)?,
+            };
             for (sample, (heard, given)) in (at..).zip(piece.chunks_exact_mut(CHANNELS).zip(given.chunks_exact(CHANNELS))) {
                 let gain = self.gain(sample);
                 for (heard, given) in heard.iter_mut().zip(given) {

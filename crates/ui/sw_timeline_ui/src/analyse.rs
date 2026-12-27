@@ -298,6 +298,7 @@ impl Analyses {
         crate::head::Heads {
             texts: sw_jobs::heads::of(&known, wall_zero),
             channels: sw_jobs::heads::channel_switches(store, &known),
+            sounds: Vec::new(),
         }
     }
 
@@ -334,9 +335,11 @@ impl Analyses {
         failed.chain(computing).collect()
     }
 
-    /// Runs the command of the entry `chosen` in a lane's menu over `store`.
-    pub(crate) fn choose(&mut self, chosen: &LaneActionChosen, store: &Store) {
-        let look = crate::lane_looks::command(self.caller(), chosen);
+    /// Runs the command of the entry `chosen` in a lane's menu over the store of `commands`, or of the button on one of
+    /// the `heads` that stands for it.
+    pub(crate) fn choose(&mut self, chosen: &LaneActionChosen, (commands, heads, store): (&Commands, &crate::head::Heads, &Store)) {
+        let sound = crate::sounds::command((self.caller(), commands), &heads.sounds, chosen);
+        let look = sound.or_else(|| crate::lane_looks::command(self.caller(), chosen));
         self.send_or_say(Some(chosen.track), look.or_else(|| self.command(chosen, store)));
     }
 

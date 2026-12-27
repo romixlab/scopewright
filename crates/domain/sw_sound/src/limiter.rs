@@ -101,11 +101,7 @@ impl Limiter {
         let is_whole = self.sum == u64::from(WHOLE) * count;
         let gain = self.sum as f64 / count as f64 / f64::from(WHOLE);
         for (out, value) in out.iter_mut().zip(self.held.drain(..self.channels)) {
-            *out = if is_whole {
-                value
-            } else {
-                turned_down(value, gain)
-            };
+            *out = if is_whole { value } else { turned_down(value, gain) };
         }
         !is_whole
     }

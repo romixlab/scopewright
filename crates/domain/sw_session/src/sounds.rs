@@ -58,10 +58,7 @@ impl Tapes {
             let tracks = tracks.iter().map(|track| ChosenTrack { run: track.run, track: track.track });
             MaxLen::new(tracks.collect()).expect("the view holds no more than the item")
         };
-        let item = SoundChoiceOwned {
-            muted: tracks(&chosen.muted),
-            soloed: tracks(&chosen.soloed),
-        };
+        let item = SoundChoiceOwned { muted: tracks(&chosen.muted), soloed: tracks(&chosen.soloed) };
         let value = item.to_ww_bytes_owned().map_err(TapeError::Encode)?;
         let ty = sw_items::type_ref_owned(SOUND_CHOICE_PATH);
         let had = item_of(&self.captures().store().project().state(), ITEMS_CRATE, SOUND_CHOICE_PATH).map(|(id, _)| id);

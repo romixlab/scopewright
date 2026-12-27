@@ -224,7 +224,12 @@ enum Turn {
 impl Shelf {
     pub(crate) fn new(course: Course) -> Self {
         let rings = Rings { at: 0, is_stopped: false, lanes: BTreeMap::new() };
-        Self { course, rings: Mutex::new(rings), filled: Condvar::new(), emptied: Condvar::new() }
+        Self {
+            course,
+            rings: Mutex::new(rings),
+            filled: Condvar::new(),
+            emptied: Condvar::new(),
+        }
     }
 
     fn rings(&self) -> MutexGuard<'_, Rings> {

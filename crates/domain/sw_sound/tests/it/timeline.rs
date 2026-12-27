@@ -84,11 +84,32 @@ fn assert_near(heard: [f32; 2], expected: [f32; 2], what: &str) {
 fn files_of_any_rate_and_channels_play_together_at_their_times() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     // a quarter on both sides; an eighth left and a half right; a quarter negated
-    let lanes = lanes(dir.path(), &[
-        File { name: "one.wav", rate: 48_000, values: &[8_192], start_ms: 0, ms: 200 },
-        File { name: "two.wav", rate: 44_100, values: &[4_096, 16_384], start_ms: 100, ms: 200 },
-        File { name: "three.wav", rate: 192_000, values: &[-8_192], start_ms: 400, ms: 100 },
-    ]);
+    let lanes = lanes(
+        dir.path(),
+        &[
+            File {
+                name: "one.wav",
+                rate: 48_000,
+                values: &[8_192],
+                start_ms: 0,
+                ms: 200,
+            },
+            File {
+                name: "two.wav",
+                rate: 44_100,
+                values: &[4_096, 16_384],
+                start_ms: 100,
+                ms: 200,
+            },
+            File {
+                name: "three.wav",
+                rate: 192_000,
+                values: &[-8_192],
+                start_ms: 400,
+                ms: 100,
+            },
+        ],
+    );
     let heard = read(&mut mix(lanes).sound(), [0, 600]);
     assert_eq!(heard.len(), 600 * 96, "every sample of the span");
     assert_eq!(at(&heard, 50), [0.25, 0.25], "a single track plays on every side");
@@ -102,7 +123,13 @@ fn files_of_any_rate_and_channels_play_together_at_their_times() {
 #[test]
 fn a_track_alone_sounds_bit_for_bit_as_its_lane() {
     let dir = tempfile::tempdir().expect("a scratch folder");
-    let files = [File { name: "one.wav", rate: 44_100, values: &[30_000, -20_000], start_ms: 0, ms: 300 }];
+    let files = [File {
+        name: "one.wav",
+        rate: 44_100,
+        values: &[30_000, -20_000],
+        start_ms: 0,
+        ms: 300,
+    }];
     let lanes = lanes(dir.path(), &files);
     let [lane] = lanes.as_slice() else { panic!("one lane") };
     // over the middle: at a jump from silence the resampler itself rings past full scale
@@ -115,10 +142,25 @@ fn a_track_alone_sounds_bit_for_bit_as_its_lane() {
 #[test]
 fn a_track_left_out_is_silent_and_sounds_again() {
     let dir = tempfile::tempdir().expect("a scratch folder");
-    let lanes = lanes(dir.path(), &[
-        File { name: "one.wav", rate: 48_000, values: &[8_192], start_ms: 0, ms: 100 },
-        File { name: "two.wav", rate: 48_000, values: &[16_384], start_ms: 0, ms: 100 },
-    ]);
+    let lanes = lanes(
+        dir.path(),
+        &[
+            File {
+                name: "one.wav",
+                rate: 48_000,
+                values: &[8_192],
+                start_ms: 0,
+                ms: 100,
+            },
+            File {
+                name: "two.wav",
+                rate: 48_000,
+                values: &[16_384],
+                start_ms: 0,
+                ms: 100,
+            },
+        ],
+    );
     let (one, two) = (lanes[0].track(), lanes[1].track());
     let mut mix = mix(lanes);
     let middle = Tick(START.0 + 50 * MS);
@@ -138,10 +180,25 @@ fn a_track_left_out_is_silent_and_sounds_again() {
 #[test]
 fn the_same_lanes_again_change_nothing_and_one_less_does() {
     let dir = tempfile::tempdir().expect("a scratch folder");
-    let mut lanes = lanes(dir.path(), &[
-        File { name: "one.wav", rate: 48_000, values: &[8_192], start_ms: 0, ms: 100 },
-        File { name: "two.wav", rate: 48_000, values: &[16_384], start_ms: 0, ms: 300 },
-    ]);
+    let mut lanes = lanes(
+        dir.path(),
+        &[
+            File {
+                name: "one.wav",
+                rate: 48_000,
+                values: &[8_192],
+                start_ms: 0,
+                ms: 100,
+            },
+            File {
+                name: "two.wav",
+                rate: 48_000,
+                values: &[16_384],
+                start_ms: 0,
+                ms: 300,
+            },
+        ],
+    );
     let mut mix = mix(lanes.clone());
     assert!(!mix.renew(lanes.clone()), "the same runs");
     let end = |mix: &TimelineMix| mix.reach().map(|reach| reach.now().span.end());
@@ -156,10 +213,25 @@ fn the_same_lanes_again_change_nothing_and_one_less_does() {
 #[test]
 fn a_play_hears_every_file_wherever_it_starts() {
     let dir = tempfile::tempdir().expect("a scratch folder");
-    let lanes = lanes(dir.path(), &[
-        File { name: "one.wav", rate: 48_000, values: &[8_192], start_ms: 0, ms: 100 },
-        File { name: "two.wav", rate: 48_000, values: &[16_384], start_ms: 500, ms: 100 },
-    ]);
+    let lanes = lanes(
+        dir.path(),
+        &[
+            File {
+                name: "one.wav",
+                rate: 48_000,
+                values: &[8_192],
+                start_ms: 0,
+                ms: 100,
+            },
+            File {
+                name: "two.wav",
+                rate: 48_000,
+                values: &[16_384],
+                start_ms: 500,
+                ms: 100,
+            },
+        ],
+    );
     for ms in [-100, 50, 300, 900] {
         let heard = TimelineMix::heard_from(lanes.clone(), Tick(START.0 + ms * MS), Ticks(1_000 * MS));
         assert_eq!(heard.len(), 2, "from {ms} ms");

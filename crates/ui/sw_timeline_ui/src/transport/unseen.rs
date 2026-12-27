@@ -153,7 +153,7 @@ impl TimelinePanel {
         if let Some(drawn) = &self.drawn {
             linked::wake_behind(ctx, drawn.view.clock().key());
             publish(ctx, key, State::of(&drawn.view, drawn.run(now), now.records));
-            super::now::tell(ctx, key, (commands.focused(), &drawn.view, self.playback.heard()));
+            super::now::tell(ctx, key, (commands.focused(), &drawn.view, self.playback.played_without()));
         }
     }
 

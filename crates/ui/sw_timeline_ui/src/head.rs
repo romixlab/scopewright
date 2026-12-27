@@ -1,6 +1,8 @@
-//! What the panel puts on a lane's head ([Heads]): the settings of a result lane, on its facts line, and a
-//! spectrogram's channel switch.
+//! What the panel puts on a lane's head ([Heads]): the settings of a result lane, on its facts line, a spectrogram's
+//! channel switch, and the sign, M and S of a sound track.
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::sounds::{self, SoundHead};
 use egui::{ScrollArea, Ui, WidgetInfo, WidgetType};
 use eventfull_timeline::widget::LaneActionChosen;
 use sw_capture::eventfull_store::LaneTrack;
@@ -20,20 +22,31 @@ pub(crate) struct Heads {
     pub(crate) texts: Vec<Head>,
     /// The channel switch of each spectrogram of a series with several channels (TL-284).
     pub(crate) channels: Vec<ChannelSwitch>,
+    /// What each sound track of the project shown does as the timeline plays (FILE-19); the web build plays none.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) sounds: Vec<SoundHead>,
 }
 
 impl Heads {
-    /// Whether no head has a switch on it.
+    /// Whether no head has a switch or a button on it.
     pub(crate) fn no_switch(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        if !self.sounds.is_empty() {
+            return false;
+        }
         self.channels.is_empty()
     }
 
-    /// Adds what the head of `track` has to `ui`, a right-to-left row; the lane menu's entry that stands for the
-    /// channel picked, if one was.
+    /// Adds what the head of `track` has to `ui`, a right-to-left row; the lane menu's entry that stands for
+    /// the channel picked or the button clicked, if one was.
     pub(crate) fn show(&self, track: LaneTrack, ui: &mut Ui) -> Option<LaneActionChosen> {
+        #[cfg(not(target_arch = "wasm32"))]
+        let button = self.sounds.iter().find(|head| sounds::is_on(head, track)).and_then(|head| head.show(ui));
+        #[cfg(target_arch = "wasm32")]
+        let button: Option<String> = None;
         let switch = self.channels.iter().find(|switch| switch.track == track.track);
         let id = switch.and_then(|switch| channel_switch(switch, ui));
-        Some(LaneActionChosen { track, id: id? })
+        Some(LaneActionChosen { track, id: button.or(id)? })
     }
 }
 

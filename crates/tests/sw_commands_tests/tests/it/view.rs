@@ -4,9 +4,7 @@
 use crate::Bench;
 use futures_lite::StreamExt;
 use sw_api::Scopewright as _;
-use sw_api_types::{
-    ActorId, CursorId, MarkerKind, RunId, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackId, TrackRef,
-};
+use sw_api_types::{ActorId, CursorId, MarkerKind, RunId, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackId, TrackRef};
 use sw_commands::{PlayAsk, SoundsChosen};
 use sw_session_api::{History as _, Project as _, Session as _};
 use sw_view_api::{StretchJump, View as _, ViewError};

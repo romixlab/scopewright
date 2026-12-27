@@ -211,7 +211,10 @@ fn joined(sound: &TimelineSound, stream: &mut TimelineStream, count: usize) -> V
 #[test]
 fn a_slow_track_is_silent_says_so_and_holds_up_no_other() {
     let door = Arc::new(Door::default());
-    let slow = Fake { door: Some(Arc::clone(&door)), ..Fake::new(2, 0.5, [0, i64::from(u32::MAX)]) };
+    let slow = Fake {
+        door: Some(Arc::clone(&door)),
+        ..Fake::new(2, 0.5, [0, i64::from(u32::MAX)])
+    };
     let lanes = [Fake::new(1, 0.25, [0, i64::from(u32::MAX)]), slow].map(Arc::new);
     // waits for every track but the slow one
     let patience: Patience = Arc::new(|wait: &Wait<'_>| wait.missing != [TrackId(2)]);

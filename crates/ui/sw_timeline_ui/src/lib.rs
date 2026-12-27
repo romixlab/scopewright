@@ -93,6 +93,8 @@ mod scripts;
 mod selected;
 mod shown;
 #[cfg(not(target_arch = "wasm32"))]
+mod sounds;
+#[cfg(not(target_arch = "wasm32"))]
 mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
@@ -226,9 +228,13 @@ pub struct TimelinePanel {
     /// another project is open (PLAT-68).
     #[serde(skip)]
     owned: linked::Owned,
-    /// Transient: the sound device and the player of the file played last.
+    /// Transient: the sound device and the player of the sound tracks.
     #[serde(skip)]
     playback: Playback,
+    /// Transient: the sound tracks of the project shown, for their heads and for what is heard (FILE-19).
+    #[cfg(not(target_arch = "wasm32"))]
+    #[serde(skip)]
+    sounds: sounds::Sounds,
     /// Transient: the analyses of tracks in their lanes' menus, through the session's commands.
     #[cfg(not(target_arch = "wasm32"))]
     #[serde(skip)]
@@ -331,6 +337,7 @@ impl TimelinePanel {
                 drawn.tell_areas(commands, api);
             }
         }
+        self.follow_sounds(commands);
         Ok(())
     }
 
@@ -340,7 +347,6 @@ impl TimelinePanel {
         if self.empty || self.drawn.as_ref().is_some_and(|drawn| !drawn.timeline.settled()) {
             self.empty = matches!(holds_none(commands.captures().store()), Ok(true));
         }
-        self.playback.leave_out(commands.silenced());
         Now {
             at: Tick(commands.now().raw()),
             records: commands.records(),
@@ -479,7 +485,7 @@ impl Widget for TimelinePanel {
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
         // the loop at rest, or in another timeline
         self.start.publish(ui.ctx(), key, || transport::State::of(&drawn.view, drawn.run(now), now.records));
-        transport::now::tell(ui.ctx(), key, (commands.focused(), &drawn.view, self.playback.heard()));
+        transport::now::tell(ui.ctx(), key, (commands.focused(), &drawn.view, self.playback.played_without()));
         let (mut chosen, not_drawn) = chosen(ui, shown, card);
         let scripted = scripts::after(&mut self.scripts, (ui, self.api.as_ref(), &commands), (drawn, now), &mut chosen);
         hints::tell_start(ui.ctx(), session.id);
