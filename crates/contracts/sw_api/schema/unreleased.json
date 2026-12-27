@@ -4433,6 +4433,56 @@
         ]
       }
     },
+    "session.exports.table_offers": {
+      "description": "What of the table at `path` of the project can be exported to which format, with the reason where it cannot: its rows, and what the steps found that made it. A format that never holds a table is listed with its reason too. [ExportRefused::NoTable] where no table lies there.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "path": {
+            "$ref": "#/$defs/DataPath"
+          }
+        },
+        "required": [
+          "path"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/ExportOffer"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.looks.list": {
       "description": "The tracks a script is chosen for, at most [LOOKS_MAX], and whether it shows them: check it after a choice and after a picture of the lane, as a look runs only once its lane is drawn.",
       "effects": [
@@ -20815,12 +20865,20 @@
           "description": "The levels of a spectrogram: at each step of time and each frequency."
         },
         {
+          "const": "Table",
+          "description": "The rows of a table of the project, with its columns."
+        },
+        {
+          "const": "Findings",
+          "description": "What the steps found that made a table: a row per number, with its error."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
         }
       ],
-      "description": "What of a track is exported, without its parameters.",
+      "description": "What of a track or of a table is exported, without its parameters.",
       "title": "ExportKind"
     },
     "ExportModuleInfo": {
@@ -20950,7 +21008,7 @@
       "properties": {
         "kind": {
           "$ref": "#/$defs/ExportKind",
-          "description": "What of the track."
+          "description": "What of it."
         },
         "format": {
           "type": "string",
@@ -20976,7 +21034,7 @@
         "format"
       ],
       "additionalProperties": false,
-      "description": "One thing of a track in one format, and why not where it cannot be written.",
+      "description": "One thing of a track or of a table in one format, and why not where it cannot be written.",
       "title": "ExportOffer"
     },
     "ExportPermission": {
@@ -21334,6 +21392,44 @@
           "description": "No track is named, or one is not of the kind this export takes."
         },
         {
+          "const": "NoTable",
+          "description": "The project has no table at this path: `data.list` lists its tables. A grid and a file are none."
+        },
+        {
+          "const": "TableUnread",
+          "description": "The table does not read: `data.describe` tells more of it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "TooWide": {
+              "type": "object",
+              "properties": {
+                "max": {
+                  "type": "string",
+                  "description": "The most. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+                  "x-quantity": "fixed",
+                  "x-unit": "entry",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TooWide"
+          ],
+          "additionalProperties": false,
+          "description": "The table has more than {max} columns."
+        },
+        {
+          "const": "NoFindings",
+          "description": "No recipe of steps made this table, or its steps found no number."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -21581,6 +21677,32 @@
           ],
           "additionalProperties": false,
           "description": "The levels of a span of a spectrogram."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Table": {
+              "$ref": "#/$defs/TableExport"
+            }
+          },
+          "required": [
+            "Table"
+          ],
+          "additionalProperties": false,
+          "description": "The rows of a table of the project. Its file says the conditions of the table and, where a recipe made it, the recipe with its settings and what it found."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Findings": {
+              "$ref": "#/$defs/TableExport"
+            }
+          },
+          "required": [
+            "Findings"
+          ],
+          "additionalProperties": false,
+          "description": "The bands, figures and limits that the steps found which made a table: a row per number, with its error."
         },
         {
           "type": "string",
@@ -34561,6 +34683,21 @@
       ],
       "description": "Why a table, a grid or a cell is refused.",
       "title": "TableError"
+    },
+    "TableExport": {
+      "type": "object",
+      "properties": {
+        "path": {
+          "$ref": "#/$defs/DataPath",
+          "description": "Where it lies, under `data/`."
+        }
+      },
+      "required": [
+        "path"
+      ],
+      "additionalProperties": false,
+      "description": "A table of the project, whole.",
+      "title": "TableExport"
     },
     "TakeLayout": {
       "type": "object",
