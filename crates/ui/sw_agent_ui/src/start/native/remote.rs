@@ -1,6 +1,6 @@
 //! The start of an agent on another PC (AI-32), off the UI's thread.
 
-use super::{KEEPING, Known, Order, home, random, read};
+use super::{KEEPING, Known, Order, random, read};
 use crate::running::Far;
 use std::ffi::OsStr;
 use std::fs::File;
@@ -13,15 +13,15 @@ use sw_agent::{Agents, Command, Conversation, Here, Remote, ShellEnv, Token, Tri
 const CONFIG_BYTES_MAX: u64 = 1024 * 1024;
 
 /// The program `ssh` of this PC.
-fn ssh(here: &Here, env: &ShellEnv) -> Result<PathBuf, String> {
+pub(super) fn ssh(here: &Here, env: &ShellEnv) -> Result<PathBuf, String> {
     let named = here.programs.get("ssh").map(PathBuf::as_path);
     let found = sw_agent::find("ssh", env.path().map(OsStr::new), named);
     found.map_err(|_missing| "This PC has no ssh, which starts agents on other PCs: install OpenSSH".to_owned())
 }
 
-/// The hosts the person's settings of `ssh` name; none when they cannot be read, as the person can type one.
-fn hosts() -> Vec<String> {
-    let Some(file) = home().and_then(|home| File::open(home.join(".ssh/config")).ok()) else {
+/// The hosts that `settings`, the person's of `ssh`, name; none when they cannot be read, as the person can type one.
+fn hosts(settings: Option<&Path>) -> Vec<String> {
+    let Some(file) = settings.and_then(|settings| File::open(settings).ok()) else {
         return Vec::new();
     };
     let mut text = Vec::new();
@@ -40,7 +40,7 @@ pub(super) fn known(known: Known, here: &Here, (env, agents): (&ShellEnv, &Agent
             .map_err(|why| format!("No agent of another PC can connect: {why}"))
     };
     Known {
-        hosts: hosts(),
+        hosts: hosts(agents.host().ssh_settings.as_deref()),
         remotes: here.remotes.clone(),
         closed: ssh(here, env).map(drop).and_then(|()| door()).err(),
         ..known

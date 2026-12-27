@@ -29,6 +29,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An example script measures power over supply into a table (DATA-9).
 - "Put in example data" on the Data page has a script make two small tables (DATA-1).
 - The agents' guide has a topic `data`: make, fill and read tables (DATA-9).
+- "Runs on" picks another PC for the cards of Claude, Codex, Gemini and Shell; missing programs say so (AI-32, AI-38).
 - `data.derive` makes a table of a track's events or samples, a histogram or a spectrum, over any span (DATA-7).
 - A table made from a track names its span, and says when the track shows another recording (DATA-7).
 - A right-click on a timeline selection makes a table of its events, samples, histogram or spectrum (DATA-7).

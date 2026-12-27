@@ -144,7 +144,7 @@ fn for_a_program(mut variables: HashMap<String, String>, is_inherited: impl Fn(&
 /// What the login shell says; `None` where the app's own environment is as good.
 #[cfg(unix)]
 fn asked() -> Option<Result<HashMap<String, String>, ShellEnvError>> {
-    let in_terminal = asking::is_in_terminal();
+    let in_terminal = crate::alone::is_in_terminal();
     // `setsid`, which an interactive shell needs there, comes with Linux alone. Elsewhere an app started in a terminal has
     // the terminal's environment already.
     if in_terminal && !cfg!(target_os = "linux") {
@@ -165,12 +165,11 @@ const fn asked() -> Option<Result<HashMap<String, String>, ShellEnvError>> {
 #[cfg(unix)]
 mod asking {
     use super::{ShellEnvError, parse};
-    use rustix::process::{Pid, Signal, kill_process_group};
+    use crate::alone;
     use std::collections::HashMap;
     use std::io::{BufRead as _, BufReader, Read};
-    use std::os::unix::process::CommandExt as _;
     use std::path::Path;
-    use std::process::{Child, Command, Stdio};
+    use std::process::{Child, Stdio};
     use std::sync::mpsc::{Receiver, RecvTimeoutError, sync_channel};
     use ww_si::{Bytes, Millis};
 
@@ -187,11 +186,6 @@ mod asking {
         marker: String,
     }
 
-    /// Whether the app was started in a terminal.
-    pub(super) fn is_in_terminal() -> bool {
-        std::fs::File::open("/dev/tty").is_ok()
-    }
-
     impl Asking {
         /// Starts `shell`. In a terminal an interactive shell takes the keyboard from the app, or stops when it cannot, so
         /// it gets a session of its own there.
@@ -203,15 +197,7 @@ mod asking {
             let mut bytes = [0; 16];
             getrandom::fill(&mut bytes).ok().ok_or(ShellEnvError::NotStarted)?;
             let marker = format!("{:032x}", u128::from_be_bytes(bytes));
-            let mut command = if in_terminal {
-                let mut command = Command::new("setsid");
-                command.arg(shell);
-                command
-            } else {
-                let mut command = Command::new(shell);
-                command.process_group(0);
-                command
-            };
+            let mut command = alone::command(shell, in_terminal);
             command.args(["-l", "-i", "-c", &question(&marker)]);
             command.stdin(Stdio::null()).stdout(Stdio::piped()).stderr(Stdio::null());
             let mut shell = command.spawn().ok().ok_or(ShellEnvError::NotStarted)?;
@@ -225,7 +211,7 @@ mod asking {
             });
             let mut asking = Self { shell, output, marker };
             if reader.is_err() {
-                asking.end();
+                alone::end(&mut asking.shell);
                 return Err(ShellEnvError::NotStarted);
             }
             Ok(asking)
@@ -238,20 +224,12 @@ mod asking {
         /// [ShellEnvError::TimedOut] or [ShellEnvError::Unread].
         pub(super) fn answer(&mut self, wait: Millis<u32>) -> Result<HashMap<String, String>, ShellEnvError> {
             let output = self.output.recv_timeout(wait.into());
-            self.end();
+            alone::end(&mut self.shell);
             match output {
                 Ok(output) => parse(&output, &self.marker),
                 Err(RecvTimeoutError::Timeout) => Err(ShellEnvError::TimedOut),
                 Err(RecvTimeoutError::Disconnected) => Err(ShellEnvError::Unread),
             }
-        }
-
-        /// Kills the shell and what it started, which may hold the pipe open. One that is gone already needs no signal.
-        fn end(&mut self) {
-            // Before the wait: until then no other process gets the number.
-            let _signalled = kill_process_group(Pid::from_child(&self.shell), Signal::KILL);
-            let _killed = self.shell.kill();
-            let _waited = self.shell.wait();
         }
     }
 

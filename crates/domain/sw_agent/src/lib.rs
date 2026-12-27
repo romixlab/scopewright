@@ -8,8 +8,11 @@
 //!
 //! Nothing here changes what an agent trusts, its sandbox or its permissions.
 
+#[cfg(any(unix, windows))]
+mod alone;
 mod ask;
 mod command;
+mod far_look;
 mod find;
 mod kept;
 mod life;
@@ -23,6 +26,9 @@ mod token;
 
 pub use ask::{LINE_MAX, line_of};
 pub use command::{Command, Conversation, Launch, SplitError, command, connect_gemini, split};
+#[cfg(any(unix, windows))]
+pub use far_look::look_there;
+pub use far_look::{FarPrograms, LOOK_WAIT_MAX, LookError};
 pub use find::{NotFound, expanded, find, find_in};
 pub use kept::{FOLDERS_MAX, HERE_MAX, Here, KeptError, KeptHere, KeptTile, ProjectFolder};
 #[cfg(not(target_arch = "wasm32"))]
@@ -35,7 +41,7 @@ pub use presets::{Preset, is_instructions};
 pub use proof::{End, Nonces, PROOF_TEXT_LEN, PROOF_WORD};
 pub use remote::{
     ADDRESS_VARIABLE, CONFIG_VARIABLE, HOSTS_MAX, Handover, MCP_VARIABLE, REMOTES_MAX, RUN_VARIABLE, Remote, RemoteError, Trip, hosts,
-    remote_command,
+    remote_command, short_host,
 };
 pub use shell_env::{ENV_WAIT_MAX, ShellEnv, ShellEnvError, parse as parse_env};
 pub use token::{Held, OtherPc, Seat, TOKEN_TEXT_LEN, TileId, Token};

@@ -14,14 +14,18 @@ use ve_theme::{ActionButton, Tip, Tone, UiExt as _, props};
 
 mod cards;
 mod folder;
+mod looked;
 #[cfg(test)]
 mod looks;
 #[cfg(not(target_arch = "wasm32"))]
 mod native;
 mod panel;
+mod pcs;
 mod place;
 mod remote;
 mod shared;
+#[cfg(test)]
+mod there;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use native::{Begun, starting};
 pub(crate) use panel::What;
@@ -51,7 +55,7 @@ const CONNECT_ROWS: f32 = 8.0;
 pub(crate) enum Place {
     /// On this PC.
     Here,
-    /// On the PC in the page's fields.
+    /// On the other PC that is set to start next.
     There,
     /// Where the tile's last one ran.
     Same,
@@ -143,6 +147,10 @@ pub(crate) struct StartPage {
     project: Option<Project>,
     /// What is set for all pages.
     picks: shared::Picks,
+    /// How the look at the picked PC stands; `None` before it, and for this PC.
+    there: Option<looked::Look>,
+    /// The part of a PC's name to find it by.
+    search: String,
     /// The name of the agent on another PC to forget at the next look at this PC.
     forgets: Option<String>,
     /// The look that runs was asked for by the person: the panels look again after it.
@@ -169,6 +177,13 @@ fn field(ui: &mut Ui, text: &mut String, (name, hint, tip): (&str, &str, &str)) 
     let is_changed = field.changed();
     Tip::new(name).text(tip).show(field);
     is_changed
+}
+
+/// Draws the link to the `page` that tells how to install `name`.
+fn install_link(ui: &mut Ui, name: &str, page: &str) {
+    let label = format!("How to install {name}");
+    let link = ui.hyperlink_to(label.as_str(), page);
+    Tip::new(label).text(format!("Opens {page} in your browser")).show(link);
 }
 
 /// `command` as one line a person reads: a word with anything special in it stands in quotes.
@@ -255,12 +270,8 @@ impl StartPage {
     fn page(&mut self, ui: &mut Ui) -> Option<Asked> {
         ui.section_header("Start an agent", "A program that runs in this tile and works on this project with you");
         self.notices(ui);
-        self.folder_ui(ui);
-        let mut asked = None;
-        for preset in Preset::ALL {
-            asked = self.row(ui, preset).or(asked);
-        }
-        self.command_line_ui(ui);
+        self.pcs_ui(ui);
+        let mut asked = self.rows(ui);
         asked = self.far_ui(ui).or(asked);
         let again = ActionButton::new("Look again", "Looks for the programs once more, such as after you installed one");
         let why = if !self.is_known {
@@ -271,6 +282,24 @@ impl StartPage {
         if ui.add(again.disabled_because(self.build.0.or(why))).clicked() {
             asked = Some(Asked::Look);
         }
+        asked
+    }
+
+    /// Draws the folder and the programs of the picked PC.
+    fn rows(&mut self, ui: &mut Ui) -> Option<Asked> {
+        let mut asked = None;
+        if let Some(pc) = self.picks.pc.clone() {
+            self.pc_folder_ui(ui);
+            for preset in Preset::ALL {
+                asked = self.far_row(ui, &pc, preset).or(asked);
+            }
+            return asked;
+        }
+        self.folder_ui(ui);
+        for preset in Preset::ALL {
+            asked = self.row(ui, preset).or(asked);
+        }
+        self.command_line_ui(ui);
         asked
     }
 
@@ -341,9 +370,7 @@ impl StartPage {
         let name = preset.name();
         let program = preset.program()?;
         if let Some(page) = preset.install_page() {
-            let label = format!("How to install {name}");
-            let link = ui.hyperlink_to(label.as_str(), page);
-            Tip::new(label).text(format!("Opens {page} in your browser")).show(link);
+            install_link(ui, name, page);
         }
         let given = self.picks.given.get(program).map(|path| path.display().to_string()).unwrap_or_default();
         if !given.is_empty() {

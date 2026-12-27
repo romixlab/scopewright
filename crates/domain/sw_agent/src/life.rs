@@ -280,6 +280,8 @@ pub struct Host {
     pub projects: Option<PathBuf>,
     /// The app's own program, as the app started: once an update replaced the file, the system names one that is gone.
     pub app: Option<PathBuf>,
+    /// The person's settings of `ssh`, whose hosts a program may start on (AI-32); `None` for an app that offers none.
+    pub ssh_settings: Option<PathBuf>,
     /// Whether a new conversation of Claude or Codex starts with a short prompt (AI-30).
     pub greets: bool,
 }
@@ -382,6 +384,11 @@ impl Agents {
     /// Notes the folder this app keeps projects in.
     pub fn keep_projects_in(&self, folder: PathBuf) {
         self.host.lock().unwrap_or_else(PoisonError::into_inner).projects = Some(folder);
+    }
+
+    /// Notes the file whose hosts are offered as other PCs.
+    pub fn offer_hosts_of(&self, ssh_settings: PathBuf) {
+        self.host.lock().unwrap_or_else(PoisonError::into_inner).ssh_settings = Some(ssh_settings);
     }
 
     /// Notes whether a new conversation starts with a short prompt.
