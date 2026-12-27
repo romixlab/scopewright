@@ -1,15 +1,20 @@
 //! The shared view: what the person sees, and where each actor points.
 //!
 //! The selection, the cursors and the visible range are the person's. An agent or a tool moves them only while the
-//! person follows it (Q7); its own pointer it sets at any time. View state is transient: never logged, undone or
+//! person follows it (Q7), and a script that play started until the person moves the view by hand (SCR-13); its own
+//! pointer it sets at any time. View state is transient: never logged, undone or
 //! saved, except the layout's view settings.
 
+use crate::tour::{Tour, WaitNumber};
+use core::task::{Context, Poll};
 use std::collections::BTreeMap;
 use sw_api_types::{
     ActorId, ActorKind, CursorId, Cursors, LAYOUT_NAME_MAX, SelectionOwned, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange,
     TrackRef, ViewStateOwned, VisibleRangeOwned, WidgetRefOwned,
 };
-use sw_view_api::{ActivityOwned, NOTE_MAX, PRESENCE_MAX, PresenceEntryOwned, PresenceOwned, ViewError};
+use sw_view_api::{
+    ActivityOwned, CAPTION_MAX, CaptionOwned, NOTE_MAX, PRESENCE_MAX, PlayCourse, PlayTold, PresenceEntryOwned, PresenceOwned, ViewError,
+};
 use ww_api::prelude::MaxLen;
 use ww_si::{Millis, Nanos};
 
@@ -61,11 +66,18 @@ struct Present {
     activity: ActivityOwned,
     /// The person's view takes its moves.
     followed: bool,
+    /// Play started it from an entry the person agreed to: the view takes its moves until the person's hand is on it.
+    led: bool,
 }
 
 impl Default for Present {
     fn default() -> Self {
-        Self { pointer: None, activity: ActivityOwned::Idle, followed: false }
+        Self {
+            pointer: None,
+            activity: ActivityOwned::Idle,
+            followed: false,
+            led: false,
+        }
     }
 }
 
@@ -128,6 +140,9 @@ pub struct View {
     play: Option<(Asked, SessionTime)>,
     /// The tracks whose sound the timeline leaves out as it plays.
     silenced: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>,
+    /// The person moved the view by hand since play started a script last.
+    in_hand: bool,
+    tour: Tour,
 }
 
 impl Default for View {
@@ -146,6 +161,8 @@ impl Default for View {
             person: None,
             play: None,
             silenced: empty(),
+            in_hand: false,
+            tour: Tour::default(),
         }
     }
 }
@@ -190,6 +207,9 @@ impl View {
     /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
     pub fn ask_play(&mut self, by: Mover, ask: PlayAsk, now: SessionTime) -> Result<(), ViewError> {
         self.may_move(by)?;
+        if by.kind == ActorKind::Person && matches!(ask, PlayAsk::Glide { .. }) {
+            self.take_over();
+        }
         let by = (by.kind != ActorKind::Person).then_some(by.actor);
         self.play = Some((Asked { ask, by }, now));
         Ok(())
@@ -252,14 +272,123 @@ impl View {
         if on {
             self.present_mut(actor)?.followed = true;
         } else if let Some(present) = self.present.get_mut(&actor) {
-            present.followed = false;
+            (present.followed, present.led) = (false, false);
         }
         Ok(())
     }
 
-    /// Whether the person follows `actor`.
+    /// Lets `actor`, a script that play just started from an entry the person agreed to, move the view until it leaves or
+    /// the person moves the view by hand ([Self::take_over]). The others that play started move it again too.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::Limit] when [PRESENCE_MAX] other actors are present.
+    pub fn lead(&mut self, actor: ActorId) -> Result<(), ViewError> {
+        self.present_mut(actor)?.led = true;
+        self.in_hand = false;
+        Ok(())
+    }
+
+    /// Whether play started `actor`, as [Self::lead] said, whoever moves the view now.
+    pub fn is_led(&self, actor: ActorId) -> bool {
+        self.present.get(&actor).is_some_and(|present| present.led)
+    }
+
+    /// Whether a script that play started may move the view now.
+    pub fn is_toured(&self) -> bool {
+        !self.in_hand && self.present.values().any(|present| present.led)
+    }
+
+    /// The person moved the view or a tile by hand: the scripts that play started move the view no more, until play starts
+    /// the next one. Whether one could until now.
+    pub fn take_over(&mut self) -> bool {
+        let was_toured = self.is_toured();
+        self.in_hand |= was_toured;
+        was_toured
+    }
+
+    /// Whether the view takes the moves of `actor`.
     pub(crate) fn follows(&self, actor: ActorId) -> bool {
-        self.present.get(&actor).is_some_and(|present| present.followed)
+        self.present.get(&actor).is_some_and(|present| self.takes_moves_of(present))
+    }
+
+    const fn takes_moves_of(&self, present: &Present) -> bool {
+        present.followed || (present.led && !self.in_hand)
+    }
+
+    /// The caption under the timeline.
+    pub fn caption(&self) -> Option<CaptionOwned> {
+        self.tour.caption()
+    }
+
+    /// Sets the caption under the timeline; an empty text takes it away.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
+    pub fn say(&mut self, by: Mover, text: MaxLen<String, CAPTION_MAX>) -> Result<(), ViewError> {
+        self.may_move(by)?;
+        self.tour.say(by.actor, text);
+        Ok(())
+    }
+
+    /// Shows `text` with Next at `now` and pauses play; `None` while another waits already. The caller asks
+    /// [Self::poll_wait] when it is over, and ends it with [Self::end_wait].
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
+    pub fn wait(&mut self, by: Mover, text: MaxLen<String, CAPTION_MAX>, now: SessionTime) -> Result<Option<WaitNumber>, ViewError> {
+        self.may_move(by)?;
+        let number = self.tour.wait(by.actor, text);
+        if number.is_some() && self.tour.plays() {
+            self.play = Some((pause_for(by.actor), now));
+        }
+        Ok(number)
+    }
+
+    /// Ready once the wait `number` is over: true when Next ended it, false when it was dropped.
+    pub fn poll_wait(&mut self, number: WaitNumber, cx: &Context<'_>) -> Poll<bool> {
+        self.tour.poll(number, cx)
+    }
+
+    /// Ends the wait `number`, whose call is gone; whether it still stood. Play stays paused.
+    pub fn end_wait(&mut self, number: WaitNumber) -> bool {
+        self.tour.end_wait(number)
+    }
+
+    /// Presses Next at `now`: play goes on for whoever played, from where the playhead is, unless the person plays already.
+    /// Whether somebody waited.
+    pub fn press_next(&mut self, now: SessionTime) -> bool {
+        let Some(pressed) = self.tour.press() else { return false };
+        let Some(course) = pressed.goes_on else { return true };
+        let pause = pause_for(pressed.by);
+        // the timeline did not take the pause yet: it plays on without one
+        if self.play.take_if(|(asked, _)| *asked == pause).is_none() {
+            self.play = Some((self.going_on(&course), now));
+        }
+        true
+    }
+
+    /// Takes how the timeline plays.
+    pub fn told(&mut self, told: &PlayTold) {
+        // a pause still to be taken did not make this one
+        let is_asked = |(asked, _): &(Asked, SessionTime)| asked.ask == PlayAsk::Pause;
+        let is_at_end = self.play.as_ref().is_some_and(is_asked);
+        self.tour.told(told, is_at_end);
+    }
+
+    /// The ask that goes on with `course` from the playhead.
+    fn going_on(&self, course: &PlayCourse) -> Asked {
+        let is_ahead = |to: &SessionTime| {
+            let Some(at) = self.state.cursors.playhead else { return true };
+            if course.speed < 0 { *to < at } else { *to > at }
+        };
+        let to = course.until.filter(is_ahead);
+        Asked {
+            ask: PlayAsk::Play { from: None, to, speed: course.speed },
+            by: course.asked_by,
+        }
     }
 
     /// Sets the pointer of `actor`, or takes it away.
@@ -296,12 +425,13 @@ impl View {
         self.present.entry(person).or_default();
     }
 
-    /// Takes the actors that are not `connected` out of the view: their pointer, their activity and the person's follow.
+    /// Takes the actors that are not `connected` out of the view: their pointer, their activity, the person's follow, their
+    /// caption and their wait for Next.
     /// Whether one was in it.
     pub fn keep_present(&mut self, connected: &[ActorId]) -> bool {
         let before = self.present.len();
         self.present.retain(|actor, _| connected.contains(actor));
-        self.present.len() != before
+        self.tour.keep(connected) || self.present.len() != before
     }
 
     /// Every present actor: its pointer, what it looks at and what it does.
@@ -311,7 +441,7 @@ impl View {
             pointer: present.pointer.as_ref().map(|pointer| pointer.target.clone()),
             looking_at: (self.person == Some(*actor)).then_some(self.state.visible.range),
             activity: present.activity.clone(),
-            followed: present.followed,
+            followed: self.takes_moves_of(present),
         });
         PresenceOwned {
             actors: MaxLen::new(entries.collect()).expect("taken up to PRESENCE_MAX"),
@@ -332,6 +462,11 @@ impl View {
         }
         Ok(self.present.entry(actor).or_default())
     }
+}
+
+/// The pause that `by` asks for while it waits for Next.
+const fn pause_for(by: ActorId) -> Asked {
+    Asked { ask: PlayAsk::Pause, by: Some(by) }
 }
 
 fn empty<T, const MAX: usize>() -> MaxLen<Vec<T>, MAX> {
