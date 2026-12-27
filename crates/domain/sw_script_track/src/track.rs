@@ -175,7 +175,7 @@ impl Track {
         {
             let mut state = locked(&self.state);
             state.is_followed = false;
-            state.engine.leave_all();
+            state.engine.forget();
             state.drop_waiting(|_| true);
         }
         self.stretches.forget();

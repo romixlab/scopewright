@@ -218,7 +218,9 @@ async fn each_way_out_of_a_span_runs_the_end_of_its_script_once() {
 async fn closing_the_project_runs_the_end_of_a_script_over_a_span() {
     let over = Over::new().await;
     over.enters().await;
-    over.bench.served.session().project().close(&Bench::person()).await.expect("closed");
+    // the entry is an unsaved change, which a plain close refuses
+    let session = over.bench.served.session();
+    session.project().discard_and_close(&Bench::person()).await.expect("closed");
     over.until("its end ran", |over| over.language.ended() == 1).await;
     assert_eq!(over.language.started(), 1);
 }
