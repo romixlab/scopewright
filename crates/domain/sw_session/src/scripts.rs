@@ -200,8 +200,8 @@ impl Tapes {
     ///
     /// # Errors
     ///
-    /// Nothing is put then: [ItemError::PathTaken] when something other than a script lies at a path, [ItemError::Encode] and
-    /// [ItemError::Store] when the project refuses.
+    /// Nothing is put then: [ItemError::PathTaken] when another script, or what is no script, lies at a path,
+    /// [ItemError::Encode] and [ItemError::Store] when the project refuses.
     pub fn restore_scripts(
         &mut self,
         by: Editor<'_>,
@@ -209,6 +209,10 @@ impl Tapes {
     ) -> Result<EntryRef, ItemError> {
         let now = self.scripts().scripts;
         let names: BTreeSet<&str> = scripts.iter().map(|(name, _)| name.as_str()).collect();
+        let numbers: BTreeSet<u32> = scripts.iter().map(|(_, script)| script.id).collect();
+        if now.iter().any(|had| names.contains(had.name.as_str()) && !numbers.contains(&had.value.id)) {
+            return Err(ItemError::PathTaken);
+        }
         let (mut puts, mut left) = (Vec::new(), Vec::new());
         for given in scripts {
             let (name, script) = given;
@@ -427,6 +431,42 @@ mod tests {
             assert!(matches!(refused, Err(ItemError::PathTaken)), "refused: {refused:?}");
         }
         assert_eq!(texts(&tapes), [pair("a", "a"), pair("b", "b")]);
+    }
+
+    #[test]
+    fn scripts_put_back_are_as_given_in_one_step_that_undo_takes_back() {
+        let mut tapes = tapes();
+        let given = [
+            (name("a"), script(1, "a")),
+            (name("b"), script(2, "b")),
+            (name("c"), script(3, "c")),
+        ];
+        tapes.bring_in(by(ANNA), &given, None).expect("put");
+        assert!(tapes.has_scripts(&given));
+        tapes
+            .put_script(by(ANNA), Some("a"), "a", &StoredScriptOwned { revision: 5, ..script(1, "changed") })
+            .expect("changed");
+        // it has the name of another one, which is gone
+        tapes.delete_script(by(ANNA), "c").expect("deleted");
+        tapes.put_script(by(ANNA), Some("b"), "c", &script(2, "b")).expect("renamed");
+        tapes.put_script(by(ANNA), None, "own", &script(5, "own")).expect("put");
+        let before = texts(&tapes);
+        assert!(!tapes.has_scripts(&given));
+
+        tapes.restore_scripts(by(ANNA), &given).expect("put back");
+        assert!(tapes.has_scripts(&given));
+        assert_eq!(texts(&tapes), [pair("a", "a"), pair("b", "b"), pair("c", "c"), pair("own", "own")]);
+        let first = tapes.scripts().scripts.into_iter().find(|had| had.value.id == 1).expect("it is there");
+        assert_eq!(first.value.revision, 6, "whoever read the text before sees that it is another one");
+        tapes.undo(by(ANNA)).expect("one step");
+        assert_eq!(texts(&tapes), before);
+
+        tapes.put_script(by(ANNA), None, "b", &script(4, "d")).expect("put");
+        let refused = tapes.restore_scripts(by(ANNA), &given);
+        assert!(
+            matches!(refused, Err(ItemError::PathTaken)),
+            "one of the person's own is not written over: {refused:?}"
+        );
     }
 
     #[test]
