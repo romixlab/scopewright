@@ -9,6 +9,9 @@ use ww_api::prelude::*;
 use ww_i2c::I2cAddress;
 use ww_si::Bytes;
 
+mod boards;
+pub use boards::*;
+
 /// Most decoders listed.
 pub const DECODERS_MAX: usize = 256;
 /// Most register maps listed.
@@ -57,6 +60,25 @@ pub trait LibraryApi {
     /// One page of a register map's registers, from the register `from` on.
     #[effect(read)]
     fn regmap(id: MaxLen<&'i str, ID_MAX>, from: Option<MaxLen<&'i str, NAME_MAX>>) -> Result<RegmapPage<'i>, LibraryError>;
+
+    /// The pictures of circuit boards, at most [BOARDS_MAX]: those of the app and those of the caller's project, which
+    /// lie in `files/boards/`. Of two with one id only the project's is listed. One that cannot be read is listed with
+    /// the reason.
+    #[effect(read)]
+    fn boards() -> Result<MaxLen<RefVec<'i, BoardInfo<'i>>, BOARDS_MAX>, LibraryError>;
+
+    /// One board with the parts that stand out on it.
+    #[effect(read)]
+    fn board(id: MaxLen<&'i str, ID_MAX>) -> Result<BoardDetail<'i>, LibraryError>;
+
+    /// One page of the pins of `part` on a board, from the pin with the number `from` on: what each is called, its net,
+    /// what it carries and which property of the device tells whether it is live.
+    #[effect(read)]
+    fn board_pins(
+        id: MaxLen<&'i str, ID_MAX>,
+        part: MaxLen<&'i str, NAME_MAX>,
+        from: Option<MaxLen<&'i str, NAME_MAX>>,
+    ) -> Result<BoardPinsPage<'i>, LibraryError>;
 
     /// The I2C buses with a saved list, by role and path, at most [I2C_LISTS_MAX].
     #[effect(read)]
@@ -205,6 +227,12 @@ pub enum LibraryError {
     Io,
     /// The file of a saved list is no list this version reads.
     NotAList,
+    /// No board of that id.
+    UnknownBoard,
+    /// The files of that board cannot be read; `library.boards` tells why.
+    BadBoard,
+    /// No part of that reference stands out on the board, or it has no pin of that number.
+    UnknownPart,
 }
 ww_api::api_error!(LibraryError);
 

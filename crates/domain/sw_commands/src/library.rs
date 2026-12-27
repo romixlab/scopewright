@@ -1,10 +1,13 @@
 //! `library`: the I2C transaction lists saved per bus (I2C-1), in the library's I2C folder of `sw_i2c`'s shelf; the
-//! decoders and the register maps from their own modules.
+//! decoders, the register maps and the boards from their own modules.
 
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::SourceRefOwned;
-use sw_library_api::{DecoderDetailOwned, DecoderInfoOwned, I2C_LISTS_MAX, I2cListOwned, LibraryError, RegmapInfoOwned, RegmapPageOwned};
+use sw_library_api::{
+    BOARDS_MAX, BoardDetailOwned, BoardInfoOwned, BoardPinsPageOwned, DecoderDetailOwned, DecoderInfoOwned, I2C_LISTS_MAX, I2cListOwned,
+    LibraryError, RegmapInfoOwned, RegmapPageOwned,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -110,6 +113,25 @@ impl sw_library_api::Library for LibraryArea<'_> {
 
     async fn regmap(&self, _cx: &CallContext, id: MaxLen<String, 64>, from: Option<MaxLen<String, 64>>) -> Reply<RegmapPageOwned> {
         crate::regmaps::page(&id, from.as_ref().map(|from| from.as_str()))
+    }
+
+    async fn boards(&self, cx: &CallContext) -> Reply<MaxLen<Vec<BoardInfoOwned>, BOARDS_MAX>> {
+        listed(crate::boards::list(&*self.process.session(cx)?).await?)
+    }
+
+    async fn board(&self, cx: &CallContext, id: MaxLen<String, 64>) -> Reply<BoardDetailOwned> {
+        crate::boards::detail(&*self.process.session(cx)?, id.into_inner()).await
+    }
+
+    async fn board_pins(
+        &self,
+        cx: &CallContext,
+        id: MaxLen<String, 64>,
+        part: MaxLen<String, 64>,
+        from: Option<MaxLen<String, 64>>,
+    ) -> Reply<BoardPinsPageOwned> {
+        let from = from.map(MaxLen::into_inner);
+        crate::boards::pins(&*self.process.session(cx)?, id.into_inner(), part.into_inner(), from).await
     }
 
     async fn i2c_lists(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<SourceRefOwned>, I2C_LISTS_MAX>> {

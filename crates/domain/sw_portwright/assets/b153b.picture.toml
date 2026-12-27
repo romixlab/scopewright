@@ -1,0 +1,343 @@
+# What the parts, nets and pins of the board b153b.board.toml are called, what each pin carries and which property of the
+# dongle says whether it is live. The keys are told in the docs of the crate sw_pcb.
+format = 1
+name = "Portwright"
+about = "The dongle from above, its plug to the left."
+turn = 270
+hide = ["TP*"]
+
+[[part]]
+ref = "J401"
+name = "Receptacle"
+about = "To the computer. Its SBU pins are the dongle’s own debug port, so a second dongle can flash this one."
+kind = "plug"
+
+[[part]]
+ref = "SW202"
+name = "Button"
+about = "The button of the dongle."
+
+[[part]]
+ref = "U701"
+name = "Relay"
+about = "The photorelay behind R1 and R2 of the header."
+
+[[part]]
+ref = "U602"
+name = "Current amplifier"
+about = "Measures the current of the plug’s VBUS."
+
+[[part]]
+ref = "U502"
+name = "Data switch"
+about = "Connects or cuts the plug’s USB data."
+
+[[part]]
+ref = "U301"
+name = "USB hub"
+about = "Its ports lead to the microcontroller, the plug and the header."
+
+[[part]]
+ref = "U501"
+name = "Port protection"
+about = "Protects the plug’s CC and SBU pins from too high a voltage."
+
+[[part]]
+ref = "U201"
+name = "Microcontroller"
+about = "Runs the firmware of the dongle."
+
+[[part]]
+ref = "SW201"
+name = "Slide switch"
+about = "The slide switch of the dongle."
+
+[[part]]
+ref = "LD201"
+name = "Red light"
+about = "A light of the dongle."
+
+[[part]]
+ref = "J702"
+name = "Expansion socket"
+about = "For a USB Power Delivery expansion board."
+kind = "header"
+
+[[part]]
+ref = "U601"
+name = "Power switch"
+about = "Switches the plug’s VBUS."
+
+[[part]]
+ref = "J701"
+name = "Header"
+about = "Twelve pins for UART, I2C, GPIO, USB, power and the relay contact."
+kind = "header"
+
+[[part]]
+ref = "J501"
+name = "Plug"
+about = "To the device."
+kind = "plug"
+
+[[part]]
+ref = "LD202"
+name = "Green light"
+about = "A light of the dongle."
+
+[[part]]
+ref = "Q702"
+name = "Header power switch"
+about = "Switches the VBUS pin of the header."
+
+[[net]]
+net = "GND"
+name = "GND"
+about = "Ground."
+carries = "ground"
+
+[[net]]
+net = "/+VBUS_RCPT"
+name = "VB"
+about = "The computer’s VBUS."
+carries = "power"
+value = "always"
+
+[[net]]
+net = "/USB Hub/USB_UP_D+"
+name = "D+"
+about = "USB data, from the computer to the hub."
+carries = "data"
+value = "always"
+
+[[net]]
+net = "/USB Hub/USB_UP_D-"
+name = "D−"
+about = "USB data, from the computer to the hub."
+carries = "data"
+value = "always"
+
+[[net]]
+net = "/USB Receptacle/CC1_J"
+name = "CC1"
+about = "Tells the computer that a device is here."
+carries = "contract"
+
+[[net]]
+net = "/USB Receptacle/CC2_J"
+name = "CC2"
+about = "Tells the computer that a device is here."
+carries = "contract"
+
+[[net]]
+net = "/USB Receptacle/SBU1_J"
+name = "SBU1"
+about = "The dongle’s own debug port."
+carries = "sideband"
+
+[[net]]
+net = "/USB Receptacle/SBU2_J"
+name = "SBU2"
+about = "The dongle’s own debug port."
+carries = "sideband"
+
+[[net]]
+net = "/Power Switch/+VBUS_PLUG"
+name = "VB"
+about = "VBUS, behind the plug’s switch and the meter."
+carries = "power"
+value = "plug.vbus"
+
+[[net]]
+net = "/USB Plug/CC1_J"
+name = "CC"
+about = "Tells the device that a source is here, and carries USB Power Delivery."
+carries = "contract"
+value = "plug.pd.state"
+
+[[net]]
+net = "/USB Plug/CC2_J"
+name = "VC"
+about = "VCONN, power for a cable’s chip; the dongle only measures it."
+carries = "power"
+
+[[net]]
+net = "/USB Plug/DJ+"
+name = "D+"
+about = "USB data, from port 2 of the hub."
+carries = "data"
+value = "plug.data"
+
+[[net]]
+net = "/USB Plug/DJ-"
+name = "D−"
+about = "USB data, from port 2 of the hub."
+carries = "data"
+value = "plug.data"
+
+[[net]]
+net = "/USB Plug/SBU_J+"
+name = "SBU1"
+about = "The first wire of the side channel."
+carries = "sideband"
+value = "sbu.function"
+
+[[net]]
+net = "/USB Plug/SBU_J-"
+name = "SBU2"
+about = "The second wire of the side channel."
+carries = "sideband"
+value = "sbu.function"
+
+[[net]]
+net = "/USB Plug/B6_D+"
+name = "pad"
+about = "A test pad on the board, nothing more."
+carries = "nothing"
+
+[[net]]
+net = "/USB Plug/B7_D-"
+name = "pad"
+about = "A test pad on the board, nothing more."
+carries = "nothing"
+
+[[net]]
+net = "/USB Plug/A2"
+name = "TX1"
+about = "Not wired in the dongle."
+carries = "nothing"
+
+[[net]]
+net = "/USB Plug/A3"
+name = "TX1"
+about = "Not wired in the dongle."
+carries = "nothing"
+
+[[net]]
+net = "/USB Plug/A10"
+name = "RX2"
+about = "Not wired in the dongle."
+carries = "nothing"
+
+[[net]]
+net = "/USB Plug/A11"
+name = "RX2"
+about = "Not wired in the dongle."
+carries = "nothing"
+
+[[net]]
+net = "/USB Plug/B2"
+name = "TX2"
+about = "Not wired in the dongle."
+carries = "nothing"
+
+[[net]]
+net = "/USB Plug/B3"
+name = "TX2"
+about = "Not wired in the dongle."
+carries = "nothing"
+
+[[net]]
+net = "/USB Plug/B10"
+name = "RX1"
+about = "Not wired in the dongle."
+carries = "nothing"
+
+[[net]]
+net = "/USB Plug/B11"
+name = "RX1"
+about = "Not wired in the dongle."
+carries = "nothing"
+
+[[net]]
+net = "/User and Exp Header/GPIO_H0_EXT"
+name = "H0"
+about = "3.3 V only: analog input or GPIO."
+carries = "signal"
+
+[[net]]
+net = "/User and Exp Header/GPIO_H1_EXT"
+name = "H1"
+about = "At VIO: UART TX, SCL or GPIO."
+carries = "signal"
+value = "header.io_function"
+
+[[net]]
+net = "/User and Exp Header/GPIO_H2_EXT"
+name = "H2"
+about = "At VIO: UART RX, SDA or GPIO."
+carries = "signal"
+value = "header.io_function"
+
+[[net]]
+net = "/User and Exp Header/GPIO_H3_EXT"
+name = "H3"
+about = "At VIO: GPIO."
+carries = "signal"
+
+[[net]]
+net = "+3V3_LDO"
+name = "3V"
+about = "3.3 V out, up to 300 mA."
+carries = "power"
+
+[[net]]
+net = "/USB Hub/USB3_D+"
+name = "D+"
+about = "USB data +, port 3 of the hub."
+carries = "data"
+
+[[net]]
+net = "/USB Hub/USB3_D-"
+name = "D−"
+about = "USB data −, port 3 of the hub."
+carries = "data"
+
+[[net]]
+net = "/User and Exp Header/+VBUS_HDR"
+name = "VB"
+about = "The computer’s VBUS, behind its own switch."
+carries = "power"
+value = "header.vbus_sw"
+
+[[net]]
+net = "/User and Exp Header/RL1_EXT"
+name = "R1"
+about = "One end of the relay contact."
+carries = "power"
+value = "header.relay"
+
+[[net]]
+net = "/User and Exp Header/RL2_EXT"
+name = "R2"
+about = "The other end of the relay contact."
+carries = "power"
+value = "header.relay"
+
+[[net]]
+net = "/User and Exp Header/PD_EXT_IO_J"
+name = "IO"
+about = "A signal of the expansion board."
+carries = "signal"
+
+[[net]]
+net = "/User and Exp Header/PWR_EN_INHIBIT_J"
+name = "INH"
+about = "The expansion board holds the plug’s power switch off with it."
+carries = "signal"
+
+[[net]]
+net = "/+VINT"
+name = "VINT"
+about = "VBUS behind the power switch, before the meter."
+carries = "power"
+
+[[pin]]
+part = "J701"
+number = "6"
+name = "G"
+
+[[pin]]
+part = "J701"
+number = "9"
+name = "G"

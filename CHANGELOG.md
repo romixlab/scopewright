@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `library.boards`, `library.board` and `library.board_pins` tell what a circuit board's parts and pins are, from its KiCad file (DEV-39).
 - A device's card shows what it did last to protect itself, when and why, and who holds its outputs (DEV-38).
 - A device's card marks outputs without a safe state declared, and firmware too old to say (DEV-38).
 - A person sets how long a hold lasts, and whether a level keeps going without a program (DEV-38).

@@ -46,7 +46,7 @@ mod snapshot;
 mod source;
 
 pub use error::{File, PcbError, Why};
-pub use naming::{Carries, Kind, Lit, Live};
+pub use naming::{Carries, Kind, Lit, Live, PARTS_MAX};
 pub use picture::{Hole, Part, Picture, Pin};
 pub use place::{Area, Mm, Point};
 pub use source::{BOARD_BYTES_MAX, PICTURE_BYTES_MAX};

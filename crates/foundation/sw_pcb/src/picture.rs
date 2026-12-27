@@ -1,6 +1,6 @@
 //! The picture of a board, ready to be drawn.
 
-use crate::naming::{Carries, Kind, Lit, Live, Naming};
+use crate::naming::{Carries, Kind, Lit, Live, Naming, PARTS_MAX};
 use crate::place::{Area, Mm, Point, Turn, View};
 use crate::snapshot::{Footprint, Side, Snapshot};
 use std::collections::{BTreeSet, HashMap};
@@ -23,7 +23,7 @@ pub struct Picture {
     pub holes: Vec<Hole>,
     /// The parts that do not stand out, each a box.
     pub small: Vec<Area>,
-    /// The parts that stand out.
+    /// The parts that stand out, at most [PARTS_MAX].
     pub parts: Vec<Part>,
 }
 
@@ -119,7 +119,11 @@ pub(crate) fn draw(snapshot: &Snapshot, naming: Option<&Naming>) -> Picture {
             let drawn = named.filter_map(|named| part(there.get(named.reference.get_ref().as_str())?, Some(naming), view));
             drawn.collect()
         }
-        None => shown().filter(|part| part.connector).filter_map(|connector| part(connector, None, view)).collect(),
+        None => shown()
+            .filter(|part| part.connector)
+            .take(PARTS_MAX)
+            .filter_map(|connector| part(connector, None, view))
+            .collect(),
     };
     let standing: BTreeSet<&str> = parts.iter().map(|part| part.reference.as_str()).collect();
     let is_small = |part: &&Footprint| {

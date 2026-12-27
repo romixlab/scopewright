@@ -8,8 +8,9 @@ use serde::Deserialize;
 use std::collections::{BTreeSet, HashMap};
 use toml::Spanned;
 
-/// Most parts that stand out, and most patterns of parts that are hidden.
-const NAMED_PARTS_MAX: usize = 200;
+/// Most parts that stand out, and most patterns of parts that are hidden. Further connectors of a board without a picture
+/// file are boxes.
+pub const PARTS_MAX: usize = 200;
 /// Most nets with a name, and most pins that differ from their net.
 const NAMED_PINS_MAX: usize = 2_000;
 
@@ -167,8 +168,8 @@ pub(crate) struct Naming {
 /// Reads the picture file `source` of the board `snapshot`.
 pub(crate) fn read(source: Source<'_>, snapshot: &Snapshot) -> Result<Naming, PcbError> {
     let written: Written = source.parse()?;
-    source.at_most(written.parts.len(), NAMED_PARTS_MAX, "named parts")?;
-    source.at_most(written.hide.len(), NAMED_PARTS_MAX, "hidden parts")?;
+    source.at_most(written.parts.len(), PARTS_MAX, "named parts")?;
+    source.at_most(written.hide.len(), PARTS_MAX, "hidden parts")?;
     source.at_most(written.nets.len(), NAMED_PINS_MAX, "named nets")?;
     source.at_most(written.pins.len(), NAMED_PINS_MAX, "named pins")?;
     let turn = match &written.turn {
