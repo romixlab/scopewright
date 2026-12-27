@@ -284,8 +284,9 @@ impl Notes {
 
     /// What to make of the frame drawn `at`, whose pixels came when `count` passes were noted.
     pub(super) fn judge(&self, at: f64, count: u64) -> Judged {
-        // the pass that brought the pixels noted the one before it a moment later
-        let last = count + 1;
+        // the pass that brought the pixels noted the one before it a moment later. One more: a tile counts as shown for a pass
+        // after it was drawn last, so only the pass after the frame's own tells whether the frame still had it
+        let last = count + 2;
         if self.count < last {
             return Judged::Later;
         }
@@ -353,12 +354,12 @@ mod tests {
     }
 
     #[test]
-    fn a_frame_waits_for_the_note_of_the_pass_that_brought_it() {
+    fn a_frame_waits_for_the_note_of_the_pass_after_it() {
         let one = spot(0.0, &[]);
         let notes = notes(0.5, vec![one.clone(), one]);
-        assert!(matches!(notes.judge(1.5, 2), Judged::Later));
-        assert!(matches!(notes.judge(1.5, 1), Judged::Good(good) if good.film == ClipSpan::new(500_000_000)));
-        assert!(matches!(notes.judge(0.5, 1), Judged::Dropped), "older than the oldest note");
+        assert!(matches!(notes.judge(1.5, 1), Judged::Later), "the pass after it is not noted");
+        assert!(matches!(notes.judge(1.0, 0), Judged::Good(good) if good.film == ClipSpan::new(0)));
+        assert!(matches!(notes.judge(0.5, 0), Judged::Dropped), "older than the oldest note");
     }
 
     #[test]
@@ -369,9 +370,9 @@ mod tests {
             ..spot(5.0, &[]).expect("a spot")
         };
         let notes = notes(0.5, vec![stood.clone(), stood, Some(moved), None]);
-        assert!(matches!(notes.judge(1.0, 1), Judged::Good(_)), "it stood");
-        assert!(matches!(notes.judge(1.5, 2), Judged::Dropped), "it moved");
-        assert!(matches!(notes.judge(2.0, 3), Judged::Dropped), "it hid");
+        assert!(matches!(notes.judge(1.0, 0), Judged::Good(_)), "it stood");
+        assert!(matches!(notes.judge(1.5, 1), Judged::Dropped), "it moved in the pass after");
+        assert!(matches!(notes.judge(2.0, 2), Judged::Dropped), "it hid in the pass after");
     }
 
     #[test]
@@ -380,7 +381,7 @@ mod tests {
         let first = spot(0.0, &[over(1.0)]).expect("a spot");
         let with = |grey: f32| Some(Spot { grey: vec![over(grey)], ..first.clone() });
         let notes = notes(0.5, vec![with(1.0), with(2.0), with(3.0), with(4.0)]);
-        let Judged::Good(good) = notes.judge(1.5, 2) else {
+        let Judged::Good(good) = notes.judge(1.5, 1) else {
             panic!("it stood")
         };
         assert_eq!(good.framing.grey, [over(2.0), over(3.0), over(1.0)], "the passes around it and the one before");
@@ -417,12 +418,12 @@ mod tests {
 
     #[test]
     fn a_film_begins_at_its_first_good_frame() {
-        let one = || spot(0.0, &[]);
-        let mut notes = notes(0.5, vec![one(), one(), one()]);
+        let one = spot(0.0, &[]);
+        let mut notes = notes(0.5, vec![one.clone(), one.clone(), one]);
         notes.begin_at(ClipSpan::new(500_000_000));
         assert_eq!(notes.film(), Some(ClipSpan::new(500_000_000)));
-        assert!(matches!(notes.judge(1.0, 1), Judged::Dropped), "before the first one");
-        assert!(matches!(notes.judge(1.5, 2), Judged::Good(good) if good.film == ClipSpan::new(0)));
+        assert!(matches!(notes.judge(1.0, 0), Judged::Dropped), "before the first one");
+        assert!(matches!(notes.judge(1.5, 1), Judged::Good(good) if good.film == ClipSpan::new(0)));
         let parts = notes.parts([ClipSpan::new(0), ClipSpan::new(1)]);
         assert_eq!(parts.first().map(|part| part.session), Some(SessionTime::new(Nanos::new(1_500_000_000))));
     }

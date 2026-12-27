@@ -125,6 +125,8 @@ impl Bench {
     /// The film the app was asked for once Export is clicked.
     fn exported(&mut self) -> (Scene, Rendering) {
         until(&mut self.h, "a video that can be made", |h| ready(h, "Export"));
+        // the choices grow the window: the click goes where the button stands then
+        self.h.run_steps(3);
         self.h.get_by_label("Export").click();
         let drawing = self.drawing.clone();
         until(&mut self.h, "the film asked for", |_| drawing.asked().is_some());

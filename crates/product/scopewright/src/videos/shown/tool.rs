@@ -47,7 +47,9 @@ enum Wanted {
 /// Draws the film tool's button, last among the tools of the window's bottom bar.
 pub(crate) fn tool(ui: &mut Ui) {
     let button = tool_button(ui, KEY, WindowTool::Film.off(true));
-    ui.ctx().data_mut(|data| data.insert_temp(button_id(ui.ctx()), button.rect));
+    // the id asks the context for its window, so it is made before the context is locked
+    let id = button_id(ui.ctx());
+    ui.ctx().data_mut(|data| data.insert_temp(id, button.rect));
     if button.clicked()
         && let Err(why) = tools::take(ui.ctx(), WindowTool::Film, true)
     {
@@ -120,7 +122,8 @@ fn draw_menu(ctx: &Context, commands: &Commands, calls: &Runtime) -> bool {
     };
     let has_project = scene::own(ctx).is_some_and(|shown| shown.session.is_some());
     let off = (!has_project).then_some("This window shows no project of its own. Click one of its tiles");
-    let beside = ctx.data(|data| data.get_temp::<Rect>(button_id(ctx)));
+    let id = button_id(ctx);
+    let beside = ctx.data(|data| data.get_temp::<Rect>(id));
     let ears = Ears { commands, calls, voices: commands.voices() };
     let films_window = menu.show(ctx, &ears, (beside, off));
     across.with(|shared: &mut Shared| shared.menu = Some((here, menu)));
