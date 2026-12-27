@@ -10,7 +10,7 @@ use sw_api::sw_api_types::SourceRefOwned;
 use sw_live::LiveItem;
 use sw_panels::{Home, LaneHost, LaneLooks};
 use sw_record_testkit::{AT_48K, Bench, POWER, SOUND, source};
-use sw_record_ui::{RECORD, RecordPanel, WIDE_FROM};
+use sw_record_ui::{RECORD, RecordPanel};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ww_si::Fixed;
 
@@ -19,6 +19,9 @@ const FED_FRAMES_MAX: usize = 1_000;
 
 /// How long a fed frame lets the session's own threads work.
 const FRAME: Duration = Duration::from_millis(5);
+
+/// A width at which the panel is wide with room to spare, in points: the window has a margin.
+const WIDE: f32 = 1000.0;
 
 /// The panel once its window told its GPU, in the first frame.
 type Shown = Option<RecordPanel>;
@@ -96,7 +99,7 @@ fn a_current_has_a_lane_of_its_averages_in_amperes_under_its_set_up() {
     assert_eq!(said(&h, &lane), None, "folded away with the set-up");
 
     click_set_up(&mut h, &input);
-    let has_unit = |h: &Harness<'_, Shown>| said(h, &lane).is_some_and(|said| said.contains("0.12") && said.contains('A'));
+    let has_unit = |h: &Harness<'_, Shown>| said(h, &lane).is_some_and(|said| said.starts_with("120") && said.ends_with("120 mA"));
     fed(&mut h, "the lane tells the current with its unit", measure, has_unit);
 
     click_set_up(&mut h, &input);
@@ -106,7 +109,7 @@ fn a_current_has_a_lane_of_its_averages_in_amperes_under_its_set_up() {
 #[test]
 fn the_wide_panel_shows_the_lane_beside_the_list_alone() {
     let bench = Bench::new();
-    let mut h = panel(&bench, WIDE_FROM);
+    let mut h = panel(&bench, WIDE);
     let input = name(&bench, &power());
     h.get_by_label(&format!("Show {input} beside the list")).click_accesskit();
     let lane = format!("Average of {input}");
