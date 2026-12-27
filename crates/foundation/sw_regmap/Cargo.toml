@@ -9,8 +9,15 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# the reader and the writer of map files (I2C-5)
+std = ["dep:serde", "dep:toml"]
+
 [dependencies]
 sw_items = { workspace = true }
+# map files
+serde = { workspace = true, optional = true }
+toml = { workspace = true, features = ["parse"], optional = true }
 
 [lints]
 workspace = true

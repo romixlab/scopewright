@@ -1,5 +1,6 @@
 //! What the register maps hold, and how their values read.
 
+mod chip_map;
 mod manual;
 
 use sw_regmap::{Access, BQ769X2, MAPS, Register, RegisterMap, Value, Width};

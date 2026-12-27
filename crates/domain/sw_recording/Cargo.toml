@@ -24,9 +24,12 @@ sw_capture = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
 sw_devices = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
+# a register read on a timer, its value as the map says (I2C-6)
+sw_i2c = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 # the analyses that follow a recording, and the job a stream that gave up leaves (TL-4)
 sw_jobs = { workspace = true }
+sw_regmap = { workspace = true }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["local"] }
 sw_session_host = { workspace = true }

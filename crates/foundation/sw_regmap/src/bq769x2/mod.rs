@@ -6,7 +6,7 @@
 mod commands;
 mod fields;
 
-use crate::map::{Access, Field, Group, Register, RegisterMap, Scale, Value, Width};
+use crate::map::{Access, Check, Field, Group, Register, RegisterMap, Scale, Value, Width};
 use commands::COMMANDS;
 
 /// The direct commands and subcommands of the BQ76952; its address is from section 9.2, page 74.
@@ -16,10 +16,14 @@ pub static BQ769X2: RegisterMap = RegisterMap {
     description: "Battery monitor and protector for 3 to 16 cells. The registers are its direct commands. \
                   The BQ76942 and BQ769142 are close relatives; the map was not checked for them.",
     address: 0x08,
+    check: Some(DEVICE_NUMBER),
     registers: REGISTERS,
     groups: GROUPS,
     commands: COMMANDS,
 };
+
+/// The subcommand DEVICE_NUMBER, 0x0001: written to 0x3e, the lower byte first, it puts the number 0x7695 at 0x40.
+const DEVICE_NUMBER: Check = Check { ask: &[0x3e, 0x01, 0x00], from: &[0x40], expect: &[0x95, 0x76] };
 
 /// The direct commands by what they are about, in the order of the manual's chapter 12.2 and Table 12-1.
 const GROUPS: &[Group] = &[
