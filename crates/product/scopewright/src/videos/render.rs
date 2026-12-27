@@ -251,6 +251,13 @@ impl Told {
     /// The film ended so.
     fn end(mut self, ended: Result<(), Halt>) {
         let Some(teller) = self.teller.take() else { return };
+        let job = match &ended {
+            Ok(()) => Ended::Done,
+            Err(Halt::Cancelled(_)) => Ended::Cancelled,
+            Err(Halt::Failed(why)) => Ended::Failed(why),
+        };
+        // the job first: who waits for the clip finds both ended
+        self.commands.render_ended(self.session, self.job, job);
         match &ended {
             Ok(()) => teller.ready(ClipEnd::Done),
             Err(Halt::Cancelled(why)) => teller.failed(why),
@@ -259,12 +266,6 @@ impl Told {
                 teller.failed(why);
             }
         }
-        let job = match &ended {
-            Ok(()) => Ended::Done,
-            Err(Halt::Cancelled(_)) => Ended::Cancelled,
-            Err(Halt::Failed(why)) => Ended::Failed(why),
-        };
-        self.commands.render_ended(self.session, self.job, job);
         self.ctx.request_repaint_of(ViewportId::ROOT);
     }
 }
