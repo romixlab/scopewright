@@ -75,7 +75,7 @@ impl Bounds {
     /// Refuses the call `op` of `ids` when the stage has no room for what it makes.
     fn room(&self, api: &ApiBundleOwned, ids: &[u32], op: &PathOp) -> Result<(), Error> {
         let name = unasked::name_of(api, ids);
-        if name == "layouts.open_widget" && self.desk.count() >= STAGE_TILES_MAX {
+        if name == "layouts.open_widget" && self.desk.is_full() {
             return Err(Error::denied(format!("a start page shows at most {STAGE_TILES_MAX} tiles")));
         }
         let more = match name.as_str() {

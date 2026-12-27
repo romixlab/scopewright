@@ -31,7 +31,7 @@ use sw_api::ScopewrightByPath;
 use sw_api_types::{SessionId, SessionSpan, SessionTime};
 use sw_capture::SessionClock;
 use sw_script::pace::Turn;
-use sw_script::{Allowance, Api, AtEnd, Limits as RunLimits, NewRun, Pace, RunOf, Started, Table, check};
+use sw_script::{Allowance, Api, AtEnd, Limits as RunLimits, NewRun, Pace, RunOf, Share, Started, Table, check};
 use sw_script_api::{ScriptId, ScriptRevision, ScriptRunId, ScriptRunOn, ScriptRunStateOwned, ScriptUse, TextPlace};
 use sw_script_track::{StartKeeper, Tried, checked_page};
 use sw_scripts::NO_LANGUAGE;
@@ -41,7 +41,7 @@ use sw_session_host::lock::locked;
 use sw_settings::MemoryFull;
 use wire_weaver::call::{BoxFuture, Error};
 use ww_api::prelude::MaxLen;
-use ww_si::{Count, Nanos, Percent, Secs};
+use ww_si::{Count, Nanos, Secs};
 
 /// How long one pass takes.
 pub const PASS: SessionSpan = SessionSpan::new(300_000_000_000);
@@ -57,7 +57,7 @@ const DATA_MAX: u64 = 64_000_000;
 /// without a command or a wait ends by the steps of the run's limits; the longest one here is for a slow machine.
 const ALLOWED: Allowance = Allowance {
     free: Nanos::new(3_000_000_000),
-    share: Percent::new(10),
+    share: Share::bounded(10),
     over: Nanos::new(10_000_000_000),
     above_max: Nanos::new(30_000_000_000),
     stretch_max: Nanos::new(10_000_000_000),

@@ -1,5 +1,6 @@
 //! The tiles of the start page's stage: where each is, as the script arranged them. The window draws them as they are here.
 
+use super::STAGE_TILES_MAX;
 use crate::Commands;
 use crate::places::Anchor;
 use crate::process::Process;
@@ -74,9 +75,10 @@ impl StageDesk {
         }
     }
 
-    /// How many tiles there are.
-    pub(super) fn count(&self) -> usize {
-        locked(&self.held).widgets.len() + 1
+    /// Whether it has as many tiles as it may.
+    pub(super) fn is_full(&self) -> bool {
+        // the timeline is a tile too
+        locked(&self.held).widgets.len() + 1 >= STAGE_TILES_MAX
     }
 
     /// Takes in the widgets that opened and closed since, and tells the session its tiles.

@@ -79,11 +79,11 @@ impl Limits {
         // about 2 s of work without a command or a wait
         const STEPS_MAX: Steps = Steps::new(200_000_000);
         const MEMORY_MAX: Count<Byte, u64> = Count::new(64_000_000);
-        const LINES_MAX: Count<Line, u32> = Count::new(1_000);
+        const START_LINES_MAX: Count<Line, u32> = Count::new(1_000);
         Self {
             steps_max: self.steps_max.min(STEPS_MAX),
             memory_max: self.memory_max.min(MEMORY_MAX),
-            lines_max: self.lines_max.min(LINES_MAX),
+            lines_max: self.lines_max.min(START_LINES_MAX),
             output_file_max: Count::new(0),
             ..self
         }

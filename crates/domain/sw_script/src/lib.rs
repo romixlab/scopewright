@@ -64,7 +64,7 @@ pub use language::{Checked, Fault, FaultKind, Language, Named, Noted};
 pub use limits::{Limits, Steps};
 pub use look::Look;
 pub use names::{Callable, Names};
-pub use pace::{Allowance, Pace};
+pub use pace::{Allowance, Pace, Share};
 pub use run::{AtEnd, NewRun, RunOf, Runs, StartError, Started, Time};
 pub use run_host::RunHost;
 pub use safe::Safe;

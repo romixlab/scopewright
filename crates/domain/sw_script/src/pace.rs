@@ -8,7 +8,11 @@
 use crate::lock::locked;
 use std::sync::Mutex;
 use sw_api_types::SessionTime;
-use ww_si::{Nanos, Percent};
+use ww_si::Nanos;
+use ww_si::exact_units::{Fixed, Range, prefix::Centi, units::Ratio};
+
+/// A share of one core, never none.
+pub type Share = Fixed<Ratio, Centi, u8, Range<1, 100>>;
 
 /// How much work is allowed.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -16,7 +20,7 @@ pub struct Allowance {
     /// The first work, which is free: the script sets its scene up.
     pub free: Nanos<i64>,
     /// The share of one core it may take, averaged over [Self::over].
-    pub share: Percent<u8>,
+    pub share: Share,
     /// The time the share is averaged over.
     pub over: Nanos<i64>,
     /// Longest it stays above the share, although it is held.
@@ -133,12 +137,12 @@ impl Pace {
         if work.why.is_some() {
             return Turn::End;
         }
-        let over = work.level.saturating_sub(self.level_max());
-        if over <= 0 {
+        let excess = work.level.saturating_sub(self.level_max());
+        if excess <= 0 {
             return Turn::On;
         }
-        let share = i64::from(self.allowed.share.get()).max(1);
-        let until = now.raw().saturating_add((over / share + 1).saturating_mul(100));
+        let share = i64::from(self.allowed.share.get());
+        let until = now.raw().saturating_add((excess / share + 1).saturating_mul(100));
         Turn::Hold(SessionTime::new(Nanos::new(until)))
     }
 
@@ -151,9 +155,9 @@ impl Pace {
 
 #[cfg(test)]
 mod tests {
-    use super::{Allowance, Pace, Turn};
+    use super::{Allowance, Pace, Share, Turn};
     use sw_api_types::SessionTime;
-    use ww_si::{Nanos, Percent};
+    use ww_si::Nanos;
 
     const MS: i64 = 1_000_000;
 
@@ -161,7 +165,7 @@ mod tests {
     fn pace() -> Pace {
         Pace::new(Allowance {
             free: Nanos::new(3_000 * MS),
-            share: Percent::new(10),
+            share: Share::bounded(10),
             over: Nanos::new(10_000 * MS),
             above_max: Nanos::new(30_000 * MS),
             stretch_max: Nanos::new(10_000 * MS),

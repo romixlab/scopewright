@@ -7,14 +7,14 @@ use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, Settings};
 use sw_api_types::{SessionSpan, SessionTime};
 use sw_script::pace::Turn;
-use sw_script::{Allowance, CommandKind, Pace, unasked};
+use sw_script::{Allowance, CommandKind, Pace, Share, unasked};
 use sw_session_host::host::{Clock, Tasks};
 use sw_session_host::lock::locked;
 use sw_session_host::{SystemClock, Threads};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathOp};
 use wire_weaver::call::BoxFuture;
-use ww_si::{Nanos, Percent};
+use ww_si::Nanos;
 
 fn commands() -> Commands {
     let clock = Arc::new(SystemClock::new());
@@ -79,7 +79,7 @@ fn the_work_of_an_analysis_counts_towards_the_share_of_the_script() {
     let clock = Arc::new(Moved::default());
     let pace = Arc::new(Pace::new(Allowance {
         free: Nanos::new(0),
-        share: Percent::new(10),
+        share: Share::bounded(10),
         over: Nanos::new(1_000),
         above_max: Nanos::new(1_000_000),
         stretch_max: Nanos::new(1_000_000),
