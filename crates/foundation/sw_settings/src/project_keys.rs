@@ -338,8 +338,11 @@ fn read(key: &str, value: &str) -> Result<Settings, String> {
     };
     let tool = tool(env!("CARGO_PKG_VERSION"));
     let loaded = tool.layers().text(Layer::Project, "the project", &format!("{key} = {value}")).resolve();
-    match loaded.problems.first() {
-        Some(problem) => Err(problem.to_string()),
+    if let Some(problem) = loaded.problems.first() {
+        return Err(problem.to_string());
+    }
+    match loaded.settings.bursts.unread().next() {
+        Some(unread) => Err(unread.to_string()),
         None => Ok(loaded.settings),
     }
 }
@@ -435,6 +438,36 @@ mod tests {
 
         let (settings, became) = base(file, &[("SCOPEWRIGHT_TIMELINE_FOLD_LANES", "false")]).with(&values);
         assert_eq!(became, [Became::Overruled(Later::Environment), Became::Used]);
+        assert!(!settings.timeline.fold_lanes);
+    }
+
+    #[test]
+    fn presets_an_older_version_kept_in_a_project_still_read() {
+        let kept = "[{ name = \"Relay\", channel = 1, short = \"0.0003 s\", long = \"0.75 s\", \
+                    level = { on = \"-52.5 dB\", off = \"-60 dB\" }, gap = \"0.004 s\", longest = \"0.2 s\", fft = 1024 }]";
+        let (settings, became) = Base::default().with(&[value("bursts.presets", kept)]);
+        assert_eq!(became, [Became::Used]);
+        let [relay] = &settings.bursts.presets[..] else {
+            panic!("{:?}", settings.bursts)
+        };
+        assert_eq!(
+            (relay.short.get(), relay.long.get(), relay.gap.get(), relay.longest.get()),
+            (300, 750_000, 4_000, 200_000)
+        );
+        assert_eq!(relay.level.map(|level| (level.on.get(), level.off.get())), Some((-525, -600)));
+        assert_eq!((relay.name.as_str(), relay.channel, relay.ratio, relay.fft.get()), ("Relay", 1, None, 1024));
+    }
+
+    #[test]
+    fn a_preset_of_a_project_that_does_not_read_is_named_and_its_other_settings_stay() {
+        let kept = "[{ name = \"Relay\", channel = 1, short = \"0.0003 V\", long = \"0.75 s\", \
+                    gap = \"0.004 s\", longest = \"0.2 s\", fft = 1024 }]";
+        let values = [value("bursts.presets", kept), value("timeline.fold_lanes", "false")];
+        let base = Base::default();
+        let (settings, became) = base.with(&values);
+        assert!(matches!(&became[0], Became::Wrong(why) if why.contains("`bursts.presets.0.short`")), "{became:?}");
+        assert_eq!(became[1], Became::Used);
+        assert_eq!(settings.bursts, base.settings().bursts, "the person's presets stay");
         assert!(!settings.timeline.fold_lanes);
     }
 

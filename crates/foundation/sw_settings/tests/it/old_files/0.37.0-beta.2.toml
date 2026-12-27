@@ -1,0 +1,149 @@
+# Settings as Scopewright 0.37.0-beta.2 writes them, made up for the test: every setting has a value that is not its default.
+
+[mcp]
+socket = false
+list_page_max = 250
+batch_max = 32
+reply_max = 131072
+greet = false
+remote_port = 47300
+
+[agents]
+read_anywhere = false
+write_anywhere = true
+
+[scripts]
+confirm = "each_risky"
+at_end = "put_back"
+
+[[bursts.presets]]
+name = "Relay"
+channel = 1
+short = "0.000333 s"
+long = "0.75 s"
+gap = "0.004001 s"
+longest = "0.2 s"
+fft = 1024
+
+[bursts.presets.level]
+on = "-52.5 dB"
+off = "-60 dB"
+
+[bursts.presets.ratio]
+on = "9.1 dB"
+off = "0 dB"
+
+[[bursts.presets]]
+name = "Knock"
+channel = 0
+short = "0.001 s"
+long = "2 s"
+gap = "0.02 s"
+longest = "4294.967295 s"
+fft = 64
+
+[bursts.presets.ratio]
+on = "18 dB"
+off = "-0.5 dB"
+
+[session]
+new_tape_offer_bytes = 1073741824
+import_spill_bytes = 67108864
+memory_full = "drop_oldest"
+memory_warn = 120
+open_max = 4
+untitled_keep_days = 30
+fold_from = 60
+threads = 3
+added_max = 2147483648
+adc_read_every_ms = 20
+
+[session.spill_bytes]
+bytes = 536870912
+
+[session.spill_idle]
+secs = 90
+
+[session.memory_max]
+share = 50
+
+[calls]
+calls_max = 16
+follows_max = 8
+follow_queue_max = 256
+slow_after = 2000
+poll_slow = 40
+tries_max = 2
+retry_wait = 100
+retry_wait_max = 1000
+
+[calls.slow_frame]
+millis = 120
+
+[projects]
+similar_opens = "compare"
+
+[analysis.spectrogram]
+save = "always"
+added = "wait"
+
+[analysis.bursts]
+save = "never"
+added = "wait"
+
+[analysis.rate]
+save = { under = 1048576 }
+added = "wait"
+
+[analysis.filter]
+save = "never"
+added = "wait"
+
+[analysis.heat_map]
+save = "never"
+added = "wait"
+
+[analysis.operator]
+save = "never"
+added = "wait"
+
+[analysis.script]
+save = "never"
+added = "wait"
+
+[updates]
+mode = "notify"
+channel = "beta"
+check_interval_hours = 12
+keep_releases = 5
+download_max = 268435456
+start_delay = 60
+connect_timeout = 5
+manifest_timeout = 15
+stall_timeout = 20
+
+[start]
+demo_loop = false
+
+[timeline]
+spectrogram_levels = "80 dB"
+fold_lanes = false
+folded_height = 28
+spotlight = false
+spotlight_animation = 150
+torch_width = 40
+card_update = 250
+xy_samples_max = 1000000
+
+[exports]
+answer_max = 30
+
+[exports.groups."eventfull.csv"]
+separator = "semicolon"
+
+[record]
+default_rate = "96000 Hz"
+level_from = "-30.5 dB"
+level_to = "-3 dB"
+level_window = "10 s"
+level_hold = "1.5 s"

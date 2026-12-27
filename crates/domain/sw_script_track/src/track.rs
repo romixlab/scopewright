@@ -320,12 +320,7 @@ impl Track {
 impl State {
     /// What of `entries` is due at `now`, and the entries whose script is to stand ready. The runs of `ending` were left and
     /// still go on. While a bench run holds the bench, play starts none.
-    fn step(
-        &mut self,
-        (entries, now): (&[Entry], SessionTime),
-        ending: &[EntryRef],
-        is_benched: bool,
-    ) -> (Step, Vec<EntryRef>) {
+    fn step(&mut self, (entries, now): (&[Entry], SessionTime), ending: &[EntryRef], is_benched: bool) -> (Step, Vec<EntryRef>) {
         let is_off = is_benched || self.off.is_some();
         // switched off there are none: play leaves those it is in
         let entries: &[Entry] = if is_off { &[] } else { entries };

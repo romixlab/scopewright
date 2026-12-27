@@ -544,6 +544,15 @@ fn preset_of(preset: &sw_settings::BurstsPreset) -> Result<AnalysisPresetOwned, 
 mod offers_tests {
     use super::*;
 
+    /// The settings take the values of "Clicks" for those of a preset they cannot read.
+    #[test]
+    fn the_preset_clicks_is_what_a_new_lane_starts_with() {
+        let (taken, left_out) = presets(&sw_settings::BurstsSettings::default());
+        assert_eq!(left_out, []);
+        let clicks = taken.iter().find(|preset| preset.name.as_str() == "Clicks").expect("a preset of the defaults");
+        assert!(matches!(clicks.settings, AnalysisSettingsOwned::Bursts(settings) if settings == BurstsSettings::DEFAULT));
+    }
+
     /// Bursts of channel 0 of a series of two channels, with `settings`.
     fn info(settings: BurstsSettings) -> BurstsInfo {
         let input = TrackRef {
