@@ -1,7 +1,7 @@
 //! The line of one pin.
 
 use crate::request::{Ask, Control, Set, request};
-use egui::{Align, Rect, RichText, Ui, UiBuilder, WidgetInfo, WidgetType, vec2};
+use egui::{Align, Rect, RichText, Ui, WidgetInfo, WidgetType, vec2};
 use sw_gpio::bank::{Bank, Pin, PinIndex};
 use sw_lane_ui::PanelLane;
 use sw_live::LiveItem;
@@ -23,8 +23,8 @@ const SPEEDS: f32 = 260.0;
 const HOLDER: egui::Vec2 = vec2(MODES + GAP + PULLS, 24.0);
 /// What a level is called on its lane.
 const LEVEL_WORDS: [(f64, &str); 2] = [(0.0, "low"), (1.0, "high")];
-/// The least room of the level over time, which has the rest of its row: high enough for the highest level over the lowest,
-/// and wide enough for a line beside them.
+/// The least room of the level over time: high enough for the highest level over the lowest, and wide enough for a line
+/// beside them.
 const LANE_LEAST: egui::Vec2 = vec2(56.0, 28.0);
 /// The height of a line without a lane.
 const LINE: f32 = 24.0;
@@ -34,6 +34,8 @@ const LEVEL: egui::Vec2 = vec2(12.0, 24.0);
 const PULL_AT: f32 = NAME + MODES + 2.0 * GAP;
 const DRIVE_AT: f32 = PULL_AT + PULLS + GAP;
 const LEVEL_AT: f32 = DRIVE_AT + DRIVES + GAP;
+/// The room of all that stands in a row between the pin's name and the lane.
+const CONTROLS: f32 = MODES + PULLS + DRIVES + LEVEL.x + 4.0 * GAP;
 /// The names over the columns; the modes stand under the bank's own name.
 pub(crate) const COLUMNS: [(f32, Align, &str); 3] = [
     (PULL_AT, Align::LEFT, "pull"),
@@ -66,6 +68,33 @@ pub(crate) fn item_name(path: &str, at: PinIndex, item: &str) -> String {
     format!("{path}.pin[{}].{item}", at.get())
 }
 
+/// The width from here to the end of the line, no more than is in view: controls cut by a narrow panel widen the lines after
+/// them.
+fn seen_width(ui: &Ui) -> f32 {
+    ui.available_width().min(ui.clip_rect().right() - ui.cursor().left())
+}
+
+/// Draws `add` in a line of its own, `height` high. Out of view the line only keeps its place; the one next to the view is
+/// drawn, so the Tab key reaches it, and it comes into view then.
+fn in_view(ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
+    let room = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height));
+    let next = height + ui.spacing().item_spacing.y;
+    if !ui.is_rect_visible(room.expand2(vec2(0.0, next))) {
+        ui.allocate_space(room.size());
+        return;
+    }
+    let drawn = ui.scope(|ui| {
+        // the line starts as high as its highest part, so all of it stands on one middle
+        ui.spacing_mut().interact_size.y = height;
+        add(ui);
+    });
+    let line = drawn.response.rect;
+    let focused = ui.memory(|memory| memory.focused()).and_then(|id| ui.ctx().read_response(id));
+    if focused.is_some_and(|focused| focused.gained_focus() && line.intersects(focused.rect)) {
+        ui.scroll_to_rect(line, None);
+    }
+}
+
 /// One pin of the table.
 pub(crate) struct Row<'a> {
     device: &'a DevicePanel<Bank>,
@@ -86,9 +115,13 @@ impl<'a> Row<'a> {
         Self { device, line, at, pin, name, held }
     }
 
-    /// Mode, pull, drive and level.
+    /// Mode, pull, drive and level. The level over time stands after them where the row has room for it, else in a line of its
+    /// own under them; it is never cut.
     pub fn show(&self, ui: &mut Ui, asks: &mut Vec<Ask>) {
-        self.line(ui, LANE_LEAST.y, |ui| {
+        let indent = NAME + ui.spacing().item_spacing.x;
+        let room = seen_width(ui);
+        let has_room = room >= indent + CONTROLS + LANE_LEAST.x;
+        self.line(ui, if has_room { LANE_LEAST.y } else { LINE }, |ui| {
             ui.spacing_mut().item_spacing.x = GAP;
             if let Some(held) = &self.held {
                 let text = RichText::new(held).weak();
@@ -100,7 +133,18 @@ impl<'a> Row<'a> {
             }
             self.drives(ui, asks);
             self.level(ui);
+            if has_room {
+                self.lane(ui);
+            }
         });
+        if !has_room && room >= indent + LANE_LEAST.x {
+            in_view(ui, LANE_LEAST.y, |ui| {
+                ui.horizontal(|ui| {
+                    ui.add_space(indent);
+                    self.lane(ui);
+                });
+            });
+        }
     }
 
     /// The speed of its edges.
@@ -119,25 +163,9 @@ impl<'a> Row<'a> {
         });
     }
 
-    /// The pin's name and what `add` puts beside it, `height` high. Out of view the line only keeps its place; the one next
-    /// to the view is drawn, so the Tab key reaches it, and it comes into view then.
+    /// The pin's name and what `add` puts beside it, `height` high.
     fn line(&self, ui: &mut Ui, height: f32, add: impl FnOnce(&mut Ui)) {
-        let room = Rect::from_min_size(ui.cursor().min, vec2(ui.available_width(), height));
-        let next = height + ui.spacing().item_spacing.y;
-        if !ui.is_rect_visible(room.expand2(vec2(0.0, next))) {
-            ui.allocate_space(room.size());
-            return;
-        }
-        let drawn = ui.scope(|ui| {
-            // the row starts as high as its lane, so all of it stands on one middle
-            ui.spacing_mut().interact_size.y = height;
-            row_with(ui, &self.name, NAME, add);
-        });
-        let row = drawn.response.rect;
-        let focused = ui.memory(|memory| memory.focused()).and_then(|id| ui.ctx().read_response(id));
-        if focused.is_some_and(|focused| focused.gained_focus() && row.intersects(focused.rect)) {
-            ui.scroll_to_rect(row, None);
-        }
+        in_view(ui, height, |ui| row_with(ui, &self.name, NAME, add));
     }
 
     fn modes(&self, ui: &mut Ui, asks: &mut Vec<Ask>) {
@@ -200,7 +228,7 @@ impl<'a> Row<'a> {
         asks.extend(level.map(|level| self.ask(Set::Drive(level))));
     }
 
-    /// What the pin reads, and its level over time after it.
+    /// What the pin reads.
     fn level(&self, ui: &mut Ui) {
         let about = "What the pin reads, and its last 8 s.";
         let state = match self.missing("input_level") {
@@ -221,14 +249,11 @@ impl<'a> Row<'a> {
         let said = format!("{} level {digit}", self.name);
         shown.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &said));
         Tip::new(format!("{} level", self.name)).value(digit).text(about).show(shown);
-        self.lane(ui);
     }
 
-    /// The level over time, in the rest of the row. In a narrow panel it reaches past the row's end and leaves the rows
-    /// below as wide as they are.
+    /// The level over time, in the rest of the line.
     fn lane(&self, ui: &mut Ui) {
-        let room = ui.available_rect_before_wrap();
-        let size = vec2(room.width().max(LANE_LEAST.x), LANE_LEAST.y);
+        let size = vec2(seen_width(ui), LANE_LEAST.y);
         let place = self.device.place();
         let item = LiveItem {
             role: place.role.clone(),
@@ -241,13 +266,11 @@ impl<'a> Row<'a> {
             Some(why) => Some(why),
             None => self.pin.is_off().then_some(OFF),
         };
-        let mut inner = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(room.min, size)));
         PanelLane::new(&name, &item)
             .words(&LEVEL_WORDS)
             .size(size)
             .refused(why)
-            .show(&mut inner, self.device.lanes());
-        ui.allocate_space(vec2(room.width().max(0.0), size.y));
+            .show(ui, self.device.lanes());
     }
 
     /// The state of the control `control`, which shows the pin's `item`; `why` it is of no use in the pin's mode.

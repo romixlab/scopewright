@@ -187,14 +187,26 @@ mod tests {
 
         /// The times and the bytes of the levels on the pin's track, and its gaps.
         fn track(&self) -> (Vec<(Tick, Vec<u8>)>, Vec<TickSpan>) {
-            let item = LiveItem { role: ROLE.to_owned(), name: "gpio[1].pin[3].level".to_owned() };
-            let lane = self.live.track(&item).expect("the pin has a track");
+            let lane = self.live.track(&item()).expect("the pin has a track");
             let (run, store) = (lane.run.expect("the lane names its run"), self.live.captures().store());
             let snapshot = store.snapshot().expect("the store reads");
             let track = snapshot.runs.get(&run).and_then(|run| run.tracks.get(&lane.track)).expect("the track is there");
             let read = track.items(None, store.cache()).expect("the track reads");
             let items = read.items.iter().map(|item| (Tick(item.start), item.payload.to_vec())).collect();
             (items, store.gaps(run, lane.track))
+        }
+
+        /// The level known at `at`, as the track encodes it; `None` before the first one and in a gap. A level equal to the
+        /// one before it is no item of its own: that one goes on, after a gap too.
+        fn known(&self, at: Tick) -> Option<Vec<u8>> {
+            let (items, gaps) = self.track();
+            let lane = self.live.track(&item()).expect("the pin has a track");
+            let store = self.live.captures().store();
+            let open = store.open_gap(lane.run.expect("the lane names its run"), lane.track);
+            if gaps.iter().any(|gap| gap.start() <= at && at < gap.end()) || open.is_some_and(|from| from <= at) {
+                return None;
+            }
+            items.into_iter().rev().find(|(from, _)| *from <= at).map(|(_, level)| level)
         }
 
         /// When the panel was last drawn, in milliseconds; 0 before that.
@@ -207,6 +219,11 @@ mod tests {
         }
     }
 
+    /// The level of the pin in the live values.
+    fn item() -> LiveItem {
+        LiveItem { role: ROLE.to_owned(), name: "gpio[1].pin[3].level".to_owned() }
+    }
+
     /// `ms` after the session's start.
     fn at(ms: i64) -> Tick {
         Tick(ms * 1_000_000)
@@ -216,12 +233,14 @@ mod tests {
     fn each_reading_is_given_once_at_its_arrival_a_late_round_included() {
         let mut bench = Bench::new();
         let arrivals = [at(500), at(1_000), at(2_900), at(3_400)];
-        for arrival in arrivals {
+        // the track notes changes alone, so each round finds another level
+        let levels = [Level::High, Level::Low, Level::High, Level::Low];
+        for (arrival, level) in arrivals.into_iter().zip(levels) {
             // the panel is in view and drawn while it waits
             while bench.drawn_at() + 100 < arrival.0 / 1_000_000 {
                 bench.frame(at(bench.drawn_at() + 100));
             }
-            bench.read(Level::High, arrival);
+            bench.read(level, arrival);
         }
         assert_eq!(bench.times(), arrivals, "a frame without a reading gives nothing");
     }
@@ -259,9 +278,8 @@ mod tests {
         bench.set(Mode::Input);
         bench.frame(at(1_600));
         bench.read(Level::High, at(2_000));
-        let (_, gaps) = bench.track();
-        assert_eq!(bench.times(), [at(500), at(2_000)], "a reading of a pin that is off is no level, also not later");
-        assert_has_gap(&gaps, (at(1_000), at(2_000)));
+        // a reading of a pin that is off is no level, also not later
+        assert_known_around(&bench, (at(1_000), at(2_000)));
     }
 
     #[test]
@@ -271,9 +289,7 @@ mod tests {
         bench.fail(at(1_000));
         bench.fail(at(1_500));
         bench.read(Level::High, at(2_000));
-        let (_, gaps) = bench.track();
-        assert_eq!(bench.times(), [at(500), at(2_000)]);
-        assert_has_gap(&gaps, (at(1_000), at(2_000)));
+        assert_known_around(&bench, (at(1_000), at(2_000)));
     }
 
     #[test]
@@ -296,9 +312,7 @@ mod tests {
         bench.read(Level::High, at(500));
         bench.read(Level::High, at(60_000));
         bench.read(Level::High, at(60_500));
-        let (_, gaps) = bench.track();
-        assert_eq!(bench.times(), [at(500), at(60_500)]);
-        assert_has_gap(&gaps, (at(500), at(60_500)));
+        assert_known_around(&bench, (Tick(at(500).0 + 1), at(60_500)));
     }
 
     #[test]
@@ -310,7 +324,20 @@ mod tests {
         bench.unlinked(at(1_000));
         bench.frame(at(1_500));
         bench.read(Level::High, at(2_000));
-        assert_eq!(bench.times(), [at(500), at(2_000)]);
+        assert_eq!(bench.times(), [at(500)], "the low that came with the loss is on no track");
+        assert_eq!(bench.known(at(2_000)), bench.known(at(500)));
+    }
+
+    /// The same level is known before `from` and from `to` on, and nothing between them.
+    fn assert_known_around(bench: &Bench, (from, to): (Tick, Tick)) {
+        let level = bench.known(at(500));
+        assert!(level.is_some(), "the first reading is known");
+        assert_eq!(bench.known(Tick(from.0 - 1)), level, "it goes on until then");
+        for unknown in [from, Tick(from.0 + (to.0 - from.0) / 2), Tick(to.0 - 1)] {
+            assert_eq!(bench.known(unknown), None, "nothing is known at {unknown:?}");
+        }
+        assert_eq!(bench.known(to), level);
+        assert_has_gap(&bench.track().1, (from, to));
     }
 
     /// One gap covers the time between `from` and `to` and does not reach past `to`.
