@@ -1,7 +1,7 @@
 //! `library`: the I2C transaction lists saved per bus (I2C-1), in the library's I2C folder of `sw_i2c`'s shelf; the
 //! decoders, the register maps and the boards from their own modules.
 
-use crate::host::LibraryHost;
+use crate::host::{LibraryHost, LibrarySession as _};
 use crate::{boards, decoders, regmaps};
 use std::sync::Arc;
 use sw_api_types::SourceRefOwned;

@@ -155,7 +155,7 @@ impl<H: ExportHost> sw_session_api::exports::Exports for ExportsLevel<'_, H> {
         self.let_run(cx, ("session.exports.preview", &format), &chosen, &[])?;
         let mut format = chosen?;
         let captures = session.tapes().captures().clone();
-        let origin = origin(&session, &what, self.app_version())?;
+        let origin = origin(&*session, &what, self.app_version())?;
         let describers = Arc::clone(session.describers());
         let (waits, by) = (Waits::new(), self.started_by(cx));
         let stopping = waits.stopping();
@@ -179,7 +179,7 @@ impl<H: ExportHost> sw_session_api::exports::Exports for ExportsLevel<'_, H> {
         let session = self.process.session_of(cx)?;
         let format = self.how(&session, &settings, |layers| sw_export::text_format(&self.in_use(), layers))?;
         let captures = session.tapes().captures().clone();
-        let origin = origin(&session, &what, self.app_version())?;
+        let origin = origin(&*session, &what, self.app_version())?;
         let describers = Arc::clone(session.describers());
         let work = move || {
             let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
@@ -205,7 +205,7 @@ impl<H: ExportHost> sw_session_api::exports::Exports for ExportsLevel<'_, H> {
             let mut format = chosen?;
             let path = job::file(&**self.process, cx, job::PATH, (&path.0, format.extension()))?;
             let captures = session.tapes().captures().clone();
-            let origin = origin(&session, &what, self.app_version())?;
+            let origin = origin(&*session, &what, self.app_version())?;
             let describers = Arc::clone(session.describers());
             let (waits, by) = (Waits::new(), self.started_by(cx));
             let stopping = waits.stopping();
@@ -251,7 +251,7 @@ impl<H: ExportHost> sw_session_api::exports::Exports for ExportsLevel<'_, H> {
             let path = to.path;
             let agreed = job::Agreed::new(to.others.into_iter().zip(files.iter().map(|target| target.exists)).collect());
             agreed.free(&path)?;
-            let origin = origin(&session, &what, self.app_version())?;
+            let origin = origin(&*session, &what, self.app_version())?;
             let by = self.started_by(cx);
             job::start::<H>(&session, self.me(cx)?, job::Plan { what, format, by, path, agreed, origin })
         }
