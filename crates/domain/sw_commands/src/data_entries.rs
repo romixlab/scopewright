@@ -77,7 +77,12 @@ pub(crate) async fn describe(
     }
     let store = Arc::clone(session.tapes().captures().store());
     let of = Arc::clone(&session);
-    let read = move || of.entries.describe(&store, &at.path, from_column);
+    let modules = process.modules_in_use();
+    let read = move || -> Result<EntryDetailOwned, DataError> {
+        let mut told = of.entries.describe(&store, &at.path, from_column)?;
+        sw_recipes::add_lack(&mut told.stale, &store, &modules, at.path.0.as_str());
+        Ok(told)
+    };
     blocking(&*session.tasks, TABLE_TASK, read).await?.map_err(CallError::Api)
 }
 

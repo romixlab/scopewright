@@ -5,9 +5,11 @@
 //! - [Ready::run]: its steps one after the other on a table in memory; [Ran] is what they came to.
 //! - [Ran::keep]: the result as new tables, listed together. Each holds in the record of its run what it was made by.
 //! - [made] and [stale]: how a table came to be, and whether it would come out the same now.
+//! - [Lack] and [add_lack]: a module that is gone or another one, without which a result cannot be made again.
 //!
 //! Nothing here allows a module or asks a person: that is done before.
 
+mod again;
 mod found;
 mod hand;
 mod keep;
@@ -16,6 +18,7 @@ mod ready;
 mod run;
 mod saved;
 
+pub use again::{Lack, add_lack, cannot_be_made_again};
 pub use keep::{NewResult, stored};
 pub use made::{made, stale};
 pub use ready::Ready;
