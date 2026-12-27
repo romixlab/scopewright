@@ -178,7 +178,14 @@ impl Lanes {
         }
         let channels = inputs.entry(key.clone()).or_default();
         grow(channels, key, told);
-        let drawing = Drawing { host, name, channels: channels.len(), refused: refused.as_deref() };
+        let about = about();
+        let drawing = Drawing {
+            host,
+            name,
+            channels: channels.len(),
+            about: &about,
+            refused: refused.as_deref(),
+        };
         let (first, rest) = channels.split_at(channels.len().min(UNFOLDED_MAX));
         ui.push_id("record.lanes", |ui| {
             for (at, channel) in first.iter().enumerate() {
@@ -207,6 +214,8 @@ struct Drawing<'a> {
     /// How many channels it has.
     // spirit-level: allow(exact-units-plain-number) the length of a list
     channels: usize,
+    /// What a lane draws, said on its caption and in the card at the pointer.
+    about: &'a str,
     refused: Option<&'a str>,
 }
 
@@ -221,9 +230,13 @@ impl Drawing<'_> {
             (format!("Average, channel {channel}"), format!("Average of {}, channel {channel}", self.name))
         };
         let caption = ui.muted_label(words);
-        Tip::new(name.as_str()).text(about()).show(caption);
+        Tip::new(name.as_str()).text(self.about).show(caption);
         let size = vec2(ui.available_width(), HEIGHT);
-        PanelLane::new(&name, item).size(size).refused(self.refused).show(ui, self.host);
+        PanelLane::new(&name, item)
+            .size(size)
+            .about(self.about)
+            .refused(self.refused)
+            .show(ui, self.host);
     }
 }
 
