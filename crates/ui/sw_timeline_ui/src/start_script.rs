@@ -99,11 +99,6 @@ impl OwnPage {
         true
     }
 
-    /// Whether the person's page plays here, paused included.
-    pub(crate) fn plays(&self) -> bool {
-        self.stage.is_some()
-    }
-
     /// Where the page's transport stands, for the bottom bar; `None` while none plays.
     pub(crate) fn transport(&self) -> Option<State> {
         self.stage.as_ref().map(|(_, view)| State::of_page(view.is_paused()))

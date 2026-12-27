@@ -171,7 +171,7 @@ mod tests {
         kept.keep(StartChoiceOwned::Plain).expect("chosen");
         let page = open(folder.path()).page().expect("readable");
         assert_eq!(page.plays, Told::Plain);
-        assert_eq!(page.own.as_ref().map(MaxLen::as_str), Some("view.get();"));
+        assert_eq!(page.own.as_ref().map(|own| own.as_ref()), Some("view.get();"));
     }
 
     #[test]

@@ -6,7 +6,7 @@ use sw_api_types::SessionId;
 use sw_script_api::{ScriptId, ScriptUse, Scripts as _, Start as _, StartChoiceOwned};
 
 /// What the script is called.
-pub const DESIGN_NAME: &str = "My start page";
+const DESIGN_NAME: &str = "My start page";
 
 /// What the person picks on the start page.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

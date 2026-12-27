@@ -92,10 +92,10 @@ fn the_work_of_an_analysis_counts_towards_the_share_of_the_script() {
     let (done, is_done) = futures_channel::oneshot::channel();
     let works = clock.clone();
     let work = Box::pin(async move {
-        *locked(&works.0) += SessionSpan::new(5_000).raw();
+        *locked(&works.0) += SessionSpan::new(5_000).get();
     });
     tasks.spawn("sw-analysis", work).expect("a thread");
-    let last = Box::new(move || drop(done.send(())));
+    let last = Box::new(move || done.send(()).expect("the test waits for it"));
     // the pace takes the time in as the work ends
     while pace.turn(clock.now()) == Turn::On {
         std::thread::yield_now();

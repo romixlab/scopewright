@@ -21,7 +21,7 @@ mod stretch;
 mod track;
 
 pub use card::{PLAY_WITHOUT, RUN_THEM};
-pub use design::{DESIGN_NAME, Pick, design, open_design, pick};
+pub use design::{Pick, design, open_design, pick};
 pub use lane::SCRIPTS_LANE;
 pub use menu::{NEW_SCRIPT, PUT_MENU};
 pub use open::take_script;

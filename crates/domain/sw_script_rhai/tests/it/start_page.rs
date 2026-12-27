@@ -221,7 +221,7 @@ fn the_person_alone_sets_the_page_and_only_one_that_passes() {
     block_on(start.set(&person(), StartChoiceOwned::Plain)).expect("there is a plain page");
     let kept = block_on(start.get(&person())).expect("readable");
     assert_eq!(kept.plays, StartPlays::Plain);
-    assert_eq!(kept.own.as_ref().map(MaxLen::as_str), Some("view.get();"), "the own text stays");
+    assert_eq!(kept.own.as_ref().map(|own| own.as_ref()), Some("view.get();"), "the own text stays");
 }
 
 #[test]

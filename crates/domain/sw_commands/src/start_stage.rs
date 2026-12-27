@@ -181,13 +181,14 @@ impl Shared {
         let Some(commands) = shown else { return };
         let runs = &commands.process.scripts.runs;
         for run in runs.list(commands.focused()).iter().filter(|run| run.ended.is_none()) {
-            runs.pause(run.run, is_held);
+            // one that ended since is not there any more
+            let _ = runs.pause(run.run, is_held);
         }
     }
 
     /// Whether nobody watches it play: it is off the screen, or paused.
     fn rests(&self, now: SessionTime) -> bool {
-        self.is_paused.load(Ordering::Acquire) || now.raw().saturating_sub(self.drawn.load(Ordering::Acquire)) > UNSEEN_MAX.raw()
+        self.is_paused.load(Ordering::Acquire) || now.raw().saturating_sub(self.drawn.load(Ordering::Acquire)) > UNSEEN_MAX.get()
     }
 
     /// Plays pass after pass until one stops.

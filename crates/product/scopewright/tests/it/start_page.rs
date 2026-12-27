@@ -4,7 +4,6 @@
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::path::Path;
-use sw_script_track_ui::DESIGN_NAME;
 use sw_script_ui::{TRY, USE};
 use sw_session_ui::NEW_PROJECT;
 use sw_timeline_ui::{DEMO_TITLE, EMPTY_TITLE, OWN_TITLE};

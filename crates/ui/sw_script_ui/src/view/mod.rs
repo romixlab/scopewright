@@ -16,7 +16,7 @@ use hold::Hold;
 use std::collections::VecDeque;
 use sw_agent::TileId;
 use sw_script_api::{
-    CallListId, CheckReportOwned, LeftOnOwned, OutputLineOwned, SCRIPT_TEXT_MAX, ScriptId, ScriptInfoOwned, ScriptRevision,
+    CallListId, CheckReportOwned, FindingOwned, LeftOnOwned, OutputLineOwned, SCRIPT_TEXT_MAX, ScriptId, ScriptInfoOwned, ScriptRevision,
     ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptTextOwned, ScriptUse,
 };
 use ww_si::Index;
