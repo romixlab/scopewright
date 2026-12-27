@@ -208,14 +208,7 @@ impl TableTile {
                 steps.ui(ui);
             }
             if let Some(kind) = &mut self.kind {
-                let button = if kind.is_folded() {
-                    ActionButton::new("Show the inputs", "Puts the columns, the settings and the values beside the chart again.")
-                } else {
-                    ActionButton::new("Fold the inputs", "Gives their room to the chart.")
-                };
-                if ui.add(button).clicked() {
-                    kind.fold();
-                }
+                fold_inputs(ui, kind);
             }
             for (side, name, why_not) in sides {
                 let is_folded = self.folded == side;
@@ -230,6 +223,18 @@ impl TableTile {
                 }
             }
         });
+    }
+}
+
+/// The button that folds the inputs of the chart `kind`.
+fn fold_inputs(ui: &mut Ui, kind: &mut KindView) {
+    let button = if kind.is_folded() {
+        ActionButton::new("Show the inputs", "Puts the columns, the settings and the values beside the chart again.")
+    } else {
+        ActionButton::new("Fold the inputs", "Gives their room to the chart.")
+    };
+    if ui.add(button).clicked() {
+        kind.fold();
     }
 }
 

@@ -154,7 +154,13 @@ impl Inspector {
             (Some(_), Some(detail)) => draw::Known::Detail(detail, self.ways()),
             (Some(_), None) => draw::Known::Reading,
         };
-        match draw::ui(ui, &known) {
+        let did = draw::ui(ui, &known);
+        self.follow(ui, did);
+    }
+
+    /// Does what was clicked.
+    fn follow(&mut self, ui: &Ui, did: Option<draw::Did>) {
+        match did {
             Some(draw::Did::MoreColumns) => self.ask(ui.ctx(), DetailAsked::more_columns),
             Some(draw::Did::MoreVersions) => self.ask(ui.ctx(), DetailAsked::more_versions),
             Some(draw::Did::GoBack(version)) => self.go_back(version),

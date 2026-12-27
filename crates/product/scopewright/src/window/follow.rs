@@ -183,16 +183,30 @@ impl Window {
             DataWish::KeepFile => self.files.ask_file(),
             DataWish::Paste(text) => self.paste_data(ctx, text),
             DataWish::OnTimeline(wish) => self.follow_to_timeline(ctx, wish),
-            DataWish::Entry(path) => crate::data_page::open_entry(&mut self.shell, &path),
-            DataWish::Elsewhere(at) => crate::data_page::open_elsewhere(&mut self.shell, &at),
             DataWish::Example => self.put_example_data(),
             DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
-            DataWish::Script(script) => crate::data_page::open_script(&mut self.shell, script),
-            DataWish::Step(path) => crate::data_page::open_step(&mut self.shell, &path, None),
-            DataWish::StepOf(path, step) => crate::data_page::open_step(&mut self.shell, &path, Some(step)),
-            DataWish::Recipe(path) => crate::data_page::open_recipe(&mut self.shell, &path),
+            tile => self.open_tile_of(tile),
         }
         ctx.request_repaint();
+    }
+
+    /// Opens the tile that `wish` names; one that names none is done in [Self::follow_wish].
+    fn open_tile_of(&mut self, wish: DataWish) {
+        let shell = &mut self.shell;
+        match wish {
+            DataWish::Entry(path) => crate::data_page::open_entry(shell, &path),
+            DataWish::Elsewhere(at) => crate::data_page::open_elsewhere(shell, &at),
+            DataWish::Script(script) => crate::data_page::open_script(shell, script),
+            DataWish::Step(path) => crate::data_page::open_step(shell, &path, None),
+            DataWish::StepOf(path, step) => crate::data_page::open_step(shell, &path, Some(step)),
+            DataWish::Recipe(path) => crate::data_page::open_recipe(shell, &path),
+            DataWish::Import
+            | DataWish::KeepFile
+            | DataWish::Paste(_)
+            | DataWish::OnTimeline(_)
+            | DataWish::Example
+            | DataWish::Settings => {}
+        }
     }
 
     /// Follows what the person did with the project tabs: focus one, close one (asking when unsaved), open one,

@@ -214,6 +214,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_net_ui`](crates/ui/sw_net_ui) | ui | Network panels: the packet list, the detail tree, flows |
 | [`sw_panels`](crates/ui/sw_panels) | ui | What every panel shares: the session's commands, and the window a widget is in |
 | [`sw_portwright_ui`](crates/ui/sw_portwright_ui) | ui | Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles |
+| [`sw_recipe_ui`](crates/ui/sw_recipe_ui) | ui | The panel of a recipe: its steps in order, each on or off with its settings and findings, and the menu of the steps in use |
 | [`sw_record_ui`](crates/ui/sw_record_ui) | ui | The Record panel: every input with its live level, its own record button, its set-up and its trouble |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |
 | [`sw_script_ui`](crates/ui/sw_script_ui) | ui | The script tile: the editor, the list of what a script does before it runs, its output, and Run, Pause and Stop |

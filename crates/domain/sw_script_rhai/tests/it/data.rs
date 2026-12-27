@@ -160,7 +160,7 @@ fn a_cell_that_does_not_fit_its_column_is_refused() {
         (r#"t.row(q("5 V"), q("91 %"), "pass");"#, "column `load`"),
         (r#"t.row(q("5 A"), q("91 %"), 7);"#, "column `verdict`: it takes a text"),
         (r#"t.row(q("5 A"), q("91 %"));"#, "it has 3 cells (load, efficiency, verdict), not 2"),
-        (r#"t.row(#{ lod: q("5 A") });"#, "there is no column `lod`"),
+        (r#"t.row(#{ amps: q("5 A") });"#, "there is no column `amps`"),
         // the first of the list fits
         (r#"t.rows([[q("5 A"), (), "pass"], [5, (), "pass"]]);"#, "row 1 of the list"),
     ] {
