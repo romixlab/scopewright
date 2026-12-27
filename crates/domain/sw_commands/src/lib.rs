@@ -39,6 +39,7 @@ mod demo;
 mod demo_data;
 mod demo_dongle;
 mod demo_fill;
+mod demo_parts;
 mod demo_reset;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;

@@ -69,7 +69,7 @@ pub use layout::ProjectLayoutError;
 pub use made::{
     MadeError, MadePayload, MadeRun, MadeSamples, MadeTrack, MadeTracks, NewKind, NewMade, NewSeries, Unfit, WrongTrack, made_shape,
 };
-pub use made_blocks::{BusSpans, PlainElement, PlainSeries, SampleValues};
+pub use made_blocks::{BusSpans, Levels, PlainElement, PlainSeries, SampleValues};
 pub use made_values::{Unmade, new_made, payloads, plain_series};
 pub use run::{DeviceTrack, Run, RunKind};
 pub use sounds::SoundsChosen;

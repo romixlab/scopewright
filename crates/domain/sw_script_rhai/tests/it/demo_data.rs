@@ -77,6 +77,9 @@ impl Demo {
     fn find(&mut self) {
         let tapes = block_on(self.served.session().tapes().list(&person())).expect("readable");
         self.from = tapes.first().expect("a tape a scene").start.raw();
+        // the parts are made side by side, and still lie in this order
+        let names: Vec<&str> = tapes.iter().map(|tape| tape.name.as_str()).collect();
+        assert_eq!(names, ["Bits", "Sound", "PWM to XY", "CAN bus"]);
         for tape in tapes.iter() {
             let filter = TrackFilterOwned { tape: Some(tape.tape), source: None, name: None };
             let page = block_on(self.served.capture().tracks(&person(), filter, None, 100)).expect("readable");

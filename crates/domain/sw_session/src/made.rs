@@ -406,6 +406,12 @@ impl MadeTrack {
         self.bus.ok_or_else(|| Unfit::Track(WrongTrack::NotFrames).into())
     }
 
+    /// The numbers or lines of each of its samples; 1 for a track of events.
+    #[must_use]
+    pub fn channels(&self) -> NonZeroU16 {
+        self.pace.map_or(NonZeroU16::MIN, |pace| pace.channels)
+    }
+
     /// Refuses a track that holds no items a script tells.
     ///
     /// # Errors
@@ -490,7 +496,7 @@ impl MadeTrack {
         if before.is_some_and(|before| before.start != pace.start) {
             writer.gap(Tick(pace.start.raw())).map_err(refused)?;
         }
-        samples.values.write(writer, (self.element, pace.channels)).map_err(refused)?;
+        samples.values.write(writer, self.element).map_err(refused)?;
         self.pace = Some(pace);
         let (first, _) = self.span.unwrap_or((pace.start, pace.start));
         // the last sample holds for a period
