@@ -178,5 +178,5 @@ most 60 s, 64 MB and 64 tracks. In a build without a language for scripts the Ru
 **Reset the demo** in the menu of the project's tab (`session.reset_demo`) brings the shipped scripts and their places on the timeline
 back. Tracks, comments and other scripts stay, and undo takes each step back. A changed copy of a script asks as any project's does.
 
-Missing: scripts prepared ahead of their time; a check on a lane that an analysis made; scripts that a project carries; the demo's
+Missing: scripts prepared ahead of their time; scripts that a project carries; the demo's
 data kept for its next opening, the tour as the demo's default, and the shipped start page as a script: until then a design begins from a small sample.
