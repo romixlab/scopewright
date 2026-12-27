@@ -4,6 +4,7 @@
 //! (AUD-12).
 
 use crate::Asks;
+use crate::guard::Guards;
 use crate::list;
 use crate::model::Shown;
 use crate::sources::{NO_SOUND, SOUND_DENIED};
@@ -63,7 +64,7 @@ pub(crate) fn section(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks:
     };
     ui.section_header(title, "The sound cards of this PC: each capture input is listed as a device");
     notices(ui, shown, &cards);
-    list::cards(ui, &cards, shown, busy, asks);
+    list::cards(ui, &cards, (shown, &mut Guards::default()), busy, asks);
 }
 
 /// Why a remote session's cards are not this PC's own (AUD-12).

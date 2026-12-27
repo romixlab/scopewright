@@ -1,6 +1,7 @@
 //! The devices, a card each: its role and label to edit, what it is, where it stands, and its commands.
 
 use crate::Asks;
+use crate::guard::{self, Guards};
 use crate::model::{Command, Label, Open, Shown, api_crate};
 use crate::{sound, sources};
 use egui::{Response, RichText, Ui};
@@ -32,7 +33,7 @@ const LABEL_WIDTH_POINTS: f32 = 130.0;
 
 /// "Devices": where they are looked for, and a card per device found; the sound cards have a group of their own
 /// (`sound::section`).
-pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
+pub(crate) fn devices(ui: &mut Ui, (shown, guards): (&Shown, &mut Guards), busy: &BTreeSet<String>, asks: &mut Asks) {
     sources::line(ui, &shown.sources, busy.contains(crate::DISCOVER_KEY), asks);
     if shown.devices.is_empty() {
         let out = EmptyState::new("No device found")
@@ -49,27 +50,40 @@ pub(crate) fn devices(ui: &mut Ui, shown: &Shown, busy: &BTreeSet<String>, asks:
         format!("Found ({})", found.len()),
         "The devices found through the hub and directly, and the ones unplugged since they were found",
     );
-    cards(ui, &found, shown, busy, asks);
+    cards(ui, &found, (shown, guards), busy, asks);
 }
 
 /// A card for each of `devices`.
-pub(crate) fn cards(ui: &mut Ui, devices: &[&DeviceInfoOwned], shown: &Shown, busy: &BTreeSet<String>, asks: &mut Asks) {
+pub(crate) fn cards(
+    ui: &mut Ui,
+    devices: &[&DeviceInfoOwned],
+    (shown, guards): (&Shown, &mut Guards),
+    busy: &BTreeSet<String>,
+    asks: &mut Asks,
+) {
     for device in devices {
         let working = busy.contains(device.key.0.as_str());
-        ui.push_id(device.key.0.as_str(), |ui| card(ui, device, shown, working, asks));
+        ui.push_id(device.key.0.as_str(), |ui| card(ui, device, (shown, &mut *guards), working, asks));
         ui.add_space(Tokens::of_ui(ui).space.s);
     }
 }
 
-fn card(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool, asks: &mut Asks) {
+fn card(ui: &mut Ui, device: &DeviceInfoOwned, (shown, guards): (&Shown, &mut Guards), working: bool, asks: &mut Asks) {
+    let says = shown.says.get(device.key.0.as_str());
     Group::untitled().raised().show(ui, |ui| {
         ui.horizontal_wrapped(|ui| {
             names(ui, device, asks);
             standing(ui, device);
+            if let Some(says) = says {
+                guard::mark(ui, &says.protection);
+            }
         });
         ui.horizontal_wrapped(|ui| identity(ui, device));
         mismatch(ui, device);
         ui.horizontal_wrapped(|ui| commands(ui, device, shown, working, asks));
+        if let Some(says) = says {
+            guards.ui(ui, device.key.0.as_str(), says);
+        }
     });
 }
 

@@ -1,0 +1,272 @@
+//! [FakeBench]: a fourth fake device, a bench whose supply and motor a program can hold, which tells what it did to
+//! protect itself and takes a person's choices as `ww_lifecycle::LifecycleInfo`.
+//!
+//! That trait names no local form, so the fake answers its paths by hand, by the names in its own model.
+
+use crate::meter::changes;
+use std::sync::{Arc, OnceLock};
+use tokio::sync::watch;
+use wire_weaver::CallContext;
+use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, decode_args, encode, no_item, not_done};
+use wire_weaver::call::{BoxFuture, Error};
+use wire_weaver::observe::{LocalObservation, ObserveProperty, ObserveRefusal};
+use wire_weaver::shrink_wrap::UNib32;
+use ww_api::prelude::*;
+use ww_lifecycle::{
+    ChoiceError, Event, HoldTime, LastActionOwned, LevelChoiceOwned, LevelChoicesOwned, OpenHoldOwned, Outcome, PathId, StoreState,
+    ValueCount, WithoutHost,
+};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned};
+
+ww_codegen!(crate::bench::FakeBenchApi, bundle = "no_docs");
+
+/// A bench.
+#[ww_api_root]
+pub trait FakeBenchApi {
+    /// What it did to protect itself.
+    ww_impl!(lifecycle: ww_lifecycle::LifecycleInfo);
+    /// Its supplies, which may keep going without a host.
+    #[lifecycle(hold = optional, time = "2 s", time_max = "5 s", keep_going = allowed)]
+    ww_impl!(supply[]: BenchOutputApi);
+    /// Its motor, which has to be held and always stops.
+    #[lifecycle(hold = required, time = "500 ms", time_max = "1 s")]
+    ww_impl!(motor: BenchOutputApi);
+}
+
+/// An output that is on or off.
+#[ww_trait]
+#[effect(actuate)]
+pub trait BenchOutputApi {
+    /// Whether it is on.
+    #[safe(false)]
+    property!(rw enabled: bool);
+}
+
+/// The shortest hold time the bench takes.
+const TIME_MIN: HoldTime = HoldTime::new(UNib32(50));
+
+/// How long ago the last action of [action] was.
+const AGO: HoldTime = HoldTime::new(UNib32(180_000));
+
+/// The path of a level from its ids and indices.
+pub fn path_ids(ids: &[u32]) -> Vec<PathId> {
+    ids.iter().map(|id| PathId::new(UNib32(*id))).collect()
+}
+
+/// `event` on `level`, held by `who`, 3 minutes ago, with every safe value written.
+pub fn action((event, level): (Event, &[PathId]), who: &str, outcome: Outcome) -> LastActionOwned {
+    LastActionOwned::Action {
+        event,
+        level: level.to_vec(),
+        who: who.to_owned(),
+        ago: AGO,
+        outcome,
+        failed: ValueCount::new(UNib32(0)),
+    }
+}
+
+/// What the fake holds.
+#[derive(Debug)]
+struct State {
+    last: watch::Sender<LastActionOwned>,
+    holds: watch::Sender<Vec<OpenHoldOwned>>,
+    choices: watch::Sender<LevelChoicesOwned>,
+}
+
+impl Default for State {
+    fn default() -> Self {
+        let [supply, motor] = FakeBench::levels(&api());
+        let choice = |level, time_default, time_max, keep_going_allowed| LevelChoiceOwned {
+            level,
+            time_default: HoldTime::new(UNib32(time_default)),
+            time_max: HoldTime::new(UNib32(time_max)),
+            keep_going_allowed,
+            time: None,
+            without_host: WithoutHost::Stop,
+        };
+        let levels = vec![choice(supply, 2_000, 5_000, true), choice(motor, 500, 1_000, false)];
+        Self {
+            last: watch::Sender::new(LastActionOwned::NothingSinceStart),
+            holds: watch::Sender::new(Vec::new()),
+            choices: watch::Sender::new(LevelChoicesOwned { stored: StoreState::Loaded, levels }),
+        }
+    }
+}
+
+impl State {
+    /// Takes a choice as the device side of the trait does: the first reason against it, or nothing changed but this.
+    fn set_level(&self, (level, time, without_host): (Vec<PathId>, Option<HoldTime>, WithoutHost)) -> Result<(), ChoiceError> {
+        let mut choices = self.choices.borrow().clone();
+        if choices.stored != StoreState::Loaded {
+            return Err(ChoiceError::StoreUnreadable);
+        }
+        let choice = choices.levels.iter_mut().find(|choice| choice.level == level).ok_or(ChoiceError::NoSuchLevel)?;
+        if without_host == WithoutHost::KeepGoing && !choice.keep_going_allowed {
+            return Err(ChoiceError::KeepGoingNotAllowed);
+        }
+        let (min, max) = (TIME_MIN, choice.time_max);
+        if time.is_some_and(|time| !(min.get().0..=max.get().0).contains(&time.get().0)) {
+            return Err(ChoiceError::TimeOutOfRange { min, max });
+        }
+        (choice.time, choice.without_host) = (time, without_host);
+        self.choices.send_replace(choices);
+        Ok(())
+    }
+
+    fn reset_levels(&self) {
+        self.choices.send_modify(|choices| {
+            choices.stored = StoreState::Loaded;
+            for choice in &mut choices.levels {
+                (choice.time, choice.without_host) = (None, WithoutHost::Stop);
+            }
+        });
+    }
+}
+
+/// The state as [BenchByPath] serves it.
+struct Served(Arc<State>);
+
+/// The lifecycle level of the bench by path.
+struct BenchByPath {
+    served: Served,
+    api: Arc<ApiBundleOwned>,
+}
+
+impl BenchByPath {
+    fn new(served: Served) -> Self {
+        Self { served, api: api() }
+    }
+
+    fn with_api(self, api: Arc<ApiBundleOwned>) -> Self {
+        Self { api, ..self }
+    }
+
+    /// The name of the item `id` of the lifecycle level; `None` for one the model leaves out.
+    fn name(&self, id: u32) -> Option<&str> {
+        let level = self.api.root.items.iter().find(|item| item.ident == "lifecycle")?;
+        if let ApiItemKindOwned::Trait { omitted: Some(omitted), .. } = &level.kind
+            && omitted.contains(&UNib32(id))
+        {
+            return None;
+        }
+        let item = level.get_as_level(&self.api).ok()?.items.iter().find(|item| item.id.0 == id)?;
+        Some(item.ident.as_str())
+    }
+
+    /// The id of the lifecycle level.
+    fn level_id(&self) -> Option<u32> {
+        self.api.root.items.iter().find(|item| item.ident == "lifecycle").map(|item| item.id.0)
+    }
+
+    fn observe(&self, properties: Vec<ObserveProperty>) -> PathAnswer {
+        let state = &self.served.0;
+        let mut observed = LocalObservation::new();
+        for property in properties {
+            let index = property.index;
+            if !observed.is_first(index) || !observed.takes(property) {
+                continue;
+            }
+            match self.name(index) {
+                Some("last_action") => observed.add(index, changes(&state.last)),
+                Some("open_holds") => observed.add(index, changes(&state.holds)),
+                Some("levels") => observed.add(index, changes(&state.choices)),
+                _ => observed.refuse(index, ObserveRefusal::NotObservable),
+            }
+        }
+        PathAnswer::Observed(observed.finish())
+    }
+
+    fn answer(&self, path: &[u32], op: PathOp) -> Result<PathAnswer, Error> {
+        let state = &self.served.0;
+        let (level, item) = match path {
+            [level] => (*level, None),
+            [level, item] => (*level, self.name(*item)),
+            _ => return Err(no_item(path)),
+        };
+        if Some(level) != self.level_id() {
+            return Err(no_item(path));
+        }
+        let bytes = match (item, op) {
+            (None, PathOp::Observe(properties)) if path.len() == 1 => return Ok(self.observe(properties)),
+            (None, _) => return Err(no_item(path)),
+            (Some("last_action"), PathOp::Read) => encode(&*state.last.borrow())?,
+            (Some("open_holds"), PathOp::Read) => encode(&*state.holds.borrow())?,
+            (Some("levels"), PathOp::Read) => encode(&*state.choices.borrow())?,
+            (Some("set_level"), PathOp::Call(args)) => encode(&state.set_level(decode_args(&args)?))?,
+            (Some("reset_levels"), PathOp::Call(_)) => {
+                state.reset_levels();
+                Vec::new()
+            }
+            (Some(_), op) => return Err(not_done(&op, path)),
+        };
+        Ok(PathAnswer::Bytes(bytes))
+    }
+}
+
+impl ByPath for BenchByPath {
+    fn api(&self) -> Option<Arc<ApiBundleOwned>> {
+        Some(self.api.clone())
+    }
+
+    fn request<'a>(&'a self, _cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        Box::pin(core::future::ready(self.answer(path, op)))
+    }
+}
+
+/// A fake bench in memory that serves the lifecycle level of [FakeBenchApi] with its model, as a mount backend.
+pub struct FakeBench {
+    by_path: BenchByPath,
+    state: Arc<State>,
+}
+
+fake_device!(FakeBench, BenchByPath, Served, api);
+
+impl FakeBench {
+    /// A bench whose firmware tells its last action alone: it leaves the optional groups of the trait out.
+    pub fn without_groups() -> Self {
+        Self::with_model(|model| {
+            let at = |model: &ApiBundleOwned| model.root.items.iter().position(|item| item.ident == "lifecycle");
+            let at = at(model).expect("the bench has it");
+            let level = model.root.items[at].get_as_level(model).expect("a trait");
+            let ids = level.items.iter().filter(|item| item.ident != "last_action").map(|item| item.id).collect();
+            if let ApiItemKindOwned::Trait { omitted, .. } = &mut model.root.items[at].kind {
+                *omitted = Some(ids);
+            }
+        })
+    }
+
+    /// The paths of `supply[1]` and of `motor` in `model`.
+    pub fn levels(model: &ApiBundleOwned) -> [Vec<PathId>; 2] {
+        let id = |name: &str| model.root.items.iter().find(|item| item.ident == name).expect("a level of the bench").id.0;
+        [path_ids(&[id("supply"), 1]), path_ids(&[id("motor")])]
+    }
+
+    /// Did `last` just now.
+    pub fn acts(&self, last: LastActionOwned) {
+        self.state.last.send_replace(last);
+    }
+
+    /// `who` holds the level at `level`, and nobody any other.
+    pub fn is_held(&self, level: &[PathId], who: &str) {
+        let time = HoldTime::new(UNib32(2_000));
+        self.state
+            .holds
+            .send_replace(vec![OpenHoldOwned { level: level.to_vec(), who: who.to_owned(), time }]);
+    }
+
+    /// Whether its store can be read.
+    pub fn set_store(&self, stored: StoreState) {
+        self.state.choices.send_modify(|choices| choices.stored = stored);
+    }
+
+    /// What counts for `supply[1]` and for `motor`: the hold time chosen and what each does without a host.
+    pub fn chosen(&self) -> Vec<(Option<HoldTime>, WithoutHost)> {
+        self.state.choices.borrow().levels.iter().map(|choice| (choice.time, choice.without_host)).collect()
+    }
+}
+
+/// The fake's model, decoded once.
+fn api() -> Arc<ApiBundleOwned> {
+    static API: OnceLock<Arc<ApiBundleOwned>> = OnceLock::new();
+    crate::cached_api(&API, &FAKE_BENCH_API_BUNDLE)
+}

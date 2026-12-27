@@ -37,6 +37,7 @@ ve_theme = { workspace = true, features = ["phosphor"] }
 # CallContext and the errors of a call through a local trait
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
+ww_lifecycle = { workspace = true, features = ["std"] }
 # the typed period of the reads and redraws
 ww_si = { workspace = true, features = ["std", "time"] }
 

@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A device's card shows what it did last to protect itself, when and why, and who holds its outputs (DEV-38).
+- A device's card marks outputs without a safe state declared, and firmware too old to say (DEV-38).
+- A person sets how long a hold lasts, and whether a level keeps going without a program (DEV-38).
+- An agent sets hold times with a device's `set_level` as grants allow; keeping a level going is refused (DEV-38).
 - "Export…" in a table's tile and on the Data page writes the table to a file (DATA-4, FILE-15).
 - A table's plot or chart goes out as a picture with the conditions and the recipe (DATA-5, DATA-21, FILE-15).
 - `session.exports` writes a table of the project to CSV, Excel or JSON with its conditions (DATA-4, FILE-15).
