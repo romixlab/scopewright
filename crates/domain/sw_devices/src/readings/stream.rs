@@ -12,13 +12,12 @@ use self::sums::{Numbers, Sums, Tally};
 use super::{InputReadings, ReadingsError};
 use crate::lock::locked;
 use crate::streams::{DeviceStream, Feed};
+use crate::wakers::Wakers;
 use core::future::poll_fn;
 use core::mem;
 use core::task::{Context, Poll, Waker};
 use futures_lite::stream;
-use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
-use std::task::Wake;
 use sw_api::sw_api_types::{SessionSpan, SessionTime, SourceRefOwned};
 use sw_api::sw_session_api::{
     ChannelReadingOwned, InputFormat, InputInfoOwned, InputMode, InputScaleOwned, InputState, READING_MAX, READING_MIN, SourceReadingOwned,
@@ -78,19 +77,6 @@ struct Shared {
     numbers: Option<Numbers>,
     state: Mutex<State>,
     wakers: Arc<Wakers>,
-}
-
-/// The tasks of the followers. What the device's stream wakes, wakes them all, as any of them may leave.
-#[derive(Default)]
-struct Wakers(Mutex<BTreeMap<u64, Waker>>);
-
-impl Wake for Wakers {
-    fn wake(self: Arc<Self>) {
-        let all: Vec<Waker> = locked(&self.0).values().cloned().collect();
-        for waker in all {
-            waker.wake();
-        }
-    }
 }
 
 /// The stream as it is now, and what each follower has of it.
@@ -171,7 +157,7 @@ impl StreamReadings {
         drop(state);
         // Closing a stream may run the device's code, so it happens without the lock.
         drop(before);
-        self.shared.wakers.clone().wake();
+        self.shared.wakers.wake_but(None);
         StreamTap { shared: self.shared.clone(), id }
     }
 }
@@ -280,7 +266,7 @@ impl Drop for StreamTap {
         }
         drop(state);
         // Who still follows opens the stream again.
-        self.shared.wakers.clone().wake();
+        self.shared.wakers.wake_but(None);
     }
 }
 
@@ -432,7 +418,7 @@ impl Follower {
     /// Takes what the device sent, for every follower.
     fn advance(&self, cx: &mut Context<'_>) -> Result<bool, Error> {
         let shared = &*self.shared;
-        locked(&shared.wakers.0).insert(self.id, cx.waker().clone());
+        shared.wakers.insert(self.id, cx.waker().clone());
         let waker = Waker::from(shared.wakers.clone());
         let mut state = locked(&shared.state);
         if state.tally.followers.get(&self.id).is_none_or(|sums| sums.ended) {
@@ -471,7 +457,7 @@ impl Follower {
 
 impl Drop for Follower {
     fn drop(&mut self) {
-        locked(&self.shared.wakers.0).remove(&self.id);
+        self.shared.wakers.remove(self.id);
         let mut state = locked(&self.shared.state);
         state.tally.followers.remove(&self.id);
         let last = !matches!(state.feeding, Feeding::Recorded { .. }) && !state.tally.is_followed();

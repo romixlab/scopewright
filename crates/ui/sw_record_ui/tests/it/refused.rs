@@ -17,7 +17,7 @@ use ww_api::prelude::MaxLen;
 /// Two inputs of the bus, as their rows call them.
 const CONSOLES: [&str; 2] = ["console[0].received", "console[1].received"];
 /// The size of the picture: a narrow panel with the notice and the rows down to the input left out.
-const PICTURE: egui::Vec2 = egui::vec2(344.0, 430.0);
+const PICTURE: egui::Vec2 = egui::vec2(344.0, 480.0);
 /// The rate of a counted input once the panel heard it: nothing comes.
 const SILENT: &str = "0 /s";
 /// The state of an input its device does not have.

@@ -112,9 +112,8 @@ fn large(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option
         let mut ask = None;
         if inputs::is_input(drawn.shown, source) {
             ask = meter::meter(ui, drawn, source, meter::Size::Large);
-        }
-        if row::has_level(drawn, source) {
-            verdict::verdict(ui, drawn, source);
+            let has_level = row::has_level(drawn, source);
+            verdict::verdict(ui, drawn, source, has_level);
         }
         ask = ask.or(trouble::trouble(ui, drawn, source));
         if inputs::is_input(drawn.shown, source) {

@@ -71,6 +71,38 @@ fn the_board_stands_left_of_the_name_the_notes_and_the_serial_number() {
     }
 }
 
+/// The Device panel in a tile `width` points wide, with notes that take several lines.
+fn wide(bench: &Bench, width: f32) -> Harness<'static, Opened> {
+    bench
+        .mock
+        .with(|state| state.label_notes = "Bench 2, left shelf. Its header is wired to the board under test.".to_owned());
+    let mut h = bench.open("portwright-info", "device", vec2(width, 640.0));
+    until(&mut h, "the board", |h| shows(h, "board: Portwright B153 rev B, assumed"));
+    h
+}
+
+#[test]
+fn the_picture_and_the_fields_grow_with_the_tile() {
+    let bench = Bench::start();
+    let (narrow, broad) = (wide(&bench, 420.0), wide(&bench, 760.0));
+    let width = |h: &Harness<'_, Opened>, label: &str| h.get_by_label(label).rect().width();
+    for label in ["Portwright", "name", "notes"] {
+        let (narrow, broad) = (width(&narrow, label), width(&broad, label));
+        assert!(broad > 1.4 * narrow, "{label}: {narrow} and {broad}");
+    }
+    assert!(broad.get_by_label("notes").rect().right() <= 760.0, "nothing goes past the tile");
+    assert!(shows(&narrow, "0049002A…37363436"), "too little room for all of it");
+    assert!(shows(&broad, "0049002A3133510B37363436"), "all of it fits");
+}
+
+#[test]
+fn notes_take_as_many_lines_as_they_need() {
+    let bench = Bench::start();
+    let h = wide(&bench, 420.0);
+    let height = |label: &str| h.get_by_label(label).rect().height();
+    assert!(height("notes") > 1.5 * height("name"), "{} and {}", height("notes"), height("name"));
+}
+
 #[test]
 fn a_name_is_kept_in_the_dongle() {
     let bench = Bench::start();

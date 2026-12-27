@@ -17,4 +17,6 @@ code:
 - A device's text gets no clipboard, title, status or links (`ve_terminal::Access::DEVICE`).
 - Done: a key typed on the screen goes to the port as the terminal encodes it, one request at a time with 64 KiB
   waiting at most; bytes that are not sent are counted and the reason is said (`Outbox` in `screen.rs`, `panel.rs`).
+- Done: the terminal reads the port together with the Record panel, recordings and agents (DEV-37). Why receiving
+  stopped stays in the status line until the stream was open for 2 s; the line keeps its height.
 - Missing: select, copy and find.

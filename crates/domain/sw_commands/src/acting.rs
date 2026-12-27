@@ -13,6 +13,7 @@ use futures_lite::future::or;
 use std::sync::{Arc, Weak};
 use sw_actors::{ProjectKey, clipped};
 use sw_api_types::{OutcomeOwned, REASON_MAX, SessionTime, TimeRange};
+use sw_devices::{SOUND_KEY_PREFIX, SharedStreams};
 use sw_i2c::{Answered, BusCall};
 use sw_recording::lines::{configure_of, configured};
 use sw_recording::sources::sound_of;
@@ -38,10 +39,13 @@ struct Acting {
     key: Option<String>,
 }
 
-/// `backend`, the device of `key` when it came from the hub, as the process mounts it under `role`.
+/// `backend`, the device of `key` when it came from the hub, as the process mounts it under `role`: each of its streams
+/// is opened once for all who read it (DEV-37). A sound card shares its samples itself.
 pub(crate) fn around(backend: Arc<dyn MountBackend>, process: &Arc<Process>, role: &str, key: Option<&str>) -> Arc<dyn MountBackend> {
+    let is_card = key.is_some_and(|key| key.starts_with(SOUND_KEY_PREFIX));
+    let inner = if is_card { backend } else { Arc::new(SharedStreams::new(backend)) };
     Arc::new(Acting {
-        inner: backend,
+        inner,
         process: Arc::downgrade(process),
         role: role.to_owned(),
         key: key.map(str::to_owned),

@@ -3,15 +3,20 @@
 
 use crate::Bench;
 use crate::record::{of_pw0, record, recorded, sources};
+use futures_lite::StreamExt as _;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TapeRun, TimeRange};
 use sw_capture::END_ESTIMATED;
 use sw_capture_api::{Capture as _, Detail, ItemFilterOwned, ItemQueryOwned, TrackFilterOwned, TrackKind};
-use sw_uart::port::{Method, configure_args, port};
-use wire_weaver::by_path::ByPath as _;
-use ww_si::{Baud, Nanos};
-use ww_uart::{Second, UartConfig};
+use sw_mock_portwright::MockPortwright;
+use sw_session_api::{InputState, Inputs as _, Session as _};
+use sw_uart::port::{Method, answer, configure_args, port};
+use wire_weaver::by_path::{ByPath as _, PathOp};
+use wire_weaver::call::{ItemStream, item_source};
+use wire_weaver::stream::Positioned;
+use ww_si::{Baud, Millis, Nanos};
+use ww_uart::{RxChunkOwned, Second, UartConfig};
 
 /// The item id of `uart[]` in the fake's root.
 const UART_ITEM: u32 = 7;
@@ -114,4 +119,76 @@ async fn the_inspector_says_an_end_is_estimated() {
         [Some(sw_reader::END_ESTIMATED_TEXT.to_owned()), None],
         "only the chunk without a measured end"
     );
+}
+
+/// Opens `rx` of the port at `path` under role `index`, as the terminal does.
+async fn terminal(bench: &Bench, index: u32, path: &[u32]) -> ItemStream<Positioned<Vec<u8>>> {
+    let cx = Bench::person();
+    let slot = bench.served.devices(&cx, index).await.expect("the role is there");
+    let answer = slot.request(&cx, path, PathOp::Open(Vec::new())).await.expect("rx opens");
+    answer.into_positioned().expect("a counted stream")
+}
+
+/// The next `count` bytes of `items`; panics when they end before.
+async fn bytes(items: &mut ItemStream<Positioned<Vec<u8>>>, count: usize) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    while bytes.len() < count {
+        let item = items.next().await.expect("the stream goes on").expect("no error");
+        if let Positioned::Item { value, .. } = item {
+            let chunk: RxChunkOwned = answer(&value).expect("a chunk");
+            bytes.extend_from_slice(&chunk.bytes);
+        }
+    }
+    bytes
+}
+
+/// The Record panel's level, a terminal and a recording on one port (DEV-37).
+#[tokio::test(start_paused = true)]
+async fn level_terminal_and_recording_share_one_receive_stream() {
+    let bench = Bench::new();
+    let uart = &bench.device.uarts()[0];
+    let source = sources("pw0", &["uart[0].rx"]);
+    let (session, cx) = (bench.served.session(), Bench::person());
+    let every = Millis::new(100);
+    let ((), mut level) = session.inputs().readings(&cx, source, every, false).await.expect("answers").expect("followed");
+    level.next().await.expect("a reading").expect("no error");
+    assert_eq!(uart.rx_opens(), 1, "the level reads the port");
+
+    let model = bench.device.api().expect("the fake has a model");
+    let plug = port(&model, &[UART_ITEM, 0]).expect("a UART");
+    let mut shown = terminal(&bench, bench.index, plug.path(Method::Rx)).await;
+    uart.receive(Second::milli(1u16), b"boot ");
+    assert_eq!(bytes(&mut shown, 5).await, b"boot ");
+    for _ in 0..30 {
+        let reading = level.next().await.expect("the readings go on").expect("no error");
+        assert_eq!(reading.state, InputState::Listening, "the terminal took it away");
+    }
+
+    let tape = record(&bench, of_pw0(&["uart[0].rx"])).await.expect("the port's rx records");
+    uart.receive(Second::milli(2u16), b"ok");
+    recorded(&bench, tape, 1).await;
+    assert_eq!(bytes(&mut shown, 2).await, b"ok", "the terminal goes on while it records");
+    assert_eq!(uart.rx_opens(), 1, "the device's stream was opened once");
+}
+
+/// The same with the client of a real dongle, which ends the first stream when a second one opens; its header port
+/// receives what it sends.
+#[tokio::test]
+async fn two_readers_of_a_dongles_port_get_every_byte() {
+    let bench = Bench::new();
+    let dongle = MockPortwright::start();
+    let index = bench.commands.mount("pw1", dongle.api()).expect("pw1 is a role");
+    let model = dongle.api().api().expect("the dongle has a model");
+    let uart = model.root.items.iter().find(|item| item.ident.as_str() == "uart").expect("it has UARTs");
+    let header = port(&model, &[uart.id.0, 1]).expect("a UART");
+
+    let mut first = terminal(&bench, index, header.path(Method::Rx)).await;
+    let mut second = terminal(&bench, index, header.path(Method::Rx)).await;
+    let cx = Bench::person();
+    let slot = bench.served.devices(&cx, index).await.expect("pw1 is there");
+    let sent = b"boot\r\nok".to_vec();
+    let op = PathOp::Sink(item_source(futures_lite::stream::iter([sent.clone()])));
+    slot.request(&cx, header.path(Method::Tx), op).await.expect("sent");
+    assert_eq!(bytes(&mut first, sent.len()).await, sent, "the reader that came first");
+    assert_eq!(bytes(&mut second, sent.len()).await, sent, "the one that came later");
 }
