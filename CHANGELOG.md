@@ -210,6 +210,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - Works with Portwright's next firmware, API 0.13.3; firmware 0.38.1 still connects (PWR-1, DEV-36).
+- The Pins panel says what is on the plug's CC line, and no longer names a side (DEV-2).
 - Takes wire_weaver 0.26.0 and ww_stdlib 0.28.0; older projects open as before (DEV-1).
 - Scripts on the timeline start on their time: play makes them ready up to 2 s ahead (SCR-13).
 - The board in the Pins and Device panels and the dips of the Power panel grow with their tile (DEV-2).

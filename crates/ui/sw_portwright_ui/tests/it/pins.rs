@@ -3,9 +3,11 @@
 use egui::{pos2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use portwright_api::{BoardVariant, Orientation, SbuFunction};
+use portwright_api::{BoardVariant, CcPull, Orientation, SbuFunction, VbusMode, VbusState, Volt};
+use sw_mock_portwright::MockPortwright;
 use sw_mock_portwright::mock::Supply;
 use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
+use ww_si::Millis;
 
 fn open(bench: &Bench) -> Harness<'static, Opened> {
     wide(bench, 420.0)
@@ -205,4 +207,34 @@ fn the_board_grows_with_the_tile() {
     let (narrow, broad) = (board(420.0), board(700.0));
     assert!(broad.width() > 1.5 * narrow.width(), "{narrow:?} and {broad:?}");
     assert!(broad.right() <= 700.0, "nothing goes past the tile");
+}
+
+/// What is on the CC line is known once the dongle pulls it itself, and says nothing of the side of the plug.
+#[test]
+fn the_cc_line_tells_what_is_plugged_in_and_not_its_side() {
+    let bench = Bench::start();
+    let mut h = open(&bench);
+    until(&mut h, "no pull of its own", |h| shows(h, "CC: not known"));
+    for (pull, said) in [
+        (CcPull::Rd, "CC: device (Rd)"),
+        (CcPull::Ra, "CC: cable chip (Ra)"),
+        (CcPull::Open, "CC: nothing"),
+    ] {
+        bench.mock.with(move |state| {
+            state.plug_vbus_mode = VbusMode::ForceOn { max_voltage: Volt::milli(5_500) };
+            state.plug_vbus = VbusState::On;
+            state.plug_pull = pull;
+        });
+        bench.mock.advance(Millis::new(100));
+        until(&mut h, said, |h| shows(h, said));
+        assert!(!shows(&h, "CC1") && !shows(&h, "turned"), "{:?}", sw_panel_testkit::texts(&h));
+    }
+}
+
+/// Older firmware declares what is on the CC line and does not serve it: the panel is live, and that value stays open.
+#[test]
+fn a_cc_line_the_firmware_does_not_serve_has_no_value() {
+    let bench = Bench::on(MockPortwright::start_unserved("plug.cc"));
+    let mut h = open(&bench);
+    until(&mut h, "the CC line without a value", |h| shows(h, "CC: –"));
 }
