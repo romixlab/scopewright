@@ -1,8 +1,10 @@
 //! The commands of the contract this build does not implement yet: each marked where it refuses (AI-39).
 
+#[doc(hidden)]
+pub use inventory;
 use wire_weaver::call::Error;
 
-/// A command the contract has and this build refuses. The [unbuilt] that refuses the call submits it, so the mark goes
+/// A command the contract has and this build refuses. The [refused_unbuilt](crate::refused_unbuilt) that refuses the call submits it, so the mark goes
 /// with the refusal.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Unbuilt {
@@ -16,7 +18,7 @@ inventory::collect!(Unbuilt);
 
 impl Unbuilt {
     /// What a call of it is refused with.
-    pub(crate) fn refusal(&self) -> Error {
+    pub fn refusal(&self) -> Error {
         Error::unimplemented(format!("{}: {self}", self.path))
     }
 }
@@ -33,12 +35,13 @@ pub fn unbuilt() -> impl Iterator<Item = &'static Unbuilt> {
     inventory::iter::<Unbuilt>()
 }
 
-/// The refusal of the command `$path`, which this build does not implement: marks it for [unbuilt()] too.
+/// The refusal of the command `$path`, which this build does not implement: marks it for
+/// [unbuilt()](crate::unbuilt::unbuilt) too.
+#[macro_export]
 macro_rules! refused_unbuilt {
     ($path:literal, $instead:expr) => {{
         const UNBUILT: $crate::unbuilt::Unbuilt = $crate::unbuilt::Unbuilt { path: $path, instead: $instead };
-        inventory::submit!(UNBUILT);
+        $crate::unbuilt::inventory::submit!(UNBUILT);
         Err(UNBUILT.refusal().into())
     }};
 }
-pub(crate) use refused_unbuilt;

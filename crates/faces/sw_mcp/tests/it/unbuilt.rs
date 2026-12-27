@@ -86,13 +86,21 @@ fn calls(model: &ApiBundleOwned, level: &ApiLevelOwned, at: (&str, &[u32]), out:
     }
 }
 
-/// The paths `list` marks.
+/// The paths `list` marks, over all its pages.
 async fn marked(bench: &Bench) -> BTreeSet<String> {
-    let page = bench.ok("list", json!({})).await;
-    assert_eq!(page["next"], Value::Null, "one page");
-    let entries = page["commands"].as_array().expect("a list").iter();
-    let marked = entries.filter(|entry| entry.get("not_built").is_some());
-    marked.map(|entry| entry["path"].as_str().expect("a path").to_owned()).collect()
+    let mut marked = BTreeSet::new();
+    let mut after = Value::Null;
+    loop {
+        let args = if after.is_null() { json!({}) } else { json!({ "after": after }) };
+        let page = bench.ok("list", args).await;
+        let entries = page["commands"].as_array().expect("a list").iter();
+        let on_page = entries.filter(|entry| entry.get("not_built").is_some());
+        marked.extend(on_page.map(|entry| entry["path"].as_str().expect("a path").to_owned()));
+        after = page["next"].clone();
+        if after.is_null() {
+            return marked;
+        }
+    }
 }
 
 #[tokio::test(start_paused = true)]

@@ -16,6 +16,8 @@ test-support = []
 [dependencies]
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
+# each command not built yet marks itself where it refuses (AI-39)
+inventory = { workspace = true }
 # what of a device could not be followed, in the app's own log (PLAT-15)
 logweaver_marks = { workspace = true }
 sw_actors = { workspace = true }

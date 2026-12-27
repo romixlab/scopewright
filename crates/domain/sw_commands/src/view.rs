@@ -11,10 +11,18 @@ use sw_session::{Cursor, Editor, Mover, PlayAsk, Pointer, Tapes};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
-use sw_view_api::{LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PresenceOwned, StretchJump, ViewError};
+use sw_session_host::refused_unbuilt;
+use sw_view_api::{
+    CAPTION_MAX, GLIDE_MAX, LINK_TEXT_MAX, LinkId, LinkInfoOwned, MARKER_NAME_MAX, NOTE_MAX, PlayTold, PresenceOwned, StretchJump,
+    ViewError,
+};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream};
 use ww_api::prelude::MaxLen;
+use ww_si::Millis;
+
+/// The fastest the timeline plays, in times real time.
+const SPEED_TOP: i8 = 8;
 
 /// The `view` area, as [Commands](crate::Commands) serves it.
 pub struct ViewArea<'a> {
@@ -171,6 +179,45 @@ impl sw_view_api::View for ViewArea<'_> {
             StretchJump::Unknown(_) => return Err(invalid(0, "a jump this build does not know")),
         };
         self.ask_play(cx, ask)
+    }
+
+    async fn play(
+        &self,
+        cx: &CallContext,
+        from: Option<SessionTime>,
+        to: Option<SessionTime>,
+        speed: i8,
+    ) -> Result<(), CallError<ViewError>> {
+        if speed == 0 || speed.unsigned_abs() > SPEED_TOP.unsigned_abs() {
+            return Err(CallError::Api(ViewError::Speed { speed, top: SPEED_TOP }));
+        }
+        self.ask_play(cx, PlayAsk::Play { from, to, speed })
+    }
+
+    async fn pause(&self, cx: &CallContext) -> Result<(), CallError<ViewError>> {
+        self.ask_play(cx, PlayAsk::Pause)
+    }
+
+    async fn glide(&self, cx: &CallContext, range: TimeRange, during: Millis<u32>) -> Result<(), CallError<ViewError>> {
+        if range.start >= range.end {
+            return Err(CallError::Api(ViewError::NoRange));
+        }
+        if during > GLIDE_MAX {
+            return Err(CallError::Api(ViewError::GlideTooLong { max: GLIDE_MAX }));
+        }
+        self.ask_play(cx, PlayAsk::Glide { to: range, during })
+    }
+
+    async fn set_play(&self, cx: &CallContext, play: PlayTold) -> Result<(), CallError<ViewError>> {
+        Ok(sw_script_track::play_told(self.process, cx, play)?)
+    }
+
+    async fn caption(&self, _cx: &CallContext, _text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
+        refused_unbuilt!("view.caption", Some("`view.point` with a note shows a text at a place."))
+    }
+
+    async fn wait_next(&self, _cx: &CallContext, _text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
+        refused_unbuilt!("view.wait_next", None)
     }
 
     async fn silence(&self, cx: &CallContext, tracks: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>) -> Result<(), CallError<ViewError>> {

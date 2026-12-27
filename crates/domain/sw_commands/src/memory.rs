@@ -15,9 +15,8 @@ use crate::marks;
 use crate::project::Project;
 use crate::state::Session;
 use core::future::poll_fn;
-use core::task::{Context, Poll, Waker};
 use std::sync::atomic::Ordering;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::{Arc, Weak};
 use sw_adc::tracks::carrying_channels;
 use sw_api_types::SessionTime;
 use sw_capture::eventfull_store::Subscription;
@@ -25,6 +24,7 @@ use sw_capture::{CaptureError, Captures, Held, SessionClock};
 use sw_session_api::{AtLimit, ChangeKind, KeptOwned, SpillNote, SpillWhy, StorageOwned};
 use sw_session_host::fill::{self, Fill};
 use sw_session_host::lock::locked;
+use sw_session_host::nudge::Nudge;
 use sw_settings::{Bytes, MemoryFull, SessionSettings};
 use wire_weaver::call::BoxFuture;
 use ww_si::exact_units::Rounding;
@@ -112,39 +112,6 @@ pub(crate) fn app_session(record: [u8; 16]) -> u64 {
     let mut first = [0; 8];
     first.copy_from_slice(&record[..8]);
     u64::from_le_bytes(first)
-}
-
-/// Wakes a session's keeper: something changed in the session, or the session ended.
-#[derive(Default)]
-pub(crate) struct Nudge {
-    state: Mutex<Nudged>,
-}
-
-#[derive(Default)]
-struct Nudged {
-    nudged: bool,
-    waker: Option<Waker>,
-}
-
-impl Nudge {
-    /// Wakes the keeper, or tells it at its next wait.
-    pub(crate) fn nudge(&self) {
-        let mut state = locked(&self.state);
-        state.nudged = true;
-        if let Some(waker) = state.waker.take() {
-            waker.wake();
-        }
-    }
-
-    /// Ready once nudged since the last time it was.
-    fn poll(&self, cx: &Context<'_>) -> Poll<()> {
-        let mut state = locked(&self.state);
-        if core::mem::take(&mut state.nudged) {
-            return Poll::Ready(());
-        }
-        state.waker = Some(cx.waker().clone());
-        Poll::Pending
-    }
 }
 
 /// Starts the keeper of `session`, which ends with it. A keeper that does not start is logged: the session then

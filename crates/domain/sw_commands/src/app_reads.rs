@@ -5,7 +5,7 @@ use crate::layouts::Arranger;
 use crate::page_files::PageFiles;
 use crate::quitting::{self, Unfinished};
 use crate::updates::Updater;
-use crate::{Commands, PlayAsk, PresetLeftOut, session};
+use crate::{Asked, Commands, PresetLeftOut, session};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_actors::Actors;
@@ -62,9 +62,9 @@ impl Commands {
         self.process.clock.now()
     }
 
-    /// What `view.play_stretch` or `view.jump_stretch` just asked of the shown session's timeline, once: the timeline
+    /// What a play, a jump, a pause or a glide of `view` just asked of the shown session's timeline, once: the timeline
     /// that leads takes it each frame.
-    pub fn take_play(&self) -> Option<PlayAsk> {
+    pub fn take_play(&self) -> Option<Asked> {
         self.shown().view().take_play(self.now())
     }
 

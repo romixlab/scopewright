@@ -8,6 +8,7 @@
 //! | `seen-scripts.txt` | the programs the person ran after they saw what they do |
 //! | `ran-scripts.txt` | what the scripts of each project did when the person ran them |
 //! | `far-scripts.txt` | the scripts that an agent on another PC wrote any of ([FarTexts]) |
+//! | `agreed-scripts.txt` | what the person agreed that play starts, per entry of each project |
 //!
 //! No project holds any of it and no agent writes the lists: `sw_commands` decides what is added.
 
@@ -43,6 +44,8 @@ pub enum List {
     Seen,
     /// What each script did when the person ran it.
     Ran,
+    /// What the person agreed that play starts (SCR-13).
+    Agreed,
 }
 
 impl List {
@@ -51,6 +54,7 @@ impl List {
             Self::Known => "known-scripts.txt",
             Self::Seen => "seen-scripts.txt",
             Self::Ran => "ran-scripts.txt",
+            Self::Agreed => "agreed-scripts.txt",
         }
     }
 }

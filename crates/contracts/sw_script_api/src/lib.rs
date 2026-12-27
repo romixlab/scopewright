@@ -8,11 +8,15 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 mod check;
+pub mod entries;
 mod run;
+pub mod start;
 mod text;
 
 pub use check::*;
+pub use entries::*;
 pub use run::*;
+pub use start::*;
 pub use text::*;
 
 use sw_api_types::{LimitError, LookupError, PATH_MAX};
@@ -92,6 +96,12 @@ pub trait ScriptsApi {
     /// app still sets the script's safe values when the script ends, hangs or fails. Only a person does this.
     #[effect(edit, unprotect)]
     fn leave_unguarded(run: ScriptRunId) -> Result<(), ScriptsError>;
+
+    /// The scripts at places of the timeline, which play starts.
+    ww_impl!(entries: EntriesApi);
+
+    /// The script this PC plays on its start page.
+    ww_impl!(start: StartApi);
 }
 
 /// Why a script command was refused.

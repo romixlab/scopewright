@@ -35,7 +35,7 @@ pub(super) struct Pointed {
     /// The first item under it and how many it stands for there.
     items: Option<(ItemRef, Count<sw_api_types::ww_si::units::Item, u32>)>,
     /// The time under it.
-    at: Tick,
+    pub(super) at: Tick,
 }
 
 /// The session a marker is put in: its commands and its data.

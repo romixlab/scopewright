@@ -27,10 +27,12 @@ pub mod logged;
 pub mod mounts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod new_file;
+pub mod nudge;
 pub mod project_settings;
 pub mod recorders;
 pub mod sessions;
 mod tasks;
+pub mod unbuilt;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub use clock::SystemClock;

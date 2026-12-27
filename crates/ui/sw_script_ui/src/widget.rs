@@ -477,9 +477,11 @@ impl Tile {
 
     fn create(&mut self, used_as: ScriptUse) {
         let api = &self.api;
-        let sent = self
-            .calls
-            .send(|| sw_panels::spawn(api, "scripts.create", move |caller| sw_panels::answered(model::create(caller, used_as))));
+        let sent = self.calls.send(|| {
+            sw_panels::spawn(api, "scripts.create", move |caller| {
+                sw_panels::answered(async move { Done::Made(model::create(caller, used_as).await) })
+            })
+        });
         self.last = sent.err().map(|_full| Err("Not sent: too many requests wait".to_owned()));
     }
 

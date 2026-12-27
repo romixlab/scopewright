@@ -141,7 +141,7 @@ impl TimelinePanel {
         let Some(commands) = self.commands.clone() else { return };
         let key = self.seen.id();
         self.error = self.rebuild(ctx, &commands).err();
-        let ask = take(ctx, key, self.drawn.as_ref().map(|drawn| (&commands, &drawn.view)));
+        let ask = take(ctx, key, self.drawn.as_ref().map(|drawn| (&commands, &drawn.view)), &mut self.scripts.asker);
         let now = self.now(&commands);
         if now.empty && self.start.transport().is_some() {
             publish(ctx, key, State::off(DEMO_UNSEEN));
@@ -164,6 +164,9 @@ impl TimelinePanel {
         drawn.asked(ask, now)?;
         drawn.unseen(ctx, (now, &mut self.playback))?;
         self.seen.play_alone(ctx, &mut drawn.view);
+        let stage = sw_script_track_ui::Stage { ctx, api: self.api.as_ref(), commands };
+        let run = drawn.run(now);
+        self.scripts.follow_play(stage, &mut drawn.view, run)?;
         self.places.keep(drawn, now.records);
         // nobody sees a glide: the window is where it ends
         let glide = drawn.view.glide_length();

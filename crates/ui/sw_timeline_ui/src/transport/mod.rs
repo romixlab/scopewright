@@ -16,12 +16,14 @@ mod bar;
 pub(crate) mod now;
 mod unseen;
 
-use eventfull_time::FloatSecs;
+use core::time::Duration;
+use eventfull_time::{FloatSecs, Tick};
 use eventfull_timeline::active::{self, TimelineId};
 use eventfull_view::arrange::{RunPlace, run_place};
-use eventfull_view::{EdgesOf, Speed, ViewState};
+use eventfull_view::{EdgesOf, Speed, ViewState, WindowError};
 use sw_capture::TickSpan;
 use sw_commands::{Commands, PlayAsk};
+use sw_script_track_ui::Asker;
 use ve_theme::transport::RecordKey;
 
 pub use bar::{BACK, NEXT, RECORD, RECORDING, STOP, THROUGH, TransportBar};
@@ -54,17 +56,28 @@ pub(crate) enum Ask {
     Loop,
     /// Play at this speed.
     Speed(Speed),
+    /// Play at this speed from there, else from the playhead.
+    From(Option<Tick>, Speed),
+    /// Move the window to the span within the time.
+    Glide(TickSpan, Duration),
 }
 
-impl From<PlayAsk> for Ask {
-    fn from(ask: PlayAsk) -> Self {
+impl Ask {
+    /// What a command asked; `None` for a speed no timeline plays at and a span that ends before it starts, which the
+    /// session refuses.
+    fn of(ask: PlayAsk) -> Option<Self> {
+        let jump = |later, of| Some(Self::Jump { later, of });
         match ask {
-            PlayAsk::Stretch => Self::Stretch,
-            PlayAsk::Previous => Self::Jump { later: false, of: EdgesOf::Together },
-            PlayAsk::Next => Self::Jump { later: true, of: EdgesOf::Together },
-            PlayAsk::Start => Self::Rewind,
-            PlayAsk::PreviousOnAnyLane => Self::Jump { later: false, of: EdgesOf::AnyLane },
-            PlayAsk::NextOnAnyLane => Self::Jump { later: true, of: EdgesOf::AnyLane },
+            PlayAsk::Stretch => Some(Self::Stretch),
+            PlayAsk::Previous => jump(false, EdgesOf::Together),
+            PlayAsk::Next => jump(true, EdgesOf::Together),
+            PlayAsk::Start => Some(Self::Rewind),
+            PlayAsk::PreviousOnAnyLane => jump(false, EdgesOf::AnyLane),
+            PlayAsk::NextOnAnyLane => jump(true, EdgesOf::AnyLane),
+            PlayAsk::Play { from, speed, .. } => Speed::new(speed).map(|speed| Self::From(from.map(|from| Tick(from.raw())), speed)),
+            PlayAsk::Pause => Some(Self::Pause),
+            PlayAsk::Glide { to, during } => TickSpan::new(Tick(to.start.raw()), Tick(to.end.raw()))
+                .map(|span| Self::Glide(span, Duration::from_millis(during.get().into()))),
         }
     }
 }
@@ -197,6 +210,11 @@ pub(crate) fn apply(view: &mut ViewState, ask: Ask, run: Option<TickSpan>) -> Re
             view.transport_mut().play(speed);
             Ok(())
         }
+        Ask::From(from, speed) => {
+            play_from(view, from, speed);
+            Ok(())
+        }
+        Ask::Glide(span, during) => glide(view, span, during),
         Ask::Loop => {
             view.toggle_loop();
             Ok(())
@@ -207,6 +225,25 @@ pub(crate) fn apply(view: &mut ViewState, ask: Ask, run: Option<TickSpan>) -> Re
         Ask::Rewind => view.rewind(run.start()),
     };
     moved.map_err(|e| e.to_string())
+}
+
+/// Plays `view` at `speed` from there, else from its playhead.
+fn play_from(view: &mut ViewState, from: Option<Tick>, speed: Speed) {
+    if from.is_some() {
+        view.set_cursor(from);
+    }
+    view.transport_mut().play(speed);
+}
+
+/// Moves the window of `view` to `span` within `during`, at once for a person who asked for less motion.
+fn glide(view: &mut ViewState, span: TickSpan, during: Duration) -> Result<(), WindowError> {
+    // a pan by nothing: a playhead that plays lets go of the window
+    view.pan(FloatSecs::of(0.0))?;
+    let own = view.glide_length();
+    view.set_glide_length(if own.is_zero() { own } else { during });
+    let moved = view.fit(span);
+    view.set_glide_length(own);
+    moved
 }
 
 /// Who holds a view's window while the session records.
@@ -324,10 +361,15 @@ pub(crate) fn publish(ctx: &egui::Context, key: TimelineId, state: State) {
     });
 }
 
+/// Says where the transport of the start page `state` stands in the timeline `key`; all is off while it plays nothing.
+pub(crate) fn publish_start(ctx: &egui::Context, key: TimelineId, state: Option<State>) {
+    publish(ctx, key, state.unwrap_or_else(|| State::off(NOTHING_TO_PLAY)));
+}
+
 /// What a click on the bar in an earlier frame asked of the timeline `key`, once: a frame egui draws in two passes
 /// sees its click in both, so the click's own frame gives nothing. Without one, what a command asked of the session's
-/// timeline (AI-1), where the view given is the one that leads.
-pub(crate) fn take(ctx: &egui::Context, key: TimelineId, of: Option<(&Commands, &ViewState)>) -> Option<Ask> {
+/// timeline (AI-1), where the view given is the one that leads; `asker` takes who asked.
+pub(crate) fn take(ctx: &egui::Context, key: TimelineId, of: Option<(&Commands, &ViewState)>, asker: &mut Asker) -> Option<Ask> {
     let frame = ctx.cumulative_frame_nr();
     shared(ctx, |s| {
         let ask = s.ask.filter(|asked| asked.of == key && asked.frame != frame).map(|asked| asked.ask);
@@ -336,7 +378,11 @@ pub(crate) fn take(ctx: &egui::Context, key: TimelineId, of: Option<(&Commands, 
         }
         ask
     })
-    .or_else(|| of.filter(|(_, view)| view.leads())?.0.take_play().map(Ask::from))
+    .or_else(|| {
+        let asked = of.filter(|(_, view)| view.leads())?.0.take_play()?;
+        asker.take(&asked);
+        Ask::of(asked.ask)
+    })
 }
 
 /// Where the bar drew the transport this frame; none before it did.

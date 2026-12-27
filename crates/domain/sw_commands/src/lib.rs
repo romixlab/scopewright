@@ -70,6 +70,7 @@ mod link_host;
 mod made;
 mod marks;
 mod memory;
+mod notify;
 #[cfg(not(target_arch = "wasm32"))]
 mod onto;
 mod opening;
@@ -112,13 +113,13 @@ mod span;
 #[cfg(not(target_arch = "wasm32"))]
 mod spilling;
 mod standing;
+mod start_stage;
 mod state;
 mod storing;
 mod suggest;
 mod tabs;
 mod threads_area;
 mod tiling;
-mod unbuilt;
 mod undo_next;
 mod updates;
 mod videos;
@@ -179,16 +180,16 @@ pub use sw_recording::hub::HubArea;
 pub use sw_recording::keeper::Keeper;
 pub use sw_recording::waiting::WaitingLane;
 pub use sw_scripts::{ScriptDraft, ScriptsEnd, StaysOn};
-pub use sw_session::{MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
+pub use sw_session::{Asked, MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
 pub use sw_session_host::mounts::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
+pub use sw_session_host::unbuilt::{Unbuilt, unbuilt};
 #[cfg(feature = "test-support")]
 pub use sw_tiling::FakeTiler;
 pub use sw_tiling::{
     Desk, DeskKey, HANDS_WAIT_MAX, HandsOn, Order, RUN_PAUSE_MAX, RUNS_MAX, TILES_WAIT_MAX, Teller, Terminal, TileHere, TileSeen, Tiler,
     TilesTold, Viewer,
 };
-pub use unbuilt::{Unbuilt, unbuilt};
 pub use undo_next::{NextStep, NextSteps};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use videos::{FilmOf, FilmWanted, RenderWanted, VideoArea, Videographer};

@@ -62,6 +62,12 @@ pub(crate) fn show(ui: &mut Ui, report: &CheckReportOwned, of: &str) -> Option<A
     answer.inner
 }
 
+/// The list of `calls` in words, as the card of a script shows them, for a card over several scripts. Give each script an
+/// id of its own.
+pub fn commands_list(ui: &mut Ui, calls: &[CommandCallOwned]) {
+    list(ui, &entries(calls));
+}
+
 /// The lines of the list: each command that does more than read, or reads a file of this PC, once, in the order they are
 /// shown.
 fn entries(calls: &[CommandCallOwned]) -> Vec<Entry> {

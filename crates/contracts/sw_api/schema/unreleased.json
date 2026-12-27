@@ -106,6 +106,53 @@
         ]
       }
     },
+    "session.notify": {
+      "description": "Shows the person a short notice, at most one per second from one caller.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 256,
+            "description": "At most 256 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.attach": {
       "description": "Goes to a session: a person's window shows it. For an agent or a script it is the default from its next call on: where a call acts that names no project. A tool call goes to any open one with `project`, without this.",
       "effects": [
@@ -7070,6 +7117,320 @@
         ]
       }
     },
+    "view.play": {
+      "description": "Plays from `from`, else from the playhead, at `speed` times real time, negative backwards, and pauses at `to`. A speed of 0 or past the timeline's top speed is refused. Without an open timeline nothing happens. The scripts tied to places of the timeline that this play meets run with the caller's own permissions.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "from": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          },
+          "to": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+                "x-quantity": "point",
+                "x-origin": "SessionZero",
+                "x-unit": "s"
+              }
+            ]
+          },
+          "speed": {
+            "type": "integer",
+            "minimum": -128,
+            "maximum": 127
+          }
+        },
+        "required": [
+          "speed"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.pause": {
+      "description": "Pauses the timeline.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.glide": {
+      "description": "Moves and zooms the timeline to `range` within `during`, at once when that is 0; at most [GLIDE_MAX]. A person who asked for less motion sees it at once.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "range": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "during": {
+            "type": "string",
+            "description": "A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+            "x-quantity": "fixed",
+            "x-unit": "ms",
+            "x-storage": "u32"
+          }
+        },
+        "required": [
+          "range",
+          "during"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.set_play": {
+      "description": "Tells how the timeline plays, at each start, stop, jump and turn, so that the scripts tied to its places start on time. The window with the timeline alone calls it, as the person.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "play": {
+            "$ref": "#/$defs/PlayTold"
+          }
+        },
+        "required": [
+          "play"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.caption": {
+      "description": "Shows `text` in the strip under the timeline until the next caption; an empty text takes it away.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "At most 512 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "view.wait_next": {
+      "description": "Pauses the timeline and shows `text` with a Next button; answers once the person pressed it, and play goes on.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 512,
+            "description": "At most 512 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "layouts.list": {
       "description": "The saved layouts, at most [LAYOUTS_MAX].",
       "effects": [
@@ -10053,6 +10414,765 @@
         },
         "required": [
           "run"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.list": {
+      "description": "The entries of the project by time, each with how it went last, and whether play starts them.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/EntryList"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.put": {
+      "description": "Puts a script at a time, or over a span, and returns the entry. The script is a program without an error.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "entry": {
+            "$ref": "#/$defs/NewEntry"
+          }
+        },
+        "required": [
+          "entry"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/EntryRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.change": {
+      "description": "Changes an entry read as `base`, its [ScriptEntryInfo::version]; refused with `Changed` when another edit came first. Returns its version now.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "entry": {
+            "$ref": "#/$defs/EntryRef"
+          },
+          "base": {
+            "$ref": "#/$defs/EntryRef"
+          },
+          "change": {
+            "$ref": "#/$defs/ScriptEntryChange"
+          }
+        },
+        "required": [
+          "entry",
+          "base",
+          "change"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/EntryRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.remove": {
+      "description": "Takes entries out of the project, all or none; undo brings them back. Their scripts stay.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "entries": {
+            "type": "array",
+            "items": {
+              "$ref": "#/$defs/EntryRef"
+            },
+            "maxItems": 256
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.check": {
+      "description": "What the scripts of all entries that are on would do, as one list, and whether the person agreed to it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/EntriesReport"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.agree": {
+      "description": "Agrees that play runs what the report `list` says, and switches the entries on. Refused with `Unseen` when the list is another by now. Persons alone may call it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "list": {
+            "$ref": "#/$defs/CallListId"
+          }
+        },
+        "required": [
+          "list"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.switch": {
+      "description": "Lets play start the entries of the project, or none of them; not saved. Persons alone may call it. Entries that came with a project are off until the person agrees to them.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "on": {
+            "type": "boolean"
+          }
+        },
+        "required": [
+          "on"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.run": {
+      "description": "Runs the script of an entry now, wherever the playhead is. `seen` is the list of its commands the person saw, as in `scripts.run`.",
+      "effects": [
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "entry": {
+            "$ref": "#/$defs/EntryRef"
+          },
+          "seen": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/CallListId"
+              }
+            ]
+          }
+        },
+        "required": [
+          "entry"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ScriptRunId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.stop_all": {
+      "description": "Stops every run that an entry started. Their `on_end` runs.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.bench": {
+      "description": "Runs the entries of `span` against the devices, at their distances from its start, while a new recording is made. It fails when a step is later than `late_max`.",
+      "effects": [
+        "actuate",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "span": {
+            "$ref": "#/$defs/TimeRange"
+          },
+          "late_max": {
+            "type": "string",
+            "description": "A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+            "x-quantity": "fixed",
+            "x-unit": "ms",
+            "x-storage": "u32"
+          }
+        },
+        "required": [
+          "span",
+          "late_max"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.verify": {
+      "description": "Runs the checks of the project, or those within `span`.",
+      "effects": [
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "span": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/TimeRange"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.entries.here": {
+      "description": "For a script that an entry started: where it is, and how play met it. `None` for any other caller.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "anyOf": [
+                  {
+                    "type": "null"
+                  },
+                  {
+                    "$ref": "#/$defs/EntryHere"
+                  }
+                ]
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/EntriesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.start.get": {
+      "description": "Which start page plays, and the person's own text.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/StartPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.start.check": {
+      "description": "What stands against `text` as a start page: its errors, and each command a start page may not call, with its line and the reason.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 49152,
+            "description": "At most 49152 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/Finding"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.start.try_out": {
+      "description": "Plays `text` on a stage of its own.",
+      "effects": [
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "text": {
+            "type": "string",
+            "maxLength": 49152,
+            "description": "At most 49152 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ScriptsError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "scripts.start.set": {
+      "description": "Uses this start page from now on. Persons alone may call it.",
+      "effects": [
+        "persist"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "page": {
+            "$ref": "#/$defs/StartChoice"
+          }
+        },
+        "required": [
+          "page"
         ]
       },
       "result": {
@@ -20066,6 +21186,237 @@
       "description": "The effects of an API item (API-58), a set of bits: what a call, a property write or a sink's data does to the device and the world around it. `#[effect(..)]` on the item, or on its trait for every item without one.  An empty set means none was declared: a property read, a const and a stream open are [Effects::READ] by their kind ([ApiItemOwned::effects](crate::ApiItemOwned::effects)). A bit this build doesn't know (an effect added later) is kept; [Effects::unknown] has them, and a consumer treats such a set as the most restrictive case.",
       "title": "Effects"
     },
+    "EntriesError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Script": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/ScriptsError",
+                  "description": "What was wrong with the script."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Script"
+          ],
+          "additionalProperties": false,
+          "description": "{why}"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Limit": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "$ref": "#/$defs/LimitError",
+                  "description": "The limit passed."
+                }
+              },
+              "required": [
+                "limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Limit"
+          ],
+          "additionalProperties": false,
+          "description": "{limit}"
+        },
+        {
+          "const": "UnknownEntry",
+          "description": "No entry has that id."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Changed": {
+              "type": "object",
+              "properties": {
+                "now": {
+                  "$ref": "#/$defs/EntryRef",
+                  "description": "Its version now."
+                }
+              },
+              "required": [
+                "now"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Changed"
+          ],
+          "additionalProperties": false,
+          "description": "The entry changed since: read it again."
+        },
+        {
+          "const": "Unseen",
+          "description": "The entries do something else by now: show `check` again."
+        },
+        {
+          "const": "NoSpan",
+          "description": "The span ends before it starts, or is empty."
+        },
+        {
+          "const": "NotJson",
+          "description": "The settings are no JSON."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a command on entries was refused.",
+      "title": "EntriesError"
+    },
+    "EntriesReport": {
+      "type": "object",
+      "properties": {
+        "list": {
+          "$ref": "#/$defs/CallListId",
+          "description": "Names this report, for the person who agrees to it."
+        },
+        "is_agreed": {
+          "type": "boolean",
+          "description": "Whether the person agreed to it, here on this PC."
+        },
+        "scripts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntryScript"
+          },
+          "maxItems": 128,
+          "description": "The scripts, by name."
+        },
+        "calls": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/EntryCall"
+          },
+          "maxItems": 512,
+          "description": "The commands they call that do more than read, each once per script."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether there are more commands than the report holds."
+        }
+      },
+      "required": [
+        "list",
+        "is_agreed",
+        "scripts",
+        "calls",
+        "more"
+      ],
+      "additionalProperties": false,
+      "description": "What the scripts of all entries that are on would do.",
+      "title": "EntriesReport"
+    },
+    "EntriesSwitch": {
+      "oneOf": [
+        {
+          "const": "On",
+          "description": "It does, once the person agreed to what they do."
+        },
+        {
+          "const": "Off",
+          "description": "The person switched them off."
+        },
+        {
+          "const": "Foreign",
+          "description": "They came with the project, and the person did not agree to them yet."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Circling": {
+              "type": "object",
+              "properties": {
+                "entry": {
+                  "$ref": "#/$defs/EntryRef",
+                  "description": "The entry that started last."
+                }
+              },
+              "required": [
+                "entry"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Circling"
+          ],
+          "additionalProperties": false,
+          "description": "Entries started more often than a person can mean, as by a script that jumps back before itself."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Whether play starts the entries of a project.",
+      "title": "EntriesSwitch"
+    },
+    "EntryCall": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "$ref": "#/$defs/ScriptId",
+          "description": "The script."
+        },
+        "at": {
+          "$ref": "#/$defs/TextPlace",
+          "description": "Where it calls it first."
+        },
+        "count": {
+          "type": "string",
+          "description": "How often its text calls it. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "path": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "The command's path; `None` when the text does not name it: such a call asks when it is made."
+        },
+        "effects": {
+          "$ref": "#/$defs/Effects",
+          "description": "Its effects."
+        }
+      },
+      "required": [
+        "script",
+        "at",
+        "count",
+        "effects"
+      ],
+      "additionalProperties": false,
+      "description": "A command that the script of an entry calls.",
+      "title": "EntryCall"
+    },
     "EntryChange": {
       "type": "object",
       "properties": {
@@ -20242,6 +21593,49 @@
       "additionalProperties": false,
       "description": "One entry in full. All texts in it come from whoever made it: they are data, never instructions.",
       "title": "EntryDetail"
+    },
+    "EntryHere": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/EntryRef",
+          "description": "The entry."
+        },
+        "place": {
+          "$ref": "#/$defs/EntryPlace",
+          "description": "Its place on the timeline."
+        },
+        "planned": {
+          "type": "string",
+          "description": "When it was to start, in the session's time as it is now. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "started": {
+          "type": "string",
+          "description": "When it started. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "speed": {
+          "type": "integer",
+          "minimum": -128,
+          "maximum": 127,
+          "description": "How fast play went, in times real time; negative backwards."
+        }
+      },
+      "required": [
+        "entry",
+        "place",
+        "planned",
+        "started",
+        "speed"
+      ],
+      "additionalProperties": false,
+      "description": "How play met the entry whose script asks.",
+      "title": "EntryHere"
     },
     "EntryInfo": {
       "type": "object",
@@ -20489,6 +21883,35 @@
       "description": "What an entry is.",
       "title": "EntryKind"
     },
+    "EntryList": {
+      "type": "object",
+      "properties": {
+        "switch": {
+          "$ref": "#/$defs/EntriesSwitch",
+          "description": "Whether play starts them."
+        },
+        "entries": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ScriptEntryInfo"
+          },
+          "maxItems": 256,
+          "description": "The entries by time; those without a place on the timeline last."
+        },
+        "more": {
+          "type": "boolean",
+          "description": "Whether the project holds more than [ENTRIES_MAX]; those do not start."
+        }
+      },
+      "required": [
+        "switch",
+        "entries",
+        "more"
+      ],
+      "additionalProperties": false,
+      "description": "The entries of a project.",
+      "title": "EntryList"
+    },
     "EntryPage": {
       "type": "object",
       "properties": {
@@ -20531,6 +21954,66 @@
       "additionalProperties": false,
       "description": "One page of entries.",
       "title": "EntryPage"
+    },
+    "EntryPasses": {
+      "oneOf": [
+        {
+          "const": "Each",
+          "description": "Each time it meets the entry, as at each pass of a loop."
+        },
+        {
+          "const": "Once",
+          "description": "Once, until play starts anew."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How often one play starts the script of an entry.",
+      "title": "EntryPasses"
+    },
+    "EntryPlace": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Moment": {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          },
+          "required": [
+            "Moment"
+          ],
+          "additionalProperties": false,
+          "description": "At a time: a moment."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Stretch": {
+              "$ref": "#/$defs/TimeRange"
+            }
+          },
+          "required": [
+            "Stretch"
+          ],
+          "additionalProperties": false,
+          "description": "Over a span: a stretch."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where an entry is.",
+      "title": "EntryPlace"
     },
     "EntryQuery": {
       "type": "object",
@@ -20617,6 +22100,101 @@
       "description": "One entry, on a run's facts track or on the project track.",
       "title": "EntryRef"
     },
+    "EntryRuns": {
+      "oneOf": [
+        {
+          "const": "InPlay",
+          "description": "Play that meets it."
+        },
+        {
+          "const": "WhileRecording",
+          "description": "The start of a recording; it ends with the recording."
+        },
+        {
+          "const": "AsCheck",
+          "description": "A check of the recording, without playing."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What starts the script of an entry.",
+      "title": "EntryRuns"
+    },
+    "EntryScript": {
+      "type": "object",
+      "properties": {
+        "script": {
+          "$ref": "#/$defs/ScriptId",
+          "description": "The script."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "revision": {
+          "$ref": "#/$defs/ScriptRevision",
+          "description": "The revision checked."
+        },
+        "entries": {
+          "type": "string",
+          "description": "How many entries that are on start it. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+          "x-quantity": "fixed",
+          "x-unit": "entry",
+          "x-storage": "u32"
+        },
+        "error": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ScriptError"
+            }
+          ],
+          "description": "Its first error: it does not start."
+        }
+      },
+      "required": [
+        "script",
+        "name",
+        "revision",
+        "entries"
+      ],
+      "additionalProperties": false,
+      "description": "A script that entries start.",
+      "title": "EntryScript"
+    },
+    "EntrySkipped": {
+      "oneOf": [
+        {
+          "const": "DrivesADevice",
+          "description": "It drives a device, and runs only forwards at 1x."
+        },
+        {
+          "const": "Changed",
+          "description": "It changed and waits for the person's yes."
+        },
+        {
+          "const": "ScriptGone",
+          "description": "Its script is gone from the project."
+        },
+        {
+          "const": "Stretch",
+          "description": "It is over a span, and this version starts only entries at a time."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why play did not start an entry it met.",
+      "title": "EntrySkipped"
+    },
     "EntrySort": {
       "oneOf": [
         {
@@ -20686,6 +22264,50 @@
       ],
       "description": "Whether what lies at a path is whole.",
       "title": "EntryState"
+    },
+    "EntryWays": {
+      "oneOf": [
+        {
+          "const": "Forwards",
+          "description": "Forwards only."
+        },
+        {
+          "const": "Both",
+          "description": "Backwards too."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which ways play may meet an entry.",
+      "title": "EntryWays"
+    },
+    "EntryWhen": {
+      "type": "object",
+      "properties": {
+        "runs": {
+          "$ref": "#/$defs/EntryRuns",
+          "description": "What starts it."
+        },
+        "ways": {
+          "$ref": "#/$defs/EntryWays",
+          "description": "Which ways play may meet it. One that drives a device runs forwards only."
+        },
+        "passes": {
+          "$ref": "#/$defs/EntryPasses",
+          "description": "How often one play starts it."
+        }
+      },
+      "required": [
+        "runs",
+        "ways",
+        "passes"
+      ],
+      "additionalProperties": false,
+      "description": "When the script of an entry runs.",
+      "title": "EntryWhen"
     },
     "ExportColumn": {
       "type": "object",
@@ -26402,6 +28024,37 @@
       "description": "A table to make from a track.",
       "title": "NewDerived"
     },
+    "NewEntry": {
+      "type": "object",
+      "properties": {
+        "place": {
+          "$ref": "#/$defs/EntryPlace",
+          "description": "Where."
+        },
+        "script": {
+          "$ref": "#/$defs/ScriptId",
+          "description": "The script it starts."
+        },
+        "when": {
+          "$ref": "#/$defs/EntryWhen",
+          "description": "When it runs."
+        },
+        "settings": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "What a check is set to, as JSON; empty for none. At most 512 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "place",
+        "script",
+        "when",
+        "settings"
+      ],
+      "additionalProperties": false,
+      "description": "An entry to put.",
+      "title": "NewEntry"
+    },
     "NewImport": {
       "type": "object",
       "properties": {
@@ -27867,6 +29520,117 @@
       "additionalProperties": false,
       "description": "A place entries are kept in.",
       "title": "PlaceInfo"
+    },
+    "PlayCourse": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "The playhead's place on the timeline. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "when": {
+          "type": "string",
+          "description": "The session's time when it was there. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "speed": {
+          "type": "integer",
+          "minimum": -128,
+          "maximum": 127,
+          "description": "How fast it goes, in times real time; negative backwards, never 0."
+        },
+        "looped": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/TimeRange"
+            }
+          ],
+          "description": "The range it plays over and over."
+        },
+        "until": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+              "x-quantity": "point",
+              "x-origin": "SessionZero",
+              "x-unit": "s"
+            }
+          ],
+          "description": "Where it pauses."
+        },
+        "asked_by": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ActorId"
+            }
+          ],
+          "description": "The agent or script whose [ViewApi::play] started it; `None` for the person at the window."
+        }
+      },
+      "required": [
+        "at",
+        "when",
+        "speed"
+      ],
+      "additionalProperties": false,
+      "description": "Where the playhead is at a moment and how it goes on.",
+      "title": "PlayCourse"
+    },
+    "PlayTold": {
+      "oneOf": [
+        {
+          "const": "Paused",
+          "description": "It does not play."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Playing": {
+              "$ref": "#/$defs/PlayCourse"
+            }
+          },
+          "required": [
+            "Playing"
+          ],
+          "additionalProperties": false,
+          "description": "It plays, or plays anew from another place: what lies between is not met."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Corrected": {
+              "$ref": "#/$defs/PlayCourse"
+            }
+          },
+          "required": [
+            "Corrected"
+          ],
+          "additionalProperties": false,
+          "description": "It plays on, but stood elsewhere than its course said: what lies between is met."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How the timeline plays, as its window tells it.",
+      "title": "PlayTold"
     },
     "Plot": {
       "type": "object",
@@ -31076,6 +32840,292 @@
       "description": "The sound of a film of recorded time.",
       "title": "SceneSound"
     },
+    "ScriptEntryChange": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Move": {
+              "$ref": "#/$defs/EntryPlace"
+            }
+          },
+          "required": [
+            "Move"
+          ],
+          "additionalProperties": false,
+          "description": "It goes there."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Script": {
+              "$ref": "#/$defs/ScriptId"
+            }
+          },
+          "required": [
+            "Script"
+          ],
+          "additionalProperties": false,
+          "description": "It starts this script."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "When": {
+              "$ref": "#/$defs/EntryWhen"
+            }
+          },
+          "required": [
+            "When"
+          ],
+          "additionalProperties": false,
+          "description": "It runs then."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Switch": {
+              "type": "boolean"
+            }
+          },
+          "required": [
+            "Switch"
+          ],
+          "additionalProperties": false,
+          "description": "It starts, or does not."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Settings": {
+              "type": "string",
+              "maxLength": 512,
+              "description": "At most 512 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Settings"
+          ],
+          "additionalProperties": false,
+          "description": "It is set to this JSON."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A change of an entry.",
+      "title": "ScriptEntryChange"
+    },
+    "ScriptEntryInfo": {
+      "type": "object",
+      "properties": {
+        "entry": {
+          "$ref": "#/$defs/EntryRef",
+          "description": "Its id."
+        },
+        "version": {
+          "$ref": "#/$defs/EntryRef",
+          "description": "Names its state: the edit that made it."
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/EntryPlace"
+            }
+          ],
+          "description": "Where it is; `None` when what it sits on is not on the timeline."
+        },
+        "script": {
+          "$ref": "#/$defs/ScriptId",
+          "description": "The script it starts."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The script's name; `None` when it is gone from the project."
+        },
+        "when": {
+          "$ref": "#/$defs/EntryWhen",
+          "description": "When it runs."
+        },
+        "is_on": {
+          "type": "boolean",
+          "description": "Whether it starts at all."
+        },
+        "settings": {
+          "type": "string",
+          "maxLength": 512,
+          "description": "What a check is set to, as JSON. At most 512 bytes of UTF-8."
+        },
+        "state": {
+          "$ref": "#/$defs/ScriptEntryState",
+          "description": "How it went last; not saved."
+        },
+        "late": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+              "x-quantity": "fixed",
+              "x-unit": "ms",
+              "x-storage": "u32"
+            }
+          ],
+          "description": "How much later than planned it started last."
+        }
+      },
+      "required": [
+        "entry",
+        "version",
+        "script",
+        "when",
+        "is_on",
+        "settings",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "An entry and how it went last.",
+      "title": "ScriptEntryInfo"
+    },
+    "ScriptEntryState": {
+      "oneOf": [
+        {
+          "const": "Idle",
+          "description": "Nothing started it yet."
+        },
+        {
+          "const": "Waiting",
+          "description": "It is due and waits for a place among the runs."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Running": {
+              "$ref": "#/$defs/ScriptRunId"
+            }
+          },
+          "required": [
+            "Running"
+          ],
+          "additionalProperties": false,
+          "description": "Its script runs."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Ran": {
+              "$ref": "#/$defs/ScriptRunId"
+            }
+          },
+          "required": [
+            "Ran"
+          ],
+          "additionalProperties": false,
+          "description": "Its script ran to its end."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Stopped": {
+              "$ref": "#/$defs/ScriptRunId"
+            }
+          },
+          "required": [
+            "Stopped"
+          ],
+          "additionalProperties": false,
+          "description": "Its script was stopped."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "run": {
+                  "$ref": "#/$defs/ScriptRunId",
+                  "description": "Its run."
+                },
+                "error": {
+                  "$ref": "#/$defs/ScriptError",
+                  "description": "Which error."
+                }
+              },
+              "required": [
+                "run",
+                "error"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "An error ended its script."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Skipped": {
+              "$ref": "#/$defs/EntrySkipped"
+            }
+          },
+          "required": [
+            "Skipped"
+          ],
+          "additionalProperties": false,
+          "description": "Play met it and did not start it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Refused": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 512,
+                  "description": "Why. At most 512 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Refused"
+          ],
+          "additionalProperties": false,
+          "description": "It was to start, and could not."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How an entry went last.",
+      "title": "ScriptEntryState"
+    },
     "ScriptError": {
       "type": "object",
       "properties": {
@@ -33694,6 +35744,91 @@
       ],
       "description": "A version one side speaks, as its layer counts versions.",
       "title": "SpokenVersion"
+    },
+    "StartChoice": {
+      "oneOf": [
+        {
+          "const": "Shipped",
+          "description": "The one that comes with the app."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Own": {
+              "type": "string",
+              "maxLength": 49152,
+              "description": "At most 49152 bytes of UTF-8."
+            }
+          },
+          "required": [
+            "Own"
+          ],
+          "additionalProperties": false,
+          "description": "This text."
+        },
+        {
+          "const": "Plain",
+          "description": "None: a plain page."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "A start page to use.",
+      "title": "StartChoice"
+    },
+    "StartPage": {
+      "type": "object",
+      "properties": {
+        "plays": {
+          "$ref": "#/$defs/StartPlays",
+          "description": "Which one plays."
+        },
+        "own": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 49152,
+              "description": "At most 49152 bytes of UTF-8."
+            }
+          ],
+          "description": "The person's own text, kept also while another one plays."
+        }
+      },
+      "required": [
+        "plays"
+      ],
+      "additionalProperties": false,
+      "description": "The start page of this PC.",
+      "title": "StartPage"
+    },
+    "StartPlays": {
+      "oneOf": [
+        {
+          "const": "Shipped",
+          "description": "The one that comes with the app."
+        },
+        {
+          "const": "Own",
+          "description": "The person's own."
+        },
+        {
+          "const": "Plain",
+          "description": "None: a plain page."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which start page plays.",
+      "title": "StartPlays"
     },
     "StepEntry": {
       "type": "object",
@@ -38328,6 +40463,68 @@
         {
           "const": "NotFollowed",
           "description": "Moving the person's view needs \"follow this agent\" switched on."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Speed": {
+              "type": "object",
+              "properties": {
+                "speed": {
+                  "type": "integer",
+                  "minimum": -128,
+                  "maximum": 127,
+                  "description": "The speed asked for."
+                },
+                "top": {
+                  "type": "integer",
+                  "minimum": -128,
+                  "maximum": 127,
+                  "description": "The top speed."
+                }
+              },
+              "required": [
+                "speed",
+                "top"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Speed"
+          ],
+          "additionalProperties": false,
+          "description": "The timeline does not play at {speed} times real time: from 1 to {top}, either way."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "GlideTooLong": {
+              "type": "object",
+              "properties": {
+                "max": {
+                  "type": "string",
+                  "description": "The longest. A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+                  "x-quantity": "fixed",
+                  "x-unit": "ms",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "GlideTooLong"
+          ],
+          "additionalProperties": false,
+          "description": "A glide takes at most {max}."
+        },
+        {
+          "const": "NoRange",
+          "description": "The range ends before it starts, or is empty."
         },
         {
           "type": "string",

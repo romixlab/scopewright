@@ -68,8 +68,6 @@ sw_firmware_api = { workspace = true, features = ["local"] }
 sw_portwright = { workspace = true }
 sw_tree = { workspace = true }
 sw_devices_api = { workspace = true, features = ["local"] }
-# each command not built yet marks itself where it refuses (AI-39)
-inventory = { workspace = true }
 sw_i2c = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 # the session's jobs and the analyses run as jobs: spectrograms, bursts, rates
@@ -114,6 +112,8 @@ sw_updates_api = { workspace = true, features = ["local"] }
 # the scripts of a project and their runs (SCR-1)
 sw_script = { workspace = true }
 sw_scripts = { workspace = true }
+# the scripts tied to places of the timeline (SCR-13)
+sw_script_track = { workspace = true }
 # which script shows the items of a track (SCR-12)
 sw_chart_tracks = { workspace = true }
 sw_looks = { workspace = true }
