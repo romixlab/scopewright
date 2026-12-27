@@ -3,7 +3,7 @@
 use crate::reach::Reach;
 use crate::track::div_ceil;
 use crate::{SoundError, TrackSound, TrackStream};
-use eventfull_core::TrackId;
+use eventfull_core::{RunId, TrackId};
 use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream, TICKS_PER_SECOND};
 use eventfull_store::Store;
 use eventfull_symphonia::{Reshape, Reshaped};
@@ -66,6 +66,16 @@ impl Voice {
     /// Its track.
     pub(crate) const fn track(&self) -> TrackId {
         self.track
+    }
+
+    /// The runs it is made of, each with where it begins to play.
+    pub(crate) fn runs(&self) -> impl Iterator<Item = (RunId, Tick)> + '_ {
+        self.parts.iter().map(|part| (part.sound.run(), part.span.start()))
+    }
+
+    /// Whether a run of it plays at `at`, not a gap between two.
+    pub(crate) fn plays_at(&self, at: Tick) -> bool {
+        at < self.reach.now().span.end() && self.parts.iter().any(|part| part.span.contains(at))
     }
 }
 

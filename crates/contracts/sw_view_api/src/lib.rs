@@ -1,7 +1,8 @@
 //! The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent.
 //!
 //! [ViewApi] is the `view` area of the command API root (`sw_api`). `sw_session` holds the view and does the work.
-//! View changes are transient: not logged, not undone, not saved except the layout's view settings.
+//! View changes are transient: not logged, not undone, not saved except the layout's view settings and the sound tracks
+//! muted and soloed, which the project keeps.
 #![cfg_attr(not(feature = "std"), no_std)]
 
 mod tour;
@@ -109,7 +110,8 @@ pub trait ViewApi {
 
     /// Leaves the sound of these tracks out when the timeline plays, in place of those left out before; with none, every
     /// track sounds. A track is left out in every run on its lane. The others play on at their side, and a recording goes
-    /// on whole. Heard at once while the timeline plays; not saved.
+    /// on whole. Heard at once while the timeline plays. The project keeps the choice; it is no undo step and no unsaved
+    /// change.
     ///
     /// The timeline plays what is recorded, a take that still records too, and never an input itself. What the speakers
     /// play may come back into a recording through a microphone: nothing is stopped or muted for that, the timeline says it.
@@ -161,6 +163,17 @@ pub trait ViewApi {
     /// play starts the next one. The window with the timeline calls it. Persons alone may call it.
     #[effect(edit)]
     fn take_over() -> Result<(), ViewError>;
+
+    /// Has these tracks heard alone when the timeline plays, in place of those soloed before; with none, every track
+    /// sounds. A track that [ViewApi::silence] leaves out stays silent also when it is soloed, and the others stay silent
+    /// then. A track counts in every run on its lane; one that is no sound track of the project counts for nothing. Heard at
+    /// once while the timeline plays. The project keeps the choice; it is no undo step and no unsaved change.
+    #[effect(edit)]
+    fn solo(tracks: MaxLen<RefVec<'i, TrackRef>, TRACKS_MAX>) -> Result<(), ViewError>;
+
+    /// The tracks [ViewApi::solo] has heard alone now.
+    #[effect(read)]
+    fn soloed() -> Result<MaxLen<RefVec<'i, TrackRef>, TRACKS_MAX>, ViewError>;
 }
 
 /// The longest [ViewApi::glide].

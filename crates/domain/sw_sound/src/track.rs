@@ -18,7 +18,7 @@ use ww_tape::{Element, ElementDesc, Ratio64, TrackDefOwned};
 /// Most samples one read of a stream takes from the store, each with every channel.
 const READ_SAMPLES_MAX: Count<Sample, i64> = Count::new(1 << 14);
 /// Where the sound of a take that still records ends for a lane: past every tick a lane reaches.
-const OPEN_END: Tick = Tick(i64::MAX / 2);
+pub(crate) const OPEN_END: Tick = Tick(i64::MAX / 2);
 
 /// A series track of sound read back as sound: [SoundRead] at the track's own rate and channels.
 ///

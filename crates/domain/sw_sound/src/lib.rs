@@ -24,22 +24,29 @@
 //! recording whose channels went onto a track each play together, each on its own side, and a [Mix] leaves some out
 //! (FILE-19). The sound of a take that still records grows with it: [Reach] says how far (TL-376).
 //!
+//! [TimelineMix] plays every lane of a timeline together: added up, turned down softly where the sum goes past full
+//! scale, each lane read on a thread of its own. A [Choice] says which tracks are muted and soloed (FILE-19).
+//!
 //! [Spectrogram] computes the spectrogram of such a track in batches, its result a run of the same store shown as it
 //! grows (TL-10). [spectrum()] computes the spectrum of a span of such a track with the same engine, and [Tones] finds what
 //! stands out of it: tones, harmonics and the noise floor (TL-291).
 
 mod bext;
 mod card;
+mod choice;
 mod error;
 mod event;
 mod grid;
 mod lane;
+mod limiter;
 mod made;
 mod mix;
 mod reach;
+mod shelf;
 mod source;
 mod spectrogram;
 mod spectrum;
+mod timeline;
 mod tones;
 mod track;
 mod widen;
@@ -47,6 +54,7 @@ mod write;
 
 pub use bext::origination;
 pub use card::{TakeName, card_of, card_source};
+pub use choice::{Choice, Silent};
 pub use error::SoundError;
 pub use event::{EVENT_CHANGE, EVENT_LOSS, EVENT_NOTE, EventDescriber};
 pub use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
@@ -58,11 +66,13 @@ pub use eventfull_symphonia::{Encoding, Reshape, SoundFile};
 pub use made::{MadeSource, header_made, made};
 pub use mix::{LaneSound, LaneStream, Mix};
 pub use reach::{Reach, Reached};
+pub use shelf::{Patience, Trouble, Wait, endless_patience, patience_of_play};
 pub use source::{SourceText, facts_text, source, source_item, source_of, source_text};
 pub use spectrogram::{Read, Spectrogram, is_spectrogram};
 pub use spectrum::{
     FFT_MIN, SPECTRUM_CHANNELS_MAX, SPECTRUM_SAMPLES_MAX, Spectrum, SpectrumSettings, channel_name, channel_names, level, newest, spectrum,
 };
+pub use timeline::{Spawn, TimelineMix, TimelineSound, TimelineStream};
 pub use tones::{Figures, Frequency, HARMONIC_MAX, Power, TONES_MAX, Tone, ToneIs, Tones};
 pub use track::{TrackSound, TrackStream, sound_track, sound_tracks};
 pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, Stored, is_sound, rewrite, samples, stored_bytes, write, write_paced};

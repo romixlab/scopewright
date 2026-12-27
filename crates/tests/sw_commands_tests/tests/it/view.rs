@@ -4,8 +4,11 @@
 use crate::Bench;
 use futures_lite::StreamExt;
 use sw_api::Scopewright as _;
-use sw_api_types::{ActorId, CursorId, RunId, SessionTime, TargetOwned, TimeRange, TrackId, TrackRef};
-use sw_commands::PlayAsk;
+use sw_api_types::{
+    ActorId, CursorId, MarkerKind, RunId, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackId, TrackRef,
+};
+use sw_commands::{PlayAsk, SoundsChosen};
+use sw_session_api::{History as _, Project as _, Session as _};
 use sw_view_api::{StretchJump, View as _, ViewError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -83,28 +86,60 @@ async fn an_agents_pointer_reaches_the_presence_stream() {
     assert_eq!(agent.pointer, Some(TargetOwned::Time(at(42))));
 }
 
-/// FILE-19: the tracks left out of play are the person's choice, or a followed agent's, whole each time.
+/// Tracks of one run.
+fn tracks(ids: &[u64]) -> MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX> {
+    let run = RunId { record: [1; 16], nonce: 1 };
+    MaxLen::new(ids.iter().map(|id| TrackRef { run, track: TrackId(*id) }).collect()).expect("few tracks")
+}
+
+/// FILE-19: the tracks muted and soloed are the person's choice, or a followed agent's, each list whole each time.
 #[tokio::test(start_paused = true)]
-async fn the_tracks_left_out_of_play_are_set_whole() {
+async fn the_tracks_muted_and_soloed_are_set_whole() {
     let bench = Bench::new();
     let view = bench.served.view();
-    let track = |n: u64| TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(n) };
-    let list = |tracks: &[TrackRef]| MaxLen::new(tracks.to_vec()).expect("few tracks");
-    let refused = view.silence(&Bench::agent(), list(&[track(1)])).await;
-    assert!(matches!(refused, Err(CallError::Api(ViewError::NotFollowed))), "{refused:?}");
-    assert!(bench.commands.silenced().is_empty(), "a refused call leaves none out");
+    let (person, agent) = (Bench::person(), Bench::agent());
+    for refused in [view.silence(&agent, tracks(&[1])).await, view.solo(&agent, tracks(&[1])).await] {
+        assert!(matches!(refused, Err(CallError::Api(ViewError::NotFollowed))), "{refused:?}");
+    }
+    assert_eq!(bench.commands.sounds_chosen(), SoundsChosen::default(), "a refused call changes nothing");
 
-    view.silence(&Bench::person(), list(&[track(1), track(2)])).await.expect("set");
-    view.silence(&Bench::person(), list(&[track(2)])).await.expect("set");
-    let told = view.silenced(&Bench::agent()).await.expect("readable");
-    assert_eq!(told.as_slice(), [track(2)], "in place of those before");
-    assert_eq!(
-        bench.commands.silenced().into_iter().collect::<Vec<_>>(),
-        [track(2).track],
-        "as the timeline reads it"
-    );
-    view.silence(&Bench::person(), list(&[])).await.expect("set");
-    assert!(bench.commands.silenced().is_empty(), "every track sounds again");
+    view.silence(&person, tracks(&[1, 2])).await.expect("set");
+    view.silence(&person, tracks(&[2])).await.expect("set");
+    view.solo(&person, tracks(&[2, 3])).await.expect("set");
+    assert_eq!(view.silenced(&agent).await.expect("readable"), tracks(&[2]), "in place of those before");
+    assert_eq!(view.soloed(&agent).await.expect("readable"), tracks(&[2, 3]), "a track may be both");
+    let chosen = SoundsChosen { muted: tracks(&[2]), soloed: tracks(&[2, 3]) };
+    assert_eq!(bench.commands.sounds_chosen(), chosen, "as the timeline reads it");
+
+    view.follow(&person, Bench::agent_id(), true).await.expect("the person follows the agent");
+    view.solo(&agent, tracks(&[])).await.expect("a followed agent chooses too");
+    view.silence(&person, tracks(&[])).await.expect("set");
+    assert_eq!(bench.commands.sounds_chosen(), SoundsChosen::default(), "every track sounds again");
+}
+
+/// FILE-19: the project keeps the choice, which is neither an unsaved change nor a step to undo.
+#[tokio::test(start_paused = true)]
+async fn the_project_keeps_the_tracks_muted_and_soloed() {
+    let bench = Bench::on_files();
+    let (session, view, person) = (bench.served.session(), bench.served.view(), Bench::person());
+    view.mark(&person, at(5), MaxLen::new("go".to_owned()).expect("short"), MarkerKind::Flag)
+        .await
+        .expect("an entry to undo");
+    let file = bench.root.path().join("choice.wwt");
+    session.project().save_as(&person, crate::project::at(&file)).await.expect("saved");
+
+    view.silence(&person, tracks(&[1])).await.expect("set");
+    view.solo(&person, tracks(&[2])).await.expect("set");
+    assert!(!session.current(&person).await.expect("readable").unsaved, "nothing to save");
+    session.history().undo(&person).await.expect("the marker is taken back");
+    let chosen = SoundsChosen { muted: tracks(&[1]), soloed: tracks(&[2]) };
+    assert_eq!(bench.commands.sounds_chosen(), chosen, "an undo takes back the marker, not the choice");
+
+    session.project().save(&person).await.expect("saved");
+    session.project().close(&person).await.expect("nothing to save");
+    assert_eq!(bench.commands.sounds_chosen(), SoundsChosen::default(), "a new project has none");
+    session.open(&person, crate::project::at(&file)).await.expect("opens");
+    assert_eq!(bench.commands.sounds_chosen(), chosen, "it opens as it was left");
 }
 
 /// What the timeline was asked, whoever asked.

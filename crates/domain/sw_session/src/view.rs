@@ -3,8 +3,9 @@
 //! The selection, the cursors and the visible range are the person's. An agent or a tool moves them only while the
 //! person follows it (Q7), and a script that play started until the person moves the view by hand (SCR-13); its own
 //! pointer it sets at any time. View state is transient: never logged, undone or
-//! saved, except the layout's view settings.
+//! saved, except the layout's view settings and the sound tracks muted and soloed (FILE-19).
 
+use crate::sounds::{SoundsChosen, Tracks};
 use crate::tour::{Tour, WaitNumber};
 use core::task::{Context, Poll};
 use std::collections::BTreeMap;
@@ -138,8 +139,8 @@ pub struct View {
     person: Option<ActorId>,
     /// The last [PlayAsk] and when it came, until a timeline takes it.
     play: Option<(Asked, SessionTime)>,
-    /// The tracks whose sound the timeline leaves out as it plays.
-    silenced: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>,
+    /// The tracks whose sound the timeline leaves out as it plays, and those it plays alone.
+    sounds: SoundsChosen,
     /// The person moved the view by hand since play started a script last.
     in_hand: bool,
     tour: Tour,
@@ -160,7 +161,7 @@ impl Default for View {
             present: BTreeMap::new(),
             person: None,
             play: None,
-            silenced: empty(),
+            sounds: SoundsChosen::default(),
             in_hand: false,
             tour: Tour::default(),
         }
@@ -227,16 +228,31 @@ impl View {
     /// # Errors
     ///
     /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
-    pub fn silence(&mut self, by: Mover, tracks: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>) -> Result<bool, ViewError> {
+    pub fn silence(&mut self, by: Mover, tracks: Tracks) -> Result<bool, ViewError> {
         self.may_move(by)?;
-        let is_new = self.silenced != tracks;
-        self.silenced = tracks;
-        Ok(is_new)
+        let before = std::mem::replace(&mut self.sounds.muted, tracks);
+        Ok(before != self.sounds.muted)
     }
 
-    /// The tracks whose sound the timeline leaves out as it plays.
-    pub const fn silenced(&self) -> &MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX> {
-        &self.silenced
+    /// Has `tracks` heard alone as the timeline plays, in place of those soloed before; whether that changed anything.
+    ///
+    /// # Errors
+    ///
+    /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
+    pub fn solo(&mut self, by: Mover, tracks: Tracks) -> Result<bool, ViewError> {
+        self.may_move(by)?;
+        let before = std::mem::replace(&mut self.sounds.soloed, tracks);
+        Ok(before != self.sounds.soloed)
+    }
+
+    /// Takes the tracks muted and soloed that the project kept.
+    pub fn set_sounds(&mut self, sounds: SoundsChosen) {
+        self.sounds = sounds;
+    }
+
+    /// The tracks muted and those soloed as the timeline plays.
+    pub const fn sounds(&self) -> &SoundsChosen {
+        &self.sounds
     }
 
     /// Shows `range`, and `tracks` top to bottom when given.

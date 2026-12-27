@@ -8,7 +8,7 @@ use sw_api_types::{
     ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackRef,
     ViewStateOwned,
 };
-use sw_session::{Cursor, Editor, Mover, PlayAsk, Pointer, Tapes};
+use sw_session::{Cursor, Editor, Mover, PlayAsk, Pointer, Tapes, View};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
@@ -46,6 +46,29 @@ impl<'a> ViewArea<'a> {
             tour::take_over(&*self.process.session(cx)?);
         }
         Ok(())
+    }
+
+    /// Changes with `choose` which tracks are muted or soloed; when that is new, the project keeps it.
+    fn choose_sounds(
+        &self,
+        cx: &CallContext,
+        choose: impl FnOnce(&mut View, Mover) -> Result<bool, ViewError>,
+    ) -> Result<(), CallError<ViewError>> {
+        let session = self.process.session(cx)?;
+        let by = self.mover(cx)?;
+        let chosen = {
+            let mut view = session.view();
+            let is_new = choose(&mut view, by).map_err(CallError::Api)?;
+            is_new.then(|| view.sounds().clone())
+        };
+        let Some(chosen) = chosen else { return Ok(()) };
+        session.note(ChangeKind::View);
+        // another process writes the project of a read-only session: there the choice lasts as long as the session
+        if session.read_only() {
+            return Ok(());
+        }
+        let kept = session.change_tapes(|tapes| tapes.keep_sounds(&chosen));
+        kept.map_err(|e| Error::internal(format!("the project does not keep the tracks muted and soloed: {e}")).into())
     }
 
     /// Asks `ask` of the session's timeline, and wakes it.
@@ -257,17 +280,18 @@ impl sw_view_api::View for ViewArea<'_> {
     }
 
     async fn silence(&self, cx: &CallContext, tracks: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>) -> Result<(), CallError<ViewError>> {
-        let session = self.process.session(cx)?;
-        let by = self.mover(cx)?;
-        let is_new = session.view().silence(by, tracks).map_err(CallError::Api)?;
-        if is_new {
-            session.note(ChangeKind::View);
-        }
-        Ok(())
+        self.choose_sounds(cx, |view, by| view.silence(by, tracks))
     }
 
     async fn silenced(&self, cx: &CallContext) -> Result<MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>, CallError<ViewError>> {
-        let session = self.process.session(cx)?;
-        Ok(session.view().silenced().clone())
+        Ok(self.process.session(cx)?.view().sounds().muted.clone())
+    }
+
+    async fn solo(&self, cx: &CallContext, tracks: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>) -> Result<(), CallError<ViewError>> {
+        self.choose_sounds(cx, |view, by| view.solo(by, tracks))
+    }
+
+    async fn soloed(&self, cx: &CallContext) -> Result<MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>, CallError<ViewError>> {
+        Ok(self.process.session(cx)?.view().sounds().soloed.clone())
     }
 }
