@@ -251,6 +251,25 @@ impl Timeline {
         .await;
     }
 
+    /// Waits until a question to the person is open.
+    async fn asked(&self) {
+        let from = Instant::now();
+        let filter = sw_actors_api::ApprovalFilter { actor: None, pending: true };
+        while self
+            .bench
+            .served
+            .actors()
+            .approvals(&Bench::person(), filter.clone())
+            .await
+            .expect("readable")
+            .is_empty()
+        {
+            assert!(from.elapsed() < WAIT_MAX, "the script's command asks");
+            std::thread::sleep(Duration::from_millis(1));
+            tokio::task::yield_now().await;
+        }
+    }
+
     /// Moves the clock on until the run is over; how it went.
     async fn over(&self) -> BenchReportOwned {
         let from = Instant::now();
@@ -496,7 +515,8 @@ async fn an_agents_run_asks_the_person_first() {
     timeline.bench.approve_next().await;
     asks.await.expect("the task ends").expect("it starts");
     timeline.step(LEAD, 1).await;
-    // its script's command is asked for as any of the agent's
+    // its script's command is asked for as any of the agent's; the script runs on a thread of its own
+    timeline.asked().await;
     assert_eq!(timeline.bench.pending().await[0].path.as_str(), CYCLE_PATH);
     assert_eq!(timeline.offs(), Vec::<u32>::new());
     timeline.bench.served.scripts().entries().stop_all(&Bench::person()).await.expect("stopped");

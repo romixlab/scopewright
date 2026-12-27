@@ -52,14 +52,14 @@ impl Tapes {
         entries
     }
 
-    /// The track `anchor` is on.
+    /// The track `anchor` is on: in the run it lies over, else in the first one that has it.
     fn track_of(&self, anchor: &AnchorOwned) -> Option<TrackRef> {
-        if !matches!(anchor.on, OnOwned::Track(_)) {
+        let OnOwned::Track(id) = anchor.on else {
             return None;
-        }
+        };
         match self.targets_of(std::slice::from_ref(anchor)).pop()?? {
             TargetOwned::Track(track) | TargetOwned::Stretch { track, .. } => Some(track),
-            _ => None,
+            _ => self.first_of(id),
         }
     }
 
@@ -228,6 +228,17 @@ mod tests {
         tapes.put_entry(by(), &TargetOwned::Range(range), &script(2)).expect("put");
         let told: Vec<_> = tapes.entries().iter().map(|entry| (entry.track, entry.range)).collect();
         assert_eq!(told, [(Some(track), Some(range)), (None, Some(range))]);
+    }
+
+    #[test]
+    fn an_entry_where_its_track_has_no_data_keeps_the_track() {
+        let mut tapes = tapes();
+        let lane = tapes.record_act(&act(2, 10), doer("agent")).expect("an act");
+        let track = TrackRef { run: lane.at.run, track: lane.track };
+        let before = TimeRange { start: at(-60), end: at(-50) };
+        tapes.put_entry(by(), &TargetOwned::Stretch { track, range: before }, &script(1)).expect("put");
+        let told: Vec<_> = tapes.entries().iter().map(|entry| (entry.track, entry.range)).collect();
+        assert_eq!(told, [(Some(track), Some(before))]);
     }
 
     #[test]
