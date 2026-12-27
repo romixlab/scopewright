@@ -19,6 +19,7 @@ related: [DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 - Done: the result is a new table and one step of undo. It names the tables it read, and per step the version, the settings and what it found. The table it ran on never changes.
 - Done: a result is stale once a table it read is another or longer, once its recipe does another thing, or once a table it read is stale itself.
 - Done: `data.recipes` has `get`, `put`, `try_recipe`, `run`, `tried` and `made`. A recipe with a program on the network counts as outbound.
+- Done: a result that takes the place of an older one replaces the tables beside it from the same run. The question names them, and a yes holds for them as shown.
 - Left: a recipe kept on this PC, for every project (DATA-8).
 - Left: a view of a recipe with its steps, their switches and their settings.
 - Left: a table over 64 MiB in memory.

@@ -105,8 +105,8 @@ impl Shown {
                 Weight::of(process, cx, (path, &args)).map(|weight| weight.shown(over, asks)).unwrap_or_default()
             }
             (_, store) => Self {
+                says: reason.map(|reason| result_says(store.as_deref(), (reason, command), &args)).unwrap_or_default(),
                 mark: store.and_then(|store| over(process, &store, command, &args)).map(bytes_of).unwrap_or_default(),
-                says: reason.map(|reason| says(reason, command, &args)).unwrap_or_default(),
             },
         }
     }
@@ -129,6 +129,7 @@ pub(crate) fn is_held(process: &Process) -> bool {
 /// What lies where the call `command` with `args` takes a place, where it is held to that.
 fn over(process: &Process, store: &Store, command: &str, args: &Value) -> Option<Mark> {
     let paths = data_asks::taken(command, args).filter(|paths| !paths.is_empty() && is_held(process))?;
+    let paths = data_asks::with_beside(store, command, paths);
     let paths: Vec<&str> = paths.iter().map(String::as_str).collect();
     // it takes their places one after the other
     let is_each = command == "take_from_pc";
@@ -226,6 +227,17 @@ fn place(process: &Process, to: &str, replace: bool) -> String {
         ", over the file there"
     };
     format!("to {}{over}", sw_actors::quoted(&file.to_string_lossy()))
+}
+
+/// [says], which for a run of a recipe names the tables that go with the result in `store`.
+fn result_says(store: Option<&Store>, (reason, command): (DataReason, &str), args: &Value) -> String {
+    let replaced = data_asks::taken(command, args).unwrap_or_default();
+    let all = store.map(|store| data_asks::with_beside(store, command, replaced)).unwrap_or_default();
+    let all: Vec<&str> = all.iter().map(String::as_str).collect();
+    match all.as_slice() {
+        [result, beside @ ..] if command == "recipes.run" && !beside.is_empty() => sw_actors::replaces_result(result, beside),
+        _ => says(reason, command, args),
+    }
 }
 
 /// What `command` with `args` asks for `reason`.
@@ -436,14 +448,24 @@ pub(crate) fn changed() -> CallError<DataError> {
 }
 
 /// What lies at `path` now, for a caller of `cx` who takes its place only as it lay there when the call was let.
-pub(crate) async fn seen(process: &Process, cx: &CallContext, session: &Session, path: &str) -> Reply<Option<Mark>> {
+async fn seen(process: &Process, cx: &CallContext, session: &Session, path: &str) -> Reply<Option<Mark>> {
+    let path = path.to_owned();
+    looked_at(process, cx, session, move |store| Lying::at(store, &[&path]).mark).await
+}
+
+/// What `look` finds now in the project of `session`, for a caller of `cx` who takes a place only as it was when the call was
+/// let; `None` for any other.
+pub(crate) async fn looked_at<T: Send + 'static>(
+    process: &Process,
+    cx: &CallContext,
+    session: &Session,
+    look: impl FnOnce(&Store) -> T + Send + 'static,
+) -> Reply<Option<T>> {
     if process.is_person(connection(cx)) || !is_held(process) {
         return Ok(None);
     }
     let store = Arc::clone(session.tapes().captures().store());
-    let path = path.to_owned();
-    let look = move || Lying::at(&store, &[&path]).mark;
-    Ok(Some(blocking(&*session.tasks, TABLE_TASK, look).await?))
+    Ok(Some(blocking(&*session.tasks, TABLE_TASK, move || look(&store)).await?))
 }
 
 /// What lies at `path`, whose place the call at `command` of the caller of `cx` takes, where the call was let run on that.

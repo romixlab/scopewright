@@ -231,6 +231,22 @@ pub fn removes(entries: &[&str]) -> String {
     format!("wants to remove {}", named(entries))
 }
 
+/// What a call asks that replaces the result of a recipe at `entry` with the tables `beside` it, one of which a person put in
+/// or changed. The call does not show those, so this names them.
+#[must_use]
+pub fn replaces_result(entry: &str, beside: &[&str]) -> String {
+    let shown: Vec<String> = beside.iter().take(BESIDE_SHOWN_MAX).map(|path| legible(path)).collect();
+    let more = match beside.len() - shown.len() {
+        0 => String::new(),
+        more => format!(" and {more} more"),
+    };
+    let (entry, shown) = (legible(entry), shown.join(", "));
+    format!("wants to replace {entry} and what was made with it, {shown}{more}: you put in or changed at least one of them")
+}
+
+/// Most tables beside a result that a question names; it counts the others.
+const BESIDE_SHOWN_MAX: usize = 8;
+
 /// What a call that puts a file at `entry` asks, to stand after the name of who asks.
 #[must_use]
 pub fn takes_in(entry: &str) -> String {

@@ -440,3 +440,46 @@ async fn a_result_takes_the_place_of_a_table_only_as_it_was_shown() {
             .expect("the table is the person's again");
     }
 }
+
+/// The call names the result alone, so the question names what goes with it.
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_replace_a_result_is_for_the_tables_beside_it_too() {
+    const RESULT: &str = "data/even";
+    const BESIDE: &str = "data/even Lost between the places";
+    let tasks = Arc::new(HeldTasks::new("sw-recipe", Arc::new(crate::TokioTasks)));
+    let bench = super::bench_on(tasks.clone(), Vec::new());
+    use_asks(&bench, &[DataAsk::Remove], false);
+    put_table(&bench, SAMPLES[0]).await;
+    let mut even = step(OWN, "resample");
+    even["settings"] = json!(json!({"tech.vhrd.scopewright-steps.resample": {"step": 5.0}}).to_string());
+    let mut args = running(&json!({"Given": recipe(&[even])}), SAMPLES[0], RESULT);
+    args["new"]["replace"] = json!(true);
+    let ran = async |job: JobId| {
+        tasks.take().expect("the run waits").await;
+        bench.ended(job).await;
+        agent(&bench, "tried", of(job)).await
+    };
+    let both = json!([RESULT, BESIDE]);
+    for turn in ["first", "over its own"] {
+        let job = job_of(&agent(&bench, "run", args.clone()).await);
+        assert_eq!(ran(job).await["Ok"]["Kept"]["paths"], both, "{turn}: nobody is asked");
+    }
+
+    note(&bench, BESIDE, "mine").await;
+    let call = ("run", args);
+    let says = "wants to replace \"even\" and what was made with it, \"even Lost between the places\": you put in or changed at \
+                least one of them";
+    let meanwhile = async {
+        assert_eq!(bench.pending().await[0].says.as_str(), says);
+        note(&bench, BESIDE, "mine, before the yes").await;
+    };
+    assert_eq!(let_after(&bench, call.clone(), meanwhile).await, changed());
+
+    let job = job_of(&let_after(&bench, call.clone(), async {}).await);
+    note(&bench, BESIDE, "mine, before the end").await;
+    assert_eq!(ran(job).await, changed());
+    assert_eq!(described(&bench, BESIDE).await.note.as_str(), "mine, before the end");
+
+    let job = job_of(&let_after(&bench, call, async {}).await);
+    assert_eq!(ran(job).await["Ok"]["Kept"]["paths"], both);
+}
