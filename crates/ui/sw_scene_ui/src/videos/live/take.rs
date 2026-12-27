@@ -1,6 +1,6 @@
 //! One film: what its window and its thread share.
 
-use eframe::egui::{self, Color32, Rect};
+use egui::{Color32, Rect};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Condvar, Mutex, PoisonError, Weak};
 use std::time::Duration;
@@ -447,12 +447,12 @@ enum Begins {
 
 /// Notes what the films see in the window `ctx` draws. Called at the start of each frame of a window with a menu, after
 /// `pictures::take`.
-pub(crate) fn follow(ctx: &egui::Context) {
+pub fn follow(ctx: &egui::Context) {
     follow_as(ctx, Begins::Yes);
 }
 
 /// As [follow], for a window of tiles alone, which calls it at the end of its frame, after it told of its tiles.
-pub(crate) fn follow_drawn(ctx: &egui::Context) {
+pub fn follow_drawn(ctx: &egui::Context) {
     follow_as(ctx, Begins::No);
 }
 

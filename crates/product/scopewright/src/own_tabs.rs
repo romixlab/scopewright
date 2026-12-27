@@ -12,22 +12,11 @@ use sw_agent_ui::is_agent;
 use sw_api::sw_api_types::SessionId;
 use sw_api::sw_layouts_api::WidgetPlace;
 use sw_commands::Commands;
+use sw_scene_ui::scene::project_of;
 use ve_app::prelude::Widget;
 
 use crate::agent_tiles::{self, Lifted, Which};
 use ve_app::{ArrangementError, At, Shell, Side, TileKey};
-
-/// The key of the project `widget` shows whichever desk it is on; `None` for one that shows none or the one in front.
-pub(crate) fn project_of(widget: &dyn Widget) -> Option<String> {
-    let owner = widget.owner().filter(|_| !sw_timeline_ui::is_timeline(widget));
-    owner.map(|owner| owner.key)
-}
-
-/// The session whose desk has the key `owner`; `None` for the desk of no project.
-pub(crate) fn session_of(owner: &str) -> Option<SessionId> {
-    let id = owner.rsplit(' ').next()?.parse().ok().map(SessionId)?;
-    (id.to_string() == owner).then_some(id)
-}
 
 /// The desk of session `id`'s project in `shell`, for its layout. A tile that shows another project stays out, as do
 /// the agents'. `None`
@@ -291,17 +280,5 @@ impl Desks {
         if !self.of.contains(&id) {
             self.of.push(id);
         }
-    }
-}
-
-#[cfg(test)]
-mod tests {
-    use super::{SessionId, session_of};
-
-    #[test]
-    fn a_desks_key_leads_back_to_its_session() {
-        assert_eq!(session_of(&SessionId(12).to_string()), Some(SessionId(12)));
-        assert_eq!(session_of(""), None, "the desk of no project");
-        assert_eq!(session_of("12"), None);
     }
 }

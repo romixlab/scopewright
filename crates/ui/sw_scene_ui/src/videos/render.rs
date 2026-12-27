@@ -7,8 +7,8 @@
 mod reel;
 mod room;
 
-use eframe::egui::{self, Theme, Vec2, ViewportId};
-use eframe::egui_wgpu::RenderState;
+use egui::{Theme, Vec2, ViewportId};
+use egui_wgpu::RenderState;
 use eventfull_export_picture::{FrameRing, Offscreen, Painted, PictureSize};
 use eventfull_export_video::{FilmSettings, Sound, Sounds as FilmSounds};
 use reel::{Canvas, Reel};

@@ -1,7 +1,7 @@
 //! A frame of a window as a frame of the film: the subject cut out, what the viewer may not see blanked, and scaled to the
 //! size of the film. It runs on the film's thread.
 
-use eframe::egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
+use egui::{Color32, Pos2, Rect, Vec2, pos2, vec2};
 use eventfull_export_video::{SIDE_MAX, SIDE_MIN};
 use sw_api::sw_api_types::BlankedWhy;
 use sw_api::sw_picture_api::video::FILMED_PIXELS_MAX;

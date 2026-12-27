@@ -5,7 +5,7 @@ status: done
 summary: A stretch of a lane or of an XY view is drawn frame by frame off screen as an MP4 file, at any speed.
 code:
   - crates/contracts/sw_picture_api/src/video.rs
-  - crates/product/scopewright/src/videos/render.rs
+  - crates/ui/sw_scene_ui/src/videos/render.rs
   - crates/ui/sw_export_ui/src/film.rs
 tests:
   - crates/product/scopewright/tests/it/video_render.rs

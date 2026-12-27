@@ -1,7 +1,7 @@
 //! What floats over a window and belongs to a tile not everybody sees: the link card of a terminal lies beyond the terminal, so a
 //! picture that greys the tile alone would show it. egui says nothing of whose a card is; the tiles do ([`ve_picture::Float`]).
 
-use eframe::egui::{Id, LayerId, Rect};
+use egui::{Id, LayerId, Rect};
 use ve_picture::{Float, Shot};
 
 use crate::scene::Tile;
@@ -56,7 +56,7 @@ impl Floats {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use eframe::egui::{Order, pos2, vec2};
+    use egui::{Order, pos2, vec2};
 
     fn float(name: &str, owner: Option<&str>) -> Float {
         Float {

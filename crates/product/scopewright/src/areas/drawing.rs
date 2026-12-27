@@ -8,8 +8,8 @@ use sw_commands::{AreaHold, AreaPictures, Commands};
 use super::asks::AskId;
 use super::board::{DrawingId, Spot};
 use super::kept::area_of;
-use crate::context::Under;
-use crate::scene::Shown;
+use sw_scene_ui::context::Under;
+use sw_scene_ui::scene::Shown;
 
 /// The picture of a drawing.
 pub(super) enum Photo {

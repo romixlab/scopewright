@@ -13,7 +13,7 @@ code:
   - crates/foundation/sw_settings/src/video.rs
   - crates/faces/sw_mcp/src/pictures.rs
   - crates/ui/sw_video_ui
-  - crates/product/scopewright/src/videos
+  - crates/ui/sw_scene_ui/src/videos
   - crates/product/scopewright/src/window/films.rs
 tests:
   - crates/domain/sw_video/tests/it

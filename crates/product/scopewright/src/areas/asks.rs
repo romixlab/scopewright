@@ -5,8 +5,8 @@ use sw_across::{Across, WindowId};
 use ve_picture::{Outline, Question};
 
 use super::board::{Followed, with_board};
-use crate::context::{self, Under};
-use crate::scene::Shown;
+use sw_scene_ui::context::{self, Under};
+use sw_scene_ui::scene::Shown;
 
 /// Most drawings asked about at once: past it the oldest tell nothing.
 const ASKS_MAX: usize = 16;
@@ -161,6 +161,29 @@ mod tests {
 
     fn drawn() -> Outline {
         Outline::new(ViewportId::ROOT, Tool::Rectangle, &[pos2(10.0, 10.0), pos2(90.0, 60.0)]).expect("a drag")
+    }
+
+    /// Every kind of tile a layout or a menu opens is in the tables: one that is not would be blank in each report.
+    #[test]
+    fn every_tile_the_app_opens_is_known() {
+        let menus = [
+            sw_agent_ui::AGENT_INFO,
+            sw_actors_ui::AGENTS_INFO,
+            sw_data_ui::DATA_INFO,
+            sw_decode_ui::DECODERS_INFO,
+            sw_devices_ui::DEVICES_INFO,
+            sw_portwright_ui::farm::FARM_INFO,
+        ];
+        let of_menus = menus.into_iter().map(|info| (info.spawn_fn)());
+        let of_layouts = sw_panels::widget_kinds().map(|kind| (kind.spawn)(None));
+        let own: [Box<dyn ve_app::prelude::Widget>; 2] = [
+            Box::new(sw_timeline_ui::TimelinePanel::default()),
+            Box::new(sw_timeline_ui::DemoXyWidget::default()),
+        ];
+        for widget in of_menus.chain(of_layouts).chain(own) {
+            let (kind, title) = (widget.typetag_name(), widget.base_title());
+            assert!(context::is_known(widget.as_ref()), "{kind}, titled {title}, is in no table");
+        }
     }
 
     #[test]

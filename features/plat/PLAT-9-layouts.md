@@ -12,7 +12,7 @@ code:
   - crates/domain/sw_tiling/src/lib.rs
   - crates/domain/sw_commands/src/tiling/mod.rs
   - crates/product/scopewright/src/tiler.rs
-  - crates/product/scopewright/src/scene.rs
+  - crates/ui/sw_scene_ui/src/scene.rs
   - crates/ui/sw_timeline_ui/src/seats.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/layouts.rs
@@ -52,7 +52,7 @@ files with their widgets, saved, loaded, exported and imported through the `layo
 - Done: `layouts.tiles.get` lists each window's splits, tabs and tiles with their shares and sizes. `arrange` does several
   steps as one change of the screen or none: move, set shares, bring to the front, enlarge and put back, pop out. `undo`
   puts the tiles back. The decisions are in `sw_tiling` on the values of `sw_layouts::tiles`; the app tells
-  its tiles at each frame and shows the desk it is given (`scopewright/src/scene.rs`, `tiler.rs`).
+  its tiles at each frame and shows the desk it is given (`sw_scene_ui/src/scene.rs`, `scopewright/src/tiler.rs`).
 - Done: `layouts.close_widget` closes the widget's tile and answers once it is gone; where an agent works in it, the
   person is asked (`scopewright/src/app/closed.rs`). Test: `scopewright/tests/it/tiles.rs`.
 - Done: a load changes the tiles, never where play is. Each timeline hands its playhead, play, speed, follow state and sound to
