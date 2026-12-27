@@ -13,6 +13,9 @@ pub use ve_settings::Sources;
 /// The settings from their layers, and the rows of the Settings window that show and change them.
 pub type Layered = ve_settings::Layered<sw_settings::Settings>;
 
+/// The setting of the update channel; the web build has its row too, but no updater.
+pub(crate) const UPDATE_CHANNEL: &str = "updates.channel";
+
 /// The Settings window's pages: the section of the settings each shows, its title and what it is about.
 const PAGES: [(&str, &str, &str); 6] = [
     ("mcp", "Agents", "How agents reach this app over MCP, and how much one tool call may ask for"),
@@ -60,7 +63,7 @@ impl Shared {
     pub(crate) fn new(layered: Layered) -> Self {
         Self(Arc::new(Held {
             // stable in the file is a choice to leave nightly, no line at all is none
-            layered: Mutex::new(layered.reset_writes(crate::updates::CHANNEL)),
+            layered: Mutex::new(layered.reset_writes(UPDATE_CHANNEL)),
             version: AtomicU64::new(0),
             failed: Mutex::default(),
         }))

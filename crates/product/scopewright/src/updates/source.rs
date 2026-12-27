@@ -5,6 +5,7 @@ use std::num::NonZeroU32;
 use std::path::PathBuf;
 use std::sync::Arc;
 
+use crate::settings::UPDATE_CHANNEL;
 use exact_units::{Mebibytes, Rounding};
 use sw_settings::{UpdatesChannel, UpdatesMode, UpdatesSettings};
 use vc_settings::{Layer, Problem, ProblemKind};
@@ -47,9 +48,6 @@ pub struct UpdatesRead {
     pub channel_from: ChannelFrom,
 }
 
-/// The setting of the update channel.
-pub(crate) const CHANNEL: &str = "updates.channel";
-
 impl UpdatesRead {
     /// The settings of `layered`. The channel counts as unread when the person's or the machine's file does not read,
     /// its own value is wrong, or nothing names it while something else in the settings is wrong, such as a misspelled
@@ -58,10 +56,15 @@ impl UpdatesRead {
     pub fn of(layered: &ve_settings::Layered<sw_settings::Settings>) -> Self {
         // a project cannot set these, so its file says nothing about them
         let mut problems = layered.problems().iter().filter(|p| p.origin.layer != Layer::Project).peekable();
-        let named_by = layered.entries().iter().find(|e| e.key == CHANNEL).map_or(Layer::Default, |e| e.origin.layer);
+        let named_by = layered
+            .entries()
+            .iter()
+            .find(|e| e.key == UPDATE_CHANNEL)
+            .map_or(Layer::Default, |e| e.origin.layer);
         let unnamed = named_by == Layer::Default && problems.peek().is_some();
         let is_bad = |p: &Problem| {
-            p.kind == ProblemKind::Unreadable || (p.kind == ProblemKind::BadValue && [CHANNEL, "updates", ""].contains(&p.key.as_str()))
+            p.kind == ProblemKind::Unreadable
+                || (p.kind == ProblemKind::BadValue && [UPDATE_CHANNEL, "updates", ""].contains(&p.key.as_str()))
         };
         Self {
             settings: layered.settings().updates,
