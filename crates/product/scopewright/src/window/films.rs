@@ -5,7 +5,7 @@ use eframe::{egui, egui_wgpu::RenderState};
 use im_promise::Runtime;
 use sw_commands::Commands;
 use sw_settings::VideoSettings;
-use sw_video_ui::{Choices, choices, set_choices};
+use sw_video_ui::{Choices, choices, set_choices, tool_width};
 use ve_app::Slots;
 use ve_dash::Item;
 
@@ -18,9 +18,6 @@ const CHIPS: &str = "window.films";
 
 /// The bottom bar's slot of the film tool.
 const TOOL: &str = "window.film_tool";
-
-/// The width of the film tool's slot, in points.
-const TOOL_WIDTH: f32 = 28.0;
 
 /// The films of the app and what the main window shows of them.
 pub(crate) struct WindowFilms {
@@ -114,8 +111,8 @@ impl WindowFilms {
 }
 
 /// Puts the film tool on the bottom bar of `slots`, at the right end of the drawing tools.
-pub(super) fn with_tool(slots: Slots<'_>) -> Slots<'_> {
-    slots.bottom_right(Item::slot(TOOL, "Video", TOOL_WIDTH).flush()).bottom_content(TOOL, tool)
+pub(super) fn with_tool<'a>(slots: Slots<'a>, ctx: &egui::Context) -> Slots<'a> {
+    slots.bottom_right(Item::slot(TOOL, "Video", tool_width(ctx)).flush()).bottom_content(TOOL, tool)
 }
 
 /// The choices of the film tool that the settings `video` keep.

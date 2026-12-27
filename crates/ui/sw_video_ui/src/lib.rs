@@ -27,4 +27,4 @@ pub use choices::{Choices, choices, how, set_choices};
 pub use microphone::{Chosen, Ears, Microphone};
 pub use notes::{NoteAsk, Notes, Told};
 pub use outline::{Filmed, outline};
-pub use tool::{ToolMenu, tool_button};
+pub use tool::{ToolMenu, tool_button, tool_width};

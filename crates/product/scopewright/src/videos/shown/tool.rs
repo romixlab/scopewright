@@ -46,13 +46,11 @@ enum Wanted {
 
 /// Draws the film tool's button, last among the tools of the window's bottom bar.
 pub(crate) fn tool(ui: &mut Ui) {
-    let button = tool_button(ui, KEY, WindowTool::Film.off(true));
+    let (button, clicked) = tool_button(ui, KEY, WindowTool::Film.off(true));
     // the id asks the context for its window, so it is made before the context is locked
     let id = button_id(ui.ctx());
-    ui.ctx().data_mut(|data| data.insert_temp(id, button.rect));
-    if button.clicked()
-        && let Err(why) = tools::take(ui.ctx(), WindowTool::Film, true)
-    {
+    ui.ctx().data_mut(|data| data.insert_temp(id, button));
+    if clicked && let Err(why) = tools::take(ui.ctx(), WindowTool::Film, true) {
         notice::raise(ui.ctx(), NOT_STARTED, why);
     }
 }

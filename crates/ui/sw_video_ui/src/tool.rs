@@ -3,8 +3,9 @@
 use crate::choices::{Choices, RATES, choices, set_choices};
 use crate::microphone::{Chosen, Ears, Microphone};
 use crate::panel::frame;
-use egui::{Align2, Area, Context, Id, Order, Rect, Response, RichText, Ui, vec2};
+use egui::{Align2, Area, Context, Id, LayerId, Order, Rect, RichText, Ui, Vec2, vec2};
 use ve_theme::icons::ph;
+use ve_theme::menu::Picture;
 use ve_theme::props::Checkbox;
 use ve_theme::segments::{Segment, Segments};
 use ve_theme::{ActionButton, Tokens, UiExt as _};
@@ -12,10 +13,28 @@ use ve_theme::{ActionButton, Tokens, UiExt as _};
 /// The width of the menu, in points.
 const WIDTH: f32 = 260.0;
 
-/// Draws the film tool's button, off for the reason `off`. `key` is the key that does the same.
-pub fn tool_button(ui: &mut Ui, key: &str, off: Option<&str>) -> Response {
+/// The side of the button's picture, in points: that of the drawing tools beside it.
+const PICTURE: f32 = 16.0;
+
+/// Draws the film tool's button from the left of `ui`'s room and as high as it, off for the reason `off`: where it is, and
+/// whether it was clicked. `key` is the key that does the same.
+pub fn tool_button(ui: &Ui, key: &str, off: Option<&str>) -> (Rect, bool) {
+    let room = ui.max_rect();
+    let shown = segments(room.height(), key, off).show_at(ui, ui.painter(), room.min);
+    (shown.rect(), shown.picked.is_some())
+}
+
+/// The width [tool_button] takes.
+pub fn tool_width(ctx: &Context) -> f32 {
+    segments(0.0, "", None).measure(&ctx.layer_painter(LayerId::background())).x
+}
+
+/// The button as a piece of a bar `height` high.
+fn segments(height: f32, key: &str, off: Option<&str>) -> Segments<()> {
     let tip = "Films a tile, an area or the window. The data recording is the red button.";
-    ui.add(ActionButton::icon(ph::VIDEO_CAMERA, "Video", tip).key(key).disabled_because(off))
+    let picture = Picture::icon(ph::VIDEO_CAMERA, Vec2::splat(PICTURE));
+    let button = Segment::picture(picture, "Video", tip).key(key).off_because(off);
+    Segments::new("sw_video_ui.tool").actions([((), button)]).in_bar(height)
 }
 
 /// The menu of the film tool: made when the tool is taken, dropped when it is given back, and the microphone with it.

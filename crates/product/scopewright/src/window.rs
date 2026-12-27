@@ -501,7 +501,7 @@ fn with_timeline_bar<'a>(slots: Slots<'a>, bar: Option<sw_timeline_ui::AppBar>, 
     let tools = sw_timeline_ui::window_tools(ctx);
     let item = Item::slot(WINDOW_TOOLS, "Drawing tools", tools.width(ctx)).flush();
     let slots = slots.bottom_right(item).bottom_content(WINDOW_TOOLS, move |ui| tools.ui(ui));
-    let slots = films::with_tool(slots);
+    let slots = films::with_tool(slots, ctx);
     let Some(bar) = bar else { return slots };
     let selection = bar.clone();
     let item = Item::slot(TIMELINE_TOOLS, "Timeline selection", bar.tools_width(ctx)).flush();
