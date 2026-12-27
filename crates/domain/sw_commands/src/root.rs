@@ -5,7 +5,6 @@ use crate::actors::ActorsArea;
 use crate::areas::AreasArea;
 use crate::capture::CaptureArea;
 use crate::data::DataArea;
-use crate::firmware::FirmwareArea;
 use crate::layouts::LayoutsArea;
 use crate::reports::ReportsArea;
 use crate::session::SessionArea;
@@ -14,6 +13,7 @@ use crate::view::ViewArea;
 use std::sync::Arc;
 use sw_library::LibraryArea;
 use sw_pictures::PictureArea;
+use sw_recording::firmware::FirmwareArea;
 use sw_recording::hub::HubArea;
 use sw_scripts::ScriptsArea;
 use wire_weaver::call::{Error, ItemStream};
@@ -37,7 +37,7 @@ impl sw_api::Scopewright for Commands {
     type Reports<'a> = ReportsArea<'a>;
     type Data<'a> = DataArea<'a>;
     type Charts<'a> = sw_charts::ChartsArea<crate::charts::ChartsHost>;
-    type Firmware<'a> = FirmwareArea<'a>;
+    type Firmware<'a> = FirmwareArea<'a, Self>;
 
     fn session(&self) -> SessionArea<'_> {
         SessionArea::new(&self.process)
@@ -95,7 +95,7 @@ impl sw_api::Scopewright for Commands {
         sw_charts::ChartsArea::new(crate::charts::ChartsHost(std::sync::Arc::clone(&self.process)))
     }
 
-    fn firmware(&self) -> FirmwareArea<'_> {
+    fn firmware(&self) -> FirmwareArea<'_, Self> {
         FirmwareArea::new(self)
     }
 

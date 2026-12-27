@@ -248,7 +248,7 @@ impl Asked {
             bound: bound || sending::is_checked(&path),
             instructions,
             reads: far_reads::asked(process, cx, (&path, args)).filter(|_| role.is_none()),
-            says: sw_pictures::says(&path, || args.whole(), crate::firmware::says(process, (&path, args), shown.says)),
+            says: sw_pictures::says(&path, || args.whole(), sw_recording::firmware::says(&**process, &path, || args.whole(), shown.says)),
             role,
             path,
             declared,

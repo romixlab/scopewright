@@ -55,7 +55,7 @@ mod fake_videographer;
 mod far_reads;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
-mod firmware;
+mod firmware_host;
 mod following;
 mod gate;
 mod held;
@@ -142,7 +142,6 @@ pub use fake_photographer::FakePhotographer;
 pub use fake_report_desk::FakeReportDesk;
 #[cfg(feature = "test-support")]
 pub use fake_videographer::FakeVideographer;
-pub use firmware::FirmwareArea;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use memory::Limits;
@@ -180,6 +179,7 @@ pub use sw_pictures::{
     Develop, FilmOf, FilmWanted, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, RenderWanted, VOICE_ANSWER_MAX,
     VOICES_WANTED_MAX, VideoArea, Videographer, VoiceAnswer, VoiceWanted, VoiceWantedId, Wanted,
 };
+pub use sw_recording::firmware::FirmwareArea;
 pub use sw_recording::hub::HubArea;
 pub use sw_recording::keeper::Keeper;
 pub use sw_recording::waiting::WaitingLane;
