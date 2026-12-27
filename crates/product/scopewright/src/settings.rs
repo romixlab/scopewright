@@ -85,20 +85,6 @@ impl Shared {
         std::mem::take(&mut *self.0.failed.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
-    /// Chooses the start page in the person's file (SCR-13). It takes the switch of older versions out, which would keep the
-    /// page plain.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn choose_start(&self, plays: sw_settings::StartPlays) -> Result<(), ve_settings::WriteError> {
-        let mut layered = self.layered();
-        layered.set("start.page", plays)?;
-        if !layered.settings().start.demo_loop {
-            layered.unset("start.demo_loop")?;
-        }
-        drop(layered);
-        self.0.version.fetch_add(1, Ordering::Release);
-        Ok(())
-    }
-
     /// Keeps the choices of the film tool in the user's file. A change reaches every window in its next frame, and one that
     /// is not saved is told as [Self::take_failed].
     pub(crate) fn keep_video(&self, ctx: &egui::Context, video: &VideoSettings) {
@@ -116,6 +102,20 @@ impl Shared {
         self.0.failed.lock().unwrap_or_else(PoisonError::into_inner).extend(failed);
         self.0.version.fetch_add(1, Ordering::Release);
         Across::of(ctx).wake_all();
+    }
+
+    /// Chooses the start page in the person's file (SCR-13). It takes the switch of older versions out, which would keep the
+    /// page plain.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn choose_start(&self, plays: sw_settings::StartPlays) -> Result<(), ve_settings::WriteError> {
+        let mut layered = self.layered();
+        layered.set("start.page", plays)?;
+        if !layered.settings().start.demo_loop {
+            layered.unset("start.demo_loop")?;
+        }
+        drop(layered);
+        self.0.version.fetch_add(1, Ordering::Release);
+        Ok(())
     }
 
     fn version(&self) -> u64 {
