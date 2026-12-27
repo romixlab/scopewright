@@ -1,6 +1,6 @@
 //! The file of a film while it is made: each second of it is safe on the disk before the next one begins.
 
-use crate::limits::{RECOVER_AGE_MIN, RECOVERED_MAX};
+use crate::limits::{HELD_AGE_MIN, RECOVER_AGE_MIN, RECOVERED_MAX};
 use crate::names::{is_given, unused};
 use eventfull_export_video::{Encoder, FilmSettings, Filmed, Sound, VideoError, repair};
 use std::fs::{File, OpenOptions, TryLockError};
@@ -201,6 +201,18 @@ pub fn discard(path: &Path) {
     }
 }
 
+/// Finishes what a [Film] whose disk failed left of the film that was to be `path`, once that film is dropped; whether it
+/// plays now. Where it does not, [recover] looks at it again at the next start. It reads the whole file.
+pub fn mend(path: &Path) -> bool {
+    let part = part_of(path);
+    let Ok(mut file) = OpenOptions::new().read(true).write(true).open(&part) else {
+        return false;
+    };
+    let is_whole = repair(&mut file).is_ok() && file.sync_all().is_ok();
+    drop(file);
+    is_whole && !path.exists() && std::fs::rename(&part, path).is_ok()
+}
+
 /// Finishes the films in `folder` that a crash cut off, at most `RECOVERED_MAX`, and names those that play now. One that
 /// may still be written stays as it is, one without a whole second is removed. It reads whole files: not for a window's
 /// thread.
@@ -245,13 +257,18 @@ fn recovered(folder: &Path, name: &str) -> Option<PathBuf> {
     }
 }
 
-/// Whether nobody writes `file` any more: no app holds it, and its last change is old enough. A doubt says no. It is held
-/// from here on, so that of two apps that start together one finishes it.
+/// Whether nobody writes `file` any more: no app holds it, and its last change is old enough. A disk without locks has the
+/// age alone, so it has to be older there. A doubt says no. It is held from here on, so that of two apps that start together
+/// one finishes it.
 fn is_abandoned(file: &File) -> bool {
     let changed = file.metadata().and_then(|about| about.modified()).ok();
     let age = changed.and_then(|changed| SystemTime::now().duration_since(changed).ok());
-    let is_old = age.is_some_and(|age| age.as_secs() >= RECOVER_AGE_MIN.get());
-    is_old && !matches!(file.try_lock(), Err(TryLockError::WouldBlock))
+    let age_min = match file.try_lock() {
+        Ok(()) => HELD_AGE_MIN,
+        Err(TryLockError::Error(_)) => RECOVER_AGE_MIN,
+        Err(TryLockError::WouldBlock) => return false,
+    };
+    age.is_some_and(|age| age.as_secs() >= age_min.get())
 }
 
 #[cfg(test)]

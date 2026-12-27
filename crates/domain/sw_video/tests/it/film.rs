@@ -4,7 +4,7 @@ use eventfull_export_video::{FilmSettings, Movie, Sounds};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
-use sw_video::{Film, FilmError, discard, recover};
+use sw_video::{Film, FilmError, discard, mend, recover};
 
 const SETTINGS: FilmSettings = FilmSettings { size: [64, 32], rate_max: 10, sounds: Sounds::None };
 
@@ -120,6 +120,22 @@ fn a_film_that_a_crash_cut_off_plays_to_its_last_whole_second() {
     let last = movie.frame(Duration::from_millis(1_950)).expect("its last frame");
     assert!(last.rgba[0].abs_diff(95) <= 4, "as grey as it was: {}", last.rgba[0]);
     assert!(recover(folder.path()).is_empty(), "it is told once");
+}
+
+#[test]
+fn what_a_full_disk_cut_off_plays_at_once_and_never_takes_the_place_of_another() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let path = folder.path().join("a.mp4");
+    let part = folder.path().join("a.part.mp4");
+    std::fs::write(&part, cut_off()).expect("written");
+    std::fs::write(&path, "mine").expect("written");
+    assert!(!mend(&path));
+    assert_eq!(std::fs::read(&path).expect("it is there"), b"mine");
+    std::fs::remove_file(&path).expect("removed");
+    assert!(mend(&path), "however young it is: its film is over");
+    let movie = Movie::open(File::open(&path).expect("the film")).expect("it reads");
+    assert_eq!(movie.length(), Duration::from_secs(2));
+    assert!(!mend(&path), "nothing is left");
 }
 
 #[test]

@@ -22,7 +22,7 @@ pub use disk::SystemDisk;
 pub use disk::{Disk, DiskWatch, Room};
 #[cfg(feature = "test-support")]
 pub use fake::{FakeDisk, FakeReader, FakeVoices};
-pub use film::{Film, FilmError, discard, recover};
+pub use film::{Film, FilmError, discard, mend, recover};
 pub use limits::{FRAMES_QUEUED_MAX, FREE_MIN, VOICE_QUEUED_MAX};
 pub use names::free_name;
 pub use read::{ClipRead, ClipReader, FileReader};
