@@ -31,6 +31,8 @@ ww_si = { workspace = true, features = ["std", "information", "counting", "dimen
 futures-lite = { workspace = true }
 # a device with numbers, samples and values that hold
 sw_fake_device = { workspace = true }
+# a track's definition, compared with a recording's
+ww_tape = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true
