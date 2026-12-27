@@ -112,6 +112,47 @@ impl KindView {
         self.asked = None;
     }
 
+    /// A copy of the chart alone for a picture, of the same part of its axes. `table` and `project` are its own.
+    pub(crate) fn still(&self, reader: Reader, of: (OpenTable, Option<Weak<Store>>)) -> Self {
+        let mut still = Self::new(reader, of, self.chart.clone());
+        still.view = view_of(still.chart.kind()).without_controls();
+        still.view.set_view(self.view.view().clone());
+        still
+    }
+
+    /// Computes the chart again for the next picture.
+    ///
+    /// # Errors
+    ///
+    /// In words, when an input is missing.
+    pub(crate) fn begin_still(&mut self) -> Result<(), String> {
+        let missing = self.chart.missing();
+        if !missing.is_empty() {
+            return Err(needs(&missing));
+        }
+        (self.asked, self.made) = (None, None);
+        Ok(())
+    }
+
+    /// Draws the chart alone in `ui`; whether it is there. It is computed once for a picture, also while its table grows.
+    ///
+    /// # Errors
+    ///
+    /// In words, when there is no chart of these inputs.
+    pub(crate) fn draw_still(&mut self, ui: &mut Ui) -> Result<bool, String> {
+        if self.made.is_none() {
+            self.read();
+        }
+        match &self.made {
+            None => Ok(false),
+            Some(Err(fault)) => Err(fault.text()),
+            Some(Ok(_)) => {
+                self.drawn(ui);
+                Ok(true)
+            }
+        }
+    }
+
     /// What it shows.
     pub(crate) fn chart(&self) -> &TableChart {
         &self.chart

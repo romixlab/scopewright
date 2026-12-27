@@ -11,8 +11,10 @@ mod form;
 mod pages;
 mod pick;
 mod scroll;
+mod still;
 mod tile;
 
+pub(crate) use still::Still;
 pub use tile::TableTile;
 
 use crate::limits::Checked;

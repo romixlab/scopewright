@@ -1,11 +1,13 @@
 //! A table as it opens: its plot, or a chart of the sciences, above its rows.
 
 use super::RowsView;
+use super::still::{Drawn, Still};
 use crate::kind::{self, Chosen, KindView, Told};
 use crate::open::OpenTable;
-use crate::plot::PlotView;
+use crate::plot::{PlotView, StillPlot};
 use crate::reading::Reader;
-use egui::Ui;
+use egui::{Ui, Vec2, vec2};
+use eventfull_dataset::Conditions;
 use eventfull_store::Store;
 use std::sync::{Arc, Weak};
 use sw_chart_tables::TableChart;
@@ -14,6 +16,9 @@ use ve_theme::{ActionButton, Tokens, Tone};
 
 /// The share of the plot before the person moves the split.
 const PLOT_SHARE: f32 = 0.55;
+
+/// The size of a picture of a plot that never showed, in points.
+const PICTURE: Vec2 = vec2(800.0, 400.0);
 
 /// What a tile leaves out.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -45,6 +50,10 @@ pub struct TableTile {
     rows: RowsView,
     split: SplitState,
     folded: Folded,
+    /// The size of what stands above the rows, in points, when it last showed.
+    above: Vec2,
+    /// Whether the person asked to export the table since the tile was last asked for it; `None` where nothing exports it.
+    is_export_asked: Option<bool>,
 }
 
 impl TableTile {
@@ -61,7 +70,34 @@ impl TableTile {
             unread: None,
             split: SplitState::default(),
             folded: Folded::Nothing,
+            above: PICTURE,
+            is_export_asked: None,
         }
+    }
+
+    /// The same tile with the button "Export…", for the one that holds it and calls [Self::take_export].
+    #[must_use]
+    pub(crate) fn with_export(self) -> Self {
+        Self { is_export_asked: Some(false), ..self }
+    }
+
+    /// Whether the person asked to export the table since the last call.
+    pub(crate) fn take_export(&mut self) -> bool {
+        self.is_export_asked.as_mut().is_some_and(core::mem::take)
+    }
+
+    /// The conditions the table holds under.
+    pub(crate) fn conditions(&self) -> &Conditions {
+        self.table.source.conditions()
+    }
+
+    /// A copy of what stands above the rows in the window of `ctx`, for a picture, and its size in points.
+    pub(crate) fn still(&self, ctx: &egui::Context) -> (Still, Vec2) {
+        let drawn = match &self.kind {
+            Some(kind) => Drawn::Chart(Box::new(kind.still(self.reader.clone(), (self.table.clone(), self.project.clone())))),
+            None => Drawn::Plot(Box::new(StillPlot::new(ctx, &self.plot, self.reader.clone()))),
+        };
+        (Still::new(drawn), self.above)
     }
 
     /// The same tile, whose charts can take columns of the other tables of `project` too.
@@ -156,24 +192,30 @@ impl TableTile {
         }
         match self.folded {
             Folded::Plot => self.rows.ui(ui),
-            Folded::Rows => above(ui, self.kind.as_mut(), &mut self.plot),
+            Folded::Rows => above(ui, self.kind.as_mut(), &mut self.plot, &mut self.above),
             Folded::Nothing => {
                 let tokens = Tokens::of_ui(ui);
                 // Each keeps room for its heads and a few rows, or for its axes.
                 let least_points = tokens.chrome.panel_header * 3.0;
                 let id = ui.id().with("table split");
-                let (kind, plot, rows) = (self.kind.as_mut(), &mut self.plot, &mut self.rows);
+                let (kind, plot, points, rows) = (self.kind.as_mut(), &mut self.plot, &mut self.above, &mut self.rows);
                 Split::vertical(id)
                     .names("the plot", "the rows")
                     .default_ratio(PLOT_SHARE)
                     .min_sizes(least_points, least_points)
-                    .show(ui, &mut self.split, |ui| above(ui, kind, plot), |ui| rows.ui(ui));
+                    .show(ui, &mut self.split, |ui| above(ui, kind, plot, points), |ui| rows.ui(ui));
             }
         }
     }
 
-    /// The menu of the charts, and the buttons that fold the plot, the rows and the inputs of a chart. The plot or the rows
-    /// always show.
+    fn export_button(&mut self, ui: &mut Ui) {
+        let Some(is_asked) = &mut self.is_export_asked else { return };
+        let help = "Writes the table, what was found in it, or a picture of the plot to a file. It asks which, the format and where to.";
+        *is_asked |= ui.add(ActionButton::new("Export…", help)).clicked();
+    }
+
+    /// The menu of the charts, the buttons that fold the plot, the rows and the inputs of a chart, and that of the export. The
+    /// plot or the rows always show.
     fn folds(&mut self, ui: &mut Ui) {
         let sides = [
             (Folded::Plot, "the plot", "The rows are folded. Show them first: one of the two stays."),
@@ -206,12 +248,14 @@ impl TableTile {
                     self.folded = if is_folded { Folded::Nothing } else { side };
                 }
             }
+            self.export_button(ui);
         });
     }
 }
 
-/// What stands above the rows: `kind` where one is chosen, else the plot.
-fn above(ui: &mut Ui, kind: Option<&mut KindView>, plot: &mut PlotView) {
+/// What stands above the rows: `kind` where one is chosen, else the plot. Its size goes to `points`.
+fn above(ui: &mut Ui, kind: Option<&mut KindView>, plot: &mut PlotView, points: &mut Vec2) {
+    *points = ui.available_size();
     match kind {
         Some(kind) => kind.ui(ui),
         None => plot.ui(ui),

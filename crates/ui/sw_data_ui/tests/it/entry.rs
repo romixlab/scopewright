@@ -1,6 +1,6 @@
 //! An entry of a project in a tile: opened from its store, followed as it grows, is replaced and goes.
 
-use crate::bench::{PAGE, api};
+use crate::bench::{PAGE, api, commands};
 use crate::tiles::at;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -18,7 +18,8 @@ use sw_chart_board::{Board, TableSpec};
 use sw_chart_tables::TableChart;
 use sw_commands::SettledTasks;
 use sw_data::files::{Elsewhere, FileWriter, TextFile};
-use sw_data_ui::{EntryPanel, FindElsewhere, InFront, Reader};
+use sw_data_ui::{Api, EntryPanel, FindElsewhere, InFront, Reader, export_entry};
+use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
 use ww_version::{FullVersionOwned, VersionOwned};
 
 const GAIN: &str = "data/gain";
@@ -107,8 +108,17 @@ impl Project {
         board: &Arc<Board<TableSpec>>,
         made: impl FnOnce(EntryPanel) -> EntryPanel,
     ) -> Harness<'static, EntryPanel> {
-        let (api, manual) = api();
-        let tasks = Arc::new(SettledTasks::new());
+        self.tile_by(api(), Arc::new(SettledTasks::new()), (path, board), made)
+    }
+
+    /// [Self::tile_as] whose commands are those of `api`, and whose reads run on `tasks`.
+    fn tile_by(
+        &self,
+        (api, manual): (Api, Manual),
+        tasks: Arc<SettledTasks>,
+        (path, board): (&str, &Arc<Board<TableSpec>>),
+        made: impl FnOnce(EntryPanel) -> EntryPanel,
+    ) -> Harness<'static, EntryPanel> {
         let reader = Reader::new(api.runtime().clone(), tasks.clone());
         let (store, moves) = (Arc::clone(&self.store), Arc::clone(&self.moves));
         let in_front = InFront {
@@ -361,4 +371,61 @@ fn an_entry_of_another_place_is_shown_from_there() {
     put(Some(stored()));
     project.changed(&mut h);
     assert!(counts(&h, "7 rows"));
+}
+
+/// A project that the commands reach, with a finished table at [GAIN], and its tile.
+fn reached() -> (Project, Harness<'static, EntryPanel>) {
+    let tasks = Arc::new(SettledTasks::new());
+    let commands = commands(tasks.clone());
+    let project = Project { store: commands.captures().store().clone(), ..Project::new() };
+    project.begin("gain", 5).finish().expect("whole");
+    let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+    let api = (commands.caller().promises(runtime), manual);
+    let h = project.tile_by(api, tasks, (GAIN, &Arc::new(Board::default().beside())), |panel| panel);
+    (project, h)
+}
+
+/// Whether the control `label` cannot be used.
+fn is_off(h: &Harness<'static, EntryPanel>, label: &str) -> bool {
+    h.get_by_label(label).accesskit_node().is_disabled()
+}
+
+/// The table goes out through the one export window (FILE-15), as data or as a picture of its plot.
+#[test]
+fn a_table_is_exported_from_its_tile() {
+    let (_project, mut h) = reached();
+    h.get_by_label("Export…").click();
+    h.run_steps(20);
+    assert!(h.query_all_by_label_contains("could not be read").next().is_none());
+    assert!(!is_off(&h, "Table") && !is_off(&h, "Picture"));
+    assert!(is_off(&h, "Findings"), "no step made this table");
+    h.get_by_label("Picture").click();
+    h.run_steps(8);
+    h.get_by_label("Light for paper");
+}
+
+/// "Export…" on the Data page opens the tile, which then opens the window once.
+#[test]
+fn the_page_has_the_tile_export_its_table() {
+    let (project, mut h) = reached();
+    export_entry(&h.ctx, project.store.project().id(), at(COLD).path);
+    h.run_steps(20);
+    assert!(h.query_by_label("Findings").is_none(), "another table was asked for");
+    export_entry(&h.ctx, project.store.project().id(), at(GAIN).path);
+    h.run_steps(20);
+    h.get_by_label("Findings");
+}
+
+/// A table of this PC goes out as a picture alone: the commands reach the project's data.
+#[test]
+fn a_table_elsewhere_is_exported_as_a_picture_alone() {
+    let (project, pc) = (Project::new(), Project::new());
+    pc.begin_at("data/kept", "loss", 7).finish().expect("whole");
+    let store = Arc::clone(&pc.store);
+    let find: FindElsewhere =
+        Arc::new(move |_: &DataRefOwned| Ok(Elsewhere::Stored { store: Arc::clone(&store), path: "data/kept".to_owned() }));
+    let mut h = project.tile_of_pc("data/kept", find);
+    h.get_by_label("Export…").click();
+    h.run_steps(20);
+    assert!(is_off(&h, "Table") && is_off(&h, "Findings") && !is_off(&h, "Picture"));
 }

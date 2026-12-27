@@ -24,7 +24,7 @@ mod windows;
 
 pub use egui_wgpu::RenderState;
 pub use eventfull_export_picture::{PictureFact, Pixels, Readiness, write_png};
-pub use model::copy;
+pub use model::{copy, table_facts};
 pub use photo::{Photo, PhotoSize};
 pub use picture::DrawsPicture;
 pub use request::{ExportRequest, ExportSource, First, PictureOf, PictureRequest, PictureView, RunChoice, ViewSpans};

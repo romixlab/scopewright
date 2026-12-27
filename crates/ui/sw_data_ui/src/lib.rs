@@ -52,4 +52,4 @@ pub use table::{RowsView, TableTile};
 pub use undo_words::{UndoEdit, UndoWay, undo_help, undo_refused, undo_title};
 pub use viewers::FileView;
 pub use ways::{DROPS_MAX, Ways};
-pub use wish::{DataWish, show_entry, take_wish};
+pub use wish::{DataWish, export_entry, show_entry, take_wish};

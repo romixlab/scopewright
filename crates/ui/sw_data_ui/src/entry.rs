@@ -4,6 +4,8 @@
 //! The tile holds a path, not a table. What lies there is opened off the frame and looked at again with each change of the
 //! project's data: rows that came are taken in, and a table that took the place of another is shown in its place.
 
+mod exporting;
+
 use crate::finder::Place;
 use crate::followed::{FindElsewhere, Followed, InFront, Look, Opened};
 use crate::map::MapView;
@@ -11,8 +13,10 @@ use crate::open::{OpenGrid, OpenTable, name_of};
 use crate::reading::Reader;
 use crate::table::TableTile;
 use crate::viewers::FileView;
+use crate::wish;
 use egui::{Id, Ui, WidgetText};
 use eventfull_dataset::{GridSource, StoredCells};
+use exporting::Exports;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, WidgetSourceOwned};
@@ -77,12 +81,14 @@ pub struct EntryPanel {
     chart: String,
     /// The tile as the commands `charts.set` and `charts.tiles` reach it, once it has a frame.
     tile: Option<Arc<ChartTile<TableSpec>>>,
+    exports: Exports,
 }
 
 impl EntryPanel {
     /// The entry at `path` of the project that `in_front` tells, followed through `api` and read through `reader`.
     pub fn new(api: Api, reader: Reader, in_front: InFront, path: DataPathOwned) -> Self {
         Self {
+            exports: Exports::new(api.clone()),
             followed: Followed::new(api, reader.clone(), in_front, path),
             reader,
             shown: Shown::Opening,
@@ -96,6 +102,13 @@ impl EntryPanel {
     #[must_use]
     pub fn in_place(self, place: DataPlaceOwned, find: FindElsewhere) -> Self {
         Self { followed: self.followed.in_place(place, find), ..self }
+    }
+
+    /// The same entry in the window `home`, whose GPU draws the pictures of an export.
+    #[must_use]
+    pub(crate) fn at_home(mut self, home: sw_panels::Home) -> Self {
+        self.exports.sit(home);
+        self
     }
 
     /// The same entry with the chart `json` in the place of its plot ([TableTile::set_chart]).
@@ -169,7 +182,25 @@ impl EntryPanel {
             self.take(look);
         }
         self.entry(ui);
+        self.export(ui.ctx());
         self.tell();
+    }
+
+    /// Opens the export window where the tile's button or the Data page asks for it, and shows it.
+    fn export(&mut self, ctx: &egui::Context) {
+        if !matches!(self.shown, Shown::Opening) {
+            // asked for an entry that is no table any more, it opens nothing later either
+            let is_told = !self.followed.is_elsewhere() && {
+                let project = || self.followed.store().project().id();
+                wish::take_export(ctx, project, &self.followed.at().path)
+            };
+            if let Shown::Table(table) = &mut self.shown
+                && (table.take_export() || is_told)
+            {
+                self.exports.ask(ctx, table, self.followed.at());
+            }
+        }
+        self.exports.show(ctx);
     }
 
     fn entry(&mut self, ui: &mut Ui) {
@@ -215,7 +246,7 @@ impl EntryPanel {
                         tile
                     }
                     _ => {
-                        let tile = TableTile::new(self.reader.clone(), table);
+                        let tile = TableTile::new(self.reader.clone(), table).with_export();
                         let mut tile = Box::new(match &project {
                             Some(project) => tile.of_project(project),
                             None => tile,
@@ -322,6 +353,7 @@ impl Widget for EntryWidget {
             let api = sw_panels::api(cx, &self.home)?;
             let reader = Reader::new(api.runtime().clone(), commands.tasks());
             let panel = EntryPanel::new(api, reader, InFront::of(cx)?, path).with_chart(self.chart.clone());
+            let panel = panel.at_home(self.home.clone());
             Some(if self.place == Place::Project {
                 EntryPanel { tile, ..panel }
             } else {

@@ -67,6 +67,8 @@ its own, and commands call a format `module/format`.
   of the table go along as facts (`sw_export/src/datasets.rs`).
 - Done: a table that a recipe made names the recipe, its settings and its findings with their errors. The findings also go out as
   a table of their own, a row a number (`sw_export/src/datasets`).
+- Done: the window opens from the table's tile and from the Data page. The picture is the plot or the chart shown, with what
+  the file says of the table (`sw_data_ui/src/entry/exporting.rs`, `sw_export_ui/src/windows.rs`).
 - Left: a table as NPY, once the app takes the version of eventfull that writes one (CORE-229 of eventfull).
 - Left: how programs are fetched, and an MF4 program beside the app (CORE-233 of eventfull).
 - Done: the Spectrum view exports its frequencies and every channel's level. The FFT, window, averaging, span and

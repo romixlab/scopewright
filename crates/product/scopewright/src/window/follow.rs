@@ -142,6 +142,11 @@ impl Window {
             DataWish::Elsewhere(at) => crate::data_page::open_elsewhere(&mut self.shell, &at),
             DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
             DataWish::Script(script) => crate::data_page::open_script(&mut self.shell, script),
+            DataWish::Export(path) => {
+                let project = self.commands.captures().store().project().id();
+                sw_data_ui::export_entry(ctx, project, path.clone());
+                crate::data_page::open_entry(&mut self.shell, &path);
+            }
             DataWish::Step(path) => crate::data_page::open_step(&mut self.shell, &path),
         }
         ctx.request_repaint();
