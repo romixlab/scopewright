@@ -188,7 +188,7 @@ impl Tour {
 fn state(session: &TestSession, nth: usize) -> ScriptEntryStateOwned {
     let from = millis(STRETCHES[nth].0);
     let list = session.commands().script_entries();
-    let is_there = |place: &EntryPlace| matches!(place, EntryPlace::Stretch(range) if range.start == from);
+    let is_there = |place: &Option<EntryPlace>| matches!(place, Some(EntryPlace::Stretch(range)) if range.start == from);
     list.entries.iter().find(|entry| is_there(&entry.place)).expect("on the timeline").state.clone()
 }
 
