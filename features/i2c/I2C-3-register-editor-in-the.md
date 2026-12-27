@@ -16,4 +16,4 @@ related: [DEC-2]
   be written.
 - Done: no chip is chosen by itself: a new tile shows no register and no address until the person picks a chip.
 - Done: each transfer goes out as a row's does, so it stands on the bus's I2C track.
-- Missing: sending subcommands, reading again on a timer.
+- Missing: sending subcommands; reading again on a timer is I2C-6.

@@ -8844,6 +8844,7 @@ dependencies = [
  "egui_kittest",
  "futures-lite",
  "inventory",
+ "portwright_api",
  "serde",
  "sw_actors",
  "sw_api",
@@ -8851,8 +8852,11 @@ dependencies = [
  "sw_devices",
  "sw_fake_device",
  "sw_i2c",
+ "sw_panel_testkit",
  "sw_panels",
  "sw_paths",
+ "sw_portwright",
+ "sw_regmap",
  "sw_regmap_ui",
  "sw_session_host",
  "sw_tree",
@@ -8864,6 +8868,8 @@ dependencies = [
  "ve_widget",
  "wire_weaver",
  "ww_api",
+ "ww_i2c",
+ "ww_self",
  "ww_si",
 ]
 

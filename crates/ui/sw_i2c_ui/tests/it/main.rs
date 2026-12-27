@@ -4,6 +4,8 @@
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
+mod tile;
+
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -35,6 +37,7 @@ const MONITOR: u8 = 0x08;
 /// A session of the person with one fake Portwright connected under [ROLE], its library in a scratch folder.
 struct Bench {
     api: sw_api::Caller,
+    commands: Commands,
     device: Arc<FakePortwright>,
     _root: tempfile::TempDir,
 }
@@ -61,7 +64,7 @@ impl Bench {
         let api = commands.caller();
         let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
         block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
-        Self { api, device, _root: root }
+        Self { api, commands, device, _root: root }
     }
 
     /// The commander of [BUS], settled; its calls run on a manual runtime, settled at the start of each frame.
