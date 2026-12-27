@@ -10,7 +10,7 @@ use portwright_api::{MeterDeadband, MeterError};
 use sw_lane_ui::PanelLane;
 use sw_live::{LiveItem, OwnValue};
 use sw_panels::{DevicePanel, DeviceView, Failed};
-use sw_portwright::meter::{Meter, WINDOWS};
+use sw_portwright::meter::{Meter, Taken, WINDOWS};
 use sw_portwright::send::{self, NotSendable};
 use sw_portwright::words;
 use ve_device::{Kind, LimitBar, Number, PanelButton, Section, Value, block, row, row_with, sign};
@@ -71,8 +71,8 @@ enum Ask {
 struct MeterView {
     /// The live values of its lanes, named with the first frame.
     items: Option<Items>,
-    /// When the dongle took the last reading whose power is on the lane, on the dongle's clock.
-    put: Option<Second>,
+    /// The last reading whose power is on the lane.
+    put: Option<Taken>,
 }
 
 /// The live values the lanes show.
@@ -92,14 +92,15 @@ impl Items {
 impl MeterView {
     /// Puts the power of each reading that came since the last frame on its lane, at the time of the reading.
     fn put_powers(&mut self, device: &DevicePanel<Meter>) {
-        let mut powers = device.model().powers_after(self.put).peekable();
+        let last = self.put.clone();
+        let mut powers = device.model().powers_after(last.as_ref()).peekable();
         if powers.peek().is_none() {
             return;
         }
         let Some(mut feeder) = device.feeder() else { return };
         for (taken, power) in powers {
             // the feeder placed the dongle's clock by the reading itself
-            if let Some(at) = feeder.at(taken) {
+            if let Some(at) = feeder.at(taken.at) {
                 feeder.put(POWER, OwnValue::Power(power), at);
             }
             self.put = Some(taken);

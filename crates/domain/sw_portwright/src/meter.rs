@@ -3,6 +3,7 @@
 use core::ops::RangeInclusive;
 use portwright_api::{MeterDeadband, MeterReading, MeterTotals};
 use std::collections::VecDeque;
+use std::sync::Arc;
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
 use wire_weaver::call::Error;
@@ -77,12 +78,21 @@ impl Meter {
         self.spans.of(|step| step.power, Watt::to_f64)
     }
 
-    /// The power of each reading after the one the device took at `last`, oldest first and with its time on the device's
-    /// clock: what a panel has not put on its lane yet. All that are kept without a `last`, and after a restart of the
-    /// device. A reading without a time has no place on a lane and is not among them.
-    pub fn powers_after(&self, last: Option<Second>) -> impl Iterator<Item = (Second, Watt)> {
+    /// The power of each reading after `last`, oldest first: what a panel has not put on its lane yet. All that are kept
+    /// without a `last`, and when the model started anew since or the device did. A reading without a time has no place on
+    /// a lane and is not among them.
+    pub fn powers_after(&self, last: Option<&Taken>) -> impl Iterator<Item = (Taken, Watt)> {
         self.powers.after(last)
     }
+}
+
+/// When the device took a reading.
+#[derive(Debug, Clone)]
+pub struct Taken {
+    /// On the device's clock.
+    pub at: Second,
+    /// The run of readings it belongs to: a device that started again tells the same times once more, however soon.
+    run: Arc<()>,
 }
 
 /// Whether a device whose clock said `before` started again before it said `now`.
@@ -90,9 +100,12 @@ fn is_restart(before: Second, now: Second) -> bool {
     before.to_f64() - now.to_f64() > Second::from(LATE_MAX).to_f64()
 }
 
-/// The power of the last readings, each at its time on the device's clock, by time.
+/// The power of the last readings of one run, each at its time on the device's clock, by time.
 #[derive(Debug, Clone, Default)]
-struct Powers(VecDeque<(Second, Watt)>);
+struct Powers {
+    run: Arc<()>,
+    kept: VecDeque<(Second, Watt)>,
+}
 
 impl Powers {
     /// Adds `power`, of a reading taken at `at`; whether that reading is the newest. One without a time is, and is not kept.
@@ -101,29 +114,29 @@ impl Powers {
     /// [LATE_MAX] older starts anew: the device restarted.
     fn push(&mut self, at: Option<Second>, power: Watt) -> bool {
         let Some(at) = at else { return true };
-        if self.0.back().is_some_and(|&(newest, _)| is_restart(newest, at)) {
-            self.0.clear();
+        if self.kept.back().is_some_and(|&(newest, _)| is_restart(newest, at)) {
+            *self = Self::default();
         }
         let place = self.until(at);
-        let is_newest = place == self.0.len();
-        self.0.insert(place, (at, power));
-        if self.0.len() > usize::from(POWERS_MAX.get()) {
-            self.0.pop_front();
+        let is_newest = place == self.kept.len();
+        self.kept.insert(place, (at, power));
+        if self.kept.len() > usize::from(POWERS_MAX.get()) {
+            self.kept.pop_front();
         }
         is_newest
     }
 
-    /// Those after `last`; all of them without one, and where the device restarted since.
-    fn after(&self, last: Option<Second>) -> impl Iterator<Item = (Second, Watt)> {
-        let newest = self.0.back().map(|&(at, _)| at);
-        let is_same_run = |last: &Second| newest.is_some_and(|newest| !is_restart(*last, newest));
-        let from = last.filter(is_same_run).map_or(0, |last| self.until(last));
-        self.0.range(from..).copied()
+    /// Those after `last`; all of them without one, and where it belongs to another run.
+    fn after(&self, last: Option<&Taken>) -> impl Iterator<Item = (Taken, Watt)> {
+        let last = last.filter(|last| Arc::ptr_eq(&last.run, &self.run));
+        let from = last.map_or(0, |last| self.until(last.at));
+        let taken = |at| Taken { at, run: Arc::clone(&self.run) };
+        self.kept.range(from..).map(move |&(at, power)| (taken(at), power))
     }
 
     /// How many were taken at `at` or before.
     fn until(&self, at: Second) -> usize {
-        self.0.partition_point(|(taken, _)| taken.to_f64() <= at.to_f64())
+        self.kept.partition_point(|(taken, _)| taken.to_f64() <= at.to_f64())
     }
 }
 
@@ -265,21 +278,27 @@ mod tests {
     }
 
     /// The times of what [Meter::powers_after] gives.
-    fn times(meter: &Meter, last: Option<f32>) -> Vec<f64> {
-        meter.powers_after(last.map(Second::base)).map(|(at, _)| at.to_f64()).collect()
+    fn times(meter: &Meter, last: Option<&Taken>) -> Vec<f64> {
+        meter.powers_after(last).map(|(taken, _)| taken.at.to_f64()).collect()
+    }
+
+    /// The newest reading that is told.
+    fn newest(meter: &Meter) -> Taken {
+        meter.powers_after(None).last().expect("a power").0
     }
 
     #[test]
     fn the_power_of_each_reading_is_told_once_at_its_time() {
         let mut meter = Meter::default();
         meter.take(&told(10.0, 0.1)).expect("a reading");
+        let first = newest(&meter);
         meter.take(&told(11.0, -0.2)).expect("a reading");
-        let powers: Vec<_> = meter.powers_after(None).map(|(at, power)| (at.to_f64(), power.to_f64())).collect();
+        let powers: Vec<_> = meter.powers_after(None).map(|(taken, power)| (taken.at.to_f64(), power.to_f64())).collect();
         assert_eq!(powers.len(), 2);
         assert!((powers[0].1 - 0.5).abs() < 1e-6, "{powers:?}");
         assert!((powers[1].1 + 1.0).abs() < 1e-6, "what flows back is negative: {powers:?}");
-        assert_eq!(times(&meter, Some(10.0)), [11.0]);
-        assert_eq!(times(&meter, Some(11.0)), [0.0; 0], "nothing is told twice");
+        assert_eq!(times(&meter, Some(&first)), [11.0]);
+        assert_eq!(times(&meter, Some(&newest(&meter))), [0.0; 0], "nothing is told twice");
         assert_eq!(meter.power(), Some(power(&reading(-0.2))));
     }
 
@@ -287,10 +306,21 @@ mod tests {
     fn after_a_restart_only_the_new_powers_are_told() {
         let mut meter = Meter::default();
         meter.take(&told(100.0, 0.1)).expect("a reading");
+        let before = newest(&meter);
         meter.take(&told(0.5, 0.3)).expect("a reading");
         assert_eq!(meter.reading, Some(reading(0.3)), "the newest is the one after the restart");
-        assert_eq!(times(&meter, Some(100.0)), [0.5]);
+        assert_eq!(times(&meter, Some(&before)), [0.5]);
         assert_eq!(times(&meter, None), [0.5]);
+    }
+
+    #[test]
+    fn a_model_that_started_anew_tells_powers_of_earlier_times_too() {
+        let mut meter = Meter::default();
+        meter.take(&told(0.5, 0.1)).expect("a reading");
+        let before = newest(&meter);
+        let mut meter = Meter::default();
+        meter.take(&told(0.25, 0.3)).expect("a reading");
+        assert_eq!(times(&meter, Some(&before)), [0.25], "a dongle that restarted 0.5 s after its start");
     }
 
     #[test]
