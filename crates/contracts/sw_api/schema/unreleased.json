@@ -7685,6 +7685,47 @@
         ]
       }
     },
+    "view.take_over": {
+      "description": "Tells that the person moved the view by hand: the scripts that play started move neither the view nor the tiles, until play starts the next one. The window with the timeline calls it. Persons alone may call it.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "layouts.list": {
       "description": "The saved layouts, at most [LAYOUTS_MAX].",
       "effects": [
@@ -35010,6 +35051,19 @@
         {
           "type": "object",
           "properties": {
+            "Ending": {
+              "$ref": "#/$defs/ScriptRunId"
+            }
+          },
+          "required": [
+            "Ending"
+          ],
+          "additionalProperties": false,
+          "description": "Its script was told to stop and cleans up."
+        },
+        {
+          "type": "object",
+          "properties": {
             "Ran": {
               "$ref": "#/$defs/ScriptRunId"
             }
@@ -42514,7 +42568,7 @@
         },
         {
           "const": "NotFollowed",
-          "description": "Moving the person's view needs \"follow this agent\" switched on."
+          "description": "Moving the person's view needs \"follow this agent\" switched on. A script that play started moves it too, until the person moves it by hand; the next script play starts may move it again. The script may catch this and go on."
         },
         {
           "type": "object",
