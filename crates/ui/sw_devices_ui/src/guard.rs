@@ -127,9 +127,20 @@ impl Guards {
     }
 }
 
-/// What the person asked for.
+/// A control of a level.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Part {
+    /// The field of the hold time.
+    Time,
+    /// The button that goes back to the device's own time.
+    OwnTime,
+    /// The choice of what the level does without a program.
+    WithoutHost,
+}
+
+/// What the person asked for, and at which control.
 enum Ask {
-    Change(Vec<PathId>, LevelChange),
+    Change(Vec<PathId>, Part, LevelChange),
     /// A typed hold time that is none: nothing is sent.
     NoTime(Vec<PathId>, String),
     Forget,
@@ -141,8 +152,8 @@ struct Guard {
     device: DevicePanel<Lifecycle>,
     /// Which of the last actions that came is shown, and when it came, on the window's clock: its age counts from there.
     seen: Option<(Count<Item, u32>, Millis<u64>)>,
-    /// The level of the last choice sent: its answer shows there.
-    asked: Option<Vec<PathId>>,
+    /// The level and the control of the last choice sent: its answer shows there, and at no other control.
+    asked: Option<(Vec<PathId>, Part)>,
 }
 
 impl Guard {
@@ -274,16 +285,17 @@ impl Guard {
 
     /// The hold time of one level and what it does without a program; `hold` says why neither can be set.
     fn level(&self, ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), hold: Option<&str>, asks: &mut Vec<Ask>) {
-        let state = || sw_panels::held_back(self.state_at(&choice.level), hold.map(str::to_owned));
+        let state = |part| sw_panels::held_back(self.state_at(&choice.level, part), hold.map(str::to_owned));
         ui.push_id(name, |ui| {
             ve_device::row_with(ui, name, NAME_WIDTH_POINTS, |ui| {
-                asks.extend(self.time(ui, (choice, name), state()));
-                asks.extend(without_host(ui, (choice, name), state()));
+                asks.extend(self.time(ui, (choice, name), state));
+                asks.extend(without_host(ui, (choice, name), state(Part::WithoutHost)));
             });
         });
     }
 
-    fn time(&self, ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), state: State) -> Option<Ask> {
+    /// The hold time of one level: its field, and the way back to the device's own.
+    fn time(&self, ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), state: impl Fn(Part) -> State) -> Option<Ask> {
         let (own, max) = (time_text(choice.time_default), time_text(choice.time_max));
         let label = format!("Hold time of {name}");
         let about = format!(
@@ -291,32 +303,31 @@ impl Guard {
              Type 500 ms or 2 s; empty for the device's own time, {own}"
         );
         let now = time_text(time_in_force(choice));
-        let entry = TextEntry::new(&label, &about, &now).width(TIME_WIDTH_POINTS).state(state.clone());
+        let entry = TextEntry::new(&label, &about, &now).width(TIME_WIDTH_POINTS).state(state(Part::Time));
         let typed = entry.show(ui).wanted;
         let is_own = choice.time.is_none().then(|| format!("It has the device's own time, {own}"));
         let own_label = format!("Own time {own}");
         let back = PanelButton::new(&own_label, "Goes back to the hold time of the device's firmware");
-        if ui.add(back.state(sw_panels::held_back(state, is_own))).clicked() {
-            return Some(Ask::Change(choice.level.clone(), LevelChange::Time(None)));
+        if ui.add(back.state(sw_panels::held_back(state(Part::OwnTime), is_own))).clicked() {
+            return Some(Ask::Change(choice.level.clone(), Part::OwnTime, LevelChange::Time(None)));
         }
         let typed = typed?;
         if typed.trim().is_empty() {
-            return Some(Ask::Change(choice.level.clone(), LevelChange::Time(None)));
+            return Some(Ask::Change(choice.level.clone(), Part::Time, LevelChange::Time(None)));
         }
         Some(match time_from(&typed) {
-            Ok(time) => Ask::Change(choice.level.clone(), LevelChange::Time(Some(time))),
+            Ok(time) => Ask::Change(choice.level.clone(), Part::Time, LevelChange::Time(Some(time))),
             Err(why) => Ask::NoTime(choice.level.clone(), why.to_string()),
         })
     }
 
-    /// The state of the controls of `level`: the answer to a choice shows at the level it was for.
-    fn state_at(&self, level: &[PathId]) -> State {
-        let is_asked = self.asked.as_deref() == Some(level);
-        if !is_asked && self.device.is_waiting(CHOOSE) {
-            return State::not_now("Another level's choice is on its way to the device");
-        }
+    /// The state of the control `part` of `level`: the answer to a choice shows at the control it was made with.
+    fn state_at(&self, level: &[PathId], part: Part) -> State {
+        let is_asked = self.asked.as_ref().is_some_and(|(at, asked)| at == level && *asked == part);
         if is_asked {
             self.device.state_of(CHOOSE)
+        } else if self.device.is_waiting(CHOOSE) {
+            State::not_now("Another choice is on its way to the device")
         } else {
             self.device.state()
         }
@@ -327,12 +338,12 @@ impl Guard {
             return;
         }
         match ask {
-            Ask::Change(level, change) => {
-                self.asked = Some(level.clone());
+            Ask::Change(level, part, change) => {
+                self.asked = Some((level.clone(), part));
                 self.device.send(CHOOSE, |device| chosen(device, level, change));
             }
             Ask::NoTime(level, why) => {
-                self.asked = Some(level);
+                self.asked = Some((level, Part::Time));
                 self.device.refuse(CHOOSE, &why);
             }
             Ask::Forget => {
@@ -380,7 +391,7 @@ fn without_host(ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), state: S
     };
     let wanted = buttons.show(ui).wanted?;
     let without_host = if wanted == 1 { WithoutHost::KeepGoing } else { WithoutHost::Stop };
-    Some(Ask::Change(choice.level.clone(), LevelChange::WithoutHost(without_host)))
+    Some(Ask::Change(choice.level.clone(), Part::WithoutHost, LevelChange::WithoutHost(without_host)))
 }
 
 async fn chosen(device: Device, level: Vec<PathId>, change: LevelChange) -> Result<String, Failed> {
