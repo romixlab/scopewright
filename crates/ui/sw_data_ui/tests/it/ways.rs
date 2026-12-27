@@ -108,7 +108,11 @@ fn several_files_are_asked_for_once() {
 
 #[test]
 fn files_of_no_known_size_are_not_kept_at_once() {
-    for weighed in [Weighed::Yet, Weighed::Failed("no thread is left".to_owned()), Weighed::Is(weighs(3, 2))] {
+    for weighed in [
+        Weighed::Yet,
+        Weighed::Failed("no thread is left".to_owned()),
+        Weighed::Is(weighs(3, 2)),
+    ] {
         let h = card(move |ctx| pile_ui(ctx, &["a.bin".to_owned()], &weighed));
         h.get_by_label("1 file waits to be taken in");
         assert!(is_off(&h, "Keep all as they are"));
