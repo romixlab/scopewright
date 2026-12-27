@@ -4,7 +4,8 @@ use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use sw_mock_portwright::MockPortwright;
-use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
+use sw_live::LiveItem;
+use sw_panel_testkit::{Bench, Opened, ROLE, shows, snapshot_options, until};
 
 /// The mock's header in a panel, read: its pins are `H0` to `H3`, all off but the UART's `H1` and `H2`.
 fn open(bench: &Bench) -> Harness<'static, Opened> {
@@ -109,4 +110,56 @@ fn a_dongle_that_does_not_answer_shows_that_it_was_asked() {
     h.step();
     assert!(takes_input(&h, "H0 speed"), "not at once");
     until(&mut h, "the mark of a request on its way", |h| !takes_input(h, "H0 speed"));
+}
+
+/// How many levels and how many gaps the live values have of the header's pin `pin`; `None` while it has no track.
+fn kept(bench: &Bench, pin: u32) -> Option<(usize, usize)> {
+    let live = bench.commands.live().expect("the session keeps live values");
+    let item = LiveItem { role: ROLE.to_owned(), name: format!("gpio[1].pin[{pin}].level") };
+    let lane = live.track(&item)?;
+    let (run, store) = (lane.run.expect("the lane names its run"), live.captures().store());
+    let snapshot = store.snapshot().expect("the store reads");
+    let track = snapshot.runs.get(&run)?.tracks.get(&lane.track)?;
+    let read = track.items(None, store.cache()).expect("the track reads");
+    Some((read.items.len(), store.gaps(run, lane.track).len()))
+}
+
+/// What the lane `label` says to accessibility.
+fn said(h: &Harness<'_, Opened>, label: &str) -> String {
+    h.get_by_label(label).accesskit_node().value().unwrap_or_default()
+}
+
+/// The times are tested in `rows`, with a clock the test sets.
+#[test]
+fn a_level_is_kept_while_it_is_read_and_its_lane_says_it_in_words() {
+    let bench = powered();
+    let mut h = open(&bench);
+    until(&mut h, "three readings of a pin the UART holds", |_| kept(&bench, 1).is_some_and(|(levels, _)| levels >= 3));
+    assert_eq!(kept(&bench, 3), None, "a pin that is off has no level to keep");
+    until(&mut h, "the high of H1", |h| said(h, "H1 level over time").contains("high"));
+    until(&mut h, "the low of H2", |h| said(h, "H2 level over time").contains("low"));
+}
+
+#[test]
+fn a_pin_switched_off_and_on_again_has_a_gap() {
+    let bench = powered();
+    let mut h = open(&bench);
+    click(&h, "In");
+    until(&mut h, "its first level", |_| kept(&bench, 0).is_some_and(|(levels, _)| levels > 0));
+    click(&h, "Off");
+    until(&mut h, "the pin to be off", |h| shows(h, "H0 mode: Off") && shows(h, "H0 level –"));
+    let (before, _) = kept(&bench, 0).expect("what it read before stays");
+    until(&mut h, "the answer", |h| shows(h, "H0 is off."));
+    click(&h, "In");
+    until(&mut h, "a level after it", |_| kept(&bench, 0).is_some_and(|(levels, _)| levels > before));
+    assert!(kept(&bench, 0).is_some_and(|(_, gaps)| gaps > 0), "it was off between the two");
+}
+
+#[test]
+fn a_pin_out_of_view_is_not_drawn_and_its_level_is_kept() {
+    let bench = powered();
+    let mut h = bench.open("gpio-bank", "gpio[1]", vec2(420.0, 110.0));
+    until(&mut h, "the first pin", |h| shows(h, "H0 mode: Off"));
+    until(&mut h, "the level of a pin the UART holds", |_| kept(&bench, 2).is_some());
+    assert!(!shows(&h, "H3 mode"), "the last pin is far below the window");
 }
