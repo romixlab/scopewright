@@ -1,7 +1,7 @@
 ---
 id: PLAT-82
 title: Films of what the app shows
-status: wip
+status: done
 summary: A person or an agent films a tile, a lane, the window or an area as an MP4 file, with data sound and voice.
 code:
   - crates/contracts/sw_picture_api/src/video.rs
@@ -19,6 +19,7 @@ tests:
   - crates/domain/sw_video/tests/it
   - crates/tests/sw_commands_tests/tests/it/videos.rs
   - crates/product/scopewright/tests/it/video_live.rs
+  - crates/product/scopewright/tests/it/video_private.rs
 ---
 
 - `picture.video.start` films what is on screen until `stop`, or until the length it was given. Without one there is no limit.

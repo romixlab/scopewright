@@ -14,11 +14,12 @@ use sw_api::sw_api_types::{
     ActorKind, AreaId, AreaOwned, AreaPoint, AreaTool, BlankedWhy, Face, PictureAboutOwned, SessionTime, TileNumber, cut_list, cut_text,
 };
 use sw_api::sw_layouts_api::{Layouts as _, TileShare, TileStepOwned, Tiles as _, WidgetPlace};
-use sw_api::sw_picture_api::video::{ClipEnd, ClipId, ClipInfoOwned, ClipSpan, ClipStateOwned, Filming, Videos as _};
+use sw_api::sw_picture_api::video::{ClipEnd, ClipId, ClipInfoOwned, ClipSpan, ClipStateOwned, Filming, VideoError, Videos as _};
 use sw_api::sw_picture_api::{PictureError, PictureOwned, PictureSize, Pictures as _, Subject};
 use sw_video::Looks;
 use ve_widget::Widget;
 use ve_widget::context::Context;
+use wire_weaver::call::CallError;
 use wire_weaver::prelude::MaxLen;
 use wire_weaver::{CallContext, ConnectionId};
 use ww_si::{Bytes, Count, Millis, Nanos, Percent};
@@ -30,10 +31,10 @@ use crate::settled::TestSession;
 use crate::tabs::{SOUND_LANE, hum};
 use crate::ui::{Settled, app_on};
 
-type App = Harness<'static, Settled>;
+pub(crate) type App = Harness<'static, Settled>;
 
 /// Ten frames a second, small: the harness draws four in a second of its own clock.
-const HOW: Filming = Filming {
+pub(crate) const HOW: Filming = Filming {
     longest: None,
     rate: Count::new(10),
     scale: Percent::new(50),
@@ -50,17 +51,17 @@ const OFF_MAX: u8 = 40;
 /// The connection of the agent.
 const AGENT: u32 = 1;
 
-const RED: Color32 = Color32::from_rgb(200, 30, 30);
-const BLUE: Color32 = Color32::from_rgb(30, 30, 200);
+pub(crate) const RED: Color32 = Color32::from_rgb(200, 30, 30);
+pub(crate) const BLUE: Color32 = Color32::from_rgb(30, 30, 200);
 /// What is blanked.
-const GREY: Color32 = Color32::from_rgb(110, 110, 118);
+pub(crate) const GREY: Color32 = Color32::from_rgb(110, 110, 118);
 
 /// What the red tile is called where its place is looked up.
-const RED_PAINT: &str = "Red paint";
+pub(crate) const RED_PAINT: &str = "Red paint";
 
 /// What a test's tile shows.
 #[derive(Clone, Copy, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
-enum Shows {
+pub(crate) enum Shows {
     Red,
     Blue,
     /// Red with a password in its middle.
@@ -69,14 +70,14 @@ enum Shows {
 
 /// A tile of one colour. A dot in its corner changes in each frame, so each is a new picture.
 #[derive(serde::Serialize, serde::Deserialize)]
-struct Paint {
+pub(crate) struct Paint {
     shows: Shows,
     typed: String,
     frame: u8,
 }
 
 impl Paint {
-    fn new(shows: Shows) -> Box<dyn Widget> {
+    pub(crate) fn new(shows: Shows) -> Box<dyn Widget> {
         Box::new(Self { shows, typed: "a secret".to_owned(), frame: 0 })
     }
 }
@@ -138,7 +139,7 @@ fn tiles(h: &mut App, session: &TestSession) -> Vec<TileNumber> {
 }
 
 /// Opens `widget`; its tile.
-fn open(h: &mut App, session: &TestSession, widget: Box<dyn Widget>) -> TileNumber {
+pub(crate) fn open(h: &mut App, session: &TestSession, widget: Box<dyn Widget>) -> TileNumber {
     let before = tiles(h, session);
     h.state_mut().app_mut().shell_mut().open_widget(widget);
     h.run_steps(4);
@@ -147,24 +148,24 @@ fn open(h: &mut App, session: &TestSession, widget: Box<dyn Widget>) -> TileNumb
 }
 
 /// The step that puts `tile` to a side of `at`, over half of its room.
-fn put(tile: TileNumber, place: WidgetPlace, at: TileNumber) -> TileStepOwned {
+pub(crate) fn put(tile: TileNumber, place: WidgetPlace, at: TileNumber) -> TileStepOwned {
     TileStepOwned::Move { tile, place, at, share: None }
 }
 
 /// The step that gives `tile` `percent` of its split.
-fn share(tile: TileNumber, percent: u8) -> TileStepOwned {
+pub(crate) fn share(tile: TileNumber, percent: u8) -> TileStepOwned {
     let shares = vec![TileShare { tile, share: Percent::new(percent) }];
     TileStepOwned::Shares { shares: MaxLen::new(shares).expect("one") }
 }
 
-fn arrange(h: &mut App, session: &TestSession, step: TileStepOwned) {
+pub(crate) fn arrange(h: &mut App, session: &TestSession, step: TileStepOwned) {
     let cx = CallContext::local();
     let area = session.served().layouts();
     while_drawn(h, area.tiles().arrange(&cx, MaxLen::new(vec![step]).expect("one"))).expect("the tiles are there");
 }
 
 /// The caller of `cx` begins a film of `what`.
-fn film_as(h: &mut App, session: &TestSession, cx: &CallContext, (what, how): (Subject, Filming)) -> ClipId {
+pub(crate) fn film_as(h: &mut App, session: &TestSession, cx: &CallContext, (what, how): (Subject, Filming)) -> ClipId {
     let served = session.served();
     let picture = served.picture();
     let begun = while_drawn(h, picture.video().start(cx, what, how));
@@ -177,11 +178,19 @@ fn film(h: &mut App, session: &TestSession, tile: TileNumber) -> ClipId {
 }
 
 /// The person stops `clip`; how it stands then.
-fn stop(h: &mut App, session: &TestSession, clip: ClipId) -> ClipInfoOwned {
+pub(crate) fn stop(h: &mut App, session: &TestSession, clip: ClipId) -> ClipInfoOwned {
     let cx = CallContext::local();
     let served = session.served();
     let picture = served.picture();
-    while_drawn(h, picture.video().stop(&cx, clip)).expect("it is the person's to stop")
+    match while_drawn(h, picture.video().stop(&cx, clip)) {
+        Err(CallError::Api(VideoError::NotReady)) => {
+            // the file goes to the disk whole, which a busy one takes its time for
+            let is_on = |state| matches!(state, ClipStateOwned::Filming | ClipStateOwned::Paused);
+            until(h, "its file is whole", |_| !is_on(info(session, clip).state));
+            info(session, clip)
+        }
+        stopped => stopped.expect("it is the person's to stop"),
+    }
 }
 
 fn info(session: &TestSession, clip: ClipId) -> ClipInfoOwned {
@@ -189,7 +198,7 @@ fn info(session: &TestSession, clip: ClipId) -> ClipInfoOwned {
 }
 
 /// Waits until `clip` has `frames` more frames than now.
-fn go_on(h: &mut App, session: &TestSession, clip: ClipId, frames: u32) {
+pub(crate) fn go_on(h: &mut App, session: &TestSession, clip: ClipId, frames: u32) {
     let now = info(session, clip).frames.get();
     until(h, "more frames", |_| info(session, clip).frames.get() >= now + frames);
 }
@@ -200,7 +209,7 @@ fn now(h: &App) -> f64 {
 }
 
 /// The pictures of the film of `clip`, one each [LOOK].
-fn pictures(session: &TestSession, clip: ClipId) -> Vec<MovieFrame> {
+pub(crate) fn pictures(session: &TestSession, clip: ClipId) -> Vec<MovieFrame> {
     let path = session.commands().clips().file(Looks::Person, clip).expect("its file");
     let mut movie = Movie::open(File::open(path).expect("it is there")).expect("a whole film");
     let count = (movie.length().as_nanos() / LOOK.as_nanos()).max(1);
@@ -209,7 +218,7 @@ fn pictures(session: &TestSession, clip: ClipId) -> Vec<MovieFrame> {
 }
 
 /// The part of `frame` that is `colour`, 0 to 1.
-fn part(frame: &MovieFrame, colour: Color32) -> f64 {
+pub(crate) fn part(frame: &MovieFrame, colour: Color32) -> f64 {
     let [r, g, b, _] = colour.to_array();
     let is_near = |pixel: &&[u8]| pixel.iter().zip([r, g, b]).all(|(is, should)| is.abs_diff(should) <= OFF_MAX);
     let pixels = frame.rgba.len() / 4;
@@ -224,8 +233,8 @@ fn is_red_alone(session: &TestSession, clip: ClipId) {
     }
 }
 
-/// The one agent that runs joins `session`; its calls.
-fn agent(session: &TestSession) -> CallContext {
+/// The first agent that runs joins `session`; its calls.
+pub(crate) fn agent(session: &TestSession) -> CallContext {
     let commands = session.commands();
     let joining = Joining {
         name: "agent",
@@ -240,7 +249,7 @@ fn agent(session: &TestSession) -> CallContext {
 }
 
 /// Keeps an area drawn around `outline` on no widget that tells anything.
-fn area(session: &TestSession, outline: Rect) -> sw_commands::AreaHold {
+pub(crate) fn area(session: &TestSession, outline: Rect) -> sw_commands::AreaHold {
     let corners = [
         outline.left_top(),
         outline.right_top(),
@@ -482,7 +491,7 @@ fn a_tile_that_is_not_on_screen_gives_no_film_and_leaves_no_clip() {
     let refused = while_drawn(&mut h, picture.video().start(&cx, Subject::Tile(red), HOW));
     let hidden = PictureError::Hidden.into();
     match refused.expect_err("it is behind another tab") {
-        wire_weaver::call::CallError::Api(why) => assert_eq!(why, hidden),
+        CallError::Api(why) => assert_eq!(why, hidden),
         other => panic!("refused by the app: {other}"),
     }
     assert_eq!(session.commands().clips().seen(Looks::Person).len(), 0);
