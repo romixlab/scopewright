@@ -46,7 +46,7 @@ pub mod stays;
 pub mod stopping;
 pub mod store;
 pub mod table;
-mod unasked;
+pub mod unasked;
 pub mod value;
 
 pub use analysis::{Edge, MadeData, MadeTrack, Samples, Stats};
