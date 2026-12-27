@@ -60,8 +60,6 @@ mod gate;
 mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
-#[cfg(not(target_arch = "wasm32"))]
-mod lane_sounds;
 mod layouts;
 mod level_choice;
 mod library_host;
@@ -76,7 +74,7 @@ mod onto;
 mod opening;
 mod page_files;
 mod panel_lanes;
-mod pictures;
+mod pictures_host;
 mod places;
 mod process;
 mod programs;
@@ -123,9 +121,7 @@ mod tiling;
 mod tour;
 mod undo_next;
 mod updates;
-mod videos;
 mod view;
-mod voices_wanted;
 mod window;
 mod working;
 mod xy;
@@ -152,7 +148,6 @@ pub use memory::Limits;
 pub use notify::NoticeOf;
 pub use page_files::{PageFile, PageFiles};
 pub use panel_lanes::{PanelLaneLink, PanelLaneTold};
-pub use pictures::{Develop, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, Wanted};
 pub use places::{Anchor, Placement, REVEALS_MAX, Reveal};
 pub use programs::{Joined, Newcomer, ProgramError, Programs};
 pub use project::{EXTENSION, ProjectError};
@@ -180,6 +175,10 @@ pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_library::LibraryArea;
 pub use sw_links::{Followed, HandOver, HandOverError, LinkCard};
 pub use sw_looks::{Listening, Wake};
+pub use sw_pictures::{
+    Develop, FilmOf, FilmWanted, Framed, PICTURE_TASK, PICTURE_WAIT_MAX, Photographer, PictureArea, RenderWanted, VOICE_ANSWER_MAX,
+    VOICES_WANTED_MAX, VideoArea, Videographer, VoiceAnswer, VoiceWanted, VoiceWantedId, Wanted,
+};
 pub use sw_recording::hub::HubArea;
 pub use sw_recording::keeper::Keeper;
 pub use sw_recording::waiting::WaitingLane;
@@ -197,9 +196,7 @@ pub use sw_tiling::{
 };
 pub use undo_next::{NextStep, NextSteps};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
-pub use videos::{FilmOf, FilmWanted, RenderWanted, VideoArea, Videographer};
 pub use view::ViewArea;
-pub use voices_wanted::{VOICE_ANSWER_MAX, VOICES_WANTED_MAX, VoiceAnswer, VoiceWanted, VoiceWantedId};
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use working::{CallProject, WorkingProject};
 pub use xy::{XyViewLink, XyWanted};

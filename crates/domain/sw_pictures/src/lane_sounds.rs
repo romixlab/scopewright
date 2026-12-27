@@ -1,12 +1,10 @@
 //! The lanes of the open projects as the sound of a film (PLAT-82), one alone or all together as the timeline plays
 //! them (FILE-19), and the lane a sound card records onto now, from which a film takes its voice (PLAT-83).
 
-use crate::Commands;
-use crate::state::Session;
+use crate::host::{PictureHost, PicturedSession};
 use core::num::{NonZeroU16, NonZeroU32};
 use std::collections::BTreeSet;
 use std::sync::Arc;
-use std::sync::atomic::Ordering;
 use sw_api_types::{RunId, SessionId, SessionTime, TrackId};
 use sw_capture::eventfull_store::Store;
 use sw_capture::{Captures, Tick, TickSpan, Ticks};
@@ -37,33 +35,25 @@ const SECOND: Ticks = Ticks(1_000_000_000);
 /// How far ahead a lane is opened to be read on, longer than any film: a year.
 const AHEAD: Ticks = Ticks(365 * 86_400 * SECOND.0);
 
-impl Commands {
-    /// The lanes of the caller's project as sound, for the one thread that writes a film.
-    ///
-    /// The project is the one the caller shows now. A lane it does not hold is looked for in the other open projects.
-    pub fn lane_sounds(&self) -> Box<dyn LaneSounds> {
-        Box::new(OpenLanes {
-            commands: self.clone(),
-            own: self.shown().id,
-            open: Vec::new(),
-            mix: None,
-        })
-    }
+/// The lanes of the project of session `own` as sound, for the one thread that writes a film. A lane it does not hold is
+/// looked for in the other open projects of `process`.
+pub fn lane_sounds<H: PictureHost>(process: &Arc<H>, own: SessionId) -> Box<dyn LaneSounds> {
+    Box::new(OpenLanes { process: Arc::clone(process), own, open: Vec::new(), mix: None })
+}
 
-    /// The lane whose take the sound card `key` records onto now, in the caller's project before the other open ones;
-    /// `None` while the card records nowhere. Of a take with a lane for each input, the first.
-    pub fn take_of_card(&self, key: &str) -> Option<TrackId> {
-        let card = key.strip_prefix(SOUND_KEY_PREFIX)?;
-        self.projects_from(self.shown().id).into_iter().find_map(|captures| take_in(&captures, card))
-    }
+/// The lane whose take the sound card `key` records onto now, in the project of session `own` before the other open ones;
+/// `None` while the card records nowhere. Of a take with a lane for each input, the first.
+pub fn take_of_card<H: PictureHost>(process: &H, own: SessionId, key: &str) -> Option<TrackId> {
+    let card = key.strip_prefix(SOUND_KEY_PREFIX)?;
+    projects_from(process, own).into_iter().find_map(|captures| take_in(&captures, card))
+}
 
-    /// The stores of the open projects, that of `own` first; without those that close.
-    fn projects_from(&self, own: SessionId) -> Vec<Captures> {
-        let mut sessions: Vec<Arc<Session>> = self.process.sessions();
-        sessions.retain(|session| !session.is_closing());
-        sessions.sort_by_key(|session| session.id != own);
-        sessions.iter().map(|session| session.tapes().captures().clone()).collect()
-    }
+/// The stores of the open projects, that of `own` first; without those that close.
+fn projects_from<H: PictureHost>(process: &H, own: SessionId) -> Vec<Captures> {
+    let mut sessions: Vec<Arc<H::Session>> = process.sessions();
+    sessions.retain(|session| !session.is_closing());
+    sessions.sort_by_key(|session| session.id() != own);
+    sessions.iter().map(|session| session.tapes().captures().clone()).collect()
 }
 
 /// The lane in `captures` onto which the sound card with the endpoint `card` records now.
@@ -88,8 +78,8 @@ fn is_recording(captures: &Captures, run: RunId) -> bool {
 }
 
 /// The lanes a film reads, each opened once and read on.
-struct OpenLanes {
-    commands: Commands,
+struct OpenLanes<H> {
+    process: Arc<H>,
     /// The project looked in first.
     own: SessionId,
     /// At most [LANES_OPEN_MAX], the one used last at the end.
@@ -98,11 +88,11 @@ struct OpenLanes {
     mix: Option<OpenMix>,
 }
 
-impl OpenLanes {
+impl<H: PictureHost> OpenLanes<H> {
     /// Opens `lane` where it is found first.
     fn find(&self, lane: TrackId) -> Result<OpenLane, SoundLost> {
         let mut lost = SoundLost::Unread("no open project holds it".to_owned());
-        for captures in self.commands.projects_from(self.own) {
+        for captures in projects_from(&*self.process, self.own) {
             match LaneSound::open(&captures, lane) {
                 Ok(Some(sound)) => return Ok(OpenLane { track: lane, sound, reading: None }),
                 Ok(None) => {}
@@ -138,7 +128,7 @@ impl OpenLanes {
     }
 }
 
-impl LaneSounds for OpenLanes {
+impl<H: PictureHost> LaneSounds for OpenLanes<H> {
     fn samples(&mut self, lane: TrackId, from: SessionTime, count: Count<Sample, u32>) -> Result<Vec<f32>, SoundLost> {
         let from = Tick(from.raw());
         let to = SHAPE.tick_of(from, i64::from(count.get()));
@@ -150,11 +140,11 @@ impl LaneSounds for OpenLanes {
     }
 
     fn mixed(&mut self, left_out: &BTreeSet<TrackId>, from: SessionTime, count: Count<Sample, u32>) -> Result<Vec<f32>, SoundLost> {
-        let session = self.commands.process.sessions().into_iter().find(|session| session.id == self.own);
+        let session = self.process.sessions().into_iter().find(|session| session.id() == self.own);
         let session = session.filter(|session| !session.is_closing());
         let session = session.ok_or_else(|| SoundLost::Unread("its project is closed".to_owned()))?;
         let captures = session.tapes().captures().clone();
-        let made_of = (session.stores.load(Ordering::Acquire), captures.store().project().version());
+        let made_of = (session.stores(), captures.store().project().version());
         // one of another project's store, or that failed, is not kept
         let open = self.mix.take().filter(|open| open.made_of.0 == made_of.0);
         let mut open = open.unwrap_or(OpenMix { made_of, mix: None, reading: None });

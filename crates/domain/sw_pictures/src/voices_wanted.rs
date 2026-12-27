@@ -3,9 +3,7 @@
 //! `start_with_voice` passes the gate first. It then waits here, until the person picks a card, films without the voice
 //! or wants no film. No card is opened before: nobody is heard unasked.
 
-use crate::Commands;
-use crate::gate::Args;
-use crate::process::Process;
+use crate::host::{PictureHost, PicturedSession};
 use futures_channel::oneshot;
 use serde_json::Value;
 use std::sync::{Arc, Mutex};
@@ -76,8 +74,19 @@ struct WaitingFilms {
 }
 
 impl Voices {
-    fn source(&self) -> Option<Arc<dyn VoiceSource>> {
+    /// Takes the sound cards from `source` from now on.
+    pub(crate) fn take_from(&self, source: Arc<dyn VoiceSource>) {
+        *locked(&self.source) = Some(source);
+    }
+
+    /// The sound cards a voice can come from, once the app gave them.
+    pub(crate) fn source(&self) -> Option<Arc<dyn VoiceSource>> {
         locked(&self.source).clone()
+    }
+
+    /// The films that wait, oldest first.
+    pub(crate) fn wanted(&self) -> Vec<VoiceWanted> {
+        locked(&self.waiting).films.iter().map(|(wanted, _)| wanted.clone()).collect()
     }
 
     /// Takes the film `id` off the list.
@@ -89,23 +98,23 @@ impl Voices {
 }
 
 /// A film on the list, which leaves it with this: a caller that goes away takes its question along.
-struct Asked {
-    process: Arc<Process>,
+struct Asked<H: PictureHost> {
+    process: Arc<H>,
     id: VoiceWantedId,
 }
 
-impl Drop for Asked {
+impl<H: PictureHost> Drop for Asked<H> {
     fn drop(&mut self) {
-        if self.process.voices.take(self.id).is_some() {
-            wake(&self.process);
+        if self.process.studio().voices.take(self.id).is_some() {
+            wake(&*self.process);
         }
     }
 }
 
 /// Wakes who follows the sessions, among them the windows that show the question.
-fn wake(process: &Process) {
+fn wake<H: PictureHost>(process: &H) {
     for session in process.sessions() {
-        session.feed.wake();
+        session.wake();
     }
 }
 
@@ -118,11 +127,11 @@ pub(crate) struct Film {
 }
 
 /// Puts `film` on the list; the answer comes on the receiver.
-fn ask(process: &Arc<Process>, film: Film) -> Result<(Asked, oneshot::Receiver<VoiceAnswer>), VideoError> {
+fn ask<H: PictureHost>(process: &Arc<H>, film: Film) -> Result<(Asked<H>, oneshot::Receiver<VoiceAnswer>), VideoError> {
     let Film { by, connection, what, longest } = film;
     let (answer, answered) = oneshot::channel();
     let id = {
-        let mut waiting = locked(&process.voices.waiting);
+        let mut waiting = locked(&process.studio().voices.waiting);
         if waiting.films.len() >= VOICES_WANTED_MAX {
             return Err(VideoError::Busy);
         }
@@ -131,7 +140,7 @@ fn ask(process: &Arc<Process>, film: Film) -> Result<(Asked, oneshot::Receiver<V
         waiting.films.push((VoiceWanted { id, by, connection, what, longest }, answer));
         id
     };
-    wake(process);
+    wake(&**process);
     Ok((Asked { process: process.clone(), id }, answered))
 }
 
@@ -141,14 +150,14 @@ fn ask(process: &Arc<Process>, film: Film) -> Result<(Asked, oneshot::Receiver<V
 ///
 /// [VideoError::NoMicrophone] on a PC without a card, before the person is asked, [VideoError::Busy] while as many films
 /// wait as may, and a denial when the person wants no film or does not answer in time.
-pub(crate) async fn picked(process: &Arc<Process>, film: Film) -> Result<Option<String>, CallError<VideoError>> {
-    let source = process.voices.source().ok_or(CallError::Api(VideoError::NoMicrophone))?;
-    let cards = sw_session_host::host::blocking(&*process.tasks, CARDS_TASK, move || source.cards()).await?;
+pub(crate) async fn picked<H: PictureHost>(process: &Arc<H>, film: Film) -> Result<Option<String>, CallError<VideoError>> {
+    let source = process.studio().voices.source().ok_or(CallError::Api(VideoError::NoMicrophone))?;
+    let cards = sw_session_host::host::blocking(&**process.tasks(), CARDS_TASK, move || source.cards()).await?;
     if cards.is_empty() {
         return Err(CallError::Api(VideoError::NoMicrophone));
     }
     let (asked, answered) = ask(process, film).map_err(CallError::Api)?;
-    let expired = process.clock.sleep_until(process.clock.now() + VOICE_ANSWER_MAX);
+    let expired = process.clock().sleep_until(process.clock().now() + VOICE_ANSWER_MAX);
     let said = futures_lite::future::or(async { answered.await.ok() }, async {
         expired.await;
         None
@@ -163,39 +172,22 @@ pub(crate) async fn picked(process: &Arc<Process>, film: Film) -> Result<Option<
     }
 }
 
-impl Commands {
-    /// Lets films take a voice from the sound cards of `voices` (PLAT-82).
-    pub fn use_voices(&self, voices: Arc<dyn VoiceSource>) {
-        *locked(&self.process.voices.source) = Some(voices);
-    }
-
-    /// The sound cards a voice can come from, once the app gave them.
-    pub fn voices(&self) -> Option<Arc<dyn VoiceSource>> {
-        self.process.voices.source()
-    }
-
-    /// The films that wait for the person to pick a microphone, oldest first. Each call was allowed before.
-    pub fn voices_wanted(&self) -> Vec<VoiceWanted> {
-        locked(&self.process.voices.waiting).films.iter().map(|(wanted, _)| wanted.clone()).collect()
-    }
-
-    /// Answers the film `wanted`, for the person; nothing happens where it no longer waits.
-    pub fn answer_voice(&self, wanted: VoiceWantedId, answer: VoiceAnswer) {
-        if let Some((_, waits)) = self.process.voices.take(wanted) {
-            // a caller that went away meanwhile wants no answer
-            waits.send(answer).ok();
-            wake(&self.process);
-        }
+/// Answers the film `wanted`, for the person; nothing happens where it no longer waits.
+pub fn answer_voice<H: PictureHost>(process: &H, wanted: VoiceWantedId, answer: VoiceAnswer) {
+    if let Some((_, waits)) = process.studio().voices.take(wanted) {
+        // a caller that went away meanwhile wants no answer
+        waits.send(answer).ok();
+        wake(process);
     }
 }
 
 /// What the question of the call at `path` with `args` says after the name of who asks: what is filmed, and for how long.
-/// Every other call says `otherwise`.
-pub(crate) fn says((path, args): (&str, &Args<'_>), otherwise: String) -> String {
+/// Every other call says `otherwise`. `args` gives the arguments as text; `None` where they are not known whole.
+pub fn says<'a>(path: &str, args: impl FnOnce() -> Option<&'a str>, otherwise: String) -> String {
     if !path.starts_with("picture.video.start_") {
         return otherwise;
     }
-    let args = args.whole().and_then(|args| serde_json::from_str::<Value>(args).ok());
+    let args = args().and_then(|args| serde_json::from_str::<Value>(args).ok());
     args.and_then(|args| question(path, &args)).unwrap_or(otherwise)
 }
 

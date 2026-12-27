@@ -8028,7 +8028,6 @@ dependencies = [
  "futures-channel",
  "futures-lite",
  "logweaver_marks",
- "rustix 1.1.6",
  "serde_json",
  "sw_actors",
  "sw_actors_api",
@@ -8075,6 +8074,7 @@ dependencies = [
  "sw_modules",
  "sw_paths",
  "sw_picture_api",
+ "sw_pictures",
  "sw_places",
  "sw_portwright",
  "sw_reader",
@@ -9426,6 +9426,37 @@ version = "0.37.0-beta.2"
 dependencies = [
  "sw_api_types",
  "sw_session_api",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_pictures"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_export_video",
+ "futures-channel",
+ "futures-lite",
+ "logweaver_marks",
+ "rustix 1.1.6",
+ "serde_json",
+ "sw_actors",
+ "sw_agent",
+ "sw_api_types",
+ "sw_areas",
+ "sw_capture",
+ "sw_devices",
+ "sw_jobs",
+ "sw_paths",
+ "sw_picture_api",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_sound",
+ "sw_tiling",
+ "sw_video",
+ "tempfile",
  "wire_weaver",
  "ww_api",
  "ww_si",
