@@ -29,7 +29,6 @@ use std::sync::atomic::Ordering;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::{Access, Actors};
 #[cfg(not(target_arch = "wasm32"))]
-use sw_adc::tracks::carrying_channels;
 use sw_api_types::LimitError;
 use sw_capture::{CaptureError, Captures, SessionClock, Tick, project_file};
 use sw_paths::Folders;
@@ -384,8 +383,7 @@ fn references_inside(captures: &Captures, places: &[PathBuf]) -> Reply<()> {
     Ok(())
 }
 
-/// The untitled project of a new session with `record`, in RAM within `limits` until it spills under `folders`, its
-/// store as `carrying` makes it carry bundles.
+/// The untitled project of a new session with `record`, in RAM within `limits` until it spills under `folders`.
 ///
 /// # Errors
 ///
@@ -394,11 +392,11 @@ fn references_inside(captures: &Captures, places: &[PathBuf]) -> Reply<()> {
 pub(crate) fn untitled(
     folders: &Folders,
     (record, wall_zero): ([u8; 16], Tick),
-    (limits, carrying): (&memory::Limits, fn(Captures) -> Captures),
+    limits: &memory::Limits,
 ) -> Result<(Tapes, Project), ProjectError> {
     let project = Project::new(folders.clone(), record, wall_zero);
     let captures = memory::store(limits, record, project.clock).map_err(ProjectError::Store)?;
-    Ok((Tapes::new(carrying(captures), record), project))
+    Ok((Tapes::new(captures, record), project))
 }
 
 /// The project at `file` for a new session with `record` whose time 0 is `wall_zero` in UTC, its tapes as stored
@@ -418,7 +416,7 @@ pub(crate) fn opened(
         Err(error) if error.locked() => (Captures::open_read(&saved.file, project.session, project.clock), true),
         opened => (opened, false),
     };
-    let captures = captures.map(carrying_channels).map_err(|e| open_error(&e))?;
+    let captures = captures.map(memory::carrying).map_err(|e| open_error(&e))?;
     if let Some(places) = references_in {
         references_inside(&captures, &[places, &[project_file::files_dir(&saved.file)]].concat())?;
     }
@@ -434,7 +432,7 @@ pub(crate) fn created(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), 
     let saved = Saved::new(file)?;
     let mut project = Project::new(folders.clone(), record, wall_zero);
     let captures = Captures::open(&saved.file, project.session, project.clock);
-    let captures = captures.map(carrying_channels).map_err(|e| open_error(&e))?;
+    let captures = captures.map(memory::carrying).map_err(|e| open_error(&e))?;
     project.settle(Some(saved), None);
     Ok((Tapes::new(captures, record), project))
 }
@@ -442,7 +440,7 @@ pub(crate) fn created(folders: &Folders, (record, wall_zero): ([u8; 16], Tick), 
 /// A copy at `to` of the project file on disk that `captures` write, its runs closed, opened to write.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn copied(captures: &Captures, to: &Path, app_session: u64) -> Reply<Captures> {
-    captures.transfer(to, app_session).map(carrying_channels).map_err(|e| copy_error(&e))
+    captures.transfer(to, app_session).map(memory::carrying).map_err(|e| copy_error(&e))
 }
 
 /// Removes the project at `to`, a copy not taken or a project left: its file, or folder of pieces, and its folder of

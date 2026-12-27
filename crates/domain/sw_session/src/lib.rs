@@ -29,6 +29,7 @@ mod items;
 mod layout;
 mod looks;
 mod made;
+mod made_blocks;
 mod made_series;
 mod made_values;
 mod making;
@@ -66,7 +67,8 @@ pub use items::{
 };
 pub use layout::ProjectLayoutError;
 pub use made::{MadeError, MadePayload, MadeRun, MadeSamples, MadeTrack, MadeTracks, NewKind, NewMade, NewSeries, Unfit, made_shape};
-pub use made_values::{Unmade, new_made, payloads};
+pub use made_blocks::{BusSpans, PlainElement, PlainSeries, SampleValues};
+pub use made_values::{Unmade, new_made, payloads, plain_series};
 pub use run::{DeviceTrack, Run, RunKind};
 pub use sounds::SoundsChosen;
 pub use stray::Adopted;

@@ -21,7 +21,6 @@ use crate::{layouts, memory, opening, suggest};
 use std::path::Path;
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
-use sw_adc::tracks::carrying_channels;
 use sw_api_types::SessionId;
 use sw_capture::{CaptureError, Captures, SessionClock};
 use sw_jobs::recipes::Recipes;
@@ -291,7 +290,7 @@ fn tapes(process: &Process, bytes: &[u8], record: [u8; 16]) -> Reply<Tapes> {
     let drops = limits.memory_full == MemoryFull::DropOldest;
     let captures = Captures::from_bytes(bytes, (limits.memory_max, drops), memory::app_session(record), clock);
     let captures = captures.map_err(|error| refused(&error, &limits))?;
-    Tapes::stored(carrying_channels(captures), record).map_err(project::tape_error)
+    Tapes::stored(memory::carrying(captures), record).map_err(project::tape_error)
 }
 
 /// The answer to bytes that do not open as a project.

@@ -96,6 +96,12 @@ impl Default for Limits {
     }
 }
 
+/// `captures`, each run they begin carrying the APIs of the items the app writes beside its own: the channels of a
+/// converter and the frames of a bus, which a recording and a script's track (SCR-13) hold.
+pub(crate) fn carrying(captures: Captures) -> Captures {
+    sw_can::carrying_frames(carrying_channels(captures))
+}
+
 /// A store in memory for a new session with `record` on `clock`, of at most `limits.memory_max`, that stops or drops
 /// there as `limits.memory_full` says. Its runs carry the API of a converter's channels (ADC-1).
 ///
@@ -104,7 +110,7 @@ impl Default for Limits {
 /// [CaptureError] when the store cannot be made, such as a `memory_max` below eventfull's least.
 pub(crate) fn store(limits: &Limits, record: [u8; 16], clock: SessionClock) -> Result<Captures, CaptureError> {
     let drops = limits.memory_full == MemoryFull::DropOldest;
-    Captures::kept(limits.memory_max, drops, app_session(record), clock).map(carrying_channels)
+    Captures::kept(limits.memory_max, drops, app_session(record), clock).map(carrying)
 }
 
 /// The session of the app's calls in each store a session with `record` writes: the record's first bytes.

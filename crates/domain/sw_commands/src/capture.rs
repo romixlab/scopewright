@@ -6,11 +6,11 @@ use crate::working::within;
 use std::sync::Arc;
 use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{
-    Appended, AskErrorOwned, CaptureError, CaptureState, EVENT_FIELDS_MAX, FieldInfoOwned, FoundOwned, ItemDetailOwned, ItemPageOwned,
-    ItemPlace, ItemQueryOwned, ItemViewOwned, JsonTextOwned, LIVE_TRACKS_MAX, MADE_NUMBERS_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX,
-    MadeItemOwned, Measure, MeasurementOwned, NewTracksOwned, RECORD_SOURCES_MAX, RecordErrorOwned, RecordSpecOwned, RecordStartedOwned,
-    SampleBlockOwned, SamplesSpec, SoughtOwned, SpanSpecOwned, StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned,
-    TrackTick, WaitSpecOwned, WaitedOwned,
+    Appended, AskErrorOwned, BLOCK_FRAMES_MAX, BLOCK_LEVELS_MAX, BusFrameOwned, CaptureError, CaptureState, EVENT_FIELDS_MAX,
+    FieldInfoOwned, FoundOwned, ItemDetailOwned, ItemPageOwned, ItemPlace, ItemQueryOwned, ItemViewOwned, JsonTextOwned, LIVE_TRACKS_MAX,
+    MADE_NUMBERS_MAX, MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, Measure, MeasurementOwned, NewBlockTracksOwned, NewTracksOwned,
+    RECORD_SOURCES_MAX, RecordErrorOwned, RecordSpecOwned, RecordStartedOwned, SampleBlockOwned, SamplesSpec, SoughtOwned, SpanSpecOwned,
+    StoppedTapeOwned, TrackFilterOwned, TrackPageOwned, TrackSummaryOwned, TrackTick, WaitSpecOwned, WaitedOwned,
 };
 use sw_session_api::SessionError;
 use sw_session_host::calls::connection;
@@ -139,6 +139,29 @@ impl sw_capture_api::Capture for CaptureArea<'_> {
         at: Option<SessionTime>,
     ) -> Reply<Appended> {
         crate::made::append_samples(self.process, cx, track, (&values, at))
+    }
+
+    async fn create_block_tracks(&self, cx: &CallContext, tracks: NewBlockTracksOwned) -> Reply<MaxLen<Vec<TrackRef>, MADE_TRACKS_MAX>> {
+        crate::blocks::create(self.process, cx, &tracks)
+    }
+
+    async fn append_levels(
+        &self,
+        cx: &CallContext,
+        track: TrackRef,
+        levels: MaxLen<Vec<u8>, BLOCK_LEVELS_MAX>,
+        at: Option<SessionTime>,
+    ) -> Reply<Appended> {
+        crate::blocks::append_levels(self.process, cx, track, (&levels, at))
+    }
+
+    async fn append_frames(
+        &self,
+        cx: &CallContext,
+        track: TrackRef,
+        frames: MaxLen<Vec<BusFrameOwned>, BLOCK_FRAMES_MAX>,
+    ) -> Reply<Appended> {
+        crate::blocks::append_frames(self.process, cx, track, &frames)
     }
 
     async fn finish(&self, cx: &CallContext, run: TapeRun) -> Reply<()> {

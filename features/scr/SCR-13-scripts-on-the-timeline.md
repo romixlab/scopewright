@@ -7,7 +7,10 @@ code:
   - crates/contracts/sw_items/src/script_entry.rs
   - crates/contracts/sw_script_api/src/entries.rs
   - crates/contracts/sw_script_api/src/start.rs
+  - crates/contracts/sw_capture_api/src/blocks.rs
   - crates/domain/sw_session/src/items/entries.rs
+  - crates/domain/sw_session/src/made_blocks.rs
+  - crates/domain/sw_commands/src/blocks.rs
   - crates/domain/sw_script/src/unasked.rs
   - crates/domain/sw_script/src/start_sample.rhai
   - crates/domain/sw_script/src/shipped.rs
@@ -120,6 +123,18 @@ without a tour. The person presses play; until then nothing moves.
 - The app puts them there: no undo takes them back, and they are no change to save.
 - A scroll by the person takes the view until play starts the next script. A selection of the person's stays, and so does an XY
   view they opened.
+
+A script writes generated data in blocks. `capture.create_block_tracks` makes tracks that are kept as recorded ones are, so a sound
+plays, a filter reads the frames, and the store holds them as small as a recording.
+
+| Holds | Filled by | Most in a call |
+|---|---|---|
+| `Levels`: 1 to 8 digital lines, a byte a sample | `capture.append_levels` | 100,000 samples |
+| `Numbers`: single precision | `capture.append_samples` | 16,384 numbers |
+| `CanFrames`: standard data frames; the app sets each end by the bit rate | `capture.append_frames` | 1,024 frames |
+
+They have the owner, the limits and the undo of the tracks of `capture.create_tracks`. An agent's script writes them under the rights
+it has.
 
 Missing: scripts prepared ahead of their time; a check on a lane that an analysis made; scripts that a project carries; the demo's data as
 a script, the tour as the demo's default, and the shipped start page as a script: until then a design begins from a small sample.

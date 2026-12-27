@@ -8104,6 +8104,7 @@ dependencies = [
  "web-time",
  "wire_weaver",
  "ww_api",
+ "ww_can_bus",
  "ww_json",
  "ww_keyed",
  "ww_self",

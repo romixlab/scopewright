@@ -79,7 +79,7 @@ impl Bounds {
             return Err(Error::denied(format!("a start page shows at most {STAGE_TILES_MAX} tiles")));
         }
         let more = match name.as_str() {
-            "capture.create_tracks" => {
+            "capture.create_tracks" | "capture.create_block_tracks" => {
                 let args = unasked::args_of(api, ids, op).map_err(Error::denied)?;
                 args.pointer("/tracks/tracks").and_then(serde_json::Value::as_array).map_or(1, Vec::len)
             }
