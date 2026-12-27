@@ -16,7 +16,7 @@ use sw_api_types::{EntryRef, TimeRange, TrackRef};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::{Api, Failed, Started};
-use sw_script_api::{ChecksOwned, EntryListOwned, ScriptEntryChangeOwned, ScriptId, ScriptRunId};
+use sw_script_api::{ChecksOwned, EntriesReportOwned, EntryListOwned, ScriptEntryChangeOwned, ScriptId, ScriptRunId};
 use ww_si::Index;
 
 /// The id of the scripts' lane among the timeline's view lanes: a layout names it.
@@ -40,7 +40,6 @@ pub(crate) enum Ask {
     /// Show the card.
     Show,
     /// Send this, chosen in the menu of a selected span or on what a piece draws.
-    #[expect(dead_code, reason = "TODO(SCR-13): the menu of a selected span offers nothing yet")]
     Send(Call),
 }
 
@@ -50,6 +49,8 @@ pub(crate) struct Left {
     pub(crate) list: Option<Arc<EntryListOwned>>,
     /// The checks and what each found last; `None` for a timeline without one.
     pub(crate) checks: Option<Arc<ChecksOwned>>,
+    /// What the scripts do, once it was read.
+    pub(crate) report: Option<Arc<EntriesReportOwned>>,
     pub(crate) ask: Option<Ask>,
     /// What a lane's menu offers of putting a script, while one may be open.
     pub(crate) offered: Vec<LaneAction>,
@@ -139,8 +140,12 @@ impl ScriptTrack {
         } else {
             Vec::new()
         };
+        let report = match self.known.report() {
+            Report::Known(report) => Some(Arc::clone(report)),
+            Report::Reading | Report::Failed(_) => None,
+        };
         let mut left = lock(&self.shared);
-        left.offered = offered;
+        (left.offered, left.report) = (offered, report);
         left.no_scripts = stage.commands.no_scripts();
     }
 

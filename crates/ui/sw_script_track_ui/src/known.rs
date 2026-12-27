@@ -160,8 +160,8 @@ impl Known {
 
     /// Whether a script of the timeline runs or waits.
     fn is_active(&self) -> bool {
-        let active =
-            |entry: &ScriptEntryInfoOwned| matches!(entry.state, ScriptEntryStateOwned::Running(_) | ScriptEntryStateOwned::Waiting);
+        use ScriptEntryStateOwned::{Ending, Running, Waiting};
+        let active = |entry: &ScriptEntryInfoOwned| matches!(entry.state, Running(_) | Ending(_) | Waiting);
         self.entries().iter().any(active)
     }
 }

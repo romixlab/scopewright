@@ -36,7 +36,6 @@ pub(crate) enum Call {
     Run(EntryRef),
     StopAll,
     /// Does something with a span.
-    #[expect(dead_code, reason = "TODO(SCR-13): the menu of a selected span offers nothing yet")]
     Span(SpanCall),
     /// Presses Next on the caption.
     Next,
@@ -44,10 +43,9 @@ pub(crate) enum Call {
 
 /// A command on a span of the timeline.
 #[derive(Clone, Debug, PartialEq)]
-#[expect(dead_code, reason = "TODO(SCR-13): the menu of a selected span offers nothing yet")]
 pub(crate) enum SpanCall {
-    /// Puts a script over it.
-    PutOver(TimeRange, ScriptId),
+    /// Puts a script, or a new one, over it.
+    PutOver(TimeRange, Put),
     /// Runs its scripts on the bench, a step at most so late.
     Bench(TimeRange, Millis<u32>),
     /// Stops the bench run.
@@ -132,7 +130,7 @@ async fn made(api: Caller, call: Call) -> Result<Option<ScriptId>, Refused> {
     let (cx, scripts) = (api.cx(), api.scripts());
     let entries = scripts.entries();
     match call {
-        Call::Put(what, at) => return put_at(&api, what, at).await,
+        Call::Put(what, at) => return put_at(&api, what, EntryPlace::Moment(at)).await,
         Call::Change(entry, base, change) => entries.change(&cx, entry, base, change).await.map(drop),
         Call::Remove(entry) => {
             let one = MaxLen::new(vec![entry]).expect("one entry is within the limit");
@@ -142,28 +140,28 @@ async fn made(api: Caller, call: Call) -> Result<Option<ScriptId>, Refused> {
         Call::Switch(on) => entries.switch(&cx, on).await,
         Call::Run(entry) => entries.run(&cx, entry, None).await.map(drop),
         Call::StopAll => entries.stop_all(&cx).await,
-        Call::Span(call) => return made_on_span(&api, call).await.map(|()| None),
+        Call::Span(call) => return made_on_span(&api, call).await,
         Call::Next => return api.view().next(&cx).await.map(|()| None).map_err(|error| Refused::of(error.to_string())),
     }?;
     Ok(None)
 }
 
 /// Makes `call` over `api`.
-async fn made_on_span(api: &Caller, call: SpanCall) -> Result<(), Refused> {
+async fn made_on_span(api: &Caller, call: SpanCall) -> Result<Option<ScriptId>, Refused> {
     let (cx, scripts) = (api.cx(), api.scripts());
     let entries = scripts.entries();
     match call {
-        SpanCall::PutOver(span, script) => return put(api, script, (EntryPlace::Stretch(span), WHEN_NEW)).await,
+        SpanCall::PutOver(span, what) => return put_at(api, what, EntryPlace::Stretch(span)).await,
         SpanCall::Bench(span, late_max) => entries.bench(&cx, span, late_max).await,
         SpanCall::StopBench => entries.stop_all(&cx).await,
         SpanCall::Verify(span) => entries.verify(&cx, span).await,
-        SpanCall::PutCheck(track, range, kind) => return put_check(api, (track, range), kind).await,
+        SpanCall::PutCheck(track, range, kind) => return put_check(api, (track, range), kind).await.map(|()| None),
     }?;
-    Ok(())
+    Ok(None)
 }
 
-/// Puts `what` at the time `at`; answers the program it made for that.
-async fn put_at(api: &Caller, what: Put, at: SessionTime) -> Result<Option<ScriptId>, Refused> {
+/// Puts `what` at `place`; answers the program it made for that.
+async fn put_at(api: &Caller, what: Put, place: EntryPlace) -> Result<Option<ScriptId>, Refused> {
     let (script, new) = match what {
         Put::Script(script) => (script, None),
         Put::New => {
@@ -171,7 +169,7 @@ async fn put_at(api: &Caller, what: Put, at: SessionTime) -> Result<Option<Scrip
             (new, Some(new))
         }
     };
-    put(api, script, (EntryPlace::Moment(at), WHEN_NEW)).await?;
+    put(api, script, (place, WHEN_NEW)).await?;
     Ok(new)
 }
 

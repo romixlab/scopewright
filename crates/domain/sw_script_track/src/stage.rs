@@ -193,10 +193,12 @@ impl<H: TrackHost> Stage for Playing<H> {
 
     fn leave(&self, track: &Arc<Track>, left: Left) {
         let Some((host, session)) = self.open() else { return };
-        let (tasks, track) = (host.tasks().clone(), track.clone());
-        let work = async move { stretch::leave(&host, &session, &track, left).await };
+        let (tasks, of) = (host.tasks().clone(), track.clone());
+        let work = async move { stretch::leave(&host, &session, &of, left).await };
         // without a task the run goes on until its own end: play goes on too, and nobody waits for it
-        tasks.spawn(LEAVE_TASK, Box::pin(work)).ok();
+        if tasks.spawn(LEAVE_TASK, Box::pin(work)).is_err() {
+            track.stretches.end(left.entry);
+        }
     }
 
     fn prepare(&self, track: &Arc<Track>, met: Met) {
@@ -228,7 +230,8 @@ async fn start<H: TrackHost>(host: &Arc<H>, session: &Arc<H::Session>, track: &A
     let area = EntriesArea::new(host);
     let entry = entry_of::<H>(session, met).ok_or(NotStarted::Skipped(EntrySkipped::Changed))?;
     let why = Mutex::new(None);
-    let may = |look: &Look| match allowed(&area, session, (by, met), (&entry, look)) {
+    let is_there = || track.is_there(met).then_some(()).ok_or(NotStarted::Left);
+    let may = |look: &Look| match is_there().and_then(|()| allowed(&area, session, (by, met), (&entry, look))) {
         Ok(()) => true,
         Err(refused) => {
             *locked(&why) = Some(refused);
@@ -257,6 +260,9 @@ fn joins<H: TrackHost>(host: &Arc<H>, session: &H::Session, track: &Track, (by, 
     track.joined(met, actor, host.clock().now());
     if !by.is_agents {
         host.let_move(session, actor);
+    }
+    if stretch::is_stretch(&met.entry) {
+        host.tour_began(session, met.entry.entry, actor);
     }
 }
 
