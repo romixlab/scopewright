@@ -9,7 +9,7 @@ use sw_panel_testkit::{Bench, Opened, ROLE, shows, snapshot_options, until};
 
 /// The mock's header in a panel, read: its pins are `H0` to `H3`, all off but the UART's `H1` and `H2`.
 fn open(bench: &Bench) -> Harness<'static, Opened> {
-    let mut h = bench.open("gpio-bank", "gpio[1]", vec2(420.0, 460.0));
+    let mut h = bench.open("gpio-bank", "gpio[1]", vec2(420.0, 580.0));
     until(&mut h, "the last pin", |h| shows(h, "H3 mode: Off") && shows(h, "portwright0: live"));
     h
 }
@@ -129,17 +129,15 @@ fn said(h: &Harness<'_, Opened>, label: &str) -> String {
     h.get_by_label(label).accesskit_node().value().unwrap_or_default()
 }
 
-/// The times are tested in `rows`, with a clock the test sets.
+/// The times are tested in `levels`, with a clock the test sets.
 #[test]
 fn a_level_is_kept_while_it_is_read_and_its_lane_says_it_in_words() {
     let bench = powered();
     let mut h = open(&bench);
-    until(&mut h, "three readings of a pin the UART holds", |_| {
-        kept(&bench, 1).is_some_and(|(levels, _)| levels >= 3)
-    });
-    assert_eq!(kept(&bench, 3), None, "a pin that is off has no level to keep");
     until(&mut h, "the high of H1", |h| said(h, "H1 level over time").contains("high"));
     until(&mut h, "the low of H2", |h| said(h, "H2 level over time").contains("low"));
+    assert_eq!(kept(&bench, 1).map(|(levels, _)| levels), Some(1), "a level that stays is one");
+    assert_eq!(kept(&bench, 3), None, "a pin that is off has no level to keep");
 }
 
 #[test]
@@ -150,11 +148,37 @@ fn a_pin_switched_off_and_on_again_has_a_gap() {
     until(&mut h, "its first level", |_| kept(&bench, 0).is_some_and(|(levels, _)| levels > 0));
     click(&h, "Off");
     until(&mut h, "the pin to be off", |h| shows(h, "H0 mode: Off") && shows(h, "H0 level –"));
-    let (before, _) = kept(&bench, 0).expect("what it read before stays");
     until(&mut h, "the answer", |h| shows(h, "H0 is off."));
     click(&h, "In");
-    until(&mut h, "a level after it", |_| kept(&bench, 0).is_some_and(|(levels, _)| levels > before));
-    assert!(kept(&bench, 0).is_some_and(|(_, gaps)| gaps > 0), "it was off between the two");
+    // the store lists a gap once a level ended it, the same one as before too
+    until(&mut h, "a level after the gap", |_| kept(&bench, 0).is_some_and(|(_, gaps)| gaps > 0));
+}
+
+/// The least a lane needs for its line and the names of its levels.
+const LANE_LEAST: f32 = 56.0;
+/// The room between the content of a panel and its edge.
+const EDGE: f32 = 12.0;
+/// The least width of a panel whose controls are whole.
+const WHOLE: f32 = 390.0;
+
+#[test]
+fn every_lane_lies_inside_the_panel_whatever_its_width() {
+    let bench = powered();
+    for width in [300.0, WHOLE, 420.0, 440.0, 450.0, 480.0, 700.0] {
+        let mut h = bench.open("gpio-bank", "gpio[1]", vec2(width, 640.0));
+        until(&mut h, "the last pin", |h| shows(h, "H3 level over time"));
+        // the first frame has no fonts yet
+        h.step();
+        let edge = if width < WHOLE { 0.0 } else { EDGE };
+        for pin in ["H0", "H1", "H2", "H3"] {
+            let lane = h.get_by_label(&format!("{pin} level over time")).rect();
+            // the level stands before its lane
+            let level = h.get_all_by_label_contains(&format!("{pin} level ")).next().expect("the level now").rect();
+            assert!(lane.left() >= edge && lane.right() <= width - edge, "{pin} at {width} points: {lane:?}");
+            assert!(lane.width() >= LANE_LEAST, "{pin} at {width} points has no room for its line: {lane:?}");
+            assert!(!lane.intersects(level), "{pin} at {width} points lies over its level");
+        }
+    }
 }
 
 #[test]
