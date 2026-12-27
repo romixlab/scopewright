@@ -23,8 +23,9 @@ use ve_widget::Widget;
 
 /// A timeline for the stage of a start page: it shows no start page of its own while its session holds no track.
 pub(crate) fn on_stage() -> Box<dyn Widget> {
-    let start = StartPage { is_off: true, ..StartPage::default() };
-    Box::new(TimelinePanel { start, ..TimelinePanel::default() })
+    let mut panel = TimelinePanel::default();
+    panel.start.is_off = true;
+    Box::new(panel)
 }
 
 /// How often a timeline that shows no page looks whether the one that does is still there.

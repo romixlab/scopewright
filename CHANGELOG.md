@@ -265,6 +265,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - Muting, soloing or starting a recording while sound plays leaves no gap, and the recording keeps its start (FILE-19).
+- Loading a layout leaves the playhead, play and sound as they are; only tiles, sizes and zoom change (PLAT-9, SCR-13).
 - The registers of an I2C bus start with no chip: the person chooses it, and no BQ76952 is assumed (I2C-3).
 - One unreadable value of a bursts preset falls back alone and is named; the other presets stay (TL-15).
 - An agent's picture or video of an area hides link cards and menus of tiles it may not see (PLAT-82).
