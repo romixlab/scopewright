@@ -10,8 +10,6 @@ use ve_theme::{Tip, UiExt as _};
 
 /// Width of the list of registers, in points.
 const LIST_WIDTH: f32 = 330.0;
-/// Under this width the list stands above the register picked, in points.
-const NARROW: f32 = 560.0;
 /// Most height of the list above the register picked, in points.
 const LIST_HEIGHT: f32 = 210.0;
 /// Room of the digits of a value, in points; a longer value takes more.
@@ -33,6 +31,10 @@ const DRAWN_MAX: usize = 512;
 pub(crate) type Beside<'a> = &'a mut dyn FnMut(&mut Ui, &ChipRegister);
 
 impl RegisterEditor {
+    /// From this width on, in points, the list stands beside the register picked and both scroll in the height there
+    /// is. Under it the list stands above.
+    pub const WIDE_MIN: f32 = 560.0;
+
     /// Draws the registers and takes what the person asks for; the panel then sends [Self::take_request].
     pub fn ui(&mut self, ui: &mut Ui) {
         self.ui_with(ui, &mut |_, _| ());
@@ -42,7 +44,7 @@ impl RegisterEditor {
     /// the place of a control of the panel's own, such as reading again on a timer.
     pub fn ui_with(&mut self, ui: &mut Ui, beside: &mut dyn FnMut(&mut Ui, &ChipRegister)) {
         self.chip(ui);
-        if ui.available_width() < NARROW {
+        if ui.available_width() < Self::WIDE_MIN {
             self.list(ui, LIST_HEIGHT);
             ui.separator();
             return self.detail(ui, beside);
@@ -74,7 +76,11 @@ impl RegisterEditor {
         let beside = |ui: &mut Ui| {
             let about = "Reads every register of the chip once. Registers that follow each other may be read in one transfer";
             let is_clicked = ui.add(PanelButton::new("Read all", about).state(state)).clicked();
-            let count = ui.muted_label(format!("{} registers", map.registers.len()));
+            let count = match map.registers.len() {
+                1 => "1 register".to_owned(),
+                count => format!("{count} registers"),
+            };
+            let count = ui.muted_label(count);
             Tip::new(&*map.chip).text(&*map.description).show(count);
             is_clicked
         };

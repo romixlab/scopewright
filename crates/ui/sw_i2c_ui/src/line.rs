@@ -171,7 +171,7 @@ fn field(ui: &mut Ui, text: &mut String, (name, about): (&str, &str), width: f32
 }
 
 /// `reply` as a person reads it.
-fn reply_text(reply: &Reply) -> String {
+pub(crate) fn reply_text(reply: &Reply) -> String {
     match reply {
         Reply::Done(read) if read.is_empty() => "done".to_owned(),
         Reply::Done(read) => bytes_text(read),

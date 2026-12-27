@@ -13,6 +13,7 @@ mod calls;
 mod chart;
 mod chips;
 mod draft;
+mod editor;
 mod grid;
 mod lane;
 mod last;

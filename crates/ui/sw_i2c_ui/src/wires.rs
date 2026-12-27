@@ -80,7 +80,7 @@ struct Hung {
 impl Hung {
     /// The name its box and its row are found by.
     fn label(&self) -> String {
-        format!("Chip {:#04x}", self.address)
+        format!("On the wires: {:#04x}", self.address)
     }
 
     fn about(&self) -> String {

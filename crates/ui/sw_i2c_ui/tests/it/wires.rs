@@ -88,7 +88,7 @@ fn says(h: &mut Tile, label: &str, text: &str) {
 /// Turns the fake bus on and waits for the end of the scan.
 fn turn_on(h: &mut Tile) {
     click(h, "Turn on and scan");
-    until(h, "the chips", |h| h.query_by_label("Chip 0x68").is_some());
+    until(h, "the chips", |h| h.query_by_label("On the wires: 0x68").is_some());
 }
 
 #[test]
@@ -129,7 +129,7 @@ fn a_click_on_a_chip_picks_it() {
     until(&mut h, "what the chip at 0x08 may be", |h| {
         h.state().bus().found().is_some_and(|found| found.len() == 2)
     });
-    click(&mut h, "Chip 0x08");
+    click(&mut h, "On the wires: 0x08");
     until(&mut h, "the pick", |h| h.state().bus().picked() == Some(0x08));
 }
 
@@ -140,7 +140,7 @@ fn a_narrow_tile_lists_the_chips() {
     assert!(shows(&h, "Levels not known"));
     turn_on(&mut h);
     assert!(shows(&h, "SCL high, SDA high"));
-    click(&mut h, "Chip 0x68");
+    click(&mut h, "On the wires: 0x68");
     until(&mut h, "the pick", |h| h.state().bus().picked() == Some(0x68));
 }
 
