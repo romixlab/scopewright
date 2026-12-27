@@ -324,7 +324,7 @@ impl<M: Model> DevicePanel<M> {
 
     /// Draws the question of a request that waits for the person's answer, under the card. While a request waits here, a
     /// question of another panel of the same device shows here too, and either place answers it.
-    pub(crate) fn question(&mut self, ui: &mut Ui) {
+    pub fn question(&mut self, ui: &mut Ui) {
         if let Some(why) = self.questions.cannot_ask() {
             ve_theme::props::notice(ui, Tone::Warn, format!("Dangerous requests run without asking: {why}."));
         }

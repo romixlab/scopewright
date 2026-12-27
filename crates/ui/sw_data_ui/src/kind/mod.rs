@@ -113,6 +113,7 @@ impl KindView {
     }
 
     /// A copy of the chart alone for a picture, of the same part of its axes. `table` and `project` are its own.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn still(&self, reader: Reader, of: (OpenTable, Option<Weak<Store>>)) -> Self {
         let mut still = Self::new(reader, of, self.chart.clone());
         still.view = view_of(still.chart.kind()).without_controls();
@@ -125,6 +126,7 @@ impl KindView {
     /// # Errors
     ///
     /// In words, when an input is missing.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn begin_still(&mut self) -> Result<(), String> {
         let missing = self.chart.missing();
         if !missing.is_empty() {
@@ -139,6 +141,7 @@ impl KindView {
     /// # Errors
     ///
     /// In words, when there is no chart of these inputs.
+    #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn draw_still(&mut self, ui: &mut Ui) -> Result<bool, String> {
         if self.made.is_none() {
             self.read();

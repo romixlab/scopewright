@@ -38,7 +38,6 @@ mod whole;
 use egui_wgpu::RenderState;
 use std::future::Future;
 use sw_api::Caller;
-use sw_api::sw_api_types::Effects;
 use sw_commands::Commands;
 use ve_basics::calls::im_promise::{Promise, Runtime, Spec};
 use ve_widget::context::Context;
@@ -190,18 +189,6 @@ pub fn asking(cx: &Context, home: &Home) -> Option<Result<Asking, sw_commands::A
     let user = cx.user.try_read().ok()?;
     let shared = user.downcast_ref::<Shared>()?;
     Some(Asking::of(&shared.commands, shared.runtime.with_wake(home.wake())))
-}
-
-/// As [asking], for a panel of labelled controls: a call of which only `unasked` would ask runs at once (DEV-34).
-fn asking_except(cx: &Context, home: &Home, unasked: Effects) -> Option<Result<Asking, sw_commands::AskingError>> {
-    let user = cx.user.try_read().ok()?;
-    let shared = user.downcast_ref::<Shared>()?;
-    Some(
-        shared
-            .commands
-            .asking_except(unasked)
-            .map(|held| Asking::on(held, shared.runtime.with_wake(home.wake()))),
-    )
 }
 
 #[cfg(test)]

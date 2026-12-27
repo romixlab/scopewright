@@ -11,10 +11,13 @@ mod form;
 mod pages;
 mod pick;
 mod scroll;
+#[cfg(not(target_arch = "wasm32"))]
 mod still;
 mod tile;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use still::Still;
+pub(crate) use tile::NO_EXPORT;
 pub use tile::TableTile;
 
 use crate::limits::Checked;

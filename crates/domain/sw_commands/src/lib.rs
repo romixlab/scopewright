@@ -62,6 +62,7 @@ mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
 mod layouts;
+mod level_choice;
 mod library;
 mod link_host;
 mod made;
