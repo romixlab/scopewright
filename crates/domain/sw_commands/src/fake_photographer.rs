@@ -1,8 +1,9 @@
 //! An app that shows tiles without a window: it answers each picture with the one it was given, under the rules of the
 //! real one.
 
-use crate::{Develop, Framed, Photographer, TileSeen, Wanted};
+use crate::{Develop, Framed, Photographer, TileSeen, Viewer, Wanted};
 use std::sync::{Arc, Mutex};
+use sw_api_types::TileNumber;
 use sw_picture_api::{PictureError, PictureOwned};
 use sw_session_host::lock::locked;
 use wire_weaver::call::BoxFuture;
@@ -27,13 +28,18 @@ impl FakePhotographer {
 
     fn refusal(&self, wanted: &Wanted) -> Option<PictureError> {
         let Framed::Tile { tile, title } = &wanted.view else { return None };
-        let Some(seen) = self.tiles.iter().find(|seen| seen.tile == *tile) else {
+        self.tile_refusal(*tile, title.as_deref(), &wanted.viewer)
+    }
+
+    /// Why `viewer` gets no picture and no film of `tile`, headed `title` where one is named.
+    pub(crate) fn tile_refusal(&self, tile: TileNumber, title: Option<&str>, viewer: &Viewer) -> Option<PictureError> {
+        let Some(seen) = self.tiles.iter().find(|seen| seen.tile == tile) else {
             return Some(PictureError::UnknownTile);
         };
-        if title.as_ref().is_some_and(|title| title != seen.short_title()) {
+        if title.is_some_and(|title| title != seen.short_title()) {
             return Some(PictureError::WrongTitle);
         }
-        if !wanted.viewer.sees(seen) {
+        if !viewer.sees(seen) {
             return Some(PictureError::Private);
         }
         (!seen.is_shown).then_some(PictureError::Hidden)

@@ -10,6 +10,7 @@ mod recording;
 mod remembered;
 mod set_ups;
 mod sharing;
+mod voice;
 
 use crate::beside::{self, Beside, Heard};
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound};
@@ -28,6 +29,7 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api::sw_api_types::{PRODUCT_MAX, SessionTime, SourceRefOwned};
 use sw_api::sw_devices_api::{BACKEND_MAX, FIRMWARE_MAX, LOCATION_MAX, REASON_MAX};
 use sw_api::sw_session_api::InputFormat;
+pub use voice::{VoiceCard, VoiceOpened, VoiceSource};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
 

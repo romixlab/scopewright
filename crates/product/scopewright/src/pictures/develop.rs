@@ -17,7 +17,7 @@ use ww_si::{Bytes, Count, Percent};
 
 /// What to cut out of a frame.
 #[derive(Clone)]
-pub(super) enum Cut {
+pub(crate) enum Cut {
     /// All of it.
     Window,
     /// A tile, or a lane of one.
@@ -27,7 +27,7 @@ pub(super) enum Cut {
 }
 
 impl Cut {
-    fn what(&self) -> What<'_> {
+    pub(crate) fn what(&self) -> What<'_> {
         match self {
             Self::Window => What::Window,
             Self::Place(place) => What::Place(place),
@@ -37,7 +37,7 @@ impl Cut {
 }
 
 /// Why `ve_picture` took none, as the command says it.
-pub(super) fn why(error: ve_picture::PictureError) -> PictureError {
+pub(crate) fn why(error: ve_picture::PictureError) -> PictureError {
     match error {
         ve_picture::PictureError::Busy => PictureError::Busy,
         ve_picture::PictureError::Late => PictureError::Late,
@@ -49,7 +49,7 @@ pub(super) fn why(error: ve_picture::PictureError) -> PictureError {
 /// The tiles on an area that some agent does not see by itself, with where they were: the terminals, each its own program's, and
 /// what is of no project. The tiles of every open project are open to all.
 #[derive(Default)]
-pub(super) struct Closed {
+pub(crate) struct Closed {
     tiles: Vec<(TileSeen, Rect)>,
     /// What the area is headed without them.
     title: String,
@@ -57,7 +57,7 @@ pub(super) struct Closed {
 
 impl Closed {
     /// Those on what `outline` goes around in the window `shown`.
-    pub(super) fn on(shown: &Shown, outline: &Outline) -> Self {
+    pub(crate) fn on(shown: &Shown, outline: &Outline) -> Self {
         let is_closed = |tile: &Tile| tile.seen.terminal.is_some() || tile.seen.project.is_none();
         let on = |tile: &Tile| Some(tile.place?.rect).filter(|rect| rect.intersects(outline.bounds()));
         let closed = shown.tiles.iter().filter(|tile| is_closed(tile));
@@ -69,7 +69,7 @@ impl Closed {
     }
 
     /// These and the `later` ones.
-    pub(super) fn and(mut self, later: Self) -> Self {
+    pub(crate) fn and(mut self, later: Self) -> Self {
         self.tiles.extend(later.tiles);
         self
     }

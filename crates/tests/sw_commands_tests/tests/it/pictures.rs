@@ -107,7 +107,7 @@ fn tiles(mine: SessionId) -> Vec<TileSeen> {
 }
 
 /// The bench with its agent in [OWN], and the app it shows.
-fn shown(bench: &Bench) -> (Shown, Arc<FakePhotographer>) {
+pub(crate) fn shown(bench: &Bench) -> (Shown, Arc<FakePhotographer>) {
     let seat = seated(bench, OWN, Arc::default());
     let app = FakePhotographer::new(tiles(bench.commands.focused()), picture("Timeline", 4));
     bench.commands.use_photographer(app.clone());

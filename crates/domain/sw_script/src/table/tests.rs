@@ -282,6 +282,6 @@ fn a_function_of_the_language_is_near_too() {
     let table = with_device();
     assert_eq!(table.nearest("session.wait_errur").as_deref(), Some("wait_error"));
     assert_eq!(table.nearest("session.wait_error"), None, "nothing is wrong with it");
-    assert_eq!(table.nearest("data.tables").as_deref(), Some("table"));
+    assert_eq!(table.nearest("data.tablo").as_deref(), Some("table"));
     assert_eq!(table.nearest("data.table"), None, "nothing is wrong with it");
 }

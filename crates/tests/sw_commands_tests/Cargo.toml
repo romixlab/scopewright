@@ -112,6 +112,8 @@ sw_sound_testkit = { workspace = true }
 sw_tree = { workspace = true }
 sw_uart = { workspace = true }
 sw_updates_api = { workspace = true, features = ["local"] }
+# frames of a clip without a film
+sw_video = { workspace = true, features = ["test-support"] }
 sw_view_api = { workspace = true, features = ["local"] }
 tempfile = { workspace = true }
 tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "time"] }

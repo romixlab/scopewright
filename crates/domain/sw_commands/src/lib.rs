@@ -50,6 +50,8 @@ mod fake_photographer;
 mod fake_report_desk;
 #[cfg(feature = "test-support")]
 mod fake_tiler;
+#[cfg(feature = "test-support")]
+mod fake_videographer;
 mod far_reads;
 #[cfg(not(target_arch = "wasm32"))]
 mod file;
@@ -116,6 +118,7 @@ mod tiling;
 mod unbuilt;
 mod undo_next;
 mod updates;
+mod videos;
 mod view;
 mod window;
 mod working;
@@ -134,6 +137,8 @@ pub use demo_data::{ExampleData, put_example_data};
 pub use fake_photographer::FakePhotographer;
 #[cfg(feature = "test-support")]
 pub use fake_report_desk::FakeReportDesk;
+#[cfg(feature = "test-support")]
+pub use fake_videographer::FakeVideographer;
 pub use firmware::FirmwareArea;
 pub use gate::{BINDINGS_MAX, Gate};
 pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
@@ -181,6 +186,7 @@ pub use sw_tiling::{
 pub use unbuilt::{Unbuilt, unbuilt};
 pub use undo_next::{NextStep, NextSteps};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
+pub use videos::{FilmOf, FilmWanted, RenderWanted, VideoArea, Videographer};
 pub use view::ViewArea;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use working::{CallProject, WorkingProject};

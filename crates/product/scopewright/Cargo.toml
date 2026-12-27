@@ -90,6 +90,9 @@ sw_session_ui = { workspace = true }
 sw_timeline_ui = { workspace = true }
 sw_tree_ui = { workspace = true }
 sw_uart_ui = { workspace = true }
+# the files of films, and the person's side of one (PLAT-82, PLAT-83)
+sw_video = { workspace = true }
+sw_video_ui = { workspace = true }
 # the Record panel, with what a sound card adds to it and the toasts of its takes
 sw_record_ui = { workspace = true }
 sw_audio_in_ui = { workspace = true }

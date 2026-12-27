@@ -102,6 +102,16 @@ impl Folders {
         self.home.join("projects")
     }
 
+    /// The films of the app (PLAT-82), beside the projects.
+    pub fn videos(&self) -> PathBuf {
+        self.home.join("videos")
+    }
+
+    /// The films agents took, inside [Self::videos]: those nobody kept go as the app closes.
+    pub fn agent_videos(&self) -> PathBuf {
+        self.videos().join("agents")
+    }
+
     /// The project of each session not yet saved under a name, a file per session; outside [Self::projects], so no
     /// agent reaches it by a path.
     pub fn untitled(&self) -> PathBuf {
@@ -166,6 +176,8 @@ mod tests {
         assert!(folders.saved_layouts().starts_with(folders.layouts()), "saved layouts with the layout files");
         assert!(folders.projects().starts_with(folders.root()), "projects under the root");
         assert_ne!(folders.layouts(), folders.projects(), "two folders");
+        assert!(folders.agent_videos().starts_with(folders.videos()), "the films of agents with the films");
+        assert!(!folders.videos().starts_with(folders.projects()), "films apart from the projects");
         assert!(!folders.untitled().starts_with(folders.projects()), "untitled projects apart from the saved ones");
         assert_eq!(folders.home(), folders.root(), "one root for a test");
         assert_eq!(folders.logs(), PathBuf::from("/data/scopewright/logs"), "the logs beside them");
