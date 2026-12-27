@@ -135,7 +135,8 @@ impl Course {
         reach.next_start(done).filter(|way| self.is_gone(*way))
     }
 
-    /// The first way after `done` at which play is out of `reach` again; `None` when it never is.
+    /// The first way after `done` at which play is out of `reach`; `None` when it never is. Play that begins right at the end is
+    /// out of it at 0: it may have jumped there from inside.
     pub(crate) fn goes_out_of(&self, reach: &Reach, done: Way) -> Option<Way> {
         reach.next_end(done).filter(|way| self.is_gone(*way))
     }
@@ -362,11 +363,11 @@ mod tests {
         let forward = course(100, 1, None, None);
         assert_eq!(turns(&forward, (120, 150), 100), (vec![20], vec![50]));
         assert_eq!(turns(&forward, (80, 150), 100), (vec![], vec![50]), "it began inside");
-        assert_eq!(turns(&forward, (80, 100), 100), (vec![], vec![]), "the end is outside");
+        assert_eq!(turns(&forward, (80, 100), 100), (vec![], vec![0]), "the end is outside: it is out at once");
         let back = course(100, -1, None, None);
         assert_eq!(turns(&back, (50, 80), 100), (vec![20], vec![50]));
         assert_eq!(turns(&back, (50, 100), 100), (vec![0], vec![50]), "backwards its end is where it comes in");
-        assert_eq!(turns(&back, (100, 120), 100), (vec![], vec![]), "and its start is outside");
+        assert_eq!(turns(&back, (100, 120), 100), (vec![], vec![0]), "and its start is outside");
         let to = course(100, 1, None, Some(150));
         assert_eq!(turns(&to, (120, 160), 50), (vec![20], vec![]), "it pauses inside");
     }
