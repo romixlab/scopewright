@@ -153,7 +153,9 @@ fn a_device_holds_none_of_the_values_of_another() {
     assert_eq!(covered(&live, SUPPLY), Some(ms(1_000)), "the track of the other holds the run back");
     other.take(&Change::Disconnected, ms(9_000));
     let own = live.track(&item(SUPPLY)).expect("a track");
-    let theirs = live.track(&sw_live::LiveItem { role: "meter1".to_owned(), name: SUPPLY.to_owned() }).expect("a track");
+    let theirs = live
+        .track(&sw_live::LiveItem { role: "meter1".to_owned(), name: SUPPLY.to_owned() })
+        .expect("a track");
     assert_eq!(own.run, theirs.run, "{ROLE} and the other share a run");
     let open = live.captures().store().open_gap(theirs.run.expect("its run"), theirs.track);
     assert_eq!(open, Some(after(ms(1_000))));
