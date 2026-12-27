@@ -208,7 +208,10 @@ impl OpenMix {
         let to = SHAPE.tick_of(from, i64::from(count.get())).unwrap_or(from);
         let lanes = TimelineMix::heard_from(LaneSound::all(captures)?, to, Ticks(to.0.saturating_sub(from.0)));
         if let Some(mix) = self.mix.as_mut().filter(|_| !lanes.is_empty()) {
-            mix.renew(lanes);
+            if mix.renew(lanes) {
+                // the limiter read ahead without the lane that joins: opened anew, it is heard from its first sample on
+                self.reading = None;
+            }
             return Ok(());
         }
         let spawn: Spawn = Arc::new(|name: &str, work: Box<dyn FnOnce() + Send>| Threads.blocking(name, work));

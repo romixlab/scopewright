@@ -1,5 +1,5 @@
-//! The lanes of a project as the sound of a film (PLAT-82), one alone or all together (FILE-19): what a sound file's lane holds at its samples, silence where
-//! it holds none, and the lane a sound card records onto now (PLAT-83).
+//! The lanes of a project as the sound of a film (PLAT-82), one alone or all together (FILE-19): what a sound file's lane
+//! holds at its samples, silence where it holds none, and the lane a sound card records onto now (PLAT-83).
 
 use crate::Bench;
 use crate::record::record;
