@@ -25,6 +25,8 @@ pub const ENTRY_CALLS_MAX: usize = 512;
 pub const ENTRY_SCRIPTS_MAX: usize = 128;
 /// Longest value or limit a check names, in bytes, its unit included.
 pub const CHECK_WORD_MAX: usize = 32;
+/// Longest name of the lane of an analysis that a check reads, in bytes.
+pub const CHECK_LANE_NAME_MAX: usize = 128;
 
 /// Commands on the scripts that play starts.
 #[ww_trait(local = "Entries")]
@@ -347,6 +349,31 @@ pub struct CheckResult<'i> {
     pub found: CheckFound<'i>,
     /// The data, the script or the settings changed since: it says nothing of what is there now.
     pub is_stale: bool,
+    /// The lane of an analysis it reads; `None` for a check on what was recorded.
+    pub lane: Option<CheckLane<'i>>,
+}
+
+/// The lane of an analysis that a check reads.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct CheckLane<'i> {
+    /// What the lane is called now, with its settings in words: "Rate, per 1 s"; as it was called last once it is gone.
+    pub name: MaxLen<&'i str, CHECK_LANE_NAME_MAX>,
+    /// How it stands to what the check was put on.
+    pub state: CheckLaneState<'i>,
+}
+
+/// How the lane a check reads stands to what the check was put on.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum CheckLaneState<'i> {
+    /// It is computed as it was then.
+    AsPut,
+    /// It is computed with other settings since.
+    Changed {
+        /// What it was called then.
+        was: MaxLen<&'i str, CHECK_LANE_NAME_MAX>,
+    },
+    /// It is not in the project now, so the check cannot run; undo, or the same analysis again, brings both back.
+    Gone,
 }
 
 /// What a check found.

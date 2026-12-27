@@ -88,8 +88,13 @@ impl CheckRuns {
         std::mem::take(&mut locked(&self.state).to_stop)
     }
 
-    pub(super) fn next(&self) -> Option<(EntryRef, Connection)> {
-        locked(&self.state).queued.front().copied()
+    pub(super) fn has_queued(&self) -> bool {
+        !locked(&self.state).queued.is_empty()
+    }
+
+    /// The next to start that is not among those `held` back.
+    pub(super) fn next(&self, held: &HashSet<EntryRef>) -> Option<(EntryRef, Connection)> {
+        locked(&self.state).queued.iter().find(|(entry, _)| !held.contains(entry)).copied()
     }
 
     /// Notes how the start of the queued `entry` went; `None` for one that is no check any more, or is off.
@@ -181,14 +186,24 @@ mod tests {
     }
 
     #[test]
+    fn one_whose_lane_is_computed_is_passed_over() {
+        let runs = CheckRuns::default();
+        assert!(!runs.has_queued());
+        assert!(runs.queue([entry(1), entry(2)].into_iter(), Connection(1)));
+        assert_eq!(runs.next(&HashSet::from([entry(1)])), Some((entry(2), Connection(1))));
+        assert_eq!(runs.next(&HashSet::from([entry(1), entry(2)])), None);
+        assert!(runs.has_queued() && !runs.rests(), "the task waits for it");
+    }
+
+    #[test]
     fn a_stop_empties_the_queue_and_ends_what_begins_meanwhile() {
         let runs = CheckRuns::default();
         assert!(runs.queue([entry(1), entry(2), entry(1)].into_iter(), Connection(1)), "a task is to start them");
         assert!(!runs.queue([entry(3)].into_iter(), Connection(1)), "one does");
         runs.began(entry(1), Some(Ok(started(1))));
-        assert_eq!(runs.next(), Some((entry(2), Connection(1))), "each once");
+        assert_eq!(runs.next(&HashSet::new()), Some((entry(2), Connection(1))), "each once");
         runs.stop();
-        assert_eq!(runs.next(), None);
+        assert_eq!(runs.next(&HashSet::new()), None);
         runs.began(entry(2), Some(Ok(started(2))));
         assert_eq!(runs.take_stops(), [(JobId(1), Connection(1)), (JobId(2), Connection(1))]);
         assert!(runs.rests());

@@ -61,6 +61,7 @@ mod gate;
 mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
+mod lane_checks;
 mod layouts;
 mod level_choice;
 mod library_host;

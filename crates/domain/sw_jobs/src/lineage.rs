@@ -13,7 +13,7 @@ use crate::work::{Host, Reply};
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api_types::{ActorId, RunId, TrackId, TrackRef};
-use sw_items::check_source::{CHECK_LANE_NAME_MAX, CHECK_STEPS_MAX, CheckSourceOwned, CheckStepOwned};
+use sw_items::check_source::{CHECK_LANE_NAME_MAX, CHECK_STEPS_MAX, CheckSourceOwned, CheckStepOwned, made_by};
 use sw_items::derived::{DerivedData, DerivedOwned};
 use sw_session_api::{AnalysisKind, JobId, ResultLane};
 use ww_api::prelude::MaxLen;
@@ -94,11 +94,6 @@ fn settings_of(recipe: &DerivedOwned) -> Vec<u8> {
 fn named_short(mut name: String) -> MaxLen<String, CHECK_LANE_NAME_MAX> {
     name.truncate(name.floor_char_boundary(CHECK_LANE_NAME_MAX));
     MaxLen::new(name).expect("cut to CHECK_LANE_NAME_MAX")
-}
-
-/// The track that step `step` of `source` makes, `lane` the track of its last one.
-pub fn made_by(source: &CheckSourceOwned, lane: TrackId, step: usize) -> TrackId {
-    source.steps.get(step.saturating_add(1)).map_or(lane, |next| next.track)
 }
 
 /// Computes the steps of `source` that `known` lacks again, as jobs of `actor`, up to the lane `lane`; each on the lane it

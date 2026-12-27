@@ -54,6 +54,12 @@ pub fn read(krate: &str, path: &str, value: &[u8]) -> Option<CheckSourceOwned> {
     CheckSourceOwned::from_ww_bytes_owned(value).ok().filter(|source| !source.steps.is_empty())
 }
 
+/// The track that step `step` of `source` makes, `lane` the track of its last one.
+#[cfg(feature = "std")]
+pub fn made_by(source: &CheckSourceOwned, lane: TrackId, step: usize) -> TrackId {
+    source.steps.get(step.saturating_add(1)).map_or(lane, |next| next.track)
+}
+
 #[cfg(all(test, feature = "std"))]
 mod tests {
     use super::*;
@@ -77,5 +83,6 @@ mod tests {
         assert_eq!(read(crate::ITEMS_CRATE, CHECK_SOURCE_PATH, &bytes(&whole)), Some(whole.clone()));
         assert_eq!(read(crate::ITEMS_CRATE, "Tape", &bytes(&whole)), None, "another type");
         assert_eq!(read(crate::ITEMS_CRATE, CHECK_SOURCE_PATH, &bytes(&source(Vec::new()))), None);
+        assert_eq!(made_by(&whole, TrackId(9), 0), TrackId(9), "the last step makes the lane");
     }
 }

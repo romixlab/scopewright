@@ -1,13 +1,14 @@
 //! What a check says of its result: how it went, and whether that is still of what is there now.
 
+use super::lane::lies_in;
 use super::runs::{CheckRuns, Why};
 use super::said::{self, Said, error, summed};
 use super::{Analysed, Check, NO_SCRIPT, WAITS, ticks};
 use crate::stage::TrackHost;
-use sw_api_types::{RunId, TimeRange};
+use sw_api_types::RunId;
 use sw_script_api::{CheckFoundOwned, ScriptInfoOwned, ScriptRevision};
 use sw_scripts::ScriptedSession as _;
-use sw_session_api::{JobStateOwned, ScriptedInfoOwned};
+use sw_session_api::{JobId, JobStateOwned, ScriptedInfoOwned};
 
 /// A check with what is known of it.
 pub(super) struct Seen<'a> {
@@ -98,12 +99,26 @@ fn is_stale<H: TrackHost>(session: &H::Session, runs: &CheckRuns, seen: &Seen<'_
 /// the result.
 fn lacks_a_run<H: TrackHost>(session: &H::Session, seen: &Seen<'_>, shown: impl Iterator<Item = RunId>) -> bool {
     let is_read = |run: RunId| seen.parts.iter().any(|part| part.input.run == run);
-    let TimeRange { start, end } = seen.check.range;
-    let tapes = session.tapes();
-    shown.filter(|run| !is_read(*run)).any(|run| {
-        let held = tapes.run(run);
-        held.is_some_and(|(_, run)| run.start() < end && run.end().is_none_or(|ended| ended > start))
-    })
+    // a result lies where the recording it comes from does
+    let recording = |run: RunId| seen.check.lane.as_ref().and_then(|lane| lane.recording_of(run)).unwrap_or(run);
+    shown
+        .filter(|run| !is_read(*run))
+        .any(|run| lies_in::<H>(session, recording(run), seen.check.range))
+}
+
+/// The job that makes, or made, the result of `seen` over the lane of an analysis as both are now; `None` where the check
+/// is to start.
+pub(super) fn stands<H: TrackHost>(session: &H::Session, runs: &CheckRuns, seen: &Seen<'_>) -> Option<JobId> {
+    let check = seen.check;
+    check.lane.as_ref()?;
+    let part = seen.parts.iter().find(|part| part.input == check.track)?;
+    let job = part.job?;
+    if part.settings != check.settings || part.span != Some(check.range) {
+        return None;
+    }
+    let is_done = seen.analysed.job(job)?.state == JobStateOwned::Done;
+    let is_whole = is_done && !is_stale::<H>(session, runs, seen);
+    (is_whole || seen.analysed.runs(job)).then_some(job)
 }
 
 /// What the clock of `run` is behind the session's; 0 for a run with no place there.

@@ -146,20 +146,20 @@ fn presets_of(process: &Process, session: SessionId) -> Vec<AnalysisPresetOwned>
 }
 
 /// What the analyses of `session`, one of `process`, are now, with its presets and the jobs that run.
-pub(crate) fn known(process: &Process, session: &Arc<Session>) -> sw_jobs::Known {
+pub(crate) fn known(process: &Process, session: &Session) -> sw_jobs::Known {
     let jobs = session.work.jobs();
     let running = jobs.list().filter(|job| job.state == JobStateOwned::Running).map(|job| job.id).collect();
     drop(jobs);
     let recording = session.tapes().recording().map(|(at, _)| at.run);
     sw_jobs::Known {
         spectrograms: spectrograms(session),
-        bursts: sw_jobs::bursts::list(&**session),
+        bursts: sw_jobs::bursts::list(session),
         presets: presets_of(process, session.id),
-        rates: sw_jobs::rate::list(&**session),
-        filters: sw_jobs::filter::list(&**session),
-        heat_maps: sw_jobs::heat_map::list(&**session),
-        operators: sw_jobs::operator::list(&**session),
-        scripted: sw_jobs::scripted::list(&**session),
+        rates: sw_jobs::rate::list(session),
+        filters: sw_jobs::filter::list(session),
+        heat_maps: sw_jobs::heat_map::list(session),
+        operators: sw_jobs::operator::list(session),
+        scripted: sw_jobs::scripted::list(session),
         analysis_scripts: process.scripts.of_use(session.id, sw_script_api::ScriptUse::Analysis),
         running,
         recording,

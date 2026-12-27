@@ -2,7 +2,7 @@
 //! being opened, and its analyses.
 
 use crate::Commands;
-use sw_api_types::{RunId, SessionTime};
+use sw_api_types::{RunId, SessionTime, TrackRef};
 use sw_session::RunsExtent;
 use ww_si::Nanos;
 
@@ -30,6 +30,13 @@ impl Commands {
         let session = self.shown();
         let tapes = session.tapes();
         tapes.run(run).is_some() || matches!(tapes.attached_run(run), Ok(Some(_)))
+    }
+
+    /// Whether an analysis of the shown session computed `track`, by steps that begin at a recording of it. A check can read
+    /// such a lane (SCR-13).
+    pub fn is_computed(&self, track: TrackRef) -> bool {
+        let parts = crate::lane_checks::computed(&self.process, &self.shown());
+        parts.iter().any(|part| part.output == track)
     }
 
     /// The names of the scripts and agents that fill tracks they made in the shown session now (SCR-1).

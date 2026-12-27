@@ -3,7 +3,7 @@
 
 use crate::agreed::part;
 use crate::area::EntriesArea;
-use crate::checks::Analysed;
+use crate::checks::{Analysed, ComputedPart};
 use crate::engine::{Entry, Left, Met};
 use crate::follow::{Stage, follow};
 use crate::list::{Held, held};
@@ -64,6 +64,9 @@ pub trait TrackHost: ScriptHost {
 
     /// The lanes the analysis scripts of `session` made, and its jobs.
     fn analysed(&self, session: &Self::Session) -> Analysed;
+
+    /// Every part of the lanes that analyses of `session` compute from its recordings.
+    fn computed(&self, session: &Self::Session) -> Vec<ComputedPart>;
 
     /// The commands as the caller of `cx`, through the gate.
     fn caller(self: &Arc<Self>, cx: &CallContext) -> sw_api::Caller;

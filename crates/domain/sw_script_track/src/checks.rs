@@ -5,25 +5,29 @@
 //! and says what each found. It keeps which lane it made for which entry; a result found in an opened project is known by
 //! its track, settings and span.
 
+mod again;
 mod judge;
+pub(crate) mod lane;
 mod runs;
 mod said;
 
+pub use again::{LaneCheck, follow, reading, run_again};
+pub use lane::ComputedPart;
 pub(crate) use runs::CheckRuns;
 
 use crate::area::{EntriesArea, Reply};
 use crate::list::{Held, held};
 use crate::stage::TrackHost;
 use crate::track::{LOOK_EVERY, Track};
-use judge::{Seen, judged};
+use judge::{Seen, judged, stands};
+use lane::LaneRead;
 use runs::{Lane, Started, Why};
+use said::error;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 use sw_actors::{Connection, ProjectKey};
 use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
-use sw_script_api::{
-    CheckFoundOwned, CheckResultOwned, ChecksOwned, ENTRIES_MAX, EntryPlace, EntryRuns, ScriptUse,
-};
+use sw_script_api::{CheckFoundOwned, CheckResultOwned, ChecksOwned, ENTRIES_MAX, EntryPlace, EntryRuns, ScriptUse};
 use sw_scripts::ScriptedSession as _;
 use sw_session_api::{ChangeKind, JobId, JobInfoOwned, JobStateOwned, ScriptedInfoOwned, ScriptedSettingsOwned, SessionError};
 use sw_session_host::calls::connection;
@@ -74,14 +78,20 @@ struct Check {
     range: TimeRange,
     settings: ScriptedSettingsOwned,
     is_on: bool,
+    /// The lane of an analysis it reads; `None` for a recorded track.
+    lane: Option<LaneRead>,
 }
 
 impl Check {
-    /// The check `held`; `None` for an entry that checks nothing, and for one whose track is gone.
-    fn of(held: Held) -> Option<Self> {
+    /// The check `held` of `session`, whose lanes have the parts `computed`; `None` for an entry that checks nothing, and
+    /// for one whose track is gone.
+    fn of<H: TrackHost>(held: Held, (session, computed): (&H::Session, &[ComputedPart])) -> Option<Self> {
         let Some(EntryPlace::OnTrack { track, range }) = held.place else {
             return None;
         };
+        let lane = LaneRead::of(&held, computed);
+        let now = lane.as_ref().and_then(|lane| lane.part::<H>(session, range));
+        let track = now.map_or(track, |part| part.output);
         let script = held.script();
         (held.when.runs == EntryRuns::AsCheck).then_some(Self {
             entry: held.shown.id,
@@ -90,7 +100,18 @@ impl Check {
             range,
             settings: ScriptedSettingsOwned { script, settings: held.shown.entry.settings },
             is_on: held.shown.entry.is_on,
+            lane,
         })
+    }
+
+    /// Whether it is on and what it reads is there.
+    fn may_run(&self) -> bool {
+        self.is_on && self.why_gone().is_none()
+    }
+
+    /// Why it cannot run: its lane is gone.
+    fn why_gone(&self) -> Option<String> {
+        self.lane.as_ref().and_then(LaneRead::why_gone)
     }
 
     /// Whether `part` is what an analysis with the settings of this check left over the whole of its span, or over the
@@ -108,8 +129,32 @@ impl Check {
 }
 
 /// The checks of the project of `session`, by time.
-fn checks<H: TrackHost>(session: &H::Session) -> Vec<Check> {
-    held::<H>(session).into_iter().take(ENTRIES_MAX).filter_map(Check::of).collect()
+fn checks<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> Vec<Check> {
+    let held = held::<H>(session);
+    let computed = if held.iter().any(Held::is_on_lane) {
+        host.computed(session)
+    } else {
+        Vec::new()
+    };
+    let check = |held| Check::of::<H>(held, (session, &computed));
+    held.into_iter().take(ENTRIES_MAX).filter_map(check).collect()
+}
+
+/// Queues `entries` of `project` for `by`, and starts the task that runs them where none does.
+fn queue<H: TrackHost>(
+    host: &Arc<H>,
+    project: ProjectKey,
+    (entries, by): (impl Iterator<Item = EntryRef>, Connection),
+) -> Result<(), Error> {
+    let track = host.tracks().of(project);
+    if !track.checks.queue(entries, by) {
+        return Ok(());
+    }
+    let work = look_after(Arc::downgrade(host), project, track.clone());
+    host.tasks().spawn(CHECKS_TASK, Box::pin(work)).map_err(|error| {
+        track.checks.left();
+        Error::unavailable(format!("no check starts: {error}"))
+    })
 }
 
 /// Runs the checks of the caller's project, or those within `span`. It answers once they are queued.
@@ -117,17 +162,9 @@ fn checks<H: TrackHost>(session: &H::Session) -> Vec<Check> {
 pub(crate) async fn verify<H: TrackHost>(area: &EntriesArea<'_, H>, cx: &CallContext, span: Option<TimeRange>) -> Reply<()> {
     let session = area.host.session_of(cx)?;
     let is_within = |range: TimeRange| span.is_none_or(|span| span.start <= range.start && range.end <= span.end);
-    let found = checks::<H>(&session);
-    let asked = found.iter().filter(|check| check.is_on && is_within(check.range)).map(|check| check.entry);
-    let project = session.key();
-    let track = area.host.tracks().of(project);
-    if track.checks.queue(asked, connection(cx)) {
-        let work = look_after(Arc::downgrade(area.host), project, track.clone());
-        area.host.tasks().spawn(CHECKS_TASK, Box::pin(work)).map_err(|error| {
-            track.checks.left();
-            Error::unavailable(format!("no check starts: {error}"))
-        })?;
-    }
+    let found = checks(area.host, &session);
+    let asked = found.iter().filter(|check| check.may_run() && is_within(check.range));
+    queue(area.host, session.key(), (asked.map(|check| check.entry), connection(cx)))?;
     session.note(ChangeKind::Scripts);
     Ok(())
 }
@@ -161,8 +198,10 @@ async fn round<H: TrackHost>(
         api.session().jobs().cancel(&api.cx(), job).await.ok();
     }
     let at_work = |analysed: &Analysed| track.checks.started().values().filter(|started| analysed.works(started.job)).count();
-    while at_work(&host.analysed(&session)) < AT_ONCE_MAX {
-        let Some((entry, by)) = track.checks.next() else { break };
+    while track.checks.has_queued() && at_work(&host.analysed(&session)) < AT_ONCE_MAX {
+        let Some((entry, by)) = track.checks.next(&computing(&host, &session)) else {
+            break;
+        };
         let how = begin(&host, &session, &track.checks, (entry, by)).await;
         track.checks.began(entry, how);
         session.note(ChangeKind::Scripts);
@@ -187,6 +226,12 @@ async fn round<H: TrackHost>(
     Some(host.clock().sleep_until(SessionTime::new(Nanos::new(next))))
 }
 
+/// The checks whose lane is computed right now: they wait for its end.
+fn computing<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> HashSet<EntryRef> {
+    let is_computing = |check: &Check| check.lane.as_ref().is_some_and(LaneRead::is_computing);
+    checks(host, session).iter().filter(|check| is_computing(check)).map(|check| check.entry).collect()
+}
+
 /// Starts the check `entry` for `by`, on the lane it made before if that is there. `None` for one that is gone or off.
 async fn begin<H: TrackHost>(
     host: &Arc<H>,
@@ -194,13 +239,25 @@ async fn begin<H: TrackHost>(
     runs: &CheckRuns,
     (entry, by): (EntryRef, Connection),
 ) -> Option<Result<Started, (EntryRef, Why)>> {
-    let all = checks::<H>(session);
-    let check = all.iter().find(|check| check.entry == entry && check.is_on)?;
-    let lanes = host.analysed(session).lanes;
-    let lane = lanes_of(&all, &runs.started(), &lanes).remove(&entry);
-    let part = lane.and_then(|lane| parts_of(&lanes, lane).next());
+    let all = checks(host, session);
+    let check = all.iter().find(|check| check.entry == entry && check.may_run())?;
+    let analysed = host.analysed(session);
+    let lane = lanes_of(&all, &runs.started(), &analysed.lanes).remove(&entry);
+    let parts: Vec<_> = lane.into_iter().flat_map(|lane| parts_of(&analysed.lanes, lane)).collect();
+    let scripts = host.scripting().of_use(session.id(), ScriptUse::Analysis);
+    let seen = Seen {
+        check,
+        script: scripts.iter().find(|info| info.script == check.settings.script),
+        analysed: &analysed,
+        parts,
+    };
     let api = host.caller(&host.context(by, session.key()));
-    let job = match start(&api, check, part).await {
+    // what the lane it reads took along, as it was computed again, needs no second run
+    let made = match stands::<H>(session, runs, &seen) {
+        Some(job) => Ok(job),
+        None => start(&api, check, seen.parts.first().copied()).await,
+    };
+    let job = match made {
         Ok(job) => job,
         Err(CallError::Api(SessionError::WrongParams)) => return Some(Err((check.version, Why::Empty))),
         Err(error) => return Some(Err((check.version, Why::Error(error.to_string())))),
@@ -271,7 +328,7 @@ fn lanes_of(checks: &[Check], started: &HashMap<EntryRef, Started>, lanes: &[Scr
 
 /// The checks of `session` and what each found last.
 pub fn found<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> ChecksOwned {
-    let checks = checks::<H>(session);
+    let checks = checks(host, session);
     if checks.is_empty() {
         return ChecksOwned { checks: MaxLen::default(), running: Count::new(0) };
     }
@@ -289,15 +346,17 @@ pub fn found<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> ChecksOwned {
             analysed: &analysed,
             parts: parts.unwrap_or_default(),
         };
-        let (found, is_stale) = judged::<H>(session, &track.checks, &seen);
-        let gone = || MaxLen::new("a script that is gone".to_owned()).expect("a short name");
+        let gone = check.why_gone().map(|why| (error(&why), false));
+        let (found, is_stale) = gone.unwrap_or_else(|| judged::<H>(session, &track.checks, &seen));
+        let no_script = || MaxLen::new("a script that is gone".to_owned()).expect("a short name");
         CheckResultOwned {
             entry: check.entry,
-            name: script.map_or_else(gone, |info| info.name.clone()),
+            name: script.map_or_else(no_script, |info| info.name.clone()),
             track: check.track,
             range: check.range,
             found,
             is_stale,
+            lane: check.lane.as_ref().map(LaneRead::told),
         }
     };
     let results: Vec<_> = checks.iter().map(result).collect();
@@ -311,8 +370,8 @@ pub fn found<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> ChecksOwned {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api_types::{RunId, TrackId};
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
+    use sw_api_types::{RunId, TrackId};
     use sw_script_api::{ScriptId, ScriptRevision};
     use sw_session_api::ResultLane;
 
@@ -350,6 +409,7 @@ mod tests {
             range,
             settings: settings(json),
             is_on: true,
+            lane: None,
         }
     }
 

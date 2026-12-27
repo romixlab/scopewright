@@ -415,7 +415,7 @@ fn line(check: &CheckResultOwned, paint: Paint, out: &mut dyn Write) -> io::Resu
         CheckState::Stale => paint.warn(&word),
         CheckState::Failed | CheckState::Error | CheckState::Nothing => paint.err(&word),
     };
-    write!(out, "{word}  {}  {}", Untrusted(&check.name), report::place(check.range))?;
+    write!(out, "{word}  {}  {}", Untrusted(&check.name), Untrusted(&report::place_of(check)))?;
     if let Some((value, limit)) = report::broke(check) {
         write!(out, "  value {}, limit {}", Untrusted(value), Untrusted(limit))?;
     }
@@ -519,6 +519,7 @@ mod tests {
             range: TimeRange::new(at(start), at(end)).expect("a range"),
             found: CheckFoundOwned::Ok,
             is_stale: false,
+            lane: None,
         }
     }
 

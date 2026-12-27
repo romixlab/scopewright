@@ -26,7 +26,10 @@ mod whereabouts;
 pub use area::EntriesArea;
 pub use armed::{read_by, recording};
 pub use bench::reported as bench_reported;
-pub use checks::{Analysed, found as checks_found};
+pub use checks::{
+    Analysed, ComputedPart, LaneCheck, follow as checks_follow, found as checks_found, reading as checks_reading,
+    run_again as run_checks_again,
+};
 pub use course::{Course, OFF_COURSE_MAX};
 pub use engine::{Due, Engine, Entry, Left, LeftWhy, Met};
 #[cfg(any(test, feature = "test-support"))]

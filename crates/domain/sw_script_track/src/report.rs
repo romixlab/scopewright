@@ -5,7 +5,7 @@
 
 use serde_json::{Value, json};
 use sw_api_types::{SessionTime, TimeRange};
-use sw_script_api::{CheckFoundOwned, CheckResultOwned, ChecksOwned, ScriptErrorOwned};
+use sw_script_api::{CheckFoundOwned, CheckLaneStateOwned, CheckResultOwned, ChecksOwned, ScriptErrorOwned};
 
 /// The look of the page: it stays readable printed in black and white, where the word beside the colour says it all.
 const STYLE: &str = "body{font:15px/1.5 system-ui,sans-serif;max-width:64rem;margin:2rem auto;padding:0 1rem;color:#111;background:#fff}\
@@ -120,7 +120,7 @@ fn row(check: &CheckResultOwned) -> String {
         "<tr><td class=\"word {word}\">{word}</td><td>{name}</td><td>{place}</td><td>{value}</td><td>{limit}</td><td>{found}</td></tr>\n",
         word = state.word(),
         name = escaped(&check.name),
-        place = place(check.range),
+        place = escaped(&place_of(check)),
         value = escaped(value),
         limit = escaped(limit),
         found = escaped(&found(check)),
@@ -152,6 +152,12 @@ fn one(check: &CheckResultOwned) -> Value {
         (_, CheckState::Error) => told["message"] = json!(found(check)),
         _ => {}
     }
+    if let Some(lane) = &check.lane {
+        told["lane"] = json!(lane.name.as_str());
+    }
+    if let Some(was) = changed_from(check) {
+        told["lane_was"] = json!(was);
+    }
     told
 }
 
@@ -164,9 +170,30 @@ pub fn broke(check: &CheckResultOwned) -> Option<(&str, &str)> {
     }
 }
 
+/// What the lane of an analysis that `check` reads was called when the check was put, where its settings changed since; a
+/// text of the project.
+#[must_use]
+pub fn changed_from(check: &CheckResultOwned) -> Option<&str> {
+    match &check.lane.as_ref()?.state {
+        CheckLaneStateOwned::Changed { was } => Some(was.as_str()),
+        _ => None,
+    }
+}
+
 /// What `check` found, beside its word; empty when the word says it all. It may hold a text of the project.
 #[must_use]
 pub fn found(check: &CheckResultOwned) -> String {
+    let found = of_result(check);
+    let changed = changed_from(check).map(|was| format!("its lane was {was} when the check was put"));
+    match changed {
+        None => found,
+        Some(changed) if found.is_empty() => changed,
+        Some(changed) => format!("{found}; {changed}"),
+    }
+}
+
+/// [found], whatever became of the lane it reads.
+fn of_result(check: &CheckResultOwned) -> String {
     match &check.found {
         CheckFoundOwned::NotRun => "it did not run".to_owned(),
         CheckFoundOwned::Running => "it still runs".to_owned(),
@@ -181,6 +208,16 @@ pub fn found(check: &CheckResultOwned) -> String {
         CheckFoundOwned::Error(ScriptErrorOwned { at: Some(at), message }) => format!("line {}: {}", at.line, message.as_str()),
         CheckFoundOwned::Error(ScriptErrorOwned { at: None, message }) => message.as_str().to_owned(),
     }
+}
+
+/// Where `check` is: its stretch, and the lane of an analysis it reads, whose name may hold a text of the project.
+#[must_use]
+pub fn place_of(check: &CheckResultOwned) -> String {
+    let stretch = place(check.range);
+    check
+        .lane
+        .as_ref()
+        .map_or_else(|| stretch.clone(), |lane| format!("{stretch} of {}", lane.name.as_str()))
 }
 
 /// The stretch `range` in words: `1 s to 2.5 s`.
@@ -229,7 +266,7 @@ mod tests {
     use super::*;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
     use sw_api_types::{EntryRef, RunId, TrackId, TrackRef};
-    use sw_script_api::TextPlace;
+    use sw_script_api::{CheckLaneOwned, TextPlace};
     use ww_api::prelude::MaxLen;
     use ww_si::{Count, Nanos};
 
@@ -250,6 +287,7 @@ mod tests {
             range: TimeRange::new(at(1_000), at(2_500)).expect("a range"),
             found,
             is_stale: false,
+            lane: None,
         }
     }
 
@@ -354,6 +392,21 @@ mod tests {
         let checks_told = [failed, told("b", "nothing"), error, told("d", "stale"), told("e", "ok")];
         let expected = json!({ "project": "bench", "passed": false, "checks": checks_told });
         assert_eq!(json("bench", &all(checks)), expected);
+    }
+
+    #[test]
+    fn a_check_on_the_lane_of_an_analysis_names_it_and_what_it_was() {
+        let on = |state| CheckResultOwned {
+            lane: Some(CheckLaneOwned { name: short("Rate, per <2 s>"), state }),
+            ..check("a", CheckFoundOwned::Ok)
+        };
+        let (same, other) = (on(CheckLaneStateOwned::AsPut), on(CheckLaneStateOwned::Changed { was: short("Rate, per 1 s") }));
+        assert_eq!((place_of(&same).as_str(), found(&same).as_str()), ("1 s to 2.5 s of Rate, per <2 s>", ""));
+        assert_eq!(found(&other), "its lane was Rate, per 1 s when the check was put");
+        assert_eq!(CheckState::of(&other), CheckState::Ok, "it ran on the lane as it is now");
+        let told = one(&other);
+        assert_eq!((&told["lane"], &told["lane_was"]), (&json!("Rate, per <2 s>"), &json!("Rate, per 1 s")));
+        assert!(page("bench", "today", &all(vec![same])).contains("1 s to 2.5 s of Rate, per &lt;2 s&gt;"));
     }
 
     #[test]
