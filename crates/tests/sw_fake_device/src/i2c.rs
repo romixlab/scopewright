@@ -57,6 +57,12 @@ pub enum I2cStep {
     Transfer(I2cAddress),
 }
 
+/// The bits of an address, as [Bus] keeps them.
+const SEVEN: u8 = 7;
+const TEN: u8 = 10;
+/// The addresses a scan asks.
+const SCANNED: std::ops::RangeInclusive<u16> = 0x08..=0x77;
+
 /// A line of the bus.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum I2cLine {
@@ -91,10 +97,10 @@ struct Chip {
     pointer: usize,
 }
 
-/// The bus's chips by 7-bit address, and where its time stands.
+/// The bus's chips by the bits of their address and its number, and where its time stands.
 #[derive(Debug, Default)]
 struct Bus {
-    chips: BTreeMap<u8, Chip>,
+    chips: BTreeMap<(u8, u16), Chip>,
     /// Since the bus started.
     now: Micros<u64>,
     /// How a bus stands that has to be turned on; `None` for one that is on from the start.
@@ -118,6 +124,19 @@ impl FakeI2c {
     ///
     /// Past [CHIPS_MAX] chips.
     pub fn add_chip(&self, addr: u8, registers: &[u8]) {
+        self.add((SEVEN, addr.into()), registers);
+    }
+
+    /// As [Self::add_chip], at the 10-bit address `addr`. A bus with such a chip is one that has 10-bit addresses.
+    ///
+    /// # Panics
+    ///
+    /// Past [CHIPS_MAX] chips.
+    pub fn add_ten_bit_chip(&self, addr: u16, registers: &[u8]) {
+        self.add((TEN, addr), registers);
+    }
+
+    fn add(&self, addr: (u8, u16), registers: &[u8]) {
         let mut bus = self.held();
         assert!(
             bus.chips.contains_key(&addr) || bus.chips.len() < CHIPS_MAX,
@@ -126,9 +145,14 @@ impl FakeI2c {
         bus.chips.insert(addr, Chip { registers: registers.to_vec(), pointer: 0 });
     }
 
-    /// The registers of the chip at `addr`; `None` for no chip there.
+    /// The registers of the chip at the 7-bit address `addr`; `None` for no chip there.
     pub fn registers(&self, addr: u8) -> Option<Vec<u8>> {
-        self.held().chips.get(&addr).map(|chip| chip.registers.clone())
+        self.held().chips.get(&(SEVEN, addr.into())).map(|chip| chip.registers.clone())
+    }
+
+    /// The registers of the chip at the 10-bit address `addr`; `None` for no chip there.
+    pub fn ten_bit_registers(&self, addr: u16) -> Option<Vec<u8>> {
+        self.held().chips.get(&(TEN, addr)).map(|chip| chip.registers.clone())
     }
 
     /// Makes it a bus that is off until it is configured, has no level yet and its own pull-ups off.
@@ -278,11 +302,14 @@ impl Bus {
         Ok(())
     }
 
-    /// The chip at `addr`; a 10-bit address or an empty one is not acknowledged.
+    /// The chip at `addr`; an address without one is not acknowledged.
     fn chip(&mut self, addr: I2cAddress, op: u8) -> Result<&mut Chip, I2cError> {
         let nack = I2cError::Nack { op: Index::new(op), at: Some(Index::new(0)) };
-        let I2cAddress::Seven(addr) = addr else { return Err(nack) };
-        self.chips.get_mut(&addr.value()).ok_or(nack)
+        let addr = match addr {
+            I2cAddress::Seven(addr) => (SEVEN, addr.value().into()),
+            I2cAddress::Ten(addr) => (TEN, addr.value()),
+        };
+        self.chips.get_mut(&addr).ok_or(nack)
     }
 
     /// Writes `data` to the chip at `addr`.
@@ -359,7 +386,7 @@ impl I2cLocal for &FakeI2c {
             max_read_len: Bytes::<u16, _>::bounded(512),
             max_write_read_len: Bytes::<u8, _>::bounded(64),
             max_ops: Count::<_, u8, _>::bounded(16),
-            ten_bit_addresses: false,
+            ten_bit_addresses: self.held().chips.keys().any(|(bits, _)| *bits == TEN),
             zero_length_write: false,
             bus_recovery: true,
         })
@@ -409,7 +436,9 @@ impl I2cLocal for &FakeI2c {
     async fn i2c_scan(&self, _cx: &CallContext) -> Result<MaxLen<Vec<I2cAddress>, MAX_SCAN>, CallError<I2cError>> {
         let mut bus = self.held();
         bus.ready(I2cStep::Scan)?;
-        let found = bus.chips.keys().filter_map(|&addr| I2cAddress::seven(addr)).collect();
+        // a scan asks the addresses that usual chips have, as the firmware does
+        let usual = bus.chips.keys().filter(|(bits, addr)| *bits == SEVEN && SCANNED.contains(addr));
+        let found = usual.filter_map(|(_, addr)| I2cAddress::seven(u8::try_from(*addr).ok()?)).collect();
         Ok(MaxLen::new(found).expect("a fake bus holds at most CHIPS_MAX chips"))
     }
 
