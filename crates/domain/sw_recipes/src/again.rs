@@ -56,6 +56,15 @@ impl Lack {
         })
     }
 
+    /// What it is, in words of the app alone, after `the module of its step 2`.
+    const fn told(&self) -> &'static str {
+        match self {
+            Self::Module { .. } => "is not in use",
+            Self::Step { .. } => "has no such step now",
+            Self::Version { .. } => "is of another version than the one that made it",
+        }
+    }
+
     /// Whether the step cannot run at all.
     #[must_use]
     pub const fn is_gone(&self) -> bool {
@@ -63,6 +72,8 @@ impl Lack {
     }
 }
 
+/// For a window: it holds the ids and versions as the module or the project file has them, so it goes into no field that an
+/// agent reads as words of the app.
 impl fmt::Display for Lack {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -74,7 +85,8 @@ impl fmt::Display for Lack {
 }
 
 /// Why the table at `path` of `store` cannot be made again with the modules in use, `modules`, in a sentence of the app;
-/// `None` where it can, or no recipe made it. A step that is gone comes before one of another version.
+/// `None` where it can, or no recipe made it. The sentence names the step by its number and repeats nothing that a module or
+/// the project file says: the steps in the record do. A step that is gone comes before one of another version.
 ///
 /// Another version of the app is none: its own steps are always of the version of the app.
 #[must_use]
@@ -82,12 +94,15 @@ pub fn cannot_be_made_again(store: &Store, modules: &InUse, path: &str) -> Optio
     let value = store.path_value(path).filter(|value| recipe_of(value).is_none())?;
     let result = result_of(store, &value).ok()?;
     let lacks = result.done.iter().filter_map(|done| {
-        let step = result.recipe.steps.get(usize::from(done.step.get()))?;
-        Lack::of(&modules.steps, step, &done.says_version)
+        let at = done.step.get();
+        let step = result.recipe.steps.get(usize::from(at))?;
+        Some((at, Lack::of(&modules.steps, step, &done.says_version)?))
     });
-    let mut lacks: Vec<Lack> = lacks.filter(|lack| !matches!(lack, Lack::Version { is_own: true, .. })).collect();
-    lacks.sort_by_key(|lack| !lack.is_gone());
-    lacks.first().map(|lack| format!("it cannot be made again: {lack}"))
+    let mut lacks: Vec<(u16, Lack)> = lacks.filter(|(_, lack)| !matches!(lack, Lack::Version { is_own: true, .. })).collect();
+    lacks.sort_by_key(|(_, lack)| !lack.is_gone());
+    let (at, lack) = lacks.first()?;
+    let number = u32::from(*at) + 1;
+    Some(format!("it cannot be made again: the module of its step {number}, 1 the first, {}", lack.told()))
 }
 
 /// Adds to `stale`, why the table at `path` may come out different, that it [cannot be made again](cannot_be_made_again).
