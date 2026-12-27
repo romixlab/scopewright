@@ -219,7 +219,7 @@ fn the_newest_commit_gets_the_days_next_version() {
 fn a_finished_version_makes_nightlies_of_the_next_patch() {
     let scratch = Scratch::new();
     scratch.write("repo/Cargo.toml", &manifest("0.37.9"));
-    let tip = scratch.with_key();
+    scratch.with_key();
     assert_eq!(scratch.plan("").get("version"), "0.37.10-nightly.20261227.1");
 }
 
@@ -262,7 +262,7 @@ fn a_chosen_commit_must_lie_on_the_branch_and_be_named_whole() {
     let other = scratch.commit();
     scratch.git(&["checkout", "-q", "nightly"]);
     scratch.write("repo/more", "work");
-    let tip = scratch.commit();
+    scratch.commit();
     let ran = scratch.plan(&older);
     assert_eq!((ran.get("commit"), ran.get("newest")), (older.as_str(), "false"));
     scratch.plan(&other).refused("is not on the branch nightly");
@@ -278,14 +278,14 @@ fn a_commit_without_the_nightly_key_is_refused_in_words() {
     scratch.plan("").refused("deploy/release-keys/nightly.pub is not in");
     let first = scratch.with_key();
     scratch.write(&format!("repo/{PUB}"), "untrusted comment: a test key\nKEY-B\n");
-    let tip = scratch.commit();
+    scratch.commit();
     scratch.plan(&first).refused(&format!("{first} has another nightly key than the branch"));
 }
 
 #[test]
 fn a_version_or_serial_not_above_the_last_nightly_is_refused() {
     let scratch = Scratch::new();
-    let tip = scratch.with_key();
+    scratch.with_key();
     scratch.published("0.38.0-nightly.20261226.1", "0", 202_612_260_001);
     scratch
         .plan("")
