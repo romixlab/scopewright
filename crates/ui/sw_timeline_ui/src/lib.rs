@@ -70,6 +70,7 @@ mod marks;
 mod menus;
 mod names;
 mod notes;
+mod on_lanes;
 mod onto;
 #[cfg(not(target_arch = "wasm32"))]
 mod operators;
@@ -113,12 +114,10 @@ mod xy_look;
 mod xy_read;
 
 use comments::Sending;
-use drawn::{Chosen, Drawn, Menus, Now};
+use drawn::{Chosen, Drawn, Now};
 use eventfull_timeline::active::{self, TimelineId};
 use eventfull_timeline::theme;
 use eventfull_view::PlayClock;
-use eventfull_view::status::LaneState;
-use head::Heads;
 use hints::Card;
 use play::Playback;
 #[cfg(target_arch = "wasm32")]
@@ -126,10 +125,9 @@ use play_web as play;
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
 use std::time::Duration;
-use sw_api_types::TrackId;
 use sw_api_types::ww_si::Millis;
 use sw_capture::Tick;
-use sw_capture::eventfull_store::{LaneTrack, Store, StoreError};
+use sw_capture::eventfull_store::{Store, StoreError};
 use sw_commands::Commands;
 use sw_panels::{Api, Home};
 use ve_widget::context::Context;
@@ -365,62 +363,6 @@ impl TimelinePanel {
             timeline: key,
             asking: self.api.clone().map(|api| stage::Asking { api, commands: commands.clone() }),
         }
-    }
-
-    /// The entries the panel puts in a lane's menu and in the selection's (TL-255), over the session's store.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn menus(&self, commands: &Commands) -> Menus {
-        let Some(analyses) = &self.analyses else { return (None, None) };
-        let spans = analyse::Analyses::span_actions(commands.clone());
-        let lanes = exporting::offered_on_lane(lane_asks::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
-        let lanes = lane_looks::offered_on_lane(commands.clone(), lanes);
-        let lanes = lane_entries::offered_again(commands.clone(), lanes);
-        (Some(lanes), Some(spans))
-    }
-
-    /// What the heads of the session's result lanes hold.
-    #[cfg(not(target_arch = "wasm32"))]
-    fn heads(&self, commands: &Commands) -> Heads {
-        let analyses = self.analyses.as_ref();
-        analyses
-            .map(|analyses| analyses.heads(commands.captures().store(), self.wall_zero()))
-            .unwrap_or_default()
-    }
-
-    /// The tracks of the heat maps whose lowest bin draws on top (TL-266).
-    #[cfg(not(target_arch = "wasm32"))]
-    fn falling(&self) -> Vec<TrackId> {
-        self.analyses.as_ref().map(analyse::Analyses::falling).unwrap_or_default()
-    }
-
-    /// The states of the lanes the store does not tell of: a result that failed, and why (TL-315), or computes
-    /// (TL-361), and a recording that waits for its device (REC-19).
-    fn lane_states(&self, commands: &Commands) -> Vec<(LaneTrack, LaneState)> {
-        let waiting = live::waiting(commands);
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Some(analyses) = &self.analyses {
-            let results = analyses.lane_states(commands.captures().store());
-            return results.into_iter().chain(waiting).collect();
-        }
-        waiting.collect()
-    }
-
-    /// The web build makes no heat map.
-    #[cfg(target_arch = "wasm32")]
-    fn falling(&self) -> Vec<TrackId> {
-        Vec::new()
-    }
-
-    /// The web build analyses nothing: its heads hold nothing.
-    #[cfg(target_arch = "wasm32")]
-    fn heads(&self, _commands: &Commands) -> Heads {
-        Heads::default()
-    }
-
-    /// The web build puts no entries in a lane's menu or the selection's: it opens no sound file to analyse.
-    #[cfg(target_arch = "wasm32")]
-    fn menus(&self, _commands: &Commands) -> Menus {
-        (None, None)
     }
 
     /// What the last analysis command that failed came to.
