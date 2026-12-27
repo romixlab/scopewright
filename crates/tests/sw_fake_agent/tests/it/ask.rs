@@ -227,6 +227,8 @@ fn what_a_script_says_covers_no_row_of_the_terminal_and_leaves_it_the_keyboard()
     h.get_by_label("Terminal").focus();
     h.run_steps(2);
     sw_panels::notice::say(&h.ctx, "greets", "3V3 dipped");
+    // the first pass measures the notice and paints nothing, yet its label is there to find
+    h.step();
     for _ in 0..8 {
         h.step();
         let rows = h.get_by_label("Terminal").rect();
