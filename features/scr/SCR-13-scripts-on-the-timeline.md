@@ -10,9 +10,13 @@ code:
   - crates/domain/sw_session/src/items/entries.rs
   - crates/domain/sw_script/src/unasked.rs
   - crates/domain/sw_script/src/start_sample.rhai
+  - crates/domain/sw_script/src/shipped.rs
+  - crates/domain/sw_script/src/tour/word.rhai
+  - crates/domain/sw_demo/src/tour.rs
   - crates/domain/sw_script_track/src/lib.rs
   - crates/domain/sw_script_track/src/whereabouts.rs
   - crates/domain/sw_commands/src/start_stage.rs
+  - crates/domain/sw_commands/src/demo.rs
   - crates/domain/sw_scripts/src/entering.rs
   - crates/domain/sw_scripts/src/agreed.rs
   - crates/ui/sw_script_track_ui/src/lib.rs
@@ -24,10 +28,13 @@ code:
   - crates/product/scopewright/src/start_keeper.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/entries.rs
+  - crates/tests/sw_commands_tests/tests/it/demo_tour.rs
+  - crates/domain/sw_script_rhai/tests/it/tour.rs
+  - crates/product/scopewright/tests/it/demo_tour.rs
   - crates/product/scopewright/tests/it/script_track.rs
   - crates/domain/sw_script_rhai/tests/it/start_page.rs
   - crates/product/scopewright/tests/it/start_page.rs
-related: [SCR-1, TL-286, AI-1, PLAT-8, PLAT-56]
+related: [SCR-1, TL-286, AI-1, PLAT-8, PLAT-56, PLAT-60]
 ---
 
 A script of the project is put at a time from a lane's menu, "Run a script here". The Scripts lane shows a flag there with its
@@ -66,6 +73,33 @@ page") and chooses between one's own, the shipped and the plain page.
 - The choice and the text belong to this PC. No project can set them, so nothing that came with a file runs by itself.
 - The web build shows one's own page as off, with the reason.
 
-Missing: scripts prepared ahead of their time, stretches with a layout, tours with captions, test benches and checks with a
-report, scripts armed for a live recording, scripts that a
-project carries, and the shipped start page as a script: until then a design begins from a small sample.
+The demo project (PLAT-60) can bring the tour of the start page's loop as scripts. The setting `start.script_tour`, off by
+default, opens it so on the desktop. The loop itself stays as it is, on the desktop and on the web, and the web opens the demo
+without a tour. The person presses play; until then nothing moves.
+
+| From | To | Script | What it does |
+|---|---|---|---|
+| 0 s | 17 s | tour word | Follows the GPIO port, 3 s wide, the playhead at 80 % |
+| 6.146 s | | | glides to the whole word in 300 ms; from 6.646 s creeps back 1 % a second |
+| 9 s | | | dives into a column of the O in 2.8 s, at 11.8 s into the word written there in 2.8 s |
+| 14.6 s | | | goes on to its samples in 1.4 s, at 16 s back out to the whole word in 1 s |
+| 7.5 s | 11.4 s | tour mark | Selects the column the view dives into |
+| 17 s | 29 s | tour sound | Follows the sound; at 23 s shows all 6 s of it, from 23.5 s creeps |
+| 29 s | 42 s | tour PWM | Follows the 4 PWM lanes; at 37 s zooms into a few periods in 2 s, from 39 s creeps |
+| 29 s | 42 s | tour XY view | Opens the XY view of the two outputs beside the timeline, 45 % wide, and closes it at the end |
+| 42 s | 57 s | tour CAN | Follows the CAN frames and 8 filter lanes; at 48 s shows all 6 s, from 48.5 s creeps |
+| 50 s | | | shows the heat map in place of the 8 lanes |
+
+- The scenes lie at the loop's times. The first picture spans about 48 s with gaps between the scenes, not the 29 s of the demo
+  without a tour, and the XY view is not open yet.
+- The sound's spectrogram shows from the start of its scene. The loop adds it once the sound is recorded, at 23 s.
+- A script that comes with the app is known by its exact text and plays without a question. A copy with one letter changed asks.
+- They call what a start page may, and two commands more: `scripts.entries.here`, and `view.select` in their own project. A
+  test holds the list.
+- The app puts them there: no undo takes them back, and they are no change to save.
+- A scroll by the person takes the view until play starts the next script. A selection of the person's stays, and so does an XY
+  view they opened.
+
+Missing: the demo's data as a script, the tour as the default of the demo, and the shipped start page as a script: until then a
+design begins from a small sample. Of scripts set to
+"while recording", their setting on the card, the states of their flags, and a menu entry shown off with its reason.

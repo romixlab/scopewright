@@ -11,6 +11,9 @@ pub struct StartSettings {
     pub page: StartPlays,
     /// The switch of older versions: `false` shows the plain page whatever `start.page` says.
     pub demo_loop: bool,
+    /// Opens the demo project with its tour as scripts on the timeline, which play as the start page's demo does. Off: the
+    /// project opens without a tour. A browser runs no scripts and opens it without one.
+    pub script_tour: bool,
 }
 
 /// What the start page plays.
@@ -28,7 +31,11 @@ pub enum StartPlays {
 
 impl Default for StartSettings {
     fn default() -> Self {
-        Self { page: StartPlays::Shipped, demo_loop: true }
+        Self {
+            page: StartPlays::Shipped,
+            demo_loop: true,
+            script_tour: false,
+        }
     }
 }
 
@@ -64,5 +71,14 @@ mod tests {
     fn the_switch_of_an_older_version_still_turns_the_demo_off() {
         assert_eq!(plays("[start]\ndemo_loop = false\n"), StartPlays::Plain);
         assert_eq!(plays("[start]\ndemo_loop = true\n"), StartPlays::Shipped);
+    }
+
+    #[test]
+    fn the_demo_project_has_no_tour_until_the_setting_says_so() {
+        assert!(!StartSettings::default().script_tour);
+        let tool = crate::tool("0.0.0");
+        let text = "[start]\nscript_tour = true\n";
+        let loaded = tool.layers().text(Layer::User, "/u/scopewright.toml", text).load().expect("it loads");
+        assert!(loaded.settings.start.script_tour);
     }
 }

@@ -28,7 +28,7 @@ const PAST: i64 = 6_000;
 
 /// A language whose every script runs until it is stopped, and then through its `on_end`.
 #[derive(Default)]
-struct Stays {
+pub(crate) struct Stays {
     /// How many run now, and the most that did at once.
     running: Mutex<(usize, usize)>,
     started: AtomicUsize,
