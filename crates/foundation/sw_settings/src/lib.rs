@@ -35,7 +35,7 @@ pub use projects::{ProjectsSettings, SimilarOpens};
 pub use record::{RecordRate, RecordSettings};
 pub use scripts::{ConfirmScript, ScriptEnd, ScriptsSettings};
 pub use session::{Bytes, MACHINE_BYTES_UNKNOWN, MemoryFull, MemoryMax, SessionSettings, SpillBytes, SpillIdle};
-pub use start::StartSettings;
+pub use start::{StartPlays, StartSettings};
 pub use timeline::{CardUpdate, FoldedHeight, SpectrogramLevels, SpotlightAnimation, TimelineSettings, TorchWidth, XySamplesMax};
 pub use undo::{EditKind, UndoSettings};
 pub use updates::{UpdatesChannel, UpdatesMode, UpdatesSettings};
@@ -178,6 +178,7 @@ mod tests {
             "updates.connect_timeout",
             "updates.manifest_timeout",
             "updates.stall_timeout",
+            "start.page",
             "start.demo_loop",
             "timeline.spectrogram_levels",
             "timeline.fold_lanes",

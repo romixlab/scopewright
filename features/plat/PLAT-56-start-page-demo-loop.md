@@ -19,7 +19,8 @@ Their signals draw the word SCOPEWRIGHT, from an in-memory store of their own; t
 lanes. Any click, key, scroll or drop pauses it where it is; the transport's Play goes on from there, and it pauses
 while the window is minimized. The transport's Stop puts it back to its start, held there until Play, so Stop then Play
 replays it. A track or a recording ends it. While it records, the newest time stands at 80% of the view, under the
-playhead. The setting `start.demo_loop` turns it off; while it is on, the app starts on the Timeline page, whichever
+playhead. The setting `start.page` = `plain` turns it off, as does `start.demo_loop` = false of older
+versions; while it plays, the app starts on the Timeline page, whichever
 page was left. Scene 1: 8 bit lanes record the word live in a pixel font, then the view fits it. Where the view holds a
 finished word it draws back slowly, so the picture never stands still (`sw_demo/src/creep.rs`). The next scene and the
 CAN heat map are made on a thread ahead of their time (`sw_demo/src/ahead.rs`); a release test holds each frame of the

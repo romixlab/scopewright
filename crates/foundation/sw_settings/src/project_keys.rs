@@ -91,6 +91,7 @@ const KEYS: &[(&str, Side)] = &[
     ("updates.connect_timeout", Out),
     ("updates.manifest_timeout", Out),
     ("updates.stall_timeout", Out),
+    ("start.page", Out),
     ("start.demo_loop", Out),
     (
         "timeline.spectrogram_levels",

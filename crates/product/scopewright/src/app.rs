@@ -53,6 +53,7 @@ use sw_actors_ui::Waiting;
 use sw_api::sw_api_types::SessionId;
 use sw_panels::Opener;
 use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs, Saves};
+use sw_settings::StartPlays;
 
 /// The longest one frame writes to the sessions' stores: a page has no thread for it, and a frame drawn at 60 Hz has
 /// 16 ms. What stays queued is written in the next frames.
@@ -298,8 +299,8 @@ impl App {
             .recovering(commands.caller().promises(calls.clone()))
             .telling_takes(commands.caller().promises(calls.clone()));
         main.resume_desk(settings.value.desk.as_deref());
-        // The app starts on an empty session: the demo loop plays on the Timeline page, whichever page was left.
-        if layered.settings().start.demo_loop {
+        // The app starts on an empty session: the start page plays on the Timeline page, whichever page was left.
+        if layered.settings().start.plays() != StartPlays::Plain {
             main.show_page(Page::Timeline);
         }
         let now = Arc::new(move || commands.now());
@@ -501,7 +502,7 @@ impl WindowApp for App {
         #[cfg(not(target_arch = "wasm32"))]
         self.tell_focus(&ctx);
         let shown = self.values.now();
-        sw_timeline_ui::allow_demo(&ctx, shown.start.demo_loop);
+        sw_timeline_ui::allow_demo(&ctx, shown.start.plays() == StartPlays::Shipped);
         sw_timeline_ui::give_levels(&ctx, shown.timeline.spectrogram_levels);
         sw_timeline_ui::give_lane_folds(&ctx, shown.timeline);
         sw_timeline_ui::give_spotlight(&ctx, shown.timeline);

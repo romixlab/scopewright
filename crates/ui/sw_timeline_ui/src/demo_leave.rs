@@ -33,7 +33,7 @@ impl Leave {
 }
 
 /// Lets the timelines of all windows play the start page's demo loop while their session holds no track (`on`), or not.
-/// Until it is called they do not; the window calls it each frame from the setting `start.demo_loop`.
+/// Until it is called they do not; the window calls it each frame from the setting `start.page`.
 pub fn allow_demo(ctx: &egui::Context, on: bool) {
     Leave::set(ctx, |leave| leave.is_allowed = on);
 }

@@ -170,6 +170,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The first play over such scripts waits for a card that lists what they do on this PC (SCR-13).
 - The Scripts lane shows how each went, moves, switches off and stops them (SCR-13).
 - `scripts.entries` lists, puts, changes, removes and runs the scripts of the timeline for agents (SCR-13).
+- The setting `start.page` chooses the start page; `start.demo_loop = false` still turns the demo off (SCR-13).
 - `view.play`, `pause`, `glide` play the timeline from a place, to a place, and move its window (SCR-13).
 
 ### Changed

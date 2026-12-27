@@ -8,6 +8,7 @@ code:
   - crates/contracts/sw_script_api/src/entries.rs
   - crates/contracts/sw_script_api/src/start.rs
   - crates/domain/sw_session/src/items/entries.rs
+  - crates/domain/sw_script/src/unasked.rs
   - crates/domain/sw_script_track/src/lib.rs
   - crates/domain/sw_scripts/src/entering.rs
   - crates/domain/sw_scripts/src/agreed.rs

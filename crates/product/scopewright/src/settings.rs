@@ -30,7 +30,11 @@ const PAGES: [(&str, &str, &str); 6] = [
         "Updates",
         "Whether and how often the app looks for a new release, on which channel, and how many releases it keeps",
     ),
-    ("start", "Start page", "Whether the start page plays the demo loop while the session has no track"),
+    (
+        "start",
+        "Start page",
+        "What the start page plays while the session has no track: the demo, your own script, or nothing",
+    ),
     (
         "timeline",
         "Timeline",
