@@ -13,6 +13,7 @@ use std::collections::HashMap;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{EntryRef, SessionTime};
 use sw_script_api::{EntryPlace, ScriptRunId};
+use sw_scripts::ScriptedSession as _;
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
 

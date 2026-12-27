@@ -80,6 +80,7 @@ impl From<NotStarted> for NotSent {
             NotStarted::Full => "as many scripts run as may".to_owned(),
             NotStarted::Foreign => "nobody agreed to it on this PC".to_owned(),
             NotStarted::Skipped(why) => why.to_string(),
+            NotStarted::Left => "the span was left before it started".to_owned(),
             NotStarted::Refused(why) => why,
         })
     }
