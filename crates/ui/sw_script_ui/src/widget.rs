@@ -8,6 +8,7 @@ use crate::drafts::{Since, Typed};
 use crate::editor::Editor;
 use crate::manage::{Manage, Managed};
 use crate::model::{self, Did, Done, Known, Read};
+use crate::start::{self, AsStart};
 use crate::view::{ScriptAsk, ScriptView};
 use crate::{output, tile};
 use egui::{Context as Window, Id, Ui, WidgetText};
@@ -81,6 +82,14 @@ pub(crate) struct Kept {
     script: Option<u32>,
     /// The text's share of the tile, 0 to 1; `None` for the usual one.
     ratio: Option<f32>,
+    /// Whether it is shown as a start page (SCR-13).
+    #[serde(skip_serializing_if = "is_off")]
+    as_start: bool,
+}
+
+/// Whether a switch the layout keeps is off, which it then leaves out.
+fn is_off(on: &bool) -> bool {
+    !on
 }
 
 /// A window on a thread of its own takes its tiles along; the web has one thread and its promises stay on it.
@@ -95,7 +104,7 @@ impl ScriptWidget {
     #[must_use]
     pub fn of(script: ScriptId) -> Self {
         Self {
-            kept: Kept { script: Some(script.0), ratio: None },
+            kept: Kept { script: Some(script.0), ..Kept::default() },
             ..Self::default()
         }
     }
@@ -170,6 +179,8 @@ struct Tile {
     /// What the person types, as the session keeps it.
     typed: Typed,
     manage: Manage,
+    /// The script as a start page.
+    start: AsStart,
     /// Between the person's text and the other writer's.
     both: SplitState,
     /// What the last request came to.
@@ -194,6 +205,7 @@ impl Tile {
             card: None,
             typed: Typed::default(),
             manage: Manage::default(),
+            start: AsStart::default(),
             both: SplitState::default(),
             last: None,
             unread: None,
@@ -320,7 +332,7 @@ impl Tile {
 
     /// Shows `script` from now on.
     fn open(&mut self, script: ScriptId, kept: &mut Kept) {
-        kept.script = Some(script.0);
+        (kept.script, kept.as_start) = (Some(script.0), false);
         self.forget();
     }
 
@@ -330,7 +342,7 @@ impl Tile {
         (self.scripts, self.view, self.follow, self.card, self.last) = (None, None, None, None, None);
         self.missed = Missed::Nothing;
         self.editor = Editor::default();
-        (self.typed, self.manage) = (Typed::default(), Manage::default());
+        (self.typed, self.manage, self.start) = (Typed::default(), Manage::default(), AsStart::default());
     }
 
     /// Takes what a read brought.
@@ -500,7 +512,12 @@ impl Tile {
     fn draw(&mut self, ui: &mut Ui, kept: &mut Kept) -> Vec<ScriptAsk> {
         let Some(view) = &mut self.view else { return Vec::new() };
         let is_waiting = self.calls.commands_waiting() > 0;
-        let mut asks = tile::strip(ui, view, is_waiting, self.commands.scripts_stay_open().as_deref());
+        let session = self.commands.focused();
+        kept.as_start |= start::take_designed(ui.ctx(), session, view.script());
+        let mut asks = tile::strip(ui, view, (is_waiting, &mut kept.as_start), self.commands.scripts_stay_open().as_deref());
+        if kept.as_start {
+            kept.as_start = self.start.ui(ui, &self.api, view);
+        }
         tile::changed(ui, view, &self.commands);
         // another text, of the person or of another writer, has other commands than the list the person asked for
         self.card = self.card.take().filter(|card| !view.is_edited() && view.info().revision == card.revision);
@@ -553,7 +570,7 @@ mod tests {
     #[test]
     fn the_layout_keeps_the_script_and_the_split_and_no_text() {
         let widget = ScriptWidget {
-            kept: Kept { script: Some(3), ratio: Some(0.5) },
+            kept: Kept { script: Some(3), ratio: Some(0.5), as_start: false },
             ..ScriptWidget::default()
         };
         let saved = serde_json::to_value(&widget).expect("it is saved");

@@ -53,6 +53,7 @@ impl Run {
 impl RunHost {
     /// Waits while the run is paused, and goes on giving signs of life.
     pub(crate) fn hold(&self) {
+        self.stands_still();
         while let Some(max) = self.run.guarding.sleep_max() {
             if self.run.control.hold_for(max) {
                 return;

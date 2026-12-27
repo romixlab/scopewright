@@ -30,5 +30,5 @@ pub use fake::{FakePlay, FakeStage};
 pub use follow::{Stage, follow};
 pub use list::listed;
 pub use stage::{TrackHost, play_told};
-pub use start::StartArea;
+pub use start::{StartArea, StartDesk, StartHost, StartKeeper, Tried, checked_page};
 pub use track::{By, NotStarted, Step, Track, Tracks};

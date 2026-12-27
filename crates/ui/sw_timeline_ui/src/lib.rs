@@ -96,6 +96,8 @@ mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
 mod spotlight;
+mod stage;
+mod stage_panel;
 mod start_page;
 mod start_script;
 mod table;
@@ -159,6 +161,7 @@ pub use selected::{
 };
 pub use shown::{is_pointed, point_at};
 pub use spotlight::give_spotlight;
+pub use stage::{OWN_TITLE, StartShows, give_start_page};
 pub use sw_demo::NAME as DEMO_NAME;
 
 /// Whether `widget` is the timeline panel.
@@ -360,6 +363,7 @@ impl TimelinePanel {
             describers: Arc::clone(commands.describers()),
             snapshots: commands.snapshots(),
             timeline: key,
+            asking: self.api.clone().map(|api| stage::Asking { api, commands: commands.clone() }),
         }
     }
 
@@ -532,11 +536,7 @@ impl Widget for TimelinePanel {
         self.places.keep(drawn, now.records);
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
         // the loop at rest, or in another timeline
-        let state = self
-            .start
-            .transport()
-            .unwrap_or_else(|| transport::State::of(&drawn.view, drawn.run(now), now.records));
-        transport::publish(ui.ctx(), key, state);
+        self.start.publish(ui.ctx(), key, || transport::State::of(&drawn.view, drawn.run(now), now.records));
         transport::now::tell(ui.ctx(), key, (commands.focused(), &drawn.view, self.playback.heard()));
         let (mut chosen, not_drawn) = chosen(ui, shown, card);
         let scripted = scripts::after(&mut self.scripts, (ui, self.api.as_ref(), &commands), (drawn, now), &mut chosen.0);

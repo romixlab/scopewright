@@ -598,6 +598,11 @@ fn widget_ref(widget: &Widget) -> Option<WidgetRefOwned> {
     })
 }
 
+/// The widgets of the current layout.
+pub(crate) fn open_widgets(process: &Process) -> Vec<WidgetRefOwned> {
+    locked(&process.layout).layout().widgets.iter().filter_map(widget_ref).collect()
+}
+
 /// `role` of the session as a layout keeps it.
 fn named_role(role: Wanted) -> NamedRole {
     NamedRole { role: role.role, product: role.product, pin: role.pin }

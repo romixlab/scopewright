@@ -192,7 +192,7 @@ fn fill(session: &Session, folder: &Path, (lanes, projects): (usize, usize)) -> 
 /// The app over a filled session, its files in `folder`.
 fn start(cx: &WindowCx<'_>, folder: PathBuf, load: (usize, usize)) -> Result<Told, Box<dyn Error>> {
     let tool = || sw_settings::tool("0.0.0");
-    let sets = vec![("start.demo_loop".to_owned(), "false".to_owned())];
+    let sets = vec![("start.page".to_owned(), "plain".to_owned())];
     let layered = Layered::load(tool(), Sources::new(&tool(), vc_settings::Files::default(), |_| None, sets));
     let settings = layered.settings().session;
     let calls = scopewright::session::promise_settings(&layered.settings().calls);

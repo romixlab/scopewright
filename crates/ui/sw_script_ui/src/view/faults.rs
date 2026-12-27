@@ -3,7 +3,7 @@
 
 use super::{ScriptAsk, ScriptView, hidden};
 use sw_agent::TileId;
-use sw_script_api::{ScriptRunStateOwned, Severity, TextPlace};
+use sw_script_api::{FindingOwned, ScriptRunStateOwned, Severity, TextPlace};
 
 /// What a message ends with that was found before the last edits.
 const BEFORE_EDITS: &str = " (in the text last saved)";
@@ -17,6 +17,16 @@ pub(crate) struct Fault {
     pub(crate) message: String,
     /// The script cannot run, or ended; else it is a warning.
     pub(crate) is_error: bool,
+}
+
+impl Fault {
+    fn of(finding: &FindingOwned) -> Self {
+        Self {
+            at: finding.error.at,
+            message: finding.error.message.to_string(),
+            is_error: matches!(finding.severity, Severity::Error),
+        }
+    }
 }
 
 /// Which lines of a text are still in the one made from it: those before and those after what was edited.
@@ -61,11 +71,7 @@ impl ScriptView {
             _ => None,
         });
         let report = self.report.as_ref().filter(|report| report.revision == revision);
-        let found = report.into_iter().flat_map(|report| report.findings.iter()).map(|finding| Fault {
-            at: finding.error.at,
-            message: finding.error.message.to_string(),
-            is_error: matches!(finding.severity, Severity::Error),
-        });
+        let found = report.into_iter().flat_map(|report| report.findings.iter()).map(Fault::of);
         let mut faults: Vec<Fault> = failed.into_iter().chain(found).collect();
         if self.is_edited() {
             let lines = Lines::between(&self.kept.text, &self.text);
@@ -76,8 +82,28 @@ impl ScriptView {
                 fault.at.is_some()
             });
         }
+        self.add_as_start(&mut faults);
         faults.extend(hidden::faults(&self.text));
         faults
+    }
+
+    /// Adds to `faults` what a start page may not do. Its check reads the text as it is typed, so it is newer than that of
+    /// the script, and says again what that one found.
+    fn add_as_start(&self, faults: &mut Vec<Fault>) {
+        let Some((of, found)) = &self.as_start else { return };
+        let lines = Lines::between(of, &self.text);
+        for mut fault in found.iter().map(Fault::of) {
+            if let Some(at) = fault.at {
+                fault.at = lines.moved(at);
+                if fault.at.is_none() {
+                    continue;
+                }
+            }
+            let is_same = |other: &Fault| other.at == fault.at && other.message.trim_end_matches(BEFORE_EDITS) == fault.message;
+            if !faults.iter().any(is_same) {
+                faults.push(fault);
+            }
+        }
     }
 
     /// The ask about `fault` to `agent`, with its line of the text shown.

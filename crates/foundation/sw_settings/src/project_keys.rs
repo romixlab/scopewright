@@ -91,6 +91,7 @@ const KEYS: &[(&str, Side)] = &[
     ("updates.connect_timeout", Out),
     ("updates.manifest_timeout", Out),
     ("updates.stall_timeout", Out),
+    ("start.page", Out),
     ("start.demo_loop", Out),
     (
         "timeline.spectrogram_levels",
@@ -395,6 +396,8 @@ mod tests {
         for key in [
             "agents.data_asks",
             "scripts.confirm",
+            "start.page",
+            "start.demo_loop",
             "mcp.socket",
             "undo.step_over",
             "live.memory",
