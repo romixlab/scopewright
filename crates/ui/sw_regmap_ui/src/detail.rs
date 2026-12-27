@@ -2,7 +2,9 @@
 
 use crate::cells::BitCells;
 use crate::editor::RegisterEditor;
-use crate::view::{Beside, digits_room, link};
+use crate::list::{digits_room, link};
+use crate::row::labelled_row;
+use crate::view::Beside;
 use crate::words::{address, digits, fact, hex, parse, short};
 use egui::{Grid, ScrollArea, Ui};
 use std::sync::Arc;
@@ -58,10 +60,7 @@ impl RegisterEditor {
                 .big();
             ui.add(value.state(state.clone()).link(link(register)));
         }
-        ui.horizontal_wrapped(|ui| {
-            Tip::new("In the chip")
-                .text("The register's value as last read")
-                .show(ui.muted_label("in the chip"));
+        labelled_row(ui, ("in the chip", "The register's value as last read"), |ui| {
             let text = raw.map(|raw| hex(register, raw));
             let room = digits_room(text.as_deref().unwrap_or_default());
             let value = Value::new("Raw value", "The register's bits as last read, in hex", Number::text(text, ""));
@@ -76,11 +75,8 @@ impl RegisterEditor {
     /// The value to write, Take back and Write.
     fn new_value(&mut self, ui: &mut Ui, register: &ChipRegister) {
         let is_clearing = register.access == Access::ClearBits;
-        ui.horizontal_wrapped(|ui| {
-            let said = if is_clearing { "to clear" } else { "to write" };
-            Tip::new("New value")
-                .text("What Write sends to the chip; nothing is sent before")
-                .show(ui.muted_label(said));
+        let said = if is_clearing { "to clear" } else { "to write" };
+        labelled_row(ui, (said, "What Write sends to the chip; nothing is sent before"), |ui| {
             let current = self.draft.or_else(|| self.start(register)).map(|raw| hex(register, raw)).unwrap_or_default();
             let about = if is_clearing {
                 "The bits to clear, in hex: a 1 clears its bit"

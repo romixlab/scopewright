@@ -23,5 +23,7 @@ related: [DEC-2]
 - Done: no chip is chosen by itself: a new tile shows no register and no address until the person picks a chip.
 - Done: the tile shows it for the picked chip where it has a map of the app, the project or this PC, with how often
   the register picked is read (I2C-6). Another chip or map starts with nothing read.
+- Done: a group nothing was read of is folded and its header says how many registers it has; a field above the list finds
+  registers by name or address.
 - Done: each transfer goes through the bus's one queue, so it stands on the bus's I2C track.
 - Missing: sending subcommands; reading again on a timer is I2C-6.

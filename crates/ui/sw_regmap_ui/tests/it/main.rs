@@ -280,7 +280,10 @@ fn in_a_narrow_tile_the_list_stands_above_the_register() {
 
 #[test]
 fn a_map_of_the_app_shows_its_groups() {
-    let h = open(ChipMap::from(&BQ769X2), vec![0; 0x100], vec2(900.0, 1500.0));
+    let mut h = open(ChipMap::from(&BQ769X2), vec![0; 0x100], vec2(900.0, 1500.0));
+    assert!(h.query_by_label("Cell 1 Voltage").is_none(), "nothing was read of the group, so it is folded");
+    h.get_by_label("Cells").click();
+    h.run_steps(2);
     let top = |label: &str| h.get_by_label(label).rect().top();
     assert!(top("Cells") < top("Cell 1 Voltage"), "a register stands under the name of its group");
     assert_eq!(shown(&h, "Cell 1 Voltage value"), "– V");

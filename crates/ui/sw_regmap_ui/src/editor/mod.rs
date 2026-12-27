@@ -3,7 +3,7 @@
 use crate::steps::{Step, Steps, cut};
 use std::collections::BTreeMap;
 use std::sync::Arc;
-use sw_regmap::{Access, ChipMap, ChipRegister, ChipValue};
+use sw_regmap::{Access, ChipMap, ChipRegister};
 use ve_device::State;
 
 /// The registers of one chip: what was read of them, and the change a person makes to the one picked.
@@ -21,6 +21,10 @@ pub struct RegisterEditor {
     pub(crate) draft: Option<u32>,
     /// Why the value typed last is none.
     pub(crate) mistyped: Option<String>,
+    /// What a register's name or address must have to be in the list.
+    pub(crate) filter: String,
+    /// The groups a person folded or unfolded, by their place among the groups.
+    folds: BTreeMap<usize, bool>,
 }
 
 /// Whether the chip can be asked now.
@@ -52,8 +56,6 @@ pub struct RegisterRequest {
 pub(crate) struct Shelf {
     /// What stands over it.
     pub title: String,
-    /// Whether each of its registers is a number.
-    pub is_measured: bool,
     /// Their places in the map.
     pub places: Vec<usize>,
 }
@@ -81,6 +83,8 @@ impl RegisterEditor {
             picked: None,
             draft: None,
             mistyped: None,
+            filter: String::new(),
+            folds: BTreeMap::new(),
         }
     }
 
@@ -187,6 +191,25 @@ impl RegisterEditor {
         for step in self.steps.end_any() {
             self.finish(step, Err("no answer came".to_owned()));
         }
+    }
+
+    /// Whether the registers of the group `at` show: as the person chose, else those of a group something was read or
+    /// picked of. All do while a filter is set, and those of a chip that has one group.
+    pub(crate) fn is_open(&self, at: usize) -> bool {
+        if !self.filter.trim().is_empty() || self.shelves.len() < 2 {
+            return true;
+        }
+        let is_used = |place: &usize| {
+            let register = self.map.registers.get(*place);
+            register.is_some_and(|register| self.held.contains_key(&register.address) || self.is_picked(register))
+        };
+        let is_used = || self.shelves.get(at).is_some_and(|shelf| shelf.places.iter().any(is_used));
+        self.folds.get(&at).copied().unwrap_or_else(is_used)
+    }
+
+    /// Shows or folds the registers of the group `at`.
+    pub(crate) fn set_open(&mut self, at: usize, is_open: bool) {
+        self.folds.insert(at, is_open);
     }
 
     /// Asks for a read of `register`, unless it waits for one already.
@@ -363,11 +386,8 @@ fn shelves(map: &ChipMap) -> Vec<Shelf> {
     }
     let rest_title = if map.groups.is_empty() { "Registers" } else { "In no group" };
     let titles = map.groups.iter().map(|group| group.name.as_ref().to_owned()).chain([rest_title.to_owned()]);
-    let is_number = |place: &usize| map.registers.get(*place).is_some_and(|register| matches!(register.value, ChipValue::Number(_)));
     let shelves = titles.zip(grouped.into_iter().chain([rest])).filter(|(_, places)| !places.is_empty());
-    shelves
-        .map(|(title, places)| Shelf { is_measured: places.iter().all(is_number), title, places })
-        .collect()
+    shelves.map(|(title, places)| Shelf { title, places }).collect()
 }
 
 #[cfg(test)]

@@ -30,6 +30,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Register maps are read from and written to TOML files; a mistake is refused with its line (I2C-5).
 - An I2C register read on a timer records its values as a lane and shows them as a chart (I2C-6).
 - The I2C tile shows a chip's registers by name, from any register map of the app, project or PC (I2C-3).
+- A filter finds registers by name or address; groups nothing was read of are folded (I2C-3).
 - `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
 - `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
 - `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).

@@ -359,6 +359,28 @@ fn a_register_in_no_group_has_its_place_in_the_list() {
     let stretch = |name: &'static str, first, last| RegisterGroup { name: name.into(), stretches: vec![(first, last)] };
     map.groups = vec![stretch("Readings", 0, 3), stretch("Nothing yet", 32, 40)];
     let editor = RegisterEditor::new(Arc::new(map));
-    let shelves: Vec<_> = editor.shelves.iter().map(|shelf| (&*shelf.title, shelf.is_measured, &*shelf.places)).collect();
-    assert_eq!(shelves, [("Readings", true, &[0][..]), ("In no group", false, &[1][..])]);
+    let shelves: Vec<_> = editor.shelves.iter().map(|shelf| (&*shelf.title, &*shelf.places)).collect();
+    assert_eq!(shelves, [("Readings", &[0][..]), ("In no group", &[1][..])]);
+}
+
+#[test]
+fn a_group_is_folded_until_something_of_it_was_read_or_picked() {
+    let mut editor = monitor();
+    let cell = register(&editor, 0x14);
+    let of = |editor: &RegisterEditor, address: u16| {
+        let holds = |shelf: &super::Shelf| shelf.places.iter().any(|&place| editor.map().registers[place].address == address);
+        editor.shelves.iter().position(holds).expect("in a group")
+    };
+    let (cells, alarm) = (of(&editor, 0x14), of(&editor, 0x66));
+    assert!(!editor.is_open(cells) && !editor.is_open(alarm), "nothing was read");
+    read(&mut editor, 0x14, &[0x74, 0x0e]);
+    assert!(editor.is_open(cells) && !editor.is_open(alarm));
+    editor.set_open(cells, false);
+    editor.pick(&cell);
+    assert!(!editor.is_open(cells), "the person's own choice holds");
+    editor.filter = "alarm".to_owned();
+    assert!(editor.is_open(cells) && editor.is_open(alarm), "a filter looks into every group");
+
+    let one = chip(vec![number(0, RegisterWidth::One, ByteOrder::HighFirst)], AddressStep::Byte);
+    assert!(RegisterEditor::new(Arc::new(one)).is_open(0), "a chip with one group has nothing to fold");
 }
