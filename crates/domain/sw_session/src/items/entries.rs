@@ -231,6 +231,28 @@ mod tests {
     }
 
     #[test]
+    fn a_check_moves_to_another_stretch_of_its_track_and_undo_puts_it_back() {
+        let mut tapes = tapes();
+        let lane = tapes.record_act(&act(2, 10), doer("agent")).expect("an act");
+        tapes.record_act(&act(2, 90), doer("agent")).expect("an act");
+        let track = TrackRef { run: lane.at.run, track: lane.track };
+        let stretch = |start, end| TimeRange { start: at(start), end: at(end) };
+        let on = |range| TargetOwned::Stretch { track, range };
+        let check = ScriptEntryOwned { runs: EntryRuns::AsCheck, ..script(1) };
+        let id = tapes.put_entry(by(), &on(stretch(12, 20)), &check).expect("put").item;
+        let base = tapes.entries()[0].version;
+        let edit = EntryEdit { to: Some(on(stretch(40, 60))), entry: None };
+        tapes.change_entry(by(), (id, base), edit).expect("moved");
+        let told = |tapes: &Tapes| tapes.entries().iter().map(|entry| (entry.track, entry.range)).collect::<Vec<_>>();
+        assert_eq!(told(&tapes), [(Some(track), Some(stretch(40, 60)))]);
+        assert_eq!(tapes.entries()[0].entry, check, "a move leaves the rest");
+        tapes.undo(by()).expect("undone");
+        assert_eq!(told(&tapes), [(Some(track), Some(stretch(12, 20)))]);
+        tapes.undo(by()).expect("undone");
+        assert!(tapes.entries().is_empty(), "and takes it off");
+    }
+
+    #[test]
     fn an_entry_sits_on_no_item() {
         let refused = tapes().put_entry(
             by(),
