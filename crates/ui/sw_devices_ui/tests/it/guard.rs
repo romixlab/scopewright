@@ -149,6 +149,21 @@ fn a_refusal_marks_only_the_control_it_was_for() {
 }
 
 #[test]
+fn the_age_of_the_last_action_follows_the_clock_not_the_frames() {
+    let bench = Arc::new(FakeBench::new());
+    let mut h = on_card(&bench);
+    let [supply, _] = levels(&bench);
+    bench.acts(action((Event::Lost, &supply), "Scopewright", Outcome::Done));
+    h.run_steps(6);
+    h.get_by_label("supply[1] went to its safe state 3 min ago: Scopewright was lost.");
+    // one frame, ten minutes later
+    let later = h.ctx.input(|input| input.time) + 600.0;
+    h.input_mut().time = Some(later);
+    h.step();
+    h.get_by_label("supply[1] went to its safe state 13 min ago: Scopewright was lost.");
+}
+
+#[test]
 fn a_time_without_a_unit_is_not_sent() {
     let bench = Arc::new(FakeBench::new());
     let mut h = on_card(&bench);
