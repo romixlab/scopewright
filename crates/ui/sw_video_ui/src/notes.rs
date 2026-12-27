@@ -46,15 +46,15 @@ pub struct Told {
 enum Note {
     /// The clip is ready, or it failed.
     Settled(ClipInfoOwned),
-    /// The disk runs short while the clip called so grows.
-    Room(ClipId, String),
+    /// The disk runs short while the clip called `title` grows; one that is drawn waits for the answer.
+    Room { clip: ClipId, title: String, is_drawn: bool },
 }
 
 impl Note {
     fn clip(&self) -> ClipId {
         match self {
             Self::Settled(info) => info.clip,
-            Self::Room(clip, _) => *clip,
+            Self::Room { clip, .. } => *clip,
         }
     }
 }
@@ -67,8 +67,8 @@ pub struct Notes {
     told: Vec<ClipId>,
     /// The clips the person was asked about.
     asked: Vec<ClipId>,
-    /// The line about an agent's film, and the egui time it goes at.
-    quiet: Option<(String, f64)>,
+    /// The line about an agent's film, the clip where that is ready, and the egui time it goes at.
+    quiet: Option<(String, Option<ClipId>, f64)>,
 }
 
 impl Notes {
@@ -81,14 +81,15 @@ impl Notes {
         // removed, or answered at another place
         self.list.retain(|note| match note {
             Note::Settled(info) => is_listed(&info.clip),
-            Note::Room(clip, _) => asking.contains(clip),
+            Note::Room { clip, .. } => asking.contains(clip),
         });
-        self.quiet.take_if(|(_, until)| *until <= now);
+        self.quiet.take_if(|(.., until)| *until <= now);
         for told in clips {
             let clip = told.info.clip;
             if asking.contains(&clip) && !self.asked.contains(&clip) {
                 self.asked.push(clip);
-                self.list.push(Note::Room(clip, told.info.title.to_string()));
+                let is_drawn = matches!(told.info.state, ClipStateOwned::Rendering(_));
+                self.list.push(Note::Room { clip, title: told.info.title.to_string(), is_drawn });
             }
             let is_settled = matches!(told.info.state, ClipStateOwned::Ready(_) | ClipStateOwned::Failed { .. });
             if !is_settled || self.told.contains(&clip) {
@@ -96,7 +97,10 @@ impl Notes {
             }
             self.told.push(clip);
             match &told.by {
-                Some(who) => self.quiet = Some((quiet(who, &told.info), now + QUIET_STAYS)),
+                Some(who) => {
+                    let ready = matches!(told.info.state, ClipStateOwned::Ready(_)).then_some(clip);
+                    self.quiet = Some((quiet(who, &told.info), ready, now + QUIET_STAYS));
+                }
                 None => self.list.push(Note::Settled(told.info.clone())),
             }
         }
@@ -109,13 +113,22 @@ impl Notes {
         self.quiet.is_some()
     }
 
-    /// Draws the quiet line about an agent's film, while there is one, in the bottom bar.
-    pub fn show_quiet(&self, ui: &mut Ui) {
-        let Some((text, until)) = &self.quiet else { return };
+    /// Draws the quiet line about an agent's film, while there is one, in the bottom bar. What the person asked: a film that
+    /// is clicked is kept.
+    pub fn show_quiet(&self, ui: &mut Ui) -> Option<NoteAsk> {
+        let (text, ready, until) = self.quiet.as_ref()?;
         let left = until - ui.input(|input| input.time);
         ui.ctx().request_repaint_after(Duration::try_from_secs_f64(left).unwrap_or_default());
-        let line = ui.muted_label(text.as_str());
-        Tip::new(text.as_str()).text("The video of an agent is over. The agent has it").show(line);
+        let Some(clip) = *ready else {
+            let line = ui.muted_label(text.as_str());
+            Tip::new(text.as_str()).text("The video of an agent is over").show(line);
+            return None;
+        };
+        let line = ui.link(text.as_str());
+        let about =
+            "Shows the video of the agent in its folder and keeps it. Else it goes as the app closes, unless the agent wants the file";
+        let line = Tip::new(text.as_str()).text(about).show(line);
+        line.clicked().then_some(NoteAsk::Folder(clip))
     }
 
     /// Draws the notes over the lower right of the window `ctx` draws, the newest lowest; `keep_free` is the setting
@@ -131,7 +144,7 @@ impl Notes {
             .anchor(Align2::RIGHT_BOTTOM, offset);
         let done = area.show(ctx, |ui| stack(ui, &t, &self.list, keep_free)).inner;
         let (clip, ask) = done?;
-        let is_over = matches!(ask, None | Some(NoteAsk::GoOn(_) | NoteAsk::Stop(_) | NoteAsk::Delete(_)));
+        let is_over = matches!(ask, None | Some(NoteAsk::GoOn(_) | NoteAsk::Stop(_)));
         if is_over {
             self.list.retain(|note| note.clip() != clip);
         }
@@ -159,7 +172,7 @@ fn stack(ui: &mut Ui, t: &Tokens, list: &[Note], keep_free: Bytes<u64>) -> Optio
         for note in notes {
             let used = match note {
                 Note::Settled(info) => settled(ui, t, info),
-                Note::Room(clip, title) => room(ui, t, (*clip, title), keep_free),
+                Note::Room { clip, title, is_drawn } => room(ui, t, (*clip, title, *is_drawn), keep_free),
             };
             done = used.or(done);
         }
@@ -252,15 +265,28 @@ fn buttons(ui: &mut Ui, info: &ClipInfoOwned) -> Option<NoteAsk> {
     row.inner
 }
 
-/// Draws the question about the disk while the `clip` called `title` grows.
-fn room(ui: &mut Ui, t: &Tokens, (clip, title): (ClipId, &str), keep_free: Bytes<u64>) -> Option<Done> {
+/// Draws the question about the disk while the `clip` called `title` grows, or while its drawing waits.
+fn room(ui: &mut Ui, t: &Tokens, (clip, title, is_drawn): (ClipId, &str, bool), keep_free: Bytes<u64>) -> Option<Done> {
+    let (now, goes_on, stops) = if is_drawn {
+        (
+            "The video waits until you answer, and is given up at the last 1 GB",
+            "Draws on. You are not asked again for this video",
+            "Gives the video up: no file is left",
+        )
+    } else {
+        (
+            "The video goes on until you answer, and ends by itself at the last 1 GB",
+            "Films on. You are not asked again for this video",
+            "Ends the video and keeps what it has",
+        )
+    };
     toned(ui, t, Tone::Warn, |ui| {
         ui.strong(format!("Less than {} is left on the disk. Go on with the video?", size(keep_free)));
-        ui.muted_label(format!("{title}. The video goes on until you answer, and ends by itself at the last 1 GB"));
+        ui.muted_label(format!("{title}. {now}"));
         let row = ui.horizontal(|ui| {
-            let goes_on = ActionButton::new("Go on", "Films on. You are not asked again for this video");
+            let goes_on = ActionButton::new("Go on", goes_on);
             let goes_on = ui.add(goes_on).clicked().then_some(NoteAsk::GoOn(clip));
-            let stops = ActionButton::new("Stop", "Ends the video and keeps what it has");
+            let stops = ActionButton::new("Stop", stops);
             ui.add(stops).clicked().then_some(NoteAsk::Stop(clip)).or(goes_on)
         });
         row.inner.map(|ask| (clip, Some(ask)))

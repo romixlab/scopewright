@@ -415,11 +415,12 @@ impl Window {
         let slots = slots
             .bottom_left(record::item(&transport))
             .bottom_content(record::TRANSPORT, |ui| pressed.set(transport.ui(ui)));
-        let slots = with_timeline_bar(slots, timeline, ui.ctx());
+        // a bar too narrow for all folds its left from the last on: the films and their stop buttons go late
         let slots = match self.films.as_mut() {
             Some(films) => films.chips(slots, ui.ctx()),
             None => slots,
         };
+        let slots = with_timeline_bar(slots, timeline, ui.ctx());
         let slots = storage
             .into_iter()
             .chain(edit::waiting_item(waits))

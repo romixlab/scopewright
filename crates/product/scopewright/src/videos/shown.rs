@@ -189,7 +189,9 @@ impl Shown {
         for film in &self.running {
             asked = chip(ui, film).or(asked);
         }
-        self.notes.show_quiet(ui);
+        if let Some(ask) = self.notes.show_quiet(ui) {
+            self.follow_note(ui.ctx(), (commands, calls), ask);
+        }
         match asked {
             Some(ChipAsk::Stop(clip)) => {
                 let caller = commands.caller();
@@ -362,7 +364,8 @@ async fn copy_for_sending(commands: Commands, clip: ClipId) -> Result<Option<Str
     let caller = commands.caller();
     let cx = caller.cx();
     let picture = caller.picture();
-    let to = sw_api::sw_api_types::cut_text(&copy.to_string_lossy());
+    let to = copy.to_str().map(ToOwned::to_owned).and_then(|to| ww_api::prelude::MaxLen::new(to).ok());
+    let to = to.ok_or("The path of the copy is too long, or no text")?;
     picture.video().save(&cx, clip, to, SavedSounds::Mix).await.map_err(|why| why.to_string())?;
     Ok(Some(format!("{name}, beside the video. It has one sound")))
 }

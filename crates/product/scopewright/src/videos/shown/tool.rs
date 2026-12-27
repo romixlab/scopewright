@@ -228,11 +228,16 @@ fn stop(commands: &Commands, calls: &Runtime, clip: ClipId) -> Starting {
 
 /// Tells in the window `here`, which `ctx` draws, why a film the person wanted there did not begin.
 fn follow_starting(ctx: &Context, here: WindowId) {
+    if Across::of(ctx).with(|shared: &mut Shared| shared.starting.is_empty()) {
+        return;
+    }
+    let open: Vec<WindowId> = scene::windows(ctx).iter().map(|shown| shown.id).collect();
     let (failed, is_waiting) = Across::of(ctx).with(|shared: &mut Shared| {
         let mut failed = Vec::new();
         shared.starting.retain_mut(|(window, title, starting)| {
             if *window != here {
-                return true;
+                // a window that closed asks no more: its call is let go once it is answered
+                return open.contains(window) || starting.take().is_none();
             }
             match starting.take() {
                 Some(Ok(_)) => false,

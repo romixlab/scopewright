@@ -6,6 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use sw_api::sw_api_types::{cut_list, cut_text};
 use sw_api::sw_picture_api::video::{ClipEnd, ClipId, ClipInfoOwned, ClipSound, ClipStateOwned};
+use sw_api::sw_session_api::JobId;
 use sw_video_ui::{NoteAsk, Notes, Told};
 use ww_si::{Bytes, Count};
 
@@ -20,7 +21,7 @@ struct Window {
 fn draw(s: &mut Window, ui: &mut Ui) {
     let now = ui.input(|input| input.time);
     s.notes.follow(now, &s.clips, &s.asking);
-    s.notes.show_quiet(ui);
+    s.asked.extend(s.notes.show_quiet(ui));
     s.asked.extend(s.notes.show(ui.ctx(), Bytes::new(10 << 30)));
 }
 
@@ -45,9 +46,12 @@ fn a_saved_video_is_told_with_its_four_buttons() {
             NoteAsk::Delete(one)
         ]
     );
+    h.get_by_label("Video saved, 0:42, 9.1 MB");
+    h.state_mut().clips.clear();
+    h.run_steps(2);
     assert!(
         h.query_by_label("Video saved, 0:42, 9.1 MB").is_none(),
-        "the note goes with the video, and comes once"
+        "the note goes with the video, once that is gone"
     );
 }
 
@@ -90,6 +94,24 @@ fn a_film_of_an_agent_gets_a_quiet_line_for_a_while() {
     // the harness steps a quarter of a second
     h.run_steps(60);
     assert!(h.query_by_label("claude filmed Timeline, 0:42").is_none());
+}
+
+#[test]
+fn a_click_on_the_line_about_an_agents_film_shows_and_keeps_it() {
+    let mut h = told(saved(1));
+    h.state_mut().clips = vec![Told { info: saved(2), by: Some("claude".to_owned()) }];
+    h.run_steps(2);
+    h.get_by_label("claude filmed Timeline, 0:42").click();
+    h.run_steps(4);
+    assert_eq!(h.state().asked, [NoteAsk::Folder(ClipId(2))]);
+}
+
+#[test]
+fn a_drawn_video_says_that_it_waits_and_that_a_stop_gives_it_up() {
+    let mut h = told(clip(1, ClipStateOwned::Rendering(JobId(1))));
+    h.state_mut().asking = vec![ClipId(1)];
+    h.run_steps(2);
+    h.get_by_label_contains("The video waits until you answer, and is given up at the last 1 GB");
 }
 
 #[test]
