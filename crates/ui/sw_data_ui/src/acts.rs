@@ -134,7 +134,7 @@ const WORDS: [Words; 23] = [
         act: Act::FromSelection,
         label: "From selection",
         icon: ph::SELECTION_PLUS,
-        help: "Shows the timeline: a right-click on a span selected there offers to make a table of it",
+        help: "Shows the timeline: right-click a selected span there to make a table of it",
         off: None,
     },
     Words {
