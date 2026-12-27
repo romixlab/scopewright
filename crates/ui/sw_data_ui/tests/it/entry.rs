@@ -18,7 +18,8 @@ use sw_chart_board::{Board, TableSpec};
 use sw_chart_tables::TableChart;
 use sw_commands::SettledTasks;
 use sw_data::files::{Elsewhere, FileWriter, TextFile};
-use sw_data_ui::{EntryPanel, FindElsewhere, InFront, Reader};
+use sw_data_ui::{DataWish, EntryPanel, FindElsewhere, InFront, Reader, StepsMenu};
+use sw_modules::InUse;
 use ww_version::{FullVersionOwned, VersionOwned};
 
 const GAIN: &str = "data/gain";
@@ -361,4 +362,37 @@ fn an_entry_of_another_place_is_shown_from_there() {
     put(Some(stored()));
     project.changed(&mut h);
     assert!(counts(&h, "7 rows"));
+}
+
+/// The steps of a program stand beside the app's own, each under the name of its module; a choice only asks for its view.
+#[test]
+fn the_menu_of_a_table_offers_the_steps_of_every_module_in_use() {
+    let project = Project::new();
+    project.begin("gain", 5).finish().expect("whole");
+    let own = InUse::own().steps.remove(0);
+    let mut program = own.clone();
+    program.is_program = true;
+    ("Lab filters".clone_into(&mut program.label), "org.example.filters".clone_into(&mut program.id));
+    program.offers.truncate(1);
+    "Even out".clone_into(&mut program.offers[0].label);
+    let step = program.offers[0].id.clone();
+    let modules = move || vec![own.clone(), program.clone()];
+    let menu = StepsMenu::new(modules);
+    let board = Arc::new(Board::default().beside());
+    let mut h = project.tile_as(GAIN, &board, |panel| panel.with_steps(menu));
+    let open = |h: &mut Harness<'static, EntryPanel>, choose: &str| {
+        h.get_by_label_contains("Steps ").click();
+        h.run_steps(4);
+        assert!(h.query_by_label("Lab filters").is_some() && h.query_by_label("a program").is_some());
+        h.get_by_label(choose).click();
+        h.run_steps(4);
+        h.state_mut().take_wish()
+    };
+    let Some(DataWish::StepOf(path, chosen)) = open(&mut h, "Even out") else {
+        panic!("a step was chosen")
+    };
+    assert_eq!((path, chosen.module.as_str(), chosen.step), (at(GAIN).path, "org.example.filters", step));
+    assert_eq!(open(&mut h, "Several steps, as a recipe"), Some(DataWish::Recipe(at(GAIN).path)));
+    assert_eq!(h.state_mut().take_wish(), None, "asked once");
+    assert!(project.tile(GAIN).query_by_label_contains("Steps ").is_none(), "none where nothing runs on it");
 }

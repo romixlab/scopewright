@@ -5,9 +5,10 @@ use crate::made::{self, SCRIPT};
 use egui::{Key, Rect, Theme, vec2};
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use egui_kittest::{Harness, Node, SnapshotResults};
+use std::sync::Arc;
 use sw_api::sw_api_types::DataPathOwned;
-use sw_api::sw_data_api::{EntryKindOwned, OldItems};
-use sw_data_ui::{DATA_TITLE, DataPanel, DataWish, EMPTY_TITLE};
+use sw_api::sw_data_api::{EntryKindOwned, OldItems, OriginOwned};
+use sw_data_ui::{DATA_TITLE, DataPanel, DataWish, EMPTY_TITLE, ReadDetail};
 use sw_settings::project_keys;
 use ve_widget::WidgetInfo;
 use ww_api::prelude::MaxLen;
@@ -274,6 +275,29 @@ fn the_inspector_shows_the_entry_picked() {
     click(&mut h, "burn-in, program");
     click(&mut h, "Open");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(Some(SCRIPT))));
+}
+
+#[test]
+fn a_recipe_opens_its_panel_and_so_does_a_table_that_one_made() {
+    let recipe = made::entry("data/recipes/usual", EntryKindOwned::Recipe { steps: Count::new(3) }, 400);
+    let result = made::entry("data/fits/one", made::table(5), 900);
+    let details = made::details();
+    let by_recipe: ReadDetail = Arc::new(move |api, asked| {
+        let detail = details(api, asked);
+        Box::pin(async move {
+            let mut detail = detail.await?;
+            detail.entry.origin = OriginOwned::Recipe;
+            Ok(detail)
+        })
+    });
+    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(vec![recipe, result], 0), by_recipe));
+    click(&mut h, "recipes/usual, 3 steps");
+    click(&mut h, "Open");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Recipe(path("data/recipes/usual"))));
+    click(&mut h, "fits/one, 5 rows");
+    h.run_steps(60);
+    click(&mut h, "Open its recipe");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Recipe(path("data/fits/one"))));
 }
 
 /// Every action that cannot run stays in sight, off, and its card says why in words.

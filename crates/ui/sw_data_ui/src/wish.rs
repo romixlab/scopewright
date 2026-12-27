@@ -4,6 +4,7 @@
 use sw_across::Across;
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId};
 use sw_api::sw_script_api::ScriptId;
+use sw_recipe_ui::StepName;
 
 /// What a click on the Data page asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -18,6 +19,10 @@ pub enum DataWish {
     Elsewhere(DataRefOwned),
     /// Open the view that runs a step on this entry of the project.
     Step(DataPathOwned),
+    /// Open that view with this step, which the person chose in the menu of the table there.
+    StepOf(DataPathOwned, StepName),
+    /// Open the panel of the recipe there, of the one that made the table there, or of a new one on that table.
+    Recipe(DataPathOwned),
     /// Open the settings of the project, in the Settings window.
     Settings,
     /// Open the tile of this script, or one that offers a new script.

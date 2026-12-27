@@ -2,7 +2,7 @@
 
 use super::columns::{Picks, refusal};
 use super::drawn::Setting;
-use super::found::{self, Units, listed};
+use super::found::{self, Units};
 use super::layers::Layers;
 use super::run::{About, Question, Runner};
 use super::{State, StepView, StepWish, Work};
@@ -12,7 +12,7 @@ use eventfull_dataset::{Column, ColumnIndex, Columns};
 use eventfull_step_api::{InputInfoOwned, NeedOwned};
 use std::sync::Arc;
 use sw_module_form::Refused;
-use sw_recipe_ui::said;
+use sw_recipe_ui::{listed, said};
 use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 

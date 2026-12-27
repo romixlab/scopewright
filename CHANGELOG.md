@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A recipe opens in a tile: its steps move by a drag, are on or off, and show settings and findings (DATA-20).
+- The menu Steps at a table offers the steps of every module in use, under its name (DATA-17).
+- A result whose module is gone or another one says that it cannot be made again, and stays (DATA-20).
 - A step tells of what it did not find the most that can be there (DATA-17, DATA-20).
 - "Run a step" at a table opens a tile that tries a step and keeps its result (DATA-17).
 - `data.recipes` keeps steps in their order, tries them and runs them on any table, as one undo step (DATA-20).

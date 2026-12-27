@@ -2,7 +2,7 @@
 
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_script_api::ScriptId;
-use sw_data_ui::{EntryWidget, StepWidget};
+use sw_data_ui::{EntryWidget, RecipeWidget, StepName, StepWidget};
 use sw_script_ui::ScriptWidget;
 use ve_app::prelude::Widget;
 use ve_app::{At, Shell, Side};
@@ -20,9 +20,21 @@ pub(crate) fn open_entry(shell: &mut Shell, path: &DataPathOwned) {
     open(shell, Box::new(EntryWidget::of(path)));
 }
 
-/// Opens the tile that runs a step on the table at `path` of the project beside the list.
-pub(crate) fn open_step(shell: &mut Shell, path: &DataPathOwned) {
-    open(shell, Box::new(StepWidget::of(path)));
+/// Opens the tile that runs a step on the table at `path` of the project beside the list: `step` where one was chosen.
+pub(crate) fn open_step(shell: &mut Shell, path: &DataPathOwned, step: Option<StepName>) {
+    let tile = StepWidget::of(path);
+    open(
+        shell,
+        Box::new(match step {
+            Some(step) => tile.with_step(step),
+            None => tile,
+        }),
+    );
+}
+
+/// Opens the panel of the recipe at `path` of the project, or of the one for the table there, beside the list.
+pub(crate) fn open_recipe(shell: &mut Shell, path: &DataPathOwned) {
+    open(shell, Box::new(RecipeWidget::of(path)));
 }
 
 /// Opens the tile of the entry `at` of this PC or of a place attached, beside the list.

@@ -13,6 +13,7 @@ mod map;
 mod page;
 mod places;
 mod plot;
+mod recipe_tile;
 mod settings;
 mod step;
 mod step_tile;

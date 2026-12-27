@@ -4,7 +4,6 @@
 
 use super::columns::{Given, given_at};
 use super::layers::{self, Layers};
-use sw_recipe_ui as words;
 use crate::open::OpenTable;
 use crate::reading::{Reader, Reading};
 use core::ops::ControlFlow;
@@ -68,7 +67,7 @@ pub(super) struct Fault {
 impl Fault {
     /// One of the step as a whole.
     pub(super) fn of_step(text: &str) -> Self {
-        Self { about: About::Step, text: words::said(text) }
+        Self { about: About::Step, text: sw_recipe_ui::said(text) }
     }
 }
 
@@ -235,9 +234,9 @@ fn fault(error: &StepError, question: &Question) -> Fault {
         JobErrorOwned::Setting { group, reason, .. } if !question.settings.iter().any(|set| set.group == *group) => Fault::of_step(reason),
         JobErrorOwned::Setting { group, field, reason } => Fault {
             about: About::Setting { group: group.clone(), field: field.clone() },
-            text: words::said(reason),
+            text: sw_recipe_ui::said(reason),
         },
-        JobErrorOwned::Unfit { place, reason } => Fault { about: about(*place, question), text: words::said(reason) },
+        JobErrorOwned::Unfit { place, reason } => Fault { about: about(*place, question), text: sw_recipe_ui::said(reason) },
         other => Fault::of_step(&other.to_string()),
     }
 }

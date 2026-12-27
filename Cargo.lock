@@ -9471,8 +9471,19 @@ dependencies = [
 name = "sw_recipe_ui"
 version = "0.37.0-beta.2"
 dependencies = [
+ "egui",
  "eventfull_table_api",
+ "serde_json",
+ "sw_api",
+ "sw_module_form",
+ "sw_modules",
  "sw_panels",
+ "sw_recipes",
+ "ve_basics",
+ "ve_theme",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]

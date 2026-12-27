@@ -41,6 +41,8 @@ pub(crate) struct Inspector {
     failed: Option<String>,
     /// Why the last way back did not work.
     refused: Option<String>,
+    /// The entry whose recipe is to open, until the page takes it.
+    recipe: Option<DataPathOwned>,
 }
 
 impl Inspector {
@@ -54,6 +56,7 @@ impl Inspector {
             shown: None,
             failed: None,
             refused: None,
+            recipe: None,
         }
     }
 
@@ -102,6 +105,11 @@ impl Inspector {
         self.shown.as_ref().map(|shown| shown.entry.note.as_str())
     }
 
+    /// The entry of the project whose recipe was asked for since the last call.
+    pub(crate) fn take_recipe(&mut self) -> Option<DataPathOwned> {
+        self.recipe.take()
+    }
+
     /// Draws what is known of `picked` under its headings.
     pub(crate) fn ui(&mut self, ui: &mut Ui, picked: Option<&EntryInfoOwned>) {
         for why in [&self.failed, &self.refused].into_iter().flatten() {
@@ -117,6 +125,10 @@ impl Inspector {
             Some(draw::Did::MoreColumns) => self.ask(ui.ctx(), DetailAsked::more_columns),
             Some(draw::Did::MoreVersions) => self.ask(ui.ctx(), DetailAsked::more_versions),
             Some(draw::Did::GoBack(version)) => self.go_back(version),
+            Some(draw::Did::OpenRecipe) => {
+                let here = self.asked.as_ref().filter(|asked| asked.place == DataPlaceOwned::Project);
+                self.recipe = here.map(|asked| asked.path.clone());
+            }
             None => {}
         }
     }

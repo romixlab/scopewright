@@ -8,9 +8,13 @@ code:
   - crates/contracts/sw_items/src/recipe.rs
   - crates/domain/sw_recipes
   - crates/domain/sw_commands/src/data_recipes.rs
+  - crates/ui/sw_recipe_ui
+  - crates/ui/sw_data_ui/src/recipe.rs
 tests:
   - crates/domain/sw_recipes/tests/it
   - crates/tests/sw_commands_tests/tests/it/data_steps/recipes.rs
+  - crates/ui/sw_recipe_ui/src
+  - crates/ui/sw_data_ui/tests/it/recipe_tile.rs
 related: [DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 ---
 
@@ -19,6 +23,9 @@ related: [DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 - Done: the result is a new table and one step of undo. It names the tables it read, and per step the version, the settings and what it found. The table it ran on never changes.
 - Done: a result is stale once a table it read is another or longer, once its recipe does another thing, or once a table it read is stale itself.
 - Done: `data.recipes` has `get`, `put`, `try_recipe`, `run`, `tried` and `made`. A recipe with a program on the network counts as outbound.
+- Done: a recipe opens in a tile. Its steps move by a drag or by buttons, are on or off, and have their settings as a form. Notes, doubts and what each found stand at the step.
+- Done: the tile tries the steps, keeps their result and keeps the recipe. Nothing runs without a click.
+- Done: a result whose module or step is gone, or whose program is of another version, says that it cannot be made again. The table and all it says of its steps stay.
+- Left: the tables and columns of a step cannot be chosen in the tile, only be left to the step.
 - Left: a recipe kept on this PC, for every project (DATA-8).
-- Left: a view of a recipe with its steps, their switches and their settings.
 - Left: a table over 64 MiB in memory.

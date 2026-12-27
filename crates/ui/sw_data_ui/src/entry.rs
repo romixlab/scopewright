@@ -9,13 +9,15 @@ use crate::followed::{FindElsewhere, Followed, InFront, Look, Opened};
 use crate::map::MapView;
 use crate::open::{OpenGrid, OpenTable, name_of};
 use crate::reading::Reader;
+use crate::step::{StepsMenu, StepsWish};
 use crate::table::TableTile;
 use crate::viewers::FileView;
+use crate::wish::DataWish;
 use egui::{Id, Ui, WidgetText};
 use eventfull_dataset::{GridSource, StoredCells};
 use serde::{Deserialize, Serialize};
 use std::sync::Arc;
-use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, WidgetSourceOwned};
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, SessionId, WidgetSourceOwned};
 use sw_chart_board::{Board, ChartTile, TableSpec};
 use sw_chart_tables::TableChart;
 use sw_panels::{Api, WidgetKind};
@@ -36,6 +38,9 @@ inventory::submit!(WidgetKind {
     traits: &[],
     spawn: |source| Box::new(EntryWidget::on(source)),
 });
+
+/// Tells the session in front in a window.
+type Session = Box<dyn Fn() -> SessionId + Send>;
 
 /// What the tile shows.
 enum Shown {
@@ -75,6 +80,8 @@ pub struct EntryPanel {
     shown: Shown,
     /// The chart in the place of the plot of a table, as [TableTile::chart] has it.
     chart: String,
+    /// The menu of the steps for a table; none where nothing runs on it.
+    steps: Option<StepsMenu>,
     /// The tile as the commands `charts.set` and `charts.tiles` reach it, once it has a frame.
     tile: Option<Arc<ChartTile<TableSpec>>>,
 }
@@ -87,8 +94,25 @@ impl EntryPanel {
             reader,
             shown: Shown::Opening,
             chart: String::new(),
+            steps: None,
             tile: None,
         }
+    }
+
+    /// The same entry with the menu `steps` where it is a table.
+    #[must_use]
+    pub fn with_steps(self, steps: StepsMenu) -> Self {
+        Self { steps: Some(steps), ..self }
+    }
+
+    /// What was chosen in the menu of the steps since the last call, as the app is asked for it.
+    pub fn take_wish(&mut self) -> Option<DataWish> {
+        let Shown::Table(table) = &mut self.shown else { return None };
+        let path = self.followed.at().path.clone();
+        Some(match table.take_step()? {
+            StepsWish::Step(step) => DataWish::StepOf(path, step),
+            StepsWish::Recipe => DataWish::Recipe(path),
+        })
     }
 
     /// The tile of the entry at the same path of `place`, another than the project, which `find` finds. It is only read, and
@@ -220,6 +244,9 @@ impl EntryPanel {
                             Some(project) => tile.of_project(project),
                             None => tile,
                         });
+                        if let Some(steps) = &self.steps {
+                            tile = Box::new(tile.with_steps(steps.clone()));
+                        }
                         tile.set_chart(&self.chart);
                         tile
                     }
@@ -273,6 +300,9 @@ pub struct EntryWidget {
     /// The open charts of tables, which commands set.
     #[serde(skip)]
     board: Option<Arc<Board<TableSpec>>>,
+    /// Tells the session in front in the tile's window.
+    #[serde(skip)]
+    session: Option<Session>,
     #[serde(skip)]
     home: sw_panels::Home,
 }
@@ -317,13 +347,16 @@ impl Widget for EntryWidget {
         // the same tile, in another window: a command knows it by its number
         let tile = self.panel.take().and_then(|panel| panel.tile);
         self.board = sw_panels::commands(cx).map(|commands| commands.table_board());
+        self.session = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as Session);
         self.panel = self.at().and_then(|path| {
             let commands = sw_panels::commands(cx)?;
             let api = sw_panels::api(cx, &self.home)?;
             let reader = Reader::new(api.runtime().clone(), commands.tasks());
             let panel = EntryPanel::new(api, reader, InFront::of(cx)?, path).with_chart(self.chart.clone());
             Some(if self.place == Place::Project {
-                EntryPanel { tile, ..panel }
+                let modules = commands.clone();
+                let steps = StepsMenu::new(move || modules.modules_in_use().steps);
+                EntryPanel { tile, ..panel.with_steps(steps) }
             } else {
                 panel.in_place(self.place.asked(), commands.elsewhere())
             })
@@ -361,6 +394,10 @@ impl Widget for EntryWidget {
             return;
         }
         sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), EntryPanel::ui);
+        let wish = self.panel.as_mut().and_then(EntryPanel::take_wish);
+        if let (Some(wish), Some(session)) = (wish, &self.session) {
+            crate::wish::tell(ui.ctx(), session(), wish);
+        }
         self.keep();
     }
 

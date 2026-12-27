@@ -28,6 +28,8 @@ pub(super) enum Did {
     MoreColumns,
     MoreVersions,
     GoBack(EntryRef),
+    /// Open the recipe that made it.
+    OpenRecipe,
 }
 
 /// A heading with what stands under it.
@@ -97,7 +99,7 @@ fn under(ui: &mut Ui, heading: Heading, detail: &Detail) -> Option<Did> {
         Heading::Conditions | Heading::Columns | Heading::Notes if is_file => drop(ui.muted_label(untold(&entry.info, heading))),
         Heading::Conditions => conditions(ui, entry),
         Heading::Columns => return columns(ui, detail),
-        Heading::Origin => origin(ui, entry),
+        Heading::Origin => return origin(ui, entry),
         Heading::Versions => return versions(ui, detail),
         Heading::Notes if entry.note.is_empty() => drop(ui.muted_label("No note")),
         Heading::Notes => drop(ui.label(shown(&entry.note))),
@@ -197,7 +199,7 @@ fn along(axis: &AxisInfoOwned) -> String {
     format!("{ends}, {} places{steps}", axis.count.get())
 }
 
-fn origin(ui: &mut Ui, entry: &EntryDetailOwned) {
+fn origin(ui: &mut Ui, entry: &EntryDetailOwned) -> Option<Did> {
     let says = match &entry.origin {
         OriginOwned::Written => "Written row by row, or cell by cell".to_owned(),
         OriginOwned::Imported { file } => format!("Imported from {}", shown_name(file)),
@@ -215,6 +217,11 @@ fn origin(ui: &mut Ui, entry: &EntryDetailOwned) {
     if let Some(stale) = &entry.stale {
         ve_theme::props::notice(ui, Tone::Warn, shown(stale));
     }
+    if entry.origin != OriginOwned::Recipe {
+        return None;
+    }
+    let open = ActionButton::new("Open its recipe", "Shows the steps that made it, their settings and what each found.");
+    ui.add(open).clicked().then_some(Did::OpenRecipe)
 }
 
 fn versions(ui: &mut Ui, detail: &Detail) -> Option<Did> {

@@ -10,9 +10,24 @@ license.workspace = true
 publish = false
 
 [dependencies]
+egui = { workspace = true }
 # a number with its error, and how long a sentence of a module may be
 eventfull_table_api = { workspace = true, features = ["std"] }
+serde_json = { workspace = true }
+# the area data.recipes, called through the gate as an agent would
+sw_api = { workspace = true, features = ["local"] }
+# the settings of a step, and the modules in use
+sw_module_form = { workspace = true }
+sw_modules = { workspace = true }
 sw_panels = { workspace = true }
+# what a step lacks to run as it did
+sw_recipes = { workspace = true }
+ve_basics = { workspace = true }
+ve_theme = { workspace = true, features = ["phosphor"] }
+# why a command was refused
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [lints]
 workspace = true

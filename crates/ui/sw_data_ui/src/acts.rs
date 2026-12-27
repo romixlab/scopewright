@@ -402,7 +402,9 @@ const fn off_to_open(entry: &EntryInfoOwned) -> Option<&'static str> {
     match (&entry.kind, &entry.state) {
         (EntryKindOwned::Script { .. } | EntryKindOwned::Setting, _) => None,
         (_, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read. An older version may be whole"),
-        (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } | EntryKindOwned::File { .. }, _) => None,
+        (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } | EntryKindOwned::File { .. } | EntryKindOwned::Recipe { .. }, _) => {
+            None
+        }
         _ => Some(ONLY_LISTED),
     }
 }
