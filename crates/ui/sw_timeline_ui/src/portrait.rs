@@ -1,10 +1,13 @@
 //! A view drawn for a picture alone, on no screen (AI-33): the lane of a track over a span, or two series against each
 //! other with the playhead at a time. `picture.take` asks the app for it; no view of the person moves, and none is needed.
+//! A film of recorded time (PLAT-83) moves the playhead of one from frame to frame.
 
 use crate::exporting::ticks;
 use crate::lanes_picture::Lanes;
 use crate::looked::{Looked, On, whole};
 use crate::xy::Path;
+use sw_api::sw_picture_api::video::Scene;
+use sw_api_types::ww_si::Nanos;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackPair};
 use sw_capture::Tick;
 use sw_commands::Commands;
@@ -16,6 +19,30 @@ pub struct Portrait {
     view: View,
     title: String,
     of: PictureOf,
+    /// What moves with the playhead of a film; `None` of a picture.
+    film: Option<Film>,
+}
+
+/// The time a film shows.
+#[derive(Clone, Copy)]
+struct Film {
+    /// What the playhead moves over.
+    span: TimeRange,
+    /// The time a view that moves along shows at once.
+    follows: Option<Nanos<u64>>,
+}
+
+impl Film {
+    /// The time the view shows with the playhead `at` a time: it stands in the middle, and less at both ends of the span.
+    fn window(self, at: SessionTime) -> TimeRange {
+        let (start, end) = (self.span.start.raw(), self.span.end.raw());
+        let whole = end.saturating_sub(start);
+        let shown = self.follows.map_or(whole, |follows| i64::try_from(follows.get()).unwrap_or(i64::MAX).min(whole));
+        // `shown` is at most the span, so the last start is never before the first
+        let from = at.raw().saturating_sub(shown / 2).min(end.saturating_sub(shown)).max(start);
+        let time = |ns| SessionTime::new(Nanos::new(ns));
+        TimeRange { start: time(from), end: time(from.saturating_add(shown)) }
+    }
 }
 
 /// What it shows.
@@ -39,7 +66,8 @@ impl Portrait {
             commands: commands.clone(),
             title: lanes.lane_name(),
             view: View::Lane(Box::new(lanes)),
-            of: PictureOf { view: 0, span: Some(span) },
+            of: PictureOf { view: 0, span: Some(span), at: None },
+            film: None,
         })
     }
 
@@ -55,8 +83,76 @@ impl Portrait {
             commands: commands.clone(),
             title: format!("{} XY", path.name()),
             view: View::Xy(Box::new(path)),
-            of: PictureOf { view: 0, span: None },
+            of: PictureOf { view: 0, span: None, at: None },
+            film: None,
         })
+    }
+
+    /// The scene of a film: its playhead stands at the start of the span. `ctx` is a window of the app that has drawn once;
+    /// its settings are only read, so any thread can call this.
+    ///
+    /// # Errors
+    ///
+    /// In words, when there is nothing to draw, as of [Self::of_lane] and [Self::of_xy].
+    pub fn of_scene(ctx: &egui::Context, commands: &Commands, scene: &Scene) -> Result<Self, String> {
+        let (made, span, follows) = match scene {
+            Scene::Lane { picture, follows } => (Self::of_lane(ctx, commands, (picture.track, picture.span))?, picture.span, *follows),
+            Scene::Xy { pair, span, .. } => (Self::of_xy(ctx, commands, (*pair, Some(span.start)))?, Some(*span), None),
+            Scene::Unknown(_) => return Err("A kind of scene this version does not know".to_owned()),
+        };
+        let span = span.or(made.of.span).ok_or("The film has no span")?;
+        ticks(span).filter(|span| !span.is_instant()).ok_or("The span has no length")?;
+        let film = Film { span, follows };
+        let shown = made.of.span.map(|_| film.window(span.start));
+        let of = PictureOf { view: 0, span: shown, at: Some(span.start) };
+        Ok(Self { of, film: Some(film), ..made })
+    }
+
+    /// Moves the playhead, and the view where it follows; the next pass draws it so.
+    ///
+    /// # Errors
+    ///
+    /// In words, when the view does not take it.
+    pub fn go_to(&mut self, at: SessionTime) -> Result<(), String> {
+        self.of.at = Some(at);
+        let tick = Tick(at.raw());
+        match &mut self.view {
+            View::Lane(lanes) => {
+                let shown = self.film.map(|film| film.window(at)).or(self.of.span).ok_or("The lane shows no span")?;
+                self.of.span = Some(shown);
+                lanes.go_to(tick, shown)
+            }
+            View::Xy(path) => path.go_to(tick),
+        }
+    }
+
+    /// What the playhead of a film moves over; `None` of a picture.
+    pub fn film_span(&self) -> Option<TimeRange> {
+        self.film.map(|film| film.span)
+    }
+
+    /// Reads the next step of what a film shows; whether all is there and its first frame can be drawn.
+    ///
+    /// # Errors
+    ///
+    /// In words, when it cannot be read, or has more samples in the span than a view draws.
+    pub fn read_on(&mut self) -> Result<bool, String> {
+        match (&mut self.view, self.film) {
+            (View::Xy(path), Some(film)) => path.read_for_film(Tick(film.span.end.raw())),
+            // a lane reads what it shows as it is drawn
+            (View::Lane(_) | View::Xy(_), _) => Ok(true),
+        }
+    }
+
+    /// The lane heard with it: `other`, or its own; `None` where that is no sound. Two series are heard where both are
+    /// channels of one sound.
+    pub fn sound(&self, other: Option<TrackId>) -> Option<TrackId> {
+        let own = || match &self.view {
+            View::Lane(lanes) => Some(lanes.track()),
+            View::Xy(path) => path.track(),
+        };
+        let lane = other.or_else(own)?;
+        sw_jobs::spectrogram::sound_of(self.commands.captures().store(), lane).map(|sound| sound.track)
     }
 
     /// What it is called: the name on the lane, or the two series.
@@ -96,6 +192,37 @@ impl DrawsPicture for Portrait {
         match &self.view {
             View::Lane(lanes) => lanes.failed(),
             View::Xy(path) => path.failed(),
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{Film, Nanos, SessionTime, TimeRange};
+
+    fn range(start: i64, end: i64) -> TimeRange {
+        let time = |ns| SessionTime::new(Nanos::new(ns));
+        TimeRange { start: time(start), end: time(end) }
+    }
+
+    #[test]
+    fn the_playhead_stands_in_the_middle_and_less_at_both_ends() {
+        let film = Film { span: range(1_000, 2_000), follows: Some(Nanos::new(200)) };
+        let window = |at| film.window(SessionTime::new(Nanos::new(at)));
+        assert_eq!(window(1_000), range(1_000, 1_200), "at the start");
+        assert_eq!(window(1_099), range(1_000, 1_200), "until it reaches the middle");
+        assert_eq!(window(1_500), range(1_400, 1_600));
+        assert_eq!(window(1_901), range(1_800, 2_000), "the end stands");
+        assert_eq!(window(2_000), range(1_800, 2_000));
+    }
+
+    #[test]
+    fn a_view_that_does_not_follow_shows_the_whole_span_and_stands() {
+        for follows in [None, Some(Nanos::new(5_000)), Some(Nanos::new(u64::MAX))] {
+            let film = Film { span: range(-500, 500), follows };
+            for at in [-500, 0, 499] {
+                assert_eq!(film.window(SessionTime::new(Nanos::new(at))), range(-500, 500), "{follows:?} at {at}");
+            }
         }
     }
 }
