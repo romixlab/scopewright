@@ -49,9 +49,6 @@ const FILMING: [&str; 3] = [
     "picture.video.start_private_tile",
 ];
 
-/// The command that writes an export.
-pub(crate) const EXPORTING: &str = "session.exports.start";
-
 /// The commands that change what every project shares: how an input is recorded and shown, a device's name and pin. They
 /// ask only while another project records.
 const SHARED: [&str; 5] = [
@@ -183,8 +180,8 @@ pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, (path, args
     if path == data_asks::TAKING_OUT {
         return data_asks::instructions(process, cx, args);
     }
-    let args = (path == EXPORTING).then(|| args.whole()).flatten();
-    args.map(|args| crate::session::instructions(process, cx, args)).unwrap_or_default()
+    let args = (path == sw_export_programs::EXPORTING).then(|| args.whole()).flatten();
+    args.map(|args| sw_export_programs::instructions(process, cx, args)).unwrap_or_default()
 }
 
 /// The session of the caller of `cx`, for its call at `path`, one that [is_checked]; a call past no gate has it unasked.

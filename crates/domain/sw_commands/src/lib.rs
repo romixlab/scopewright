@@ -40,6 +40,7 @@ mod demo_dongle;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 mod edits;
+mod export_host;
 mod export_programs;
 mod extent;
 mod extract;
