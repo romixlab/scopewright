@@ -62,7 +62,8 @@ impl std::error::Error for NotNow {}
 
 /// What a finished call gave.
 enum Done {
-    Loaded(Box<Loaded>),
+    /// What was read, and [TileBus::file_turn] as the read began.
+    Loaded(Box<Loaded>, u64),
     Answered(Ticket, Result<BusAnswer, Refusal>, Option<I2cLinesState>),
     Kept(Result<(), String>),
     Map(String, Result<ChipMap, String>),
@@ -87,6 +88,9 @@ pub struct TileBus {
     /// The file has a change that is not on its way yet, and one is on its way.
     is_changed: bool,
     is_keeping: bool,
+    /// Counts the changes of the file and the ends of their writes: a read that began before one of them holds an older
+    /// file.
+    file_turn: u64,
     /// Why the last change of the file was not kept.
     not_kept: Option<String>,
     maps: Result<Vec<RegmapInfoOwned>, String>,
@@ -123,6 +127,7 @@ impl TileBus {
             file: None,
             is_changed: false,
             is_keeping: false,
+            file_turn: 0,
             not_kept: None,
             maps: Ok(Vec::new()),
             read_maps: BTreeMap::new(),
@@ -143,10 +148,10 @@ impl TileBus {
     pub fn poll(&mut self, ctx: &egui::Context) {
         self.answers.clear();
         let (role, bus) = (self.bus.role().to_owned(), self.bus.path().to_owned());
-        let (api, file) = (&self.api, BusFile::path(&self.bus));
+        let (api, file, turn) = (&self.api, BusFile::path(&self.bus), self.file_turn);
         let load = move |api| {
             let load = calls::load(api, role.clone(), bus.clone(), file.clone());
-            sw_panels::answered(async move { Done::Loaded(Box::new(load.await)) })
+            sw_panels::answered(async move { Done::Loaded(Box::new(load.await), turn) })
         };
         for done in self.feed.poll(ctx, || sw_panels::run(api, Spec::read("i2c.bus"), load)) {
             self.take(done);
@@ -261,6 +266,7 @@ impl TileBus {
             Some(Ok(file)) => change(file),
         }
         self.is_changed = true;
+        self.file_turn = self.file_turn.wrapping_add(1);
         Ok(())
     }
 
@@ -315,10 +321,11 @@ impl TileBus {
 
     fn take(&mut self, done: Result<Done, Failure<Failed>>) {
         match done {
-            Ok(Done::Loaded(loaded)) => self.loaded(*loaded),
+            Ok(Done::Loaded(loaded, turn)) => self.loaded(*loaded, turn),
             Ok(Done::Answered(ticket, answer, lines)) => self.answered(ticket, answer, lines),
             Ok(Done::Kept(kept)) => {
                 self.is_keeping = false;
+                self.file_turn = self.file_turn.wrapping_add(1);
                 self.not_kept = kept.err();
             }
             Ok(Done::Map(id, map)) => drop(self.read_maps.insert(id, Some(map.map(Arc::new)))),
@@ -327,7 +334,7 @@ impl TileBus {
         }
     }
 
-    fn loaded(&mut self, loaded: Loaded) {
+    fn loaded(&mut self, loaded: Loaded, turn: u64) {
         let was_there = self.line.is_some();
         match loaded.line {
             Ok((line, lines)) => {
@@ -341,8 +348,9 @@ impl TileBus {
             }
             Err(why) => (self.facts.reached, self.line) = (Some(Err(why)), None),
         }
-        // a change of the person that is not kept yet is newer than what was read
-        if !self.is_changed && !self.is_keeping {
+        // a change of the person that was not kept as the read began is newer than what was read; its write has the
+        // file read again
+        if turn == self.file_turn && !self.is_changed && !self.is_keeping {
             self.file = Some(loaded.file);
         }
         if loaded.maps != self.maps {

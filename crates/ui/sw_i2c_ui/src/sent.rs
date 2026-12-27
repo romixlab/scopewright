@@ -152,7 +152,7 @@ mod tests {
     fn moved(at: Millis<i64>, line: &str) -> Moved {
         let at: Nanos<i64> = at.convert().expect("a short time");
         Moved {
-            track: TrackRef { run: RunId(1), track: TrackId(1) },
+            track: TrackRef { run: RunId { record: [1; 16], nonce: 1 }, track: TrackId(1) },
             at: SessionTime::new(at),
             call: call_of_line(line, at, at).expect("a call"),
         }

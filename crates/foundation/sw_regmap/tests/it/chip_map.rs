@@ -165,6 +165,6 @@ fn the_usual_chips_have_addresses_and_maps_that_exist() {
         assert!(!usual.source.is_empty(), "{}", usual.chip);
         assert!(usual.map.is_none_or(|id| MAPS.iter().any(|map| map.id == id)), "{}", usual.chip);
     }
-    assert_eq!(chips_at(0x08).map(|usual| usual.chip).collect::<Vec<_>>(), ["TI BQ76952"]);
+    assert_eq!(chips_at(0x08).map(|usual| usual.chip).collect::<Vec<_>>(), ["TI BQ76920", "TI BQ76942", "TI BQ76952"]);
     assert_eq!(chips_at(0x09).count(), 0);
 }

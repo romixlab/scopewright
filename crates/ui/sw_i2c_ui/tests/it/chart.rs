@@ -67,6 +67,9 @@ fn turn_on(h: &mut Harness<'_, BusTile>) {
 /// Clicks the control `label` once it can be used.
 fn click(h: &mut Harness<'_, BusTile>, label: &str) {
     until(h, label, |h| h.query_by_label(label).is_some_and(|node| !node.accesskit_node().is_disabled()));
+    // a register can stand below the edge of its list
+    h.get_by_label(label).scroll_to_me();
+    h.run_steps(4);
     h.get_by_label(label).click();
 }
 
@@ -161,7 +164,11 @@ fn a_register_is_read_again_at_the_time_chosen() {
     until(&mut h, "the timer in the project", |h| every(h) == [Millis::new(100)]);
     until(&mut h, "its values", |h| h.query_by_label("3.700 to 3.700 V").is_some());
 
-    click(&mut h, "Other");
+    // the speed of the bus has an "Other" too, above
+    let other = h.get_all_by_label("Other").last().expect("the one of the timer");
+    other.scroll_to_me();
+    h.run_steps(4);
+    h.get_all_by_label("Other").last().expect("the one of the timer").click();
     type_time(&mut h, "5 ms");
     until(&mut h, "the shortest time", |h| {
         h.query_by_label("The time between two reads is 10 ms to 1 h").is_some()

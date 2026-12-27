@@ -7,7 +7,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use sw_api::sw_api_types::DataPathOwned;
-use sw_api::sw_data_api::{Data as _, NewPartOwned, PartContentOwned};
+use sw_api::sw_data_api::{Data as _, NewPartOwned, PART_BYTES_MAX, PartContentOwned};
 use sw_api::sw_library_api::{Library as _, RegmapOrigin};
 use sw_fake_device::I2cStep;
 use sw_i2c::bench::BusFile;
@@ -118,15 +118,19 @@ fn map_file(id: &'static str, chip: &'static str) -> String {
 
 /// Puts `text` into the project at `path`.
 fn put(bench: &Bench, path: &str, text: &str) {
-    let new = NewPartOwned {
-        path: DataPathOwned(MaxLen::new(path.to_owned()).expect("short")),
-        at: Bytes::new(0),
-        content: PartContentOwned::Bytes(MaxLen::new(text.as_bytes().to_vec()).expect("one part")),
-        is_last: true,
-        replace: true,
-        whole: Some(Bytes::new(text.len() as u64)),
-    };
-    block_on(bench.api.data().put_file(&bench.api.cx(), new)).expect("put in");
+    let mut parts = text.as_bytes().chunks(PART_BYTES_MAX).peekable();
+    let mut at = 0;
+    while let Some(part) = parts.next() {
+        let new = NewPartOwned {
+            path: DataPathOwned(MaxLen::new(path.to_owned()).expect("short")),
+            at: Bytes::new(at),
+            content: PartContentOwned::Bytes(MaxLen::new(part.to_vec()).expect("one part")),
+            is_last: parts.peek().is_none(),
+            replace: true,
+            whole: (at == 0).then_some(Bytes::new(text.len() as u64)),
+        };
+        at = block_on(bench.api.data().put_file(&bench.api.cx(), new)).expect("put in").get();
+    }
 }
 
 /// Keeps `text` on this PC as the map file `name`.

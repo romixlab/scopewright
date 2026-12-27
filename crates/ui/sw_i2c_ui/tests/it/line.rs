@@ -312,7 +312,7 @@ fn a_removal_that_was_not_saved_leaves_nothing_to_undo() {
     let mut h = open(&bench);
     until_there(&mut h, "On this PC 2: 0x68 W 75 R ×1");
     // a file where the folder of the lists was: no list can be written
-    let lists = sw_paths::Folders::under(bench._root.path().to_owned()).i2c_lists();
+    let lists = sw_paths::Folders::under(bench.root.path().to_owned()).i2c_lists();
     std::fs::remove_dir_all(&lists).expect("the test's own folder");
     std::fs::write(&lists, "").expect("a file in its place");
 

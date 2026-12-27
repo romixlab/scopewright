@@ -148,7 +148,8 @@ async fn lane(api: &Caller, source: SourceRefOwned, from: Nanos<i64>) -> Result<
         range: from_on(from),
         after: None,
     };
-    let mut blocks = api.capture().samples(&api.cx(), spec).await.map_err(|e| e.to_string())?;
+    let samples = api.capture().samples(&api.cx(), spec).await.map_err(|e| e.to_string())?;
+    let ((), mut blocks) = samples.map_err(|e| e.to_string())?;
     while let Some(block) = blocks.next().await {
         let block = block.map_err(|e| e.to_string())?;
         lane.unit = block.unit.as_str().to_owned();
@@ -182,6 +183,8 @@ fn values(block: &SampleBlockOwned) -> Vec<Value> {
             let times = times.iter().map(|at| Nanos::new(at.raw()));
             times.zip(numbers).map(|(at, number)| Value { at, number }).collect()
         }
+        // without their times the values have no place on the chart
+        BlockTimesOwned::Unknown(_) => Vec::new(),
     }
 }
 
@@ -214,7 +217,8 @@ pub(super) async fn set(api: &Caller, (role, bus): (&str, &str), change: &Change
         Change::Start(timer, map) => {
             let named = |text: &str| MaxLen::new(text.to_owned()).map_err(|error| format!("{text}: {error}"));
             let (map, register) = (named(map)?, named(&timer.register)?);
-            let begun = session.inputs().watch_register(&cx, source(role, bus)?, timer.address, map, register, timer.every);
+            let inputs = session.inputs();
+            let begun = inputs.watch_register(&cx, source(role, bus)?, timer.address, map, register, timer.every);
             begun.await.map(drop).map_err(|e| e.to_string())
         }
         Change::Stop(_, path) => {
