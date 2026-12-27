@@ -49,7 +49,7 @@ fn a_broken_line_is_named() {
 
 #[test]
 fn a_key_that_the_picture_file_does_not_know() {
-    let refused = names("about = \"The supply.\"", "abuot = \"The supply.\"");
+    let refused = names("about = \"The supply.\"", "tells = \"The supply.\"");
     assert!(matches!(refused.why, Why::Toml(_)), "{refused}");
     assert_eq!(refused.line, line_of(NAMES, "The supply."));
 }
