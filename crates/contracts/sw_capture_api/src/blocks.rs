@@ -1,6 +1,8 @@
 //! Tracks of generated data, filled in blocks (SCR-13): the levels of digital lines, single-precision numbers and the
 //! frames of a CAN bus, each kept as a recording of it is, so that lanes, sounds, filters and heat maps read them.
 
+#[cfg(feature = "std")]
+use crate::SampledOwned;
 use crate::{MADE_TRACKS_MAX, NAME_MAX, Sampled};
 use sw_api_types::{SessionTime, TAPE_NAME_MAX};
 use ww_api::prelude::*;

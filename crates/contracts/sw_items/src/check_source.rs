@@ -63,7 +63,6 @@ pub fn made_by(source: &CheckSourceOwned, lane: TrackId, step: usize) -> TrackId
 #[cfg(all(test, feature = "std"))]
 mod tests {
     use super::*;
-    use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 
     #[test]
     fn a_source_reads_back_and_one_without_a_step_is_none() {
