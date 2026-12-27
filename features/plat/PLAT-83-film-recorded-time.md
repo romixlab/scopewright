@@ -6,6 +6,9 @@ summary: A stretch of a lane or of an XY view is drawn frame by frame off screen
 code:
   - crates/contracts/sw_picture_api/src/video.rs
   - crates/product/scopewright/src/videos/render.rs
+  - crates/ui/sw_export_ui/src/film.rs
+tests:
+  - crates/product/scopewright/tests/it/video_render.rs
 ---
 
 - `picture.video.render` draws a lane or two series against each other while the playhead moves over a span. No view moves for it.
