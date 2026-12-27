@@ -31,6 +31,7 @@ use ve_native::{WindowApp, WindowCx, WindowFrame};
 use ve_theme::Tone;
 use ve_theme::panel::Shown;
 
+use crate::anchor::anchored;
 use crate::arrange::Arrangements;
 use crate::look::Follows;
 use crate::names::DISPLAY_NAME;
@@ -44,7 +45,7 @@ use crate::session::Session;
 use crate::settings::{self, Layered};
 use crate::shells::Shells;
 use crate::tiler::Orders;
-use crate::window::{Window, WindowFilms, anchored};
+use crate::window::{Window, WindowFilms};
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
@@ -537,7 +538,7 @@ impl WindowApp for App {
             is_main: true,
             commands: self.session.commands(),
         };
-        crate::scene::tell(&ctx, &teller, &self.main);
+        crate::scene::tell(&ctx, &teller, (&self.main.shell, self.main.page()));
         self.main.tiler.answer(&ctx);
     }
 

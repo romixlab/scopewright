@@ -298,7 +298,7 @@ impl Runs {
             is_main: false,
             commands: self.parts.connection.commands(),
         };
-        scene::tell(ctx, &teller, &self.window);
+        scene::tell(ctx, &teller, (&self.window.shell, self.window.page()));
         self.window.tiler.answer(ctx);
     }
 

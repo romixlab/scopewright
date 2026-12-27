@@ -17,14 +17,13 @@ use sw_commands::{Commands, DeskKey, Order, Terminal, TileHere, TileSeen, TilesT
 use sw_layouts::tiles::Tiles;
 use sw_panels::tile::{Is, Told, held, tiles_told};
 use ve_app::prelude::Widget;
-use ve_app::{Grid, Open, TileKey};
+use ve_app::{Grid, Open, Shell, TileKey};
 use ve_picture::{Outline, Place};
 
 use crate::context::{self, Of};
 use crate::note_tiles as tiles;
 use crate::own_tabs;
 use crate::pages::Page;
-use crate::window::Window;
 use desks::DeskHere;
 use named::Names;
 
@@ -280,11 +279,11 @@ pub(crate) struct Teller<'a> {
     pub(crate) commands: &'a Commands,
 }
 
-/// Tells the others and the commands what `window` shows, at the end of its frame.
-pub(crate) fn tell(ctx: &Context, teller: &Teller<'_>, window: &Window) {
+/// Tells the others and the commands what a window shows, its `shell` on `page`, at the end of its frame.
+pub(crate) fn tell(ctx: &Context, teller: &Teller<'_>, (shell, page): (&Shell, Page)) {
     let named = |tile| name_of(teller.commands, tile);
-    let on_pages = || Page::ALL.into_iter().flat_map(|page| window.shell.page_widgets(page.key()));
-    let open: Vec<Open<'_>> = window.shell.open_widgets().collect();
+    let on_pages = || Page::ALL.into_iter().flat_map(|page| shell.page_widgets(page.key()));
+    let open: Vec<Open<'_>> = shell.open_widgets().collect();
     let widgets: Vec<&dyn Widget> = open.iter().map(|open| open.widget).collect();
     let shown = Shown {
         id: teller.id,
@@ -292,8 +291,8 @@ pub(crate) fn tell(ctx: &Context, teller: &Teller<'_>, window: &Window) {
         session: teller.session,
         is_main: teller.is_main,
         inside: (teller.id != WindowId::at(ctx, teller.viewport)).then(|| ctx.cumulative_pass_nr()),
-        page: Id::new((teller.session, window.page().key())),
-        desks: DeskHere::all(&window.shell),
+        page: Id::new((teller.session, page.key())),
+        desks: DeskHere::all(shell),
         tiles: open.iter().map(|open| of_open(ctx, open, &named)).collect(),
     };
     tiles::use_tiles(ctx, teller.commands);
