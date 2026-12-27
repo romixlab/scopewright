@@ -4,8 +4,9 @@
 //! `draw` draws the [Bank] and collects what the person asked for, `send` sends each to the device. A control moves
 //! only when the device has answered.
 
+use crate::levels::Levels;
 use crate::request::{Ask, Set};
-use crate::rows::{COLUMNS, Levels, NAME, Row};
+use crate::rows::{COLUMNS, NAME, Row};
 use egui::Ui;
 use sw_gpio::bank::{Bank, PINS_MAX};
 use sw_panels::{DevicePanel, DeviceView, Failed};

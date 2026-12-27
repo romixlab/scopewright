@@ -8,8 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- Agents list the small lanes of panels, change their span and scale, and show a recorded moment on the timeline (TL-379).
-- Values that open panels and the farm follow are kept as live tracks, with a gap where nothing was followed (REC-25).
+- Agents list the small lanes of panels, change their span and scale, and open a recorded moment (TL-379).
+- Values that open panels and the farm follow are live tracks, with a gap where nothing was followed (REC-25).
 - The Record panel's set-up shows each channel's average over time as a small lane, with its unit (REC-25).
 - `library.boards`, `library.board` and `library.board_pins` tell a circuit board's parts and pins, read from its snapshot (DEV-39).
 - The setting `live.memory` bounds the RAM of the open panels' live values, 8 MiB by default (REC-25).
