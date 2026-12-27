@@ -104,6 +104,11 @@ impl Notes {
         self.list.drain(..over);
     }
 
+    /// Whether there is a line for [Self::show_quiet].
+    pub fn is_quiet(&self) -> bool {
+        self.quiet.is_some()
+    }
+
     /// Draws the quiet line about an agent's film, while there is one, in the bottom bar.
     pub fn show_quiet(&self, ui: &mut Ui) {
         let Some((text, until)) = &self.quiet else { return };

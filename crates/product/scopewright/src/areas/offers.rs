@@ -28,7 +28,8 @@ pub(super) fn offer(commands: &Commands, session: SessionId, (has_picture, writi
         agents: has_picture.clone().and(agents),
         comment: has_picture.clone().and(comment),
         report: has_picture.clone(),
-        picture: has_picture.and_then(|()| can_copy()),
+        picture: has_picture.clone().and_then(|()| can_copy()),
+        video: has_picture.and_then(|()| can_film()),
     }
 }
 
@@ -69,6 +70,12 @@ pub(super) fn can_copy() -> Result<(), String> {
     return Err("Only the desktop app copies a picture".to_owned());
     #[cfg(not(target_arch = "wasm32"))]
     Ok(())
+}
+
+/// Whether a place can be filmed here.
+pub(super) fn can_film() -> Result<(), String> {
+    // the film tool is off for the same reason
+    sw_areas_ui::tools::WindowTool::Film.off(true).map_or(Ok(()), |why| Err(why.to_owned()))
 }
 
 /// The pixels of the picture of `area`, for the clipboard.
