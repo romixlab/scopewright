@@ -45,6 +45,9 @@ pub enum AddressWidth {
 }
 
 /// What the next register address stands for.
+///
+/// It also decides how neighbours are read: in one transfer for [AddressStep::Byte], each alone for
+/// [AddressStep::Register], since a chip that does not move on by itself would answer with wrong values and no error.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
 pub enum AddressStep {
     /// The next byte: a register of two bytes takes two addresses.

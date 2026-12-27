@@ -42,7 +42,7 @@ pub trait ChannelApi {
 }
 
 /// The id of `channel[]` in [AdcTracksApi].
-pub(crate) const CHANNEL: u32 = 0;
+pub const CHANNEL: u32 = 0;
 
 /// What a channel measures.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

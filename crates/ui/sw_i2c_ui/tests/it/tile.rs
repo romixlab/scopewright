@@ -8,7 +8,7 @@ use sw_fake_device::{I2cLine, I2cStep};
 use sw_i2c::Reply;
 use sw_i2c::control::{self, BusAnswer, BusRequest, FREE_PULSES, SPEED_PRESET};
 use sw_i2c_ui::{Answered, BusState, BusTile, TileBus};
-use sw_panel_testkit::until;
+use sw_panel_testkit::{until, until_some};
 use sw_panels::PanelApi;
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use ww_api::prelude::MaxLen;
@@ -147,12 +147,10 @@ fn a_register_map_of_the_library_comes_whole() {
     let mut h = open(&bench);
     let id = h.state_mut().bus_mut().chips_at(0x08);
     assert_eq!(id, None, "asked for the first time");
-    h.run_steps(6);
-    let chips = h.state_mut().bus_mut().chips_at(0x08).expect("answered").expect("chips");
+    let chips = until_some(&mut h, "the chips", |h| h.state_mut().bus_mut().chips_at(0x08)).expect("chips");
     let id = chips[0].map.as_ref().expect("a chip with a map").to_string();
     assert_eq!(h.state_mut().bus_mut().map(&id), None, "asked for the first time");
-    h.run_steps(6);
-    let map = h.state_mut().bus_mut().map(&id).expect("answered").expect("a map");
+    let map = until_some(&mut h, "the map", |h| h.state_mut().bus_mut().map(&id)).expect("a map");
     let built_in = sw_regmap::ChipMap::from(sw_regmap::MAPS[0]);
     assert_eq!((map.registers.clone(), map.check.clone()), (built_in.registers.clone(), built_in.check));
     for register in &map.registers {

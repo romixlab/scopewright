@@ -8864,6 +8864,7 @@ dependencies = [
  "serde",
  "sw_actors",
  "sw_api",
+ "sw_capture",
  "sw_commands",
  "sw_devices",
  "sw_fake_device",
@@ -9790,6 +9791,7 @@ dependencies = [
  "sw_sound",
  "sw_sound_take",
  "sw_track_reads",
+ "sw_tree",
  "sw_uart",
  "wire_weaver",
  "ww_api",
@@ -9804,6 +9806,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "serde",
  "sw_items",
+ "sw_regmap",
  "toml",
 ]
 
@@ -9812,6 +9815,7 @@ name = "sw_regmap_ui"
 version = "0.37.0-beta.2"
 dependencies = [
  "egui",
+ "egui_kittest",
  "sw_panels",
  "sw_regmap",
  "ve_device",

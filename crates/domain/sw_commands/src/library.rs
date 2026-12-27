@@ -106,12 +106,12 @@ impl sw_library_api::Library for LibraryArea<'_> {
         crate::decoders::detail(self.process, &*self.process.session(cx)?, &id).await
     }
 
-    async fn regmaps(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<RegmapInfoOwned>, 256>> {
-        listed(crate::regmaps::list()?)
+    async fn regmaps(&self, cx: &CallContext) -> Reply<MaxLen<Vec<RegmapInfoOwned>, 256>> {
+        listed(crate::regmaps::list(self.process, cx).await?)
     }
 
-    async fn regmap(&self, _cx: &CallContext, id: MaxLen<String, 64>, from: Option<MaxLen<String, 64>>) -> Reply<RegmapPageOwned> {
-        crate::regmaps::page(&id, from.as_ref().map(|from| from.as_str()))
+    async fn regmap(&self, cx: &CallContext, id: MaxLen<String, 64>, from: Option<MaxLen<String, 64>>) -> Reply<RegmapPageOwned> {
+        crate::regmaps::page(self.process, cx, id.into_inner(), from.map(MaxLen::into_inner)).await
     }
 
     async fn boards(&self, cx: &CallContext) -> Reply<MaxLen<Vec<BoardInfoOwned>, BOARDS_MAX>> {

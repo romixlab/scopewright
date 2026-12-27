@@ -124,10 +124,19 @@ impl Bench {
 ///
 /// When `done` does not hold within 1000 frames.
 pub fn until<S>(h: &mut Harness<'_, S>, what: &str, done: impl Fn(&Harness<'_, S>) -> bool) {
+    until_some(h, what, |h| done(h).then_some(()));
+}
+
+/// Draws frames until `read` gives something, and returns it. `what` names the wait in the panic.
+///
+/// # Panics
+///
+/// When `read` gives nothing within 1000 frames.
+pub fn until_some<S, T>(h: &mut Harness<'_, S>, what: &str, mut read: impl FnMut(&mut Harness<'_, S>) -> Option<T>) -> T {
     for _frame in 0..FRAMES_MAX.get() {
         h.step();
-        if done(h) {
-            return;
+        if let Some(found) = read(h) {
+            return found;
         }
         std::thread::sleep(FRAME.into());
     }

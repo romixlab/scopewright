@@ -4,7 +4,7 @@ use crate::Bench;
 use crate::onto::listed;
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeRun};
+use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeRun, TrackRef};
 use sw_capture::{Tick, TrackId};
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, RECORD_SOURCES_MAX, RecordErrorOwned, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_device::{FakeNumbers, ReceivedOwned, SAMPLE_STEP, TICKS};
@@ -59,6 +59,17 @@ fn tracks(bench: &Bench, at: TapeRun) -> Vec<Items> {
     let run = snapshot.runs.get(&at.run).expect("the run is written");
     let read = run.tracks.values().map(|track| track.items(None, store.cache()).expect("the track reads"));
     read.map(|read| read.items.into_iter().map(|item| (item.start, item.payload)).collect()).collect()
+}
+
+/// The items of the track `at`, and its gaps.
+pub(crate) fn track(bench: &Bench, at: TrackRef) -> (Items, Vec<(i64, i64)>) {
+    let captures = bench.commands.captures();
+    let store = captures.store();
+    let snapshot = store.snapshot().expect("the store is readable");
+    let track = &snapshot.runs[&at.run].tracks[&at.track];
+    let read = track.items(None, store.cache()).expect("the track reads");
+    let gaps = store.gaps(at.run, at.track).into_iter().map(|span| (span.start().0, span.end().0));
+    (read.items.into_iter().map(|item| (item.start, item.payload)).collect(), gaps.collect())
 }
 
 /// The tracks of the run `tape` once they hold `count` items together.

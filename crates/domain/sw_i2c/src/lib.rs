@@ -14,6 +14,7 @@ mod describe;
 mod maps;
 mod names;
 mod saved;
+pub mod sent;
 #[cfg(not(target_arch = "wasm32"))]
 mod shelf;
 pub mod text;
@@ -22,7 +23,7 @@ pub mod watch;
 pub use bus::{Answered, BusCall, bus_call, method_path, named_path, transcribe};
 pub use call::{I2C_CRATE, I2C_TRAIT, Method, READ_MAX, Reply, WireError, answer, call, reply};
 pub use describe::{CALL_DONE, CALL_FAILED, CALL_NACK, CallDescriber};
-pub use maps::chip_map;
+pub use maps::{chip_map, map_check};
 pub use names::{BadBus, Bus, PATH_MAX, ROLE_MAX};
 pub use saved::SavedError;
 #[cfg(not(target_arch = "wasm32"))]
