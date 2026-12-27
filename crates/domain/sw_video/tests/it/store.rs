@@ -1,19 +1,38 @@
-//! Who sees which clip, how one ends, and where a session time is on it.
+//! Who sees which clip, how one ends, which files stay, the question about the disk, and where a session time is on a clip.
 
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use sw_api_types::{ActorId, SessionTime};
 use sw_devices::{VoiceCard, VoiceSource as _};
 use sw_picture_api::video::{
-    ClipEnd, ClipId, ClipSpan, ClipStateOwned, ClipTime, FILMING_MAX, SheetTimesOwned, ShownStretch, Speed, VideoError,
+    CLIPS_MAX, ClipEnd, ClipId, ClipSpan, ClipStateOwned, ClipTime, FILMING_MAX, SheetTimesOwned, ShownStretch, Speed, VideoError,
 };
-use sw_video::{Began, ClipReader as _, ClipTeller, Clips, FakeReader, FakeVoices, Looks, NewClip, Progress, Voice};
+use sw_video::{
+    Began, ClipReader as _, ClipTeller, Clips, Disk as _, DiskWatch, FREE_MIN, FakeDisk, FakeReader, FakeVoices, Looks, NewClip, Progress,
+    Room, RoomSaid, Voice,
+};
 use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Count, Nanos, Percent};
 
 const SECOND: u64 = 1_000_000_000;
 
 fn begun(clips: &Clips, by: u64) -> Result<ClipTeller, VideoError> {
-    clips.begin(NewClip { by: ActorId(by), job: None })
+    clips.begin(NewClip { by: ActorId(by), job: None, stays: ActorId(by) == PERSON })
+}
+
+/// The person among the actors; the others are agents.
+const PERSON: ActorId = ActorId(9);
+
+/// A clip of `by` with the whole file `/films/NAME.mp4`.
+fn filmed(clips: &Clips, by: ActorId, name: &str) -> ClipId {
+    let teller = begun(clips, by.0).expect("room");
+    teller.began(Began { file: file(name), ..first_frame() });
+    let clip = teller.clip();
+    teller.ready(ClipEnd::Done);
+    clip
+}
+
+fn file(name: &str) -> PathBuf {
+    PathBuf::from(format!("/films/{name}.mp4"))
 }
 
 fn first_frame() -> Began {
@@ -126,4 +145,108 @@ fn a_card_is_open_only_once_the_voice_is() {
     let voice = Voice::open(&voices, "sound:mic").expect("it is there");
     assert!(voice.is_recorded());
     assert_eq!(voices.opened(), 1);
+}
+
+#[test]
+fn a_file_is_told_to_who_sees_the_clip_once_it_is_whole() {
+    let clips = Clips::default();
+    let teller = begun(&clips, 1).expect("room");
+    let clip = teller.clip();
+    let own = Looks::Own(ActorId(1));
+    teller.began(first_frame());
+    assert_eq!(clips.file(own, clip), Err(VideoError::NotReady));
+    teller.ready(ClipEnd::Done);
+    assert_eq!(clips.file(Looks::Own(ActorId(2)), clip), Err(VideoError::UnknownClip));
+    assert_eq!(clips.unwanted(), [file("Timeline")], "a refusal keeps nothing");
+    assert_eq!(clips.file(own, clip), Ok(file("Timeline")));
+    assert!(clips.unwanted().is_empty(), "somebody asked for it");
+}
+
+#[test]
+fn only_the_files_of_agents_that_nobody_wanted_go() {
+    let clips = Clips::default();
+    filmed(&clips, PERSON, "person");
+    filmed(&clips, ActorId(1), "looked at");
+    let clicked = filmed(&clips, ActorId(1), "clicked");
+    clips.keep(clicked);
+    let failed = begun(&clips, 1).expect("room");
+    failed.began(Began { file: file("failed"), ..first_frame() });
+    failed.failed("the disk");
+    let made = begun(&clips, 1).expect("room");
+    made.began(Began { file: file("being made"), ..first_frame() });
+    assert_eq!(clips.unwanted(), [file("looked at")]);
+}
+
+#[test]
+fn a_clip_that_left_the_list_is_still_unwanted_until_somebody_keeps_it() {
+    let clips = Clips::default();
+    let first = filmed(&clips, ActorId(1), "first");
+    filmed(&clips, PERSON, "person");
+    for n in 0..CLIPS_MAX {
+        let later = filmed(&clips, ActorId(1), &n.to_string());
+        clips.keep(later);
+    }
+    assert_eq!(clips.one(Looks::Person, first).err(), Some(VideoError::UnknownClip), "it left the list");
+    assert_eq!(clips.unwanted(), [file("first")], "the person's left too, and its file stays");
+    clips.keep(first);
+    assert!(clips.unwanted().is_empty());
+}
+
+#[test]
+fn only_who_began_a_clip_takes_it_off() {
+    let clips = Clips::default();
+    let clip = filmed(&clips, ActorId(1), "a");
+    assert_eq!(clips.take_off(ActorId(2), clip), Err(VideoError::UnknownClip));
+    assert_eq!(clips.take_off(PERSON, clip), Err(VideoError::UnknownClip), "seen is not begun");
+    assert_eq!(clips.take_off(ActorId(1), clip), Ok(file("a")));
+    assert!(clips.seen(Looks::Person).is_empty());
+    assert!(clips.unwanted().is_empty(), "its file is in the trash");
+    let made = begun(&clips, 1).expect("room");
+    made.began(first_frame());
+    assert_eq!(clips.take_off(ActorId(1), made.clip()), Err(VideoError::NotReady));
+}
+
+#[test]
+fn the_question_about_the_disk_comes_once_and_its_answer_holds() {
+    let gib = |n: u64| Bytes::new(n << 30);
+    let disk = FakeDisk::new(gib(9));
+    let mut watch = DiskWatch::new(gib(10));
+    let clips = Clips::default();
+    let teller = begun(&clips, 1).expect("room");
+    let mut look = || {
+        let room = watch.look(disk.free(Path::new("/films")));
+        if room == Room::Ask {
+            teller.ask_room();
+        }
+        room
+    };
+    clips.answer_room(teller.clip(), false);
+    assert_eq!(teller.room_said(), RoomSaid::Nothing, "nobody asked yet");
+    assert_eq!(look(), Room::Ask, "a film that starts short of room asks at once");
+    assert_eq!(clips.asking(), [teller.clip()]);
+    clips.answer_room(teller.clip(), true);
+    disk.leave(gib(2));
+    assert_eq!(look(), Room::Enough);
+    teller.ask_room();
+    assert!(clips.asking().is_empty(), "it is asked once");
+    clips.answer_room(teller.clip(), false);
+    assert_eq!(teller.room_said(), RoomSaid::GoOn, "the first answer holds");
+    disk.leave(FREE_MIN);
+    assert_eq!(look(), Room::Full, "down to the last room");
+}
+
+#[test]
+fn a_clip_that_ends_takes_its_question_with_it() {
+    let clips = Clips::default();
+    let ends = begun(&clips, 1).expect("room");
+    let goes_on = begun(&clips, 2).expect("room");
+    for teller in [&ends, &goes_on] {
+        teller.began(first_frame());
+        teller.ask_room();
+    }
+    assert_eq!(clips.asking(), [ends.clip(), goes_on.clip()]);
+    ends.ready(ClipEnd::Done);
+    assert_eq!(clips.asking(), [goes_on.clip()]);
+    clips.answer_room(goes_on.clip(), false);
+    assert_eq!(goes_on.room_said(), RoomSaid::Stop);
 }
