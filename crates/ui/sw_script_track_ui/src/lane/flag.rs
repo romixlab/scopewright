@@ -1,7 +1,7 @@
 //! A flag or a bar of the lane: how it is drawn, its card, and what clicks and keys on it do.
 
 use super::ScriptsLane;
-use crate::flags::{self, Look, Spot, name, start, why, word};
+use crate::flags::{self, Look, Spot, Told, name, start};
 use crate::menu::{of_flag, when};
 use crate::stretch;
 use crate::track::{Ask, lock};
@@ -14,7 +14,7 @@ use eventfull_timeline::theme::Theme;
 use eventfull_view::{Orientation, ViewState};
 use std::ops::Range;
 use sw_capture::Tick;
-use sw_script_api::{EntriesSwitch, EntryListOwned, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptRunId};
+use sw_script_api::{EntryListOwned, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptRunId};
 use ve_theme::Tokens;
 use ve_theme::icons::{Icon, IconImage};
 
@@ -37,11 +37,11 @@ impl ScriptsLane {
         ui: &Ui,
         (cx, view, frame): (&ViewCx<'_>, &ViewState, &Frame),
         (spot, row, least): (&Spot, &Range<f32>, f32),
-        list: &EntryListOwned,
+        (list, told): (&EntryListOwned, Told<'_>),
     ) {
         let entries: Vec<&ScriptEntryInfoOwned> = spot.group.iter().filter_map(|&n| list.entries.get(n)).collect();
         let Some(first) = entries.first() else { return };
-        let (text, look) = said(&entries, list.switch);
+        let (text, look) = said(&entries, told);
         let (theme, painter) = (cx.theme, ui.painter());
         let words = painter.layout_no_wrap(text.clone(), theme.label_font(), theme.colors.ink).size().x;
         let wanted = SIGN_PX + words + 3.0 * FLAG_PAD_PX + 1.0;
@@ -70,13 +70,13 @@ impl ScriptsLane {
         };
         sign(ui, (theme, rect), (&text, look), &response);
         if !spot.is_bar(least) && spot.to > spot.at {
-            bracket(painter, (frame, row), &shown, Stroke::new(theme.sizes.emphasis_px, look.colour(theme)));
+            bracket(painter, (frame, row), &shown, Stroke::new(theme.sizes.emphasis_px, look.colour(theme, ui.ctx())));
         }
-        self.answer(ui, (theme, response), &entries, list);
+        self.answer(ui, (theme, response), &entries, told);
     }
 
     /// Takes the clicks and keys on the flag `response` of `entries`, and shows their card.
-    fn answer(&self, ui: &Ui, (theme, response): (&Theme, Response), entries: &[&ScriptEntryInfoOwned], list: &EntryListOwned) {
+    fn answer(&self, ui: &Ui, (theme, response): (&Theme, Response), entries: &[&ScriptEntryInfoOwned], told: Told<'_>) {
         let (no_scripts, report) = {
             let left = lock(&self.shared);
             (left.no_scripts, left.report.clone())
@@ -91,6 +91,9 @@ impl ScriptsLane {
                 self.ask(Ask::Open(entry.script));
             } else if response.clicked() {
                 response.request_focus();
+                if let Some(at) = told.first(entry) {
+                    self.ask(Ask::GoTo(at));
+                }
             }
             let delete = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
             if response.has_focus() && (delete(Key::Delete) || delete(Key::Backspace)) {
@@ -98,7 +101,7 @@ impl ScriptsLane {
             }
         }
         let output = self.output(&response, entries);
-        response.on_hover_ui(|ui| tip(ui, theme, (entries, list.switch), output.as_deref()));
+        response.on_hover_ui(|ui| tip(ui, theme, (entries, told), output.as_deref()));
     }
 
     /// The last line the script of `entries` printed, once it was read; asked for while the pointer is on its flag.
@@ -117,12 +120,12 @@ impl ScriptsLane {
 }
 
 /// What a flag or bar of `entries` says, and how it looks.
-fn said(entries: &[&ScriptEntryInfoOwned], switch: EntriesSwitch) -> (String, Look) {
+fn said(entries: &[&ScriptEntryInfoOwned], told: Told<'_>) -> (String, Look) {
     if let [entry] = entries {
-        let (word, look) = word(entry, switch);
+        let (word, look) = told.word(entry);
         return (format!("{}, {word}", name(entry)), look);
     }
-    let looks = entries.iter().map(|entry| word(entry, switch).1);
+    let looks = entries.iter().map(|entry| told.word(entry).1);
     let look = looks.max_by_key(|look| rank(*look)).unwrap_or(Look::Quiet);
     (format!("\u{d7}{}", entries.len()), look)
 }
@@ -160,7 +163,7 @@ fn sign(ui: &Ui, (theme, rect): (&Theme, Rect), (text, look): (&str, Look), resp
     let ink = if response.has_focus() {
         theme.colors.accent
     } else {
-        look.colour(theme)
+        look.colour(theme, ui.ctx())
     };
     painter.rect_stroke(rect, corner, Stroke::new(edge, ink), StrokeKind::Inside);
     // a bar along a time that runs down says it at its top
@@ -172,7 +175,7 @@ fn sign(ui: &Ui, (theme, rect): (&Theme, Rect), (text, look): (&str, Look), resp
         return;
     }
     IconImage::new(Icon::Glyph(look.icon()))
-        .ink(look.colour(theme))
+        .ink(look.colour(theme, ui.ctx()))
         .paint(painter, &Tokens::of_ui(ui), sign);
     let font = theme.label_font();
     let (shown, _) = cut::fit(painter, text, &font, room);
@@ -212,10 +215,10 @@ pub(crate) fn runs(entry: &ScriptEntryInfoOwned, run: ScriptRunId) -> bool {
 const fn rank(look: Look) -> u8 {
     match look {
         Look::Quiet => 0,
-        Look::Went => 1,
+        Look::Went | Look::Passed { .. } => 1,
         Look::Warns => 2,
         Look::Runs => 3,
-        Look::Fails => 4,
+        Look::Fails | Look::Broke { .. } => 4,
     }
 }
 
@@ -225,19 +228,19 @@ pub(super) fn pole(painter: &Painter, frame: &Frame, along: f64, stroke: Stroke)
 }
 
 /// The card over a flag of `entries`, with what the only one printed last.
-fn tip(ui: &mut Ui, theme: &Theme, (entries, switch): (&[&ScriptEntryInfoOwned], EntriesSwitch), output: Option<&str>) {
+fn tip(ui: &mut Ui, theme: &Theme, (entries, told): (&[&ScriptEntryInfoOwned], Told<'_>), output: Option<&str>) {
     ui.set_max_width(TIP_PX);
     let mut card = Card::new(ui, theme);
     let at = |entry: &ScriptEntryInfoOwned| start(entry).map(|at| when(Tick(at.raw()))).unwrap_or_default();
     if let [entry] = entries {
-        let (word, _) = word(entry, switch);
+        let (word, _) = told.word(entry);
         card.title(name(entry), eventfull_view::card::Mark::None, &word);
         let span = flags::stretch(entry);
         card.line(&match span {
             Some(span) => format!("from {}", stretch::from_to(span)),
             None => format!("at {}", at(entry)),
         });
-        if let Some(why) = why(entry) {
+        if let Some(why) = told.why(entry) {
             card.text(&why);
         }
         if let Some(late) = entry.late {
@@ -255,7 +258,7 @@ fn tip(ui: &mut Ui, theme: &Theme, (entries, switch): (&[&ScriptEntryInfoOwned],
     }
     card.title(&format!("{} scripts", entries.len()), eventfull_view::card::Mark::None, "");
     for entry in entries.iter().take(LISTED_MAX) {
-        card.text(&format!("{}, {}", name(entry), word(entry, switch).0));
+        card.text(&format!("{}, {}", name(entry), told.word(entry).0));
         card.line(&at(entry));
     }
     if entries.len() > LISTED_MAX {

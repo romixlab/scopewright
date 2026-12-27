@@ -13,7 +13,7 @@ use eventfull_timeline::lane_view::LaneView;
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::ViewState;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use sw_api_types::{EntryRef, TimeRange, TrackRef};
+use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::{Api, Failed, Started};
@@ -42,6 +42,10 @@ pub(crate) enum Ask {
     Show,
     /// Send this, chosen in the menu of a selected span or on what a piece draws.
     Send(Call),
+    /// Bring this time into view, with the cursor on it.
+    GoTo(SessionTime),
+    /// Write what the checks found to a file.
+    Report,
 }
 
 /// What the lane, which the timeline owns, and the panel share.
@@ -102,6 +106,7 @@ pub struct ScriptTrack {
     is_hand_told: bool,
     sent: Option<Started<Done>>,
     output: Started<(ScriptRunId, String)>,
+    reports: checks::Reports,
 }
 
 impl ScriptTrack {
@@ -243,9 +248,15 @@ impl ScriptTrack {
     /// The view could not move.
     pub fn after(&mut self, ui: &Ui, stage: Stage<'_>, (view, lanes): (&mut ViewState, Rect)) -> Result<(), String> {
         let asked = lock(&self.shared).ask.take();
-        if let Some(asked) = asked {
-            self.do_asked(stage, asked);
-        }
+        let went = match asked {
+            Some(Ask::GoTo(at)) => checks::go_to(view, at),
+            Some(asked) => {
+                self.do_asked(stage, asked);
+                Ok(())
+            }
+            None => Ok(()),
+        };
+        self.reports.poll(stage.ctx);
         self.read_output(stage);
         let is_toured = stage.commands.is_toured();
         if is_toured && !self.is_hand_told && caption::hand(ui, lanes) {
@@ -266,7 +277,7 @@ impl ScriptTrack {
         let report = stage.commands.script_bench();
         self.calls.extend(self.bench.show(ui, (stage, lanes), (&self.known, report.as_ref())));
         self.send(stage);
-        answered
+        went.and(answered)
     }
 
     fn do_asked(&mut self, stage: Stage<'_>, asked: Ask) {
@@ -280,6 +291,13 @@ impl ScriptTrack {
             Ask::StopAll => self.calls.push(Call::StopAll),
             Ask::Send(Call::Span(SpanCall::Bench(span, late_max))) => self.bench.ask(span, late_max),
             Ask::Send(call) => self.calls.push(call),
+            Ask::Report => {
+                if let Some(checks) = self.known.checks() {
+                    self.reports.ask(stage, checks);
+                }
+            }
+            // [Self::after] moves the view
+            Ask::GoTo(_) => {}
         }
         stage.ctx.request_repaint();
     }

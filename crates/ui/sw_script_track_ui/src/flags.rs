@@ -1,14 +1,19 @@
 //! What a flag of the lane says of its script, and which flags share a place.
 
-use egui::Color32;
+use crate::checks;
+use egui::{Color32, Context};
 use eventfull_timeline::theme::Theme;
 use sw_api_types::{SessionTime, TimeRange};
-use sw_script_api::{EntriesSwitch, EntryPlace, ScriptEntryInfoOwned, ScriptEntryStateOwned};
+use sw_script_api::{ChecksOwned, EntriesSwitch, EntryPlace, ScriptEntryInfoOwned, ScriptEntryStateOwned};
+use ve_theme::Tokens;
 use ve_theme::icons::ph;
 use ww_si::Millis;
 
 /// The least lateness the lane tells: less a person does not see.
 const LATE_TOLD: Millis<u32> = Millis::new(50);
+
+/// How much of its colour the result of a check keeps once it is old.
+const OLD: f32 = 0.5;
 
 /// Most rows of the lane: what stands at one time past them shares the last.
 pub(crate) const ROWS_MAX: usize = 4;
@@ -21,17 +26,30 @@ pub(crate) enum Look {
     Went,
     Warns,
     Fails,
+    /// A check found all as it should be; one that is old is of data, a script or settings that changed since.
+    Passed {
+        is_old: bool,
+    },
+    /// A check found some of it not so.
+    Broke {
+        is_old: bool,
+    },
 }
 
 impl Look {
-    pub(crate) fn colour(self, theme: &Theme) -> Color32 {
+    pub(crate) fn colour(self, theme: &Theme, ctx: &Context) -> Color32 {
         let c = &theme.colors;
         match self {
             Self::Quiet => c.ink3,
             Self::Runs => c.accent,
             Self::Went => c.ink2,
             Self::Warns => c.warn,
-            Self::Fails => c.error,
+            Self::Fails | Self::Broke { is_old: false } => c.error,
+            Self::Broke { is_old: true } => c.error.gamma_multiply(OLD),
+            Self::Passed { is_old } => {
+                let good = Tokens::of(ctx, ctx.theme()).colors.good;
+                if is_old { good.gamma_multiply(OLD) } else { good }
+            }
         }
     }
 
@@ -39,15 +57,39 @@ impl Look {
         match self {
             Self::Quiet => ph::CODE,
             Self::Runs => ph::PLAY,
-            Self::Went => ph::CHECK,
+            Self::Went | Self::Passed { .. } => ph::CHECK,
             Self::Warns => ph::WARNING,
-            Self::Fails => ph::WARNING_OCTAGON,
+            Self::Fails | Self::Broke { .. } => ph::WARNING_OCTAGON,
         }
     }
 }
 
+/// What tells how the entries stand: whether play starts any, and what the checks found.
+#[derive(Clone, Copy)]
+pub(crate) struct Told<'a> {
+    pub(crate) switch: EntriesSwitch,
+    pub(crate) checks: Option<&'a ChecksOwned>,
+}
+
+impl Told<'_> {
+    /// How `entry` stands, in a word or two.
+    pub(crate) fn word(&self, entry: &ScriptEntryInfoOwned) -> (String, Look) {
+        checks::word(entry, self.checks).unwrap_or_else(|| word(entry, self.switch))
+    }
+
+    /// Why it does, a sentence for its card; `None` where the word says it all.
+    pub(crate) fn why(&self, entry: &ScriptEntryInfoOwned) -> Option<String> {
+        checks::why(entry, self.checks).or_else(|| why(entry))
+    }
+
+    /// Where a click on it goes; `None` for one that a click only selects.
+    pub(crate) fn first(&self, entry: &ScriptEntryInfoOwned) -> Option<SessionTime> {
+        checks::first(entry, self.checks)
+    }
+}
+
 /// The state of `entry` in a word or two, while `switch` says whether play starts any.
-pub(crate) fn word(entry: &ScriptEntryInfoOwned, switch: EntriesSwitch) -> (String, Look) {
+fn word(entry: &ScriptEntryInfoOwned, switch: EntriesSwitch) -> (String, Look) {
     let plain = |word: &str, look| (word.to_owned(), look);
     let is_off = !entry.is_on || switch != EntriesSwitch::On;
     match &entry.state {
@@ -82,7 +124,7 @@ fn ran(entry: &ScriptEntryInfoOwned) -> (String, Look) {
 }
 
 /// Why `entry` stands as it does, a sentence for its card; `None` where the word says it all.
-pub(crate) fn why(entry: &ScriptEntryInfoOwned) -> Option<String> {
+fn why(entry: &ScriptEntryInfoOwned) -> Option<String> {
     match &entry.state {
         ScriptEntryStateOwned::Failed { error, .. } => Some(match error.at {
             Some(at) => format!("Line {}: {}", at.line, error.message.as_str()),
@@ -110,10 +152,10 @@ pub(crate) fn start(entry: &ScriptEntryInfoOwned) -> Option<SessionTime> {
     }
 }
 
-/// The span that `entry` is over; `None` for one at a time or on a track.
+/// The span that `entry` is over; `None` for one at a time.
 pub(crate) const fn stretch(entry: &ScriptEntryInfoOwned) -> Option<TimeRange> {
     match entry.place {
-        Some(EntryPlace::Stretch(range)) => Some(range),
+        Some(EntryPlace::Stretch(range) | EntryPlace::OnTrack { range, .. }) => Some(range),
         _ => None,
     }
 }

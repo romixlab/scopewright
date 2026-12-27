@@ -35,6 +35,7 @@ mod ended;
 mod entries;
 mod entries_armed;
 mod entries_bench;
+mod entries_checks;
 mod entries_stretch;
 mod export_modules;
 mod exports;

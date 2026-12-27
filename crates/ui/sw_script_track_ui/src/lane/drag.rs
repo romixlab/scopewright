@@ -53,31 +53,36 @@ impl Drag {
     /// The place of an entry at `place`, drawn at `spot`, once it is let go of; `tick` is the time at a point of the lane.
     fn place(&self, place: EntryPlace, (spot, len): (&Spot, f32), tick: impl Fn(f32) -> Option<Tick>) -> Option<EntryPlace> {
         let there = self.brings(spot, len);
-        let range = match (place, self.grip) {
-            (EntryPlace::Moment(_), _) => return Some(EntryPlace::Moment(time(tick(there.start)?))),
-            (EntryPlace::Stretch(range), Grip::Whole) => {
+        let (range, track) = match place {
+            EntryPlace::Moment(_) => return Some(EntryPlace::Moment(time(tick(there.start)?))),
+            EntryPlace::Stretch(range) => (range, None),
+            EntryPlace::OnTrack { track, range } => (range, Some(track)),
+            EntryPlace::Unknown(_) => return None,
+        };
+        let range = match self.grip {
+            Grip::Whole => {
                 // its ends may be off the lane, where no point has a time
                 let by = tick(self.from + self.shift(len))?.0.saturating_sub(tick(self.from)?.0);
                 let moved = |at: i64| time(Tick(at.saturating_add(by)));
                 TimeRange { start: moved(range.start.raw()), end: moved(range.end.raw()) }
             }
-            (EntryPlace::Stretch(range), Grip::Start) => {
+            Grip::Start => {
                 let last = range.end.raw().saturating_sub(1);
                 TimeRange {
                     start: time(Tick(tick(there.start)?.0.min(last))),
                     end: range.end,
                 }
             }
-            (EntryPlace::Stretch(range), Grip::End) => {
+            Grip::End => {
                 let first = range.start.raw().saturating_add(1);
                 TimeRange {
                     start: range.start,
                     end: time(Tick(tick(there.end)?.0.max(first))),
                 }
             }
-            _ => return None,
         };
-        Some(EntryPlace::Stretch(range))
+        // a check stays on its track
+        Some(track.map_or(EntryPlace::Stretch(range), |track| EntryPlace::OnTrack { track, range }))
     }
 }
 
@@ -105,7 +110,7 @@ impl ScriptsLane {
         (response, spot, least): (&Response, &Spot, f32),
         entry: &ScriptEntryInfoOwned,
     ) -> Option<Range<f32>> {
-        let place = entry.place.filter(|place| matches!(place, EntryPlace::Moment(_) | EntryPlace::Stretch(_)))?;
+        let place = entry.place.filter(|place| !matches!(place, EntryPlace::Unknown(_)))?;
         if !response.sense.senses_drag() {
             return None;
         }

@@ -4,7 +4,8 @@
 mod drag;
 mod flag;
 
-use crate::flags::{self, Look, Place, ROWS_MAX, spots, start, stretch, word};
+use crate::checks;
+use crate::flags::{self, Look, Place, ROWS_MAX, Told, spots, start, stretch};
 use crate::track::{Ask, Left, Shared, lock};
 use egui::{Align2, Painter, Rect, Stroke, Ui, vec2};
 use eventfull_timeline::card::Card;
@@ -18,7 +19,7 @@ use std::ops::Range;
 use std::sync::Arc;
 use sw_api_types::SessionTime;
 use sw_capture::Tick;
-use sw_script_api::{EntriesSwitch, EntryListOwned, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptRunId};
+use sw_script_api::{ChecksOwned, EntriesSwitch, EntryListOwned, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptRunId};
 use ve_theme::ActionButton;
 
 pub(crate) use flag::runs;
@@ -124,6 +125,10 @@ impl ScriptsLane {
         lock(&self.shared).list.clone()
     }
 
+    fn checks(&self) -> Option<Arc<ChecksOwned>> {
+        lock(&self.shared).checks.clone()
+    }
+
     fn ask(&self, ask: Ask) {
         lock(&self.shared).ask = Some(ask);
     }
@@ -158,12 +163,12 @@ impl ScriptsLane {
 }
 
 /// The lines of the entries of `list` at `places` over all lanes, past the clip of their own.
-fn poles(ui: &Ui, (theme, area): (&Theme, &Frame), list: &EntryListOwned, places: &[Place]) {
+fn poles(ui: &Ui, (theme, area): (&Theme, &Frame), (list, told): (&EntryListOwned, Told<'_>), places: &[Place]) {
     let over = Painter::new(ui.ctx().clone(), ui.layer_id(), area.rect);
     let len = area.len() as f32;
     for Place { n, from, to } in places {
-        let look = list.entries.get(*n).map_or(Look::Quiet, |entry| word(entry, list.switch).1);
-        let line = Stroke::new(theme.sizes.hairline_px, look.colour(theme).gamma_multiply(0.6));
+        let look = list.entries.get(*n).map_or(Look::Quiet, |entry| told.word(entry).1);
+        let line = Stroke::new(theme.sizes.hairline_px, look.colour(theme, ui.ctx()).gamma_multiply(0.6));
         if to <= from {
             pole(&over, area, f64::from(*from), line);
             continue;
@@ -218,7 +223,9 @@ impl LaneView for ScriptsLane {
             (!is_off).then(|| Place { n, from: along(start), to: along(end) })
         };
         let places: Vec<_> = list.entries.iter().enumerate().filter_map(place).collect();
-        poles(ui, (theme, &frame(cx.lanes_area)), &list, &places);
+        let checks = self.checks();
+        let told = Told { switch: list.switch, checks: checks.as_deref() };
+        poles(ui, (theme, &frame(cx.lanes_area)), (&list, told), &places);
         let least = match cx.orientation {
             Orientation::Horizontal => FLAG_MIN_PX,
             Orientation::Vertical => theme.sizes.comment_row_px,
@@ -231,7 +238,7 @@ impl LaneView for ScriptsLane {
             let is_here = |place: &Place| of.get(place.n).is_some_and(|n| (*n).min(shown.count - 1) == row);
             let here = places.iter().copied().filter(is_here);
             for spot in spots(here, (own.len() as f32, least)) {
-                self.flag(ui, (cx, view, &own), (&spot, &shown.across(row), least), &list);
+                self.flag(ui, (cx, view, &own), (&spot, &shown.across(row), least), (&list, told));
             }
         }
         if places.is_empty() && cx.orientation == Orientation::Horizontal {
@@ -256,7 +263,7 @@ impl LaneView for ScriptsLane {
             hover: hover.to_owned(),
             ..LaneAction::default()
         };
-        vec![
+        let mut entries = vec![
             LaneAction {
                 checked: Some(is_on),
                 off: left.no_scripts.map(str::to_owned),
@@ -270,7 +277,9 @@ impl LaneView for ScriptsLane {
                 ..entry(STOP, ("Stop all", "Stops every script that the timeline started"))
             },
             entry(SHOW, ("Show what they do", "Lists what the scripts do when play starts them")),
-        ]
+        ];
+        entries.extend(checks::of_lane(left.checks.as_deref(), left.no_scripts));
+        entries
     }
 
     fn act(&mut self, id: &str, _view: &mut ViewState) {
@@ -280,7 +289,10 @@ impl LaneView for ScriptsLane {
             SWITCH => Ask::Switch(switch != Some(EntriesSwitch::On)),
             STOP => Ask::StopAll,
             SHOW => Ask::Show,
-            _ => return,
+            _ => match checks::act(id) {
+                Some(asked) => asked,
+                None => return,
+            },
         });
     }
 
@@ -296,11 +308,13 @@ impl LaneView for ScriptsLane {
 
     fn overview(&mut self, painter: &Painter, theme: &Theme, (rect, o): (Rect, Orientation), run: eventfull_time::TickSpan) {
         let Some(list) = self.list() else { return };
+        let checks = self.checks();
+        let told = Told { switch: list.switch, checks: checks.as_deref() };
         let frame = Frame { rect, o, k: 1.0, pixels: PixelGrid::POINTS };
         let (from, len) = (run.start().0 as f64, (run.end().0 as f64 - run.start().0 as f64).max(1.0));
         for entry in list.entries.iter() {
             let Some((start, end)) = ends(entry) else { continue };
-            let line = Stroke::new(theme.sizes.hairline_px, word(entry, list.switch).1.colour(theme));
+            let line = Stroke::new(theme.sizes.hairline_px, told.word(entry).1.colour(theme, painter.ctx()));
             let [start, end] = [start, end].map(|at| (at.raw() as f64 - from) / len);
             if (0.0..=1.0).contains(&start) {
                 pole(painter, &frame, start * frame.len(), line);

@@ -1,5 +1,6 @@
 //! The entries of a lane's menu that put a script on the timeline, and the menu of a script's flag.
 
+use crate::calls::{Call, SpanCall};
 use crate::flags;
 use crate::track::{Ask, Shared, lock};
 use egui::{Response, ScrollArea, Ui};
@@ -138,15 +139,23 @@ fn of_one(ui: &mut Ui, entry: &ScriptEntryInfoOwned, no_run: NoRun<'_>) -> Optio
     let mut asked = None;
     let gone = entry.name.is_none().then_some("Its script is gone from the project");
     let no_run = no_run(entry).or(gone);
-    let run = ui.add_enabled(no_run.is_none(), egui::Button::new("Run now"));
-    let run = run.on_hover_text("Runs it wherever the playhead is");
+    let is_check = entry.when.runs == EntryRuns::AsCheck;
+    let (label, does, ask) = match flags::stretch(entry).filter(|_| is_check) {
+        Some(span) => {
+            let verify = Ask::Send(Call::Span(SpanCall::Verify(Some(span))));
+            ("Check now", "Runs this check and the others that lie in its span. Nothing plays", verify)
+        }
+        None => ("Run now", "Runs it wherever the playhead is", Ask::Run(entry.entry)),
+    };
+    let run = ui.add_enabled(no_run.is_none(), egui::Button::new(label)).on_hover_text(does);
     if run.on_disabled_hover_text(no_run.unwrap_or_default()).clicked() {
-        asked = Some(Ask::Run(entry.entry));
+        asked = Some(ask);
     }
-    let (label, does) = if entry.is_on {
-        ("Switch off", "Play goes past it. It stays on the timeline")
-    } else {
-        ("Switch on", "Play starts it again")
+    let (label, does) = match (entry.is_on, is_check) {
+        (true, false) => ("Switch off", "Play goes past it. It stays on the timeline"),
+        (false, false) => ("Switch on", "Play starts it again"),
+        (true, true) => ("Switch off", "Check all leaves it out. It stays on the timeline"),
+        (false, true) => ("Switch on", "Check all runs it again"),
     };
     if ui.button(label).on_hover_text(does).clicked() {
         asked = Some(change(entry, ScriptEntryChangeOwned::Switch(!entry.is_on)));

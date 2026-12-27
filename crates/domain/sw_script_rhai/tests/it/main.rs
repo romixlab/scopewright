@@ -2,6 +2,7 @@
 
 mod analyses;
 mod bytes;
+mod check_examples;
 mod checks;
 mod data;
 mod decoders;

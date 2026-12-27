@@ -25,7 +25,7 @@ mod track;
 pub use area::EntriesArea;
 pub use armed::{read_by, recording};
 pub use bench::reported as bench_reported;
-pub use checks::found as checks_found;
+pub use checks::{Analysed, found as checks_found};
 pub use course::{Course, OFF_COURSE_MAX};
 pub use engine::{Due, Engine, Entry, Left, LeftWhy, Met};
 #[cfg(any(test, feature = "test-support"))]
