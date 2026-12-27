@@ -181,6 +181,8 @@ pub struct Session {
     /// When its store is expected to hold its RAM limit, as its keeper last forecast it: within the setting
     /// `session.memory_warn` alone ([sw_session_host::fill]).
     pub(crate) full_in: Mutex<Option<Secs<u32>>>,
+    /// The live values of its open panels, once one asked ([crate::live]).
+    pub(crate) live: Mutex<Option<sw_live::Live>>,
 }
 
 impl Drop for Session {
@@ -269,6 +271,7 @@ impl Session {
             compared: AtomicBool::new(false),
             opening: AtomicBool::new(false),
             full_in: Mutex::new(None),
+            live: Mutex::default(),
         }
     }
 

@@ -11,6 +11,7 @@ mod bursts;
 mod calls;
 mod data;
 mod exports;
+mod live;
 mod marker_key;
 mod mcp;
 pub mod project_keys;
@@ -30,6 +31,7 @@ pub use bursts::{BurstsPreset, BurstsSettings, Db, Thresholds};
 pub use calls::{CallsSettings, SlowFrame};
 pub use data::{DataAsk, DataAsks, DataSettings, PathsMax};
 pub use exports::ExportsSettings;
+pub use live::LiveSettings;
 pub use marker_key::MarkerKey;
 pub use mcp::{McpSettings, ReplySize};
 pub use projects::{ProjectsSettings, SimilarOpens};
@@ -86,6 +88,8 @@ pub struct Settings {
     pub data: DataSettings,
     /// Which edits undo leaves alone (DATA-1).
     pub undo: UndoSettings,
+    /// How much RAM the live values of the open panels take (REC-25).
+    pub live: LiveSettings,
     /// What the film tool starts with (PLAT-82).
     pub video: VideoSettings,
 }
@@ -204,6 +208,7 @@ mod tests {
             "data.keep_free",
             "data.paths_max",
             "undo.step_over",
+            "live.memory",
             "video.frame_rate",
             "video.pointer",
             "video.sound",

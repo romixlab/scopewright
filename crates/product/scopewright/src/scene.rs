@@ -15,7 +15,7 @@ use sw_api::sw_api_types::{SessionId, TileNumber, WidgetRefOwned};
 use sw_api::sw_items::area_note::AreaNoteOwned;
 use sw_commands::{Commands, DeskKey, Order, Terminal, TileHere, TileSeen, TilesTold};
 use sw_layouts::tiles::Tiles;
-use sw_panels::tile::{Is, Told, held, tiles_told};
+use sw_panels::tile::{Is, Told, give_numbers, held, tiles_told};
 use ve_app::prelude::Widget;
 use ve_app::{Grid, Open, Shell, TileKey};
 use ve_picture::{Outline, Place};
@@ -346,7 +346,9 @@ fn told_last(window: WindowId) -> Id {
 fn tell_shown(ctx: &Context, commands: &Commands, (shown, widgets): (Shown, &[&dyn Widget])) {
     let (id, now) = (shown.teller(), sw_across::time(ctx));
     ctx.data_mut(|data| data.insert_temp(told_last(shown.id), id));
+    let keys: Vec<TileKey> = shown.tiles.iter().map(|tile| tile.key).collect();
     let told = Across::of(ctx).with(|scene: &mut Scene| scene.tell(shown, widgets, now));
+    give_numbers(ctx, keys.into_iter().zip(told.tiles.iter().map(|tile| tile.seen.tile)));
     commands.tell_tiles(id, Some(told));
 }
 

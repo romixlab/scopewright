@@ -6777,6 +6777,53 @@
         ]
       }
     },
+    "view.show_target": {
+      "description": "Selects and shows a target as [ViewApi::show_link] does, without making a link of it. A stretch of a track that holds nothing then: [ViewError::NotRecorded].",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "target": {
+            "$ref": "#/$defs/Target"
+          }
+        },
+        "required": [
+          "target"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "view.follow": {
       "description": "Switches \"follow this agent\" on or off: only an actor followed may move the shared view. Persons alone may call it.",
       "effects": [
@@ -8271,6 +8318,107 @@
         "required": [
           "pair",
           "shown"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.panel_lanes": {
+      "description": "The small lanes of the open panels, each a value of a device over the last seconds, with its newest value: at most [PANEL_LANES_MAX].",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PanelLane"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.set_panel_lane": {
+      "description": "Shows the small lane `lane` of the panel in `tile` as `look` says; its panel keeps that with the layout. A tile without such a lane: [LayoutError::UnknownPanelLane].",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "tile": {
+            "$ref": "#/$defs/TileNumber"
+          },
+          "lane": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "look": {
+            "$ref": "#/$defs/PanelLaneLook"
+          }
+        },
+        "required": [
+          "tile",
+          "lane",
+          "look"
         ]
       },
       "result": {
@@ -27373,6 +27521,14 @@
           "description": "The track has {channels} channels, counted from 0, and not the one asked for."
         },
         {
+          "const": "UnknownPanelLane",
+          "description": "No open panel in that tile has a small lane of that name; `layouts.panel_lanes` lists them."
+        },
+        {
+          "const": "PanelLaneSpan",
+          "description": "The app keeps live values for about 2 min. Record them to see more."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -29464,6 +29620,209 @@
       "additionalProperties": false,
       "description": "A page of a run's output.",
       "title": "OutputPage"
+    },
+    "PanelLane": {
+      "type": "object",
+      "properties": {
+        "tile": {
+          "$ref": "#/$defs/TileNumber",
+          "description": "The tile of its panel."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name, which no other lane of the tile has: \"Current\". At most 64 bytes of UTF-8."
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The device and the property it shows: `meter.reading` of `portwright0`."
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "Where the number is in the value: \"current\". `None` for a value that is one number."
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 32,
+              "description": "At most 32 bytes of UTF-8."
+            }
+          ],
+          "description": "The unit of its numbers: \"A\". `None` before the first value and for a number without one."
+        },
+        "look": {
+          "$ref": "#/$defs/PanelLaneLook",
+          "description": "How it shows them."
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "How it stands, as its panel says it: \"live\", or why it shows nothing. At most 256 bytes of UTF-8."
+        },
+        "newest": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PanelLaneValue"
+            }
+          ],
+          "description": "The newest value; `None` before the first."
+        },
+        "extremes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PanelLaneExtremes"
+            }
+          ],
+          "description": "The lowest and the highest of the values it shows; `None` where it shows none."
+        }
+      },
+      "required": [
+        "tile",
+        "name",
+        "source",
+        "look",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "A small lane of an open panel.",
+      "title": "PanelLane"
+    },
+    "PanelLaneExtremes": {
+      "type": "object",
+      "properties": {
+        "lowest": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The lowest. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "highest": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The highest. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        }
+      },
+      "required": [
+        "lowest",
+        "highest"
+      ],
+      "additionalProperties": false,
+      "description": "The lowest and the highest of the values a small lane shows, in the lane's unit.",
+      "title": "PanelLaneExtremes"
+    },
+    "PanelLaneLook": {
+      "type": "object",
+      "properties": {
+        "span": {
+          "type": "string",
+          "description": "How far back it reaches from now, at most [PANEL_LANE_SPAN_MAX] and never 0. A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ms",
+          "x-storage": "u32"
+        },
+        "scale": {
+          "$ref": "#/$defs/PanelLaneScale",
+          "description": "The values it reaches from and to."
+        }
+      },
+      "required": [
+        "span",
+        "scale"
+      ],
+      "additionalProperties": false,
+      "description": "How a small lane shows its values, as a person or a command chose it.",
+      "title": "PanelLaneLook"
+    },
+    "PanelLaneScale": {
+      "oneOf": [
+        {
+          "const": "FromZero",
+          "description": "From zero to the highest value shown; below zero as far as the values go."
+        },
+        {
+          "const": "Fitted",
+          "description": "From the lowest value shown to the highest."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The values a small lane reaches from and to.",
+      "title": "PanelLaneScale"
+    },
+    "PanelLaneValue": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "When the device took it, else when it came. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The value. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        }
+      },
+      "required": [
+        "at",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A value of a small lane, in the lane's unit.",
+      "title": "PanelLaneValue"
     },
     "PartContent": {
       "oneOf": [
@@ -41000,6 +41359,10 @@
         {
           "const": "NoRange",
           "description": "The range ends before it starts, or is empty."
+        },
+        {
+          "const": "NotRecorded",
+          "description": "Not recorded. Record this input, then a click shows it on the timeline."
         },
         {
           "type": "string",

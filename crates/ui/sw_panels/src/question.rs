@@ -2,7 +2,7 @@
 //! a call the policy asks the person about waits, and the panel shows the question at its foot. Cancel is the default,
 //! under Enter and Escape. The device view asks the same way under its rows (DEV-27).
 
-use crate::{Api, Asking, Failed};
+use crate::{Api, Asking, Failed, Home, LaneHost, LaneLooks};
 use egui::style::ScrollAnimation;
 use egui::{Frame, Key, RichText, Ui};
 use sw_api::Caller;
@@ -41,6 +41,8 @@ pub struct PanelApi {
     pub(crate) api: Api,
     /// What keeps that caller; why there is none otherwise, and then nothing is asked.
     pub(crate) asking: Result<Asking, String>,
+    /// What the panel's small lanes are drawn on (TL-379).
+    pub(crate) lanes: LaneHost,
 }
 
 impl PanelApi {
@@ -51,19 +53,30 @@ impl PanelApi {
     pub fn of(cx: &ve_widget::context::Context, home: &crate::Home) -> Option<Self> {
         let user = cx.user.try_read().ok()?;
         let shared = user.downcast_ref::<crate::Shared>()?;
-        Some(Self::on(&shared.commands, shared.runtime.with_wake(home.wake())))
+        let api = Self::on(&shared.commands, shared.runtime.with_wake(home.wake()));
+        let lanes = LaneHost::new(shared.commands.clone(), home.clone(), LaneLooks::default());
+        Some(Self { lanes, ..api })
+    }
+
+    /// This API, the panel's small lanes shown as `looks` keeps them.
+    #[must_use]
+    pub fn with_looks(self, looks: &LaneLooks) -> Self {
+        let lanes = LaneHost::new(self.lanes.commands().clone(), self.lanes.home().clone(), looks.clone());
+        Self { lanes, ..self }
     }
 
     /// The API for a panel over `commands`, its calls promises on `runtime`: as [Self::of], for one in no widget.
     pub fn on(commands: &Commands, runtime: Runtime) -> Self {
+        let lanes = LaneHost::new(commands.clone(), Home::default(), LaneLooks::default());
         match commands.asking_except(UNASKED) {
             Ok(held) => {
                 let asking = Asking::on(held, runtime);
-                Self { api: asking.api().clone(), asking: Ok(asking) }
+                Self { api: asking.api().clone(), asking: Ok(asking), lanes }
             }
             Err(why) => Self {
                 api: commands.caller().promises(runtime),
                 asking: Err(why.to_string()),
+                lanes,
             },
         }
     }

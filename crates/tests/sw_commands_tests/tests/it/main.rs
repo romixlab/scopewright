@@ -65,6 +65,7 @@ mod observed;
 mod old_scripts;
 mod onto;
 mod page_files;
+mod panel_lanes;
 mod pictures;
 mod project;
 mod quitting;

@@ -1,0 +1,22 @@
+[package]
+name = "sw_live_testkit"
+description = "A power meter's readings on a live track, pushed by a test with their times and gaps, for the tests of the small lanes"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the meter's API, as a device tells it
+futures-lite = { workspace = true }
+sw_capture = { workspace = true }
+sw_devices = { workspace = true }
+sw_fake_device = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "information", "time"] }
+
+[lints]
+workspace = true

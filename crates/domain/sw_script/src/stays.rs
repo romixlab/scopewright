@@ -55,7 +55,9 @@ pub const STAYS: &[&str] = &[
     "layouts.close_widget",
     "layouts.current",
     "layouts.open_widget",
+    "layouts.panel_lanes",
     "layouts.reveal",
+    "layouts.set_panel_lane",
     "layouts.set_xy_grid",
     "layouts.set_xy_screen",
     "layouts.set_xy_selection",
@@ -167,6 +169,7 @@ pub const STAYS: &[&str] = &[
     "view.set_cursor",
     "view.show",
     "view.show_link",
+    "view.show_target",
     "view.silence",
     "view.silenced",
 ];
