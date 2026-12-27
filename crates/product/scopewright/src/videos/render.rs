@@ -10,7 +10,7 @@ mod room;
 use eframe::egui::{self, Theme, Vec2, ViewportId};
 use eframe::egui_wgpu::RenderState;
 use eventfull_export_picture::{FrameRing, Offscreen, Painted, PictureSize};
-use eventfull_export_video::{FilmSettings, Sound, Sounds};
+use eventfull_export_video::{FilmSettings, Sound, Sounds as FilmSounds};
 use reel::{Canvas, Reel};
 use room::RoomLeft;
 use std::collections::VecDeque;
@@ -410,7 +410,7 @@ impl FilmFile {
         let settings = FilmSettings {
             size: canvas.pixels.map(u32::from),
             rate_max: wanted.how.rate.get().into(),
-            sounds: if is_heard { Sounds::One(Sound::Data) } else { Sounds::None },
+            sounds: if is_heard { FilmSounds::One(Sound::Data) } else { FilmSounds::None },
         };
         let film = Film::begin(path.clone(), settings).map_err(failed)?;
         Ok(Self { film: Some(film), path, has_failed: false })

@@ -120,7 +120,7 @@ async fn the_tracks_muted_and_soloed_are_set_whole() {
 async fn the_project_keeps_the_tracks_muted_and_soloed() {
     let bench = Bench::on_files();
     let (session, view, person) = (bench.served.session(), bench.served.view(), Bench::person());
-    view.mark(&person, at(5), MaxLen::new("go".to_owned()).expect("short"), MarkerKind::Flag)
+    view.mark(&person, TargetOwned::Time(at(5)), MaxLen::new("go".to_owned()).expect("short"), MarkerKind::Flag)
         .await
         .expect("an entry to undo");
     let file = bench.root.path().join("choice.wwt");
