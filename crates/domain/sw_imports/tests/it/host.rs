@@ -7,6 +7,7 @@ use std::path::Path;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api_types::ActorId;
+use sw_data::disk::Weighs;
 use sw_data::tables::Maker;
 use sw_imports::ImportHost;
 use sw_jobs::Work;
@@ -15,6 +16,9 @@ use sw_session_host::Tasks;
 use wire_weaver::call::BoxFuture;
 use ww_si::Bytes;
 use ww_version::{FullVersionOwned, VersionOwned};
+
+/// What stays free on the drive without a yes of the person.
+pub(crate) const KEPT_FREE: Bytes<u64> = Bytes::new(1_000_000);
 
 /// The person.
 pub(crate) const ANNE: ActorId = ActorId(1);
@@ -31,6 +35,7 @@ pub(crate) struct Session {
     is_stopped: AtomicBool,
     maker_panics: AtomicBool,
     room: Mutex<Option<Bytes<u64>>>,
+    may_fill: AtomicBool,
 }
 
 /// Runs work at once, holds it, or has no thread for it.
@@ -81,6 +86,7 @@ impl Session {
             is_stopped: AtomicBool::new(false),
             maker_panics: AtomicBool::new(false),
             room: Mutex::default(),
+            may_fill: AtomicBool::default(),
         })
     }
 
@@ -162,8 +168,27 @@ impl ImportHost for Session {
         !self.is_stopped.load(Ordering::Relaxed)
     }
 
+    fn weighs(&self, size: Bytes<u64>) -> Weighs {
+        Weighs {
+            size,
+            free: locked(&self.room).map(|room| room.saturating_add(KEPT_FREE)),
+            ask_above: Bytes::new(1 << 20),
+            keep_free: KEPT_FREE,
+        }
+    }
+
+    fn let_fill(&self) {
+        self.may_fill.store(true, Ordering::Relaxed);
+    }
+
     fn room(&self) -> Option<Bytes<u64>> {
-        *locked(&self.room)
+        let free = (*locked(&self.room))?.saturating_add(KEPT_FREE);
+        let keep = if self.may_fill.load(Ordering::Relaxed) {
+            Bytes::new(0)
+        } else {
+            KEPT_FREE
+        };
+        Some(free.saturating_sub(keep))
     }
 
     fn listed(&self, path: &str) {

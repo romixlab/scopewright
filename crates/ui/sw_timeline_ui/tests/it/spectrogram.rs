@@ -291,7 +291,7 @@ fn an_unsaved_spectrogram_shows_the_hatched_band_and_discard_drops_it() {
 
 /// A session on files under `dir` in project `dir/ice.wwt`, saved with the clip and opened again, and the clip's
 /// track: its store lies on disk, where an unsaved run can be saved into the project.
-fn on_disk(dir: &Path) -> (TestSession, TrackId) {
+pub(crate) fn on_disk(dir: &Path) -> (TestSession, TrackId) {
     let file = dir.join("ice.wwt").to_str().expect("a scratch path is text").to_owned();
     let path = || ProjectPathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.clone()).expect("a short path"));
     let on_files = |home: &str| {

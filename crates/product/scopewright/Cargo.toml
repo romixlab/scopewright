@@ -118,6 +118,9 @@ sw_session_host = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_serve = { workspace = true }
+# files and a picture on the clipboard, which egui tells nothing of, and the picture as a PNG (DATA-1)
+arboard = { workspace = true }
+png = { workspace = true }
 # draws a lane or an XY view off screen for a picture (AI-33)
 sw_export_ui = { workspace = true }
 # the export programs the Settings window lists and asks about (FILE-15)

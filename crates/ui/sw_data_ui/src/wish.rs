@@ -1,9 +1,21 @@
 //! What the page asks the app to open: a file dialog, a window and another crate's tile are the app's. And what the app made,
 //! for the page to pick.
 
+use crate::moment::RowTimes;
 use sw_across::Across;
-use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId};
+use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId, TimeRange};
 use sw_api::sw_script_api::ScriptId;
+
+/// What a table asks the timeline to show.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TimelineWish {
+    /// The time of the rows picked in a table of the project; what is in front stays there.
+    Moments(RowTimes),
+    /// This span; the timeline comes to the front.
+    Span(TimeRange),
+    /// The timeline itself, where a span is selected and made into a table.
+    Selection,
+}
 
 /// What a click on the Data page asks the app to do.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -12,12 +24,16 @@ pub enum DataWish {
     Import,
     /// Choose a file for the project to keep as it is.
     KeepFile,
+    /// Take in what the clipboard holds: this text, or without one what the app finds there.
+    Paste(Option<String>),
     /// Open the tile of this table or grid of the project.
     Entry(DataPathOwned),
     /// Open the tile of this entry of another place.
     Elsewhere(DataRefOwned),
     /// Open the view that runs a step on this entry of the project.
     Step(DataPathOwned),
+    /// Show something on the timeline.
+    OnTimeline(TimelineWish),
     /// Open the settings of the project, in the Settings window.
     Settings,
     /// Open the tile of this script, or one that offers a new script.
@@ -27,6 +43,9 @@ pub enum DataWish {
 /// The entry the app made last in a session, for the page there to pick.
 #[derive(Default)]
 struct Made(Option<(SessionId, DataPathOwned)>);
+
+/// Tells which session is in front in the window of a tile.
+pub(crate) type SessionInFront = Box<dyn Fn() -> SessionId + Send>;
 
 /// Tells the Data page of `session` that the app put an entry at `path`: the page shows and picks it, now or once it is open.
 pub fn show_entry(ctx: &egui::Context, session: SessionId, path: DataPathOwned) {

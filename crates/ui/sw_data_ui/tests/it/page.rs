@@ -7,7 +7,7 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use egui_kittest::{Harness, Node, SnapshotResults};
 use sw_api::sw_api_types::DataPathOwned;
 use sw_api::sw_data_api::{EntryKindOwned, OldItems};
-use sw_data_ui::{DATA_TITLE, DataPanel, DataWish, EMPTY_TITLE};
+use sw_data_ui::{DATA_TITLE, DataPanel, DataWish, EMPTY_TITLE, TimelineWish};
 use sw_settings::project_keys;
 use ve_widget::WidgetInfo;
 use ww_api::prelude::MaxLen;
@@ -281,9 +281,6 @@ fn the_inspector_shows_the_entry_picked() {
 fn each_action_that_is_off_says_why() {
     let mut h = panel();
     for (label, why) in [
-        ("Paste", "cannot keep what the clipboard holds"),
-        ("From selection", "select a span on the timeline first"),
-        ("Make a table from a selection", "select a span on the timeline first"),
         ("Put in example data", "cannot keep the example"),
         ("Let go", "Pick an attached place first"),
         ("In files", "the text inside files is not"),
@@ -300,6 +297,21 @@ fn each_action_that_is_off_says_why() {
         assert!(h.get_all_by_label(label).all(|node| is_off(&node)), "{label} is on");
         assert!(says(&mut h, label, why), "{label} does not say: {why}");
     }
+}
+
+/// A picture opens in another program; what may hold a program or a script does not, and says so.
+#[test]
+fn only_a_file_that_runs_nothing_opens_outside() {
+    let entries = vec![
+        made::entry("files/photo.png", made::file("image/png"), 900),
+        made::entry("files/setup.sh", made::file("text/x-shellscript"), 900),
+    ];
+    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(entries, 0), made::details()));
+    click(&mut h, "photo.png, 900 B");
+    assert!(!is_off(&h.get_by_label("Open outside")));
+    click(&mut h, "setup.sh, 900 B");
+    assert!(is_off(&h.get_by_label("Open outside")));
+    assert!(says(&mut h, "Open outside", "Take it out instead"));
 }
 
 #[test]
@@ -319,6 +331,15 @@ fn the_bar_and_the_first_start_ask_for_a_file_to_import() {
     for label in ["Import", "Import a table"] {
         click(&mut h, label);
         assert_eq!(h.state_mut().take_wish(), Some(DataWish::Import), "{label}");
+    }
+}
+
+#[test]
+fn a_selection_is_made_into_a_table_on_the_timeline_which_the_page_shows() {
+    let mut h = panel();
+    for label in ["From selection", "Make a table from a selection"] {
+        click(&mut h, label);
+        assert_eq!(h.state_mut().take_wish(), Some(DataWish::OnTimeline(TimelineWish::Selection)), "{label}");
     }
 }
 

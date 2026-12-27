@@ -118,6 +118,7 @@ tokio = { workspace = true, features = ["macros", "rt", "sync", "test-util", "ti
 wire_weaver = { workspace = true, features = ["std", "json"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_json = { workspace = true }
+ww_i2c = { workspace = true, features = ["std"] }
 ww_gpio = { workspace = true, features = ["std"] }
 ww_quantity = { workspace = true }
 ww_self = { workspace = true, features = ["std", "expr"] }

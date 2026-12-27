@@ -31,6 +31,52 @@ pub fn room(free: Option<Bytes<u64>>, keep: Bytes<u64>, adds: Bytes<u64>) -> Res
     }
 }
 
+/// What a person is told of the size of what they take in, before it is (`data.ask_above`, `data.keep_free`).
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Weighs {
+    /// What it takes.
+    pub size: Bytes<u64>,
+    /// The bytes free on the drive; `None` where the system does not tell, or nothing goes to a drive.
+    pub free: Option<Bytes<u64>>,
+    /// The size above which the person is asked.
+    pub ask_above: Bytes<u64>,
+    /// What stays free without a yes of the person.
+    pub keep_free: Bytes<u64>,
+}
+
+impl Weighs {
+    /// What the drive has free after it; 0 where it does not fit.
+    #[must_use]
+    pub fn left(&self) -> Option<Bytes<u64>> {
+        self.free.map(|free| free.saturating_sub(self.size))
+    }
+
+    /// Whether it is larger than what is taken in without a question.
+    #[must_use]
+    pub fn is_large(&self) -> bool {
+        self.size > self.ask_above
+    }
+
+    /// Whether it would take from the room that is kept free.
+    #[must_use]
+    pub fn fills(&self) -> bool {
+        self.left().is_some_and(|left| left < self.keep_free)
+    }
+
+    /// What the drive lacks for it; `None` where it fits.
+    #[must_use]
+    pub fn lacks(&self) -> Option<Bytes<u64>> {
+        let lacks = self.size.saturating_sub(self.free?);
+        (lacks > Bytes::new(0)).then_some(lacks)
+    }
+
+    /// Whether the person is asked before it is taken in.
+    #[must_use]
+    pub fn asks(&self) -> bool {
+        self.is_large() || self.fills()
+    }
+}
+
 /// Where each of `entries` goes: the file `to`, or in it, `is_folder`, each under its own name.
 ///
 /// # Errors

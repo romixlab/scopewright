@@ -4,16 +4,17 @@ use crate::bench::{PAGE, api_on, settled};
 use crate::made;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use std::sync::Arc;
-use sw_api::sw_api_types::DataPathOwned;
+use std::sync::{Arc, Mutex};
+use sw_api::sw_api_types::{DataPathOwned, SessionTime, TimeRange};
 use sw_api::sw_data_api::{
     CellKindOwned, ColumnNameOwned, ColumnRoleOwned, Data as _, DataCellOwned, NewCellsOwned, NewColumnOwned, NewDatasetOwned, NewRowOwned,
     NewShapeOwned,
 };
 use sw_commands::SettledTasks;
-use sw_data_ui::DataPanel;
+use sw_data_ui::{DataPanel, DataWish, TimelineWish};
 use ve_basics::calls::im_promise::Spec;
 use ww_api::prelude::MaxLen;
+use ww_si::Nanos;
 
 fn click(h: &mut Harness<'_, DataPanel>, label: &str) {
     h.get_by_label(label).click();
@@ -38,6 +39,34 @@ fn the_table_picked_is_told_under_each_heading() {
         assert!(h.query_by_label(says).is_some(), "it does not say: {says}");
     }
     assert_eq!(h.query_all_by_label("Go back").count(), 1, "the current version needs no way back");
+}
+
+#[test]
+fn a_table_made_from_a_track_shows_its_span_and_is_made_again_once_stale() {
+    let at = |seconds: i64| SessionTime::new(Nanos::new(seconds * 1_000_000_000));
+    let range = TimeRange { start: at(2), end: at(5) };
+    let asked: Arc<Mutex<Vec<DataPathOwned>>> = Arc::default();
+    let seen = Arc::clone(&asked);
+    let mut h = settled(PAGE, |api| {
+        let panel = DataPanel::reading(api, made::answers(made::entries(), 0), made::derived(range));
+        panel.making_again(Arc::new(move |path| {
+            seen.lock().expect("no test panicked").push(path.clone());
+            None
+        }))
+    });
+    click(&mut h, "sweeps/efficiency, 401 rows, stale");
+    h.get_by_label(&format!("{} to {}", sw_panels::clock::text(range.start), sw_panels::clock::text(range.end)));
+    click(&mut h, "Show the span");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::OnTimeline(TimelineWish::Span(range))));
+    assert_eq!(h.state_mut().take_wish(), None, "one click, one wish");
+
+    // it lies under the lower edge of the page
+    h.get_by_label("Make it again").scroll_to_me();
+    h.run_steps(6);
+    click(&mut h, "Make it again");
+    let paths: Vec<String> = asked.lock().expect("no test panicked").iter().map(|path| path.0.to_string()).collect();
+    assert_eq!(paths, ["data/sweeps/efficiency"]);
+    h.get_by_label_contains("does not say what it was made from");
 }
 
 /// A script is told no conditions and no columns, and why.

@@ -15,7 +15,7 @@ use eventfull_export_host::{Cell, ROW_BYTES_MAX, RowError, Rows, Source, SourceE
 use eventfull_store::describe::{Described, track_def_id};
 use std::collections::{HashMap, HashSet};
 use std::sync::Arc;
-use sw_api_types::TrackId;
+use sw_api_types::{TrackId, TrackRef};
 use sw_capture::{Captures, END_ESTIMATED, RunId, TickSpan};
 use sw_describe::Describers;
 use sw_reader::{ColumnKind, END_FIELD, FieldCell, FieldColumn, ItemColumns, ItemDecoder, ItemValue, PlacedItem};
@@ -77,6 +77,9 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
     facts.extend(unknown.map(|why| about::text("Fields", &why)));
     let has = Has::of(&def);
     let columns = columns(has, teller.fields.columns());
+    // the last column holds the bytes
+    let past_fields = columns.len().saturating_sub(1);
+    let fields = past_fields.saturating_sub(teller.fields.columns().len())..past_fields;
     let tellers = Tellers::new((newest, def.items.clone(), teller), defined, describers);
     if tellers.all.iter().any(|(_, teller)| !teller.whole) {
         facts.push(about::text("Fields of older recordings", OTHER_TYPE));
@@ -97,7 +100,7 @@ pub(crate) fn open(captures: &Captures, asked: &ItemsExport, origin: &Origin, de
         large: known.large,
     };
     let (captures, asked, origin, describers) = (captures.clone(), *asked, origin.clone(), describers.clone());
-    let opened = Opened::of(format!("{} items", labels[0]), Box::new(items));
+    let opened = Opened::of(format!("{} items", labels[0]), Box::new(items)).with_fields(fields);
     Ok(opened.with_runs(move || by_run::open(&captures, &asked, &origin, &describers)))
 }
 
@@ -330,16 +333,35 @@ fn columns(has: Has, fields: &[FieldColumn]) -> Vec<ColumnOwned> {
     if has.flags {
         columns.push(own("Flags", "The names of the flags set on the item.", Role::Value, text));
     }
-    columns.extend(fields.iter().map(|field| ColumnOwned {
+    columns.extend(fields.iter().map(column));
+    let raw = Kind::Bytes { bytes_max: None };
+    columns.push(own("Raw", "The bytes of an item whose fields are not in the columns.", Role::Value, raw));
+    columns
+}
+
+/// The column of the field `field`.
+fn column(field: &FieldColumn) -> ColumnOwned {
+    ColumnOwned {
         name: field.name.clone(),
         unit: field.unit.clone(),
         description: field.about.clone(),
         role: Role::Value,
         kind: kind(field.kind),
-    }));
-    let raw = Kind::Bytes { bytes_max: None };
-    columns.push(own("Raw", "The bytes of an item whose fields are not in the columns.", Role::Value, raw));
-    columns
+    }
+}
+
+/// The columns that the fields of the items of `track` have in its table, by their definition alone: no item is read. None
+/// where nothing at hand defines their type.
+///
+/// # Errors
+///
+/// [OpenError] for a track that holds no items or is not in the session.
+pub fn fields(captures: &Captures, track: TrackRef, describers: &Describers) -> Result<Vec<ColumnOwned>, OpenError> {
+    about::defs(captures, &[track], has_items)?;
+    let newest = defined(captures, track.track)?.into_iter().next();
+    let (_, def, run) = newest.ok_or(OpenError::Refused(ExportRefused::WrongTrack))?;
+    let decoder = ItemDecoder::stored(&def, &run.bundles, describers).unwrap_or_else(|_untold| ItemDecoder::untyped());
+    Ok(decoder.fields().columns().iter().map(column).collect())
 }
 
 /// The kind of a column of fields, as a format is told it.

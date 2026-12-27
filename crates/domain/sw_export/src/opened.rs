@@ -3,6 +3,7 @@
 use crate::modules::{self, Pace};
 use crate::preview::losses;
 use crate::{Chosen, OpenError, WriteError, table};
+use core::ops::Range;
 use eventfull_export_host::api::ShapeKind;
 use eventfull_export_host::{ExportError, Output, Source};
 use std::path::{Path, PathBuf};
@@ -20,17 +21,30 @@ pub struct Opened {
     source: Box<dyn Source>,
     /// The same data with its runs apart; `None` where it has no runs.
     runs: Option<Runs>,
+    /// Which columns hold the fields of items.
+    fields: Range<usize>,
 }
 
 impl Opened {
     /// The data of `source`, called `title`.
     pub fn of(title: String, source: Box<dyn Source>) -> Self {
-        Self { title, source, runs: None }
+        Self { title, source, runs: None, fields: 0..0 }
     }
 
     /// The same data, whose runs `runs` opens apart.
     pub(crate) fn with_runs(self, runs: impl FnOnce() -> Result<Sources, OpenError> + 'static) -> Self {
         Self { runs: Some(Box::new(runs)), ..self }
+    }
+
+    /// The same data, whose columns `fields` hold the fields of items.
+    pub(crate) fn with_fields(self, fields: Range<usize>) -> Self {
+        Self { fields, ..self }
+    }
+
+    /// The places of the columns that hold the fields of items, one after the other; empty for other data, and for items whose
+    /// type is not known.
+    pub fn fields(&self) -> Range<usize> {
+        self.fields.clone()
     }
 
     /// What it is called.
@@ -48,9 +62,14 @@ impl Opened {
         &mut *self.source
     }
 
-    /// The same data as a table.
-    pub(crate) fn table(self) -> Result<Self, OpenError> {
-        Ok(Self::of(self.title, table::table(self.source)?))
+    /// The same data as a table: a row per item, sample, frame, change or cell. Its runs are not apart any more.
+    ///
+    /// # Errors
+    ///
+    /// [OpenError] for samples or levels that make no table.
+    pub fn table(self) -> Result<Self, OpenError> {
+        let table = Self::of(self.title, table::table(self.source)?);
+        Ok(table.with_fields(self.fields))
     }
 
     /// The same data in a shape `format` takes: as it is, else as a table; its runs apart only for a format that holds

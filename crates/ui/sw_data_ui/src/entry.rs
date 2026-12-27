@@ -7,10 +7,12 @@
 use crate::finder::Place;
 use crate::followed::{FindElsewhere, Followed, InFront, Look, Opened};
 use crate::map::MapView;
+use crate::moment::{Moments, RowTimes};
 use crate::open::{OpenGrid, OpenTable, name_of};
 use crate::reading::Reader;
 use crate::table::TableTile;
 use crate::viewers::FileView;
+use crate::wish::{self, DataWish, SessionInFront, TimelineWish};
 use egui::{Id, Ui, WidgetText};
 use eventfull_dataset::{GridSource, StoredCells};
 use serde::{Deserialize, Serialize};
@@ -77,6 +79,9 @@ pub struct EntryPanel {
     chart: String,
     /// The tile as the commands `charts.set` and `charts.tiles` reach it, once it has a frame.
     tile: Option<Arc<ChartTile<TableSpec>>>,
+    moments: Moments,
+    /// Transient: when the rows picked last are, until the app takes it.
+    times: Option<RowTimes>,
 }
 
 impl EntryPanel {
@@ -84,6 +89,8 @@ impl EntryPanel {
     pub fn new(api: Api, reader: Reader, in_front: InFront, path: DataPathOwned) -> Self {
         Self {
             followed: Followed::new(api, reader.clone(), in_front, path),
+            moments: Moments::new(reader.clone()),
+            times: None,
             reader,
             shown: Shown::Opening,
             chart: String::new(),
@@ -169,7 +176,19 @@ impl EntryPanel {
             self.take(look);
         }
         self.entry(ui);
+        // the timeline shows the project in front, not another place
+        if let Shown::Table(table) = &self.shown
+            && !self.followed.is_elsewhere()
+            && let Some(times) = self.moments.poll(ui.ctx(), table.table())
+        {
+            self.times = Some(times);
+        }
         self.tell();
+    }
+
+    /// When the rows are that were picked in the table since the last call.
+    pub fn take_times(&mut self) -> Option<RowTimes> {
+        self.times.take()
     }
 
     fn entry(&mut self, ui: &mut Ui) {
@@ -274,6 +293,8 @@ pub struct EntryWidget {
     #[serde(skip)]
     board: Option<Arc<Board<TableSpec>>>,
     #[serde(skip)]
+    session: Option<SessionInFront>,
+    #[serde(skip)]
     home: sw_panels::Home,
 }
 
@@ -317,6 +338,7 @@ impl Widget for EntryWidget {
         // the same tile, in another window: a command knows it by its number
         let tile = self.panel.take().and_then(|panel| panel.tile);
         self.board = sw_panels::commands(cx).map(|commands| commands.table_board());
+        self.session = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as SessionInFront);
         self.panel = self.at().and_then(|path| {
             let commands = sw_panels::commands(cx)?;
             let api = sw_panels::api(cx, &self.home)?;
@@ -361,6 +383,10 @@ impl Widget for EntryWidget {
             return;
         }
         sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), EntryPanel::ui);
+        let times = self.panel.as_mut().and_then(EntryPanel::take_times);
+        if let (Some(times), Some(session)) = (times, &self.session) {
+            wish::tell(ui.ctx(), session(), DataWish::OnTimeline(TimelineWish::Moments(times)));
+        }
         self.keep();
     }
 

@@ -19,6 +19,7 @@ mod chart_cli;
 mod charts;
 mod closed_tiles;
 mod data_import;
+mod data_outside;
 mod dated;
 mod demo_loop;
 mod demo_tiles;

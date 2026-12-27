@@ -9,7 +9,7 @@ pub const EMPTY_TITLE: &str = "No data in this project";
 
 /// The width of the card with the starts.
 const CARD_WIDTH_POINTS: f32 = 400.0;
-/// The height the card needs, for its place in the middle; where it has less, what it says scrolls in its frame.
+/// The height of the card before it was drawn once: from then on it is as high as what it says, or scrolls where it has less.
 const CARD_HEIGHT_POINTS: f32 = 368.0;
 /// How strong the outline is drawn, of one.
 const FAINT: f32 = 0.55;
@@ -39,7 +39,8 @@ pub(crate) fn ui(ui: &mut Ui) -> Option<Act> {
         let edge = Stroke::new(tokens.stroke.thick, tokens.colors.focus);
         ui.painter().rect_stroke(area.shrink(tokens.space.s), tokens.radius.l, edge, StrokeKind::Inside);
     }
-    let size = vec2(CARD_WIDTH_POINTS, CARD_HEIGHT_POINTS).min(area.size() - vec2(tokens.space.l, tokens.space.l));
+    let height = ui.data(|data| data.get_temp(height_id())).unwrap_or(CARD_HEIGHT_POINTS);
+    let size = vec2(CARD_WIDTH_POINTS, height).min(area.size() - vec2(tokens.space.l, tokens.space.l));
     let card = Rect::from_center_size(area.center(), size);
     ui.scope_builder(UiBuilder::new().max_rect(card).layout(Layout::top_down(Align::Min)), card_ui)
         .inner
@@ -55,9 +56,26 @@ fn card_ui(ui: &mut Ui) -> Option<Act> {
         .inner_margin(Margin::from(tokens.space.l))
         .show(ui, |ui| {
             ui.set_width(ui.available_width());
-            egui::ScrollArea::vertical().id_salt("data.starts").show(ui, |ui| starts(ui, &tokens)).inner
+            let shown = egui::ScrollArea::vertical().id_salt("data.starts").show(ui, |ui| starts(ui, &tokens));
+            keep_height(ui, shown.content_size.y + 2.0 * tokens.space.l);
+            shown.inner
         })
         .inner
+}
+
+/// Where the height of the card is kept from one frame to the next.
+fn height_id() -> egui::Id {
+    egui::Id::new("data.starts.height")
+}
+
+/// Has the card be `height` high from the next frame on, whole points so that it does not flicker.
+fn keep_height(ui: &Ui, height: f32) {
+    let height = height.ceil();
+    let before = ui.data(|data| data.get_temp::<f32>(height_id()));
+    if before != Some(height) {
+        ui.data_mut(|data| data.insert_temp(height_id(), height));
+        ui.ctx().request_repaint();
+    }
 }
 
 /// What the card says; the start clicked.
@@ -65,7 +83,8 @@ fn starts(ui: &mut Ui, tokens: &Tokens) -> Option<Act> {
     ui.set_width(ui.available_width());
     ui.label(egui::RichText::new(EMPTY_TITLE).font(tokens.type_scale.title.font_id()).color(tokens.colors.title));
     ui.muted_label(
-        "Tables, pictures, files, scripts and notes are kept here with the recordings. A project or a sound dropped here opens.",
+        "Tables, pictures, files, scripts and notes are kept here with the recordings. A project or a sound dropped here opens; \
+         any other file, and what Ctrl+V pastes, is taken in.",
     );
     let mut clicked = None;
     for act in Act::STARTS {

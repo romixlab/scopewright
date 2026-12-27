@@ -1,7 +1,7 @@
 //! A file the person picked, looked at and taken in by any reader they allowed (DATA-15).
 
 use crate::host::{ImportHost, NotBegun};
-use crate::job::{begin, sink};
+use crate::job::{Go, begin, sink};
 use crate::keep::{NewFile, begin_file};
 use crate::running::{NOTHING, Running, Told, away};
 use crate::source::SourceFile;
@@ -15,6 +15,7 @@ use std::io;
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api_types::ActorId;
+use sw_data::disk::Weighs;
 use sw_data::import::{FileBytes, ImportError, Importer, Looked, Offered, ReadAs, ReaderId, Seen, SinkError};
 use sw_data::tables::Place;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportPreviewOwned, NewImportOwned};
@@ -60,6 +61,17 @@ pub enum From {
     Disk(PathBuf),
     /// In memory, as a browser gives it.
     Held(SourceFile),
+}
+
+impl From {
+    /// The size of the file, 0 where it cannot be read. It may wait for the disk.
+    fn size(&self) -> Bytes<u64> {
+        match self {
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Disk(path) => Bytes::new(std::fs::metadata(path).map_or(0, |meta| meta.len())),
+            Self::Held(file) => file.size(),
+        }
+    }
 }
 
 /// A file that is open, with who may read it. A clone is the same open file.
@@ -150,6 +162,45 @@ impl Imports {
 
     /// Opens the file the person picked and asks who may read it. No program with the network is given a byte of it.
     pub fn pick(&self, from: From) -> Running<Picked> {
+        self.opened(from, Self::offers)
+    }
+
+    /// Opens a file that is only to be [kept](Picked::keep): no reader is asked, so none is offered.
+    pub fn pick_to_keep(&self, from: From) -> Running<Picked> {
+        self.opened(from, |_, _, _| Ok(Offered { readers: Vec::new(), best: None }))
+    }
+
+    /// What the person is told before all of `files` are taken in. One that cannot be read counts nothing: it is named as it is
+    /// opened.
+    pub fn weigh(&self, files: Vec<From>) -> Running<Weighs> {
+        let host = Arc::clone(&self.host);
+        away(&self.host, self.person, move |_go| {
+            let size = files.iter().fold(Bytes::new(0), |all: Bytes<u64>, file| all.saturating_add(file.size()));
+            Ok(host.weighs(size))
+        })
+    }
+
+    /// Lets what is taken in from now on through these imports have the room that is otherwise kept free: the person said so.
+    pub fn let_fill(&self) {
+        self.host.let_fill();
+    }
+
+    /// Who may read `file`, as its first bytes say.
+    fn offers(&self, file: &SourceFile, go: Go<'_>) -> Result<Offered, ImportError> {
+        let most = u32::try_from(HEAD_BYTES_MAX).unwrap_or(u32::MAX);
+        let head = FileHeadOwned {
+            file: FileInfoOwned { name: file.name().to_owned(), size: file.size().get() },
+            head: file.head(Bytes::new(most)).map_err(ImportError::Source)?,
+        };
+        self.importer.offers(&(self.in_use)(), &head, &|| go(NOTHING))
+    }
+
+    /// Opens `from`, for the readers that `offers` gives.
+    fn opened(
+        &self,
+        from: From,
+        offers: impl FnOnce(&Self, &SourceFile, Go<'_>) -> Result<Offered, ImportError> + Send + 'static,
+    ) -> Running<Picked> {
         let imports = self.clone();
         away(&self.host, self.person, move |go| {
             let file = match from {
@@ -159,12 +210,7 @@ impl Imports {
             };
             #[cfg(target_arch = "wasm32")]
             check_page(&file)?;
-            let most = u32::try_from(HEAD_BYTES_MAX).unwrap_or(u32::MAX);
-            let head = FileHeadOwned {
-                file: FileInfoOwned { name: file.name().to_owned(), size: file.size().get() },
-                head: file.head(Bytes::new(most)).map_err(ImportError::Source)?,
-            };
-            let offered = imports.importer.offers(&(imports.in_use)(), &head, &|| go(NOTHING))?;
+            let offered = offers(&imports, &file, go)?;
             let project = imports.host.store();
             Ok(Picked { imports, file, offered, project })
         })
@@ -180,6 +226,16 @@ impl Picked {
     /// The file.
     pub fn file(&self) -> &SourceFile {
         &self.file
+    }
+
+    /// What the person is told before all of it is taken in.
+    pub fn weigh(&self) -> Running<Weighs> {
+        self.imports.weigh(vec![From::Held(self.file.clone())])
+    }
+
+    /// Lets it have the room that is otherwise kept free: the person said so.
+    pub fn let_fill(&self) {
+        self.imports.let_fill();
     }
 
     /// The readers in use now, where `reader` is still what the person was told: a program that was given the network since

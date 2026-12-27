@@ -6,6 +6,7 @@
 //! - [import_file]: a file taken in as it is, for any caller.
 //! - [Imports] and [Picked]: a file the person picked, for any reader they allowed. A program with the network that reads a
 //!   file can send it away, so no one but the app's own windows gets an [Imports].
+//! - [make]: other work that makes tables, as a job that is told, stopped and ended as an import is.
 //! - [ImportHost]: the session, as an import sees it.
 //!
 //! Who may call, and which path a caller may name, is checked before anything here is called.
@@ -20,10 +21,12 @@ mod text;
 mod told;
 
 pub use host::{ImportHost, NotBegun};
+pub use job::{GoOn, Making, make};
 pub use keep::{NewFile, import_file};
 pub use picked::{From, Imports, NotTaken, Part, Picked, TakeIn, csv_reader};
 pub use running::Running;
 pub use source::SourceFile;
+pub use sw_data::disk::Weighs;
 pub use sw_data::import::{FileBytes, ImportError, Looked};
 pub use text::{NewText, import_text, preview_text};
 pub use told::{RefusedSetting, data_error, job_error, refused_setting};

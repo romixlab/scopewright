@@ -99,6 +99,8 @@ mod start_page;
 mod table;
 mod table_context;
 #[cfg(not(target_arch = "wasm32"))]
+mod to_table;
+#[cfg(not(target_arch = "wasm32"))]
 mod toasts;
 mod transport;
 mod ways;
