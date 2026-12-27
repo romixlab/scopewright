@@ -1,7 +1,6 @@
 //! What `library` answers of the decoders: those the app links (DEC-1), then the session's scripts (DEC-6).
 
-use crate::process::Process;
-use crate::state::Session;
+use crate::host::{LibraryHost, LibrarySession};
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 use sw_api_types::{LimitError, SessionId};
@@ -24,7 +23,7 @@ type Compiled = Result<(About, Params), String>;
 /// What the decoder scripts of a session came to, each with the text it was compiled from: whoever asks again for the
 /// same text compiles nothing. At most one entry a script the session has.
 #[derive(Default)]
-pub(crate) struct Details {
+pub struct Details {
     kept: Mutex<BTreeMap<ScriptId, (ScriptTextOwned, Compiled)>>,
 }
 
@@ -44,9 +43,9 @@ impl Details {
 }
 
 /// The decoders the app links, by their ids, then those `session` has as scripts.
-pub(crate) fn list(process: &Process, session: SessionId) -> Result<Vec<DecoderInfoOwned>, CallError<LibraryError>> {
+pub(crate) fn list<H: LibraryHost>(process: &H, session: SessionId) -> Result<Vec<DecoderInfoOwned>, CallError<LibraryError>> {
     let linked = sw_decode::decoders();
-    let mut scripts = process.scripts.of_use(session, ScriptUse::Decoder);
+    let mut scripts = process.scripting().of_use(session, ScriptUse::Decoder);
     scripts.retain(|script| !script.is_old);
     if linked.len().saturating_add(scripts.len()) > DECODERS_MAX {
         return Err(too_many(DECODERS_MAX));
@@ -56,28 +55,32 @@ pub(crate) fn list(process: &Process, session: SessionId) -> Result<Vec<DecoderI
 
 /// The decoder `id` of `session` with its inputs, outputs and parameters; one that is a script is compiled for it, once a
 /// text.
-pub(crate) async fn detail(process: &Arc<Process>, session: &Session, id: &str) -> Result<DecoderDetailOwned, CallError<LibraryError>> {
+pub(crate) async fn detail<H: LibraryHost>(
+    process: &Arc<H>,
+    session: &H::Session,
+    id: &str,
+) -> Result<DecoderDetailOwned, CallError<LibraryError>> {
     let Some(script) = script_of(id) else {
         let kind = sw_decode::decoder(id).ok_or(CallError::Api(LibraryError::UnknownDecoder))?;
         return detail_of(&kind.about, kind.params());
     };
     let text = process
-        .scripts
-        .script(session.id, ScriptId(script))
+        .scripting()
+        .script(session.id(), ScriptId(script))
         .ok_or(CallError::Api(LibraryError::UnknownDecoder))?;
-    let compiled = if let Some(kept) = session.decoders.of(&text) {
+    let compiled = if let Some(kept) = session.decoder_details().of(&text) {
         kept
     } else {
         let (held, of) = (Arc::clone(process), text.clone());
-        let compile = move || of_text(held.scripts.language(), &of, &Halt::default()).map(|kind| (kind.params(), kind.about));
-        let compiled = match blocking(&*session.tasks, "sw-decoder", compile).await? {
+        let compile = move || of_text(held.scripting().language(), &of, &Halt::default()).map(|kind| (kind.params(), kind.about));
+        let compiled = match blocking(&**session.tasks(), "sw-decoder", compile).await? {
             Ok((params, about)) => Ok((about, params)),
             Err(Unready::Faulty(why)) => Err(why),
             Err(Unready::Gone) => return Err(CallError::Api(LibraryError::UnknownDecoder)),
             Err(why) => return Err(Error::unavailable(why.to_string()).into()),
         };
-        let all = process.scripts.of_use(session.id, ScriptUse::Decoder);
-        session.decoders.keep(text, compiled.clone(), &all);
+        let all = process.scripting().of_use(session.id(), ScriptUse::Decoder);
+        session.decoder_details().keep(text, compiled.clone(), &all);
         compiled
     };
     let (about, params) = compiled.map_err(Error::unavailable)?;

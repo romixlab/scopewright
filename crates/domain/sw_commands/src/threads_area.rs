@@ -9,7 +9,6 @@
 
 use crate::Commands;
 use crate::edits::Args;
-use crate::pictures::PictureArea;
 use crate::process::Process;
 use crate::session::edit_in;
 use crate::state::Session;
@@ -17,6 +16,7 @@ use std::sync::Arc;
 use sw_api_types::eventfull_core::CommentOwned;
 use sw_api_types::{AreaId, AreaOwned, EntryRef, LookupError, ProposedTime, SessionId, SessionTime, TargetOwned, TimeFrom, TimeRange};
 use sw_areas::{AreaShown, Seen};
+use sw_pictures::PictureArea;
 use sw_session_api::SessionError;
 use sw_session_host::calls::{invalid, wrong_state};
 use sw_session_host::host::blocking;

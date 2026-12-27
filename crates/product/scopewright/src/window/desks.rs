@@ -6,6 +6,7 @@ use crate::own_tabs::{self, Spot};
 use sw_agent_ui::is_agent;
 use sw_api::sw_api_types::{RunId, SessionId};
 use sw_api::sw_layouts_api::WidgetPlace;
+use sw_panels::Home;
 use ve_app::prelude::Widget;
 
 impl Window {
@@ -23,12 +24,14 @@ impl Window {
         self.desks.lay_out(&mut self.shell, id, kept)
     }
 
-    /// Lays out the desk of session `id` as `kept`, a saved layout of the whole window, agents' tiles included.
+    /// Lays out the desk of session `id` as `kept`, a saved layout of the whole window, agents' tiles included. Play goes on
+    /// where it is: a layout changes the tiles alone.
     ///
     /// # Errors
     ///
     /// As [`own_tabs::Desks::lay_out_whole`].
     pub(crate) fn lay_out_whole(&mut self, id: SessionId, kept: serde_json::Value) -> Result<(), ve_app::ArrangementError> {
+        let _play = Home::of(self.shell.context()).ctx().map(|ctx| sw_timeline_ui::keep_play(&ctx));
         self.desks.lay_out_whole(&mut self.shell, id, vec![kept])
     }
 

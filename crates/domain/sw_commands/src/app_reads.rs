@@ -69,6 +69,11 @@ impl Commands {
         self.shown().view().take_play(self.now())
     }
 
+    /// The playhead of the shown session, as its timeline last left it or a command set it; `None` while it is nowhere.
+    pub fn playhead(&self) -> Option<SessionTime> {
+        self.shown().view().get().cursors.playhead
+    }
+
     /// The tracks of the shown session that are muted and soloed as the timeline plays (`view.silence`, `view.solo`).
     pub fn sounds_chosen(&self) -> SoundsChosen {
         self.shown().view().sounds().clone()

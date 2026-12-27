@@ -2,6 +2,7 @@
 
 mod describe;
 mod limits;
+mod off_after;
 
 use crate::meter::Meter;
 use portwright_api::{DataPath, GuardTrip, PdSource, VbusMode, VbusState};
@@ -13,6 +14,7 @@ use ww_si::Millis;
 
 pub use describe::{MODE_LIMITED, MODE_OFF, MODE_ON, ModeDescriber, SWITCH_CUT, SWITCH_OFF, SWITCH_ON, StateDescriber};
 pub use limits::Limits;
+pub use off_after::{Countdown, OffAfter, clock_text, duration, next_change};
 
 /// The shortest time between two values of one property.
 const CHANGES_MIN: Millis<u32> = Millis::new(50);
@@ -34,6 +36,8 @@ pub struct Power {
     pub mode: Option<VbusMode>,
     /// The last limits of the plug's switch: a switch that is forced off no longer says them.
     pub limits: Limits,
+    /// The time after which the plug goes off by itself.
+    pub off_after: OffAfter,
     /// Whether the plug has the USB data lines.
     pub data: Option<DataPath>,
     /// Whether the header has VBUS.
@@ -53,7 +57,7 @@ pub struct Power {
 impl Model for Power {
     async fn plan(_device: &Device) -> Result<Plan, Error> {
         Ok(Plan::new()
-            .follow("plug", &["vbus", "vbus_mode", "data"], CHANGES_MIN)
+            .follow("plug", &["vbus", "vbus_mode", "vbus_off_after", "data"], CHANGES_MIN)
             .follow("plug.pd", &["source"], CHANGES_MIN)
             .follow("header", &["vbus_sw", "vbus_sw_mode", "relay"], CHANGES_MIN)
             .follow_beating("meter", &["reading", "totals"], READING_TIMES))
@@ -63,11 +67,16 @@ impl Model for Power {
         match value.name.as_str() {
             "plug.vbus" => read_into(&mut self.vbus, value),
             "plug.vbus_mode" => read_mode(&mut self.mode, &mut self.limits, value),
+            "plug.vbus_off_after" => self.off_after.take(value),
             "plug.data" => read_into(&mut self.data, value),
             "plug.pd.source" => read_into(&mut self.pd_source, value),
             "header.vbus_sw" => read_into(&mut self.header_vbus, value),
             "header.vbus_sw_mode" => read_mode(&mut self.header_mode, &mut self.header_limits, value),
             "header.relay" => read_into(&mut self.relay, value),
+            "meter.reading" => {
+                self.off_after.beat(value.at);
+                self.meter.take(value)
+            }
             _ => self.meter.take(value),
         }
     }

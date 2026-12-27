@@ -4,6 +4,7 @@
 use eventfull_view::{Speed, ViewState};
 use std::collections::VecDeque;
 use sw_across::Across;
+use sw_api::sw_api_types::CursorId;
 use sw_api_types::{ActorId, SessionTime, TimeRange};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::{Asked, PlayAsk};
@@ -145,6 +146,14 @@ impl Resume {
 #[derive(Default)]
 struct Leaving(Started<()>);
 
+/// Whether the session is still to hear of a play that ended as its timeline went, in any window of the app of `ctx`.
+pub fn is_leaving(ctx: &egui::Context) -> bool {
+    Across::of(ctx).with(|Leaving(calls)| {
+        calls.poll();
+        !calls.is_empty()
+    })
+}
+
 /// How the timeline plays, from frame to frame.
 #[derive(Default)]
 pub(crate) struct Play {
@@ -228,6 +237,11 @@ impl Play {
             self.waits.clear();
             return;
         };
+        if is_leaving(ctx) {
+            // the pause of a timeline that went comes before the play of this one
+            ctx.request_repaint();
+            return;
+        }
         let told = std::mem::take(&mut self.waits);
         if self
             .telling
@@ -270,15 +284,23 @@ async fn tell_all(api: sw_api::Caller, told: VecDeque<PlayTold>) -> Result<(), F
     Ok(())
 }
 
+/// Tells that play stopped `at` this time, as its timeline went.
+async fn tell_left(api: sw_api::Caller, at: Option<SessionTime>) -> Result<(), Failed> {
+    let (cx, view) = (api.cx(), api.view());
+    let put = view.set_cursor(&cx, CursorId::Playhead, at).await;
+    view.set_play(&cx, PlayTold::Paused).await?;
+    Ok(put?)
+}
+
 impl Drop for Play {
-    /// A timeline closed while it plays starts nothing any more.
+    /// A timeline closed while it plays starts nothing any more, and leaves the session's playhead where it was.
     fn drop(&mut self) {
         let Some((across, api)) = self.left_on.take() else { return };
+        let at = self.teller.last.map(|last| last.told().at);
         across.with(|Leaving(calls)| {
             calls.poll();
-            let paused = VecDeque::from([PlayTold::Paused]);
             // as many wait only while the session answers none
-            calls.start(|| sw_panels::spawn(&api, "view.set_play", |caller| tell_all(caller, paused))).ok();
+            calls.start(|| sw_panels::spawn(&api, "view.set_play", |caller| tell_left(caller, at))).ok();
         });
     }
 }

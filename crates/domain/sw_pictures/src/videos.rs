@@ -1,13 +1,12 @@
 //! `picture.video`: films of what the app shows and of recorded time (PLAT-82, PLAT-83).
 //!
-//! The app makes them through the [Videographer] it gives [Commands]; [sw_video::Clips] holds them. Who may see what is
-//! decided here as for a picture, and asked again by the app for every frame. A person sees every clip, an agent its own.
-//! A film ends with the connection and the project of its call; a film of recorded time is a job of its project.
+//! The app makes them through the [Videographer] it gives the [Studio](crate::Studio); [sw_video::Clips] holds them.
+//! Who may see what is decided here as for a picture, and asked again by the app for every frame. A person sees every
+//! clip, an agent its own. A film ends with the connection and the project of its call; a film of recorded time is a
+//! job of its project.
 
-use crate::Commands;
+use crate::host::{PictureHost, PicturedSession};
 use crate::pictures::{PICTURE_TASK, PictureArea, viewer, waited};
-use crate::process::Process;
-use crate::state::Session;
 use crate::voices_wanted;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -32,7 +31,7 @@ use sw_video::{ClipTeller, Looks, NewClip};
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
-use ww_si::{Bytes, Millis, Nanos, Percent, Permille};
+use ww_si::{Bytes, Millis, Nanos, Percent};
 
 mod drawn;
 mod files;
@@ -40,8 +39,9 @@ mod making;
 
 use drawn::{frames, is_too_big};
 use files::{copied, pc, refused_by_disk};
-pub(crate) use making::{Films, end_project, follow_connections};
+pub(crate) use making::Films;
 use making::{Making, is_being_made};
+pub use making::{end_project, follow_connections};
 
 /// What a video command answers.
 type Reply<T> = Result<T, CallError<VideoError>>;
@@ -117,7 +117,7 @@ pub enum FilmOf {
 pub struct RenderWanted {
     /// The project it is of.
     pub session: SessionId,
-    /// The caller's connection, on which that project is read ([Commands::of_project]).
+    /// The caller's connection, on which that project is read (`Commands::of_project` of `sw_commands`).
     pub connection: ConnectionId,
     /// The project the call is for: the film is given up with it.
     pub project: ProjectKey,
@@ -129,64 +129,28 @@ pub struct RenderWanted {
     pub folder: PathBuf,
     /// When it was asked for: the date in its name.
     pub at: WallTime,
-    /// Its job, which [Commands::render_progress] and [Commands::render_ended] tell of.
+    /// Its job, which `render_progress` and `render_ended` of `Commands` tell of.
     pub job: JobId,
     /// Whether its job was cancelled.
     pub stop: Stop,
 }
 
-impl Commands {
-    /// Lets the `picture.video` commands film the app through `videographer` (PLAT-82).
-    pub fn use_videographer(&self, videographer: Arc<dyn Videographer>) {
-        *locked(&self.process.videographer) = Some(videographer);
-    }
-
-    /// Reads the frames of the clips through `reader`; without a call, out of their files.
-    pub fn use_clip_reader(&self, reader: Arc<dyn sw_video::ClipReader>) {
-        *locked(&self.process.clip_reader) = reader;
-    }
-
-    /// The clips of the app, for the window that shows how they stand.
-    pub fn clips(&self) -> sw_video::Clips {
-        self.process.clips.clone()
-    }
-
-    /// Tells that the drawn film of `job` in `session` is `done` so far, in `phase` (PLAT-83).
-    pub fn render_progress(&self, session: SessionId, job: JobId, done: Permille<u16>, phase: &str) {
-        self.of_job(session, |session| session.work.jobs().progress(job, done, phase));
-    }
-
-    /// Tells that the drawn film of `job` in `session` is made, failed or was cancelled.
-    pub fn render_ended(&self, session: SessionId, job: JobId, ended: Ended<'_>) {
-        self.of_job(session, |session| session.work.jobs().end(job, ended));
-    }
-
-    /// Changes a job of `session` and tells of it; nothing happens once that is closed.
-    fn of_job(&self, session: SessionId, change: impl FnOnce(&Session)) {
-        let session = self.process.with_sessions(|sessions| sessions.get(session).cloned());
-        if let Some(session) = session {
-            change(&session);
-            session.note(ChangeKind::Jobs);
-        }
-    }
+/// The `picture.video` area, as the app `H` serves it.
+pub struct VideoArea<'a, H> {
+    process: &'a Arc<H>,
 }
 
-/// The `picture.video` area, as [Commands] serves it.
-pub struct VideoArea<'a> {
-    process: &'a Arc<Process>,
-}
-
-impl<'a> VideoArea<'a> {
-    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+impl<'a, H: PictureHost> VideoArea<'a, H> {
+    pub(crate) const fn new(process: &'a Arc<H>) -> Self {
         Self { process }
     }
 
     fn videographer(&self) -> Reply<Arc<dyn Videographer>> {
-        locked(&self.process.videographer).clone().ok_or_else(|| Error::unavailable(NO_APP).into())
+        self.process.studio().videographer().ok_or_else(|| Error::unavailable(NO_APP).into())
     }
 
     fn me(&self, cx: &CallContext) -> Result<ActorInfoOwned, Error> {
-        crate::actors::caller(&self.process.actors, cx)
+        self.process.actors().me(connection(cx)).map_err(|error| Error::denied(error.to_string()))
     }
 
     /// The clips the caller may see.
@@ -197,7 +161,7 @@ impl<'a> VideoArea<'a> {
     /// The folder of the caller's films: those of agents lie apart, as nobody may want to keep them.
     #[cfg(not(target_arch = "wasm32"))]
     fn folder(&self, looks: Looks) -> Reply<PathBuf> {
-        let folders = locked(&self.process.folders).clone();
+        let folders = self.process.folders();
         let folders = folders.ok_or_else(|| Error::unavailable("no folder for films"))?;
         Ok(match looks {
             Looks::Person => folders.videos(),
@@ -212,18 +176,18 @@ impl<'a> VideoArea<'a> {
 
     /// Now, by the clock on the wall.
     fn wall_now(&self) -> WallTime {
-        let since = self.process.clock.now().raw();
-        WallTime::new(Nanos::new(self.process.clock.wall_zero().0.saturating_add(since)))
+        let since = self.process.clock().now().raw();
+        WallTime::new(Nanos::new(self.process.clock().wall_zero().0.saturating_add(since)))
     }
 
     /// A new clip of the caller `by` and the job that draws it, with the job's stop.
-    fn begun(&self, session: &Session, (by, looks): (ActorId, Looks)) -> Reply<(ClipTeller, JobId, Stop)> {
-        let started = session.work.jobs().start(RENDER, by, WAITING);
+    fn begun(&self, session: &H::Session, (by, looks): (ActorId, Looks)) -> Reply<(ClipTeller, JobId, Stop)> {
+        let started = session.jobs().start(RENDER, by, WAITING);
         let (job, stop) = started.map_err(|_busy| CallError::Api(VideoError::Busy))?;
         let new = NewClip { by, job: Some(job), stays: looks == Looks::Person };
-        let teller = self.process.clips.begin(new).map_err(|why| {
+        let teller = self.process.studio().clips.begin(new).map_err(|why| {
             // nobody was told of the job yet
-            let mut jobs = session.work.jobs();
+            let mut jobs = session.jobs();
             jobs.end(job, Ended::Cancelled);
             jobs.forget(job);
             CallError::Api(why)
@@ -233,7 +197,7 @@ impl<'a> VideoArea<'a> {
 
     /// The place of `area`, when the caller may see it.
     fn area(&self, area: AreaId, viewer: &Viewer) -> Reply<FilmOf> {
-        match locked(&self.process.areas).seen(area, viewer) {
+        match locked(self.process.areas()).seen(area, viewer) {
             Seen::Open(kept) => Ok(FilmOf::Area(Box::new(kept.area.clone()))),
             Seen::Refused => Err(CallError::Api(PictureError::NotYourArea.into())),
             Seen::Gone => Err(CallError::Api(PictureError::Gone.into())),
@@ -254,7 +218,7 @@ impl<'a> VideoArea<'a> {
     /// Refuses a film of `of` that cannot begin now, before the person is asked about it.
     async fn check_begins(&self, of: &FilmOf, viewer: &Viewer) -> Reply<()> {
         self.videographer()?;
-        let all = self.process.clips.seen(Looks::Person);
+        let all = self.process.studio().clips.seen(Looks::Person);
         let is_filming = |info: &&ClipInfoOwned| is_being_made(info) && !matches!(info.state, ClipStateOwned::Rendering(_));
         if all.iter().filter(is_filming).count() >= FILMING_MAX {
             return Err(CallError::Api(VideoError::Busy));
@@ -275,9 +239,9 @@ impl<'a> VideoArea<'a> {
         let videographer = self.videographer()?;
         let me = self.me(cx)?;
         let looks = looks_of(&me);
-        let (project, session) = self.process.fixed(cx)?;
+        let (project, session) = self.process.fixed_of(cx)?;
         let wanted = FilmWanted {
-            session: session.id,
+            session: session.id(),
             project,
             connection: cx.connection,
             of,
@@ -288,27 +252,27 @@ impl<'a> VideoArea<'a> {
             at: self.wall_now(),
         };
         let new = NewClip { by: me.id, job: None, stays: looks == Looks::Person };
-        let teller = self.process.clips.begin(new).map_err(CallError::Api)?;
+        let teller = self.process.studio().clips.begin(new).map_err(CallError::Api)?;
         let film = Making {
             clip: teller.clip(),
             connection: connection(cx),
             project,
             job: None,
         };
-        self.process.films.add(&self.process.clips, film);
-        let begun = waited(self.process, videographer.film(wanted, teller)).await;
+        self.process.studio().films.add(&self.process.studio().clips, film);
+        let begun = waited(&**self.process, videographer.film(wanted, teller)).await;
         begun.unwrap_or(Err(PictureError::Late)).map_err(|why| CallError::Api(why.into()))?;
         // what ended it before its first frame told an app that had no film to end yet
-        if !self.process.actors.connections().contains(&film.connection) {
+        if !self.process.actors().connections().contains(&film.connection) {
             videographer.stop(film.clip, ClipEnd::CallerGone);
-        } else if self.process.project(project).is_none() {
+        } else if !self.process.is_open(project) {
             videographer.stop(film.clip, ClipEnd::ProjectClosed);
         }
         Ok(film.clip)
     }
 
     /// `scene` with its span, when a film of it made `how` is neither too long nor too big.
-    fn renderable(&self, session: &Session, scene: Scene, how: &Rendering) -> Reply<Scene> {
+    fn renderable(&self, session: &H::Session, scene: Scene, how: &Rendering) -> Reply<Scene> {
         let (scene, span) = self.spanned(session, scene, how.sound)?;
         frames(span, how).ok_or(CallError::Api(VideoError::TooLong))?;
         if is_too_big(&scene, how.scale) {
@@ -318,7 +282,7 @@ impl<'a> VideoArea<'a> {
     }
 
     /// `scene` with the span it is drawn over, when `session` holds its tracks.
-    fn spanned(&self, session: &Session, scene: Scene, sound: SceneSound) -> Reply<(Scene, TimeRange)> {
+    fn spanned(&self, session: &H::Session, scene: Scene, sound: SceneSound) -> Reply<(Scene, TimeRange)> {
         let tapes = session.tapes();
         let runs = |track: TrackId| sw_jobs::runs_over(tapes.captures().store(), track);
         let heard = if let SceneSound::Of(track) = sound { Some(track) } else { None };
@@ -335,7 +299,7 @@ impl<'a> VideoArea<'a> {
             Scene::Lane { picture: LanePicture { span: Some(span), .. }, .. } | Scene::Xy { span, .. } => Ok((scene, span)),
             Scene::Lane { picture, follows } => {
                 // from the start of its first run to the end of its last, up to now for one that is written
-                let now = self.process.clock.now();
+                let now = self.process.clock().now();
                 let spans = runs(picture.track).into_iter().filter_map(|run| {
                     let (_, run) = tapes.run(run)?;
                     Some((run.start(), run.end().unwrap_or(now)))
@@ -352,7 +316,7 @@ impl<'a> VideoArea<'a> {
     /// The new MP4 file the caller may write a clip to.
     #[cfg(not(target_arch = "wasm32"))]
     fn target(&self, cx: &CallContext, path: &str) -> Reply<PathBuf> {
-        let folders = locked(&self.process.folders).clone();
+        let folders = self.process.folders();
         let folders = folders.ok_or_else(|| Error::unavailable("no folder for films"))?;
         let named = std::path::Path::new(path).with_extension("mp4");
         let named = named.to_str().expect("a path made of text and the extension is text");
@@ -361,8 +325,7 @@ impl<'a> VideoArea<'a> {
             CallError::Common(common) => CallError::Common(common),
             other => Error::unavailable(other.to_string()).into(),
         };
-        let named = crate::project::Named { path: named, extension: "mp4", arg: 1 };
-        crate::project::file_named(&folders, &self.process.actors, (cx, sw_actors::Access::Write), named).map_err(refused)
+        self.process.file_to_write(&folders, cx, (named, "mp4", 1)).map_err(refused)
     }
 
     #[cfg(target_arch = "wasm32")]
@@ -373,21 +336,21 @@ impl<'a> VideoArea<'a> {
     /// Takes the caller's own `clip` off the list and moves its file to the trash.
     #[cfg(not(target_arch = "wasm32"))]
     async fn trash(&self, cx: &CallContext, clip: ClipId) -> Reply<()> {
-        let folders = locked(&self.process.folders).clone();
+        let folders = self.process.folders();
         let folders = folders.ok_or_else(|| Error::unavailable("no folder for films"))?;
         let me = self.me(cx)?.id;
-        let file = self.process.clips.own_file(me, clip).map_err(CallError::Api)?;
+        let file = self.process.studio().clips.own_file(me, clip).map_err(CallError::Api)?;
         let gone = move || {
             // one the person moved or deleted is gone already
             if std::fs::symlink_metadata(&file).is_err_and(|error| error.kind() == std::io::ErrorKind::NotFound) {
                 return Ok(());
             }
             // its own words may name the file, which no log gets
-            crate::joining::to_trash(folders.trash(), &file).map_err(|_unlogged| std::io::Error::other("the trash did not take it"))
+            H::to_trash(folders.trash(), &file).map_err(|_unlogged| std::io::Error::other("the trash did not take it"))
         };
-        blocking(&*self.process.tasks, FILE_TASK, gone).await?.map_err(|error| refused_by_disk(&error))?;
+        blocking(&**self.process.tasks(), FILE_TASK, gone).await?.map_err(|error| refused_by_disk(&error))?;
         // a file the trash refused stays on the list, where it can be removed again
-        self.process.clips.take_off(me, clip);
+        self.process.studio().clips.take_off(me, clip);
         Ok(())
     }
 
@@ -410,17 +373,17 @@ fn check_filming(arg: u8, how: &Filming) -> Reply<()> {
     how.fault().map_or(Ok(()), |fault| Err(invalid(arg, fault)))
 }
 
-impl Videos for VideoArea<'_> {
+impl<H: PictureHost> Videos for VideoArea<'_, H> {
     async fn start(&self, cx: &CallContext, what: Subject, how: Filming) -> Reply<ClipId> {
         check_filming(1, &how)?;
-        let viewer = viewer(self.process, cx)?;
+        let viewer = viewer(&**self.process, cx)?;
         let of = self.subject(what, &viewer)?;
         self.film(cx, (of, viewer), (how, None)).await
     }
 
     async fn start_with_voice(&self, cx: &CallContext, what: Subject, how: Filming) -> Reply<ClipId> {
         check_filming(1, &how)?;
-        let viewer = viewer(self.process, cx)?;
+        let viewer = viewer(&**self.process, cx)?;
         let of = self.subject(what, &viewer)?;
         self.check_begins(&of, &viewer).await?;
         let film = voices_wanted::Film {
@@ -451,7 +414,7 @@ impl Videos for VideoArea<'_> {
     }
 
     async fn stop(&self, cx: &CallContext, clip: ClipId) -> Reply<ClipInfoOwned> {
-        let clips = &self.process.clips;
+        let clips = &self.process.studio().clips;
         let looks = self.looks(cx)?;
         let info = clips.one(looks, clip).map_err(CallError::Api)?;
         match info.state {
@@ -466,7 +429,7 @@ impl Videos for VideoArea<'_> {
         };
         let settled = clips.settled(clip);
         self.videographer()?.stop(clip, end);
-        let settled = waited(self.process, Box::pin(settled)).await;
+        let settled = waited(&**self.process, Box::pin(settled)).await;
         // a teller that went without a word wakes this too: the clip then says so
         settled.ok_or(CallError::Api(VideoError::NotReady))?.ok();
         clips.one(looks, clip).map_err(CallError::Api)
@@ -479,7 +442,7 @@ impl Videos for VideoArea<'_> {
         let videographer = self.videographer()?;
         let me = self.me(cx)?;
         let looks = looks_of(&me);
-        let (project, session) = self.process.fixed(cx)?;
+        let (project, session) = self.process.fixed_of(cx)?;
         let scene = self.renderable(&session, what, &how)?;
         let folder = self.folder(looks)?;
         let (teller, job, stop) = self.begun(&session, (me.id, looks))?;
@@ -489,9 +452,9 @@ impl Videos for VideoArea<'_> {
             project,
             job: Some(job),
         };
-        self.process.films.add(&self.process.clips, film);
+        self.process.studio().films.add(&self.process.studio().clips, film);
         let wanted = RenderWanted {
-            session: session.id,
+            session: session.id(),
             connection: cx.connection,
             project,
             scene,
@@ -503,20 +466,20 @@ impl Videos for VideoArea<'_> {
         };
         videographer.render(wanted, teller);
         session.note(ChangeKind::Jobs);
-        if self.process.project(project).is_none() {
+        if !self.process.is_open(project) {
             // it closed before the film was noted
-            session.work.jobs().cancel(job);
+            session.jobs().cancel(job);
         }
         Ok(Rendered { clip: film.clip, job })
     }
 
     async fn wait(&self, cx: &CallContext, clip: ClipId, longest: Millis<u32>) -> Reply<ClipInfoOwned> {
-        let clips = &self.process.clips;
+        let clips = &self.process.studio().clips;
         let looks = self.looks(cx)?;
         clips.one(looks, clip).map_err(CallError::Api)?;
         let settled = clips.settled(clip);
         let longest = SessionSpan::new(i64::from(longest.min(WAIT_MAX).get()) * 1_000_000);
-        let expired = self.process.clock.sleep_until(self.process.clock.now() + longest);
+        let expired = self.process.clock().sleep_until(self.process.clock().now() + longest);
         // a teller that went without a word wakes this too: the clip then says so
         futures_lite::future::or(
             async {
@@ -529,16 +492,16 @@ impl Videos for VideoArea<'_> {
     }
 
     async fn clips(&self, cx: &CallContext) -> Reply<MaxLen<Vec<ClipInfoOwned>, CLIPS_MAX>> {
-        Ok(cut_list(self.process.clips.seen(self.looks(cx)?)))
+        Ok(cut_list(self.process.studio().clips.seen(self.looks(cx)?)))
     }
 
     async fn frame(&self, cx: &CallContext, clip: ClipId, at: ClipTime, scale: Percent<u8>) -> Reply<ClipFrameOwned> {
         if !(1..=100).contains(&scale.get()) {
             return Err(invalid(2, "a scale is 1 to 100 percent"));
         }
-        let read = self.process.clips.readable(self.looks(cx)?, clip).map_err(CallError::Api)?;
-        let reader = locked(&self.process.clip_reader).clone();
-        blocking(&*self.process.tasks, PICTURE_TASK, move || reader.frame(&read, at, scale))
+        let read = self.process.studio().clips.readable(self.looks(cx)?, clip).map_err(CallError::Api)?;
+        let reader = self.process.studio().clip_reader();
+        blocking(&**self.process.tasks(), PICTURE_TASK, move || reader.frame(&read, at, scale))
             .await?
             .map_err(CallError::Api)
     }
@@ -555,19 +518,19 @@ impl Videos for VideoArea<'_> {
         if !(PICTURE_SIDE_MIN..=SHEET_WIDTH_MAX).contains(&width) {
             return Err(invalid(2, "a sheet is 100 to 4096 pixels wide"));
         }
-        let read = self.process.clips.readable(self.looks(cx)?, clip).map_err(CallError::Api)?;
-        let reader = locked(&self.process.clip_reader).clone();
-        blocking(&*self.process.tasks, PICTURE_TASK, move || reader.sheet(&read, &times, width))
+        let read = self.process.studio().clips.readable(self.looks(cx)?, clip).map_err(CallError::Api)?;
+        let reader = self.process.studio().clip_reader();
+        blocking(&**self.process.tasks(), PICTURE_TASK, move || reader.sheet(&read, &times, width))
             .await?
             .map_err(CallError::Api)
     }
 
     async fn file(&self, cx: &CallContext, clip: ClipId) -> Reply<ClipFileOwned> {
-        let path = self.process.clips.file(self.looks(cx)?, clip).map_err(CallError::Api)?;
+        let path = self.process.studio().clips.file(self.looks(cx)?, clip).map_err(CallError::Api)?;
         let text = path.to_str().and_then(|text| MaxLen::new(text.to_owned()).ok());
         let text = text.ok_or_else(|| Error::unavailable("the path of the film is too long or no text"))?;
         let size = move || std::fs::metadata(&path).map(|about| Bytes::new(about.len()));
-        let bytes = blocking(&*self.process.tasks, FILE_TASK, size).await?.map_err(|error| refused_by_disk(&error))?;
+        let bytes = blocking(&**self.process.tasks(), FILE_TASK, size).await?.map_err(|error| refused_by_disk(&error))?;
         let pc = pc().unwrap_or_else(|| "localhost".to_owned());
         Ok(ClipFileOwned { path: text, pc: cut_text(&pc), bytes })
     }
@@ -576,12 +539,12 @@ impl Videos for VideoArea<'_> {
         if let SavedSounds::Unknown(_) = sounds {
             return Err(invalid(2, "sounds this version does not know"));
         }
-        let read = self.process.clips.readable(self.looks(cx)?, clip).map_err(CallError::Api)?;
+        let read = self.process.studio().clips.readable(self.looks(cx)?, clip).map_err(CallError::Api)?;
         let to = self.target(cx, &path)?;
-        let bytes = blocking(&*self.process.tasks, FILE_TASK, move || copied(&read.file, &to, sounds))
+        let bytes = blocking(&**self.process.tasks(), FILE_TASK, move || copied(&read.file, &to, sounds))
             .await?
             .map_err(|error| refused_by_disk(&error))?;
-        self.process.clips.keep(clip);
+        self.process.studio().clips.keep(clip);
         Ok(bytes)
     }
 

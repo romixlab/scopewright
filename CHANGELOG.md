@@ -15,6 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `just release-sign` refuses on a PC that follows the channel `nightly` or keeps a nightly release (PLAT-84).
 - `deploy/nightly-signing.sh` limits the nightly key's environment to one closed branch before it stores the key (PLAT-84).
 - `install.sh` fetches from the tag of its own release, so a nightly's installs that nightly (PLAT-84).
+- The Power panel counts down when the plug goes off by itself; Renew and a menu set the time (PWR-1).
 - The Power panel and the timeline say when a plug is off because its set time ran out (PWR-1).
 - All sound tracks play together, mixed; M and S on their heads mute and solo them, like `view.solo` (FILE-19).
 - Scripts run over a span of the timeline: they start as play enters it and end as it leaves (SCR-13).
@@ -271,6 +272,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - Muting, soloing or starting a recording while sound plays leaves no gap, and the recording keeps its start (FILE-19).
+- Loading a layout leaves the playhead, play and sound as they are; only tiles, sizes and zoom change (PLAT-9, SCR-13).
 - The registers of an I2C bus start with no chip: the person chooses it, and no BQ76952 is assumed (I2C-3).
 - One unreadable value of a bursts preset falls back alone and is named; the other presets stay (TL-15).
 - An agent's picture or video of an area hides link cards and menus of tiles it may not see (PLAT-82).

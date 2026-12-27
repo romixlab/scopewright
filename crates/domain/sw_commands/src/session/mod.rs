@@ -7,8 +7,6 @@
 //! feature lands.
 
 mod analyses;
-mod exports;
-pub(crate) use exports::instructions;
 mod history;
 mod jobs;
 mod looks;
@@ -234,12 +232,12 @@ impl sw_session_api::Session for SessionArea<'_> {
     }
 
     type Exports<'a>
-        = exports::ExportsLevel<'a>
+        = sw_export_programs::ExportsLevel<'a, Process>
     where
         Self: 'a;
 
-    fn exports(&self) -> exports::ExportsLevel<'_> {
-        exports::ExportsLevel::new(self.process)
+    fn exports(&self) -> sw_export_programs::ExportsLevel<'_, Process> {
+        sw_export_programs::ExportsLevel::new(self.process)
     }
 
     type Looks<'a>

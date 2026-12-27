@@ -1,0 +1,58 @@
+[package]
+name = "sw_pictures"
+description = "Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the copy of a film with its mixed sound alone (PLAT-82)
+eventfull_export_video = { workspace = true }
+# the answer of the person to a film that wants a voice
+futures-channel = { workspace = true }
+futures-lite = { workspace = true }
+# files not written, in the app's own log (PLAT-15)
+logweaver_marks = { workspace = true }
+# what a question says of the arguments of its call
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+# the tile a caller runs in
+sw_agent = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+# the areas a person drew, whose picture or place is shown (PLAT-79)
+sw_areas = { workspace = true }
+sw_capture = { workspace = true }
+# the sound card a voice comes from
+sw_devices = { workspace = true }
+# a film of recorded time is a job (PLAT-83)
+sw_jobs = { workspace = true }
+sw_paths = { workspace = true }
+sw_picture_api = { workspace = true, features = ["local"] }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true, features = ["std"] }
+sw_session_host = { workspace = true }
+# who sees which tile
+sw_tiling = { workspace = true }
+# the clips and their files, frames and sheets
+sw_video = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# the lanes as the sound of a film
+sw_sound = { workspace = true }
+
+# the name of the PC in a film's facts
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

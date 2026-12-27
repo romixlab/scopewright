@@ -289,9 +289,9 @@ in `tests/it` of its UI crate and named as its module. Mockups are pages of
 | 2 | Power switches | PWR-1 | `P/power.rs`, `U/power.rs` | `power`, `overview-a` |
 | 3 | Plug, SBU, VIO, pin owners | PWR-3 | `P/pins.rs`, `U/pins.rs`, `U/board.rs`, `P/board.rs` and its `assets` | `pins`, `overview-b` |
 | 4 | PD source and contract | PWR-4 | `P/pd.rs`, `U/pd.rs` | `pd` |
-| 5 | Decoder host | DEC-1 | `sw_decode`, `sw_decode_ui`, `sw_link`, `sw_worker`, `sw_commands/src/decoders.rs`, `sw_commands/src/session/sources.rs` | none |
+| 5 | Decoder host | DEC-1 | `sw_decode`, `sw_decode_ui`, `sw_link`, `sw_worker`, `sw_library/src/decoders.rs`, `sw_commands/src/session/sources.rs` | none |
 | 6 | PD message decoder | DEC-5 | `sw_decode_usb_pd`, `sw_items/src/pd.rs` | `pd` (the messages) |
-| 7 | Register maps, BQ769x2, register editor | DEC-2, I2C-3 | `sw_regmap`, `sw_regmap_ui`, `sw_decode_bq769x2`, `sw_items/src/registers.rs`, `sw_commands/src/regmaps.rs`, `sw_i2c_ui` | none |
+| 7 | Register maps, BQ769x2, register editor | DEC-2, I2C-3 | `sw_regmap`, `sw_regmap_ui`, `sw_decode_bq769x2`, `sw_items/src/registers.rs`, `sw_library/src/regmaps.rs`, `sw_i2c_ui` | none |
 | 8 | GPIO table and edges | GPIO-1, GPIO-2 | `sw_gpio`, `sw_gpio_ui` | `pins` (the header) |
 | 9 | ADC channels as tracks | ADC-1 | `sw_adc`, `sw_devices/src/streams.rs`, `sw_commands/src/sources.rs` | none |
 | 10 | Device info and counters | DEV-2 | `P/info.rs`, `U/info.rs` | `device` |
@@ -336,7 +336,7 @@ What each reads and asks, and what the mock serves of it:
 
 ### 5. Decoder host
 
-- `sw_decode::{decoders, decoder}` list what the app links. Fill `sw_commands/src/decoders.rs` from them.
+- `sw_decode::{decoders, decoder}` list what the app links. Fill `sw_library/src/decoders.rs` from them.
 - `attach_decoder` and `detach_decoder` in `session/sources.rs` are the commands. The input tracks are read and the
   output tracks written through `sw_capture`.
 - A decoder that fails must not end the session: `NotAnItem` is counted and shown, a panic ends one worker.
@@ -355,7 +355,7 @@ What each reads and asks, and what the mock serves of it:
 
 - `sw_regmap` is data: registers, bit fields, enumerations, scaling with units. It is `no_std`.
 - The decoder reads I2C calls and transactions (`sw_items`) and writes `sw_items::registers::RegisterAccess`.
-- `sw_commands/src/regmaps.rs` serves `library.regmaps` and `library.regmap`, page by page.
+- `sw_library/src/regmaps.rs` serves `library.regmaps` and `library.regmap`, page by page.
 - The editor lives in `sw_regmap_ui` and is shown inside the tile of an I2C bus. It writes with the tile's own I2C
   commands, so each write is on the bus's track.
 

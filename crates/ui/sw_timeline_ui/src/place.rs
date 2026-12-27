@@ -5,6 +5,7 @@
 
 use crate::drawn::Drawn;
 use crate::glide;
+use core::time::Duration;
 use eventfull_time::{AxisAnchor, FloatSecs, Rounding};
 use eventfull_view::Window;
 use serde::{Deserialize, Serialize};
@@ -64,6 +65,17 @@ struct Place {
     lanes_px: f32,
 }
 
+/// What of the place kept a new timeline takes.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub(crate) enum Put {
+    /// All of it.
+    Place,
+    /// All but the playhead: a layout was loaded, and the playhead is the session's.
+    AtPlayhead,
+    /// The zoom and the lane scroll: it goes on with the view of the timeline before it.
+    Zoom,
+}
+
 /// Where a timeline tile stands in each project it showed, the last one shown at the end.
 #[derive(Debug, Clone, Default, PartialEq, Serialize, Deserialize)]
 #[serde(transparent)]
@@ -104,12 +116,13 @@ impl Places {
 
     /// Puts `drawn`, new, where this tile stood in its project; whether it took the window kept there. One kept before
     /// the project was opened gives the playhead and the lane scroll alone: the window then shows all of `recorded`, the
-    /// span of its recordings, also beside a timeline zoomed in since. Without it the view keeps the window it has.
+    /// span of its recordings, also beside a timeline zoomed in since. Without it the view keeps the window it has. The
+    /// playhead stays where it is unless `what` is all of the place.
     ///
     /// # Errors
     ///
     /// The window could not move there.
-    pub(crate) fn put(&self, drawn: &mut Drawn, recorded: Option<(SessionTime, SessionTime)>) -> Result<bool, String> {
+    pub(crate) fn put(&self, drawn: &mut Drawn, recorded: Option<(SessionTime, SessionTime)>, what: Put) -> Result<bool, String> {
         let Some(place) = self.of(drawn.home) else { return Ok(false) };
         let own = if place.is_of(drawn.home) { window_of(place, drawn)? } else { None };
         if let Some(window) = own {
@@ -117,9 +130,33 @@ impl Places {
         } else {
             glide::fit(&mut drawn.view, recorded)?;
         }
-        drawn.view.set_cursor(place.playhead.and_then(|utc| on_session(utc, drawn.home)));
+        if what == Put::Place {
+            drawn.view.set_cursor(place.playhead.and_then(|utc| on_session(utc, drawn.home)));
+        }
         drawn.timeline.set_lane_scroll(place.lanes_px);
         Ok(own.is_some())
+    }
+
+    /// Gives `drawn`, which goes on with the view of another timeline, the zoom and the lane scroll kept in its project.
+    /// The window goes to the one kept, unless it follows the playhead or a recording.
+    ///
+    /// # Errors
+    ///
+    /// The window could not move there.
+    pub(crate) fn zoom(&self, drawn: &mut Drawn) -> Result<(), String> {
+        let Some(place) = self.of(drawn.home) else { return Ok(()) };
+        drawn.timeline.set_lane_scroll(place.lanes_px);
+        let own = if place.is_of(drawn.home) { window_of(place, drawn)? } else { None };
+        let Some(window) = own else { return Ok(()) };
+        drawn.view.set_glide_length(Duration::ZERO);
+        let went = if !drawn.view.transport().holds() {
+            drawn.view.set_window(window)
+        } else if drawn.view.shows_span(window.span()) {
+            drawn.view.set_span(window.span())
+        } else {
+            Ok(())
+        };
+        went.map_err(|e| e.to_string())
     }
 }
 

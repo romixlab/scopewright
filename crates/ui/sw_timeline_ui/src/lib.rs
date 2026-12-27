@@ -90,6 +90,7 @@ mod rate;
 #[cfg(not(target_arch = "wasm32"))]
 mod scripted;
 mod scripts;
+mod seats;
 mod selected;
 mod shown;
 #[cfg(not(target_arch = "wasm32"))]
@@ -151,10 +152,13 @@ pub use marks::{
     give_marker_key, take_time_picked,
 };
 pub use onto::{Onto, Zone, onto_at};
+#[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
+pub use play::give_sound_out;
 #[cfg(not(target_arch = "wasm32"))]
 pub use portrait::Portrait;
 pub use project_look::give_project_timeline;
 pub use puck::{Puck, forget_puck, give_puck, given_puck};
+pub use seats::{KeptPlay, keep_play};
 pub use selected::{
     AreaMade, AreaWanted, HostOffer, drawing_taken, offer_drawing, offer_on_selections, selected_elsewhere, take_agent_wanted,
     take_area_made, take_area_wanted,
@@ -332,10 +336,12 @@ impl TimelinePanel {
         if self.drawn.is_none() {
             let none = holds_none(commands.captures().store()).map_err(|e| e.to_string());
             self.empty = none == Ok(true);
+            let (held, put) = self.sit(ctx, commands);
             let menus = scripts::on_lanes(&self.scripts, commands.clone(), self.menus(commands));
             let named = (self.seen.clock(), self.seen.id());
-            let drawn = none.and_then(|_| Drawn::new(commands, (ctx, &self.home), (menus, &self.sending), named, &self.places))?;
+            let drawn = none.and_then(|_| Drawn::new(commands, (ctx, &self.home), (menus, &self.sending), named, held))?;
             let drawn = self.drawn.insert(drawn);
+            drawn.put(ctx, commands, (&self.places, put))?;
             if let Some(api) = &self.api {
                 drawn.tell_areas(commands, api);
             }
@@ -412,13 +418,10 @@ impl TimelinePanel {
 impl Widget for TimelinePanel {
     fn init(&mut self, cx: &Context) {
         self.commands = sw_panels::commands(cx);
-        self.home = Home::of(cx);
-        self.owned.init(&self.home);
-        self.api = sw_panels::api(cx, &self.home);
-        #[cfg(not(target_arch = "wasm32"))]
-        {
-            self.analyses = self.api.clone().map(analyse::Analyses::new);
-        }
+        let home = Home::of(cx);
+        let api = sw_panels::api(cx, &home);
+        self.live_in(home, api);
+        self.claim_seat();
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -449,10 +452,12 @@ impl Widget for TimelinePanel {
             ui.ctx().request_repaint();
             return;
         }
-        let key = self.seen.draw();
+        self.seen.draw();
         if !self.prepare(ui, &commands) {
             return;
         }
+        // known once it is ready: it may go on as the timeline of the layout before
+        let key = self.seen.id();
         let heads = self.heads(&commands);
         let falling = self.falling();
         let states = self.lane_states(&commands);

@@ -2,7 +2,7 @@
 //!
 //! [sw_programs] owns the programs of every contract: the folders, the list of what the person allowed, the looks and the
 //! starts. This is the exports' side over it: what the formats of those programs are, one started for an export, and what
-//! a person reads where one fails.
+//! a person reads where one fails. [ExportsLevel] serves `session.exports` with them, over the [ExportHost] that runs it.
 
 use std::sync::{Arc, Mutex};
 use sw_api_types::Effects;
@@ -10,9 +10,13 @@ use sw_export::{Chosen, ExportError, Modules, Program, StartFailed};
 use sw_programs::told;
 use sw_session_host::lock::locked;
 
+mod exports;
+mod host;
 #[cfg(not(target_arch = "wasm32"))]
 mod programs;
 
+pub use exports::{ExportsLevel, instructions};
+pub use host::{Export, ExportHost, ExportedSession};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sw_programs::{Process, ProgramList, ProgramRow, Work, WorkRow};
 pub use sw_programs::{Programs, StartedBy, Stopping, closed};
@@ -88,7 +92,10 @@ pub fn format_named(args: &str) -> Option<String> {
 }
 
 /// The commands that start the program of the format they name.
-const TELLING: [&str; 3] = ["session.exports.preview", "session.exports.start", "session.exports.targets"];
+const TELLING: [&str; 3] = ["session.exports.preview", EXPORTING, "session.exports.targets"];
+
+/// The command that writes an export.
+pub const EXPORTING: &str = "session.exports.start";
 
 /// Who a failure of an export is told of: the program of its format, where it has one.
 pub struct Blame {
