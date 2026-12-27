@@ -163,7 +163,11 @@ fn by_path(commands: &Commands) -> sw_script::Api {
 }
 
 /// Makes a script for `used_as`, under the first name of its kind that is free.
-pub(crate) async fn create(api: Caller, used_as: ScriptUse) -> Done {
+///
+/// # Errors
+///
+/// Why none was made, for the person.
+pub async fn create(api: Caller, used_as: ScriptUse) -> Result<ScriptId, String> {
     let (kind, body) = match used_as {
         ScriptUse::Analysis => ("analysis", "fn analyse(input, settings) {\n}\n"),
         ScriptUse::Decoder => ("decoder", "fn feed(item, out) {\n}\n"),
@@ -182,10 +186,10 @@ pub(crate) async fn create(api: Caller, used_as: ScriptUse) -> Done {
         let Some((name, text)) = bounded else { break };
         match api.scripts().create(&cx, NewScriptOwned { name, used_as, text }).await {
             Err(CallError::Api(ScriptsError::NameTaken)) => {}
-            made => return Done::Made(made.map_err(|error| error.to_string())),
+            made => return made.map_err(|error| error.to_string()),
         }
     }
-    Done::Made(Err(format!("no name is free for another {kind}")))
+    Err(format!("no name is free for another {kind}"))
 }
 
 /// Does `asks` of `script` in order, up to the first that fails.
@@ -367,7 +371,7 @@ mod tests {
         let bench = Bench::start();
         bench.commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
         let caller = || bench.commands.caller();
-        let Done::Made(Ok(script)) = block_on(create(caller(), ScriptUse::Analysis)) else {
+        let Ok(script) = block_on(create(caller(), ScriptUse::Analysis)) else {
             panic!("an analysis is made")
         };
         let revision = block_on(caller().scripts().get(&caller().cx(), script)).expect("it is there").info.revision;

@@ -232,9 +232,9 @@ impl Scene {
     }
 }
 
-/// `ask` as the scene's own timeline takes it.
-fn bar_ask(ask: Ask) -> TransportAsk {
-    match ask {
+/// `ask` as the scene's own timeline takes it; `None` for what the demo does not do.
+fn bar_ask(ask: Ask) -> Option<TransportAsk> {
+    Some(match ask {
         Ask::Pause => TransportAsk::Pause,
         Ask::Stretch => TransportAsk::Stretch,
         Ask::Through => TransportAsk::Through,
@@ -242,8 +242,10 @@ fn bar_ask(ask: Ask) -> TransportAsk {
         Ask::Jump { later, of } => bar_jump(later, of),
         Ask::Rewind => TransportAsk::Rewind,
         Ask::Loop => TransportAsk::Loop,
-        Ask::Speed(speed) => TransportAsk::Speed(speed),
-    }
+        Ask::Speed(speed) | Ask::From(_, speed) => TransportAsk::Speed(speed),
+        // the demo keeps its own window
+        Ask::Glide(..) => return None,
+    })
 }
 
 /// The jump to the `later` start or end `of` stretches, or the one before, as the scene's own timeline takes it.
@@ -304,7 +306,7 @@ impl Playing {
             ctx.request_repaint();
             return Ok(());
         }
-        let transport = bar_ask(ask);
+        let Some(transport) = bar_ask(ask) else { return Ok(()) };
         match &mut scene.0 {
             Some(shown) => shown.timeline.ask_bar(ctx, BarAsk { transport: Some(transport), ..BarAsk::default() }),
             // between two scenes nothing is recorded: both plays go on with the loop

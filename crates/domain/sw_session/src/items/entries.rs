@@ -1,0 +1,215 @@
+//! The scripts tied to places of a project's timeline (SCR-13): put, changed, read and taken out as user items.
+
+use super::read::range;
+use super::{ArgumentError, Editor, ItemError, Placed, ThreadError, edit_call, new_item, placed};
+use crate::tapes::Tapes;
+use std::collections::BTreeSet;
+use sw_api_types::eventfull_core::{DeleteItem, ItemEditOwned, ProjectModel, TypedItemOwned, UserItemOwned};
+use sw_api_types::{EntryRef, LookupError, TargetOwned, TimeRange};
+use sw_capture::Captures;
+use sw_items::script_entry::{self, SCRIPT_ENTRY_PATH, ScriptEntryOwned};
+use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
+
+/// A script tied to a place, as its project holds it.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct EntryShown {
+    /// Its id.
+    pub id: EntryRef,
+    /// The edit that made it what it is.
+    pub version: EntryRef,
+    /// Where it is on the session's timeline: a moment starts and ends at its time. `None` when it is on no clock placed.
+    pub range: Option<TimeRange>,
+    /// Which script, and when it runs.
+    pub entry: ScriptEntryOwned,
+}
+
+/// A change of an entry: what it says, where it is, or both.
+#[derive(Clone, Debug, Default)]
+pub struct EntryEdit {
+    /// What it says from now on; `None` leaves it.
+    pub entry: Option<ScriptEntryOwned>,
+    /// Where it goes; `None` leaves it.
+    pub to: Option<TargetOwned>,
+}
+
+/// Every entry of the project of `captures` this version reads, by time, those without a place last.
+pub fn entries(captures: &Captures) -> Vec<EntryShown> {
+    let (project, placement) = (captures.store().project(), captures.placement());
+    let shown = |(item, version): (UserItemOwned, EntryRef)| {
+        let entry = read(&item.payload)?;
+        Some(EntryShown {
+            id: item.id,
+            version,
+            range: item.anchors.first().and_then(|anchor| range(&placement, anchor)),
+            entry,
+        })
+    };
+    let mut entries: Vec<_> = project.user_items().into_iter().filter_map(shown).collect();
+    entries.sort_by_key(|entry| (entry.range.is_none(), entry.range.map(|range| range.start), entry.id));
+    entries
+}
+
+impl Tapes {
+    /// Puts the script `entry` names at `target`, a time or a range of times.
+    ///
+    /// # Errors
+    ///
+    /// [ItemError] when the target is no time or the project refuses the entry.
+    pub fn put_entry(&mut self, by: Editor<'_>, target: &TargetOwned, entry: &ScriptEntryOwned) -> Result<Placed, ItemError> {
+        let (payload, spot) = (payload(entry)?, self.time_spot(target, by)?);
+        let clock = self.captures().saved_clock();
+        let entry = self.edit(by, |model, at| new_item(at, vec![spot.anchor(model, (by.now, clock))?], None, payload))?;
+        placed(entry)
+    }
+
+    /// Makes `edit` of the entry `id` read as `base`; the edit that did it.
+    ///
+    /// # Errors
+    ///
+    /// [ItemError::Lookup] for an item that is no entry of the project. [ThreadError::Conflict] when it changed since
+    /// `base`.
+    pub fn change_entry(&mut self, by: Editor<'_>, (id, base): (EntryRef, EntryRef), edit: EntryEdit) -> Result<EntryRef, ItemError> {
+        let payload = edit.entry.as_ref().map(payload).transpose()?;
+        let spot = edit.to.as_ref().map(|target| self.time_spot(target, by)).transpose()?;
+        let clock = self.captures().saved_clock();
+        self.edit(by, |model, _| {
+            let mut item = held(model, id)?.clone();
+            if model.item_version(id) != Some(base) {
+                return Err(ItemError::Thread(ThreadError::Conflict));
+            }
+            if let Some(payload) = payload {
+                item.payload = payload;
+            }
+            if let Some(spot) = spot {
+                item.anchors = vec![spot.anchor(model, (by.now, clock))?];
+            }
+            edit_call(vec![ItemEditOwned::Put(item)])
+        })
+    }
+
+    /// Takes the entries `ids` out of the project, in one edit or not at all.
+    ///
+    /// # Errors
+    ///
+    /// [ArgumentError::NoItems] for an empty list, [ItemError::Lookup] for an item that is no entry of the project.
+    pub fn remove_entries(&mut self, by: Editor<'_>, ids: &[EntryRef]) -> Result<EntryRef, ItemError> {
+        let ids: BTreeSet<EntryRef> = ids.iter().copied().collect();
+        self.edit(by, |model, _| {
+            let delete = |id: &EntryRef| held(model, *id).map(|_| ItemEditOwned::Delete(DeleteItem { id: *id }));
+            edit_call(ids.iter().map(delete).collect::<Result<_, _>>()?)
+        })
+    }
+
+    /// The spot of `target`, which is a time or a range of times.
+    fn time_spot(&self, target: &TargetOwned, by: Editor<'_>) -> Result<super::place::Spot, ItemError> {
+        match target {
+            TargetOwned::Time(_) | TargetOwned::Range(_) => self.spot(target, by.now),
+            _ => Err(ItemError::Argument(ArgumentError::UnknownTarget)),
+        }
+    }
+}
+
+/// The entry `payload` holds.
+fn read(payload: &TypedItemOwned) -> Option<ScriptEntryOwned> {
+    script_entry::read(&payload.ty.krate.crate_id, &payload.ty.path, &payload.value)
+}
+
+/// The entry `id` of the project.
+fn held(model: &ProjectModel, id: EntryRef) -> Result<&UserItemOwned, ItemError> {
+    let item = model.state.items.get(&id).filter(|item| read(&item.payload).is_some());
+    item.ok_or(ItemError::Lookup(LookupError::UnknownEntry))
+}
+
+fn payload(entry: &ScriptEntryOwned) -> Result<TypedItemOwned, ItemError> {
+    let value = entry.to_ww_bytes_owned().map_err(ItemError::Encode)?;
+    Ok(TypedItemOwned { ty: sw_items::type_ref_owned(SCRIPT_ENTRY_PATH), value })
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::fixtures::{at, clock, doer};
+    use sw_api_types::ActorId;
+    use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
+    use sw_items::script_entry::{EntryPasses, EntryRuns, EntryWays};
+    use ww_api::prelude::MaxLen;
+
+    const BY: ActorId = ActorId(1);
+
+    fn by() -> Editor<'static> {
+        Editor { actor: BY, doer: doer("anna"), now: at(100) }
+    }
+
+    fn tapes() -> Tapes {
+        Tapes::new(Captures::in_memory(clock([7; 16])).expect("a store in memory"), [7; 16])
+    }
+
+    fn script(script: u32) -> ScriptEntryOwned {
+        ScriptEntryOwned {
+            script,
+            runs: EntryRuns::InPlay,
+            ways: EntryWays::Forwards,
+            passes: EntryPasses::Each,
+            is_on: true,
+            settings: MaxLen::new(String::new()).expect("empty"),
+        }
+    }
+
+    fn time(nanos: i64) -> TargetOwned {
+        TargetOwned::Time(at(nanos))
+    }
+
+    #[test]
+    fn entries_read_back_by_time_with_their_place() {
+        let mut tapes = tapes();
+        let late = tapes.put_entry(by(), &time(50), &script(1)).expect("put").item;
+        let span = TimeRange { start: at(10), end: at(20) };
+        let stretch = tapes.put_entry(by(), &TargetOwned::Range(span), &script(2)).expect("put").item;
+        let read = entries(tapes.captures());
+        let told: Vec<_> = read.iter().map(|entry| (entry.id, entry.range, entry.entry.script)).collect();
+        let moment = TimeRange { start: at(50), end: at(50) };
+        assert_eq!(told, [(stretch, Some(span), 2), (late, Some(moment), 1)]);
+        assert!(super::super::markers(tapes.captures()).is_empty(), "an entry is no marker");
+    }
+
+    #[test]
+    fn a_change_of_a_version_read_is_refused_after_another() {
+        let mut tapes = tapes();
+        let id = tapes.put_entry(by(), &time(50), &script(1)).expect("put").item;
+        let base = entries(tapes.captures())[0].version;
+        let moved = EntryEdit { to: Some(time(70)), entry: None };
+        let now = tapes.change_entry(by(), (id, base), moved.clone()).expect("the version read");
+        let read = entries(tapes.captures());
+        assert_eq!((read[0].version, read[0].range.map(|range| range.start)), (now, Some(at(70))));
+        assert_eq!(read[0].entry, script(1), "a move leaves the rest");
+        let refused = tapes.change_entry(by(), (id, base), moved);
+        assert!(matches!(refused, Err(ItemError::Thread(ThreadError::Conflict))), "{refused:?}");
+    }
+
+    #[test]
+    fn entries_go_together_and_come_back_by_undo() {
+        let mut tapes = tapes();
+        let ids = [1, 2].map(|n| tapes.put_entry(by(), &time(i64::from(n)), &script(n)).expect("put").item);
+        let marker = tapes
+            .mark(by(), &time(5), "start", sw_api_types::eventfull_core::MarkerKind::Note)
+            .expect("put")
+            .item;
+        let refused = tapes.remove_entries(by(), &[ids[0], marker]);
+        assert!(matches!(refused, Err(ItemError::Lookup(LookupError::UnknownEntry))), "a marker is no entry");
+        assert_eq!(entries(tapes.captures()).len(), 2, "none went");
+        tapes.remove_entries(by(), &ids).expect("removed");
+        assert!(entries(tapes.captures()).is_empty());
+        tapes.undo(by()).expect("undone");
+        assert_eq!(entries(tapes.captures()).len(), 2);
+    }
+
+    #[test]
+    fn an_entry_sits_on_no_item() {
+        let refused = tapes().put_entry(
+            by(),
+            &TargetOwned::Entry(EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal: 7 })),
+            &script(1),
+        );
+        assert!(matches!(refused, Err(ItemError::Argument(ArgumentError::UnknownTarget))), "{refused:?}");
+    }
+}

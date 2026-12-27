@@ -44,6 +44,7 @@ mod tape_error;
 #[cfg(test)]
 mod tape_tests;
 mod tapes;
+mod tour;
 mod unsaved;
 mod view;
 mod who;
@@ -59,7 +60,10 @@ pub use describe::ActDescriber;
 pub use extent::RunsExtent;
 pub use extract::Extracted;
 pub use file::{FileRun, Recorded};
-pub use items::{ArgumentError, Child, Editor, ItemError, MarkSpot, MarkerShown, Placed, TakeBackError, ThreadError, markers};
+pub use items::{
+    ArgumentError, Child, Editor, EntryEdit, EntryShown, ItemError, MarkSpot, MarkerShown, Placed, TakeBackError, ThreadError, entries,
+    markers,
+};
 pub use layout::ProjectLayoutError;
 pub use made::{MadeError, MadePayload, MadeRun, MadeSamples, MadeTrack, MadeTracks, NewKind, NewMade, NewSeries, Unfit, made_shape};
 pub use made_values::{Unmade, new_made, payloads};
@@ -68,7 +72,7 @@ pub use stray::Adopted;
 pub use tape::{RUNS_MAX, Tape};
 pub use tape_error::{AddedFull, TapeError, TrackError};
 pub use tapes::{ActRef, Joins, TAPES_MAX, Tapes, TapesMoved};
-pub use view::{Cursor, Mover, PlayAsk, Pointer, View};
+pub use view::{Asked, Cursor, Mover, PlayAsk, Pointer, View};
 pub use who::{Doer, WhoError, WhoTrack};
 pub use why::Stopped;
 

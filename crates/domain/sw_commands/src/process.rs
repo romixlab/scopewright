@@ -79,6 +79,8 @@ pub struct Process {
     pub(crate) firmware: Arc<sw_dfu::Desk>,
     /// The scripts of the sessions and their runs (SCR-1).
     pub(crate) scripts: Arc<sw_scripts::Scripting>,
+    /// How the scripts tied to places of the timeline go (SCR-13).
+    pub(crate) script_track: sw_script_track::Tracks,
     /// The scripts that show the items of tracks (SCR-12).
     pub(crate) looks: sw_looks::Looks,
     /// The app that takes the pictures of its windows, once it said so (AI-33).
@@ -188,6 +190,7 @@ impl Process {
             updater: Mutex::default(),
             firmware: Arc::default(),
             scripts: common.scripts.clone(),
+            script_track: sw_script_track::Tracks::default(),
             looks: sw_looks::Looks::default(),
             photographer: Mutex::default(),
             videographer: Mutex::default(),
@@ -434,6 +437,7 @@ impl Process {
     pub(crate) fn remove(&self, id: SessionId) -> Option<Arc<Session>> {
         if self.with_sessions(|sessions| sessions.get(id).is_some() && !sessions.alone(id)) {
             self.scripts.forget(id);
+            self.script_track.forget(id);
         }
         let (removed, focus_moved) = self.with_sessions(|sessions| {
             let focused = sessions.focused_id();

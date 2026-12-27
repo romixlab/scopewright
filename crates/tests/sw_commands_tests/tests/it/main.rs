@@ -31,6 +31,7 @@ mod derived;
 mod device_fields;
 mod edits;
 mod ended;
+mod entries;
 mod export_modules;
 mod exports;
 mod exports_spectrogram;

@@ -80,11 +80,15 @@ pub(crate) const SOUND_LANE: &str = "info on Sound";
 /// Opens a short hum of 0.1 s, written to the WAV file `file`, at session time `start`: an opened file's run keeps its
 /// lane across a save and a reopen.
 pub(crate) fn hum(session: &Session, file: &Path, start: SessionTime) {
-    let samples = sw_sound_testkit::clicks(16, 4_800, &[1_200, 2_400], 96);
-    Clip { rate: 48_000, bytes: 2 }.wav(file, &samples).expect("the clip written");
+    clip(session, file, start, &sw_sound_testkit::clicks(16, 4_800, &[1_200, 2_400], 96));
+}
+
+/// Opens `samples` at 48 kHz as [hum] does.
+pub(crate) fn clip(session: &Session, file: &Path, start: SessionTime, samples: &[i64]) {
+    Clip { rate: 48_000, bytes: 2 }.wav(file, samples).expect("the clip written");
     let path = FilePathOwned(MaxLen::<String, PROJECT_PATH_MAX>::new(file.to_str().expect("text").to_owned()).expect("short"));
     let opened = block_on(session.served().session().tapes().open_sound(&CallContext::local(), path, Some(start), false)).expect("opened");
-    assert_eq!(ended(session, opened.job), JobStateOwned::Done, "the hum is read");
+    assert_eq!(ended(session, opened.job), JobStateOwned::Done, "the clip is read");
 }
 
 /// Whether the timeline shows no lanes.

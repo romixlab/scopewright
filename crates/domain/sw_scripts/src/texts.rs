@@ -49,13 +49,15 @@ pub struct Texts {
     /// The texts that an agent on another PC wrote any of, and those of them that are not on the disk yet.
     far: FarTexts,
     far_unsaved: FarTexts,
+    /// What the person agreed that play starts, per entry of each project ([super::agreed]).
+    pub(super) agreed: Known,
     /// Whether these were read from the disk.
     is_read: bool,
 }
 
 /// What names a project here: its file, and for one without a file its session in this run of the app.
 pub(super) struct Place {
-    file: Option<String>,
+    pub(super) file: Option<String>,
     session: String,
 }
 
@@ -68,7 +70,7 @@ impl Place {
         }
     }
 
-    fn names(&self) -> impl Iterator<Item = &str> {
+    pub(super) fn names(&self) -> impl Iterator<Item = &str> {
         self.file.as_deref().into_iter().chain([self.session.as_str()])
     }
 }
@@ -79,6 +81,7 @@ pub(super) enum List {
     Known,
     Seen,
     Ran,
+    Agreed,
 }
 
 /// A change of the project.
@@ -112,6 +115,7 @@ impl Texts {
             List::Known => &mut self.known,
             List::Seen => &mut self.seen,
             List::Ran => &mut self.ran,
+            List::Agreed => &mut self.agreed,
         }
     }
 
@@ -450,10 +454,11 @@ fn entry(project: &str, script: ScriptId, path: &str) -> String {
 
 /// Takes what was read from the disk, unless another call did meanwhile.
 #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the web build has no folder to read"))]
-fn take_lists<H: ScriptHost>(host: &H, ([known, seen, ran], far): ([Known; 3], FarTexts)) {
+fn take_lists<H: ScriptHost>(host: &H, ([known, seen, ran, agreed], far): ([Known; 4], FarTexts)) {
     let mut texts = locked(&host.scripting().texts);
     if !texts.is_read {
-        (texts.known, texts.seen, texts.ran, texts.is_read) = (known, seen, ran, true);
+        (texts.known, texts.seen, texts.ran) = (known, seen, ran);
+        (texts.agreed, texts.is_read) = (agreed, true);
         texts.far.join(far);
     }
 }
@@ -540,6 +545,7 @@ mod disk {
                 List::Known => Self::Known,
                 List::Seen => Self::Seen,
                 List::Ran => Self::Ran,
+                List::Agreed => Self::Agreed,
             }
         }
     }
@@ -550,14 +556,17 @@ mod disk {
     }
 
     /// All lists. One of [Known] that cannot be read is empty: what was in it waits for a run again.
-    pub(super) fn lists(library: &Library) -> ([Known; 3], FarTexts) {
+    pub(super) fn lists(library: &Library) -> ([Known; 4], FarTexts) {
         let read = |list| {
             library.listed(list).unwrap_or_else(|error| {
                 refused(&error);
                 Known::default()
             })
         };
-        ([library::List::Known, library::List::Seen, library::List::Ran].map(read), far(library))
+        (
+            [library::List::Known, library::List::Seen, library::List::Ran, library::List::Agreed].map(read),
+            far(library),
+        )
     }
 
     /// The texts that an agent on another PC wrote any of. Where they cannot be read, any text may be one.

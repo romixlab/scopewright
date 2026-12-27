@@ -51,8 +51,9 @@ const GIVES: [&str; 5] = ["set_policy", "grant", "answer", "resume", "silence"];
 
 /// The calls outside `actors` that a person alone may make, whatever the policy says: what they show or send may be more
 /// than the actor was given (PLAT-79, PLAT-80), runs another program (DATA-1), takes what every project uses for good
-/// (DATA-8), or takes the guard off a device (SCR-10).
-const PERSON_ONLY: [(&str, &str); 10] = [
+/// (DATA-8), takes the guard off a device (SCR-10), says how the window plays or
+/// what this PC plays by itself (SCR-13).
+const PERSON_ONLY: [(&str, &str); 12] = [
     ("areas", "give"),
     ("reports", "set"),
     ("reports", "save"),
@@ -63,6 +64,8 @@ const PERSON_ONLY: [(&str, &str); 10] = [
     ("data", "rename_on_pc"),
     ("data", "remove_on_pc"),
     ("scripts", "leave_unguarded"),
+    ("scripts.start", "set"),
+    ("view", "set_play"),
 ];
 
 /// The calls of `actors` that only take rights away: any actor may make them, whatever the policy says, but a stop that
@@ -771,12 +774,14 @@ fn rights(resource: &Resource<'_>) -> Rights {
     let Some(items) = resource.items else {
         return Rights::Policy;
     };
-    let area = items.first().map(|step| step.ident);
-    let item = items.last().map(|step| step.ident);
-    match (area, item) {
-        (Some("actors"), Some(item)) if items.len() == 2 && GIVES.contains(&item) => Rights::Gives,
-        (Some("actors"), Some(item)) if items.len() == 2 && TAKES_AWAY.contains(&item) => Rights::TakesAway,
-        (Some(area), Some(item)) if items.len() == 2 && PERSON_ONLY.contains(&(area, item)) => Rights::Gives,
+    let Some((item, area)) = items.split_last() else {
+        return Rights::Policy;
+    };
+    let is_of = |path: &str| area.iter().map(|step| step.ident).eq(path.split('.'));
+    match item.ident {
+        item if is_of("actors") && GIVES.contains(&item) => Rights::Gives,
+        item if is_of("actors") && TAKES_AWAY.contains(&item) => Rights::TakesAway,
+        item if PERSON_ONLY.iter().any(|(area, only)| *only == item && is_of(area)) => Rights::Gives,
         _ => Rights::Policy,
     }
 }

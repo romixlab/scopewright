@@ -6,7 +6,6 @@
 use crate::Commands;
 use crate::pictures::{PICTURE_TASK, viewer, waited};
 use crate::process::Process;
-use crate::unbuilt::refused_unbuilt;
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_actors::ProjectKey;
@@ -20,6 +19,7 @@ use sw_picture_api::video::{
 use sw_picture_api::{PICTURE_PATH_MAX, PICTURE_SIDE_MIN, PictureError, Subject};
 use sw_session_host::calls::{connection, invalid, wrong_state};
 use sw_session_host::lock::locked;
+use sw_session_host::refused_unbuilt;
 use sw_tiling::Viewer;
 use sw_video::{ClipTeller, Looks, NewClip};
 use wire_weaver::call::{BoxFuture, CallError, Error};

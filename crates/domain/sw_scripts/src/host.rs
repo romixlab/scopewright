@@ -58,6 +58,22 @@ pub trait ScriptHost: Send + Sync + 'static {
     /// The app's sessions.
     type Session: ScriptedSession;
 
+    /// `scripts.entries`, as the app serves it (SCR-13).
+    type Entries<'a>: sw_script_api::Entries
+    where
+        Self: 'a;
+
+    /// `scripts.start`, as the app serves it.
+    type Start<'a>: sw_script_api::Start
+    where
+        Self: 'a;
+
+    /// The entries of the timeline.
+    fn entries(self: &Arc<Self>) -> Self::Entries<'_>;
+
+    /// The start page's script.
+    fn start_page(self: &Arc<Self>) -> Self::Start<'_>;
+
     /// The scripts of the app's sessions, what runs them, and their runs.
     fn scripting(&self) -> &Scripting;
 

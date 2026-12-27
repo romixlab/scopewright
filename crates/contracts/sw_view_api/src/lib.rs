@@ -4,6 +4,8 @@
 //! View changes are transient: not logged, not undone, not saved except the layout's view settings.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+mod tour;
+
 use sw_api_types::{
     ActorId, ApprovalId, Area, CursorId, EntryRef, LimitError, LookupError, MarkerKind, Selection, SessionTime, TRACKS_SHOWN_MAX, Target,
     TimeRange, TrackRef, ViewState,
@@ -11,6 +13,7 @@ use sw_api_types::{
 #[cfg(feature = "std")]
 use sw_api_types::{AreaOwned, TargetOwned};
 use ww_api::prelude::*;
+use ww_si::Millis;
 
 /// Most actors the presence stream lists.
 pub const PRESENCE_MAX: usize = 32;
@@ -22,6 +25,8 @@ pub const NOTE_MAX: usize = 128;
 pub const ACTIVITY_MAX: usize = 64;
 /// Most links one session gives out.
 pub const LINKS_MAX: u32 = 1024;
+/// Longest caption, in bytes.
+pub const CAPTION_MAX: usize = 512;
 /// Longest text of a link, in bytes: its number and its name.
 pub const LINK_TEXT_MAX: usize = 72;
 /// What the text of every link starts with; its number follows.
@@ -105,6 +110,65 @@ pub trait ViewApi {
     /// The tracks [ViewApi::silence] leaves out now.
     #[effect(read)]
     fn silenced() -> Result<MaxLen<RefVec<'i, TrackRef>, TRACKS_MAX>, ViewError>;
+
+    /// Plays from `from`, else from the playhead, at `speed` times real time, negative backwards, and pauses at `to`. A
+    /// speed of 0 or past the timeline's top speed is refused. Without an open timeline nothing happens. The scripts tied
+    /// to places of the timeline that this play meets run with the caller's own permissions.
+    #[effect(edit)]
+    fn play(from: Option<SessionTime>, to: Option<SessionTime>, speed: i8) -> Result<(), ViewError>;
+
+    /// Pauses the timeline.
+    #[effect(edit)]
+    fn pause() -> Result<(), ViewError>;
+
+    /// Moves and zooms the timeline to `range` within `during`, at once when that is 0; at most [GLIDE_MAX]. A person who
+    /// asked for less motion sees it at once.
+    #[effect(edit)]
+    fn glide(range: TimeRange, during: Millis<u32>) -> Result<(), ViewError>;
+
+    /// Tells how the timeline plays, at each start, stop, jump and turn, so that the scripts tied to its places start on
+    /// time. The window with the timeline alone calls it, as the person.
+    #[effect(edit)]
+    fn set_play(play: PlayTold) -> Result<(), ViewError>;
+
+    /// Shows `text` in the strip under the timeline until the next caption; an empty text takes it away.
+    #[effect(edit)]
+    fn caption(text: MaxLen<&'i str, CAPTION_MAX>) -> Result<(), ViewError>;
+
+    /// Pauses the timeline and shows `text` with a Next button; answers once the person pressed it, and play goes on.
+    #[effect(edit)]
+    fn wait_next(text: MaxLen<&'i str, CAPTION_MAX>) -> Result<(), ViewError>;
+}
+
+/// The longest [ViewApi::glide].
+pub const GLIDE_MAX: Millis<u32> = Millis::new(60_000);
+
+/// How the timeline plays, as its window tells it.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
+pub enum PlayTold {
+    /// It does not play.
+    Paused,
+    /// It plays, or plays anew from another place: what lies between is not met.
+    Playing(PlayCourse),
+    /// It plays on, but stood elsewhere than its course said: what lies between is met.
+    Corrected(PlayCourse),
+}
+
+/// Where the playhead is at a moment and how it goes on.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct PlayCourse {
+    /// The playhead's place on the timeline.
+    pub at: SessionTime,
+    /// The session's time when it was there.
+    pub when: SessionTime,
+    /// How fast it goes, in times real time; negative backwards, never 0.
+    pub speed: i8,
+    /// The range it plays over and over.
+    pub looped: Option<TimeRange>,
+    /// Where it pauses.
+    pub until: Option<SessionTime>,
+    /// The agent or script whose [ViewApi::play] started it; `None` for the person at the window.
+    pub asked_by: Option<ActorId>,
 }
 
 /// Where [ViewApi::jump_stretch] puts the playhead.
@@ -197,6 +261,20 @@ pub enum ViewError {
     },
     /// Moving the person's view needs "follow this agent" switched on.
     NotFollowed,
+    /// The timeline does not play at {speed} times real time: from 1 to {top}, either way.
+    Speed {
+        /// The speed asked for.
+        speed: i8,
+        /// The top speed.
+        top: i8,
+    },
+    /// A glide takes at most {max}.
+    GlideTooLong {
+        /// The longest.
+        max: Millis<u32>,
+    },
+    /// The range ends before it starts, or is empty.
+    NoRange,
 }
 ww_api::api_error!(ViewError);
 

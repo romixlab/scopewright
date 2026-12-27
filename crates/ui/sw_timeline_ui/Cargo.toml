@@ -41,6 +41,8 @@ sw_demo = { workspace = true }
 # a saved view whose source no longer reads (TL-307)
 sw_layouts = { workspace = true }
 sw_panels = { workspace = true }
+# the scripts tied to its places (SCR-13)
+sw_script_track_ui = { workspace = true }
 # what all OS windows show alike
 sw_across = { workspace = true }
 # the levels a spectrogram lane shows unless it sets its own (TL-304)

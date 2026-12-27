@@ -11,7 +11,7 @@ use sw_api_types::{
 };
 use sw_view_api::{ActivityOwned, NOTE_MAX, PRESENCE_MAX, PresenceEntryOwned, PresenceOwned, ViewError};
 use ww_api::prelude::MaxLen;
-use ww_si::Nanos;
+use ww_si::{Millis, Nanos};
 
 /// Who moves the view: the actor and its kind.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -84,6 +84,33 @@ pub enum PlayAsk {
     PreviousOnAnyLane,
     /// Put the playhead at the nearest start or end of any one lane's recording after it.
     NextOnAnyLane,
+    /// Play from a place, else from the playhead, at a speed in times real time, negative backwards, to a place.
+    Play {
+        /// Where it starts; `None` at the playhead.
+        from: Option<SessionTime>,
+        /// Where it pauses.
+        to: Option<SessionTime>,
+        /// How fast.
+        speed: i8,
+    },
+    /// Pause.
+    Pause,
+    /// Move and zoom to a range within a time.
+    Glide {
+        /// The range shown at the end.
+        to: TimeRange,
+        /// How long it takes.
+        during: Millis<u32>,
+    },
+}
+
+/// What was asked of the timeline, and by whom.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct Asked {
+    /// What.
+    pub ask: PlayAsk,
+    /// The agent or script that asked; `None` for a person.
+    pub by: Option<ActorId>,
 }
 
 /// How long an ask waits for a timeline to take it: one opened later does not start to play on its own.
@@ -98,7 +125,7 @@ pub struct View {
     /// The person's actor, whose presence looks at the visible range.
     person: Option<ActorId>,
     /// The last [PlayAsk] and when it came, until a timeline takes it.
-    play: Option<(PlayAsk, SessionTime)>,
+    play: Option<(Asked, SessionTime)>,
     /// The tracks whose sound the timeline leaves out as it plays.
     silenced: MaxLen<Vec<TrackRef>, TRACKS_SHOWN_MAX>,
 }
@@ -163,14 +190,15 @@ impl View {
     /// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
     pub fn ask_play(&mut self, by: Mover, ask: PlayAsk, now: SessionTime) -> Result<(), ViewError> {
         self.may_move(by)?;
-        self.play = Some((ask, now));
+        let by = (by.kind != ActorKind::Person).then_some(by.actor);
+        self.play = Some((Asked { ask, by }, now));
         Ok(())
     }
 
     /// What was asked of the session's timeline just before `now`, once.
-    pub fn take_play(&mut self, now: SessionTime) -> Option<PlayAsk> {
-        let (ask, at) = self.play.take()?;
-        (now.raw().saturating_sub(at.raw()) <= PLAY_ASK_WAIT.get()).then_some(ask)
+    pub fn take_play(&mut self, now: SessionTime) -> Option<Asked> {
+        let (asked, at) = self.play.take()?;
+        (now.raw().saturating_sub(at.raw()) <= PLAY_ASK_WAIT.get()).then_some(asked)
     }
 
     /// Leaves the sound of `tracks` out as the timeline plays, in place of those left out before; whether that changed

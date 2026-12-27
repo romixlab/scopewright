@@ -1,0 +1,33 @@
+[package]
+name = "sw_script_track"
+description = "The scripts tied to places of a project's timeline: when play starts each, what the person agreed to, and how each went"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# a project, a clock and scripts without an app, for tests
+test-support = []
+
+[dependencies]
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_items = { workspace = true, features = ["std"] }
+sw_script = { workspace = true }
+sw_script_api = { workspace = true, features = ["local"] }
+sw_scripts = { workspace = true }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true }
+sw_session_host = { workspace = true }
+sw_view_api = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true
