@@ -23,6 +23,8 @@ const SMALL: Vec2 = vec2(204.0, 58.0);
 const CONTROL: f32 = 24.0;
 /// The height of its lane.
 const LANE: f32 = 20.0;
+/// The least current the top of its lane reaches, in amperes, so that the noise of an idle device draws no mountains.
+const REACH: f64 = 0.01;
 /// The property its lane draws the current of.
 const READING: &str = "meter.reading";
 
@@ -193,7 +195,11 @@ impl Tile<'_> {
         let place = Rect::from_min_size(rect.min + vec2(90.0, 32.0), vec2(rect.width() - 102.0, LANE));
         let item = LiveItem { role: role.clone(), name: READING.to_owned() };
         let refused = self.why_no_lane();
-        let lane = PanelLane::new(role, &item).field("current").size(place.size()).refused(refused.as_deref());
+        let lane = PanelLane::new(role, &item)
+            .field("current")
+            .reach(Some(REACH))
+            .size(place.size())
+            .refused(refused.as_deref());
         // an id of its own, so the lane is the same one wherever its tile moves
         let own = UiBuilder::new().id(ui.id().with("lane")).max_rect(place);
         ui.scope_builder(own, |ui| lane.show(ui, self.lanes)).inner.response.double_clicked()
