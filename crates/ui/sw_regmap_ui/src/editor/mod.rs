@@ -1,25 +1,24 @@
-//! What the editor knows of each register, and the reads and writes it asks for, one at a time.
+//! What the editor knows of each register, and the reads and writes it asks for, one transfer at a time.
 
-use std::collections::{BTreeMap, VecDeque};
-use sw_regmap::{Access, Register, RegisterMap};
+use crate::steps::{Step, Steps, cut};
+use std::collections::BTreeMap;
+use std::sync::Arc;
+use sw_regmap::{Access, ChipMap, ChipRegister, ChipValue};
 use ve_device::State;
 
 /// The registers of one chip: what was read of them, and the change a person makes to the one picked.
 pub struct RegisterEditor {
-    pub(crate) map: &'static RegisterMap,
+    map: Arc<ChipMap>,
+    /// The registers as the list shows them.
+    pub(crate) shelves: Arc<[Shelf]>,
     reach: Reach,
     /// What is known of each register, by its address.
-    held: BTreeMap<u8, Held>,
-    /// The steps not sent yet, oldest first; at most one per register of the map.
-    waiting: VecDeque<Step>,
-    /// The step sent and not answered, with its ticket.
-    under_way: Option<(u64, Step)>,
-    /// The ticket of the last step sent.
-    ticket: u64,
-    /// The register whose fields show.
-    pub(crate) picked: Option<&'static Register>,
+    held: BTreeMap<u16, Held>,
+    steps: Steps,
+    /// The address of the register whose fields show; none before the person picked one.
+    picked: Option<u16>,
     /// The value to write to the register picked, once the person changed it.
-    pub(crate) draft: Option<u16>,
+    pub(crate) draft: Option<u32>,
     /// Why the value typed last is none.
     pub(crate) mistyped: Option<String>,
 }
@@ -43,67 +42,75 @@ pub struct RegisterRequest {
     pub ticket: u64,
     /// The bytes to write: the register's address, then its new value if it is written.
     pub write: Vec<u8>,
-    /// How many bytes to read after a repeated start; `None` for a write.
+    /// How many bytes to read after a repeated start, at most 32: one register, or several that follow each other.
+    /// `None` for a write.
     pub read: Option<usize>,
+}
+
+/// A stretch of the list: the registers of a group, or the ones in no group.
+#[derive(Debug)]
+pub(crate) struct Shelf {
+    /// What stands over it.
+    pub title: String,
+    /// Whether each of its registers is a number.
+    pub is_measured: bool,
+    /// Their places in the map.
+    pub places: Vec<usize>,
 }
 
 /// What is known of a register.
 #[derive(Debug, Default)]
 struct Held {
     /// Its value as last read.
-    raw: Option<u16>,
+    raw: Option<u32>,
     /// Whether the chip may hold another value by now.
     is_old: bool,
     /// Why the last read or write of it failed.
     refused: Option<String>,
 }
 
-/// A read or a write of one register.
-#[derive(Debug, Clone, Copy)]
-struct Step {
-    register: &'static Register,
-    /// The value to write; `None` for a read.
-    write: Option<u16>,
-}
-
 impl RegisterEditor {
-    /// The editor of the chip `map` describes, with nothing read yet.
-    pub fn new(map: &'static RegisterMap) -> Self {
+    /// The editor of the chip `map` describes, with nothing read yet and no register picked.
+    pub fn new(map: Arc<ChipMap>) -> Self {
         Self {
+            shelves: shelves(&map).into(),
             map,
             reach: Reach::Ready,
             held: BTreeMap::new(),
-            waiting: VecDeque::new(),
-            under_way: None,
-            ticket: 0,
-            picked: map.registers.first(),
+            steps: Steps::default(),
+            picked: None,
             draft: None,
             mistyped: None,
         }
     }
 
     /// The register map of the chip.
-    pub const fn map(&self) -> &'static RegisterMap {
-        self.map
+    pub const fn map(&self) -> &Arc<ChipMap> {
+        &self.map
     }
 
-    /// The 7-bit I2C address the chip leaves the factory with.
-    pub const fn address(&self) -> u8 {
+    /// The 7-bit I2C address the chip leaves the factory with, where its map names one.
+    pub fn address(&self) -> Option<u8> {
         self.map.address
+    }
+
+    /// The register whose detail shows; `None` before the person picked one.
+    pub fn picked(&self) -> Option<&ChipRegister> {
+        self.map.register(self.picked?)
     }
 
     /// Forgets what was read and asked: another chip is meant from now on.
     pub fn forget(&mut self) {
         self.held.clear();
-        self.waiting.clear();
-        self.under_way = None;
+        self.steps.drop_waiting();
+        self.steps.end_any();
         self.edit(None);
     }
 
     /// Says whether the chip can be asked now; the panel says it every frame.
     pub fn set_reach(&mut self, reach: Reach) {
         if reach != Reach::Ready {
-            self.waiting.clear();
+            self.steps.drop_waiting();
         }
         if matches!(reach, Reach::Gone(_)) {
             for held in self.held.values_mut() {
@@ -115,41 +122,60 @@ impl RegisterEditor {
 
     /// The next transfer to send; `None` while one is under way or none is wanted.
     pub fn take_request(&mut self) -> Option<RegisterRequest> {
-        if self.under_way.is_some() || self.reach != Reach::Ready {
+        if self.reach != Reach::Ready {
             return None;
         }
-        let step = self.waiting.pop_front()?;
-        self.ticket = self.ticket.saturating_add(1);
-        self.under_way = Some((self.ticket, step));
-        let mut write = vec![step.register.address];
-        let read = match step.write {
+        let (ticket, steps) = self.steps.send(&self.map)?;
+        let registers = || steps.iter().filter_map(|step| self.map.register(step.register));
+        let first = registers().next()?;
+        let mut write = self.map.pointer(first);
+        let read = match steps.first()?.write {
             Some(raw) => {
-                write.extend(step.register.to_bus(raw));
+                write.extend(first.to_bus(raw));
                 None
             }
-            None => Some(step.register.width.takes()),
+            None => Some(registers().map(|register| register.width.bytes()).sum()),
         };
-        Some(RegisterRequest { ticket: self.ticket, write, read })
+        Some(RegisterRequest { ticket, write, read })
     }
 
     /// Takes the answer to the request `ticket`: the bytes read, none for a write, or why it failed.
     pub fn answered(&mut self, ticket: u64, answer: Result<Vec<u8>, String>) {
-        let Some((_, step)) = self.under_way.take_if(|(sent, _)| *sent == ticket) else {
+        let Some(steps) = self.steps.end(ticket) else {
             return;
         };
-        let held = self.held.entry(step.register.address).or_default();
+        if let [step] = *steps {
+            return self.finish(step, answer);
+        }
+        let parts = answer.ok().and_then(|data| cut(&self.map, &steps, &data));
+        let Some(parts) = parts else {
+            // one register the chip refuses would hide the others: each is asked for alone, and gives its own reason
+            return self.steps.again_alone(steps);
+        };
+        for (step, part) in steps.into_iter().zip(parts) {
+            self.finish(step, Ok(part));
+        }
+    }
+
+    /// Takes the answer to `step` alone.
+    fn finish(&mut self, step: Step, answer: Result<Vec<u8>, String>) {
+        let map = Arc::clone(&self.map);
+        let Some(register) = map.register(step.register) else {
+            return;
+        };
+        let held = self.held.entry(step.register).or_default();
         // from a write on, only a read says what the register holds
         held.is_old |= step.write.is_some();
         match (step.write, answer) {
             (Some(_), Err(why)) => held.refused = Some(format!("not written: {why}")),
             (None, Err(why)) => held.refused = Some(format!("not read: {why}")),
             (Some(_), Ok(_)) => {
-                self.waiting.push_front(Step { write: None, ..step });
-                if self.is_picked(step.register) {
+                self.steps.ask_next(Step::read(register));
+                if self.is_picked(register) {
                     self.edit(None);
                 }
             }
-            (None, Ok(data)) => match step.register.from_bus(&data) {
+            (None, Ok(data)) => match register.from_bus(&data) {
                 Some(raw) => *held = Held { raw: Some(raw), ..Held::default() },
                 None => held.refused = Some(format!("not read: the chip answered {} bytes", data.len())),
             },
@@ -158,71 +184,65 @@ impl RegisterEditor {
 
     /// Says that no request waits for an answer any more: one still under way got none.
     pub fn lost(&mut self) {
-        if let Some((ticket, _)) = self.under_way {
-            self.answered(ticket, Err("no answer came".to_owned()));
+        for step in self.steps.end_any() {
+            self.finish(step, Err("no answer came".to_owned()));
         }
     }
 
     /// Asks for a read of `register`, unless it waits for one already.
-    pub(crate) fn read(&mut self, register: &'static Register) {
-        self.ask(Step { register, write: None });
+    pub(crate) fn read(&mut self, register: &ChipRegister) {
+        self.steps.ask(Step::read(register));
     }
 
-    /// Asks for a read of every register.
+    /// Asks for a read of every register, neighbours together.
     pub(crate) fn read_all(&mut self) {
-        for register in self.map.registers {
-            self.read(register);
+        for register in &self.map.registers {
+            self.steps.ask(Step::read_in_run(register));
         }
     }
 
     /// Asks for a write of `raw` to `register`.
-    pub(crate) fn write(&mut self, register: &'static Register, raw: u16) {
-        self.ask(Step { register, write: Some(raw) });
-    }
-
-    fn ask(&mut self, step: Step) {
-        if self.step(step.register).is_none() {
-            self.waiting.push_back(step);
-        }
+    pub(crate) fn write(&mut self, register: &ChipRegister, raw: u32) {
+        self.steps.ask(Step::write(register, raw));
     }
 
     /// Shows the fields of `register`; a change not written to the one picked before is dropped.
-    pub(crate) fn pick(&mut self, register: &'static Register) {
+    pub(crate) fn pick(&mut self, register: &ChipRegister) {
         if !self.is_picked(register) {
-            self.picked = Some(register);
+            self.picked = Some(register.address);
             self.edit(None);
         }
     }
 
     /// Whether the fields of `register` show.
-    pub(crate) fn is_picked(&self, register: &Register) -> bool {
-        self.picked.is_some_and(|picked| picked.address == register.address)
+    pub(crate) fn is_picked(&self, register: &ChipRegister) -> bool {
+        self.picked == Some(register.address)
     }
 
-    /// Makes `draft` the value to write.
-    pub(crate) fn edit(&mut self, draft: Option<u16>) {
+    /// Makes `draft` the value to write; `None` goes back to the value in the chip.
+    pub(crate) fn edit(&mut self, draft: Option<u32>) {
         self.draft = draft;
         self.mistyped = None;
     }
 
     /// The value of `register` as last read.
-    pub(crate) fn raw(&self, register: &Register) -> Option<u16> {
+    pub(crate) fn raw(&self, register: &ChipRegister) -> Option<u32> {
         self.held.get(&register.address).and_then(|held| held.raw)
     }
 
     /// Why the last read or write of `register` failed.
-    pub(crate) fn refused(&self, register: &Register) -> Option<&str> {
+    pub(crate) fn refused(&self, register: &ChipRegister) -> Option<&str> {
         self.held.get(&register.address).and_then(|held| held.refused.as_deref())
     }
 
-    /// How many registers wait to be read or written, the one under way included.
+    /// How many registers wait to be read or written, the ones under way included.
     pub(crate) fn left(&self) -> usize {
-        self.waiting.len() + usize::from(self.under_way.is_some())
+        self.steps.left()
     }
 
     /// The value a write starts from: the one read without its reserved bits, or no bit for a register whose written
     /// bits are cleared.
-    pub(crate) fn start(&self, register: &Register) -> Option<u16> {
+    pub(crate) fn start(&self, register: &ChipRegister) -> Option<u32> {
         self.raw(register).map(|raw| {
             if register.access == Access::ClearBits {
                 0
@@ -232,10 +252,32 @@ impl RegisterEditor {
         })
     }
 
-    /// The step of `register` that is under way or waits.
-    fn step(&self, register: &Register) -> Option<Step> {
-        let under_way = self.under_way.iter().map(|(_, step)| step);
-        under_way.chain(&self.waiting).find(|step| step.register.address == register.address).copied()
+    /// The bits the person changed in `register`, the one picked, each a 1.
+    pub(crate) fn changed(&self, register: &ChipRegister) -> u32 {
+        match (self.draft, self.start(register)) {
+            (Some(draft), Some(start)) => draft ^ start,
+            _ => 0,
+        }
+    }
+
+    /// What `register`, the one picked, holds once the change is written: a changed bit has its other value, or is
+    /// cleared where a written 1 clears it. Without a change, what was read.
+    pub(crate) fn after(&self, register: &ChipRegister) -> Option<u32> {
+        let changed = self.changed(register);
+        self.raw(register).map(|raw| {
+            if register.access == Access::ClearBits {
+                raw & !changed
+            } else {
+                raw ^ changed
+            }
+        })
+    }
+
+    /// Changes the bits `mask` of the value to write to `register`, the one picked.
+    pub(crate) fn flip(&mut self, register: &ChipRegister, mask: u32) {
+        if let Some(value) = self.draft.or_else(|| self.start(register)) {
+            self.edit(Some(value ^ (mask & register.known_bits())));
+        }
     }
 
     /// The state of the chip as a whole.
@@ -248,8 +290,8 @@ impl RegisterEditor {
     }
 
     /// The state of what asks for `register`.
-    pub(crate) fn control_state(&self, register: &Register) -> State {
-        match self.step(register) {
+    pub(crate) fn control_state(&self, register: &ChipRegister) -> State {
+        match self.steps.of(register.address) {
             Some(Step { write: Some(_), .. }) => State::busy("writing"),
             Some(Step { write: None, .. }) => State::busy("reading"),
             None => self.chip_state(),
@@ -257,7 +299,7 @@ impl RegisterEditor {
     }
 
     /// The state of the value of `register`.
-    pub(crate) fn value_state(&self, register: &Register) -> State {
+    pub(crate) fn value_state(&self, register: &ChipRegister) -> State {
         if let busy @ State::Busy { .. } = self.control_state(register) {
             return busy;
         }
@@ -274,7 +316,7 @@ impl RegisterEditor {
     }
 
     /// The state of what edits `register`: a change starts from a value just read.
-    pub(crate) fn edit_state(&self, register: &Register) -> State {
+    pub(crate) fn edit_state(&self, register: &ChipRegister) -> State {
         if register.access == Access::Read {
             return State::not_now("The chip only lets this register be read");
         }
@@ -286,140 +328,47 @@ impl RegisterEditor {
     }
 
     /// The state of Write: something to write is needed too.
-    pub(crate) fn write_state(&self, register: &Register) -> State {
+    pub(crate) fn write_state(&self, register: &ChipRegister) -> State {
         match self.edit_state(register) {
-            State::Ready if self.draft.is_none_or(|draft| Some(draft) == self.start(register)) => {
-                State::not_now(if register.access == Access::ClearBits {
-                    "Tick the bits to clear first"
-                } else {
-                    "Change the value first"
-                })
-            }
+            State::Ready if self.changed(register) == 0 => State::not_now(if register.access == Access::ClearBits {
+                "Click the bits to clear first"
+            } else {
+                "Change the value first"
+            }),
             state => state,
+        }
+    }
+
+    /// The state of Take back. It sends nothing, so it works without the chip too.
+    pub(crate) fn take_back_state(&self, register: &ChipRegister) -> State {
+        if matches!(self.steps.of(register.address), Some(Step { write: Some(_), .. })) {
+            State::busy("writing")
+        } else if self.changed(register) == 0 && self.mistyped.is_none() {
+            State::not_now("Nothing was changed")
+        } else {
+            State::Ready
         }
     }
 }
 
-#[cfg(test)]
-mod tests {
-    use super::{Reach, RegisterEditor};
-    use sw_regmap::{BQ769X2, Register};
-    use ve_device::State;
-
-    fn register(address: u8) -> &'static Register {
-        BQ769X2.register(address).expect("a register of the map")
+/// The registers of `map` by group, then the ones in no group; a group without a register is left out.
+fn shelves(map: &ChipMap) -> Vec<Shelf> {
+    let mut rest = Vec::new();
+    let mut grouped: Vec<Vec<usize>> = vec![Vec::new(); map.groups.len()];
+    for (place, register) in map.registers.iter().enumerate() {
+        match map.groups.iter().zip(&mut grouped).find(|(group, _)| group.holds(register)) {
+            Some((_, places)) => places.push(place),
+            None => rest.push(place),
+        }
     }
-
-    /// Reads the register at `address`, which answers `data`.
-    fn read(editor: &mut RegisterEditor, address: u8, data: &[u8]) {
-        editor.read(register(address));
-        let request = editor.take_request().expect("a read");
-        editor.answered(request.ticket, Ok(data.to_vec()));
-    }
-
-    #[test]
-    fn a_read_shows_its_value_only_once_answered() {
-        let mut editor = RegisterEditor::new(&BQ769X2);
-        let cell = register(0x14);
-        assert!(matches!(editor.value_state(cell), State::Unread(_)));
-        editor.read(cell);
-        let request = editor.take_request().expect("a read");
-        assert_eq!((request.write, request.read), (vec![0x14], Some(2)));
-        assert!(matches!(editor.value_state(cell), State::Busy { .. }));
-        assert_eq!(editor.raw(cell), None);
-        editor.answered(request.ticket, Ok(vec![0x74, 0x0e]));
-        assert_eq!(editor.raw(cell), Some(0x0e74));
-        assert_eq!(editor.value_state(cell), State::Ready);
-    }
-
-    #[test]
-    fn one_request_is_under_way_at_a_time() {
-        let mut editor = RegisterEditor::new(&BQ769X2);
-        editor.read_all();
-        editor.read_all();
-        assert_eq!(editor.left(), BQ769X2.registers.len(), "each register waits once");
-        let first = editor.take_request().expect("the first");
-        assert_eq!(editor.take_request(), None);
-        editor.answered(first.ticket, Ok(vec![0, 0]));
-        assert!(editor.take_request().is_some());
-    }
-
-    #[test]
-    fn a_write_is_read_back_before_it_shows() {
-        let mut editor = RegisterEditor::new(&BQ769X2);
-        let enable = register(0x66);
-        read(&mut editor, 0x66, &[0x00, 0xf8]);
-        editor.write(enable, 0xf804);
-        let write = editor.take_request().expect("the write");
-        assert_eq!((write.write, write.read), (vec![0x66, 0x04, 0xf8], None));
-        editor.answered(write.ticket, Ok(Vec::new()));
-        assert_eq!(editor.raw(enable), Some(0xf800), "the chip has not said the new value");
-        let back = editor.take_request().expect("the read back");
-        assert_eq!((back.write, back.read), (vec![0x66], Some(2)));
-        editor.answered(back.ticket, Ok(vec![0x04, 0xf8]));
-        assert_eq!(editor.raw(enable), Some(0xf804));
-    }
-
-    #[test]
-    fn a_refused_write_keeps_the_change_and_says_why() {
-        let mut editor = RegisterEditor::new(&BQ769X2);
-        let enable = register(0x66);
-        read(&mut editor, 0x66, &[0x00, 0xf8]);
-        editor.pick(enable);
-        editor.edit(Some(1));
-        editor.write(enable, 1);
-        let write = editor.take_request().expect("the write");
-        editor.answered(write.ticket, Err("NACK on byte 1".to_owned()));
-        assert_eq!(editor.refused(enable), Some("not written: NACK on byte 1"));
-        assert_eq!(editor.draft, Some(1));
-        assert_eq!(editor.take_request(), None, "nothing to read back");
-        assert_eq!(editor.write_state(enable), State::not_now("Read the register first"));
-    }
-
-    #[test]
-    fn a_request_without_an_answer_fails() {
-        let mut editor = RegisterEditor::new(&BQ769X2);
-        editor.read(register(0x14));
-        assert!(editor.take_request().is_some());
-        editor.lost();
-        assert_eq!(editor.refused(register(0x14)), Some("not read: no answer came"));
-        assert_eq!(editor.left(), 0);
-    }
-
-    #[test]
-    fn a_bus_that_left_keeps_the_values_grey_until_read_again() {
-        let mut editor = RegisterEditor::new(&BQ769X2);
-        let cell = register(0x14);
-        read(&mut editor, 0x14, &[0x74, 0x0e]);
-        editor.read_all();
-        editor.set_reach(Reach::Gone("No device is connected".to_owned()));
-        assert_eq!(editor.left(), 0, "nothing waits for a bus that is away");
-        assert_eq!(editor.value_state(cell), State::gone("No device is connected"));
-        editor.set_reach(Reach::Ready);
-        assert!(matches!(editor.value_state(cell), State::Gone(_)), "the chip may have restarted");
-        read(&mut editor, 0x14, &[0x75, 0x0e]);
-        assert_eq!(editor.value_state(cell), State::Ready);
-    }
-
-    #[test]
-    fn an_answer_for_the_chip_before_is_dropped() {
-        let mut editor = RegisterEditor::new(&BQ769X2);
-        editor.read(register(0x14));
-        let request = editor.take_request().expect("a read");
-        editor.forget();
-        editor.answered(request.ticket, Ok(vec![0x74, 0x0e]));
-        assert_eq!(editor.raw(register(0x14)), None);
-    }
-
-    #[test]
-    fn bits_to_clear_start_from_none() {
-        let mut editor = RegisterEditor::new(&BQ769X2);
-        let status = register(0x62);
-        read(&mut editor, 0x62, &[0x82, 0x00]);
-        assert_eq!(editor.start(status), Some(0));
-        assert_eq!(editor.write_state(status), State::not_now("Tick the bits to clear first"));
-        editor.edit(Some(0x80));
-        assert_eq!(editor.write_state(status), State::Ready);
-        assert!(matches!(editor.write_state(register(0x14)), State::NotNow(_)), "only read");
-    }
+    let rest_title = if map.groups.is_empty() { "Registers" } else { "In no group" };
+    let titles = map.groups.iter().map(|group| group.name.as_ref().to_owned()).chain([rest_title.to_owned()]);
+    let is_number = |place: &usize| map.registers.get(*place).is_some_and(|register| matches!(register.value, ChipValue::Number(_)));
+    let shelves = titles.zip(grouped.into_iter().chain([rest])).filter(|(_, places)| !places.is_empty());
+    shelves
+        .map(|(title, places)| Shelf { is_measured: places.iter().all(is_number), title, places })
+        .collect()
 }
+
+#[cfg(test)]
+mod tests;
