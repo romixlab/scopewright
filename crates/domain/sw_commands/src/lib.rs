@@ -38,6 +38,7 @@ mod data_tables;
 mod demo;
 mod demo_data;
 mod demo_dongle;
+mod demo_fill;
 #[cfg(not(target_arch = "wasm32"))]
 mod disk;
 mod edits;

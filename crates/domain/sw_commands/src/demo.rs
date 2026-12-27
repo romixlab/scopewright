@@ -10,6 +10,7 @@
 //!
 //! With the setting `start.script_tour` the loop's tour comes along as scripts over stretches of the timeline (SCR-13). The
 //! scenes then lie at the loop's times, so each is recorded while its script shows it, and the XY view opens in its stretch.
+//! A script writes them then ([crate::demo_fill]), which comes along too; without a language for scripts [write] does.
 
 use crate::layouts::LayoutsArea;
 use crate::opening;
@@ -24,6 +25,7 @@ use sw_items::script_entry::{EntryPasses, EntryRuns, EntryWays, ScriptEntryOwned
 use sw_layouts_api::LayoutError;
 use sw_script::shipped::{self, Shipped};
 use sw_script::store::Name;
+use sw_script_api::ScriptId;
 use sw_session::{FileRun, Joins};
 use sw_session_api::SessionError;
 use sw_session_host::calls::{connection, tape_error};
@@ -38,6 +40,10 @@ pub const DEMO_TASK: &str = "sw-demo";
 
 /// The time between one scene's end and the next one's start on the session's clock.
 const GAP: Nanos<i64> = Nanos::new(1_000_000_000);
+
+/// The number in the project of the script that writes the data, past those of the tour.
+const DATA_ID: u32 = 7;
+const _: () = assert!(sw_demo::TOUR.len() < 7, "each script has a number of its own");
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
@@ -67,10 +73,19 @@ pub(crate) async fn open(process: &Arc<Process>, cx: &CallContext) -> Reply<Sess
 /// Writes the scenes into `session`, starts their analyses as jobs of `actor`, and opens the XY view of the PWM
 /// outputs.
 async fn fill(process: &Arc<Process>, cx: &CallContext, (session, actor): (&Arc<Session>, ActorId)) -> Reply<()> {
-    let writer = Arc::clone(session);
-    let from = session.clock.now();
     let has_tour = has_tour(process, session);
-    let written = sw_session_host::host::blocking(&*session.tasks, DEMO_TASK, move || write(&writer, from, has_tour)).await??;
+    let language = process.scripts.language().filter(|_| has_tour);
+    let (from, written) = match language {
+        Some(language) => {
+            let made = crate::demo_fill::fill(process, cx, (session, ScriptId(DATA_ID)), language).await;
+            made.inspect_err(|error| crate::marks::demo_failed("its data was not made", error))?
+        }
+        None => {
+            let (writer, from) = (Arc::clone(session), session.clock.now());
+            let work = move || write(&writer, from, has_tour);
+            (from, sw_session_host::host::blocking(&*session.tasks, DEMO_TASK, work).await??)
+        }
+    };
     analyse((session, actor), &written)?;
     if !has_tour {
         return open_xy(process, (cx, session), &written);
@@ -105,10 +120,9 @@ fn numbered() -> impl Iterator<Item = (u32, TourStretch)> {
     (1..).zip(sw_demo::TOUR)
 }
 
-/// The scripts of the tour, each with its name.
+/// The scripts of the tour and the one that wrote the data, each with its name.
 fn tour_scripts() -> Vec<(Name, StoredScriptOwned)> {
-    let script = |(id, stretch): (u32, TourStretch)| {
-        let Shipped { name, text } = script_of(stretch.part);
+    let script = |(id, Shipped { name, text }): (u32, Shipped)| {
         let script = StoredScriptOwned {
             id,
             used_as: ScriptPurpose::Program,
@@ -117,7 +131,8 @@ fn tour_scripts() -> Vec<(Name, StoredScriptOwned)> {
         };
         (MaxLen::new(name.to_owned()).expect("its name is short"), script)
     };
-    numbered().map(script).collect()
+    let tour = numbered().map(|(id, stretch)| (id, script_of(stretch.part)));
+    tour.chain([(DATA_ID, shipped::DEMO_DATA)]).map(script).collect()
 }
 
 /// The stretches of the tour of a demo whose first scene begins at `from`. Play starts the script of each forwards only.

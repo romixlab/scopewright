@@ -1,4 +1,5 @@
-//! The scripts that come with the app and play without a question: those of the demo's tour (SCR-13).
+//! The scripts that come with the app and play without a question: those of the demo's tour, and the one
+//! that makes its data (SCR-13).
 //!
 //! A script is one of them by its exact text, wherever it lies and whatever it is called: they are part of the signed app. A
 //! copy with one letter changed is a script like any other, and the person is asked before play starts it.
@@ -27,9 +28,11 @@ pub const TOUR_PWM: Shipped = Shipped { name: "tour PWM", text: include_str!("to
 pub const TOUR_XY: Shipped = Shipped { name: "tour XY view", text: include_str!("tour/xy.rhai") };
 /// The view over the demo's CAN frames.
 pub const TOUR_CAN: Shipped = Shipped { name: "tour CAN", text: include_str!("tour/can.rhai") };
+/// The data of the demo: every track the tour shows, made and filled.
+pub const DEMO_DATA: Shipped = Shipped { name: "demo data", text: include_str!("tour/data.rhai") };
 
 /// Every script that comes with the app and plays without a question.
-pub const SHIPPED: [Shipped; 6] = [TOUR_WORD, TOUR_MARK, TOUR_SOUND, TOUR_PWM, TOUR_XY, TOUR_CAN];
+pub const SHIPPED: [Shipped; 7] = [TOUR_WORD, TOUR_MARK, TOUR_SOUND, TOUR_PWM, TOUR_XY, TOUR_CAN, DEMO_DATA];
 
 /// What the shipped tour calls beside the commands of [UNASKED](crate::unasked::UNASKED): its own place on the timeline, and
 /// a mark in its own project. A start page may call neither, and another script on the timeline asks for both.
