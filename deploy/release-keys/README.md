@@ -20,16 +20,30 @@ of the first two (PLAT-50).
 beside the opened key of every stable and beta release. Use the app's channel `stable` or `beta` there, and try
 nightlies on another PC.
 
+A PC where `gh` is logged in as an administrator of the repository is as good as the nightly key: a bad nightly there
+could lift the rule of the branch `nightly-signing` and take the key. Whether that PC follows `nightly` is its owner's
+choice.
+
 ## Storing the nightly key
 
 1. Push the branch `nightly-signing`: a branch without a parent that holds `.github/workflows/nightly.yml` and
    `.github/workflows/release.yml` as they are on `nightly`, and nothing else.
-2. Run `deploy/nightly-signing.sh` with the secret key on stdin. It makes the rule that nobody updates, deletes or
-   force-pushes that branch, and the environment for that branch alone. It reads both back and only then stores the key.
-   Without the environment's limit any branch could read the secret, so never store it another way.
+2. Run `deploy/nightly-signing.sh < /dev/null` from a clean checkout of a commit on `nightly`. It makes the rule that
+   nobody updates, deletes or force-pushes that branch, and the environment for that branch alone, and reads both back.
+   The branch must hold exactly the two files of the checkout. A run of another commit of the branch stops the script
+   while it is not over or younger than a month: it could take the key. Cancel and delete that run first. All is right
+   when the script ends with "stdin holds no minisign secret key".
+3. Run it again with the secret key on stdin. It checks all of that anew and only then stores the key. Without the
+   environment's limit any branch could read the secret, so never store it another way.
+
+If the script stops between the environment and its branch, delete the environment and run it again.
 
 A later change of the two files counts for nightlies once it is on `nightly-signing`; a run warns while they differ.
-Turn the branch's rule off, push the copies, turn it on again, and check with the script's own reading.
+While the rule is off, anybody who can push could change the branch, so check it again each time:
+
+1. Turn the branch's rule off, push the copies, and turn it on again.
+2. Delete the runs of the commit before.
+3. Run the script with `< /dev/null`.
 
 ## A new nightly key
 

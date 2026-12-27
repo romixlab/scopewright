@@ -281,6 +281,9 @@ jobs:
           # every file is the one measured before anything else could touch it, and none is missing or added
           measured=$(jq -n --argjson files "$FILES" --argjson web "$WEB_FILES" '$files + $web | del(."nightly.json")')
           found=$(cd dist && sha256sum -- * | jq -Rn '[inputs | capture("^(?<value>[0-9a-f]{64})  (?<key>.+)$")] | from_entries')
+          # sha256sum writes a name with a line break or a backslash in another form, which found leaves out
+          [[ $(jq length <<< "$found") == $(find dist -mindepth 1 -printf . | wc -c) ]] ||
+            stop "a file to publish has a name that cannot be measured"
           diff <(jq -S . <<< "$measured") <(jq -S . <<< "$found") ||
             stop "the files to publish are not the ones measured after the build"
           jq -r '.targets[] | "\(.sha256)  \(.url | split("/") | last)"' signed/nightly.json > signed.sha256

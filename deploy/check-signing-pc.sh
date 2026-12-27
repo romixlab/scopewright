@@ -10,7 +10,7 @@ stop() { echo "scopewright: this PC does not sign releases: $1" >&2; exit 1; }
 [[ -n ${HOME:-} ]] || stop "HOME is not set, so its settings and releases cannot be read"
 install=$HOME/.local/lib/scopewright
 if [[ -e $install ]]; then
-  kept=$(find "$install" -name '*-nightly.*' -print -quit) || stop "$install cannot be read"
+  kept=$(find -H "$install" -name '*-nightly.*' -print -quit) || stop "$install cannot be read"
   [[ -z $kept ]] || stop "it keeps the nightly $kept"
 fi
 

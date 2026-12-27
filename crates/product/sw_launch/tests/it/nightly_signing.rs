@@ -1,6 +1,6 @@
-//! The two scripts around the nightly key (PLAT-84): `deploy/nightly-signing.sh` stores it only once GitHub holds the
-//! branch and the environment, which a stand-in for `gh` answers for, and `deploy/check-signing-pc.sh` refuses to sign
-//! releases on a PC that runs nightlies.
+//! The scripts around the nightly key (PLAT-84): `deploy/nightly-signing.sh` stores it only once GitHub holds the branch
+//! and the environment, which a stand-in for `gh` answers for, `deploy/check-signing-pc.sh` refuses to sign releases on
+//! a PC that runs nightlies, and `deploy/nightly-gone-back.sh` says when a nightly would undo the way back.
 
 use std::fs;
 use std::io::Write as _;
@@ -32,6 +32,7 @@ while [[ $# -gt 0 ]]; do
 done
 address=${address#repos/example/app/} address=${address%%\?*}
 file=$FAKE/${address//\//_}.json
+[[ $address != compare/* || -f $file ]] || file=$FAKE/compare.json
 if [[ $method != GET ]]; then cp -r "$FAKE/after/." "$FAKE/"; exit; fi
 jq -r "$query" "$file"
 "#;
@@ -49,17 +50,31 @@ fn said(output: &Output) -> String {
     String::from_utf8_lossy(&output.stderr).trim().to_owned()
 }
 
+/// The commit and the tree of the branch nightly-signing.
+const TIP: &str = "cccccccccccccccccccccccccccccccccccccccc";
+const TREE: &str = "git_trees_dddddddddddddddddddddddddddddddddddddddd";
+
+/// The two workflow files of the checkout, each with its text and git's hash of it.
+const FILES: [(&str, &str, &str); 2] = [
+    (".github/workflows/nightly.yml", "name: Nightly\n", "78f62a4519f13d8c62c79f02b90b9e868231faa6"),
+    (".github/workflows/release.yml", "name: Release\n", "1e484d05e4e249460acdf7837d7fc49e4199ba32"),
+];
+
 /// GitHub as the script leaves it: each address and its answer.
-fn ready() -> [(&'static str, Value); 6] {
-    let file = |path: &str| json!({ "type": "blob", "path": path });
+fn ready() -> [(&'static str, Value); 11] {
+    let file = |(path, _, sha): (&str, &str, &str)| json!({ "type": "blob", "path": path, "sha": sha });
     [
+        ("git_ref_heads_nightly", json!({ "object": { "sha": "e".repeat(40) } })),
+        ("compare", json!({ "status": "ahead" })),
+        ("git_ref_heads_nightly-signing", json!({ "object": { "sha": TIP } })),
+        ("git_commits_cccccccccccccccccccccccccccccccccccccccc", json!({ "tree": { "sha": "d".repeat(40) } })),
         (
-            "git_trees_nightly-signing",
-            json!({ "tree": [
-                { "type": "tree", "path": ".github" },
-                file(".github/workflows/nightly.yml"),
-                file(".github/workflows/release.yml"),
-            ] }),
+            TREE,
+            json!({ "tree": [{ "type": "tree", "path": ".github", "sha": "0" }, file(FILES[0]), file(FILES[1])] }),
+        ),
+        (
+            "actions_runs",
+            json!({ "workflow_runs": [run(1, TIP, "in_progress", "2999-01-01"), run(2, OLD, "completed", "2020-01-01")] }),
         ),
         ("rulesets", json!([{ "id": 5, "name": "nightly-signing" }, { "id": 6, "name": "other" }])),
         (
@@ -83,6 +98,16 @@ fn ready() -> [(&'static str, Value); 6] {
             json!({ "total_count": 1, "branch_policies": [{ "id": 1, "name": "nightly-signing", "type": "branch" }] }),
         ),
     ]
+}
+
+/// Another commit of the branch, from before the rule.
+const OLD: &str = "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa";
+
+fn run(id: u32, commit: &str, status: &str, day: &str) -> Value {
+    json!({
+        "id": id, "head_sha": commit, "status": status, "created_at": format!("{day}T00:00:00Z"),
+        "html_url": format!("https://github.com/example/app/actions/runs/{id}"),
+    })
 }
 
 /// A made-up line in the form of an unencrypted secret key.
@@ -111,7 +136,42 @@ impl Stored {
 
 /// Runs the script against `now`, which a change turns into `after`, with `stdin`.
 fn store(now: &[(&str, Value)], after: &[(&str, Value)], stdin: &str) -> Stored {
+    store_from(|_| {}, now, after, stdin)
+}
+
+fn git(checkout: &Path, args: &[&str]) {
+    let done = Command::new("git")
+        .args([
+            "-c",
+            "user.name=test",
+            "-c",
+            "user.email=test@example.org",
+            "-c",
+            "commit.gpgsign=false",
+        ])
+        .args(args)
+        .current_dir(checkout)
+        .env("GIT_CONFIG_GLOBAL", "/dev/null")
+        .env("GIT_CONFIG_SYSTEM", "/dev/null")
+        .status();
+    assert!(done.expect("git runs").success(), "git {args:?}");
+}
+
+/// As [`store`], from a checkout that `change` changed after its commit.
+fn store_from(change: impl Fn(&Path), now: &[(&str, Value)], after: &[(&str, Value)], stdin: &str) -> Stored {
     let dir = tempfile::tempdir().expect("a scratch folder");
+    let checkout = dir.path().join("checkout");
+    for (path, text, _) in FILES {
+        write(&checkout.join(path), text);
+    }
+    write(
+        &checkout.join("deploy/nightly-signing.sh"),
+        &fs::read_to_string(script("nightly-signing.sh")).expect("the script"),
+    );
+    git(&checkout, &["init", "-q"]);
+    git(&checkout, &["add", "-A"]);
+    git(&checkout, &["commit", "-q", "-m", "work"]);
+    change(&checkout);
     for (name, answer) in now {
         write(&dir.path().join(format!("{name}.json")), &answer.to_string());
     }
@@ -124,7 +184,7 @@ fn store(now: &[(&str, Value)], after: &[(&str, Value)], stdin: &str) -> Stored 
     fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).expect("a program");
     let path = format!("{}:{}", dir.path().join("bin").display(), std::env::var("PATH").unwrap_or_default());
     let mut child = Command::new("bash")
-        .arg(script("nightly-signing.sh"))
+        .arg(checkout.join("deploy/nightly-signing.sh"))
         .env("PATH", path)
         .env("FAKE", dir.path())
         .env("GH_REPO", "example/app")
@@ -141,10 +201,10 @@ fn store(now: &[(&str, Value)], after: &[(&str, Value)], stdin: &str) -> Stored 
 #[test]
 fn the_key_is_stored_once_the_rules_are_there_and_read_back() {
     // nothing but the branch is there: the script makes the rest first
-    let [tree, _, ruleset, _, environment, policies] = ready();
-    let bare = [tree, ("rulesets", json!([])), ("environments", json!({ "environments": [] }))];
-    let [_, rulesets, .., _, _] = ready();
-    let after = [rulesets, ruleset, environment, policies];
+    let made = |name: &str| name.starts_with("rulesets") || name.starts_with("environments_");
+    let (after, mut bare): (Vec<_>, Vec<_>) = ready().into_iter().partition(|(name, _)| made(name));
+    bare.retain(|(name, _)| *name != "environments");
+    bare.extend([("rulesets", json!([])), ("environments", json!({ "environments": [] }))]);
     let text = format!("untrusted comment: minisign secret key\n{}\n", key());
     for (now, after, makes) in [(&bare[..], &after[..], true), (&ready()[..], &[], false)] {
         let stored = store(now, after, &text);
@@ -171,11 +231,15 @@ fn the_key_is_not_stored_while_a_rule_is_missing_or_wider() {
     let own = policy("nightly-signing", "branch");
     let changes = [
         (
-            "git_trees_nightly-signing",
+            TREE,
             "/tree/0",
-            json!({ "type": "blob", "path": "build.rs" }),
-            "holds other files",
+            json!({ "type": "blob", "path": "build.rs", "sha": "0" }),
+            "does not hold exactly the nightly.yml and release.yml of this checkout",
         ),
+        (TREE, "/tree/1/sha", json!("b".repeat(40)), "does not hold exactly the nightly.yml"),
+        (TREE, "/tree/1/path", json!("nightly.yml"), "does not hold exactly the nightly.yml"),
+        ("compare", "/status", json!("diverged"), "is not on the branch nightly"),
+        ("compare", "/status", json!("behind"), "is not on the branch nightly"),
         ("rulesets_5", "/enforcement", json!("disabled"), "does not hold the branch for everybody"),
         (
             "rulesets_5",
@@ -220,6 +284,121 @@ fn the_key_is_not_stored_while_a_rule_is_missing_or_wider() {
     }
 }
 
+/// A run of a commit that was on the branch before the rule: it would take the key once its last job starts, or once it
+/// is started again.
+#[test]
+fn a_run_of_another_commit_stops_the_key_and_is_named() {
+    for (status, day) in [("in_progress", "2020-01-01"), ("queued", "2999-01-01"), ("completed", "2999-01-01")] {
+        let mut now = ready();
+        let (_, runs) = now.iter_mut().find(|(name, _)| *name == "actions_runs").expect("the runs");
+        runs["workflow_runs"] = json!([
+            run(1, TIP, "completed", "2999-01-01"),
+            run(7, OLD, status, day),
+            run(8, OLD, status, day)
+        ]);
+        let stored = store(&now, &[], &key());
+        stored.refused(&format!("Run 7, {status}, https://github.com/example/app/actions/runs/7; run 8, "));
+        assert!(said(&stored.output).contains("cancel it if it is not over, delete it, then run this again"));
+    }
+}
+
+/// The branch is looked at once nobody can change it any more, and before the key is read.
+#[test]
+fn the_branch_and_its_runs_are_read_after_the_rule() {
+    let stored = store(&ready(), &[], &key());
+    let calls = stored.read("calls").expect("the calls");
+    let at = |part: &str| calls.lines().position(|call| call.contains(part)).unwrap_or_else(|| panic!("no {part}: {calls}"));
+    let order = [
+        "/rulesets/5",
+        "/git/ref/heads/nightly-signing",
+        "/git/trees/",
+        "/actions/runs?branch=nightly-signing",
+        "secret set",
+    ]
+    .map(at);
+    assert!(order.is_sorted(), "{calls}");
+}
+
+#[test]
+fn a_checkout_with_changes_stores_no_key() {
+    let changed = |file: &'static str| move |checkout: &Path| write(&checkout.join(file), "name: Other\n");
+    for file in [FILES[0].0, "deploy/more.sh"] {
+        store_from(changed(file), &ready(), &[], &key()).refused("has changes: commit or remove them first");
+    }
+    // committed, it is another file than the branch's
+    let commit = |checkout: &Path| {
+        write(&checkout.join(FILES[1].0), "name: Other\n");
+        git(checkout, &["commit", "-qam", "more"]);
+    };
+    store_from(commit, &ready(), &[], &key()).refused("does not hold exactly the nightly.yml and release.yml");
+}
+
+/// What `deploy/nightly-gone-back.sh` says of kept nightlies, each a version and a commit, where `newer` holds the pairs
+/// of commits of which the second is the newer.
+fn gone_back(nightlies: &[(&str, char)], newer: &[(char, &str)]) -> String {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let sha = |c: char| c.to_string().repeat(40);
+    let release = |(tag, commit): &(&str, char)| {
+        let body = format!(
+            "Built from [{commit}](https://github.com/example/app/commit/{}) of the branch.\n\nMore.",
+            sha(*commit)
+        );
+        json!({ "tag_name": tag, "prerelease": true, "draft": false, "body": body })
+    };
+    let mut releases: Vec<Value> = nightlies.iter().map(release).collect();
+    releases.push(json!({ "tag_name": "v0.37.0-beta.2", "prerelease": true, "draft": false, "body": null }));
+    write(&dir.path().join("releases.json"), &Value::from(releases).to_string());
+    write(&dir.path().join("compare.json"), r#"{ "status": "behind" }"#);
+    for (older, newer) in newer {
+        let newer = if newer.len() == 1 { newer.repeat(40) } else { (*newer).to_owned() };
+        write(&dir.path().join(format!("compare_{}...{newer}.json", sha(*older))), r#"{ "status": "ahead" }"#);
+    }
+    let gh = dir.path().join("bin/gh");
+    write(&gh, GH);
+    fs::set_permissions(&gh, fs::Permissions::from_mode(0o755)).expect("a program");
+    let path = format!("{}:{}", dir.path().join("bin").display(), std::env::var("PATH").unwrap_or_default());
+    let output = Command::new("bash")
+        .arg(script("nightly-gone-back.sh"))
+        .env("PATH", path)
+        .env("FAKE", dir.path())
+        .env("GH_REPO", "example/app")
+        .output()
+        .expect("bash runs");
+    assert!(output.status.success(), "it stops nothing: {}", said(&output));
+    said(&output)
+}
+
+#[test]
+fn a_nightly_that_undoes_the_way_back_is_announced() {
+    let [first, second, third] = [
+        "0.37.0-nightly.20261226.1",
+        "0.37.0-nightly.20261227.9",
+        "0.37.0-nightly.20261227.10",
+    ];
+    // the commits a, b and c in the order of the branch
+    let newer = [
+        ('a', "b"),
+        ('a', "c"),
+        ('b', "c"),
+        ('a', "nightly"),
+        ('b', "nightly"),
+        ('c', "nightly"),
+    ];
+    let back = gone_back(&[(second, 'b'), (first, 'a'), (third, 'a')], &newer);
+    assert_eq!(
+        back,
+        format!(
+            "nightly: the newest commit holds bbbbbbbbb of {second}, which the channel went back from: cancel the run if that is not meant"
+        )
+    );
+    // forward all the way, or past the commit gone back from
+    assert_eq!(gone_back(&[(first, 'a'), (second, 'b'), (third, 'c')], &newer), "");
+    assert_eq!(gone_back(&[(first, 'b'), (second, 'a'), (third, 'c')], &newer), "");
+    // the branch no longer holds it
+    assert_eq!(gone_back(&[(second, 'b'), (third, 'a')], &[('a', "b")]), "");
+    assert_eq!(gone_back(&[], &[]), "");
+}
+
 #[test]
 fn only_an_unencrypted_minisign_secret_key_is_stored() {
     let public = format!("RW{}", "A".repeat(54));
@@ -262,6 +441,13 @@ fn a_pc_that_runs_nightlies_does_not_sign_releases() {
         assert!(said.contains(why) && said.lines().count() == 1, "{said}");
     };
     refused(check(keeps("0.37.0-nightly.20261227.1-ab12cd3"), &[]), "it keeps the nightly");
+    // the releases on another disk, behind a link
+    let linked = |home: &Path| {
+        write(&home.join("disk/releases/0.37.0-nightly.20261227.1-ab12cd3/scopewright"), "");
+        fs::create_dir_all(home.join(".local/lib")).expect("a folder");
+        std::os::unix::fs::symlink(home.join("disk"), home.join(".local/lib/scopewright")).expect("a link");
+    };
+    refused(check(linked, &[]), "it keeps the nightly");
     for text in [
         "[updates]\nchannel = \"nightly\"\n",
         "updates.channel='nightly'",

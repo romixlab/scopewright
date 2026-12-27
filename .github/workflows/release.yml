@@ -277,6 +277,8 @@ jobs:
         id: measure
         run: |
           files=$(cd dist && sha256sum -- * | jq -Rcn '[inputs | capture("^(?<value>[0-9a-f]{64})  (?<key>.+)$")] | from_entries')
+          [[ $(jq length <<< "$files") == $(find dist -mindepth 1 -printf . | wc -c) ]] ||
+            { echo "::error::a name in dist cannot be measured: it holds a line break or a backslash, or is hidden"; exit 1; }
           echo "files=$files" >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
@@ -459,6 +461,8 @@ jobs:
               '.[$target] = {file: $file, size: $size, sha256: $sha256}' <<< "$packages")
           done
           files=$(cd dist && sha256sum -- * | jq -Rcn '[inputs | capture("^(?<value>[0-9a-f]{64})  (?<key>.+)$")] | from_entries')
+          [[ $(jq length <<< "$files") == $(find dist -mindepth 1 -printf . | wc -c) ]] ||
+            { echo "::error::a name in dist cannot be measured: it holds a line break or a backslash, or is hidden"; exit 1; }
           echo "packages=$packages" >> "$GITHUB_OUTPUT"
           echo "files=$files" >> "$GITHUB_OUTPUT"
       - uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2

@@ -50,8 +50,13 @@ const PUB: &str = "deploy/release-keys/nightly.pub";
 
 /// The script of the step named `name` in nightly.yml.
 fn step(name: &str) -> String {
-    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.github/workflows/nightly.yml");
-    let workflow = fs::read_to_string(path).expect("nightly.yml");
+    step_of("nightly.yml", name)
+}
+
+/// The script of the step named `name` in the workflow `file`.
+fn step_of(file: &str, name: &str) -> String {
+    let path = Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../.github/workflows").join(file);
+    let workflow = fs::read_to_string(path).expect("the workflow");
     let (_, rest) = workflow.split_once(&format!("- name: {name}\n")).unwrap_or_else(|| panic!("no step {name:?}"));
     let (_, body) = rest.split_once("        run: |\n").expect("the step's script");
     let indent = " ".repeat(10);
@@ -593,6 +598,34 @@ fn a_file_that_is_not_the_one_measured_is_not_published() {
         let (ran, calls) = publish(&[(file, "changed")]);
         ran.refused("the files to publish are not the ones measured after the build");
         assert_eq!(calls, Vec::<String>::new(), "{file}");
+    }
+}
+
+/// `sha256sum` writes such a name in another form, so the comparison alone would not see the file.
+#[test]
+fn a_file_whose_name_cannot_be_measured_stops_the_measuring_and_the_publishing() {
+    for name in ["install.sh\nx", "inst\\all.sh", ".hidden"] {
+        let (ran, calls) = publish(&[(&format!("web/{name}"), "more")]);
+        if name == ".hidden" {
+            assert!(calls.iter().all(|call| !call.contains(name)), "{calls:?}");
+        } else {
+            ran.refused("has a name that cannot be measured");
+            assert_eq!(calls, Vec::<String>::new(), "{name}");
+        }
+
+        for step in [
+            "Measure every file of the web build",
+            "Measure every file, and the package of each target",
+        ] {
+            let scratch = Scratch::new();
+            for package in packages(VERSION).as_object().expect("the targets").values() {
+                scratch.write(&format!("repo/dist/{}", package["file"].as_str().expect("a file")), "package");
+            }
+            let env = [("VERSION", VERSION)];
+            assert!(scratch.run(&step_of("release.yml", step), &env).get("files").contains(VERSION));
+            scratch.write(&format!("repo/dist/{name}"), "more");
+            scratch.run(&step_of("release.yml", step), &env).refused("cannot be measured");
+        }
     }
 }
 

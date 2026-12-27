@@ -86,9 +86,11 @@ _release-tools:
 
 # Starts the nightly workflow on GitHub (PLAT-84) for the newest commit of the branch nightly, or for COMMIT, all 40
 # digits of a commit on it. The app's channel nightly gets it once the packages pass their checks.
-# Nothing else starts one, and a commit that the channel has already is not built again.
+# Nothing else starts one, and a commit that the channel has already is not built again. For the newest commit it says
+# first when that brings back a commit the channel went back from.
 # Build, sign and publish a nightly now
 nightly commit="":
+    @{{ if commit == "" { "deploy/nightly-gone-back.sh" } else { "true" } }}
     gh workflow run nightly.yml -R romixlab/scopewright --ref nightly-signing -f commit={{ quote(commit) }}
 
 # After a release tag is pushed (PLAT-50): waits for the release workflow, verifies each package's attestation and

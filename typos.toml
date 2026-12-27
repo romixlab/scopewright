@@ -13,6 +13,8 @@ INH = "INH"
 inh = "inh"
 # from the number of TE's data sheet DA5611-01BA03
 BA = "BA"
+# in the first letters of every minisign secret key without a password
+Iy = "Iy"
 
 [files]
 # names of parts and nets, as the circuit board has them
