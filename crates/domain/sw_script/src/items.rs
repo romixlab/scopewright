@@ -62,7 +62,7 @@ pub fn shown(krate: &str, path: &str, payload: &[u8]) -> Option<Value> {
 #[must_use]
 pub fn number(value: f64, unit: &str) -> Value {
     let quantity = (!unit.is_empty() && value.is_finite()).then(|| parse_quantity(&format!("{value} {unit}"), None).ok());
-    quantity.flatten().map_or(Value::Float(value), Value::Quantity)
+    quantity.flatten().map_or(Value::Float(value), Value::quantity)
 }
 
 /// The item a script decoded. Its title, its verdict and its bytes win over a value of the same name.
@@ -97,7 +97,7 @@ fn decoded(item: ScriptItemOwned) -> Value {
 
 /// The whole number `value` in `unit`, with all its digits.
 fn whole(value: i64, unit: &str) -> Value {
-    parse_quantity(&format!("{value} {unit}"), None).map_or(Value::Integer(value), Value::Quantity)
+    parse_quantity(&format!("{value} {unit}"), None).map_or(Value::Integer(value), Value::quantity)
 }
 
 /// The transfers of `call` that were on the bus, one for each direction.

@@ -71,7 +71,7 @@ fn time(at: i64) -> Value {
 }
 
 fn quantity(of: &str) -> Value {
-    Value::Quantity(parse_quantity(of, None).expect("a quantity"))
+    Value::quantity(parse_quantity(of, None).expect("a quantity"))
 }
 
 fn stretch(part: TourPart) -> TourStretch {

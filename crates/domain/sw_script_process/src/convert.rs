@@ -168,7 +168,7 @@ fn read(nodes: &mut IntoIter<NodeOwned>, left: usize) -> Result<Value, Garbled> 
         NodeOwned::Float(value) => Value::Float(value),
         NodeOwned::Text(text) => Value::Text(text),
         NodeOwned::Bytes(bytes) => Value::Bytes(bytes),
-        NodeOwned::Quantity(number) => Value::Quantity(quantity(*number)?),
+        NodeOwned::Quantity(number) => Value::quantity(quantity(*number)?),
         NodeOwned::Time(at) => Value::Time(SessionTime::new(at)),
         NodeOwned::List { count } => Value::List((0..count.get()).map(|_| read(nodes, below)).collect::<Result<_, _>>()?),
         NodeOwned::Map { count } => Value::Map((0..count.get()).map(|_| entry(nodes, below)).collect::<Result<_, _>>()?),
@@ -266,7 +266,7 @@ mod tests {
 
     #[test]
     fn a_value_survives_the_way_there_and_back() {
-        let quantity = |text: &str| Value::Quantity(parse_quantity(text, None).expect("a quantity"));
+        let quantity = |text: &str| Value::quantity(parse_quantity(text, None).expect("a quantity"));
         let odd = DynQuantity {
             unit: DynUnit::Unknown { name: "Furlong".to_owned(), docs: Vec::new() },
             ..parse_quantity("3 V", None).expect("a quantity")
@@ -281,7 +281,7 @@ mod tests {
             quantity("3.3 V"),
             quantity("5 m/s"),
             quantity("298 K"),
-            Value::Quantity(odd),
+            Value::quantity(odd),
             Value::Map(Vec::new()),
             Value::List(Vec::new()),
             Value::List(vec![Value::Float(0.5), Value::Float(-2.0)]),

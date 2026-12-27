@@ -167,7 +167,7 @@ fn replaced(held: &Value, given: Value, key: String) -> Result<Value, SettingsEr
         (Value::Unit, given) => return Ok(given),
         (Value::Map(named), Value::Map(given)) => return merged(named, given, &format!("{key}.")).map(Value::Map),
         (Value::Quantity(held), Value::Text(text)) => match read_as(held, &text) {
-            Some(quantity) => return Ok(Value::Quantity(quantity)),
+            Some(quantity) => return Ok(Value::quantity(quantity)),
             None => a_quantity(held),
         },
         (Value::Text(held), Value::Text(text)) => match written_quantity(held) {

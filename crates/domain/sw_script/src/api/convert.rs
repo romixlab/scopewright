@@ -373,7 +373,7 @@ fn measured(model: &ApiBundleOwned, ty: &TypeOwned, value: &ValueOwned) -> Optio
         let time = is_time(ty, model).then(nanos).flatten();
         return Some(match time {
             Some(nanos) => Value::Time(SessionTime::new(SessionSpan::new(nanos))),
-            None => Value::Quantity(quantity),
+            None => Value::quantity(quantity),
         });
     }
     DynCount::from_value(value, ty, model).map(|count| number(&count.value))
@@ -413,7 +413,7 @@ mod tests {
     }
 
     fn quantity(text: &str) -> Value {
-        Value::Quantity(parse_quantity(text, None).expect("a quantity"))
+        Value::quantity(parse_quantity(text, None).expect("a quantity"))
     }
 
     /// The model and the arguments of the command at `path`.

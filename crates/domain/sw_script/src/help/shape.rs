@@ -263,7 +263,7 @@ impl<'d> Shape<'d> {
         };
         *left = after;
         match self.kind() {
-            Kind::Quantity => self.quantity().map_or_else(|| Value::Integer(self.number().parse().unwrap_or(1)), Value::Quantity),
+            Kind::Quantity => self.quantity().map_or_else(|| Value::Integer(self.number().parse().unwrap_or(1)), Value::quantity),
             Kind::Choice => self.example_choice(below, left),
             Kind::Map => self.example_map(below, left),
             Kind::List => self.example_list(below, left),
