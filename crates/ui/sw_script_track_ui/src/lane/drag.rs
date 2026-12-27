@@ -148,7 +148,7 @@ impl ScriptsLane {
             return Some(drag.brings(spot, len));
         }
         ui.data_mut(|data| data.remove::<Drag>(id));
-        let vp = Viewport::new(frame.len()).ok()?;
+        let vp = Viewport::new(frame.len())?;
         let tick = |along: f32| view.tick_at_px(along.into(), vp, Rounding::NearestEven).ok();
         let there = drag.place(place, (spot, len), tick).filter(|_| drag.by.abs() > f32::EPSILON);
         if let Some(there) = there {
