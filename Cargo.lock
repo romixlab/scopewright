@@ -9914,6 +9914,7 @@ dependencies = [
  "sw_commands",
  "sw_decode",
  "sw_decode_api",
+ "sw_demo",
  "sw_items",
  "sw_mock_portwright",
  "sw_paths",
@@ -9927,6 +9928,7 @@ dependencies = [
  "ww_i2c",
  "ww_quantity",
  "ww_si",
+ "ww_snapshots",
  "ww_uart",
 ]
 
@@ -9939,6 +9941,7 @@ dependencies = [
  "sw_api",
  "sw_api_types",
  "sw_capture_api",
+ "sw_demo",
  "sw_items",
  "sw_script",
  "sw_script_api",

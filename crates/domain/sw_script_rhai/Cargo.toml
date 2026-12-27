@@ -33,6 +33,9 @@ sw_api = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 sw_commands = { workspace = true }
 sw_decode = { workspace = true }
+# the loop the shipped tour is held to, and the snapshots its CAN scene reads
+sw_demo = { workspace = true }
+ww_snapshots = { workspace = true }
 sw_mock_portwright = { workspace = true }
 sw_paths = { workspace = true }
 sw_script = { workspace = true, features = ["test-support"] }

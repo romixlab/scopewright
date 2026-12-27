@@ -1,6 +1,8 @@
 //! The texts of scripts this person, or an agent of theirs, wrote on this PC, or the person ran here. A script that came
-//! with someone else's project is not among them: as an analysis or a decoder it waits for a first run.
+//! with someone else's project is not among them: as an analysis or a decoder it waits for a first run. Those that come with
+//! the app are known on every PC ([shipped](crate::shipped)).
 
+use crate::shipped::is_shipped_hash;
 use sha2::{Digest, Sha256};
 use std::collections::VecDeque;
 use std::fmt::Write as _;
@@ -61,7 +63,7 @@ impl Known {
     /// [Self::holds] for the text of `hash`.
     #[must_use]
     pub fn holds_hash(&self, hash: TextHash) -> bool {
-        self.0.contains(&hash.0)
+        self.0.contains(&hash.0) || is_shipped_hash(hash)
     }
 
     /// Reads what [Self::to_text] wrote. A line that is no hash is passed over: its text waits for a run again.

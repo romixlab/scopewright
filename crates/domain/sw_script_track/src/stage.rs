@@ -340,6 +340,7 @@ pub(crate) fn allowed<H: TrackHost>(
     if met.speed != 1 && look.drives_a_device() {
         return Err(NotStarted::Skipped(EntrySkipped::DrivesADevice));
     }
-    let is_agreed = by.is_agents || area.scripts().never_confirms() || area.scripts().has_agreed(session, &part(entry, look));
+    let is_free = by.is_agents || look.is_shipped || area.scripts().never_confirms();
+    let is_agreed = is_free || area.scripts().has_agreed(session, &part(entry, look));
     is_agreed.then_some(()).ok_or(NotStarted::Skipped(EntrySkipped::Changed))
 }
