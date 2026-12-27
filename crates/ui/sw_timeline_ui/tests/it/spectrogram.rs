@@ -393,8 +393,9 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
     for entry in ["Mute", "Solo", "Solo alone"] {
         assert!(h.get_by_label(entry).accesskit_node().is_disabled(), "{entry} is off");
     }
-    h.get_by_label("Mute").hover();
-    h.run_steps(3);
+    let mute = h.get_by_label("Mute").rect().center();
+    h.hover_at(mute);
+    h.run_steps(40);
     h.get_by_label_contains("The lane holds no sound, so the timeline plays nothing of it");
 }
 
