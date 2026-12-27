@@ -29,10 +29,11 @@ use crate::ui::{Settled, app_on};
 
 type App = Harness<'static, Settled>;
 
-/// The samples of the sound on the timeline: 8 s at 48 kHz.
-const SAMPLES: usize = 384_000;
-/// The stretches of the tour, each from and to, in milliseconds.
-const STRETCHES: [(i64, i64); 3] = [(1_000, 2_500), (3_000, 4_500), (5_000, 6_500)];
+/// The samples of the sound on the timeline: 40 s at 48 kHz.
+const SAMPLES: usize = 1_920_000;
+/// The stretches of the tour, each from and to, in milliseconds. A frame of the test plays 250 ms, and the session answers
+/// some frames later: each stretch, and the room between two, is many frames long.
+const STRETCHES: [(i64, i64); 3] = [(2_000, 12_000), (16_000, 26_000), (30_000, 36_000)];
 /// The button of the strip.
 const NEXT: &str = "Next";
 /// Longest a script takes to wait for the person.
@@ -142,6 +143,21 @@ impl Tour {
         until(&mut self.h, said, |h| h.query_by_label(said).is_some());
     }
 
+    /// Plays on out of the stretch `nth`, and stands behind it until its script has cleaned up.
+    fn leaves(&mut self, nth: usize) {
+        self.play(None);
+        let session = self.session.clone();
+        let is_inside = |state: &ScriptEntryStateOwned| matches!(state, ScriptEntryStateOwned::Waiting | ScriptEntryStateOwned::Running(_));
+        until(&mut self.h, "play leaves the stretch", |_| !is_inside(&state(&session, nth)));
+        self.pause();
+        let is_ending = |state: &ScriptEntryStateOwned| matches!(state, ScriptEntryStateOwned::Ending(_));
+        until(&mut self.h, "its script ends", |_| !is_ending(&state(&session, nth)));
+        let state = state(&session, nth);
+        let is_ended = matches!(state, ScriptEntryStateOwned::Ran(_) | ScriptEntryStateOwned::Stopped(_));
+        assert!(is_ended, "{state:?}");
+        self.h.run_steps(4);
+    }
+
     /// How wide the tile is, in points.
     fn width(&mut self) -> f32 {
         let tiles = tiles(&mut self.h, &self.session);
@@ -151,13 +167,11 @@ impl Tour {
 
     /// Steps until the tile is about as wide as `width`.
     fn until_wide(&mut self, what: &str, width: f32) {
-        for _ in 0..crate::keep::FRAMES_MAX {
-            if (self.width() - width).abs() <= 1.5 {
-                return;
-            }
+        let from = Instant::now();
+        while (self.width() - width).abs() > 1.5 {
+            assert!(from.elapsed() < WAIT_MAX, "{what}: {} is not {width}", self.width());
             self.h.step();
         }
-        panic!("{what}: {} is not {width}", self.width());
     }
 
     /// The person drags the left edge of the tile by `by` points.
@@ -206,18 +220,26 @@ fn tiles(h: &mut App, session: &TestSession) -> Vec<TilePlaceOwned> {
     tiles.collect()
 }
 
-/// Opens the view of a device beside the timeline, over a quarter of its room; its tile.
+/// Opens the view of a device beside the timeline, over a quarter of its room; its tile. The answer names no tile to a person,
+/// whose window draws it once the call is answered: it is the one that was not there before.
 fn opened(h: &mut App, session: &TestSession) -> TileNumber {
-    let places = tiles(h, session);
-    let lanes = places.iter().find(|place| place.title.as_str() == "Timeline").expect("every project has one").tile;
+    let before = tiles(h, session);
+    let lanes = before.iter().find(|place| place.title.as_str() == "Timeline").expect("every project has one").tile;
     let source = WidgetSourceOwned::Device(SourceRefOwned { role: RoleOwned(text("pw0")), path: text("") });
     let (place, share) = (Some(WidgetPlace::Beside), Some(Percent::new(25)));
     let cx = CallContext::local();
     let area = session.served().layouts();
     let open = area.open_widget(&cx, text(sw_panels::DEVICE_API), Some(source), place, Some(lanes), share);
-    let tile = while_drawn(h, open).expect("a known kind").tile.expect("the app drew it");
-    h.run_steps(4);
-    tile
+    while_drawn(h, open).expect("a known kind");
+    let from = Instant::now();
+    loop {
+        let is_new = |place: &&TilePlaceOwned| place.size.is_some() && before.iter().all(|known| known.tile != place.tile);
+        if let Some(place) = tiles(h, session).iter().find(is_new) {
+            return place.tile;
+        }
+        assert!(from.elapsed() < WAIT_MAX, "the window draws the tile");
+        h.step();
+    }
 }
 
 #[test]
@@ -229,10 +251,11 @@ fn a_tour_puts_the_tiles_back_and_waits_for_next() {
     tour.stands_in(0, "Here it starts");
     assert!(tour.width() > 1.5 * before, "the script gave it more room");
     assert!(tour.h.query_by_label("Undo").is_none(), "no notice for a step of a tour");
-    tour.play(None);
+    tour.leaves(0);
     tour.until_wide("play left the first stretch", before);
     assert!(tour.h.query_by_label("Here it starts").is_none(), "its caption went with it");
 
+    tour.play(None);
     tour.enters(1);
     // no frame until the script waits: play stands still so long
     let from = Instant::now();
@@ -250,7 +273,7 @@ fn a_tour_puts_the_tiles_back_and_waits_for_next() {
 
     tour.stands_in(2, "Here it ends");
     assert!(tour.width() > 1.5 * before);
-    tour.play(None);
+    tour.leaves(2);
     tour.until_wide("the layout from before is back", before);
 }
 
@@ -258,18 +281,14 @@ fn a_tour_puts_the_tiles_back_and_waits_for_next() {
 fn a_tile_moved_by_hand_stays_after_the_tour() {
     let mut tour = Tour::new();
     let before = tour.width();
-    tour.play(Some(4_700));
+    tour.play(Some(28_000));
     tour.stands_in(2, "Here it ends");
     let arranged = tour.width();
     tour.drags_the_edge(60.0);
     let by_hand = tour.width();
     assert!((arranged - by_hand - 60.0).abs() < 10.0, "{arranged} to {by_hand}");
 
-    tour.play(None);
-    let session = tour.session.clone();
-    let is_over = |state: &ScriptEntryStateOwned| matches!(state, ScriptEntryStateOwned::Ran(_) | ScriptEntryStateOwned::Stopped(_));
-    until(&mut tour.h, "play left the stretch", |_| is_over(&state(&session, 2)));
-    tour.h.run_steps(8);
+    tour.leaves(2);
     let after = tour.width();
     assert!((after - by_hand).abs() <= 1.5, "{after}, by hand {by_hand}, before {before}");
 }
