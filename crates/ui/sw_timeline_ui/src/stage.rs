@@ -3,9 +3,7 @@
 //!
 //! It knows no timeline: who plays a page gives what makes one ([Timelines]).
 
-#[path = "start_script/menu.rs"]
 mod menu;
-#[path = "start_script/view.rs"]
 mod view;
 
 pub(crate) use menu::{menu, take_pick, tell};

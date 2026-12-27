@@ -97,7 +97,6 @@ mod spans;
 mod spectrum;
 mod spotlight;
 mod stage;
-#[path = "start_script/panel.rs"]
 mod stage_panel;
 mod start_page;
 mod start_script;
