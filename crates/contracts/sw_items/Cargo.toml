@@ -26,7 +26,7 @@ ww_api = { workspace = true }
 ww_self = { workspace = true, features = ["std"], optional = true }
 # the address of a chip an I2C call talks to
 ww_i2c = { workspace = true }
-ww_si = { workspace = true, features = ["time", "information", "electrical"] }
+ww_si = { workspace = true, features = ["time", "information", "electrical", "dimensionless"] }
 
 [dev-dependencies]
 wire_weaver_evolution = { workspace = true, features = ["source"] }
