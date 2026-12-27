@@ -22,7 +22,7 @@ mod words;
 
 pub use aim::{Aimed, Target, aim};
 pub use ask::{VoiceQuestion, VoiceReply, Wish};
-pub use chip::{ChipAsk, Running, VoiceHeard, chip};
+pub use chip::{CHIP_LEAST, ChipAsk, Running, VoiceHeard, chip, chips_least};
 pub use choices::{Choices, choices, how, set_choices};
 pub use microphone::{Chosen, Ears, Microphone};
 pub use notes::{NoteAsk, Notes, Told};

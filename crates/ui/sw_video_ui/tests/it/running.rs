@@ -20,7 +20,8 @@ struct Window {
 fn draw(s: &mut Window, ui: &mut Ui) {
     ui.painter().rect_filled(SUBJECT, 0.0, Color32::DARK_GREEN);
     for film in &s.films {
-        s.asked.extend(chip(ui, film));
+        // a chip takes the room it is given, as a slot of the bottom bar
+        ui.allocate_ui(vec2(400.0, 24.0), |ui| s.asked.extend(chip(ui, film)));
     }
     for filmed in &s.filmed {
         outline(ui.ctx(), filmed);
@@ -46,6 +47,29 @@ fn each_film_has_a_chip_that_stops_it() {
     h.get_by_label("claude films XY, 0:12");
     press(&mut h, "Stop the video of XY");
     assert_eq!(h.state().asked, [ChipAsk::Stop(ClipId(2))]);
+}
+
+/// In the least room of a narrow bar: the words are cut, and what stops the film and mutes the voice works.
+#[test]
+fn a_chip_in_little_room_keeps_its_buttons() {
+    let voice = VoiceHeard { level: Percent::new(40), is_muted: false, is_gone: false };
+    let films = vec![film(1, None), Running { voice: Some(voice), ..film(2, Some("claude")) }];
+    for (at, film) in films.iter().enumerate() {
+        let film = film.clone();
+        let least = sw_video_ui::chips_least(std::slice::from_ref(&film));
+        let asked: Vec<ChipAsk> = Vec::new();
+        let draw = move |asked: &mut Vec<ChipAsk>, ui: &mut Ui| {
+            let room = ui.allocate_ui(vec2(least, 24.0), |ui| asked.extend(chip(ui, &film)));
+            assert!(room.response.rect.width() <= least + 0.5, "{} in {least}", room.response.rect.width());
+        };
+        let mut h = window(vec2(800.0, 400.0), |_| asked, draw);
+        press(&mut h, "Stop the video of Timeline");
+        assert_eq!(h.state().last(), Some(&ChipAsk::Stop(ClipId(1 + u32::try_from(at).expect("two")))));
+        if at == 1 {
+            press(&mut h, "Mute your voice");
+            assert_eq!(h.state().last(), Some(&ChipAsk::Mute(ClipId(2), true)));
+        }
+    }
 }
 
 #[test]

@@ -34,7 +34,8 @@ tests:
 - An agent looks at a film with `frame` and `sheet`; `file` gives the path to the one who does something with the file itself.
 - A person sees every clip, an agent its own.
 - Short of room, the disk is asked about once; at 1 GiB left a film ends and is kept.
-- The outline, the name of who films and the stop button stay in sight for as long as it runs.
+- The outline, the name of who films and the stop button stay in sight for as long as it runs. In a narrow window the
+  rest of the bottom bar folds first; then the words give way, never the button.
 - The film tool is the last of the drawing tools of every window, with the key Alt+5. The settings `video` keep its frame rate, pointer,
   sound and card, never that the microphone was on.
 - As the app closes, the films that run are finished, and those of agents that nobody asked for are removed.

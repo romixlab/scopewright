@@ -62,10 +62,13 @@ impl WindowFilms {
         if width <= 0.0 {
             return slots;
         }
+        let item = Item::slot(CHIPS, "Videos", width).flush();
+        let item = match self.shown.chips_least() {
+            Some(least) => item.pinned(least),
+            None => item,
+        };
         let (shown, films) = (&mut self.shown, &self.films);
-        slots
-            .bottom_left(Item::slot(CHIPS, "Videos", width).flush())
-            .bottom_content(CHIPS, move |ui| shown.chips(ui, app, films))
+        slots.bottom_left(item).bottom_content(CHIPS, move |ui| shown.chips(ui, app, films))
     }
 
     /// Draws the notes over the main window, after everything else, and keeps the choices of the film tool in `values`.

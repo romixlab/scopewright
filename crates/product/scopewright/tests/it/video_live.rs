@@ -301,6 +301,23 @@ pub(crate) fn area(session: &TestSession, outline: Rect) -> sw_commands::AreaHol
     session.commands().keep_area(area, picture).expect("room for it")
 }
 
+/// PLAT-82: the person stops a film in a window too narrow for the rest of its bottom bar.
+#[test]
+fn a_film_is_stopped_in_a_narrow_window() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let (session, mut h, [red, _]) = app(folder.path());
+    let clip = film(&mut h, &session, red);
+    go_on(&mut h, &session, clip, 2);
+    for width in [700.0, 420.0, 300.0] {
+        h.set_size(egui::vec2(width, 600.0));
+        h.run_steps(6);
+        let stop = h.get_by_label("Stop the video of Red").rect();
+        assert!(h.ctx.content_rect().contains_rect(stop), "in reach at {width}: {stop}");
+    }
+    h.get_by_label("Stop the video of Red").click();
+    until(&mut h, "it is saved", |_| matches!(info(&session, clip).state, ClipStateOwned::Ready(_)));
+}
+
 #[test]
 fn a_tile_hidden_and_shown_again_leaves_no_gap() {
     let folder = tempfile::tempdir().expect("a scratch folder");
