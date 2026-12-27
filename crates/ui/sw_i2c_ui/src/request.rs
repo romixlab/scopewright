@@ -60,7 +60,7 @@ pub(crate) enum Done {
 }
 
 /// The source the library keeps the bus's list under.
-fn source(role: &str, bus: &str) -> Result<SourceRefOwned, String> {
+pub(crate) fn source(role: &str, bus: &str) -> Result<SourceRefOwned, String> {
     let role = MaxLen::new(role.to_owned()).map_err(|_too_long| "the role's name is too long".to_owned())?;
     let path = MaxLen::new(bus.to_owned()).map_err(|_too_long| "the bus's path is too long".to_owned())?;
     Ok(SourceRefOwned { role: RoleOwned(role), path })

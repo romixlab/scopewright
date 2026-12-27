@@ -4,6 +4,8 @@
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
+mod tile;
+
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -35,6 +37,7 @@ const MONITOR: u8 = 0x08;
 /// A session of the person with one fake Portwright connected under [ROLE], its library in a scratch folder.
 struct Bench {
     api: sw_api::Caller,
+    commands: Commands,
     device: Arc<FakePortwright>,
     _root: tempfile::TempDir,
 }
@@ -61,7 +64,7 @@ impl Bench {
         let api = commands.caller();
         let role = RoleOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
         block_on(api.hub().connect(&CallContext::local(), role)).expect("found");
-        Self { api, device, _root: root }
+        Self { api, commands, device, _root: root }
     }
 
     /// The commander of [BUS], settled; its calls run on a manual runtime, settled at the start of each frame.
@@ -73,6 +76,7 @@ impl Bench {
     fn registers(&self) -> Harness<'static, CommanderPanel> {
         let mut h = self.commander_of(vec2(760.0, 1500.0));
         click(&mut h, "Registers");
+        choose_monitor(&mut h);
         h
     }
 
@@ -90,6 +94,13 @@ impl Bench {
 fn click(h: &mut Harness<'_, CommanderPanel>, label: &str) {
     h.get_by_label(label).click();
     h.run_steps(6);
+}
+
+/// Chooses the battery monitor as the chip whose registers show.
+fn choose_monitor(h: &mut Harness<'_, CommanderPanel>) {
+    h.get_by_label("Chip").click();
+    h.run_steps(4);
+    click(h, "TI BQ76952");
 }
 
 /// Types `text` in place of what the field `label` holds.
@@ -177,6 +188,31 @@ fn a_write_changes_the_chip_and_a_row_that_names_nothing_cannot_be_sent() {
     click(&mut h, "Undo remove");
     assert_eq!(h.state().rows(), 1, "the row is back");
     assert_eq!(shown(&h, "Bytes of row 1"), "10 AB", "as it was");
+}
+
+#[test]
+fn a_new_tile_has_no_chip_no_register_and_no_address() {
+    let bench = Bench::new();
+    let mut h = bench.commander_of(vec2(760.0, 400.0));
+    click(&mut h, "Registers");
+    assert_eq!(shown(&h, "Address of the chip"), "", "no address is assumed");
+    assert!(h.query_by_label("Read all").is_none(), "there is no register to read");
+    assert!(h.query_by_label("Cell 1 Voltage").is_none());
+    assert!(h.query_by_label_contains("No chip chosen").is_some(), "the tab asks for a chip");
+
+    choose_monitor(&mut h);
+    assert_eq!(shown(&h, "Address of the chip"), "0x08", "the factory address of the chip chosen");
+    assert!(h.query_by_label("Read all").is_some());
+}
+
+#[test]
+fn an_address_typed_before_the_chip_was_chosen_stays() {
+    let bench = Bench::new();
+    let mut h = bench.commander_of(vec2(760.0, 400.0));
+    click(&mut h, "Registers");
+    type_in(&mut h, "Address of the chip", "0x18");
+    choose_monitor(&mut h);
+    assert_eq!(shown(&h, "Address of the chip"), "0x18");
 }
 
 #[test]
