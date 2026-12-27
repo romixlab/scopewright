@@ -4,7 +4,7 @@ use eventfull_export_video::{FilmSettings, Movie, Sounds};
 use std::fs::File;
 use std::path::{Path, PathBuf};
 use std::time::{Duration, SystemTime};
-use sw_video::{Film, FilmError, recover};
+use sw_video::{Film, FilmError, discard, recover};
 
 const SETTINGS: FilmSettings = FilmSettings { size: [64, 32], rate_max: 10, sounds: Sounds::None };
 
@@ -164,4 +164,19 @@ fn a_film_paused_for_an_hour_is_not_taken_for_a_leftover() {
     assert!(recover(folder.path()).is_empty(), "its app holds it");
     add(&mut film, 25..30);
     assert_eq!(film.end(Duration::from_secs(3)).expect("it ends").length, Duration::from_secs(3));
+}
+
+#[test]
+fn what_a_failed_film_left_is_discarded_and_one_being_made_is_not() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let path = folder.path().join("a.mp4");
+    let mut film = Film::begin(path.clone(), SETTINGS).expect("it begins");
+    add(&mut film, 0..5);
+    discard(&path);
+    assert_eq!(names(folder.path()), ["a.part.mp4"], "it is being made");
+    std::fs::write(&path, "mine").expect("written");
+    assert!(film.end(Duration::from_secs(1)).is_err(), "its name is taken");
+    discard(&path);
+    assert_eq!(names(folder.path()), ["a.mp4"], "the part alone goes");
+    discard(&path);
 }
