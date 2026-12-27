@@ -309,6 +309,17 @@ fn a_stretch_taken_away_or_stopped_is_over_and_starts_at_the_next_play() {
 }
 
 #[test]
+fn a_stretch_that_was_forgotten_is_not_told_as_left() {
+    let (mut engine, entries) = (Engine::default(), [stretch(1, 100, 200)]);
+    engine.told(PlayTold::Playing(plays((110, 1000), 1)));
+    assert_eq!(started(&engine.take_due(&entries, time(1000))), [(id(1), 1000)]);
+    engine.forget();
+    assert!(engine.is_out());
+    engine.told(PlayTold::Playing(plays((120, 1010), 1)));
+    assert_eq!(turned(&engine.take_due(&entries, time(1010))), (vec![], vec![(id(1), 1010)]));
+}
+
+#[test]
 fn a_stretch_is_known_ahead_as_a_moment_is() {
     let (mut engine, entries) = (Engine::default(), [stretch(1, 150, 180), stretch(2, 90, 300), moment(3, 140)]);
     engine.told(PlayTold::Playing(plays((100, 1000), 1)));

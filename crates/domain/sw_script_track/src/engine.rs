@@ -144,6 +144,12 @@ impl Engine {
         self.over.extend(std::mem::take(&mut self.inside));
     }
 
+    /// Forgets the stretches play was in, without telling them as left: nobody is there to end their runs.
+    pub fn forget(&mut self) {
+        self.inside.clear();
+        self.over.clear();
+    }
+
     /// When the next of `entries` starts or is left; `None` when none is, or the timeline does not play.
     pub fn next_due(&self, entries: &[Entry]) -> Option<SessionTime> {
         let course = self.course.as_ref()?;
