@@ -285,6 +285,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `scopewright check` no longer says of a check that starts or ends just then that it did not run (SCR-13).
 - The start page's menu stays open, and takes its click, while the page's lanes come (SCR-13).
 - The Meter panel's lanes keep their values over a dongle restart, start empty and draw back flow below zero (PWR-2).
 - A timeline that comes back into view shows one play bar from its first frame, not two (TL-233).

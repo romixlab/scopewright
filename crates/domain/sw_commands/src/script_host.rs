@@ -210,8 +210,9 @@ impl TrackHost for Process {
     }
 
     fn analysed(&self, session: &Session) -> Analysed {
-        let lanes = sw_jobs::scripted::list(session);
+        // the jobs first: one that ends between the two would have ended without a result
         let jobs = session.work.jobs().list().cloned().collect();
+        let lanes = sw_jobs::scripted::list(session);
         Analysed { lanes, jobs }
     }
 

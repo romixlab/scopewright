@@ -16,6 +16,8 @@ pub(super) struct Seen<'a> {
     /// Its script as it is now; `None` once it is gone.
     pub(super) script: Option<&'a ScriptInfoOwned>,
     pub(super) analysed: &'a Analysed,
+    /// Whether it waited to be started when `analysed` was read.
+    pub(super) waits: bool,
     /// The parts of its result, one per run.
     pub(super) parts: Vec<&'a ScriptedInfoOwned>,
 }
@@ -42,7 +44,7 @@ pub(super) fn judged<H: TrackHost>(session: &H::Session, runs: &CheckRuns, seen:
 
 /// What the check of `seen` says before its result counts: it runs, did not start or failed.
 fn under_way(runs: &CheckRuns, seen: &Seen<'_>) -> Option<CheckFoundOwned> {
-    if runs.waits(seen.check.entry) {
+    if seen.waits {
         return Some(CheckFoundOwned::Running);
     }
     if let Some(why) = runs.refused(seen.check) {
