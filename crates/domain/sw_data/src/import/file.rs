@@ -39,9 +39,17 @@ pub trait FileBytes {
     fn unchanged(&mut self) -> io::Result<()>;
 }
 
+/// What a reader is told a file without a name is called: a pasted text. A reader takes no empty name.
+const NAMELESS: &str = "Table";
+
 /// What a reader is told of `file`.
-pub(crate) fn info(file: &dyn FileBytes) -> FileInfoOwned {
-    FileInfoOwned { name: file.name().to_owned(), size: file.size().get() }
+#[must_use]
+pub fn file_info(file: &dyn FileBytes) -> FileInfoOwned {
+    let name = match file.name() {
+        "" => NAMELESS,
+        name => name,
+    };
+    FileInfoOwned { name: name.to_owned(), size: file.size().get() }
 }
 
 /// The version of `file`.

@@ -8,7 +8,7 @@ use crate::source::SourceFile;
 use crate::text::{NewText, begin_text, preview_text};
 use core::fmt;
 use eventfull_dataset_blocks::conditions;
-use eventfull_reader_api::{FileHeadOwned, FileInfoOwned, HEAD_BYTES_MAX, PartOwned};
+use eventfull_reader_api::{FileHeadOwned, HEAD_BYTES_MAX, PartOwned};
 use eventfull_table_api::ConditionOwned;
 use std::io;
 #[cfg(not(target_arch = "wasm32"))]
@@ -16,7 +16,7 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api_types::ActorId;
 use sw_data::disk::Weighs;
-use sw_data::import::{FileBytes, ImportError, Importer, Looked, Offered, ReadAs, ReaderId, Seen, SinkError};
+use sw_data::import::{FileBytes, ImportError, Importer, Looked, Offered, ReadAs, ReaderId, Seen, SinkError, file_info};
 use sw_data::tables::Place;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportPreviewOwned, NewImportOwned};
 use sw_modules::{ReaderModule, StartedBy};
@@ -189,7 +189,7 @@ impl Imports {
     fn offers(&self, file: &SourceFile, go: Go<'_>) -> Result<Offered, ImportError> {
         let most = u32::try_from(HEAD_BYTES_MAX).unwrap_or(u32::MAX);
         let head = FileHeadOwned {
-            file: FileInfoOwned { name: file.name().to_owned(), size: file.size().get() },
+            file: file_info(file),
             head: file.head(Bytes::new(most)).map_err(ImportError::Source)?,
         };
         self.importer.offers(&(self.in_use)(), &head, &|| go(NOTHING))
