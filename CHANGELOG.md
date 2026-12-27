@@ -19,6 +19,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Entries set to "while recording" start their scripts with a recording; scripts and agents show short notices (SCR-13).
 - A script's menu on the timeline sets it to run in play, while recording, or as a check (SCR-13).
 - What a script or agent tells the person shows as a toast with its name, never over a terminal (SCR-13).
+- A check can sit on a lane that an analysis made; it runs again with it and survives its removal (SCR-13).
 - The timeline's menus say why a script, a check or a bench run cannot be used there now (SCR-13).
 - The flag of a script that recordings start says what it waits for, and how often it fired (SCR-13).
 - The setting `start.script_tour` opens the demo with its tour as scripts, to read, change and copy (SCR-13).

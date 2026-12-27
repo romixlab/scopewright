@@ -3,6 +3,7 @@
 //! operators on a series (TL-283) and the project's analysis scripts (SCR-4), one set of commands for every kind.
 
 use super::{Reply, SessionArea};
+use crate::lane_checks::{self, Anew};
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::Arc;
@@ -75,17 +76,12 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
     }
 
     async fn drop(&self, cx: &CallContext, track: TrackRef, kind: AnalysisKind, lane: ResultLane) -> Reply<()> {
-        let session = self.area.session(cx)?;
-        match kind {
-            AnalysisKind::Spectrogram => drop_spectrogram(&session, (track, lane)),
-            AnalysisKind::Bursts => sw_jobs::bursts::drop_one(&*session, (track, lane)),
-            AnalysisKind::Rate => sw_jobs::rate::drop_one(&*session, (track, lane)),
-            AnalysisKind::Filter => sw_jobs::filter::drop_one(&*session, (track, lane)),
-            AnalysisKind::HeatMap => sw_jobs::heat_map::drop_one(&*session, (track, lane)),
-            AnalysisKind::Operator => sw_jobs::operator::drop_one(&*session, (track, lane)),
-            AnalysisKind::Script => sw_jobs::scripted::drop_lane(&*session, (track, lane)),
-            AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
-        }
+        let (process, session) = (self.area.process, self.area.session(cx)?);
+        let gone = sw_jobs::lineage::outputs(&known(process, &session), (track.track, kind, lane));
+        let lost = lane_checks::about_to_lose(process, &session, &gone);
+        drop_lane(&session, (track, kind, lane))?;
+        lane_checks::note_removed((cx, &session), &lost);
+        Ok(())
     }
 
     async fn keep(&self, cx: &CallContext, track: TrackRef) -> Reply<()> {
@@ -116,7 +112,9 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
         let store = session.tapes().captures().store().clone();
         let known = known(self.area.process, &session);
         let plan = sw_jobs::recompute::plan(&store, &known, track).map_err(|off| sw_session_host::calls::wrong_state(&off.short()))?;
-        sw_jobs::recompute::run((&session, me), &plan)
+        let job = sw_jobs::recompute::run((&session, me), &plan)?;
+        lane_checks::follow(self.area.process, (cx, &session), Anew::Whole(track));
+        Ok(job)
     }
 
     async fn set_span(&self, cx: &CallContext, track: TrackId, span: Option<TimeRange>) -> Reply<JobId> {
@@ -130,9 +128,26 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             return Err(no(why));
         }
         let tasks = Arc::clone(&session.tasks);
-        let set = sw_session_host::host::blocking(&*tasks, SETTINGS_TASK, move || set((&session, me), (track, span))).await?;
+        let held = Arc::clone(&session);
+        let set = sw_session_host::host::blocking(&*tasks, SETTINGS_TASK, move || set((&held, me), (track, span))).await?;
         // it may have gone since it was looked at
-        set.unwrap_or_else(|| Err(no(Refused::Unknown)))
+        let job = set.unwrap_or_else(|| Err(no(Refused::Unknown)))?;
+        lane_checks::follow(self.area.process, (cx, &session), Anew::ByJob(job));
+        Ok(job)
+    }
+}
+
+/// Drops the result lane `lane` of an analysis of `kind` over `track`, with every part of it.
+pub(crate) fn drop_lane(session: &Session, (track, kind, lane): (TrackRef, AnalysisKind, ResultLane)) -> Reply<()> {
+    match kind {
+        AnalysisKind::Spectrogram => drop_spectrogram(session, (track, lane)),
+        AnalysisKind::Bursts => sw_jobs::bursts::drop_one(session, (track, lane)),
+        AnalysisKind::Rate => sw_jobs::rate::drop_one(session, (track, lane)),
+        AnalysisKind::Filter => sw_jobs::filter::drop_one(session, (track, lane)),
+        AnalysisKind::HeatMap => sw_jobs::heat_map::drop_one(session, (track, lane)),
+        AnalysisKind::Operator => sw_jobs::operator::drop_one(session, (track, lane)),
+        AnalysisKind::Script => sw_jobs::scripted::drop_lane(session, (track, lane)),
+        AnalysisKind::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
     }
 }
 
@@ -176,7 +191,7 @@ impl AnalysesLevel<'_> {
     ) -> Reply<JobId> {
         let session = self.area.analysed(cx, on.0)?;
         let me = (&session, self.area.me(cx)?);
-        match settings {
+        let job = match settings {
             AnalysisSettingsOwned::Spectrogram(settings) => spectrogram(me, on, settings),
             AnalysisSettingsOwned::Bursts(settings) => sw_jobs::bursts::start(me, on, settings),
             AnalysisSettingsOwned::Rate(settings) => sw_jobs::rate::start(me, on, settings),
@@ -185,7 +200,9 @@ impl AnalysesLevel<'_> {
             AnalysisSettingsOwned::Operator(settings) => sw_jobs::operator::start(me, on, settings),
             AnalysisSettingsOwned::Script(settings) => script(me, on, settings).await,
             AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
-        }
+        }?;
+        lane_checks::follow(self.area.process, (cx, &session), Anew::ByJob(job));
+        Ok(job)
     }
 }
 
