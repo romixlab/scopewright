@@ -170,11 +170,16 @@ fn reason(name: &str) -> &'static str {
         ("session", "open" | "attach" | "new" | "list" | "demo" | "tab" | "compare" | "similar" | "recent" | "untitled") => {
             "it reaches another project"
         }
-        ("session", rest) => match rest.split('.').next() {
-            Some("project" | "exports" | "tapes" | "open_projects_folder" | "discard_untitled") => "it reads or writes a file",
-            Some("sources" | "inputs") => "it records from a device or a microphone",
-            _ => NOT_LISTED,
-        },
+        ("session", rest) => reason_in_session(rest),
+        _ => NOT_LISTED,
+    }
+}
+
+/// [reason] of the command `rest` of the session's own.
+fn reason_in_session(rest: &str) -> &'static str {
+    match rest.split('.').next() {
+        Some("project" | "exports" | "tapes" | "open_projects_folder" | "discard_untitled") => "it reads or writes a file",
+        Some("sources" | "inputs") => "it records from a device or a microphone",
         _ => NOT_LISTED,
     }
 }

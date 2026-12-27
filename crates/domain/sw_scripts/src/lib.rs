@@ -6,7 +6,7 @@
 //! Who may run what:
 //!
 //! - The person sees what a program does before its first run, and again when the list grew or an agent changed the
-//!   text ([ScriptsArea::seen]).
+//!   text (`ScriptsArea::seen`).
 //! - An agent runs a program with its own permissions. Whether it says that the list was seen changes nothing.
 //! - An analysis and a decoder run by themselves when their input grows, a look when its track is on the screen. One that came with a project waits until the
 //!   person asks to run it here; no agent and no script ends that wait. Once the app met a script from elsewhere, what

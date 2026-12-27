@@ -21,6 +21,7 @@ use crate::script_demo::DemoTime;
 use crate::state::{Common, Session};
 use crate::{Commands, Limits, Served, memory};
 use bounds::{Bounded, Bounds};
+use core::convert::Infallible;
 use core::pin::Pin;
 use core::task::{Context, Poll};
 use futures_channel::oneshot;
@@ -191,28 +192,32 @@ impl Shared {
         self.is_paused.load(Ordering::Acquire) || now.raw().saturating_sub(self.drawn.load(Ordering::Acquire)) > UNSEEN_MAX.get()
     }
 
-    /// Plays pass after pass until one stops.
-    async fn play(&self) -> StageStop {
-        let ready = async {
-            let language = self.process.scripts.language().ok_or_else(|| Error::unavailable(NO_LANGUAGE))?;
-            let scene = Scene::open(&self.process)?;
-            // the commands as the script has them: without a device
-            let table = scene.api().table().await?;
-            let (table, checked) = checked_page(&*self.process, &language, self.text.clone(), table).await?;
-            Ok::<_, Error>((language, scene, Arc::new(table), checked))
-        };
-        let (language, mut scene, table, checked) = match ready.await {
-            Ok(ready) => ready,
-            Err(error) => return StageStop::of(&error),
-        };
-        if let Some(error) = check::first_error(&checked) {
-            return StageStop { at: error.at, message: error.message.clone() };
+    /// Checks the text on the first scene; that scene with what each pass starts.
+    async fn ready(&self) -> Result<(Scene, Starts), StageStop> {
+        let of = |error: Error| StageStop::of(&error);
+        let language = self.process.scripts.language().ok_or_else(|| of(Error::unavailable(NO_LANGUAGE)))?;
+        let scene = Scene::open(&self.process).map_err(of)?;
+        // the commands as the script has them: without a device
+        let table = scene.api().table().await.map_err(of)?;
+        let (table, checked) = checked_page(&*self.process, &language, self.text.clone(), table).await.map_err(of)?;
+        match check::first_error(&checked) {
+            Some(error) => Err(StageStop { at: error.at, message: error.message.clone() }),
+            None => Ok((scene, (self.text.clone(), language, Arc::new(table)))),
         }
+    }
+
+    /// Plays pass after pass until one stops; why it did.
+    async fn play(&self) -> StageStop {
+        match self.passes().await {
+            Err(stop) => stop,
+        }
+    }
+
+    async fn passes(&self) -> Result<Infallible, StageStop> {
+        let of = |error: Error| StageStop::of(&error);
+        let (mut scene, starts) = self.ready().await?;
         loop {
-            let run = match scene.start((self.text.clone(), language.clone(), table.clone())) {
-                Ok(run) => run,
-                Err(error) => return StageStop::of(&error),
-            };
+            let run = scene.start(starts.clone()).map_err(of)?;
             let pass = self.pass.fetch_add(1, Ordering::AcqRel) + 1;
             self.is_held.store(false, Ordering::Release);
             // paused while the text was checked, or while one pass followed another: the first look at the pass holds it
@@ -221,13 +226,8 @@ impl Shared {
                 commands: scene.commands.of_page(),
                 desk: scene.desk.clone(),
             }));
-            if let Err(stop) = self.passed(&scene, run).await {
-                return stop;
-            }
-            scene = match Scene::open(&self.process) {
-                Ok(scene) => scene,
-                Err(error) => return StageStop::of(&error),
-            };
+            self.passed(&scene, run).await?;
+            scene = Scene::open(&self.process).map_err(of)?;
         }
     }
 
@@ -244,29 +244,36 @@ impl Shared {
             }
             let now = clock.now();
             // the script is done, but an analysis it started may work on
-            if is_over && scene.pace.turn(now) == Turn::End {
-                let why = scene.pace.why().unwrap_or_default();
-                return Err(StageStop {
-                    at: None,
-                    message: format!("an analysis went on after the script: {why}"),
-                });
+            if is_over {
+                scene.goes_on(now)?;
             }
-            if !is_over && self.rests(now) && !self.is_held.load(Ordering::Acquire) {
+            let rests = self.rests(now);
+            if !is_over && rests && !self.is_held.load(Ordering::Acquire) {
                 self.hold(true);
             }
-            if now >= end && !self.rests(now) {
+            if now >= end && !rests {
                 return Ok(());
             }
-            let tick = now + TICK;
-            let until = if now < end { tick.min(end) } else { tick };
-            let ended = async {
-                match &mut follow {
-                    Some(follow) if !is_over => while follow.next().await.is_some() {},
-                    _ => core::future::pending().await,
-                }
-            };
-            futures_lite::future::or(clock.sleep_until(until), ended).await;
+            let ended = to_the_end(follow.as_mut().filter(|_| !is_over));
+            futures_lite::future::or(clock.sleep_until(next_look(now, end)), ended).await;
         }
+    }
+}
+
+/// What a pass starts: the text, its language and the commands it was checked against.
+type Starts = (String, Arc<dyn sw_script::Language>, Arc<Table>);
+
+/// When a pass that ends at `end` is looked at after `now`; one that rests past its end goes on by [TICK].
+fn next_look(now: SessionTime, end: SessionTime) -> SessionTime {
+    let tick = now + TICK;
+    if now < end { tick.min(end) } else { tick }
+}
+
+/// Waits for the end of the run `follow` is of; for ever without one.
+async fn to_the_end(follow: Option<&mut sw_script::Follow>) {
+    match follow {
+        Some(follow) => while follow.next().await.is_some() {},
+        None => core::future::pending().await,
     }
 }
 
@@ -321,6 +328,18 @@ impl Scene {
         Ok(scene)
     }
 
+    /// Fails when the analyses the script left behind took more than they may.
+    fn goes_on(&self, now: SessionTime) -> Result<(), StageStop> {
+        if self.pace.turn(now) != Turn::End {
+            return Ok(());
+        }
+        let why = self.pace.why().unwrap_or_default();
+        Err(StageStop {
+            at: None,
+            message: format!("an analysis went on after the script: {why}"),
+        })
+    }
+
     /// The commands by path, as the script reaches them.
     fn api(&self) -> Api {
         Api::new(Arc::new(self.bounded()), self.commands.caller())
@@ -332,7 +351,7 @@ impl Scene {
     }
 
     /// Starts the script `text` on it, among the runs of this session alone: it takes none of the places of the person's.
-    fn start(&self, (text, language, table): (String, Arc<dyn sw_script::Language>, Arc<Table>)) -> Result<ScriptRunId, Error> {
+    fn start(&self, (text, language, table): Starts) -> Result<ScriptRunId, Error> {
         let process = &self.commands.process;
         let actor = process.actors.me(SCRIPT).map_err(|error| Error::denied(error.to_string()))?.id;
         let new = NewRun {

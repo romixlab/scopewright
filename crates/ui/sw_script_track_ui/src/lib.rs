@@ -2,7 +2,7 @@
 //! of a lane's menu that put one, and the card that says what they do before their first play.
 //!
 //! [ScriptTrack] is a timeline's part in it. Each frame the timeline gives it its session, before and after it draws. It
-//! starts no script itself: it tells the session how the timeline plays ([mod@play]), and the session starts what play
+//! starts no script itself: it tells the session how the timeline plays (`play`), and the session starts what play
 //! meets. Every change is a command of `scripts.entries` or `view`, so an agent does the same.
 
 mod bench;
