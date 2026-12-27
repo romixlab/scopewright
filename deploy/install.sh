@@ -6,10 +6,11 @@
 # it first. SCOPEWRIGHT_DOWNLOAD names another URL to fetch from, such as file:///path/to/packages.
 set -eu
 
-# the release workflow writes the release's version here into the install.sh it attaches
+# the release workflow writes the release's version and tag here into the install.sh it attaches
 version=@VERSION@
+tag=@TAG@
 case $version in @*) echo "scopewright: use the install.sh attached to a release, it names the version" >&2; exit 1 ;; esac
-base=${SCOPEWRIGHT_DOWNLOAD:-https://github.com/romixlab/scopewright/releases/download/v$version}
+base=${SCOPEWRIGHT_DOWNLOAD:-https://github.com/romixlab/scopewright/releases/download/$tag}
 case "$(uname -s) $(uname -m)" in
     "Linux x86_64") target=x86_64-unknown-linux-gnu ;;
     "Linux aarch64" | "Linux arm64") target=aarch64-unknown-linux-gnu ;;

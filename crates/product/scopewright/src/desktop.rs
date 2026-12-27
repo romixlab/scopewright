@@ -156,7 +156,7 @@ fn window(info: BuildInfo, layered: Layered, (data, file): (Data, Option<PathBuf
     };
     let relaunch = scopewright::updates::relaunch(launched.as_ref());
     let planned = relaunch.clone();
-    let updates = layered.settings().updates;
+    let updates = scopewright::updates::UpdatesRead::of(&layered);
     // on Wayland each window has a thread of its own, so a slow or hidden one holds no other up (vhrd_egui PLT-25)
     let ran = ve_native::run_windows(APP_ID, options, move |cx| {
         let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
@@ -199,7 +199,7 @@ fn viewport(placement: Option<ve_update::Placement>) -> egui::ViewportBuilder {
 fn follow_updates(
     app: &mut App,
     ctx: &egui::Context,
-    (updates, launched): (&sw_settings::UpdatesSettings, Option<&ve_launch::Launched>),
+    (updates, launched): (&scopewright::updates::UpdatesRead, Option<&ve_launch::Launched>),
     relaunch: ve_update::Relaunch,
 ) {
     match scopewright::updates::start(ctx, updates, launched, crate::RELEASE_KEYS) {
@@ -257,5 +257,7 @@ mod tests {
         let there = dir.join("release.pub").is_file() && dir.join("backup.pub").is_file();
         let keys = scopewright::updates::keys(crate::RELEASE_KEYS).expect("the build's key files read");
         assert_eq!(keys.is_some(), there, "deploy/release-keys");
+        let nightly = keys.is_some_and(|keys| keys.has(ve_release::manifest::Channel::Nightly));
+        assert_eq!(nightly, there && dir.join("nightly.pub").is_file(), "deploy/release-keys/nightly.pub");
     }
 }

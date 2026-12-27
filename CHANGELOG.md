@@ -8,6 +8,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The update channel `nightly` offers builds of the newest work, started by hand, once a build carries its key (PLAT-84).
+- Leaving or choosing `nightly` moves the app at once, also to an older version; no update does (PLAT-84).
+- `just nightly` builds, signs and publishes the branch `nightly` by hand, `just nightly COMMIT` a chosen commit (PLAT-84).
+- `just nightly` says when the newest commit brings back one the channel went back from (PLAT-84).
+- The app leaves `nightly` only when a readable settings file names another channel; the badge says why it stays (PLAT-84).
+- Reset of `updates.channel` in the Settings window writes `stable` into the file (PLAT-84).
+- `just release-sign` refuses on a PC that follows the channel `nightly` or keeps a nightly release (PLAT-84).
+- `deploy/nightly-signing.sh` stores the nightly key only once its branch, pull requests, runs and environment are checked (PLAT-84).
+- `install.sh` fetches from the tag of its own release, so a nightly's installs that nightly (PLAT-84).
 - The Power panel counts down when the plug goes off by itself; Renew and a menu set the time (PWR-1).
 - The Power panel and the timeline say when a plug is off because its set time ran out (PWR-1).
 - All sound tracks play together, mixed; M and S on their heads mute and solo them, like `view.solo` (FILE-19).

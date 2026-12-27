@@ -17,5 +17,9 @@ path = "src/main.rs"
 [dependencies]
 ve_launch = { workspace = true }
 
+[dev-dependencies]
+serde_json = { workspace = true }
+tempfile = { workspace = true }
+
 [lints]
 workspace = true

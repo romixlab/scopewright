@@ -9088,6 +9088,8 @@ dependencies = [
 name = "sw_launch"
 version = "0.37.0-beta.2"
 dependencies = [
+ "serde_json",
+ "tempfile",
  "ve_launch",
 ]
 
