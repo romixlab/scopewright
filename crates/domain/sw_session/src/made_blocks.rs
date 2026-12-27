@@ -2,7 +2,7 @@
 //! numbers, and the frames of a bus. Each is defined as a recording of it is, so whoever reads such a
 //! track reads these alike.
 
-use crate::made::Unfit;
+use crate::made::{Unfit, WrongTrack};
 use core::num::{NonZeroU16, NonZeroU32};
 use sw_api_types::{SessionTime, TrackId};
 use sw_capture::eventfull_store::{EventsWriter, SeriesWriter, StoreError};
@@ -131,9 +131,9 @@ impl SampleValues<'_> {
     /// Whether a series kept as `element` takes them; `None` is one of values in double precision.
     pub(crate) fn fit(&self, element: Option<PlainElement>) -> Result<(), Unfit> {
         match (self, element) {
-            (Self::Numbers(_), Some(PlainElement::Level)) => Err(Unfit::IsLevels),
+            (Self::Numbers(_), Some(PlainElement::Level)) => Err(Unfit::Track(WrongTrack::IsLevels)),
             (Self::Levels(_), Some(PlainElement::Level)) => Ok(()),
-            (Self::Levels(_), _) => Err(Unfit::NotLevels),
+            (Self::Levels(_), _) => Err(Unfit::Track(WrongTrack::NotLevels)),
             (Self::Numbers(numbers), Some(PlainElement::Single)) if numbers.iter().any(|number| !single(*number).is_finite()) => {
                 Err(Unfit::PastSingle)
             }
@@ -193,9 +193,9 @@ mod tests {
         let (numbers, levels) = (SampleValues::Numbers(&[1.0]), SampleValues::Levels(&[1]));
         assert_eq!(numbers.fit(None), Ok(()));
         assert_eq!(numbers.fit(Some(PlainElement::Single)), Ok(()));
-        assert_eq!(numbers.fit(Some(PlainElement::Level)), Err(Unfit::IsLevels));
+        assert_eq!(numbers.fit(Some(PlainElement::Level)), Err(Unfit::Track(WrongTrack::IsLevels)));
         assert_eq!(levels.fit(Some(PlainElement::Level)), Ok(()));
-        assert_eq!(levels.fit(None), Err(Unfit::NotLevels));
+        assert_eq!(levels.fit(None), Err(Unfit::Track(WrongTrack::NotLevels)));
         assert_eq!(SampleValues::Numbers(&[1e300]).fit(Some(PlainElement::Single)), Err(Unfit::PastSingle));
     }
 

@@ -24,7 +24,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The setting `start.script_tour` opens the demo with its tour as scripts, to read, change and copy (SCR-13).
 - `scripts.entries.here` also tells a script the playhead, whether the timeline plays and how fast, at rest too (SCR-13).
 - Scripts and agents write generated tracks in blocks: levels of digital lines, single-precision numbers, CAN frames (SCR-13).
-- Scripts make noise, PWM levels, filtered numbers, filled outlines and paths a block at a time, the same every run (SCR-13).
+- Scripts make noise, PWM levels, filtered numbers, filled outlines and paths in blocks, the same every run (SCR-13).
 - With `start.script_tour` on, a script makes the demo's tracks, as a job with progress (SCR-13).
 - **Reset the demo** in a project tab's menu brings the demo's shipped scripts and their places back (SCR-13).
 - Example scripts for the timeline, a guide topic for agents, and a page about entries, benches, checks and triggers (SCR-13).

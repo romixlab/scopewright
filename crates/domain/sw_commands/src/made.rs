@@ -183,9 +183,7 @@ fn unfit_answer(unfit: Unfit) -> CallError<CaptureError> {
     match unfit {
         Unfit::OutOfOrder => CallError::Api(CaptureError::OutOfOrder),
         Unfit::NoSpans | Unfit::Backward => CallError::Api(CaptureError::WrongValue),
-        Unfit::IsSeries | Unfit::NotSeries | Unfit::IsLevels | Unfit::NotLevels | Unfit::IsFrames | Unfit::NotFrames => {
-            invalid(0, &unfit.to_string())
-        }
+        Unfit::Track(_) => invalid(0, &unfit.to_string()),
         Unfit::PartOfSample(_) | Unfit::PastSingle => invalid(1, &unfit.to_string()),
         Unfit::PastClock => invalid(2, &unfit.to_string()),
     }

@@ -120,10 +120,8 @@ impl core::error::Error for MadeError {
 /// Why items or samples do not go on a track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Unfit {
-    /// The track holds samples, not items.
-    IsSeries,
-    /// The track holds items, not samples.
-    NotSeries,
+    /// The track holds something else.
+    Track(WrongTrack),
     /// Numbers that are no whole count of samples of this many channels.
     PartOfSample(NonZeroU16),
     /// Samples go on past the end of the session's clock.
@@ -134,23 +132,14 @@ pub enum Unfit {
     NoSpans,
     /// An item ends before it starts.
     Backward,
-    /// The track holds levels, not numbers.
-    IsLevels,
-    /// The track does not hold levels.
-    NotLevels,
     /// A number is past the range of single precision, which the track keeps.
     PastSingle,
-    /// The track holds frames of a bus.
-    IsFrames,
-    /// The track does not hold frames of a bus.
-    NotFrames,
 }
 
 impl core::fmt::Display for Unfit {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::IsSeries => f.write_str("the track holds samples: append_samples fills it"),
-            Self::NotSeries => f.write_str("the track holds items, not samples: append fills it"),
+            Self::Track(wrong) => write!(f, "{wrong}"),
             Self::PartOfSample(channels) => {
                 write!(f, "a sample holds {channels} numbers, one a channel: the last is not whole")
             }
@@ -158,12 +147,38 @@ impl core::fmt::Display for Unfit {
             Self::OutOfOrder => f.write_str("an item starts before the one it follows"),
             Self::NoSpans => f.write_str("only an item on a track of spans has an end"),
             Self::Backward => f.write_str("an item ends before it starts"),
-            Self::IsLevels => f.write_str("the track holds levels: append_levels fills it"),
-            Self::NotLevels => f.write_str("the track holds no levels: only one of Levels takes them"),
             Self::PastSingle => f.write_str("a number is past what single precision holds"),
-            Self::IsFrames => f.write_str("the track holds frames of a bus: append_frames fills it"),
-            Self::NotFrames => f.write_str("the track holds no frames: only one of CanFrames takes them"),
         }
+    }
+}
+
+/// What a track holds that a call does not fill it with.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum WrongTrack {
+    /// The track holds samples, not items.
+    IsSeries,
+    /// The track holds items, not samples.
+    NotSeries,
+    /// The track holds levels, not numbers.
+    IsLevels,
+    /// The track does not hold levels.
+    NotLevels,
+    /// The track holds frames of a bus.
+    IsFrames,
+    /// The track does not hold frames of a bus.
+    NotFrames,
+}
+
+impl core::fmt::Display for WrongTrack {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.write_str(match self {
+            Self::IsSeries => "the track holds samples: append_samples fills it",
+            Self::NotSeries => "the track holds items, not samples: append fills it",
+            Self::IsLevels => "the track holds levels: append_levels fills it",
+            Self::NotLevels => "the track holds no levels: only one of Levels takes them",
+            Self::IsFrames => "the track holds frames of a bus: append_frames fills it",
+            Self::NotFrames => "the track holds no frames: only one of CanFrames takes them",
+        })
     }
 }
 
@@ -386,20 +401,20 @@ impl MadeTrack {
     ///
     /// # Errors
     ///
-    /// [Unfit::NotFrames] for a track of anything else.
+    /// [WrongTrack::NotFrames] for a track of anything else.
     pub fn bus_rate(&self) -> Result<BusRate, MadeError> {
-        self.bus.ok_or_else(|| Unfit::NotFrames.into())
+        self.bus.ok_or_else(|| Unfit::Track(WrongTrack::NotFrames).into())
     }
 
     /// Refuses a track that holds no items a script tells.
     ///
     /// # Errors
     ///
-    /// [Unfit::IsSeries] for one of samples, [Unfit::IsFrames] for one of a bus.
+    /// [WrongTrack::IsSeries] for one of samples, [WrongTrack::IsFrames] for one of a bus.
     pub fn takes_told(&self) -> Result<(), MadeError> {
         match (self.pace, self.bus) {
-            (Some(_), _) => Err(Unfit::IsSeries.into()),
-            (None, Some(_)) => Err(Unfit::IsFrames.into()),
+            (Some(_), _) => Err(Unfit::Track(WrongTrack::IsSeries).into()),
+            (None, Some(_)) => Err(Unfit::Track(WrongTrack::IsFrames).into()),
             (None, None) => Ok(()),
         }
     }
@@ -407,7 +422,7 @@ impl MadeTrack {
     /// Whether every item of `items` fits after the last one.
     pub(crate) fn check(&self, items: &[MadePayload]) -> Result<(), MadeError> {
         if self.pace.is_some() {
-            return Err(Unfit::IsSeries.into());
+            return Err(Unfit::Track(WrongTrack::IsSeries).into());
         }
         let mut last = self.last;
         for item in items {
@@ -452,7 +467,7 @@ impl MadeTrack {
 
     /// Where the track stands once it holds `samples` too.
     fn paced(&self, samples: &MadeSamples<'_>) -> Result<Pace, MadeError> {
-        let pace = self.pace.ok_or(Unfit::NotSeries)?;
+        let pace = self.pace.ok_or(Unfit::Track(WrongTrack::NotSeries))?;
         samples.values.fit(self.element)?;
         let more = samples.values.count(pace.channels)?;
         if samples.values.is_empty() {

@@ -148,8 +148,8 @@ impl Tapes {
     ///
     /// # Errors
     ///
-    /// As [Self::made_track]. [Unfit::NotSeries] for a track of items, [Unfit::PartOfSample] for numbers that
-    /// leave a sample unfinished, [Unfit::OutOfOrder] for a time before the last sample ended,
+    /// As [Self::made_track]. [WrongTrack::NotSeries](crate::WrongTrack::NotSeries) for a track of items,
+    /// [Unfit::PartOfSample] for numbers that leave a sample unfinished, [Unfit::OutOfOrder] for a time before the last sample ended,
     /// [Unfit::PastClock] past the end of the clock. [MadeError::Full] as [Self::append_made], and
     /// [MadeError::Store] when the store refuses them.
     pub fn append_samples(
