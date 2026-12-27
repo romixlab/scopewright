@@ -16,6 +16,8 @@ pub const TRACE_SAMPLES: Count<Sample, u16> = Count::new(160);
 /// How much older than the newest reading one may be and still belongs to the same run of the device. The samples of a
 /// batch come up to 0.1 s after a single value taken later; a device that restarted needs longer than this to be found.
 const LATE_MAX: Millis<u32> = Millis::new(1_000);
+/// Most readings whose power is kept: as many as a panel takes changes in one frame, so it misses none between two.
+const POWERS_MAX: Count<Sample, u16> = Count::new(1_024);
 /// The shortest and the longest time between two readings.
 const READING_TIMES: (Millis<u32>, Millis<u32>) = (Millis::new(50), Millis::new(500));
 
@@ -32,6 +34,7 @@ pub struct Meter {
     pub deadband: Option<MeterDeadband>,
     /// The readings of the last [TRACE].
     pub trace: Trace,
+    powers: Powers,
 }
 
 impl Model for Meter {
@@ -46,7 +49,8 @@ impl Model for Meter {
         match value.name.as_str() {
             "meter.reading" => {
                 let reading: MeterReading = value.read()?;
-                if self.trace.push(value.at, &reading) {
+                self.trace.push(value.at, &reading);
+                if self.powers.push(value.at, power(&reading)) {
                     self.reading = Some(reading);
                 }
             }
@@ -63,6 +67,55 @@ impl Meter {
     /// The power now: VBUS in times the current.
     pub fn power(&self) -> Option<Watt> {
         self.reading.as_ref().map(power)
+    }
+
+    /// The power of each reading after the one the device took at `last`, oldest first and with its time on the device's
+    /// clock: what a panel has not put on its lane yet. All that are kept without a `last`, and after a restart of the
+    /// device. A reading without a time has no place on a lane and is not among them.
+    pub fn powers_after(&self, last: Option<Second>) -> impl Iterator<Item = (Second, Watt)> {
+        self.powers.after(last)
+    }
+}
+
+/// Whether a device whose clock said `before` started again before it said `now`.
+fn is_restart(before: Second, now: Second) -> bool {
+    before.to_f64() - now.to_f64() > Second::from(LATE_MAX).to_f64()
+}
+
+/// The power of the last readings, each at its time on the device's clock, by time.
+#[derive(Debug, Clone, Default)]
+struct Powers(VecDeque<(Second, Watt)>);
+
+impl Powers {
+    /// Adds `power`, of a reading taken at `at`; whether that reading is the newest. One without a time is, and is not kept.
+    ///
+    /// A single value and the samples of a batch come in no fixed order, so a late one goes to its place. One more than
+    /// [LATE_MAX] older starts anew: the device restarted.
+    fn push(&mut self, at: Option<Second>, power: Watt) -> bool {
+        let Some(at) = at else { return true };
+        if self.0.back().is_some_and(|&(newest, _)| is_restart(newest, at)) {
+            self.0.clear();
+        }
+        let place = self.until(at);
+        let is_newest = place == self.0.len();
+        self.0.insert(place, (at, power));
+        if self.0.len() > usize::from(POWERS_MAX.get()) {
+            self.0.pop_front();
+        }
+        is_newest
+    }
+
+    /// Those after `last`; all of them without one, and where the device restarted since.
+    fn after(&self, last: Option<Second>) -> impl Iterator<Item = (Second, Watt)> {
+        let newest = self.0.back().map(|&(at, _)| at);
+        let is_same_run = |last: &Second| newest.is_some_and(|newest| !is_restart(*last, newest));
+        let from = last.filter(is_same_run).map_or(0, |last| self.until(last));
+        self.0.range(from..).copied()
+    }
+
+    /// How many were taken at `at` or before.
+    fn until(&self, at: Second) -> usize {
+        self.0.partition_point(|(taken, _)| taken.to_f64() <= at.to_f64())
     }
 }
 
@@ -224,6 +277,65 @@ mod tests {
         let trace = meter.trace.current();
         assert!((1.9..2.2).contains(&trace[0]), "8 s back: {}", trace[0]);
         assert!(meter.trace.points.len() <= usize::from(TRACE_SAMPLES.get()) + 2);
+    }
+
+    /// The times of what [Meter::powers_after] gives.
+    fn times(meter: &Meter, last: Option<f32>) -> Vec<f64> {
+        meter.powers_after(last.map(Second::base)).map(|(at, _)| at.to_f64()).collect()
+    }
+
+    #[test]
+    fn the_power_of_each_reading_is_told_once_at_its_time() {
+        let mut meter = Meter::default();
+        meter.take(&told(10.0, 0.1)).expect("a reading");
+        meter.take(&told(11.0, -0.2)).expect("a reading");
+        let powers: Vec<_> = meter.powers_after(None).map(|(at, power)| (at.to_f64(), power.to_f64())).collect();
+        assert_eq!(powers.len(), 2);
+        assert!((powers[0].1 - 0.5).abs() < 1e-6, "{powers:?}");
+        assert!((powers[1].1 + 1.0).abs() < 1e-6, "what flows back is negative: {powers:?}");
+        assert_eq!(times(&meter, Some(10.0)), [11.0]);
+        assert_eq!(times(&meter, Some(11.0)), [0.0; 0], "nothing is told twice");
+        assert_eq!(meter.power(), Some(power(&reading(-0.2))));
+    }
+
+    #[test]
+    fn after_a_restart_only_the_new_powers_are_told() {
+        let mut meter = Meter::default();
+        meter.take(&told(100.0, 0.1)).expect("a reading");
+        meter.take(&told(0.5, 0.3)).expect("a reading");
+        assert_eq!(meter.reading, Some(reading(0.3)), "the newest is the one after the restart");
+        assert_eq!(times(&meter, Some(100.0)), [0.5]);
+        assert_eq!(times(&meter, None), [0.5]);
+    }
+
+    #[test]
+    fn a_late_power_goes_to_its_place_and_does_not_show_as_the_newest() {
+        let mut meter = Meter::default();
+        for (at, amps) in [(20.0, 0.1), (21.0, 0.2), (20.5, 0.9), (22.0, 0.3)] {
+            meter.take(&told(at, amps)).expect("a reading");
+            assert_ne!(meter.reading, Some(reading(0.9)), "the newest is shown");
+        }
+        assert_eq!(times(&meter, None), [20.0, 20.5, 21.0, 22.0]);
+    }
+
+    #[test]
+    fn a_reading_without_a_time_is_shown_and_has_no_place_on_a_lane() {
+        let mut meter = Meter::default();
+        let untimed = Value::of("meter.reading", None, &reading(0.4)).expect("a reading");
+        meter.take(&untimed).expect("a reading");
+        assert_eq!(meter.reading, Some(reading(0.4)));
+        assert_eq!(times(&meter, None), [0.0; 0]);
+    }
+
+    #[test]
+    fn a_model_nobody_asks_for_powers_keeps_only_the_last_ones() {
+        let mut meter = Meter::default();
+        for step in 0..2_000_u16 {
+            meter.take(&told(f32::from(step), 0.1)).expect("a reading");
+        }
+        let kept = times(&meter, None);
+        assert_eq!(kept.len(), usize::from(POWERS_MAX.get()));
+        assert_eq!(kept.last(), Some(&1_999.0));
     }
 
     #[test]
