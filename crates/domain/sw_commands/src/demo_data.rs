@@ -3,10 +3,12 @@
 //! The script is put into the project and run as any other of the person, whose click starts it. It has its own seed and
 //! computes with basic arithmetic alone, so its tables are the same on every PC.
 
+use futures_lite::StreamExt as _;
 use sw_api::Caller;
 use sw_api_types::DataPathOwned;
 use sw_script_api::{
-    CheckReportOwned, NewScriptOwned, ScriptId, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptUse, Scripts as _, ScriptsError,
+    CheckReportOwned, NewScriptOwned, ScriptId, ScriptRunId, ScriptRunOn, ScriptRunSpec, ScriptRunStateOwned, ScriptUse, Scripts as _,
+    ScriptsError,
 };
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -20,20 +22,21 @@ const FIRST: &str = "data/example/converter";
 /// All it may call: the click stands for this list and no longer one.
 const CALLS: [&str; 3] = ["data.create", "data.append", "data.finish"];
 
-/// The example data on its way: the run that makes it, and the table to show first.
+/// The example data: the run that made it, and the table to show first.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ExampleData {
     /// The run of the script.
     pub run: ScriptRunId,
-    /// Where the first table will lie.
+    /// Where the first table lies.
     pub first: DataPathOwned,
 }
 
-/// Puts the script of the example data into the project of `caller` and runs it.
+/// Puts the script of the example data into the project of `caller` and runs it to its end.
 ///
 /// # Errors
 ///
-/// As `scripts.create` and `scripts.run`: a script of its name is there already, or the app runs none.
+/// As `scripts.create` and `scripts.run`: a script of its name is there already, or the app runs none. Unavailable with the
+/// script's own words when it ended early. The script is then gone, so the next try starts anew.
 pub async fn put_example_data(caller: &Caller) -> Result<ExampleData, CallError<ScriptsError>> {
     let new = NewScriptOwned {
         name: MaxLen::new(NAME.to_owned()).expect("the name is short"),
@@ -47,14 +50,14 @@ pub async fn put_example_data(caller: &Caller) -> Result<ExampleData, CallError<
             Ok(ExampleData { run, first })
         }
         Err(error) => {
-            // it made nothing, so nothing of it stays; why it did not run matters more than a script left behind
+            // why it did not run to its end matters more than a script left behind
             drop(caller.scripts().remove(&caller.cx(), script).await);
             Err(error)
         }
     }
 }
 
-/// Runs `script` where it does what its text here does.
+/// Runs `script` to its end where it does what its text here does.
 async fn run(caller: &Caller, script: ScriptId) -> Result<ScriptRunId, CallError<ScriptsError>> {
     let report = caller.scripts().check(&caller.cx(), script).await?;
     if !is_as_shipped(&report) {
@@ -66,7 +69,16 @@ async fn run(caller: &Caller, script: ScriptId) -> Result<ScriptRunId, CallError
         on: ScriptRunOn::Session,
         seen: Some(report.list),
     };
-    caller.scripts().run(&caller.cx(), spec).await
+    let run = caller.scripts().run(&caller.cx(), spec).await?;
+    let ((), mut events) = caller.scripts().follow(&caller.cx(), run).await?.map_err(CallError::Api)?;
+    // it ends with the run
+    while events.next().await.is_some() {}
+    let ended = caller.scripts().status(&caller.cx(), run).await?;
+    match ended.state {
+        ScriptRunStateOwned::Done => Ok(run),
+        ScriptRunStateOwned::Failed { error } => Err(Error::unavailable(error.message.into_inner()).into()),
+        _ => Err(Error::unavailable("its script was stopped").into()),
+    }
 }
 
 /// Whether `report` lists only what the script calls as it comes with the app.

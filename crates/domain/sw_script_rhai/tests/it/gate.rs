@@ -511,7 +511,7 @@ fn a_call_that_nobody_allowed_leaves_nothing_to_take_back() {
 }
 
 /// Rhai in a process that ends once the script is through, before any `on_end`.
-struct Dies;
+pub(crate) struct Dies;
 
 impl Language for Dies {
     fn check(&self, text: &str, used_as: ScriptUse, table: &Table) -> Checked {

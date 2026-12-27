@@ -1,7 +1,7 @@
 //! A file read by any module of readers: a look at it, and its parts taken in (DATA-15).
 
 use super::error::{FileChange, ImportError};
-use super::file::{Asked, FileBytes, info, version};
+use super::file::{Asked, FileBytes, file_info, version};
 use super::first::{Firsts, Goes};
 use super::importer::Importer;
 use super::job::{Imported, Progress};
@@ -52,7 +52,7 @@ impl<'a> Work<'a> {
     fn begin(&self, asked: &mut Asked<'_>, read_as: &ReadAs) -> Result<(Opening<'a>, FoundOwned), ImportError> {
         let request = RequestOwned {
             reader: read_as.reader.reader.clone(),
-            file: info(&*asked.file),
+            file: file_info(&*asked.file),
             settings: read_as.settings.clone(),
         };
         self.done.set(None);

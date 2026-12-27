@@ -7,7 +7,7 @@ use std::sync::Arc;
 use sw_actors::{Actors, Settings};
 use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_session_api::{Project as _, ProjectPathOwned, Session as _};
-use sw_commands::{Commands, Limits};
+use sw_commands::{Commands, Limits, SettledTasks};
 use sw_data_ui::{Api, DataPanel};
 use sw_session_host::{Clock, Tasks, Threads};
 use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
@@ -76,10 +76,12 @@ pub(crate) fn panel() -> Harness<'static, DataPanel> {
     settled(PAGE, DataPanel::new)
 }
 
-/// The page that `make` makes over a new session, of `size`, settled.
+/// The page that `make` makes over a new session, of `size`, settled: each frame waits for the work it started, so no count
+/// of frames decides a test.
 pub(crate) fn settled(size: egui::Vec2, make: impl FnOnce(Api) -> DataPanel) -> Harness<'static, DataPanel> {
-    let (api, manual) = api();
-    let mut h = sw_ui_testkit::settled(size, manual, DataPanel::ui, make(api));
+    let tasks = Arc::new(SettledTasks::new());
+    let (api, manual) = api_on(tasks.clone());
+    let mut h = sw_ui_testkit::settled_with(size, (manual, tasks), DataPanel::ui, make(api));
     ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
