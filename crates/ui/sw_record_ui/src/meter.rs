@@ -12,7 +12,7 @@ use sw_settings::RecordSettings;
 use ve_theme::props::Checkbox;
 use ve_theme::{Tip, Tokens, Tone, UiExt as _, number_font};
 use ww_api::prelude::MaxLen;
-use ww_si::{Index, Millis};
+use ww_si::{Index, Millis, Percent};
 
 /// The numbers under a large level, in decibels.
 const AXIS_DB: [f64; 6] = [-90.0, -60.0, -40.0, -24.0, -6.0, 0.0];
@@ -409,6 +409,28 @@ impl Row<'_> {
     fn silence(&self, look: &Look) -> Option<String> {
         look.level.is_none().then(|| silence(self.refused))
     }
+}
+
+/// Draws the one `level` of a voice, its loudest sample against full scale, as the bar of a sound in a row; its response.
+pub(crate) fn voice(ui: &mut Ui, level: Percent<u8>) -> Response {
+    let (scale, settings) = (Scale::Sound, RecordSettings::default());
+    // no level at all is minus infinity, which stands at the low end
+    let loud = 20.0 * (f64::from(level.get()) / 100.0).log10();
+    let share = scale.share(loud.max(-1e3));
+    let tone = if loud > db(settings.level_zone().1) {
+        Tone::Warn
+    } else {
+        Tone::Good
+    };
+    let look = Look {
+        level: Some(Level { peak: share, average: share, held: None }),
+        number: String::new(),
+        tone,
+    };
+    let height = Size::Row.bar();
+    let (bar, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), Sense::hover());
+    paint(ui, &ui.tokens(), bar, &look, &scale, Told { scale: None, settings: &settings });
+    response
 }
 
 /// What a meter says while nothing is heard, with the reason it was `refused` for.

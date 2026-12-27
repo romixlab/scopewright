@@ -23,6 +23,7 @@ use super::offers;
 use super::wait::{self, Next, Seen, WAITS_MAX, Wait, WaitId, Watch, What};
 use crate::pictures::{Lasso, Pictures};
 use crate::scene::{self, Shown, Tile};
+use crate::videos::shown;
 
 /// The title of the notice about a selection no agent got.
 const NOT_GIVEN: &str = "The selection was not given";
@@ -76,6 +77,10 @@ pub(crate) struct Areas {
     waits: Vec<Wait>,
     /// A picture being made ready for the clipboard of its window.
     copying: Option<(WindowId, Promise<ColorImage, String>)>,
+    /// The films of areas that are about to begin.
+    filming: Vec<(WindowId, shown::Starting)>,
+    /// The microphones of those dragged with the film tool, until their films begin.
+    voices: Vec<(DrawingId, sw_video_ui::Chosen)>,
     /// The last number of a drawing or a wait.
     last: u64,
 }
@@ -105,9 +110,11 @@ impl Areas {
         self.take_up(around, &windows);
         let told = (sw_timeline_ui::take_area_made(ctx), sw_timeline_ui::take_area_wanted(ctx));
         self.follow_made(around, &windows, told);
+        self.take_up_filmed(around, &windows);
         self.follow_photo(around, &windows);
         let mut acts = self.follow_chosen(around);
         self.follow_copying(ctx, &windows);
+        self.follow_filming(ctx, &windows);
         if let Some((session, what)) = sw_timeline_ui::take_agent_wanted(ctx) {
             let window = WindowId::of(ctx);
             match self.start(window, (What::Selection(session, what), None)) {
@@ -134,6 +141,16 @@ impl Areas {
         }
     }
 
+    /// Takes up what the person dragged with the film tool: it is filmed once its area is kept.
+    fn take_up_filmed(&mut self, around: &Around<'_>, windows: &[Shown]) {
+        let Some(shown::Dragged { window, outline, voice }) = shown::take_dragged(around.ctx) else {
+            return;
+        };
+        let drawing = self.aside(around, windows, (None, window, outline));
+        self.voices.extend(voice.map(|voice| (drawing.id, voice)));
+        self.act_on(around.ctx, drawing, Choice::RecordVideo);
+    }
+
     /// Lets go of the area: a selection on a timeline is the only one now. What was chosen for an area is still done.
     fn leave_area(&mut self) {
         // one a timeline may yet take is newer than that selection
@@ -150,14 +167,14 @@ impl Areas {
         // of the one before, when another was made since
         let wanted = wanted.and_then(|wanted| self.want(around.ctx, wanted));
         if let Some(AreaMade { session, window, outline, number }) = made {
-            let drawing = self.on_timeline(around, windows, (session, window, outline));
+            let drawing = self.aside(around, windows, (Some(session), window, outline));
             self.made.add(number, drawing);
         }
         let Some(wanted) = wanted.and_then(|wanted| self.want(around.ctx, wanted)) else {
             return;
         };
         let AreaWanted { session, window, outline, choice, .. } = wanted;
-        let drawing = self.on_timeline(around, windows, (session, window, outline));
+        let drawing = self.aside(around, windows, (Some(session), window, outline));
         self.act_on(around.ctx, drawing, choice);
     }
 
@@ -174,12 +191,13 @@ impl Areas {
         None
     }
 
-    /// The selection of a timeline of the project `session` at `outline` in `window`, its picture on the way.
-    fn on_timeline(&mut self, around: &Around<'_>, windows: &[Shown], of: (SessionId, WindowId, Outline)) -> Selection {
+    /// What a timeline of the project `session` selected at `outline` in `window`, or the film tool took there: never the
+    /// app's own selection. Its picture is on the way.
+    fn aside(&mut self, around: &Around<'_>, windows: &[Shown], of: (Option<SessionId>, WindowId, Outline)) -> Selection {
         let (session, window, outline) = of;
         let ask = asks::want_told(around.ctx, window, outline.clone());
-        let selected = self.selected(around, windows, (window, outline, ask), Some(session));
-        // the timeline has the selection: it never comes back as the app's
+        let selected = self.selected(around, windows, (window, outline, ask), session);
+        // it never comes back as the app's selection
         Selection { is_area: true, is_left: true, ..selected }
     }
 
@@ -319,7 +337,11 @@ impl Areas {
     fn follow_chosen(&mut self, around: &Around<'_>) -> Vec<Act> {
         let mut ready: Vec<Selection> = self.acting.extract_if(.., |drawing| !drawing.is_waiting()).collect();
         ready.extend(self.made.take_ready());
-        ready.into_iter().filter_map(|drawing| self.do_chosen(around, drawing)).collect()
+        let acts = ready.into_iter().filter_map(|drawing| self.do_chosen(around, drawing)).collect();
+        // the microphone of one that was not kept is let go
+        let acting = &self.acting;
+        self.voices.retain(|(id, _)| acting.iter().any(|drawing| drawing.id == *id));
+        acts
     }
 
     /// Does what the person chose for `selection`, whose area is kept or failed.
@@ -355,6 +377,13 @@ impl Areas {
             }
             Choice::CopyPicture => {
                 self.copying = Some((selection.spot.window, offers::copied((around.commands, around.calls), area)));
+                None
+            }
+            Choice::RecordVideo => {
+                let at = self.voices.iter().position(|(id, _)| *id == selection.id);
+                let voice = at.map(|at| self.voices.swap_remove(at).1);
+                let starting = shown::film_area(around.ctx, (around.commands, around.calls), area, voice);
+                self.filming.push((selection.spot.window, starting));
                 None
             }
         }
@@ -464,6 +493,18 @@ impl Areas {
         self.copying = None;
     }
 
+    /// Tells why a film of an area did not begin; one that did has its chip.
+    fn follow_filming(&mut self, ctx: &Context, windows: &[Shown]) {
+        self.filming.retain_mut(|(window, starting)| {
+            let Some(begun) = starting.take() else { return true };
+            if let Err(why) = begun {
+                let title = shown::NOT_STARTED;
+                board::tell(ctx, open_one(ctx, *window, windows), Note { title, why: text(why) });
+            }
+            false
+        });
+    }
+
     /// Tells the windows what to draw.
     fn show(&self, around: &Around<'_>) {
         let picked = self.selection.as_ref().filter(|selection| selection.is_area);
@@ -481,6 +522,7 @@ impl Areas {
             start_agent: offers::can_start(),
             report: Ok(()),
             picture: offers::can_copy(),
+            video: offers::can_film(),
         };
         sw_timeline_ui::offer_on_selections(around.ctx, offer);
     }
