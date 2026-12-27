@@ -61,6 +61,8 @@ egui-wgpu = { workspace = true, features = ["fragile-send-sync-non-atomic-wasm"]
 wgpu = { workspace = true, features = ["webgpu"] }
 
 [dev-dependencies]
+# the runtime the tests step by hand, reached through ve_basics
+im_promise = { workspace = true, features = ["test-support"] }
 # the change feeds the tests make
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }

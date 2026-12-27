@@ -9268,6 +9268,7 @@ dependencies = [
  "egui-wgpu",
  "futures-channel",
  "futures-lite",
+ "im_promise",
  "inventory",
  "jiff",
  "serde",
