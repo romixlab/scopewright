@@ -24,7 +24,8 @@ const TEXT: &str = "Script text";
 /// The file of the own text in the app's folder.
 const TEXT_FILE: &str = "start-page.rhai";
 /// A page that plays until it is ended.
-const PLAYS: &str = "let clock = tracks.add(\"My clock\", \"V\");\nloop { sleep(0.05); }\n";
+const PLAYS: &str =
+    "capture.create_tracks(#{ tracks: [#{ name: \"My clock\", kind: \"Points\", unit: \"V\" }] });\nloop { sleep(q(\"50 ms\")); }\n";
 
 /// The app at home in `folder`: its settings and its start page are kept there, and no variable or flag of this PC has a part.
 fn at_home(folder: &Path, session: &TestSession) -> Harness<'static, Settled> {
@@ -50,8 +51,12 @@ fn kept(folder: &Path, text: &str) {
 /// Picks `entry` of the start page's menu.
 fn pick(h: &mut Harness<'static, Settled>, entry: &str) {
     until(h, "the menu of the start page", |h| h.query_by_label(MENU).is_some());
+    // in the frame where one page takes the place of another the menu stands elsewhere
+    h.run_steps(2);
     h.get_by_label(MENU).click();
     until(h, entry, |h| h.query_by_label(entry).is_some());
+    // the first frame of a menu only measures it: from the second on it is in its place
+    h.run_steps(2);
     h.get_by_label(entry).click();
     h.run_steps(2);
 }
@@ -70,10 +75,14 @@ fn a_start_page_is_designed_tried_and_used_and_the_others_chosen_again() {
         Some(1),
         "the text to begin from plays at once"
     );
+    until(&mut h, "a track of the page", |h| h.query_all_by_label("Lane settings").count() > 0);
+    h.run_steps(4);
+    h.get_by_label("playhead empty");
 
     h.get_by_label(TEXT).focus();
     h.run_steps(2);
     h.get_by_label(TEXT).type_text("\n// mine\n");
+    h.run_steps(2);
     until(&mut h, "the check of the changed text", |h| !h.get_by_label(TRY).accesskit_node().is_disabled());
     h.get_by_label(TRY).click();
     until(&mut h, "the changed text plays", |_| {
@@ -109,8 +118,8 @@ fn a_refused_command_shows_its_reason_and_cannot_be_used() {
     until(&mut h, "the script's tile as a start page", |h| h.query_by_label(USE).is_some());
     h.get_by_label(TEXT).focus();
     h.run_steps(2);
-    h.get_by_label(TEXT).type_text("\ndevices.list();\n");
-    until(&mut h, "the refusal", |h| h.query_by_label_contains("refused").is_some());
+    h.get_by_label(TEXT).type_text("\nscripts.list();\n");
+    until(&mut h, "the refusal", |h| h.query_by_label("1 thing is refused").is_some());
     assert!(h.get_by_label(USE).accesskit_node().is_disabled(), "a page the check refuses is not used");
     assert!(h.get_by_label(TRY).accesskit_node().is_disabled());
 }
@@ -124,7 +133,7 @@ fn a_page_that_fails_leaves_the_ways_to_start_working() {
         h.query_by_label_contains("Your start page stopped at line 2").is_some()
     });
     h.get_by_label(EMPTY_TITLE);
-    h.get_by_label("Edit");
+    h.get_by_label("Edit page");
     h.get_by_label("Use the shipped one").click();
     until(&mut h, "the shipped page", |h| h.query_by_label(DEMO_TITLE).is_some());
 }

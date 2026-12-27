@@ -535,11 +535,7 @@ impl Widget for TimelinePanel {
         self.places.keep(drawn, now.records);
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
         // the loop at rest, or in another timeline
-        let state = self
-            .start
-            .transport()
-            .unwrap_or_else(|| transport::State::of(&drawn.view, drawn.run(now), now.records));
-        transport::publish(ui.ctx(), key, state);
+        self.start.publish(ui.ctx(), key, || transport::State::of(&drawn.view, drawn.run(now), now.records));
         let (mut chosen, not_drawn) = chosen(ui, shown, card);
         let scripted = scripts::after(&mut self.scripts, (ui, self.api.as_ref(), &commands), (drawn, now), &mut chosen.0);
         hints::tell_start(ui.ctx(), session.id);

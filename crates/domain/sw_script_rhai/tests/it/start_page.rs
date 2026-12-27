@@ -7,6 +7,7 @@ use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
 use sw_api::sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_api::sw_layouts_api::Layouts as _;
+use sw_api_types::WidgetRefOwned;
 use sw_commands::{STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageShown, StageState, StageStop, StartKeeper, StartStage};
 use sw_script_api::ScriptRunStateOwned;
 use sw_script_api::{FindingOwned, Scripts as _, ScriptsError, Severity, Start as _, StartChoiceOwned, StartPageOwned, StartPlays};
@@ -22,8 +23,8 @@ let made = capture.create_tracks(#{ tracks: [
 ] });
 for track in made { capture.append_samples(track, [0.0, 1.0, 0.0], ()); }
 let side = |track| #{ run: track.run, track: track.track, channel: 0 };
-let view = layouts.open_widget("xy-view", #{ Pair: #{ x: side.call(made[0]), y: side.call(made[1]) } }, "Beside", 1, 40);
-layouts.tiles.arrange([#{ Enlarge: view.tile }]);
+let beside = layouts.open_widget("xy-view", #{ Pair: #{ x: side.call(made[0]), y: side.call(made[1]) } }, "Beside", 1, q("40 %"));
+layouts.tiles.arrange([#{ Enlarge: beside.tile }]);
 sleep(q("1 h"));
 "#;
 
@@ -42,13 +43,29 @@ fn shown(bench: &Bench, stage: &StartStage) -> StageShown {
     })
 }
 
+/// The first widget the script opened on the stage, once it did.
+#[track_caller]
+fn widget_of(bench: &Bench, stage: &StartStage, on: &StageShown) -> WidgetRefOwned {
+    bench.until(|| {
+        if let StageState::Stopped(stop) = stage.state() {
+            panic!("it plays on: {stop:?}");
+        }
+        let root = on.desk.root()?;
+        root.tiles().into_iter().find_map(|tile| on.desk.widget(tile))
+    })
+}
+
 /// Why `text` stopped.
 #[track_caller]
 fn stopped(bench: &Bench, text: &str) -> StageStop {
     let stage = play(bench, text);
-    bench.until(|| match stage.state() {
-        StageState::Stopped(stop) => Some(stop),
-        StageState::Checks | StageState::Plays(_) => None,
+    bench.until(|| {
+        // on screen, as in a window: one nobody sees is held
+        stage.drawn();
+        match stage.state() {
+            StageState::Stopped(stop) => Some(stop),
+            StageState::Checks | StageState::Plays(_) => None,
+        }
     })
 }
 
@@ -63,10 +80,7 @@ fn a_scene_plays_on_a_session_of_its_own_and_nothing_of_it_reaches_the_persons()
     let bench = Bench::new();
     let stage = play(&bench, SCENE);
     let on = shown(&bench, &stage);
-    let xy = bench.until(|| {
-        let root = on.desk.root()?;
-        root.tiles().into_iter().find_map(|tile| on.desk.widget(tile))
-    });
+    let xy = widget_of(&bench, &stage, &on);
     assert_eq!(xy.kind.as_str(), "xy-view");
     assert_eq!(track_count(&on.commands), 2, "both tracks are on the stage");
     assert_eq!(track_count(&bench.commands), 0, "the person's project has none of them");
@@ -81,6 +95,11 @@ fn a_scene_plays_on_a_session_of_its_own_and_nothing_of_it_reaches_the_persons()
 #[test]
 fn the_page_to_begin_ones_own_from_passes_and_plays() {
     let bench = Bench::new();
+    // as the app makes the script of it
+    let text = format!("{}\n{}", sw_script::head::first_line(), sw_script::unasked::SAMPLE);
+    let text = MaxLen::new(text).expect("short");
+    let found = block_on(bench.served.scripts().start().check(&person(), text)).expect("it is checked");
+    assert!(found.is_empty(), "the check has nothing to say of it: {found:?}");
     let stage = play(&bench, sw_script::unasked::SAMPLE);
     let on = shown(&bench, &stage);
     let samples = bench.until(|| {
@@ -89,6 +108,8 @@ fn the_page_to_begin_ones_own_from_passes_and_plays() {
         page.tracks.iter().find(|track| track.name.as_str() == "sine").map(|track| track.name.to_string())
     });
     assert_eq!(samples, "sine");
+    let beside = widget_of(&bench, &stage, &on);
+    assert_eq!(beside.kind.as_str(), "xy-view");
     assert!(matches!(stage.state(), StageState::Plays(_)));
 }
 
@@ -141,7 +162,7 @@ fn a_name_made_as_the_script_runs_is_refused_then() {
 
 #[test]
 fn a_script_that_never_waits_is_stopped() {
-    let bench = Bench::new();
+    let bench = Bench::on_a_fast_clock();
     let stop = stopped(&bench, "let n = 0;\nloop { n += 1; }");
     assert!(!stop.message.is_empty(), "it says why: {stop:?}");
 }
@@ -153,7 +174,7 @@ fn a_page_has_room_for_so_many_tiles_and_tracks() {
     assert!(stop.message.contains(&format!("at most {STAGE_TILES_MAX} tiles")), "{stop:?}");
     let stop = stopped(
         &bench,
-        "loop { capture.create_tracks(#{ tracks: [#{ name: \"a\", kind: \"Points\", unit: \"V\" }] }); }",
+        "let one = #{ name: \"a\", kind: \"Points\", unit: \"V\" };\nloop { capture.create_tracks(#{ tracks: [one, one, one, one] }); }",
     );
     assert!(stop.message.contains(&format!("at most {STAGE_TRACKS_MAX} tracks")), "{stop:?}");
 }
@@ -213,7 +234,7 @@ fn the_person_alone_sets_the_page_and_only_one_that_passes() {
     let start = scripts.start();
     let own = || StartChoiceOwned::Own(text("view.get();"));
     let refused = block_on(start.set(&agent(), own())).expect_err("an agent sets no start page");
-    assert!(matches!(refused, CallError::Common(_)), "{refused:?}");
+    assert!(matches!(refused, CallError::Denied(_)), "{refused:?}");
     let faulty = block_on(start.set(&person(), StartChoiceOwned::Own(text("scripts.list();")))).expect_err("it would be refused");
     assert!(matches!(faulty, CallError::Api(ScriptsError::Faulty { .. })), "{faulty:?}");
     assert_eq!(block_on(start.get(&person())).expect("readable").plays, StartPlays::Shipped, "nothing changed");

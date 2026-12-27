@@ -177,7 +177,7 @@ impl Process {
             tries: Arc::default(),
             charts: sw_session_host::at_once::AtOnce::default(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
-            sessions: Mutex::new(Sessions::new(Arc::new(first))),
+            sessions: Mutex::new(Sessions::new(first.id, Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]

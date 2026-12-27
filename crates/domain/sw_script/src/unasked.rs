@@ -159,7 +159,7 @@ fn refused(what: &str, why: &str) -> String {
 fn reason(name: &str) -> &'static str {
     let (area, rest) = name.split_once('.').unwrap_or((name, ""));
     match (area, rest) {
-        (DEVICES | "hub" | "firmware", _) => "it reaches a device",
+        (DEVICES | "devices_keys" | "hub" | "firmware", _) => "it reaches a device",
         ("updates" | "reports", _) => "it reaches the network",
         ("actors", _) => "it reaches agents or permissions",
         ("scripts", _) => "it reaches other scripts",
@@ -214,13 +214,27 @@ fn finding(call: &Named, table: &Table) -> Option<Noted> {
 
 /// The areas of the app's own commands.
 const APP_AREAS: &[&str] = &[
-    "actors", "areas", "capture", "charts", "data", "firmware", "hub", "layouts", "library", "picture", "reports", "scripts", "session",
-    "updates", "view",
+    "actors",
+    "areas",
+    "capture",
+    "charts",
+    "data",
+    "devices_keys",
+    "firmware",
+    "hub",
+    "layouts",
+    "library",
+    "picture",
+    "reports",
+    "scripts",
+    "session",
+    "updates",
+    "view",
 ];
 
 #[cfg(test)]
 mod tests {
-    use super::{APP_AREAS, NOT_NAMED, UNASKED, check, findings};
+    use super::{APP_AREAS, NOT_NAMED, UNASKED, check, findings, reason};
     use crate::Table;
     use crate::fake::{api, fake_table};
     use crate::language::{Checked, Named};
@@ -258,8 +272,8 @@ mod tests {
         let paths = commands(&api);
         for (path, ids) in &paths {
             let refused = check(&api, ids, &NO_ARGS).err();
-            // a listed one whose arguments are looked into says that they are missing
-            let by_name = refused.as_ref().is_some_and(|why| !why.contains("its arguments cannot be read"));
+            // a listed one whose arguments are looked into refuses the call for them
+            let by_name = refused.as_ref().is_some_and(|why| why.ends_with(reason(path)));
             assert_eq!(!by_name, UNASKED.contains(&path.as_str()), "`{path}`: {refused:?}");
         }
         for name in UNASKED {

@@ -10,8 +10,11 @@ let made = capture.create_tracks(#{ tracks: [
 ] });
 
 // one drawn against the other, right of the timeline
-let side = |track| #{ run: track.run, track: track.track, channel: 0 };
-layouts.open_widget("xy-view", #{ Pair: #{ x: side.call(made[0]), y: side.call(made[1]) } }, "Beside", 1, 40);
+fn first_channel(track) {
+    #{ run: track.run, track: track.track, channel: 0 }
+}
+let pair = #{ x: first_channel(made[0]), y: first_channel(made[1]) };
+layouts.open_widget("xy-view", #{ Pair: pair }, "Beside", 1, q("40 %"));
 
 // 20 seconds in parts of 100 ms, the circle growing and shrinking
 let sample = 0;

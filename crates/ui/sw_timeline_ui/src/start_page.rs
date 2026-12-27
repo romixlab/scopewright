@@ -9,7 +9,7 @@ use crate::TimelinePanel;
 use crate::demo::{Loop, Scene, Session};
 use crate::hints::{self, Card};
 use crate::start_script::OwnPage;
-use crate::transport::{Ask, State};
+use crate::transport::{self, Ask, State};
 use eventfull_timeline::active::{self, TimelineId};
 use eventfull_view::ViewState;
 use eventfull_view::series::ValueAxis;
@@ -344,6 +344,14 @@ impl StartPage {
         match &self.turn {
             Turn::Hosts(demo) | Turn::Waits(Some((demo, _))) => locked(&demo.told).state.clone(),
             Turn::None | Turn::Waits(None) => None,
+        }
+    }
+
+    /// Tells the bottom bar where the transport of the timeline `key` stands: the page's while one plays, else `own`. A
+    /// timeline that is part of a page tells nothing, as the page has its own controls.
+    pub(crate) fn publish(&self, ctx: &egui::Context, key: TimelineId, own: impl FnOnce() -> State) {
+        if !self.is_off {
+            transport::publish(ctx, key, self.transport().unwrap_or_else(own));
         }
     }
 

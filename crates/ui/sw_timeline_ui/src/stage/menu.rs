@@ -28,7 +28,7 @@ pub(crate) fn take_pick(ctx: &egui::Context) -> Option<Pick> {
     ctx.data_mut(|data| data.remove_temp::<Option<Pick>>(pick_id())).flatten()
 }
 
-/// Draws the menu's button in the top right corner of `area`, the start card's.
+/// Draws the menu's button in the bottom right corner of the start card's `area`, clear of the lanes above it.
 pub(crate) fn menu(ui: &mut Ui, area: egui::Rect) {
     let gap = Tokens::of_ui(ui).space.s;
     let corner = area.shrink(gap);
@@ -36,7 +36,7 @@ pub(crate) fn menu(ui: &mut Ui, area: egui::Rect) {
         return;
     }
     let shows: StartShows = Across::of(ui.ctx()).show(ui.ctx(), |shows: &mut StartShows| shows.clone());
-    let mut ui = ui.new_child(UiBuilder::new().max_rect(corner).layout(Layout::right_to_left(Align::TOP)));
+    let mut ui = ui.new_child(UiBuilder::new().max_rect(corner).layout(Layout::right_to_left(Align::BOTTOM)));
     let button = ui.menu_button(MENU, |ui| {
         for (pick, label, help) in ENTRIES {
             let why = why_not(pick, &shows);

@@ -148,7 +148,7 @@ struct Again;
 fn line(ui: &mut egui::Ui, says: &str, again: Option<Again>) {
     ui.horizontal_wrapped(|ui| {
         ui.badge(says, Tone::Warn, "The plain start page shows instead. The text of your page is kept.");
-        let edit = ActionButton::new("Edit", "Opens your start page as a script, with the tile that plays it beside it");
+        let edit = ActionButton::new("Edit page", "Opens your start page as a script, with the tile that plays it beside it");
         if ui.add(edit).clicked() {
             tell(ui.ctx(), Pick::Design);
         }

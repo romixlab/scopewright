@@ -9,7 +9,7 @@ use sw_actors::{Actors, Connection, Joining, Settings, actor_id};
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
 use sw_api_types::{ActorId, ActorKind, AnswerOwned, Face, SessionTime, TimeRange};
-use sw_commands::{Commands, Limits, Served};
+use sw_commands::{Commands, Limits, Served, Tick};
 use sw_decode_api::DecoderKind;
 use sw_mock_portwright::MockPortwright;
 use sw_paths::Folders;
@@ -19,9 +19,9 @@ use sw_script_api::{
     ScriptUse, Scripts as _, ScriptsError,
 };
 use sw_script_rhai::Rhai;
-use sw_session_host::{Clock as _, SystemClock, Threads};
+use sw_session_host::{Clock, SystemClock, Threads};
 use sw_settings::{ScriptEnd, ScriptsSettings};
-use wire_weaver::call::CallError;
+use wire_weaver::call::{BoxFuture, CallError};
 use wire_weaver::{CallContext, ConnectionId};
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Index, Nanos};
@@ -39,6 +39,26 @@ pw0.plug.vbus_mode = #{ ForceOn: #{ max_voltage: q("5.5 V") } };
 print(pw0.plug.vbus);
 print(pw0.plug.vbus_mode.len());
 "##;
+
+/// How many times as fast as the PC's own the clock of [Fast] runs.
+const FAST: i64 = 100;
+
+/// The PC's clock, sped up.
+struct Fast(SystemClock);
+
+impl Clock for Fast {
+    fn now(&self) -> SessionTime {
+        SessionTime::new(Nanos::new(self.0.now().raw().saturating_mul(FAST)))
+    }
+
+    fn wall_zero(&self) -> Tick {
+        self.0.wall_zero()
+    }
+
+    fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
+        self.0.sleep_until(SessionTime::new(Nanos::new(at.raw() / FAST)))
+    }
+}
 
 pub(crate) struct Bench {
     pub(crate) commands: Commands,
@@ -63,8 +83,18 @@ impl Bench {
         })
     }
 
+    /// One whose time runs [FAST] times as fast: a limit of seconds is reached at once.
+    pub(crate) fn on_a_fast_clock() -> Self {
+        Self::timed(Arc::new(Fast(SystemClock::new())), ScriptsSettings::default(), |actors, clock| {
+            Commands::new(actors, clock, Arc::new(Threads), [7; 16])
+        })
+    }
+
     fn over(settings: ScriptsSettings, make: impl FnOnce(Arc<Actors>, Arc<SystemClock>) -> Commands) -> Self {
-        let clock = Arc::new(SystemClock::new());
+        Self::timed(Arc::new(SystemClock::new()), settings, make)
+    }
+
+    fn timed<C: Clock>(clock: Arc<C>, settings: ScriptsSettings, make: impl FnOnce(Arc<Actors>, Arc<C>) -> Commands) -> Self {
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let agent = Joining {
             name: "claude-code",
