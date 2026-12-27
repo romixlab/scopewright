@@ -9,6 +9,7 @@ use crate::project::at;
 use crate::rate::{counted, windows};
 use crate::record::{of_pw0, record, recorded};
 use crate::scripts::{person, text};
+use crate::split::a_round;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{EntryRef, TimeRange, TrackRef};
@@ -26,6 +27,9 @@ const ONE: &str = "{\"high\":49152}";
 const THREE: &str = "{\"high\":114688}";
 /// The stream the tests record.
 const CONSOLE: &str = "console[0].received";
+
+/// Most looks for the first run of a check.
+const LOOKS_MAX: usize = 100;
 
 /// The stretch that holds every window of the rate.
 fn whole() -> TimeRange {
@@ -248,35 +252,44 @@ async fn a_check_on_a_lane_is_there_on_another_pc() {
     assert_eq!(lab.runs(), 0, "read, not run again");
 }
 
-/// The rate of a console that is recorded: the check goes on with it.
+/// The rate of a console that is recorded: the check passes on what the rate holds first, and fails by what comes later.
 #[tokio::test(start_paused = true)]
 async fn a_check_follows_a_lane_that_grows_with_the_recording() {
     let lab = Lab::on(Bench::new());
     let (bench, session) = (&lab.bench, lab.bench.served.session());
     let tape = record(bench, of_pw0(&[CONSOLE])).await.expect("a tape");
-    let says = async |line: &str, count: usize| {
-        tokio::time::advance(Duration::from_millis(1)).await;
+    let says = async |after_ms: u64, line: &str, count: usize| {
+        tokio::time::advance(Duration::from_millis(after_ms)).await;
         bench.device.consoles()[0].receive(line);
         recorded(bench, tape, count).await;
     };
-    says("boot", 1).await;
+    says(1, "boot", 1).await;
     let input = crate::reads::track(bench, CONSOLE).await;
     let every = RateSettingsOwned::every(Nanos::new(1_000_000_000), Nanos::new(1_000_000_000));
     session.analyses().start(&lab.cx, input, Some(ResultLane(0)), every.into()).await.expect("begun");
+    // a window counts once a line comes after its end
+    says(1_000, "one", 2).await;
     let output = analysed(&session, &lab.cx).await.rates[0].output;
-    // from 0 on, far past what is recorded
-    let entry = lab.put(lab.script("at most").await, (output, span(0, 60_000)), ONE).await;
+    // far past what is recorded
+    lab.put(lab.script("at most").await, (output, span(0, 60_000)), ONE).await;
     bench.served.scripts().entries().verify(&lab.cx, None).await.expect("queued");
+    for _ in 0..LOOKS_MAX {
+        if lab.runs() > 0 {
+            break;
+        }
+        a_round().await;
+    }
+    let runs = lab.runs();
+    assert!(runs > 0, "it reads the first window while the recording goes on");
+    assert_eq!(only(&lab.found().await), (&CheckFoundOwned::Running, false), "and waits for more");
 
-    says("one", 2).await;
-    says("two", 3).await;
+    says(1, "two", 3).await;
+    says(1, "three", 4).await;
     bench.served.capture().stop(&lab.cx, None).await.expect("it records");
     let found = lab.settled().await;
-    assert_eq!(found[0].entry, entry);
-    assert_eq!(
-        failed(only(&found).0).2,
-        "98304 V",
-        "three lines in the second, those after the check began included"
-    );
+    assert!(lab.runs() > runs, "it ran again over more");
+    let (_, first, value, _) = failed(only(&found).0);
+    assert_eq!(value, "98304 V", "three lines in the second window, two of them after the first look");
+    assert!(first > ms(0) && first <= ms(1_000), "it is that window: {first:?}");
     assert!(!found[0].is_stale, "it read all there is");
 }
