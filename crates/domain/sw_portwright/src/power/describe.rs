@@ -1,6 +1,6 @@
 //! The state and the mode of a VBUS switch on a track: why a guard cut it, and what it cuts above.
 
-use super::{Limits, state_text, trip_reason};
+use super::{Limits, TIME_UP, state_text, trip_reason};
 use portwright_api::{VbusMode, VbusState};
 use std::sync::Arc;
 use sw_describe::{Describe, Description, FieldDef, Holds, ItemKind};
@@ -52,7 +52,7 @@ impl Describe for StateDescriber {
     fn describe(&self, payload: &[u8], _flags: u32, _digits: u8) -> Option<Description> {
         let state: VbusState = by_path::decode(payload).ok()?;
         let (short, class) = match state {
-            VbusState::Off => ("off", SWITCH_OFF),
+            VbusState::Off | VbusState::TimeUp => ("off", SWITCH_OFF),
             VbusState::On => ("on", SWITCH_ON),
             VbusState::Fault => ("fault", SWITCH_CUT),
             VbusState::Tripped(_) => ("cut", SWITCH_CUT),
@@ -61,9 +61,14 @@ impl Describe for StateDescriber {
         let mut told = Description::new(state_text(state), short.to_owned(), class);
         told.row("VBUS", state_text(state)).mark();
         told.text("VBUS", state_text(state));
-        if let VbusState::Tripped(trip) = state {
-            told.row("why", trip_reason(trip).to_owned());
-            told.text("why", trip_reason(trip).to_owned());
+        let why = match state {
+            VbusState::Tripped(trip) => Some(trip_reason(trip)),
+            VbusState::TimeUp => Some(TIME_UP),
+            _ => None,
+        };
+        if let Some(why) = why {
+            told.row("why", why.to_owned());
+            told.text("why", why.to_owned());
         }
         Some(told)
     }
@@ -142,6 +147,13 @@ mod tests {
         assert_eq!((cut.line.as_str(), cut.short.as_str(), cut.class), ("cut: over-current", "cut", SWITCH_CUT));
         assert!(cut.rows().iter().any(|row| row.text == "The current went above its limit."));
         assert_eq!(state(VbusState::On).class, SWITCH_ON);
+    }
+
+    #[test]
+    fn a_plug_whose_time_ran_out_is_off_and_says_why() {
+        let off = state(VbusState::TimeUp);
+        assert_eq!((off.line.as_str(), off.short.as_str(), off.class), ("off: its time ran out", "off", SWITCH_OFF));
+        assert!(off.rows().iter().any(|row| row.text == TIME_UP));
     }
 
     #[test]

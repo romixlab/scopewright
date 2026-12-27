@@ -225,7 +225,9 @@ fn switch_state(device: &DevicePanel<Power>, limits: &Limits, cycling: Option<&S
         return device.state_of(LIMITS);
     }
     match contact_state(device, (SWITCH, "plug.vbus"), power.mode.is_some(), power.vbus) {
-        State::Ready if power.vbus == Some(VbusState::Off) && power.is_above(limits) => State::not_now(above(power, limits)),
+        State::Ready if matches!(power.vbus, Some(VbusState::Off | VbusState::TimeUp)) && power.is_above(limits) => {
+            State::not_now(above(power, limits))
+        }
         state => state,
     }
 }
@@ -265,7 +267,7 @@ fn unread() -> State {
 fn vbus_state(vbus: Option<VbusState>) -> State {
     match vbus {
         None => unread(),
-        Some(VbusState::On | VbusState::Off) => State::Ready,
+        Some(VbusState::On | VbusState::Off | VbusState::TimeUp) => State::Ready,
         Some(VbusState::Tripped(trip)) => State::trouble("tripped", trip_reason(trip)),
         Some(VbusState::Fault) => State::trouble("fault", "The switch went off on its own, or a debugger stopped the dongle."),
         Some(VbusState::Unknown(_)) => State::warning("unknown", "The dongle's firmware is newer than this app."),
@@ -277,7 +279,7 @@ fn is_closed(vbus: Option<VbusState>) -> Option<bool> {
     match vbus? {
         VbusState::On => Some(true),
         VbusState::Unknown(_) => None,
-        VbusState::Off | VbusState::Fault | VbusState::Tripped(_) => Some(false),
+        VbusState::Off | VbusState::TimeUp | VbusState::Fault | VbusState::Tripped(_) => Some(false),
     }
 }
 
@@ -289,6 +291,7 @@ fn about_switch(power: &Power, limits: &Limits) -> &'static str {
             "It can switch on once the computer's VBUS is below the limit."
         }
         Some(VbusState::Tripped(_) | VbusState::Fault) => "A click arms the guard again and switches on.",
+        Some(VbusState::TimeUp) => "The time set for plug VBUS ran out. A click gives the device power again.",
         _ => "The device has no power. A click gives it power.",
     }
 }
