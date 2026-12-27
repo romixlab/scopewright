@@ -15,7 +15,6 @@ mod layers;
 mod panel;
 mod run;
 mod tile;
-mod words;
 
 use crate::open::OpenTable;
 use crate::plot::{DrawnOn, PlotView};

@@ -4,7 +4,7 @@
 
 use super::columns::{Given, given_at};
 use super::layers::{self, Layers};
-use super::words;
+use sw_recipe_ui as words;
 use crate::open::OpenTable;
 use crate::reading::{Reader, Reading};
 use core::ops::ControlFlow;

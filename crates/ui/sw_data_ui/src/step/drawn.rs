@@ -29,7 +29,7 @@ impl Setting {
         let settings = known.map(|drawn| Self {
             group: drawn.group.clone(),
             field: drawn.field.clone(),
-            title: super::words::field_title(&drawn.field),
+            title: sw_recipe_ui::field_title(&drawn.field),
             shape: drawn.shape,
             items_max: Count::new(drawn.items_max),
             across: (drawn.input, drawn.across),

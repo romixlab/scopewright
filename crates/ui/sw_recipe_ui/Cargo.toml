@@ -1,0 +1,18 @@
+[package]
+name = "sw_recipe_ui"
+description = "The panel of a recipe: its steps in order, each on or off with its settings and findings, and the menu of the steps in use"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# a number with its error, and how long a sentence of a module may be
+eventfull_table_api = { workspace = true, features = ["std"] }
+sw_panels = { workspace = true }
+
+[lints]
+workspace = true

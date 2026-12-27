@@ -1,12 +1,12 @@
 //! What a step found, beside the plot: notes with their level, figures and bands with their errors, marks.
 
 use super::run::Done;
-use super::words::{measured, said};
 use core::fmt::Write as _;
 use egui::{Label, Ui};
 use eventfull_dataset::{Columns, TableSource};
 use eventfull_step_api::{FigureOwned, FindingsOwned, LimitOwned};
 use eventfull_table_api::{BandOwned, ColumnAt, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place};
+use sw_recipe_ui::{measured, said};
 use ve_theme::props::notice;
 use ve_theme::{Tip, Tone, UiExt as _};
 
