@@ -18,12 +18,12 @@ use ww_api::prelude::MaxLen;
 use ww_si::Count;
 
 /// The name the commands have for the app's own `format`.
-fn id(format: &str) -> MaxLen<String, EXPORT_FORMAT_ID_MAX> {
+pub(crate) fn id(format: &str) -> MaxLen<String, EXPORT_FORMAT_ID_MAX> {
     MaxLen::new(format!("tech.vhrd.scopewright/{format}")).expect("a short id")
 }
 
 /// The settings of a call or a project, as JSON by group.
-fn settings(json: &str) -> MaxLen<String, EXPORT_SETTINGS_MAX> {
+pub(crate) fn settings(json: &str) -> MaxLen<String, EXPORT_SETTINGS_MAX> {
     MaxLen::new(json.to_owned()).expect("a short text")
 }
 
@@ -47,7 +47,7 @@ async fn spectrum(bench: &Bench) -> ExportWhatOwned {
 }
 
 /// Starts the export of `what` as CSV to `to`, over the files `replace` names, for the caller of `cx`.
-async fn start(
+pub(crate) async fn start(
     bench: &Bench,
     cx: &CallContext,
     what: &ExportWhatOwned,
@@ -105,7 +105,7 @@ async fn a_project_is_never_exported_over() {
 }
 
 /// The agent's export of `what` to `to`, which the person approves.
-async fn agent_exports(bench: &Bench, what: &ExportWhatOwned, to: &str) -> Result<JobId, CallError<SessionError>> {
+pub(crate) async fn agent_exports(bench: &Bench, what: &ExportWhatOwned, to: &str) -> Result<JobId, CallError<SessionError>> {
     let served = Arc::clone(&bench.served);
     let (what, to, none) = (what.clone(), path(to), MaxLen::default());
     let call =

@@ -432,6 +432,7 @@ impl DataPanel {
             Act::KeepFile => Some(DataWish::KeepFile),
             Act::Example => Some(DataWish::Example),
             Act::Step => self.picked_for(act).map(|(entry, _)| DataWish::Step(entry.path)),
+            Act::Export => self.picked_for(act).map(|(entry, _)| DataWish::Export(entry.path)),
             Act::Open => self.picked_for(act).map(|(entry, place)| opens(entry, &place)),
             _ => {
                 debug_assert!(act.off().is_some(), "{act:?} is on, and nothing does it");

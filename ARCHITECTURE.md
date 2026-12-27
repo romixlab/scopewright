@@ -148,7 +148,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_devices`](crates/domain/sw_devices) | domain | Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves |
 | [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update: what a device says of its firmware, the steps of an update and what each left behind, the updates of a session |
 | [`sw_entries`](crates/domain/sw_entries) | domain | The entries of a project as its commands tell them: listed by path, searched and sorted, each with its size and its state |
-| [`sw_export`](crates/domain/sw_export) | domain | The session's data as files of other programs: what can be exported to which format, the settings in force, a preview, and the sources |
+| [`sw_export`](crates/domain/sw_export) | domain | The session's data and the project's tables as files of other programs: what can be exported to which format, the settings in force, a preview, and the sources |
 | [`sw_export_programs`](crates/domain/sw_export_programs) | domain | The export modules in use and the export programs of this PC: the folders they lie in, which the person allowed, the start and end of one for an export |
 | [`sw_gpio`](crates/domain/sw_gpio) | domain | GPIO banks: mode, level, pull and speed per pin, edges on a track |
 | [`sw_i2c`](crates/domain/sw_i2c) | domain | I2C buses: read, write and write-read transactions, saved command lists, transactions on a track |

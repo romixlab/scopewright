@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- "Export…" in a table's tile and on the Data page writes the table to a file (DATA-4, FILE-15).
+- A table's plot or chart goes out as a picture with the conditions and the recipe (DATA-5, DATA-21, FILE-15).
+- `session.exports` writes a table of the project to CSV, Excel or JSON with its conditions (DATA-4, FILE-15).
+- A table that a recipe made goes out with the recipe, its settings and its findings (DATA-20, FILE-15).
+- `session.exports` writes the bands, figures and limits of a result as a table, a row a number (DATA-20, FILE-15).
 - A script makes a table with `data.table(name, columns)` and `row(..)`: units checked, finished however the script ends (DATA-9).
 - A script reads a column with `data.column`, lists tables with `data.tables`, and plots a table (DATA-9).
 - `data.run_recipe` in a script runs a recipe, waits, and gives the paths of its results (DATA-20).

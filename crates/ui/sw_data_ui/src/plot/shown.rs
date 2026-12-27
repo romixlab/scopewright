@@ -33,9 +33,9 @@ const PICKED_RING: f32 = 7.0;
 const POINTED_RING: f32 = 5.0;
 
 /// The chart as it lies on the screen in this frame.
-struct Laid {
+pub(super) struct Laid {
     /// Of the whole chart, its area that of the marks.
-    marks: Response,
+    pub(super) marks: Response,
     room: Rect,
     /// The row that is read, and whether the pointer means it.
     near: Option<(super::chart::Meant, bool)>,
@@ -80,7 +80,8 @@ impl Dress for Plotted<'_> {
 impl PlotView {
     /// The plot with its labels, and the line that says what is pointed at. Gives what else is to say.
     pub(super) fn plot(&mut self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) -> Vec<String> {
-        let room = self.room(ui);
+        // the line that says what is pointed at, and the notes
+        let room = self.room(ui, 1 + self.notes);
         self.reads.update(&self.tables, spec, self.marks.x);
         let scene = match self.reads.scene(&self.tables, spec, size_of(self.marks)) {
             Ok(Some(scene)) => scene,
@@ -131,10 +132,10 @@ impl PlotView {
         self.notes_of(&scene)
     }
 
-    /// Takes the room of the plot in `ui`, all but the lines under it.
-    fn room(&self, ui: &mut Ui) -> Rect {
+    /// Takes the room of the plot in `ui`, all but the `lines` under it.
+    pub(super) fn room(&self, ui: &mut Ui, lines: usize) -> Rect {
         let line = ui.spacing().interact_size.y + ui.spacing().item_spacing.y;
-        let below = line * (1 + self.notes) as f32;
+        let below = line * lines as f32;
         let room = ui.available_size();
         let height = if room.y.is_finite() { room.y - below } else { HEIGHT };
         ui.allocate_exact_size(vec2(room.x, height).max(LEAST), Sense::hover()).0
@@ -147,7 +148,7 @@ impl PlotView {
     }
 
     /// Shows the chart of `scene` in `room`.
-    fn show(&mut self, ui: &mut Ui, room: Rect, scene: &Scene) -> Laid {
+    pub(super) fn show(&mut self, ui: &mut Ui, room: Rect, scene: &Scene) -> Laid {
         let (chart, older) = PlotChart::of(scene, self.chart.take());
         if let Some(older) = older {
             self.view.follow(|hit| chart.follow(&older, hit));
@@ -307,7 +308,7 @@ impl PlotView {
 }
 
 /// A size of the screen as a layout takes it.
-fn size_of(size: Vec2) -> Size {
+pub(super) fn size_of(size: Vec2) -> Size {
     Size { width: f64::from(size.x), height: f64::from(size.y) }
 }
 

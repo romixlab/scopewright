@@ -98,6 +98,7 @@ pub const STAYS: &[&str] = &[
     "session.exports.offers",
     "session.exports.preview",
     "session.exports.set_project_settings",
+    "session.exports.table_offers",
     "session.exports.text",
     "session.history.changes",
     "session.history.redo",

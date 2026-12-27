@@ -16,11 +16,13 @@ mod pins;
 mod pointed;
 mod read;
 mod shown;
+mod still;
 mod words;
 
 pub use convert::{plot_from_kept, plot_to_keep};
 pub use drawn::{Drawn, DrawnOn, drawing_has_keys};
 pub use pointed::{point_at_row, pointed_row};
+pub(crate) use still::StillPlot;
 
 use crate::open::OpenTable;
 use crate::picked::Picked;

@@ -52,8 +52,11 @@ impl SpanPick {
         Self { choice, runs: (0, 0), typed: [Seconds::bounded(0.0); 2] }
     }
 
-    /// The span exported of `source`, `None` for all there is; why there is none.
+    /// The span exported of `source`, `None` for all there is, as of a table; why there is none.
     pub(crate) fn span(&self, source: &ExportSource, spans: &ViewSpans) -> Result<Option<TimeRange>, String> {
+        if source.table_path().is_some() {
+            return Ok(None);
+        }
         let Some(span) = self.chosen(source, spans)? else {
             return if source.runs.is_empty() {
                 Err(NO_RUNS.to_owned())
@@ -115,6 +118,10 @@ impl SpanPick {
         (source, spans): (&ExportSource, &ViewSpans),
         (no_span, extent): (Option<&str>, Option<TimeRange>),
     ) {
+        // a table is no recording over time: it is written whole
+        if source.table_path().is_some() {
+            return;
+        }
         let why = |own: Option<String>| no_span.map(str::to_owned).or(own);
         let before = self.choice;
         PropertyRow::new("Span").tooltip("How much of it is exported").inline().show(ui, |ui| {

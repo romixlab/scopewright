@@ -23,7 +23,9 @@ code:
   - crates/ui/sw_timeline_ui/src/spectrum/export.rs
 tests:
   - crates/domain/sw_export/tests/it/main.rs
+  - crates/domain/sw_export/tests/it/datasets.rs
   - crates/tests/sw_commands_tests/tests/it/exports.rs
+  - crates/tests/sw_commands_tests/tests/it/exports_tables.rs
   - crates/tests/sw_commands_tests/tests/it/exports_spectrogram.rs
   - crates/tests/sw_commands_tests/tests/it/export_modules.rs
   - crates/domain/sw_tree/tests/it/form.rs
@@ -32,7 +34,7 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/lane_export.rs
   - crates/ui/sw_timeline_ui/tests/it/pictures.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrum_export.rs
-related: [TL-291, AI-1, AI-33, AI-9, FILE-8, FILE-16, FILE-17, CAN-3, GPIO-3]
+related: [DATA-4, DATA-20, TL-291, AI-1, AI-33, AI-9, FILE-8, FILE-16, FILE-17, CAN-3, GPIO-3]
 ---
 
 One contract for every export. A format belongs to an export module, which speaks `eventfull_export_api` (CORE-222
@@ -60,7 +62,14 @@ its own, and commands call a format `module/format`.
   (`sw_programs/src`, `sw_export_programs/src`, `scopewright/src/export_modules`).
 - Done: an agent on another PC exports with a program of this PC as an agent here does, with the same questions (AI-32).
 - Done: a program that fails, floods or does not answer within `exports.answer_max` ends its own export only.
-- Left: a table of the project as a source of its own (DATA-4).
+- Done: a table of the project goes out by the same commands, to CSV, tab-separated text, Excel and JSON; `table_offers` says
+  what goes with which. A missing cell is `n/a`, and a text that begins with `=`, `+`, `-` or `@` stays text. The conditions
+  of the table go along as facts (`sw_export/src/datasets.rs`).
+- Done: a table that a recipe made names the recipe, its settings and its findings with their errors. The findings also go out as
+  a table of their own, a row a number (`sw_export/src/datasets`).
+- Done: the window opens from the table's tile and from the Data page. The picture is the plot or the chart shown, with what
+  the file says of the table (`sw_data_ui/src/entry/exporting.rs`, `sw_export_ui/src/windows.rs`).
+- Left: a table as NPY, once the app takes the version of eventfull that writes one (CORE-229 of eventfull).
 - Left: how programs are fetched, and an MF4 program beside the app (CORE-233 of eventfull).
 - Done: the Spectrum view exports its frequencies and every channel's level. The FFT, window, averaging, span and
   source go along as facts, in Excel on a second sheet. Copy puts the same table on the clipboard

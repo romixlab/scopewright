@@ -2,13 +2,15 @@
 
 use crate::layers::Below;
 use crate::settings::GroupForm;
+use eventfull_export_picture::PictureFact;
 use eventfull_module_api::is_own_group;
 use sw_api::Caller;
 use sw_api::sw_session_api::{
-    EXPORT_FORMAT_ID_MAX, EXPORT_SETTINGS_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportOfferOwned, ExportPreviewOwned,
-    ExportTargetOwned, ExportWhatOwned, FilePathOwned, JobId, JobInfoOwned, PROJECT_PATH_MAX, SessionError,
+    EXPORT_FORMAT_ID_MAX, EXPORT_SETTINGS_MAX, ExportDefaultsOwned, ExportFactOwned, ExportFormatOwned, ExportKind, ExportOfferOwned,
+    ExportPreviewOwned, ExportTargetOwned, ExportWhatOwned, FilePathOwned, JobId, JobInfoOwned, PROJECT_PATH_MAX, SessionError,
+    TableExportOwned,
 };
-use sw_api_types::TrackId;
+use sw_api_types::{DataPathOwned, TrackId};
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::{Failure, Promise};
 use wire_weaver::call::CallError;
@@ -76,13 +78,22 @@ impl Agreed {
     }
 }
 
-/// Reads the formats, what of `track` they take, and the settings.
-pub(crate) async fn load(api: Caller, track: Option<TrackId>) -> Result<Loaded, Failed> {
+/// What the formats are asked about.
+pub(crate) enum Asks {
+    Track(TrackId),
+    /// The table at this path of the project.
+    Table(DataPathOwned),
+    Nothing,
+}
+
+/// Reads the formats, what of `asks` they take, and the settings.
+pub(crate) async fn load(api: Caller, asks: Asks) -> Result<Loaded, Failed> {
     let cx = api.cx();
     let formats = api.session().exports().formats(&cx).await?.into_inner();
-    let offers = match track {
-        Some(track) => api.session().exports().offers(&cx, track).await?.into_inner(),
-        None => Vec::new(),
+    let offers = match asks {
+        Asks::Track(track) => api.session().exports().offers(&cx, track).await?.into_inner(),
+        Asks::Table(path) => api.session().exports().table_offers(&cx, path).await?.into_inner(),
+        Asks::Nothing => Vec::new(),
     };
     let below = below(&api.session().exports().defaults(&cx).await?)?;
     let groups = groups(&api).await?;
@@ -184,6 +195,27 @@ pub(crate) fn copy_with(api: &Api, what: ExportWhatOwned, settings: String) -> P
         let text = caller.session().exports().text(&caller.cx(), what, given(settings)?).await?;
         Ok(text.into_inner())
     })
+}
+
+/// What a file says of the table at `path`: where it is from, its conditions and the recipe that made it. For the facts of
+/// a picture of it; none where the settings leave them out.
+pub fn table_facts(api: &Api, path: DataPathOwned) -> Promise<Vec<PictureFact>, Failed> {
+    sw_panels::spawn(api, TASK, move |caller| async move {
+        let offers = caller.session().exports().table_offers(&caller.cx(), path.clone()).await?.into_inner();
+        let takes = |offer: &ExportOfferOwned| offer.kind == ExportKind::Table && offer.off.is_none();
+        let offer = offers.into_iter().find(takes);
+        let format = offer.ok_or_else(|| Failed::new("no format takes the table"))?.format.into_inner();
+        let what = ExportWhatOwned::Table(TableExportOwned { path });
+        let shown = preview(caller, Order { what, format, settings: String::new() }).await?;
+        Ok(shown.facts.iter().map(fact).collect())
+    })
+}
+
+/// `fact` as a picture has it, its unit behind its value.
+fn fact(fact: &ExportFactOwned) -> PictureFact {
+    let value = [fact.value.as_str(), fact.unit.as_str()];
+    let value: Vec<&str> = value.into_iter().filter(|part| !part.is_empty()).collect();
+    PictureFact { name: fact.name.as_str().to_owned(), value: value.join(" ") }
 }
 
 /// The answer of the call in `slot` once it came; the slot is empty then.

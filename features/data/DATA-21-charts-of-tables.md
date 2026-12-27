@@ -16,7 +16,7 @@ tests:
   - crates/ui/sw_data_ui/tests/it/entry.rs
   - crates/tests/sw_commands_tests/tests/it/charts.rs
   - crates/tests/sw_commands_tests/tests/it/chart_tiles.rs
-related: [AI-43, DATA-4, DATA-5, TL-375]
+related: [AI-43, DATA-4, DATA-5, FILE-15, TL-375]
 ---
 
 The kinds are those of vhrd_egui's `ve_chart_doc` for the sciences.
@@ -28,3 +28,4 @@ The kinds are those of vhrd_egui's `ve_chart_doc` for the sciences.
 - Done: "Other tables" beside the inputs adds tables of the project. Their columns join the menus, so one chart compares runs.
 - Done: `charts.open` with `data.table` opens the chart above the rows of that table; `charts.tiles` tells it, `charts.set`
   changes it. A chart that the table lacks is refused with the field at fault.
+- Done: a picture of the chart goes out through the export window, without its inputs (FILE-15).

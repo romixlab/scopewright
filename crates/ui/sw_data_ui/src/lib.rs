@@ -57,4 +57,4 @@ pub use table::{RowsView, TableTile};
 pub use undo_words::{UndoEdit, UndoWay, undo_help, undo_refused, undo_title};
 pub use viewers::FileView;
 pub use ways::{DROPS_MAX, PileAnswer, SizeAnswer, Weighed, kept_as_it_is, pile_ui, size_ui};
-pub use wish::{DataWish, TimelineWish, show_entry, take_wish};
+pub use wish::{DataWish, TimelineWish, export_entry, show_entry, take_wish};

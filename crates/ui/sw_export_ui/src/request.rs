@@ -2,13 +2,13 @@
 
 use egui::Vec2;
 use eventfull_export_picture::PictureFact;
-use sw_api::sw_session_api::{ExportKind, ExportWhatOwned};
-use sw_api_types::TimeRange;
+use sw_api::sw_session_api::{ExportKind, ExportWhatOwned, TableExportOwned};
+use sw_api_types::{DataPathOwned, TimeRange};
 
 /// What a view offers to export.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExportRequest {
-    /// The tracks it is of, one of them exported at a time: an XY view has one or two. Never empty.
+    /// The tracks or the tables it is of, one of them exported at a time: an XY view has one or two. Never empty.
     pub sources: Vec<ExportSource>,
     /// The pictures it can draw of itself.
     pub picture: PictureRequest,
@@ -23,7 +23,7 @@ pub struct ExportRequest {
 /// What a window has chosen at first.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum First {
-    /// What the track is: samples, frames, levels, items.
+    /// What the source is: samples, frames, levels, items, a table.
     Track,
     /// This kind.
     Kind(ExportKind),
@@ -31,10 +31,10 @@ pub enum First {
     Picture,
 }
 
-/// A track to export.
+/// A track or a table of the project to export.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ExportSource {
-    /// The name on its lane.
+    /// The name on its lane, or that of the table.
     pub name: String,
     /// What can be exported of it, a kind each. The span and the channels are the window's choice.
     pub whats: Vec<ExportWhatOwned>,
@@ -47,6 +47,26 @@ pub struct ExportSource {
 }
 
 impl ExportSource {
+    /// The table at `path` of the project, called `name`: its rows, and what the steps found that made it.
+    pub fn table(name: String, path: DataPathOwned) -> Self {
+        let asked = TableExportOwned { path };
+        Self {
+            name,
+            whats: vec![ExportWhatOwned::Table(asked.clone()), ExportWhatOwned::Findings(asked)],
+            channels: Vec::new(),
+            is_sound: false,
+            runs: Vec::new(),
+        }
+    }
+
+    /// Where the table lies; `None` for a track.
+    pub(crate) fn table_path(&self) -> Option<&DataPathOwned> {
+        self.whats.iter().find_map(|what| match what {
+            ExportWhatOwned::Table(asked) | ExportWhatOwned::Findings(asked) => Some(&asked.path),
+            _ => None,
+        })
+    }
+
     /// From the start of its first run to the end of its last; `None` without one.
     pub fn hull(&self) -> Option<TimeRange> {
         let spans = self.runs.iter().map(|run| run.span);

@@ -41,6 +41,8 @@ pub(crate) enum Act {
     Open,
     /// A step on the entry.
     Step,
+    /// The export window on the table.
+    Export,
     /// The entry as a file outside the project.
     TakeOut,
     /// The entry in the program the PC opens it with.
@@ -80,7 +82,7 @@ const ONLY_FILES_LEAVE: &str = "Not built yet: in this version only a file leave
 
 /// The words of every action, in the order of [Act].
 // TODO(DATA-1): an action's `off` becomes `None` once its part is built.
-const WORDS: [Words; 23] = [
+const WORDS: [Words; 24] = [
     Words {
         act: Act::NewTable,
         label: "Table",
@@ -187,6 +189,13 @@ const WORDS: [Words; 23] = [
         off: None,
     },
     Words {
+        act: Act::Export,
+        label: "Export…",
+        icon: ph::PLUS,
+        help: "Writes the table, what was found in it, or a picture of its plot to a file: CSV, Excel, JSON and more",
+        off: None,
+    },
+    Words {
         act: Act::TakeOut,
         label: "Take out",
         icon: ph::PLUS,
@@ -266,11 +275,12 @@ impl Act {
     /// The starts of an empty project.
     pub(crate) const STARTS: [Self; 4] = [Self::Import, Self::KeepFile, Self::FromSelection, Self::Example];
     /// What the Inspector's place offers for the entry picked.
-    pub(crate) const ENTRY: [Self; 9] = [
+    pub(crate) const ENTRY: [Self; 10] = [
         Self::Open,
         Self::Rename,
         Self::Note,
         Self::Step,
+        Self::Export,
         Self::TakeOut,
         Self::OpenOutside,
         Self::KeepOnPc,
@@ -321,6 +331,9 @@ impl Act {
         if self == Self::Step {
             return off_to_step(entry);
         }
+        if self == Self::Export {
+            return off_to_export(entry);
+        }
         self.off_here(&entry.kind).or(self.off()).or_else(|| self.off_for_program(entry))
     }
 
@@ -337,6 +350,9 @@ impl Act {
             }
             EntryKindOwned::File { .. } => None,
             EntryKindOwned::Unknown(_) if matches!(self, Self::Rename | Self::Note | Self::Remove | Self::KeepOnPc) => Some(ONLY_LISTED),
+            EntryKindOwned::Table { .. } if self == Self::TakeOut => {
+                Some("Only a file goes out as it is: Export… writes a table to a file")
+            }
             _ if matches!(self, Self::TakeOut | Self::OpenOutside) => Some(ONLY_FILES_LEAVE),
             _ => None,
         }
@@ -434,6 +450,16 @@ const fn off_to_step(entry: &EntryInfoOwned) -> Option<&'static str> {
         (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
         (EntryKindOwned::Table { .. }, _) => None,
         _ => Some("A step runs on a table, and this entry is none"),
+    }
+}
+
+/// Why an entry of the project is not exported.
+const fn off_to_export(entry: &EntryInfoOwned) -> Option<&'static str> {
+    match (&entry.kind, &entry.state) {
+        (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
+        (EntryKindOwned::Table { .. }, _) => None,
+        (EntryKindOwned::File { .. }, _) => Some("A file goes out as it is, with Take out"),
+        _ => Some("The export window takes a table, and this entry is none"),
     }
 }
 

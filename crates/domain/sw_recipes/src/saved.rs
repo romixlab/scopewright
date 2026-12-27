@@ -100,6 +100,23 @@ pub fn recipe_of(value: &PathValueOwned) -> Option<Result<RecipeOwned, RecipesEr
     is_of(item, RECIPE_PATH).then(|| RecipeOwned::from_ww_bytes_owned(&item.value).map_err(|_damaged| data(DataError::Damaged)))
 }
 
+/// How the table at `path` of `store` was made, all of it: what an export tells. `None` where no recipe made it, or nothing lies
+/// there. [made](crate::made) is the part of it that an answer has room for.
+///
+/// # Errors
+///
+/// What the table keeps of its recipe cannot be read.
+pub fn result(store: &Store, path: &str) -> Result<Option<RecipeResultOwned>, RecipesErrorOwned> {
+    let Some(value) = store.path_value(path).filter(|value| !is_recipe(value)) else {
+        return Ok(None);
+    };
+    match result_of(store, &value) {
+        Ok(result) => Ok(Some(result)),
+        Err(RecipesErrorOwned::NoRecipe) => Ok(None),
+        Err(error) => Err(error),
+    }
+}
+
 /// How the table `value` was made; an error where no recipe made it.
 pub(crate) fn result_of(store: &Store, value: &PathValueOwned) -> Result<RecipeResultOwned, RecipesErrorOwned> {
     let run = run_of(value).ok_or(RecipesErrorOwned::NoRecipe)?;

@@ -10,6 +10,8 @@ use std::time::Duration;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_commands::Commands;
 #[cfg(not(target_arch = "wasm32"))]
+use sw_export_ui::ExportWindows;
+#[cfg(not(target_arch = "wasm32"))]
 use sw_panels::{Api, Home};
 
 /// The session a frame drew: its commands, what the heads of its lanes say and when it was.
@@ -20,7 +22,7 @@ pub(crate) type Session<'a> = (&'a Commands, &'a Heads, Now);
 /// a discard of an unsaved result. An export opens in `exports`, which asks `api`, in the window `home`. Without analyses the menus have no entries.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn run(
-    (analyses, exports, api): (Option<&mut Analyses>, &mut exporting::Windows, Option<(&Api, &Home)>),
+    (analyses, exports, api): (Option<&mut Analyses>, &mut ExportWindows, Option<(&Api, &Home)>),
     (ui, session): (&egui::Ui, Session<'_>),
     chosen: &Chosen,
     drawn: &Drawn,
@@ -35,12 +37,7 @@ pub(crate) fn run(
 
 /// Does what was `chosen`, as [run] says.
 #[cfg(not(target_arch = "wasm32"))]
-fn act(
-    (analyses, exports): (&mut Analyses, &mut exporting::Windows),
-    (ui, session): (&egui::Ui, Session<'_>),
-    chosen: &Chosen,
-    drawn: &Drawn,
-) {
+fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): (&egui::Ui, Session<'_>), chosen: &Chosen, drawn: &Drawn) {
     let (ctx, (commands, ..)) = (ui.ctx(), session);
     let store = drawn.captures.store();
     analyses.poll(ctx);

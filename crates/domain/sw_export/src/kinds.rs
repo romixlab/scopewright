@@ -1,6 +1,6 @@
 //! The data of each kind of export.
 
-use crate::{OpenError, Opened, Origin, frames, items, levels, series, spectrogram, spectrum};
+use crate::{OpenError, Opened, Origin, datasets, frames, items, levels, series, spectrogram, spectrum};
 use sw_capture::Captures;
 use sw_describe::Describers;
 use sw_session_api::{ExportRefused, ExportWhatOwned};
@@ -19,6 +19,8 @@ pub fn check(captures: &Captures, what: &ExportWhatOwned) -> Result<(), OpenErro
         ExportWhatOwned::Frames(asked) => frames::check(captures, asked),
         ExportWhatOwned::Levels(asked) => levels::check(captures, asked),
         ExportWhatOwned::Spectrogram(asked) => spectrogram::check(captures, asked),
+        ExportWhatOwned::Table(asked) => datasets::check(captures, &asked.path),
+        ExportWhatOwned::Findings(asked) => datasets::check_findings(captures, &asked.path),
         ExportWhatOwned::Unknown(_) => Err(OpenError::Refused(ExportRefused::UnknownKind)),
     }
 }
@@ -37,6 +39,8 @@ pub fn open(captures: &Captures, what: &ExportWhatOwned, origin: &Origin, descri
         ExportWhatOwned::Frames(asked) => frames::open(captures, asked, origin),
         ExportWhatOwned::Levels(asked) => levels::open(captures, asked, origin),
         ExportWhatOwned::Spectrogram(asked) => spectrogram::open(captures, asked, origin),
+        ExportWhatOwned::Table(asked) => datasets::open(captures, &asked.path, origin),
+        ExportWhatOwned::Findings(asked) => datasets::open_findings(captures, &asked.path, origin),
         ExportWhatOwned::Unknown(_) => Err(OpenError::Refused(ExportRefused::UnknownKind)),
     }
 }

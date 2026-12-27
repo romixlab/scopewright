@@ -266,10 +266,13 @@ fn the_inspector_shows_the_entry_picked() {
     h.get_by_label("stale");
     click(&mut h, "Run a step");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Step(path("data/sweeps/efficiency"))));
+    click(&mut h, "Export…");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Export(path("data/sweeps/efficiency"))));
     click(&mut h, "Open");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Entry(path("data/sweeps/efficiency"))));
     click(&mut h, "limits.pdf, 302.7 KiB");
     assert!(is_off(&h.get_by_label("Write a note")), "a file has no note beside it");
+    assert!(is_off(&h.get_by_label("Export…")), "a file goes out as it is");
     click(&mut h, "Open");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Entry(path("files/limits.pdf"))));
     click(&mut h, "burn-in, program");
@@ -316,6 +319,7 @@ fn each_action_that_is_off_says_why() {
         ("In files", "the text inside files is not"),
         ("Open", "Pick an entry in the list first"),
         ("Run a step", "Pick an entry in the list first"),
+        ("Export…", "Pick an entry in the list first"),
         ("Take out", "Pick an entry in the list first"),
         ("Open outside", "Pick an entry in the list first"),
         ("Keep on this PC", "Pick an entry in the list first"),

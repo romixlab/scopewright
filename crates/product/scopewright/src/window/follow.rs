@@ -4,6 +4,7 @@ use super::{Asked, Window};
 use crate::pages::Page;
 use crate::{edit, project_settings, record, tiler};
 use eframe::egui;
+use sw_api::sw_api_types::DataPathOwned;
 use sw_data_ui::{DataWish, TimelineWish};
 use ve_basics::actions::Fired;
 use ve_dash::BarOutput;
@@ -173,6 +174,13 @@ impl Window {
         }
     }
 
+    /// Opens the tile of the table at `path`, which then opens its export window.
+    fn export_table(&mut self, ctx: &egui::Context, path: &DataPathOwned) {
+        let project = self.commands.captures().store().project().id();
+        sw_data_ui::export_entry(ctx, project, path.clone());
+        crate::data_page::open_entry(&mut self.shell, path);
+    }
+
     /// Does what the Data page asked for.
     pub(super) fn follow_wish(&mut self, ctx: &egui::Context) {
         let Some(wish) = sw_data_ui::take_wish(ctx, |id| id == self.commands.focused()) else {
@@ -185,6 +193,7 @@ impl Window {
             DataWish::OnTimeline(wish) => self.follow_to_timeline(ctx, wish),
             DataWish::Example => self.put_example_data(),
             DataWish::Settings => self.shell.chrome_mut().open_settings(Some(project_settings::PAGE)),
+            DataWish::Export(path) => self.export_table(ctx, &path),
             tile => self.open_tile_of(tile),
         }
         ctx.request_repaint();
@@ -205,6 +214,7 @@ impl Window {
             | DataWish::Paste(_)
             | DataWish::OnTimeline(_)
             | DataWish::Example
+            | DataWish::Export(_)
             | DataWish::Settings => {}
         }
     }
