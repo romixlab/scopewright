@@ -176,6 +176,8 @@ fn a_pin_switched_off_and_on_again_has_a_gap() {
     let mut h = open(&bench);
     click(&h, "In");
     until(&mut h, "its first level", |_| kept(&bench, 0).is_some_and(|(levels, _)| levels > 0));
+    // a control takes no click before the last one is answered
+    until(&mut h, "the answer", |h| shows(h, "H0 is an input."));
     click(&h, "Off");
     until(&mut h, "the pin to be off", |h| shows(h, "H0 mode: Off") && shows(h, "H0 level –"));
     until(&mut h, "the answer", |h| shows(h, "H0 is off."));

@@ -42,16 +42,15 @@ fn snapshot(theme: Theme, name: &str, is_small: bool) {
     let mut h = rack.open_as(WINDOW, theme);
     rack.until(&mut h, "every dongle", |h| shows(h, "6 live") && shows(h, "1 tripped"));
     rack.until(&mut h, "every console", |h| lines.iter().all(|(_, line)| shows(h, line)));
-    // at one moment of the session in each run, long after the start left the lanes; the lower voltage, seen in the sum,
-    // says that all of it came
-    let now = u32::try_from(rack.commands.now().raw() / 1_000_000).expect("the session just began");
-    rack.walk(&mut h, MOMENT.checked_sub(Millis::new(now)).expect("the waits end before"));
+    // the lower voltage, seen in the sum, says that the farm hears every dongle
     for mock in &rack.mocks {
         mock.with(|state| state.reading.vbus_in = Volt::milli(4_900));
     }
-    // each dongle measures it within this second, and then the clocks stand: the lanes show the same stretch in each run
-    rack.walk(&mut h, Millis::new(1_000));
-    until(&mut h, "the lower voltage", |h| shows(h, "10.065"));
+    rack.until(&mut h, "the lower voltage", |h| shows(h, "10.065"));
+    // at one moment of the session in each run, a lane's length after the last change: when a dongle told it depends on when
+    // it was connected, and all the lanes show since then is the same in each run
+    let now = u32::try_from(rack.commands.now().raw() / 1_000_000).expect("the session just began");
+    rack.walk(&mut h, MOMENT.checked_sub(Millis::new(now)).expect("the waits end before"));
     rack.unplug(6);
     until(&mut h, "the loss", |h| shows(h, "1 gone"));
     rack.walk(&mut h, Millis::new(1_000));

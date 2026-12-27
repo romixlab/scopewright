@@ -94,7 +94,7 @@ fn lane(h: &Harness<'_, Opened>, name: &str) -> Option<String> {
     let mut said = texts(h)
         .into_iter()
         .filter_map(|line| line.strip_prefix(name)?.strip_prefix(": ").map(str::to_owned));
-    said.find(|said| said.contains(" to ") || said.contains(UNREAD))
+    said.find(|said| said.contains(", ") || said.contains(UNREAD))
 }
 
 /// The newest value the lane `name` says, in its unit without a prefix.
@@ -107,7 +107,13 @@ fn newest(h: &Harness<'_, Opened>, name: &str) -> Option<f64> {
 /// The lowest and the highest value the lane `name` says, as [newest].
 fn extremes(h: &Harness<'_, Opened>, name: &str) -> Option<(f64, f64)> {
     let said = lane(h, name)?;
-    let (lowest, highest) = said.rsplit_once(", ")?.1.split_once(" to ")?;
+    let both = said.rsplit_once(", ")?.1;
+    // values that read the same are said once
+    let Some((lowest, highest)) = both.split_once(" to ") else {
+        let (number, unit) = both.split_once(' ')?;
+        let one = base(number, unit)?;
+        return Some((one, one));
+    };
     let (highest, unit) = highest.split_once(' ')?;
     base(lowest, unit).zip(base(highest, unit))
 }

@@ -33,6 +33,11 @@ fn said(h: &View<'_>, index: usize) -> String {
     lane.accesskit_node().value().unwrap_or_default()
 }
 
+/// Whether that lane shows values: it says its lowest and highest, or the one both are, after the newest.
+fn has_values(h: &View<'_>, index: usize) -> bool {
+    said(h, index).split_once(", ").is_some_and(|(_, extremes)| extremes.ends_with('A'))
+}
+
 /// A rack of dongles whose devices take `currents`, in milliamperes.
 fn taking(currents: &[i32]) -> Rack {
     let mut rack = Rack::empty();
@@ -45,7 +50,7 @@ fn taking(currents: &[i32]) -> Rack {
 /// The farm on `rack`, each lane reaching over values from its left edge on.
 fn filled(rack: &Rack) -> Window {
     let mut h = rack.live();
-    let all = |h: &View<'_>| (0..rack.mocks.len()).all(|index| said(h, index).contains(" to "));
+    let all = |h: &View<'_>| (0..rack.mocks.len()).all(|index| has_values(h, index));
     rack.until(&mut h, "every lane", all);
     rack.walk(&mut h, PAST_THE_LANE);
     h.run_steps(2);
@@ -67,8 +72,7 @@ fn graph_of(rack: &Rack, h: &mut Window, (index, current): (usize, i32)) -> Vec<
     let digits = current.to_string();
     rack.until(h, "that current alone", |h| {
         let said = said(h, index);
-        let ends = said.split_once(", ").and_then(|(_, extremes)| extremes.split_once(" to "));
-        ends.is_some_and(|(lowest, highest)| lowest.starts_with(&digits) && highest.starts_with(&digits))
+        said.split_once(", ").is_some_and(|(_, extremes)| extremes.starts_with(&digits) && !extremes.contains(" to "))
     });
     let rect = lane(h, index).expect("the tile has a lane").rect();
     let image = h.render().expect("the window renders");
@@ -130,7 +134,7 @@ fn the_lowest_and_highest_value_are_of_the_values_shown() {
     rack.mocks[0].with(|state| state.reading.current = Ampere::milli(200));
     rack.until(&mut h, "both values", |h| said(h, 0).contains("100 to 200 mA"));
     rack.walk(&mut h, PAST_THE_LANE);
-    rack.until(&mut h, "the first value to leave", |h| said(h, 0).contains("200 to 200 mA"));
+    rack.until(&mut h, "the first value to leave", |h| said(h, 0).ends_with(", 200 mA"));
 }
 
 #[test]
@@ -151,10 +155,10 @@ fn a_dongle_that_left_keeps_its_last_values_until_they_leave_the_lane() {
     let mut h = filled(&rack);
     rack.unplug(0);
     rack.until(&mut h, "the loss", |h| word(h, "pw0").starts_with("gone"));
-    assert!(said(&h, 0).contains(" to "), "{}", said(&h, 0));
+    assert!(has_values(&h, 0), "{}", said(&h, 0));
     rack.walk(&mut h, PAST_THE_LANE);
-    rack.until(&mut h, "its values to leave", |h| !said(h, 0).contains(" to "));
-    assert!(said(&h, 1).contains(" to "), "the other goes on");
+    rack.until(&mut h, "its values to leave", |h| !has_values(h, 0));
+    assert!(has_values(&h, 1), "the other goes on");
 }
 
 #[test]
