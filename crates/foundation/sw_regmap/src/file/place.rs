@@ -43,17 +43,21 @@ impl Form {
         let fault = error.fault;
         match error.place {
             MapPlace::Map => self.itself(fault),
-            MapPlace::Check => {
-                let (told, check) = (self.check.as_ref()?, map.check.as_ref()?);
-                Some(in_or_at(told, |told| told.place(check, fault)))
-            }
+            MapPlace::Check => self.in_check(map, fault),
             MapPlace::Group(at) => Some(in_or_at(self.group.get(at)?, |group| group.place(fault))),
             MapPlace::Register(at) => Some(in_or_at(self.register.get(at)?, |register| register.place(fault))),
-            MapPlace::Field(register, at) => {
-                let field = self.register.get(register)?.get_ref().field.get(at)?;
-                Some(in_or_at(field, |field| field.place(fault)))
-            }
+            MapPlace::Field(register, at) => self.in_field(register, at, fault),
         }
+    }
+
+    fn in_check(&self, map: &ChipMap, fault: MapFault) -> Option<Range<usize>> {
+        let (told, check) = (self.check.as_ref()?, map.check.as_ref()?);
+        Some(in_or_at(told, |told| told.place(check, fault)))
+    }
+
+    fn in_field(&self, register: usize, at: usize, fault: MapFault) -> Option<Range<usize>> {
+        let field = self.register.get(register)?.get_ref().field.get(at)?;
+        Some(in_or_at(field, |field| field.place(fault)))
     }
 
     fn itself(&self, fault: MapFault) -> Option<Range<usize>> {

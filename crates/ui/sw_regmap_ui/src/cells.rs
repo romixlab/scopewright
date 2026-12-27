@@ -14,8 +14,8 @@ const CELL_LEAST: f32 = 44.0;
 const CELL_MOST: f32 = 88.0;
 /// The height of a cell, in points: a line of the number and the value, and one of the name.
 const CELL_HEIGHT: f32 = 38.0;
-/// The size of a bit's value, in points.
-const VALUE_SIZE: f32 = 13.0;
+/// How high the font of a bit's value is, in points.
+const VALUE_FONT: f32 = 13.0;
 
 /// The cells of one register.
 pub(crate) struct BitCells<'a> {
@@ -137,13 +137,7 @@ impl BitCells<'_> {
         let c = &t.colors;
         let is_changed = self.changed & bit.mask != 0;
         let is_quiet = bit.field.is_none() || !(self.is_live || is_changed);
-        let edge = if shows_focus(response) {
-            Stroke::new(t.stroke.medium, c.focus)
-        } else if is_changed {
-            Stroke::new(t.stroke.medium, c.status.info.solid)
-        } else {
-            Stroke::new(t.stroke.thin, if is_quiet { c.line } else { c.line_strong })
-        };
+        let edge = edge(&t, shows_focus(response), is_changed, is_quiet);
         let fill = if response.hovered() && self.is_usable(bit) {
             c.hover
         } else if self.is_set(bit) && !is_quiet {
@@ -174,7 +168,7 @@ impl BitCells<'_> {
             Some(_) if self.is_set(bit) => "1",
             Some(_) => "0",
         };
-        let font = number_font(ui.ctx(), VALUE_SIZE);
+        let font = number_font(ui.ctx(), VALUE_FONT);
         ui.painter().text(rect.right_top(), Align2::RIGHT_TOP, value, font, ink);
         let said = bit.field.map_or("reserved", |field| &*field.name);
         let mut job = LayoutJob::simple_singleline(said.to_owned(), small, name_ink);
@@ -182,6 +176,16 @@ impl BitCells<'_> {
         let galley = ui.painter().layout_job(job);
         let at = Align2::LEFT_BOTTOM.align_size_within_rect(galley.size(), rect);
         ui.painter().galley(at.min, galley, name_ink);
+    }
+}
+
+/// The edge of a cell: the focus before a change, and a change before a cell at rest.
+fn edge(t: &Tokens, has_focus: bool, is_changed: bool, is_quiet: bool) -> Stroke {
+    let c = &t.colors;
+    match () {
+        () if has_focus => Stroke::new(t.stroke.medium, c.focus),
+        () if is_changed => Stroke::new(t.stroke.medium, c.status.info.solid),
+        () => Stroke::new(t.stroke.thin, if is_quiet { c.line } else { c.line_strong }),
     }
 }
 

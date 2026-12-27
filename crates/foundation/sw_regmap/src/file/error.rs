@@ -53,6 +53,18 @@ pub enum Why {
     GroupTwice,
 }
 
+impl Why {
+    /// How a text that was read as none of its kind is to be written; empty for another reason.
+    const fn form(&self) -> &'static str {
+        match self {
+            Self::Address(_) => "no address: write it in hex, as 0x1A",
+            Self::Bits(_) => "no bits: write the highest and the lowest one, as 15:12, or one bit",
+            Self::Bytes(_) => "no bytes: write each as two hex digits, as 3E 01",
+            _ => "",
+        }
+    }
+}
+
 impl fmt::Display for Why {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
@@ -64,9 +76,7 @@ impl fmt::Display for Why {
                 write!(f, "this is {format:?} version {version}; the app reads {FORMAT:?} version {FORMAT_VERSION}")
             }
             Self::Map(why) => why.fmt(f),
-            Self::Address(text) => write!(f, "{text:?} is no address: write it in hex, as 0x1A"),
-            Self::Bits(text) => write!(f, "{text:?} is no bits: write the highest and the lowest one, as 15:12, or one bit"),
-            Self::Bytes(text) => write!(f, "{text:?} is no bytes: write each as two hex digits, as 3E 01"),
+            Self::Address(text) | Self::Bits(text) | Self::Bytes(text) => write!(f, "{text:?} is {}", self.form()),
             Self::Width { most } => write!(f, "it is 1 to {most} bytes"),
             Self::Mask => f.write_str("the mask has as many bytes as the expected answer"),
             Self::NumberAndFields => f.write_str("a register with fields is no number: leave this out, or the fields"),
