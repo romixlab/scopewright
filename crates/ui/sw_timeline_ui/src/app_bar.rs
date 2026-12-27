@@ -96,7 +96,8 @@ pub fn has_timeline(ctx: &egui::Context) -> bool {
 /// The timelines' name of `tool`.
 fn select_tool(tool: WindowTool) -> SelectTool {
     match tool {
-        WindowTool::Range => SelectTool::Range,
+        // a film's area is dragged by the window: no lane draws for it
+        WindowTool::Range | WindowTool::Film => SelectTool::Range,
         WindowTool::Rectangle => SelectTool::Rect,
         WindowTool::Lasso => SelectTool::Lasso,
         WindowTool::Stroke => SelectTool::Stroke,

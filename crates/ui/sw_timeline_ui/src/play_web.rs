@@ -20,6 +20,11 @@ impl Playback {
         false
     }
 
+    /// No lane sounds.
+    pub(crate) const fn heard(&self) -> Option<sw_api_types::TrackId> {
+        None
+    }
+
     /// No sound device is opened, so none fails.
     pub(crate) const fn fault(&self) -> Option<&str> {
         None

@@ -1,11 +1,14 @@
 ---
 id: PLAT-83
 title: Films drawn from recorded time
-status: planned
+status: done
 summary: A stretch of a lane or of an XY view is drawn frame by frame off screen as an MP4 file, at any speed.
 code:
   - crates/contracts/sw_picture_api/src/video.rs
   - crates/product/scopewright/src/videos/render.rs
+  - crates/ui/sw_export_ui/src/film.rs
+tests:
+  - crates/product/scopewright/tests/it/video_render.rs
 ---
 
 - `picture.video.render` draws a lane or two series against each other while the playhead moves over a span. No view moves for it.

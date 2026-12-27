@@ -1,4 +1,5 @@
-//! What a drawing offers: Comment, Send to agent, Prepare a bug report, Copy picture (PLAT-79).
+//! What a drawing offers: Comment, Send to agent, Prepare a bug report, Copy picture (PLAT-79),
+//! Record video (PLAT-82).
 //!
 //! [entries] is the one list of it. [beside] draws the list next to a drawing; the menu of a timeline's selection takes
 //! the same entries, and names their choices by [Choice::id].
@@ -24,6 +25,8 @@ pub enum Choice {
     Report,
     /// Its picture goes to the clipboard.
     CopyPicture,
+    /// Its place is filmed as it shows from now on.
+    RecordVideo,
 }
 
 /// What stands before the number of the tile in the id of [Choice::Give].
@@ -38,13 +41,14 @@ impl Choice {
             Self::StartAgent => "start_agent".to_owned(),
             Self::Report => "report".to_owned(),
             Self::CopyPicture => "copy_picture".to_owned(),
+            Self::RecordVideo => "record_video".to_owned(),
         }
     }
 
     /// The choice [named](Self::id) `id`; none for another text.
     pub fn of_id(id: &str) -> Option<Self> {
         let tile = |id: &str| id.strip_prefix(GIVE)?.parse().ok().map(TileId);
-        let fixed = [Self::Comment, Self::StartAgent, Self::Report, Self::CopyPicture];
+        let fixed = [Self::Comment, Self::StartAgent, Self::Report, Self::CopyPicture, Self::RecordVideo];
         fixed.into_iter().find(|choice| choice.id() == id).or_else(|| tile(id).map(Self::Give))
     }
 }
@@ -69,6 +73,8 @@ pub struct Offer {
     pub report: Result<(), String>,
     /// Whether its picture is there.
     pub picture: Result<(), String>,
+    /// Whether its place can be filmed.
+    pub video: Result<(), String>,
 }
 
 /// An entry of the menu.
@@ -110,6 +116,8 @@ pub fn entries(offer: &Offer) -> Vec<Entry> {
         &offer.report,
     ));
     entries.push(Entry::new(Choice::CopyPicture, "Copy picture", "Puts its picture on the clipboard", &offer.picture));
+    let films = "Films this place as it shows from now on, until you stop it";
+    entries.push(Entry::new(Choice::RecordVideo, "Record video", films, &offer.video));
     entries
 }
 
@@ -259,6 +267,7 @@ mod tests {
             comment: Ok(()),
             report: Ok(()),
             picture: Ok(()),
+            video: Ok(()),
         }
     }
 
@@ -284,7 +293,7 @@ mod tests {
             ..offer(&[])
         };
         let entries = entries(&without);
-        assert_eq!(entries.len(), 4, "every entry stays");
+        assert_eq!(entries.len(), 5, "every entry stays");
         assert_eq!(entries[0].off, Some(why));
         assert_eq!(entries[1].off.as_deref(), Some("no project"));
     }
@@ -298,6 +307,7 @@ mod tests {
             Choice::StartAgent,
             Choice::Report,
             Choice::CopyPicture,
+            Choice::RecordVideo,
         ];
         for choice in all {
             assert_eq!(Choice::of_id(&choice.id()), Some(choice));

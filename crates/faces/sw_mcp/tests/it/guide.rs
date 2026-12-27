@@ -80,6 +80,12 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
         "picture.tiles" => {
             known.insert("TILE", ok[0]["tile"].clone());
         }
+        "picture.video.render" => {
+            known.insert("CLIP", ok["clip"].clone());
+        }
+        "picture.video.start" => {
+            known.insert("CLIP", ok.clone());
+        }
         "layouts.tiles.get" => {
             let nodes = ok.as_array().expect("the nodes").iter();
             let tiles: Vec<&Value> = nodes.map(|node| &node["is"]["Tile"]["tile"]).filter(|tile| !tile.is_null()).collect();
@@ -223,10 +229,10 @@ async fn read_whole(bench: &Bench, job: &Value) {
 }
 
 /// A folder of its own with a sound file, gone with the test.
-struct SoundFolder(PathBuf);
+pub(crate) struct SoundFolder(pub(crate) PathBuf);
 
 impl SoundFolder {
-    fn new(name: &str) -> Self {
+    pub(crate) fn new(name: &str) -> Self {
         let folder = std::env::temp_dir().join(format!("sw-guide-{name}-{}", std::process::id()));
         std::fs::create_dir_all(&folder).expect("a folder");
         Self(folder)
@@ -265,6 +271,7 @@ fn tool_named(name: &str) -> &'static str {
 async fn run_all(name: &str, guide: &str) {
     let folder = SoundFolder::new(name);
     let bench = example_bench(&folder).await;
+    let films = crate::films::filming(&bench);
     if !guide.contains("capture.record\"") {
         recorded(&bench).await;
     }
@@ -288,6 +295,7 @@ async fn run_all(name: &str, guide: &str) {
         let path = call["arguments"]["path"].as_str().unwrap_or_default();
         learn(&mut known, path, &answer);
         match path {
+            "picture.video.render" => films.draw(&bench.commands),
             "capture.record" => arrived(&bench).await,
             "scripts.follow" => done(&bench, &known["RUN"]).await,
             "session.tapes.open_file" => read_whole(&bench, &answer["Ok"]["Sound"]["job"]).await,

@@ -29,7 +29,9 @@ impl Cards {
     {
         Self(Arc::new(move |hub, commands, rate| {
             let port = SoundPort::new(hub, Arc::clone(&input)).with_default_rate(rate.clone());
-            Arc::new(remembering(port, commands))
+            let port = Arc::new(remembering(port, commands));
+            commands.use_voices(port.clone());
+            port
         }))
     }
 

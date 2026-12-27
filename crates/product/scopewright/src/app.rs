@@ -31,6 +31,7 @@ use ve_native::{WindowApp, WindowCx, WindowFrame};
 use ve_theme::Tone;
 use ve_theme::panel::Shown;
 
+use crate::anchor::anchored;
 use crate::arrange::Arrangements;
 use crate::look::Follows;
 use crate::names::DISPLAY_NAME;
@@ -44,7 +45,7 @@ use crate::session::Session;
 use crate::settings::{self, Layered};
 use crate::shells::Shells;
 use crate::tiler::Orders;
-use crate::window::{Window, anchored};
+use crate::window::{Window, WindowFilms};
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
@@ -294,17 +295,13 @@ impl App {
         let bursts_told = start::give_settings(&commands, &layered, &shell);
         session.use_record_settings(layered.settings().record);
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
-        let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
-        commands.use_arranger(arranger);
-        let (pictures, photographer) = Pictures::new(&cc.egui_ctx, cc.render_state.clone());
-        commands.use_photographer(photographer);
+        let (arrangements, pictures, reports) = start::give_desks(cc, &commands);
         crate::areas::use_commands(&cc.egui_ctx, commands.clone());
         crate::always::use_api(&cc.egui_ctx, commands.caller().promises(calls.clone()));
-        let (reports, desk) = Reports::new(&cc.egui_ctx, cc.render_state.clone());
-        commands.use_report_desk(desk);
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
         let dialogs = dialogs_of(&settings.value);
         let mut main = Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), layered.settings())
+            .filming(WindowFilms::new(cc, (&commands, &calls), &layered.settings().video))
             .recovering(commands.caller().promises(calls.clone()))
             .telling_takes(commands.caller().promises(calls.clone()));
         main.resume_desk(settings.value.desk.as_deref());
@@ -504,6 +501,9 @@ impl WindowApp for App {
         self.follow_areas(&ctx);
         self.pictures.frame(&ctx, self.session.commands());
         crate::pictures::take(&ctx);
+        if let Some(films) = &mut self.main.films {
+            films.frame(&ctx);
+        }
         self.main.tabs.set_elsewhere(self.windowed());
         // before the desk in front changes: the project's desk is its own from its first frame on
         self.lay_out_opened();
@@ -523,6 +523,10 @@ impl WindowApp for App {
         self.host.across.give(waits);
         let (_, asked) = self.main.frame(ui, &self.values, waits);
         crate::areas::over(&ctx);
+        crate::videos::shown::over(&ctx, self.session.commands());
+        if let Some(films) = &mut self.main.films {
+            films.over(&ctx, &mut self.values);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.value.last_release)) {
             self.main.shell.messages().push(ve_dash::Message::new(Tone::Good, news));
@@ -546,8 +550,9 @@ impl WindowApp for App {
             session: self.main.tabs.current(),
             is_main: true,
             commands: self.session.commands(),
+            drawn: self.main.take_drawn(),
         };
-        crate::scene::tell(&ctx, &teller, &self.main);
+        crate::scene::tell(&ctx, teller, (&self.main.shell, self.main.page()));
         self.main.tiler.answer(&ctx);
     }
 

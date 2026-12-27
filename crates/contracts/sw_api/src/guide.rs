@@ -76,6 +76,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/tiles.md"),
     },
     Topic {
+        name: "film",
+        about: "film what the app shows, draw a film of recorded time, look at it as one picture",
+        text: include_str!("../guide/film.md"),
+    },
+    Topic {
         name: "charts",
         about: "draw a chart of numbers for a report: Bode plot, fit, eye, spectrum; read margins, peaks, errors",
         text: include_str!("../guide/charts.md"),

@@ -27,7 +27,9 @@ pub(crate) fn with_sound(hub: Arc<dyn HubPort>, commands: &Commands, rate: &Defa
     // ALSA tells the formats of a card only once it is open
     #[cfg(target_os = "linux")]
     let port = port.probing_when_asked();
-    Arc::new(remembering(port, commands))
+    let port = Arc::new(remembering(port, commands));
+    commands.use_voices(port.clone());
+    port
 }
 
 /// `port` with the format, the set-up and the use of each card as `commands` remember them, which hear of every change.

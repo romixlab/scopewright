@@ -73,7 +73,7 @@ pub fn show(folder: &Path) -> Result<(), std::io::Error> {
 
 /// Opens the file or folder at `path` in the program the system has for it, which runs on its own; a thread waits for it to
 /// end.
-pub(crate) fn open(path: &Path) -> Result<(), std::io::Error> {
+pub fn open(path: &Path) -> Result<(), std::io::Error> {
     let mut program = std::process::Command::new(opener()).arg(path).spawn()?;
     std::thread::spawn(move || {
         if let Err(error) = program.wait() {

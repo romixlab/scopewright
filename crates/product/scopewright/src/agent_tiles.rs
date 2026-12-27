@@ -12,9 +12,9 @@ use sw_agent_ui::{is_agent, kept_of, tile_of};
 use sw_panels::tile::held;
 use ve_app::{ArrangementError, Grid, Node, Shell, Side, SlotId};
 
+use crate::anchor::{Anchor, anchor};
 use crate::own_tabs::BESIDE_SHARE;
 use crate::pages::Page;
-use crate::window::{Anchor, anchor};
 
 /// Most tiles of agents taken over from the layout of one project that an older version saved.
 const OLD_TILES_MAX: usize = 4;

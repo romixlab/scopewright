@@ -93,6 +93,10 @@ pub struct Process {
     pub(crate) clips: sw_video::Clips,
     /// Reads the frames of a clip.
     pub(crate) clip_reader: Mutex<Arc<dyn sw_video::ClipReader>>,
+    /// The films being made (PLAT-82).
+    pub(crate) films: crate::videos::Films,
+    /// The sound cards a film's voice can come from, and the films that wait for one (PLAT-82).
+    pub(crate) voices: Arc<crate::voices_wanted::Voices>,
     /// What the person drew around (PLAT-79).
     pub(crate) areas: Arc<Mutex<sw_areas::Areas>>,
     /// The app that shows the report window, once it said so (PLAT-80).
@@ -199,6 +203,8 @@ impl Process {
             videographer: Mutex::default(),
             clips: sw_video::Clips::default(),
             clip_reader: Mutex::new(Arc::new(sw_video::FileReader)),
+            films: crate::videos::Films::default(),
+            voices: Arc::default(),
             areas: Arc::default(),
             report_desk: Mutex::default(),
             drafts: Mutex::default(),
@@ -289,6 +295,7 @@ impl Process {
         self.end_scripts();
         self.tries.end_those(|actor| !self.actors.goes_on(actor));
         self.follow_presence();
+        crate::videos::follow_connections(self);
     }
 
     /// Ends the scripts that may do no more, since they or their agent were stopped or the agent left: each switches

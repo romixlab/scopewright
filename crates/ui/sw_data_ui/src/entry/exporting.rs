@@ -7,7 +7,9 @@ use crate::table::{Still, TableTile};
 use egui::{Context, Vec2};
 use eventfull_dataset::Condition;
 use sw_api::sw_api_types::{DataPlaceOwned, DataRefOwned};
-use sw_export_ui::{ExportRequest, ExportSource, ExportWindows, First, PictureFact, PictureRequest, PictureView, ViewSpans, table_facts};
+use sw_export_ui::{
+    ExportRequest, ExportSource, ExportWindows, FilmView, First, PictureFact, PictureRequest, PictureView, ViewSpans, table_facts,
+};
 use sw_panels::{Api, Failed, Home};
 use ve_basics::calls::im_promise::Promise;
 
@@ -114,6 +116,7 @@ fn request(at: &DataRefOwned, (still, points): (&Still, Vec2)) -> ExportRequest 
             visible: no_time(),
         },
         no_data: (at.place != DataPlaceOwned::Project).then(|| ELSEWHERE.to_owned()),
+        film: Err(FilmView::ONLY),
     }
 }
 

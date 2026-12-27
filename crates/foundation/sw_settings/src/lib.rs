@@ -22,6 +22,7 @@ mod start;
 mod timeline;
 mod undo;
 mod updates;
+mod video;
 
 pub use agents::AgentsSettings;
 pub use analysis::{AddedRun, AnalysisKind, AnalysisSettings, SaveData};
@@ -39,6 +40,7 @@ pub use start::{StartPlays, StartSettings};
 pub use timeline::{CardUpdate, FoldedHeight, SpectrogramLevels, SpotlightAnimation, TimelineSettings, TorchWidth, XySamplesMax};
 pub use undo::{EditKind, UndoSettings};
 pub use updates::{UpdatesChannel, UpdatesMode, UpdatesSettings};
+pub use video::VideoSettings;
 
 use schemars::JsonSchema;
 use serde::{Deserialize, Serialize};
@@ -84,6 +86,8 @@ pub struct Settings {
     pub data: DataSettings,
     /// Which edits undo leaves alone (DATA-1).
     pub undo: UndoSettings,
+    /// What the film tool starts with (PLAT-82).
+    pub video: VideoSettings,
 }
 
 impl Settings {
@@ -200,6 +204,10 @@ mod tests {
             "data.keep_free",
             "data.paths_max",
             "undo.step_over",
+            "video.frame_rate",
+            "video.pointer",
+            "video.sound",
+            "video.card",
         ];
         assert_eq!(names, expected);
         for key in &keys {

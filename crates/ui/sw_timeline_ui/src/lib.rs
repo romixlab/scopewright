@@ -145,7 +145,7 @@ pub use glide::glide_to_runs;
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_record, take_start, time_at};
 pub use lane_folds::give_lane_folds;
 pub use levels::give_levels;
-pub use looked::{Look, Looked, Shows, look_at, looked};
+pub use looked::{Look, Looked, Shows, keep_looking, look_at, looked};
 pub use marks::{
     MARKER_ENTRY, MARKER_LEAVE, MARKER_NAME, MARKER_REMOVE, MARKER_RENAME, MARKER_SET, PICK_LABEL, PIN_LABEL, TimeAsk, ask_time,
     give_marker_key, take_time_picked,
@@ -176,6 +176,7 @@ pub use live::Growth;
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
 pub use sw_jobs::xy::XY_VIEW;
 pub use table::{EVENT_TABLE, EventTableWidget};
+pub use transport::now::{PlayingNow, playing_now};
 pub use transport::{BACK, NEXT, RECORD, RECORDING, STOP, THROUGH, TransportBar, transport};
 pub use ways::{StartDevice, give_start_devices, keep_to_page_device};
 pub use xy::{XyWidget, is_xy};
@@ -536,6 +537,7 @@ impl Widget for TimelinePanel {
         hosting.end(ui.ctx(), drawn.timeline.bar_parts());
         // the loop at rest, or in another timeline
         self.start.publish(ui.ctx(), key, || transport::State::of(&drawn.view, drawn.run(now), now.records));
+        transport::now::tell(ui.ctx(), key, (commands.focused(), &drawn.view, self.playback.heard()));
         let (mut chosen, not_drawn) = chosen(ui, shown, card);
         let scripted = scripts::after(&mut self.scripts, (ui, self.api.as_ref(), &commands), (drawn, now), &mut chosen);
         hints::tell_start(ui.ctx(), session.id);

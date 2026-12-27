@@ -64,6 +64,7 @@ just install     # Linux: a new kept release in ~/.local/lib/scopewright, on PAT
 
 [BUILDING.md](BUILDING.md) describes the build on Windows and the tools it needs.
 [docs/web.md](docs/web.md) describes the version that runs in a browser, and how to put it on a website or a device.
+[docs/video.md](docs/video.md) describes how to make a video of a tile, of the window or of recorded data, and where it plays.
 
 ## Architecture
 

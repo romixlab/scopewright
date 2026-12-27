@@ -4,7 +4,7 @@ use super::{Format, Look, NO_FILES, PicturePart, SIDE_MIN, SORT, Shown};
 use crate::model::TASK;
 use crate::saving::{Last, picker};
 use crate::span::as_read;
-use egui::Ui;
+use egui::{Ui, Vec2, vec2};
 use eventfull_export_picture::{PICTURE_SIDE_MAX, PictureSize};
 use std::path::PathBuf;
 use sw_panels::Api;
@@ -33,7 +33,7 @@ impl PicturePart {
         self.path_ui(ui, api);
         ui.add_space(space.s);
         if shown.span.is_ok() {
-            self.thumb.ui(ui);
+            self.thumb.ui(ui, "picture");
         }
     }
 
@@ -59,21 +59,7 @@ impl PicturePart {
     }
 
     fn size_ui(&mut self, ui: &mut Ui) {
-        PropertyRow::new("Size")
-            .tooltip("Width and height the view is laid out in")
-            .inline()
-            .show(ui, |ui| {
-                let range = f64::from(SIDE_MIN)..=f64::from(PICTURE_SIDE_MAX);
-                let points = &mut self.points;
-                let sides = [
-                    (&mut points.x, "Width of the view, in points of 1/96 inch", "sw_export_ui.picture.width"),
-                    (&mut points.y, "Height of the view, in points of 1/96 inch", "sw_export_ui.picture.height"),
-                ];
-                for (side, about, salt) in as_read(ui, sides) {
-                    let field = ScalarField::new(side).unit("pt").decimals(0).speed(1.0).range(range.clone());
-                    ui.add(field.width(NUMBER_WIDTH).tooltip(about).id_salt(salt));
-                }
-            });
+        sides_ui(ui, &mut self.points, "sw_export_ui.picture.size");
         PropertyRow::new("Scale").tooltip("How fine the pixels are").inline().show(ui, |ui| {
             let scale = ScalarField::new(&mut self.scale).unit("×").decimals(1).speed(0.05).range(SCALES);
             ui.add(
@@ -106,4 +92,34 @@ impl PicturePart {
             self.browsing = Some(sw_panels::spawn(api, TASK, move |_caller| sw_panels::answered(picked)));
         }
     }
+}
+
+/// `points` as the sides of a view that can be laid out: whole, and within what a picture may have.
+pub(crate) fn sides(points: Vec2) -> Vec2 {
+    let side = |points: f32| {
+        if points.is_finite() {
+            points.round().clamp(SIDE_MIN, PICTURE_SIDE_MAX as f32)
+        } else {
+            SIDE_MIN
+        }
+    };
+    vec2(side(points.x), side(points.y))
+}
+
+/// The width and the height a view is laid out in; `salt` tells the fields of two parts of the window apart.
+pub(crate) fn sides_ui(ui: &mut Ui, points: &mut Vec2, salt: &'static str) {
+    PropertyRow::new("Size")
+        .tooltip("Width and height the view is laid out in")
+        .inline()
+        .show(ui, |ui| {
+            let range = f64::from(SIDE_MIN)..=f64::from(PICTURE_SIDE_MAX);
+            let sides = [
+                (&mut points.x, "Width of the view, in points of 1/96 inch", "width"),
+                (&mut points.y, "Height of the view, in points of 1/96 inch", "height"),
+            ];
+            for (side, about, name) in as_read(ui, sides) {
+                let field = ScalarField::new(side).unit("pt").decimals(0).speed(1.0).range(range.clone());
+                ui.add(field.width(NUMBER_WIDTH).tooltip(about).id_salt((salt, name)));
+            }
+        });
 }
