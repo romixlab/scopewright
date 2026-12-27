@@ -116,6 +116,7 @@ const KEYS: &[(&str, Side)] = &[
     ("data.keep_free", Out),
     ("data.paths_max", Out),
     ("undo.step_over", Out),
+    ("live.memory", Out),
     ("video.frame_rate", Out),
     ("video.pointer", Out),
     ("video.sound", Out),
@@ -399,6 +400,7 @@ mod tests {
             "start.demo_loop",
             "mcp.socket",
             "undo.step_over",
+            "live.memory",
             "data.ask_above",
             "exports.answer_max",
         ] {

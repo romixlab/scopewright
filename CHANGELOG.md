@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `library.boards`, `library.board` and `library.board_pins` tell a circuit board's parts and pins, read from its snapshot (DEV-39).
+- `layouts.panel_lanes`, `layouts.set_panel_lane` and `view.show_target` are declared for small lanes in panels; no panel has one yet (TL-379).
+- The setting `live.memory` bounds the RAM of the open panels' live values, 8 MiB by default (REC-25).
 - A device's card shows what it did last to protect itself, when and why, and who holds its outputs (DEV-38).
 - A device's card marks outputs without a safe state declared, and firmware too old to say (DEV-38).
 - A person sets how long a hold lasts, and whether a level keeps going without a program (DEV-38).
@@ -186,6 +189,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The board in the Pins and Device panels and the dips of the Power panel grow with their tile (DEV-2).
+- The Portwright's picture is drawn from its KiCad file; a chip's pad lights with what it carries (DEV-39).
 - Scripts of an older project run only once brought in; each then asks as new (SCR-1).
 - Scripts and agents are refused what weakens a protection of a device; the person is asked first (AI-3).
 - Setting a VBUS limit keeps the delay before the guard trips that the dongle has (PWR-1).

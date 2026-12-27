@@ -4,6 +4,7 @@
 //! never loads a layout by itself; `load` is a person's or an agent's command.
 #![cfg_attr(not(feature = "std"), no_std)]
 
+pub mod lanes;
 pub mod tiles;
 pub mod xy;
 
@@ -13,6 +14,7 @@ use sw_api_types::{LAYOUT_NAME_MAX, LimitError, LookupError, TileNumber, TrackPa
 use ww_api::prelude::*;
 use ww_si::Percent;
 
+pub use lanes::*;
 pub use tiles::*;
 pub use xy::*;
 
@@ -109,6 +111,16 @@ pub trait LayoutsApi {
     /// itself stays. Without an open view of the pair: [LayoutError::UnknownWidget].
     #[effect(edit)]
     fn set_xy_selection(pair: TrackPair, shown: bool) -> Result<(), LayoutError>;
+
+    /// The small lanes of the open panels, each a value of a device over the last seconds, with its newest value: at most
+    /// [PANEL_LANES_MAX].
+    #[effect(read)]
+    fn panel_lanes() -> Result<MaxLen<RefVec<'i, PanelLane<'i>>, PANEL_LANES_MAX>, LayoutError>;
+
+    /// Shows the small lane `lane` of the panel in `tile` as `look` says; its panel keeps that with the layout. A tile
+    /// without such a lane: [LayoutError::UnknownPanelLane].
+    #[effect(edit)]
+    fn set_panel_lane(tile: TileNumber, lane: MaxLen<&'i str, PANEL_LANE_NAME_MAX>, look: PanelLaneLook) -> Result<(), LayoutError>;
 
     /// The tiles of the app's windows: where each is, and to move and resize them.
     ww_impl!(tiles: TilesApi);
@@ -209,6 +221,10 @@ pub enum LayoutError {
         /// How many channels it has.
         channels: u32,
     },
+    /// No open panel in that tile has a small lane of that name; `layouts.panel_lanes` lists them.
+    UnknownPanelLane,
+    /// The app keeps live values for about 2 min. Record them to see more.
+    PanelLaneSpan,
 }
 ww_api::api_error!(LayoutError);
 

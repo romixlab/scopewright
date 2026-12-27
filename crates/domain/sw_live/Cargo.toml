@@ -1,0 +1,23 @@
+[package]
+name = "sw_live"
+description = "The values the open panels follow now, on tracks of a store in memory that forgets, so a panel draws them as the timeline does"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the store in memory, its runs and tracks as a recording has them
+sw_capture = { workspace = true }
+# which property of a device a name means
+sw_devices = { workspace = true }
+# the changes and values a panel follows
+sw_tree = { workspace = true }
+ww_self = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "information", "counting", "time"] }
+
+[lints]
+workspace = true

@@ -645,6 +645,7 @@ mod tests {
             "data.keep_free",
             "data.paths_max",
             "undo.step_over",
+            "live.memory",
             "video.frame_rate",
             "video.pointer",
             "video.sound",
@@ -672,6 +673,7 @@ mod tests {
             "record",
             "data",
             "undo",
+            "live",
             "video",
         ];
         assert_eq!(shown, [&sections[..], &keys].concat());

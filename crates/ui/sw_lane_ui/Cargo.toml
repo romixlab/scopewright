@@ -1,0 +1,39 @@
+[package]
+name = "sw_lane_ui"
+description = "Small lanes in a panel: a device's value over the last seconds, drawn as the timeline draws it, with its menu and its click"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# wgpu is named only for its web backend's feature (below)
+[package.metadata.cargo-shear]
+ignored = ["egui-wgpu", "wgpu"]
+
+[dependencies]
+egui = { workspace = true }
+# the body of a lane on the window's GPU
+eventfull_gpu = { workspace = true }
+# the drawing of one lane, as the timeline draws it
+eventfull_timeline = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+sw_capture = { workspace = true }
+sw_commands = { workspace = true }
+sw_live = { workspace = true }
+sw_panels = { workspace = true }
+ww_si = { workspace = true, features = ["std", "time"] }
+
+# as in sw_panels: without both, egui-wgpu does not build for wasm32
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+egui-wgpu = { workspace = true, features = ["fragile-send-sync-non-atomic-wasm"] }
+wgpu = { workspace = true, features = ["webgpu"] }
+
+[dev-dependencies]
+# a live track a test writes
+sw_live_testkit = { workspace = true }
+
+[lints]
+workspace = true

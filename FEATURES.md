@@ -155,6 +155,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-36 Firmware of another version](features/dev/DEV-36-old-firmware.md): A device whose firmware does not match this app says so, with both versions and what to update.
 - ✅ [DEV-37 One device stream for every reader](features/dev/DEV-37-one-device-stream.md): The app opens a device's stream once, however many tiles, levels, recordings and agents read it, and each gets every item.
 - ✅ [DEV-38 What a device does without the app](features/dev/DEV-38-device-protection.md): The card shows what a device did last to protect itself, its open holds, and lets a person set hold times.
+- 🚧 [DEV-39 Board pictures from KiCad](features/dev/DEV-39-board-pictures.md): A picture of any board from its KiCad file, each pin in the colour of what it carries.
 
 ## Recording inputs (`REC`)
 
@@ -182,6 +183,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [REC-22 Inputs remembered by device](features/rec/REC-22-inputs-remembered.md): Name, tick, rate and bits, channels, tracks, set-up and gain choice stay with a device over restarts and projects.
 - ✅ [REC-23 Sound cards beside other programs](features/rec/REC-23-beside-other-programs.md): Preview shares a sound card with other programs; a card's recordings are exclusive unless a person sets them to Shared.
 - ✅ [REC-24 Recordings on no tape](features/rec/REC-24-recordings-on-no-tape.md): A recording that a crash or a full disk left on no tape is one line in the Record panel, with a button that puts it on a tape of its own.
+- 🚧 [REC-25 Live values without a recording](features/rec/REC-25-live-values.md): The values the open panels follow lie on tracks in memory for about 2 min, bounded by a setting, and are never saved.
 
 ## Power (`PWR`)
 
@@ -301,6 +303,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-376 Play a take while it records](features/tl/TL-376-play-a-take-while-it-records.md): Play sounds a take behind its own recording, waits at the newest sample without a click, and goes on as more is recorded.
 - ✅ [TL-377 Place and change a marker by hand](features/tl/TL-377-place-a-marker.md): A person places a marker from a menu or by a key, names it in place, and renames, re-kinds or removes any marker.
 - 🚧 [TL-378 Graphs of recorded numbers](features/tl/TL-378-graphs-of-recorded-numbers.md): A track of numbers draws as a graph with its unit, a track of structs as a group with a graph per number.
+- 🚧 [TL-379 Small lanes in panels](features/tl/TL-379-small-lanes-in-panels.md): A panel shows a measured value over the last seconds as the timeline draws it, with its lowest and highest value and unit.
 
 ## Decoding (`DEC`)
 

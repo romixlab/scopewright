@@ -1,0 +1,18 @@
+[package]
+name = "sw_pcb_ui"
+description = "A board's picture as a panel draws it: its parts with outline, line work and pins, each pin in the colour of what it carries"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_pcb = { workspace = true }
+# the board as it is drawn, and the colours of what a pin carries
+ve_device = { workspace = true }
+
+[lints]
+workspace = true

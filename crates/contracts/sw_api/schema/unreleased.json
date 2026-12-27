@@ -6777,6 +6777,53 @@
         ]
       }
     },
+    "view.show_target": {
+      "description": "Selects and shows a target as [ViewApi::show_link] does, without making a link of it. A stretch of a track that holds nothing then: [ViewError::NotRecorded].",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "target": {
+            "$ref": "#/$defs/Target"
+          }
+        },
+        "required": [
+          "target"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/ViewError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "view.follow": {
       "description": "Switches \"follow this agent\" on or off: only an actor followed may move the shared view. Persons alone may call it.",
       "effects": [
@@ -8391,6 +8438,107 @@
         ]
       }
     },
+    "layouts.panel_lanes": {
+      "description": "The small lanes of the open panels, each a value of a device over the last seconds, with its newest value: at most [PANEL_LANES_MAX].",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PanelLane"
+                },
+                "maxItems": 256
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "layouts.set_panel_lane": {
+      "description": "Shows the small lane `lane` of the panel in `tile` as `look` says; its panel keeps that with the layout. A tile without such a lane: [LayoutError::UnknownPanelLane].",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "tile": {
+            "$ref": "#/$defs/TileNumber"
+          },
+          "lane": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "look": {
+            "$ref": "#/$defs/PanelLaneLook"
+          }
+        },
+        "required": [
+          "tile",
+          "lane",
+          "look"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LayoutError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "layouts.tiles.get": {
       "description": "The windows with their splits, tabs and tiles, each node after the one it is in, at most [TILE_NODES_MAX].",
       "effects": [
@@ -8695,6 +8843,159 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/RegmapPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LibraryError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "library.boards": {
+      "description": "The pictures of circuit boards, at most [BOARDS_MAX]: those of the app and those of the caller's project, which lie in `files/boards/`. Of two with one id only the project's is listed. One that cannot be read is listed with the reason.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/BoardInfo"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LibraryError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "library.board": {
+      "description": "One board with the parts that stand out on it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/BoardDetail"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LibraryError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "library.board_pins": {
+      "description": "One page of the pins of `part` on a board, from the pin with the number `from` on: what each is called, its net, what it carries and which property of the device tells whether it is live.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "part": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "maxLength": 64,
+                "description": "At most 64 bytes of UTF-8."
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/BoardPinsPage"
               }
             },
             "required": [
@@ -17759,6 +18060,234 @@
       ],
       "description": "The times of a block's samples.",
       "title": "BlockTimes"
+    },
+    "BoardDetail": {
+      "type": "object",
+      "properties": {
+        "info": {
+          "$ref": "#/$defs/BoardInfo",
+          "description": "What the list shows."
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoardPartInfo"
+          },
+          "maxItems": 200,
+          "description": "Its parts that stand out, at most [BOARD_PARTS_MAX]."
+        }
+      },
+      "required": [
+        "info",
+        "parts"
+      ],
+      "additionalProperties": false,
+      "description": "A board and the parts that stand out on it.",
+      "title": "BoardDetail"
+    },
+    "BoardInfo": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its id. The files of a project's board are `files/boards/ID.board.toml`, the snapshot of the KiCad file, and `files/boards/ID.picture.toml`, which names its parts and pins and may be missing. At most 64 bytes of UTF-8."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What it is called; its id where it cannot be read. At most 64 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What it is; may be empty. At most 256 bytes of UTF-8."
+        },
+        "origin": {
+          "$ref": "#/$defs/BoardOrigin",
+          "description": "Where it comes from."
+        },
+        "trouble": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Why it cannot be read, with the file and the line; `None` for a good one."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "about",
+        "origin"
+      ],
+      "additionalProperties": false,
+      "description": "A board as the library lists it.",
+      "title": "BoardInfo"
+    },
+    "BoardOrigin": {
+      "oneOf": [
+        {
+          "const": "App",
+          "description": "It is part of the app."
+        },
+        {
+          "const": "Project",
+          "description": "It lies in the caller's project."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where a board comes from.",
+      "title": "BoardOrigin"
+    },
+    "BoardPartInfo": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its reference on the board: \"J501\". At most 64 bytes of UTF-8."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What it is called. At most 64 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What it is for; may be empty. At most 256 bytes of UTF-8."
+        },
+        "kind": {
+          "$ref": "#/$defs/BoardPartKind",
+          "description": "What kind of part it is drawn as."
+        }
+      },
+      "required": [
+        "reference",
+        "name",
+        "about",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "description": "A part that stands out on a board.",
+      "title": "BoardPartInfo"
+    },
+    "BoardPartKind": {
+      "oneOf": [
+        {
+          "const": "Chip",
+          "description": "A flat body."
+        },
+        {
+          "const": "Plug",
+          "description": "A plug or a receptacle in a metal shell."
+        },
+        {
+          "const": "Header",
+          "description": "Pins through the board."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What kind of part a part of a board is drawn as.",
+      "title": "BoardPartKind"
+    },
+    "BoardPin": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its number on the part: \"A5\". At most 64 bytes of UTF-8."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What it is called. At most 64 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What it is for; may be empty. At most 256 bytes of UTF-8."
+        },
+        "net": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Its net on the board; `None` where the snapshot names none."
+        },
+        "carries": {
+          "$ref": "#/$defs/PinCarries",
+          "description": "What it carries."
+        },
+        "live": {
+          "$ref": "#/$defs/PinLive",
+          "description": "When it is live."
+        }
+      },
+      "required": [
+        "number",
+        "name",
+        "about",
+        "carries",
+        "live"
+      ],
+      "additionalProperties": false,
+      "description": "A pin of a part.",
+      "title": "BoardPin"
+    },
+    "BoardPinsPage": {
+      "type": "object",
+      "properties": {
+        "pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoardPin"
+          },
+          "maxItems": 64,
+          "description": "The pins, at most [BOARD_PINS_PAGE_MAX]."
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The number of the first pin of the next page; `None` after the last."
+        }
+      },
+      "required": [
+        "pins"
+      ],
+      "additionalProperties": false,
+      "description": "One page of a part's pins.",
+      "title": "BoardPinsPage"
     },
     "BoxAxis": {
       "type": "object",
@@ -27594,6 +28123,14 @@
           "description": "The track has {channels} channels, counted from 0, and not the one asked for."
         },
         {
+          "const": "UnknownPanelLane",
+          "description": "No open panel in that tile has a small lane of that name; `layouts.panel_lanes` lists them."
+        },
+        {
+          "const": "PanelLaneSpan",
+          "description": "The app keeps live values for about 2 min. Record them to see more."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -27748,6 +28285,18 @@
         {
           "const": "NotAList",
           "description": "The file of a saved list is no list this version reads."
+        },
+        {
+          "const": "UnknownBoard",
+          "description": "No board of that id."
+        },
+        {
+          "const": "BadBoard",
+          "description": "The files of that board cannot be read; `library.boards` tells why."
+        },
+        {
+          "const": "UnknownPart",
+          "description": "No part of that reference stands out on the board, or it has no pin of that number."
         },
         {
           "type": "string",
@@ -29674,6 +30223,209 @@
       "description": "A page of a run's output.",
       "title": "OutputPage"
     },
+    "PanelLane": {
+      "type": "object",
+      "properties": {
+        "tile": {
+          "$ref": "#/$defs/TileNumber",
+          "description": "The tile of its panel."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name, which no other lane of the tile has: \"Current\". At most 64 bytes of UTF-8."
+        },
+        "source": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The device and the property it shows: `meter.reading` of `portwright0`."
+        },
+        "field": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128,
+              "description": "At most 128 bytes of UTF-8."
+            }
+          ],
+          "description": "Where the number is in the value: \"current\". `None` for a value that is one number."
+        },
+        "unit": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 32,
+              "description": "At most 32 bytes of UTF-8."
+            }
+          ],
+          "description": "The unit of its numbers: \"A\". `None` before the first value and for a number without one."
+        },
+        "look": {
+          "$ref": "#/$defs/PanelLaneLook",
+          "description": "How it shows them."
+        },
+        "state": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "How it stands, as its panel says it: \"live\", or why it shows nothing. At most 256 bytes of UTF-8."
+        },
+        "newest": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PanelLaneValue"
+            }
+          ],
+          "description": "The newest value; `None` before the first."
+        },
+        "extremes": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/PanelLaneExtremes"
+            }
+          ],
+          "description": "The lowest and the highest of the values it shows; `None` where it shows none."
+        }
+      },
+      "required": [
+        "tile",
+        "name",
+        "source",
+        "look",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "A small lane of an open panel.",
+      "title": "PanelLane"
+    },
+    "PanelLaneExtremes": {
+      "type": "object",
+      "properties": {
+        "lowest": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The lowest. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "highest": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The highest. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        }
+      },
+      "required": [
+        "lowest",
+        "highest"
+      ],
+      "additionalProperties": false,
+      "description": "The lowest and the highest of the values a small lane shows, in the lane's unit.",
+      "title": "PanelLaneExtremes"
+    },
+    "PanelLaneLook": {
+      "type": "object",
+      "properties": {
+        "span": {
+          "type": "string",
+          "description": "How far back it reaches from now, at most [PANEL_LANE_SPAN_MAX] and never 0. A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ms",
+          "x-storage": "u32"
+        },
+        "scale": {
+          "$ref": "#/$defs/PanelLaneScale",
+          "description": "The values it reaches from and to."
+        }
+      },
+      "required": [
+        "span",
+        "scale"
+      ],
+      "additionalProperties": false,
+      "description": "How a small lane shows its values, as a person or a command chose it.",
+      "title": "PanelLaneLook"
+    },
+    "PanelLaneScale": {
+      "oneOf": [
+        {
+          "const": "FromZero",
+          "description": "From zero to the highest value shown; below zero as far as the values go."
+        },
+        {
+          "const": "Fitted",
+          "description": "From the lowest value shown to the highest."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The values a small lane reaches from and to.",
+      "title": "PanelLaneScale"
+    },
+    "PanelLaneValue": {
+      "type": "object",
+      "properties": {
+        "at": {
+          "type": "string",
+          "description": "When the device took it, else when it came. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The value. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        }
+      },
+      "required": [
+        "at",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A value of a small lane, in the lane's unit.",
+      "title": "PanelLaneValue"
+    },
     "PartContent": {
       "oneOf": [
         {
@@ -30091,6 +30843,88 @@
       "additionalProperties": false,
       "description": "The size of a picture.",
       "title": "PictureSize"
+    },
+    "PinCarries": {
+      "oneOf": [
+        {
+          "const": "Power",
+          "description": "A supply."
+        },
+        {
+          "const": "Ground",
+          "description": "Ground."
+        },
+        {
+          "const": "Data",
+          "description": "USB data."
+        },
+        {
+          "const": "Contract",
+          "description": "USB Power Delivery: CC."
+        },
+        {
+          "const": "Sideband",
+          "description": "The side channel of a USB-C plug (SBU)."
+        },
+        {
+          "const": "Signal",
+          "description": "Any other signal."
+        },
+        {
+          "const": "Nothing",
+          "description": "Nothing: the board does not connect it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a pin of a board carries.",
+      "title": "PinCarries"
+    },
+    "PinLive": {
+      "oneOf": [
+        {
+          "const": "NotTold",
+          "description": "Nothing tells it."
+        },
+        {
+          "const": "Always",
+          "description": "Whenever the device answers."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "With": {
+              "type": "object",
+              "properties": {
+                "property": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The path of the property in the device's own API: \"plug.vbus\". At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "property"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "With"
+          ],
+          "additionalProperties": false,
+          "description": "While a property of the device is on."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "When a pin of a board is live.",
+      "title": "PinLive"
     },
     "PlaceInfo": {
       "type": "object",
@@ -41169,6 +42003,10 @@
         {
           "const": "NoRange",
           "description": "The range ends before it starts, or is empty."
+        },
+        {
+          "const": "NotRecorded",
+          "description": "Not recorded. Record this input, then a click shows it on the timeline."
         },
         {
           "type": "string",

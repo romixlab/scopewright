@@ -8,3 +8,10 @@ Iin = "Iin"
 caf = "caf"
 # the time a detector could count, as column names write it
 livetime = "livetime"
+# short for inhibit, as the header of a board has it
+INH = "INH"
+inh = "inh"
+
+[files]
+# names of parts and nets, as the circuit board has them
+extend-exclude = ["*.board.toml"]

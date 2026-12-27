@@ -77,6 +77,11 @@ pub trait ViewApi {
     #[effect(edit)]
     fn show_link(link: LinkId) -> Result<(), ViewError>;
 
+    /// Selects and shows a target as [ViewApi::show_link] does, without making a link of it. A stretch of a track that
+    /// holds nothing then: [ViewError::NotRecorded].
+    #[effect(edit)]
+    fn show_target(target: Target<'i>) -> Result<(), ViewError>;
+
     /// Switches "follow this agent" on or off: only an actor followed may move the shared view. Persons alone may call
     /// it.
     #[effect(edit)]
@@ -288,6 +293,8 @@ pub enum ViewError {
     },
     /// The range ends before it starts, or is empty.
     NoRange,
+    /// Not recorded. Record this input, then a click shows it on the timeline.
+    NotRecorded,
 }
 ww_api::api_error!(ViewError);
 

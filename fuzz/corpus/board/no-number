@@ -1,0 +1,5 @@
+format = 1
+board = "b"
+[outline]
+start = [nan, 0.0]
+edges = []

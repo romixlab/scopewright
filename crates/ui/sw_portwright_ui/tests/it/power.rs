@@ -9,7 +9,12 @@ use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 use ww_si::Millis;
 
 fn open(bench: &Bench) -> Harness<'static, Opened> {
-    let mut h = bench.open("portwright-power", "plug", vec2(420.0, 640.0));
+    wide(bench, 420.0)
+}
+
+/// The panel in a tile `width` points wide.
+fn wide(bench: &Bench, width: f32) -> Harness<'static, Opened> {
+    let mut h = bench.open("portwright-power", "plug", vec2(width, 640.0));
     until(&mut h, "the switches", |h| shows(h, "Relay: ") && shows(h, "Voltage limit: 5.5 V"));
     h
 }
@@ -318,4 +323,15 @@ fn it_keeps_the_last_values_of_a_dongle_that_left() {
     until(&mut h, "the dongle to be gone", |h| shows(h, "Not connected."));
     assert!(shows(&h, "Plug VBUS: on"));
     assert!(h.get_by_label("Plug VBUS").accesskit_node().is_disabled());
+}
+
+#[test]
+fn the_dips_grow_with_the_tile() {
+    let bench = Bench::start();
+    let (narrow, broad) = (wide(&bench, 420.0), wide(&bench, 760.0));
+    for name in ["Off time", "Pulse length"] {
+        let place = |h: &Harness<'_, Opened>| h.get_by_role_and_label(Role::Slider, name).rect();
+        assert!(place(&broad).width() > 1.5 * place(&narrow).width(), "{name}");
+        assert!(place(&broad).right() <= 760.0, "{name} goes past the tile");
+    }
 }

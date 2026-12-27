@@ -18,6 +18,7 @@ with what is left of a crash, and the counters' memory. It keeps a name and note
 number.
 
 - The picture and the fields grow with the tile. The serial number stands in full where it fits, and notes take as many
-  lines as they need. The bars and charts of the other Portwright panels have the rest of their row.
+  lines as they need. The bars, charts and dips of the other Portwright panels have the rest of their row, and the board of the Pins
+  panel has the width of its tile.
 
 Left: the values of the counters, which need the names from the firmware's file, and clearing the crash record.

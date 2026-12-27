@@ -25,6 +25,7 @@ mod device;
 mod failed;
 mod home;
 mod kinds;
+mod lanes;
 mod opener;
 mod panel;
 mod question;
@@ -50,6 +51,7 @@ pub use device::{DevicePanel, held_back, role_colour};
 pub use failed::Failed;
 pub use home::Home;
 pub use kinds::{DEVICE_API, TraitName, WidgetKind, device_source, open_widget, views_of, views_of_crate, widget_kind, widget_kinds};
+pub use lanes::{LaneHost, LaneLooks};
 pub use opener::{Finder, Opened, Opener};
 pub use panel::{change_feed, failed_read, following, outcome, show};
 pub use question::PanelApi;
@@ -59,6 +61,9 @@ pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_s
 pub use unknown::unknown_parts;
 pub use view::{DeviceView, ViewPanel};
 pub use whole::{approve, no_always, no_grant, not_whole, project_of, refusal_only, shown, shown_name, whole};
+
+// The edges of the crate map; each `as _` goes once code names the crate.
+use sw_live as _;
 
 /// For [role_panel!].
 #[doc(hidden)]

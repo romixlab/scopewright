@@ -8,6 +8,8 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
   `capture`.
 - Decoding: a decoder reads tracks and writes tracks. What there is: `library.decoders`, and `library.regmaps` for the
   registers of chips. Topic `analyses`; `session.sources.attach_decoder`.
+- Circuit boards: what the parts and pins of a device's board are called, and what each pin carries. `library.boards`,
+  `library.board`, `library.board_pins`.
 - Analyses, each a lane under its track: event rate, filter, heat map, spectrogram, bursts, one series computed with
   another, a track per channel. Topic `analyses`; `session.analyses`.
 - Scripts: read, compute, drive a device, decode a bus, check and report, within limits. Topic `scripts`; `scripts`,

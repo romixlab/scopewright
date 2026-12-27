@@ -17,6 +17,9 @@ sw_panels = { workspace = true }
 sw_across = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_portwright = { workspace = true }
+# its board, the drawing of it and the names on it
+sw_pcb = { workspace = true }
+sw_pcb_ui = { workspace = true }
 sw_portwright_farm = { workspace = true }
 sw_tree = { workspace = true }
 portwright_api = { workspace = true, features = ["std"] }
@@ -36,14 +39,15 @@ inventory = { workspace = true }
 typetag = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
-# the board's drawing
+# what the farm's widget keeps with the layout
 serde = { workspace = true, features = ["derive"] }
-serde_json = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "electrical", "time"] }
 # why a dongle does not keep a name or notes
 ww_user_info = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
+# a saved widget, read again
+serde_json = { workspace = true, features = ["std"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 # the runtime a test settles by hand before each frame
 ve_basics = { workspace = true, features = ["test-support"] }

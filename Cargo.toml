@@ -448,6 +448,8 @@ sw_portwright_ui = { path = "crates/ui/sw_portwright_ui" }
 sw_reader = { path = "crates/domain/sw_reader" }
 sw_process = { path = "crates/foundation/sw_process" }
 sw_recording = { path = "crates/domain/sw_recording" }
+sw_pcb = { path = "crates/foundation/sw_pcb" }
+sw_pcb_ui = { path = "crates/ui/sw_pcb_ui" }
 sw_regmap = { path = "crates/foundation/sw_regmap" }
 sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
 sw_serve = { path = "crates/faces/sw_serve" }
@@ -478,6 +480,7 @@ sw_sound_take = { path = "crates/domain/sw_sound_take" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }
 sw_across = { path = "crates/ui/sw_across" }
 sw_panels = { path = "crates/ui/sw_panels" }
+sw_live = { path = "crates/domain/sw_live" }
 sw_session_ui = { path = "crates/ui/sw_session_ui" }
 sw_settings = { path = "crates/foundation/sw_settings" }
 sw_timeline_ui = { path = "crates/ui/sw_timeline_ui" }
@@ -486,6 +489,7 @@ sw_tree_ui = { path = "crates/ui/sw_tree_ui" }
 sw_sound_testkit = { path = "crates/tests/sw_sound_testkit" }
 sw_py_testkit = { path = "crates/tests/sw_py_testkit" }
 sw_panel_testkit = { path = "crates/tests/sw_panel_testkit" }
+sw_live_testkit = { path = "crates/tests/sw_live_testkit" }
 sw_ui_testkit = { path = "crates/tests/sw_ui_testkit" }
 sw_web_testkit = { path = "crates/tests/sw_web_testkit" }
 sw_uart = { path = "crates/domain/sw_uart" }

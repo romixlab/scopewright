@@ -1,7 +1,7 @@
 //! Panels of a device under a role, each a widget kind: [role_panel!](crate::role_panel) submits one, and
 //! [RoleWidget] carries whichever its tab names, saved with the layout as its kind, role and path.
 
-use crate::{Home, PanelApi, device_source};
+use crate::{Home, LaneLooks, PanelApi, device_source};
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::WidgetSourceOwned;
@@ -87,6 +87,9 @@ macro_rules! role_panel {
 pub struct RoleWidget {
     panel_kind: String,
     place: Place,
+    /// How the person wants the panel's small lanes (TL-379).
+    #[serde(skip_serializing_if = "LaneLooks::is_empty")]
+    lanes: LaneLooks,
     #[serde(skip)]
     panel: Option<Box<dyn RolePanel>>,
     #[serde(skip)]
@@ -100,6 +103,7 @@ impl RoleWidget {
         Self {
             panel_kind: kind.to_owned(),
             place: place.unwrap_or_default(),
+            lanes: LaneLooks::default(),
             panel: None,
             home: Home::default(),
         }
@@ -121,7 +125,7 @@ impl Widget for RoleWidget {
         self.panel = self
             .kind()
             .zip(PanelApi::of(cx, &self.home))
-            .map(|(kind, api)| (kind.open)(api, self.place.clone()));
+            .map(|(kind, api)| (kind.open)(api.with_looks(&self.lanes), self.place.clone()));
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
