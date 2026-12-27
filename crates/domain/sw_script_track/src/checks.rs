@@ -39,6 +39,7 @@ const AT_ONCE_MAX: usize = 4;
 const WAITS: &str = "waits for your yes: the script came with the project, and no one here wrote or ran it";
 /// What a check says whose script was removed.
 const NO_SCRIPT: &str = "its script is gone from the project";
+
 /// What the analyses of a session know of its scripts' results.
 #[derive(Debug, Default)]
 pub struct Analysed {
