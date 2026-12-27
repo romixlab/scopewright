@@ -14,6 +14,7 @@ mod gate;
 mod limits;
 mod looks;
 mod programs;
+mod ready;
 mod safe;
 mod shapes;
 mod start_page;

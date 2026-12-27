@@ -226,7 +226,10 @@ mod tests {
         assert_eq!(ahead.take(&met(1, 100), agent), None, "an agent plays by its own permissions");
         assert!(is_over(&run), "nobody else gets it");
         let run = ready(&ahead, &met(1, 100));
-        assert!(ahead.begins(&Met { speed: 2, ..met(1, 100) }, PERSON).is_some(), "another speed is asked about again");
+        assert!(
+            ahead.begins(&Met { speed: 2, ..met(1, 100) }, PERSON).is_some(),
+            "another speed is asked about again"
+        );
         assert!(is_over(&run), "the one for the old speed ends");
     }
 

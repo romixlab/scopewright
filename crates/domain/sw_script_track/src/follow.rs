@@ -165,7 +165,9 @@ mod tests {
     fn a_short_loop_makes_the_next_pass_ready_as_one_starts() {
         let mut play = FakePlay::default();
         play.stage.put(&[moment(1, 500)]);
-        let PlayTold::Playing(course) = plays(0, 0) else { unreachable!("it plays") };
+        let PlayTold::Playing(course) = plays(0, 0) else {
+            unreachable!("it plays")
+        };
         let looped = Some(TimeRange { start: time(0), end: time(1000) });
         play.told(PlayTold::Playing(PlayCourse { looped, ..course }), false);
         play.go_to(time(1600));

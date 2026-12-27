@@ -121,7 +121,11 @@ impl RunHost {
     /// Waits until the run is let go, where it stands ready for its time (SCR-13). All the script asks of its host does so
     /// first, and only what it computes by itself goes on.
     fn begins(&self) -> Result<(), HostError> {
-        if self.run.control.wait_for_go() { Ok(()) } else { Err(HostError::Stopped) }
+        if self.run.control.wait_for_go() {
+            Ok(())
+        } else {
+            Err(HostError::Stopped)
+        }
     }
 
     /// The script waits from now on, for a command or a time.

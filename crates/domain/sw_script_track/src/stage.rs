@@ -209,7 +209,9 @@ impl<H: TrackHost> Stage for Playing<H> {
         if cfg!(target_arch = "wasm32") {
             return;
         }
-        let (Some(by), Some((host, session))) = (track.by(), self.open()) else { return };
+        let (Some(by), Some((host, session))) = (track.by(), self.open()) else {
+            return;
+        };
         let Some(turn) = track.ahead.begins(&met, by) else { return };
         let (tasks, asked) = (host.tasks().clone(), track.clone());
         let work = async move { asked.ahead.made(turn, make_ready(&host, &session, (by, &met)).await) };

@@ -10,12 +10,16 @@ use sw_link::script::{AnswerOwned, AskOwned, FromScriptOwned, PurposeOwned, ToSc
 use sw_script::{Fault, FaultKind, Go, Host, HostError, Limits, Names, Next, Steps, StreamId, Value};
 use sw_script_api::TextPlace;
 
-/// Runs `text` in a process of `program` for `host`, and waits for its end.
-pub(crate) fn run(program: Option<&Path>, text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
+/// Runs `text` in a process of `program` for `host`, and waits for its end. What the system leaves `open` to it is printed
+/// before the script does anything.
+pub(crate) fn run((program, open): (Option<&Path>, Option<&str>), text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
     let known = host.names();
     let purpose = PurposeOwned::Program { names: names(&known) };
     let waiting = Arc::clone(host);
     let child = Child::start(program, (text, limits, purpose), move || waiting.lost())?;
+    if let Some(open) = open {
+        host.print(open);
+    }
     let mut run = Run {
         child,
         host: &**host,

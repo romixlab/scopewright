@@ -143,7 +143,10 @@ pub struct Prepared {
 
 impl fmt::Debug for Prepared {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.debug_struct("Prepared").field("name", &self.look.name).field("actor", &self.actor).finish_non_exhaustive()
+        f.debug_struct("Prepared")
+            .field("name", &self.look.name)
+            .field("actor", &self.actor)
+            .finish_non_exhaustive()
     }
 }
 

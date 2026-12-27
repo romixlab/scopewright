@@ -87,7 +87,11 @@ fn with_entries(session: &TestSession, source: &str, places: impl IntoIterator<I
         .commands()
         .use_scripts(Arc::new(Processes::beside_the_app(Arc::new(Rhai))), ScriptsSettings::default());
     let (cx, served) = (CallContext::local(), session.served());
-    let new = NewScriptOwned { name: text("greets"), used_as: ScriptUse::Program, text: text(source) };
+    let new = NewScriptOwned {
+        name: text("greets"),
+        used_as: ScriptUse::Program,
+        text: text(source),
+    };
     let when = EntryWhen {
         runs: EntryRuns::InPlay,
         ways: EntryWays::Forwards,
@@ -176,7 +180,9 @@ fn a_script_prints_within_five_milliseconds_of_its_time() {
 
     let mut late = Vec::new();
     for (place, state) in places.iter().zip(states(&session)) {
-        let ScriptEntryStateOwned::Ran(run) = state else { panic!("it ran to its end: {state:?}") };
+        let ScriptEntryStateOwned::Ran(run) = state else {
+            panic!("it ran to its end: {state:?}")
+        };
         late.push(printed(&session, run).raw() - from.raw() - place.raw());
     }
     assert_eq!(late.len(), places.len());
@@ -199,7 +205,9 @@ fn a_script_that_stands_ready_is_not_listed_and_prints_nothing_before_its_time()
     clock.go_to(time(1_000));
     until("it ran", || states(&session).iter().all(is_over));
     let states = states(&session);
-    let [ScriptEntryStateOwned::Ran(run)] = states[..] else { panic!("it ran to its end: {states:?}") };
+    let [ScriptEntryStateOwned::Ran(run)] = states[..] else {
+        panic!("it ran to its end: {states:?}")
+    };
     assert_eq!(printed(&session, run), time(1_000));
     assert_eq!(runs(&session), 1);
 }

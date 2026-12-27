@@ -16,7 +16,7 @@ mod engine;
 mod fake;
 mod follow;
 mod list;
-mod report;
+pub mod report;
 mod stage;
 mod start;
 mod stretch;
