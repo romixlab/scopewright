@@ -1,131 +1,54 @@
-//! The Portwright board (B153 rev B) as the Pins panel draws it, in millimetres: `assets/board.json`, from the board's
-//! KiCad file. The part names are the board's: `J501` the plug, `J401` the receptacle to the computer, `J701` the header.
+//! The Portwright board as the panels draw it, made of the picture that `sw_portwright` holds, and what each contact
+//! carries now. The part names are the board's: `J501` the plug, `J401` the receptacle to the computer, `J701` the header.
 
-use portwright_api::{DataPath, PdState, VbusState};
-use serde::Deserialize;
 use std::sync::LazyLock;
+use sw_pcb::Part;
+use sw_pcb_ui::Drawn;
+use sw_portwright::board::{NAMES, SNAPSHOT, lit};
 use sw_portwright::pins::Pins;
-use ve_device::{BandTone, Board, BoardPart, Kind, PathError};
+use ve_device::BandTone;
 
-/// The header's name, its first pin, the distance between two and how many it has.
-const HEADER: (&str, [f32; 2], f32, u8) = ("J701", [24.34, 1.8], 2.54, 12);
-
-/// The drawing as its file holds it.
-#[derive(Deserialize)]
-struct Drawing {
-    outline: String,
-    /// Each hole's middle and its diameter.
-    holes: Vec<[f32; 3]>,
-    /// The places of the small parts: left, top, width, height.
-    small: Vec<[f32; 4]>,
-    parts: Vec<Part>,
-}
-
-/// A part that is told from the others.
-#[derive(Deserialize)]
-struct Part {
-    name: String,
-    plug: bool,
-    body: [f32; 4],
-    lines: String,
-    /// The contacts by the names of their pins.
-    contacts: Vec<(String, [f32; 4])>,
-}
-
-impl Part {
-    fn drawn(self) -> Result<BoardPart, PathError> {
-        let part = match (self.name == HEADER.0, self.plug) {
-            (true, _) => return Ok(BoardPart::header(HEADER.0, HEADER.1, HEADER.2, HEADER.3)),
-            (false, true) => BoardPart::plug(&self.name, self.body),
-            (false, false) => BoardPart::chip(&self.name, self.body),
-        };
-        let part = part.lines(&self.lines)?;
-        Ok(self.contacts.iter().fold(part, |part, (name, place)| part.contact(name, *place)))
-    }
-}
+/// The plug to the device, and the header, on the board.
+pub const PLUG: &str = "J501";
+pub const HEADER: &str = "J701";
 
 /// The board, or why its drawing cannot be read.
-pub static BOARD: LazyLock<Result<Board, String>> = LazyLock::new(|| {
-    let drawing = serde_json::from_str(include_str!("../assets/board.json")).map_err(|why| why.to_string())?;
-    drawn(drawing).map_err(|why| why.to_string())
+pub static BOARD: LazyLock<Result<Drawn, String>> = LazyLock::new(|| {
+    let picture = sw_pcb::read(SNAPSHOT, Some(NAMES)).map_err(|why| why.to_string())?;
+    Drawn::new(picture).map_err(|why| why.to_string())
 });
 
-fn drawn(drawing: Drawing) -> Result<Board, PathError> {
-    let mut board = Board::new(&drawing.outline)?.small_parts(drawing.small);
-    for [x, y, diameter] in drawing.holes {
-        board = board.hole([x, y], diameter);
-    }
-    for part in drawing.parts {
-        board = board.part(part.drawn()?);
-    }
-    Ok(board)
+/// The part `reference` with the names of its pins.
+pub fn part(reference: &str) -> Option<&'static Part> {
+    BOARD.as_ref().ok()?.picture().part(reference)
 }
 
 /// What the contact `contact` of `part` carries now.
 pub fn contact_tone(pins: &Pins, part: &str, contact: &str) -> BandTone {
-    match part {
-        "J401" => receptacle_tone(contact),
-        "J501" => plug_tone(pins, contact),
-        "J701" => header_tone(pins, contact),
-        _ => BandTone::Off,
-    }
+    let board = BOARD.as_ref().ok();
+    board.map_or(BandTone::Off, |board| board.tone(part, contact, |property| lit(pins, property)))
 }
 
 /// What the plug's contact `contact` carries: `A5` is CC.
 pub fn plug_tone(pins: &Pins, contact: &str) -> BandTone {
-    match contact {
-        "A4" | "A9" | "B4" | "B9" => switch_tone(pins.vbus),
-        "A5" => lit(matches!(pins.pd, Some(PdState::Contract { .. })), Kind::Contract),
-        "A6" | "A7" => lit(pins.data == Some(DataPath::Connected), Kind::Data),
-        "A8" | "B8" => sbu_tone(pins),
-        _ => BandTone::Off,
-    }
+    contact_tone(pins, PLUG, contact)
 }
 
 /// The SBU lines: lit while something holds them.
 pub fn sbu_tone(pins: &Pins) -> BandTone {
-    lit(pins.sbu_holder().is_some(), Kind::Sideband)
+    plug_tone(pins, "A8")
 }
 
 /// H1 and H2 of the header: lit while something holds them.
 pub fn header_io_tone(pins: &Pins) -> BandTone {
-    lit(pins.header_holder().is_some(), Kind::Header)
-}
-
-/// The receptacle powers the dongle and carries its USB, so both are there whenever the dongle answers.
-fn receptacle_tone(contact: &str) -> BandTone {
-    match contact {
-        "A4" | "A9" | "B4" | "B9" => BandTone::On,
-        "A6" | "A7" | "B6" | "B7" => BandTone::Kind(Kind::Data),
-        _ => BandTone::Off,
-    }
-}
-
-fn header_tone(pins: &Pins, contact: &str) -> BandTone {
-    match contact {
-        "2" | "3" => header_io_tone(pins),
-        "10" => switch_tone(pins.header_vbus),
-        "11" | "12" if pins.relay == Some(true) => BandTone::On,
-        _ => BandTone::Off,
-    }
-}
-
-fn switch_tone(switch: Option<VbusState>) -> BandTone {
-    match switch {
-        Some(VbusState::On) => BandTone::On,
-        Some(VbusState::Fault | VbusState::Tripped(_)) => BandTone::Trouble,
-        _ => BandTone::Off,
-    }
-}
-
-fn lit(is_lit: bool, kind: Kind) -> BandTone {
-    if is_lit { BandTone::Kind(kind) } else { BandTone::Off }
+    contact_tone(pins, HEADER, "2")
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
-    use portwright_api::{HeaderFunction, SbuFunction};
+    use portwright_api::{DataPath, HeaderFunction, SbuFunction, VbusState};
+    use ve_device::Kind;
 
     #[test]
     fn a_contact_is_lit_by_what_it_carries() {
@@ -140,6 +63,14 @@ mod tests {
         assert!(matches!(contact_tone(&pins, "J701", "2"), BandTone::Kind(Kind::Header)));
         assert!(matches!(contact_tone(&pins, "J501", "B4"), BandTone::Trouble));
         assert!(matches!(contact_tone(&pins, "J701", "11"), BandTone::On));
+    }
+
+    #[test]
+    fn the_receptacle_is_live_whenever_the_dongle_answers() {
+        let pins = Pins::default();
+        assert!(matches!(contact_tone(&pins, "J401", "B9"), BandTone::On));
+        assert!(matches!(contact_tone(&pins, "J401", "B7"), BandTone::Kind(Kind::Data)));
+        assert!(matches!(contact_tone(&pins, "J401", "A5"), BandTone::Off));
     }
 
     #[test]

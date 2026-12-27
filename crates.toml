@@ -213,7 +213,7 @@ sw_uart_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The UA
 sw_i2c_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The I2C commander: transactions to send, saved per device, with the register editor", deps = ["sw_i2c", "sw_regmap_ui", "sw_api", "sw_tree", "sw_panels"] }
 sw_gpio_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The GPIO pin table: mode, level, pull and speed per pin, read and set", deps = ["sw_gpio", "sw_panels", "sw_tree", "sw_api"] }
 sw_log_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "The device log view: lines with level and source, filters, jump to the timeline", deps = ["sw_log", "sw_panels", "sw_tree", "sw_api"] }
-sw_portwright_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles", deps = ["sw_across", "sw_portwright", "sw_portwright_farm", "sw_panels", "sw_tree", "sw_api", "sw_dfu"] }
+sw_portwright_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles", deps = ["sw_across", "sw_pcb", "sw_pcb_ui", "sw_portwright", "sw_portwright_farm", "sw_panels", "sw_tree", "sw_api", "sw_dfu"] }
 sw_audio_in_ui = { layer = "ui", wasm = true, tiers = ["ui", "egui"], desc = "What a sound card adds to the Record panel: its gain, set-up, technical details and trouble, and the toasts of its takes", deps = ["sw_api", "sw_panels", "sw_audio_in", "sw_record_ui"] }
 
 # --- ui: later areas

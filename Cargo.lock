@@ -9436,6 +9436,8 @@ dependencies = [
  "sw_mock_portwright",
  "sw_panel_testkit",
  "sw_panels",
+ "sw_pcb",
+ "sw_pcb_ui",
  "sw_portwright",
  "sw_portwright_farm",
  "sw_session_host",

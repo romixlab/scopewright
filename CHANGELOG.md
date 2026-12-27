@@ -188,6 +188,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - The board in the Pins and Device panels and the dips of the Power panel grow with their tile (DEV-2).
+- The Portwright's picture is drawn from its KiCad file; a chip's pad lights with what it carries (DEV-39).
 - Scripts of an older project run only once brought in; each then asks as new (SCR-1).
 - Scripts and agents are refused what weakens a protection of a device; the person is asked first (AI-3).
 - Setting a VBUS limit keeps the delay before the guard trips that the dongle has (PWR-1).

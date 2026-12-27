@@ -449,6 +449,7 @@ sw_reader = { path = "crates/domain/sw_reader" }
 sw_process = { path = "crates/foundation/sw_process" }
 sw_recording = { path = "crates/domain/sw_recording" }
 sw_pcb = { path = "crates/foundation/sw_pcb" }
+sw_pcb_ui = { path = "crates/ui/sw_pcb_ui" }
 sw_regmap = { path = "crates/foundation/sw_regmap" }
 sw_regmap_ui = { path = "crates/ui/sw_regmap_ui" }
 sw_serve = { path = "crates/faces/sw_serve" }
