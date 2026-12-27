@@ -3,7 +3,9 @@
 //! It is a setting of the PC, kept by the app behind [StartKeeper]: no project has a part in it, so nothing that came with
 //! a project file runs by itself.
 
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
+use sw_api_types::SessionId;
 use sw_script::check;
 use sw_script::{Checked, Language, Table, unasked};
 use sw_script_api::{FINDINGS_MAX, FindingOwned, SCRIPT_TEXT_MAX, ScriptUse, ScriptsError, StartChoiceOwned, StartPageOwned};
@@ -49,6 +51,8 @@ pub struct Tried {
 pub struct StartDesk {
     keeper: Mutex<Option<Arc<dyn StartKeeper>>>,
     tried: Mutex<Option<Tried>>,
+    /// How many stages opened.
+    stages: AtomicU32,
 }
 
 impl StartDesk {
@@ -61,6 +65,11 @@ impl StartDesk {
     #[must_use]
     pub fn tried(&self) -> Option<Tried> {
         locked(&self.tried).clone()
+    }
+
+    /// The number of the session of another stage: counted down from the last one, so that it is none of the person's.
+    pub fn next_stage(&self) -> SessionId {
+        SessionId(u32::MAX - self.stages.fetch_add(1, Ordering::Relaxed))
     }
 
     fn try_out(&self, text: String) {

@@ -44,6 +44,9 @@ pub const UNASKED: &[&str] = &[
     "view.show",
 ];
 
+/// A start page to begin one's own from.
+pub const SAMPLE: &str = include_str!("start_sample.rhai");
+
 /// The kinds of widgets that draw tracks and nothing else.
 pub const WIDGETS: &[&str] = &["chart", "timeline", "xy-view"];
 

@@ -48,6 +48,11 @@ fn the_stage_has_no_device_and_one_session() {
     let table = block_on(scene.api().table()).expect("the commands are known");
     assert!(table.iter().all(|command| !command.is_of_device));
     assert_eq!(scene.commands.process.sessions().len(), 1);
+    assert_ne!(
+        scene.commands.focused(),
+        commands.focused(),
+        "what a window keeps of one session never meets the other"
+    );
     assert_eq!(commands.process.sessions().len(), 1, "the person's own is as it was");
 }
 

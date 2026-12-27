@@ -8,6 +8,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_api::sw_layouts_api::Layouts as _;
 use sw_commands::{STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageShown, StageState, StageStop, StartKeeper, StartStage};
+use sw_script_api::ScriptRunStateOwned;
 use sw_script_api::{FindingOwned, Scripts as _, ScriptsError, Severity, Start as _, StartChoiceOwned, StartPageOwned, StartPlays};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -75,6 +76,39 @@ fn a_scene_plays_on_a_session_of_its_own_and_nothing_of_it_reaches_the_persons()
         bench.commands.running_scripts(None).is_empty(),
         "it takes none of the places of the person's scripts"
     );
+}
+
+#[test]
+fn the_page_to_begin_ones_own_from_passes_and_plays() {
+    let bench = Bench::new();
+    let stage = play(&bench, sw_script::unasked::SAMPLE);
+    let on = shown(&bench, &stage);
+    let samples = bench.until(|| {
+        let all = TrackFilterOwned { tape: None, source: None, name: None };
+        let page = block_on(on.commands.clone().served().capture().tracks(&person(), all, None, 50)).expect("the tracks");
+        page.tracks.iter().find(|track| track.name.as_str() == "sine").map(|track| track.name.to_string())
+    });
+    assert_eq!(samples, "sine");
+    assert!(matches!(stage.state(), StageState::Plays(_)));
+}
+
+#[test]
+fn a_paused_page_is_held_and_goes_on() {
+    let bench = Bench::new();
+    let stage = play(&bench, "loop { view.get(); sleep(q(\"20 ms\")); }");
+    let on = shown(&bench, &stage);
+    let served = on.commands.clone().served();
+    let state = || {
+        let runs = block_on(served.scripts().runs(&person())).expect("the runs");
+        runs.first().map(|run| run.state.clone())
+    };
+    bench.until(|| state());
+    stage.pause(true);
+    bench.until(|| matches!(state(), Some(ScriptRunStateOwned::Paused)).then_some(()));
+    stage.drawn();
+    assert!(stage.is_paused(), "a page on screen stays paused");
+    stage.pause(false);
+    bench.until(|| (!matches!(state(), Some(ScriptRunStateOwned::Paused))).then_some(()));
 }
 
 #[test]

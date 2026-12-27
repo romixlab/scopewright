@@ -8,6 +8,7 @@
 use crate::TimelinePanel;
 use crate::demo::{Loop, Scene, Session};
 use crate::hints::{self, Card};
+use crate::start_script::OwnPage;
 use crate::transport::{Ask, State};
 use eventfull_timeline::active::{self, TimelineId};
 use eventfull_view::ViewState;
@@ -263,6 +264,10 @@ pub(crate) struct StartPage {
     turn: Turn,
     /// The demo's scene while this panel draws the loop.
     scene: Scene,
+    /// The person's own page while this panel draws it (SCR-13).
+    own: OwnPage,
+    /// The panel shows none: it is part of one itself.
+    is_off: bool,
 }
 
 impl StartPage {
@@ -270,6 +275,12 @@ impl StartPage {
     /// stands.
     pub(crate) fn moved(&mut self) {
         self.scene = Scene::default();
+        self.own.end();
+    }
+
+    /// The part of a timeline that never shows a start page.
+    pub(crate) fn none() -> Self {
+        Self { is_off: true, ..Self::default() }
     }
 
     /// Takes its turn over `session` in `ui`, `id` the panel's widget, and plays a frame of the demo loop if it shows
@@ -283,16 +294,20 @@ impl StartPage {
         (session, ask): (&Session, &mut Option<Ask>),
         pointer: &ViewState,
     ) -> bool {
+        if self.is_off {
+            return false;
+        }
         self.turn = turn(ui.ctx(), session);
         if !matches!(self.turn, Turn::Hosts(_)) {
             self.scene = Scene::default();
+            self.own.end();
         }
         match &self.turn {
             Turn::None => {
                 crate::demo_leave::says_over(ui.ctx(), session.id, false);
                 false
             }
-            Turn::Hosts(demo) => demo.frame(ui, id, (session, ask), (&mut self.scene, pointer)),
+            Turn::Hosts(demo) => self.own.frame(ui, session, ask) || demo.frame(ui, id, (session, ask), (&mut self.scene, pointer)),
             Turn::Waits(Some((demo, host))) => {
                 demo.leave(ui.ctx(), *host, ask);
                 // the timeline that shows the page may be gone from another window, which does not say so
@@ -321,6 +336,9 @@ impl StartPage {
 
     /// Where the transport of the session's loop stands, for the bottom bar; none while it does not play.
     pub(crate) fn transport(&self) -> Option<State> {
+        if let Some(own) = self.own.transport() {
+            return Some(own);
+        }
         match &self.turn {
             Turn::Hosts(demo) | Turn::Waits(Some((demo, _))) => locked(&demo.told).state.clone(),
             Turn::None | Turn::Waits(None) => None,

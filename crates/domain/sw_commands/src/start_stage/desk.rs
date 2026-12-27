@@ -1,11 +1,11 @@
 //! The tiles of the start page's stage: where each is, as the script arranged them. The window draws them as they are here.
 
+use crate::Commands;
 use crate::places::Anchor;
 use crate::process::Process;
-use crate::{Commands, SESSION};
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::Connection;
-use sw_api_types::{TileNumber, WidgetRefOwned};
+use sw_api_types::{SessionId, TileNumber, WidgetRefOwned};
 use sw_layouts::tiles::{Goes, Node, TileWindow, Tiles, WindowNumber};
 use sw_layouts_api::{TileStepOwned, TilesError, WidgetPlace};
 use sw_session_host::lock::locked;
@@ -22,6 +22,7 @@ const STAGE: Teller = Teller(1);
 /// The tiles of the stage.
 pub struct StageDesk {
     process: Weak<Process>,
+    session: SessionId,
     held: Mutex<Held>,
 }
 
@@ -45,7 +46,11 @@ impl StageDesk {
             widgets: Vec::new(),
             last: TIMELINE.0,
         };
-        Arc::new(Self { process: Arc::downgrade(process), held: Mutex::new(held) })
+        Arc::new(Self {
+            process: Arc::downgrade(process),
+            session: process.focused().id,
+            held: Mutex::new(held),
+        })
     }
 
     /// The splits and tabs with the tiles in them.
@@ -59,6 +64,14 @@ impl StageDesk {
     pub fn widget(&self, tile: TileNumber) -> Option<WidgetRefOwned> {
         let held = locked(&self.held);
         held.widgets.iter().find(|(number, _)| *number == tile).map(|(_, widget)| widget.clone())
+    }
+
+    /// Brings `tile` to the front of its tabs.
+    pub fn bring_to_front(&self, tile: TileNumber) {
+        locked(&self.held).front(tile);
+        if let Some(process) = self.process.upgrade() {
+            self.tell(&Commands { process, caller: Connection::LOCAL, project: None });
+        }
     }
 
     /// How many tiles there are.
@@ -96,7 +109,10 @@ impl StageDesk {
                 }
             }
             for reveal in reveals {
-                held.front(&reveal.widget);
+                let shown = held.widgets.iter().find(|(_, known)| *known == reveal.widget).map(|(tile, _)| *tile);
+                if let Some(tile) = shown {
+                    held.front(tile);
+                }
             }
         }
         self.tell(&commands);
@@ -104,7 +120,7 @@ impl StageDesk {
 
     /// Tells the session the tiles as they are.
     fn tell(&self, commands: &Commands) {
-        let told = locked(&self.held).told();
+        let told = locked(&self.held).told(self.session);
         commands.tell_tiles(STAGE, Some(told));
     }
 }
@@ -122,22 +138,20 @@ impl Held {
         }
     }
 
-    fn front(&mut self, widget: &WidgetRefOwned) {
-        let tile = self.widgets.iter().find(|(_, known)| known == widget).map(|(tile, _)| *tile);
-        let Some(tile) = tile else { return };
+    fn front(&mut self, tile: TileNumber) {
         let mut tiles = self.tiles.clone();
         if tiles.arrange(&[TileStepOwned::Front(tile)], &mut None).is_ok() {
             self.tiles = tiles;
         }
     }
 
-    fn told(&self) -> TilesTold {
+    fn told(&self, session: SessionId) -> TilesTold {
         let here = |tile: TileNumber| {
             let widget = self.widgets.iter().find(|(number, _)| *number == tile).map(|(_, widget)| widget.clone());
             TileHere {
                 seen: TileSeen {
                     tile,
-                    project: Some(SESSION),
+                    project: Some(session),
                     title: widget.as_ref().map_or_else(|| "timeline".to_owned(), |widget| widget.kind.to_string()),
                     terminal: None,
                     is_shown: true,
@@ -149,7 +163,7 @@ impl Held {
         TilesTold {
             tiles: self.tiles.all().into_iter().map(here).collect(),
             desks: vec![Desk {
-                key: DeskKey { session: SESSION, page: PAGE.to_owned() },
+                key: DeskKey { session, page: PAGE.to_owned() },
                 is_shown: true,
                 tiles: self.tiles.clone(),
                 hands: HandsOn::default(),

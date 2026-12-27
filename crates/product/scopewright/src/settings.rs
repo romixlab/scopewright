@@ -84,6 +84,20 @@ impl Shared {
         std::mem::take(&mut *self.0.failed.lock().unwrap_or_else(PoisonError::into_inner))
     }
 
+    /// Chooses the start page in the person's file (SCR-13). It takes the switch of older versions out, which would keep the
+    /// page plain.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn choose_start(&self, plays: sw_settings::StartPlays) -> Result<(), ve_settings::WriteError> {
+        let mut layered = self.layered();
+        layered.set("start.page", plays)?;
+        if !layered.settings().start.demo_loop {
+            layered.unset("start.demo_loop")?;
+        }
+        drop(layered);
+        self.0.version.fetch_add(1, Ordering::Release);
+        Ok(())
+    }
+
     fn version(&self) -> u64 {
         self.0.version.load(Ordering::Acquire)
     }

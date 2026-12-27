@@ -149,6 +149,14 @@ impl State {
         }
     }
 
+    /// The transport of the person's own start page: it plays or is paused, and starts anew. Its script moves the view.
+    pub(crate) fn of_page(is_paused: bool) -> Self {
+        let mut state = Self::off("your start page moves its view itself");
+        state.playing = (!is_paused).then_some(Speed::FORWARD);
+        (state.off.play, state.off.stop, state.off.rewind) = (None, None, None);
+        state
+    }
+
     /// The transport of `view` over `run`, the run shown, while the session `records` or not.
     pub(crate) fn of(view: &ViewState, run: Option<TickSpan>, records: bool) -> Self {
         let transport = view.transport();

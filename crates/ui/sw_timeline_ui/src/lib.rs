@@ -159,6 +159,7 @@ pub use selected::{
 };
 pub use shown::{is_pointed, point_at};
 pub use spotlight::give_spotlight;
+pub use start_script::{OWN_TITLE, StagePanel, StartShows, give_start_page};
 pub use sw_demo::NAME as DEMO_NAME;
 
 /// Whether `widget` is the timeline panel.
@@ -359,6 +360,7 @@ impl TimelinePanel {
             describers: Arc::clone(commands.describers()),
             snapshots: commands.snapshots(),
             timeline: key,
+            asking: self.api.clone().map(|api| start_script::Asking { api, commands: commands.clone() }),
         }
     }
 

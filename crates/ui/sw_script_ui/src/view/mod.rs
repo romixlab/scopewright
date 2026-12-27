@@ -99,6 +99,8 @@ pub(crate) struct ScriptView {
     /// The script as another writer left it while the person edited it.
     theirs: Option<ScriptTextOwned>,
     report: Option<CheckReportOwned>,
+    /// What a start page may not do of the text it was found in, while the tile shows the script as one.
+    as_start: Option<(String, Vec<FindingOwned>)>,
     run: Option<ScriptRunOwned>,
     /// The person held the run in a call, which the app does not tell yet.
     hold: Option<Hold>,
@@ -118,6 +120,7 @@ impl ScriptView {
             changed: None,
             theirs: None,
             report: None,
+            as_start: None,
             run: None,
             hold: None,
             lines: VecDeque::new(),
@@ -290,6 +293,18 @@ impl ScriptView {
         self.report = Some(report);
     }
 
+    /// Takes what a start page may not do, `found` in a text; `None` when the script is shown as any other.
+    pub(crate) fn as_start(&mut self, found: Option<(&str, &[FindingOwned])>) {
+        let is_known = match (&self.as_start, found) {
+            (Some((of, _)), Some((text, _))) => of == text,
+            (None, None) => true,
+            _ => false,
+        };
+        if !is_known {
+            self.as_start = found.map(|(text, found)| (text.to_owned(), found.to_vec()));
+        }
+    }
+
     /// The report is not that of now: there is none until the next one comes.
     pub(crate) fn unchecked(&mut self) {
         self.report = None;
@@ -407,6 +422,17 @@ impl ScriptView {
             // the first run on the session is the yes such a script waits for
             let is_yes = matches!(on, ScriptRunOn::Session) && self.waits_for_yes();
             runs_on_tracks(self.kept.info.used_as).filter(|_| !is_yes)
+        }
+    }
+
+    /// Why it is not offered as a start page; `None` when it is. `is_shown`: the row for it shows already.
+    pub(crate) fn why_no_start(&self, is_shown: bool) -> Option<&'static str> {
+        if cfg!(target_arch = "wasm32") {
+            Some("a browser runs no scripts: its start page is the shipped one")
+        } else if is_shown {
+            Some("it is shown as one already")
+        } else {
+            (self.kept.info.used_as != ScriptUse::Program).then_some("only a program can be a start page")
         }
     }
 

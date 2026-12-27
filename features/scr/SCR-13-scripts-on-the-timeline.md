@@ -9,15 +9,23 @@ code:
   - crates/contracts/sw_script_api/src/start.rs
   - crates/domain/sw_session/src/items/entries.rs
   - crates/domain/sw_script/src/unasked.rs
+  - crates/domain/sw_script/src/start_sample.rhai
   - crates/domain/sw_script_track/src/lib.rs
+  - crates/domain/sw_commands/src/start_stage.rs
   - crates/domain/sw_scripts/src/entering.rs
   - crates/domain/sw_scripts/src/agreed.rs
   - crates/ui/sw_script_track_ui/src/lib.rs
+  - crates/ui/sw_script_track_ui/src/design.rs
+  - crates/ui/sw_script_ui/src/start.rs
   - crates/ui/sw_timeline_ui/src/scripts.rs
+  - crates/ui/sw_timeline_ui/src/start_script.rs
+  - crates/product/scopewright/src/start_keeper.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/entries.rs
   - crates/product/scopewright/tests/it/script_track.rs
-related: [SCR-1, TL-286, AI-1, PLAT-8]
+  - crates/domain/sw_script_rhai/tests/it/start_page.rs
+  - crates/product/scopewright/tests/it/start_page.rs
+related: [SCR-1, TL-286, AI-1, PLAT-8, PLAT-56]
 ---
 
 A script of the project is put at a time from a lane's menu, "Run a script here". The Scripts lane shows a flag there with its
@@ -37,5 +45,23 @@ name and how it went. Only play starts it: a cursor that is set, a jump and a pa
 - `scripts.entries` has the same for agents and scripts: `list`, `put`, `change`, `remove`, `check`, `run`, `stop_all`. Only the
   person agrees and switches.
 
+A script can be the start page of this PC. The "Start page" menu on the start card opens it for writing ("Design my start
+page") and chooses between one's own, the shipped and the plain page.
+
+- The script's tile shows a row for it: "Try" plays the text in the Start page tile, "Use as my start page" copies it to this
+  PC. What a start page may not call is marked at its line as the person types, with the reason, and the text is not used.
+- It plays without a click, so it may call only a closed list of commands: tracks and data of its own, the view, its tiles and
+  built-in analyses. The list is held while it runs, not only by the check. No devices, files, network, sound input, agents or
+  other projects.
+- Each pass runs in a session of its own that is never saved, within limits of time, memory, tracks and tiles. The page rests
+  while nobody sees it.
+- A click, a key, a scroll or a drop pauses it. The ways to start stay under it and work the whole time.
+- A page that stops leaves the plain page and a line with the script's line and the reason. It starts again when its text
+  changes, at Play again, or with the app.
+- After two starts with it that reached no working window the plain page shows and says so.
+- The choice and the text belong to this PC. No project can set them, so nothing that came with a file runs by itself.
+- The web build shows one's own page as off, with the reason.
+
 Missing: scripts prepared ahead of their time, stretches with a layout, tours with captions, test benches and checks with a
-report, scripts armed for a live recording, scripts that a project carries, and the start page as a script.
+report, scripts armed for a live recording, scripts that a
+project carries, and the shipped start page as a script: until then a design begins from a small sample.

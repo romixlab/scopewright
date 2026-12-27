@@ -18,7 +18,8 @@ pub use desk::StageDesk;
 
 use crate::process::Process;
 use crate::script_demo::DemoTime;
-use crate::{Commands, Limits, SESSION, Served};
+use crate::state::{Common, Session};
+use crate::{Commands, Limits, Served, memory};
 use bounds::{Bounded, Bounds};
 use core::pin::Pin;
 use core::task::{Context, Poll};
@@ -27,16 +28,19 @@ use std::sync::atomic::{AtomicBool, AtomicI64, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, Connection, Settings, Trust};
 use sw_api::ScopewrightByPath;
-use sw_api_types::{SessionSpan, SessionTime};
+use sw_api_types::{SessionId, SessionSpan, SessionTime};
+use sw_capture::SessionClock;
 use sw_script::pace::Turn;
 use sw_script::{Allowance, Api, AtEnd, Limits as RunLimits, NewRun, Pace, RunOf, Started, Table, check};
 use sw_script_api::{ScriptId, ScriptRevision, ScriptRunId, ScriptRunOn, ScriptRunStateOwned, ScriptUse, TextPlace};
 use sw_script_track::{StartKeeper, Tried, checked_page};
 use sw_scripts::NO_LANGUAGE;
+use sw_session::Tapes;
 use sw_session_host::host::{Clock, Tasks};
 use sw_session_host::lock::locked;
 use sw_settings::MemoryFull;
 use wire_weaver::call::{BoxFuture, Error};
+use ww_api::prelude::MaxLen;
 use ww_si::{Count, Nanos, Percent, Secs};
 
 /// How long one pass takes.
@@ -118,6 +122,8 @@ struct Shared {
     /// When the page was last drawn.
     drawn: AtomicI64,
     is_held: AtomicBool,
+    /// The person paused it.
+    is_paused: AtomicBool,
     /// Tells the window that there is something new to draw.
     wake: Box<dyn Fn() + Send + Sync>,
 }
@@ -134,9 +140,21 @@ impl StartStage {
     pub fn drawn(&self) {
         let shared = &self.shared;
         shared.drawn.store(shared.process.clock.now().raw(), Ordering::Release);
-        if shared.is_held.load(Ordering::Acquire) {
+        if shared.is_held.load(Ordering::Acquire) && !shared.is_paused.load(Ordering::Acquire) {
             shared.hold(false);
         }
+    }
+
+    /// Whether the person paused it.
+    #[must_use]
+    pub fn is_paused(&self) -> bool {
+        self.shared.is_paused.load(Ordering::Acquire)
+    }
+
+    /// Pauses the script where it is, or lets it go on.
+    pub fn pause(&self, is_paused: bool) {
+        self.shared.is_paused.store(is_paused, Ordering::Release);
+        self.shared.hold(is_paused);
     }
 }
 
@@ -162,13 +180,14 @@ impl Shared {
         };
         let Some(commands) = shown else { return };
         let runs = &commands.process.scripts.runs;
-        for run in runs.list(SESSION).iter().filter(|run| run.ended.is_none()) {
+        for run in runs.list(commands.focused()).iter().filter(|run| run.ended.is_none()) {
             runs.pause(run.run, is_held);
         }
     }
 
-    fn is_unseen(&self, now: SessionTime) -> bool {
-        now.raw().saturating_sub(self.drawn.load(Ordering::Acquire)) > UNSEEN_MAX.raw()
+    /// Whether nobody watches it play: it is off the screen, or paused.
+    fn rests(&self, now: SessionTime) -> bool {
+        self.is_paused.load(Ordering::Acquire) || now.raw().saturating_sub(self.drawn.load(Ordering::Acquire)) > UNSEEN_MAX.raw()
     }
 
     /// Plays pass after pass until one stops.
@@ -195,6 +214,7 @@ impl Shared {
             };
             let pass = self.pass.fetch_add(1, Ordering::AcqRel) + 1;
             self.is_held.store(false, Ordering::Release);
+            // paused while the text was checked, or while one pass followed another: the first look at the pass holds it
             self.set(StageState::Plays(StageShown {
                 pass,
                 commands: scene.commands.of_page(),
@@ -230,10 +250,10 @@ impl Shared {
                     message: format!("an analysis went on after the script: {why}"),
                 });
             }
-            if !is_over && self.is_unseen(now) && !self.is_held.load(Ordering::Acquire) {
+            if !is_over && self.rests(now) && !self.is_held.load(Ordering::Acquire) {
                 self.hold(true);
             }
-            if now >= end && !self.is_unseen(now) {
+            if now >= end && !self.rests(now) {
                 return Ok(());
             }
             let tick = now + TICK;
@@ -279,8 +299,8 @@ impl Scene {
         });
         let actors = Actors::new(NAME, Settings::default(), now).map_err(|error| not_open(error.to_string()))?;
         let limits = limits(&locked(&process.limits));
-        let mut commands = Commands::within(Arc::new(actors), clock.clone(), tasks, process.record, limits)
-            .map_err(|error| not_open(error.to_string()))?;
+        let common = Common::new(Arc::new(actors), clock.clone(), tasks, limits);
+        let mut commands = Commands::of_stage(&common, process, &limits).map_err(|error| not_open(error.to_string()))?;
         commands.caller = SCRIPT;
         let desk = StageDesk::new(&commands.process);
         // from here on a failure closes the session as it drops
@@ -316,7 +336,7 @@ impl Scene {
         let actor = process.actors.me(SCRIPT).map_err(|error| Error::denied(error.to_string()))?.id;
         let new = NewRun {
             of: RunOf {
-                session: SESSION,
+                session: self.commands.focused(),
                 script: ScriptId(0),
                 revision: ScriptRevision(0),
                 used_as: ScriptUse::Program,
@@ -407,6 +427,20 @@ impl Future for Measured {
 }
 
 impl Commands {
+    /// The commands of a stage over `process`. Its session has a number no session of the person's has: windows keep what
+    /// they show by it.
+    fn of_stage(common: &Common, process: &Process, limits: &Limits) -> Result<Self, sw_capture::CaptureError> {
+        let (record, clock) = (process.record, &process.clock);
+        let id: SessionId = process.start_desk.next_stage();
+        let captures = memory::store(limits, record, SessionClock::new(record, clock.wall_zero()))?;
+        let name = MaxLen::new(NAME.to_owned()).expect("the name is short");
+        let first = Session::new(common.clone(), (id, name), Tapes::new(captures, record), record, None);
+        first.ensure_colour(&[]);
+        let process = Process::new(common, record, first);
+        memory::keep(&process.focused());
+        Ok(Self { process, caller: Connection::LOCAL, project: None })
+    }
+
     /// The same session as the window that shows it calls it.
     fn of_page(&self) -> Self {
         Self { caller: Connection::LOCAL, ..self.clone() }
@@ -433,6 +467,7 @@ impl Commands {
             pass: AtomicU32::new(0),
             drawn: AtomicI64::new(self.process.clock.now().raw()),
             is_held: AtomicBool::new(false),
+            is_paused: AtomicBool::new(false),
             wake: Box::new(wake),
         });
         let play = {

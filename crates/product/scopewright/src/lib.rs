@@ -47,6 +47,8 @@ pub mod session;
 pub mod settings;
 mod shells;
 mod sound;
+#[cfg(not(target_arch = "wasm32"))]
+mod start_keeper;
 mod starts;
 #[cfg(unix)]
 mod stop;

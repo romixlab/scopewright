@@ -391,6 +391,8 @@ mod tests {
         for key in [
             "agents.data_asks",
             "scripts.confirm",
+            "start.page",
+            "start.demo_loop",
             "mcp.socket",
             "undo.step_over",
             "data.ask_above",

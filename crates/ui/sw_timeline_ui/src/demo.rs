@@ -99,6 +99,8 @@ pub(crate) struct Session {
     pub(crate) snapshots: Option<&'static ww_snapshots::Resolver>,
     /// The panel's name among the timelines, which the scene's timeline takes.
     pub(crate) timeline: TimelineId,
+    /// What a start page of the person's own calls (SCR-13); `None` while the panel has no commands.
+    pub(crate) asking: Option<crate::start_script::Asking>,
 }
 
 /// A session's demo loop: none until a frame finds the session empty and the loop allowed. The panel that draws it
@@ -628,7 +630,7 @@ impl Shown {
 
 /// Whether a person's input of this frame pauses the loop: a press outside `exempt`, a key other than Space, a scroll
 /// or zoom, a file dragged in, or a click through accessibility that did not play or pause the loop (`toggled`).
-fn interrupted(ctx: &egui::Context, exempt: &[egui::Rect], toggled: bool) -> bool {
+pub(crate) fn interrupted(ctx: &egui::Context, exempt: &[egui::Rect], toggled: bool) -> bool {
     ctx.input(|i| {
         let files = !i.raw.hovered_files.is_empty() || !i.raw.dropped_files.is_empty();
         files || i.events.iter().any(|event| stops(event, exempt) || (clicks(event) && !toggled))

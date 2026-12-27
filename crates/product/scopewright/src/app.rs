@@ -166,6 +166,9 @@ pub struct App {
     /// Transient: the message that agents cannot connect, until they can.
     #[cfg(not(target_arch = "wasm32"))]
     agents_off: Option<ve_dash::MessageHandle>,
+    /// Transient: the start page of this PC; `None` where it has no folder to keep one in (SCR-13).
+    #[cfg(not(target_arch = "wasm32"))]
+    start_kept: Option<Arc<crate::start_keeper::Kept>>,
     /// Transient: the folder of the agents' socket and the settings it runs with, once it was taken; a change of
     /// the settings opens it again.
     #[cfg(not(target_arch = "wasm32"))]
@@ -225,6 +228,8 @@ impl App {
     ) -> std::io::Result<Self> {
         #[cfg(not(target_arch = "wasm32"))]
         let reports = data.clone().map(|data| sw_paths::Folders::under(data).reports());
+        #[cfg(not(target_arch = "wasm32"))]
+        let start_folder = data.clone();
         let limits = sw_commands::Limits::of(&layered.settings().session, machine_ram());
         let calls = crate::session::promise_settings(&layered.settings().calls);
         let (session, calls, no_project) = Session::for_this_user(data, limits, layered.settings().session.threads, calls)?;
@@ -236,6 +241,10 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(folder) = reports {
             app.use_report_folder(folder, sw_commands::show_folder);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(folder) = start_folder {
+            app.keep_start_page(&cc.egui_ctx, folder);
         }
         if let Some(error) = no_project {
             app.warn(error);
@@ -333,6 +342,8 @@ impl App {
             ending: None,
             #[cfg(unix)]
             stopped: crate::stop::Stopped::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            start_kept: None,
             #[cfg(not(target_arch = "wasm32"))]
             agents: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -501,8 +512,8 @@ impl WindowApp for App {
         crate::puck::frame(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.tell_focus(&ctx);
+        self.give_start_page(&ctx);
         let shown = self.values.now();
-        sw_timeline_ui::allow_demo(&ctx, shown.start.plays() == StartPlays::Shipped);
         sw_timeline_ui::give_levels(&ctx, shown.timeline.spectrogram_levels);
         sw_timeline_ui::give_lane_folds(&ctx, shown.timeline);
         sw_timeline_ui::give_spotlight(&ctx, shown.timeline);

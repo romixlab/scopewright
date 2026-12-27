@@ -392,6 +392,9 @@ pub(crate) fn empty(ui: &mut egui::Ui, area: egui::Rect, title: &str) {
             }
         })
         .inner;
+    if fit != Fit::Nothing {
+        crate::start_script::menu(ui, area);
+    }
     let start = clicked.as_deref().and_then(start_of);
     if start.is_some() {
         ui.ctx().data_mut(|data| data.insert_temp(start_id(), start));
