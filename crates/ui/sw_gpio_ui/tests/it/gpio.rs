@@ -3,12 +3,17 @@
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
+use std::sync::Arc;
+use sw_api::sw_api_types::SessionTime;
+use sw_live::LiveItem;
 use sw_mock_portwright::MockPortwright;
-use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
+use sw_panel_testkit::{Bench, HeldClock, Opened, ROLE, shows, snapshot_options, until};
+use sw_session_host::{Clock, SystemClock};
+use ww_si::{Millis, Nanos};
 
 /// The mock's header in a panel, read: its pins are `H0` to `H3`, all off but the UART's `H1` and `H2`.
 fn open(bench: &Bench) -> Harness<'static, Opened> {
-    let mut h = bench.open("gpio-bank", "gpio[1]", vec2(420.0, 460.0));
+    let mut h = bench.open("gpio-bank", "gpio[1]", vec2(420.0, 580.0));
     until(&mut h, "the last pin", |h| shows(h, "H3 mode: Off") && shows(h, "portwright0: live"));
     h
 }
@@ -20,20 +25,46 @@ fn click(h: &Harness<'_, Opened>, label: &str) {
 
 /// A bench whose signals are at 3.3 V.
 fn powered() -> Bench {
+    powered_on(Arc::new(SystemClock::new()))
+}
+
+/// As [powered], in a session on `clock`.
+fn powered_on(clock: Arc<dyn Clock>) -> Bench {
     let mock = MockPortwright::start();
     mock.with(|state| state.vio_mv = 3_300);
-    Bench::on(mock)
+    Bench::on_clock(mock, clock)
+}
+
+/// How often the pins of the picture are read, and the time between two readings: their lanes show a line, not one point.
+const READINGS: u32 = 4;
+const BETWEEN: Millis<u32> = Millis::new(1_000);
+
+/// When the level of `pin` of the header was read last.
+fn read_at(bench: &Bench, pin: u32) -> Option<SessionTime> {
+    let live = bench.commands.live().expect("a store in memory");
+    let track = live.track(&LiveItem { role: ROLE.to_owned(), name: format!("gpio[1].pin[{pin}].level") })?;
+    let captures = live.captures();
+    let known = captures.store().covered(track.run?, captures.clock().key())?;
+    Some(SessionTime::new(Nanos::new(known.0)))
 }
 
 #[test]
 fn it_shows_the_pins_of_the_bank() {
-    let bench = powered();
+    let clock = Arc::new(HeldClock::at(Nanos::new(0)));
+    let bench = powered_on(clock.clone());
     let mut h = open(&bench);
     assert!(shows(&h, "Header"));
     assert!(shows(&h, "signal level: 3.300 V"));
     assert!(shows(&h, "H0 level –"), "a pin that is off has no level");
     until(&mut h, "the level of a pin the UART holds", |h| shows(h, "H1 level 1"));
     until(&mut h, "the rest of the picture", |h| shows(h, "H2 level 0") && shows(h, "H3 speed: Slow"));
+    for _reading in 0..READINGS {
+        clock.advance(BETWEEN);
+        until(&mut h, "the next reading", |_| {
+            [1, 2].iter().all(|pin| read_at(&bench, *pin) == Some(bench.commands.now()))
+        });
+    }
+    h.run_steps(2);
     h.snapshot_options("gpio", &snapshot_options());
 }
 
@@ -109,4 +140,84 @@ fn a_dongle_that_does_not_answer_shows_that_it_was_asked() {
     h.step();
     assert!(takes_input(&h, "H0 speed"), "not at once");
     until(&mut h, "the mark of a request on its way", |h| !takes_input(h, "H0 speed"));
+}
+
+/// How many levels and how many gaps the live values have of the header's pin `pin`; `None` while it has no track.
+fn kept(bench: &Bench, pin: u32) -> Option<(usize, usize)> {
+    let live = bench.commands.live().expect("the session keeps live values");
+    let item = LiveItem { role: ROLE.to_owned(), name: format!("gpio[1].pin[{pin}].level") };
+    let lane = live.track(&item)?;
+    let (run, store) = (lane.run.expect("the lane names its run"), live.captures().store());
+    let snapshot = store.snapshot().expect("the store reads");
+    let track = snapshot.runs.get(&run)?.tracks.get(&lane.track)?;
+    let read = track.items(None, store.cache()).expect("the track reads");
+    Some((read.items.len(), store.gaps(run, lane.track).len()))
+}
+
+/// What the lane `label` says to accessibility.
+fn said(h: &Harness<'_, Opened>, label: &str) -> String {
+    h.get_by_label(label).accesskit_node().value().unwrap_or_default()
+}
+
+/// The times are tested in `levels`, with a clock the test sets.
+#[test]
+fn a_level_is_kept_while_it_is_read_and_its_lane_says_it_in_words() {
+    let bench = powered();
+    let mut h = open(&bench);
+    until(&mut h, "the high of H1", |h| said(h, "H1 level over time").contains("high"));
+    until(&mut h, "the low of H2", |h| said(h, "H2 level over time").contains("low"));
+    assert_eq!(kept(&bench, 1).map(|(levels, _)| levels), Some(1), "a level that stays is one");
+    assert_eq!(kept(&bench, 3), None, "a pin that is off has no level to keep");
+}
+
+#[test]
+fn a_pin_switched_off_and_on_again_has_a_gap() {
+    let bench = powered();
+    let mut h = open(&bench);
+    click(&h, "In");
+    until(&mut h, "its first level", |_| kept(&bench, 0).is_some_and(|(levels, _)| levels > 0));
+    // a control takes no click before the last one is answered
+    until(&mut h, "the answer", |h| shows(h, "H0 is an input."));
+    click(&h, "Off");
+    until(&mut h, "the pin to be off", |h| shows(h, "H0 mode: Off") && shows(h, "H0 level –"));
+    until(&mut h, "the answer", |h| shows(h, "H0 is off."));
+    click(&h, "In");
+    // the store lists a gap once a level ended it, the same one as before too
+    until(&mut h, "a level after the gap", |_| kept(&bench, 0).is_some_and(|(_, gaps)| gaps > 0));
+}
+
+/// The least a lane needs for its line and the names of its levels.
+const LANE_LEAST: f32 = 56.0;
+/// The room between the content of a panel and its edge.
+const EDGE: f32 = 12.0;
+/// The least width of a panel whose controls are whole.
+const WHOLE: f32 = 390.0;
+
+#[test]
+fn every_lane_lies_inside_the_panel_whatever_its_width() {
+    let bench = powered();
+    for width in [300.0, WHOLE, 420.0, 440.0, 450.0, 480.0, 700.0] {
+        let mut h = bench.open("gpio-bank", "gpio[1]", vec2(width, 640.0));
+        until(&mut h, "the last pin", |h| shows(h, "H3 level over time"));
+        // the first frame has no fonts yet
+        h.step();
+        let edge = if width < WHOLE { 0.0 } else { EDGE };
+        for pin in ["H0", "H1", "H2", "H3"] {
+            let lane = h.get_by_label(&format!("{pin} level over time")).rect();
+            // the level stands before its lane
+            let level = h.get_all_by_label_contains(&format!("{pin} level ")).next().expect("the level now").rect();
+            assert!(lane.left() >= edge && lane.right() <= width - edge, "{pin} at {width} points: {lane:?}");
+            assert!(lane.width() >= LANE_LEAST, "{pin} at {width} points has no room for its line: {lane:?}");
+            assert!(!lane.intersects(level), "{pin} at {width} points lies over its level");
+        }
+    }
+}
+
+#[test]
+fn a_pin_out_of_view_is_not_drawn_and_its_level_is_kept() {
+    let bench = powered();
+    let mut h = bench.open("gpio-bank", "gpio[1]", vec2(420.0, 110.0));
+    until(&mut h, "the first pin", |h| shows(h, "H0 mode: Off"));
+    until(&mut h, "the level of a pin the UART holds", |_| kept(&bench, 2).is_some());
+    assert!(!shows(&h, "H3 mode"), "the last pin is far below the window");
 }

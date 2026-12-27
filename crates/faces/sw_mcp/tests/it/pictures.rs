@@ -4,10 +4,10 @@ use crate::{Bench, text};
 use rmcp::model::CallToolResult;
 use serde_json::{Value, json};
 use std::sync::Arc;
-use sw_api::sw_api_types::{PICTURE_WIDGETS_MAX, PictureAboutOwned, PictureRect, TileNumber, WidgetSeenOwned};
-use sw_api::sw_layouts_api::TileSize;
+use sw_api::sw_api_types::{PICTURE_WIDGETS_MAX, PictureAboutOwned, PictureRect, RoleOwned, SourceRefOwned, TileNumber, WidgetSeenOwned};
+use sw_api::sw_layouts_api::{PANEL_LANE_SPAN_DEFAULT, PanelLaneLook, PanelLaneOwned, PanelLaneScale, TileSize};
 use sw_api::sw_picture_api::{PICTURE_BYTES_MAX, PictureOwned, PictureSize};
-use sw_commands::{Desk, DeskKey, FakePhotographer, HandsOn, TileHere, TileSeen, TilesTold};
+use sw_commands::{Desk, DeskKey, FakePhotographer, HandsOn, PanelLaneLink, TileHere, TileSeen, TilesTold};
 use sw_layouts::tiles::{Axis, Node, Part, TileWindow, Tiles, WindowNumber};
 use sw_settings::{McpSettings, ReplySize};
 use ww_api::prelude::MaxLen;
@@ -96,6 +96,23 @@ pub(crate) fn tiled(bench: &Bench) {
     };
     let tiles = vec![here(timeline, "Timeline"), here(events, "Events")];
     let _app = bench.commands.use_fake_tiler(TilesTold { tiles, desks: vec![desk] });
+}
+
+/// Lets `bench` show the small lane "Current" in tile 1 for as long as the link is held, for the worked calls on lanes.
+pub(crate) fn laned(bench: &Bench) -> Arc<PanelLaneLink> {
+    let link = bench.commands.panel_lane();
+    link.tell(PanelLaneOwned {
+        tile: TileNumber(1),
+        name: words("Current"),
+        source: SourceRefOwned { role: RoleOwned(words("pw0")), path: words("meter.reading") },
+        field: Some(words("current")),
+        unit: Some(words("A")),
+        look: PanelLaneLook { span: PANEL_LANE_SPAN_DEFAULT, scale: PanelLaneScale::FromZero },
+        state: words("live"),
+        newest: None,
+        extremes: None,
+    });
+    link
 }
 
 fn take() -> Value {

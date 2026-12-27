@@ -4,7 +4,7 @@ use egui::Context;
 use futures_lite::stream::{self, Stream, StreamExt as _};
 use portwright_api::{PowerError, VbusMode, VbusState};
 use sw_api::Caller;
-use sw_panels::{Api, Failed};
+use sw_panels::{Api, Failed, LaneHost, LiveFeed, PlanPace};
 use sw_portwright::power::{Power, state_text};
 use sw_portwright::words;
 use sw_portwright_farm::{Distant, Dongle, Glance, Presence, Standing};
@@ -51,6 +51,16 @@ enum News {
     Change(Change),
 }
 
+impl News {
+    /// What it tells of the dongle's values.
+    fn change(&self) -> Option<&Change> {
+        match self {
+            Self::Change(change) => Some(change),
+            Self::Reached(_) | Self::Old => None,
+        }
+    }
+}
+
 /// What a person asked of one dongle.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(super) enum Request {
@@ -66,6 +76,9 @@ pub(super) enum Request {
 #[derive(Default)]
 pub(super) struct Member {
     live: Live<Glance>,
+    /// What the dongle sends, on its way to the live values; `None` before the first follow. It stays while the dongle
+    /// is away, and with it the tracks.
+    fed: Option<LiveFeed>,
     device: Option<Device>,
     follow: Option<(Pace, Follow<News>)>,
     is_old: bool,
@@ -82,14 +95,14 @@ pub(super) struct Member {
     refused: Option<String>,
 }
 
-/// What the dongle connected as `role` tells at `pace`.
-fn news(caller: Caller, role: String, pace: Pace) -> impl Stream<Item = News> + Send + 'static {
+/// What the dongle connected as `role` tells at `pace`; the plan of it goes to `plan`.
+fn news((caller, role): (Caller, String), pace: Pace, plan: PlanPace) -> impl Stream<Item = News> + Send + 'static {
     stream::once_future(async move {
         match Device::reach(caller, role).await {
             Ok(Some(device)) => {
                 let changes = match pace {
-                    Pace::Near => live::changes::<Glance>(device.clone()).boxed(),
-                    Pace::Far => live::changes::<Distant>(device.clone()).boxed(),
+                    Pace::Near => live::changes_planned::<Glance>(device.clone(), plan.told::<Glance>()).boxed(),
+                    Pace::Far => live::changes_planned::<Distant>(device.clone(), plan.told::<Distant>()).boxed(),
                 };
                 stream::once(News::Reached(device)).chain(changes.map(News::Change)).boxed()
             }
@@ -118,10 +131,13 @@ impl Member {
     }
 
     /// Takes what the dongle sent since the last frame, and follows it as `dongle` and its tile's place want it.
-    pub fn poll(&mut self, api: &Api, dongle: &Dongle, ctx: &Context, now: Millis<u64>) {
+    pub fn poll(&mut self, (api, lanes): (&Api, &LaneHost), dongle: &Dongle, ctx: &Context, now: Millis<u64>) {
         let role = dongle.role.as_ref().filter(|_| dongle.presence == Presence::Open);
         let Some(role) = role else {
-            (self.follow, self.device, self.again, self.is_old) = (None, None, None, false);
+            if let (Some(_), Some(fed)) = (self.follow.take(), &mut self.fed) {
+                fed.left();
+            }
+            (self.device, self.again, self.is_old) = (None, None, false);
             return self.live.gone();
         };
         self.take(ctx, now);
@@ -132,7 +148,7 @@ impl Member {
             (None, None) => true,
         };
         if is_due {
-            self.open(api, role.clone(), pace);
+            self.open((api, lanes), role.clone(), pace);
         } else if let Some(again) = self.again {
             ctx.request_repaint_after(again.saturating_sub(now).into());
         }
@@ -141,9 +157,11 @@ impl Member {
         }
     }
 
-    fn open(&mut self, api: &Api, role: String, pace: Pace) {
+    fn open(&mut self, (api, lanes): (&Api, &LaneHost), role: String, pace: Pace) {
+        let fed = self.fed.take().filter(|fed| fed.role() == role);
+        let plan = self.fed.insert(fed.unwrap_or_else(|| LiveFeed::new(lanes, &role))).opens();
         let caller = sw_panels::caller(api);
-        let open = move || news(caller.clone(), role.clone(), pace);
+        let open = move || news((caller.clone(), role.clone()), pace, plan.clone());
         self.follow = Some((pace, Follow::spawn(api.runtime(), "farm.follow", open)));
         self.again = None;
         if matches!(self.live.link, Link::Away | Link::Absent) {
@@ -156,15 +174,22 @@ impl Member {
         let max = usize::try_from(CHANGES_PER_FRAME_MAX.get()).unwrap_or(usize::MAX);
         let told = follow.take(max);
         // a change that was dropped may be the last one of its property: all are observed anew
-        if follow.gap().is_some() {
+        let lost = follow.gap();
+        if lost.is_some() {
             follow.restart();
         } else if follow.has_items() {
             ctx.request_repaint();
         } else if follow.ended().is_some() {
             self.follow = None;
         }
+        self.feed(&told);
         for news in told {
             self.hear(news);
+        }
+        if let Some(fed) = &mut self.fed
+            && let Some(after) = fed.stands(lost, self.follow.is_none())
+        {
+            ctx.request_repaint_after(after.into());
         }
         if self.follow.is_none() {
             self.device = None;
@@ -175,6 +200,18 @@ impl Member {
             (Some(Request::Cycle), false) => self.cut_since.or(Some(now)),
             _ => None,
         };
+    }
+
+    /// Gives what the dongle told to the live values, before the model takes it.
+    fn feed(&mut self, told: &[News]) {
+        let Some(fed) = &mut self.fed else { return };
+        // a follow reaches its dongle before it tells of any change
+        for news in told {
+            if let News::Reached(device) = news {
+                fed.reached(device);
+            }
+        }
+        fed.take(told.iter().filter_map(News::change));
     }
 
     fn hear(&mut self, news: News) {

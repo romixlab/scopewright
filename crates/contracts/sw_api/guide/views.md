@@ -2,7 +2,7 @@
 
 A word in capitals stands for a value of an earlier answer.
 
-1. A link is the usual way: a target and a short name. Its text, `sw:12/the-reset`, goes whole into your answer, where
+1. A link is usual: a target and a short name. Its text, `sw:12/the-reset`, goes whole into your answer, where
    the person clicks it as a button. Targets: `Item`, `Items`, `Track`, `Stretch`, `Time`, `Range`, `Source` and `Entry`.
 
 ```json
@@ -20,7 +20,8 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"query","arguments":{"path":"view.get"}}
 ```
 
-3. `view.show` and `view.show_link` move the person's view only if they follow you, else `NotFollowed`: give a link. Your own pointer may always move:
+3. `view.show`, `view.show_link` and `view.show_target` move the person's view only if they follow you, else `NotFollowed`:
+   give a link. Your pointer always moves:
 
 ```json
 {"tool":"execute","arguments":{"path":"view.point","args":{"target":{"Time":"1.5 s"}}}}
@@ -38,7 +39,7 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"session.threads.comment","args":{"targets":[{"Time":"1.5 s"}],"text":"It rises here."}}}
 ```
 
-   The threads so far; `session.threads.reply` answers one.
+   The threads; `session.threads.reply` answers one.
 
 ```json
 {"tool":"query","arguments":{"path":"session.threads.list","args":{"query":{},"limit":20}}}

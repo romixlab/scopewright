@@ -8,6 +8,7 @@ mod auto_off;
 mod farm;
 mod info;
 mod inputs;
+mod live;
 mod meter;
 mod older;
 mod pd;

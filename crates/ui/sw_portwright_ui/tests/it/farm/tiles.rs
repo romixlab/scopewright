@@ -22,14 +22,14 @@ fn why(h: &View<'_>, label: &str) -> String {
 }
 
 /// Waits until the session has opened a widget of `kind`.
-fn opens(rack: &Rack, h: &mut Window, kind: &str) {
+pub(super) fn opens(rack: &Rack, h: &mut Window, kind: &str) {
     let api = rack.commands.caller();
     let opened = || futures_lite::future::block_on(api.layouts().widgets(&CallContext::local())).expect("read");
     rack.until(h, "the panel", |_| opened().iter().any(|widget| widget.kind.as_str() == kind));
 }
 
 /// A dongle of a firmware from before the introspection.
-struct TooOld;
+pub(super) struct TooOld;
 
 impl ByPath for TooOld {
     fn api(&self) -> Option<Arc<ApiBundleOwned>> {

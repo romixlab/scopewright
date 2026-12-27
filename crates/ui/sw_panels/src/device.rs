@@ -8,12 +8,14 @@
 
 use crate::changes::window_time;
 use crate::question::{self, PanelApi, Questions};
-use crate::{Api, Changes, DeviceCard, Failed, LaneHost, Place, following, run, spawn};
+use crate::{Api, Changes, DeviceCard, Failed, LaneHost, LiveFeed, Place, following, run, spawn};
 use egui::{Color32, Context, Ui};
 use std::collections::BTreeMap;
 use std::future::Future;
+use std::sync::MutexGuard;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned};
 use sw_api::sw_session_api::ChangeKind;
+use sw_live::Feeder;
 use sw_tree::live::{self, Change, Link, Live, Model};
 use sw_tree::typed::Device;
 use ve_basics::calls::Feed;
@@ -75,6 +77,8 @@ pub struct DevicePanel<M> {
     refused: BTreeMap<&'static str, String>,
     last: Option<Result<String, String>>,
     questions: Questions,
+    /// What the device sends, on its way to the live values.
+    fed: LiveFeed,
     lanes: LaneHost,
 }
 
@@ -87,6 +91,7 @@ impl<M: Model> DevicePanel<M> {
             feed: following(api.clone(), |kind| {
                 matches!(kind, ChangeKind::Devices | ChangeKind::Roles | ChangeKind::Approval(_))
             }),
+            fed: LiveFeed::new(&lanes, &place.role),
             api,
             place,
             device: None,
@@ -167,16 +172,24 @@ impl<M: Model> DevicePanel<M> {
     fn reached(&mut self, connected: Option<Connected>, ctx: &Context) {
         let Some((device, kind)) = connected else {
             self.live.gone();
-            (self.device, self.follow, self.read_due) = (None, None, None);
+            if self.follow.take().is_some() {
+                self.fed.left();
+            }
+            (self.device, self.read_due) = (None, None);
             return;
         };
         let known = self.device.as_ref().is_some_and(|known| known.api() == device.api());
         if !known || self.follow.is_none() {
-            let of = device.clone();
-            self.follow = Some(Follow::spawn(self.api.runtime(), "device.follow", move || live::changes::<M>(of.clone())));
+            if self.follow.is_some() {
+                self.fed.left();
+            }
+            let (of, pace) = (device.clone(), self.fed.opens());
+            let open = move || live::changes_planned::<M>(of.clone(), pace.told::<M>());
+            self.follow = Some(Follow::spawn(self.api.runtime(), "device.follow", open));
             self.read_due = M::READ_EVERY.map(|every| window_time(ctx).saturating_add(widened(every)));
             self.refused.clear();
         }
+        self.fed.reached(&device);
         (self.device, self.kind) = (Some(device), kind);
     }
 
@@ -186,7 +199,8 @@ impl<M: Model> DevicePanel<M> {
         let max = usize::try_from(CHANGES_PER_FRAME_MAX.get()).unwrap_or(usize::MAX);
         let changes = follow.take(max);
         // A change that was dropped may be the last one of its property: all are observed anew.
-        if follow.gap().is_some() {
+        let lost = follow.gap();
+        if lost.is_some() {
             follow.restart();
         } else if follow.has_items() {
             ctx.request_repaint();
@@ -198,6 +212,9 @@ impl<M: Model> DevicePanel<M> {
             self.read_due = Some(window_time(ctx));
         }
         self.take_all(changes);
+        if let Some(after) = self.fed.stands(lost, self.follow.is_none()) {
+            ctx.request_repaint_after(after.into());
+        }
     }
 
     /// Reads what is read once again when it is due.
@@ -218,6 +235,7 @@ impl<M: Model> DevicePanel<M> {
     }
 
     fn take_all(&mut self, changes: Vec<Change>) {
+        self.fed.take(&changes);
         for change in changes {
             self.live.take(change);
         }
@@ -297,6 +315,11 @@ impl<M: Model> DevicePanel<M> {
     /// What the panel's small lanes are drawn on.
     pub fn lanes(&self) -> &LaneHost {
         &self.lanes
+    }
+
+    /// What takes the values the panel makes itself; `None` while the live values cannot be kept.
+    pub fn feeder(&self) -> Option<MutexGuard<'_, Feeder>> {
+        self.fed.feeder()
     }
 
     /// Where the panel stands with its device.

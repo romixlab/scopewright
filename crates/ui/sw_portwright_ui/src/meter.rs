@@ -7,11 +7,13 @@ use egui::{Align, Layout, Ui, vec2};
 use exact_units::units::{Ampere as AmpereUnit, Volt as VoltUnit};
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{MeterDeadband, MeterError};
+use sw_lane_ui::PanelLane;
+use sw_live::{LiveItem, OwnValue};
 use sw_panels::{DevicePanel, DeviceView, Failed};
-use sw_portwright::meter::{Meter, WINDOWS};
+use sw_portwright::meter::{Meter, Taken, WINDOWS};
 use sw_portwright::send::{self, NotSendable};
 use sw_portwright::words;
-use ve_device::{Kind, Lane, LimitBar, Number, PanelButton, Section, State, Value, block, row, row_with, sign};
+use ve_device::{Kind, LimitBar, Number, PanelButton, Section, Value, block, row, row_with, sign};
 use ww_si::{Ampere, Second, Volt};
 
 use crate::{UNIT, rest, within};
@@ -29,14 +31,18 @@ const RESET: &str = "meter.reset";
 const WINDOW: &str = "meter.window";
 const DEADBAND: &str = "meter.deadband";
 
+/// The live values of the lanes: the dongle's reading, and the power the panel makes of each.
+const READINGS: &str = "meter.reading";
+const POWER: &str = "meter.power";
+
 /// The least width of a lane, which has the rest of its row, and its height.
 const LANE: egui::Vec2 = vec2(200.0, 40.0);
 /// The room of a value and its unit before a lane: that of the current, which is written large.
 const READING: f32 = 104.0;
 /// A current this small in either direction is noise, in amperes: the smallest move the dongle marks by default.
 const NOISE: f64 = 0.01;
-/// The least a lane reaches up to, in amperes, volts and watts, so noise stays small in it.
-const TOPS_LEAST: (f32, f32, f32) = (0.02, 1.0, 0.1);
+/// The least a lane reaches from zero, in amperes, volts and watts, so noise stays small in it.
+const REACHES: (f64, f64, f64) = (0.02, 1.0, 0.1);
 /// The room of a lane's name.
 const NAME: f32 = 56.0;
 /// The room of a value's digits.
@@ -60,18 +66,58 @@ enum Ask {
     Refused(&'static str, NotSendable),
 }
 
-/// The Meter panel; nothing is typed in it, so it keeps nothing.
+/// The Meter panel; nothing is typed in it.
 #[derive(Default)]
-struct MeterView;
+struct MeterView {
+    /// The live values of its lanes, named with the first frame.
+    items: Option<Items>,
+    /// The last reading whose power is on the lane.
+    put: Option<Taken>,
+}
+
+/// The live values the lanes show.
+struct Items {
+    readings: LiveItem,
+    power: LiveItem,
+}
+
+impl Items {
+    /// Those of the dongle under `role`.
+    fn of(role: &str) -> Self {
+        let item = |name: &str| LiveItem { role: role.to_owned(), name: name.to_owned() };
+        Self { readings: item(READINGS), power: item(POWER) }
+    }
+}
+
+impl MeterView {
+    /// Puts the power of each reading that came since the last frame on its lane, at the time of the reading.
+    fn put_powers(&mut self, device: &DevicePanel<Meter>) {
+        let last = self.put.clone();
+        let mut powers = device.model().powers_after(last.as_ref()).peekable();
+        if powers.peek().is_none() {
+            return;
+        }
+        let Some(mut feeder) = device.feeder() else { return };
+        for (taken, power) in powers {
+            // the feeder placed the dongle's clock by the reading itself
+            if let Some(at) = feeder.at(taken.at) {
+                feeder.put(POWER, OwnValue::Power(power), at);
+            }
+            self.put = Some(taken);
+        }
+    }
+}
 
 impl DeviceView for MeterView {
     type Model = Meter;
     type Ask = Ask;
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Meter>) -> Vec<Ask> {
+        self.put_powers(device);
+        let items = self.items.get_or_insert_with(|| Items::of(&device.place().role));
         let mut asks = Vec::new();
         device.card(ui).show(ui, |ui| {
-            block(ui, |ui| lanes(ui, device));
+            block(ui, |ui| lanes(ui, device, items));
             totals(ui, device, &mut asks);
             window(ui, device, &mut asks);
             deadband(ui, device, &mut asks);
@@ -104,21 +150,23 @@ impl DeviceView for MeterView {
 }
 
 /// Current, VBUS in and power, each its value and its last seconds. The rows stay where they are whatever is measured.
-fn lanes(ui: &mut Ui, device: &DevicePanel<Meter>) {
+fn lanes(ui: &mut Ui, device: &DevicePanel<Meter>, items: &Items) {
     let meter = device.model();
     let reading = meter.reading.as_ref();
     let amps = reading.map(|reading| reading.current.to_f64());
     let about = "Current to the device, over the last 8 s. It is negative when the device feeds the computer.";
     let current = Value::new("current", about, Number::amps(amps)).big();
-    lane(ui, (current, Kind::Current), (&meter.trace.current(), TOPS_LEAST.0), device.state());
+    let amperes = PanelLane::new("current", &items.readings).field("current").reach(Some(REACHES.0));
+    lane(ui, device, "current", (current, amperes));
     row_with(ui, "", NAME, |ui| ui.weak(direction(amps)));
     let about = "On the computer side of the switch, so it is measured with the plug off too.";
     let volts = Number::volts(reading.map(|reading| reading.vbus_in.to_f64()));
-    let vbus = (Value::new("VBUS in", about, volts), Kind::Voltage);
-    lane(ui, vbus, (&meter.trace.vbus_in(), TOPS_LEAST.1), device.state());
+    let vbus = Value::new("VBUS in", about, volts);
+    let vbus_in = PanelLane::new("VBUS in", &items.readings).field("vbus_in").reach(Some(REACHES.1));
+    lane(ui, device, "VBUS in", (vbus, vbus_in));
     let watts = Number::watts(meter.power().map(|power| power.to_f64()));
     let power = Value::new("power", "VBUS in times the current.", watts);
-    lane(ui, (power, Kind::Power), (&meter.trace.power(), TOPS_LEAST.2), device.state());
+    lane(ui, device, "power", (power, PanelLane::new("power", &items.power).reach(Some(REACHES.2))));
 }
 
 /// Who feeds whom at a current of `amps`.
@@ -127,49 +175,19 @@ fn direction(amps: Option<f64>) -> &'static str {
         None => "Nothing is measured yet.",
         Some(amps) if amps < -NOISE => "The device feeds the computer.",
         Some(amps) if amps > NOISE => "The computer feeds the device.",
-        Some(_) => "Next to no current.",
+        Some(_) => "Next to no current: noise.",
     }
 }
 
-/// One value with its trace, whose lane reaches at least up to `least`. What flows back is under the line at zero.
-fn lane(ui: &mut Ui, (value, kind): (Value<'_>, Kind), (trace, least): (&[f32], f32), state: State) {
-    let (bottom, top) = span(trace, least);
-    let (name, about) = kind_words(kind);
+/// The row `name`: a value and the lane with its last seconds, which has the rest of the row.
+fn lane(ui: &mut Ui, device: &DevicePanel<Meter>, name: &str, (value, lane): (Value<'_>, PanelLane<'_>)) {
     row_with(ui, name, NAME, |ui| {
         let size = vec2(rest(ui, LANE.x, READING), LANE.y);
-        ui.add(value.digits_width(DIGITS).state(state.clone()));
+        ui.add(value.digits_width(DIGITS).state(device.state()));
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
-            ui.add(Lane::new(name, about).trace(kind, trace, top).bottom(bottom).size(size).state(state));
+            lane.size(size).refused(device.missing(READINGS)).show(ui, device.lanes());
         });
     });
-}
-
-/// From where to where a lane of `trace` goes: round values that hold while the samples move, at least up to `least`,
-/// and under zero only for what is more than half of it.
-fn span(trace: &[f32], least: f32) -> (f32, f32) {
-    let highest = trace.iter().copied().fold(0.0, f32::max);
-    let lowest = trace.iter().copied().fold(0.0, f32::min);
-    let bottom = if -lowest > least / 2.0 { -round_up(-lowest, least) } else { 0.0 };
-    (bottom, round_up(highest, least))
-}
-
-/// The first of `least` times 1, 2, 5, 10, 20, 50 and so on that is not under `value`.
-fn round_up(value: f32, least: f32) -> f32 {
-    let mut decade = least;
-    while value > 10.0 * decade {
-        decade *= 10.0;
-    }
-    let steps = [1.0, 2.0, 5.0, 10.0].map(|times| times * decade);
-    steps.into_iter().find(|step| value <= *step).unwrap_or(value)
-}
-
-/// The name of the lane of `kind` and what it shows.
-fn kind_words(kind: Kind) -> (&'static str, &'static str) {
-    match kind {
-        Kind::Current => ("current", "The last 8 s of the current."),
-        Kind::Voltage => ("VBUS in", "The last 8 s of VBUS."),
-        _ => ("power", "The last 8 s of the power."),
-    }
 }
 
 /// Charge, energy, peak and time since the last reset.
@@ -280,11 +298,11 @@ mod tests {
     use super::*;
 
     #[test]
-    fn a_lane_keeps_its_span_while_the_samples_move() {
-        assert_eq!(span(&[f32::NAN, -0.004, 0.003], 0.02), (0.0, 0.02), "noise around zero");
-        assert_eq!(span(&[0.41, 0.44], 0.02), span(&[0.42, 0.48], 0.02));
-        assert!((span(&[-0.25, 0.0], 0.02).0 + 0.4).abs() < 1e-6, "back flow is under zero");
-        assert_eq!(span(&[5.1, 5.0], 1.0), (0.0, 10.0));
-        assert_eq!(span(&[], 1.0), (0.0, 1.0));
+    fn the_line_under_the_current_always_says_who_feeds_whom() {
+        let said = [None, Some(-0.12), Some(-0.004), Some(0.0), Some(0.01), Some(0.12)].map(direction);
+        assert_eq!(said[0], "Nothing is measured yet.");
+        assert_eq!(said[1], "The device feeds the computer.");
+        assert_eq!(said[2..5], ["Next to no current: noise."; 3], "under 10 mA in either direction");
+        assert_eq!(said[5], "The computer feeds the device.");
     }
 }
