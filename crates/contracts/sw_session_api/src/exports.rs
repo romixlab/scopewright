@@ -13,6 +13,8 @@ pub use preview::*;
 #[cfg(feature = "std")]
 use crate::FilePathOwned;
 use crate::{FilePath, JobId, SessionError, SpectrumWindow};
+#[cfg(feature = "std")]
+use sw_api_types::DataPathOwned;
 use sw_api_types::{DataPath, TimeRange, TrackId, TrackRef};
 pub use sw_items::export::EXPORT_SETTINGS_MAX;
 use ww_api::prelude::*;
