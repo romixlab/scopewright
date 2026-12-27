@@ -1,7 +1,7 @@
 //! Many frames of a film on one picture, each with its times below it.
 //!
-//! The title and the times are drawn with Hack, the font the app writes code in, as its own text is: `skrifa` gives the
-//! outlines, `vello_cpu` fills them.
+//! The title and the times are drawn in the font the app writes code in: `skrifa` gives the outlines, `vello_cpu` fills
+//! them.
 
 use crate::frames::{Asked, begins, clip_time, playhead};
 use crate::read::{ClipRead, Pixels, Unread, not_read, open, percent, picture};
@@ -49,15 +49,7 @@ fn drawn(clip: &ClipRead, asked: &[Asked], width: usize) -> Result<SheetOwned, U
     let mut movie = open(clip)?;
     let film = movie.size().map(|side| side as usize);
     let letters = Letters::new(if width < WIDE { TEXT_SMALL } else { TEXT })?;
-    let longest = |texts: &mut dyn Iterator<Item = String>| texts.map(|text| letters.width(&text)).max();
-    let plan = Plan {
-        width,
-        count: asked.len(),
-        film,
-        line: letters.line,
-        time: longest(&mut asked.iter().map(|asked| film_clock(asked.at))).unwrap_or(0),
-        playhead: longest(&mut asked.iter().filter_map(|asked| playhead(clip, asked.at)).map(clock)),
-    };
+    let plan = Plan::of((clip, asked), &letters, (width, film));
     let mut grid = plan.grid(film[0]).ok_or(Unread::NoRoom)?;
     let mut shots = shots(clip, &mut movie, (asked, grid.frame))?;
     loop {
@@ -114,6 +106,7 @@ fn shots(clip: &ClipRead, movie: &mut Movie<File>, (asked, size): (&[Asked], [us
 struct Plan {
     width: usize,
     /// How many frames.
+    // spirit-level: allow(exact-units-plain-number) divided among columns and rows, which are places in lists
     count: usize,
     /// The size of a frame of the film.
     film: [usize; 2],
@@ -140,6 +133,19 @@ struct Grid {
 }
 
 impl Plan {
+    /// What the sheet of the frames `asked` of `clip` holds, `width` wide, of a film whose frames are `film` large.
+    fn of((clip, asked): (&ClipRead, &[Asked]), letters: &Letters, (width, film): (usize, [usize; 2])) -> Self {
+        let longest = |texts: &mut dyn Iterator<Item = String>| texts.map(|text| letters.width(&text)).max();
+        Self {
+            width,
+            count: asked.len(),
+            film,
+            line: letters.line,
+            time: longest(&mut asked.iter().map(|asked| film_clock(asked.at))).unwrap_or(0),
+            playhead: longest(&mut asked.iter().filter_map(|asked| playhead(clip, asked.at)).map(clock)),
+        }
+    }
+
     /// The places with the largest frames, none wider than `widest`. The playhead's times are left out where they do not
     /// fit, or where the frames would be less than half as wide with them.
     fn grid(&self, widest: usize) -> Option<Grid> {
@@ -222,24 +228,23 @@ fn drawing(title: &str, letters: &Letters, (plan, grid): (&Plan, &Grid), shots: 
 /// `at` as the ruler reads session time: hours, minutes, seconds and thousandths, before the start with a minus.
 fn clock(at: SessionTime) -> String {
     let sign = if at.raw() < 0 { "-" } else { "" };
-    format!("{sign}{}", since(at.raw().unsigned_abs()))
+    format!("{sign}{}", since(Duration::from_nanos(at.raw().unsigned_abs())))
 }
 
 /// A time in the film in the words of [clock].
 fn film_clock(at: ClipSpan) -> String {
-    since(at.get())
+    since(Duration::from_nanos(at.get()))
 }
 
-fn since(nanos: u64) -> String {
-    let millis = nanos / 1_000_000;
-    let (seconds, millis) = (millis / 1000, millis % 1000);
-    format!("{:02}:{:02}:{:02}.{millis:03}", seconds / 3600, seconds / 60 % 60, seconds % 60)
+fn since(start: Duration) -> String {
+    let (whole, part) = (start.as_secs(), start.subsec_millis());
+    format!("{:02}:{:02}:{:02}.{part:03}", whole / 3600, whole / 60 % 60, whole % 60)
 }
 
 /// Writes text in one size. Every letter of the font is as wide as the others.
 struct Letters {
     font: FontRef<'static>,
-    size: f32,
+    size_px: f32,
     /// The width of a letter.
     advance: f32,
     /// How far below the top of a line its letters stand.
@@ -255,7 +260,7 @@ impl Letters {
         let zero = font.charmap().map('0').unwrap_or(GlyphId::NOTDEF);
         let advance = font.glyph_metrics(Size::new(size), LocationRef::default()).advance_width(zero);
         Ok(Self {
-            size,
+            size_px: size,
             advance: advance.unwrap_or(size),
             base: metrics.ascent.ceil(),
             line: (metrics.ascent.ceil() - metrics.descent.floor()) as usize,
@@ -304,7 +309,7 @@ impl Letters {
             // a letter the font has not is drawn as its empty box
             let glyph = letters.map(letter).unwrap_or(GlyphId::NOTDEF);
             let mut path = Path(kurbo::BezPath::new());
-            let settings = DrawSettings::unhinted(Size::new(self.size), LocationRef::default());
+            let settings = DrawSettings::unhinted(Size::new(self.size_px), LocationRef::default());
             let is_drawn = outlines.get(glyph).is_some_and(|outline| outline.draw(settings, &mut path).is_ok());
             if is_drawn && !path.0.elements().is_empty() {
                 let at = (f64::from(place as f32 * self.advance), f64::from(self.base));

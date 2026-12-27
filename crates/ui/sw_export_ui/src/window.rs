@@ -1,5 +1,6 @@
 //! The export window itself: what is exported, its span, and then the choices of data, of a picture or of a video.
 
+use crate::button::Button;
 use crate::data::{DataPart, Of};
 use crate::film::{self, Asked, FilmPart};
 use crate::kinds::{self, Kind};
@@ -24,19 +25,6 @@ const _: () = {
     const fn sendable<T: Send>() {}
     sendable::<ExportWindow>();
 };
-
-/// What a button of the window answers.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Button {
-    Copy,
-    Keep,
-    Export,
-    Replace,
-    OtherFile,
-    Background,
-    Stop,
-    Close,
-}
 
 /// The export window of a view. It lives as long as the view keeps it; nothing of it is saved but the folder of the last
 /// export and the format last chosen for each sort of track.

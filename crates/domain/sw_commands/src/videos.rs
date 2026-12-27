@@ -13,8 +13,8 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use sw_actors::ProjectKey;
 use sw_api_types::{
-    ActorInfoOwned, ActorKind, AreaId, AreaOwned, LookupError, SessionId, SessionSpan, TILE_TITLE_MAX, TileNumber, TimeRange, TrackId,
-    WallTime, cut_list, cut_text,
+    ActorId, ActorInfoOwned, ActorKind, AreaId, AreaOwned, LookupError, SessionId, SessionSpan, TILE_TITLE_MAX, TileNumber, TimeRange,
+    TrackId, WallTime, cut_list, cut_text,
 };
 use sw_areas::Seen;
 use sw_jobs::{Ended, Stop};
@@ -214,6 +214,21 @@ impl<'a> VideoArea<'a> {
     fn wall_now(&self) -> WallTime {
         let since = self.process.clock.now().raw();
         WallTime::new(Nanos::new(self.process.clock.wall_zero().0.saturating_add(since)))
+    }
+
+    /// A new clip of the caller `by` and the job that draws it, with the job's stop.
+    fn begun(&self, session: &Session, (by, looks): (ActorId, Looks)) -> Reply<(ClipTeller, JobId, Stop)> {
+        let started = session.work.jobs().start(RENDER, by, WAITING);
+        let (job, stop) = started.map_err(|_busy| CallError::Api(VideoError::Busy))?;
+        let new = NewClip { by, job: Some(job), stays: looks == Looks::Person };
+        let teller = self.process.clips.begin(new).map_err(|why| {
+            // nobody was told of the job yet
+            let mut jobs = session.work.jobs();
+            jobs.end(job, Ended::Cancelled);
+            jobs.forget(job);
+            CallError::Api(why)
+        })?;
+        Ok((teller, job, stop))
     }
 
     /// The place of `area`, when the caller may see it.
@@ -456,16 +471,7 @@ impl Videos for VideoArea<'_> {
             return Err(CallError::Api(PictureError::TooBig.into()));
         }
         let folder = self.folder(looks)?;
-        let started = session.work.jobs().start(RENDER, me.id, WAITING);
-        let (job, stop) = started.map_err(|_busy| CallError::Api(VideoError::Busy))?;
-        let new = NewClip { by: me.id, job: Some(job), stays: looks == Looks::Person };
-        let teller = self.process.clips.begin(new).map_err(|why| {
-            // nobody was told of the job yet
-            let mut jobs = session.work.jobs();
-            jobs.end(job, Ended::Cancelled);
-            jobs.forget(job);
-            CallError::Api(why)
-        })?;
+        let (teller, job, stop) = self.begun(&session, (me.id, looks))?;
         let film = Making {
             clip: teller.clip(),
             connection: connection(cx),

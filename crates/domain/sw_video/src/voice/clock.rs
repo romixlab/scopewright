@@ -7,12 +7,13 @@ use ww_si::{Index, Nanos};
 
 /// How far off a fitted rate may be to be used, in parts per million; before that the card counts at its nominal rate.
 const FIT_ERROR_MAX: f64 = 100.0;
-/// Seconds the mean of the blocks' lateness reaches back, while the rate is not known.
-const MEAN_SECONDS: f64 = 5.0;
-/// Seconds a block may lie beside the line; past it the card counts anew.
-const STRAY_SECONDS_MAX: f64 = 0.25;
+/// How far the mean of the blocks' lateness reaches back, while the rate is not known.
+const MEAN: Duration = Duration::from_secs(5);
+/// How far a block may lie beside the line; past it the card counts anew.
+const STRAY_MAX: Duration = Duration::from_millis(250);
 
 /// Seconds from the host time `from` to `to`, below 0 for one before it.
+// spirit-level: allow(exact-units-quantity) the line is fitted in f64 seconds, as `ClockFit` counts them
 pub(super) fn seconds(from: Nanos<u64>, to: Nanos<u64>) -> f64 {
     (i128::from(to.get()) - i128::from(from.get())) as f64 / 1e9
 }
@@ -24,7 +25,7 @@ pub(super) struct Clock {
     fit: ClockFit,
     /// The position and the host time the line counts from.
     first: Option<(Index<Frame, u64>, Nanos<u64>)>,
-    /// Seconds the blocks came after their time at the nominal rate, a mean over the last [MEAN_SECONDS].
+    /// Seconds the blocks came after their time at the nominal rate, a mean over the last [MEAN].
     late: f64,
     /// Seconds of sound in that mean.
     meant: f64,
@@ -50,6 +51,7 @@ pub(super) struct Line {
 
 impl Line {
     /// The card's frame heard `seconds` after the first host time.
+    // spirit-level: allow(exact-units-quantity) the line is fitted in f64 seconds, as `ClockFit` counts them
     pub(super) fn frame(&self, seconds: f64) -> f64 {
         self.first.0.get() as f64 + (seconds - self.late) / self.host_per_card * self.rate
     }
@@ -89,7 +91,7 @@ impl Clock {
         let (Ok(time) | Err(time)) = host;
         let mut at = position.get().saturating_add_signed(self.shift);
         let expected = self.line().map(|line| line.frame(seconds(line.first.1, time)));
-        if let Some(expected) = expected.filter(|expected| (at as f64 - expected).abs() > STRAY_SECONDS_MAX * self.rate) {
+        if let Some(expected) = expected.filter(|expected| (at as f64 - expected).abs() > STRAY_MAX.as_secs_f64() * self.rate) {
             at = (expected.max(0.0).round() as u64).max(self.end.get());
             let shift = i64::try_from(i128::from(at) - i128::from(position.get())).unwrap_or(0);
             *self = Self { shift, end: self.end, ..Self::new(self.rate as u32) };
@@ -106,7 +108,7 @@ impl Clock {
         self.fit.add(at.get(), host.get());
         let late = seconds(first.1, host) - (at.get() as f64 - first.0.get() as f64) / self.rate;
         let length = length.as_secs_f64();
-        self.meant = (self.meant + length).min(MEAN_SECONDS);
+        self.meant = (self.meant + length).min(MEAN.as_secs_f64());
         self.late += (late - self.late) * (length / self.meant).min(1.0);
     }
 }

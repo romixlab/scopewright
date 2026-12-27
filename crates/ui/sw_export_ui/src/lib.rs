@@ -7,6 +7,7 @@
 //! script would export it; a picture is drawn by the view, off screen. The tests of the views that open it test it too.
 
 mod asks;
+mod button;
 mod data;
 mod film;
 mod kinds;

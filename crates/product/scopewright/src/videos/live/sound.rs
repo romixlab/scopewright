@@ -142,18 +142,28 @@ impl Sounding {
                 return Ok(());
             }
             if let Some(span) = data {
-                if self.has_data {
-                    film.sound(Sound::Data, &self.data(span, until.heard))?;
-                }
-                self.data_to = span[1];
+                self.write_data(film, span, until.heard)?;
             }
             if let Some(span) = voice {
-                if self.mic.is_some() {
-                    film.sound(Sound::Voice, &self.voice(span, until.parts))?;
-                }
-                self.voice_to = span[1];
+                self.write_voice(film, span, until.parts)?;
             }
         }
+    }
+
+    fn write_data(&mut self, film: &mut Film, span: [ClipSpan; 2], notes: &[Heard]) -> Result<(), FilmError> {
+        if self.has_data {
+            film.sound(Sound::Data, &self.data(span, notes))?;
+        }
+        self.data_to = span[1];
+        Ok(())
+    }
+
+    fn write_voice(&mut self, film: &mut Film, span: [ClipSpan; 2], parts: &[Part]) -> Result<(), FilmError> {
+        if self.mic.is_some() {
+            film.sound(Sound::Voice, &self.voice(span, parts))?;
+        }
+        self.voice_to = span[1];
+        Ok(())
     }
 
     fn data(&mut self, span: [ClipSpan; 2], notes: &[Heard]) -> Vec<f32> {

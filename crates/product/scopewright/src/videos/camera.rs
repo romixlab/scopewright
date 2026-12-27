@@ -138,7 +138,9 @@ fn point(picture: &mut Picture, at: Pos2, per_point: f32) {
     for (row, line) in POINTER.iter().enumerate() {
         for (column, dot) in line.chars().enumerate() {
             let colour = match dot {
+                // spirit-level: allow(ui-colour-literal) the pointer looks the same in every theme
                 '#' => Color32::BLACK,
+                // spirit-level: allow(ui-colour-literal) as its edge
                 '.' => Color32::WHITE,
                 _ => continue,
             };

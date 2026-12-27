@@ -79,6 +79,14 @@ impl Drop for Part {
     }
 }
 
+/// `error` as one of the disk.
+fn of_disk(error: eventfull_export_video::VideoError) -> io::Error {
+    match error {
+        eventfull_export_video::VideoError::Io(error) => error,
+        other => io::Error::other(other),
+    }
+}
+
 /// Copies the film `from` with `sounds` to the new file `to`, and gives its size.
 pub(super) fn copied(from: &Path, to: &Path, sounds: SavedSounds) -> io::Result<Bytes<u64>> {
     if let Some(folder) = to.parent() {
@@ -90,10 +98,7 @@ pub(super) fn copied(from: &Path, to: &Path, sounds: SavedSounds) -> io::Result<
     let mut film = File::open(from)?;
     let (part, mut copy) = Part::beside(to)?;
     let bytes = match sounds {
-        SavedSounds::Mix => eventfull_export_video::copy_with_mix(&mut film, &mut copy).map_err(|error| match error {
-            eventfull_export_video::VideoError::Io(error) => error,
-            other => io::Error::other(other),
-        })?,
+        SavedSounds::Mix => eventfull_export_video::copy_with_mix(&mut film, &mut copy).map_err(of_disk)?,
         _ => io::copy(&mut film, &mut copy)?,
     };
     copy.sync_all()?;

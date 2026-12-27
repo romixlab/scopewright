@@ -13,7 +13,8 @@ use sw_commands::{Commands, FilmWanted};
 use sw_session_host::lock::locked;
 use sw_timeline_ui::{keep_looking, looked, playing_now};
 use ve_picture::{Reel, ReelFrame};
-use ww_si::{Millis, Nanos};
+use ww_si::units::Frame;
+use ww_si::{Count, Millis, Nanos};
 
 use super::notes::{Judged, Notes, Part, Pass, Playing};
 use super::subject::{Subject, look, look_id};
@@ -99,7 +100,7 @@ struct Camera {
 /// A frame of the window that is not judged yet.
 pub(super) struct Exposed {
     pub(super) frame: ReelFrame,
-    noted: u64,
+    noted: Count<Frame, u64>,
     moves: u64,
 }
 
@@ -253,7 +254,7 @@ impl Take {
                 Begins::Yes => state.notes.pass(pass, aim.ok(), playing),
                 Begins::No => state.notes.drew(pass, aim.ok(), playing),
             }
-            self.noted.store(state.notes.count(), Ordering::Release);
+            self.noted.store(state.notes.count().get(), Ordering::Release);
         });
         if is_lost {
             self.look_for(&scene::windows(ctx));
@@ -320,7 +321,7 @@ impl Take {
         let camera = locked(&self.state).camera.clone()?;
         let frame = ve_picture::next_frame(&camera.ctx, camera.reel)?;
         // the reel woke before it gave the frame out
-        let noted = locked(&camera.arrivals).pop_front()?;
+        let noted = Count::new(locked(&camera.arrivals).pop_front()?);
         Some(Exposed { frame, noted, moves: camera.moves })
     }
 
@@ -362,8 +363,8 @@ impl Take {
         }
     }
 
-    /// What played in the passes after number `count`, and the number of the last one.
-    pub(super) fn played(&self, count: u64) -> (Vec<(ClipSpan, Playing)>, u64) {
+    /// What played in the passes after the first `count`, and how many there are.
+    pub(super) fn played(&self, count: Count<Frame, u64>) -> (Vec<(ClipSpan, Playing)>, Count<Frame, u64>) {
         let state = locked(&self.state);
         (state.notes.played(count), state.notes.count())
     }

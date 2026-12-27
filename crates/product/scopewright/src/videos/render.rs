@@ -281,20 +281,12 @@ impl Drop for Told {
 
 /// Draws the film that is `wanted`, from its first frame to its whole file.
 fn drawn(shared: &Shared, wanted: &RenderWanted, told: &Told) -> Result<(), Halt> {
-    shared.goes_on(wanted)?;
-    // its fonts are there once the main window drew
-    while shared.ctx.cumulative_pass_nr_for(ViewportId::ROOT) == 0 {
-        shared.goes_on(wanted)?;
-        park_timeout(ANSWER_PAUSE);
-    }
+    await_fonts(shared, wanted)?;
     let state = shared.state.as_ref().ok_or("The graphics of this PC draw nothing off screen")?;
     let commands = shared.commands.of_project(wanted.connection, wanted.project);
     let commands = commands.ok_or(Halt::Cancelled("Its project closed"))?;
-    let mut portrait = Portrait::of_scene(&shared.ctx, &commands, &wanted.scene)?;
     told.job(Permille::new(0), "reading the data");
-    while !portrait.read_on()? {
-        shared.goes_on(wanted)?;
-    }
+    let mut portrait = portrait(shared, &commands, wanted)?;
     let reel = Reel::new(portrait.film_span().ok_or("The film has no span")?, &wanted.how)?;
     let canvas = Canvas::new(points(&wanted.scene)?, wanted.how.scale);
     let of = portrait.of();
@@ -334,6 +326,25 @@ fn drawn(shared: &Shared, wanted: &RenderWanted, told: &Told) -> Result<(), Halt
         told_at: None,
     };
     studio.draw()
+}
+
+/// Waits until the main window drew once: the fonts of the film are there then.
+fn await_fonts(shared: &Shared, wanted: &RenderWanted) -> Result<(), Halt> {
+    shared.goes_on(wanted)?;
+    while shared.ctx.cumulative_pass_nr_for(ViewportId::ROOT) == 0 {
+        shared.goes_on(wanted)?;
+        park_timeout(ANSWER_PAUSE);
+    }
+    Ok(())
+}
+
+/// The view that is `wanted`, its data read.
+fn portrait(shared: &Shared, commands: &Commands, wanted: &RenderWanted) -> Result<Portrait, Halt> {
+    let mut portrait = Portrait::of_scene(&shared.ctx, commands, &wanted.scene)?;
+    while !portrait.read_on()? {
+        shared.goes_on(wanted)?;
+    }
+    Ok(portrait)
 }
 
 /// The size of `scene` in points.
@@ -455,13 +466,7 @@ impl Studio<'_> {
             self.shared.goes_on(self.wanted)?;
             self.report()?;
             let painted = self.lay_out(frame)?;
-            while !self.ring.has_room() {
-                self.await_one()?;
-            }
-            if self.offscreen.render_into(&mut self.ring, painted.shapes, painted.ground).is_err() {
-                return Err("The GPU took no frame".into());
-            }
-            self.gpu_at = Instant::now();
+            self.send(painted)?;
             while self.read_one()? {}
         }
         while !self.ring.is_empty() {
@@ -470,6 +475,18 @@ impl Studio<'_> {
         self.shared.goes_on(self.wanted)?;
         let progress = self.file.end(self.reel.at(frames))?;
         self.told.clip(|teller| teller.grew(progress));
+        Ok(())
+    }
+
+    /// Gives the GPU the next frame, once it has room for one.
+    fn send(&mut self, painted: Painted) -> Result<(), Halt> {
+        while !self.ring.has_room() {
+            self.await_one()?;
+        }
+        if self.offscreen.render_into(&mut self.ring, painted.shapes, painted.ground).is_err() {
+            return Err("The GPU took no frame".into());
+        }
+        self.gpu_at = Instant::now();
         Ok(())
     }
 

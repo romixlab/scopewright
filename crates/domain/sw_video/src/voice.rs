@@ -28,9 +28,9 @@ const LATE_MAX: Millis<u64> = Millis::new(100);
 /// The name of the thread that reads the card.
 const THREAD: &str = "sw-video-voice";
 
-/// Seconds of the voice over which a change of the fit is spread, so that nobody hears it. What is left of it at the end
+/// The stretch of the voice over which a change of the fit is spread, so that nobody hears it. What is left of it at the end
 /// of a call is spread over as long again.
-const SPREAD_SECONDS: f64 = 1.0;
+const SPREAD: Duration = Duration::from_secs(1);
 /// Seconds the fit may change by and still be spread; a larger change is a jump.
 const SPREAD_CHANGE_MAX: f64 = 0.02;
 /// Frames of the card after a moment that its sample is made from.
@@ -165,7 +165,7 @@ impl Voice {
         }
         let path = self.hearing.as_mut().and_then(|hearing| hearing.gather(&self.place, Count::new(count), late_max));
         self.place.written = upto;
-        self.place.next = path.as_ref().map(|path| path.at(count));
+        self.place.next = path.as_ref().map(|path| path.at(Index::new(count)));
         match (&mut self.hearing, path) {
             (Some(hearing), Some(path)) => path.sound(&mut hearing.near),
             _ => vec![0.0; usize::try_from(count).unwrap_or(usize::MAX).saturating_mul(2)],
@@ -230,22 +230,22 @@ struct Path {
     from: f64,
     /// Frames of the card a sample.
     step: f64,
-    /// How far the fit moved since the last sample: it fades over [SPREAD_SECONDS].
+    /// How far the fit moved since the last sample: it fades over [SPREAD].
     change: f64,
     count: Count<Sample, u64>,
 }
 
 impl Path {
     /// The card's frame of sample `n` of the path.
-    fn at(&self, n: u64) -> f64 {
-        let n = n as f64;
-        let left = (1.0 - n / (SPREAD_SECONDS * f64::from(SOUND_RATE))).max(0.0);
+    fn at(&self, n: Index<Sample, u64>) -> f64 {
+        let n = n.get() as f64;
+        let left = (1.0 - n / (SPREAD.as_secs_f64() * f64::from(SOUND_RATE))).max(0.0);
         self.from + n * self.step + self.change * left
     }
 
     /// The card's frame after the last one the path needs.
     fn end(&self) -> f64 {
-        self.at(self.count.get()) + self.step + REACH
+        self.at(Index::new(self.count.get())) + self.step + REACH
     }
 
     /// The samples of the path out of `near`, left and right by turns; what lies before the path is dropped.
@@ -256,7 +256,7 @@ impl Path {
         let first = part * f64::from(parts - 1) / 2.0;
         let mut sound = Vec::with_capacity(usize::try_from(self.count.get()).unwrap_or(0).saturating_mul(2));
         for n in 0..self.count.get() {
-            let at = self.at(n) - first;
+            let at = self.at(Index::new(n)) - first;
             while near.front().is_some_and(|piece| (piece.end().get() as f64) < at - REACH) {
                 near.pop_front();
             }

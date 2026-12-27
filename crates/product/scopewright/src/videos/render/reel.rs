@@ -8,7 +8,7 @@ use ww_si::units::Frame;
 use ww_si::{Count, Nanos, Percent, Permille};
 
 /// The nanoseconds of a second.
-const SECOND: u128 = 1_000_000_000;
+const SECOND: u64 = 1_000_000_000;
 /// What a side is made smaller by, in pixels, where its points would round up to one pixel more.
 const HAIR: f32 = 0.01;
 
@@ -33,7 +33,7 @@ impl Reel {
         let times = times.ok_or("A film of recorded time runs forward")?;
         // the first nanosecond of the film that shows the end of the span
         let end = (passed * u128::from(how.speed.over)).div_ceil(times);
-        let frames = (end * u128::from(how.rate.get())).div_ceil(SECOND);
+        let frames = (end * u128::from(how.rate.get())).div_ceil(SECOND.into());
         let frames = u32::try_from(frames).ok().filter(|frames| *frames <= CLIP_FRAMES_MAX.get());
         let frames = frames.ok_or("The film has more frames than a clip holds")?;
         if frames == 0 {
@@ -61,7 +61,7 @@ impl Reel {
     pub(super) fn at(&self, before: Count<Frame, u32>) -> ClipSpan {
         let rate = u64::from(self.rate.get().max(1));
         // a u64 holds 2^32 seconds in nanoseconds
-        Nanos::new(u64::from(before.get()) * SECOND as u64 / rate)
+        Nanos::new(u64::from(before.get()) * SECOND / rate)
     }
 
     /// Where the playhead stands on that frame; `None` past what a session time holds.
@@ -91,12 +91,12 @@ pub(super) struct Canvas {
 impl Canvas {
     /// The scene's `points` at `scale`, down to even pixels.
     pub(super) fn new(points: [u16; 2], scale: Percent<u8>) -> Self {
-        let percent = u32::from(scale.get().max(1));
+        let share = u32::from(scale.get().max(1));
         let pixels = points.map(|side| {
-            let whole = (u32::from(side) * percent / 100).max(SIDE_MIN);
+            let whole = (u32::from(side) * share / 100).max(SIDE_MIN);
             u16::try_from(whole & !1).unwrap_or(u16::MAX - 1)
         });
-        let scale = percent as f32 / 100.0;
+        let scale = share as f32 / 100.0;
         let points = pixels.map(|side| {
             let side = f32::from(side);
             let exact = side / scale;

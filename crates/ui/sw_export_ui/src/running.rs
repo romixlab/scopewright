@@ -1,7 +1,7 @@
 //! The job of an export, followed to its end.
 
+use crate::button::Button;
 use crate::model::{self, TASK, taken};
-use crate::window::Button;
 use egui::{Context, Ui};
 use sw_api::sw_session_api::{JobId, JobInfoOwned, JobStateOwned};
 use sw_api_types::ww_si::Millis;

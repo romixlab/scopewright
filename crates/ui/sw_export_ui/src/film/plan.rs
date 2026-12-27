@@ -74,8 +74,8 @@ impl Plan {
 
     /// Where in the video frame `at` stands.
     fn time_of(&self, at: u64) -> ClipSpan {
-        let nanos = u128::from(at) * u128::from(SECOND.get()) / u128::from(self.how.rate.get().max(1));
-        ClipSpan::new(u64::try_from(nanos).unwrap_or(u64::MAX))
+        let since = u128::from(at) * u128::from(SECOND.get()) / u128::from(self.how.rate.get().max(1));
+        ClipSpan::new(u64::try_from(since).unwrap_or(u64::MAX))
     }
 
     /// How long it is.

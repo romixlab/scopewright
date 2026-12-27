@@ -284,23 +284,13 @@ impl App {
         let bursts_told = start::give_settings(&commands, &layered, &shell);
         session.use_record_settings(layered.settings().record);
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
-        let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
-        commands.use_arranger(arranger);
-        let (pictures, photographer) = Pictures::new(&cc.egui_ctx, cc.render_state.clone());
-        commands.use_photographer(photographer);
+        let (arrangements, pictures, reports) = start::give_desks(cc, &commands);
         crate::areas::use_commands(&cc.egui_ctx, commands.clone());
         crate::always::use_api(&cc.egui_ctx, commands.caller().promises(calls.clone()));
-        let (reports, desk) = Reports::new(&cc.egui_ctx, cc.render_state.clone());
-        commands.use_report_desk(desk);
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
         let dialogs = dialogs_of(&settings.value);
         let mut main = Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), layered.settings())
-            .filming(WindowFilms::new(
-                &cc.egui_ctx,
-                cc.render_state.clone(),
-                (&commands, &calls),
-                &layered.settings().video,
-            ))
+            .filming(WindowFilms::new(cc, (&commands, &calls), &layered.settings().video))
             .recovering(commands.caller().promises(calls.clone()))
             .telling_takes(commands.caller().promises(calls.clone()));
         main.resume_desk(settings.value.desk.as_deref());

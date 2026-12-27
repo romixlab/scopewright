@@ -1,13 +1,14 @@
 //! The films of the app in its main window (PLAT-82): their chips on the bottom bar, their notes, and the choices of the film
 //! tool, which the settings keep.
 
-use eframe::{egui, egui_wgpu::RenderState};
+use eframe::egui;
 use im_promise::Runtime;
 use sw_commands::Commands;
 use sw_settings::VideoSettings;
 use sw_video_ui::{Choices, choices, set_choices, tool_width};
 use ve_app::Slots;
 use ve_dash::Item;
+use ve_native::WindowCx;
 
 use crate::settings;
 use crate::videos::shown::{Shown, tool};
@@ -32,13 +33,11 @@ pub(crate) struct WindowFilms {
 }
 
 impl WindowFilms {
-    /// The films the session of `commands` asks for, made in the app of the main window `ctx` with its GPU `state`. Their
-    /// calls run on `calls`; the film tool starts with the choices of `video`.
-    pub(crate) fn new(ctx: &egui::Context, state: Option<RenderState>, session: (&Commands, &Runtime), video: &VideoSettings) -> Self {
-        let (commands, calls) = session;
-        let (films, videographer) = Films::new(ctx, state, commands);
+    /// The films the session of `commands` asks for, made in the app of the main window of `cc`. Their calls run on `calls`; the film tool starts with the choices of `video`.
+    pub(crate) fn new(cc: &WindowCx<'_>, (commands, calls): (&Commands, &Runtime), video: &VideoSettings) -> Self {
+        let (films, videographer) = Films::new(&cc.egui_ctx, cc.render_state.clone(), commands);
         commands.use_videographer(videographer);
-        set_choices(ctx, chosen(video));
+        set_choices(&cc.egui_ctx, chosen(video));
         Self {
             films,
             shown: Shown::default(),

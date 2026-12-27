@@ -73,11 +73,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Record panel shows an input its device does not have as not on this device, until connected again (REC-1).
 - A new project draws recorded numbers as graphs, a lane per number of a struct, with its unit (TL-378).
 - A lane's menu, Numbers as, picks items, graphs or both; Zero in range takes zero into the scale (TL-378).
-- The Video tool films a tile, a lane, a drawn area or the window as an MP4 file, with the data's sound (PLAT-82).
-- A film has an outline, and a chip with its time, size and Stop, in sight for as long as it runs (PLAT-82).
+- The Video tool films a tile, lane, area or the window as an MP4 file, with the data's sound (PLAT-82).
+- An outline and a chip with time, size and Stop stay in sight while a film runs (PLAT-82).
 - A note at a film's end plays it, shows its folder, copies it for sending or deletes it (PLAT-82).
 - A film can carry your voice from a sound card; the microphone is off until you switch it on (PLAT-82).
-- Agents film the tiles they may see with `picture.video.start`; other tiles, the window and the microphone ask you (PLAT-82).
+- Agents film the tiles they may see with `picture.video.start`; other tiles, window and microphone ask you (PLAT-82).
 - `picture.video.frame` and `sheet` show agents single frames and contact sheets of a film with their times (PLAT-82).
 - The agents' guide has a topic `film` (PLAT-82).
 - A film that a crash cut off is finished at the next start (PLAT-82).

@@ -124,14 +124,14 @@ impl FilmPart {
         });
         if let (true, Ok(span)) = (self.follows, &asked.span) {
             let shown = self.shown_of(*span).get() as f64 / PER_S;
-            let mut seconds = shown;
+            let mut typed = shown;
             PropertyRow::new("Shown at once").tooltip("How much time the view shows").inline().show(ui, |ui| {
-                let field = ScalarField::new(&mut seconds).unit("s").decimals(TIME_DECIMALS).speed(0.01);
+                let field = ScalarField::new(&mut typed).unit("s").decimals(TIME_DECIMALS).speed(0.01);
                 let field = field.range(SHOWN_MIN..=SHOWN_MAX).width(NUMBER_WIDTH);
                 ui.add(field.tooltip("The time from the left edge to the right one").id_salt("sw_export_ui.film.shown"));
             });
-            if (seconds - shown).abs() > SAME {
-                self.shown = Some(Nanos::new(((seconds * PER_S).round() as u64).max(1)));
+            if (typed - shown).abs() > SAME {
+                self.shown = Some(Nanos::new(((typed * PER_S).round() as u64).max(1)));
             }
         }
         if (self.follows, self.shown) != before {

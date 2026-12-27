@@ -1,5 +1,6 @@
 //! Lengths, sizes and names as the chip and the notes write them.
 
+use std::time::Duration;
 use sw_api::sw_picture_api::video::{ClipEnd, ClipSpan};
 use ww_si::Bytes;
 
@@ -8,8 +9,8 @@ const GITHUB_MAX: Bytes<u64> = Bytes::new(10_000_000);
 
 /// `length` in whole seconds, as "0:42" or "1:02:03".
 pub(crate) fn clock(length: ClipSpan) -> String {
-    let seconds = length.get() / 1_000_000_000;
-    let (hours, minutes, seconds) = (seconds / 3600, seconds / 60 % 60, seconds % 60);
+    let whole = Duration::from_nanos(length.get()).as_secs();
+    let (hours, minutes, seconds) = (whole / 3600, whole / 60 % 60, whole % 60);
     if hours == 0 {
         format!("{minutes}:{seconds:02}")
     } else {

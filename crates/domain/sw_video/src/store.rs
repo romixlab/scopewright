@@ -141,6 +141,7 @@ impl Held {
     }
 
     /// Takes the clip at `index` off the list and remembers its file where nobody wanted it.
+    // spirit-level: allow(exact-units-plain-number) a place in the list that `position` just gave
     fn drop_out(&mut self, index: usize) {
         let Some(clip) = self.clips.remove(index) else { return };
         if self.unwanted.len() < UNWANTED_MAX

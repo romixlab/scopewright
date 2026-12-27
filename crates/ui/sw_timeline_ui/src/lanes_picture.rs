@@ -274,6 +274,13 @@ impl Lanes {
 }
 
 impl BuiltLanes {
+    /// Whether what was drawn last is whole, or enough of it for a `live` lane, in a film after fewer passes.
+    fn is_ready(&self, live: bool, is_film: bool) -> bool {
+        let is_built = !self.timeline.bins_pending();
+        let is_enough = self.passes >= LIVE_PASSES || (is_film && is_built && self.passes >= LIVE_FILM_PASSES);
+        (self.timeline.settled() && is_built) || (live && is_enough)
+    }
+
     /// Shows exactly `span`; whether the window moved. A gap folded takes less room, and which gaps there are is known once
     /// the lanes were drawn: so it is asked before each pass.
     fn show_span(&mut self, span: Option<TickSpan>) -> Result<bool, String> {
@@ -345,11 +352,7 @@ impl DrawsPicture for Lanes {
         // a lane's height and head are known once it was drawn: what they change shows in the next pass
         moved |= built.facts.give(&mut built.timeline, self.captures.store(), &self.texts);
         moved |= self.of.view == LANE && built.fill(self.lane);
-        let is_built = !built.timeline.bins_pending();
-        let whole = built.timeline.settled() && is_built;
-        let is_enough = built.passes >= LIVE_PASSES || (self.is_film && is_built && built.passes >= LIVE_FILM_PASSES);
-        let taken = self.live && is_enough;
-        if shown.is_ok() && !moved && (whole || taken) {
+        if shown.is_ok() && !moved && built.is_ready(self.live, self.is_film) {
             Readiness::Ready
         } else {
             Readiness::Waiting

@@ -5,10 +5,12 @@ use std::time::Duration;
 use sw_api_types::SessionTime;
 use sw_picture_api::PICTURE_PIXELS_MAX;
 use sw_picture_api::video::{ClipFrameOwned, ClipSpan, ClipTime, ShownStretch, VideoError};
-use ww_si::{Nanos, Percent};
+use ww_si::prefix::One;
+use ww_si::units::Hertz;
+use ww_si::{Fixed, Nanos, Percent};
 
-/// The ticks of a second on the clock of a film's frames: its file holds no time finer than one.
-const TICKS: u128 = 90_000;
+/// The rate of the clock of a film's frames: its file holds no time finer than one tick of it.
+const CLOCK: Fixed<Hertz, One, u32> = Fixed::new(90_000);
 /// The nanoseconds of a second.
 const SECOND: u128 = 1_000_000_000;
 
@@ -122,7 +124,7 @@ pub(crate) fn begins(clip: &ClipRead, asked: Asked, since: Duration) -> ClipSpan
 
 /// The tick of a film's clock that `at` falls into.
 fn tick(at: ClipSpan) -> u128 {
-    u128::from(at.get()) * TICKS / SECOND
+    u128::from(at.get()) * u128::from(CLOCK.get()) / SECOND
 }
 
 /// Where in `clip` the time `at` is.

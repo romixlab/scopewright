@@ -8,7 +8,8 @@ use std::collections::VecDeque;
 use sw_api::sw_api_types::{SessionTime, TrackId};
 use sw_api::sw_picture_api::video::{ClipSpan, Speed};
 use sw_timeline_ui::PlayingNow;
-use ww_si::Nanos;
+use ww_si::units::Frame;
+use ww_si::{Count, Index, Nanos};
 
 use super::subject::Spot;
 use crate::videos::camera::Framing;
@@ -129,7 +130,7 @@ impl Part {
     /// What of it lies between two moments of the film.
     pub(super) fn within(&self, [from, to]: [ClipSpan; 2]) -> Option<Self> {
         let (from, to) = (from.max(self.from), to.min(self.to));
-        let since = i64::try_from(from.get() - self.from.get()).ok()?;
+        let since = i64::try_from(from.get().checked_sub(self.from.get())?).ok()?;
         let session = SessionTime::new(Nanos::new(self.session.raw().saturating_add(since)));
         (from < to).then_some(Self { from, to, session })
     }
@@ -160,7 +161,7 @@ impl Playing {
 
 /// What one pass showed.
 struct Note {
-    number: u64,
+    number: Index<Frame, u64>,
     at: f64,
     /// The time of the film; `None` when it did not show the subject.
     film: Option<ClipSpan>,
@@ -185,11 +186,16 @@ pub(super) enum Judged {
     Good(Box<Good>),
 }
 
+/// `more` passes after the first `count`.
+fn passes(count: Count<Frame, u64>, more: u64) -> Count<Frame, u64> {
+    Count::new(count.get().saturating_add(more))
+}
+
 /// The passes of the filmed window.
 pub(super) struct Notes {
     ring: VecDeque<Note>,
     /// How many passes were noted.
-    count: u64,
+    count: Count<Frame, u64>,
     /// The pass being drawn, whose tiles are told at its end.
     drawing: Option<Pass>,
     clock: Clock,
@@ -199,7 +205,12 @@ impl Notes {
     /// Of a film whose frames are at least `step` apart.
     pub(super) fn new(step: Nanos<u64>) -> Self {
         let clock = Clock { step, runs: VecDeque::new(), begun: 0, last: None, film: None };
-        Self { ring: VecDeque::new(), count: 0, drawing: None, clock }
+        Self {
+            ring: VecDeque::new(),
+            count: Count::new(0),
+            drawing: None,
+            clock,
+        }
     }
 
     /// The pass `next` begins; the one before it showed the subject at `spot` while `playing` played.
@@ -216,7 +227,7 @@ impl Notes {
 
     /// The pass `drawn` showed the subject at `spot` while `playing` played.
     pub(super) fn drew(&mut self, drawn: Pass, spot: Option<Spot>, playing: Option<PlayingNow>) {
-        self.count += 1;
+        self.count = passes(self.count, 1);
         // egui may draw a frame in two passes, and the window shows the second one
         while self.ring.len() >= NOTES_MAX || self.ring.back().is_some_and(|note| note.at >= drawn.at) {
             let full = self.ring.len() >= NOTES_MAX;
@@ -227,7 +238,7 @@ impl Notes {
             };
         }
         self.ring.push_back(Note {
-            number: self.count,
+            number: Index::new(self.count.get()),
             at: drawn.at,
             film: self.clock.pass(&drawn, spot.is_some()),
             spot,
@@ -243,7 +254,7 @@ impl Notes {
     }
 
     /// How many passes were noted.
-    pub(super) fn count(&self) -> u64 {
+    pub(super) fn count(&self) -> Count<Frame, u64> {
         self.count
     }
 
@@ -276,21 +287,21 @@ impl Notes {
         self.clock.parts(span)
     }
 
-    /// What played in the passes after number `count` that showed the subject.
-    pub(super) fn played(&self, count: u64) -> Vec<(ClipSpan, Playing)> {
-        let new = self.ring.iter().filter(|note| note.number > count);
+    /// What played in the passes after the first `count` that showed the subject.
+    pub(super) fn played(&self, count: Count<Frame, u64>) -> Vec<(ClipSpan, Playing)> {
+        let new = self.ring.iter().filter(|note| note.number.get() > count.get());
         new.filter_map(|note| Some((note.film?, note.playing?))).collect()
     }
 
     /// What to make of the frame drawn `at`, whose pixels came when `count` passes were noted.
-    pub(super) fn judge(&self, at: f64, count: u64) -> Judged {
+    pub(super) fn judge(&self, at: f64, count: Count<Frame, u64>) -> Judged {
         // the pass that brought the pixels noted the one before it a moment later. One more: a tile counts as shown for a pass
         // after it was drawn last, so only the pass after the frame's own tells whether the frame still had it
-        let last = count + 2;
+        let last = passes(count, 2);
         if self.count < last {
             return Judged::Later;
         }
-        let around: Vec<&Note> = self.ring.iter().filter(|note| note.at >= at && note.number <= last).collect();
+        let around: Vec<&Note> = self.ring.iter().filter(|note| note.at >= at && note.number.get() <= last.get()).collect();
         let is_known = self.ring.front().is_some_and(|oldest| oldest.at <= at);
         let good = around.first().filter(|_| is_known).and_then(|first| self.good(first, &around));
         good.map_or(Judged::Dropped, |good| Judged::Good(Box::new(good)))
@@ -357,9 +368,9 @@ mod tests {
     fn a_frame_waits_for_the_note_of_the_pass_after_it() {
         let one = spot(0.0, &[]);
         let notes = notes(0.5, vec![one.clone(), one]);
-        assert!(matches!(notes.judge(1.5, 1), Judged::Later), "the pass after it is not noted");
-        assert!(matches!(notes.judge(1.0, 0), Judged::Good(good) if good.film == ClipSpan::new(0)));
-        assert!(matches!(notes.judge(0.5, 0), Judged::Dropped), "older than the oldest note");
+        assert!(matches!(notes.judge(1.5, Count::new(1)), Judged::Later), "the pass after it is not noted");
+        assert!(matches!(notes.judge(1.0, Count::new(0)), Judged::Good(good) if good.film == ClipSpan::new(0)));
+        assert!(matches!(notes.judge(0.5, Count::new(0)), Judged::Dropped), "older than the oldest note");
     }
 
     #[test]
@@ -370,9 +381,9 @@ mod tests {
             ..spot(5.0, &[]).expect("a spot")
         };
         let notes = notes(0.5, vec![stood.clone(), stood, Some(moved), None]);
-        assert!(matches!(notes.judge(1.0, 0), Judged::Good(_)), "it stood");
-        assert!(matches!(notes.judge(1.5, 1), Judged::Dropped), "it moved in the pass after");
-        assert!(matches!(notes.judge(2.0, 2), Judged::Dropped), "it hid in the pass after");
+        assert!(matches!(notes.judge(1.0, Count::new(0)), Judged::Good(_)), "it stood");
+        assert!(matches!(notes.judge(1.5, Count::new(1)), Judged::Dropped), "it moved in the pass after");
+        assert!(matches!(notes.judge(2.0, Count::new(2)), Judged::Dropped), "it hid in the pass after");
     }
 
     #[test]
@@ -381,7 +392,7 @@ mod tests {
         let first = spot(0.0, &[over(1.0)]).expect("a spot");
         let with = |grey: f32| Some(Spot { grey: vec![over(grey)], ..first.clone() });
         let notes = notes(0.5, vec![with(1.0), with(2.0), with(3.0), with(4.0)]);
-        let Judged::Good(good) = notes.judge(1.5, 1) else {
+        let Judged::Good(good) = notes.judge(1.5, Count::new(1)) else {
             panic!("it stood")
         };
         assert_eq!(good.framing.grey, [over(2.0), over(3.0), over(1.0)], "the passes around it and the one before");
@@ -422,8 +433,8 @@ mod tests {
         let mut notes = notes(0.5, vec![one.clone(), one.clone(), one]);
         notes.begin_at(ClipSpan::new(500_000_000));
         assert_eq!(notes.film(), Some(ClipSpan::new(500_000_000)));
-        assert!(matches!(notes.judge(1.0, 0), Judged::Dropped), "before the first one");
-        assert!(matches!(notes.judge(1.5, 1), Judged::Good(good) if good.film == ClipSpan::new(0)));
+        assert!(matches!(notes.judge(1.0, Count::new(0)), Judged::Dropped), "before the first one");
+        assert!(matches!(notes.judge(1.5, Count::new(1)), Judged::Good(good) if good.film == ClipSpan::new(0)));
         let parts = notes.parts([ClipSpan::new(0), ClipSpan::new(1)]);
         assert_eq!(parts.first().map(|part| part.session), Some(SessionTime::new(Nanos::new(1_500_000_000))));
     }

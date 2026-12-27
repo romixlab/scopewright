@@ -193,6 +193,7 @@ pub(crate) fn picture(clip: &ClipRead, size: [usize; 2], scale: Percent<u8>, png
 }
 
 /// How large `width` is against the width `of` a film, 1 to 100 %.
+// spirit-level: allow(exact-units-bounds) it fills a field of the contract, a plain `Percent<u8>`
 pub(crate) fn percent(width: usize, of: usize) -> Percent<u8> {
     Percent::new(((width * 100 + of / 2) / of.max(1)).clamp(1, 100) as u8)
 }

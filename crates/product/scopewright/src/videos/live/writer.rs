@@ -10,6 +10,7 @@ use sw_api::sw_picture_api::video::{CLIP_FRAMES_MAX, ClipEnd, ClipSpan};
 use sw_video::{
     Began, ClipTeller, Disk as _, DiskWatch, FRAMES_QUEUED_MAX, Film, FilmError, Progress, Room, RoomSaid, SystemDisk, free_name,
 };
+use ww_si::units::Frame;
 use ww_si::{Bytes, Count, Millis, Nanos};
 
 use super::films::Answer;
@@ -92,7 +93,7 @@ struct Writer<'a> {
     sounding: Sounding,
     plays: Plays,
     /// The passes whose playhead was looked at.
-    played: u64,
+    played: Count<Frame, u64>,
     /// The frames whose passes are not all noted.
     pending: VecDeque<Exposed>,
     /// The frames left out.
@@ -113,7 +114,7 @@ struct Filming {
     disk: DiskWatch,
     /// The moment of its last frame.
     last: ClipSpan,
-    frames: u32,
+    frames: Count<Frame, u32>,
     /// What was told to be blanked on it.
     blanked: Vec<BlankedWhy>,
 }
@@ -127,7 +128,7 @@ impl<'a> Writer<'a> {
             answer: Some(answer),
             sounding: Sounding::open(&take.commands, &take.wanted),
             plays: Plays::default(),
-            played: 0,
+            played: Count::new(0),
             pending: VecDeque::new(),
             missed: 0,
             runs: 0,
@@ -197,10 +198,10 @@ impl<'a> Writer<'a> {
         }
         let Some(file) = &mut self.file else { return Ok(false) };
         // the first frame is the film's zero
-        let at = if file.frames == 0 { ClipSpan::new(0) } else { good.film };
+        let at = if file.frames.get() == 0 { ClipSpan::new(0) } else { good.film };
         file.film.frame(Duration::from_nanos(at.get()), &developed.rgba)?;
         file.last = at;
-        file.frames += 1;
+        file.frames = Count::new(file.frames.get().saturating_add(1));
         for why in developed.blanked {
             if !file.blanked.contains(&why) {
                 file.blanked.push(why);
@@ -252,7 +253,7 @@ impl<'a> Writer<'a> {
             size: first.size,
             disk: DiskWatch::new(keep),
             last: ClipSpan::new(0),
-            frames: 0,
+            frames: Count::new(0),
             blanked: Vec::new(),
         });
         self.look_at_disk();
@@ -373,7 +374,7 @@ impl<'a> Writer<'a> {
         let is_undrawn = standing.drawn.is_some_and(|drawn| passed(drawn, now) >= nanos(UNDRAWN_MAX));
         if is_longest {
             Some(ClipEnd::Longest)
-        } else if self.file.as_ref().is_some_and(|file| file.frames >= CLIP_FRAMES_MAX.get()) {
+        } else if self.file.as_ref().is_some_and(|file| file.frames >= CLIP_FRAMES_MAX) {
             Some(ClipEnd::Frames)
         } else if self.teller.room_said() == RoomSaid::Stop {
             Some(ClipEnd::Disk)
@@ -398,7 +399,7 @@ impl<'a> Writer<'a> {
         let Some(Filming { film, .. }) = file else { return };
         match film.end(Duration::from_nanos(length.get())) {
             Ok(filmed) => {
-                teller.grew(progress(length, (Bytes::new(filmed.bytes), filmed.frames), missed));
+                teller.grew(progress(length, (Bytes::new(filmed.bytes), Count::new(filmed.frames)), missed));
                 teller.ready(if sounded.is_ok() { end } else { ClipEnd::Disk });
             }
             Err(error) => teller.failed(&error.to_string()),
@@ -426,11 +427,11 @@ impl<'a> Writer<'a> {
 }
 
 /// How far a film is that is `length` long.
-fn progress(length: ClipSpan, (bytes, frames): (Bytes<u64>, u32), missed: u64) -> Progress {
+fn progress(length: ClipSpan, (bytes, frames): (Bytes<u64>, Count<Frame, u32>), missed: u64) -> Progress {
     Progress {
         length,
         bytes,
-        frames: Count::new(frames),
+        frames,
         missed: Count::new(u32::try_from(missed).unwrap_or(u32::MAX)),
     }
 }

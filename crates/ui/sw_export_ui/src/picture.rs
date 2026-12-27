@@ -7,10 +7,10 @@ mod choices;
 mod thumb;
 mod writing;
 
+use crate::button::Button;
 use crate::model::{TASK, taken};
 use crate::request::{PictureOf, PictureRequest, PictureView};
 use crate::saving::{Last, file_name, with_extension};
-use crate::window::Button;
 use egui::{Color32, Context, Theme, Ui, Vec2};
 use egui_wgpu::RenderState;
 use eventfull_export_picture::{Drawing, ExportError, Offscreen, PictureError, PictureFact, PictureSize, Pixels, Readback, Readiness};

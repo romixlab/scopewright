@@ -7,13 +7,13 @@
 mod choices;
 mod plan;
 
+use crate::button::Button;
 use crate::model::{TASK, taken};
 use crate::picture::{DrawsPicture, Thumb, sides};
 use crate::request::{ExportRequest, ExportSource, FilmView};
 use crate::running::{Ended, Running, Says};
 use crate::saving::Last;
 use crate::span::SpanPick;
-use crate::window::Button;
 use egui::{Context, Ui, Vec2};
 use egui_wgpu::RenderState;
 use plan::{Moment, Plan};
