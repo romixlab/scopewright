@@ -369,6 +369,7 @@ impl Process {
         locked(&self.tiling).forget(key.session);
         locked(&self.areas).forget(key.session);
         self.looks.forget(key.session);
+        crate::videos::end_project(self, session, key);
     }
 }
 

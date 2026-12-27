@@ -152,6 +152,18 @@ pub struct Marks {
     pub is_new: bool,
 }
 
+/// The first findings of `checked`, by their places, as the contract holds them.
+#[must_use]
+pub fn told(checked: &Checked) -> MaxLen<Vec<FindingOwned>, FINDINGS_MAX> {
+    let mut findings: Vec<_> = checked.findings.iter().collect();
+    findings.sort_by_key(|noted| noted.at);
+    let finding = |noted: &&Noted| FindingOwned {
+        severity: noted.severity,
+        error: ScriptErrorOwned { at: noted.at, message: message(&noted.message) },
+    };
+    MaxLen::new(findings.iter().take(FINDINGS_MAX).map(finding).collect()).expect("at most FINDINGS_MAX were taken")
+}
+
 /// `checked`, of the revision `revision`, as the command answers it. `marks` says what is known of each call; `list` names
 /// the list, which the person `seen`.
 #[must_use]
@@ -161,12 +173,6 @@ pub fn report(
     (list, seen): (CallListId, bool),
     marks: &dyn Fn(&Named) -> Marks,
 ) -> CheckReportOwned {
-    let mut findings: Vec<_> = checked.findings.iter().collect();
-    findings.sort_by_key(|noted| noted.at);
-    let finding = |noted: &&Noted| FindingOwned {
-        severity: noted.severity,
-        error: ScriptErrorOwned { at: noted.at, message: message(&noted.message) },
-    };
     let shown = effects::shown(&checked.calls);
     let call = |call: &&Named| {
         let Marks { changed_by, is_new } = marks(call);
@@ -184,8 +190,8 @@ pub fn report(
     };
     CheckReportOwned {
         revision,
-        more: findings.len() > FINDINGS_MAX || shown.more,
-        findings: MaxLen::new(findings.iter().take(FINDINGS_MAX).map(finding).collect()).expect("at most FINDINGS_MAX were taken"),
+        more: checked.findings.len() > FINDINGS_MAX || shown.more,
+        findings: told(checked),
         calls: MaxLen::new(shown.calls.iter().map(call).collect()).expect("at most CALLS_MAX are shown"),
         safe: safe::shown(&checked.safe),
         seen,

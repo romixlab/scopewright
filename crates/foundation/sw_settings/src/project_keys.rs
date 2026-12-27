@@ -91,6 +91,7 @@ const KEYS: &[(&str, Side)] = &[
     ("updates.connect_timeout", Out),
     ("updates.manifest_timeout", Out),
     ("updates.stall_timeout", Out),
+    ("start.page", Out),
     ("start.demo_loop", Out),
     (
         "timeline.spectrogram_levels",
@@ -115,6 +116,10 @@ const KEYS: &[(&str, Side)] = &[
     ("data.keep_free", Out),
     ("data.paths_max", Out),
     ("undo.step_over", Out),
+    ("video.frame_rate", Out),
+    ("video.pointer", Out),
+    ("video.sound", Out),
+    ("video.card", Out),
 ];
 
 /// Lays the fields of each group of `from` over those of `to`, as a later settings file does.
@@ -390,6 +395,8 @@ mod tests {
         for key in [
             "agents.data_asks",
             "scripts.confirm",
+            "start.page",
+            "start.demo_loop",
             "mcp.socket",
             "undo.step_over",
             "data.ask_above",

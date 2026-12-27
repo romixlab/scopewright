@@ -89,13 +89,14 @@ pub(crate) fn listed(ui: &mut Ui, scripts: &[ScriptInfoOwned], shown: Option<Scr
     choice
 }
 
-/// The buttons of the script and its state in words. `is_waiting`: a request of the tile has no answer yet. `open`: what
+/// The buttons of the script and its state in words. `is_waiting`: a request of the tile has no answer yet. `as_start`:
+/// whether the row of a start page shows, which the run menu switches on. `open`: what
 /// the system does not close to a script.
-pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, is_waiting: bool, open: Option<&str>) -> Vec<ScriptAsk> {
+pub(crate) fn strip(ui: &mut Ui, view: &ScriptView, (is_waiting, as_start): (bool, &mut bool), open: Option<&str>) -> Vec<ScriptAsk> {
     let mut asks = Vec::new();
     let waiting = is_waiting.then_some(WAITS);
     ui.horizontal_wrapped(|ui| {
-        run(ui, view, waiting, &mut asks);
+        run(ui, view, (waiting, as_start), &mut asks);
         if let Some(open) = open {
             ui.badge("not closed off", Tone::Warn, open);
         }
@@ -156,7 +157,7 @@ fn unguard(ui: &mut Ui, running: Option<&ScriptRunOwned>, waiting: Option<&'stat
 }
 
 /// Run and its menu.
-fn run(ui: &mut Ui, view: &ScriptView, waiting: Option<&'static str>, asks: &mut Vec<ScriptAsk>) {
+fn run(ui: &mut Ui, view: &ScriptView, (waiting, as_start): (Option<&'static str>, &mut bool), asks: &mut Vec<ScriptAsk>) {
     let (label, help) = if view.waits_for_yes() {
         (
             "Allow and run",
@@ -174,6 +175,12 @@ fn run(ui: &mut Ui, view: &ScriptView, waiting: Option<&'static str>, asks: &mut
         let help = "Runs it on a demo dongle in a session of its own. No device of yours is touched.";
         if ui.add(ActionButton::new("Try on the demo", help).disabled_because(why)).clicked() {
             asks.extend(view.start(ScriptRunOn::Demo, None));
+            ui.close();
+        }
+        let why = view.why_no_start(*as_start);
+        let help = "Checks the text for what a start page may not do, and offers to play it by itself on the start page of this PC.";
+        if ui.add(ActionButton::new("As a start page...", help).disabled_because(why)).clicked() {
+            *as_start = true;
             ui.close();
         }
     });
@@ -265,7 +272,7 @@ mod tests {
         for (open, is_shown) in [(None, false), (Some("the system does not close files to it"), true)] {
             let view = ScriptView::new(crate::view::tests::kept(1, "a"));
             let harness = Harness::new_ui(move |ui| {
-                strip(ui, &view, false, open);
+                strip(ui, &view, (false, &mut false), open);
             });
             assert_eq!(harness.query_by_label("not closed off").is_some(), is_shown);
         }

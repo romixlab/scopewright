@@ -81,6 +81,8 @@ pub struct Process {
     pub(crate) scripts: Arc<sw_scripts::Scripting>,
     /// How the scripts tied to places of the timeline go (SCR-13).
     pub(crate) script_track: sw_script_track::Tracks,
+    /// The start page of this PC, as the commands and the window share it (SCR-13).
+    pub(crate) start_desk: sw_script_track::StartDesk,
     /// The scripts that show the items of tracks (SCR-12).
     pub(crate) looks: sw_looks::Looks,
     /// The app that takes the pictures of its windows, once it said so (AI-33).
@@ -91,6 +93,10 @@ pub struct Process {
     pub(crate) clips: sw_video::Clips,
     /// Reads the frames of a clip.
     pub(crate) clip_reader: Mutex<Arc<dyn sw_video::ClipReader>>,
+    /// The films being made (PLAT-82).
+    pub(crate) films: crate::videos::Films,
+    /// The sound cards a film's voice can come from, and the films that wait for one (PLAT-82).
+    pub(crate) voices: Arc<crate::voices_wanted::Voices>,
     /// What the person drew around (PLAT-79).
     pub(crate) areas: Arc<Mutex<sw_areas::Areas>>,
     /// The app that shows the report window, once it said so (PLAT-80).
@@ -175,7 +181,7 @@ impl Process {
             tries: Arc::default(),
             charts: sw_session_host::at_once::AtOnce::default(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
-            sessions: Mutex::new(Sessions::new(Arc::new(first))),
+            sessions: Mutex::new(Sessions::new(first.id, Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
@@ -191,11 +197,14 @@ impl Process {
             firmware: Arc::default(),
             scripts: common.scripts.clone(),
             script_track: sw_script_track::Tracks::default(),
+            start_desk: sw_script_track::StartDesk::default(),
             looks: sw_looks::Looks::default(),
             photographer: Mutex::default(),
             videographer: Mutex::default(),
             clips: sw_video::Clips::default(),
             clip_reader: Mutex::new(Arc::new(sw_video::FileReader)),
+            films: crate::videos::Films::default(),
+            voices: Arc::default(),
             areas: Arc::default(),
             report_desk: Mutex::default(),
             drafts: Mutex::default(),
@@ -286,6 +295,7 @@ impl Process {
         self.end_scripts();
         self.tries.end_those(|actor| !self.actors.goes_on(actor));
         self.follow_presence();
+        crate::videos::follow_connections(self);
     }
 
     /// Ends the scripts that may do no more, since they or their agent were stopped or the agent left: each switches

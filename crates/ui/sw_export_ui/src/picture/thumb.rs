@@ -19,7 +19,7 @@ type Of = (PictureOf, Vec2, Option<Theme>);
 
 /// The preview, made anew when the picture changes. While one is made, the last one shows.
 #[derive(Default)]
-pub(super) struct Thumb {
+pub(crate) struct Thumb {
     /// What is shown or made.
     of: Option<Of>,
     /// The size of the picture chosen now, in points: the preview has its room before it is made.
@@ -32,12 +32,12 @@ pub(super) struct Thumb {
 
 impl Thumb {
     /// Why there is no preview, and so no picture.
-    pub(super) fn failed(&self) -> Option<&str> {
+    pub(crate) fn failed(&self) -> Option<&str> {
         self.failed.as_deref()
     }
 
     /// Goes on with the preview of `of`, `None` where nothing can be drawn as chosen.
-    pub(super) fn frame(&mut self, (ctx, state): (&Context, &RenderState), of: Option<Of>, caption: String, view: &mut dyn DrawsPicture) {
+    pub(crate) fn frame(&mut self, (ctx, state): (&Context, &RenderState), of: Option<Of>, caption: String, view: &mut dyn DrawsPicture) {
         if let Some((_, points, _)) = of {
             self.chosen = points;
         }
@@ -69,8 +69,8 @@ impl Thumb {
     }
 
     /// Draws it in the room of the picture chosen, also while that one is made: nothing moves under the pointer once it is
-    /// there.
-    pub(super) fn ui(&self, ui: &mut Ui) {
+    /// there. `what` it is a preview of: "picture".
+    pub(crate) fn ui(&self, ui: &mut Ui, what: &str) {
         if self.failed.is_some() {
             return;
         }
@@ -80,8 +80,9 @@ impl Thumb {
             if let Some(shown) = &self.shown {
                 let points = self.of.map_or(shown.size_vec2(), |(_, points, _)| points);
                 let smaller = (room.x / points.x).min(room.y / points.y);
-                let image = egui::Image::new((shown.id(), points * smaller)).alt_text("Preview of the picture");
-                Tip::new("Preview").text("The picture as the file will show it, made smaller").show(ui.add(image));
+                let image = egui::Image::new((shown.id(), points * smaller)).alt_text(format!("Preview of the {what}"));
+                let about = format!("The {what} as the file will show it, made smaller");
+                Tip::new("Preview").text(about).show(ui.add(image));
             } else {
                 ui.add(Spinner::new().waiting_for("The preview being drawn"));
                 hint(ui, "Drawing the preview");

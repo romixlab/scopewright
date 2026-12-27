@@ -61,6 +61,8 @@ mod gate;
 mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
+#[cfg(not(target_arch = "wasm32"))]
+mod lane_sounds;
 mod layouts;
 mod level_choice;
 mod library;
@@ -122,6 +124,7 @@ mod undo_next;
 mod updates;
 mod videos;
 mod view;
+mod voices_wanted;
 mod window;
 mod working;
 mod xy;
@@ -155,7 +158,7 @@ pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]
 pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
-pub use recent::show as show_folder;
+pub use recent::{open as open_file, show as show_folder};
 pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsArea};
 #[cfg(not(target_arch = "wasm32"))]
 pub use saving::TASK as SAVE_TASK;
@@ -165,16 +168,19 @@ pub use session::{FILE_OPEN_TASK, KEEP_TASK, OPEN_TASK, RECENT_TASK, SessionArea
 pub use settled_tasks::SettledTasks;
 #[cfg(not(target_arch = "wasm32"))]
 pub use spilling::TASK as SPILL_TASK;
+pub use start_stage::{COMMANDS_MAX, PASS, STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageDesk, StageShown, StageState, StageStop, StartStage};
 pub use state::PRESENCE_WATCHERS_MAX;
 pub use sw_areas::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, AreaPixels, AreaShown, ForAgents, ReportPngs};
 pub use sw_capture::Tick;
 pub use sw_entries::EditTold;
+pub use sw_jobs::Ended;
 pub use sw_jobs::bursts::PresetLeftOut;
 pub use sw_links::{Followed, HandOver, HandOverError, LinkCard};
 pub use sw_looks::{Listening, Wake};
 pub use sw_recording::hub::HubArea;
 pub use sw_recording::keeper::Keeper;
 pub use sw_recording::waiting::WaitingLane;
+pub use sw_script_track::{StartKeeper, Tried};
 pub use sw_scripts::{ScriptDraft, ScriptsEnd, StaysOn};
 pub use sw_session::{Asked, MarkSpot, MarkerShown, PlayAsk, RunsExtent, markers};
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
@@ -190,6 +196,7 @@ pub use undo_next::{NextStep, NextSteps};
 pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use videos::{FilmOf, FilmWanted, RenderWanted, VideoArea, Videographer};
 pub use view::ViewArea;
+pub use voices_wanted::{VOICE_ANSWER_MAX, VOICES_WANTED_MAX, VoiceAnswer, VoiceWanted, VoiceWantedId};
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use working::{CallProject, WorkingProject};
 pub use xy::{XyViewLink, XyWanted};

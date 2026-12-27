@@ -42,8 +42,12 @@ const WAITING: &str = "session.inputs.when_back";
 /// The command that gives the devices the roles of a layout, whichever those are, and arranges every window.
 const SEATING: &str = "layouts.load";
 
-/// The command that films with the person's voice: nobody is heard unasked (PLAT-82).
-const HEARING: &str = "picture.video.start_with_voice";
+/// The commands that film more than an agent sees, or with the person's voice: nobody is filmed or heard unasked (PLAT-82).
+const FILMING: [&str; 3] = [
+    "picture.video.start_with_voice",
+    "picture.video.start_window",
+    "picture.video.start_private_tile",
+];
 
 /// The command that writes an export.
 pub(crate) const EXPORTING: &str = "session.exports.start";
@@ -150,7 +154,7 @@ fn told(args: &Args<'_>) -> Option<serde_json::Value> {
 /// Whether the call at `path` with `args` loses or ends work of others, so it asks each time.
 fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
     match path {
-        HEARING => !process.is_person(connection(cx)),
+        _ if FILMING.contains(&path) => !process.is_person(connection(cx)),
         _ if LOSING.contains(&path) => true,
         CLOSING => process.session(cx).is_ok_and(|session| session.recording().load(Ordering::Acquire)),
         _ if ERASING.contains(&path) => {

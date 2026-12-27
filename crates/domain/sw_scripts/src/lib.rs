@@ -6,7 +6,7 @@
 //! Who may run what:
 //!
 //! - The person sees what a program does before its first run, and again when the list grew or an agent changed the
-//!   text ([ScriptsArea::seen]).
+//!   text (`ScriptsArea::seen`).
 //! - An agent runs a program with its own permissions. Whether it says that the list was seen changes nothing.
 //! - An analysis and a decoder run by themselves when their input grows, a look when its track is on the screen. One that came with a project waits until the
 //!   person asks to run it here; no agent and no script ends that wait. Once the app met a script from elsewhere, what
@@ -47,7 +47,7 @@ use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, PATH_MAX, SessionId};
 use sw_script::{Checked, Follow, Language, Named, Runs, Store, Table, check, store};
 use sw_script_api::{
     CheckReportOwned, NewScriptOwned, OutputPageOwned, RUNS_KEPT_MAX, SCRIPT_NAME_MAX, SCRIPTS_MAX, ScriptId, ScriptInfoOwned,
-    ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptsError,
+    ScriptRevision, ScriptRunEventOwned, ScriptRunId, ScriptRunOn, ScriptRunOwned, ScriptRunSpec, ScriptTextOwned, ScriptUse, ScriptsError,
     TextChangeOwned,
 };
 use sw_session_api::ChangeKind;
@@ -92,7 +92,21 @@ pub async fn checked<H: ScriptHost>(
     text: &ScriptTextOwned,
     table: Table,
 ) -> Result<(Table, Checked), Error> {
-    let (language, used_as, text) = (Arc::clone(language), text.info.used_as, text.text.to_string());
+    checked_text(host, language, (text.text.to_string(), text.info.used_as), table).await
+}
+
+/// Checks the text `text.0`, used as `text.1`, which no project has to hold, as [checked] does.
+///
+/// # Errors
+///
+/// Those of [checked].
+pub async fn checked_text<H: ScriptHost>(
+    host: &H,
+    language: &Arc<dyn Language>,
+    (text, used_as): (String, ScriptUse),
+    table: Table,
+) -> Result<(Table, Checked), Error> {
+    let language = Arc::clone(language);
     let work = move || {
         let mut checked = language.check(&text, used_as, &table);
         check::common(&text, used_as, &mut checked);

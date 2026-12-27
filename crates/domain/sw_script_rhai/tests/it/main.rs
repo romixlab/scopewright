@@ -15,6 +15,7 @@ mod looks;
 mod programs;
 mod safe;
 mod shapes;
+mod start_page;
 mod table;
 mod tracks;
 mod values;

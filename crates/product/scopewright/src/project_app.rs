@@ -207,6 +207,7 @@ impl Runs {
         self.look.frame(&ctx);
         crate::areas::follow_drawing(&ctx);
         crate::pictures::take(&ctx);
+        crate::videos::follow(&ctx);
         crate::puck::frame(&ctx);
         self.name(&ctx);
         let asks = self.parts.link.lock().quit_asks;
@@ -216,6 +217,7 @@ impl Runs {
         let waits = self.parts.host.across.show(&ctx, |waits: &mut Waits| *waits);
         let (_, asked) = self.window.frame(ui, &self.settings, waits);
         crate::areas::over(&ctx);
+        crate::videos::shown::over(&ctx, self.parts.connection.commands());
         for asked in asked {
             match asked {
                 Asked::Back => self.go_back(),
@@ -289,14 +291,16 @@ impl Runs {
 
     /// Tells the other windows what this one shows, and the commands what they asked it to.
     fn tell_scene(&mut self, ctx: &egui::Context, viewport: ViewportId, id: WindowId) {
+        let drawn = self.window.take_drawn();
         let teller = Teller {
+            drawn,
             id,
             viewport,
             session: Some(self.session),
             is_main: false,
             commands: self.parts.connection.commands(),
         };
-        scene::tell(ctx, &teller, &self.window);
+        scene::tell(ctx, teller, (&self.window.shell, self.window.page()));
         self.window.tiler.answer(ctx);
     }
 

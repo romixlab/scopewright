@@ -4,9 +4,24 @@ use sw_commands::Commands;
 use ve_app::Shell;
 use ve_basics::StartupGuard;
 use ve_dash::{Message, MessageHandle};
+use ve_native::WindowCx;
 use ve_theme::Tone;
 
+use crate::arrange::Arrangements;
+use crate::pictures::Pictures;
+use crate::report::Reports;
 use crate::settings::Layered;
+
+/// Gives `commands` what lays tiles out, takes pictures and makes reports in the windows of `cc`.
+pub(super) fn give_desks(cc: &WindowCx<'_>, commands: &Commands) -> (Arrangements, Pictures, Reports) {
+    let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
+    commands.use_arranger(arranger);
+    let (pictures, photographer) = Pictures::new(&cc.egui_ctx, cc.render_state.clone());
+    commands.use_photographer(photographer);
+    let (reports, desk) = Reports::new(&cc.egui_ctx, cc.render_state.clone());
+    commands.use_report_desk(desk);
+    (arrangements, pictures, reports)
+}
 
 /// Gives `commands` the settings of `layered`. Each problem of a setting is a warning in the bottom bar of `shell`.
 /// Answers those of the bursts presets, as [give_bursts] does.
@@ -52,6 +67,35 @@ pub(super) fn give_scripts(commands: &Commands, settings: &sw_settings::Settings
     }
     #[cfg(target_arch = "wasm32")]
     let _ = (commands, settings);
+}
+
+#[cfg(not(target_arch = "wasm32"))]
+impl super::App {
+    /// Keeps the start page of this PC in `folder` and the person's settings (SCR-13). Without it the app plays the shipped
+    /// one, or none.
+    pub fn keep_start_page(&mut self, ctx: &egui::Context, folder: std::path::PathBuf) {
+        let ctx = ctx.clone();
+        let kept = crate::start_keeper::Kept::open(self.host.settings.clone(), folder, move || ctx.request_repaint());
+        let kept = std::sync::Arc::new(kept);
+        self.session.commands().use_start_keeper(kept.clone());
+        self.start_kept = Some(kept);
+    }
+}
+
+impl super::App {
+    /// Tells the timelines of all windows which start page this PC shows.
+    pub(super) fn give_start_page(&mut self, ctx: &egui::Context) {
+        let plays = self.values.now().start.plays();
+        sw_timeline_ui::allow_demo(ctx, plays == sw_settings::StartPlays::Shipped);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(kept) = &self.start_kept {
+            kept.reached(ctx.input(|input| input.time));
+            sw_timeline_ui::give_start_page(ctx, kept.shows(plays, self.session.commands()));
+            return;
+        }
+        let no_scripts = self.session.commands().no_scripts();
+        sw_timeline_ui::give_start_page(ctx, sw_timeline_ui::StartShows { plays, own: None, held: None, no_scripts });
+    }
 }
 
 /// Warns that the last start failed before its window appeared, so the saved state was moved away.

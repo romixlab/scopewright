@@ -243,6 +243,12 @@ impl Playback {
         self.playing.as_ref().is_some_and(Playing::plays)
     }
 
+    /// The first track of the lane that sounds; `None` while none does or it is silenced.
+    pub(crate) fn heard(&self) -> Option<TrackId> {
+        let playing = self.playing.as_ref().filter(|playing| playing.plays())?;
+        (!self.left_out.contains(&playing.track)).then_some(playing.track)
+    }
+
     /// Why sound files play without sound: the sound device did not open.
     pub(crate) fn fault(&self) -> Option<&str> {
         self.out.fault()

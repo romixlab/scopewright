@@ -174,13 +174,28 @@ pub async fn create(api: Caller, used_as: ScriptUse) -> Result<ScriptId, String>
         ScriptUse::Look => ("look", "fn show(item) {\n    #{ label: \"\" }\n}\n"),
         _ => ("program", ""),
     };
-    let text = format!("{}\n\n{body}", sw_script::head::first_line().trim_end());
+    create_as(&api, (&format!("New {kind}"), used_as), body).await
+}
+
+/// Makes a script for `used_as` that holds `body`, called `name`, or that with the first number that is free.
+///
+/// # Errors
+///
+/// Why none was made, for the person.
+pub async fn create_as(api: &Caller, (called, used_as): (&str, ScriptUse), body: &str) -> Result<ScriptId, String> {
+    let head = sw_script::head::first_line();
+    // a text that begins with its line already keeps it
+    let text = if body.starts_with("// scopewright ") {
+        body.to_owned()
+    } else {
+        format!("{}\n\n{body}", head.trim_end())
+    };
     let cx = api.cx();
     for number in 1..=SCRIPTS_MAX + 1 {
         let name = if number == 1 {
-            format!("New {kind}")
+            called.to_owned()
         } else {
-            format!("New {kind} {number}")
+            format!("{called} {number}")
         };
         let bounded = MaxLen::new(name).ok().zip(MaxLen::new(text.clone()).ok());
         let Some((name, text)) = bounded else { break };
@@ -189,7 +204,7 @@ pub async fn create(api: Caller, used_as: ScriptUse) -> Result<ScriptId, String>
             made => return made.map_err(|error| error.to_string()),
         }
     }
-    Err(format!("no name is free for another {kind}"))
+    Err(format!("no name is free for another \"{called}\""))
 }
 
 /// Does `asks` of `script` in order, up to the first that fails.

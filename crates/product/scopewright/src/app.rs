@@ -31,6 +31,7 @@ use ve_native::{WindowApp, WindowCx, WindowFrame};
 use ve_theme::Tone;
 use ve_theme::panel::Shown;
 
+use crate::anchor::anchored;
 use crate::arrange::Arrangements;
 use crate::look::Follows;
 use crate::names::DISPLAY_NAME;
@@ -44,7 +45,7 @@ use crate::session::Session;
 use crate::settings::{self, Layered};
 use crate::shells::Shells;
 use crate::tiler::Orders;
-use crate::window::{Window, anchored};
+use crate::window::{Window, WindowFilms};
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
 use std::time::Duration;
@@ -53,6 +54,7 @@ use sw_actors_ui::Waiting;
 use sw_api::sw_api_types::SessionId;
 use sw_panels::Opener;
 use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs, Saves};
+use sw_settings::StartPlays;
 
 /// The longest one frame writes to the sessions' stores: a page has no thread for it, and a frame drawn at 60 Hz has
 /// 16 ms. What stays queued is written in the next frames.
@@ -165,6 +167,9 @@ pub struct App {
     /// Transient: the message that agents cannot connect, until they can.
     #[cfg(not(target_arch = "wasm32"))]
     agents_off: Option<ve_dash::MessageHandle>,
+    /// Transient: the start page of this PC; `None` where it has no folder to keep one in (SCR-13).
+    #[cfg(not(target_arch = "wasm32"))]
+    start_kept: Option<Arc<crate::start_keeper::Kept>>,
     /// Transient: the folder of the agents' socket and the settings it runs with, once it was taken; a change of
     /// the settings opens it again.
     #[cfg(not(target_arch = "wasm32"))]
@@ -224,6 +229,8 @@ impl App {
     ) -> std::io::Result<Self> {
         #[cfg(not(target_arch = "wasm32"))]
         let reports = data.clone().map(|data| sw_paths::Folders::under(data).reports());
+        #[cfg(not(target_arch = "wasm32"))]
+        let start_folder = data.clone();
         let limits = sw_commands::Limits::of(&layered.settings().session, machine_ram());
         let calls = crate::session::promise_settings(&layered.settings().calls);
         let (session, calls, no_project) = Session::for_this_user(data, limits, layered.settings().session.threads, calls)?;
@@ -235,6 +242,10 @@ impl App {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(folder) = reports {
             app.use_report_folder(folder, sw_commands::show_folder);
+        }
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(folder) = start_folder {
+            app.keep_start_page(&cc.egui_ctx, folder);
         }
         if let Some(error) = no_project {
             app.warn(error);
@@ -284,22 +295,18 @@ impl App {
         let bursts_told = start::give_settings(&commands, &layered, &shell);
         session.use_record_settings(layered.settings().record);
         commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
-        let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
-        commands.use_arranger(arranger);
-        let (pictures, photographer) = Pictures::new(&cc.egui_ctx, cc.render_state.clone());
-        commands.use_photographer(photographer);
+        let (arrangements, pictures, reports) = start::give_desks(cc, &commands);
         crate::areas::use_commands(&cc.egui_ctx, commands.clone());
         crate::always::use_api(&cc.egui_ctx, commands.caller().promises(calls.clone()));
-        let (reports, desk) = Reports::new(&cc.egui_ctx, cc.render_state.clone());
-        commands.use_report_desk(desk);
         let tabs = ProjectTabs::new(commands.caller().promises(calls.clone()));
         let dialogs = dialogs_of(&settings.value);
         let mut main = Window::new(shell, (&commands, &calls), tabs, dialogs.clone(), layered.settings())
+            .filming(WindowFilms::new(cc, (&commands, &calls), &layered.settings().video))
             .recovering(commands.caller().promises(calls.clone()))
             .telling_takes(commands.caller().promises(calls.clone()));
         main.resume_desk(settings.value.desk.as_deref());
-        // The app starts on an empty session: the demo loop plays on the Timeline page, whichever page was left.
-        if layered.settings().start.demo_loop {
+        // The app starts on an empty session: the start page plays on the Timeline page, whichever page was left.
+        if layered.settings().start.plays() != StartPlays::Plain {
             main.show_page(Page::Timeline);
         }
         let now = Arc::new(move || commands.now());
@@ -332,6 +339,8 @@ impl App {
             ending: None,
             #[cfg(unix)]
             stopped: crate::stop::Stopped::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            start_kept: None,
             #[cfg(not(target_arch = "wasm32"))]
             agents: None,
             #[cfg(not(target_arch = "wasm32"))]
@@ -492,6 +501,9 @@ impl WindowApp for App {
         self.follow_areas(&ctx);
         self.pictures.frame(&ctx, self.session.commands());
         crate::pictures::take(&ctx);
+        if let Some(films) = &mut self.main.films {
+            films.frame(&ctx);
+        }
         self.main.tabs.set_elsewhere(self.windowed());
         // before the desk in front changes: the project's desk is its own from its first frame on
         self.lay_out_opened();
@@ -500,8 +512,8 @@ impl WindowApp for App {
         crate::puck::frame(&ctx);
         #[cfg(not(target_arch = "wasm32"))]
         self.tell_focus(&ctx);
+        self.give_start_page(&ctx);
         let shown = self.values.now();
-        sw_timeline_ui::allow_demo(&ctx, shown.start.demo_loop);
         sw_timeline_ui::give_levels(&ctx, shown.timeline.spectrogram_levels);
         sw_timeline_ui::give_lane_folds(&ctx, shown.timeline);
         sw_timeline_ui::give_spotlight(&ctx, shown.timeline);
@@ -511,6 +523,10 @@ impl WindowApp for App {
         self.host.across.give(waits);
         let (_, asked) = self.main.frame(ui, &self.values, waits);
         crate::areas::over(&ctx);
+        crate::videos::shown::over(&ctx, self.session.commands());
+        if let Some(films) = &mut self.main.films {
+            films.over(&ctx, &mut self.values);
+        }
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(news) = self.main.updates.as_mut().and_then(|u| u.take_start(&mut self.settings.value.last_release)) {
             self.main.shell.messages().push(ve_dash::Message::new(Tone::Good, news));
@@ -533,8 +549,9 @@ impl WindowApp for App {
             session: self.main.tabs.current(),
             is_main: true,
             commands: self.session.commands(),
+            drawn: self.main.take_drawn(),
         };
-        crate::scene::tell(&ctx, &teller, &self.main);
+        crate::scene::tell(&ctx, teller, (&self.main.shell, self.main.page()));
         self.main.tiler.answer(&ctx);
     }
 

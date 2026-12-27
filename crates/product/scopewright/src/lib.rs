@@ -9,6 +9,7 @@
 mod agent_panel;
 mod agent_tiles;
 mod always;
+mod anchor;
 pub mod app;
 mod areas;
 mod arrange;
@@ -47,6 +48,8 @@ pub mod session;
 pub mod settings;
 mod shells;
 mod sound;
+#[cfg(not(target_arch = "wasm32"))]
+mod start_keeper;
 mod starts;
 #[cfg(unix)]
 mod stop;

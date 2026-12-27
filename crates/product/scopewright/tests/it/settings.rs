@@ -7,7 +7,7 @@ use scopewright::{Layered, Sources};
 use std::ffi::OsString;
 use std::path::PathBuf;
 use std::process::{Command, Output};
-use sw_settings::{McpSettings, Settings, StartSettings};
+use sw_settings::{McpSettings, Settings, StartPlays, StartSettings};
 use vc_settings::Files;
 
 use crate::settled::TestSession;
@@ -160,6 +160,7 @@ fn config_show_names_the_origin_of_each_value() {
         "updates.connect_timeout = 10  # default".to_owned(),
         "updates.manifest_timeout = 30  # default".to_owned(),
         "updates.stall_timeout = 30  # default".to_owned(),
+        "start.page = \"shipped\"  # default".to_owned(),
         "start.demo_loop = true  # default".to_owned(),
         r#"timeline.spectrogram_levels = "120 dB"  # default"#.to_owned(),
         "timeline.fold_lanes = true  # default".to_owned(),
@@ -181,6 +182,10 @@ fn config_show_names_the_origin_of_each_value() {
         "data.keep_free = 10737418240  # default".to_owned(),
         r#"data.paths_max = "off"  # default"#.to_owned(),
         "undo.step_over = []  # default".to_owned(),
+        "video.frame_rate = 30  # default".to_owned(),
+        "video.pointer = true  # default".to_owned(),
+        "video.sound = true  # default".to_owned(),
+        r#"video.card = ""  # default"#.to_owned(),
     ];
     assert_eq!(out.lines().collect::<Vec<_>>(), expected, "{out}");
 }
@@ -468,7 +473,10 @@ fn a_setting_a_later_layer_decides_is_shown_with_why_it_cannot_change_here() {
 fn a_bad_value_at_the_start_is_a_warning_and_the_default_stays() {
     let home = Home::with("[mcp]\nbatch_max = 0\n");
     let layered = home.layered(&[], &[]);
-    let quiet = Settings { start: StartSettings { demo_loop: false }, ..Settings::default() };
+    let quiet = Settings {
+        start: StartSettings { page: StartPlays::Plain, ..StartSettings::default() },
+        ..Settings::default()
+    };
     assert_eq!(*layered.settings(), quiet, "the bad value is left out; the demo loop is off in every app test");
     let mut h = app_started(TestSession::new("roman", [1; 16]), layered);
     h.run_steps(4);

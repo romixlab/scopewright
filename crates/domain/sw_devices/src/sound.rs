@@ -175,6 +175,7 @@ struct Shared<I: AudioInput<Stream: Send> + Send + Sync + 'static> {
     input: Arc<I>,
     heard: Heard,
     held: Mutex<Held<I>>,
+    voices: voice::Voices,
 }
 
 /// The port's state.
@@ -195,7 +196,13 @@ where
     pub fn new(inner: Arc<dyn HubPort>, input: Arc<I>) -> Self {
         let held = Held { servers: Vec::new(), open: BTreeSet::new() };
         Self {
-            shared: Arc::new(Shared { inner, input, heard: Heard::default(), held: Mutex::new(held) }),
+            shared: Arc::new(Shared {
+                inner,
+                input,
+                heard: Heard::default(),
+                held: Mutex::new(held),
+                voices: voice::Voices::default(),
+            }),
             default_rate: DefaultRate::default(),
             remembered: Arc::default(),
             set_ups: Arc::default(),

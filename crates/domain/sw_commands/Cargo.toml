@@ -99,6 +99,7 @@ sw_charts = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }
 # the clips and their files, frames and sheets (PLAT-82)
 sw_video = { workspace = true }
+eventfull_export_video = { workspace = true }
 # the areas a person drew, who holds them, and what a comment on one keeps (PLAT-79)
 sw_areas = { workspace = true }
 sw_areas_api = { workspace = true, features = ["local"] }
@@ -139,6 +140,10 @@ sw_sound = { workspace = true }
 trash = { workspace = true }
 # the space left on the disk of a project (REC-1)
 fs4 = { workspace = true }
+
+# the name of the PC in a film's facts (PLAT-82)
+[target.'cfg(unix)'.dependencies]
+rustix = { workspace = true }
 
 # the page's clock in place of the system's (PLAT-6)
 [target.'cfg(target_arch = "wasm32")'.dependencies]

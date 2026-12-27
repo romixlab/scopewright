@@ -377,6 +377,11 @@ impl Tiles {
         Ok(())
     }
 
+    /// Takes `tile`, which closed, off the desk.
+    pub fn close(&mut self, tile: TileNumber) {
+        self.take_out(tile);
+    }
+
     /// Takes `tile` off the desk; a window popped out that is left without one goes.
     fn take_out(&mut self, tile: TileNumber) {
         for window in &mut self.windows {
