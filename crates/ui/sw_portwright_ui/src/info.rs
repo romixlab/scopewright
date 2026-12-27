@@ -30,7 +30,7 @@ const FIRMWARE: &str = "device.firmware.FIRMWARE";
 const LAST_RESET: &str = "device.last_reset.last_reset";
 
 /// How large the picture of the board is drawn, points a millimetre, in a tile of the usual width and at most.
-const PICTURE_SCALES: (f32, f32) = (2.0, 4.0);
+const PICTURE_SCALES: (f32, f32) = (2.0, 6.0);
 /// The usual width of a tile's content, in points: from there on the picture grows with it.
 const USUAL_WIDTH: f32 = 396.0;
 /// The room of the names beside the picture.
