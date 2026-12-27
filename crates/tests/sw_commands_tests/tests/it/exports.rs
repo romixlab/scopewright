@@ -209,7 +209,7 @@ async fn a_sounds_spectrum_is_offered_in_every_format_of_tables() {
     given.sort_unstable();
     assert_eq!(
         given,
-        ["arrow", "csv", "json", "tsv", "xlsx"].map(|format| format!("tech.vhrd.scopewright/{format}"))
+        ["arrow", "csv", "json", "npz", "tsv", "xlsx"].map(|format| format!("tech.vhrd.scopewright/{format}"))
     );
     assert!(spectra.iter().all(|offer| offer.off.is_none()), "{offers:?}");
     let known = |id: &str| formats.iter().any(|format| format.id.as_str() == id);

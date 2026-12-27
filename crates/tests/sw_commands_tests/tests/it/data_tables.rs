@@ -53,8 +53,16 @@ fn gain(replace: bool) -> NewDatasetOwned {
     new(NewShapeOwned::Table { columns: few(vec![column]) }, replace)
 }
 
+/// A row for each of `values`; NaN for a cell without a value.
 fn cells(values: &[f64]) -> NewCellsOwned {
-    let row = |v: &f64| NewRowOwned { cells: few(vec![DataCellOwned::Number(*v)]) };
+    let cell = |v: f64| {
+        if v.is_nan() {
+            DataCellOwned::Missing
+        } else {
+            DataCellOwned::Number(v)
+        }
+    };
+    let row = |v: &f64| NewRowOwned { cells: few(vec![cell(*v)]) };
     NewCellsOwned::Rows(few(values.iter().map(row).collect()))
 }
 
