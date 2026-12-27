@@ -51,16 +51,26 @@ pub(crate) async fn list(process: &Arc<Process>, cx: &CallContext) -> Reply<Vec<
 
 /// The registers of the map `id` from the register `from` on, or from the first.
 pub(crate) async fn page(process: &Arc<Process>, cx: &CallContext, id: String, from: Option<String>) -> Reply<RegmapPageOwned> {
+    let (map, origin) = found(process, cx, id).await?;
+    page_of((&map, origin), from.as_deref(), REGISTERS_PAGE_MAX)
+}
+
+/// The map `id` with all its registers.
+pub(crate) async fn whole(process: &Arc<Process>, cx: &CallContext, id: String) -> Reply<ChipMap> {
+    Ok(found(process, cx, id).await?.0)
+}
+
+/// The map `id` as the caller of `cx` sees it, and whose it is.
+async fn found(process: &Arc<Process>, cx: &CallContext, id: String) -> Reply<(ChipMap, RegmapOrigin)> {
     let files = MapFiles::of(process, cx).await?;
     let session = process.session(cx)?;
     let work = move || {
         // `list` logs what does not read
         let mut maps = files.maps().filter_map(|(_, origin, map)| Some((map.ok()?, origin)));
-        let map = maps.find(|(map, _)| map.id == id.as_str()).or_else(|| in_app(&id));
-        let (map, origin) = map.ok_or(CallError::Api(LibraryError::UnknownRegmap))?;
-        page_of((&map, origin), from.as_deref(), REGISTERS_PAGE_MAX)
+        maps.find(|(map, _)| map.id == id.as_str()).or_else(|| in_app(&id))
     };
-    blocking(&*session.tasks, TASK, work).await?
+    let map = blocking(&*session.tasks, TASK, work).await?;
+    map.ok_or(CallError::Api(LibraryError::UnknownRegmap))
 }
 
 /// The map `id` of the app.

@@ -263,7 +263,7 @@ impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {
         every: Millis<u32>,
     ) -> Reply<SourceRefOwned> {
         let of = self.process.fixed_of(cx)?;
-        let map = self.process.regmap(&map).map_err(|why| invalid(2, &why))?;
+        let map = self.process.regmap(cx, map.into_inner()).await.map_err(|why| invalid(2, &why))?;
         let asked = crate::registers::Asked { bus: &bus, address, register: &register, every };
         crate::registers::watch(self.process, cx, &of, &map, &asked).await
     }

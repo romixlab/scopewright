@@ -24,4 +24,5 @@ related: [I2C-3, I2C-4]
 - Done: the reader and the writer of map files, each mistake refused with its line; fuzzed, its corpus replayed by a test.
 - Done: the library lists the maps of the project, of this PC and of the app, in this order for one id.
 - Done: the grid of a chip without a map, and naming its bytes, which writes a map of the project.
+- Done: a register of a map of the project or of this PC can be read on a timer (I2C-6).
 - Missing: the grid of a chip with register addresses of two bytes.

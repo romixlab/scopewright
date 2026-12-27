@@ -28,9 +28,6 @@ const ICE_POINT: i128 = 273_150_000;
 /// The bit that tells the number of a register's lane from that of a converter's channel, which has a byte.
 const REGISTER_LANE: u32 = 1 << 31;
 
-/// Nanoseconds in a millisecond.
-const NANOS_PER_MILLI: i64 = 1_000_000;
-
 /// Milliseconds in an hour.
 const HOUR: Millis<u64> = Millis::new(3_600_000);
 
@@ -58,10 +55,11 @@ impl Schedule {
         self.due
     }
 
-    /// Reads every `every` from `now` on: a shorter time does not wait for the end of a longer one.
+    /// Reads every `every` from `now` on: a shorter time does not wait for the end of a longer one. The first read stays
+    /// due at once.
     pub fn change(&mut self, every: Millis<u32>, now: Nanos<i64>) {
         if self.every != every {
-            *self = Self { every, due: Some(after(now, every)) };
+            *self = Self { every, due: self.due.map(|_| after(now, every)) };
         }
     }
 
@@ -70,7 +68,7 @@ impl Schedule {
     pub fn take(&mut self, now: Nanos<i64>) -> Count<Item, u64> {
         let due = self.due.unwrap_or(now);
         let late = now.get().saturating_sub(due.get()).max(0);
-        let period = nanos(self.every);
+        let period = nanos(self.every).get();
         let skipped = late.checked_div(period).unwrap_or(0);
         let next = period.saturating_mul(skipped.saturating_add(1));
         self.due = Some(Nanos::new(due.get().saturating_add(next)));
@@ -84,12 +82,12 @@ impl Schedule {
     }
 }
 
-fn nanos(every: Millis<u32>) -> i64 {
-    i64::from(every.get()).saturating_mul(NANOS_PER_MILLI)
+fn nanos(every: Millis<u32>) -> Nanos<i64> {
+    every.convert().expect("u32 milliseconds fit in i64 nanoseconds")
 }
 
 fn after(now: Nanos<i64>, every: Millis<u32>) -> Nanos<i64> {
-    Nanos::new(now.get().saturating_add(nanos(every)))
+    Nanos::new(now.get().saturating_add(nanos(every).get()))
 }
 
 /// What a lane counts in.
@@ -110,7 +108,7 @@ pub enum LaneUnit {
 struct OnLane {
     unit: LaneUnit,
     /// Millionths of [Self::unit] in one of the map's unit.
-    size: i128,
+    one: i128,
     /// Millionths of [Self::unit] at 0 of the map's unit.
     zero: i128,
 }
@@ -118,7 +116,7 @@ struct OnLane {
 impl OnLane {
     /// How `unit`, as a map writes it, stands on a lane.
     fn of(unit: &str) -> Self {
-        let (unit, size, zero) = match unit {
+        let (unit, one, zero) = match unit {
             "V" => (LaneUnit::Volt, MILLIONTHS, 0),
             "mV" => (LaneUnit::Volt, 1_000, 0),
             "µV" | "uV" => (LaneUnit::Volt, 1, 0),
@@ -129,7 +127,7 @@ impl OnLane {
             "°C" => (LaneUnit::Kelvin, MILLIONTHS, ICE_POINT),
             _ => (LaneUnit::Plain, MILLIONTHS, 0),
         };
-        Self { unit, size, zero }
+        Self { unit, one, zero }
     }
 }
 
@@ -146,7 +144,7 @@ pub fn unit_of(register: &ChipRegister) -> &str {
 pub fn in_unit_of(register: &ChipRegister, value: f64) -> f64 {
     let on_lane = OnLane::of(unit_of(register));
     // both are far below 2^53, where every whole number is exact
-    (value * MILLIONTHS as f64 - on_lane.zero as f64) / on_lane.size as f64
+    (value * MILLIONTHS as f64 - on_lane.zero as f64) / on_lane.one as f64
 }
 
 /// The path of the source that the timer of `register` of the chip at `address` on `bus` records:
@@ -257,7 +255,7 @@ impl TimedRegister {
         let on_lane = OnLane::of(unit);
         let scaled = i128::from(scale.scaled(self.register.number(raw, *signed)));
         let parts = 10_i128.checked_pow(u32::from(*decimals))?;
-        let value = scaled.checked_mul(on_lane.size)?.checked_div(parts)?.checked_add(on_lane.zero)?;
+        let value = scaled.checked_mul(on_lane.one)?.checked_div(parts)?.checked_add(on_lane.zero)?;
         i64::try_from(value).ok()
     }
 
@@ -295,7 +293,7 @@ mod tests {
     use super::*;
     use sw_regmap::{Access, ByteOrder, MAPS, RegisterWidth};
 
-    const MILLI: i64 = NANOS_PER_MILLI;
+    const MILLI: i64 = 1_000_000;
 
     fn at(millis: i64) -> Nanos<i64> {
         Nanos::new(millis * MILLI)
@@ -350,6 +348,9 @@ mod tests {
         assert_eq!(schedule.due(), Some(at(5_100)), "not after the hour");
         schedule.change(Millis::new(100), at(5_050));
         assert_eq!(schedule.due(), Some(at(5_100)), "the same time changes nothing");
+        let mut new = Schedule::new(Millis::new(100));
+        new.change(Millis::new(200), at(0));
+        assert_eq!(new.due(), None, "another time does not put the first read off");
     }
 
     #[test]

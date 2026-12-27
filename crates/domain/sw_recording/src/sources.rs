@@ -3,9 +3,9 @@
 //! read again and again while they record (ADC-1). A sound card's input under a role (DEV-19)
 //! has one source, its samples ([SOUND_SOURCE]), which a recording takes from the endpoint itself, not through the mount.
 //!
-//! The sources that give samples, values or items are inputs ([readings_of]): `session.inputs` tells what they are and
+//! The sources that give samples, values or items are inputs (`readings_of`): `session.inputs` tells what they are and
 //! their level without a recording (REC-16, REC-17). [Inputs] keeps what the process knows of them beside their
-//! devices. A sound card that has a role and is found but not open is listed too ([closed]).
+//! devices. A sound card that has a role and is found but not open is listed too (`closed`).
 
 mod closed;
 

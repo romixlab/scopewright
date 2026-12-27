@@ -105,12 +105,13 @@ pub trait RecordHost: Send + Sync + 'static {
     /// When that project closed, or the caller has none.
     fn fixed_of(&self, cx: &CallContext) -> Result<(ProjectKey, Arc<Self::Session>), Error>;
 
-    /// The register map `id` as the library has it (I2C-5).
+    /// The register map `id` as the library has it for the caller of `cx`: of its project, of this PC or of the app
+    /// (I2C-5). Files are read off the caller's thread.
     ///
     /// # Errors
     ///
     /// Why there is none, in words.
-    fn regmap(&self, id: &str) -> Result<sw_regmap::ChipMap, String>;
+    fn regmap(self: &Arc<Self>, cx: &CallContext, id: String) -> impl Future<Output = Result<sw_regmap::ChipMap, String>> + Send;
 
     /// Notes that `what` changed, in the feed of every session.
     fn note(&self, what: ChangeKind);

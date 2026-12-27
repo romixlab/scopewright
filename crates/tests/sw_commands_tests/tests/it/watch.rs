@@ -2,14 +2,14 @@
 //! an agent is asked once. The time is the test's: it goes on only where a test says so.
 
 use crate::reads::{everything, listed, page, query};
-use crate::record::{TURNS_MAX, recorded, sources};
+use crate::record::{TURNS_MAX, sources, track};
 use crate::sources::sources as inputs;
 use crate::{Bench, WALL_ZERO};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
-use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange};
+use sw_api_types::{SessionTime, SourceRefOwned, TapeRun, TimeRange, TrackRef};
 use sw_capture_api::{Capture as _, CaptureState, TrackInfoOwned};
 use sw_commands::Limits;
 use sw_fake_device::{FakePortwright, I2cStep};
@@ -54,11 +54,22 @@ fn source(path: &str) -> SourceRefOwned {
 
 /// Has `register` read every `every` as the caller of `cx`.
 async fn watch(bench: &Bench, cx: &CallContext, register: &str, every: u32) -> Result<SourceRefOwned, CallError<SessionError>> {
+    watch_by(bench, cx, MAP, register, every).await
+}
+
+/// [watch] with the register named by the map `map`.
+async fn watch_by(
+    bench: &Bench,
+    cx: &CallContext,
+    map: &str,
+    register: &str,
+    every: u32,
+) -> Result<SourceRefOwned, CallError<SessionError>> {
     let short = |text: &str| MaxLen::new(text.to_owned()).expect("short");
     let session = bench.served.session();
     session
         .inputs()
-        .watch_register(cx, source("i2c[0]"), CHIP, short(MAP), short(register), Millis::new(every))
+        .watch_register(cx, source("i2c[0]"), CHIP, short(map), short(register), Millis::new(every))
         .await
 }
 
@@ -77,14 +88,31 @@ async fn running(bench: &Bench) -> Option<TapeRun> {
     }
 }
 
-/// The first lane of the run `at` once it holds `count` values: when each came, in milliseconds, and its microvolts.
+/// The lane of the register `path` in the run `at`. The bus has a lane of its own beside it.
+async fn lane(bench: &Bench, at: TapeRun, path: &str) -> TrackRef {
+    let is_it = |track: &TrackInfoOwned| track.track.run == at.run && track.source.as_ref() == Some(&source(path));
+    let mut tracks = listed(bench, everything()).await.into_iter();
+    tracks.find(is_it).expect("the register has its lane").track
+}
+
+/// The lane of the first cell in the run `at` once it holds `count` values: when each came, in milliseconds, and its
+/// microvolts.
 async fn values(bench: &Bench, at: TapeRun, count: usize) -> Vec<(i64, i64)> {
-    let tracks = recorded(bench, at, count).await;
-    let [lane] = tracks.as_slice() else {
-        panic!("one lane: {tracks:?}")
-    };
+    values_of(bench, at, LANE, count).await
+}
+
+/// [values] of the register `path`.
+async fn values_of(bench: &Bench, at: TapeRun, path: &str, count: usize) -> Vec<(i64, i64)> {
+    let lane = lane(bench, at, path).await;
     let volts = |bytes: &[u8]| decode::<Fixed<Volt, Micro, i64>>(bytes).expect("a voltage").get();
-    lane.iter().map(|(start, value)| (*start / 1_000_000, volts(value))).collect()
+    for _ in 0..TURNS_MAX {
+        let (items, _) = track(bench, lane);
+        if items.len() >= count {
+            return items.iter().map(|(start, value)| (*start / 1_000_000, volts(value))).collect();
+        }
+        tokio::task::yield_now().await;
+    }
+    panic!("the timer gave fewer than {count} values: {:?}", track(bench, lane))
 }
 
 async fn passes(millis: u64) {
@@ -117,6 +145,43 @@ async fn a_register_on_a_timer_is_a_lane_in_its_unit() {
     assert_eq!(crate::defined::undefined(&bench), [""; 0], "every type is defined in its run");
 }
 
+/// A map file of the map `id`, whose one register is the first cell.
+fn map_file(id: &str) -> String {
+    format!(
+        r#"format = "scopewright-regmap"
+version = 1
+id = "{id}"
+chip = "Mine"
+
+[[register]]
+address = "0x14"
+name = "Supply"
+bytes = 2
+order = "low-first"
+decimals = 3
+unit = "V"
+"#
+    )
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_map_of_the_project_or_of_this_pc_names_a_register() {
+    let bench = Bench::on_files();
+    bench.device.i2cs()[0].add_chip(CHIP, &cell(3_700));
+    crate::data_files::put(&bench, &Bench::person(), "files/regmaps/board.toml", &map_file("board")).await;
+    let on_pc = bench.root.path().join("library/files/regmaps");
+    std::fs::create_dir_all(&on_pc).expect("a folder");
+    std::fs::write(on_pc.join("lab.toml"), map_file("lab")).expect("written");
+    for (map, every) in [("board", 100), ("lab", 200)] {
+        let begun = watch_by(&bench, &Bench::person(), map, "Supply", every).await;
+        assert_eq!(begun.expect("the timer starts"), source("i2c[0].0x08.Supply"), "{map}");
+    }
+    let at = running(&bench).await.expect("the register is recorded");
+    assert_eq!(values_of(&bench, at, "i2c[0].0x08.Supply", 1).await[0], (0, 3_700_000), "in the unit of the map");
+    let unknown = watch_by(&bench, &Bench::person(), "nowhere", "Supply", 100).await;
+    assert!(matches!(unknown, Err(CallError::Common(_))), "{unknown:?}");
+}
+
 #[tokio::test(start_paused = true)]
 async fn each_read_stands_on_the_lane_of_the_bus() {
     let bench = with_chip();
@@ -143,8 +208,8 @@ async fn a_late_read_is_skipped_and_leaves_a_gap() {
     assert_eq!(times(values(&bench, at, 2).await), [0, 350], "one read, not a burst");
     passes(50).await;
     assert_eq!(times(values(&bench, at, 3).await), [0, 350, 400], "the next one is on the grid");
-    let gaps = crate::record::gaps(&bench, at);
-    let [(_, to)] = gaps[0][..] else { panic!("one gap: {gaps:?}") };
+    let (_, gaps) = track(&bench, lane(&bench, at, LANE).await);
+    let [(_, to)] = gaps[..] else { panic!("one gap: {gaps:?}") };
     assert_eq!(to, 350_000_000, "it ends at the value that came");
 }
 
@@ -152,6 +217,7 @@ async fn a_late_read_is_skipped_and_leaves_a_gap() {
 async fn a_nack_is_a_gap_and_the_reads_go_on() {
     let bench = Bench::new();
     let at = watched(&bench, 100).await;
+    turns().await;
     passes(100).await;
     assert_eq!(values(&bench, at, 0).await, [], "no chip, no value");
     assert_eq!(transfers(&bench.device), 2);
@@ -185,7 +251,10 @@ async fn a_stopped_timer_reads_no_more_and_keeps_its_lane() {
     passes(1_000).await;
     assert_eq!(transfers(&bench.device), read);
     assert_eq!(values(&bench, at, 1).await.len(), 1, "what was recorded stays");
-    assert!(!inputs(&bench).await.iter().any(|input| input.source == source(LANE)), "no source any more");
+    assert!(
+        !inputs(&bench).await.iter().any(|input| input.live && input.source == source(LANE)),
+        "only what the tape holds"
+    );
     let again = session.inputs().unwatch(&cx, source(LANE)).await;
     assert!(matches!(again, Err(CallError::Api(SessionError::Lookup { .. }))), "{again:?}");
 }

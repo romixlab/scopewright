@@ -418,6 +418,7 @@ impl ByPath for Timed {
         Some(sw_adc::tracks::api())
     }
 
+    // spirit-level: allow(near-duplicate-fns) each device in front of another passes on what it does not serve itself
     fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
         match op {
             PathOp::Observe(asked) => Box::pin(core::future::ready(self.observe(path, &asked))),
