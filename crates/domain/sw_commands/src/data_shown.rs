@@ -24,7 +24,7 @@ use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
 use wire_weaver::call::CallError;
-use ww_si::{Bytes, Count};
+use ww_si::Bytes;
 
 /// The command that puts a file into the project, part by part.
 pub(crate) const PUTTING: &str = "data.put_file";
@@ -185,7 +185,7 @@ fn keeping(process: &Process, store: &Arc<Store>, args: &Value, reason: Option<D
         return Some(Shown { mark: Vec::new(), says: asks });
     };
     let version = match entries.as_slice() {
-        [one] => format!(": version {}", store.path_trail(one, Count::new(u32::MAX)).steps.len()),
+        [one] => format!(": version {}", store.path_trail(one, ww_si::Count::new(u32::MAX)).steps.len()),
         _ => String::new(),
     };
     let over = if there.goes_over() { ", over what this PC keeps there" } else { "" };
