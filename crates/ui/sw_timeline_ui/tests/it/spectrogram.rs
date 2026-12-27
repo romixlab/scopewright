@@ -385,6 +385,17 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
     h.key_press(egui::Key::Escape);
     settle(&mut h);
     h.snapshot_options("spectrogram_viridis", &sw_ui_testkit::snapshot_options());
+
+    // it makes no sound: what is heard is not chosen on its lane, and it says so (FILE-19)
+    h.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+    open_on_body(&mut h);
+    choose_far(&mut h, crate::sounds::MUTE_AND_SOLO);
+    for entry in ["Mute", "Solo", "Solo alone"] {
+        assert!(h.get_by_label(entry).accesskit_node().is_disabled(), "{entry} is off");
+    }
+    h.get_by_label("Mute").hover();
+    h.run_steps(3);
+    h.get_by_label_contains("The lane holds no sound, so the timeline plays nothing of it");
 }
 
 /// A stereo sound's spectrogram reads channel 1 until its menu's Channel says another; the choice computes it

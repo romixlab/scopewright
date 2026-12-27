@@ -4,7 +4,7 @@
 use crate::runs::{cursor_at, first};
 use crate::session::TestSession;
 use crate::sound::{RATE, person_at_held, read};
-use crate::spectrogram::{choose, open_menu};
+use crate::spectrogram::{choose, choose_far, open_menu};
 use crate::{State, harness_of, settle};
 use egui::accesskit::Role;
 use egui::{Event, Key, Modifiers, PointerButton, Pos2};
@@ -27,6 +27,8 @@ use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
+/// The submenu of a lane's menu, as its button says it.
+pub(crate) const MUTE_AND_SOLO: &str = "Mute and solo ⏵";
 /// Samples the fake device takes at one callback: a tenth of a second.
 const CALLBACK_SAMPLES: usize = 800;
 /// More callbacks than both files fill.
@@ -275,7 +277,7 @@ fn the_menu_and_the_commands_choose_the_same() {
     let mut rig = Rig::new(dir.path(), QUIET);
     let [one, two] = rig.tracks;
     open_menu(&mut rig.h, one);
-    choose(&mut rig.h, "Mute and solo");
+    choose_far(&mut rig.h, MUTE_AND_SOLO);
     choose(&mut rig.h, "Mute");
     rig.h.run_steps(2);
     assert_eq!(rig.chosen(), (vec![one], vec![]), "the menu mutes the track");
