@@ -213,11 +213,15 @@ fn events_are_those_of_the_python_package_the_late_one_among_them() {
 fn an_empty_range_of_events_is_a_file_with_all_columns() {
     let made = Made::new();
     let track = made.reference("CAN");
-    let read = made.file(&ExportWhatOwned::Items(ItemsExport { track, span: Some(Made::span(1, 2)) }));
+    let over = |start, stop| made.file(&ExportWhatOwned::Items(ItemsExport { track, span: Some(Made::span(start, stop)) }));
+    // between the frames at 100 ms and at 200 ms
+    let read = over(110 * PERIOD, 190 * PERIOD);
     let whole = made.file(&ExportWhatOwned::Items(ItemsExport { track, span: None }));
     assert_eq!(read.names(), whole.names());
     assert_eq!(read.batches.iter().map(RecordBatch::num_rows).sum::<usize>(), 0);
     assert_eq!(read.of_runs("name"), [json!("first.csv")]);
+    // a frame that starts before the range and lasts into it shows there
+    assert_eq!(over(1, 2).numbers::<DurationNanosecondType>("start"), [0]);
 }
 
 #[test]

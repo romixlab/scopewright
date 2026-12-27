@@ -2,13 +2,15 @@
 
 use core::ops::Range;
 use sw_capture::{Tick, TickSpan};
-use ww_si::Nanos;
+use ww_si::prefix::One;
+use ww_si::units::Item;
+use ww_si::{Index, Nanos, Rounding, Secs};
 
 /// A stretch nothing was recorded over.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct Gap {
     /// How many of the samples or events read come before it.
-    pub index: usize,
+    pub index: Index<Item, u64>,
     /// When it starts, from the start of the run.
     pub start: Nanos<i64>,
     /// How long it lasts.
@@ -43,21 +45,21 @@ impl Note {
     /// The note of `gaps`, in a read of the track `track`; none without one.
     pub(crate) fn of_gaps(gaps: &[Gap], track: &str) -> Option<Self> {
         let first = gaps.first()?;
-        let missing = gaps.iter().fold(0_i64, |sum, gap| sum.saturating_add(gap.duration.get()));
+        let missing = gaps.iter().fold(Nanos::new(0), |sum, gap| gap.duration.saturating_add(sum));
         let count = gaps.len();
-        let (s, first, missing) = (if count == 1 { "" } else { "s" }, seconds(first.start.get()), seconds(missing));
-        let text = format!("{count} gap{s} in {track:?}, the first at {first} s, {missing} s in all: see its gaps");
+        let (s, first, missing) = (if count == 1 { "" } else { "s" }, readable(first.start), readable(missing));
+        let text = format!("{count} gap{s} in {track:?}, the first at {first}, {missing} in all: see its gaps");
         Some(Self::new(NoteKind::Gap, text))
     }
 }
 
-/// `nanos` in seconds, to read.
-pub(crate) fn seconds(nanos: i64) -> f64 {
-    nanos as f64 / 1e9
+/// `time` as a person reads it: in seconds, however many places they have.
+pub(crate) fn readable(time: Nanos<i64>) -> Secs<f64> {
+    time.to_saturating::<One, f64>(Rounding::NearestEven)
 }
 
 /// The gap over `stretch` after `index` samples, on the time of a run that starts at `origin`.
-pub(crate) fn gap(index: usize, stretch: Range<Tick>, origin: Tick) -> Gap {
+pub(crate) fn gap(index: Index<Item, u64>, stretch: Range<Tick>, origin: Tick) -> Gap {
     Gap {
         index,
         start: Nanos::new(stretch.start.0.saturating_sub(origin.0)),

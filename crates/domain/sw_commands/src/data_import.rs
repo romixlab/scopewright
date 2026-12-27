@@ -5,7 +5,7 @@
 //! app's own reader alone: a program the person allowed gets a file only where they chose it in the window.
 
 use crate::Commands;
-use crate::data_shown::{self, IMPORTING};
+use crate::data_shown;
 use crate::process::Process;
 use crate::state::Session;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -212,7 +212,7 @@ pub(crate) fn size(process: &Process, cx: &CallContext, new: Option<&serde_json:
         return Ok(None);
     };
     // for an agent on another PC the person is asked about the file as this runs, so the command gets it only later (AI-32)
-    let file = crate::far_reads::meant(process, cx, (IMPORTING, path))
+    let file = crate::far_reads::meant(process, cx, (data_shown::IMPORTING, path))
         .or_else(|| crate::sound::named_file(process, cx, sw_paths::Folders::imports, path).ok());
     Ok(file.and_then(|file| std::fs::metadata(file).ok()).map(|meta| meta.len()))
 }

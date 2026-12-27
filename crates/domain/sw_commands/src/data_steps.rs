@@ -172,7 +172,7 @@ pub(crate) fn judged<'a>(process: &Process, (effects, path): (Effects, &str), ar
 
 /// Whether the gate let the try of `key` run as one that `sends` its data away, or as one that does not: the modules in
 /// use may have changed since. One past no gate has no leave.
-pub(crate) fn is_let(process: &Process, key: &BindingKey, sends: bool) -> bool {
+fn is_let(process: &Process, key: &BindingKey, sends: bool) -> bool {
     let left = locked(&process.bindings).take(key, None, carried(sends));
     matches!(left, Leave::Given(_))
 }

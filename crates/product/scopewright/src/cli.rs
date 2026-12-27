@@ -82,9 +82,10 @@ const EXPORT_HELP: &str = "FILE is a project's file: it is opened to read only, 
 --project, NAME is a project open in the running app, which shows the command in its
 Agents panel and may ask you there before it writes.
 
-TRACK is the name on the track's lane; without it the command lists the names. All its
-runs are written. TIME has its unit, as 2.5s or 300ms, and counts from the start of the
-first run that holds the track.
+TRACK is the name on the track's lane; without it the command lists the names. What the
+lane shows is written, of every run: not what a later run covers. TIME has its unit, as
+2.5s or 300ms, and counts from the start of the first run that holds the track. An event
+that starts before --from and lasts past it is written too.
 
 The data alone goes to standard output, everything else to standard error. A file at
 -o FILE is replaced once the new one is whole. A format that writes a second file puts

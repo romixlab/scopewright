@@ -12,6 +12,7 @@ code:
   - crates/product/scopewright/src/session.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/defined.rs
+  - crates/tests/sw_commands_tests/tests/it/device_fields.rs
   - crates/product/scopewright/src/session.rs
   - crates/product/scopewright/src/decoders.rs
 related: [TL-345]
@@ -21,6 +22,7 @@ related: [TL-345]
   (`ww_api::source_bundle!`), and its tracks and items name it by hash. An analysis' run carries its units' (eventfull
   AX-41).
 - A recording carries the API of each device it records, added when the device joins the run (eventfull CORE-221).
+  Analyses read the fields of its items by it, live and in a project opened again without the device.
 - The app embeds the API snapshots of the crates in `Cargo.lock` and of every crate of ww_stdlib
   (`ww_api::snapshot_set!`): `exact_units`, `ww_si`, `sw_items` and the rest. A new type is in by itself. Nothing is
   decoded before it is asked for.

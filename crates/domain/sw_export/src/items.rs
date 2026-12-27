@@ -229,6 +229,8 @@ struct Known {
     large: u64,
     /// When the first item starts.
     first: Option<i64>,
+    /// Where the last stretch so far ends.
+    covered: Option<i64>,
 }
 
 impl Known {
@@ -238,35 +240,36 @@ impl Known {
         let within = only.map_or_else(|| lane.span(), |(_, span)| span);
         let (from, to) = (within.start().0, within.end().0);
         let mut known = Self::default();
-        let mut covered: Option<i64> = None;
         while let Some(entry) = lane.next_entry().map_err(OpenError::Store)? {
-            let span = match entry {
-                LaneEntry::Missing(span) if lane.tail() == Some(span) => continue,
-                LaneEntry::Missing(span) => span,
-                LaneEntry::Item(item) if only.is_some_and(|(run, _)| run != item.run) => continue,
+            match entry {
+                LaneEntry::Missing(span) if lane.tail() == Some(span) => {}
+                LaneEntry::Missing(span) => known.missed((span.start().0.max(from), span.end().0.min(to))),
+                LaneEntry::Item(item) if only.is_some_and(|(run, _)| run != item.run) => {}
                 LaneEntry::Item(item) => {
                     known.first = known.first.or(Some(item.span.start().0));
                     known.large += u64::from(item.payload.len() > RAW_BYTES_MAX);
-                    continue;
                 }
-            };
-            let (start, end) = (span.start().0.max(from), span.end().0.min(to));
-            if end > NO_END || end <= start {
-                continue;
             }
-            if covered.is_none_or(|covered| start > covered) {
-                known.stretches += 1;
-                if known.told.len() < STRETCHES_TOLD_MAX {
-                    known.told.push((start, end));
-                }
-            } else if let Some(last) = known.told.last_mut().filter(|last| Some(last.1) == covered) {
-                last.1 = last.1.max(end);
-            }
-            let new = covered.map_or(start, |covered| covered.max(start));
-            known.missing += i128::from(end.saturating_sub(new).max(0));
-            covered = Some(covered.map_or(end, |covered| covered.max(end)));
         }
         Ok(known)
+    }
+
+    /// Counts the stretch from `start` to `end`, where nothing was recorded; none where it is empty or has no end.
+    fn missed(&mut self, (start, end): (i64, i64)) {
+        if end > NO_END || end <= start {
+            return;
+        }
+        if self.covered.is_none_or(|covered| start > covered) {
+            self.stretches += 1;
+            if self.told.len() < STRETCHES_TOLD_MAX {
+                self.told.push((start, end));
+            }
+        } else if let Some(last) = self.told.last_mut().filter(|last| Some(last.1) == self.covered) {
+            last.1 = last.1.max(end);
+        }
+        let new = self.covered.map_or(start, |covered| covered.max(start));
+        self.missing += i128::from(end.saturating_sub(new).max(0));
+        self.covered = Some(self.covered.map_or(end, |covered| covered.max(end)));
     }
 
     /// The stretches not recorded, as facts of the track.

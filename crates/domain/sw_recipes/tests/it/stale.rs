@@ -10,7 +10,7 @@ use sw_recipes::{put, stale};
 fn with_result(root: &Path) -> Arc<Store> {
     let store = store(root);
     put_table(&store, SAMPLE, &sample(), false);
-    put(&store, (RECIPE, false), &usual(), &InUse::own(), by()).expect("kept");
+    put(&store, (RECIPE, false, None), &usual(), &InUse::own(), by()).expect("kept");
     run(&store, SAMPLE, RESULT, false);
     store
 }
@@ -42,7 +42,7 @@ fn a_result_is_stale_once_its_table_is_another() {
 fn a_result_is_stale_once_its_recipe_does_another_thing() {
     let root = tempfile::tempdir().expect("scratch");
     let store = with_result(root.path());
-    let change = |recipe: &_| put(&store, (RECIPE, true), recipe, &InUse::own(), by()).expect("changed");
+    let change = |recipe: &_| put(&store, (RECIPE, true, None), recipe, &InUse::own(), by()).expect("changed");
     let mut recipe = usual();
     recipe.note = super::len("another note");
     let mut off = step("smooth", "");

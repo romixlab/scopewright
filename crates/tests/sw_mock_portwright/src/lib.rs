@@ -10,10 +10,15 @@ use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
 use portwright_mock::MockState;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 use sw_demo_dongle::{Backlog, Mount};
-use wire_weaver::call::ItemStream;
+use wire_weaver::CallContext;
+use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
+use wire_weaver::call::{BoxFuture, Error, ItemStream};
 use wire_weaver::prelude::SerializeShrinkWrapOwned;
 use wire_weaver::slot::MountBackend;
+use wire_weaver::ww_api::mount::MountPresenceOwned;
+use ww_self::ApiBundleOwned;
 use ww_si::units::Item;
 use ww_si::{Count, Millis, Second};
 
@@ -31,6 +36,51 @@ pub const WAIT_MAX: Millis<u32> = Millis::new(5_000);
 /// Portwright's mock with a connection to it.
 pub struct MockPortwright {
     mount: Mount,
+    miss: Miss,
+}
+
+/// Whether the next write gets no answer: set by a test, taken back by that write.
+type Miss = Arc<AtomicBool>;
+
+/// The one write [MockPortwright::miss_a_write] asked the dongle to leave without an answer.
+#[derive(Debug)]
+pub struct MissedWrite(Miss);
+
+impl MissedWrite {
+    /// Whether that write reached the dongle.
+    #[must_use]
+    pub fn has_come(&self) -> bool {
+        !self.0.load(Ordering::SeqCst)
+    }
+}
+
+/// The connection to the dongle, which can lose a write.
+struct Line {
+    dongle: Arc<dyn MountBackend>,
+    miss: Miss,
+}
+
+impl ByPath for Line {
+    fn api(&self) -> Option<Arc<ApiBundleOwned>> {
+        ByPath::api(&*self.dongle)
+    }
+
+    fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        if matches!(op, PathOp::Write(_)) && self.miss.swap(false, Ordering::SeqCst) {
+            return Box::pin(core::future::pending());
+        }
+        self.dongle.request(cx, path, op)
+    }
+}
+
+impl MountBackend for Line {
+    fn presence(&self) -> MountPresenceOwned {
+        self.dongle.presence()
+    }
+
+    fn presence_changes(&self) -> ItemStream<MountPresenceOwned> {
+        self.dongle.presence_changes()
+    }
 }
 
 impl fmt::Debug for MockPortwright {
@@ -76,13 +126,16 @@ impl MockPortwright {
     #[must_use]
     pub fn start_with(state: MockState) -> Self {
         let mount = block_on(Mount::start(state, REQUEST_TIME, Backlog::Kept));
-        Self { mount: mount.expect("the mock starts and takes a connection") }
+        Self {
+            mount: mount.expect("the mock starts and takes a connection"),
+            miss: Miss::default(),
+        }
     }
 
     /// The dongle's API, as a hub's connection gives it: `FakeHub::plug` and `Commands::mount` take it.
     #[must_use]
     pub fn api(&self) -> Arc<dyn MountBackend> {
-        self.mount.api()
+        Arc::new(Line { dongle: self.mount.api(), miss: self.miss.clone() })
     }
 
     /// Runs `change` on the mock's state and answers what it returns; every observed property is sent anew after it.
@@ -125,6 +178,14 @@ impl MockPortwright {
     /// From now on, whether the dongle leaves every request without an answer, as a stuck one does.
     pub fn stuck(&self, stuck: bool) {
         self.mount.mock().drop_requests(stuck);
+    }
+
+    /// The next write to the dongle gets no answer, and every request after it does. The answer tells
+    /// whether that write came.
+    #[must_use]
+    pub fn miss_a_write(&self) -> MissedWrite {
+        self.miss.store(true, Ordering::SeqCst);
+        MissedWrite(self.miss.clone())
     }
 
     /// Sends `value`, taken at the device's time `at`, on the stream at `path`

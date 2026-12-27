@@ -9,9 +9,14 @@ use scopewright::session::Session;
 use std::cell::RefCell;
 use std::rc::Rc;
 use std::sync::Arc;
+use sw_api::Scopewright as _;
+use sw_api::sw_actors_api::Actors as _;
+use sw_api::sw_api_types::{SessionTime, TimeRange};
 use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
 use sw_hub_testkit::{NetworkDevice, OldNetworkDevice};
+use wire_weaver::CallContext;
+use ww_si::Nanos;
 
 /// A session whose hub finds one Portwright, serial 0A1B.
 fn session() -> TestSession {
@@ -268,11 +273,17 @@ fn the_demo_comes_with_a_dongle_that_says_so() {
     hub.plug("portwright", "0A1B", Arc::new(FakePortwright::new()));
     let port = sw_devices::DemoPort::new(Arc::new(hub), Arc::new(sw_demo_dongle::DemoPortwright));
     session.commands().use_hub(Arc::new(port));
+    let asked = session.clone();
     let mut h = app_on(session);
     h.get_by_label("Try the demo").click();
     crate::open::until(&mut h, "the demo's tapes", |h| h.query_by_label(sw_timeline_ui::EMPTY_TITLE).is_none());
     h.state_mut().app_mut().show_page(Page::Devices);
-    crate::open::until(&mut h, "the demo's dongle connected", |h| h.query_by_label("connected").is_some());
+    let connected = |h: &egui_kittest::Harness<'static, crate::ui::Settled>| h.query_by_label("connected").is_some();
+    crate::open::until_or_tell(&mut h, "the demo's dongle connected", connected, || {
+        let all = TimeRange::new(SessionTime::new(Nanos::new(0)), SessionTime::new(Nanos::new(i64::MAX))).expect("a range");
+        let acts = block_on(asked.served().actors().acts(&CallContext::local(), all, None, 200));
+        format!("what was asked, `session.demo` too, and how it ended: {acts:#?}")
+    });
     h.get_by_label("Found (2)");
     assert!(h.query_all_by_label(sw_demo_dongle::PRODUCT).next().is_some(), "the list calls it a demo");
     assert!(h.query_all_by_label("Connect").next().is_some(), "the real one is not connected for it");

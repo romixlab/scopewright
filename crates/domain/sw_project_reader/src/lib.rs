@@ -18,7 +18,7 @@ mod span;
 mod table;
 mod track;
 
-pub use columns::{CELL_BYTES_MAX, Column, Columns, Values};
+pub use columns::{CELLS_SIZE_MAX, Column, Columns, Values};
 pub use data::{ENTRIES_MAX, Entry, EntryKind, FILE_BYTES_MAX, File};
 pub use error::{ErrorKind, ProjectError};
 pub use eventfull_dataset::{Condition, ConditionValue, ReadPart};
@@ -29,7 +29,7 @@ pub use notes::{Gap, Note, NoteKind};
 pub use overview::{Overview, POINTS_MAX};
 pub use project::{Project, Run, RunKind};
 pub use samples::{SAMPLES_MAX, Samples};
-pub use span::{Span, nanos_of_seconds, nanos_of_text};
+pub use span::{Span, nanos_of_number, nanos_of_text};
 pub use sw_reader::{Number, SamplePiece};
 pub use table::{TABLE_CELLS_MAX, Table};
 pub use track::{Track, TrackKind};

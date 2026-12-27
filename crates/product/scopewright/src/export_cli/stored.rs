@@ -15,7 +15,7 @@ use sw_api::sw_session_api::{
     ExportKind, ExportRefused, ExportWhatOwned, FramesExportOwned, ItemsExport, LevelsExportOwned, SeriesExportOwned, SpectrogramExport,
 };
 use sw_capture::{Captures, SessionClock, Tick};
-use sw_export::{ExportError, Layers, Modules, OpenError, Origin, Pace, Ready, WriteError};
+use sw_export::{Chosen, ExportError, Layers, Modules, OpenError, Origin, Pace, Progress, Ready, WriteError};
 use sw_project_reader::{Project, Run};
 use sw_session::Tapes;
 use sw_settings::ExportsSettings;
@@ -125,6 +125,14 @@ impl Stored {
         TimeRange::new(at(from), at(to)).map(Some).map_err(backwards)
     }
 
+    /// Opens `what` of this project, which lies in `file`, for `format` to write to `path`.
+    fn ready(&self, (file, what): (&Path, &ExportWhatOwned), format: Chosen, path: &Path) -> Result<Ready, WriteError> {
+        let project = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
+        let origin = Origin::of(what, &self.tapes, (project, env!("CARGO_PKG_VERSION").to_owned())).map_err(OpenError::from)?;
+        let opened = sw_export::open(self.captures(), what, &origin, &sw_describers::describers())?;
+        sw_export::ready(opened, format, path)
+    }
+
     /// The runs of `lane` that something still writes, or whose writer went away.
     fn open_runs(lane: &Lane) -> impl Iterator<Item = RunId> {
         lane.runs.iter().filter(|run| run.is_open()).map(Run::id)
@@ -144,6 +152,61 @@ pub(super) fn export(
     (told, stop): (&Told<'_>, &AtomicBool),
 ) -> Result<Ended, ExitError> {
     let modules = modules()?;
+    let format = chosen(&modules, (wanted, settings), output)?;
+    let ready = prepared((file, &modules), (wanted, format), output, told)?;
+    let pace = pace(told, stop);
+    let written = match output {
+        Output::File(_) => write(ready, file, told, &pace)?,
+        Output::Standard => forward(ready, out, &pace)?,
+    };
+    match written {
+        Ok(()) => Ok(Ended::Done),
+        Err(WriteError::Export(ExportError::Stopped)) => Ok(Ended::Stopped),
+        Err(error) => Err(not_exported(wanted, error)),
+    }
+}
+
+/// Opens the project in `file` and what is `wanted` of it, for `format` to write to `output`. Says what the project and the
+/// file will not hold.
+fn prepared(
+    (file, modules): (&Path, &Modules),
+    (wanted, format): (&Wanted, Chosen),
+    output: &Output,
+    told: &Told<'_>,
+) -> Result<Ready, ExitError> {
+    let stored = Stored::open(file)?;
+    let (lanes, unread) = stored.lanes();
+    unread.iter().for_each(|why| told.warn(why));
+    stored.project.notes().iter().for_each(|note| told.warn(&note.text));
+    let lane = wanted.lane(&lanes, |lane| &lane.name)?;
+    if Stored::open_runs(lane).next().is_some() {
+        told.warn("the recording is not finished: the export holds what is on disk now");
+    }
+    let kind = wanted.kind(&offers(modules, stored.captures(), lane.track))?;
+    let what = stored.what(lane, kind, wanted)?;
+    let path = match output {
+        Output::File(path) => path.clone(),
+        Output::Standard => PathBuf::from(format!("export.{}", format.extension())),
+    };
+    let ready = stored.ready((file, &what), format, &path).map_err(|error| not_exported(wanted, error))?;
+    ready.losses().iter().for_each(|loss| told.warn(loss));
+    Ok(ready)
+}
+
+/// Tells the progress of an export, and stops it once `stop` is set.
+fn pace(told: &Told<'_>, stop: &AtomicBool) -> impl Fn(Progress) -> ControlFlow<()> {
+    move |progress| {
+        told.progress(far(progress));
+        if stop.load(Ordering::Acquire) {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    }
+}
+
+/// The format `wanted` of `modules`, as `settings` set it; refused where `output` cannot take its files.
+fn chosen(modules: &Modules, (wanted, settings): (&Wanted, &ExportsSettings), output: &Output) -> Result<Chosen, ExitError> {
     let known = modules.formats();
     if !known.iter().any(|format| format.id.as_str() == wanted.format) {
         return Err(wanted.no_format(known.iter().map(|format| format.id.to_string())));
@@ -157,50 +220,15 @@ pub(super) fn export(
     if *output == Output::Standard && format.goes_back() {
         return Err(Exit::BAD_ARGS.error(FORWARD_ONLY));
     }
-    let stored = Stored::open(file)?;
-    let (lanes, unread) = stored.lanes();
-    unread.iter().for_each(|why| told.warn(why));
-    stored.project.notes().iter().for_each(|note| told.warn(&note.text));
-    let mut named = lanes.iter().filter(|lane| lane.name == wanted.track);
-    let lane = named.next().ok_or_else(|| wanted.no_track(lanes.iter().map(|lane| lane.name.as_str())))?;
-    if named.next().is_some() {
-        return Err(wanted.twice());
-    }
-    if Stored::open_runs(lane).next().is_some() {
-        told.warn("the recording is not finished: the export holds what is on disk now");
-    }
-    let kind = wanted.kind(&offers(&modules, stored.captures(), lane.track))?;
-    let what = stored.what(lane, kind, wanted)?;
-    let project = file.file_stem().unwrap_or_default().to_string_lossy().into_owned();
-    let failed = || Exit::FAILURE.error(format!("the track {} was not exported", wanted.track));
-    let origin =
-        Origin::of(&what, &stored.tapes, (project, env!("CARGO_PKG_VERSION").to_owned())).map_err(|error| failed().with_source(error))?;
-    let opened = sw_export::open(stored.captures(), &what, &origin, &sw_describers::describers()).map_err(|error| match error {
-        OpenError::Refused(ExportRefused::TooShort { .. }) => failed().with_source("no sample was recorded in this time"),
-        error => failed().with_source(error),
-    })?;
-    let path = match output {
-        Output::File(path) => path.clone(),
-        Output::Standard => PathBuf::from(format!("export.{}", format.extension())),
-    };
-    let ready = sw_export::ready(opened, format, &path).map_err(|error| failed().with_source(error))?;
-    ready.losses().iter().for_each(|loss| told.warn(loss));
-    let pace = |progress| {
-        told.progress(far(progress));
-        if stop.load(Ordering::Acquire) {
-            ControlFlow::Break(())
-        } else {
-            ControlFlow::Continue(())
-        }
-    };
-    let written = match output {
-        Output::File(_) => write(ready, file, told, &pace)?,
-        Output::Standard => forward(ready, out, &pace)?,
-    };
-    match written {
-        Ok(()) => Ok(Ended::Done),
-        Err(WriteError::Export(ExportError::Stopped)) => Ok(Ended::Stopped),
-        Err(error) => Err(failed().with_source(error)),
+    Ok(format)
+}
+
+/// The error for a track that was found and not written, for `why`.
+fn not_exported(wanted: &Wanted, why: WriteError) -> ExitError {
+    let failed = Exit::FAILURE.error(format!("the track {} was not exported", wanted.track));
+    match why {
+        WriteError::Open(OpenError::Refused(ExportRefused::TooShort { .. })) => failed.with_source("no sample was recorded in this time"),
+        why => failed.with_source(why),
     }
 }
 

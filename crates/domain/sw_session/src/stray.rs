@@ -64,7 +64,7 @@ impl Tapes {
         // its last item stands at its end, which a span leaves out
         let shown = TickSpan::new(span.start(), Tick(span.end().0.saturating_add(1))).unwrap_or(span);
         // a crash left the put that showed it while it recorded, which has no end
-        let put = captures.unshow(id).and_then(|()| captures.show_over(id, &tracks, (clock, shown)));
+        let put = captures.unshow(id).and_then(|()| captures.show_left(id, &tracks, (clock, shown)));
         put.map_err(TapeError::Capture)?;
         let listed = TapeRun {
             run: id,

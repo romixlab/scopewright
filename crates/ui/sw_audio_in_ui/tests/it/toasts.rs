@@ -52,7 +52,10 @@ fn a_gap_and_a_device_gone_raise_a_toast_each() {
     h.get_all_by_label("Show in UMC202HD 192k").last().expect("a link in each").click();
     h.run_steps(2);
     assert_eq!(h.state().asked.as_deref(), Some("audio0"));
-    until(&mut h, "the gap's toast goes after a while", |h| h.query_by_label_contains("frames lost").is_none());
+    until(&mut h, "the gap's toast goes after a while", |h| {
+        // two labels name the gap while its toast is there
+        h.query_all_by_label_contains("frames lost").next().is_none()
+    });
 }
 
 #[test]

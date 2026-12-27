@@ -28,6 +28,7 @@ mod decoders;
 mod defined;
 mod demo;
 mod derived;
+mod device_fields;
 mod edits;
 mod ended;
 mod export_modules;

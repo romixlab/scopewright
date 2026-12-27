@@ -28,6 +28,17 @@ impl Captures {
         Ok(())
     }
 
+    /// [Self::show_over] of a recording that may have stopped without closing, as a crash leaves it: what it holds is
+    /// shown, whatever its last open chunks lost.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the store refuses the put: a hidden run, or a track it does not hold.
+    pub fn show_left(&self, run: RunId, tracks: &[TrackId], (clock, span): (ClockKey, TickSpan)) -> Result<(), CaptureError> {
+        self.store().put(run, tracks, Some(ClockSpan { clock, span }), Aborted::Allow)?;
+        Ok(())
+    }
+
     /// Shows run `run` over `tracks` from tick `since` of clock `clock` on, with no end, while its stream records
     /// there; gives the put, for [Captures::withdraw] once the stream stops.
     ///

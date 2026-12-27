@@ -14,7 +14,7 @@ mod folder;
 #[cfg(not(target_arch = "wasm32"))]
 mod out;
 #[cfg(not(target_arch = "wasm32"))]
-pub use out::{NotOut, Taking, write_out};
+pub use out::{NotOut, Taking, There, write_out};
 
 /// Refuses `adds` bytes that would leave less than `keep` of the `free` ones on the drive. `free` is `None` where the system
 /// does not tell; that refuses nothing.

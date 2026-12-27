@@ -1,12 +1,12 @@
 # Tracks of your own
 
-A script puts its values on the timeline. The tracks behave like recorded ones: lanes, views, analyses, exports. Topic
-`scripts` says how to check and follow a run. A track's `kind`:
+A script puts its values on the timeline. Its tracks behave like recorded ones: lanes, views, analyses, exports. Topic
+`scripts`: checking and following a run. A track's `kind`:
 
 - `Series`: samples at a fixed pace, in `sampled`. XY view, spectrum and spectrogram need one.
 - `Points`: values at times of their own. `State`: each holds until the next. `Spans`: each item has an `end`.
 
-1. A program that makes two series and a track of events. SCRIPT is the answer.
+1. A program makes two series and an event track. SCRIPT is the answer.
 
 ```json
 {"tool":"execute","arguments":{"path":"scripts.create","args":{"script":{"name":"tones","used_as":"Program","text":"// scopewright 47\n// Makes two tones, half a second at 8 kHz, and marks their middle.\nlet start = now();\nlet pace = #{ start: start, period: q(\"8 kHz\"), channels: 1 };\nlet made = capture.create_tracks(#{ tracks: [\n    #{ name: \"x\", kind: \"Series\", unit: \"V\", sampled: pace },\n    #{ name: \"y\", kind: \"Series\", unit: \"V\", sampled: pace },\n    #{ name: \"marks\", kind: \"Points\", unit: \"\" },\n] });\nlet x = []; let y = [];\nfor n in 0..4000 {\n    let turn = 0.05 * n;\n    x.push(sin(turn)); y.push(cos(turn));\n}\ncapture.append_samples(made[0], x, ());\ncapture.append_samples(made[1], y, ());\ncapture.append(made[2], [#{ at: start + q(\"250 ms\"), end: (), value: #{ Text: \"middle\" } }]);\n"}}}}
@@ -30,13 +30,13 @@ A script puts its values on the timeline. The tracks behave like recorded ones: 
 {"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{"name":"x"},"limit":100}}}
 ```
 
-- `now()` is the time of the session. `append` takes up to 1,024 items a call, `append_samples` up to 16,384 numbers:
-  fill in blocks, not one by one. Both go on in order of time.
+- `now()` is the session's time. `append` takes up to 1,024 items a call, `append_samples` up to 16,384 numbers:
+  fill in blocks. Both go in order of time.
 - `period` is a time, `q("125 us")`, or a rate. `at` in place of the last `()` leaves a gap in a series.
-- The end of the script ends the run of its tracks. Without a script, `capture.finish` does: its `run` is the `tape` that
-  `session.tapes.list` shows the run on, and the run.
-- `capture.save_span` copies a range of time, with the tracks in it, to a tape with a name.
-- `session.tapes.on_no_tape` lists what a crash left on no tape; `session.tapes.adopt` puts one on a tape.
+- The script's end ends the run of its tracks. Without a script, `capture.finish` does: its `run` names the tape
+  in `session.tapes.list` and the run.
+- `capture.save_span` copies a range of time with its tracks to a named tape.
+- `session.tapes.on_no_tape` lists what a crash left; `session.tapes.adopt` puts one on a tape.
 - `capture.fields` names the fields a filter, a rate and a heat map of a track take.
 
 3. An analysis is a script with `fn analyse(input, settings)`. It reads one series and calls no commands. In it
@@ -51,8 +51,8 @@ A script puts its values on the timeline. The tracks behave like recorded ones: 
 {"tool":"execute","arguments":{"path":"session.analyses.start","args":{"track":"SERIES","settings":{"Script":{"script":"SCRIPT","settings":""}}}}}
 ```
 
-4. A decoder is a script with `fn feed(chunk, out)`. It gets each chunk of a UART, `chunk.data`, keeps its state in
+4. A decoder is a script with `fn feed(chunk, out)`. It gets each UART chunk, `chunk.data`, keeps its state in
    `this`, and calls `out.put(first, last, title, #{ .. })`. `session.sources.attach_decoder` starts it.
 
-5. A look is a script with `fn show(item)`: how the items of a track are shown. `session.looks.choose` gives it the
-   track, `session.looks.list` tells its error. The guide of scripts has an example.
+5. A look is a script with `fn show(item)`: how a track's items show. `session.looks.choose` gives it the
+   track, `session.looks.list` tells its error. Topic `scripts` has an example.

@@ -72,7 +72,7 @@ impl std::error::Error for NotOut {
 
 /// What lies at a place of the drive, as far as it tells whether another file came there or it was written to.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct There {
+pub struct There {
     len: Bytes<u64>,
     is_file: bool,
     changed: Option<SystemTime>,
@@ -83,7 +83,8 @@ pub(crate) struct There {
 impl There {
     /// What lies at `place`, a link as itself; `None` where nothing does or the system does not tell, so that nothing there is
     /// written over.
-    fn at(place: &Path) -> Option<Self> {
+    #[must_use]
+    pub fn at(place: &Path) -> Option<Self> {
         let found = place.symlink_metadata().ok()?;
         Some(Self {
             len: Bytes::new(found.len()),

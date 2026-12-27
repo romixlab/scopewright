@@ -10,6 +10,7 @@ use eventfull_store::Store;
 use std::sync::Arc;
 use sw_api_types::DataPathOwned;
 use sw_data::import::{SinkError, TableSink as _};
+use sw_data::seen::{Lying, Mark};
 use sw_data::tables::{Maker, Place, StoreSink, StoredAt, check_new, data_error, fill_table};
 use sw_data_api::{DataError, PathError, RecipeKeptOwned, RecipesErrorOwned, TRY_TABLES_MAX};
 use sw_items::recipe::{RECIPE_RESULT_PATH, RecipeResultOwned};
@@ -28,6 +29,8 @@ pub struct NewResult {
     pub path: String,
     /// Take the place of what lies there.
     pub replace: bool,
+    /// What lay there as it was let be replaced: anything else stays, and nothing is kept. `None` where nobody was asked.
+    pub seen: Option<Mark>,
     /// Its note.
     pub note: String,
     /// Who makes it.
@@ -40,7 +43,8 @@ impl Ran {
     ///
     /// # Errors
     ///
-    /// The path is in use or that of a table the recipe read, or the project does not take a table.
+    /// The path is in use or that of a table the recipe read, something else lies there than was seen, or the project does not
+    /// take a table.
     pub fn keep(
         self,
         store: &Arc<Store>,
@@ -67,21 +71,30 @@ impl Ran {
         };
         let value = result.to_ww_bytes_owned().map_err(|_too_long| RecipesErrorOwned::TooLong)?;
         new.maker.record.application = Some(TypedItemOwned { ty: sw_items::type_ref_owned(RECIPE_RESULT_PATH), value });
-        let mut tables = vec![(new.path.clone(), new.replace, new.note.clone(), self.table)];
+        let goes = Goes { path: new.path.clone(), replace: new.replace, seen: new.seen };
+        let mut tables = vec![(goes, new.note.clone(), self.table)];
         let mut used = vec![new.path.clone()];
         used.extend(result.reads.iter().map(|read| read.path.as_str().to_owned()));
         for (name, table) in self.beside {
-            let (path, replace) = beside(store, &new, &name, &used)?;
-            used.push(path.clone());
-            tables.push((path, replace, String::new(), table));
+            let goes = beside(store, &new, &name, &used)?;
+            used.push(goes.path.clone());
+            tables.push((goes, String::new(), table));
         }
         list(store, &new.maker, tables, room, go)
     }
 }
 
-/// The path of the further table `name` beside the result `new`, none of `used`, and whether it takes the place of what lies
+/// The place of one table of a result.
+struct Goes {
+    path: String,
+    replace: bool,
+    /// What lies there, where the table takes the place of that alone.
+    seen: Option<Mark>,
+}
+
+/// The place of the further table `name` beside the result `new`, none of `used`, and whether it takes the place of what lies
 /// there: only where that came from the same run as the result whose place is taken.
-fn beside(store: &Store, new: &NewResult, name: &str, used: &[String]) -> Result<(String, bool), RecipesErrorOwned> {
+fn beside(store: &Store, new: &NewResult, name: &str, used: &[String]) -> Result<Goes, RecipesErrorOwned> {
     let name = if sw_data::names::check(name).is_ok() { name } else { NAMELESS };
     let first = format!("{} {name}", new.path);
     let made = |path: &str| store.path_value(path).and_then(|there| saved::result_of(store, &there).ok());
@@ -91,30 +104,32 @@ fn beside(store: &Store, new: &NewResult, name: &str, used: &[String]) -> Result
         let path = unused(&first, &taken);
         if store.path_value(&path).is_none() {
             check_new(store, &path, false).map_err(data)?;
-            return Ok((path, false));
+            return Ok(Goes { path, replace: false, seen: None });
         }
+        // marked before it is looked at: what comes there after that is not replaced
+        let seen = Some(Lying::at(store, &[&path]).mark);
         if old.is_some() && !taken.contains(&path) && made(&path) == old {
-            return Ok((path, true));
+            return Ok(Goes { path, replace: true, seen });
         }
         taken.push(path);
     }
     Err(data(DataError::Path { why: PathError::Taken }))
 }
 
-/// Writes `tables`, each with its path, whether it replaces and its note, and lists them together.
+/// Writes `tables`, each with its place and its note, and lists them together.
 fn list(
     store: &Arc<Store>,
     maker: &Maker,
-    tables: Vec<(String, bool, String, HeldTable)>,
+    tables: Vec<(Goes, String, HeldTable)>,
     room: &(impl Fn() -> Option<Bytes<u64>> + Clone + Send + 'static),
     go: &mut dyn FnMut() -> ControlFlow<()>,
 ) -> Result<Vec<StoredAt>, RecipesErrorOwned> {
     let mut sinks = Vec::with_capacity(tables.len());
-    for (path, replace, note, table) in tables {
+    for (Goes { path, replace, seen }, note, table) in tables {
         let conditions: Conditions = table.conditions().clone();
         let place = Place { path, conditions, note, replace };
         let room = room.clone();
-        let mut sink = StoreSink::new(store, place, maker.clone()).with_room(move || Ok(room()));
+        let mut sink = StoreSink::new(store, place, maker.clone()).held_to(seen).with_room(move || Ok(room()));
         let mut on = |_: RowCount| go();
         if !fill_table(&mut sink, &table, &mut on).map_err(not_kept)? {
             return Err(RecipesErrorOwned::Stopped);
@@ -132,7 +147,11 @@ fn list(
 fn not_kept(error: SinkError) -> RecipesErrorOwned {
     match error {
         SinkError::Refused(error) => data(data_error(&error)),
-        SinkError::Full { .. } | SinkError::Failed(_) => RecipesErrorOwned::NotKept { why: said(&error.to_string()) },
+        SinkError::Full { .. } => RecipesErrorOwned::NotKept { why: said(&error.to_string()) },
+        SinkError::Failed(ref why) => match why.downcast_ref::<DataError>() {
+            Some(why) => data(why.clone()),
+            None => RecipesErrorOwned::NotKept { why: said(&error.to_string()) },
+        },
     }
 }
 

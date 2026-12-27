@@ -37,7 +37,7 @@ pub(crate) fn entries(store: &Arc<Store>) -> Result<(), Failed> {
     for (path, bytes) in [("files/note.txt", TEXT), ("files/dot.png", PICTURE)] {
         let mut file = FileWriter::begin(store, path, false).map_err(refused)?;
         file.write(bytes).map_err(refused)?;
-        file.finish(BY).map_err(refused)?;
+        file.finish(BY, None).map_err(refused)?;
     }
     Ok(())
 }

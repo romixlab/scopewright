@@ -83,7 +83,7 @@ fn array(values: &Values) -> ArrayRef {
         Values::U64(cells) => Arc::new(cells.iter().copied().collect::<PrimitiveArray<UInt64Type>>()),
         Values::F32(cells) => Arc::new(cells.iter().copied().collect::<PrimitiveArray<Float32Type>>()),
         Values::F64(cells) => Arc::new(cells.iter().copied().collect::<PrimitiveArray<Float64Type>>()),
-        // their bytes are fewer than an array of them counts: `CELL_BYTES_MAX`
+        // their bytes are fewer than an array of them counts: `CELLS_SIZE_MAX`
         Values::Text(cells) => Arc::new(cells.iter().map(Option::as_deref).collect::<StringArray>()),
         Values::Bytes(cells) => Arc::new(cells.iter().map(Option::as_deref).collect::<BinaryArray>()),
         Values::Duration(cells) => Arc::new(cells.iter().copied().collect::<PrimitiveArray<DurationNanosecondType>>()),

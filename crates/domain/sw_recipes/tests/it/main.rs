@@ -139,6 +139,7 @@ fn keep(store: &Arc<Store>, ran: Ran, path: &str, replace: bool) -> Result<Vec<S
     let new = NewResult {
         path: path.to_owned(),
         replace,
+        seen: None,
         note: "by the usual steps".into(),
         maker: maker(),
     };

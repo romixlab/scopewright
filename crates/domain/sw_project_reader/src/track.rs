@@ -203,16 +203,16 @@ impl Track {
             return Ok(None);
         }
         let held = held.map_or(0, |held| held.0.saturating_sub(origin.0));
-        let up_to = crate::notes::seconds(held);
+        let up_to = crate::notes::readable(Nanos::new(held));
         let name = &self.name;
         match span.stop.map(Nanos::get) {
             Some(stop) if stop > held => Err(ProjectError::Unfinished(format!(
-                "the run is not finished: the file holds {name:?} up to {up_to} s. Leave the stop out for all of it"
+                "the run is not finished: the file holds {name:?} up to {up_to}. Leave the stop out for all of it"
             ))),
             Some(_) => Ok(None),
             None => Ok(Some(Note::new(
                 NoteKind::Unfinished,
-                format!("the run is not finished: {name:?} is read up to {up_to} s"),
+                format!("the run is not finished: {name:?} is read up to {up_to}"),
             ))),
         }
     }

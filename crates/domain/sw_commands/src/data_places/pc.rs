@@ -32,7 +32,7 @@ fn of(process: &Process) -> Option<Arc<Places>> {
 }
 
 /// [of], or why there are none.
-pub(super) fn needed(process: &Process) -> Result<Arc<Places>, Error> {
+pub(crate) fn needed(process: &Process) -> Result<Arc<Places>, Error> {
     of(process).ok_or_else(|| Error::unavailable(NO_FILES))
 }
 

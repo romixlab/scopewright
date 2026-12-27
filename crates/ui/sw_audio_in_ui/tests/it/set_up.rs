@@ -243,6 +243,8 @@ fn a_gain_beside_a_knob_and_a_mute_each_have_a_line_that_helps() {
     until_shown(&mut h, "Turned down in the computer by 12 dB. This only costs resolution.");
 
     click(&mut h, "Unmute");
+    // the second line moves up once the first one goes, and a click aimed before that misses its button
+    until(&mut h, "the first line went", |h| h.query_all_by_label_contains("Muted in").next().is_none());
     click(&mut h, "Set to 0 dB");
     until(&mut h, "both lines went", |h| {
         h.query_all_by_label_contains("in the computer").next().is_none() && master(&bench) == 0.0

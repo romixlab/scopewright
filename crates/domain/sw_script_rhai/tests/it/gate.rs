@@ -488,11 +488,11 @@ fn a_write_the_dongle_never_answered_is_taken_back_when_the_agent_is_stopped() {
         let pending = block_on(bench.served.actors().approvals(&person(), filter.clone())).expect("readable");
         pending.iter().next().cloned()
     });
-    bench.mock.stuck(true);
+    let missed = bench.mock.miss_a_write();
     block_on(bench.served.actors().answer(&person(), asked.id, AnswerOwned::Once)).expect("the person answers");
-    bench.is(run, |state| matches!(state, ScriptRunStateOwned::Calling { .. }));
+    // the write reached the dongle before the stop, and the dongle answers again before `on_end` writes
+    bench.until(|| missed.has_come().then_some(()));
     block_on(bench.served.actors().stop(&person(), None)).expect("the person stops the agent");
-    bench.mock.stuck(false);
     bench.ended(run);
     assert_eq!(bench.lines(run), ["off"], "the write may have been done, so its way back is open");
 }

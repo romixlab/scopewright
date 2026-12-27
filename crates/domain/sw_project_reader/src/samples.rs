@@ -5,13 +5,17 @@ use crate::{NoteKind, ProjectError, Span, Track};
 use std::sync::Arc;
 use sw_capture::{Tick, TickSpan, Ticks};
 use sw_reader::{Number, SamplePiece, SampleReader, SamplesError};
-use ww_si::Nanos;
+use ww_si::exact_units::Ratio64;
+use ww_si::units::Item;
+use ww_si::{Count, Index, Nanos};
 use ww_tape::samples::Scalar;
 
 /// Most numbers one read gives, all its channels together.
-pub const SAMPLES_MAX: u64 = 1 << 33;
-/// Nanoseconds a second.
-const NANOS: u128 = 1_000_000_000;
+pub const SAMPLES_MAX: Count<Item, u64> = Count::new(1 << 33);
+/// Ticks a second of a clock that counts nanoseconds.
+const TICKS_A_SECOND: Option<Ratio64> = Ratio64::int(1_000_000_000);
+/// How long a second is, for the times of samples.
+const A_SECOND: Nanos<f64> = Nanos::<f64>::bounded(1e9);
 /// What the two numbers of a pair are called after their channel.
 const PARTS: [&str; 2] = ["I", "Q"];
 
@@ -40,8 +44,10 @@ pub(crate) fn lay_out(track: &Track, span: Span, lanes: Option<&[usize]>) -> Res
     let unfinished = track.unfinished(span, held_to(&reader, shift)?, origin)?;
     let pieces = reader.pieces(ticks, shift)?;
     let count = pieces.iter().fold(0_u64, |sum, piece| sum.saturating_add(piece.len));
-    let len = usize::try_from(count).ok().filter(|_| count.saturating_mul(lanes.len() as u64) <= SAMPLES_MAX);
-    let len = len.ok_or(ProjectError::TooMuch { what: "samples", max: SAMPLES_MAX })?;
+    let len = usize::try_from(count)
+        .ok()
+        .filter(|_| count.saturating_mul(lanes.len() as u64) <= SAMPLES_MAX.get());
+    let len = len.ok_or(ProjectError::TooMuch { what: "samples", max: SAMPLES_MAX.get() })?;
     let gaps = gaps(&pieces, (span, ticks), (period(&reader), len), origin);
     let mut notes = damage(&reader, &pieces)?;
     notes.extend(unfinished);
@@ -143,6 +149,7 @@ impl Samples {
     /// # Errors
     ///
     /// [SamplesError::WrongRoom] unless it has room for [Self::len] times.
+    // spirit-level: allow(exact-units-quantity) the caller's own array of plain doubles, as numpy has them
     pub fn times_into(&self, seconds: &mut [f64]) -> Result<(), ProjectError> {
         if seconds.len() != self.len {
             return Err(SamplesError::WrongRoom { samples: self.len }.into());
@@ -150,16 +157,21 @@ impl Samples {
         let period = period(&self.reader);
         let mut rest = seconds;
         for piece in &self.pieces {
-            let start = piece.start.0.saturating_sub(self.origin.0) as f64;
+            let start = Nanos::<f64>::bounded(piece.start.0.saturating_sub(self.origin.0) as f64);
             let count = usize::try_from(piece.len).unwrap_or(usize::MAX).min(rest.len());
             let (now, later) = rest.split_at_mut(count);
-            for (at, second) in now.iter_mut().enumerate() {
-                *second = (start + at as f64 * period) / NANOS as f64;
-            }
+            fill_times(now.iter_mut(), start, period);
             rest = later;
         }
         Ok(())
     }
+}
+
+/// Writes `start` and every `step` after it into `times`, in seconds.
+pub(crate) fn fill_times<'t>(times: impl Iterator<Item = &'t mut f64>, start: Nanos<f64>, step: Nanos<f64>) {
+    let (start, step, second) = (start.get(), step.get(), A_SECOND.get());
+    // spirit-level: allow(exact-units-in-bodies) one division for each of millions of samples, rounded once
+    times.enumerate().for_each(|(at, time)| *time = (start + at as f64 * step) / second);
 }
 
 /// The names of the numbers a sample of `reader` has.
@@ -178,23 +190,15 @@ pub(crate) fn lane_names(reader: &SampleReader) -> Vec<String> {
 
 /// The samples a second of `reader`, whose clock counts nanoseconds, as a fraction in lowest terms.
 pub(crate) fn rate(reader: &SampleReader) -> Result<(u64, u64), ProjectError> {
-    let (num, den) = reader.period().parts();
-    let mut rate = (NANOS * u128::from(den), u128::from(num));
-    let (mut a, mut b) = rate;
-    while b != 0 {
-        (a, b) = (b, a % b);
-    }
-    rate = (rate.0 / a.max(1), rate.1 / a.max(1));
-    match (u64::try_from(rate.0), u64::try_from(rate.1)) {
-        (Ok(num), Ok(den)) if den > 0 => Ok((num, den)),
-        _ => Err(ProjectError::Damaged("the track's rate is no rate".to_owned())),
-    }
+    let rate = TICKS_A_SECOND.and_then(|ticks| ticks.checked_div(reader.period()));
+    let rate = rate.ok_or_else(|| ProjectError::Damaged("the track's rate is no rate".to_owned()))?;
+    Ok(rate.parts())
 }
 
-/// The nanoseconds from a sample to the next.
-pub(crate) fn period(reader: &SampleReader) -> f64 {
+/// How long it is from a sample to the next.
+pub(crate) fn period(reader: &SampleReader) -> Nanos<f64> {
     let (num, den) = reader.period().parts();
-    num as f64 / den.max(1) as f64
+    Nanos::<f64>::bounded(num as f64 / den.max(1) as f64)
 }
 
 /// Where the last sample the file holds ends; none without any.
@@ -204,27 +208,29 @@ fn held_to(reader: &SampleReader, shift: Ticks) -> Result<Option<Tick>, ProjectE
 }
 
 /// What is missing before, between and after `pieces`: at the ends only where `span` says where it starts and stops.
-fn gaps(pieces: &[SamplePiece], (span, ticks): (Span, TickSpan), (period, len): (f64, usize), origin: Tick) -> Vec<Gap> {
+fn gaps(pieces: &[SamplePiece], (span, ticks): (Span, TickSpan), (period, len): (Nanos<f64>, usize), origin: Tick) -> Vec<Gap> {
     let (start, stop) = (span.start.map(|_| ticks.start()), span.stop.map(|_| ticks.end()));
-    let is_missed = |from: Tick, to: Tick| to.0.saturating_sub(from.0) as f64 > period + 1.0;
+    // a tick more than a period: the ends are rounded to ticks
+    let longest = period.get() + 1.0;
+    let is_missed = |from: Tick, to: Tick| to.0.saturating_sub(from.0) as f64 > longest;
     let (Some(first), Some(last)) = (pieces.first(), pieces.last()) else {
         let whole = start.zip(stop).filter(|(start, stop)| is_missed(*start, *stop));
-        return whole.map(|(start, stop)| gap(0, start..stop, origin)).into_iter().collect();
+        return whole.map(|(start, stop)| gap(Index::new(0), start..stop, origin)).into_iter().collect();
     };
     let mut gaps = Vec::new();
     if let Some(start) = start.filter(|start| is_missed(*start, first.start)) {
-        gaps.push(gap(0, start..first.start, origin));
+        gaps.push(gap(Index::new(0), start..first.start, origin));
     }
-    let mut index = 0_usize;
+    let mut before = 0_u64;
     for (piece, after) in pieces.iter().zip(pieces.iter().skip(1)) {
-        index = index.saturating_add(usize::try_from(piece.len).unwrap_or(usize::MAX));
+        before = before.saturating_add(piece.len);
         if piece.is_broken_before(after) {
-            gaps.push(gap(index, piece.end..after.start, origin));
+            gaps.push(gap(Index::new(before), piece.end..after.start, origin));
         }
     }
     // the last sample stands for a period, so all that is missing after it starts at its end
     if let Some(stop) = stop.filter(|stop| stop.0.saturating_sub(last.end.0) > 1) {
-        gaps.push(gap(len, last.end..stop, origin));
+        gaps.push(gap(Index::new(len as u64), last.end..stop, origin));
     }
     gaps
 }

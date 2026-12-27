@@ -64,7 +64,7 @@ impl FakeUpdater {
 
     /// The device of `serial` follows `script` from now on.
     pub fn play_for(&self, serial: &str, script: Script) {
-        self.change(|state| drop(state.own.insert(serial.to_owned(), script)));
+        self.change(|state| _ = state.own.insert(serial.to_owned(), script));
     }
 
     /// The latest release cannot be looked up from now on, for this reason; with `None` it can.

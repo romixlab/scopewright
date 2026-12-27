@@ -3,7 +3,7 @@
 use std::sync::Arc;
 use sw_api::sw_devices_api::{OlderSide, SpokenLayer};
 use sw_devices::{Found, HubPort, Listing, PageDevice, PortError, Presence, Route, Sources, UNKNOWN_PRODUCT};
-use sw_hub_testkit::{BOARD, FIRMWARE, NetworkDevice, OldNetworkDevice};
+use sw_hub_testkit::{BOARD, FIRMWARE, NetworkDevice, OldNetworkDevice, SteeredNetworkDevice};
 use tokio::sync::watch;
 use tokio::task::LocalSet;
 
@@ -55,6 +55,19 @@ async fn the_device_of_a_page_shows_what_it_is_once_connected() {
             assert_eq!((closed.presence, closed.route), (Presence::Present, None));
             assert_eq!(closed.product, "sw_hub_testkit", "known from then on");
             port.open(port.key()).await.expect("it opens again");
+        })
+        .await;
+}
+
+/// No hub steers the clock of a page's device, so its `clock.time_map` has points only when the page does.
+#[tokio::test]
+async fn a_page_steers_the_clock_of_its_device() {
+    LocalSet::new()
+        .run_until(async {
+            let served = SteeredNetworkDevice::start();
+            let port = port(&served.url());
+            port.open(port.key()).await.expect("the device answers");
+            served.steered().await;
         })
         .await;
 }

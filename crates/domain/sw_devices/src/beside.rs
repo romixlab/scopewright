@@ -27,6 +27,62 @@ struct Told {
     last: Option<Listing>,
     /// Whether the other port was asked to follow.
     following: bool,
+    telling: Telling,
+}
+
+/// Whether a thread gives the listing to the followers.
+#[derive(Clone, Copy, Default, PartialEq, Eq)]
+enum Telling {
+    #[default]
+    Nobody,
+    /// One does, with the newest state.
+    Newest,
+    /// One does, and the state changed since it took it: it tells once more.
+    Behind,
+}
+
+/// The one thread's turn to tell. A follower that panics ends it too, so that the next change is told.
+struct Turn<'a> {
+    heard: &'a Heard,
+    ended: bool,
+}
+
+impl<'a> Turn<'a> {
+    /// The turn of this thread, unless another one tells: that one then tells the change too.
+    fn take(heard: &'a Heard) -> Option<Self> {
+        let mut told = crate::lock::locked(&heard.0);
+        if told.telling != Telling::Nobody {
+            told.telling = Telling::Behind;
+            return None;
+        }
+        told.telling = Telling::Newest;
+        Some(Self { heard, ended: false })
+    }
+
+    /// What the other port told last, and whom to tell.
+    fn state(&self) -> (Option<Listing>, Vec<Follower>) {
+        let mut told = crate::lock::locked(&self.heard.0);
+        told.telling = Telling::Newest;
+        (told.last.clone(), told.followers.clone())
+    }
+
+    /// Ends the turn, unless the state changed since [Self::state].
+    fn end(&mut self) -> bool {
+        let mut told = crate::lock::locked(&self.heard.0);
+        if told.telling == Telling::Newest {
+            told.telling = Telling::Nobody;
+            self.ended = true;
+        }
+        self.ended
+    }
+}
+
+impl Drop for Turn<'_> {
+    fn drop(&mut self) {
+        if !self.ended {
+            crate::lock::locked(&self.heard.0).telling = Telling::Nobody;
+        }
+    }
 }
 
 /// Gives every listing of `port` to `follower`; the first one makes it follow the other port.
@@ -48,13 +104,19 @@ pub(crate) fn follow<P: Beside>(port: &Arc<P>, follower: Follower) {
 }
 
 /// Gives the merged listing to every follower of `port`, its state free for what a follower asks back.
+///
+/// One thread tells at a time, so that the listing a follower hears last is the newest. While another one tells, this
+/// returns at once and that one tells once more.
 pub(crate) fn tell<P: Beside>(port: &P) {
-    let (last, followers) = {
-        let told = crate::lock::locked(&port.heard().0);
-        (told.last.clone(), told.followers.clone())
-    };
-    let merged = last.map(|listing| port.merged(listing));
-    for follower in followers {
-        follower(merged.as_ref());
+    let Some(mut turn) = Turn::take(port.heard()) else { return };
+    loop {
+        let (last, followers) = turn.state();
+        let merged = last.map(|listing| port.merged(listing));
+        for follower in followers {
+            follower(merged.as_ref());
+        }
+        if turn.end() {
+            return;
+        }
     }
 }
