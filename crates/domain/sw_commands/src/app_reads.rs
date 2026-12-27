@@ -15,6 +15,7 @@ use sw_capture::Captures;
 use sw_data::files::Elsewhere;
 use sw_data_api::DataError;
 use sw_describe::Describers;
+use sw_session::SoundsChosen;
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks, host};
@@ -68,9 +69,9 @@ impl Commands {
         self.shown().view().take_play(self.now())
     }
 
-    /// The tracks of the shown session whose sound the timeline leaves out as it plays (`view.silence`).
-    pub fn silenced(&self) -> std::collections::BTreeSet<TrackId> {
-        self.shown().view().silenced().iter().map(|track| track.track).collect()
+    /// The tracks of the shown session that are muted and soloed as the timeline plays (`view.silence`, `view.solo`).
+    pub fn sounds_chosen(&self) -> SoundsChosen {
+        self.shown().view().sounds().clone()
     }
 
     /// The session this handle's caller is bound to: the one the person last attached to, made or opened in its window.

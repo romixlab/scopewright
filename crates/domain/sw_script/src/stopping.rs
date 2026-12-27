@@ -50,6 +50,8 @@ impl Runs {
     pub fn running(&self, session: Option<SessionId>) -> Vec<RunOf> {
         self.alive(|of| session.is_none_or(|session| of.session == session))
             .iter()
+            // one that stands ready for its time did nothing yet
+            .filter(|run| !run.control.waits_for_go())
             .map(|run| run.of)
             .collect()
     }

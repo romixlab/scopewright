@@ -1,0 +1,82 @@
+//! What the panel puts on the lanes besides their data: the entries of their menus, what their heads hold and their
+//! states.
+
+use crate::TimelinePanel;
+use crate::drawn::Menus;
+use crate::head::Heads;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::{analyse, exporting, lane_asks, lane_entries, lane_looks, sounds};
+use eventfull_view::status::LaneState;
+use sw_api_types::TrackId;
+use sw_capture::eventfull_store::LaneTrack;
+use sw_commands::Commands;
+
+impl TimelinePanel {
+    /// The entries the panel puts in a lane's menu and in the selection's (TL-255), over the session's store.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn menus(&self, commands: &Commands) -> Menus {
+        let Some(analyses) = &self.analyses else { return (None, None) };
+        let spans = analyse::Analyses::span_actions(commands.clone());
+        let lanes = exporting::offered_on_lane(lane_asks::offered_on_lane(commands.clone(), analyses.actions(commands.clone())));
+        let lanes = lane_looks::offered_on_lane(commands.clone(), lanes);
+        let lanes = lane_entries::offered_again(commands.clone(), lanes);
+        let lanes = sounds::offered_on_lane(commands.clone(), lanes);
+        (Some(lanes), Some(spans))
+    }
+
+    /// What the heads of the session's result lanes and sound tracks hold.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn heads(&self, commands: &Commands) -> Heads {
+        let Some(analyses) = &self.analyses else { return Heads::default() };
+        let heads = analyses.heads(commands.captures().store(), self.wall_zero());
+        Heads { sounds: self.sounds.heads(commands, &self.playback), ..heads }
+    }
+
+    /// Follows the sound tracks of the project `commands` shows, and leaves out of what plays those the person chose not
+    /// to hear (FILE-19).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn follow_sounds(&mut self, commands: &Commands) {
+        self.sounds.follow(commands);
+        self.playback.leave_out(self.sounds.left_out(commands));
+    }
+
+    /// The web build plays no sound, so none is left out.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) const fn follow_sounds(&self, _commands: &Commands) {}
+
+    /// The tracks of the heat maps whose lowest bin draws on top (TL-266).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn falling(&self) -> Vec<TrackId> {
+        self.analyses.as_ref().map(analyse::Analyses::falling).unwrap_or_default()
+    }
+
+    /// The states of the lanes the store does not tell of: a result that failed, and why (TL-315), or computes
+    /// (TL-361), and a recording that waits for its device (REC-19).
+    pub(crate) fn lane_states(&self, commands: &Commands) -> Vec<(LaneTrack, LaneState)> {
+        let waiting = crate::live::waiting(commands);
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(analyses) = &self.analyses {
+            let results = analyses.lane_states(commands.captures().store());
+            return results.into_iter().chain(waiting).collect();
+        }
+        waiting.collect()
+    }
+
+    /// The web build makes no heat map.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn falling(&self) -> Vec<TrackId> {
+        Vec::new()
+    }
+
+    /// The web build analyses nothing: its heads hold nothing.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn heads(&self, _commands: &Commands) -> Heads {
+        Heads::default()
+    }
+
+    /// The web build puts no entries in a lane's menu or the selection's: it opens no sound file to analyse.
+    #[cfg(target_arch = "wasm32")]
+    pub(crate) fn menus(&self, _commands: &Commands) -> Menus {
+        (None, None)
+    }
+}

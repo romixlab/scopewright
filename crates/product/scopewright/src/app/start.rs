@@ -45,11 +45,13 @@ pub(super) fn base(layered: &Layered) -> sw_settings::project_keys::Base {
     sw_settings::project_keys::Base::new(layered.settings().clone(), layered.entries())
 }
 
-/// Gives `commands` the bursts presets of `settings`. Each one left out is a warning in the bottom bar of `shell`; they
-/// are answered, to withdraw once the presets change.
+/// Gives `commands` the bursts presets of `settings`. Each value of one that could not be read and each preset left out is
+/// a warning in the bottom bar of `shell`; they are answered, to withdraw once the presets change.
 pub(super) fn give_bursts(commands: &Commands, settings: &sw_settings::Settings, shell: &Shell) -> Vec<MessageHandle> {
     let left_out = commands.use_bursts_presets(&settings.bursts);
-    left_out.iter().map(|problem| warn(shell, problem)).collect()
+    let unread = settings.bursts.unread().map(|unread| format!("{unread}; the default stands in for it"));
+    let told = unread.map(|problem| warn(shell, &problem));
+    told.chain(left_out.iter().map(|problem| warn(shell, problem))).collect()
 }
 
 /// Warns of a setting's `problem` in the bottom bar of `shell`.

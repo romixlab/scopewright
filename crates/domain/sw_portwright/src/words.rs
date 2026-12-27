@@ -59,6 +59,9 @@ impl Words for PowerError {
             Self::ForceOff => "The switch is off".to_owned(),
             Self::OffRange { min, max } => format!("The off time must be {} to {}", micros(*min), micros(*max)),
             Self::AfterRange { max } => format!("The delay can be up to {}", micros(*max)),
+            Self::OffAfterRange { min, max } => {
+                format!("The time until the plug goes off must be {} to {}", millis(*min), millis(*max))
+            }
             Self::CurrentAbove { max } => format!("The current limit can be up to {} A", max.to_f64()),
             Self::CutCurrentRange { min, max } => {
                 format!("The cut current must be {} to {} A", min.to_f64(), max.to_f64())
@@ -156,10 +159,12 @@ fn micros(time: Micros<u32>) -> String {
     }
 }
 
-/// A time in its largest whole unit: `0 s`, `250 ms`, `5 s`.
+/// A time in its largest whole unit: `0 s`, `250 ms`, `5 s`, `24 h`.
 fn millis(time: Millis<u32>) -> String {
     let time = time.get();
-    if time.is_multiple_of(1_000) {
+    if time > 0 && time.is_multiple_of(3_600_000) {
+        format!("{} h", time / 3_600_000)
+    } else if time.is_multiple_of(1_000) {
         format!("{} s", time / 1_000)
     } else {
         format!("{time} ms")
@@ -183,6 +188,8 @@ mod tests {
             PowerError::VoltageAbove { max: Volt::milli(21_000) }.words(),
             "The allowed voltage can be up to 21 V"
         );
+        let after = PowerError::OffAfterRange { min: Millis::new(1_000), max: Millis::new(86_400_000) };
+        assert_eq!(after.words(), "The time until the plug goes off must be 1 s to 24 h");
         assert!(PowerError::Unknown(99).words().ends_with("refusal 99"));
     }
 

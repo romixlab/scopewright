@@ -5,6 +5,7 @@
 //! starts no script itself: it tells the session how the timeline plays (`play`), and the session starts what play
 //! meets. Every change is a command of `scripts.entries` or `view`, so an agent does the same.
 
+mod armed;
 mod bench;
 mod calls;
 mod caption;
@@ -15,12 +16,17 @@ mod flags;
 mod known;
 mod lane;
 mod menu;
+mod needs;
 mod open;
 mod play;
 mod stretch;
 mod track;
+mod when;
 
+pub use bench::{RUN_ON_BENCH, SHOW_RECORDING, STOP_BENCH};
+pub use caption::NEXT;
 pub use card::{PLAY_WITHOUT, RUN_THEM};
+pub use checks::CHECK_MENU;
 pub use design::{Pick, design, open_design, pick};
 pub use lane::SCRIPTS_LANE;
 pub use menu::{NEW_SCRIPT, PUT_MENU};
@@ -29,3 +35,4 @@ pub use play::Asker;
 pub use sw_script_api::{ScriptId, TextPlace};
 pub use sw_script_ui::STAGE;
 pub use track::{ScriptTrack, Stage};
+pub use when::{WHEN_MENU, WHILE_RECORDING};

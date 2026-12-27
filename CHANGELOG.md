@@ -8,6 +8,21 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Power panel and the timeline say when a plug is off because its set time ran out (PWR-1).
+- All sound tracks play together, mixed; M and S on their heads mute and solo them, like `view.solo` (FILE-19).
+- Scripts run over a span of the timeline: they start as play enters it and end as it leaves (SCR-13).
+- Scripts on the timeline show captions, wait for Next, and put the tiles back after their stretch (SCR-13).
+- Run the scripts of a selected span on the bench, with a new recording and each step's lateness (SCR-13).
+- Check a selected span of a track against limits; the lane shows the result, a report exports it (SCR-13).
+- `scopewright check FILE` runs a project's checks, exits with 0 or 1, and writes JSON or a report page (SCR-13).
+- Entries set to "while recording" start their scripts with a recording; scripts and agents show short notices (SCR-13).
+- A script's menu on the timeline sets it to run in play, while recording, or as a check (SCR-13).
+- What a script or agent tells the person shows as a toast with its name, never over a terminal (SCR-13).
+- The timeline's menus say why a script, a check or a bench run cannot be used there now (SCR-13).
+- The flag of a script that recordings start says what it waits for, and how often it fired (SCR-13).
+- The setting `start.script_tour` opens the demo with its tour as scripts, to read, change and copy (SCR-13).
+- `scripts.entries.here` also tells a script the playhead, whether the timeline plays and how fast, at rest too (SCR-13).
+- Example scripts for the timeline, a guide topic for agents, and a page about entries, benches, checks and triggers (SCR-13).
 - The agent cards start Claude, Codex, Gemini or a shell on any PC of the ssh settings too (AI-32).
 - A value that stays the same is drawn on up to now while its device is connected (REC-25).
 - Panels draw a device's value over the last seconds; a click shows a recorded moment on the timeline (TL-379).
@@ -15,6 +30,15 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Agents list the small lanes of panels, change their span and scale, and open a recorded moment (TL-379).
 - Values that open panels and the farm follow are live tracks, with a gap where nothing was followed (REC-25).
 - The Record panel's set-up shows each channel's average over time as a small lane, with its unit (REC-25).
+- The I2C tile draws the bus as wires, turns it on, scans it and says why it fails (I2C-4).
+- The I2C tile names, checks and adds chips, and takes register maps of the project and this PC (I2C-4, I2C-5).
+- The I2C tile sends one transaction without a row, and lists the last and the saved ones (I2C-4).
+- An I2C chip without a register map shows its bytes as a grid; named bytes become a map (I2C-5).
+- Register maps are read from and written to TOML files; a mistake is refused with its line (I2C-5).
+- An I2C register read on a timer records its values as a lane and shows them as a chart (I2C-6).
+- The I2C tile shows a chip's registers by name, from any register map of the app, project or PC (I2C-3).
+- A filter finds registers by name or address; groups nothing was read of are folded (I2C-3).
+- The I2C tile takes chips at 10-bit and reserved addresses, with their registers by name (I2C-3, I2C-4).
 - `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
 - `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
 - `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).
@@ -201,6 +225,13 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - Each large farm tile draws its dongle's current as a small lane with its lowest and highest value (DEV-35).
 - The GPIO panel draws each pin's level as a small lane, with a gap while the pin is off (GPIO-1).
+- Works with Portwright's next firmware, API 0.13.3; firmware 0.38.1 still connects (PWR-1, DEV-36).
+- The Pins panel says what is on the plug's CC line, and no longer names a side (DEV-2).
+- Takes wire_weaver 0.26.0 and ww_stdlib 0.28.0; older projects open as before (DEV-1).
+- Scripts on the timeline start on their time: play makes them ready up to 2 s ahead (SCR-13).
+- The I2C tile took the place of the I2C commander; its saved lists and saved layouts still open (I2C-1).
+- The I2C tile folds the settings of a running bus to one line and shows each chip once (I2C-4).
+- The register editor takes any register map, shows bits as cells and opens with no register picked (I2C-3).
 - The board in the Pins and Device panels and the dips of the Power panel grow with their tile (DEV-2).
 - The Portwright's picture is drawn from its KiCad file; a chip's pad lights with what it carries (DEV-39).
 - Scripts of an older project run only once brought in; each then asks as new (SCR-1).
@@ -240,7 +271,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - The Meter panel's lanes keep their values over a dongle restart, start empty and draw back flow below zero (PWR-2).
+- Muting, soloing or starting a recording while sound plays leaves no gap, and the recording keeps its start (FILE-19).
 - The registers of an I2C bus start with no chip: the person chooses it, and no BQ76952 is assumed (I2C-3).
+- One unreadable value of a bursts preset falls back alone and is named; the other presets stay (TL-15).
+- An agent's picture or video of an area hides link cards and menus of tiles it may not see (PLAT-82).
+- The button that stops a video stays in the bottom bar of a narrow window (PLAT-82).
 - Each view button of the device list opens its view, also a dongle's; one the firmware lacks is off (DEV-1).
 - The Meter panel's charts keep 8 s while the meter is recorded, and start empty (PWR-2).
 - The Meter panel says in a fixed place who feeds whom, and draws back flow under the zero line (PWR-2).

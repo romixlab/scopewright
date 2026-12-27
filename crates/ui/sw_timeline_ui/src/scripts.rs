@@ -11,12 +11,13 @@ use sw_script_track_ui::{ScriptTrack, Stage};
 
 /// The menus of a lane and of the selection, with the entries that put a script there.
 pub(crate) fn on_lanes(scripts: &ScriptTrack, commands: Commands, (lanes, spans): Menus) -> Menus {
+    let scripted = scripts.on_span();
     let on_span: SelectionActions = Box::new(move |selection| {
         let mut entries = spans.as_ref().map(|spans| spans(selection)).unwrap_or_default();
         let captures = commands.captures();
         let first = |track: &TrackId| Some(TrackRef { run: *runs_of(captures.store(), *track).first()?, track: *track });
         let tracks: Vec<TrackRef> = selection.tracks().unwrap_or_default().iter().filter_map(first).collect();
-        entries.extend(ScriptTrack::on_span(&commands, selection.range().and_then(session_span), &tracks));
+        entries.extend(scripted(&commands, selection.range().and_then(session_span), &tracks));
         entries
     });
     (Some(scripts.on_lanes(lanes)), Some(on_span))

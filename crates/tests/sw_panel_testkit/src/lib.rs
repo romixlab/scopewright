@@ -5,6 +5,6 @@
 mod bench;
 mod clock;
 
-pub use bench::{Bench, Opened, ROLE, shows, texts, until};
+pub use bench::{Bench, Opened, ROLE, shows, texts, until, until_some};
 pub use clock::HeldClock;
 pub use sw_ui_testkit::snapshot_options;

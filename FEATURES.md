@@ -201,10 +201,10 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - ✅ [I2C-1 Commander](features/i2c/I2C-1-commander.md): Read, write and write-read transactions, saved per device.
 - ✅ [I2C-2 Transactions on the timeline](features/i2c/I2C-2-transactions-on-the-timeline.md): Every call the session sends to an I2C bus is a span on the bus's track, from request to answer.
-- ✅ [I2C-3 Register editor in the commander](features/i2c/I2C-3-register-editor-in-the.md): The commander's register view reads a chip's registers by name and writes them bit by bit, each read back after a write; BQ76952 for now.
-- 🚧 [I2C-4 Bus tile](features/i2c/I2C-4-bus-tile.md): One tile per bus turns it on, scans it, and says why it does not work.
+- ✅ [I2C-3 Register editor in the I2C tile](features/i2c/I2C-3-register-editor-in-the.md): The I2C tile reads a mapped chip's registers by name and writes them bit by bit, each read back after a write.
+- ✅ [I2C-4 Bus tile](features/i2c/I2C-4-bus-tile.md): One tile per bus turns it on, scans it, and says why it does not work.
 - 🚧 [I2C-5 Chips without a map, and map files](features/i2c/I2C-5-chips-without-a-map.md): A chip without a register map shows as a grid of bytes, and named bytes become a map file.
-- 📋 [I2C-6 A register on a timer](features/i2c/I2C-6-register-on-a-timer.md): A register read again and again is a source like an ADC channel, always recorded.
+- 🧪 [I2C-6 A register on a timer](features/i2c/I2C-6-register-on-a-timer.md): A register read again and again is a source like an ADC channel, always recorded.
 
 ## GPIO (`GPIO`)
 
@@ -346,7 +346,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-15 Exports](features/file/FILE-15-exports.md): What a view shows is written to a file of other programs, exactly, by command and from one window for every view.
 - ✅ [FILE-16 Export a series](features/file/FILE-16-series-export.md): A numeric track is written to a file, exactly, as CSV, Excel or tab-separated text, and as sound or NPY.
 - ✅ [FILE-17 Export items](features/file/FILE-17-items-export.md): Any track of items is written to a file, a row per item with a column per field, as CSV, Excel or JSON.
-- ✅ [FILE-19 Channel tracks play together](features/file/FILE-19-channel-tracks-play-together.md): A recording whose channels have a track each plays as one sound, each channel on its side; tracks can be left out by command.
+- ✅ [FILE-19 Channel tracks play together](features/file/FILE-19-channel-tracks-play-together.md): All sound tracks play together, mixed; M and S on their heads and two commands mute and solo them, kept with the project.
 - 🧪 [FILE-20 Export as Arrow](features/file/FILE-20-arrow-export.md): Samples and events are written as an Arrow file with stored numbers, scale, unit, runs and gaps, for Polars and pandas.
 - 🧪 [FILE-21 Export from the command line](features/file/FILE-21-export-command.md): `scopewright export` writes a track of a project's file, or of a project open in the app, as a file of other programs or to a pipe.
 

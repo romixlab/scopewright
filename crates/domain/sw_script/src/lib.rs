@@ -42,6 +42,7 @@ pub mod run;
 mod run_guard;
 pub mod run_host;
 pub mod safe;
+pub mod shipped;
 mod since;
 pub mod stays;
 pub mod stopping;

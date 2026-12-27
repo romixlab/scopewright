@@ -3,8 +3,8 @@
 
 use crate::course::{Course, Way};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
-use sw_api_types::{EntryRef, SessionTime};
-use sw_script_api::{EntryPasses, EntryPlace, EntryRuns, EntrySkipped, EntryWays, EntryWhen, ScriptId};
+use sw_api_types::{EntryRef, SessionTime, TimeRange};
+use sw_script_api::{EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, ScriptId};
 use sw_view_api::PlayTold;
 use ww_si::Nanos;
 
@@ -53,7 +53,7 @@ pub enum LeftWhy {
     Passed,
     /// Play went on elsewhere.
     Jumped,
-    /// Nothing plays it any more: the project closed, or the entries were switched off.
+    /// Nothing holds it any more: the entries were stopped or switched off, it was taken away, or its script did not start.
     Over,
 }
 
@@ -64,8 +64,6 @@ pub struct Due {
     pub left: Vec<Left>,
     /// To start, in their order.
     pub starts: Vec<Met>,
-    /// Met and not started.
-    pub skipped: Vec<(EntryRef, EntrySkipped)>,
     /// The entry whose start was one too many within a second.
     pub circling: Option<EntryRef>,
 }
@@ -76,6 +74,12 @@ pub struct Engine {
     course: Option<Course>,
     /// The way up to which every entry was met.
     done: Way,
+    /// Play began, or began elsewhere, and nothing was taken since.
+    is_fresh: bool,
+    /// The stretches play is in. A pause leaves none.
+    inside: BTreeSet<EntryRef>,
+    /// Those left by something else than play, until they are taken.
+    over: Vec<EntryRef>,
     /// The entries this play started that run once per play.
     once: BTreeSet<EntryRef>,
     /// When the last starts were, oldest first.
@@ -87,7 +91,7 @@ impl Engine {
     pub fn told(&mut self, told: PlayTold) {
         match told {
             PlayTold::Playing(course) if self.is_news(course.when) => {
-                (self.course, self.done) = (Course::new(course), -1);
+                (self.course, self.done, self.is_fresh) = (Course::new(course), -1, true);
                 self.once.clear();
             }
             PlayTold::Corrected(told) if self.is_news(told.when) => {
@@ -95,6 +99,7 @@ impl Engine {
                     self.course = None;
                     return;
                 };
+                self.is_fresh |= self.course.is_none();
                 self.done = self.course.map_or(-1, |was| {
                     // what was due and not taken yet stays due; what the new course has passed already is due now
                     let lag = self.done.saturating_sub(was.way(told.when));
@@ -107,9 +112,14 @@ impl Engine {
         }
     }
 
+    /// How it plays; `None` at rest.
+    pub const fn course(&self) -> Option<&Course> {
+        self.course.as_ref()
+    }
+
     /// Whether the timeline plays.
     pub const fn plays(&self) -> bool {
-        self.course.is_some()
+        self.course().is_some()
     }
 
     /// Forgets how often entries started lately: the person switched them on again.
@@ -117,14 +127,44 @@ impl Engine {
         self.starts.clear();
     }
 
-    /// When the next of `entries` is due; `None` when none is, or the timeline does not play.
+    /// Whether play is in the stretch `entry`.
+    pub fn is_in(&self, entry: EntryRef) -> bool {
+        self.inside.contains(&entry)
+    }
+
+    /// Whether play is in no stretch, and none waits to be told as left.
+    pub fn is_out(&self) -> bool {
+        self.inside.is_empty() && self.over.is_empty()
+    }
+
+    /// Leaves the stretch `entry`, if play is in it: play comes into it again at its edge, or when it begins inside.
+    pub fn leave(&mut self, entry: EntryRef) {
+        if self.inside.remove(&entry) {
+            self.over.push(entry);
+        }
+    }
+
+    /// Leaves every stretch, as [Self::leave] does one.
+    pub fn leave_all(&mut self) {
+        self.over.extend(std::mem::take(&mut self.inside));
+    }
+
+    /// Forgets the stretches play was in, without telling them as left: nobody is there to end their runs.
+    pub fn forget(&mut self) {
+        self.inside.clear();
+        self.over.clear();
+    }
+
+    /// When the next of `entries` starts or is left; `None` when none is, or the timeline does not play.
     pub fn next_due(&self, entries: &[Entry]) -> Option<SessionTime> {
         let course = self.course.as_ref()?;
-        let ways = entries
-            .iter()
-            .filter(|entry| self.may_meet(course, entry))
-            .filter_map(|entry| meets(course, entry, self.done));
-        ways.min().map(|way| course.when(way))
+        let next = |entry: &Entry| {
+            let start = self.next_start(course, entry, self.done);
+            let end = span_of(entry).filter(|_| self.is_in(entry.entry));
+            let end = end.and_then(|span| course.goes_out_of(&course.reach(span), self.done));
+            start.into_iter().chain(end).min()
+        };
+        entries.iter().filter_map(next).min().map(|way| course.when(way))
     }
 
     /// The entries due after `now` and within `ahead` of it, the next first, each once.
@@ -134,53 +174,116 @@ impl Engine {
         let done = self.done.max(course.way(now));
         let mut coming: Vec<(Way, Entry)> = entries
             .iter()
-            .filter(|entry| matches!(entry.place, EntryPlace::Moment(_)) && self.may_meet(&course, entry))
-            .filter_map(|entry| Some((meets(&course, entry, done)?, *entry)))
+            .filter_map(|entry| Some((self.next_start(&course, entry, done)?, *entry)))
             .filter(|(way, _)| course.when(*way) <= last)
             .collect();
         coming.sort_by_key(|(way, entry)| (*way, entry.entry));
-        let met = |(way, entry)| Met { entry, planned: course.when(way), speed: course.told().speed };
-        coming.into_iter().map(met).collect()
+        coming.into_iter().map(|(way, entry)| met(&course, (way, entry))).collect()
     }
 
-    /// What of `entries` became due up to `now`, each once: of passes of a loop that went by meanwhile the last counts.
+    /// What of `entries` became due up to `now`, each once: of passes of a loop that went by meanwhile the last counts. A
+    /// stretch play came into and left meanwhile starts nothing. One that is no more among `entries` is left.
     pub fn take_due(&mut self, entries: &[Entry], now: SessionTime) -> Due {
-        let Some(course) = self.course else { return Due::default() };
-        let way = course.way(now);
-        let mut met: BTreeMap<(Way, EntryRef), Entry> = BTreeMap::new();
-        for entry in entries.iter().filter(|entry| self.may_meet(&course, entry)) {
-            if let Some(at) = last_met(&course, entry, (self.done, way)) {
-                met.insert((at, entry.entry), *entry);
+        let mut due = Due { left: self.take_over(entries), ..Due::default() };
+        let Some(course) = self.course else { return due };
+        let to = course.way(now).max(self.done);
+        let mut starts: BTreeMap<(Way, EntryRef), Entry> = BTreeMap::new();
+        for entry in entries {
+            let start = match span_of(entry) {
+                Some(span) => {
+                    let (left, start) = self.turn(&course, (entry, span), to);
+                    if let Some(why) = left {
+                        self.inside.remove(&entry.entry);
+                        due.left.push(Left { entry: entry.entry, why });
+                    }
+                    start
+                }
+                None => last_met(&course, entry, (self.done, to)),
+            };
+            if let Some(at) = start.filter(|_| self.may_start(&course, entry)) {
+                starts.insert((at, entry.entry), *entry);
             }
         }
-        self.done = self.done.max(way);
-        let mut due = Due::default();
-        for ((at, id), entry) in met {
-            if matches!(entry.place, EntryPlace::Stretch(_) | EntryPlace::OnTrack { .. } | EntryPlace::Unknown(_)) {
-                due.skipped.push((id, EntrySkipped::Stretch));
-                continue;
-            }
+        if self.is_fresh {
+            // the stretches play goes on in are those of this play
+            let goes_on = |entry: &&Entry| entry.when.passes == EntryPasses::Once && self.inside.contains(&entry.entry);
+            self.once.extend(entries.iter().filter(goes_on).map(|entry| entry.entry));
+        }
+        (self.done, self.is_fresh) = (to, false);
+        for ((at, id), entry) in starts {
             if self.is_circle(now) {
                 due.circling = Some(id);
                 break;
             }
-            if entry.when.passes == EntryPasses::Once {
-                self.once.insert(id);
-            }
-            due.starts.push(Met { entry, planned: course.when(at), speed: course.told().speed });
+            self.note_start(&entry);
+            due.starts.push(met(&course, (at, entry)));
         }
         due
+    }
+
+    /// The stretches that something else than play left, with those that are not among `entries` any more.
+    fn take_over(&mut self, entries: &[Entry]) -> Vec<Left> {
+        let mut over = std::mem::take(&mut self.over);
+        if !self.inside.is_empty() {
+            let is_there = |entry: &&Entry| entry.when.runs == EntryRuns::InPlay && span_of(entry).is_some();
+            let there: BTreeSet<EntryRef> = entries.iter().filter(is_there).map(|entry| entry.entry).collect();
+            over.extend(self.inside.extract_if(.., |entry| !there.contains(entry)));
+        }
+        over.into_iter().map(|entry| Left { entry, why: LeftWhy::Over }).collect()
+    }
+
+    /// Whether play left the stretch `entry` over `span` since the last look and why, and the way at which it came in
+    /// after that; play has gone the way `to`.
+    fn turn(&self, course: &Course, (entry, span): (&Entry, TimeRange), to: Way) -> (Option<LeftWhy>, Option<Way>) {
+        let began = self.done.saturating_add(1);
+        let reach = course.reach(span);
+        // a stretch for the one way is no place for play the other way
+        let held = |way| reach.held_since(way).filter(|_| goes(course, entry));
+        let since = held(to);
+        let came = since.filter(|since| *since > self.done);
+        if !self.is_in(entry.entry) {
+            // play that begins inside comes in there
+            return (None, came.or_else(|| since.filter(|_| self.is_fresh).map(|_| began)));
+        }
+        if self.is_fresh && held(began).is_none() {
+            return (Some(LeftWhy::Jumped), came);
+        }
+        // it was in it already where play went on
+        let last = if self.is_fresh { began } else { self.done };
+        if since.is_some_and(|since| since <= last) {
+            return (None, None);
+        }
+        (Some(LeftWhy::Passed), came)
+    }
+
+    /// Notes that `entry` starts.
+    fn note_start(&mut self, entry: &Entry) {
+        if entry.when.passes == EntryPasses::Once {
+            self.once.insert(entry.entry);
+        }
+        if span_of(entry).is_some() {
+            self.inside.insert(entry.entry);
+        }
+    }
+
+    /// The first way after `done` at which `entry` starts.
+    fn next_start(&self, course: &Course, entry: &Entry, done: Way) -> Option<Way> {
+        if !self.may_start(course, entry) {
+            return None;
+        }
+        match span_of(entry) {
+            Some(span) => course.comes_into(&course.reach(span), done),
+            None => meets(course, entry, done),
+        }
     }
 
     fn is_news(&self, when: SessionTime) -> bool {
         self.course.is_none_or(|course| course.told().when <= when)
     }
 
-    /// Whether this play may meet `entry` at all.
-    fn may_meet(&self, course: &Course, entry: &Entry) -> bool {
-        entry.when.runs == EntryRuns::InPlay
-            && (!course.is_backwards() || entry.when.ways == EntryWays::Both)
-            && !self.once.contains(&entry.entry)
+    /// Whether this play may start `entry` at all.
+    fn may_start(&self, course: &Course, entry: &Entry) -> bool {
+        entry.when.runs == EntryRuns::InPlay && goes(course, entry) && !self.once.contains(&entry.entry)
     }
 
     /// Notes a start at `now`; whether it is one too many.
@@ -193,19 +296,30 @@ impl Engine {
     }
 }
 
-/// The place where play meets `entry`: a stretch at the end it comes to first.
-fn place(course: &Course, entry: &Entry) -> Option<SessionTime> {
+/// Whether `entry` runs the way `course` plays.
+fn goes(course: &Course, entry: &Entry) -> bool {
+    !course.is_backwards() || entry.when.ways == EntryWays::Both
+}
+
+/// The start of an entry at a way of `course`.
+fn met(course: &Course, (way, entry): (Way, Entry)) -> Met {
+    Met { entry, planned: course.when(way), speed: course.told().speed }
+}
+
+/// The span of an entry that play goes through; `None` for one at a time.
+const fn span_of(entry: &Entry) -> Option<TimeRange> {
     match entry.place {
-        EntryPlace::Moment(at) => Some(at),
-        EntryPlace::Stretch(span) if course.is_backwards() => Some(span.end),
-        EntryPlace::Stretch(span) => Some(span.start),
-        // a check is not played
-        EntryPlace::OnTrack { .. } | EntryPlace::Unknown(_) => None,
+        EntryPlace::Stretch(span) => Some(span),
+        _ => None,
     }
 }
 
+/// The first way after `done` at which play meets `entry` at its time. A check is not played.
 fn meets(course: &Course, entry: &Entry, done: Way) -> Option<Way> {
-    course.meets(place(course, entry)?, done)
+    match entry.place {
+        EntryPlace::Moment(at) => course.meets(at, done),
+        _ => None,
+    }
 }
 
 /// The last way after `done` and up to `way` at which play met `entry`.
@@ -219,155 +333,4 @@ fn last_met(course: &Course, entry: &Entry, (done, way): (Way, Way)) -> Option<W
 }
 
 #[cfg(test)]
-mod tests {
-    use super::*;
-    use sw_api_types::TimeRange;
-    use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
-    use sw_view_api::PlayCourse;
-
-    fn time(at: i64) -> SessionTime {
-        SessionTime::new(Nanos::new(at))
-    }
-
-    fn id(ordinal: u64) -> EntryRef {
-        EntryRef::Project(ProjectRef { project: ProjectId([1; 16]), ordinal })
-    }
-
-    fn moment(number: u64, at: i64) -> Entry {
-        let when = EntryWhen {
-            runs: EntryRuns::InPlay,
-            ways: EntryWays::Forwards,
-            passes: EntryPasses::Each,
-        };
-        Entry {
-            entry: id(number),
-            script: ScriptId(1),
-            place: EntryPlace::Moment(time(at)),
-            when,
-        }
-    }
-
-    /// Play from `at`, told at the host time `when`.
-    fn plays((at, when): (i64, i64), speed: i8) -> PlayCourse {
-        PlayCourse {
-            at: time(at),
-            when: time(when),
-            speed,
-            looped: None,
-            until: None,
-            asked_by: None,
-        }
-    }
-
-    fn started(due: &Due) -> Vec<(EntryRef, i64)> {
-        due.starts.iter().map(|met| (met.entry.entry, met.planned.raw())).collect()
-    }
-
-    #[test]
-    fn play_starts_each_moment_it_crosses() {
-        let (mut engine, entries) = (Engine::default(), [moment(1, 100), moment(2, 150), moment(3, 50)]);
-        assert_eq!(engine.next_due(&entries), None, "nothing plays");
-        engine.told(PlayTold::Playing(plays((100, 1000), 1)));
-        assert_eq!(engine.next_due(&entries), Some(time(1000)), "the one it starts on");
-        assert_eq!(started(&engine.take_due(&entries, time(1000))), [(id(1), 1000)]);
-        assert_eq!(engine.next_due(&entries), Some(time(1050)));
-        assert_eq!(started(&engine.take_due(&entries, time(1049))), []);
-        assert_eq!(started(&engine.take_due(&entries, time(1300))), [(id(2), 1050)], "late, and when it was to start");
-        assert_eq!(engine.next_due(&entries), None);
-    }
-
-    #[test]
-    fn a_jump_skips_what_lies_between() {
-        let (mut engine, entries) = (Engine::default(), [moment(1, 50), moment(2, 150)]);
-        engine.told(PlayTold::Playing(plays((0, 1000), 1)));
-        engine.told(PlayTold::Playing(plays((100, 1010), 1)));
-        assert_eq!(started(&engine.take_due(&entries, time(1100))), [(id(2), 1060)]);
-    }
-
-    #[test]
-    fn a_correction_skips_nothing_and_starts_nothing_twice() {
-        let (mut engine, entries) = (Engine::default(), [moment(1, 50), moment(2, 150)]);
-        engine.told(PlayTold::Playing(plays((0, 1000), 1)));
-        // the sound was 60 ahead of where the course said 10
-        engine.told(PlayTold::Corrected(plays((70, 1010), 1)));
-        assert_eq!(started(&engine.take_due(&entries, time(1010))), [(id(1), 990)], "passed on the way");
-        // and now behind: it crosses 50 again
-        engine.told(PlayTold::Corrected(plays((40, 1020), 1)));
-        assert_eq!(started(&engine.take_due(&entries, time(1100))), []);
-        assert_eq!(started(&engine.take_due(&entries, time(1130))), [(id(2), 1130)]);
-    }
-
-    #[test]
-    fn a_pause_starts_nothing_and_old_news_counts_for_nothing() {
-        let (mut engine, entries) = (Engine::default(), [moment(1, 50)]);
-        engine.told(PlayTold::Playing(plays((0, 1000), 1)));
-        engine.told(PlayTold::Playing(plays((49, 900), 1)));
-        assert_eq!(engine.next_due(&entries), Some(time(1050)), "the later one was told first");
-        engine.told(PlayTold::Paused);
-        assert_eq!(engine.take_due(&entries, time(2000)), Due::default());
-    }
-
-    #[test]
-    fn a_loop_starts_at_each_pass_and_once_per_play_only_once() {
-        let mut once = moment(2, 130);
-        once.when.passes = EntryPasses::Once;
-        let (mut engine, entries) = (Engine::default(), [moment(1, 120), once]);
-        let looped = Some(TimeRange { start: time(100), end: time(200) });
-        engine.told(PlayTold::Playing(PlayCourse { looped, ..plays((100, 1000), 1) }));
-        assert_eq!(started(&engine.take_due(&entries, time(1050))), [(id(1), 1020), (id(2), 1030)]);
-        assert_eq!(started(&engine.take_due(&entries, time(1150))), [(id(1), 1120)]);
-        assert_eq!(started(&engine.take_due(&entries, time(1450))), [(id(1), 1420)], "passes that went by count once");
-        engine.told(PlayTold::Playing(PlayCourse { looped, ..plays((100, 1500), 1) }));
-        assert_eq!(started(&engine.take_due(&entries, time(1550))), [(id(1), 1520), (id(2), 1530)], "a new play");
-    }
-
-    #[test]
-    fn backwards_meets_only_what_runs_both_ways() {
-        let mut both = moment(2, 40);
-        both.when.ways = EntryWays::Both;
-        let (mut engine, entries) = (Engine::default(), [moment(1, 50), both]);
-        engine.told(PlayTold::Playing(plays((100, 1000), -2)));
-        let due = engine.take_due(&entries, time(1100));
-        assert_eq!(started(&due), [(id(2), 1030)]);
-        assert_eq!(due.starts[0].speed, -2);
-    }
-
-    #[test]
-    fn what_comes_within_a_time_is_known_ahead() {
-        let (mut engine, entries) = (Engine::default(), [moment(1, 150), moment(2, 120), moment(3, 400), moment(4, 90)]);
-        let coming = |engine: &Engine, now, ahead| -> Vec<_> {
-            let met = engine.coming(&entries, time(now), Nanos::new(ahead)).into_iter();
-            met.map(|met| (met.entry.entry, met.planned.raw())).collect()
-        };
-        assert_eq!(coming(&engine, 1000, 500), [], "nothing plays");
-        engine.told(PlayTold::Playing(plays((100, 1000), 1)));
-        assert_eq!(coming(&engine, 1000, 100), [(id(2), 1020), (id(1), 1050)], "the next first, none behind it");
-        assert_eq!(coming(&engine, 1030, 270), [(id(1), 1050), (id(3), 1300)]);
-        assert_eq!(coming(&engine, 1030, 269), [(id(1), 1050)]);
-    }
-
-    #[test]
-    fn a_stretch_is_said_to_be_skipped() {
-        let mut stretch = moment(1, 0);
-        stretch.place = EntryPlace::Stretch(TimeRange { start: time(20), end: time(40) });
-        let mut engine = Engine::default();
-        engine.told(PlayTold::Playing(plays((0, 1000), 1)));
-        assert_eq!(engine.take_due(&[stretch], time(1030)).skipped, [(id(1), EntrySkipped::Stretch)]);
-    }
-
-    #[test]
-    fn an_entry_that_jumps_back_before_itself_is_a_circle() {
-        let (mut engine, entries) = (Engine::default(), [moment(1, 10)]);
-        for round in 0..8 {
-            engine.told(PlayTold::Playing(plays((0, round * 100), 1)));
-            let due = engine.take_due(&entries, time(round * 100 + 50));
-            assert_eq!((due.starts.len(), due.circling), (1, None), "round {round}");
-        }
-        engine.told(PlayTold::Playing(plays((0, 800), 1)));
-        let due = engine.take_due(&entries, time(850));
-        assert_eq!((due.starts.len(), due.circling), (0, Some(id(1))));
-        engine.start_over();
-        engine.told(PlayTold::Playing(plays((0, 900), 1)));
-        assert_eq!(engine.take_due(&entries, time(950)).starts.len(), 1);
-    }
-}
+mod tests;

@@ -38,7 +38,7 @@ pub(crate) fn run(
 /// Does what was `chosen`, as [run] says.
 #[cfg(not(target_arch = "wasm32"))]
 fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): (&egui::Ui, Session<'_>), chosen: &Chosen, drawn: &Drawn) {
-    let (ctx, (commands, ..)) = (ui.ctx(), session);
+    let (ctx, (commands, heads, _)) = (ui.ctx(), session);
     let store = drawn.captures.store();
     analyses.poll(ctx);
     toasts::show(ctx);
@@ -55,7 +55,7 @@ fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): 
     {
         match lane_asks::chosen_on_lane(commands, entry) {
             Some(asked) => ask::tell(ctx, asked),
-            None => analyses.choose(entry, store),
+            None => analyses.choose(entry, (commands, heads, store)),
         }
     }
     if let Some(unsaved) = &chosen.1 {

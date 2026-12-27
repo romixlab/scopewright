@@ -4,7 +4,7 @@ use crate::{Arrangement, Layout, LayoutName, LayoutsError, Source, WIDGETS_MAX, 
 use std::collections::BTreeSet;
 
 /// The layout loaded now and the kinds of widget the app has.
-#[derive(Debug, Default)]
+#[derive(Debug, Clone, Default)]
 pub struct Current {
     layout: Layout,
     name: Option<LayoutName>,

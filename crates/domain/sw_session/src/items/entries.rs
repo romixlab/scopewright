@@ -5,8 +5,10 @@ use super::{ArgumentError, Editor, ItemError, Placed, ThreadError, edit_call, ne
 use crate::tapes::Tapes;
 use std::collections::BTreeSet;
 use sw_api_types::eventfull_core::{AnchorOwned, DeleteItem, ItemEditOwned, OnOwned, ProjectModel, TypedItemOwned, UserItemOwned};
-use sw_api_types::{EntryRef, LookupError, TargetOwned, TimeRange, TrackRef};
+use sw_api_types::{EntryRef, LookupError, SessionTime, TargetOwned, TimeRange, TrackRef};
+use sw_items::project_script::{SCRIPT_NAME_MAX, StoredScriptOwned};
 use sw_items::script_entry::{self, SCRIPT_ENTRY_PATH, ScriptEntryOwned};
+use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 
 /// A script tied to a place, as its project holds it.
@@ -52,14 +54,14 @@ impl Tapes {
         entries
     }
 
-    /// The track `anchor` is on.
+    /// The track `anchor` is on: in the run it lies over, else in the first one that has it.
     fn track_of(&self, anchor: &AnchorOwned) -> Option<TrackRef> {
-        if !matches!(anchor.on, OnOwned::Track(_)) {
+        let OnOwned::Track(id) = anchor.on else {
             return None;
-        }
+        };
         match self.targets_of(std::slice::from_ref(anchor)).pop()?? {
             TargetOwned::Track(track) | TargetOwned::Stretch { track, .. } => Some(track),
-            _ => None,
+            _ => self.first_of(id),
         }
     }
 
@@ -73,6 +75,28 @@ impl Tapes {
         let clock = self.captures().saved_clock();
         let entry = self.edit(by, |model, at| new_item(at, vec![spot.anchor(model, (by.now, clock))?], None, payload))?;
         placed(entry)
+    }
+
+    /// Puts `scripts` and an entry over each of `stretches` as the app's own, for a project the app makes with a tour: no undo
+    /// meets them, and they are no unsaved changes. `now` is when.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::bring_in] and [Self::put_entry]; what was put before stays then.
+    pub fn bring_tour(
+        &mut self,
+        scripts: &[(MaxLen<String, SCRIPT_NAME_MAX>, StoredScriptOwned)],
+        stretches: &[(TimeRange, ScriptEntryOwned)],
+        now: SessionTime,
+    ) -> Result<(), ItemError> {
+        self.bring_own(scripts)?;
+        let (app, clock) = (self.captures().actor(), self.captures().saved_clock());
+        for (range, entry) in stretches {
+            let (payload, spot) = (payload(entry)?, self.spot(&TargetOwned::Range(*range), now)?);
+            let put = |model: &ProjectModel, at| new_item(at, vec![spot.anchor(model, (now, clock))?], None, payload);
+            self.captures().store().call_made_as(app, put)?;
+        }
+        Ok(())
     }
 
     /// Makes `edit` of the entry `id` read as `base`; the edit that did it.
@@ -145,8 +169,8 @@ mod tests {
     use sw_api_types::ActorId;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
     use sw_capture::Captures;
+    use sw_items::project_script::ScriptPurpose;
     use sw_items::script_entry::{EntryPasses, EntryRuns, EntryWays};
-    use ww_api::prelude::MaxLen;
 
     const BY: ActorId = ActorId(1);
 
@@ -231,6 +255,39 @@ mod tests {
     }
 
     #[test]
+    fn an_entry_where_its_track_has_no_data_keeps_the_track() {
+        let mut tapes = tapes();
+        let lane = tapes.record_act(&act(2, 10), doer("agent")).expect("an act");
+        let track = TrackRef { run: lane.at.run, track: lane.track };
+        let before = TimeRange { start: at(-60), end: at(-50) };
+        tapes.put_entry(by(), &TargetOwned::Stretch { track, range: before }, &script(1)).expect("put");
+        let told: Vec<_> = tapes.entries().iter().map(|entry| (entry.track, entry.range)).collect();
+        assert_eq!(told, [(Some(track), Some(before))]);
+    }
+
+    #[test]
+    fn a_check_moves_to_another_stretch_of_its_track_and_undo_puts_it_back() {
+        let mut tapes = tapes();
+        let lane = tapes.record_act(&act(2, 10), doer("agent")).expect("an act");
+        tapes.record_act(&act(2, 90), doer("agent")).expect("an act");
+        let track = TrackRef { run: lane.at.run, track: lane.track };
+        let stretch = |start, end| TimeRange { start: at(start), end: at(end) };
+        let on = |range| TargetOwned::Stretch { track, range };
+        let check = ScriptEntryOwned { runs: EntryRuns::AsCheck, ..script(1) };
+        let id = tapes.put_entry(by(), &on(stretch(12, 20)), &check).expect("put").item;
+        let base = tapes.entries()[0].version;
+        let edit = EntryEdit { to: Some(on(stretch(40, 60))), entry: None };
+        tapes.change_entry(by(), (id, base), edit).expect("moved");
+        let told = |tapes: &Tapes| tapes.entries().iter().map(|entry| (entry.track, entry.range)).collect::<Vec<_>>();
+        assert_eq!(told(&tapes), [(Some(track), Some(stretch(40, 60)))]);
+        assert_eq!(tapes.entries()[0].entry, check, "a move leaves the rest");
+        tapes.undo(by()).expect("undone");
+        assert_eq!(told(&tapes), [(Some(track), Some(stretch(12, 20)))]);
+        tapes.undo(by()).expect("undone");
+        assert!(tapes.entries().is_empty(), "and takes it off");
+    }
+
+    #[test]
     fn an_entry_sits_on_no_item() {
         let refused = tapes().put_entry(
             by(),
@@ -238,5 +295,31 @@ mod tests {
             &script(1),
         );
         assert!(matches!(refused, Err(ItemError::Argument(ArgumentError::UnknownTarget))), "{refused:?}");
+    }
+
+    #[test]
+    fn a_tour_of_the_apps_is_no_change_and_no_undo_meets_it() {
+        let mut tapes = tapes();
+        assert!(!tapes.unstored(), "a new project");
+        let shipped = StoredScriptOwned {
+            id: 1,
+            used_as: ScriptPurpose::Program,
+            revision: 1,
+            text: MaxLen::new("print(1);".to_owned()).expect("short"),
+        };
+        let name = MaxLen::new("tour".to_owned()).expect("short");
+        let range = TimeRange { start: at(10), end: at(20) };
+        tapes.bring_tour(&[(name, shipped.clone())], &[(range, script(1))], at(5)).expect("put");
+        let read = tapes.entries();
+        assert_eq!(read.iter().map(|entry| (entry.range, entry.entry.script)).collect::<Vec<_>>(), [(Some(range), 1)]);
+        let scripts = tapes.scripts();
+        assert_eq!((scripts.scripts[0].value.clone(), scripts.given), (shipped, 1));
+        assert!(!tapes.unstored(), "nothing to save");
+        assert!(tapes.undo(by()).is_err(), "nothing of the person's to take back");
+        // it is there to change and to remove, as any entry
+        tapes.remove_entries(by(), &[read[0].id]).expect("the person takes it out");
+        assert!(tapes.entries().is_empty() && tapes.unstored());
+        tapes.undo(by()).expect("and back");
+        assert_eq!(tapes.entries().len(), 1);
     }
 }

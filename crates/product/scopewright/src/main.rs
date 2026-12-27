@@ -5,6 +5,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 mod chart_cli;
+#[cfg(not(target_arch = "wasm32"))]
 mod check_cli;
 #[cfg(not(target_arch = "wasm32"))]
 mod cli;

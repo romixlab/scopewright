@@ -28,6 +28,7 @@
 //! every_ms = 100
 //! ```
 
+use crate::address::ChipAddress;
 use crate::control::{SPEED_MAX, SPEED_MIN, STRETCH_MAX};
 use crate::names::Bus;
 use crate::saved::{Saved, SavedError};
@@ -37,13 +38,12 @@ use serde::{Deserialize, Serialize};
 use sw_library_api::{I2C_TRANSACTIONS_MAX, I2cTransactionOwned, ID_MAX, NAME_MAX};
 use sw_regmap::RegisterWidth;
 use sw_regmap::addresses::{ADDRESS_MAX, ADDRESS_MIN};
-use ww_i2c::I2cAddress;
 use ww_si::{Bytes, Hz, Millis};
 
 /// Most bytes of a bus's file.
 pub const FILE_MAX: Bytes<u64> = Bytes::new(256 * 1024);
-/// Most chips of one bus: one at each address a chip can have.
-pub const CHIPS_MAX: usize = (ADDRESS_MAX - ADDRESS_MIN + 1) as usize;
+/// Most chips of one bus: as many as it has 7-bit addresses.
+pub const CHIPS_MAX: usize = 128;
 /// Most saved transactions of one bus.
 pub const TRANSACTIONS_MAX: usize = I2C_TRANSACTIONS_MAX;
 /// Most registers read on a timer on one bus.
@@ -80,8 +80,8 @@ pub struct BusFile {
 /// A chip of a bus as a person keeps it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct BusChip {
-    /// Its 7-bit address.
-    pub address: u8,
+    /// Its address, of 7 bits or of 10.
+    pub address: ChipAddress,
     /// What a person called it; may be empty.
     pub name: String,
     /// The id of its register map; `None` for a chip without one.
@@ -93,7 +93,7 @@ pub struct BusChip {
 /// A register that was read on a timer.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RegisterTimer {
-    /// The 7-bit address of its chip, which has a map.
+    /// The 7-bit address of its chip, which has a map; [ADDRESS_MIN] to [ADDRESS_MAX].
     pub address: u8,
     /// Its name in that map.
     pub register: String,
@@ -127,8 +127,10 @@ pub enum Limit {
     Speed,
     /// The stretch timeout: 1 ms to [STRETCH_MAX].
     Stretch,
-    /// An address: [ADDRESS_MIN] to [ADDRESS_MAX], once each.
-    ChipAddress,
+    /// The addresses of the chips: once each.
+    ChipTwice,
+    /// The address of a timer: [ADDRESS_MIN] to [ADDRESS_MAX].
+    TimerAddress,
     /// The width of a register: 1 to 4 bytes.
     Width,
     /// A name, an id or the name of a register: too long, or empty where one is needed.
@@ -144,7 +146,8 @@ impl fmt::Display for Limit {
         match self {
             Self::Speed => write!(f, "the speed is {} to {} Hz", SPEED_MIN.get(), SPEED_MAX.get()),
             Self::Stretch => write!(f, "the stretch timeout is 1 to {} ms", STRETCH_MAX.get()),
-            Self::ChipAddress => write!(f, "a chip's address is 0x{ADDRESS_MIN:02X} to 0x{ADDRESS_MAX:02X}, and no two have the same"),
+            Self::ChipTwice => f.write_str("no two chips have the same address"),
+            Self::TimerAddress => write!(f, "a timer reads a chip at 0x{ADDRESS_MIN:02X} to 0x{ADDRESS_MAX:02X}"),
             Self::Width => f.write_str("a register is 1 to 4 bytes wide"),
             Self::Name => write!(f, "a name is at most {NAME_MAX} bytes, and a register's is not empty"),
             Self::Every => write!(f, "a register is read every {} to {} ms", EVERY_MIN.get(), EVERY_MAX.get()),
@@ -228,12 +231,9 @@ struct FileTimer {
     every: u32,
 }
 
-/// The 7-bit address of a chip that `text` names.
-fn chip_address(text: &str) -> Result<u8, FileError> {
-    match parse_address(text).map_err(FileError::Address)? {
-        I2cAddress::Seven(address) => Ok(address.value()),
-        I2cAddress::Ten(_) => Err(FileError::Limit(Limit::ChipAddress)),
-    }
+/// The address that `text` names.
+fn chip_address(text: &str) -> Result<ChipAddress, FileError> {
+    parse_address(text).map(ChipAddress::from).map_err(FileError::Address)
 }
 
 /// `Err` with `limit` unless `holds`.
@@ -247,13 +247,13 @@ impl BusFile {
         format!("files/i2c/{}/{}.toml", bus.role(), bus.path())
     }
 
-    /// The chip at the 7-bit address `address`.
-    pub fn chip(&self, address: u8) -> Option<&BusChip> {
+    /// The chip at `address`.
+    pub fn chip(&self, address: ChipAddress) -> Option<&BusChip> {
         self.chips.iter().find(|chip| chip.address == address)
     }
 
     /// The chip at `address` to change, made without a name and a map when there is none.
-    pub fn chip_mut(&mut self, address: u8) -> &mut BusChip {
+    pub fn chip_mut(&mut self, address: ChipAddress) -> &mut BusChip {
         let at = self.chips.partition_point(|chip| chip.address < address);
         if self.chips.get(at).is_none_or(|chip| chip.address != address) {
             let chip = BusChip {
@@ -337,22 +337,16 @@ impl BusFile {
     }
 
     fn check_chips(&self) -> Result<(), FileError> {
-        hold(self.chips.iter().all(|chip| is_an_address(chip.address)), Limit::ChipAddress)?;
-        hold(self.chips.is_sorted_by(|a, b| a.address < b.address), Limit::ChipAddress)?;
+        hold(self.chips.is_sorted_by(|a, b| a.address < b.address), Limit::ChipTwice)?;
         hold(self.chips.iter().all(|chip| chip.name.len() <= NAME_MAX), Limit::Name)?;
         let mut maps = self.chips.iter().filter_map(|chip| chip.map.as_ref());
         hold(maps.all(|map| (1..=ID_MAX).contains(&map.len())), Limit::Name)
     }
 }
 
-/// Whether a chip can have the 7-bit address `address`.
-fn is_an_address(address: u8) -> bool {
-    (ADDRESS_MIN..=ADDRESS_MAX).contains(&address)
-}
-
 impl RegisterTimer {
     fn check_limits(&self) -> Result<(), FileError> {
-        hold(is_an_address(self.address), Limit::ChipAddress)?;
+        hold((ADDRESS_MIN..=ADDRESS_MAX).contains(&self.address), Limit::TimerAddress)?;
         hold((1..=NAME_MAX).contains(&self.register.len()), Limit::Name)?;
         hold((EVERY_MIN..=EVERY_MAX).contains(&self.every), Limit::Every)
     }
@@ -374,7 +368,7 @@ impl TryFrom<FileChip> for BusChip {
 impl From<&BusChip> for FileChip {
     fn from(chip: &BusChip) -> Self {
         Self {
-            address: format!("0x{:02X}", chip.address),
+            address: chip.address.text(),
             name: chip.name.clone(),
             map: chip.map.clone(),
             width: chip.width.bytes(),
@@ -387,7 +381,7 @@ impl TryFrom<FileTimer> for RegisterTimer {
 
     fn try_from(timer: FileTimer) -> Result<Self, FileError> {
         Ok(Self {
-            address: chip_address(&timer.address)?,
+            address: chip_address(&timer.address)?.usual().ok_or(FileError::Limit(Limit::TimerAddress))?,
             register: timer.register,
             every: Millis::new(timer.every),
         })
@@ -409,6 +403,12 @@ mod tests {
     use super::*;
     use sw_library_api::I2cTransactionKindOwned;
     use ww_api::prelude::MaxLen;
+    use ww_i2c::I2cAddress;
+
+    /// The 7-bit address `number`.
+    fn at(number: u8) -> ChipAddress {
+        ChipAddress::seven(number).expect("7-bit")
+    }
 
     fn file() -> BusFile {
         let kind = I2cTransactionKindOwned::WriteRead {
@@ -431,8 +431,8 @@ mod tests {
             }],
             ..BusFile::default()
         };
-        file.chip_mut(0x68).name = "gyro".to_owned();
-        let supply = file.chip_mut(0x40);
+        file.chip_mut(at(0x68)).name = "gyro".to_owned();
+        let supply = file.chip_mut(at(0x40));
         (supply.map, supply.width) = (Some("ina226".to_owned()), RegisterWidth::Two);
         file
     }
@@ -449,10 +449,25 @@ mod tests {
     #[test]
     fn a_chip_is_kept_once_and_in_order() {
         let mut file = file();
-        file.chip_mut(0x40).name = "main supply".to_owned();
-        assert_eq!(file.chips.iter().map(|chip| chip.address).collect::<Vec<_>>(), [0x40, 0x68]);
-        assert_eq!(file.chip(0x40).map(|chip| chip.name.as_str()), Some("main supply"));
-        assert_eq!(file.chip(0x41), None);
+        file.chip_mut(at(0x40)).name = "main supply".to_owned();
+        assert_eq!(file.chips.iter().map(|chip| chip.address).collect::<Vec<_>>(), [at(0x40), at(0x68)]);
+        assert_eq!(file.chip(at(0x40)).map(|chip| chip.name.as_str()), Some("main supply"));
+        assert_eq!(file.chip(at(0x41)), None);
+    }
+
+    #[test]
+    fn a_chip_with_an_address_few_have_reads_back() {
+        let mut file = file();
+        let ten = ChipAddress::ten(0x068).expect("10-bit");
+        for address in [at(0x78), ten] {
+            file.chip_mut(address).map = Some("ina226".to_owned());
+        }
+        let text = file.text().expect("within the limits");
+        assert!(text.contains(r#"address = "0x78""#) && text.contains(r#"address = "0x068""#), "{text}");
+        let read = BusFile::parse(&text).expect("its own text");
+        assert_eq!(read, file);
+        assert_eq!(read.chip(at(0x68)).map(|chip| chip.name.as_str()), Some("gyro"), "10 bits are another chip");
+        assert_eq!(read.chip(ten).and_then(|chip| chip.map.as_deref()), Some("ina226"));
     }
 
     #[test]
@@ -473,8 +488,9 @@ mod tests {
         };
         assert_eq!(limit(|file| file.speed = Some(Hz::new(1_000_000))), Limit::Speed);
         assert_eq!(limit(|file| file.stretch_timeout = Some(Millis::new(0))), Limit::Stretch);
-        assert_eq!(limit(|file| file.chip_mut(0x78).name.clear()), Limit::ChipAddress);
-        assert_eq!(limit(|file| file.chip_mut(0x40).name = "x".repeat(NAME_MAX + 1)), Limit::Name);
+        assert_eq!(limit(|file| file.chips.reverse()), Limit::ChipTwice);
+        assert_eq!(limit(|file| file.timers[0].address = 0x78), Limit::TimerAddress);
+        assert_eq!(limit(|file| file.chip_mut(at(0x40)).name = "x".repeat(NAME_MAX + 1)), Limit::Name);
         assert_eq!(limit(|file| file.timers[0].every = Millis::new(9)), Limit::Every);
         assert_eq!(limit(|file| file.timers = vec![file.timers[0].clone(); TIMERS_MAX + 1]), Limit::Count);
     }

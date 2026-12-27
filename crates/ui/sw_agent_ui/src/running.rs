@@ -203,6 +203,7 @@ impl TerminalArea {
 impl Area for TerminalArea {
     fn ui(&mut self, ui: &mut Ui, links: &dyn Links) -> Option<LinkUse> {
         let answer = self.view.show(ui, &self.running.terminal, links);
+        sw_panels::notice::keep_clear(ui.ctx(), answer.response.rect.intersect(ui.clip_rect()));
         // A program that ended takes neither; its outcome says so.
         if !answer.bytes.is_empty()
             && let Err(error) = self.running.pty.send(&answer.bytes)

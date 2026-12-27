@@ -1,0 +1,8 @@
+format = "scopewright-regmap"
+version = 1
+id = "a"
+chip = "b"
+[[register]]
+address = "0x0"
+name = "c"
+bytes = 1

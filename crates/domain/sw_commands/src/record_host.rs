@@ -20,6 +20,7 @@ use sw_recording::waiting::WaitingLane;
 use sw_recording::{RecordHost, RecordedSession};
 use sw_session::Tapes;
 use sw_session_api::ChangeKind;
+use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use sw_session_host::mounts::Devices;
 use sw_session_host::recorders::Recorders;
@@ -119,6 +120,14 @@ impl RecordHost for Process {
         Self::session(self, cx)
     }
 
+    fn fixed_of(&self, cx: &CallContext) -> Result<(ProjectKey, Arc<Session>), Error> {
+        Self::fixed(self, cx)
+    }
+
+    async fn regmap(self: &Arc<Self>, cx: &CallContext, id: String) -> Result<sw_regmap::ChipMap, String> {
+        crate::regmaps::whole(self, cx, id).await.map_err(|why| why.to_string())
+    }
+
     fn note(&self, what: ChangeKind) {
         Self::note(self, what);
     }
@@ -137,7 +146,9 @@ pub(crate) async fn record(
     let of = process.fixed(cx)?;
     // a sound card listed but not open yet is opened for its recording
     let closed = sw_recording::record::connect(process, cx, &spec).await;
-    within(&of, sw_recording::record::record(process, cx, &of, (spec, closed))).await
+    let started = within(&of, sw_recording::record::record(process, cx, &of, (spec, closed))).await?;
+    sw_script_track::recording(process, &of.1, connection(cx), true);
+    Ok(started)
 }
 
 impl Commands {

@@ -10,6 +10,7 @@ use wire_weaver::call::{Error, ErrorKind, ItemStream};
 use wire_weaver::observe::{ObserveMode, ObserveProperty, Observed};
 use wire_weaver::stream::Positioned;
 use ww_si::{Count, Micros, Second};
+use ww_version::VersionOwned;
 
 /// The ids of the item named `path`.
 fn wire(mock: &MockPortwright, path: &str) -> Vec<u32> {
@@ -106,7 +107,38 @@ fn the_mock_does_not_serve_these() {
         let refused = ask(&mock, path, PathOp::Call(Vec::new())).map(|_| ()).map_err(|e| e.kind());
         assert_eq!(refused, Err(ErrorKind::Unimplemented), "{path}");
     }
-    let period = encode(&Second::milli(1_000_u32)).expect("the period");
-    let watched = ask(&mock, "device.counters.watch", PathOp::Open(period)).map(|_| ()).map_err(|e| e.kind());
-    assert_eq!(watched, Err(ErrorKind::Unimplemented));
+}
+
+/// As the firmware answers for `plug.cc`: its level is observed as ever, and it alone has no value.
+#[test]
+fn an_unserved_property_leaves_the_rest_of_its_level() {
+    let mock = MockPortwright::start_unserved("plug.cc");
+    let read = ask(&mock, "plug.cc", PathOp::Read).map(|_| ()).map_err(|e| e.kind());
+    assert_eq!(read, Err(ErrorKind::Unimplemented));
+    let indexes = ["plug.vbus", "plug.cc"].map(|path| *wire(&mock, path).last().expect("an index"));
+    let mode = ObserveMode::OnChange { min: Micros::new(1_000) };
+    let asked = PathOp::Observe(indexes.map(|index| ObserveProperty { index, mode }).into());
+    let answer = ask(&mock, "plug", asked).expect("an answer");
+    let mut observation = answer.into_observation().expect("an observation");
+    assert_eq!(observation.granted.len(), 2);
+    let first = [mock.next(&mut observation.updates), mock.next(&mut observation.updates)];
+    assert!(
+        first.iter().any(|update| matches!(update, Observed::Value { index, .. } if *index == indexes[0])),
+        "{first:?}"
+    );
+    assert!(first.iter().any(|update| matches!(update, Observed::Missed { updates: 1 })), "{first:?}");
+}
+
+/// The dongle of firmware 0.38.1 serves its API at the ids of today, and an observation of its plug gives values.
+#[test]
+fn an_older_api_is_served_at_the_same_ids() {
+    let (older, newest) = (MockPortwright::start_older(VersionOwned::new(0, 12, 3)), MockPortwright::start());
+    for path in ["plug", "plug.vbus", "plug.vbus_mode", "device.label", "meter.reading"] {
+        assert_eq!(wire(&older, path), wire(&newest, path), "{path}");
+    }
+    let index = *wire(&older, "plug.vbus").last().expect("an index");
+    let mode = ObserveMode::OnChange { min: Micros::new(1_000) };
+    let answer = ask(&older, "plug", PathOp::Observe(vec![ObserveProperty { index, mode }])).expect("an answer");
+    let mut updates = answer.into_observation().expect("an observation").updates;
+    assert!(matches!(older.next(&mut updates), Observed::Value { .. }));
 }

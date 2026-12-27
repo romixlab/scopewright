@@ -133,6 +133,12 @@
       "value": {
         "$ref": "#/$defs/ScriptEntry"
       }
+    },
+    "sw_items::sound_choice::SoundChoice": {
+      "description": "The sound tracks of a project that are muted and soloed. A user item of the project without anchors, one per project.",
+      "value": {
+        "$ref": "#/$defs/SoundChoice"
+      }
     }
   },
   "$defs": {
@@ -4130,6 +4136,54 @@
       ],
       "description": "How often one play starts the script of an entry. Since w1.22.",
       "title": "EntryPasses"
+    },
+    "SoundChoice": {
+      "type": "object",
+      "properties": {
+        "muted": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChosenTrack"
+          },
+          "maxItems": 64,
+          "description": "The tracks that are silent. At most 64."
+        },
+        "soloed": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ChosenTrack"
+          },
+          "maxItems": 64,
+          "description": "The tracks heard alone; with none, every track that is not muted is heard. At most 64."
+        }
+      },
+      "required": [
+        "muted",
+        "soloed"
+      ],
+      "additionalProperties": false,
+      "description": "The sound tracks muted and soloed. Since w1.22.",
+      "title": "SoundChoice"
+    },
+    "ChosenTrack": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "#/$defs/RunId",
+          "description": "The run it was named with."
+        },
+        "track": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+          "description": "The track. It counts in every run on its lane."
+        }
+      },
+      "required": [
+        "run",
+        "track"
+      ],
+      "additionalProperties": false,
+      "description": "A track of a sound choice. Since w1.22.",
+      "title": "ChosenTrack"
     }
   }
 }

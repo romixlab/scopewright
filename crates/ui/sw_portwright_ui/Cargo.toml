@@ -69,6 +69,8 @@ sw_ui_testkit = { workspace = true }
 # a firmware from before the introspection
 ww_self = { workspace = true }
 ww_uart = { workspace = true }
+# the API version of an older firmware
+ww_version = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
 tempfile = { workspace = true }
 

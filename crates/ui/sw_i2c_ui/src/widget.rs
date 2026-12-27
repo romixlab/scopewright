@@ -1,16 +1,16 @@
-//! The commander as a widget of the app's tiles: the dedicated view of `ww_i2c::I2c`, which the device view opens on
-//! a bus with `layouts.open_widget("i2c-commander", {role, "i2c[0]"})`; it keeps the role and the bus with its tab.
+//! The tile as a widget of the app: the dedicated view of `ww_i2c::I2c`, which the device view opens on a bus with
+//! `layouts.open_widget("i2c-commander", {role, "i2c[0]"})`; it keeps the role and the bus with its tab.
 
-use crate::panel::CommanderPanel;
 use crate::tile::BusTile;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
+use sw_i2c::BadBus;
 use sw_panels::{PanelApi, TraitName, WidgetKind};
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
 
-/// The widget's kind in a layout.
+/// The widget's kind in a layout. It is the name of the view this one took the place of: saved layouts hold it.
 pub const I2C_COMMANDER: &str = "i2c-commander";
 
 /// The tab's title when it names no bus.
@@ -18,7 +18,7 @@ const TITLE: &str = "I2C";
 
 inventory::submit!(WidgetKind {
     kind: I2C_COMMANDER,
-    about: "An I2C bus: read, write and write-read transactions, saved per bus",
+    about: "An I2C bus: its power, chips, registers by name, and transactions, saved per bus",
     traits: &[TraitName { krate: sw_i2c::I2C_CRATE, name: sw_i2c::I2C_TRAIT }],
     spawn: |source| {
         let (role, bus) = sw_panels::device_source(source)
@@ -28,23 +28,21 @@ inventory::submit!(WidgetKind {
     },
 });
 
-/// The commander of one bus of the device of one role.
+/// The tile of one bus of the device of one role.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct I2cWidget {
     role: String,
     bus: String,
+    /// The tile once the app gave the session, or why the role and the bus name none.
     #[serde(skip)]
-    panel: Option<CommanderPanel>,
-    /// The tile that takes the panel's place piece by piece (I2C-4).
-    #[serde(skip)]
-    tile: Option<BusTile>,
+    tile: Option<Result<BusTile, BadBus>>,
     #[serde(skip)]
     home: sw_panels::Home,
 }
 
 impl I2cWidget {
-    /// The commander of the bus at the path `bus` of the device of `role`; it reaches the bus once the app gives it
+    /// The tile of the bus at the path `bus` of the device of `role`; it reaches the bus once the app gives it
     /// the session.
     pub fn new(role: String, bus: String) -> Self {
         Self { role, bus, ..Self::default() }
@@ -55,12 +53,9 @@ impl I2cWidget {
 impl Widget for I2cWidget {
     fn init(&mut self, cx: &Context) {
         self.home = sw_panels::Home::of(cx);
-        let (role, bus) = (self.role.clone(), self.bus.clone());
-        // a role or a path that names no bus has no tile; the panel says why
         self.tile = sw_panels::api(cx, &self.home)
             .zip(PanelApi::of(cx, &self.home))
-            .and_then(|(api, pins)| BusTile::new(api, pins, &role, &bus).ok());
-        self.panel = sw_panels::api(cx, &self.home).map(|api| CommanderPanel::new(api, role, bus));
+            .map(|(api, pins)| BusTile::new(api, pins, &self.role, &self.bus));
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -85,18 +80,19 @@ impl Widget for I2cWidget {
             ve_theme::props::notice(ui, Tone::Crit, "This view names no I2C bus: open it from a device's API.");
             return;
         }
-        if let Some(tile) = &mut self.tile {
-            tile.ui(ui);
+        match &mut self.tile {
+            Some(Err(why)) => drop(ve_theme::props::notice(ui, Tone::Crit, format!("{} {}: {why}", self.role, self.bus))),
+            tile => sw_panels::show(tile.as_mut().and_then(|tile| tile.as_mut().ok()), ui, BusTile::ui),
         }
-        sw_panels::show(self.panel.as_mut(), ui, CommanderPanel::ui);
     }
 
     fn frame_spec(&self) -> FrameSpec {
+        let saved = self.tile.iter().flatten().filter_map(|tile| tile.bus().file());
         FrameSpec {
-            about: "Read, write and write-read transactions on one I2C bus, sent one at a time and saved as the \
-                    bus's list for the next session; and a chip's registers by name, read and written."
+            about: "One I2C bus: turns it on at a level and a speed, scans it, shows each chip's registers by name or as a \
+                    grid, reads them on a timer as a chart, and sends and saves single transactions."
                 .to_owned(),
-            stats: self.panel.iter().map(|panel| ("transactions".to_owned(), panel.rows().to_string())).collect(),
+            stats: saved.map(|file| ("transactions".to_owned(), file.transactions.len().to_string())).collect(),
             ..FrameSpec::default()
         }
     }

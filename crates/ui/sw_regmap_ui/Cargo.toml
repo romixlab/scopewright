@@ -18,5 +18,10 @@ ve_device = { workspace = true }
 # the spacing, and the notice of a refusal
 ve_theme = { workspace = true }
 
+[dev-dependencies]
+egui_kittest = { workspace = true }
+# without fonts a text field has no characters to select
+ve_theme = { workspace = true, features = ["fonts"] }
+
 [lints]
 workspace = true

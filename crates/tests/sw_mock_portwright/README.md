@@ -19,7 +19,7 @@ These answer `Unimplemented`. A test feeds the streams with `feed` and `lose`, a
 | Item | What it is |
 |---|---|
 | `device.log.frames` | the device's own log |
-| `device.counters.read`, `reset`, `watch` | its counters |
+| `device.counters.read`, `reset` | its counters |
 | `clock.*` but `clock.now` | info, time map, sync, time of day, steering, sources |
 | `gpio[].pin[].event`, writes of `speed` | edges, the slew rate |
 | `uart[1].send_break`, `uart[1].tx_pending` | the header UART's break and queue |

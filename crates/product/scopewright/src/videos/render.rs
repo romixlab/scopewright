@@ -10,7 +10,7 @@ mod room;
 use eframe::egui::{self, Theme, Vec2, ViewportId};
 use eframe::egui_wgpu::RenderState;
 use eventfull_export_picture::{FrameRing, Offscreen, Painted, PictureSize};
-use eventfull_export_video::{FilmSettings, Sound, Sounds};
+use eventfull_export_video::{FilmSettings, Sound, Sounds as FilmSounds};
 use reel::{Canvas, Reel};
 use room::RoomLeft;
 use std::collections::VecDeque;
@@ -26,7 +26,8 @@ use sw_export_ui::DrawsPicture as _;
 use sw_session_host::lock::locked;
 use sw_timeline_ui::Portrait;
 use sw_video::{
-    Began, ClipTeller, Disk as _, Film, FilmError, Heard, LaneSounds, Progress, Room, RoomSaid, SystemDisk, discard, free_name, heard,
+    Began, ClipTeller, Disk as _, Film, FilmError, Heard, LaneSounds, Progress, Room, RoomSaid, Sounds, SystemDisk, discard, free_name,
+    heard,
 };
 use ve_theme::Tokens;
 use ww_si::units::Frame;
@@ -409,7 +410,7 @@ impl FilmFile {
         let settings = FilmSettings {
             size: canvas.pixels.map(u32::from),
             rate_max: wanted.how.rate.get().into(),
-            sounds: if is_heard { Sounds::One(Sound::Data) } else { Sounds::None },
+            sounds: if is_heard { FilmSounds::One(Sound::Data) } else { FilmSounds::None },
         };
         let film = Film::begin(path.clone(), settings).map_err(failed)?;
         Ok(Self { film: Some(film), path, has_failed: false })
@@ -573,11 +574,12 @@ impl Studio<'_> {
             from: ClipSpan::new(0),
             playhead: self.reel.start(),
             speed: Speed::RECORDED,
-            lane: Some(track.lane),
+            sounds: Sounds::Lane(track.lane),
         };
         // the end of the film fades the sound out
-        let notes = [note, Heard { from: end, lane: None, ..note }];
-        let nothing = [Heard { lane: None, ..note }];
+        let nothing = [Heard { sounds: Sounds::Nothing, ..note.clone() }];
+        let ends = Heard { from: end, sounds: Sounds::Nothing, ..note.clone() };
+        let notes = [note, ends];
         while track.until <= at && track.until < end {
             let next = Nanos::new(track.until.get().saturating_add(SOUND_STEP.get())).min(end);
             let span = [track.until, next];

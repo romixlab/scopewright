@@ -219,6 +219,7 @@ impl Session {
         if let Ok(person) = actors.me(sw_actors::Connection::LOCAL) {
             view.set_person(person.id);
         }
+        view.set_sounds(tapes.sounds_chosen());
         Self {
             id,
             feed: Feed::new(id, clock.clone(), record),

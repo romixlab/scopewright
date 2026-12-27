@@ -1,0 +1,57 @@
+# An invented chip
+format = "scopewright-regmap"
+version = 1
+id = "example-monitor"
+chip = "Example Monitor"
+description = "Measures a voltage and tells when it is too high."
+address = "0x40"
+order = "low-first"
+
+[check]
+ask = "3E 01 00"
+from = "FE"
+expect = "54 40"
+mask = "FF F0"
+
+[[group]]
+name = "Measured"
+addresses = ["0x02-0x04", "0x07"]
+
+[[group]]
+name = "Settings"
+addresses = ["0x00-0x01"]
+
+[[register]]
+address = "0x00"
+name = "Configuration"
+bytes = 2
+access = "read-write"
+description = "How the chip measures."
+
+[[register.field]]
+bits = "15"
+name = "RST"
+description = "Resets the chip."
+
+[[register.field]]
+bits = "2:0"
+name = "MODE"
+values = ["power-down", "once", "again and again"]
+
+[[register]]
+address = "0x02"
+name = "Voltage"
+bytes = 3
+order = "high-first"
+signed = true
+times = 125
+divide = 100
+plus = 40
+decimals = 3
+unit = "V"
+
+[[register]]
+address = "0x07"
+name = "Limit"
+bytes = 2
+access = "clear-bits"

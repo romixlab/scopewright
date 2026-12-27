@@ -11,7 +11,7 @@ mod tool;
 
 use super::Films;
 use eframe::egui;
-use egui::{Context, Ui};
+use egui::{Context, Ui, vec2};
 use im_promise::{Promise, Runtime};
 use std::sync::Weak;
 use std::time::Duration;
@@ -25,8 +25,8 @@ use sw_commands::{Commands, VoiceAnswer, VoiceWanted, VoiceWantedId};
 use sw_panels::notice;
 use sw_video::Looks;
 use sw_video_ui::{
-    ChipAsk, Choices, Chosen, Ears, Filmed, NoteAsk, Notes, Running, Told, ToolMenu, VoiceHeard, VoiceQuestion, VoiceReply, Wish, chip,
-    choices, set_choices,
+    CHIP_LEAST, ChipAsk, Choices, Chosen, Ears, Filmed, NoteAsk, Notes, Running, Told, ToolMenu, VoiceHeard, VoiceQuestion, VoiceReply,
+    Wish, chip, chips_least, choices, set_choices,
 };
 pub(crate) use tool::{Dragged, film_area, over, take_dragged, tool};
 use ww_si::Bytes;
@@ -183,11 +183,22 @@ impl Shown {
         (self.running.len() + usize::from(self.notes.is_quiet())) as f32 * CHIP_WIDTH
     }
 
+    /// The width they narrow down to where the bar has no room; `None` without a film that runs: the line of one that is over may fold.
+    pub(crate) fn chips_least(&self) -> Option<f32> {
+        if self.running.is_empty() {
+            return None;
+        }
+        Some(chips_least(&self.running) + if self.notes.is_quiet() { CHIP_LEAST } else { 0.0 })
+    }
+
     /// Draws a chip for each film in the main window's bottom bar.
     pub(crate) fn chips(&mut self, ui: &mut Ui, (commands, calls): (&Commands, &Runtime), films: &Films) {
         let mut asked = None;
+        let count = self.running.len() + usize::from(self.notes.is_quiet());
+        let gaps = ui.spacing().item_spacing.x * count.saturating_sub(1) as f32;
+        let each = vec2((ui.available_width() - gaps) / count.max(1) as f32, ui.available_height());
         for film in &self.running {
-            asked = chip(ui, film).or(asked);
+            asked = ui.allocate_ui(each, |ui| chip(ui, film)).inner.or(asked);
         }
         if let Some(ask) = self.notes.show_quiet(ui) {
             self.follow_note(ui.ctx(), (commands, calls), ask);

@@ -5,7 +5,7 @@ use crate::known::{Known, Report};
 use crate::play::Resume;
 use egui::{Align2, Area, Id, Key, Order, Rect, RichText, ScrollArea, Ui, vec2};
 use sw_api_types::EntryRef;
-use sw_script_api::{CallListId, CommandCallOwned, EntriesReportOwned, EntryScriptOwned};
+use sw_script_api::{CallListId, CommandCallOwned, EntriesReportOwned, EntryRuns, EntryScriptOwned};
 use ve_theme::{ActionButton, Tone, UiExt as _};
 
 /// The button that agrees.
@@ -78,8 +78,9 @@ impl AskCard {
         }
         match known.report() {
             Report::Known(report) => {
-                ui.label(RichText::new(self.title(report)).strong());
-                ScrollArea::vertical().max_height(height).show(ui, |ui| scripts(ui, report));
+                let played = report.scripts.iter().filter(|script| known.has(script.script, EntryRuns::InPlay)).count();
+                ui.label(RichText::new(self.title(report, played)).strong());
+                ScrollArea::vertical().max_height(height).show(ui, |ui| scripts(ui, report, known));
                 self.buttons(ui, report)
             }
             Report::Failed(why) => {
@@ -93,14 +94,15 @@ impl AskCard {
         }
     }
 
-    fn title(&self, report: &EntriesReportOwned) -> String {
+    /// What the card is about: the scripts of `report`, of which play starts `played`.
+    fn title(&self, report: &EntriesReportOwned, played: usize) -> String {
         let count = report.scripts.len();
         match (self.why, count) {
             (_, 0) => "No script on this timeline starts".to_owned(),
-            (For::Play(_), 1) => "Playing will run a script".to_owned(),
-            (For::Play(_), _) => format!("Playing will run {count} scripts"),
-            (_, 1) => "Play runs one script on this timeline".to_owned(),
-            _ => format!("Play runs {count} scripts on this timeline"),
+            (For::Play(_), _) if played == 1 => "Playing will run a script".to_owned(),
+            (For::Play(_), _) => format!("Playing will run {played} scripts"),
+            (_, 1) => "One script on this timeline starts by itself".to_owned(),
+            _ => format!("{count} scripts on this timeline start by themselves"),
         }
     }
 
@@ -114,7 +116,8 @@ impl AskCard {
         }
         let sent = self.is_sent.then_some("The answer is on its way");
         ui.horizontal(|ui| {
-            let does = "Play starts the scripts from now on, on this PC. When one does something else by then, this card shows again";
+            let does = "Play and recordings start the scripts from now on, on this PC. When one does something else by then, it asks \
+                        again";
             let run = ui.add(ActionButton::new(RUN_THEM, does).disabled_because(sent));
             // a person may still press Return for something else
             if run.clicked() && !ui.input(|input| input.key_pressed(Key::Enter)) {
@@ -144,10 +147,15 @@ impl AskCard {
     }
 }
 
-/// What each script of `report` does, under its name.
-fn scripts(ui: &mut Ui, report: &EntriesReportOwned) {
+/// What each script of `report` does, under its name, and which of them a recording starts, as is `known`.
+fn scripts(ui: &mut Ui, report: &EntriesReportOwned, known: &Known) {
     for script in report.scripts.iter() {
-        ui.push_id(script.script.0, |ui| one(ui, script, report));
+        ui.push_id(script.script.0, |ui| {
+            one(ui, script, report);
+            if known.has(script.script, EntryRuns::WhileRecording) {
+                ui.weak("Each recording starts it");
+            }
+        });
     }
     ui.weak("A script may also move the view and the tiles");
     if report.more {
@@ -155,7 +163,7 @@ fn scripts(ui: &mut Ui, report: &EntriesReportOwned) {
     }
 }
 
-fn one(ui: &mut Ui, script: &EntryScriptOwned, report: &EntriesReportOwned) {
+pub(crate) fn one(ui: &mut Ui, script: &EntryScriptOwned, report: &EntriesReportOwned) {
     ui.horizontal_wrapped(|ui| {
         ui.strong(script.name.as_str());
         if script.entries.get() > 1 {

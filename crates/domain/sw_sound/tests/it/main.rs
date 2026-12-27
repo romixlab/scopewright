@@ -14,6 +14,7 @@ mod lane;
 mod spectrogram;
 mod spectrum;
 mod take;
+mod timeline;
 
 /// The rate of the clips: that of the recordings this reads.
 const RATE: u32 = 192_000;

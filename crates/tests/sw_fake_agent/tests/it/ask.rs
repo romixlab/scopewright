@@ -220,6 +220,25 @@ fn a_lane_dropped_on_the_tile_is_on_the_prompt_and_the_person_types_on() {
 }
 
 #[test]
+fn what_a_script_says_covers_no_row_of_the_terminal_and_leaves_it_the_keyboard() {
+    let bench = Bench::new();
+    let mut h = window(&bench);
+    crate::tile::start_fake(&mut h);
+    h.get_by_label("Terminal").focus();
+    h.run_steps(2);
+    sw_panels::notice::say(&h.ctx, "greets", "3V3 dipped");
+    // the first pass measures the notice and paints nothing, yet its label is there to find
+    h.step();
+    for _ in 0..8 {
+        h.step();
+        let rows = h.get_by_label("Terminal").rect();
+        let toast = h.query_by_label("3V3 dipped").map(|toast| toast.rect());
+        assert!(toast.is_none_or(|toast| !toast.intersects(rows)), "{toast:?} over {rows:?}");
+    }
+    assert!(h.get_by_label("Terminal").is_focused(), "the person types on");
+}
+
+#[test]
 fn a_hand_over_from_a_menu_gives_the_terminal_the_keyboard() {
     let bench = Bench::new();
     let mut h = bench.tile();

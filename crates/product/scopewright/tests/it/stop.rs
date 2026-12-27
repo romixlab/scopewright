@@ -60,7 +60,7 @@ fn live_items(captures: &Captures) -> usize {
 }
 
 /// Records the UART receiver of `device` into the window's session, and leaves it recording.
-fn recording(session: &Session, device: &Arc<FakePortwright>) {
+pub(crate) fn recording(session: &Session, device: &Arc<FakePortwright>) {
     session.commands().mount("pw0", device.clone()).expect("pw0 is a role");
     let source = SourceRefOwned {
         role: RoleOwned(MaxLen::new("pw0".to_owned()).expect("short")),

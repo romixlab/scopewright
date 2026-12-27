@@ -74,14 +74,12 @@ fn answer<E>(error: &ItemError, args: Args) -> CallError<E> {
     let reason = error.to_string();
     match error {
         ItemError::Argument(ArgumentError::NameTooLong) => invalid(args.text, &reason),
-        ItemError::Argument(_) | ItemError::Thread(ThreadError::NoTarget) => invalid(args.targets, &reason),
+        ItemError::Argument(_) | ItemError::Lookup(_) | ItemError::Thread(ThreadError::NoTarget) => invalid(args.targets, &reason),
         ItemError::Thread(ThreadError::TagsOnReply) => invalid(args.tags, &reason),
         ItemError::PathTaken | ItemError::Clock(_) | ItemError::TakeBack(_) | ItemError::Thread(_) | ItemError::Tape(TapeError::Moved) => {
             wrong_state(&reason)
         }
-        ItemError::Lookup(_) | ItemError::ItemIds | ItemError::Encode(_) | ItemError::Store(_) | ItemError::Tape(_) => {
-            internal(error).into()
-        }
+        ItemError::ItemIds | ItemError::Encode(_) | ItemError::Store(_) | ItemError::Tape(_) => internal(error).into(),
     }
 }
 

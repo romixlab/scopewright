@@ -38,6 +38,7 @@ pub trait Stage: Send + Sync + 'static {
 pub async fn follow(stage: impl Stage, track: Arc<Track>) {
     loop {
         let Some(entries) = stage.entries() else {
+            track.ahead.stop();
             track.unfollowed();
             return;
         };
@@ -45,6 +46,7 @@ pub async fn follow(stage: impl Stage, track: Arc<Track>) {
         for left in step.left {
             stage.leave(&track, left);
         }
+        // before anything is made ready: in a short loop the next pass takes the place of the one that starts
         for met in step.starts {
             stage.begin(&track, met);
         }
@@ -54,7 +56,11 @@ pub async fn follow(stage: impl Stage, track: Arc<Track>) {
         if step.is_changed {
             stage.changed();
         }
-        let Some(next) = step.next else { return };
+        let Some(next) = step.next else {
+            // a pause: what stands ready is due at no time any more
+            track.ahead.stop();
+            return;
+        };
         let mut time = pin!(stage.sleep_until(next));
         poll_fn(|cx| {
             if track.nudge.poll(cx).is_ready() {
@@ -68,12 +74,12 @@ pub async fn follow(stage: impl Stage, track: Arc<Track>) {
 
 #[cfg(test)]
 mod tests {
-    use crate::engine::{Entry, Left, LeftWhy};
+    use crate::engine::{Entry, Left, LeftWhy, Met};
     use crate::fake::FakePlay;
     use crate::follow::Stage as _;
     use crate::track::NotStarted;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
-    use sw_api_types::{EntryRef, SessionTime};
+    use sw_api_types::{EntryRef, SessionTime, TimeRange};
     use sw_script_api::{
         EntriesSwitch, EntryPasses, EntryPlace, EntryRuns, EntrySkipped, EntryWays, EntryWhen, ScriptEntryStateOwned, ScriptId,
     };
@@ -142,6 +148,64 @@ mod tests {
         let ready: Vec<_> = play.stage.prepared().into_iter().map(|(entry, _)| entry).collect();
         assert_eq!(ready, [id(2), id(3), id(4), id(1)]);
         assert_eq!(play.stage.started().len(), 3, "making one ready starts nothing");
+    }
+
+    #[test]
+    fn a_script_is_made_ready_two_seconds_ahead() {
+        let mut play = FakePlay::default();
+        play.stage.put(&[moment(1, 5000)]);
+        play.told(plays(0, 0), false);
+        play.go_to(time(2900));
+        assert_eq!(play.stage.prepared(), []);
+        play.go_to(time(4900));
+        assert_eq!(play.stage.prepared(), [(id(1), time(3000))]);
+    }
+
+    #[test]
+    fn a_short_loop_makes_the_next_pass_ready_as_one_starts() {
+        let mut play = FakePlay::default();
+        play.stage.put(&[moment(1, 500)]);
+        let PlayTold::Playing(course) = plays(0, 0) else {
+            unreachable!("it plays")
+        };
+        let looped = Some(TimeRange { start: time(0), end: time(1000) });
+        play.told(PlayTold::Playing(PlayCourse { looped, ..course }), false);
+        play.go_to(time(1600));
+        assert_eq!(play.stage.started(), [(id(1), time(500)), (id(1), time(1500))]);
+        assert_eq!(play.stage.prepared(), [(id(1), time(0)), (id(1), time(500)), (id(1), time(1500))]);
+    }
+
+    #[test]
+    fn what_stands_ready_ends_with_a_jump_a_pause_and_a_switch() {
+        let ends: [fn(&mut FakePlay); 5] = [
+            |play| play.told(plays(5000, 200), false),
+            |play| play.told(PlayTold::Paused, false),
+            |play| {
+                play.track.switch(false);
+                play.go_to(time(300));
+            },
+            |play| {
+                play.stage.put(&[moment(1, 9000)]);
+                play.go_to(time(300));
+            },
+            |play| {
+                play.stage.close();
+                play.go_to(time(300));
+            },
+        ];
+        for (number, end) in ends.into_iter().enumerate() {
+            let mut play = FakePlay::default();
+            play.stage.put(&[moment(1, 1000)]);
+            play.told(plays(0, 0), false);
+            play.go_to(time(100));
+            let by = play.track.by().expect("it plays for somebody");
+            let met = Met { entry: moment(1, 1000), planned: time(1000), speed: 1 };
+            assert!(play.track.ahead.begins(&met, by).is_some(), "{number}: nothing is under way yet");
+            play.go_to(time(200));
+            assert!(play.track.ahead.begins(&met, by).is_none(), "{number}: it stays while its time comes");
+            end(&mut play);
+            assert!(play.track.ahead.begins(&met, by).is_some(), "{number}: it ended");
+        }
     }
 
     #[test]
@@ -225,5 +289,65 @@ mod tests {
         play.go_to(time(600));
         assert!(!play.is_followed());
         assert_eq!(play.stage.started(), []);
+    }
+
+    /// The demo's tour on a timeline at rest: an entry over each of its stretches, by number.
+    fn tour() -> FakePlay {
+        let play = FakePlay::default();
+        let entry = |(number, stretch): (u64, sw_demo::TourStretch)| {
+            let at = |micros: ww_si::Micros<u32>| time(i64::from(micros.get()) / 1_000);
+            let place = EntryPlace::Stretch(TimeRange { start: at(stretch.from), end: at(stretch.to) });
+            Entry { place, ..moment(number, 0) }
+        };
+        let entries: Vec<Entry> = (1..).zip(sw_demo::TOUR).map(entry).collect();
+        play.stage.put(&entries);
+        play
+    }
+
+    #[test]
+    fn each_part_of_the_demos_tour_starts_and_ends_on_its_time_at_both_speeds() {
+        let starts = [(1, 0), (2, 7_500), (3, 17_000), (4, 29_000), (5, 29_000), (6, 42_000)];
+        let ends = [(1, 17_000), (2, 11_400), (3, 29_000), (4, 42_000), (5, 42_000), (6, 57_000)];
+        for (speed, times) in [(1, 1), (2, 2)] {
+            let mut play = tour();
+            let PlayTold::Playing(course) = plays(0, 0) else {
+                unreachable!("it plays")
+            };
+            play.told(PlayTold::Playing(PlayCourse { speed, ..course }), false);
+            play.go_to(time(60_000 / times));
+            assert_eq!(play.stage.started(), starts.map(|(number, at)| (id(number), time(at / times))), "{times}x");
+            let left = play.stage.left();
+            assert_eq!(left.len(), ends.len(), "{times}x: {left:?}");
+            for (number, at) in ends {
+                let end = (Left { entry: id(number), why: LeftWhy::Passed }, time(at / times));
+                assert!(left.contains(&end), "{times}x: {end:?} in {left:?}");
+                assert_eq!(state(&play, number).and_then(|(_, late)| late), Some(Millis::new(0)), "{times}x: entry {number}");
+            }
+        }
+    }
+
+    #[test]
+    fn a_jump_within_the_demos_tour_ends_what_it_leaves_and_starts_what_it_meets() {
+        let mut play = tour();
+        play.told(plays(30_000, 0), false);
+        play.go_to(time(1_000));
+        play.told(plays(10_000, 1_000), false);
+        play.go_to(time(2_000));
+        play.told(plays(45_000, 2_000), false);
+        play.go_to(time(3_000));
+        let started = [
+            (id(4), time(0)),
+            (id(5), time(0)),
+            (id(1), time(1_000)),
+            (id(2), time(1_000)),
+            (id(6), time(2_000)),
+        ];
+        assert_eq!(play.stage.started(), started);
+        let left = play.stage.left();
+        assert_eq!(left.len(), 4, "{left:?}");
+        for (number, at) in [(4, 1_000), (5, 1_000), (1, 2_000), (2, 2_000)] {
+            let end = (Left { entry: id(number), why: LeftWhy::Jumped }, time(at));
+            assert!(left.contains(&end), "{end:?} in {left:?}");
+        }
     }
 }

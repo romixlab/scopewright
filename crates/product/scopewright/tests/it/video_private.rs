@@ -29,7 +29,7 @@ use crate::video_live::{
 const BLUE_MAX: f64 = 0.0005;
 
 /// Starts a program that says `word` after it wrote `paint`, as the agent of the start page shown.
-fn starts(h: &mut App, folder: &Path, word: &str, paint: &str) {
+pub(crate) fn starts(h: &mut App, folder: &Path, word: &str, paint: &str) {
     let script = folder.join(format!("{word}.sh"));
     // it asks for pastes in brackets, as the agents' own programs do
     let reads = format!("printf '\\033[?2004h{paint}'\necho {word}\nwhile read -r line; do :; done\n");

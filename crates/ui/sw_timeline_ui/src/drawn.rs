@@ -226,7 +226,9 @@ impl Drawn {
         } else {
             commands.session_name()
         };
-        let rect = ui.available_rect_before_wrap();
+        let mut rect = ui.available_rect_before_wrap();
+        // the caption of a tour covers no lane
+        rect.max.y -= sw_script_track_ui::ScriptTrack::caption_height(ui, commands);
         crate::selected::prepare(ui, commands, self);
         let session = crate::marks::Session { commands, captures: &self.captures };
         let orientation = self.layout.arrangement.orientation;
