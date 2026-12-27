@@ -223,25 +223,9 @@ impl Items {
     /// Takes the value `bytes` of the item `name`, which stands at `at`.
     pub(crate) fn give(&mut self, by: Giver<'_>, (name, origin): (&str, Origin<'_>), (at, bytes): (Tick, &[u8])) {
         let item = LiveItem { role: by.role.to_owned(), name: name.to_owned() };
-        if !self.slots.contains_key(&item) {
-            if self.is_full() {
-                return;
-            }
-            let own = match origin {
-                Origin::Device(_) => None,
-                Origin::Own(kind) => Some(kind.clone()),
-            };
-            let state = State::Refused { why: Arc::clone(&self.too_many), with: None };
-            self.slots.insert(item.clone(), Slot { followers: Vec::new(), state, own });
-        }
-        let slot = self.slots.get_mut(&item).expect("there, or just put in");
-        let same = match origin {
-            Origin::Device(_) => slot.own.is_none(),
-            Origin::Own(kind) => slot.own.as_ref() == Some(kind),
-        };
-        if !same {
+        let Some(slot) = self.seat(&item, origin) else {
             return;
-        }
+        };
         if !slot.followed(by, at) {
             if let Some(follower) = slot.follower(by.id) {
                 follower.unwritten = Some((at, bytes.to_owned()));
@@ -258,6 +242,23 @@ impl Items {
             slot.settle(written);
             slot.cover(&mut self.runs);
         }
+    }
+
+    /// The slot of `item`, made where it is new; `None` where there is no room for it, or where it comes from elsewhere
+    /// than its slot does.
+    fn seat(&mut self, item: &LiveItem, origin: Origin<'_>) -> Option<&mut Slot> {
+        let own = match origin {
+            Origin::Device(_) => None,
+            Origin::Own(kind) => Some(kind),
+        };
+        if !self.slots.contains_key(item) {
+            if self.is_full() {
+                return None;
+            }
+            let state = State::Refused { why: Arc::clone(&self.too_many), with: None };
+            self.slots.insert(item.clone(), Slot { followers: Vec::new(), state, own: own.cloned() });
+        }
+        self.slots.get_mut(item).filter(|slot| slot.own.as_ref() == own)
     }
 
     /// Whether `item` needs a track: it has none yet and may get one, or its device describes it by another API now.
