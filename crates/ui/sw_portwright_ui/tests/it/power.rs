@@ -219,6 +219,23 @@ fn it_says_what_the_guard_cut_for() {
 }
 
 #[test]
+fn a_plug_whose_time_ran_out_is_off_and_takes_a_click() {
+    let bench = Bench::start();
+    switch_on(&bench);
+    let mut h = open(&bench);
+    until(&mut h, "the plug to be on", |h| shows(h, "Plug VBUS: on"));
+    bench.mock.with(|state| {
+        state.plug_vbus = VbusState::TimeUp;
+        state.plug_vbus_mode = VbusMode::ForceOff;
+    });
+    bench.mock.advance(Millis::new(100));
+    until(&mut h, "the plug to be off", |h| shows(h, "Plug VBUS: off"));
+    assert!(!shows(&h, "newer than this app"), "the app knows the state");
+    h.get_by_label("Plug VBUS").click();
+    until(&mut h, "the plug to be on again", |h| shows(h, "Plug VBUS is switched on"));
+}
+
+#[test]
 fn a_computer_above_the_limit_is_refused() {
     let bench = Bench::start();
     supply(&bench, Volt::milli(9_100), Ampere::milli(0));

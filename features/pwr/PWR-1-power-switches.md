@@ -12,6 +12,7 @@ code:
   - crates/ui/sw_portwright_ui/src/power/guard.rs
 tests:
   - crates/ui/sw_portwright_ui/tests/it/power.rs
+  - crates/ui/sw_portwright_ui/tests/it/older.rs
 media:
   - crates/ui/sw_portwright_ui/tests/snapshots/power.png
 related: [PLAT-75]
@@ -28,6 +29,7 @@ guard, the power cycle and the short pulse are drawn as what they do. The header
 - A power cycle cuts VBUS, the data lines or both, and lets SBU go. The dongle times it. The data lines alone can be cut
   while VBUS is off.
 - A cycle shows its time from the moment the dongle says that the lines are cut.
+- A plug whose set time ran out (`plug.vbus_off_after`, API 0.13.3) is off, not cut, and says why. A click switches it on.
 - The states and the modes of a VBUS switch read as words on a track, with the reason of a cut.
 
 Left: the measured value and the time of a cut, and how long the switch has been on: the dongle does not say them.

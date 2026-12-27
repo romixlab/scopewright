@@ -251,6 +251,11 @@ async fn a_dongle_that_powers_its_plug_says_so() {
     let uses = bench.served.firmware().uses(&Bench::person(), roles(&["m"])).await.expect("readable");
     assert!(uses[0].drives.iter().any(|drive| drive.as_str() == "1 GPIO pin"), "{uses:?}");
 
+    // the plug's own time ran out: off as well
+    mock.with(|state| state.plug_vbus = portwright_api::VbusState::TimeUp);
+    let uses = bench.served.firmware().uses(&Bench::person(), roles(&["m"])).await.expect("readable");
+    assert!(uses[0].drives.iter().all(|drive| drive.as_str() != "plug VBUS"), "{uses:?}");
+
     mock.with(|state| state.plug_vbus = portwright_api::VbusState::Off);
     let uses = bench.served.firmware().uses(&Bench::person(), roles(&["m"])).await.expect("readable");
     assert!(uses[0].drives.iter().all(|drive| drive.as_str() != "plug VBUS"), "{uses:?}");

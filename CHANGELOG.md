@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The Power panel and the timeline say when a plug is off because its set time ran out (PWR-1).
 - All sound tracks play together, mixed; M and S on their heads mute and solo them, like `view.solo` (FILE-19).
 - Scripts run over a span of the timeline: they start as play enters it and end as it leaves (SCR-13).
 - Scripts on the timeline show captions, wait for Next, and put the tiles back after their stretch (SCR-13).
@@ -217,6 +218,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- Works with Portwright's next firmware, API 0.13.3; firmware 0.38.1 still connects (PWR-1, DEV-36).
+- The Pins panel says what is on the plug's CC line, and no longer names a side (DEV-2).
+- Takes wire_weaver 0.26.0 and ww_stdlib 0.28.0; older projects open as before (DEV-1).
 - Scripts on the timeline start on their time: play makes them ready up to 2 s ahead (SCR-13).
 - The I2C tile took the place of the I2C commander; its saved lists and saved layouts still open (I2C-1).
 - The I2C tile folds the settings of a running bus to one line and shows each chip once (I2C-4).

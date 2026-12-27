@@ -43,7 +43,10 @@ async fn is_on(device: &Device, name: &str) -> Result<bool, Error> {
         RELAY => device.read(name).await,
         PD_SOURCE => Ok(!matches!(device.read(name).await?, PdSource::Off)),
         // a state of a later version may be on
-        _ => Ok(!matches!(device.read(name).await?, VbusState::Off | VbusState::Fault | VbusState::Tripped(_))),
+        _ => Ok(!matches!(
+            device.read(name).await?,
+            VbusState::Off | VbusState::TimeUp | VbusState::Fault | VbusState::Tripped(_)
+        )),
     }
 }
 

@@ -16,7 +16,7 @@ use ww_si::origins::DeviceMicros;
 use ww_uart::{RxChunkOwned, Second};
 
 /// The items of one track: when each starts, in nanoseconds of session time, and its bytes.
-type Items = Vec<(i64, Vec<u8>)>;
+pub(crate) type Items = Vec<(i64, Vec<u8>)>;
 
 /// How often a test lets the recorder run before it gives up on an item.
 pub(crate) const TURNS_MAX: usize = 1_000;
@@ -52,7 +52,7 @@ pub(crate) async fn record(bench: &Bench, spec: RecordSpecOwned) -> Result<TapeR
 }
 
 /// The items of every track of the run `at`.
-fn tracks(bench: &Bench, at: TapeRun) -> Vec<Items> {
+pub(crate) fn tracks(bench: &Bench, at: TapeRun) -> Vec<Items> {
     let captures = bench.commands.captures();
     let store = captures.store();
     let snapshot = store.snapshot().expect("the store is readable");

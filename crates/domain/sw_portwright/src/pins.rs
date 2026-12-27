@@ -23,7 +23,7 @@ pub struct Pins {
     pub data: Option<DataPath>,
     /// Which SBU line is the first wire.
     pub orientation: Option<Orientation>,
-    /// What the device does with the plug's CC line.
+    /// What is on the plug's CC line. It has one, so this does not tell which way round the plug sits.
     pub cc: Option<CcState>,
     /// Where the PD source of the plug stands.
     pub pd: Option<PdState>,

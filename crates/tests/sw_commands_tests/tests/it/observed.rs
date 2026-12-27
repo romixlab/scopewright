@@ -2,12 +2,15 @@
 //! times, and the gaps where updates were missed or the link was down.
 
 use crate::Bench;
-use crate::record::{TURNS_MAX, gaps, record, recorded, sources};
+use crate::record::{Items, TURNS_MAX, gaps, record, recorded, sources, tracks};
+use portwright_api::VbusState;
 use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
+use sw_api_types::TapeRun;
+use sw_capture_api::{Capture as _, CaptureState, RecordOntoOwned, RecordSpecOwned};
 use sw_fake_device::{FakeMeter, Supply};
+use sw_mock_portwright::{MockPortwright, WAIT_MAX};
 use sw_session_api::{SOURCES_MAX, SourceKind};
 use tokio::sync::mpsc;
 use wire_weaver::CallContext;
@@ -20,7 +23,7 @@ use ww_api::prelude::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned 
 use ww_self::ApiBundleOwned;
 use ww_si::prefix::Milli;
 use ww_si::units::{Ampere, Volt};
-use ww_si::{Fixed, Second};
+use ww_si::{Fixed, Millis, Second};
 
 type MilliAmpere = Fixed<Ampere, Milli, i32>;
 type MilliVolt = Fixed<Volt, Milli, u32>;
@@ -201,6 +204,43 @@ async fn missed_updates_and_a_lost_link_leave_a_gap() {
         );
         send.send(Ok(Observed::Ended(ObserveEnd::DeviceGone))).expect("it is observed");
     }
+}
+
+/// The tracks of the run `tape` once they hold `count` items together, which come from the thread of the mock dongle.
+async fn until_recorded(bench: &Bench, tape: TapeRun, count: usize) -> Vec<Items> {
+    let held = async {
+        loop {
+            let tracks = tracks(bench, tape);
+            if tracks.iter().map(Vec::len).sum::<usize>() >= count {
+                return tracks;
+            }
+            tokio::time::sleep(Duration::from_millis(5)).await;
+        }
+    };
+    tokio::time::timeout(WAIT_MAX.into(), held).await.expect("the recorder writes what the dongle sent")
+}
+
+/// Portwright declares `plug.cc` and its firmware does not serve it: the recording goes on, with no value for it.
+#[tokio::test]
+async fn a_property_the_firmware_does_not_serve_ends_no_recording() {
+    let (bench, mock) = (Bench::new(), MockPortwright::start_unserved("plug.cc"));
+    bench.commands.mount("m0", mock.api()).expect("m0 is a role");
+    let tape = record(&bench, of_m0(&["plug.cc", "plug.vbus"])).await.expect("both open");
+    until_recorded(&bench, tape, 1).await;
+    for (state, count) in [(VbusState::On, 2), (VbusState::Off, 3)] {
+        mock.with(move |dongle| dongle.plug_vbus = state);
+        let tracks = until_recorded(&bench, tape, count).await;
+        assert!(tracks.iter().any(Vec::is_empty), "nothing stands for plug.cc: {tracks:?}");
+    }
+    let state = bench.served.capture().state(&Bench::person()).await.expect("readable");
+    assert!(matches!(state, CaptureState::Recording { .. }), "{state:?}");
+
+    // alone it has nothing to write, and its recording goes on as well until a person stops it
+    bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
+    record(&bench, of_m0(&["plug.cc"])).await.expect("it opens");
+    mock.advance(Millis::new(100));
+    settle().await;
+    bench.served.capture().stop(&Bench::person(), None).await.expect("it still records");
 }
 
 /// A device that refuses to have a property observed ends the call that names it, with its reason.
