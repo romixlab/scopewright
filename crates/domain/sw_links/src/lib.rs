@@ -186,6 +186,17 @@ pub fn show<H: LinkHost>(host: &H, cx: &CallContext, by: Mover, link: LinkId) ->
     show_place(host, &session, by, (&look, &target))
 }
 
+/// Selects and shows `target` of `session`, as `by`, as a link to it would.
+///
+/// # Errors
+///
+/// As a link to it is refused.
+pub fn show_target<H: LinkHost>(host: &H, session: SessionId, by: Mover, target: &TargetOwned) -> Result<(), CallError<ViewError>> {
+    let session = host.session(session).ok_or_else(|| lookup(LookupError::NoSession))?;
+    let look = Look::new(host, Arc::clone(&session));
+    show_place(host, &session, by, (&look, target))
+}
+
 /// The error of a target that is not found.
 fn lookup(lookup: LookupError) -> CallError<ViewError> {
     CallError::Api(ViewError::Lookup { lookup })
@@ -220,6 +231,34 @@ fn show_place<H: LinkHost>(
     let followed = Followed::new(target, &spot, session.clock().now());
     host.links().followed.insert(session.id(), followed);
     host.reveal_timeline(session.id());
+    // after it is kept: the timeline that reads the view on this finds it
+    session.note(ChangeKind::View);
+    session.publish_presence();
+    Ok(())
+}
+
+/// Moves the view of `session`, as `by`, to `range`, such as the times of rows picked in a table: the playhead goes to a
+/// moment, a stretch is selected. The window moves only where it does not show all of it, and the timeline goes there once it is
+/// on screen; it is not brought to the front.
+///
+/// # Errors
+///
+/// [ViewError::NotFollowed] for an agent or a tool the person does not follow.
+pub fn point_out<H: LinkHost>(host: &H, session: &H::Session, by: Mover, range: TimeRange) -> Result<(), ViewError> {
+    let spot = Spot::at(range);
+    let playhead = spot.moment();
+    session.change_view(|view| {
+        let shown = view.get().visible.range;
+        if range.start < shown.start || range.end > shown.end {
+            view.show(by, around(range, shown), None)?;
+        }
+        match playhead {
+            Some(at) => view.set_cursor(by, Cursor::Playhead, Some(at)),
+            None => view.select(by, spot.selection()),
+        }
+    })?;
+    let target = playhead.map_or(TargetOwned::Range(range), TargetOwned::Time);
+    host.links().followed.insert(session.id(), Followed::waiting(target, playhead));
     // after it is kept: the timeline that reads the view on this finds it
     session.note(ChangeKind::View);
     session.publish_presence();

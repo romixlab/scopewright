@@ -294,6 +294,8 @@ signal-hook = { version = "0.4", default-features = false, features = ["iterator
 close_fds = { version = "0.3.2", default-features = false }
 # The login shell asked for its environment is ended with its process group, where it hangs (AI-26); Unix only;
 # a script's process limits its own memory with it (SCR-1)
+# The clipboard's files and pictures, for a paste on the Data page (DATA-1); the version egui uses, without another feature
+arboard = { version = "3.6", default-features = false, features = ["image-data"] }
 # a picture's head and pixels, for a comment on an area (TL-364)
 png = { version = "0.18", default-features = false }
 rustix = { version = "1", default-features = false, features = ["std", "process", "param", "system"] }
@@ -450,6 +452,7 @@ sw_step_tries = { path = "crates/domain/sw_step_tries" }
 sw_recipes = { path = "crates/domain/sw_recipes" }
 sw_data_jobs = { path = "crates/domain/sw_data_jobs" }
 sw_imports = { path = "crates/domain/sw_imports" }
+sw_derived = { path = "crates/domain/sw_derived" }
 sw_entries = { path = "crates/domain/sw_entries" }
 sw_places = { path = "crates/domain/sw_places" }
 sw_attach = { path = "crates/domain/sw_attach" }
@@ -457,6 +460,7 @@ sw_clip = { path = "crates/domain/sw_clip" }
 sw_step_run = { path = "crates/domain/sw_step_run" }
 sw_steps = { path = "crates/domain/sw_steps" }
 sw_module_form = { path = "crates/ui/sw_module_form" }
+sw_recipe_ui = { path = "crates/ui/sw_recipe_ui" }
 sw_sound = { path = "crates/domain/sw_sound" }
 sw_sound_take = { path = "crates/domain/sw_sound_take" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }

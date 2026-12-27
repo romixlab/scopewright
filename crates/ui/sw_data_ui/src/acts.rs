@@ -4,6 +4,7 @@
 
 use crate::finder::Place;
 use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned};
+use sw_data::outside;
 use ve_theme::ActionButton;
 use ve_theme::icons::ph;
 
@@ -122,7 +123,7 @@ const WORDS: [Words; 24] = [
         label: "Paste",
         icon: ph::CLIPBOARD_TEXT,
         help: "Takes in a table, a picture or a text from the clipboard",
-        off: Some("Not built yet: this page cannot keep what the clipboard holds in this version"),
+        off: None,
     },
     Words {
         act: Act::KeepFile,
@@ -135,15 +136,15 @@ const WORDS: [Words; 24] = [
         act: Act::FromSelection,
         label: "From selection",
         icon: ph::SELECTION_PLUS,
-        help: "Turns the span selected on the timeline into a table",
-        off: Some("Not built yet. Once it is, select a span on the timeline first"),
+        help: "Shows the timeline: right-click a selected span there to make a table of it",
+        off: None,
     },
     Words {
         act: Act::Example,
         label: "Put in example data",
         icon: ph::SPARKLE,
-        help: "A small table with a plot and a note, to look around in; one undo takes it out again",
-        off: Some("Not built yet: this page cannot keep the example's table and note in this version"),
+        help: "Two small tables to look around in. A script makes them, which stays under Scripts",
+        off: None,
     },
     Words {
         act: Act::SetSetting,
@@ -333,7 +334,7 @@ impl Act {
         if self == Self::Export {
             return off_to_export(entry);
         }
-        self.off_here(&entry.kind).or(self.off())
+        self.off_here(&entry.kind).or(self.off()).or_else(|| self.off_for_program(entry))
     }
 
     /// Why it is off for an entry of the project of this `kind`, but for opening it.
@@ -355,6 +356,17 @@ impl Act {
             _ if matches!(self, Self::TakeOut | Self::OpenOutside) => Some(ONLY_FILES_LEAVE),
             _ => None,
         }
+    }
+
+    /// Why a file of the project is not handed to another program: what may hold a program, a script or a shortcut never is.
+    fn off_for_program(self, entry: &EntryInfoOwned) -> Option<&'static str> {
+        let EntryKindOwned::File { media_type } = &entry.kind else {
+            return None;
+        };
+        let path = entry.path.0.as_str();
+        let name = path.rsplit_once('/').map_or(path, |(_, name)| name);
+        let is_opened = self == Self::OpenOutside;
+        is_opened.then(|| outside::why_not(name, media_type.as_str(), entry.size)).flatten()
     }
 
     const fn off_for_script(self, is_old: bool) -> Option<&'static str> {
@@ -403,6 +415,13 @@ impl Act {
             Self::Attach | Self::Detach | Self::KeepOnPc | Self::TakeOut | Self::OpenOutside if cfg!(target_arch = "wasm32") => {
                 Some("A browser gives a page no folder of this PC. The app on this PC does it")
             }
+            Self::FromSelection if cfg!(target_arch = "wasm32") => {
+                Some("The timeline of a web page makes no tables. The app on this PC does it")
+            }
+            Self::Example if cfg!(target_arch = "wasm32") => {
+                Some("A script makes it, and a web page runs none. The app on this PC does it")
+            }
+            Self::Paste if cfg!(target_arch = "wasm32") => Some("A browser gives a page the clipboard on Ctrl+V alone: press it here"),
             _ => None,
         }
     }
@@ -418,7 +437,9 @@ const fn off_to_open(entry: &EntryInfoOwned) -> Option<&'static str> {
     match (&entry.kind, &entry.state) {
         (EntryKindOwned::Script { .. } | EntryKindOwned::Setting, _) => None,
         (_, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read. An older version may be whole"),
-        (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } | EntryKindOwned::File { .. }, _) => None,
+        (EntryKindOwned::Table { .. } | EntryKindOwned::Grid { .. } | EntryKindOwned::File { .. } | EntryKindOwned::Recipe { .. }, _) => {
+            None
+        }
         _ => Some(ONLY_LISTED),
     }
 }

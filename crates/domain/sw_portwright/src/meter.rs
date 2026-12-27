@@ -13,8 +13,9 @@ use ww_si::{Ampere, Count, Micros, Millis, Second, Volt, Watt};
 pub const TRACE: Millis<u32> = Millis::new(8_000);
 /// The samples of a lane: one per 50 ms, the shortest time between two readings.
 pub const TRACE_SAMPLES: Count<Sample, u16> = Count::new(160);
-/// Most readings kept: a dongle that sends more often than it was asked to loses the oldest.
-const READINGS_MAX: usize = 1_024;
+/// How much older than the newest reading one may be and still belongs to the same run of the device. The samples of a
+/// batch come up to 0.1 s after a single value taken later; a device that restarted needs longer than this to be found.
+const LATE_MAX: Millis<u32> = Millis::new(1_000);
 /// The shortest and the longest time between two readings.
 const READING_TIMES: (Millis<u32>, Millis<u32>) = (Millis::new(50), Millis::new(500));
 
@@ -45,8 +46,9 @@ impl Model for Meter {
         match value.name.as_str() {
             "meter.reading" => {
                 let reading: MeterReading = value.read()?;
-                self.trace.push(value.at, &reading);
-                self.reading = Some(reading);
+                if self.trace.push(value.at, &reading) {
+                    self.reading = Some(reading);
+                }
             }
             "meter.totals" => self.totals = Some(value.read()?),
             "meter.window" => self.window = Some(value.read()?),
@@ -69,6 +71,11 @@ fn trace() -> Second {
     Second::from(TRACE)
 }
 
+/// The step of a lane `at` lies in, counted from the start of the device's clock.
+fn step_of(at: Second) -> i64 {
+    (at.to_f64() * f64::from(TRACE_SAMPLES.get()) / trace().to_f64()).floor() as i64
+}
+
 /// VBUS in times the current of `reading`.
 fn power(reading: &MeterReading) -> Watt {
     Watt::base((reading.vbus_in.to_f64() * reading.current.to_f64()) as f32)
@@ -89,22 +96,37 @@ pub struct Trace {
 }
 
 impl Trace {
-    /// Adds `reading`, taken at `at`; one without a time is not drawn. A time before the last one starts anew: the
-    /// device restarted.
-    fn push(&mut self, at: Option<Second>, reading: &MeterReading) {
-        let Some(at) = at else { return };
-        if self.points.back().is_some_and(|last| at.to_f64() < last.at.to_f64()) {
+    /// Adds `reading`, taken at `at`; whether it is the newest. One without a time is, and is not drawn.
+    ///
+    /// The device sends every sample while a recording or a level wants them, 1 600 a second: of those in one step of
+    /// the lane the last is kept. A single value and the samples of a batch come in no fixed order, so a late one goes
+    /// to its place. One more than [LATE_MAX] older starts the trace anew: the device restarted.
+    fn push(&mut self, at: Option<Second>, reading: &MeterReading) -> bool {
+        let Some(at) = at else { return true };
+        let time = at.to_f64();
+        let newest = self.points.back().map(|last| last.at.to_f64());
+        if newest.is_some_and(|newest| newest - time > Second::from(LATE_MAX).to_f64()) {
             self.points.clear();
         }
-        self.points.push_back(Point { at, current: reading.current, vbus_in: reading.vbus_in });
+        let is_newest = self.points.back().is_none_or(|last| last.at.to_f64() <= time);
+        let point = Point { at, current: reading.current, vbus_in: reading.vbus_in };
+        let place = self.points.partition_point(|point| point.at.to_f64() <= time);
+        let is_in_step = |point: &Point| step_of(point.at) == step_of(at);
+        if place > 0 && is_in_step(&self.points[place - 1]) {
+            self.points[place - 1] = point;
+        } else if self.points.get(place).is_none_or(|next| !is_in_step(next)) {
+            self.points.insert(place, point);
+        }
         // The point before the span stays: its value holds until the first one inside.
-        let from = at.to_f64() - trace().to_f64();
-        while self.points.len() > READINGS_MAX || self.points.get(1).is_some_and(|second| second.at.to_f64() <= from) {
+        let from = self.points.back().map_or(time, |last| last.at.to_f64()) - trace().to_f64();
+        while self.points.get(1).is_some_and(|second| second.at.to_f64() <= from) {
             self.points.pop_front();
         }
+        is_newest
     }
 
     /// The current in amperes, oldest first and one per [TRACE_SAMPLES] of the span; empty before the first reading.
+    /// The part of the span before it is NaN: nothing was measured.
     pub fn current(&self) -> Vec<f32> {
         self.sampled(|point| point.current.to_f64())
     }
@@ -120,14 +142,14 @@ impl Trace {
     }
 
     /// `of` each sample of the span that ends at the last reading; a value holds until the next one, and before the
-    /// first reading it is zero.
+    /// first reading there is none.
     fn sampled(&self, of: impl Fn(&Point) -> f64) -> Vec<f32> {
         let Some(last) = self.points.back() else { return Vec::new() };
         let from = last.at.to_f64() - trace().to_f64();
         let samples = TRACE_SAMPLES.get();
         let step = trace().to_f64() / f64::from(samples);
         let mut points = self.points.iter().peekable();
-        let mut held = 0.0;
+        let mut held = f64::NAN;
         let sample = |k: u16| {
             let until = from + step * f64::from(k + 1);
             // half a step more, so the last reading is in the last sample however the sum rounds
@@ -164,7 +186,7 @@ mod tests {
         assert!((meter.power().expect("a power").to_f64() - 1.0).abs() < 1e-6);
         let trace = meter.trace.current();
         assert_eq!(trace.len(), usize::from(TRACE_SAMPLES.get()));
-        assert_eq!(trace[0], 0.0);
+        assert!(trace[0].is_nan(), "nothing was measured then");
         assert!(trace.ends_with(&[0.1, 0.2]));
     }
 
@@ -178,6 +200,30 @@ mod tests {
         assert!(meter.trace.points.len() <= 9);
         meter.take(&told(0.5, 3.0)).expect("a reading");
         assert_eq!(meter.trace.points.len(), 1);
+    }
+
+    #[test]
+    fn a_late_reading_goes_to_its_place() {
+        let mut meter = Meter::default();
+        for (at, amps) in [(20.0, 0.1), (21.0, 0.2), (20.5, 0.9), (22.0, 0.3)] {
+            meter.take(&told(at, amps)).expect("a reading");
+            assert!(meter.reading != Some(reading(0.9)), "the newest is shown");
+        }
+        let times: Vec<_> = meter.trace.points.iter().map(|point| point.at.to_f64()).collect();
+        assert_eq!(times, [20.0, 20.5, 21.0, 22.0]);
+    }
+
+    #[test]
+    fn every_sample_of_the_meter_leaves_the_whole_span() {
+        let mut meter = Meter::default();
+        // 1 600 a second for 10 s
+        for sample in 0..16_000_u16 {
+            let at = f32::from(sample) / 1_600.0;
+            meter.take(&told(at, at)).expect("a reading");
+        }
+        let trace = meter.trace.current();
+        assert!((1.9..2.2).contains(&trace[0]), "8 s back: {}", trace[0]);
+        assert!(meter.trace.points.len() <= usize::from(TRACE_SAMPLES.get()) + 2);
     }
 
     #[test]

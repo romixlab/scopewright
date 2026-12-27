@@ -6,7 +6,7 @@ use eventfull_store::{Store, StoreOptions};
 use std::path::Path;
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, LimitError};
-use sw_data::disk::{NotOut, Taking, places, room, write_out};
+use sw_data::disk::{NotOut, Taking, Weighs, places, room, write_out};
 use sw_data::edit;
 use sw_data::files::{FileWriter, Giver, Leave, PUTS_MAX, PUTS_OF_ONE_MAX, PartSize, Puts, Reads, Room, find, media_type};
 use sw_data::fixtures::{GOOD_NAMES, HOSTILE_NAMES};
@@ -625,4 +625,23 @@ fn the_room_to_keep_is_kept() {
     assert_eq!(room(Some(bytes(10)), bytes(6), bytes(5)), Err(full));
     assert_eq!(room(Some(bytes(10)), bytes(u64::MAX), bytes(5)).is_err(), true);
     assert_eq!(room(None, bytes(6), bytes(5)), Ok(()), "a system that does not say refuses nothing");
+}
+
+#[test]
+fn what_is_taken_in_is_asked_for_by_its_size_and_by_what_it_leaves() {
+    let weighs = |size: u64, free: Option<u64>| Weighs {
+        size: Bytes::new(size),
+        free: free.map(Bytes::new),
+        ask_above: Bytes::new(100),
+        keep_free: Bytes::new(50),
+    };
+    assert!(!weighs(100, Some(150)).asks(), "both limits are met");
+    assert!(weighs(101, Some(1_000)).is_large());
+    assert!(!weighs(101, Some(1_000)).fills());
+    assert!(weighs(10, Some(59)).fills());
+    assert_eq!(weighs(10, Some(10)).lacks(), None);
+    assert_eq!(weighs(10, Some(7)).lacks(), Some(Bytes::new(3)));
+    assert_eq!(weighs(10, Some(7)).left(), Some(Bytes::new(0)));
+    let untold = weighs(10, None);
+    assert!(!untold.asks() && untold.lacks().is_none(), "a system that does not tell refuses nothing");
 }

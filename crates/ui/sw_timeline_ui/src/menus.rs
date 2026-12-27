@@ -62,7 +62,7 @@ fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): 
         analyses.unsaved(unsaved);
     }
     if let Some((id, range)) = &chosen.2 {
-        analyses.analyse_span(id, *range, store);
+        analyses.choose_span(commands, (id, *range), store);
     }
     // The store says nothing to the panel while a spectrogram grows.
     if analyses.computing() {

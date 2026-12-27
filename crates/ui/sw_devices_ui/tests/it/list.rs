@@ -230,6 +230,17 @@ fn the_panel_snapshot() {
 }
 
 #[test]
+fn a_view_the_firmware_leaves_out_has_its_button_off() {
+    let hub = Arc::new(FakeHub::new());
+    hub.plug_named("portwright", Some("pw"), "0A1B", Arc::new(FakePortwright::new()));
+    let mut h = panel(&session_on(hub));
+    assert!(!disabled(&h, "Firmware"), "not known before it is connected");
+    click(&mut h, "Connect");
+    read_again(&mut h);
+    assert!(disabled(&h, "Firmware"), "the fake dongle has no such trait");
+}
+
+#[test]
 fn open_api_adds_the_devices_generic_view_to_the_layout() {
     let hub = Arc::new(FakeHub::new());
     plug(&hub, "0A1B");

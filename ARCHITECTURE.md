@@ -143,6 +143,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_decode`](crates/domain/sw_decode) | domain | The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine |
 | [`sw_demo`](crates/domain/sw_demo) | domain | The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own |
 | [`sw_demo_dongle`](crates/domain/sw_demo_dongle) | domain | The pretend dongle of the demo: Portwright's own mock in this process, mounted as a device, and the script that makes it live; empty on the web |
+| [`sw_derived`](crates/domain/sw_derived) | domain | Tables made from a span of a recorded track: its events, its samples, a histogram or a spectrum, as a job that names its source |
 | [`sw_describers`](crates/domain/sw_describers) | domain | The describers of every item type the app knows, for whoever reads a project: the app, an agent, a program |
 | [`sw_devices`](crates/domain/sw_devices) | domain | Devices found through the WireWeaver hub and directly: the list, labels, identity, firmware and board info, connection state, moves |
 | [`sw_dfu`](crates/domain/sw_dfu) | domain | Firmware update: what a device says of its firmware, the steps of an update and what each left behind, the updates of a session |
@@ -213,6 +214,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_net_ui`](crates/ui/sw_net_ui) | ui | Network panels: the packet list, the detail tree, flows |
 | [`sw_panels`](crates/ui/sw_panels) | ui | What every panel shares: the session's commands, and the window a widget is in |
 | [`sw_portwright_ui`](crates/ui/sw_portwright_ui) | ui | Portwright's panels: power switches, the meter, plug state, USB Power Delivery offers, the farm of many dongles |
+| [`sw_recipe_ui`](crates/ui/sw_recipe_ui) | ui | The panel of a recipe: its steps in order, each on or off with its settings and findings, and the menu of the steps in use |
 | [`sw_record_ui`](crates/ui/sw_record_ui) | ui | The Record panel: every input with its live level, its own record button, its set-up and its trouble |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |
 | [`sw_script_ui`](crates/ui/sw_script_ui) | ui | The script tile: the editor, the list of what a script does before it runs, its output, and Run, Pause and Stop |

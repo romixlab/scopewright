@@ -225,11 +225,19 @@ async fn one(
         ScriptAsk::LeaveOn { path } => leave_on(api, path).await,
         ScriptAsk::Rename { name } => rename(api, script, name).await,
         ScriptAsk::Remove => remove(api, script).await,
-        ScriptAsk::AskAgent { fault, line, agent } => {
-            let text = api.scripts().get(&api.cx(), script).await.map_err(|error| error.to_string())?;
-            tell(commands, agent, &question(&text.info.name, &fault, line.as_deref()))
-        }
+        ScriptAsk::AskAgent { fault, line, agent } => ask_agent((api, commands), script, agent, (&fault, line.as_deref())).await,
     }
+}
+
+/// Asks `agent` about the `fault` of `script`, at `line` where it is known.
+async fn ask_agent(
+    (api, commands): (&Caller, &Commands),
+    script: ScriptId,
+    agent: TileId,
+    (fault, line): (&Fault, Option<&str>),
+) -> Result<Did, String> {
+    let text = api.scripts().get(&api.cx(), script).await.map_err(|error| error.to_string())?;
+    tell(commands, agent, &question(&text.info.name, fault, line))
 }
 
 /// Holds `run` before its next step when `paused`, else lets it go on.

@@ -16,13 +16,18 @@ pub struct Followed {
     pub target: TargetOwned,
     /// Where the playhead goes: to a moment, not to a stretch of time.
     pub playhead: Option<SessionTime>,
-    /// When it was followed.
-    at: SessionTime,
+    /// When it was followed; `None` for one that waits until a timeline takes it.
+    at: Option<SessionTime>,
 }
 
 impl Followed {
     pub(super) fn new(target: &TargetOwned, spot: &Spot, at: SessionTime) -> Self {
-        Self { target: target.clone(), playhead: spot.moment(), at }
+        Self { target: target.clone(), playhead: spot.moment(), at: Some(at) }
+    }
+
+    /// The place of `range`, for the timeline whenever it is next on screen.
+    pub(super) fn waiting(target: TargetOwned, playhead: Option<SessionTime>) -> Self {
+        Self { target, playhead, at: None }
     }
 }
 
@@ -33,7 +38,7 @@ pub fn take_followed(host: &impl LinkHost, session: SessionId, read: &ViewStateO
     let mut links = host.links();
     let followed = links.followed.get(&session)?;
     let is_read = followed.playhead.is_none() || followed.playhead == read.cursors.playhead;
-    let is_late = now.raw().saturating_sub(followed.at.raw()) > WAIT.get();
+    let is_late = followed.at.is_some_and(|at| now.raw().saturating_sub(at.raw()) > WAIT.get());
     if !is_read && !is_late {
         return None;
     }

@@ -56,6 +56,8 @@ sw_step_run = { workspace = true }
 # the settings of a step, the modules in use, the steps of the app
 sw_module_form = { workspace = true }
 sw_modules = { workspace = true }
+# the panel of a recipe, and what the view of a step shares with it
+sw_recipe_ui = { workspace = true }
 sw_panels = { workspace = true }
 # reads of tables and files on threads of their own
 sw_session_host = { workspace = true }
@@ -76,12 +78,15 @@ eventfull_dataset = { workspace = true, features = ["fakes"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
-sw_commands = { workspace = true }
+# other modules in use than the app's own
+sw_commands = { workspace = true, features = ["test-support"] }
 # a project on a disk that is full
 sw_paths = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }
 sw_ui_testkit = { workspace = true }
 tempfile = { workspace = true }
+# a recording in a project, which says what its clock is
+ww_tape = { workspace = true }
 ww_version = { workspace = true }
 
 [lints]

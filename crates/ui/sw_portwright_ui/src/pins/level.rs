@@ -14,7 +14,9 @@ use ww_si::Volt;
 /// What VIO is, for its tooltips.
 const ABOUT: &str = "High level of the SBU pins and of H1 to H3. Set it to the level of the device before a session starts.";
 /// The room of the bar that sets it.
-const BAR: f32 = 170.0;
+const BAR: f32 = 160.0;
+/// The room of the value after the bar.
+const SET: f32 = 62.0 + crate::UNIT;
 /// How near a level is to a usual one to count as it, in volts: the dongle rounds to its own steps.
 const NEAR: f64 = 0.01;
 /// How near to a usual level the mark stops at it, in volts: less than one step of an arrow key, which must get away.
@@ -69,9 +71,9 @@ fn bar(ui: &mut Ui, pins: &Pins, state: State) -> Option<Ask> {
     let taken = |place: f64| pins.vio_range.as_ref().map_or(place, |range| nearest(range, now, place));
     let live = Live { now, ..Live::default() };
     let bar = LimitBar::new("VIO", ABOUT, Kind::Level, scale(pins)).live(live).limit(now);
-    let bar = bar.written(|volts| written(Some(volts))).width(BAR).link("vio").state(state.clone());
+    let bar = bar.written(|volts| written(Some(volts))).link("vio").state(state.clone());
     let asked = row(ui, "level", |ui| {
-        let asked = bar.show(ui);
+        let asked = bar.width(crate::rest(ui, BAR, SET)).show(ui);
         let shown = asked.held.map(taken).or(now);
         // a level that cannot be changed is still a live value
         let state = if matches!(state, State::NotNow(_)) { State::Ready } else { state };

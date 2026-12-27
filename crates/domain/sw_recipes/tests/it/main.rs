@@ -1,5 +1,6 @@
 //! Recipes over a project on disk, with the steps that come with the app.
 
+mod again;
 mod chain;
 mod kept;
 mod stale;

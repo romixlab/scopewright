@@ -13,6 +13,20 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.exports` writes a table of the project to CSV, Excel or JSON with its conditions (DATA-4, FILE-15).
 - A table that a recipe made goes out with the recipe, its settings and its findings (DATA-20, FILE-15).
 - `session.exports` writes the bands, figures and limits of a result as a table, a row a number (DATA-20, FILE-15).
+- A script makes a table with `data.table(name, columns)` and `row(..)`: units checked, finished however the script ends (DATA-9).
+- A script reads a column with `data.column`, lists tables with `data.tables`, and plots a table (DATA-9).
+- `data.run_recipe` in a script runs a recipe, waits, and gives the paths of its results (DATA-20).
+- An example script measures power over supply into a table (DATA-9).
+- "Put in example data" on the Data page has a script make two small tables (DATA-1).
+- The agents' guide has a topic `data`: make, fill and read tables (DATA-9).
+- `data.derive` makes a table of a track's events or samples, a histogram or a spectrum, over any span (DATA-7).
+- A table made from a track names its span, and says when the track shows another recording (DATA-7).
+- A right-click on a timeline selection makes a table of its events, samples, histogram or spectrum (DATA-7).
+- Rows picked in a table with a time column move the timeline's cursor, or select their stretch (DATA-7).
+- The Data page shows a derived table's span on the timeline, and makes a stale table again (DATA-7).
+- A recipe opens in a tile: its steps move by a drag, switch on or off, and show findings (DATA-20).
+- The menu Steps at a table offers the steps of every module in use, under its name (DATA-17).
+- A result whose module is gone or another one says that it cannot be made again, and stays (DATA-20).
 - A step tells of what it did not find the most that can be there (DATA-17, DATA-20).
 - "Run a step" at a table opens a tile that tries a step and keeps its result (DATA-17).
 - `data.recipes` keeps steps in their order, tries them and runs them on any table, as one undo step (DATA-20).
@@ -23,6 +37,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A script can say how a track's items look: label, colour, row, value and card (SCR-12).
 - A lane's menu, under Look, chooses the script that shows it, or the plain fields (SCR-12).
 - `session.looks.choose`, `clear` and `list` do the same for agents and tell a look's error (SCR-12).
+- A file dropped on the Data page opens its import window; several wait on one card (DATA-1).
+- Ctrl+V on the Data page takes in a table, a text, a picture or copied files (DATA-1).
+- A large file, or one that nearly fills the drive, asks first with its size and what is left (DATA-2).
 - The Data page keeps any file, takes a file out, and opens one in another program (DATA-2).
 - The Data page keeps entries on this PC for every project and copies them into a project (DATA-8).
 - The Data page attaches a folder or another project's data, to read and copy from (DATA-8).
@@ -183,12 +200,21 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Each view button of the device list opens its view, also a dongle's; one the firmware lacks is off (DEV-1).
+- The Meter panel's charts keep 8 s while the meter is recorded, and start empty (PWR-2).
+- The Meter panel says in a fixed place who feeds whom, and draws back flow under the zero line (PWR-2).
+- A click in the pin table changes no light; a request shows as asked after 0.3 s (GPIO-1).
+- The Device panel's picture and fields, and the bars of the other Portwright panels, grow with the tile (DEV-2).
+- A device's stream is opened once: the terminal, the Record panel, recordings and agents each get every byte (DEV-37).
+- Why receiving stopped stays in the terminal until the stream is open again for 2 s; nothing moves (UART-1).
+- The rows of the Record panel keep their height while an input is not connected (REC-2).
 - One input that does not open no longer stops a recording; the notice names it in plain words (REC-1).
 - Recorded ADC channels show their values with their unit, not as bytes, in older projects too (ADC-1).
 - On Windows scripts, imports, script decoders and module programs run without files, network or other programs (SCR-1).
 - Scopewright says what Windows still leaves open to a script or a module program (SCR-1).
 - `data.put_file` takes the `whole` size of a file with its first part, and holds the file to it (DATA-9).
 - A yes to replace, change or take out an entry holds for what lies there as it was asked (DATA-9).
+- A recipe run asks about the tables it replaces beside its result; a yes holds for them as shown (DATA-20).
 - `data.recipes.put` and `run` hold to that too, also where the recipe runs a program with the network (DATA-20).
 - A yes to `data.keep_on_pc` or `data.take_from_pc` counts for what was shown; changed entries are refused (DATA-9).
 - Names stand in quotes in what a call on data asks (DATA-9).

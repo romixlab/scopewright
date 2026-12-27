@@ -11,7 +11,7 @@ use std::path::Path;
 use std::sync::{Arc, LazyLock};
 use sw_api_types::{ActorId, DataPathOwned, DataPlaceOwned, DataRefOwned, LimitError};
 use sw_data::import::{SinkError, TableSink};
-use sw_data::tables::{Maker, Place, StoreSink, StoredAt, TABLES_MAX, TABLES_OF_ONE_MAX, Tables, WriterId, open, write_table};
+use sw_data::tables::{Maker, Place, StoreSink, StoredAt, TABLES_MAX, TABLES_OF_ONE_MAX, Tables, WriterId, free_path, open, write_table};
 use sw_data::{boxes, rows};
 use sw_data_api::{
     AxisPlacesOwned, AxisSpan, BoxQueryOwned, CellKindOwned, ColumnNameOwned, ColumnRoleOwned, DATA_REPLY_MAX, DataCellOwned, DataError,
@@ -622,6 +622,27 @@ fn the_tables_of_one_file_are_listed_together_and_undone_together() {
     assert_eq!(rows.description().run, kept[1].run);
     store.undo().expect("one step");
     assert_eq!((store.path_value("data/a"), store.path_value("data/b")), (None, None));
+}
+
+#[test]
+fn a_free_path_has_a_name_that_every_system_takes_and_that_nothing_uses() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    let free = |name: &str| free_path(&store, name).expect("a free one").0.to_string();
+    assert_eq!(free("ice.wav samples"), "data/ice.wav samples");
+    assert_eq!(free("  bus/1: rx\\tx\u{202e}\n "), "data/bus 1 rx tx");
+    for name in ["", "..", "CON", "\u{7}"] {
+        assert_eq!(free(name), "data/table", "{name:?}");
+    }
+    let long = free(&"\u{b5}".repeat(400));
+    assert!(long.len() < 200, "{long}");
+
+    for (taken, next) in [("data/table", "data/table 2"), ("data/table 2", "data/table 3")] {
+        let mut sink = begun(&store, taken);
+        sink.whole(&Report::default()).expect("whole");
+        StoreSink::list(core::slice::from_mut(&mut sink)).expect("listed");
+        assert_eq!(free("table"), next);
+    }
 }
 
 #[test]

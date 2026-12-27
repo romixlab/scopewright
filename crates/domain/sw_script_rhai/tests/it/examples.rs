@@ -30,7 +30,7 @@ use ww_si::{Ampere, Index, Nanos};
 /// How long a test waits for a run, which has a thread of its own.
 const WAIT_MAX: Duration = Duration::from_secs(10);
 /// How many examples there are.
-const EXAMPLES: usize = 22;
+const EXAMPLES: usize = 23;
 /// Most lines of the guide.
 const GUIDE_LINES_MAX: usize = 200;
 
@@ -327,6 +327,46 @@ fn the_sweep_plots_a_value_at_each_step() {
         &[0.01, 0.02, 0.03, 0.04, 0.05, 0.06],
     );
     assert_eq!(host.lines().first().map(String::as_str), Some("1.8 V: 10 mA"), "a line for each step");
+    let last = host.calls().pop().expect("it made calls");
+    assert_eq!((last.path.as_str(), last.op), (LEVEL, Op::Write(quantity("0 V"))), "VIO goes off at the end");
+}
+
+#[test]
+fn the_power_over_the_supply_becomes_a_table_with_a_plot() {
+    const LEVEL: &str = "devices.pw0.vio.level";
+    let host = host();
+    for (index, step) in ["1.8 V", "2.1 V", "2.4 V", "2.7 V", "3 V", "3.3 V"].iter().enumerate() {
+        host.answer(LEVEL, Ok(Value::Unit));
+        host.answer(LEVEL, Ok(quantity(step)));
+        host.answer("devices.pw0.meter.reading", Ok(map([("current", quantity(&format!("{} mA", 10 * (index + 1))))])));
+    }
+    crate::run(&example("efficiency"), &host).expect("it runs");
+    let named = |path: &str| -> Vec<Value> {
+        let calls = host.calls().into_iter().filter(|call| call.path == path);
+        calls
+            .filter_map(|call| match call.op {
+                Op::Call(Args::Named(args)) => Some(Value::Map(args)),
+                _ => None,
+            })
+            .collect()
+    };
+    let cell = |row: &Value, column: usize| -> f64 {
+        let Value::List(rows) = field(field(row, "cells"), "Rows") else {
+            panic!("rows: {row:?}")
+        };
+        let Value::List(cells) = field(&rows[0], "cells") else {
+            panic!("cells: {rows:?}")
+        };
+        match field(&cells[column], "Number") {
+            Value::Float(number) => *number,
+            other => panic!("a number: {other:?}"),
+        }
+    };
+    let rows = named("data.append");
+    assert_near(rows.iter().map(|row| cell(row, 0)), &[1.8, 2.1, 2.4, 2.7, 3.0, 3.3]);
+    assert_near(rows.iter().map(|row| cell(row, 2)), &[18.0, 42.0, 72.0, 108.0, 150.0, 198.0]);
+    assert_eq!((named("data.finish").len(), named("data.plot").len()), (1, 1));
+    assert_eq!(host.lines(), ["6 rows in data/supply-power"]);
     let last = host.calls().pop().expect("it made calls");
     assert_eq!((last.path.as_str(), last.op), (LEVEL, Op::Write(quantity("0 V"))), "VIO goes off at the end");
 }

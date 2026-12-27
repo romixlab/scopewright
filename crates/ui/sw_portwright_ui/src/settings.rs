@@ -29,7 +29,9 @@ const GUARD: &str = "device.settings.uart_plug.guard";
 const METER: &str = "device.settings.meter";
 
 /// The room of a bar that sets a value.
-const BAR: f32 = 190.0;
+const BAR: f32 = 160.0;
+/// The room of the value after a bar.
+const SET: f32 = 62.0 + crate::UNIT;
 
 /// What plug VBUS can do at power-on, without the limits.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -389,7 +391,9 @@ impl Bar {
     /// Draws it; gives back the value asked for.
     fn show(self, ui: &mut Ui, state: State) -> Option<f64> {
         let written = self.written;
-        let bar = LimitBar::new(self.name, self.about, self.kind, self.range).limit(self.now).width(BAR);
+        let bar = LimitBar::new(self.name, self.about, self.kind, self.range)
+            .limit(self.now)
+            .width(crate::rest(ui, BAR, SET));
         let asked = bar.written(move |value| written(Some(value))).state(state.clone()).show(ui);
         ui.add(Value::new(self.name, self.about, written(self.now)).state(state));
         asked.wanted

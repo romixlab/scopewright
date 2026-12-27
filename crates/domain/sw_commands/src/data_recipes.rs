@@ -28,7 +28,7 @@ use sw_data_jobs::{NewTry, Stands, caller_of};
 use sw_imports::ImportHost;
 use sw_items::recipe::RecipeOwned;
 use sw_modules::{InUse, StartedBy, Stopping};
-use sw_recipes::{NewResult, Ready, Runs};
+use sw_recipes::{Lies, NewResult, Ready, Runs};
 use sw_session_api::JobId;
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
@@ -316,11 +316,13 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
     async fn run(&self, cx: &CallContext, new: NewRecipeRunOwned) -> Reply<JobId> {
         let (process, session) = (self.process, self.process.session(cx)?);
         let seen = if new.replace {
-            data_shown::seen(process, cx, &session, new.path.0.as_str()).await.map_err(of_data)?
+            let path = new.path.0.to_string();
+            let look = move |store: &Store| Lies::at(store, &path);
+            data_shown::looked_at(process, cx, &session, look).await.map_err(of_data)?
         } else {
             None
         };
-        let let_run = self.let_run(cx, (RUNNING, seen.as_ref()), (new.recipe, new.table))?;
+        let let_run = self.let_run(cx, (RUNNING, seen.as_ref().map(Lies::mark)), (new.recipe, new.table))?;
         let result = NewResult {
             path: new.path.0.into_inner(),
             replace: new.replace,
@@ -358,6 +360,13 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
     }
 
     async fn made(&self, cx: &CallContext, at: DataRefOwned, from: Option<Index<Item, u32>>) -> Reply<RecipeMadeOwned> {
-        self.on_disk(cx, move |store| sw_recipes::made(store, &in_project(at)?, from)).await
+        let modules = self.process.modules_in_use();
+        self.on_disk(cx, move |store| {
+            let path = in_project(at)?;
+            let mut made = sw_recipes::made(store, &path, from)?;
+            sw_recipes::add_lack(&mut made.stale, store, &modules, &path);
+            Ok(made)
+        })
+        .await
     }
 }

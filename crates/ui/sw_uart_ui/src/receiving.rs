@@ -20,6 +20,10 @@ const ITEMS_PER_FRAME_MAX: usize = 256;
 /// How long after the stream stopped it is opened again.
 const REOPEN: Millis<u64> = Millis::new(1_000);
 
+/// How long the stream has to stay open until the reason why it stopped before goes: longer than a try to open it
+/// again takes to fail, so the reason stays while the tries go on.
+const STEADY: Millis<u64> = Millis::new(2_000);
+
 /// Where receiving stands.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) enum Flow {
@@ -39,8 +43,10 @@ pub(crate) enum Flow {
 pub(crate) struct Receiving {
     follow: Option<Follow<Rx>>,
     flow: Flow,
-    /// Why the stream stopped; none once it opened again.
+    /// Why the stream stopped; none once it stayed open for [STEADY].
     trouble: Option<String>,
+    /// When the stream opened last, on the window's clock.
+    opened: Millis<u64>,
     received: Bytes<u64>,
     lost: Bytes<u64>,
     /// Chunks dropped because the screen fell behind the port by a full queue.
@@ -53,6 +59,7 @@ impl Default for Receiving {
             follow: None,
             flow: Flow::Off,
             trouble: None,
+            opened: Millis::new(0),
             received: Bytes::new(0),
             lost: Bytes::new(0),
             skipped: Count::new(0),
@@ -65,7 +72,8 @@ impl Receiving {
         &self.flow
     }
 
-    /// Why nothing is received though the port is reached; none while the stream runs or was never refused.
+    /// Why nothing is received though the port is reached; none while the stream runs or was never refused. It stays
+    /// while the stream is opened again and again.
     pub(crate) fn trouble(&self) -> Option<&str> {
         self.trouble.as_deref()
     }
@@ -122,7 +130,7 @@ impl Receiving {
             let taken = match item {
                 Rx::Opened => {
                     self.flow = Flow::Live;
-                    self.trouble = None;
+                    self.opened = window_time(ctx);
                     Ok(())
                 }
                 Rx::Item(item) => self.take(item, terminal).map(|answer| answers.extend(answer)),
@@ -138,7 +146,22 @@ impl Receiving {
         } else if let Some(end) = end {
             self.ended(ctx, end);
         }
+        self.forget_trouble(ctx);
         answers
+    }
+
+    /// Lets go of why the stream stopped before, once it stayed open for [STEADY]; asks `ctx` for the frame in which
+    /// that is over.
+    fn forget_trouble(&mut self, ctx: &Context) {
+        if self.trouble.is_none() || self.flow != Flow::Live {
+            return;
+        }
+        let left = self.opened.saturating_add(STEADY).saturating_sub(window_time(ctx));
+        if left == Millis::new(0) {
+            self.trouble = None;
+        } else {
+            ctx.request_repaint_after(left.into());
+        }
     }
 
     /// Stops at the end of the receive stream, saying why it ended.

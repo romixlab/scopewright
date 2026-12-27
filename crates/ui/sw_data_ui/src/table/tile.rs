@@ -6,6 +6,7 @@ use crate::kind::{self, Chosen, KindView, Told};
 use crate::open::OpenTable;
 use crate::plot::{PlotView, StillPlot};
 use crate::reading::Reader;
+use crate::step::{StepsMenu, StepsWish};
 use egui::{Ui, Vec2, vec2};
 use eventfull_dataset::Conditions;
 use eventfull_store::Store;
@@ -54,6 +55,8 @@ pub struct TableTile {
     above: Vec2,
     /// Whether the person asked to export the table since the tile was last asked for it; `None` where nothing exports it.
     is_export_asked: Option<bool>,
+    /// The menu of the steps that run on it; none for a table of another place.
+    steps: Option<StepsMenu>,
 }
 
 impl TableTile {
@@ -72,6 +75,7 @@ impl TableTile {
             folded: Folded::Nothing,
             above: PICTURE,
             is_export_asked: None,
+            steps: None,
         }
     }
 
@@ -98,6 +102,17 @@ impl TableTile {
             None => Drawn::Plot(Box::new(StillPlot::new(ctx, &self.plot, self.reader.clone()))),
         };
         (Still::new(drawn), self.above)
+    }
+
+    /// The same tile with the menu `steps` beside that of its charts.
+    #[must_use]
+    pub fn with_steps(self, steps: StepsMenu) -> Self {
+        Self { steps: Some(steps), ..self }
+    }
+
+    /// What was chosen in the menu of the steps since the last call.
+    pub fn take_step(&mut self) -> Option<StepsWish> {
+        self.steps.as_mut().and_then(StepsMenu::take)
     }
 
     /// The same tile, whose charts can take columns of the other tables of `project` too.
@@ -130,6 +145,11 @@ impl TableTile {
     /// The chart in the place of the plot, with what it tells the commands; `None` while the plot shows.
     pub(crate) fn told(&self) -> Option<(TableChart, Told)> {
         self.kind.as_ref().map(|kind| (kind.chart().clone(), kind.told()))
+    }
+
+    /// The table shown.
+    pub(crate) const fn table(&self) -> &OpenTable {
+        &self.table
     }
 
     /// The plot.
@@ -226,15 +246,11 @@ impl TableTile {
             if let Some(chosen) = kind::menu(ui, now, self.table.source.columns()) {
                 self.choose(chosen);
             }
+            if let Some(steps) = &mut self.steps {
+                steps.ui(ui);
+            }
             if let Some(kind) = &mut self.kind {
-                let button = if kind.is_folded() {
-                    ActionButton::new("Show the inputs", "Puts the columns, the settings and the values beside the chart again.")
-                } else {
-                    ActionButton::new("Fold the inputs", "Gives their room to the chart.")
-                };
-                if ui.add(button).clicked() {
-                    kind.fold();
-                }
+                fold_inputs(ui, kind);
             }
             for (side, name, why_not) in sides {
                 let is_folded = self.folded == side;
@@ -250,6 +266,18 @@ impl TableTile {
             }
             self.export_button(ui);
         });
+    }
+}
+
+/// The button that folds the inputs of the chart `kind`.
+fn fold_inputs(ui: &mut Ui, kind: &mut KindView) {
+    let button = if kind.is_folded() {
+        ActionButton::new("Show the inputs", "Puts the columns, the settings and the values beside the chart again.")
+    } else {
+        ActionButton::new("Fold the inputs", "Gives their room to the chart.")
+    };
+    if ui.add(button).clicked() {
+        kind.fold();
     }
 }
 

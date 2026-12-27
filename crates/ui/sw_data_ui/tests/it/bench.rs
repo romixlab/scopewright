@@ -51,13 +51,15 @@ pub(crate) fn commands(tasks: Arc<dyn Tasks>) -> Commands {
     Commands::new(Arc::new(actors), clock, tasks, [7; 16])
 }
 
-/// [api_on] over a project saved in `folder`; the commands say how much room its disk has.
+/// [api_on] over a project saved in `folder`, on a disk that is never full; the commands can say another room.
 pub(crate) fn api_in(folder: &std::path::Path, tasks: Arc<dyn Tasks>) -> (Api, Manual, Commands) {
     let clock: Arc<dyn Clock> = Arc::new(StillClock);
     let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
     let folders = sw_paths::Folders::under(folder.to_owned());
     let commands = Commands::on_files(Arc::new(actors), clock, tasks, folders, [7; 16], Limits::default());
     let commands = commands.expect("the folder takes a project");
+    // never the free room of the disk these tests run on
+    commands.answer_disk_left(ww_si::Count::new(u64::MAX));
     let file = folder.join("bench.wwt").to_str().expect("a scratch path is text").to_owned();
     let file = ProjectPathOwned(MaxLen::new(file).expect("a scratch path is short"));
     let person = commands.caller();

@@ -169,6 +169,29 @@ async fn a_recipe_runs_over_all_samples_and_stays_with_the_project() {
     assert_eq!(told.stale.expect("it is stale").as_str(), "the recipe data/recipes/usual was changed");
 }
 
+/// A module that is taken back or gone takes no result with it: it is told, and all that was found stays.
+#[tokio::test(start_paused = true)]
+async fn a_result_whose_module_is_gone_stays_and_says_that_it_can_not_be_made_again() {
+    let bench = bench_with(Vec::new());
+    put_table(&bench, SAMPLES[0]).await;
+    let run = running(&json!({"Given": usual()}), SAMPLES[0], "data/fits/one");
+    let job = job_of(&agent(&bench, "run", run).await);
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    let asked = json!({"at": at("data/fits/one"), "from": null});
+    let before = agent(&bench, "made", asked.clone()).await;
+    assert_eq!(before["Ok"]["stale"], Value::Null);
+
+    bench.commands.use_modules(InUse { steps: Vec::new(), ..InUse::own() });
+    let mut after = agent(&bench, "made", asked).await;
+    let why = after["Ok"]["stale"].take();
+    assert!(why.as_str().is_some_and(|why| why.contains("cannot be made again")), "{why}");
+    assert_eq!(after, before, "nothing of it is lost");
+    let told = described(&bench, "data/fits/one").await;
+    assert!(told.stale.is_some_and(|why| why.contains("cannot be made again")));
+    let raw = described(&bench, SAMPLES[0]).await;
+    assert!(raw.stale.is_none(), "no recipe made it");
+}
+
 /// What `data.describe` tells the person of the entry at `path`.
 async fn described(bench: &Bench, path: &str) -> EntryDetailOwned {
     use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
@@ -439,4 +462,47 @@ async fn a_result_takes_the_place_of_a_table_only_as_it_was_shown() {
             .await
             .expect("the table is the person's again");
     }
+}
+
+/// The call names the result alone, so the question names what goes with it.
+#[tokio::test(start_paused = true)]
+async fn a_yes_to_replace_a_result_is_for_the_tables_beside_it_too() {
+    const RESULT: &str = "data/even";
+    const BESIDE: &str = "data/even Lost between the places";
+    let tasks = Arc::new(HeldTasks::new("sw-recipe", Arc::new(crate::TokioTasks)));
+    let bench = super::bench_on(tasks.clone(), Vec::new());
+    use_asks(&bench, &[DataAsk::Remove], false);
+    put_table(&bench, SAMPLES[0]).await;
+    let mut even = step(OWN, "resample");
+    even["settings"] = json!(json!({"tech.vhrd.scopewright-steps.resample": {"step": 5.0}}).to_string());
+    let mut args = running(&json!({"Given": recipe(&[even])}), SAMPLES[0], RESULT);
+    args["new"]["replace"] = json!(true);
+    let ran = async |job: JobId| {
+        tasks.take().expect("the run waits").await;
+        bench.ended(job).await;
+        agent(&bench, "tried", of(job)).await
+    };
+    let both = json!([RESULT, BESIDE]);
+    for turn in ["first", "over its own"] {
+        let job = job_of(&agent(&bench, "run", args.clone()).await);
+        assert_eq!(ran(job).await["Ok"]["Kept"]["paths"], both, "{turn}: nobody is asked");
+    }
+
+    note(&bench, BESIDE, "mine").await;
+    let call = ("run", args);
+    let says = "wants to replace \"even\" and what was made with it, \"even Lost between the places\": you put in or changed at \
+                least one of them";
+    let meanwhile = async {
+        assert_eq!(bench.pending().await[0].says.as_str(), says);
+        note(&bench, BESIDE, "mine, before the yes").await;
+    };
+    assert_eq!(let_after(&bench, call.clone(), meanwhile).await, changed());
+
+    let job = job_of(&let_after(&bench, call.clone(), async {}).await);
+    note(&bench, BESIDE, "mine, before the end").await;
+    assert_eq!(ran(job).await, changed());
+    assert_eq!(described(&bench, BESIDE).await.note.as_str(), "mine, before the end");
+
+    let job = job_of(&let_after(&bench, call, async {}).await);
+    assert_eq!(ran(job).await["Ok"]["Kept"]["paths"], both);
 }

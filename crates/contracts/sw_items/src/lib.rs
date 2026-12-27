@@ -10,7 +10,7 @@
 //! run a sound file was read onto (FILE-6), and what a comment on an area of a window is about, a child of the comment
 //! ([area_note], TL-364). A [recipe] of steps on tables is a value at a path of the project, and how a table came to be
 //! that one made is the application item of its run (DATA-16). The [table_source] names the file a table of the project
-//! was read from (DATA-1), a [project_setting] is what a project sets for all who open it (DATA-11), and a
+//! was read from (DATA-1), a [derived_table] the span of a track one was made from (DATA-7), a [project_setting] is what a project sets for all who open it (DATA-11), and a
 //! [track_look] is the script that shows the items of a track (SCR-12).
 //!
 //! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
@@ -26,6 +26,7 @@ pub mod area_note;
 pub mod colour;
 pub mod definitions;
 pub mod derived;
+pub mod derived_table;
 pub mod export;
 pub mod i2c;
 #[cfg(feature = "std")]

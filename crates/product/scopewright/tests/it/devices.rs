@@ -2,6 +2,7 @@
 
 use crate::settled::TestSession;
 use crate::ui::app_on;
+use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use scopewright::pages::Page;
@@ -12,9 +13,11 @@ use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_actors_api::Actors as _;
 use sw_api::sw_api_types::{SessionTime, TimeRange};
+use sw_api::sw_layouts_api::Layouts as _;
 use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
 use sw_hub_testkit::{NetworkDevice, OldNetworkDevice};
+use sw_panel_testkit::Bench;
 use wire_weaver::CallContext;
 use ww_si::Nanos;
 
@@ -69,6 +72,50 @@ fn the_start_page_names_the_connected_device_and_offers_the_next_step() {
     });
     h.get_by_label("Open portwright0").click();
     crate::keep::until(&mut h, "the device's API view", |h| h.query_by_label_contains("FakePortwrightApi").is_some());
+}
+
+/// Every view button of a dongle opens its view on the place of the API that has the view's trait
+/// (P2482#26dec-2341).
+#[test]
+fn each_view_button_of_a_dongle_opens_its_view() {
+    let dongle = Bench::start();
+    let views: Vec<_> = sw_panels::views_of_crate("portwright_api").map(|view| (view.kind, view.title())).collect();
+    assert!(views.len() >= 7, "the app links the dongle's panels: {views:?}");
+    for (kind, title) in views {
+        // an app for each: an opened view stands in front of the list
+        let session = TestSession::new("roman", [1; 16]);
+        let hub = FakeHub::new();
+        hub.plug("portwright", "0A1B", dongle.mock.api());
+        session.commands().use_hub(Arc::new(hub));
+        let mut h = app_on(session.clone());
+        h.state_mut().app_mut().show_page(Page::Devices);
+        crate::keep::until(&mut h, "the button of the view", |h| h.query_by_role_and_label(Role::Button, title).is_some());
+        h.get_by_role_and_label(Role::Button, title).click();
+        crate::keep::until(&mut h, "the view", |_| path_of(&session, kind).is_some());
+        let wanted = match kind {
+            "portwright-info" => "device",
+            "device-firmware" => "device.dfu",
+            "portwright-power" => "plug",
+            "portwright-pins" => "sbu",
+            "portwright-inputs" => "inputs",
+            "portwright-meter" => "meter",
+            "portwright-pd" => "plug.pd",
+            "portwright-settings" => "device.settings",
+            other => panic!("where does {other} open?"),
+        };
+        assert_eq!(path_of(&session, kind).as_deref(), Some(wanted), "{kind}");
+    }
+}
+
+/// The path the open view of `kind` shows on `portwright0`; `None` while none is open.
+fn path_of(session: &Session, kind: &str) -> Option<String> {
+    let widgets = block_on(session.served().layouts().widgets(&CallContext::local()))
+        .expect("the layout")
+        .into_inner();
+    let widget = widgets.iter().find(|widget| widget.kind.as_str() == kind)?;
+    let on = sw_panels::device_source(widget.source.as_ref()).expect("a view of a device");
+    assert_eq!(on.role.0.as_str(), "portwright0");
+    Some(on.path.as_str().to_owned())
 }
 
 /// A board accepts its own page alone, so its page offers no other device (P2482#24dec-1354c).

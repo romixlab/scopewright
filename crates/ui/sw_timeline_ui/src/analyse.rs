@@ -79,6 +79,8 @@ pub(crate) enum Done {
     },
     /// A command ended; `what` says it in words.
     Sent { what: String, result: Result<(), String> },
+    /// The table at `path` is being made, or why it is not.
+    Table { path: String, result: Result<(), String> },
 }
 
 /// What a finished call gives the panel, and the lane its command was chosen on.
@@ -163,7 +165,7 @@ impl Analyses {
         })
     }
 
-    /// The Analyse span entries of the selection's menu over the session `commands` shows, for
+    /// The Analyse span and Make a table entries of the selection's menu over the session `commands` shows, for
     /// [eventfull_timeline::widget::Timeline::set_selection_actions] (TL-255): none without a selected range.
     pub(crate) fn span_actions(commands: Commands) -> SelectionActions {
         Box::new(move |selection| {
@@ -175,15 +177,23 @@ impl Analyses {
             let wall_zero = crate::folds::Folds::of(&commands).wall_zero();
             let tracks = selection.tracks().map_or_else(|| store.all_layers().into_keys().collect(), <[TrackId]>::to_vec);
             let named: Vec<(TrackId, String)> = tracks.into_iter().map(|track| (track, lane_name(&captures, track))).collect();
-            sw_jobs::offers::span_offers(&captures, (span, wall_zero), &named)
-                .into_iter()
-                .map(crate::lane_entries::plain)
-                .collect()
+            let analyses = sw_jobs::offers::span_offers(&captures, (span, wall_zero), &named).into_iter();
+            let tables = crate::to_table::offers(&captures, span, &named);
+            analyses.map(crate::lane_entries::plain).chain(tables).collect()
         })
     }
 
+    /// Runs entry `id` of the selection's menu over `range`, the selection's, of the session `commands` shows: Make a table
+    /// (DATA-7), else Analyse span (TL-255).
+    pub(crate) fn choose_span(&mut self, commands: &Commands, (id, range): (&str, TickSpan), store: &Store) {
+        match crate::to_table::chosen(commands, self.caller(), (id, session_span(range))) {
+            Some((track, call)) => self.send_or_say(Some(track.into()), call),
+            None => self.analyse_span(id, range, store),
+        }
+    }
+
     /// Runs Analyse span entry `id` of the selection's menu over `range`, the selection's, of `store` (TL-255).
-    pub(crate) fn analyse_span(&mut self, id: &str, range: TickSpan, store: &Store) {
+    fn analyse_span(&mut self, id: &str, range: TickSpan, store: &Store) {
         let on = sw_jobs::offers::span_chosen(id).map(|(track, _)| track.into());
         self.send_or_say(on, span_command(self.caller(), (id, range), store));
     }
@@ -222,17 +232,30 @@ impl Analyses {
                     self.warning.unread = None;
                 }
                 Done::Sent { what, result } => {
-                    let failed = result.err().map(|error| format!("{what} failed: {error}"));
-                    if let (Some(why), Some(on), true) = (&failed, on, told(&what)) {
-                        self.tell(ctx, on.track, why);
+                    let result = result.map_err(|error| format!("{what} failed: {error}"));
+                    self.ended(ctx, on, (told(&what), result));
+                }
+                Done::Table { path, result } => {
+                    if result.is_ok() {
+                        let text = format!("{} appears on the Data page once it is made", sw_panels::shown(&path));
+                        sw_panels::notice::raise(ctx, "Making a table", text);
                     }
-                    self.warning.failed = failed.map(|text| Failure { on, text });
+                    self.ended(ctx, on, (true, result));
                 }
             }
         }
         if let Some(error) = sw_panels::failed_read(&mut self.feed, ctx, RETRY) {
             self.warning.unread = Some(format!("The analyses could not be read: {error}"));
         }
+    }
+
+    /// Notes the `result` of a command chosen on lane `on`; why it failed is told in a toast too where `is_told`.
+    fn ended(&mut self, ctx: &egui::Context, on: Option<LaneTrack>, (is_told, result): (bool, Result<(), String>)) {
+        let failed = result.err();
+        if let (Some(why), Some(on), true) = (&failed, on, is_told) {
+            self.tell(ctx, on.track, why);
+        }
+        self.warning.failed = failed.map(|text| Failure { on, text });
     }
 
     /// Tells in a toast why each job of `failed` that is new since the last read failed: none of those that had when

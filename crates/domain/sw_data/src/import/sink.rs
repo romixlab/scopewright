@@ -84,7 +84,7 @@ pub trait TableSink {
 /// # Errors
 ///
 /// [SinkError::Full] where there is none; else what the sink says.
-pub(crate) fn put(sink: &mut impl TableSink, values: Vec<Values>) -> Result<(), SinkError> {
+pub fn put(sink: &mut impl TableSink, values: Vec<Values>) -> Result<(), SinkError> {
     let needs = values
         .iter()
         .fold(Bytes::new(0), |all: Bytes<u64>, values| all.saturating_add(size_of_values(values)));

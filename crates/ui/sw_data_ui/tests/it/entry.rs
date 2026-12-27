@@ -4,11 +4,12 @@ use crate::bench::{PAGE, api, commands};
 use crate::tiles::at;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use eventfull_core::{Actor, ActorId, PathEditOwned, ProducerOwned, RemovePathOwned, RunRecordOwned};
+use eventfull_core::{Actor, ActorId, ClockKey, ClockOrigin, PathEditOwned, ProducerOwned, Rate, RemovePathOwned, RunRecordOwned, Tick};
 use eventfull_dataset::{
-    Axis, CellBox, Column, Columns, Conditions, NewGrid, NewTable, Parts, Quantity, TableWriter, Unit, Values, write_grid,
+    Axis, CellBox, Column, ColumnKind, Columns, Conditions, NewGrid, NewTable, Parts, Quantity, RowIndex, TableWriter, Unit, Values,
+    write_grid,
 };
-use eventfull_store::{Store, StoreOptions};
+use eventfull_store::{CloseAs, RunOptions, Store, StoreOptions};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -18,8 +19,11 @@ use sw_chart_board::{Board, TableSpec};
 use sw_chart_tables::TableChart;
 use sw_commands::SettledTasks;
 use sw_data::files::{Elsewhere, FileWriter, TextFile};
-use sw_data_ui::{Api, EntryPanel, FindElsewhere, InFront, Reader, export_entry};
+use sw_data_ui::{Api, DataWish, EntryPanel, FindElsewhere, InFront, Picked, Reader, RowTimes, StepsMenu, export_entry};
+use sw_modules::InUse;
 use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
+use ww_si::Magnitude;
+use ww_tape::{ClockNum, EventsDef, ItemsOwned, Segment, TrackDefOwned, TrackKindOwned, TrackNum, TrackRepeat};
 use ww_version::{FullVersionOwned, VersionOwned};
 
 const GAIN: &str = "data/gain";
@@ -183,6 +187,66 @@ fn a_table_is_shown_as_it_grows_is_replaced_and_goes() {
     project.begin("gain", 1).finish().expect("whole");
     project.changed(&mut h);
     assert!(counts(&h, "1 row"));
+}
+
+/// An events track without a type on clock `clock` of its run.
+fn events_on(clock: u32) -> TrackDefOwned {
+    TrackDefOwned {
+        number: TrackNum::new(1),
+        key: ww_tape::track_key(1, &[Segment::Name("acts")]),
+        clock: ClockNum::new(clock),
+        dimensions: Vec::new(),
+        items: ItemsOwned::RawBytes,
+        label: "acts".into(),
+        repeat: TrackRepeat::Stream,
+        kind: TrackKindOwned::Events(EventsDef::INSTANTS),
+        owner: [0; 32],
+        relations: Vec::new(),
+        defined_twice: false,
+    }
+}
+
+/// Rows of a table with a time column lead to the timeline (DATA-7).
+#[test]
+fn the_rows_picked_say_when_they_are_and_those_without_a_time_do_not() {
+    let project = Project::new();
+    let clock = ClockKey(7);
+    // a recording says what the clock is
+    let mut recording = project.store.begin_run(&record(), RunOptions::deterministic()).expect("a run");
+    let nanoseconds = Rate::new(Magnitude::pow10(9));
+    let defined = eventfull_core::eventfull_time::Clock::with_tick_resolution(clock, ClockOrigin::Boot, nanoseconds, "session".into())
+        .expect("a clock");
+    let number = recording.add_clock(&defined).expect("defined");
+    // the file keeps a clock with a track on it
+    recording.add_events_track(&events_on(number)).expect("a track");
+    recording.close(CloseAs::Closed).expect("closed");
+    let columns = vec![Column::new("time", ColumnKind::Time(clock)), Column::number("level", "V")];
+    let new = NewTable {
+        path: GAIN.to_owned(),
+        replace: true,
+        columns: Columns::new(columns).expect("two columns"),
+        conditions: Conditions::default(),
+        note: String::new(),
+        by: by(),
+        record: record(),
+    };
+    let mut writer = TableWriter::create(&project.store, new).expect("made");
+    let times = Values::Times(vec![Some(Tick(100)), Some(Tick(200)), Some(Tick(300)), None]);
+    writer.append(vec![times, Values::Numbers(vec![1.0, 2.0, 3.0, 4.0])]).expect("rows");
+    writer.finish().expect("whole");
+    let mut h = project.tile(GAIN);
+    let pick = |h: &mut Harness<'static, EntryPanel>, (first, end): (u64, u64)| {
+        let mut picked = Picked::default();
+        picked.add_rows(RowIndex::new(first)..RowIndex::new(end));
+        picked.give(&h.ctx, &at(GAIN));
+        h.run_steps(8);
+        h.state_mut().take_times()
+    };
+    let when = |first, last| Some(RowTimes { clock, first: Tick(first), last: Tick(last) });
+    assert_eq!(pick(&mut h, (1, 2)), when(200, 200));
+    assert_eq!(pick(&mut h, (1, 2)), None, "the same rows lead there once");
+    assert_eq!(pick(&mut h, (0, 3)), when(100, 300));
+    assert_eq!(pick(&mut h, (3, 4)), None, "that row has no time");
 }
 
 /// The chart that the layout keeps with the tile (DATA-21).
@@ -428,4 +492,37 @@ fn a_table_elsewhere_is_exported_as_a_picture_alone() {
     h.get_by_label("Export…").click();
     h.run_steps(20);
     assert!(is_off(&h, "Table") && is_off(&h, "Findings") && !is_off(&h, "Picture"));
+}
+
+/// The steps of a program stand beside the app's own, each under the name of its module; a choice only asks for its view.
+#[test]
+fn the_menu_of_a_table_offers_the_steps_of_every_module_in_use() {
+    let project = Project::new();
+    project.begin("gain", 5).finish().expect("whole");
+    let own = InUse::own().steps.remove(0);
+    let mut program = own.clone();
+    program.is_program = true;
+    ("Lab filters".clone_into(&mut program.label), "org.example.filters".clone_into(&mut program.id));
+    program.offers.truncate(1);
+    "Even out".clone_into(&mut program.offers[0].label);
+    let step = program.offers[0].id.clone();
+    let modules = move || vec![own.clone(), program.clone()];
+    let menu = StepsMenu::new(modules);
+    let board = Arc::new(Board::default().beside());
+    let mut h = project.tile_as(GAIN, &board, |panel| panel.with_steps(menu));
+    let open = |h: &mut Harness<'static, EntryPanel>, choose: &str| {
+        h.get_by_label_contains("Steps ").click();
+        h.run_steps(4);
+        assert!(h.query_by_label("Lab filters").is_some() && h.query_by_label("a program").is_some());
+        h.get_by_label(choose).click();
+        h.run_steps(4);
+        h.state_mut().take_wish()
+    };
+    let Some(DataWish::StepOf(path, chosen)) = open(&mut h, "Even out") else {
+        panic!("a step was chosen")
+    };
+    assert_eq!((path, chosen.module.as_str(), chosen.step), (at(GAIN).path, "org.example.filters", step));
+    assert_eq!(open(&mut h, "Several steps, as a recipe"), Some(DataWish::Recipe(at(GAIN).path)));
+    assert_eq!(h.state_mut().take_wish(), None, "asked once");
+    assert!(project.tile(GAIN).query_by_label_contains("Steps ").is_none(), "none where nothing runs on it");
 }

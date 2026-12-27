@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "sw_items",
   "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the tapes of a project, the recipes of derived tracks, the I2C transactions the app sent, what a sound file said of itself.",
-  "wire": "w1.19",
+  "wire": "w1.21",
   "items": {
     "sw_items::act::Act": {
       "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
@@ -120,6 +120,12 @@
       "description": "A script of a project: its text and what it is for. The value at the path `scripts/<name>` of the project.",
       "value": {
         "$ref": "#/$defs/StoredScript"
+      }
+    },
+    "sw_items::derived_table::DerivedTable": {
+      "description": "How a table of the project was made from a span of a recorded track: what makes it again, and which recordings showed there. The application item of the record of the table's run.",
+      "value": {
+        "$ref": "#/$defs/DerivedTable"
       }
     }
   },
@@ -3817,6 +3823,218 @@
       "additionalProperties": false,
       "description": "One script, as the project stores it at its path. Since w1.18.",
       "title": "StoredScript"
+    },
+    "DerivedTable": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+          "description": "The run that was named with the track."
+        },
+        "track": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+          "description": "The track."
+        },
+        "start": {
+          "type": "integer",
+          "description": "Where its span begins, in ns from the zero of the session."
+        },
+        "end": {
+          "type": "integer",
+          "description": "Where its span ends, in ns from the same zero."
+        },
+        "is_whole": {
+          "type": "boolean",
+          "description": "Whether all of the track was asked for: made again, it takes all there is by then."
+        },
+        "shift": {
+          "type": "integer",
+          "description": "What a time on the track's clock takes to be one of the session, in ns."
+        },
+        "what": {
+          "$ref": "#/$defs/DerivedWhat",
+          "description": "What was made of it."
+        },
+        "shown": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DerivedShown"
+          },
+          "maxItems": 64,
+          "description": "The recordings that showed over the span, in order of time, on the track's clock. At most 64."
+        },
+        "shown_left_out": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "How many stretches come after these."
+        }
+      },
+      "required": [
+        "run",
+        "track",
+        "start",
+        "end",
+        "is_whole",
+        "shift",
+        "what",
+        "shown",
+        "shown_left_out"
+      ],
+      "additionalProperties": false,
+      "description": "How a table came to be that was made from a track. Since w1.21.",
+      "title": "DerivedTable"
+    },
+    "DerivedShown": {
+      "type": "object",
+      "properties": {
+        "run": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/RunId",
+          "description": "The recording's run."
+        },
+        "first": {
+          "type": "integer",
+          "description": "Its first time there, in ns on the track's clock."
+        },
+        "last": {
+          "type": "integer",
+          "description": "Its last time there, in ns on the track's clock."
+        }
+      },
+      "required": [
+        "run",
+        "first",
+        "last"
+      ],
+      "additionalProperties": false,
+      "description": "A stretch of a track that one recording gave. Since w1.21.",
+      "title": "DerivedShown"
+    },
+    "DerivedWhat": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Events": {
+              "type": "object",
+              "properties": {
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "type": "string",
+                    "maxLength": 128,
+                    "description": "At most 128 bytes of UTF-8."
+                  },
+                  "maxItems": 64,
+                  "description": "The fields; none for all. At most 64."
+                }
+              },
+              "required": [
+                "fields"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Events"
+          ],
+          "additionalProperties": false,
+          "description": "A row per event."
+        },
+        {
+          "const": "Samples",
+          "description": "A row per sample."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Histogram": {
+              "type": "object",
+              "properties": {
+                "field": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "type": "string",
+                      "maxLength": 128,
+                      "description": "At most 128 bytes of UTF-8."
+                    }
+                  ],
+                  "description": "The field; null for a series."
+                },
+                "bins": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The bins asked for."
+                }
+              },
+              "required": [
+                "field",
+                "bins"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Histogram"
+          ],
+          "additionalProperties": false,
+          "description": "A row per bin of the numbers."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Spectrum": {
+              "type": "object",
+              "properties": {
+                "size": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "The samples of each transform."
+                },
+                "window": {
+                  "$ref": "#/$defs/DerivedWindow",
+                  "description": "The window over them."
+                }
+              },
+              "required": [
+                "size",
+                "window"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Spectrum"
+          ],
+          "additionalProperties": false,
+          "description": "A row per frequency."
+        }
+      ],
+      "description": "What a table was made of. Since w1.21.",
+      "title": "DerivedWhat"
+    },
+    "DerivedWindow": {
+      "oneOf": [
+        {
+          "const": "Rectangular",
+          "description": "Every coefficient 1."
+        },
+        {
+          "const": "Hann",
+          "description": "Hann."
+        },
+        {
+          "const": "BlackmanHarris",
+          "description": "Four-term Blackman-Harris."
+        }
+      ],
+      "description": "The window over the samples of a transform. Since w1.21.",
+      "title": "DerivedWindow"
     }
   }
 }

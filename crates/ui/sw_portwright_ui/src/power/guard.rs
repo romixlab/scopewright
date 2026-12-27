@@ -1,6 +1,7 @@
 //! The guard of the plug's switch: voltage, current and power now, and the limit each is cut above.
 
 use super::{LIMITS, volts};
+use crate::{UNIT, rest};
 use egui::{Align, Ui};
 use exact_units::units::{Ampere as AmpereUnit, Watt as WattUnit};
 use exact_units::{Prefix, Unit as _};
@@ -12,19 +13,15 @@ use ve_device::{Kind, LimitBar, Live, Number, Section, State, Value, row_with, s
 use ve_theme::Tokens;
 use ww_si::{Ampere, Volt, Watt};
 
-/// The room of the names, of a reading, of a bar and of a limit.
+/// The room of the names and of a reading, the least of a bar, which has the rest of its row, and that of a limit.
 const NAMES: f32 = 50.0;
 const NOW: f32 = 45.0;
-const BAR: f32 = 150.0;
+const BAR: f32 = 120.0;
 const SET: f32 = 42.0;
 /// How far beside a mark a click still only takes hold of it.
 const GRAB: f32 = 3.0;
-/// The heads of the columns, each at its edge.
-const COLUMNS: [(f32, Align, &str); 3] = [
-    (100.0, Align::Max, "now"),
-    (140.0, Align::Min, "last 8 s and peak"),
-    (376.0, Align::Max, "cuts above"),
-];
+/// The room beside the rows of a section, on each side.
+const ROWS_BESIDE: f32 = 12.0;
 
 /// The right ends a bar can have, so that it does not move with every reading: volts, amperes, watts.
 const VOLTAGE_TOPS: [f64; 3] = [6.5, 13.0, 22.0];
@@ -62,7 +59,13 @@ pub(super) fn show(ui: &mut Ui, device: &DevicePanel<Power>, limits: &Limits, is
         power(device, limits, &state),
     ];
     let mut wanted = None;
-    Section::new(sign::METER, "Guard").columns(&COLUMNS).show(ui, |ui| {
+    // the heads, each at the edge of its column; the last one is at the right end of the digits
+    let columns = [
+        (100.0, Align::Max, "now"),
+        (140.0, Align::Min, "last 8 s and peak"),
+        (ui.available_width() - ROWS_BESIDE - UNIT, Align::Max, "cuts above"),
+    ];
+    Section::new(sign::METER, "Guard").columns(&columns).show(ui, |ui| {
         ui.spacing_mut().item_spacing.y = 0.0;
         for row in rows {
             let kind = row.kind;
@@ -194,8 +197,10 @@ fn power(device: &DevicePanel<Power>, limits: &Limits, state: &State) -> Row {
 
 /// The lowest and the highest of `trace`; `None` before the first reading.
 fn span(trace: &[f32]) -> Option<(f64, f64)> {
-    let lowest = trace.iter().copied().reduce(f32::min)?;
-    let highest = trace.iter().copied().reduce(f32::max)?;
+    // before the first reading the samples are not numbers
+    let measured = trace.iter().copied().filter(|sample| sample.is_finite());
+    let lowest = measured.clone().reduce(f32::min)?;
+    let highest = measured.reduce(f32::max)?;
     Some((lowest.into(), highest.into()))
 }
 
@@ -212,8 +217,9 @@ fn draw(ui: &mut Ui, row: Row) -> Option<f64> {
         ui.spacing_mut().item_spacing.x = Tokens::of_ui(ui).space.s;
         let now = Value::new(name, "Measured on the computer's side of the switch.", (row.reading)(row.live.now));
         ui.add(now.digits_width(NOW).state(row.reading_state));
+        let width = rest(ui, BAR, SET + UNIT);
         let bar = LimitBar::new(limit_name, &row.about, row.kind, 0.0..=row.top).live(row.live).limit(row.limit);
-        let asked = bar.written(|value| (row.setting)(Some(value))).width(BAR).state(row.limit_state.clone()).show(ui);
+        let asked = bar.written(|value| (row.setting)(Some(value))).width(width).state(row.limit_state.clone()).show(ui);
         let set = match (row.limit, &row.limit_state) {
             (None, state) if row.kind != Kind::Voltage && !matches!(state, State::Unread(_)) => {
                 Value::new(limit_name, &row.about, Number::text(Some("none"), "")).quiet()
@@ -223,16 +229,24 @@ fn draw(ui: &mut Ui, row: Row) -> Option<f64> {
         };
         ui.add(set.digits_width(SET).state(row.limit_state));
         let is_key = !asked.response.drag_stopped() && !asked.response.clicked();
-        asked.wanted.map(|wanted| (wanted, is_key))
+        asked.wanted.map(|wanted| (wanted, is_key, width))
     });
-    let (wanted, is_key) = wanted?;
-    moved(row.limit, wanted, (row.step, row.top), is_key)
+    let (wanted, is_key, width) = wanted?;
+    moved(row.limit, wanted, Scale { step: row.step, top: row.top, width }, is_key)
+}
+
+/// What a bar stands for: the smallest move of its limit, the value at its right end, and its width in points.
+struct Scale {
+    step: f64,
+    top: f64,
+    width: f32,
 }
 
 /// The limit `wanted` from `limit`: one step away by an arrow key, else where the pointer let the mark go. `None` when
 /// that is where the mark was, or at the right end for a limit that is not set.
-fn moved(limit: Option<f64>, wanted: f64, (step, top): (f64, f64), is_key: bool) -> Option<f64> {
-    let untouched = f64::from(GRAB / BAR) * top;
+fn moved(limit: Option<f64>, wanted: f64, scale: Scale, is_key: bool) -> Option<f64> {
+    let Scale { step, top, width } = scale;
+    let untouched = f64::from(GRAB / width) * top;
     match limit {
         None => (wanted < UNSET_FROM * top).then_some(wanted),
         Some(limit) if is_key => Some(limit + step.copysign(wanted - limit)),
@@ -245,23 +259,27 @@ fn moved(limit: Option<f64>, wanted: f64, (step, top): (f64, f64), is_key: bool)
 mod tests {
     use super::*;
 
+    fn scale(step: f64, top: f64) -> Scale {
+        Scale { step, top, width: BAR }
+    }
+
     #[test]
     fn an_arrow_key_is_one_step() {
-        assert_eq!(moved(Some(2.0), 2.01, (0.5, 10.0), true), Some(2.5));
-        assert_eq!(moved(Some(2.0), 1.2, (0.5, 10.0), true), Some(1.5));
-        assert_eq!(moved(Some(2.0), 7.0, (0.5, 10.0), false), Some(7.0));
+        assert_eq!(moved(Some(2.0), 2.01, scale(0.5, 10.0), true), Some(2.5));
+        assert_eq!(moved(Some(2.0), 1.2, scale(0.5, 10.0), true), Some(1.5));
+        assert_eq!(moved(Some(2.0), 7.0, scale(0.5, 10.0), false), Some(7.0));
     }
 
     #[test]
     fn a_click_on_the_mark_moves_nothing() {
-        assert_eq!(moved(Some(5.5), 5.43, (0.1, 6.5), false), None);
-        assert_eq!(moved(Some(5.5), 5.5, (0.1, 6.5), false), None);
+        assert_eq!(moved(Some(5.5), 5.43, scale(0.1, 6.5), false), None);
+        assert_eq!(moved(Some(5.5), 5.5, scale(0.1, 6.5), false), None);
     }
 
     #[test]
     fn a_hollow_mark_left_at_the_end_sets_nothing() {
-        assert_eq!(moved(None, 9.9, (0.1, 10.0), false), None);
-        assert_eq!(moved(None, 5.0, (0.1, 10.0), false), Some(5.0));
+        assert_eq!(moved(None, 9.9, scale(0.1, 10.0), false), None);
+        assert_eq!(moved(None, 5.0, scale(0.1, 10.0), false), Some(5.0));
     }
 
     #[test]

@@ -103,9 +103,8 @@ pub(crate) fn row(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) 
     if !is_setting {
         second_line(ui, drawn, source);
         ask = ask.or(meter::meter(ui, drawn, source, meter::Size::Row));
-        if has_level(drawn, source) {
-            verdict::verdict(ui, drawn, source);
-        }
+        let has_level = has_level(drawn, source);
+        verdict::verdict(ui, drawn, source, has_level);
     }
     recorded(ui, drawn, source);
     ask = ask.or(trouble::trouble(ui, drawn, source));

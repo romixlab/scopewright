@@ -9,7 +9,7 @@ use sw_panels::{DevicePanel, DeviceView, Failed};
 use sw_portwright::info::Info;
 use sw_portwright::words::held;
 use ve_device::{BoardPicture, Number, PanelButton, Section, State, TextEntry, Value, block, row, row_with, sign};
-use ve_theme::Tip;
+use ve_theme::{Tip, UiExt as _};
 use ww_user_info::UserInfoError;
 
 sw_panels::role_panel! {
@@ -29,12 +29,16 @@ const BOARD_INFO: &str = "device.board.BOARD";
 const FIRMWARE: &str = "device.firmware.FIRMWARE";
 const LAST_RESET: &str = "device.last_reset.last_reset";
 
-/// How large the small picture of the board is drawn, points a millimetre.
-const PICTURE_SCALE: f32 = 2.0;
+/// How large the picture of the board is drawn, points a millimetre, in a tile of the usual width and at most.
+const PICTURE_SCALES: (f32, f32) = (2.0, 4.0);
+/// The usual width of a tile's content, in points: from there on the picture grows with it.
+const USUAL_WIDTH: f32 = 396.0;
 /// The room of the names beside the picture.
 const HEAD_NAMES: f32 = 48.0;
-/// The room of the name, the notes and the serial number beside the picture.
+/// The least room of the name, the notes and the serial number beside the picture; they have the rest of the tile.
 const HEAD_ROOM: f32 = 178.0;
+/// The room beside the serial number in its button.
+const SERIAL_BESIDE: f32 = 20.0;
 /// The characters of a serial number that are shown at each of its ends.
 const SERIAL_ENDS: usize = 8;
 
@@ -59,8 +63,10 @@ impl DeviceView for InfoView {
         let mut asks = Vec::new();
         device.card(ui).show(ui, |ui| {
             block(ui, |ui| {
+                let (usual, largest) = PICTURE_SCALES;
+                let scale = (usual * ui.available_width() / USUAL_WIDTH).clamp(usual, largest);
                 ui.horizontal_top(|ui| {
-                    picture(ui, device);
+                    picture(ui, device, scale);
                     ui.vertical(|ui| {
                         label(ui, device, &mut asks);
                         serial(ui, device);
@@ -101,15 +107,15 @@ impl DeviceView for InfoView {
     }
 }
 
-/// The board from above, small, each contact in the colour of what it carries.
-fn picture(ui: &mut Ui, device: &DevicePanel<Info>) {
+/// The board from above at `scale` points a millimetre, each contact in the colour of what it carries.
+fn picture(ui: &mut Ui, device: &DevicePanel<Info>, scale: f32) {
     match &*BOARD {
         Ok(board) => {
             let about = "The dongle from above, its plug to the left. The Pins panel shows what each pin carries.";
             let pins = &device.model().board.pins;
             let picture = BoardPicture::new("Portwright", about, board)
                 .contacts(|part, contact| contact_tone(pins, part, contact))
-                .scale(PICTURE_SCALE);
+                .scale(scale);
             let shown = picture.state(device.state()).show(ui);
             shown.part(ui, "J501", "Plug", &plug_words(device));
             let header = pins.header_holder().map(|holder| format!("H1 and H2: {}.", held(&holder)));
@@ -145,7 +151,8 @@ fn label(ui: &mut Ui, device: &DevicePanel<Info>, asks: &mut Vec<Ask>) {
     let info = device.model();
     let entry = |ui: &mut Ui, (name, about): (&str, &str), item, current: Option<&str>| {
         row_with(ui, name, HEAD_NAMES, |ui| {
-            let field = TextEntry::new(name, about, current.unwrap_or_default()).width(HEAD_ROOM);
+            let field = TextEntry::new(name, about, current.unwrap_or_default()).width(crate::rest(ui, HEAD_ROOM, 0.0));
+            let field = if item == NOTES { field.wrapped() } else { field };
             field.state(device.known(item)).show(ui).wanted
         })
     };
@@ -162,14 +169,23 @@ fn label(ui: &mut Ui, device: &DevicePanel<Info>, asks: &mut Vec<Ask>) {
     asks.extend(entry(ui, ("notes", about_notes), NOTES, info.label.notes.as_deref()).map(Ask::Notes));
 }
 
-/// The serial number, short; a click copies all of it.
+/// The serial number, in full where it fits and else its two ends; a click copies all of it.
 fn serial(ui: &mut Ui, device: &DevicePanel<Info>) {
     row_with(ui, "serial", HEAD_NAMES, |ui| match device.model().serial() {
         Some(serial) => {
-            let short = short(serial);
+            let room = crate::rest(ui, HEAD_ROOM, 0.0);
+            let ink = ui.visuals().text_color();
+            // the button writes a little smaller than the body text
+            let font = ui.tokens().type_scale.body.font_id();
+            let width = ui.painter().layout_no_wrap(serial.to_owned(), font, ink).size().x;
+            let shown = if width + SERIAL_BESIDE <= room {
+                serial.to_owned()
+            } else {
+                short(serial)
+            };
             let about = format!("The serial number, {serial}. A click copies it.");
             // copying needs no dongle, so the button works while it is away
-            if ui.add(PanelButton::new(&short, &about).width(HEAD_ROOM)).clicked() {
+            if ui.add(PanelButton::new(&shown, &about).width(room)).clicked() {
                 ui.ctx().copy_text(serial.to_owned());
             }
         }

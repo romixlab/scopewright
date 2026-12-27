@@ -9,8 +9,9 @@ pub(crate) use draw::when;
 
 use crate::reads::{Detail, DetailAsked, ReadDetail};
 use egui::{Context, Ui};
-use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, EntryRef};
-use sw_api::sw_data_api::{Data as _, EntryInfoOwned, EntryKindOwned};
+use std::sync::Arc;
+use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, EntryRef, TimeRange};
+use sw_api::sw_data_api::{Data as _, EntryInfoOwned, EntryKindOwned, NewDerivedOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
@@ -23,11 +24,19 @@ const RESTS: Millis<u32> = Millis::new(120);
 /// How long after a read that failed it is read again.
 const RETRY: Millis<u32> = Millis::new(3_000);
 
+/// Why a request was not sent.
+const TOO_MANY: &str = "Too many requests wait: try again once they are answered";
+
 /// What the feed of an entry brings.
 enum Came {
     Read(Detail),
     WentBack,
+    /// A job makes the table once more.
+    Making,
 }
+
+/// What makes the table at a path of the project once more; `None` for one that was not made from a track.
+pub type AskedAgain = Arc<dyn Fn(&DataPathOwned) -> Option<NewDerivedOwned> + Send + Sync>;
 
 /// The entry picked and what was read of it.
 pub(crate) struct Inspector {
@@ -41,6 +50,13 @@ pub(crate) struct Inspector {
     failed: Option<String>,
     /// Why the last way back did not work.
     refused: Option<String>,
+    again: Option<AskedAgain>,
+    /// The table is being made once more.
+    is_making: bool,
+    /// Transient: the span to show on the timeline.
+    span: Option<TimeRange>,
+    /// The entry whose recipe is to open, until the page takes it.
+    recipe: Option<DataPathOwned>,
 }
 
 impl Inspector {
@@ -54,7 +70,21 @@ impl Inspector {
             shown: None,
             failed: None,
             refused: None,
+            again: None,
+            is_making: false,
+            span: None,
+            recipe: None,
         }
+    }
+
+    /// The same, which makes a table once more as `again` tells.
+    pub(crate) fn making_again(self, again: AskedAgain) -> Self {
+        Self { again: Some(again), ..self }
+    }
+
+    /// The span whose button was clicked since the last call.
+    pub(crate) fn take_span(&mut self) -> Option<TimeRange> {
+        self.span.take()
     }
 
     /// Takes `picked` of `place` as the entry to tell of, and what was read of it since the last frame.
@@ -64,6 +94,7 @@ impl Inspector {
             self.asked = at.map(|(place, path)| DetailAsked::new(place.clone(), path.clone()));
             self.picked_at = Some(sw_panels::window_time(ctx));
             (self.feed, self.shown, self.failed, self.refused) = (None, None, None, None);
+            self.is_making = false;
         }
         let Some(asked) = &self.asked else { return };
         if let Some(at) = self.picked_at {
@@ -87,8 +118,13 @@ impl Inspector {
         };
         for came in feed.poll(ctx, read) {
             match came {
-                Ok(Came::Read(detail)) => (self.shown, self.failed) = (Some(detail), None),
+                Ok(Came::Read(detail)) => {
+                    // a job that failed leaves it stale: it can be asked for again once another entry was picked
+                    self.is_making &= detail.entry.stale.is_some();
+                    (self.shown, self.failed) = (Some(detail), None);
+                }
                 Ok(Came::WentBack) => self.refused = None,
+                Ok(Came::Making) => (self.refused, self.is_making) = (None, true),
                 Err(error) => self.refused = Some(error.to_string()),
             }
         }
@@ -102,6 +138,11 @@ impl Inspector {
         self.shown.as_ref().map(|shown| shown.entry.note.as_str())
     }
 
+    /// The entry of the project whose recipe was asked for since the last call.
+    pub(crate) fn take_recipe(&mut self) -> Option<DataPathOwned> {
+        self.recipe.take()
+    }
+
     /// Draws what is known of `picked` under its headings.
     pub(crate) fn ui(&mut self, ui: &mut Ui, picked: Option<&EntryInfoOwned>) {
         for why in [&self.failed, &self.refused].into_iter().flatten() {
@@ -110,14 +151,59 @@ impl Inspector {
         let known = match (picked, &self.shown) {
             (None, _) => draw::Known::NothingPicked,
             (Some(entry), _) if !is_told(entry) => draw::Known::Kind(entry),
-            (Some(_), Some(detail)) => draw::Known::Detail(detail),
+            (Some(_), Some(detail)) => draw::Known::Detail(detail, self.ways()),
             (Some(_), None) => draw::Known::Reading,
         };
-        match draw::ui(ui, &known) {
+        let did = draw::ui(ui, &known);
+        self.follow(ui, did);
+    }
+
+    /// Does what was clicked.
+    fn follow(&mut self, ui: &Ui, did: Option<draw::Did>) {
+        match did {
             Some(draw::Did::MoreColumns) => self.ask(ui.ctx(), DetailAsked::more_columns),
             Some(draw::Did::MoreVersions) => self.ask(ui.ctx(), DetailAsked::more_versions),
             Some(draw::Did::GoBack(version)) => self.go_back(version),
+            Some(draw::Did::Show(range)) => self.span = Some(range),
+            Some(draw::Did::MakeAgain) => self.make_again(),
+            Some(draw::Did::OpenRecipe) => {
+                let here = self.asked.as_ref().filter(|asked| asked.place == DataPlaceOwned::Project);
+                self.recipe = here.map(|asked| asked.path.clone());
+            }
             None => {}
+        }
+    }
+
+    /// What can be done with where the entry came from.
+    fn ways(&self) -> draw::Ways {
+        let is_own = self.asked.as_ref().is_some_and(|asked| asked.place == DataPlaceOwned::Project);
+        match (is_own, self.is_making) {
+            (false, _) => draw::Ways::None,
+            (true, true) => draw::Ways::Making,
+            (true, false) => draw::Ways::All,
+        }
+    }
+
+    /// Makes the table picked once more from what its track holds now, with the note it has; the old one stays as a version.
+    fn make_again(&mut self) {
+        let (Some(asked), Some(feed)) = (&self.asked, &mut self.feed) else {
+            return;
+        };
+        let Some(new) = self.again.as_ref().and_then(|again| again(&asked.path)) else {
+            self.refused = Some("The table does not say what it was made from, in a way that this version reads".to_owned());
+            return;
+        };
+        let note = self.shown.as_ref().map(|shown| shown.entry.note.clone()).unwrap_or_default();
+        let new = NewDerivedOwned { note, ..new };
+        let make = move |caller: sw_api::Caller| {
+            let new = new.clone();
+            async move {
+                caller.data().derive(&caller.cx(), new).await?;
+                Ok(Came::Making)
+            }
+        };
+        if feed.send(|| sw_panels::run(&self.api, Spec::command("data.derive"), make)).is_err() {
+            self.refused = Some(TOO_MANY.to_owned());
         }
     }
 
@@ -144,7 +230,7 @@ impl Inspector {
             }
         };
         if feed.send(|| sw_panels::run(api, Spec::command("data.go_back"), go)).is_err() {
-            self.refused = Some("Too many requests wait: try again once they are answered".to_owned());
+            self.refused = Some(TOO_MANY.to_owned());
         }
     }
 }

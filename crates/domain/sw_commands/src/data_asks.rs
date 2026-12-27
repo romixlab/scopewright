@@ -12,6 +12,7 @@ use serde_json::Value;
 use std::path::{Path, PathBuf};
 use sw_actors::{DataCall, DataFrom, DataReason, DataRules, Rights};
 use sw_api_types::{ActorId, ActorKind, DataRoot, Effects};
+use sw_capture::eventfull_store::Store;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_data_api::{DataError, DiskError};
 use sw_session_host::calls::connection;
@@ -135,6 +136,7 @@ fn makers(process: &Process, cx: &CallContext, (command, paths): (&str, &[String
         return paths.iter().map(|_path| None).collect();
     };
     let store = std::sync::Arc::clone(session.tapes().captures().store());
+    let paths = with_beside(&store, command, paths.to_vec());
     let paths = sw_data::seen::outermost(&paths.iter().map(String::as_str).collect::<Vec<_>>());
     let makers: std::collections::BTreeSet<_> = paths.iter().flat_map(|path| sw_data::edit::makers(&store, path)).collect();
     // an actor of another day may be anyone
@@ -201,6 +203,16 @@ pub(crate) fn taken(command: &str, args: &Value) -> Option<Vec<String>> {
         "set_setting" => setting(args).map(|key| vec![sw_data::settings::path_of(&key)]),
         _ => replaced(command, args),
     }
+}
+
+/// `paths` that `command` takes the place of, as [taken] tells them, and for a run of a recipe those of the tables that go with
+/// the result there: the call does not name them.
+pub(crate) fn with_beside(store: &Store, command: &str, mut paths: Vec<String>) -> Vec<String> {
+    if command == "recipes.run" {
+        let beside: Vec<String> = paths.iter().flat_map(|path| sw_recipes::beside(store, path)).collect();
+        paths.extend(beside);
+    }
+    paths
 }
 
 /// The key of the setting that a call with `args` sets: [KEEPING_EXPORTS] gives settings and names no key.

@@ -125,3 +125,30 @@ fn what_comes_beside_a_result_as_it_is_written_stays() {
     assert_eq!(store.path_value(RESULT), result, "nothing is listed");
     assert_eq!(super::names(&store, &beside), ["x", "y"], "what a person put in stays");
 }
+
+/// A table of the same run that lay elsewhere when the replacing was let is no part of that.
+#[test]
+fn a_table_that_was_not_shown_is_not_replaced() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    put_table(&store, SAMPLE, &sample(), false);
+    let resampled = || recipe(vec![step("resample", &group("resample", r#"{"step": 5.0}"#))]);
+    let came = || ran(&store, resampled()).expect("it runs");
+    let kept = keep(&store, came(), RESULT, false).expect("kept");
+    assert_eq!(sw_recipes::beside(&store, RESULT), [kept[1].clone()]);
+    let value = store.path_value(&kept[1]).expect("there");
+    sw_data::edit::remove(&store, by(), [kept[1].as_str()], None).expect("removed");
+    let shown = sw_recipes::Lies::at(&store, RESULT);
+    let back = eventfull_core::PutPathOwned { path: kept[1].clone(), value: value.clone(), moved_from: None };
+    store.edit_paths_as(by(), vec![eventfull_core::PathEditOwned::Put(back)]).expect("put back");
+    let new = sw_recipes::NewResult {
+        path: RESULT.into(),
+        replace: true,
+        seen: Some(shown),
+        note: String::new(),
+        maker: super::maker(),
+    };
+    let paths = came().keep(&store, new, &|| None, &mut || core::ops::ControlFlow::Continue(())).expect("kept");
+    assert_eq!(paths[1].path, format!("{} 2", kept[1]));
+    assert_eq!(store.path_value(&kept[1]), Some(value), "it stays");
+}

@@ -144,3 +144,29 @@ fn a_hidden_panel_lets_the_inputs_go() {
     fed(&mut h, "the dongle's is heard again", feed, |_| state(&bench, &power()) == InputState::Listening);
     assert_eq!(state(&bench, &sound()), InputState::Closed, "Preview is off again");
 }
+
+/// The line under the level keeps its place while the device is away, so what stands under it does not move (DEV-37).
+#[test]
+fn what_is_under_the_level_stays_when_the_input_goes_away() {
+    let bench = Bench::new();
+    let mut h = panel(&bench);
+    let words = |h: &Harness<'_, RecordPanel>, word: &str| h.query_all_by_label(word).count();
+    let wanted = source(BUS, "uart[0].rx");
+    let listed = bench.sources().into_iter().find(|listed| listed.source == wanted);
+    let name = listed.expect("the bus device has it").name.as_str().to_owned();
+    // an input that records keeps its row while its device is away
+    h.get_by_label(&format!("Record {name}")).click_accesskit();
+    // the length of the recording, `0:01`, is the line under the level
+    let length = |h: &Harness<'_, RecordPanel>| {
+        let row = h.get_by_label(&format!("Set up {name}")).rect().top();
+        let tops = h.query_all_by_label_contains("0:").map(|label| label.rect().top());
+        tops.filter(|top| *top > row).reduce(f32::min).map(|top| top - row)
+    };
+    fed(&mut h, "it records", || {}, |h| words(h, "recording") == 1 && length(h).is_some());
+    let heard = length(&h).expect("it was there");
+
+    bench.commands.unmount(BUS);
+    fed(&mut h, "the device is away", || {}, |h| words(h, "waiting for it") == 1);
+    let away = length(&h).expect("the recording is still told");
+    assert!((away - heard).abs() < 0.5, "{away} points under the row's top, {heard} before");
+}

@@ -1,8 +1,9 @@
 //! The result of a recipe as new tables of the project.
 
+use crate::data;
 use crate::hand::unused;
+use crate::lies::{Lies, made_with};
 use crate::run::{Ran, count_of};
-use crate::{data, saved};
 use core::ops::ControlFlow;
 use eventfull_core::{InputReadOwned, TypedItemOwned};
 use eventfull_dataset::{Conditions, HeldTable, RowCount, TableSource as _};
@@ -30,7 +31,7 @@ pub struct NewResult {
     /// Take the place of what lies there.
     pub replace: bool,
     /// What lay there as it was let be replaced: anything else stays, and nothing is kept. `None` where nobody was asked.
-    pub seen: Option<Mark>,
+    pub seen: Option<Lies>,
     /// Its note.
     pub note: String,
     /// Who makes it.
@@ -71,7 +72,11 @@ impl Ran {
         };
         let value = result.to_ww_bytes_owned().map_err(|_too_long| RecipesErrorOwned::TooLong)?;
         new.maker.record.application = Some(TypedItemOwned { ty: sw_items::type_ref_owned(RECIPE_RESULT_PATH), value });
-        let goes = Goes { path: new.path.clone(), replace: new.replace, seen: new.seen };
+        let goes = Goes {
+            path: new.path.clone(),
+            replace: new.replace,
+            seen: new.seen.as_ref().and_then(|seen| seen.mark_of(&new.path)),
+        };
         let mut tables = vec![(goes, new.note.clone(), self.table)];
         let mut used = vec![new.path.clone()];
         used.extend(result.reads.iter().map(|read| read.path.as_str().to_owned()));
@@ -97,8 +102,7 @@ struct Goes {
 fn beside(store: &Store, new: &NewResult, name: &str, used: &[String]) -> Result<Goes, RecipesErrorOwned> {
     let name = if sw_data::names::check(name).is_ok() { name } else { NAMELESS };
     let first = format!("{} {name}", new.path);
-    let made = |path: &str| store.path_value(path).and_then(|there| saved::result_of(store, &there).ok());
-    let old = new.replace.then(|| made(&new.path)).flatten();
+    let old = new.replace.then(|| made_with(store, &new.path)).flatten();
     let mut taken = used.to_vec();
     for _ in 0..NAMES_MAX {
         let path = unused(&first, &taken);
@@ -106,9 +110,12 @@ fn beside(store: &Store, new: &NewResult, name: &str, used: &[String]) -> Result
             check_new(store, &path, false).map_err(data)?;
             return Ok(Goes { path, replace: false, seen: None });
         }
-        // marked before it is looked at: what comes there after that is not replaced
-        let seen = Some(Lying::at(store, &[&path]).mark);
-        if old.is_some() && !taken.contains(&path) && made(&path) == old {
+        // marked before it is looked at: what comes there after that is not replaced, nor one that nobody was shown
+        let seen = match &new.seen {
+            Some(seen) => seen.mark_of(&path),
+            None => Some(Lying::at(store, &[&path]).mark),
+        };
+        if old.is_some() && seen.is_some() && !taken.contains(&path) && made_with(store, &path) == old {
             return Ok(Goes { path, replace: true, seen });
         }
         taken.push(path);

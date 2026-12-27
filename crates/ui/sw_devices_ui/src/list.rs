@@ -1,7 +1,7 @@
 //! The devices, a card each: its role and label to edit, what it is, where it stands, and its commands.
 
 use crate::Asks;
-use crate::model::{Command, Label, Open, Shown};
+use crate::model::{Command, Label, Open, Shown, api_crate};
 use crate::{sound, sources};
 use egui::{Response, RichText, Ui};
 use std::collections::BTreeSet;
@@ -17,6 +17,10 @@ const NO_ROLE: &str = "This device has no role, and commands go to a role: type 
 const UNPLUGGED: &str = "This device is unplugged: plug it in again";
 /// Why a command is off while another one runs.
 const WORKING: &str = "The last command to this device is still on its way";
+/// What Connect does.
+const CONNECT: &str = "Opens it, so its commands and tracks work under its role. A view of the whole device opens with it; views of its parts have a button each";
+/// Why a dedicated view does not open on a device that lacks its part.
+const LEFT_OUT: &str = "This device does not have it: its firmware leaves it out";
 /// Why a device that is not open does not move.
 const NOT_OPEN: &str = "Only a connected device moves: connect it first";
 /// Why a device on its way between the routes does not move.
@@ -208,8 +212,10 @@ fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool,
     let views = sw_panels::views_of_crate(api_crate(device)).filter(|_| !sound::is_card(device));
     for view in views {
         let help = format!("Opens its dedicated view, connecting it first. {}", view.about);
+        let why_not = why_not.or_else(|| shown.lacks(device, view.kind).then_some(LEFT_OUT));
         if button(ui, view.title(), &help, why_not).clicked() {
-            send(device, asks, |role| Command::Open(Open::View(role)), "Opening the view of");
+            let what = format!("Opening {} of", view.title());
+            send(device, asks, |role| Command::Open(Open::View(role, view.kind)), &what);
         }
     }
     moving(ui, device, why_not, asks);
@@ -220,7 +226,7 @@ fn commands(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, working: bool,
 }
 
 /// Sends `command` for the role of `device`, said in words as `what`; nothing for a device without a role.
-fn send(device: &DeviceInfoOwned, asks: &mut Asks, command: fn(RoleOwned) -> Command, what: &str) {
+fn send(device: &DeviceInfoOwned, asks: &mut Asks, command: impl FnOnce(RoleOwned) -> Command, what: &str) {
     if let Some(role) = &device.role {
         asks.send(device, command(role.clone()), format!("{what} {}", role.0.as_str()));
     }
@@ -232,7 +238,7 @@ fn connection(ui: &mut Ui, device: &DeviceInfoOwned, why_not: Option<&str>, asks
     let is_open = device.state == DeviceState::Open;
     if sound::is_card(device) {
         record(ui, device, why_not, asks);
-    } else if !is_open && button(ui, "Connect", "Opens it, so its commands and tracks work under its role", why_not).clicked() {
+    } else if !is_open && button(ui, "Connect", CONNECT, why_not).clicked() {
         send(device, asks, |role| Command::Connect { role, opens_view: true }, "Connecting");
     }
     let help = "Closes it: its commands and tracks stop, and other programs may take it";
@@ -292,12 +298,6 @@ fn keep_role(ui: &mut Ui, device: &DeviceInfoOwned, shown: &Shown, why_not: Opti
     if let (true, Some(role)) = (pin.clicked(), role) {
         asks.send(device, Command::Pin(role.clone(), pinned), format!("Pinning {name}"));
     }
-}
-
-/// The crate of the API `device` speaks: its `api` is the crate and the version, `eventfull_audio_in@0.4.0`.
-fn api_crate(device: &DeviceInfoOwned) -> &str {
-    let api = device.api.as_str();
-    api.split_once('@').map_or(api, |(krate, _version)| krate)
 }
 
 /// A button, off while `why_not` gives a reason.

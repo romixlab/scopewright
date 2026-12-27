@@ -29,6 +29,7 @@ mod table;
 
 pub use error::{OpenError, WriteError};
 pub use eventfull_export_host::{Cell, ExportError, Output, Progress, Rows, Source, SourceError, api, is_there};
+pub use items::fields;
 pub use kinds::{check, open};
 pub use lane::reach;
 pub use modules::{BUILT_IN, Chosen, Installed, ModuleError, Modules, Pace};

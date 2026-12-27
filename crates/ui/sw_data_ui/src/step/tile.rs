@@ -3,18 +3,19 @@
 //!
 //! The layout keeps the entry and never the step: a step of a program starts by a person's click alone, not with the app.
 
-use super::keep::{self, Keeping};
+use super::keep;
 use super::{StepMade, StepView, StepWish};
 use crate::followed::{Followed, InFront, Look, Opened};
 use crate::open::{OpenTable, name_of};
 use crate::reading::Reader;
-use egui::{Id, ScrollArea, TextEdit, Ui, WidgetText};
+use egui::{Id, ScrollArea, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
-use sw_api::sw_api_types::{DATA_PATH_MAX, DataPathOwned, DataRoot, SessionId};
+use sw_api::sw_api_types::{DataPathOwned, SessionId};
 use sw_modules::StepModule;
 use sw_panels::{Api, WidgetKind};
+use sw_recipe_ui::{RecipeWork, StepName, Target, TargetWords, kept_at, module_ui};
 use ve_theme::props::{hint, notice};
-use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tone, UiExt as _};
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
 use ww_api::prelude::MaxLen;
@@ -25,10 +26,14 @@ const STEP: &str = "data-step";
 const TITLE: &str = "Step";
 /// How often the list of steps is made again while it shows, in seconds: the person may allow a program meanwhile.
 const LIST_AGAIN: f64 = 1.0;
-/// The width of the field of the result's name, in points.
-const NAME_WIDTH: f32 = 260.0;
 /// How many names with a number after them are tried for a result.
 const NAMES_MAX: u32 = 1000;
+/// What the row of the result's name says.
+const KEEP_AS: TargetWords = TargetWords {
+    label: "Keep as",
+    help: "The name of the result in the project. A / makes a folder: fits/sample 1",
+    replace: "Replace",
+};
 
 inventory::submit!(WidgetKind {
     kind: STEP,
@@ -53,15 +58,6 @@ enum Shown {
     Table(OpenTable, Option<Box<StepView>>),
 }
 
-/// The name a result gets.
-#[derive(Default)]
-struct Target {
-    /// The path after `data/`, as typed.
-    name: String,
-    /// It takes the place of what lies there.
-    is_replacing: bool,
-}
-
 /// A step on the entry at one path of the project in front.
 pub struct StepPanel {
     followed: Followed,
@@ -71,7 +67,11 @@ pub struct StepPanel {
     listed: Option<(f64, Vec<StepModule>)>,
     shown: Shown,
     target: Target,
-    keeping: Keeping,
+    keeping: RecipeWork,
+    /// The step chosen before the tile opened, until the table is there.
+    chosen: Option<StepName>,
+    /// That step was not in use when the tile opened.
+    is_gone: bool,
     /// Where the last result was kept, or why it was not.
     told: Option<Result<DataPathOwned, String>>,
     /// A result kept that nobody took yet.
@@ -89,7 +89,9 @@ impl StepPanel {
         path: DataPathOwned,
     ) -> Self {
         Self {
-            keeping: Keeping::new(api.clone()),
+            keeping: RecipeWork::new(api.clone()),
+            chosen: None,
+            is_gone: false,
             followed: Followed::new(api, reader.clone(), in_front, path),
             reader,
             modules: Box::new(modules),
@@ -99,6 +101,13 @@ impl StepPanel {
             told: None,
             kept: None,
         }
+    }
+
+    /// The same tile, which opens with `step` in the place of the list. Only a person's click chooses one: a program starts
+    /// with it.
+    #[must_use]
+    pub fn with_step(self, step: StepName) -> Self {
+        Self { chosen: Some(step), ..self }
     }
 
     /// Where a result was kept since the last call.
@@ -111,6 +120,7 @@ impl StepPanel {
         for look in self.followed.poll(ui.ctx()) {
             self.take(look);
         }
+        self.open_chosen();
         self.keep_went_on(ui.ctx());
         self.followed.failed_ui(ui);
         match &self.shown {
@@ -120,6 +130,9 @@ impl StepPanel {
             Shown::NoTable => drop(hint(ui, "A step runs on a table, and this entry is none.")),
             Shown::Table(_, None) => {
                 self.told_ui(ui);
+                if self.is_gone {
+                    notice(ui, Tone::Warn, "The step chosen is not in use any more. Choose one here.");
+                }
                 self.list_ui(ui);
             }
             Shown::Table(_, Some(_)) => self.view_ui(ui),
@@ -172,6 +185,19 @@ impl StepPanel {
         }
     }
 
+    /// Opens the view of the step that was chosen before the tile was there.
+    fn open_chosen(&mut self) {
+        if !matches!(self.shown, Shown::Table(_, None)) {
+            return;
+        }
+        let Some(name) = self.chosen.take() else { return };
+        let modules = (self.modules)();
+        match name.among(&modules) {
+            Some((module, at)) => self.choose(module.clone(), at),
+            None => self.is_gone = true,
+        }
+    }
+
     /// Opens the view of the step at `at` of `module`.
     fn choose(&mut self, module: StepModule, at: usize) {
         let Shown::Table(table, view) = &mut self.shown else { return };
@@ -179,19 +205,18 @@ impl StepPanel {
             return;
         };
         *view = StepView::new(table.clone(), module, at).map(Box::new);
-        self.told = None;
-        self.target = Target { name: self.free_name(&step), is_replacing: false };
+        (self.told, self.is_gone) = (None, false);
+        self.target = self.free_name(&step);
     }
 
     /// The name of the table with that of the `step` after it, and a number where that is in use.
-    fn free_name(&self, step: &str) -> String {
+    fn free_name(&self, step: &str) -> Target {
         let store = self.followed.store();
         let table = self.followed.at().path.0.as_str();
         let first = format!("{table} {step}");
         let numbered = (2..NAMES_MAX).map(|number| format!("{first} {number}"));
         let free = core::iter::once(first.clone()).chain(numbered).find(|path| store.path_value(path).is_none());
-        let path = free.unwrap_or(first);
-        path.strip_prefix(DataRoot::Data.prefix()).unwrap_or(&path).to_owned()
+        Target::at(&free.unwrap_or(first), false)
     }
 
     /// The view of the step chosen, under the name for its result.
@@ -213,29 +238,9 @@ impl StepPanel {
     /// The name the result gets, and how far the run is that keeps it.
     fn target_ui(&mut self, ui: &mut Ui) {
         ui.horizontal_wrapped(|ui| {
-            let label = ui.label("Keep as");
-            ui.muted_label(DataRoot::Data.prefix());
-            let edit = TextEdit::singleline(&mut self.target.name)
-                .id_salt("step-result")
-                .char_limit(DATA_PATH_MAX)
-                .desired_width(NAME_WIDTH);
-            let field = ui.add(edit).labelled_by(label.id);
-            Tip::new("Keep as")
-                .text("The name of the result in the project. A / makes a folder: fits/sample 1")
-                .show(field);
-            let replace = ui.check(&mut self.target.is_replacing, "Replace");
-            Tip::new("Replace")
-                .text("Takes the place of what has this name. That stays as an older version. Off, a name in use is refused")
-                .show(replace);
-            if !self.keeping.is_running() {
-                return;
-            }
-            let done = self.keeping.done().map_or(0, |done| done.get() / 10);
-            ui.muted_label(format!("Keeping the result: {done} %"));
+            self.target.ui(ui, &KEEP_AS);
             let stop = ActionButton::new("Stop keeping", "Ends the run that keeps the result. Nothing of it stays.");
-            if ui.add(stop).clicked() {
-                self.keeping.stop();
-            }
+            self.keeping.progress(ui, "Keeping the result", stop);
         });
     }
 
@@ -258,7 +263,7 @@ impl StepPanel {
         match keep::recipe(made).and_then(|recipe| Ok((recipe, self.target.path()?))) {
             Ok((recipe, path)) => {
                 let target = (path, self.target.is_replacing);
-                self.keeping.begin(recipe, self.followed.at().clone(), target);
+                self.keeping.run(keep::run_of(recipe, self.followed.at().clone(), target));
             }
             Err(why) => self.told = Some(Err(why)),
         }
@@ -267,6 +272,7 @@ impl StepPanel {
     /// Takes the end of the run that keeps a result.
     fn keep_went_on(&mut self, ctx: &egui::Context) {
         let Some(ended) = self.keeping.poll(ctx) else { return };
+        let ended = ended.map_err(|refusal| refusal.why).and_then(kept_at);
         if let Ok(path) = &ended {
             self.kept = Some(path.clone());
         }
@@ -274,40 +280,14 @@ impl StepPanel {
     }
 }
 
-impl Target {
-    /// The path typed. The command says what else is wrong with one.
-    fn path(&self) -> Result<DataPathOwned, String> {
-        let name = self.name.trim();
-        if name.is_empty() {
-            return Err("give it a name first.".to_owned());
-        }
-        let path = MaxLen::new(format!("{}{name}", DataRoot::Data.prefix()));
-        path.map(DataPathOwned).map_err(|_too_long| "its name is too long.".to_owned())
-    }
-}
-
-/// The name of `module` over its steps, and where the table goes.
-fn module_ui(ui: &mut Ui, module: &StepModule) {
-    ui.horizontal_wrapped(|ui| {
-        let name = ui.strong(sw_panels::shown_name(&module.label));
-        let text = format!("Version {}", sw_panels::shown_name(&module.version));
-        Tip::new("The module").text(text).show(name);
-        if module.has_network {
-            let told = ui.strong("has the network");
-            Tip::new("The network")
-                .text("A program you allowed to open connections. It gets the columns that go into its step and may send them on")
-                .show(told);
-        } else if module.is_program {
-            ui.muted_label("a program");
-        }
-    });
-}
-
 /// A step on an entry in a tile. The layout keeps the entry's path, never the step.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StepWidget {
     path: Option<String>,
+    /// The step chosen with the click that opened the tile; a layout never has it.
+    #[serde(skip)]
+    chosen: Option<StepName>,
     #[serde(skip)]
     panel: Option<StepPanel>,
     /// Tells the session in front in the tile's window.
@@ -324,6 +304,12 @@ impl StepWidget {
         Self { path: Some(path.0.to_string()), ..Self::default() }
     }
 
+    /// The same tile, which opens with `step`, that a person just chose.
+    #[must_use]
+    pub fn with_step(self, step: StepName) -> Self {
+        Self { chosen: Some(step), ..self }
+    }
+
     fn made(&self, cx: &Context) -> Option<StepPanel> {
         let path = DataPathOwned(MaxLen::new(self.path.clone()?).ok()?);
         let api = sw_panels::api(cx, &self.home)?;
@@ -338,7 +324,8 @@ impl StepWidget {
 impl Widget for StepWidget {
     fn init(&mut self, cx: &Context) {
         self.home = sw_panels::Home::of(cx);
-        self.panel = self.made(cx);
+        let chosen = self.chosen.take();
+        self.panel = self.made(cx).map(|panel| StepPanel { chosen, ..panel });
         self.session = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as Session);
     }
 

@@ -1,6 +1,7 @@
 //! Calls of the text's own functions and of the language's.
 
 use super::chain::data;
+use super::data::is_making;
 use super::held::Held;
 use super::scan::{Scan, THIS};
 use super::text::FunctionIndex;
@@ -105,7 +106,7 @@ impl Scan<'_> {
     fn pointer(&mut self, call: &FnCallExpr, at: Position) -> Held {
         if let [Expr::StringConstant(name, _)] = call.args.as_slice() {
             self.point(name);
-            if self.is_method(name) {
+            if self.is_method(name) || is_making(name) {
                 self.unnamed(at);
             } else if is_wait(name) {
                 self.unnamed_read(at);
@@ -142,6 +143,7 @@ impl Scan<'_> {
             return answered;
         }
         self.wait(first, &call.name, &call.args[1..], at);
+        self.of_table(first, &call.name, at);
         let owner = self.owner_of(&call.args[0]);
         self.native(call, at, Some(&left), rest, owner).or(&answered)
     }
