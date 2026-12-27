@@ -8,7 +8,7 @@
 //! recipe, and an opened project computes again the results it lacks the data of ([recipes]); a stale
 //! result is computed again on demand ([recompute]), and a result lane takes another span ([respan]). [BurstDescriber] tells a
 //! burst as text (AI-20). A track takes an analysis several times, a result lane each, whose [heads] name what
-//! differs (TL-249). Which lanes hold what an analysis reads is asked of [series].
+//! differs (TL-249); [lineage] tells the steps from a recording to a lane, and makes them again. Which lanes hold what an analysis reads is asked of [series].
 
 mod analysis;
 pub mod bursts;
@@ -21,6 +21,7 @@ pub mod heads;
 pub mod heat_map;
 mod jobs;
 mod kinds;
+pub mod lineage;
 mod links;
 mod offer;
 pub mod offers;

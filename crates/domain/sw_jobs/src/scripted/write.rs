@@ -19,7 +19,7 @@ use sw_script::{MadeData, MadeTrack};
 use sw_script_api::{ScriptId, ScriptRevision};
 use sw_session::AddedFull;
 use sw_session_api::{ResultLane, SCRIPT_TRACKS_MAX};
-use wire_weaver::shrink_wrap::SerializeShrinkWrapOwned;
+use wire_weaver::shrink_wrap::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned};
 use ww_api::prelude::*;
 use ww_si::exact_units::Ratio64;
 use ww_si::units::Item;
@@ -65,6 +65,12 @@ pub struct Settings<'i> {
     pub lane: ResultLane,
     /// The ticks of the input's clock it reads alone.
     pub span: Option<TickSpan>,
+}
+
+/// `settings` of a result as one nothing is made on yet has them; `None` for bytes this version cannot read.
+pub(crate) fn without_revision(settings: &[u8]) -> Option<Vec<u8>> {
+    let read = SettingsOwned::from_ww_bytes_owned(settings).ok()?;
+    SettingsOwned { revision: ScriptRevision(0), ..read }.to_ww_bytes_owned().ok()
 }
 
 /// Why a result was not written.
