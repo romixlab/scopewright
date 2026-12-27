@@ -74,9 +74,13 @@ impl Language for AtMost {
         let mut bad = Vec::new();
         if let Some((start, last)) = input.span() {
             let end = SessionTime::new(Nanos::new(last.raw() + 1));
-            let over = input.edges((start, end), (high as f64 + 0.5) / FULL_SCALE, 1, &|_| true);
-            if let Some(first) = over.first() {
-                let max = input.stats(first.at, end, &|_| true).expect("a sample over it").max * FULL_SCALE;
+            let level = (high as f64 + 0.5) / FULL_SCALE;
+            // a series that is over it from its first sample on crosses nothing
+            let after_first = SessionTime::new(Nanos::new(start.raw() + 1));
+            let begins_over = input.stats(start, after_first, &|_| true).is_some_and(|first| first.max > level);
+            let crossed = || input.edges((start, end), level, 1, &|_| true).first().map(|edge| edge.at);
+            if let Some(first) = begins_over.then_some(start).or_else(crossed) {
+                let max = input.stats(first, end, &|_| true).expect("a sample over it").max * FULL_SCALE;
                 let field = |name: &str, value: String| ScriptFieldOwned { name: text(name), value: FieldValueOwned::Text(text(&value)) };
                 let values = vec![field("value", format!("{max} V")), field("limit", format!("{high} V"))];
                 let item = ScriptItemOwned {
@@ -85,7 +89,7 @@ impl Language for AtMost {
                     values: ww_api::prelude::MaxLen::new(values).expect("two"),
                     bytes: ww_api::prelude::MaxLen::default(),
                 };
-                bad.push(((first.at, end), item));
+                bad.push(((first, end), item));
             }
         }
         Ok(vec![MadeTrack { name: "outside".to_owned(), data: MadeData::Items(bad) }])
