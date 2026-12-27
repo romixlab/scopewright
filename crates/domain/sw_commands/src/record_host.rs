@@ -120,6 +120,14 @@ impl RecordHost for Process {
         Self::session(self, cx)
     }
 
+    fn fixed_of(&self, cx: &CallContext) -> Result<(ProjectKey, Arc<Session>), Error> {
+        Self::fixed(self, cx)
+    }
+
+    async fn regmap(self: &Arc<Self>, cx: &CallContext, id: String) -> Result<sw_regmap::ChipMap, String> {
+        crate::regmaps::whole(self, cx, id).await.map_err(|why| why.to_string())
+    }
+
     fn note(&self, what: ChangeKind) {
         Self::note(self, what);
     }

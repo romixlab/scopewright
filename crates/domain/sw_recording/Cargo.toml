@@ -36,6 +36,8 @@ sw_session_host = { workspace = true }
 # which run is a sound card's take (REC-24)
 sw_sound = { workspace = true }
 sw_track_reads = { workspace = true }
+# the path of a bus in its device's API (I2C-6)
+sw_tree = { workspace = true }
 # the line each port was set to (UART-2)
 sw_uart = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }

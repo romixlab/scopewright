@@ -3,9 +3,9 @@
 //! read again and again while they record (ADC-1). A sound card's input under a role (DEV-19)
 //! has one source, its samples ([SOUND_SOURCE]), which a recording takes from the endpoint itself, not through the mount.
 //!
-//! The sources that give samples, values or items are inputs ([readings_of]): `session.inputs` tells what they are and
+//! The sources that give samples, values or items are inputs (`readings_of`): `session.inputs` tells what they are and
 //! their level without a recording (REC-16, REC-17). [Inputs] keeps what the process knows of them beside their
-//! devices. A sound card that has a role and is found but not open is listed too ([closed]).
+//! devices. A sound card that has a role and is found but not open is listed too (`closed`).
 
 mod closed;
 
@@ -122,9 +122,10 @@ async fn served_by<H: RecordHost>(process: &H, cx: &CallContext, role: String, d
     };
     let streams = if sound.is_some() { vec![samples()] } else { streams };
     let (mount, served) = (device.clone(), hash.clone());
+    let registers = crate::registers::streaming(process, &role, &mount, &served);
     let device = Arc::new(Filled::new(device, &streams));
     let whole = Streaming { role, device, mount, served, api, hash, streams, clock, sound };
-    core::iter::once(whole).chain(channels).collect()
+    core::iter::once(whole).chain(channels).chain(registers).collect()
 }
 
 /// The channels of the converter of `device`, under `role`; `None` for a device without one, or whose converter does
@@ -313,6 +314,8 @@ pub struct Inputs {
     opening: Opening,
     /// The inputs that are not on their devices.
     lacking: Lacking,
+    /// The registers read on a timer (I2C-6).
+    pub(crate) registers: crate::registers::Registers,
 }
 
 /// The readings of a stream over one connection of its device.
