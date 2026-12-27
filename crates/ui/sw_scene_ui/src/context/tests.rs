@@ -5,7 +5,6 @@ use egui::{RawInput, pos2, vec2};
 use serde_json::json;
 use sw_api::sw_api_types::SessionTime;
 use sw_api::sw_items::area_note::AreaSourceOwned;
-use ve_app::prelude::Widget;
 use ww_si::Nanos;
 
 /// What a program could have written over its tile.
@@ -65,29 +64,6 @@ fn device(role: &str, path: &str) -> WidgetSourceOwned {
         role: RoleOwned(MaxLen::new(role.to_owned()).expect("short")),
         path: MaxLen::new(path.to_owned()).expect("short"),
     })
-}
-
-/// Every kind of tile a layout or a menu opens is in the tables: one that is not would be blank in each report.
-#[test]
-fn every_tile_the_app_opens_is_known() {
-    let menus = [
-        sw_agent_ui::AGENT_INFO,
-        sw_actors_ui::AGENTS_INFO,
-        sw_data_ui::DATA_INFO,
-        sw_decode_ui::DECODERS_INFO,
-        sw_devices_ui::DEVICES_INFO,
-        sw_portwright_ui::farm::FARM_INFO,
-    ];
-    let of_menus = menus.into_iter().map(|info| (info.spawn_fn)());
-    let of_layouts = sw_panels::widget_kinds().map(|kind| (kind.spawn)(None));
-    let own: [Box<dyn Widget>; 2] = [
-        Box::new(sw_timeline_ui::TimelinePanel::default()),
-        Box::new(sw_timeline_ui::DemoXyWidget::default()),
-    ];
-    for widget in of_menus.chain(of_layouts).chain(own) {
-        let (kind, title) = (widget.typetag_name(), widget.base_title());
-        assert!(known(kind, title).is_some(), "{kind}, titled {title}, is in no table");
-    }
 }
 
 #[test]

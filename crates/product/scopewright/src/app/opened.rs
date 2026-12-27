@@ -10,9 +10,9 @@ use crate::arrange::{self, PROJECTS_MAX};
 use crate::own_layout::{OwnLayout, OwnWindow};
 use crate::own_tabs::Beside;
 use crate::project_window::{First, Kept, ProjectWindow};
-use crate::scene;
 use crate::window::Window;
 use sw_panels::Opened;
+use sw_scene_ui::scene;
 
 impl App {
     /// Takes the projects opened anew since the last call.

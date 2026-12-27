@@ -13,7 +13,7 @@ use ve_theme::Tip;
 
 use super::board::{self, Did, Done, DrawingId, Mark, Picked, commands, follow_done, follow_drawing, with_board};
 use super::wait::WaitId;
-use crate::scene;
+use sw_scene_ui::scene;
 
 /// The app's part of the OS window of tiles, which has no menu and no keys of the shell: the keys of the tools work there
 /// too, and so do the pictures and the puck.
@@ -21,13 +21,13 @@ pub(crate) fn over_tiles(ctx: &Context) {
     let Some(commands) = commands(ctx) else { return };
     follow_drawing(ctx);
     scene::tell_tiles(ctx, &commands);
-    crate::videos::follow_drawn(ctx);
+    sw_scene_ui::videos::follow_drawn(ctx);
     let has_timeline = scene::own(ctx).is_some_and(|shown| shown.tiles.iter().any(|tile| tile.is_timeline));
     sw_areas_ui::tools::keys(ctx, has_timeline);
-    crate::pictures::take(ctx);
+    sw_scene_ui::pictures::take(ctx);
     crate::puck::frame(ctx);
     over(ctx);
-    crate::videos::shown::over(ctx, &commands);
+    sw_scene_ui::videos::shown::over(ctx, &commands);
     sw_panels::notice::show(ctx);
 }
 

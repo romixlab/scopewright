@@ -1,0 +1,72 @@
+[package]
+name = "sw_scene_ui"
+description = "What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# `context::is_known`, for the app's test of every tile it opens
+test-support = []
+
+[dependencies]
+egui = { workspace = true }
+# the GPU of the main window, which draws what no window shows
+egui-wgpu = { workspace = true }
+futures-channel = { workspace = true }
+# the calls that begin a film (PLAT-53)
+im_promise = { workspace = true }
+# what a layout keeps of a tile, which names its source
+serde_json = { workspace = true }
+# what the windows share
+sw_across = { workspace = true }
+sw_actors = { workspace = true }
+# the agent in a tile
+sw_agent = { workspace = true }
+sw_agent_ui = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
+# the film tool among the drawing tools, and the cards of comments
+sw_areas_ui = { workspace = true }
+sw_commands = { workspace = true }
+# the desks as values, which the commands arrange (PLAT-9)
+sw_layouts = { workspace = true }
+sw_panels = { workspace = true }
+sw_timeline_ui = { workspace = true }
+# the files of films, and the person's side of one (PLAT-82, PLAT-83)
+sw_video = { workspace = true }
+sw_video_ui = { workspace = true }
+ve_app = { workspace = true }
+# the pixels of a window from its own frame, packed as PNG
+ve_picture = { workspace = true, features = ["png"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "counting"] }
+
+# The web build makes no films and draws no view off screen
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eventfull_export_picture = { workspace = true }
+eventfull_export_video = { workspace = true }
+logweaver_marks = { workspace = true }
+# the voice of a film (PLAT-82)
+sw_devices = { workspace = true }
+# draws a lane or an XY view off screen (AI-33)
+sw_export_ui = { workspace = true }
+# the threads of the films
+sw_session_host = { workspace = true }
+ve_theme = { workspace = true }
+
+[dev-dependencies]
+egui = { workspace = true, features = ["default_fonts"] } # text has no height without a font
+# a tile a comment names
+sw_devices_ui = { workspace = true }
+# the clock and the threads of a test's commands
+sw_session_host = { workspace = true }
+# notes a tile as drawn
+ve_widget = { workspace = true }
+
+[lints]
+workspace = true

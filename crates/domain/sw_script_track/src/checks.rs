@@ -249,6 +249,7 @@ async fn begin<H: TrackHost>(
         check,
         script: scripts.iter().find(|info| info.script == check.settings.script),
         analysed: &analysed,
+        waits: true,
         parts,
     };
     let api = host.caller(&host.context(by, session.key()));
@@ -333,7 +334,7 @@ pub fn found<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> ChecksOwned {
         return ChecksOwned { checks: MaxLen::default(), running: Count::new(0) };
     }
     let track = host.tracks().of(session.key());
-    let analysed = host.analysed(session);
+    let (queued, analysed) = track.checks.queued_then(|| host.analysed(session));
     track.checks.keep(&checks, &analysed.lanes);
     let scripts = host.scripting().of_use(session.id(), ScriptUse::Analysis);
     let lanes = lanes_of(&checks, &track.checks.started(), &analysed.lanes);
@@ -344,6 +345,7 @@ pub fn found<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> ChecksOwned {
             check,
             script,
             analysed: &analysed,
+            waits: queued.contains(&check.entry),
             parts: parts.unwrap_or_default(),
         };
         let gone = check.why_gone().map(|why| (error(&why), false));

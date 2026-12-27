@@ -17,8 +17,8 @@ use wire_weaver::call::BoxFuture;
 use ww_si::Count;
 use ww_si::units::Frame;
 
-use crate::scene;
 use crate::window::Window;
+use sw_scene_ui::scene;
 
 /// Most arrangements waiting for a frame.
 const ORDERS_MAX: usize = 16;

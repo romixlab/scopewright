@@ -21,9 +21,9 @@ use super::drawing::{Photo, Selection, is_shown, text};
 use super::made::MadeList;
 use super::offers;
 use super::wait::{self, Next, Seen, WAITS_MAX, Wait, WaitId, Watch, What};
-use crate::pictures::{Lasso, Pictures};
-use crate::scene::{self, Shown, Tile};
-use crate::videos::shown;
+use sw_scene_ui::pictures::{Lasso, Pictures};
+use sw_scene_ui::scene::{self, Shown, Tile};
+use sw_scene_ui::videos::shown;
 
 /// The title of the notice about a selection no agent got.
 const NOT_GIVEN: &str = "The selection was not given";
@@ -101,7 +101,7 @@ impl Areas {
         board::follow_marks(ctx);
         let windows = scene::windows(ctx);
         board::follow_writing(ctx, &ids(&windows));
-        crate::note_tiles::keep_windows(ctx, &ids(&windows));
+        sw_scene_ui::note_tiles::keep_windows(ctx, &ids(&windows));
         // before a new drawing takes its place
         self.follow_did(around);
         if sw_timeline_ui::selected_elsewhere(ctx) {

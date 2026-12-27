@@ -17,7 +17,7 @@ use ww_si::{Count, units};
 
 use super::asks::{AskId, Asked, Asks};
 use super::wait::WaitId;
-use crate::scene::{self, Ground, Shown};
+use sw_scene_ui::scene::{self, Ground, Shown};
 
 /// Most outlines agents got on the windows: past it the oldest go. As many areas are kept.
 const MARKS_MAX: usize = sw_api::sw_areas_api::AREAS_MAX;

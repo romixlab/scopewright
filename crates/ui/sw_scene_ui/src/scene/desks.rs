@@ -1,14 +1,25 @@
 //! A desk of the shell as the values the commands arrange (PLAT-9), and back: the shell names a tile by its slot on the
 //! desk, everybody else by a number that no other tile of the app has.
 
-use eframe::egui::Vec2;
-use sw_api::sw_api_types::TileNumber;
+use egui::Vec2;
+use sw_api::sw_api_types::{SessionId, TileNumber};
 use sw_api::sw_layouts_api::TileSize;
 use sw_commands::{Desk, DeskKey, HandsOn};
 use sw_layouts::tiles::{Axis, Node, Part, TileWindow, Tiles, WindowNumber};
+use ve_app::prelude::Widget;
 use ve_app::{Grid, Hands, Shell, SlotId, TileKey, ViewportSlot};
 
-use crate::own_tabs;
+/// The key of the project `widget` shows whichever desk it is on; `None` for one that shows none or the one in front.
+pub fn project_of(widget: &dyn Widget) -> Option<String> {
+    let owner = widget.owner().filter(|_| !sw_timeline_ui::is_timeline(widget));
+    owner.map(|owner| owner.key)
+}
+
+/// The session whose desk has the key `owner`; `None` for the desk of no project.
+pub fn session_of(owner: &str) -> Option<SessionId> {
+    let id = owner.rsplit(' ').next()?.parse().ok().map(SessionId)?;
+    (id.to_string() == owner).then_some(id)
+}
 
 /// A desk as its window's shell has it.
 #[derive(Clone)]
@@ -25,7 +36,7 @@ impl DeskHere {
     /// The desks of the projects that `shell` holds.
     pub(super) fn all(shell: &Shell) -> Vec<Self> {
         let of = |(owner, page): (&str, &str)| {
-            let key = DeskKey { session: own_tabs::session_of(owner)?, page: page.to_owned() };
+            let key = DeskKey { session: session_of(owner)?, page: page.to_owned() };
             Some(Self {
                 key,
                 is_shown: shell.owner() == owner && shell.page() == page,
@@ -153,6 +164,13 @@ mod tests {
     fn tabs(slots: &[u64]) -> ve_app::Node {
         let tabs: Vec<SlotId> = slots.iter().map(|slot| SlotId(*slot)).collect();
         ve_app::Node::Tabs { active: tabs.first().copied(), tabs }
+    }
+
+    #[test]
+    fn a_desks_key_leads_back_to_its_session() {
+        assert_eq!(session_of(&SessionId(12).to_string()), Some(SessionId(12)));
+        assert_eq!(session_of(""), None, "the desk of no project");
+        assert_eq!(session_of("12"), None);
     }
 
     #[test]

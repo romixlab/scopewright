@@ -132,9 +132,11 @@ impl CheckRuns {
         rests
     }
 
-    /// Whether `entry` waits to be started.
-    pub(super) fn waits(&self, entry: EntryRef) -> bool {
-        locked(&self.state).queued.iter().any(|(queued, _)| *queued == entry)
+    /// Those that wait to be started, and what `analysed` tells after that. One that starts between the two still waits:
+    /// read the other way round, it would neither wait nor have a result.
+    pub(super) fn queued_then<T>(&self, analysed: impl FnOnce() -> T) -> (HashSet<EntryRef>, T) {
+        let queued = locked(&self.state).queued.iter().map(|(entry, _)| *entry).collect();
+        (queued, analysed())
     }
 
     /// Why `check` did not start, unless it changed since.
@@ -183,6 +185,20 @@ mod tests {
             by: Connection(1),
             ticks: None,
         }
+    }
+
+    #[test]
+    fn one_that_starts_while_the_results_are_read_still_waits() {
+        let runs = CheckRuns::default();
+        assert!(runs.queue([entry(1)].into_iter(), Connection(1)));
+        let (queued, lanes) = runs.queued_then(|| {
+            // read just before its lane is made
+            let lanes = 0;
+            runs.began(entry(1), Some(Ok(started(1))));
+            lanes
+        });
+        assert_eq!((queued, lanes), (HashSet::from([entry(1)]), 0));
+        assert!(!runs.has_queued(), "it began");
     }
 
     #[test]

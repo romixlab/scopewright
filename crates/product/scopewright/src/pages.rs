@@ -50,6 +50,11 @@ impl Page {
         }
     }
 
+    /// The id of every page, in the rail's order.
+    pub(crate) fn keys() -> [&'static str; 4] {
+        Self::ALL.map(Self::key)
+    }
+
     /// The page with the id `key`.
     pub fn of(key: &str) -> Option<Self> {
         Self::ALL.into_iter().find(|p| p.key() == key)

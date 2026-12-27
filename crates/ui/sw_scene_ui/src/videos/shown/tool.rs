@@ -1,7 +1,6 @@
 //! The film tool in a window: its button, its menu, what a click or a drag of it films, and the calls that begin a film.
 
 use super::{NOT_DONE, NOT_STARTED, Shared, Starting, Voiced, person};
-use eframe::egui;
 use egui::{Context, Id, Order, Rect, Ui};
 use im_promise::{Promise, Runtime};
 use std::sync::Arc;
@@ -30,11 +29,12 @@ const STARTING_MAX: usize = 4;
 const LOOK_EVERY: Duration = Duration::from_millis(250);
 
 /// An area dragged with the film tool: it is kept as any other drawing is, then filmed.
-pub(crate) struct Dragged {
-    pub(crate) window: WindowId,
-    pub(crate) outline: Outline,
+pub struct Dragged {
+    /// The window it was dragged in.
+    pub window: WindowId,
+    pub outline: Outline,
     /// The card of the person's voice.
-    pub(crate) voice: Option<Chosen>,
+    pub voice: Option<Chosen>,
 }
 
 /// What the person films.
@@ -45,7 +45,7 @@ enum Wanted {
 }
 
 /// Draws the film tool's button, last among the tools of the window's bottom bar.
-pub(crate) fn tool(ui: &mut Ui) {
+pub fn tool(ui: &mut Ui) {
     let (button, clicked) = tool_button(ui, KEY, WindowTool::Film.off(true));
     // the id asks the context for its window, so it is made before the context is locked
     let id = button_id(ui.ctx());
@@ -61,7 +61,7 @@ fn button_id(ctx: &Context) -> Id {
 
 /// Draws the films' part of the window `ctx` draws, after its tiles, and follows the film tool there. `commands` are those
 /// of the window's own connection.
-pub(crate) fn over(ctx: &Context, commands: &Commands) {
+pub fn over(ctx: &Context, commands: &Commands) {
     let (across, here) = (Across::of(ctx), WindowId::of(ctx));
     let filmed: Vec<Filmed> = across.show(ctx, |shared: &mut Shared| {
         let here = shared.filmed.iter().filter(|(window, _)| *window == here);
@@ -163,12 +163,12 @@ fn begin(ctx: &Context, (commands, calls): (&Commands, &Runtime), wanted: Wanted
 }
 
 /// The area the person dragged with the film tool, given once: the main window keeps it as an area.
-pub(crate) fn take_dragged(ctx: &Context) -> Option<Dragged> {
+pub fn take_dragged(ctx: &Context) -> Option<Dragged> {
     Across::of(ctx).with(|shared: &mut Shared| shared.dragged.take())
 }
 
 /// Films the place of `area`, which is held until the film began, with the `voice` of the card the person picked.
-pub(crate) fn film_area(ctx: &Context, app: (&Commands, &Runtime), area: AreaHold, voice: Option<Chosen>) -> Starting {
+pub fn film_area(ctx: &Context, app: (&Commands, &Runtime), area: AreaHold, voice: Option<Chosen>) -> Starting {
     let of = Subject::Area(area.id());
     start(ctx, app, of, (voice, Some(area)))
 }

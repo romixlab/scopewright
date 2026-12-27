@@ -36,7 +36,10 @@ pub(crate) fn menu(ui: &mut Ui, area: egui::Rect) {
         return;
     }
     let shows: StartShows = Across::of(ui.ctx()).show(ui.ctx(), |shows: &mut StartShows| shows.clone());
-    let mut ui = ui.new_child(UiBuilder::new().max_rect(corner).layout(Layout::right_to_left(Align::BOTTOM)));
+    // an id of its own: one that counts the widgets before it changes as the page's lanes come, and a click or the open
+    // menu would be lost
+    let place = UiBuilder::new().id(ui.id().with(MENU)).max_rect(corner);
+    let mut ui = ui.new_child(place.layout(Layout::right_to_left(Align::BOTTOM)));
     let button = ui.menu_button(MENU, |ui| {
         for (pick, label, help) in ENTRIES {
             let why = why_not(pick, &shows);
@@ -90,6 +93,8 @@ fn why_not(pick: Pick, shows: &StartShows) -> Option<&'static str> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui_kittest::Harness;
+    use egui_kittest::kittest::Queryable as _;
 
     #[test]
     fn the_page_chosen_and_an_own_page_nobody_wrote_are_off() {
@@ -102,6 +107,25 @@ mod tests {
         shows.no_scripts = Some("no language");
         assert_eq!(why_not(Pick::Own, &shows), Some("no language"));
         assert_eq!(why_not(Pick::Plain, &shows), None, "the plain page needs no script");
+    }
+
+    /// The lanes of a page come while its menu is open.
+    #[test]
+    fn the_menu_stays_open_while_widgets_come_before_it() {
+        let draw = |ui: &mut Ui, lanes: &mut usize| {
+            for lane in 0..*lanes {
+                ui.label(format!("lane {lane}"));
+            }
+            menu(ui, egui::Rect::from_min_size(egui::pos2(0.0, 100.0), egui::vec2(600.0, 300.0)));
+        };
+        let mut h = Harness::builder().with_size(egui::vec2(600.0, 400.0)).build_ui_state(draw, 0);
+        h.get_by_label(MENU).click();
+        h.run_steps(3);
+        h.get_by_label("Plain start page");
+        *h.state_mut() = 3;
+        h.run_steps(3);
+        h.get_by_label("lane 2");
+        h.get_by_label("Plain start page");
     }
 
     #[test]

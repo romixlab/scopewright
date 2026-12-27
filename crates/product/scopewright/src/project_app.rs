@@ -14,10 +14,11 @@ use ve_native::{WindowApp, WindowCx, WindowFrame};
 
 use crate::edit::Waits;
 use crate::look::Follows;
+use crate::pages::Page;
 use crate::project_window::{Host, Linked, Order, Placed, Told, title};
-use crate::scene::{self, Teller};
 use crate::settings;
 use crate::window::{Asked, Window};
+use sw_scene_ui::scene::{self, Teller};
 
 /// What the app gives a window it opens.
 pub(crate) struct Parts {
@@ -206,8 +207,8 @@ impl Runs {
         let ctx = ui.ctx().clone();
         self.look.frame(&ctx);
         crate::areas::follow_drawing(&ctx);
-        crate::pictures::take(&ctx);
-        crate::videos::follow(&ctx);
+        sw_scene_ui::pictures::take(&ctx);
+        sw_scene_ui::videos::follow(&ctx);
         crate::puck::frame(&ctx);
         self.name(&ctx);
         let asks = self.parts.link.lock().quit_asks;
@@ -217,7 +218,7 @@ impl Runs {
         let waits = self.parts.host.across.show(&ctx, |waits: &mut Waits| *waits);
         let (_, asked) = self.window.frame(ui, &self.settings, waits);
         crate::areas::over(&ctx);
-        crate::videos::shown::over(&ctx, self.parts.connection.commands());
+        sw_scene_ui::videos::shown::over(&ctx, self.parts.connection.commands());
         for asked in asked {
             match asked {
                 Asked::Back => self.go_back(),
@@ -300,7 +301,7 @@ impl Runs {
             is_main: false,
             commands: self.parts.connection.commands(),
         };
-        scene::tell(ctx, teller, (&self.window.shell, self.window.page()));
+        scene::tell(ctx, teller, (&self.window.shell, self.window.page().key(), &Page::keys()));
         self.window.tiler.answer(ctx);
     }
 

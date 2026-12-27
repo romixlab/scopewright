@@ -36,11 +36,9 @@ use crate::arrange::Arrangements;
 use crate::look::Follows;
 use crate::names::DISPLAY_NAME;
 use crate::pages::{self, Page, RECORD_TOOL};
-use crate::pictures::Pictures;
 use crate::project_window::{Host, ProjectWindow};
 use crate::reach::Reaching;
 use crate::report::Reports;
-use crate::scene::Teller;
 use crate::session::Session;
 use crate::settings::{self, Layered};
 use crate::shells::Shells;
@@ -53,6 +51,8 @@ use sw_across::{Across, Joined};
 use sw_actors_ui::Waiting;
 use sw_api::sw_api_types::SessionId;
 use sw_panels::Opener;
+use sw_scene_ui::pictures::Pictures;
+use sw_scene_ui::scene::Teller;
 use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs, Saves};
 use sw_settings::StartPlays;
 
@@ -384,7 +384,7 @@ impl App {
             sw_devices_ui::show_problem(ctx, format!("The page's device did not open: {error}"));
             self.show_page(Page::Devices);
         }
-        crate::scene::note_layout(ctx, self.opener.shown());
+        sw_scene_ui::scene::note_layout(ctx, self.opener.shown());
         self.reveal_asked();
         for arranged in self.tiler.take(ctx) {
             self.run_in(Some(arranged.order.desk.session), move |window| window.arrange(arranged));
@@ -500,7 +500,7 @@ impl WindowApp for App {
         crate::areas::follow_drawing(&ctx);
         self.follow_areas(&ctx);
         self.pictures.frame(&ctx, self.session.commands());
-        crate::pictures::take(&ctx);
+        sw_scene_ui::pictures::take(&ctx);
         if let Some(films) = &mut self.main.films {
             films.frame(&ctx);
         }
@@ -523,7 +523,7 @@ impl WindowApp for App {
         self.host.across.give(waits);
         let (_, asked) = self.main.frame(ui, &self.values, waits);
         crate::areas::over(&ctx);
-        crate::videos::shown::over(&ctx, self.session.commands());
+        sw_scene_ui::videos::shown::over(&ctx, self.session.commands());
         if let Some(films) = &mut self.main.films {
             films.over(&ctx, &mut self.values);
         }
@@ -552,7 +552,7 @@ impl WindowApp for App {
             commands: self.session.commands(),
             drawn: self.main.take_drawn(),
         };
-        crate::scene::tell(&ctx, teller, (&self.main.shell, self.main.page()));
+        sw_scene_ui::scene::tell(&ctx, teller, (&self.main.shell, self.main.page().key(), &Page::keys()));
         self.main.tiler.answer(&ctx);
     }
 

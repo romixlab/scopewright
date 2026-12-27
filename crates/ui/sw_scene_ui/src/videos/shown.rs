@@ -10,7 +10,6 @@
 mod tool;
 
 use super::Films;
-use eframe::egui;
 use egui::{Context, Ui, vec2};
 use im_promise::{Promise, Runtime};
 use std::sync::Weak;
@@ -28,13 +27,13 @@ use sw_video_ui::{
     CHIP_LEAST, ChipAsk, Choices, Chosen, Ears, Filmed, NoteAsk, Notes, Running, Told, ToolMenu, VoiceHeard, VoiceQuestion, VoiceReply,
     Wish, chip, chips_least, choices, set_choices,
 };
-pub(crate) use tool::{Dragged, film_area, over, take_dragged, tool};
+pub use tool::{Dragged, film_area, over, take_dragged, tool};
 use ww_si::Bytes;
 
 use crate::scene;
 
 /// The title of the notice about a film that did not begin.
-pub(crate) const NOT_STARTED: &str = "The video did not start";
+pub const NOT_STARTED: &str = "The video did not start";
 
 /// The title of the notice about something not done with a film.
 const NOT_DONE: &str = "Nothing was done with the video";
@@ -53,7 +52,7 @@ const CHIP_WIDTH: f32 = 280.0;
 const OPEN_TASK: &str = "video-open";
 
 /// A film on its way: its clip, or why it did not begin.
-pub(crate) type Starting = Promise<ClipId, String>;
+pub type Starting = Promise<ClipId, String>;
 
 /// A film of the person that is about to ask for the card they switched on in the tool's menu.
 struct Voiced {
@@ -84,7 +83,7 @@ type Doing = Promise<Option<String>, String>;
 
 /// The films as the main window shows them.
 #[derive(Default)]
-pub(crate) struct Shown {
+pub struct Shown {
     notes: Notes,
     running: Vec<Running>,
     /// The agent that wants the person's voice.
@@ -94,7 +93,7 @@ pub(crate) struct Shown {
 
 impl Shown {
     /// Follows the films in each frame of the main window, which `ctx` draws, before its bottom bar.
-    pub(crate) fn follow(&mut self, ctx: &Context, (commands, calls): (&Commands, &Runtime), films: &Films) {
+    pub fn follow(&mut self, ctx: &Context, (commands, calls): (&Commands, &Runtime), films: &Films) {
         let across = Across::of(ctx);
         across.with(|shared: &mut Shared| {
             if shared.calls.is_none() {
@@ -178,13 +177,13 @@ impl Shown {
     }
 
     /// The width [Self::chips] takes in the bottom bar.
-    pub(crate) fn chips_width(&self) -> f32 {
+    pub fn chips_width(&self) -> f32 {
         // the quiet line of an agent's film has the place of a chip
         (self.running.len() + usize::from(self.notes.is_quiet())) as f32 * CHIP_WIDTH
     }
 
     /// The width they narrow down to where the bar has no room; `None` without a film that runs: the line of one that is over may fold.
-    pub(crate) fn chips_least(&self) -> Option<f32> {
+    pub fn chips_least(&self) -> Option<f32> {
         if self.running.is_empty() {
             return None;
         }
@@ -192,7 +191,7 @@ impl Shown {
     }
 
     /// Draws a chip for each film in the main window's bottom bar.
-    pub(crate) fn chips(&mut self, ui: &mut Ui, (commands, calls): (&Commands, &Runtime), films: &Films) {
+    pub fn chips(&mut self, ui: &mut Ui, (commands, calls): (&Commands, &Runtime), films: &Films) {
         let mut asked = None;
         let count = self.running.len() + usize::from(self.notes.is_quiet());
         let gaps = ui.spacing().item_spacing.x * count.saturating_sub(1) as f32;
@@ -219,7 +218,7 @@ impl Shown {
     }
 
     /// Draws the notes and the question over the main window, which `ctx` draws; `keep_free` is the setting `data.keep_free`.
-    pub(crate) fn over(&mut self, ctx: &Context, (commands, calls): (&Commands, &Runtime), keep_free: Bytes<u64>) {
+    pub fn over(&mut self, ctx: &Context, (commands, calls): (&Commands, &Runtime), keep_free: Bytes<u64>) {
         if let Some(ask) = self.notes.show(ctx, keep_free) {
             self.follow_note(ctx, (commands, calls), ask);
         }

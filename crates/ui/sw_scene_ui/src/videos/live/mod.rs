@@ -12,5 +12,5 @@ mod subject;
 mod take;
 mod writer;
 
-pub(crate) use films::Films;
-pub(crate) use take::{follow, follow_drawn};
+pub use films::Films;
+pub use take::{follow, follow_drawn};

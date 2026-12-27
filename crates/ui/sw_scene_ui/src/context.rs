@@ -4,7 +4,6 @@
 //! counts as a terminal, and its own title stays out. The event table and the timeline tell more from inside their
 //! tiles; [told] makes one answer of both.
 
-use eframe::egui;
 use egui::{Context, Id, Rect, Ui, UiBuilder};
 use serde_json::Value;
 use sw_api::sw_api_types::ww_si::Count;
@@ -92,13 +91,13 @@ struct OfTile {
 
 /// What the widgets under an area told.
 #[derive(Debug, Clone, PartialEq)]
-pub(crate) struct Under {
+pub struct Under {
     /// Each tile once, the front one first, then what is in none.
-    pub(crate) widgets: Vec<WidgetContextOwned>,
+    pub widgets: Vec<WidgetContextOwned>,
     /// How many more there are.
-    pub(crate) left_out: Count<Item, u32>,
+    pub left_out: Count<Item, u32>,
     /// The time they give: that of a timeline, else that of a table's rows.
-    pub(crate) time: Option<ProposedTime>,
+    pub time: Option<ProposedTime>,
 }
 
 impl Default for Under {
@@ -139,6 +138,12 @@ fn known(kind: &str, base_title: &str) -> Option<(&'static str, Holds)> {
     all.iter().find(|(known, ..)| *known == name).map(|(_, called, holds)| (*called, *holds))
 }
 
+/// Whether the app knows the kind of `widget`, for a test of every kind it opens.
+#[cfg(feature = "test-support")]
+pub fn is_known(widget: &dyn Widget) -> bool {
+    known(widget.typetag_name(), widget.base_title()).is_some()
+}
+
 /// The kind `layouts.open_widget` knows the tile by that is called `called`; `None` for one it does not open.
 pub(crate) fn kind_of(called: &str) -> Option<&'static str> {
     let is_called = |kind: &&sw_panels::WidgetKind| {
@@ -174,7 +179,7 @@ pub(crate) fn is_noted(note: &AreaNoteOwned, (kind, title, base_title): (&str, &
 }
 
 /// Whether `widget` is the tile `note` names.
-pub(crate) fn is_noted_by(note: &AreaNoteOwned, widget: &dyn Widget) -> bool {
+pub fn is_noted_by(note: &AreaNoteOwned, widget: &dyn Widget) -> bool {
     let title = widget.widget_text();
     is_noted(note, (widget.typetag_name(), title.text(), widget.base_title()), || {
         serde_json::to_value(widget).ok()
@@ -238,13 +243,13 @@ fn channel_of(saved: &Value) -> Option<SeriesChannel> {
 
 /// Asks the widgets under `outline`, just drawn in the window of `ctx`, what they hold, for [told] in the frames after;
 /// `None` while too many are asked.
-pub(crate) fn ask(ctx: &Context, outline: &Outline) -> Option<Question> {
+pub fn ask(ctx: &Context, outline: &Outline) -> Option<Question> {
     ve_picture::ask_about(ctx, outline.window, Region::from(outline)).ok()
 }
 
 /// What the widgets told of the area of `question`, their tiles numbered as in `tiles`; `None` until the window has
 /// drawn. One that draws no more told nothing.
-pub(crate) fn told(ctx: &Context, question: Question, tiles: &[Tile]) -> Option<Under> {
+pub fn told(ctx: &Context, question: Question, tiles: &[Tile]) -> Option<Under> {
     let number = |place: &Place| {
         let is_it = |tile: &&Tile| tile.place.is_some_and(|at| (at.window, at.root) == (place.window, place.root));
         tiles.iter().find(is_it).map(|tile| tile.seen.tile)
