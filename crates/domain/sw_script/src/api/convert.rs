@@ -1,7 +1,7 @@
 //! Between a script's values and the bytes of the API: what an argument takes, and what an answer holds.
 
-use super::CallFailed;
 use super::units::{count_symbol, plain_number, sent, unit_and_symbol, widened, with_unit};
+use super::{CallFailed, direct};
 use crate::check::args::is_whole;
 use crate::decimal::{Decimal, NANO, kind_of, written};
 use crate::host::Args;
@@ -35,6 +35,14 @@ pub(super) fn encoded(model: &ApiBundleOwned, params: &[ArgumentOwned], given: &
         _ => None,
     };
     let given = whole.as_ref().unwrap_or(given);
+    if let Some(bytes) = direct::encoded(model, &fields, given) {
+        return Ok(bytes);
+    }
+    by_codec(model, (params, &fields), given)
+}
+
+/// [encoded] by the JSON codec, which takes every value and says what is wrong with one.
+fn by_codec(model: &ApiBundleOwned, (params, fields): (&[ArgumentOwned], &[FieldOwned]), given: &Args) -> Result<Vec<u8>, CallFailed> {
     let ty_of = |name: &String| fields.iter().find(|field| field.ident.as_ref() == Some(name)).map(|field| Place::Type(&field.ty));
     let named: Map<String, Json> = match given {
         Args::None => Map::new(),
@@ -53,7 +61,7 @@ pub(super) fn encoded(model: &ApiBundleOwned, params: &[ArgumentOwned], given: &
     };
     let values = ww_json::Codec::new(model).strict_units().args_from_json(&Json::Object(named), params);
     let values: Vec<ValueOwned> = values
-        .map_err(|error| wrong_argument(model, &fields, given, error))?
+        .map_err(|error| wrong_argument(model, fields, given, error))?
         .into_iter()
         .map(widened)
         .collect();
@@ -429,6 +437,80 @@ mod tests {
         let table = fake_table();
         let (model, params) = command(&table, path);
         encoded(model, params, given).expect_err(path).to_string()
+    }
+
+    fn map(fields: &[(&str, Value)]) -> Value {
+        Value::Map(fields.iter().map(|(name, value)| ((*name).to_owned(), value.clone())).collect())
+    }
+
+    /// A reference to a track as a script gets one.
+    fn track() -> Value {
+        let run = map(&[
+            ("record", Value::Bytes((1..17).collect())),
+            ("nonce", Value::Text(u64::MAX.to_string())),
+        ]);
+        map(&[("run", run), ("track", Value::Integer(300))])
+    }
+
+    /// What is written past the codec for `path`, held against what the codec writes; `None` when it is left to that.
+    fn directly(path: &str, given: &[(&str, Value)]) -> Option<Vec<u8>> {
+        let table = fake_table();
+        let (model, params) = command(&table, path);
+        let fields = ArgumentOwned::as_fields(params, model).expect("fields");
+        let given = Args::Named(given.iter().map(|(name, value)| ((*name).to_owned(), value.clone())).collect());
+        let bytes = direct::encoded(model, &fields, &given);
+        if let Some(bytes) = &bytes {
+            assert_eq!(Some(bytes), by_codec(model, (params, &fields), &given).ok().as_ref(), "{path}: {given:?}");
+        }
+        bytes
+    }
+
+    #[test]
+    fn a_long_list_goes_past_the_codec_with_the_same_bytes() {
+        let track = track();
+        let time = |nanos: i64| Value::Time(SessionTime::new(SessionSpan::new(nanos)));
+        for at in [Value::Unit, time(1_500_000_001), time(-20)] {
+            let levels = Value::Bytes((0..=255).collect());
+            assert!(directly("capture.append_levels", &[("track", track.clone()), ("levels", levels), ("at", at.clone())]).is_some());
+            let whole = (0..200_i32).map(|n| {
+                if n % 3 == 0 {
+                    Value::Integer(n.into())
+                } else {
+                    Value::Float(f64::from(n) / 7.0)
+                }
+            });
+            let values = Value::List(whole.collect());
+            assert!(directly("capture.append_samples", &[("track", track.clone()), ("values", values), ("at", at)]).is_some());
+        }
+        let frame = |n: i64| {
+            let data = Value::Bytes(vec![7; usize::try_from(n % 9).expect("few")]);
+            map(&[("data", data), ("id", Value::Integer(n)), ("at", time(n * 1_000_003))])
+        };
+        let frames = Value::List((0..200).map(frame).collect());
+        assert!(directly("capture.append_frames", &[("track", track), ("frames", frames)]).is_some());
+    }
+
+    #[test]
+    fn what_a_long_list_may_not_hold_is_left_to_the_codec() {
+        let samples = |values: Vec<Value>| {
+            directly(
+                "capture.append_samples",
+                &[("track", track()), ("values", Value::List(values)), ("at", Value::Unit)],
+            )
+        };
+        assert!(samples(vec![Value::Float(0.5); 10]).is_none(), "a short one is not worth it");
+        for wrong in [quantity("1 V"), Value::Text("one".to_owned())] {
+            let told = format!("{wrong:?}");
+            let mut values = vec![Value::Float(0.5); 100];
+            values.push(wrong);
+            assert!(samples(values).is_none(), "{told}");
+        }
+        let mut read = vec![Value::Float(0.5); 100];
+        read.push(Value::Text("1".to_owned()));
+        assert!(samples(read).is_some(), "the codec reads a number of it, so its bytes go in between");
+        assert!(samples(vec![Value::Float(0.5); 1_000_000]).is_none(), "longer than the command takes");
+        let levels = Value::List((0..100).map(|n| Value::Integer(if n == 60 { 256 } else { 1 })).collect());
+        assert!(directly("capture.append_levels", &[("track", track()), ("levels", levels), ("at", Value::Unit)]).is_none());
     }
 
     #[test]

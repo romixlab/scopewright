@@ -99,6 +99,10 @@ fn add(nodes: &mut Vec<NodeOwned>, value: &Value, left: usize) -> Result<(), Too
         nodes.push(NodeOwned::Unit);
         return Ok(());
     };
+    if let Some(numbers) = floats(value) {
+        nodes.push(NodeOwned::Floats(MaxLen::new(numbers).or(Err(TooLarge))?));
+        return Ok(());
+    }
     nodes.push(node(value)?);
     match value {
         Value::List(values) => values.iter().try_for_each(|value| add(nodes, value, below)),
@@ -108,6 +112,18 @@ fn add(nodes: &mut Vec<NodeOwned>, value: &Value, left: usize) -> Result<(), Too
         }),
         _ => Ok(()),
     }
+}
+
+/// The numbers of `value` when it is a list of floats and nothing else, not an empty one.
+fn floats(value: &Value) -> Option<Vec<f64>> {
+    let Value::List(values) = value else { return None };
+    // most other lists end at the first
+    let is_float = |value: &Value| matches!(value, Value::Float(_));
+    if !values.first().is_some_and(is_float) {
+        return None;
+    }
+    let number = |value: &Value| if let Value::Float(number) = value { Some(*number) } else { None };
+    values.iter().map(number).collect()
 }
 
 /// The node `value` begins with; what a list or a map holds follows it.
@@ -156,6 +172,7 @@ fn read(nodes: &mut IntoIter<NodeOwned>, left: usize) -> Result<Value, Garbled> 
         NodeOwned::Time(at) => Value::Time(SessionTime::new(at)),
         NodeOwned::List { count } => Value::List((0..count.get()).map(|_| read(nodes, below)).collect::<Result<_, _>>()?),
         NodeOwned::Map { count } => Value::Map((0..count.get()).map(|_| entry(nodes, below)).collect::<Result<_, _>>()?),
+        NodeOwned::Floats(numbers) => Value::List(numbers.into_inner().into_iter().map(Value::Float).collect()),
         NodeOwned::Unknown(_) => return Err(Garbled("a value is of an unknown kind")),
     })
 }
@@ -266,6 +283,9 @@ mod tests {
             quantity("298 K"),
             Value::Quantity(odd),
             Value::Map(Vec::new()),
+            Value::List(Vec::new()),
+            Value::List(vec![Value::Float(0.5), Value::Float(-2.0)]),
+            Value::List(vec![Value::Float(0.5), Value::Integer(2)]),
         ]);
         let whole = Value::Map(vec![("a".to_owned(), list), (String::new(), Value::Text("ä".to_owned()))]);
         let sent = flat(&whole).expect("it is small").to_ww_bytes_owned().expect("it is written");

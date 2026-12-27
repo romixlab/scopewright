@@ -27,4 +27,4 @@ pub use message::{
 pub use value::{End, Flat, FlatOwned, NODES_MAX, Node, NodeOwned, Number, NumberOwned, Scale, ScaleOwned, Stored, Unit, UnitOwned};
 
 /// The version of these messages. Both sides are of one release, so another one is refused, not translated.
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = 3;
