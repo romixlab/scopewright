@@ -11,13 +11,10 @@ use sw_commands::{Commands, Tick};
 use sw_live::{Feeder, Live};
 use sw_tree::live::{Change, Model, Plan};
 use sw_tree::typed::Device;
-use ww_si::{Millis, Second};
+use ww_si::Millis;
 
 /// The time between two values of a plan that asks for none: it follows no property and reads nothing again.
 const EVERY_DEFAULT: Millis<u32> = Millis::new(1_000);
-/// How much older than the newest value one may be and still belong to the same run of the device: the samples of a
-/// batch come a little after a single value taken later.
-const LATE_MAX: Millis<u32> = Millis::new(1_000);
 
 /// The shortest time between two values that an observation asks for, told by its plan as it opens.
 #[derive(Debug, Clone, Default)]
@@ -49,8 +46,6 @@ pub struct LiveFeed {
     device: Option<Device>,
     pace: PlanPace,
     fed: Option<Fed>,
-    /// The newest time the device gave, on its own clock.
-    newest: Option<Second>,
 }
 
 impl LiveFeed {
@@ -62,7 +57,6 @@ impl LiveFeed {
             device: None,
             pace: PlanPace::default(),
             fed: None,
-            newest: None,
         }
     }
 
@@ -94,9 +88,13 @@ impl LiveFeed {
         self.renew();
         let arrived = Tick(self.commands.now().raw());
         for change in changes {
-            self.look_back(change);
-            if let Some(fed) = &mut self.fed {
-                unpoisoned(fed.feeder.get_mut()).take(change, arrived);
+            let Some(fed) = &mut self.fed else { break };
+            if unpoisoned(fed.feeder.get_mut()).take(change, arrived) {
+                logweaver_marks::info!(
+                    name: "live.went_back",
+                    "{role} gave a time before its newest: its clock started again",
+                    role: str = Text::format(format_args!("{}", self.role)).as_str()
+                );
             }
         }
     }
@@ -157,24 +155,6 @@ impl LiveFeed {
         let mut feeder = live.follow(&self.role, every);
         feeder.reached(device.bundle());
         self.fed = Some(Fed { live, every, feeder: Mutex::new(feeder) });
-    }
-
-    /// Logs a time of the device that lies before what it gave already: its clock started again.
-    fn look_back(&mut self, change: &Change) {
-        let Change::Value(value) = change else { return };
-        let Some(at) = value.at else { return };
-        let back = self.newest.map_or(0.0, |newest| newest.to_f64() - at.to_f64());
-        if back > Second::from(LATE_MAX).to_f64() {
-            logweaver_marks::info!(
-                name: "live.went_back",
-                "{role} gave a time {back_ms} ms before its newest: its clock started again",
-                role: str = Text::format(format_args!("{}", self.role)).as_str(),
-                back_ms: u64 = (back * 1_000.0) as u64
-            );
-        } else if back > 0.0 {
-            return;
-        }
-        self.newest = Some(at);
     }
 }
 

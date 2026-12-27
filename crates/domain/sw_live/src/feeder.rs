@@ -55,10 +55,10 @@ impl Feeder {
 
     /// Takes `change`, which came at `arrived` of the session's clock: a value stands at its device's time, or there where
     /// the device gives none; updates that were lost and a lost link leave a gap, in the panel's own values too. A value
-    /// that cannot be kept is told by [Live::refused].
-    pub fn take(&mut self, change: &Change, arrived: Tick) {
+    /// that cannot be kept is told by [Live::refused]. Gives whether the value tells that its device started again.
+    pub fn take(&mut self, change: &Change, arrived: Tick) -> bool {
         match change {
-            Change::Value(value) => self.take_value(value, arrived),
+            Change::Value(value) => return self.take_value(value, arrived),
             // the clock may have started again meanwhile
             Change::Up | Change::Resumed => self.clock = Follower::default(),
             Change::Missed(level, _) => {
@@ -68,20 +68,23 @@ impl Feeder {
             Change::Disconnected | Change::Ended | Change::Failed(_) => self.live.items().gone(self.id),
             Change::Missing(..) => {}
         }
+        false
     }
 
-    fn take_value(&mut self, value: &Value, arrived: Tick) {
-        let placed = value.at.as_ref().and_then(|time| self.clock.place(time, arrived));
+    fn take_value(&mut self, value: &Value, arrived: Tick) -> bool {
+        let placed = value.at.as_ref().and_then(|time| self.clock.place(&value.name, time, arrived));
+        let restarted = placed.is_some_and(|placed| placed.restarted);
         let Some(device) = &self.device else {
-            return;
+            return restarted;
         };
         let by = Giver { id: self.id, role: &self.role, every: self.every };
         let mut items = self.live.items();
-        if placed.is_some_and(|placed| placed.restarted) {
+        if restarted {
             items.lose(self.id, |_| true, None);
         }
         let at = placed.map_or(arrived, |placed| placed.at);
         items.give(by, (&value.name, Origin::Device(device)), (at, value.bytes()));
+        restarted
     }
 
     /// All changes that came up to `now` were taken: as long as the link is up, a property the device sends after a change

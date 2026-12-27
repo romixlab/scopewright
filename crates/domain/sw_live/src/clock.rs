@@ -3,7 +3,13 @@
 //! A panel asks its device for no clock. A value never arrives before the device took it, so the one with the shortest
 //! way so far says best where the device's time 0 lies. The shortest way of the last [WINDOW] and of the one before it
 //! counts, not that of all time: the two clocks drift, and an old shortest way would put later values ever further off.
+//!
+//! One property's values come in the order they were taken; those of two may not, as each level of a device is observed on
+//! its own: after a slow network, seconds of one can come behind the newest of another. So a restart is told property by
+//! property.
 
+use crate::LIVE_TRACKS_MAX;
+use std::collections::BTreeMap;
 use sw_capture::Tick;
 use ww_si::{Nanos, Overflow, Prefix, Rounding, Second};
 
@@ -26,30 +32,34 @@ struct Shortest {
 pub(crate) struct Placed {
     /// On the session's clock.
     pub at: Tick,
-    /// The device's time went back: it started again since the value before.
+    /// The property's time went back: the device started again since the value before.
     pub restarted: bool,
 }
 
 /// The clock of one device as one panel's values tell it.
-#[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub(crate) struct Follower {
     now: Option<Shortest>,
     before: Option<Shortest>,
-    /// The latest time the device told.
-    newest: Option<Nanos<i64>>,
+    /// The latest time of each property, of as many as may have a track.
+    newest: BTreeMap<String, Nanos<i64>>,
 }
 
 impl Follower {
-    /// Where the value the device took at `time` stands, it having arrived at `arrived`: never after its arrival. `None` for
-    /// a time past the range of a tick.
-    pub(crate) fn place(&mut self, time: &Second, arrived: Tick) -> Option<Placed> {
+    /// Where the value of the property `name` that the device took at `time` stands, it having arrived at `arrived`: never
+    /// after its arrival. `None` for a time past the range of a tick.
+    pub(crate) fn place(&mut self, name: &str, time: &Second, arrived: Tick) -> Option<Placed> {
         let time = nanos(time)?;
         let zero = Tick(arrived.0.checked_sub(time.get())?);
-        let restarted = self.newest.is_some_and(|newest| newest.get().saturating_sub(time.get()) > BACK_MAX.get());
+        let restarted = self.newest.get(name).is_some_and(|newest| newest.get().saturating_sub(time.get()) > BACK_MAX.get());
         if restarted {
             *self = Self::default();
         }
-        self.newest = self.newest.max(Some(time));
+        if let Some(newest) = self.newest.get_mut(name) {
+            *newest = time.max(*newest);
+        } else if self.newest.len() < usize::from(LIVE_TRACKS_MAX.get()) {
+            self.newest.insert(name.to_owned(), time);
+        }
         self.heard(zero, arrived);
         Some(Placed { at: self.on(time)?, restarted })
     }
@@ -92,7 +102,7 @@ mod tests {
     const MS: i64 = 1_000_000;
 
     fn place(clock: &mut Follower, time: u32, arrived: i64) -> Placed {
-        clock.place(&Second::milli(time), Tick(arrived * MS)).expect("a time in range")
+        clock.place("meter.reading", &Second::milli(time), Tick(arrived * MS)).expect("a time in range")
     }
 
     fn at(ms: i64) -> Placed {
@@ -128,6 +138,16 @@ mod tests {
         let restarted = place(&mut clock, 10, 9_500);
         assert_eq!(restarted, Placed { at: Tick(9_500 * MS), restarted: true });
         assert_eq!(place(&mut clock, 20, 9_510), at(9_510), "it goes on from there");
+    }
+
+    #[test]
+    fn a_property_behind_another_is_no_restart() {
+        let mut clock = Follower::default();
+        place(&mut clock, 1_000, 5_000);
+        let vbus = clock.place("plug.vbus", &Second::milli(9_000_u32), Tick(13_000 * MS));
+        assert_eq!(vbus, Some(at(13_000)));
+        assert_eq!(place(&mut clock, 2_000, 13_000), at(6_000), "7 s behind the newest of the other");
+        assert!(place(&mut clock, 10, 13_100).restarted, "its own time went back");
     }
 
     #[test]
