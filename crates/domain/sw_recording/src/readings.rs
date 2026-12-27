@@ -2,7 +2,7 @@
 //! (REC-16), and what happens when its device comes back (REC-19).
 //!
 //! The device tells the rest through [InputReadings]; the session adds its recording and whether it waits. A reader
-//! follows each of its sources by itself ([Follower]), so a device that leaves ends no other's readings, and its own go
+//! follows each of its sources by itself (`Follower`), so a device that leaves ends no other's readings, and its own go
 //! on once it is back.
 
 mod listed;
@@ -21,7 +21,7 @@ use sw_devices::{InputReadings, ReadingsError};
 use sw_devices_api::Hub as _;
 use sw_session_api::{
     ChangeKind, InputFormat, InputInfoOwned, InputMode, InputRecording, InputState, READING_MAX, READING_MIN, READINGS_SOURCES_MAX,
-    SOURCES_MAX, SessionError, SourceReadingOwned, WhenBack,
+    SOURCES_MAX, SessionError, SourceReadingOwned, WATCH_NAME_MAX, WhenBack,
 };
 use sw_session_host::calls::{invalid, too_many};
 use sw_session_host::host::blocking;
@@ -251,6 +251,22 @@ impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {
         input.readings.ask_rates().await.map_err(refused)?;
         self.process.note(ChangeKind::Sources);
         Ok(())
+    }
+
+    async fn watch_register(
+        &self,
+        _cx: &CallContext,
+        _bus: SourceRefOwned,
+        _address: u8,
+        _map: MaxLen<String, WATCH_NAME_MAX>,
+        _register: MaxLen<String, WATCH_NAME_MAX>,
+        _every: Millis<u32>,
+    ) -> Reply<SourceRefOwned> {
+        crate::registers::watch()
+    }
+
+    async fn unwatch(&self, _cx: &CallContext, _source: SourceRefOwned) -> Reply<()> {
+        crate::registers::unwatch()
     }
 
     // Kept by the device, so it holds for each of its inputs.

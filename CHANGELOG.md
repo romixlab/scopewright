@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
+- `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
+- `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).
 - A device's card shows what it did last to protect itself, when and why, and who holds its outputs (DEV-38).
 - A device's card marks outputs without a safe state declared, and firmware too old to say (DEV-38).
 - A person sets how long a hold lasts, and whether a level keeps going without a program (DEV-38).

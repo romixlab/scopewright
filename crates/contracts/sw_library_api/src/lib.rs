@@ -1,4 +1,5 @@
-//! Library commands: the decoders and register maps the app knows, and the I2C transactions saved per bus.
+//! Library commands: the decoders and register maps there are, the chips that may sit at an I2C address, and the I2C
+//! transactions saved per bus.
 //!
 //! [LibraryApi] is the `library` area of the command API root (`sw_api`). `sw_decode`, `sw_regmap` and `sw_i2c` do
 //! the work. Of the library, only the saved I2C lists are written.
@@ -8,6 +9,9 @@ use sw_api_types::{LimitError, SourceRef};
 use ww_api::prelude::*;
 use ww_i2c::I2cAddress;
 use ww_si::Bytes;
+
+mod registers;
+pub use registers::*;
 
 /// Most decoders listed.
 pub const DECODERS_MAX: usize = 256;
@@ -50,13 +54,20 @@ pub trait LibraryApi {
     #[effect(read)]
     fn decoder(id: MaxLen<&'i str, ID_MAX>) -> Result<DecoderDetail<'i>, LibraryError>;
 
-    /// The register maps, at most [REGMAPS_MAX].
+    /// The register maps of the caller's project, of this PC and of the app, at most [REGMAPS_MAX], each with its
+    /// origin. Of two with one id only the one that is used is listed: the project's before this PC's before the app's.
     #[effect(read)]
     fn regmaps() -> Result<MaxLen<RefVec<'i, RegmapInfo<'i>>, REGMAPS_MAX>, LibraryError>;
 
-    /// One page of a register map's registers, from the register `from` on.
+    /// One page of a register map's registers, from the register `from` on: how wide each is, how its bytes make a
+    /// value and how that value reads.
     #[effect(read)]
     fn regmap(id: MaxLen<&'i str, ID_MAX>, from: Option<MaxLen<&'i str, NAME_MAX>>) -> Result<RegmapPage<'i>, LibraryError>;
+
+    /// The chips that may sit at the 7-bit I2C address `address`, from 0x08 to 0x77, at most [CHIPS_AT_MAX]. It is a
+    /// guess from a list of usual addresses: only the chip's own answer to a check tells which one it is.
+    #[effect(read)]
+    fn chips_at(address: u8) -> Result<MaxLen<RefVec<'i, UsualChip<'i>>, CHIPS_AT_MAX>, LibraryError>;
 
     /// The I2C buses with a saved list, by role and path, at most [I2C_LISTS_MAX].
     #[effect(read)]
@@ -146,39 +157,6 @@ pub struct DecoderDetail<'i> {
     pub params_model: MaxLen<RefVec<'i, u8>, PARAMS_MODEL_MAX>,
 }
 
-/// A register map as the library lists it.
-#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
-pub struct RegmapInfo<'i> {
-    /// Its id.
-    pub id: MaxLen<&'i str, ID_MAX>,
-    /// The chip it describes.
-    pub chip: MaxLen<&'i str, NAME_MAX>,
-    /// What it covers.
-    pub description: MaxLen<&'i str, DESCRIPTION_MAX>,
-}
-
-/// A register of a map.
-#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
-pub struct RegisterInfo<'i> {
-    /// Its name.
-    pub name: MaxLen<&'i str, NAME_MAX>,
-    /// Its address.
-    pub address: u64,
-    /// What it holds.
-    pub description: MaxLen<&'i str, DESCRIPTION_MAX>,
-}
-
-/// One page of a register map.
-#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
-pub struct RegmapPage<'i> {
-    /// The map.
-    pub map: RegmapInfo<'i>,
-    /// The registers, at most [REGISTERS_PAGE_MAX].
-    pub registers: MaxLen<RefVec<'i, RegisterInfo<'i>>, REGISTERS_PAGE_MAX>,
-    /// The first register of the next page; `None` after the last.
-    pub next: Option<MaxLen<&'i str, NAME_MAX>>,
-}
-
 /// Why a library command failed.
 #[derive_shrink_wrap(
     borrowed,
@@ -205,6 +183,8 @@ pub enum LibraryError {
     Io,
     /// The file of a saved list is no list this version reads.
     NotAList,
+    /// No chip sits at that address: 0x08 to 0x77 are free for chips.
+    BadAddress,
 }
 ww_api::api_error!(LibraryError);
 

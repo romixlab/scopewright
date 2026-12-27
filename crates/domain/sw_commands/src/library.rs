@@ -4,7 +4,10 @@
 use crate::process::Process;
 use std::sync::Arc;
 use sw_api_types::SourceRefOwned;
-use sw_library_api::{DecoderDetailOwned, DecoderInfoOwned, I2C_LISTS_MAX, I2cListOwned, LibraryError, RegmapInfoOwned, RegmapPageOwned};
+use sw_library_api::{
+    CHIPS_AT_MAX, DecoderDetailOwned, DecoderInfoOwned, I2C_LISTS_MAX, I2cListOwned, LibraryError, RegmapInfoOwned, RegmapPageOwned,
+    UsualChipOwned,
+};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -36,14 +39,13 @@ impl<'a> LibraryArea<'a> {
 /// The bus `bus` names.
 #[cfg(not(target_arch = "wasm32"))]
 fn bus(bus: &SourceRefOwned) -> Reply<sw_i2c::Bus> {
-    sw_i2c::Bus::new(&bus.role.0, &bus.path).map_err(|_| CallError::Api(LibraryError::BadBus))
+    sw_i2c::Bus::new(&bus.role.0, &bus.path).map_err(|sw_i2c::BadBus| CallError::Api(LibraryError::BadBus))
 }
 
 /// The library's error for `e`.
 #[cfg(not(target_arch = "wasm32"))]
 fn api(e: &sw_i2c::ShelfError) -> CallError<LibraryError> {
     CallError::Api(match e {
-        sw_i2c::ShelfError::BadBus => LibraryError::BadBus,
         sw_i2c::ShelfError::Io(_) => LibraryError::Io,
         sw_i2c::ShelfError::NotAList(_) | sw_i2c::ShelfError::TooMany => LibraryError::NotAList,
     })
@@ -110,6 +112,10 @@ impl sw_library_api::Library for LibraryArea<'_> {
 
     async fn regmap(&self, _cx: &CallContext, id: MaxLen<String, 64>, from: Option<MaxLen<String, 64>>) -> Reply<RegmapPageOwned> {
         crate::regmaps::page(&id, from.as_ref().map(|from| from.as_str()))
+    }
+
+    async fn chips_at(&self, _cx: &CallContext, address: u8) -> Reply<MaxLen<Vec<UsualChipOwned>, CHIPS_AT_MAX>> {
+        listed(crate::regmaps::chips_at(address)?)
     }
 
     async fn i2c_lists(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<SourceRefOwned>, I2C_LISTS_MAX>> {

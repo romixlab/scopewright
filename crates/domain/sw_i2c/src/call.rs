@@ -99,6 +99,16 @@ impl From<ShrinkWrapError> for WireError {
     }
 }
 
+/// The method that does `transaction`.
+pub(crate) const fn method_of(transaction: &I2cTransactionOwned) -> Method {
+    match &transaction.kind {
+        I2cTransactionKindOwned::Write { .. } => Method::Write,
+        I2cTransactionKindOwned::Read { .. } | I2cTransactionKindOwned::WriteRead { .. } | I2cTransactionKindOwned::Unknown(_) => {
+            Method::Read
+        }
+    }
+}
+
 /// The call that does `transaction`: its method and the bytes of its arguments.
 ///
 /// # Errors

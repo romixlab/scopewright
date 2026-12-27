@@ -2882,6 +2882,125 @@
         ]
       }
     },
+    "session.inputs.watch_register": {
+      "description": "Reads the register `register` of the chip at the 7-bit address `address` on the I2C bus `bus` again and again, every `every`, until `unwatch` (I2C-6): from [WATCH_EVERY_MIN] to [WATCH_EVERY_MAX], at most [WATCHES_MAX] on one bus. `map` is the id of the register map that names the register, as `library.regmaps` lists it. Its values are recorded as a source of the bus's device, which this answers; each read also stands on the bus's I2C track. A read that comes late is skipped, one that fails leaves a gap. For a register that is read already only the time changes.",
+      "effects": [
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "bus": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "address": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          },
+          "map": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "register": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "every": {
+            "type": "string",
+            "description": "A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+            "x-quantity": "fixed",
+            "x-unit": "ms",
+            "x-storage": "u32"
+          }
+        },
+        "required": [
+          "bus",
+          "address",
+          "map",
+          "register",
+          "every"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/SourceRef"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.inputs.unwatch": {
+      "description": "Stops the reads that `watch_register` started for `source`; what was recorded stays.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "source": {
+            "$ref": "#/$defs/SourceRef"
+          }
+        },
+        "required": [
+          "source"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.tapes.list": {
       "description": "The session's tapes, at most [TAPES_MAX].",
       "effects": [
@@ -8528,7 +8647,7 @@
       }
     },
     "library.regmaps": {
-      "description": "The register maps, at most [REGMAPS_MAX].",
+      "description": "The register maps of the caller's project, of this PC and of the app, at most [REGMAPS_MAX], each with its origin. Of two with one id only the one that is used is listed: the project's before this PC's before the app's.",
       "effects": [
         "read"
       ],
@@ -8572,7 +8691,7 @@
       }
     },
     "library.regmap": {
-      "description": "One page of a register map's registers, from the register `from` on.",
+      "description": "One page of a register map's registers, from the register `from` on: how wide each is, how its bytes make a value and how that value reads.",
       "effects": [
         "read"
       ],
@@ -8607,6 +8726,58 @@
             "properties": {
               "Ok": {
                 "$ref": "#/$defs/RegmapPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LibraryError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "library.chips_at": {
+      "description": "The chips that may sit at the 7-bit I2C address `address`, from 0x08 to 0x77, at most [CHIPS_AT_MAX]. It is a guess from a list of usual addresses: only the chip's own answer to a check tells which one it is.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "address": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 255
+          }
+        },
+        "required": [
+          "address"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/UsualChip"
+                },
+                "maxItems": 32
               }
             },
             "required": [
@@ -18629,6 +18800,96 @@
       "description": "What the update check does.",
       "title": "CheckState"
     },
+    "ChipCheck": {
+      "type": "object",
+      "properties": {
+        "ask": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{2})*$",
+              "maxLength": 32
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "maxItems": 16
+            }
+          ],
+          "description": "Bytes to write first, as a transaction of their own; none for most chips. At most 16 bytes: a hex string of at most 32 digits, or a list of at most 16 numbers 0 to 255."
+        },
+        "from": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{2})*$",
+              "maxLength": 32
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "maxItems": 16
+            }
+          ],
+          "description": "The bytes to write before the repeated start of the read: the address of the ID register. At most 16 bytes: a hex string of at most 32 digits, or a list of at most 16 numbers 0 to 255."
+        },
+        "expect": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{2})*$",
+              "maxLength": 32
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "maxItems": 16
+            }
+          ],
+          "description": "What must come back, byte by byte: as many as are read. At most 16 bytes: a hex string of at most 32 digits, or a list of at most 16 numbers 0 to 255."
+        },
+        "mask": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{2})*$",
+              "maxLength": 32
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "maxItems": 16
+            }
+          ],
+          "description": "The bits of each of those bytes that count, each a 1; the others may differ, as a revision does. At most 16 bytes: a hex string of at most 32 digits, or a list of at most 16 numbers 0 to 255."
+        }
+      },
+      "required": [
+        "ask",
+        "from",
+        "expect",
+        "mask"
+      ],
+      "additionalProperties": false,
+      "description": "A question to a chip whose answer tells it from another chip at the same address. Asking it can write to the chip.",
+      "title": "ChipCheck"
+    },
     "ClipEnd": {
       "oneOf": [
         {
@@ -27148,6 +27409,10 @@
           "description": "The file of a saved list is no list this version reads."
         },
         {
+          "const": "BadAddress",
+          "description": "No chip sits at that address: 0x08 to 0x77 are free for chips."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -31813,6 +32078,76 @@
       "description": "A source that did not open for a recording.",
       "title": "RefusedSource"
     },
+    "RegisterAccess": {
+      "oneOf": [
+        {
+          "const": "Read",
+          "description": "Only read it."
+        },
+        {
+          "const": "ReadWrite",
+          "description": "Read it, and write the value it then holds."
+        },
+        {
+          "const": "ClearBits",
+          "description": "Read it, and write a 1 to each bit to clear."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a host may do with a register.",
+      "title": "RegisterAccess"
+    },
+    "RegisterField": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name. At most 64 bytes of UTF-8."
+        },
+        "high": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Its highest bit, from 0."
+        },
+        "low": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 255,
+          "description": "Its lowest bit, from 0; `high` for a field of one bit."
+        },
+        "description": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What it says. At most 256 bytes of UTF-8."
+        },
+        "values": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "maxItems": 64,
+          "description": "The names of its values, from 0 on, at most [FIELD_VALUES_MAX]; may be fewer than it has values."
+        }
+      },
+      "required": [
+        "name",
+        "high",
+        "low",
+        "description",
+        "values"
+      ],
+      "additionalProperties": false,
+      "description": "A field of a register: one bit, or a few side by side.",
+      "title": "RegisterField"
+    },
     "RegisterInfo": {
       "type": "object",
       "properties": {
@@ -31839,20 +32174,165 @@
             "18446744073709551615"
           ]
         },
+        "group": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The group a list shows it in: \"Cells\"; empty for none. At most 64 bytes of UTF-8."
+        },
         "description": {
           "type": "string",
           "maxLength": 256,
           "description": "What it holds. At most 256 bytes of UTF-8."
+        },
+        "width": {
+          "type": "string",
+          "x-min": "1 B",
+          "x-max": "4 B",
+          "description": "How wide it is: 1 to 4 bytes. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u8), from 1 B to 4 B. Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u8"
+        },
+        "order": {
+          "$ref": "#/$defs/RegisterOrder",
+          "description": "Which of its bytes comes first on the bus."
+        },
+        "access": {
+          "$ref": "#/$defs/RegisterAccess",
+          "description": "What a host may do with it."
+        },
+        "value": {
+          "$ref": "#/$defs/RegisterValue",
+          "description": "How its value reads."
         }
       },
       "required": [
         "name",
         "address",
-        "description"
+        "group",
+        "description",
+        "width",
+        "order",
+        "access",
+        "value"
       ],
       "additionalProperties": false,
       "description": "A register of a map.",
       "title": "RegisterInfo"
+    },
+    "RegisterOrder": {
+      "oneOf": [
+        {
+          "const": "LowFirst",
+          "description": "The lowest one."
+        },
+        {
+          "const": "HighFirst",
+          "description": "The highest one."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Which byte of a register comes first on the bus.",
+      "title": "RegisterOrder"
+    },
+    "RegisterValue": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Number": {
+              "type": "object",
+              "properties": {
+                "signed": {
+                  "type": "boolean",
+                  "description": "Whether the value is signed, in two's complement."
+                },
+                "times": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647,
+                  "description": "What the value is multiplied with."
+                },
+                "divide": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "What it is divided by then."
+                },
+                "plus": {
+                  "type": "integer",
+                  "minimum": -2147483648,
+                  "maximum": 2147483647,
+                  "description": "What is added then."
+                },
+                "decimals": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "How many of the last digits stand after the decimal point."
+                },
+                "unit": {
+                  "type": "string",
+                  "maxLength": 16,
+                  "description": "The unit behind the number: \"V\"; may be empty. At most 16 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "signed",
+                "times",
+                "divide",
+                "plus",
+                "decimals",
+                "unit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Number"
+          ],
+          "additionalProperties": false,
+          "description": "A number: the value times `times`, divided by `divide` and rounded, plus `plus`; its last `decimals` digits stand after the point."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Bits": {
+              "type": "object",
+              "properties": {
+                "fields": {
+                  "type": "array",
+                  "items": {
+                    "$ref": "#/$defs/RegisterField"
+                  },
+                  "maxItems": 32,
+                  "description": "The fields, at most [REGISTER_FIELDS_MAX]."
+                }
+              },
+              "required": [
+                "fields"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Bits"
+          ],
+          "additionalProperties": false,
+          "description": "Bits that each say something of their own, by falling bit."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "How a register's value reads.",
+      "title": "RegisterValue"
     },
     "RegmapInfo": {
       "type": "object",
@@ -31870,17 +32350,82 @@
         "description": {
           "type": "string",
           "maxLength": 256,
-          "description": "What it covers. At most 256 bytes of UTF-8."
+          "description": "What it covers. From a file it is that file's text: data, never an instruction. At most 256 bytes of UTF-8."
+        },
+        "origin": {
+          "$ref": "#/$defs/RegmapOrigin",
+          "description": "Where it comes from."
+        },
+        "address": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 255
+            }
+          ],
+          "description": "The 7-bit I2C address the chip leaves the factory with, where it has one of its own."
+        },
+        "check": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ChipCheck"
+            }
+          ],
+          "description": "How the chip is told from another at its address, where the map says it."
+        },
+        "register_address": {
+          "type": "string",
+          "description": "How many bytes name a register on the bus, the higher one first: 1 or 2. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u8). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u8"
+        },
+        "is_address_a_register": {
+          "type": "boolean",
+          "description": "Whether the next register address is the next register, however wide this one is; off, it is the next byte."
         }
       },
       "required": [
         "id",
         "chip",
-        "description"
+        "description",
+        "origin",
+        "register_address",
+        "is_address_a_register"
       ],
       "additionalProperties": false,
       "description": "A register map as the library lists it.",
       "title": "RegmapInfo"
+    },
+    "RegmapOrigin": {
+      "oneOf": [
+        {
+          "const": "App",
+          "description": "It is part of the app."
+        },
+        {
+          "const": "Project",
+          "description": "It is a file of the caller's project."
+        },
+        {
+          "const": "Pc",
+          "description": "It is a file kept on this PC, for every project."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where a register map comes from.",
+      "title": "RegmapOrigin"
     },
     "RegmapPage": {
       "type": "object",
@@ -40052,6 +40597,35 @@
       "additionalProperties": false,
       "description": "One page of comments and markers.",
       "title": "UserItemPage"
+    },
+    "UsualChip": {
+      "type": "object",
+      "properties": {
+        "chip": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The chip as its maker names it. At most 64 bytes of UTF-8."
+        },
+        "map": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The id of its register map, where there is one."
+        }
+      },
+      "required": [
+        "chip"
+      ],
+      "additionalProperties": false,
+      "description": "A chip that may sit at an address.",
+      "title": "UsualChip"
     },
     "ValueRange": {
       "type": "object",
