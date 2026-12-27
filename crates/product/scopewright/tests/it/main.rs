@@ -42,6 +42,7 @@ mod lasso;
 mod layouts;
 mod link_chip;
 mod log;
+mod notices;
 mod onto;
 mod open;
 mod opens_on_span;

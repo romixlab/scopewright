@@ -29,6 +29,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/entries_armed.rs
   - crates/product/scopewright/tests/it/script_track.rs
   - crates/product/scopewright/tests/it/script_menu.rs
+  - crates/product/scopewright/tests/it/notices.rs
   - crates/product/scopewright/tests/it/script_tour.rs
   - crates/domain/sw_script_rhai/tests/it/start_page.rs
   - crates/product/scopewright/tests/it/start_page.rs
@@ -63,6 +64,9 @@ place is off with the reason: only an entry on a track is a check.
 An entry of a menu that cannot be used now is off with the reason: the script needs a device that is not connected, the lane was
 made by an analysis and has no tape to check, or a bench run holds the bench. It is looked at again each second while a menu is open.
 
+What a script or an agent tells the person with `session.notify` is a toast with its name. It takes no keyboard focus and covers no
+terminal: it stands at another edge, and where a terminal fills the window only the bottom bar's messages have it.
+
 A script can be the start page of this PC. The "Start page" menu on the start card opens it for writing ("Design my start
 page") and chooses between one's own, the shipped and the plain page.
 
@@ -80,5 +84,6 @@ page") and chooses between one's own, the shipped and the plain page.
 - The choice and the text belong to this PC. No project can set them, so nothing that came with a file runs by itself.
 - The web build shows one's own page as off, with the reason.
 
-Missing: scripts prepared ahead of their time, a check on a lane that an analysis made, scripts that a project carries, and the
+Missing: play that goes on where it is when a stretch loads a layout with `layouts.load`, which builds the timeline's tile anew;
+scripts prepared ahead of their time, a check on a lane that an analysis made, scripts that a project carries, and the
 shipped start page as a script: until then a design begins from a small sample.

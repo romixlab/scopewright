@@ -208,7 +208,9 @@ pub(crate) fn show(ui: &mut Ui, (view, terminal): (&mut TerminalView, &SharedTer
         ve_theme::props::notice(ui, Tone::Crit, why.as_str());
     }
     // A serial line has no way to tell the device a new size, so the answer's `resized` ends here.
-    view.show(ui, terminal, &NoLinks).bytes
+    let answer = view.show(ui, terminal, &NoLinks);
+    sw_panels::notice::keep_clear(ui.ctx(), answer.response.rect.intersect(ui.clip_rect()));
+    answer.bytes
 }
 
 #[cfg(test)]

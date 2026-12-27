@@ -15,6 +15,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `scopewright check FILE` runs a project's checks, exits with 0 or 1, and writes JSON or a report page (SCR-13).
 - Entries set to "while recording" start their scripts with a recording; scripts and agents show short notices (SCR-13).
 - The menu of a script on the timeline sets it to run in play, while recording, or as a check (SCR-13).
+- What a script or an agent tells the person shows as a toast with its name, never over a terminal (SCR-13).
 - The menus of the timeline say why a script, a check or a bench run cannot be used there now (SCR-13).
 - The flag of a script that recordings start says what it waits for, and how often it fired (SCR-13).
 - Example scripts for the timeline, a guide topic for agents, and a page about entries, benches, checks and triggers (SCR-13).
