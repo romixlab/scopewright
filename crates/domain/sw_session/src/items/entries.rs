@@ -179,11 +179,7 @@ impl Tapes {
             }
             let mut edits = vec![ItemEditOwned::Put(item)];
             if let Some(source) = edit.source {
-                let held_now = sources(model.state.items.values());
-                match source {
-                    Some(source) => edits.push(source_edit(((at, 1), id), &held_now, &source)?),
-                    None => edits.extend(held_now.get(&id).map(|(child, _)| ItemEditOwned::Delete(DeleteItem { id: *child }))),
-                }
+                edits.extend(source_change(model, (at, id), source.as_ref())?);
             }
             edit_call(edits)
         })
@@ -231,6 +227,20 @@ fn sources<'a>(items: impl Iterator<Item = &'a UserItemOwned>) -> Sources {
         Some((item.parent?, (item.id, check_source::read(&ty.krate.crate_id, &ty.path, value)?)))
     };
     items.filter_map(source).collect()
+}
+
+/// The edit, second of the entry `at`, after which the check `id` reads `source`, or a recording where that is `None`; `None`
+/// for one that reads a recording already.
+fn source_change(
+    model: &ProjectModel,
+    (at, id): (EntryRef, EntryRef),
+    source: Option<&CheckSourceOwned>,
+) -> Result<Option<ItemEditOwned>, ItemError> {
+    let held_now = sources(model.state.items.values());
+    match source {
+        Some(source) => source_edit(((at, 1), id), &held_now, source).map(Some),
+        None => Ok(held_now.get(&id).map(|(child, _)| ItemEditOwned::Delete(DeleteItem { id: *child }))),
+    }
 }
 
 /// The edit that lets the check `id` read `source`, number `k` of the entry `at`: over the child it has among `held_now`,

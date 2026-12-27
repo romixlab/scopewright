@@ -182,7 +182,8 @@ pub(crate) fn known(process: &Process, session: &Session) -> sw_jobs::Known {
 }
 
 impl AnalysesLevel<'_> {
-    /// Starts the analysis `settings` names over lane `lane` of `track`; a new lane covers `span` alone (TL-255).
+    /// Starts the analysis `settings` names over lane `lane` of `track`; a new lane covers `span` alone (TL-255). The checks
+    /// that read the lane follow it (SCR-13).
     async fn begin(
         &self,
         cx: &CallContext,
@@ -190,19 +191,27 @@ impl AnalysesLevel<'_> {
         settings: AnalysisSettingsOwned,
     ) -> Reply<JobId> {
         let session = self.area.analysed(cx, on.0)?;
-        let me = (&session, self.area.me(cx)?);
-        let job = match settings {
-            AnalysisSettingsOwned::Spectrogram(settings) => spectrogram(me, on, settings),
-            AnalysisSettingsOwned::Bursts(settings) => sw_jobs::bursts::start(me, on, settings),
-            AnalysisSettingsOwned::Rate(settings) => sw_jobs::rate::start(me, on, settings),
-            AnalysisSettingsOwned::Filter(settings) => sw_jobs::filter::start(me, on, settings),
-            AnalysisSettingsOwned::HeatMap(settings) => sw_jobs::heat_map::start(me, on, settings),
-            AnalysisSettingsOwned::Operator(settings) => sw_jobs::operator::start(me, on, settings),
-            AnalysisSettingsOwned::Script(settings) => script(me, on, settings).await,
-            AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
-        }?;
+        let job = start_of_kind((&session, self.area.me(cx)?), on, settings).await?;
         lane_checks::follow(self.area.process, (cx, &session), Anew::ByJob(job));
         Ok(job)
+    }
+}
+
+/// Starts the analysis of the kind `settings` are of.
+async fn start_of_kind(
+    me: (&Arc<Session>, sw_api_types::ActorId),
+    on: (TrackRef, Option<ResultLane>, Option<TimeRange>),
+    settings: AnalysisSettingsOwned,
+) -> Reply<JobId> {
+    match settings {
+        AnalysisSettingsOwned::Spectrogram(settings) => spectrogram(me, on, settings),
+        AnalysisSettingsOwned::Bursts(settings) => sw_jobs::bursts::start(me, on, settings),
+        AnalysisSettingsOwned::Rate(settings) => sw_jobs::rate::start(me, on, settings),
+        AnalysisSettingsOwned::Filter(settings) => sw_jobs::filter::start(me, on, settings),
+        AnalysisSettingsOwned::HeatMap(settings) => sw_jobs::heat_map::start(me, on, settings),
+        AnalysisSettingsOwned::Operator(settings) => sw_jobs::operator::start(me, on, settings),
+        AnalysisSettingsOwned::Script(settings) => script(me, on, settings).await,
+        AnalysisSettingsOwned::Unknown(_) => Err(Error::unimplemented(NO_KIND).into()),
     }
 }
 

@@ -8,6 +8,7 @@ use crate::stage::TrackHost;
 use crate::{armed, bench, checks};
 use std::sync::Arc;
 use sw_api_types::{ActorKind, EntryRef, LimitError, LookupError, TargetOwned, TimeRange};
+use sw_items::check_source::CheckSourceOwned;
 use sw_items::script_entry::{self, ScriptEntryOwned};
 use sw_script_api::{
     BenchReportOwned, CallListId, ChecksOwned, ENTRIES_MAX, ENTRY_SETTINGS_MAX, EntriesError, EntriesReportOwned, EntryHere,
@@ -82,12 +83,7 @@ impl<'a, H: TrackHost> EntriesArea<'a, H> {
         // whoever sets the check anew takes its lane as it is now
         let takes_lane = matches!(change, ScriptEntryChangeOwned::Script(_) | ScriptEntryChangeOwned::Settings(_));
         match change {
-            ScriptEntryChangeOwned::Move(place) => {
-                let edit = moved(place, was.when)?;
-                let source = source_at(self.host, session, (place, Some(was)));
-                let is_other = source.is_some() || was.shown.source.is_some();
-                return Ok(EntryEdit { source: is_other.then_some(source), ..edit });
-            }
+            ScriptEntryChangeOwned::Move(place) => return self.move_of((session, was), place),
             ScriptEntryChangeOwned::Script(script) => {
                 self.runnable(cx, (script, was.when.runs)).await?;
                 stored.script = script.0;
@@ -103,9 +99,45 @@ impl<'a, H: TrackHost> EntriesArea<'a, H> {
             }
             ScriptEntryChangeOwned::Unknown(_) => return Err(invalid(2, "this version does not know this change")),
         }
-        let place = was.place.filter(|_| takes_lane && was.is_on_lane());
-        let source = place.and_then(|place| source_at(self.host, session, (place, Some(was))));
+        let source = if takes_lane { self.lane_now(session, was) } else { None };
         Ok(EntryEdit { entry: Some(stored), to: None, source: source.map(Some) })
+    }
+
+    /// The edit that moves the entry `was` to `place`: a check takes what makes the lane there, or leaves that behind.
+    fn move_of(&self, (session, was): (&H::Session, &Held), place: EntryPlace) -> Reply<EntryEdit> {
+        let edit = moved(place, was.when)?;
+        let source = source_at(self.host, session, (place, Some(was)));
+        let is_other = source.is_some() || was.shown.source.is_some();
+        Ok(EntryEdit { source: is_other.then_some(source), ..edit })
+    }
+
+    /// What makes the lane that the check `was` reads now; `None` for an entry on no lane of an analysis.
+    fn lane_now(&self, session: &H::Session, was: &Held) -> Option<CheckSourceOwned> {
+        let place = was.place.filter(|_| was.is_on_lane())?;
+        source_at(self.host, session, (place, Some(was)))
+    }
+
+    /// Writes the new entry `stored` at `place`, a check on the lane of an analysis with what makes that lane; its id.
+    fn write_new(&self, cx: &CallContext, session: &H::Session, (place, stored): (EntryPlace, &ScriptEntryOwned)) -> Reply<EntryRef> {
+        let target = target(place)?;
+        let source = source_at(self.host, session, (place, None));
+        let mut put = None;
+        self.host.edit_entries(
+            cx,
+            session,
+            |tapes, by| {
+                let placed = match (&source, place) {
+                    (Some(source), EntryPlace::OnTrack { track, range }) => {
+                        tapes.put_lane_check(by, (track.track, range), (stored, source))?
+                    }
+                    _ => tapes.put_entry(by, &target, stored)?,
+                };
+                put = Some(placed.item);
+                Ok(placed.entry)
+            },
+            |_| None,
+        )?;
+        put.ok_or_else(|| Error::internal("an entry was put and has no id").into())
     }
 
     /// Writes `edit` over the entry `of` read as `base`; tells how it is now when another changed it since.
@@ -156,7 +188,7 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
 
     async fn put(&self, cx: &CallContext, entry: NewEntryOwned) -> Reply<EntryRef> {
         let session = self.host.session_of(cx)?;
-        let target = target(entry.place)?;
+        target(entry.place)?;
         startable(Some(entry.place), entry.when)?;
         json(&entry.settings)?;
         self.runnable(cx, (entry.script, entry.when.runs)).await?;
@@ -173,24 +205,7 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
             settings: entry.settings,
         };
         set_when(&mut stored, entry.when);
-        let source = source_at(self.host, &session, (entry.place, None));
-        let mut put = None;
-        self.host.edit_entries(
-            cx,
-            &session,
-            |tapes, by| {
-                let placed = match (&source, entry.place) {
-                    (Some(source), EntryPlace::OnTrack { track, range }) => {
-                        tapes.put_lane_check(by, (track.track, range), (&stored, source))?
-                    }
-                    _ => tapes.put_entry(by, &target, &stored)?,
-                };
-                put = Some(placed.item);
-                Ok(placed.entry)
-            },
-            |_| None,
-        )?;
-        put.ok_or_else(|| Error::internal("an entry was put and has no id").into())
+        self.write_new(cx, &session, (entry.place, &stored))
     }
 
     async fn change(&self, cx: &CallContext, entry: EntryRef, base: EntryRef, change: ScriptEntryChangeOwned) -> Reply<EntryRef> {
