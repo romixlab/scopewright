@@ -221,7 +221,10 @@ pub(crate) fn spots(places: impl IntoIterator<Item = Place>, (len, least): (f32,
         match out.last_mut() {
             Some(last) if from - last.at < least.max(last.to - last.at) => {
                 last.group.push(n);
-                last.to = last.to.max(to);
+                // a flag has no end: one that joins makes no span
+                if to > from {
+                    last.to = last.to.max(to);
+                }
             }
             last => {
                 if let Some(last) = last {
@@ -260,6 +263,12 @@ mod tests {
         let flag = |at, room, group: &[usize]| spot((at, at), room, group);
         assert_eq!(made, [flag(0.0, 100.0, &[0, 1]), flag(100.0, 890.0, &[2]), flag(990.0, 80.0, &[3])]);
         assert!(spots([], LANE).is_empty());
+    }
+
+    #[test]
+    fn a_flag_that_joins_a_short_span_makes_it_no_longer() {
+        let made = spots([place(0, 0.0, 10.0), place(1, 30.0, 30.0)], LANE);
+        assert_eq!(made, [spot((0.0, 10.0), 1_000.0, &[0, 1])]);
     }
 
     #[test]
