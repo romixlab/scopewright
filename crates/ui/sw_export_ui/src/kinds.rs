@@ -9,8 +9,9 @@ use ve_theme::props::Segmented;
 /// Most formats shown side by side; more are a list that opens.
 const SEGMENTS_MAX: usize = 8;
 /// What a window can export of a track, in the order it lists them.
-const OF_TRACK: [Kind; 7] = [
+const OF_TRACK: [Kind; 8] = [
     Kind::Picture,
+    Kind::Film,
     Kind::Data(ExportKind::Series),
     Kind::Data(ExportKind::Items),
     Kind::Data(ExportKind::Frames),
@@ -19,7 +20,12 @@ const OF_TRACK: [Kind; 7] = [
     Kind::Data(ExportKind::Spectrogram),
 ];
 /// What a window can export of a table of the project.
-const OF_TABLE: [Kind; 3] = [Kind::Picture, Kind::Data(ExportKind::Table), Kind::Data(ExportKind::Findings)];
+const OF_TABLE: [Kind; 4] = [
+    Kind::Picture,
+    Kind::Film,
+    Kind::Data(ExportKind::Table),
+    Kind::Data(ExportKind::Findings),
+];
 /// The kinds a source has its own data in, the one that says most of it first.
 const OWN_KINDS: [ExportKind; 6] = [
     ExportKind::Table,
@@ -39,6 +45,8 @@ const NO_FORMAT: &str = "This version of the app writes no format for it";
 pub(crate) enum Kind {
     /// The view itself.
     Picture,
+    /// A film of the view, its playhead moving over the span.
+    Film,
     /// Data of the track.
     Data(ExportKind),
 }
@@ -142,6 +150,7 @@ pub(crate) fn kind_ui(ui: &mut Ui, is_table: bool, off: &dyn Fn(Kind) -> Option<
     let choice = kinds.iter().fold(choice, |choice, &kind| {
         let (label, about) = match kind {
             Kind::Picture => ("Picture", "The view as an image, for a report or a bug"),
+            Kind::Film => crate::film::WORDS,
             Kind::Data(kind) => words(Some(kind)),
         };
         choice.item_if(kind, label, about, off(kind))

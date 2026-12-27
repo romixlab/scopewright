@@ -286,6 +286,7 @@ mod tests {
             whats: Vec::new(),
             channels: Vec::new(),
             is_sound: false,
+            sounds: Vec::new(),
             runs: runs.to_vec(),
         };
         let spans = ViewSpans {

@@ -11,22 +11,22 @@ use crate::model::{TASK, taken};
 use crate::request::{PictureOf, PictureRequest, PictureView};
 use crate::saving::{Last, file_name, with_extension};
 use crate::window::Button;
-use egui::{Color32, Context, Theme, Ui, Vec2, vec2};
+use egui::{Color32, Context, Theme, Ui, Vec2};
 use egui_wgpu::RenderState;
-use eventfull_export_picture::{
-    Drawing, ExportError, Offscreen, PICTURE_SIDE_MAX, PictureError, PictureFact, PictureSize, Pixels, Readback, Readiness,
-};
+use eventfull_export_picture::{Drawing, ExportError, Offscreen, PictureError, PictureFact, PictureSize, Pixels, Readback, Readiness};
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
 use std::sync::mpsc::TryRecvError;
 use sw_api_types::TimeRange;
 use sw_panels::{Api, Failed, notice as notices};
-use thumb::Thumb;
 use ve_basics::calls::im_promise::Promise;
 use ve_theme::loading::{ProgressRing, Spinner};
 use ve_theme::props::{PropertyRow, Segmented, hint, notice};
 use ve_theme::{ActionButton, Answers, Tokens, Tone};
 use writing::{Content, Writing};
+
+pub(crate) use choices::{sides, sides_ui};
+pub(crate) use thumb::Thumb;
 
 /// The shortest side a view is laid out at, in points: below it no axis has room.
 const SIDE_MIN: f32 = 100.0;
@@ -169,14 +169,7 @@ impl PicturePart {
     /// Takes the size and the name of the view chosen.
     fn view_changed(&mut self, request: &PictureRequest) {
         let Some(view) = request.views.get(self.view) else { return };
-        let side = |points: f32| {
-            if points.is_finite() {
-                points.round().clamp(SIDE_MIN, PICTURE_SIDE_MAX as f32)
-            } else {
-                SIDE_MIN
-            }
-        };
-        self.points = vec2(side(view.points.x), side(view.points.y));
+        self.points = sides(view.points);
         let name = format!("{}.{}", file_name(&view.title), self.format().extension());
         if self.path == self.suggested {
             self.path.clone_from(&name);
@@ -327,7 +320,7 @@ impl PicturePart {
     /// Draws the preview where what is chosen changed.
     fn thumb_due(&mut self, ctx: &Context, state: Option<&RenderState>, shown: &Shown<'_>, view: &mut dyn DrawsPicture) {
         let Some(state) = state else { return };
-        let of = shown.span.clone().ok().map(|span| PictureOf { view: self.view, span });
+        let of = shown.span.clone().ok().map(|span| PictureOf { view: self.view, span, at: None });
         let of = of.filter(|_| self.size(Some(state)).is_ok());
         let caption = shown.view(self.view).map(|view| caption(&facts(view, shown))).unwrap_or_default();
         self.thumb.frame((ctx, state), of.map(|of| (of, self.points, self.theme())), caption, view);
@@ -347,7 +340,7 @@ impl PicturePart {
         let next = self.size(state).and_then(|(size, state)| {
             let span = shown.span.clone()?;
             let drawn = shown.view(self.view).ok_or_else(|| "The view offers no picture".to_owned())?;
-            view.begin(PictureOf { view: self.view, span })?;
+            view.begin(PictureOf { view: self.view, span, at: None })?;
             let offscreen = offscreen(ctx, (state, size), self.theme(), caption(&facts(drawn, shown)))?;
             Ok(Stage::Layout(Box::new(offscreen)))
         });
@@ -561,6 +554,7 @@ fn whole(path: &str, folder: Option<String>) -> Result<PathBuf, String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use egui::vec2;
 
     #[test]
     fn a_name_alone_goes_into_the_last_folder() {
