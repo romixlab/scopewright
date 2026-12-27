@@ -1,0 +1,13 @@
+[package]
+name = "sw_scene_ui"
+description = "What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
