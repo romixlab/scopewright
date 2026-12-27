@@ -11,7 +11,7 @@ use std::time::Duration;
 use sw_actors::{Connection, Joining};
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{ActorKind, AnswerOwned, ApprovalOwned, Face, LookupError, TileNumber, TrackId};
+use sw_api::sw_api_types::{ActorKind, AnswerOwned, ApprovalOwned, Face, GrantEnd, LookupError, TileNumber, TrackId};
 use sw_commands::{FakeVideographer, FilmOf, VOICE_ANSWER_MAX, VOICES_WANTED_MAX, Viewer, VoiceAnswer, VoiceWanted};
 use sw_devices::VoiceCard;
 use sw_paths::{Folders, Trash};
@@ -128,6 +128,9 @@ async fn asked_each_time(bench: &Bench, path: &str) -> ApprovalOwned {
     let actors = bench.served.actors();
     let always = actors.answer(&Bench::person(), approval.id, AnswerOwned::Always).await;
     assert!(always.is_err(), "no yes covers the next film");
+    let session = AnswerOwned::Grant { ends: GrantEnd::SessionEnd };
+    let granted = actors.answer(&Bench::person(), approval.id, session).await;
+    assert!(granted.is_err(), "nor does one for the session");
     bench.approve_next().await;
     approval
 }
