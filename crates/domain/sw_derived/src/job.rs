@@ -1,10 +1,11 @@
 //! A table made from a track, as a job of its session.
 
 use crate::asked::{Asked, Checked};
+use crate::columns::RowClock;
 use crate::error::{Broken, failed, why};
 use crate::histogram::Numbers;
 use crate::rows::{Along, copy};
-use eventfull_core::InputReadOwned;
+use eventfull_core::{ClockKey, InputReadOwned};
 use eventfull_dataset::{Condition, Conditions, Unit};
 use eventfull_time::{Tick, TickSpan, Ticks};
 use std::sync::Arc;
@@ -43,6 +44,8 @@ pub fn derive(host: &Arc<dyn ImportHost>, actor: ActorId, asked: Asked, checked:
 
 /// The span a table is of.
 struct Over {
+    /// What the times of the rows are on: the track's clock, which its recordings define. That of the session may have none yet.
+    clock: ClockKey,
     /// What a time on the track's clock takes to be one of the session.
     shift: Ticks,
     /// The recordings that show there.
@@ -69,8 +72,8 @@ impl Asked {
             numbers.write(opened, *bins, &mut sink, go)?;
         } else {
             let along = Along::of(&opened, range);
-            let clock = self.captures.session().key();
-            copy((&mut opened, along), &self.new.what, clock, &mut sink, go)?;
+            let times = RowClock { clock: over.clock, shift: over.shift };
+            copy((&mut opened, along), &self.new.what, times, &mut sink, go)?;
         }
         // asked once more: from here on the table is there
         if go(Some(Ppm::new(1_000_000))).is_break() {
@@ -87,8 +90,8 @@ impl Asked {
         let track = self.new.track.track;
         let nothing = || failed(Broken::Nothing("the track holds nothing over the span"));
         let lane = store.timeline().and_then(|timeline| timeline.track(track)).map_err(failed)?;
-        let placed = lane.clock.and_then(|clock| self.captures.placement().shift(clock));
-        let shift = placed.unwrap_or(Ticks(0));
+        let placed = lane.clock.and_then(|clock| Some((clock, self.captures.placement().shift(clock)?)));
+        let (clock, shift) = placed.unwrap_or_else(|| (self.captures.session().key(), Ticks(0)));
         let asked = self.new.range.and_then(|range| TickSpan::new(Tick(range.start.raw()), Tick(range.end.raw())));
         let back = shift.0.saturating_neg();
         let on_track = asked.and_then(|span| TickSpan::new(moved(span.start(), back), moved(span.end(), back)));
@@ -97,7 +100,7 @@ impl Asked {
         // the end of a range is the first time after it
         let whole = TickSpan::new(moved(reach.start(), shift.0), moved(reach.end(), shift.0.saturating_add(1)));
         let span = asked.or(whole).ok_or_else(nothing)?;
-        Ok(Over { shift, shown, span })
+        Ok(Over { clock, shift, shown, span })
     }
 
     /// Where the rows go: a table whose run says what it was made from.

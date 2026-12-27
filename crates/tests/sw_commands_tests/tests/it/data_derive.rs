@@ -238,7 +238,7 @@ async fn a_track_that_shows_another_recording_makes_its_table_stale_until_it_is_
     assert_eq!((again.replace, again.range), (true, None));
     made(&bench, again).await;
     assert_eq!(detail(&bench).await.stale, None);
-    assert_eq!(numbers(&rows(&bench).await, 1), [1.0, 7.0, 8.0]);
+    assert_eq!(numbers(&rows(&bench).await, 1), [7.0, 8.0], "the later recording shows in place of the earlier");
     let versions = bench.served.data().versions(&Bench::person(), at("made"), None).await.expect("versions");
     assert_eq!(versions.versions.len(), 2, "the old one lies beneath");
 }
@@ -266,11 +266,20 @@ async fn a_table_names_the_same_moments_after_its_project_is_opened_on_another_d
 
     let bench = Bench::on_files_at([8; 16], Tick(crate::WALL_ZERO.0 + LATER));
     bench.served.session().open(&person, crate::project::at(&file)).await.expect("opened");
+    // that of the session it opened in
+    bench.commands.answer_disk_left(Count::new(u64::MAX));
     let span = range(PERIOD - LATER, 3 * PERIOD - LATER);
     let entry = detail(&bench).await;
     assert_eq!(entry.origin, OriginOwned::Derived { range: span });
     assert_eq!(entry.stale, None, "the same recording shows");
     assert_eq!(bench.commands.derived_again(&at("made")).expect("made from a track").range, Some(span));
+
+    // made again in this session, which has recorded nothing: the times are on the clock of the recording
+    let again = bench.commands.derived_again(&at("made")).expect("made from a track");
+    made(&bench, again).await;
+    let page = rows(&bench).await;
+    assert_eq!(times(&page), [time(PERIOD - LATER), time(2 * PERIOD - LATER)]);
+    assert_eq!(numbers(&page, 1), [6.0, 7.0]);
 
     // the times of the rows are on the clock of the session that made them
     bench.commands.show_moments(clock, (Tick(PERIOD), Tick(PERIOD))).expect("placed");
@@ -341,8 +350,17 @@ async fn a_span_where_nothing_was_recorded_leaves_no_table() {
     let bench = bench();
     let track = series(&bench, 0, &[1, 2, 3]);
     let empty = Some(range(50 * PERIOD, 60 * PERIOD));
-    let job = derive(&bench, &Bench::person(), NewDerivedOwned { range: empty, ..new(track, DeriveWhatOwned::Samples) }).await;
-    let ended = bench.ended(job.expect("begun")).await;
+    let samples = NewDerivedOwned { range: empty, ..new(track, DeriveWhatOwned::Samples) };
+    let refused = derive(&bench, &Bench::person(), samples).await.expect_err("nothing is there");
+    assert_eq!(refused.kind(), Some(ErrorKind::Common));
+    assert!(refused.to_string().contains("no sample over the span"), "{refused}");
+    // a bench of its own: the runs of these tests have one number each
+    let bench = self::bench();
+    let events = NewDerivedOwned {
+        range: empty,
+        ..new(calls(&bench, &[10_000]), DeriveWhatOwned::Events { fields: MaxLen::default() })
+    };
+    let ended = bench.ended(derive(&bench, &Bench::person(), events).await.expect("begun")).await;
     assert!(matches!(ended, JobStateOwned::Failed { .. }), "{ended:?}");
     assert!(bench.served.data().describe(&Bench::person(), there("made"), None).await.is_err());
 }

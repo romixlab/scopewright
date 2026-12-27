@@ -4,12 +4,12 @@ use crate::bench::{PAGE, api};
 use crate::tiles::at;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use eventfull_core::{Actor, ActorId, ClockKey, PathEditOwned, ProducerOwned, RemovePathOwned, RunRecordOwned, Tick};
+use eventfull_core::{Actor, ActorId, ClockKey, ClockOrigin, PathEditOwned, ProducerOwned, Rate, RemovePathOwned, RunRecordOwned, Tick};
 use eventfull_dataset::{
     Axis, CellBox, Column, ColumnKind, Columns, Conditions, NewGrid, NewTable, Parts, Quantity, RowIndex, TableWriter, Unit, Values,
     write_grid,
 };
-use eventfull_store::{Store, StoreOptions};
+use eventfull_store::{CloseAs, RunOptions, Store, StoreOptions};
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
@@ -20,6 +20,8 @@ use sw_chart_tables::TableChart;
 use sw_commands::SettledTasks;
 use sw_data::files::{Elsewhere, FileWriter, TextFile};
 use sw_data_ui::{EntryPanel, FindElsewhere, InFront, Picked, Reader, RowTimes};
+use ww_si::Magnitude;
+use ww_tape::{ClockNum, EventsDef, ItemsOwned, Segment, TrackDefOwned, TrackKindOwned, TrackNum, TrackRepeat};
 use ww_version::{FullVersionOwned, VersionOwned};
 
 const GAIN: &str = "data/gain";
@@ -176,11 +178,37 @@ fn a_table_is_shown_as_it_grows_is_replaced_and_goes() {
     assert!(counts(&h, "1 row"));
 }
 
+/// An events track without a type on clock `clock` of its run.
+fn events_on(clock: u32) -> TrackDefOwned {
+    TrackDefOwned {
+        number: TrackNum::new(1),
+        key: ww_tape::track_key(1, &[Segment::Name("acts")]),
+        clock: ClockNum::new(clock),
+        dimensions: Vec::new(),
+        items: ItemsOwned::RawBytes,
+        label: "acts".into(),
+        repeat: TrackRepeat::Stream,
+        kind: TrackKindOwned::Events(EventsDef::INSTANTS),
+        owner: [0; 32],
+        relations: Vec::new(),
+        defined_twice: false,
+    }
+}
+
 /// Rows of a table with a time column lead to the timeline (DATA-7).
 #[test]
 fn the_rows_picked_say_when_they_are_and_those_without_a_time_do_not() {
     let project = Project::new();
     let clock = ClockKey(7);
+    // a recording says what the clock is
+    let mut recording = project.store.begin_run(&record(), RunOptions::deterministic()).expect("a run");
+    let nanoseconds = Rate::new(Magnitude::pow10(9));
+    let defined = eventfull_core::eventfull_time::Clock::with_tick_resolution(clock, ClockOrigin::Boot, nanoseconds, "session".into())
+        .expect("a clock");
+    let number = recording.add_clock(&defined).expect("defined");
+    // the file keeps a clock with a track on it
+    recording.add_events_track(&events_on(number)).expect("a track");
+    recording.close(CloseAs::Closed).expect("closed");
     let columns = vec![Column::new("time", ColumnKind::Time(clock)), Column::number("level", "V")];
     let new = NewTable {
         path: GAIN.to_owned(),

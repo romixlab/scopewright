@@ -10,6 +10,7 @@ use crate::{State, harness_of, settle};
 use egui::pos2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
+use eventfull_view::status::LaneState;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
@@ -49,7 +50,13 @@ fn open_selection(h: &mut Harness<'_, State>, sound: TrackId) {
     let lane = h.state().panel.lane_rect(sound).expect("the sound's lane");
     let x = |f: f32| lane.left() + lane.width() * f;
     drag(h, pos2(x(0.4), lane.center().y), pos2(x(0.6), lane.center().y));
-    right_click(h, pos2(x(0.5), lane.center().y));
+    open_menu_again(h, sound);
+}
+
+/// Opens the menu of the selection that is there: a drag from its edge would move the edge.
+fn open_menu_again(h: &mut Harness<'_, State>, sound: TrackId) {
+    let lane = h.state().panel.lane_rect(sound).expect("the sound's lane");
+    right_click(h, lane.center());
 }
 
 #[test]
@@ -68,7 +75,7 @@ fn a_selection_over_a_sound_becomes_tables_of_its_span() {
     assert!(0 < rows && rows < u64::from(RATE * SECONDS), "the span alone: {rows} rows");
     assert_eq!(h.state().panel.error(), None);
 
-    open_selection(&mut h, sound);
+    open_menu_again(&mut h, sound);
     choose(&mut h, "Make a table \u{23f5}");
     choose(&mut h, "Histogram");
     assert_eq!(rows_of(&mut h, &commands, &format!("{name} histogram")), 100);
@@ -89,6 +96,7 @@ fn a_table_that_the_session_refuses_is_told() {
     choose(&mut h, "Make a table \u{23f5}");
     choose(&mut h, "Samples");
     settle(&mut h);
-    let said = h.state().panel.error().map(ToString::to_string).unwrap_or_default();
-    assert!(said.starts_with("Make a table failed: "), "{said:?}");
+    let state = h.state().panel.lane_state(sound);
+    let is_told = matches!(state, Some(LaneState::Failed { reason }) if reason.starts_with("Make a table failed: "));
+    assert!(is_told, "the lane says why: {state:?}");
 }

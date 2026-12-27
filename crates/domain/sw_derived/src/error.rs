@@ -29,6 +29,10 @@ impl From<OpenError> for Refusal {
     fn from(error: OpenError) -> Self {
         match error {
             OpenError::Refused(ExportRefused::WrongTrack) | OpenError::NotSeries => Self::Data(DataError::WrongTrack),
+            // the text of an export speaks of a spectrum
+            OpenError::Refused(ExportRefused::TooShort { min }) if min.get() <= 1 => {
+                Self::Argument("the track holds no sample over the span".to_owned())
+            }
             OpenError::Refused(why) => Self::Argument(why.to_string()),
             other => Self::Unread(other),
         }

@@ -2,7 +2,7 @@
 
 use eventfull_core::ClockKey;
 use eventfull_dataset::{Column, ColumnKind, Columns, DatasetError, Role, TEXT_BYTES_MAX, Unit, Values};
-use eventfull_time::Tick;
+use eventfull_time::{Tick, Ticks};
 use std::sync::Arc;
 use sw_data::derive::column_names;
 use sw_export::Cell;
@@ -18,6 +18,14 @@ const TENS: [f64; 23] = [
 /// How a no is written, and a yes.
 const FLAGS: [&str; 2] = ["no", "yes"];
 
+/// The clock that the times of a table are on.
+#[derive(Debug, Clone, Copy)]
+pub(crate) struct RowClock {
+    pub(crate) clock: ClockKey,
+    /// What a time on it takes to be one of the session, as the source tells them.
+    pub(crate) shift: Ticks,
+}
+
 /// The columns taken of a source, and what becomes of their cells.
 #[derive(Debug)]
 pub(crate) struct Taken {
@@ -25,6 +33,7 @@ pub(crate) struct Taken {
     pub(crate) columns: Columns,
     /// The place in the source of each, and what its cells are there.
     from: Vec<(usize, Kind)>,
+    shift: Ticks,
     /// The texts of a no and a yes, shared by all cells.
     flags: [Arc<str>; 2],
 }
@@ -39,13 +48,13 @@ pub(crate) struct Lost {
 }
 
 impl Taken {
-    /// Those of `all` at `places`, with times on `clock`.
-    pub(crate) fn of(all: &[ColumnOwned], places: &[usize], clock: ClockKey) -> Result<Self, DatasetError> {
+    /// Those of `all` at `places`, with their times on `times`.
+    pub(crate) fn of(all: &[ColumnOwned], places: &[usize], times: RowClock) -> Result<Self, DatasetError> {
         let taken: Vec<(usize, &ColumnOwned)> = places.iter().filter_map(|at| Some((*at, all.get(*at)?))).collect();
         let names = column_names(taken.iter().map(|(_, column)| column.name.as_str()));
         let columns = taken.iter().zip(&names).enumerate();
         let columns = columns.map(|(place, ((_, from), name))| {
-            let kind = stored(from.kind, clock).ok_or_else(|| DatasetError::Kind {
+            let kind = stored(from.kind, times.clock).ok_or_else(|| DatasetError::Kind {
                 column: from.name.clone(),
                 holds: "values of a kind this version does not know",
                 asked: "what a table holds",
@@ -64,6 +73,7 @@ impl Taken {
         Ok(Self {
             columns: Columns::new(columns.collect::<Result<_, DatasetError>>()?)?,
             from: taken.iter().map(|(at, column)| (*at, column.kind)).collect(),
+            shift: times.shift,
             flags: FLAGS.map(Arc::from),
         })
     }
@@ -75,11 +85,16 @@ impl Taken {
             let cells = (0..rows).map(|row| block.get(*at).map_or(Cell::NotRecorded, |cells| Cell::of(*kind, cells, row)));
             match &column.kind {
                 ColumnKind::Number { .. } => Values::Numbers(cells.map(|cell| number(&cell, lost).unwrap_or(f64::NAN)).collect()),
-                ColumnKind::Time(_) => Values::Times(cells.map(time).collect()),
+                ColumnKind::Time(_) => Values::Times(cells.map(|cell| Some(self.on_clock(time(cell)?))).collect()),
                 _ => Values::Texts(cells.map(|cell| self.text(&cell, lost)).collect()),
             }
         });
         each.collect()
+    }
+
+    /// `at`, a time of the session, on the clock of the table.
+    const fn on_clock(&self, at: Tick) -> Tick {
+        Tick(at.0.saturating_sub(self.shift.0))
     }
 
     fn text(&self, cell: &Cell<'_>, lost: &mut Lost) -> Option<Arc<str>> {

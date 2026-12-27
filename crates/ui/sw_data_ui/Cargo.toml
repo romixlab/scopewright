@@ -82,6 +82,8 @@ sw_paths = { workspace = true }
 sw_session_host = { workspace = true, features = ["test-support"] }
 sw_ui_testkit = { workspace = true }
 tempfile = { workspace = true }
+# a recording in a project, which says what its clock is
+ww_tape = { workspace = true }
 ww_version = { workspace = true }
 
 [lints]

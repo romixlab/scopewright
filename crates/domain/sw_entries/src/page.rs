@@ -199,7 +199,9 @@ pub(crate) fn info(entries: &Entries, store: &Arc<Store>, one: Found, runs: &mut
         Found::Kept(path, known) => (path, known),
     };
     let Facts { kind, state, size, sources } = entries.facts(store, &path, &known);
-    let is_replaced = !sources.is_empty() && {
+    // a recording is never replaced: what its track shows now decides over a table made from it
+    let is_of_track = known.run.is_some_and(|run| sw_data::derive::made_from(store, run).is_some());
+    let is_replaced = !is_of_track && !sources.is_empty() && {
         let runs = runs.get_or_insert_with(|| Runs::of(entries, store));
         sources.iter().any(|source| runs.is_replaced(*source))
     };

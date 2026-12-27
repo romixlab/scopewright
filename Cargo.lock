@@ -8226,6 +8226,7 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_si",
+ "ww_tape",
  "ww_version",
 ]
 

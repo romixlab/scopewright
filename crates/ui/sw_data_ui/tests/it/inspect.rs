@@ -60,6 +60,9 @@ fn a_table_made_from_a_track_shows_its_span_and_is_made_again_once_stale() {
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::OnTimeline(TimelineWish::Span(range))));
     assert_eq!(h.state_mut().take_wish(), None, "one click, one wish");
 
+    // it lies under the lower edge of the page
+    h.get_by_label("Make it again").scroll_to_me();
+    h.run_steps(6);
     click(&mut h, "Make it again");
     let paths: Vec<String> = asked.lock().expect("no test panicked").iter().map(|path| path.0.to_string()).collect();
     assert_eq!(paths, ["data/sweeps/efficiency"]);

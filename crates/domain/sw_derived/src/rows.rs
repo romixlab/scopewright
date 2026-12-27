@@ -1,9 +1,8 @@
 //! The rows of a track copied into a table.
 
 use crate::asked::place_of;
-use crate::columns::{Lost, Taken, time};
+use crate::columns::{Lost, RowClock, Taken, time};
 use crate::error::failed;
-use eventfull_core::ClockKey;
 use eventfull_time::TickSpan;
 use sw_data::import::{ImportError, SinkError, TableSink as _, put};
 use sw_data::tables::StoreSink;
@@ -129,17 +128,17 @@ pub(crate) fn read(
     }
 }
 
-/// Copies the columns of `opened` that `what` has into `sink`, with times on `clock`.
+/// Copies the columns of `opened` that `what` has into `sink`, with their times on `times`.
 pub(crate) fn copy(
     (opened, along): (&mut Opened, Along),
     what: &DeriveWhatOwned,
-    clock: ClockKey,
+    times: RowClock,
     sink: &mut StoreSink,
     go: GoOn<'_>,
 ) -> Result<(), ImportError> {
     let (places, raw) = chosen(opened, what)?;
     let refused = |error| ImportError::Sink(SinkError::Refused(error));
-    let taken = Taken::of(columns_of(opened), &places, clock).map_err(refused)?;
+    let taken = Taken::of(columns_of(opened), &places, times).map_err(refused)?;
     sink.begin(&taken.columns).map_err(ImportError::Sink)?;
     let (mut lost, mut untold) = (Lost::default(), 0_u64);
     read(opened, along, go, &mut |block, rows| {
