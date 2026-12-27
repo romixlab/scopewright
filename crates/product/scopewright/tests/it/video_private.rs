@@ -1,15 +1,18 @@
 //! What an agent may not see is on no picture of its films, at the very instant a tab, a size or a tile changes too (PLAT-82).
 //! The private tile is the terminal of another program, painted blue by that program.
 
+use futures_lite::future::{block_on, poll_once};
 use std::path::Path;
 use sw_agent_ui::AgentWidget;
-use sw_api::sw_api_types::TileNumber;
-use sw_api::sw_layouts_api::{TileStepOwned, WidgetPlace};
+use sw_api::Scopewright as _;
+use sw_api::sw_api_types::{TileNumber, WidgetRefOwned, cut_text};
+use sw_api::sw_layouts_api::{Layouts as _, TileStepOwned, Tiles as _, WidgetPlace};
 use sw_api::sw_picture_api::Subject;
 use sw_api::sw_picture_api::video::ClipId;
 use sw_commands::AreaHold;
 use ve_app::prelude::Widget;
 use wire_weaver::CallContext;
+use wire_weaver::prelude::MaxLen;
 
 use egui_kittest::kittest::Queryable as _;
 
@@ -181,5 +184,34 @@ fn a_private_tile_is_on_no_picture_as_the_filmed_one_closes() {
     bench.h.state_mut().app_mut().shell_mut().retain(|widget, _| widget.base_title() != "Red");
     let [_, area] = bench.films;
     go_on(&mut bench.h, &bench.session, area, 3);
+    bench.is_kept_private();
+}
+
+/// It comes to the front and closes at the end of the very pass that drew it: no pass has it open, and its picture shows it.
+#[test]
+fn a_private_tile_that_closes_in_the_only_pass_that_drew_it_is_on_no_picture() {
+    let mut bench = Bench::new(WidgetPlace::Tab);
+    let cx = CallContext::local();
+    let session = bench.session.clone();
+    let served = session.served();
+    let layouts = served.layouts();
+    let tiles = layouts.tiles();
+    let front = MaxLen::new(vec![TileStepOwned::Front(bench.private)]).expect("one");
+    let mut arranged = std::pin::pin!(tiles.arrange(&cx, front));
+    assert!(block_on(poll_once(&mut arranged)).is_none(), "the app is asked and answers in its next pass");
+    {
+        let seat = bench.session.commands().agents().seats().last().expect("it runs").tile;
+        let ctx = bench.h.ctx.clone();
+        let app = bench.h.state().app();
+        let widget = app
+            .shell()
+            .widgets()
+            .find(|widget| sw_agent_ui::tile_of(*widget) == Some(seat))
+            .expect("it is open");
+        let named = WidgetRefOwned { kind: cut_text("agent"), source: None, instance: 0 };
+        sw_panels::ask_to_close(&ctx, widget, named);
+    }
+    bench.h.step();
+    bench.goes_on();
     bench.is_kept_private();
 }

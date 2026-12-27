@@ -291,14 +291,16 @@ impl Runs {
 
     /// Tells the other windows what this one shows, and the commands what they asked it to.
     fn tell_scene(&mut self, ctx: &egui::Context, viewport: ViewportId, id: WindowId) {
+        let drawn = self.window.take_drawn();
         let teller = Teller {
+            drawn,
             id,
             viewport,
             session: Some(self.session),
             is_main: false,
             commands: self.parts.connection.commands(),
         };
-        scene::tell(ctx, &teller, (&self.window.shell, self.window.page()));
+        scene::tell(ctx, teller, (&self.window.shell, self.window.page()));
         self.window.tiler.answer(ctx);
     }
 

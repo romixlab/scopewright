@@ -33,6 +33,7 @@ use crate::pages::{self, AGENT_TOOL, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL
 use crate::project_settings::ProjectSettingsPage;
 use crate::record;
 use crate::record_panel::RecordTool;
+use crate::scene;
 use crate::settings;
 use crate::starts::Starts;
 use crate::tiler::Tiler;
@@ -98,6 +99,8 @@ pub(crate) struct Window {
     starts: Starts,
     /// The arrangements of the tiles an agent asked for (AI-28).
     pub(crate) tiler: Tiler,
+    /// The tiles on the screen as it was drawn last, until they are told.
+    drawn: Vec<scene::Tile>,
     /// What the record button reads: whether a session records.
     pub(crate) commands: Commands,
     /// The Agents window of the Edit menu, read again at each start.
@@ -161,6 +164,7 @@ impl Window {
             recoverer: None,
             inputs: None,
             films: None,
+            drawn: Vec::new(),
             #[cfg(not(target_arch = "wasm32"))]
             updates: None,
         }
@@ -281,6 +285,11 @@ impl Window {
         }
     }
 
+    /// The tiles that were on the screen as the window was drawn last, once.
+    pub(crate) fn take_drawn(&mut self) -> Vec<scene::Tile> {
+        core::mem::take(&mut self.drawn)
+    }
+
     /// Runs the File menu's action `id`. An untitled session has no file of its own to save to: Save asks where, as
     /// Save as does, except on a page that downloads.
     fn fire(&mut self, id: &str) {
@@ -310,6 +319,7 @@ impl Window {
         self.tabs.set_stand_in(demo.map(|id| (id, sw_timeline_ui::DEMO_NAME)));
         let goes_on = self.follow_starter(ui.ctx());
         let out = self.show(ui, settings, waits);
+        self.drawn = scene::drawn(ui.ctx(), &self.commands, &self.shell);
         // a project window's tiles look for their projects as it draws
         self.close_outlived();
         self.agents.show(ui.ctx(), self.shell.chrome().scope());

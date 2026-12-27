@@ -229,7 +229,7 @@ impl Subject {
 
     /// The tiles in `within` of the window `shown` that the viewer does not see.
     fn closed(&self, shown: &Shown, within: Rect) -> Vec<Rect> {
-        let closed = shown.tiles.iter().filter(|tile| !self.viewer.sees(&tile.seen));
+        let closed = shown.tiles.iter().chain(&shown.gone).filter(|tile| !self.viewer.sees(&tile.seen));
         closed.filter_map(|tile| Some(tile.place?.rect)).filter(|rect| rect.intersects(within)).collect()
     }
 

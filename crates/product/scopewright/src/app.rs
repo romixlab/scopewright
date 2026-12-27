@@ -537,8 +537,9 @@ impl WindowApp for App {
             session: self.main.tabs.current(),
             is_main: true,
             commands: self.session.commands(),
+            drawn: self.main.take_drawn(),
         };
-        crate::scene::tell(&ctx, &teller, (&self.main.shell, self.main.page()));
+        crate::scene::tell(&ctx, teller, (&self.main.shell, self.main.page()));
         self.main.tiler.answer(&ctx);
     }
 
