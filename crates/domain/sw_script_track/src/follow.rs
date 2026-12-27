@@ -38,6 +38,7 @@ pub trait Stage: Send + Sync + 'static {
 pub async fn follow(stage: impl Stage, track: Arc<Track>) {
     loop {
         let Some(entries) = stage.entries() else {
+            track.ahead.stop();
             track.unfollowed();
             return;
         };
@@ -45,6 +46,7 @@ pub async fn follow(stage: impl Stage, track: Arc<Track>) {
         for left in step.left {
             stage.leave(&track, left);
         }
+        // before anything is made ready: in a short loop the next pass takes the place of the one that starts
         for met in step.starts {
             stage.begin(&track, met);
         }
@@ -54,7 +56,11 @@ pub async fn follow(stage: impl Stage, track: Arc<Track>) {
         if step.is_changed {
             stage.changed();
         }
-        let Some(next) = step.next else { return };
+        let Some(next) = step.next else {
+            // a pause: what stands ready is due at no time any more
+            track.ahead.stop();
+            return;
+        };
         let mut time = pin!(stage.sleep_until(next));
         poll_fn(|cx| {
             if track.nudge.poll(cx).is_ready() {
@@ -68,12 +74,12 @@ pub async fn follow(stage: impl Stage, track: Arc<Track>) {
 
 #[cfg(test)]
 mod tests {
-    use crate::engine::{Entry, Left, LeftWhy};
+    use crate::engine::{Entry, Left, LeftWhy, Met};
     use crate::fake::FakePlay;
     use crate::follow::Stage as _;
     use crate::track::NotStarted;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
-    use sw_api_types::{EntryRef, SessionTime};
+    use sw_api_types::{EntryRef, SessionTime, TimeRange};
     use sw_script_api::{
         EntriesSwitch, EntryPasses, EntryPlace, EntryRuns, EntrySkipped, EntryWays, EntryWhen, ScriptEntryStateOwned, ScriptId,
     };
@@ -142,6 +148,62 @@ mod tests {
         let ready: Vec<_> = play.stage.prepared().into_iter().map(|(entry, _)| entry).collect();
         assert_eq!(ready, [id(2), id(3), id(4), id(1)]);
         assert_eq!(play.stage.started().len(), 3, "making one ready starts nothing");
+    }
+
+    #[test]
+    fn a_script_is_made_ready_two_seconds_ahead() {
+        let mut play = FakePlay::default();
+        play.stage.put(&[moment(1, 5000)]);
+        play.told(plays(0, 0), false);
+        play.go_to(time(2900));
+        assert_eq!(play.stage.prepared(), []);
+        play.go_to(time(4900));
+        assert_eq!(play.stage.prepared(), [(id(1), time(3000))]);
+    }
+
+    #[test]
+    fn a_short_loop_makes_the_next_pass_ready_as_one_starts() {
+        let mut play = FakePlay::default();
+        play.stage.put(&[moment(1, 500)]);
+        let PlayTold::Playing(course) = plays(0, 0) else { unreachable!("it plays") };
+        let looped = Some(TimeRange { start: time(0), end: time(1000) });
+        play.told(PlayTold::Playing(PlayCourse { looped, ..course }), false);
+        play.go_to(time(1600));
+        assert_eq!(play.stage.started(), [(id(1), time(500)), (id(1), time(1500))]);
+        assert_eq!(play.stage.prepared(), [(id(1), time(0)), (id(1), time(500)), (id(1), time(1500))]);
+    }
+
+    #[test]
+    fn what_stands_ready_ends_with_a_jump_a_pause_and_a_switch() {
+        let ends: [fn(&mut FakePlay); 5] = [
+            |play| play.told(plays(5000, 200), false),
+            |play| play.told(PlayTold::Paused, false),
+            |play| {
+                play.track.switch(false);
+                play.go_to(time(300));
+            },
+            |play| {
+                play.stage.put(&[moment(1, 9000)]);
+                play.go_to(time(300));
+            },
+            |play| {
+                play.stage.close();
+                play.go_to(time(300));
+            },
+        ];
+        for (number, end) in ends.into_iter().enumerate() {
+            let mut play = FakePlay::default();
+            play.stage.put(&[moment(1, 1000)]);
+            play.told(plays(0, 0), false);
+            play.go_to(time(100));
+            let by = play.track.by().expect("it plays for somebody");
+            let met = Met { entry: moment(1, 1000), planned: time(1000), speed: 1 };
+            assert!(play.track.ahead.begins(&met, by).is_some(), "{number}: nothing is under way yet");
+            play.go_to(time(200));
+            assert!(play.track.ahead.begins(&met, by).is_none(), "{number}: it stays while its time comes");
+            end(&mut play);
+            assert!(play.track.ahead.begins(&met, by).is_some(), "{number}: it ended");
+        }
     }
 
     #[test]
