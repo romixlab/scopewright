@@ -29,7 +29,7 @@ use crate::lasso::{run_script, screens};
 use crate::project_layout::on_files;
 use crate::settled::TestSession;
 use crate::tabs::{SOUND_LANE, hum};
-use crate::ui::{Settled, app_on};
+use crate::ui::{Settled, app_on, app_started, layered};
 
 pub(crate) type App = Harness<'static, Settled>;
 
@@ -386,7 +386,8 @@ fn a_film_ends_at_the_length_it_was_given() {
 fn a_password_is_blank_on_every_picture() {
     let folder = tempfile::tempdir().expect("a scratch folder");
     let session = on_files(folder.path());
-    let mut h = app_on(session.clone());
+    // no note about a disk that runs short lies over the tile, whichever PC the test runs on
+    let mut h = app_started(session.clone(), layered(&[("data.keep_free", "0")]));
     let tile = open(&mut h, &session, Paint::new(Shows::Password));
     let clip = film(&mut h, &session, tile);
     go_on(&mut h, &session, clip, 6);
