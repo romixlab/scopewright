@@ -14,18 +14,12 @@ fn channel_of(name) {
     throw `no track is called ${name}`;
 }
 
-let timeline = ();
-for node in layouts.tiles.get() {
-    if !("Tile" in node["is"]) { continue; }
-    let place = node["is"].Tile;
-    if place.title == "Timeline" { timeline = place.tile; break; }
-}
-
 // An XY view of your own stays as it is: then this script opens none.
 let is_open = false;
 for widget in layouts.widgets() { if widget.kind == "xy-view" { is_open = true; } }
 if !is_open {
-    let opened = layouts.open_widget("xy-view", #{ Pair: #{ x: channel_of(x), y: channel_of(y) } }, "Beside", timeline, share);
+    // without a tile to open at, it goes beside all tiles of the project whose tracks it shows
+    let opened = layouts.open_widget("xy-view", #{ Pair: #{ x: channel_of(x), y: channel_of(y) } }, "Beside", (), share);
     // refused when you closed it meanwhile
     on_end(|| { try { layouts.close_widget(opened.widget); } catch { } });
 }

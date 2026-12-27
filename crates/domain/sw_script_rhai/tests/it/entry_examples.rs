@@ -159,7 +159,7 @@ fn a_mark_needs_a_moment_and_a_value() {
 }
 
 /// A node of the arrangement that is a tile.
-pub(crate) fn tile(number: i64, title: &str) -> Value {
+fn tile(number: i64, title: &str) -> Value {
     map([("is", map([("Tile", map([("tile", Value::Integer(number)), ("title", text(title))]))]))])
 }
 
