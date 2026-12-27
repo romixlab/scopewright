@@ -1,7 +1,7 @@
 //! What the editor knows of each register, and the reads and writes it asks for, one at a time.
 
 use std::collections::{BTreeMap, VecDeque};
-use sw_regmap::{Access, BQ769X2, Register, RegisterMap};
+use sw_regmap::{Access, Register, RegisterMap};
 use ve_device::State;
 
 /// The registers of one chip: what was read of them, and the change a person makes to the one picked.
@@ -66,26 +66,25 @@ struct Step {
     write: Option<u16>,
 }
 
-impl Default for RegisterEditor {
-    fn default() -> Self {
-        Self::new()
-    }
-}
-
 impl RegisterEditor {
-    /// The editor of a BQ76952, the one chip with a map, with nothing read yet.
-    pub fn new() -> Self {
+    /// The editor of the chip `map` describes, with nothing read yet.
+    pub fn new(map: &'static RegisterMap) -> Self {
         Self {
-            map: &BQ769X2,
+            map,
             reach: Reach::Ready,
             held: BTreeMap::new(),
             waiting: VecDeque::new(),
             under_way: None,
             ticket: 0,
-            picked: BQ769X2.registers.first(),
+            picked: map.registers.first(),
             draft: None,
             mistyped: None,
         }
+    }
+
+    /// The register map of the chip.
+    pub const fn map(&self) -> &'static RegisterMap {
+        self.map
     }
 
     /// The 7-bit I2C address the chip leaves the factory with.
@@ -320,7 +319,7 @@ mod tests {
 
     #[test]
     fn a_read_shows_its_value_only_once_answered() {
-        let mut editor = RegisterEditor::new();
+        let mut editor = RegisterEditor::new(&BQ769X2);
         let cell = register(0x14);
         assert!(matches!(editor.value_state(cell), State::Unread(_)));
         editor.read(cell);
@@ -335,7 +334,7 @@ mod tests {
 
     #[test]
     fn one_request_is_under_way_at_a_time() {
-        let mut editor = RegisterEditor::new();
+        let mut editor = RegisterEditor::new(&BQ769X2);
         editor.read_all();
         editor.read_all();
         assert_eq!(editor.left(), BQ769X2.registers.len(), "each register waits once");
@@ -347,7 +346,7 @@ mod tests {
 
     #[test]
     fn a_write_is_read_back_before_it_shows() {
-        let mut editor = RegisterEditor::new();
+        let mut editor = RegisterEditor::new(&BQ769X2);
         let enable = register(0x66);
         read(&mut editor, 0x66, &[0x00, 0xf8]);
         editor.write(enable, 0xf804);
@@ -363,7 +362,7 @@ mod tests {
 
     #[test]
     fn a_refused_write_keeps_the_change_and_says_why() {
-        let mut editor = RegisterEditor::new();
+        let mut editor = RegisterEditor::new(&BQ769X2);
         let enable = register(0x66);
         read(&mut editor, 0x66, &[0x00, 0xf8]);
         editor.pick(enable);
@@ -379,7 +378,7 @@ mod tests {
 
     #[test]
     fn a_request_without_an_answer_fails() {
-        let mut editor = RegisterEditor::new();
+        let mut editor = RegisterEditor::new(&BQ769X2);
         editor.read(register(0x14));
         assert!(editor.take_request().is_some());
         editor.lost();
@@ -389,7 +388,7 @@ mod tests {
 
     #[test]
     fn a_bus_that_left_keeps_the_values_grey_until_read_again() {
-        let mut editor = RegisterEditor::new();
+        let mut editor = RegisterEditor::new(&BQ769X2);
         let cell = register(0x14);
         read(&mut editor, 0x14, &[0x74, 0x0e]);
         editor.read_all();
@@ -404,7 +403,7 @@ mod tests {
 
     #[test]
     fn an_answer_for_the_chip_before_is_dropped() {
-        let mut editor = RegisterEditor::new();
+        let mut editor = RegisterEditor::new(&BQ769X2);
         editor.read(register(0x14));
         let request = editor.take_request().expect("a read");
         editor.forget();
@@ -414,7 +413,7 @@ mod tests {
 
     #[test]
     fn bits_to_clear_start_from_none() {
-        let mut editor = RegisterEditor::new();
+        let mut editor = RegisterEditor::new(&BQ769X2);
         let status = register(0x62);
         read(&mut editor, 0x62, &[0x82, 0x00]);
         assert_eq!(editor.start(status), Some(0));

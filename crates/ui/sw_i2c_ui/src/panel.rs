@@ -57,7 +57,7 @@ impl CommanderPanel {
             reached: None,
             saved: None,
             view: View::default(),
-            registers: Registers::new(),
+            registers: Registers::default(),
             rows: Vec::new(),
             removed: None,
             row_id: 0,

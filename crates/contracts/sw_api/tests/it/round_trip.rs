@@ -3,7 +3,7 @@
 
 use crate::model::{bundle, items, scopewright_types};
 use ww_json::Codec;
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ArgumentOwned, FieldsOwned, FieldsValueOwned, TypeOwned, ValueOwned};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ArgumentOwned, FieldsOwned, FieldsValueOwned, TypeOwned, ValueOwned, units};
 
 /// How deep a sample fills options and lists; deeper, they stay empty.
 const SAMPLE_DEPTH_MAX: usize = 6;
@@ -13,6 +13,9 @@ const SAMPLE_DEPTH_MAX: usize = 6;
 /// the others.
 fn sample(ty: &TypeOwned, bundle: &ApiBundleOwned, depth: usize, filled: bool) -> ValueOwned {
     let filled = filled && depth < SAMPLE_DEPTH_MAX;
+    if let Some(least) = least_above_zero(ty, bundle) {
+        return least;
+    }
     match ty {
         TypeOwned::OutOfLine { type_idx } => {
             let inner = bundle.get_ty(type_idx.0).expect("the type is in the bundle").0;
@@ -35,6 +38,31 @@ fn sample(ty: &TypeOwned, bundle: &ApiBundleOwned, depth: usize, filled: bool) -
         TypeOwned::Result { ok_ty, .. } => ValueOwned::Result(Ok(Box::new(sample(ok_ty, bundle, depth + 1, filled)))),
         _ => ValueOwned::default(ty, bundle).expect("every type has a default"),
     }
+}
+
+/// The least value of a quantity whose bounds leave 0 out, such as a width of 1 to 4 bytes: its default, 0, is no
+/// value of it.
+fn least_above_zero(ty: &TypeOwned, bundle: &ApiBundleOwned) -> Option<ValueOwned> {
+    let wrapper = units::wrapper_of(ty, bundle)?;
+    let least = match units::bounds_of(wrapper.bounds_ty()?, bundle).ok()?.min? {
+        units::Bound::Int(least) if least > 0 => least,
+        _ => return None,
+    };
+    let TypeOwned::Struct(item) = ty.get_in_line(bundle).ok()? else {
+        return None;
+    };
+    let mut fields = sample_fields(&item.fields, bundle, 0, false);
+    let numbers: Vec<&mut ValueOwned> = match &mut fields {
+        FieldsValueOwned::Named(fields) => fields.iter_mut().map(|(_, value)| value).collect(),
+        FieldsValueOwned::Unnamed(fields) => fields.iter_mut().collect(),
+        FieldsValueOwned::Unit => Vec::new(),
+    };
+    for number in numbers {
+        if let ValueOwned::Numeric(number) = number {
+            *number = number.ty().from_i128(least).expect("the bound is a number of the type");
+        }
+    }
+    Some(ValueOwned::Struct { fields })
 }
 
 fn sample_fields(fields: &FieldsOwned, bundle: &ApiBundleOwned, depth: usize, filled: bool) -> FieldsValueOwned {

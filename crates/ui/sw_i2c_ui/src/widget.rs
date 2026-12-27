@@ -2,9 +2,10 @@
 //! a bus with `layouts.open_widget("i2c-commander", {role, "i2c[0]"})`; it keeps the role and the bus with its tab.
 
 use crate::panel::CommanderPanel;
+use crate::tile::BusTile;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
-use sw_panels::{TraitName, WidgetKind};
+use sw_panels::{PanelApi, TraitName, WidgetKind};
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
@@ -35,6 +36,9 @@ pub struct I2cWidget {
     bus: String,
     #[serde(skip)]
     panel: Option<CommanderPanel>,
+    /// The tile that takes the panel's place piece by piece (I2C-4).
+    #[serde(skip)]
+    tile: Option<BusTile>,
     #[serde(skip)]
     home: sw_panels::Home,
 }
@@ -52,6 +56,10 @@ impl Widget for I2cWidget {
     fn init(&mut self, cx: &Context) {
         self.home = sw_panels::Home::of(cx);
         let (role, bus) = (self.role.clone(), self.bus.clone());
+        // a role or a path that names no bus has no tile; the panel says why
+        self.tile = sw_panels::api(cx, &self.home)
+            .zip(PanelApi::of(cx, &self.home))
+            .and_then(|(api, pins)| BusTile::new(api, pins, &role, &bus).ok());
         self.panel = sw_panels::api(cx, &self.home).map(|api| CommanderPanel::new(api, role, bus));
     }
 
@@ -76,6 +84,9 @@ impl Widget for I2cWidget {
         if self.role.is_empty() || self.bus.is_empty() {
             ve_theme::props::notice(ui, Tone::Crit, "This view names no I2C bus: open it from a device's API.");
             return;
+        }
+        if let Some(tile) = &mut self.tile {
+            tile.ui(ui);
         }
         sw_panels::show(self.panel.as_mut(), ui, CommanderPanel::ui);
     }

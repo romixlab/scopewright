@@ -1,5 +1,5 @@
-//! The commander's register view: the chip's address, the register editor, and its requests as I2C transactions, so
-//! each stands on the bus's track as a row's does.
+//! The commander's register view: the chip the person chooses and its address, the register editor, and its requests
+//! as I2C transactions, so each stands on the bus's track as a row's does.
 
 use crate::request::Bus;
 use crate::rows::{Kind, bounded, reply_text};
@@ -8,8 +8,8 @@ use egui::{TextEdit, Ui, WidgetType, vec2};
 use sw_api::sw_library_api::{I2cTransactionKindOwned, I2cTransactionOwned};
 use sw_i2c::Reply;
 use sw_i2c::text::parse_address;
-use sw_regmap_ui::{Reach, RegisterEditor, RegisterRequest};
-use ve_theme::Tip;
+use sw_regmap_ui::{Reach, RegisterEditor, RegisterRequest, chip_choice};
+use ve_theme::{Tip, UiExt as _};
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
 
@@ -17,23 +17,21 @@ use ww_si::Bytes;
 const ADDR_WIDTH: f32 = 48.0;
 
 /// The registers of one chip on the bus.
+#[derive(Default)]
 pub(crate) struct Registers {
-    editor: RegisterEditor,
+    /// The editor of the chip the person chose; none before.
+    editor: Option<RegisterEditor>,
     /// The chip's address as the person edits it.
     address: String,
 }
 
 impl Registers {
-    /// The registers of the chip at the address it leaves the factory with.
-    pub(crate) fn new() -> Self {
-        let editor = RegisterEditor::new();
-        let address = format!("0x{:02x}", editor.address());
-        Self { editor, address }
-    }
-
     /// Tells the editor whether the chip can be asked: the bus as `reached`, and an address that is one.
     pub(crate) fn follow(&mut self, reached: Option<&Result<Bus, String>>) {
-        self.editor.set_reach(match (reached, parse_address(&self.address)) {
+        let Some(editor) = &mut self.editor else {
+            return;
+        };
+        editor.set_reach(match (reached, parse_address(&self.address)) {
             (None, _) => Reach::NotNow("The bus is not reached yet".to_owned()),
             (Some(Err(why)), _) => Reach::Gone(format!("The bus cannot be reached: {why}")),
             (Some(Ok(Bus::Absent)), _) => Reach::Gone("No device is connected".to_owned()),
@@ -42,29 +40,50 @@ impl Registers {
         });
     }
 
-    /// The field of the chip's address; another address forgets what was read.
+    /// The choice of the chip and the field of its address; another address forgets what was read.
     pub(crate) fn bar(&mut self, ui: &mut Ui) {
+        if let Some(map) = chip_choice(ui, self.editor.as_ref().map(RegisterEditor::map)) {
+            self.choose(RegisterEditor::new(map));
+        }
         Tip::new("Chip at").text("Which chip on this bus the registers belong to").show(ui.label("Chip at"));
         let edit = TextEdit::singleline(&mut self.address).min_size(vec2(ADDR_WIDTH, 0.0)).desired_width(ADDR_WIDTH);
         let edit = ui.add(edit);
         table::name(&edit, WidgetType::TextEdit, "Address of the chip");
-        let about = "The chip's I2C address in hex; a BQ76952 leaves the factory at 0x08";
-        if Tip::new("Address of the chip").text(about).show(edit).changed() {
-            self.editor.forget();
+        let about = "The chip's I2C address in hex: 0x08";
+        if Tip::new("Address of the chip").text(about).show(edit).changed()
+            && let Some(editor) = &mut self.editor
+        {
+            editor.forget();
         }
     }
 
+    /// Shows the registers of another chip. Its factory address fills the field, unless the person typed one.
+    fn choose(&mut self, editor: RegisterEditor) {
+        let factory = |editor: &RegisterEditor| format!("0x{:02x}", editor.address());
+        let before = self.editor.as_ref().map(factory);
+        if self.address.is_empty() || before.is_some_and(|before| before == self.address) {
+            self.address = factory(&editor);
+        }
+        self.editor = Some(editor);
+    }
+
     pub(crate) fn ui(&mut self, ui: &mut Ui) {
-        self.editor.ui(ui);
+        match &mut self.editor {
+            Some(editor) => editor.ui(ui),
+            None => {
+                ui.muted_label("No chip chosen: choose the chip whose registers to show.");
+            }
+        }
     }
 
     /// The next transaction the editor asks for, with its ticket.
     pub(crate) fn take(&mut self) -> Option<(u64, I2cTransactionOwned)> {
-        let request = self.editor.take_request()?;
+        let editor = self.editor.as_mut()?;
+        let request = editor.take_request()?;
         match transaction(&self.address, &request) {
             Ok(transaction) => Some((request.ticket, transaction)),
             Err(why) => {
-                self.editor.answered(request.ticket, Err(why));
+                editor.answered(request.ticket, Err(why));
                 None
             }
         }
@@ -76,12 +95,16 @@ impl Registers {
             Reply::Done(data) => Ok(data),
             refused => Err(reply_text(&refused, Kind::WriteRead)),
         });
-        self.editor.answered(ticket, answer);
+        if let Some(editor) = &mut self.editor {
+            editor.answered(ticket, answer);
+        }
     }
 
     /// No request waits for an answer any more.
     pub(crate) fn lost(&mut self) {
-        self.editor.lost();
+        if let Some(editor) = &mut self.editor {
+            editor.lost();
+        }
     }
 }
 

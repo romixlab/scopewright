@@ -8839,8 +8839,10 @@ dependencies = [
  "sw_fake_device",
  "sw_items",
  "sw_library_api",
+ "sw_regmap",
  "tempfile",
  "tokio",
+ "toml",
  "wire_weaver",
  "ww_api",
  "ww_i2c",
@@ -8856,6 +8858,7 @@ dependencies = [
  "egui_kittest",
  "futures-lite",
  "inventory",
+ "portwright_api",
  "serde",
  "sw_actors",
  "sw_api",
@@ -8863,8 +8866,11 @@ dependencies = [
  "sw_devices",
  "sw_fake_device",
  "sw_i2c",
+ "sw_panel_testkit",
  "sw_panels",
  "sw_paths",
+ "sw_portwright",
+ "sw_regmap",
  "sw_regmap_ui",
  "sw_session_host",
  "sw_tree",
@@ -8876,6 +8882,8 @@ dependencies = [
  "ve_widget",
  "wire_weaver",
  "ww_api",
+ "ww_i2c",
+ "ww_self",
  "ww_si",
 ]
 
@@ -9770,8 +9778,10 @@ dependencies = [
  "sw_capture_api",
  "sw_devices",
  "sw_devices_api",
+ "sw_i2c",
  "sw_items",
  "sw_jobs",
+ "sw_regmap",
  "sw_session",
  "sw_session_api",
  "sw_session_host",
@@ -9790,7 +9800,9 @@ dependencies = [
 name = "sw_regmap"
 version = "0.37.0-beta.2"
 dependencies = [
+ "serde",
  "sw_items",
+ "toml",
 ]
 
 [[package]]

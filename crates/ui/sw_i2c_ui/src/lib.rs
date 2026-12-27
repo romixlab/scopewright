@@ -4,16 +4,34 @@
 //! session's commands as a call of `ww_i2c::I2c`, and saved as the bus's list in the library. The [I2cWidget] puts it
 //! in a tab, opened from the device view as the dedicated view of an I2C bus. Beside the rows it has a register view:
 //! the editor of `sw_regmap_ui`, its reads and writes sent as the same calls (I2C-3).
+//!
+//! The [BusTile] is the frame of the tile that takes the commander's place piece by piece (I2C-4): its [TileBus] turns
+//! the bus on, scans it and sends to it, and says where it stands as one [BusState].
 
+mod bus;
+mod calls;
+mod chart;
+mod chips;
+mod grid;
+mod last;
+mod line;
+mod naming;
 mod panel;
+mod pick;
+mod power;
 mod registers;
 mod request;
 mod rows;
+mod saved;
+mod state;
 mod table;
+mod tile;
 mod widget;
+mod wires;
 
+pub use bus::{Answered, NotNow, REQUESTS_MAX, Ticket, TileBus};
+pub use calls::Refusal;
 pub use panel::CommanderPanel;
+pub use state::{BusPins, BusState, Refused};
+pub use tile::BusTile;
 pub use widget::{I2C_COMMANDER, I2cWidget};
-
-// The edge of the crate map for the register editor (I2C-3); the `as _` goes once code names the crate.
-use sw_regmap_ui as _;

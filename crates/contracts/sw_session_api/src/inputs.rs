@@ -6,6 +6,15 @@ use sw_api_types::SourceRef;
 use ww_api::prelude::*;
 use ww_si::Millis;
 
+/// Shortest time between two reads of a register on a timer (I2C-6).
+pub const WATCH_EVERY_MIN: Millis<u32> = Millis::new(10);
+/// Longest time between two reads of a register on a timer.
+pub const WATCH_EVERY_MAX: Millis<u32> = Millis::new(3_600_000);
+/// Most registers read on a timer on one bus.
+pub const WATCHES_MAX: usize = 32;
+/// Longest id of a register map and longest name of a register, in bytes, as `library.regmap` has them.
+pub const WATCH_NAME_MAX: usize = 64;
+
 /// The inputs of the caller's session: those of its sources that give samples, values or items.
 #[ww_trait(local = "Inputs")]
 pub trait InputsApi {
@@ -54,6 +63,25 @@ pub trait InputsApi {
     /// alone for a moment. Refused with [SessionError::InUse] while another program uses it.
     #[effect(actuate)]
     fn ask_rates(source: SourceRef<'i>) -> Result<(), SessionError>;
+
+    /// Reads the register `register` of the chip at the 7-bit address `address` on the I2C bus `bus` again and again,
+    /// every `every`, until `unwatch` (I2C-6): from [WATCH_EVERY_MIN] to [WATCH_EVERY_MAX], at most [WATCHES_MAX]
+    /// on one bus. `map` is the id of the register map that names the register, as `library.regmaps` lists it. Its
+    /// values are recorded as a source of the bus's device, which this answers; each read also stands on the bus's
+    /// I2C track. A read that comes late is skipped, one that fails leaves a gap. For a register that is read already
+    /// only the time changes.
+    #[effect(outbound)]
+    fn watch_register(
+        bus: SourceRef<'i>,
+        address: u8,
+        map: MaxLen<&'i str, WATCH_NAME_MAX>,
+        register: MaxLen<&'i str, WATCH_NAME_MAX>,
+        every: Millis<u32>,
+    ) -> Result<SourceRef<'i>, SessionError>;
+
+    /// Stops the reads that `watch_register` started for `source`; what was recorded stays.
+    #[effect(edit)]
+    fn unwatch(source: SourceRef<'i>) -> Result<(), SessionError>;
 }
 
 #[cfg(feature = "local")]

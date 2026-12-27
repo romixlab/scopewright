@@ -48,13 +48,19 @@ fn named(chain: &[(&ApiItemOwned, Option<u32>)]) -> String {
 
 /// The item path of the method `method` of the bus at the item path `bus`; `None` when `bus` is no I2C bus.
 pub fn method_path(model: &ApiBundleOwned, bus: &[u32], method: Method) -> Option<Vec<u32>> {
+    named_path(model, bus, method.name())
+}
+
+/// The path of the item `name` of `ww_i2c::I2c` at the bus `bus` of a device with the API `model`; `None` when there is
+/// no I2C bus or it lacks the item.
+pub fn named_path(model: &ApiBundleOwned, bus: &[u32], name: &str) -> Option<Vec<u32>> {
     let chain = model.item_chain(bus)?;
     let (trait_item, _) = chain.last()?;
     let level = trait_item.get_as_level(model).ok()?;
     if !is_i2c(level, model) {
         return None;
     }
-    let item = level.items.iter().find(|item| item.ident == method.name())?;
+    let item = level.items.iter().find(|item| item.ident == name)?;
     Some(bus.iter().copied().chain([item.id.0]).collect())
 }
 

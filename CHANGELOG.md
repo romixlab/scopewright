@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
+- `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
+- `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).
 - `library.boards`, `library.board` and `library.board_pins` tell a circuit board's parts and pins, read from its snapshot (DEV-39).
 - `layouts.panel_lanes`, `layouts.set_panel_lane` and `view.show_target` are declared for small lanes in panels; no panel has one yet (TL-379).
 - The setting `live.memory` bounds the RAM of the open panels' live values, 8 MiB by default (REC-25).
@@ -227,6 +230,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The registers of an I2C bus start with no chip: the person chooses it, and no BQ76952 is assumed (I2C-3).
 - Each view button of the device list opens its view, also a dongle's; one the firmware lacks is off (DEV-1).
 - The Meter panel's charts keep 8 s while the meter is recorded, and start empty (PWR-2).
 - The Meter panel says in a fixed place who feeds whom, and draws back flow under the zero line (PWR-2).

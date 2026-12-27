@@ -14,14 +14,18 @@ publish = false
 sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_library_api = { workspace = true, features = ["std"] }
+# the width of a register, and the registers a timer reads (I2C-6)
+sw_regmap = { workspace = true }
+# the bus's file in a project (I2C-4)
+serde = { workspace = true }
+toml = { workspace = true, features = ["parse"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_i2c = { workspace = true, features = ["std"] }
 ww_self = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std", "time", "information"] }
+ww_si = { workspace = true, features = ["std", "time", "information", "counting"] }
 
 # the saved lists are files, which the web build has none of
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-serde = { workspace = true }
 serde_json = { workspace = true }
 tempfile = { workspace = true }
 
