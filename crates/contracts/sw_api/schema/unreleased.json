@@ -8629,6 +8629,159 @@
         ]
       }
     },
+    "library.boards": {
+      "description": "The pictures of circuit boards, at most [BOARDS_MAX]: those of the app and those of the caller's project, which lie in `files/boards/`. Of two with one id only the project's is listed. One that cannot be read is listed with the reason.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/BoardInfo"
+                },
+                "maxItems": 64
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LibraryError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "library.board": {
+      "description": "One board with the parts that stand out on it.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/BoardDetail"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LibraryError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "library.board_pins": {
+      "description": "One page of the pins of `part` on a board, from the pin with the number `from` on: what each is called, its net, what it carries and which property of the device tells whether it is live.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "part": {
+            "type": "string",
+            "maxLength": 64,
+            "description": "At most 64 bytes of UTF-8."
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "maxLength": 64,
+                "description": "At most 64 bytes of UTF-8."
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/BoardPinsPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/LibraryError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "library.i2c_lists": {
       "description": "The I2C buses with a saved list, by role and path, at most [I2C_LISTS_MAX].",
       "effects": [
@@ -17377,6 +17530,234 @@
       ],
       "description": "The times of a block's samples.",
       "title": "BlockTimes"
+    },
+    "BoardDetail": {
+      "type": "object",
+      "properties": {
+        "info": {
+          "$ref": "#/$defs/BoardInfo",
+          "description": "What the list shows."
+        },
+        "parts": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoardPartInfo"
+          },
+          "maxItems": 200,
+          "description": "Its parts that stand out, at most [BOARD_PARTS_MAX]."
+        }
+      },
+      "required": [
+        "info",
+        "parts"
+      ],
+      "additionalProperties": false,
+      "description": "A board and the parts that stand out on it.",
+      "title": "BoardDetail"
+    },
+    "BoardInfo": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its id. The files of a project's board are `files/boards/ID.board.toml`, the snapshot of the KiCad file, and `files/boards/ID.picture.toml`, which names its parts and pins and may be missing. At most 64 bytes of UTF-8."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What it is called; its id where it cannot be read. At most 64 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What it is; may be empty. At most 256 bytes of UTF-8."
+        },
+        "origin": {
+          "$ref": "#/$defs/BoardOrigin",
+          "description": "Where it comes from."
+        },
+        "trouble": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Why it cannot be read, with the file and the line; `None` for a good one."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "about",
+        "origin"
+      ],
+      "additionalProperties": false,
+      "description": "A board as the library lists it.",
+      "title": "BoardInfo"
+    },
+    "BoardOrigin": {
+      "oneOf": [
+        {
+          "const": "App",
+          "description": "It is part of the app."
+        },
+        {
+          "const": "Project",
+          "description": "It lies in the caller's project."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Where a board comes from.",
+      "title": "BoardOrigin"
+    },
+    "BoardPartInfo": {
+      "type": "object",
+      "properties": {
+        "reference": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its reference on the board: \"J501\". At most 64 bytes of UTF-8."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What it is called. At most 64 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What it is for; may be empty. At most 256 bytes of UTF-8."
+        },
+        "kind": {
+          "$ref": "#/$defs/BoardPartKind",
+          "description": "What kind of part it is drawn as."
+        }
+      },
+      "required": [
+        "reference",
+        "name",
+        "about",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "description": "A part that stands out on a board.",
+      "title": "BoardPartInfo"
+    },
+    "BoardPartKind": {
+      "oneOf": [
+        {
+          "const": "Chip",
+          "description": "A flat body."
+        },
+        {
+          "const": "Plug",
+          "description": "A plug or a receptacle in a metal shell."
+        },
+        {
+          "const": "Header",
+          "description": "Pins through the board."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What kind of part a part of a board is drawn as.",
+      "title": "BoardPartKind"
+    },
+    "BoardPin": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its number on the part: \"A5\". At most 64 bytes of UTF-8."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What it is called. At most 64 bytes of UTF-8."
+        },
+        "about": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What it is for; may be empty. At most 256 bytes of UTF-8."
+        },
+        "net": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Its net on the board; `None` where the snapshot names none."
+        },
+        "carries": {
+          "$ref": "#/$defs/PinCarries",
+          "description": "What it carries."
+        },
+        "live": {
+          "$ref": "#/$defs/PinLive",
+          "description": "When it is live."
+        }
+      },
+      "required": [
+        "number",
+        "name",
+        "about",
+        "carries",
+        "live"
+      ],
+      "additionalProperties": false,
+      "description": "A pin of a part.",
+      "title": "BoardPin"
+    },
+    "BoardPinsPage": {
+      "type": "object",
+      "properties": {
+        "pins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/BoardPin"
+          },
+          "maxItems": 64,
+          "description": "The pins, at most [BOARD_PINS_PAGE_MAX]."
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "The number of the first pin of the next page; `None` after the last."
+        }
+      },
+      "required": [
+        "pins"
+      ],
+      "additionalProperties": false,
+      "description": "One page of a part's pins.",
+      "title": "BoardPinsPage"
     },
     "BoxAxis": {
       "type": "object",
@@ -27148,6 +27529,18 @@
           "description": "The file of a saved list is no list this version reads."
         },
         {
+          "const": "UnknownBoard",
+          "description": "No board of that id."
+        },
+        {
+          "const": "BadBoard",
+          "description": "The files of that board cannot be read; `library.boards` tells why."
+        },
+        {
+          "const": "UnknownPart",
+          "description": "No part of that reference stands out on the board, or it has no pin of that number."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -29489,6 +29882,88 @@
       "additionalProperties": false,
       "description": "The size of a picture.",
       "title": "PictureSize"
+    },
+    "PinCarries": {
+      "oneOf": [
+        {
+          "const": "Power",
+          "description": "A supply."
+        },
+        {
+          "const": "Ground",
+          "description": "Ground."
+        },
+        {
+          "const": "Data",
+          "description": "USB data."
+        },
+        {
+          "const": "Contract",
+          "description": "USB Power Delivery: CC."
+        },
+        {
+          "const": "Sideband",
+          "description": "The side channel of a USB-C plug (SBU)."
+        },
+        {
+          "const": "Signal",
+          "description": "Any other signal."
+        },
+        {
+          "const": "Nothing",
+          "description": "Nothing: the board does not connect it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a pin of a board carries.",
+      "title": "PinCarries"
+    },
+    "PinLive": {
+      "oneOf": [
+        {
+          "const": "NotTold",
+          "description": "Nothing tells it."
+        },
+        {
+          "const": "Always",
+          "description": "Whenever the device answers."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "With": {
+              "type": "object",
+              "properties": {
+                "property": {
+                  "type": "string",
+                  "maxLength": 256,
+                  "description": "The path of the property in the device's own API: \"plug.vbus\". At most 256 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "property"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "With"
+          ],
+          "additionalProperties": false,
+          "description": "While a property of the device is on."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "When a pin of a board is live.",
+      "title": "PinLive"
     },
     "PlaceInfo": {
       "type": "object",
