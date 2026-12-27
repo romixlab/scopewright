@@ -25,3 +25,9 @@ Time of all 60 calls, `dev` profile, x86_64 build PC under other load, 25 Dec 20
 | now | none | 6.53 s | 0.30 s |
 | 0 s | draws | 2.38 s | 0.80 s |
 | now | draws | 6.56 s | 0.65 s |
+
+## The demo's data
+
+`session.demo` opened 5 times in a process of its own, with the tour of the demo as scripts. Its tracks come from the Rust scenes, or
+from the script `demo data` in the app's own process. The time is from the call to its answer: every track is written then, and the
+analyses over them have only begun.

@@ -2,8 +2,9 @@
 //! Each prints a table; the README holds the last numbers with their date and machine.
 
 mod appends;
+mod demo;
 
 fn main() {
-    let table = appends::run();
-    println!("{table}");
+    let tables = [appends::run(), demo::run()];
+    println!("{}", tables.join("\n"));
 }

@@ -102,6 +102,8 @@ sw_reader = { workspace = true }
 sw_report_api = { workspace = true, features = ["local"] }
 sw_script = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }
+# the demo's data comes from its script (SCR-13)
+sw_script_rhai = { workspace = true }
 sw_session = { workspace = true }
 sw_session_api = { workspace = true, features = ["local"] }
 sw_session_host = { workspace = true, features = ["test-support"] }
