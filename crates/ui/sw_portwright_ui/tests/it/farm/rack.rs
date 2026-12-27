@@ -192,11 +192,15 @@ impl Rack {
     /// The farm in a window of `size` in `theme`.
     pub fn open_as(&self, size: Vec2, theme: Theme) -> Window {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-        let cx = sw_panels::context(self.commands.clone(), runtime, (egui::Context::default(), None));
-        let mut widget = FarmWidget::default();
-        widget.init(&cx);
+        let (builder, render_state) = eventfull_headless::gpu_harness();
+        // made in the first frame: the widgets' context holds the egui context that draws them, as in the app
+        let mut shared = Some((self.commands.clone(), runtime, render_state));
         let mut calls = Calls::new(manual);
         let frame = move |ui: &mut egui::Ui, opened: &mut Opened| {
+            if let Some((commands, runtime, render_state)) = shared.take() {
+                opened.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
+                opened.widget.init(&opened.cx);
+            }
             calls.frame(ui.ctx());
             ve_theme::setup(ui.ctx());
             let ground = ui.visuals().panel_fill;
@@ -205,12 +209,12 @@ impl Rack {
             ScrollArea::vertical().show(ui, |ui| opened.widget.ui(ui, &opened.cx, Id::new("farm")));
         };
         let step = Second::from(FRAME).to_f64() as f32;
-        Harness::builder()
+        let opened = Opened { widget: FarmWidget::default(), cx: Context::new(Box::new(())) };
+        builder
             .with_size(size)
             .with_theme(theme)
             .with_step_dt(step)
-            .wgpu()
-            .build_ui_state(frame, Opened { widget, cx })
+            .build_ui_state(frame, opened)
     }
 
     /// [Self::open] once every dongle of the rack says that it is live.

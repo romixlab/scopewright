@@ -52,6 +52,8 @@ ww_user_info = { workspace = true, features = ["std"] }
 # a saved widget, read again
 serde_json = { workspace = true, features = ["std"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+# the wgpu state the lanes of the farm draw through
+eventfull_headless = { workspace = true }
 # the runtime a test settles by hand before each frame
 ve_basics = { workspace = true, features = ["test-support"] }
 sw_actors = { workspace = true }
