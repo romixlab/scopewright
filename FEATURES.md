@@ -81,6 +81,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-81 Saved state kept across versions](features/plat/PLAT-81-saved-state-kept.md): What a person set up survives an update; a saved part that does not read costs only itself, and its old value is kept.
 - ✅ [PLAT-82 Films of what the app shows](features/plat/PLAT-82-film-the-screen.md): A person or an agent films a tile, a lane, the window or an area as an MP4 file, with data sound and voice.
 - ✅ [PLAT-83 Films drawn from recorded time](features/plat/PLAT-83-film-recorded-time.md): A stretch of a lane or of an XY view is drawn frame by frame off screen as an MP4 file, at any speed.
+- 🚧 [PLAT-84 Nightly channel](features/plat/PLAT-84-nightly-channel.md): Each night's newest work as a third update channel, built and signed on GitHub with a key that counts for nightlies alone.
 
 ## Agents and the command API (`AI`)
 

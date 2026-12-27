@@ -16,9 +16,9 @@ use sw_commands::Commands;
 use ve_theme::topbar::BadgeExtra;
 use ve_update::{CrashNotice, Relaunch, Running, UpdateBadge};
 
+pub use source::{KeyTexts, MANIFESTS_URL, UpdateSource, config, keys, launched, relaunch, settings_of, start, usable_keys};
 #[cfg(target_os = "linux")]
 pub use source::{LINUX_INSTALL, place};
-pub use source::{MANIFESTS_URL, UpdateSource, config, keys, launched, relaunch, settings_of, start};
 
 /// Why Restart asks first while a capture of any open session records.
 pub const RECORDING: &str = "A capture records: a restart now stops it.";

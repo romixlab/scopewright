@@ -33,7 +33,7 @@ use wire_weaver::prelude::MaxLen;
 
 use scopewright::App;
 use scopewright::session::Session;
-use scopewright::updates::{RECORDING, UpdateSource, Updates};
+use scopewright::updates::{KeyTexts, RECORDING, UpdateSource, Updates};
 
 use crate::settled::TestSession;
 use crate::ui::MemStorage;
@@ -657,9 +657,26 @@ fn release_keys_read_from_their_files() {
     assert!(scopewright::updates::keys(None).expect("no keys is a build state").is_none());
     let (release, backup) = (test_key(), test_key());
     let file = format!("untrusted comment: minisign public key\n{release}\n");
-    assert!(scopewright::updates::keys(Some((&file, &backup))).expect("two keys").is_some());
-    assert!(scopewright::updates::keys(Some(("not a key", &backup))).is_err());
-    assert!(scopewright::updates::keys(Some((&release, &release))).is_err(), "two equal keys");
+    let two = |release, backup| scopewright::updates::keys(Some(KeyTexts { release, backup, nightly: None }));
+    let keys = two(&file, &backup).expect("two keys").expect("a build with keys");
+    assert!(!keys.has(Channel::Nightly), "no nightly key, no nightly channel");
+    assert!(two("not a key", &backup).is_err());
+    assert!(two(&release, &release).is_err(), "two equal keys");
+}
+
+#[test]
+fn a_nightly_key_adds_that_channel_and_a_bad_one_costs_no_other() {
+    let (release, backup, nightly) = (test_key(), test_key(), test_key());
+    let with = |nightly| Some(KeyTexts { release: &release, backup: &backup, nightly: Some(nightly) });
+    let (keys, warning) = scopewright::updates::usable_keys(with(&nightly));
+    assert!(keys.is_some_and(|keys| keys.has(Channel::Nightly)));
+    assert_eq!(warning, None);
+    for bad in ["not a key", &release, &backup] {
+        assert!(scopewright::updates::keys(with(bad)).is_err());
+        let (keys, warning) = scopewright::updates::usable_keys(with(bad));
+        assert!(keys.is_some_and(|keys| !keys.has(Channel::Nightly) && keys.has(Channel::Stable)));
+        assert!(warning.is_some_and(|warning| warning.starts_with("This build has no nightly channel")));
+    }
 }
 
 /// The updater of a release installed in a scratch root with `keys`, an older release kept beside it, and the
@@ -748,7 +765,8 @@ fn a_release_that_proved_itself_updates_the_launcher_in_the_install_folder() {
 #[test]
 fn a_build_with_keys_may_check() {
     let root = tempfile::tempdir().expect("a scratch root");
-    let keys = scopewright::updates::keys(Some((&test_key(), &test_key()))).expect("two keys");
+    let keys = scopewright::updates::keys(Some(KeyTexts { release: &test_key(), backup: &test_key(), nightly: None }));
+    let keys = keys.expect("two keys");
     let (w, _) = installed(root.path(), keys);
     let view = w.until("the updater to read the install", |v| v.updates.is_some());
     assert_eq!(view.updates.as_ref().map(|u| u.check.clone()), Some(Ok(())), "{view:#?}");

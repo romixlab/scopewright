@@ -37,14 +37,41 @@ impl UpdateSource for SelfManaged {
     }
 }
 
-/// The release and backup keys of `texts`, each the base64 line of a `minisign.pub` file or the whole file; `None`
-/// for a build without them.
+/// The public keys a build embeds, each the base64 line of a `minisign.pub` file or the whole file.
+#[derive(Debug, Clone, Copy)]
+pub struct KeyTexts<'a> {
+    /// The key of every stable and beta release.
+    pub release: &'a str,
+    /// The offline key in place of a lost release key.
+    pub backup: &'a str,
+    /// The key of the nightlies, which counts for them alone; without it the build has no nightly channel.
+    pub nightly: Option<&'a str>,
+}
+
+/// The keys of `texts`; `None` for a build without them.
 ///
 /// # Errors
 ///
 /// A key that does not decode, or two equal keys.
-pub fn keys(texts: Option<(&str, &str)>) -> Result<Option<Keys>, KeyError> {
-    texts.map(|(release, backup)| Keys::new(release, backup)).transpose()
+pub fn keys(texts: Option<KeyTexts<'_>>) -> Result<Option<Keys>, KeyError> {
+    let Some(KeyTexts { release, backup, nightly }) = texts else {
+        return Ok(None);
+    };
+    let keys = Keys::new(release, backup)?;
+    nightly.map_or(Ok(keys.clone()), |nightly| keys.with_nightly(nightly)).map(Some)
+}
+
+/// The keys of `texts` for the updater, and what to tell the person of those that do not read. A bad nightly key costs
+/// the nightly channel alone, a bad release or backup key every channel.
+pub fn usable_keys(texts: Option<KeyTexts<'_>>) -> (Option<Keys>, Option<String>) {
+    match keys(texts) {
+        Ok(keys) => (keys, None),
+        Err(error @ (KeyError::Nightly(_) | KeyError::NightlySame)) => {
+            let others = keys(texts.map(|texts| KeyTexts { nightly: None, ..texts })).unwrap_or_default();
+            (others, Some(format!("This build has no nightly channel: its key does not read: {error}")))
+        }
+        Err(error) => (None, Some(format!("Updates are not checked: the build's release keys do not read: {error}"))),
+    }
 }
 
 /// The updater's config for the program `exe` with `keys`; `launcher` is what a restart starts, the installed
@@ -106,6 +133,7 @@ pub fn settings_of(settings: &UpdatesSettings) -> Settings {
         channel: match settings.channel {
             UpdatesChannel::Stable => Channel::Stable,
             UpdatesChannel::Beta => Channel::Beta,
+            UpdatesChannel::Nightly => Channel::Nightly,
         },
         check_interval: Hours(hours),
         keep_releases: settings.keep_releases.get(),
@@ -135,8 +163,8 @@ pub fn relaunch(launched: Option<&Launched>) -> Relaunch {
     watcher.map_or_else(Relaunch::new, Relaunch::watched)
 }
 
-/// Starts the updater of this process, `launched` by a launcher or not, with `settings`, the build's release and
-/// backup key lines `keys` (see [`keys`]) and a repaint of `ctx` after each change; with a warning when the keys do
+/// Starts the updater of this process, `launched` by a launcher or not, with `settings`, the build's key
+/// lines `keys` (see [`usable_keys`]) and a repaint of `ctx` after each change; with a warning when the keys do
 /// not read, then without them.
 ///
 /// # Errors
@@ -146,16 +174,12 @@ pub fn start(
     ctx: &egui::Context,
     settings: &UpdatesSettings,
     launched: Option<&Launched>,
-    keys: Option<(&str, &str)>,
+    keys: Option<KeyTexts<'_>>,
 ) -> std::io::Result<(Arc<SelfManaged>, Vec<String>)> {
     let exe = std::env::current_exe()?;
-    let mut warnings = Vec::new();
-    let keys = self::keys(keys).unwrap_or_else(|error| {
-        warnings.push(format!("Updates are not checked: the build's release keys do not read: {error}"));
-        None
-    });
+    let (keys, warning) = usable_keys(keys);
     let config = config(exe, keys, launched.map(|l| l.launcher.clone()));
     let ctx = ctx.clone();
     let source = SelfManaged::start(config, settings_of(settings), move || ctx.request_repaint());
-    Ok((Arc::new(source), warnings))
+    Ok((Arc::new(source), warning.into_iter().collect()))
 }

@@ -84,6 +84,12 @@ web-site := "--web-host scopewright.vhrd.tech --web-user sw-site --web-key-env S
 _release-tools:
     cargo install --quiet --locked --root target/release-tools --git https://github.com/vhrdtech/vhrd_egui --rev "$(grep -A2 '^name = "ve_launch"$' Cargo.lock | sed -n 's/^source = ".*#\([0-9a-f]*\)"$/\1/p')" ve_release_cli
 
+# Starts the nightly workflow on GitHub (PLAT-84) for the newest commit of the branch nightly, or for COMMIT, all 40
+# digits of a commit on it. The app's channel nightly gets it once the packages pass their checks.
+# Build, sign and publish a nightly now
+nightly commit="":
+    gh workflow run nightly.yml -R romixlab/scopewright --ref nightly -f commit={{ quote(commit) }}
+
 # After a release tag is pushed (PLAT-50): waits for the release workflow, verifies each package's attestation and
 # checksum, signs the manifest with the minisign secret key, publishes the draft, moves the channel's manifest and
 # then the site of the web build. The key is the attachment scopewright.key of the entry "Scopewright signing key" in

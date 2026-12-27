@@ -257,5 +257,7 @@ mod tests {
         let there = dir.join("release.pub").is_file() && dir.join("backup.pub").is_file();
         let keys = scopewright::updates::keys(crate::RELEASE_KEYS).expect("the build's key files read");
         assert_eq!(keys.is_some(), there, "deploy/release-keys");
+        let nightly = keys.is_some_and(|keys| keys.has(ve_release::manifest::Channel::Nightly));
+        assert_eq!(nightly, there && dir.join("nightly.pub").is_file(), "deploy/release-keys/nightly.pub");
     }
 }

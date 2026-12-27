@@ -15,6 +15,9 @@ needs a few tools that Linux has by default.
 A fix for a beta lands on `beta` first; `beta` is then merged back into `nightly`. `main` only moves by fast-forward to
 a commit of `beta`.
 
+The branch `nightly` is also built each night, stamped `X.Y.Z-nightly.YYYYMMDD.N` and offered on the update channel
+`nightly` (PLAT-84). `just nightly` starts such a build at once, `just nightly COMMIT` of an older commit of the branch.
+
 ## Building on Windows
 
 Scopewright builds on Windows 11 x86_64 with the Microsoft Visual C++ (MSVC) toolchain. All of its git dependencies

@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The update channel `nightly` offers each night's newest work, once a build carries its key (PLAT-84).
+- Leaving or choosing `nightly` moves the app at once, also to an older version; no update does (PLAT-84).
+- A workflow builds, signs and publishes the branch `nightly` each night, or a chosen commit of it (PLAT-84).
 - `library.chips_at` answers which chips may sit at an I2C address (I2C-4).
 - `library.regmap` tells a register's width, byte order, scale and group, and how the chip is recognized (I2C-5).
 - `library.regmaps` says whether a register map comes from the app, the project or this PC (I2C-5).

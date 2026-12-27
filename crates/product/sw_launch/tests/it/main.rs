@@ -2,3 +2,5 @@
 
 #[cfg(windows)]
 mod installer;
+#[cfg(target_os = "linux")]
+mod nightly;
