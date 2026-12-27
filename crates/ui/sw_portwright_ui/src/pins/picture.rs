@@ -78,6 +78,10 @@ const H1_WIRE: [[f32; 2]; 4] = [[26.88, 2.667], [26.88, 7.333], [22.333, 7.333],
 const H2_WIRE: [[f32; 2]; 4] = [[29.42, 2.667], [29.42, 8.0], [23.0, 8.0], [23.0, 17.333]];
 /// What the SBU pins are while nothing has them.
 const FREE: &str = "Free: high impedance.";
+/// How large the board is drawn, points a millimetre: at least and at most. Between them it has the width of the tile.
+const SCALES: (f32, f32) = (6.0, 12.0);
+/// The room of the frame around the picture, points.
+const FRAME: f32 = 2.0;
 /// How wide the copper of a signal is drawn, points.
 const SIGNAL: f32 = 1.4;
 
@@ -114,11 +118,14 @@ fn drawn(ui: &mut Ui, device: &DevicePanel<Pins>, board: &Board) {
     let copper: Vec<_> = power_and_data(pins).into_iter().chain(signals).collect();
     let names = HEADER.map(|(_, name, _)| name);
     let (word, note) = chip_words(pins.sbu);
+    let (least, most) = SCALES;
+    let scale = ((ui.available_width() - FRAME) / board.bounds().width()).clamp(least, most);
     let shown = BoardPicture::new("Portwright", "The dongle from above, its plug to the left.", board)
         .contacts(|part, contact| contact_tone(pins, part, contact))
         .copper(&copper)
         .chip("U201", sbu, word, note)
         .pin_names("J701", &names)
+        .scale(scale)
         .state(device.state())
         .show(ui);
     let holds = format!("The plug’s SBU pins. {}", sbu_said(pins, device.missing("sbu.function"), FREE));

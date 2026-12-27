@@ -8,7 +8,12 @@ use sw_mock_portwright::mock::Supply;
 use sw_panel_testkit::{Bench, Opened, shows, snapshot_options, until};
 
 fn open(bench: &Bench) -> Harness<'static, Opened> {
-    let mut h = bench.open("portwright-pins", "sbu", vec2(420.0, 960.0));
+    wide(bench, 420.0)
+}
+
+/// The panel in a tile `width` points wide.
+fn wide(bench: &Bench, width: f32) -> Harness<'static, Opened> {
+    let mut h = bench.open("portwright-pins", "sbu", vec2(width, 960.0));
     until(&mut h, "the dongle to be read", |h| {
         shows(h, "portwright0: live") && shows(h, "Data lines: connected")
     });
@@ -188,4 +193,16 @@ fn it_keeps_the_last_values_of_a_dongle_that_left() {
     assert!(shows(&h, "SBU1: SWCLK"));
     bench.plug();
     until(&mut h, "the dongle to be back", |h| !shows(h, "Not connected."));
+}
+
+#[test]
+fn the_board_grows_with_the_tile() {
+    let bench = Bench::start();
+    let board = |width: f32| {
+        let h = wide(&bench, width);
+        h.get_by_label("Portwright").rect()
+    };
+    let (narrow, broad) = (board(420.0), board(700.0));
+    assert!(broad.width() > 1.5 * narrow.width(), "{narrow:?} and {broad:?}");
+    assert!(broad.right() <= 700.0, "nothing goes past the tile");
 }

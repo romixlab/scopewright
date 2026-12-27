@@ -8,6 +8,7 @@ mod analyses_added;
 mod asked;
 mod asking;
 mod big;
+mod boards;
 mod bursts;
 mod changes;
 mod chart_tiles;
