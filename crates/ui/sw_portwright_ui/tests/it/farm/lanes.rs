@@ -61,6 +61,25 @@ fn early(h: &View<'_>, index: usize) -> Pos2 {
     rect.left_center() + vec2(5.0, 0.0)
 }
 
+/// The pixels of the graph at the left end of the lane of the dongle of `index`, once all it shows is `current`, in
+/// milliamperes.
+fn graph_of(rack: &Rack, h: &mut Window, (index, current): (usize, i32)) -> Vec<[u8; 4]> {
+    rack.mocks[index].with(move |state| state.reading.current = Ampere::milli(current));
+    rack.advance(PAST_THE_LANE);
+    let digits = current.to_string();
+    rack.until(h, "that current alone", |h| {
+        let said = said(h, index);
+        let ends = said.split_once(", ").and_then(|(_, extremes)| extremes.split_once(" to "));
+        ends.is_some_and(|(lowest, highest)| lowest.starts_with(&digits) && highest.starts_with(&digits))
+    });
+    let rect = lane(h, index).expect("the tile has a lane").rect();
+    let image = h.render().expect("the window renders");
+    // beside the numbers, whose room changes with them
+    let (left, top) = (rect.left() as u32 + 1, rect.top() as u32);
+    let rows = top..top + rect.height() as u32;
+    rows.flat_map(|y| (left..left + 10).map(move |x| (x, y))).map(|(x, y)| image.get_pixel(x, y).0).collect()
+}
+
 /// A click of the pointer at `at`.
 fn tap(h: &mut Window, at: Pos2) {
     h.hover_at(at);
@@ -113,6 +132,17 @@ fn the_lowest_and_highest_value_are_of_the_values_shown() {
     rack.until(&mut h, "both values", |h| said(h, 0).contains("100 to 200 mA"));
     rack.advance(PAST_THE_LANE);
     rack.until(&mut h, "the first value to leave", |h| said(h, 0).contains("200 to 200 mA"));
+}
+
+#[test]
+fn the_noise_of_an_idle_device_stays_low_in_its_lane() {
+    let rack = taking(&[100]);
+    let mut h = filled(&rack);
+    let [one, five, twenty, most] = [1, 5, 20, 200].map(|current| graph_of(&rack, &mut h, (0, current)));
+    // a steady current above the least reach of the lane fills it, whatever its size
+    assert!(twenty == most, "20 mA and 200 mA reach the top");
+    assert!(one != five, "1 mA stands lower than 5 mA");
+    assert!(five != twenty, "5 mA does not reach the top");
 }
 
 #[test]
