@@ -6,15 +6,17 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicI64, Ordering};
+use std::time::{Duration, Instant};
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
-use sw_api::sw_api_types::{SessionTime, TileNumber};
+use sw_api::sw_api_types::{RoleOwned, SessionTime, SourceRefOwned, TapeRun, TileNumber, TrackRef};
+use sw_api::sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_api::sw_layouts_api::{Layouts as _, PanelLaneOwned};
 use sw_commands::{Commands, SettledTasks, Tick};
 use sw_fake_device::FakeMeter;
 use sw_lane_ui::{PanelLane, Shown};
 use sw_live::{Feeder, LIVE_TRACKS_MAX, LiveItem, OwnValue};
-use sw_live_testkit::{CURRENT, LiveMeter, ROLE};
+use sw_live_testkit::{CURRENT, ROLE};
 use sw_panels::{Home, LaneHost, LaneLooks, tile};
 use sw_session_host::Clock;
 use sw_tree::live::Change;
@@ -26,6 +28,7 @@ use ve_widget::ve_frame::{SlotId, TileKey, note_drawn};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::ByPath as _;
 use wire_weaver::call::BoxFuture;
+use ww_api::prelude::MaxLen;
 use ww_si::prefix::Milli;
 use ww_si::units::Ampere;
 use ww_si::{Fixed, Millis, Nanos};
@@ -40,6 +43,11 @@ pub(crate) const STEP: i64 = 1_000_000_000;
 const LANE: Vec2 = vec2(400.0, 60.0);
 /// Frames after which a lane stands: the fonts are bound in the second, what a call answered shows in the next.
 const FRAMES: usize = 4;
+
+/// Longest a test waits for the recorder, which runs on threads of its own.
+const WAIT_MAX: Duration = Duration::from_secs(60);
+/// How often it looks again.
+const LOOK_EVERY: Duration = Duration::from_millis(1);
 
 /// A current as the tests name it: whole milliamperes.
 type Current = Fixed<Ampere, Milli, i32>;
@@ -68,6 +76,7 @@ pub(crate) struct Stand {
     clock: Arc<Moved>,
     tasks: Arc<SettledTasks>,
     feeder: Feeder,
+    meter: Arc<FakeMeter>,
 }
 
 /// The current of the meter among the live values.
@@ -82,8 +91,10 @@ impl Stand {
         let actors = Actors::new("ada", Settings::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock.clone(), tasks.clone(), [1; 16]);
         let mut feeder = commands.live().expect("a store in memory").follow(ROLE, Millis::new(100));
-        feeder.reached(&FakeMeter::new().api().expect("the fake describes itself"));
-        Self { commands, clock, tasks, feeder }
+        let meter = Arc::new(FakeMeter::new());
+        feeder.reached(&meter.api().expect("the fake describes itself"));
+        commands.mount(ROLE, meter.clone()).expect("a role of its own");
+        Self { commands, clock, tasks, feeder, meter }
     }
 
     /// The session's time.
@@ -121,14 +132,43 @@ impl Stand {
         }
     }
 
-    /// [Self::measure_eight], also into a recording that goes on.
-    pub(crate) fn record_eight(&mut self) -> LiveMeter {
-        let mut recorded = LiveMeter::on(&self.commands.captures());
+    /// [Self::measure_eight] while the session records the meter; the recorded track.
+    pub(crate) fn record_eight(&mut self) -> TrackRef {
+        let source = SourceRefOwned {
+            role: RoleOwned(MaxLen::new(ROLE.to_owned()).expect("a short role")),
+            path: MaxLen::new(CURRENT.to_owned()).expect("a short path"),
+        };
+        let spec = RecordSpecOwned {
+            sources: Some(MaxLen::new(vec![source]).expect("one source")),
+            onto: RecordOntoOwned::Gathering,
+        };
+        let served = self.commands.clone().served();
+        let at = block_on(served.capture().record(&CallContext::local(), spec)).expect("the meter records").at();
         for current in 1..=8 {
             self.measure(current * 100);
-            recorded.push(self.now(), Current::new(current * 100));
+            self.meter.rails()[0].set_current(Current::new(current * 100));
+            self.recorded(at);
         }
-        recorded
+        self.recorded(at)
+    }
+
+    /// Waits until the run `at` holds a value of this moment; its track.
+    fn recorded(&self, at: TapeRun) -> TrackRef {
+        let (start, now) = (Instant::now(), self.now());
+        loop {
+            let captures = self.commands.captures();
+            let store = captures.store();
+            let snapshot = store.snapshot().expect("the store reads");
+            let tracks = snapshot.runs.get(&at.run).into_iter().flat_map(|run| &run.tracks);
+            for (id, track) in tracks {
+                let read = track.items(None, store.cache()).expect("the track reads");
+                if read.items.iter().any(|item| item.start == now.0) {
+                    return TrackRef { run: at.run, track: *id };
+                }
+            }
+            assert!(start.elapsed() < WAIT_MAX, "the recorder wrote nothing at {now:?}");
+            std::thread::sleep(LOOK_EVERY);
+        }
     }
 
     /// What the commands list of the open panels' lanes.
