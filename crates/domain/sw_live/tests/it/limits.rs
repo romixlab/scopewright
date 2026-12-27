@@ -27,7 +27,10 @@ fn one_item_too_many_is_refused_until_another_is_free() {
     give(&mut panel, max, 0);
     assert_eq!(live.track(&item(&name(max))), None);
     let refused = live.refused(&item(&name(max)));
-    assert!(matches!(refused.as_deref(), Some(LiveError::TooMany { max }) if *max == LIVE_TRACKS_MAX), "{refused:?}");
+    assert!(
+        matches!(refused.as_deref(), Some(LiveError::TooMany { max }) if *max == LIVE_TRACKS_MAX),
+        "{refused:?}"
+    );
 
     drop(other);
     give(&mut panel, max, 1_000);

@@ -77,7 +77,9 @@ fn graph_of(rack: &Rack, h: &mut Window, (index, current): (usize, i32)) -> Vec<
     // beside the numbers, whose room changes with them
     let (left, top) = (rect.left() as u32 + 1, rect.top() as u32);
     let rows = top..top + rect.height() as u32;
-    rows.flat_map(|y| (left..left + 10).map(move |x| (x, y))).map(|(x, y)| image.get_pixel(x, y).0).collect()
+    rows.flat_map(|y| (left..left + 10).map(move |x| (x, y)))
+        .map(|(x, y)| image.get_pixel(x, y).0)
+        .collect()
 }
 
 /// A click of the pointer at `at`.

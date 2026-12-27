@@ -60,7 +60,10 @@ impl Runs {
         used: &BTreeSet<RunId>,
     ) -> Result<Opened, LiveError> {
         let run = self.run_for(item, described, used)?;
-        let new = Known { index: Index::new(u32::try_from(run.known.len()).expect("a run has at most RUN_ITEMS_MAX items")), last: None };
+        let new = Known {
+            index: Index::new(u32::try_from(run.known.len()).expect("a run has at most RUN_ITEMS_MAX items")),
+            last: None,
+        };
         let known = run.known.get(item).copied().unwrap_or(new);
         let source = DeviceSource {
             role: item.role.clone(),
@@ -72,7 +75,11 @@ impl Runs {
         };
         let (track, writer) = run.capture.add_device(&source)?;
         run.known.insert(item.clone(), known);
-        Ok(Opened { lane: LaneTrack::of(track).pinned(run.capture.id()), writer, last: known.last })
+        Ok(Opened {
+            lane: LaneTrack::of(track).pinned(run.capture.id()),
+            writer,
+            last: known.last,
+        })
     }
 
     /// The track `lane` of `item` ended with its newest value at `last`.
@@ -105,7 +112,11 @@ impl Runs {
         }
         let capture = self.captures.begin(self.nonce)?;
         self.nonce = self.nonce.saturating_add(1);
-        self.runs.push(Run { hash: Arc::clone(&described.hash), capture, known: BTreeMap::new() });
+        self.runs.push(Run {
+            hash: Arc::clone(&described.hash),
+            capture,
+            known: BTreeMap::new(),
+        });
         Ok(self.runs.len().saturating_sub(1))
     }
 }

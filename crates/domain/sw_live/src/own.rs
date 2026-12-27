@@ -144,7 +144,10 @@ fn definition(unit: &SIExprOwned) -> Option<UnitDefOwned> {
 
 /// The identity of [ReadingUnit].
 fn own_id() -> ww_si::MarkerIdOwned {
-    ww_si::MarkerIdOwned { crate_name: env!("CARGO_CRATE_NAME").to_owned(), name: READING_UNIT.to_owned() }
+    ww_si::MarkerIdOwned {
+        crate_name: env!("CARGO_CRATE_NAME").to_owned(),
+        name: READING_UNIT.to_owned(),
+    }
 }
 
 /// [OwnValuesApi] as data, its readings in `unit`.

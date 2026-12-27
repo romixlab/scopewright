@@ -9,10 +9,10 @@ use sw_tree::{Change, Value};
 use wire_weaver::by_path::{ByPath as _, decode};
 use wire_weaver::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 use ww_self::ApiBundleOwned;
-use ww_tape::TrackDefOwned;
 use ww_si::prefix::Milli;
 use ww_si::units::{Ampere, Item, Volt};
 use ww_si::{Count, Fixed, Millis, Second};
+use ww_tape::TrackDefOwned;
 
 /// The role of the meter.
 pub const ROLE: &str = "meter0";
@@ -88,15 +88,29 @@ pub fn read<T: DeserializeShrinkWrapOwned>(live: &Live, name: &str) -> Vec<(Tick
     let store = live.captures().store();
     let snapshot = store.snapshot().expect("the store reads");
     let run = snapshot.runs.get(&lane.run.expect("a live track is read in its run")).expect("the run is there");
-    let items = run.tracks.get(&lane.track).expect("the track is there").items(None, store.cache()).expect("the track reads");
-    items.items.iter().map(|item| (Tick(item.start), decode(&item.payload).expect("its type"))).collect()
+    let items = run
+        .tracks
+        .get(&lane.track)
+        .expect("the track is there")
+        .items(None, store.cache())
+        .expect("the track reads");
+    items
+        .items
+        .iter()
+        .map(|item| (Tick(item.start), decode(&item.payload).expect("its type")))
+        .collect()
 }
 
 /// How `run` defines `track`.
 pub fn definition(live: &Live, run: Option<RunId>, track: TrackId) -> TrackDefOwned {
     let run = run.expect("a live track is read in its run");
     let described = live.captures().store().described(run).expect("the run is described");
-    described.tracks.values().find(|def| track_def_id(def) == track).expect("the run defines it").clone()
+    described
+        .tracks
+        .values()
+        .find(|def| track_def_id(def) == track)
+        .expect("the run defines it")
+        .clone()
 }
 
 /// The ticks of the values on the track of `name`, in milliseconds.

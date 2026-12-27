@@ -8,6 +8,7 @@ code:
   - crates/domain/sw_commands/src/live.rs
   - crates/foundation/sw_settings/src/live.rs
 tests:
+  - crates/domain/sw_live/tests/it/main.rs
   - crates/tests/sw_live_testkit/src/lib.rs
 related: [TL-379, PWR-2]
 ---
@@ -21,4 +22,4 @@ default; past it the oldest values go.
 - At most 256 values are followed at once.
 - A recording starts when Record is pressed, without the values already here.
 
-Done: the store with its limit. Left: the tracks and what the panels give them.
+Done: the store with its limit, the tracks, their gaps and what the panels give them.

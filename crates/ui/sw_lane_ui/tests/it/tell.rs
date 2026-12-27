@@ -16,7 +16,9 @@ fn the_commands_list_what_a_lane_shows_until_its_panel_closes() {
     stand.measure_eight();
     let mut h = window(&stand);
     let listed = stand.listed();
-    let [lane] = listed.as_slice() else { panic!("one lane: {listed:?}") };
+    let [lane] = listed.as_slice() else {
+        panic!("one lane: {listed:?}")
+    };
     assert_eq!((lane.tile, lane.name.as_str(), lane.state.as_str()), (TILE, CURRENT_LANE, "live"));
     assert_eq!((lane.source.role.0.as_str(), lane.source.path.as_str()), (ROLE, CURRENT));
     assert_eq!(lane.newest.map(|newest| newest.at.raw()), Some(8 * STEP));

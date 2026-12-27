@@ -108,13 +108,23 @@ fn the_track_is_defined_as_a_recording_defines_it() {
     let stream = found.streams.into_iter().find(|stream| stream.name == CURRENT).expect("the current");
     let api = meter.api().expect("the fake describes itself");
     let hash = sw_capture::bundle_hash(&api.to_ww_bytes_owned().expect("the API encodes"));
-    let source = sw_capture::DeviceSource { role: ROLE.to_owned(), api, hash, stream, extent: None, origin: None };
+    let source = sw_capture::DeviceSource {
+        role: ROLE.to_owned(),
+        api,
+        hash,
+        stream,
+        extent: None,
+        origin: None,
+    };
     let mut recording = live.captures().begin(1).expect("a run");
     let (track, _writer) = recording.add_device(&source).expect("a track");
     assert_eq!(lane.track, track, "one identity");
 
     let def = definition(&live, lane.run, track);
     let recorded = definition(&live, Some(recording.id()), track);
-    assert_eq!((&def.label, &def.items, &def.repeat, &def.kind), (&recorded.label, &recorded.items, &recorded.repeat, &recorded.kind));
+    assert_eq!(
+        (&def.label, &def.items, &def.repeat, &def.kind),
+        (&recorded.label, &recorded.items, &recorded.repeat, &recorded.kind)
+    );
     assert!(def.dimensions.iter().any(|dimension| dimension.name == DEVICE_DIMENSION && dimension.value == ROLE));
 }

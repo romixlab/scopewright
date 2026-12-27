@@ -3,7 +3,7 @@
 use egui_wgpu::RenderState;
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_across::{Across, Joined};
-use ve_basics::calls::im_promise::Wake;
+use ve_basics::calls::im_promise::{Runtime, Wake};
 use ve_widget::context::Context;
 
 /// The window a widget is in now.
@@ -11,6 +11,8 @@ struct Seat {
     ctx: egui::Context,
     render_state: Option<RenderState>,
     joined: Joined,
+    /// What the calls of the widgets run on, the same in every window; `None` in a context of another make.
+    runtime: Option<Runtime>,
 }
 
 /// The window a widget is in. The widget makes one in `Widget::init` ([Home::of]) and says in `Widget::moved` that it
@@ -33,7 +35,11 @@ impl Home {
     pub fn of(cx: &Context) -> Self {
         let home = Self::default();
         if let Some((ctx, render_state)) = crate::window_of(cx) {
+            let runtime = crate::runtime_of(cx);
             home.sit(&ctx, render_state);
+            if let Some(seat) = home.held().as_mut() {
+                seat.runtime = runtime;
+            }
         }
         home
     }
@@ -45,9 +51,15 @@ impl Home {
 
     fn sit(&self, ctx: &egui::Context, render_state: Option<RenderState>) {
         // the widget shares with the new window what it shared with the last one
-        let across = self.held().as_ref().map(|seat| seat.joined.across().clone());
+        let shared = self.held().as_ref().map(|seat| (seat.joined.across().clone(), seat.runtime.clone()));
+        let (across, runtime) = shared.unzip();
         let joined = across.unwrap_or_else(|| Across::of(ctx)).join(ctx);
-        let last = self.held().replace(Seat { ctx: ctx.clone(), render_state, joined });
+        let last = self.held().replace(Seat {
+            ctx: ctx.clone(),
+            render_state,
+            joined,
+            runtime: runtime.flatten(),
+        });
         // the last window's context may go with it, without the lock
         drop(last);
     }
@@ -73,6 +85,13 @@ impl Home {
     pub fn wake(&self) -> Wake {
         let home = self.clone();
         Wake::from_fn(move || home.repaint())
+    }
+
+    /// What a call of the widget runs on: its answer wakes the window the widget is in then. `None` in a context
+    /// [crate::context] did not make.
+    pub(crate) fn runtime(&self) -> Option<Runtime> {
+        let runtime = self.held().as_ref().and_then(|seat| seat.runtime.clone())?;
+        Some(runtime.with_wake(self.wake()))
     }
 
     fn held(&self) -> MutexGuard<'_, Option<Seat>> {

@@ -61,7 +61,11 @@ fn lost_updates_leave_a_gap_in_their_level_alone() {
     feeder.take(&supply(None, Supply::Host), ms(1_000));
     feeder.put("rail[0].power", power(5), ms(1_000));
     feeder.take(&missed("rail[0]"), ms(1_020));
-    assert_eq!(unknown_from(&live, "rail[0].power"), Some(after(ms(1_000))), "the panel's own value of that level too");
+    assert_eq!(
+        unknown_from(&live, "rail[0].power"),
+        Some(after(ms(1_000))),
+        "the panel's own value of that level too"
+    );
     feeder.take(&current(None, 2), ms(1_100));
     feeder.take(&voltage(None, 5_100), ms(1_100));
     let gap = [(after(ms(1_000)), ms(1_100))];

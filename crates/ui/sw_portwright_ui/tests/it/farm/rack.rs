@@ -210,11 +210,7 @@ impl Rack {
         };
         let step = Second::from(FRAME).to_f64() as f32;
         let opened = Opened { widget: FarmWidget::default(), cx: Context::new(Box::new(())) };
-        builder
-            .with_size(size)
-            .with_theme(theme)
-            .with_step_dt(step)
-            .build_ui_state(frame, opened)
+        builder.with_size(size).with_theme(theme).with_step_dt(step).build_ui_state(frame, opened)
     }
 
     /// [Self::open] once every dongle of the rack says that it is live.

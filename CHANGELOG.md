@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Panels draw a device's value over the last seconds; a click shows a recorded moment on the timeline (TL-379).
+- Panels keep the values they follow for about 2 minutes in memory, with gaps where nothing was measured (REC-25).
 - Agents list the small lanes of panels, change their span and scale, and open a recorded moment (TL-379).
 - Values that open panels and the farm follow are live tracks, with a gap where nothing was followed (REC-25).
 - The Record panel's set-up shows each channel's average over time as a small lane, with its unit (REC-25).

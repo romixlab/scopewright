@@ -146,6 +146,12 @@ fn window_of(cx: &Context) -> Option<(egui::Context, Option<RenderState>)> {
     user.downcast_ref::<Shared>().map(|shared| (shared.ctx.clone(), shared.render_state.clone()))
 }
 
+/// What the calls of the widgets in the context `cx` run on.
+fn runtime_of(cx: &Context) -> Option<Runtime> {
+    let user = cx.user.try_read().ok()?;
+    user.downcast_ref::<Shared>().map(|shared| shared.runtime.clone())
+}
+
 /// A panel's command API on a caller of its own that asks the person's questions where the panel shows them
 /// (DEV-27): the person's calls on it that the policy asks about wait for their answer. It leaves when dropped,
 /// withdrawing what waits.

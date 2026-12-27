@@ -36,11 +36,22 @@ const ONE: NonZeroUsize = NonZeroUsize::new(1).expect("not zero");
 pub type PanelLaneTold = PanelLaneOwned;
 
 /// A small lane of an open panel as the commands reach it: the panel holds it for as long as it draws the lane.
-#[derive(Debug, Default)]
+#[derive(Default)]
 pub struct PanelLaneLink {
     /// `None` until the lane was drawn.
     told: Mutex<Option<PanelLaneTold>>,
     wanted: Mutex<Option<PanelLaneLook>>,
+    /// Draws the panel again, once it said how.
+    wake: Mutex<Option<sw_looks::Wake>>,
+}
+
+impl core::fmt::Debug for PanelLaneLink {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        f.debug_struct("PanelLaneLink")
+            .field("told", &self.told)
+            .field("wanted", &self.wanted)
+            .finish_non_exhaustive()
+    }
 }
 
 impl PanelLaneLink {
@@ -52,6 +63,19 @@ impl PanelLaneLink {
     /// The look a command wanted last, once.
     pub fn take(&self) -> Option<PanelLaneLook> {
         locked(&self.wanted).take()
+    }
+
+    /// Runs `wake` when a command wants another look: a panel at rest draws no frame to take it in.
+    pub fn on_wanted(&self, wake: sw_looks::Wake) {
+        *locked(&self.wake) = Some(wake);
+    }
+
+    fn want(&self, look: PanelLaneLook) {
+        *locked(&self.wanted) = Some(look);
+        let wake = locked(&self.wake).clone();
+        if let Some(wake) = wake {
+            wake();
+        }
     }
 
     fn is(&self, tile: TileNumber, name: &str) -> bool {
@@ -152,7 +176,7 @@ pub(crate) fn set(
     let session = process.session(cx)?;
     let lane = open(process, &session).into_iter().find(|lane| lane.is(tile, name));
     let lane = lane.ok_or(CallError::Api(LayoutError::UnknownPanelLane))?;
-    *locked(&lane.wanted) = Some(look);
+    lane.want(look);
     process.note(ChangeKind::Layout);
     Ok(())
 }

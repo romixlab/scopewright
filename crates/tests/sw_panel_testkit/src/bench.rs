@@ -103,18 +103,27 @@ impl Bench {
     }
 
     /// The panel `widget`, which belongs to no device, in a window of `size`. It scrolls where its tile would.
+    /// It draws through wgpu, as the app does, so its small lanes have their GPU.
     #[must_use]
-    pub fn show(&self, mut widget: Box<dyn Widget>, size: Vec2) -> Harness<'static, Opened> {
+    pub fn show(&self, widget: Box<dyn Widget>, size: Vec2) -> Harness<'static, Opened> {
+        let (builder, render_state) = eventfull_headless::gpu_harness();
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
-        let cx = sw_panels::context(self.commands.clone(), runtime, (egui::Context::default(), None));
-        widget.init(&cx);
-        let draw = |opened: &mut Opened, ui: &mut egui::Ui| {
+        let mut calls = sw_ui_testkit::Calls::new(manual);
+        // made in the first frame: the widgets' context holds the egui context that draws them, as in the app
+        let mut shared = Some((self.commands.clone(), runtime, render_state));
+        let draw = move |ui: &mut egui::Ui, opened: &mut Opened| {
+            if let Some((commands, runtime, render_state)) = shared.take() {
+                opened.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
+                opened.widget.init(&opened.cx);
+            }
+            calls.frame(ui.ctx());
             ve_theme::setup(ui.ctx());
             // as the frame of a tile does it
             let scroll = opened.widget.frame_spec().scroll;
             ScrollArea::new(scroll).show(ui, |ui| opened.widget.ui(ui, &opened.cx, Id::new("panel")));
         };
-        sw_ui_testkit::settled(size, manual, draw, Opened { widget, cx })
+        let opened = Opened { widget, cx: Context::new(Box::new(())) };
+        builder.with_size(size).build_ui_state(draw, opened)
     }
 }
 

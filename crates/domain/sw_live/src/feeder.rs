@@ -35,7 +35,14 @@ pub struct Feeder {
 impl Feeder {
     pub(crate) fn new(live: Live, role: &str, every: Millis<u32>) -> Self {
         let id = live.items().join(role);
-        Self { live, id, role: role.to_owned(), every, device: None, clock: Follower::default() }
+        Self {
+            live,
+            id,
+            role: role.to_owned(),
+            every,
+            device: None,
+            clock: Follower::default(),
+        }
     }
 
     /// The device is reached, its API as it tells it: what the names of the values mean from now on.

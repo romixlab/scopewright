@@ -43,7 +43,10 @@ impl Now<'_> {
         PanelLaneTold {
             tile: self.tile,
             name: cut(self.name),
-            source: SourceRefOwned { role: RoleOwned(cut(&self.item.role)), path: cut(&self.item.name) },
+            source: SourceRefOwned {
+                role: RoleOwned(cut(&self.item.role)),
+                path: cut(&self.item.name),
+            },
             field: self.field.map(cut),
             unit: self.unit().map(cut),
             look: self.look,

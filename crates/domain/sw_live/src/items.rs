@@ -245,10 +245,16 @@ impl Items {
         let state = match made {
             Some(described) => self.opened(item, origin, &described).unwrap_or_else(|why| {
                 let again = matches!(why, LiveError::TooMany { .. });
-                State::Refused { why: Arc::new(why), with: (!again).then(|| Arc::clone(&described.hash)) }
+                State::Refused {
+                    why: Arc::new(why),
+                    with: (!again).then(|| Arc::clone(&described.hash)),
+                }
             }),
             // nothing defines its unit
-            None => State::Refused { why: Arc::new(LiveError::NoTrack(item.clone())), with: Some(Arc::default()) },
+            None => State::Refused {
+                why: Arc::new(LiveError::NoTrack(item.clone())),
+                with: Some(Arc::default()),
+            },
         };
         if let Some(slot) = self.slots.get_mut(item) {
             slot.state = state;
