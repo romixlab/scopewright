@@ -1,6 +1,10 @@
 //! The gate: every call through [Served](crate::Served) asks the actors first, and a device call that acts on
 //! hardware leaves what let it run for the act its device writes.
 
+mod args;
+
+pub(crate) use args::Args;
+
 use crate::data_asks;
 use crate::data_shown::Shown;
 use crate::far_reads::{self, Reading};
@@ -13,15 +17,12 @@ use crate::sending;
 use crate::state::Session;
 use crate::tiling;
 use crate::working as works;
-use core::cell::OnceCell;
 use serde_json::Value;
-use std::borrow::Cow;
 use std::collections::VecDeque;
 use std::sync::Arc;
-use sw_actors::{ArgsShown, Call, Connection, Device, Named, ProjectKey, Rights, Ruling, clipped, counted};
+use sw_actors::{ArgsShown as _, Call, Connection, Device, Named, ProjectKey, Rights, Ruling, clipped, counted};
 use sw_api_types::{
-    APPROVAL_ARGS_MAX, ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionTime,
-    TimeRange,
+    ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionTime, TimeRange,
 };
 use sw_data::seen::Mark;
 use sw_script_api::ScriptRunId;
@@ -31,7 +32,6 @@ use wire_weaver::call::Error;
 use wire_weaver::{CallContext, Principal};
 use ww_api::prelude::MaxLen;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned};
-use ww_si::Bytes;
 
 /// Most rulings kept for device calls on their way to the device; one more drops the oldest, whose act is then
 /// written without them.
@@ -666,98 +666,6 @@ pub(crate) fn seat(process: &Process, at: u32) -> Option<(String, Option<String>
     let (role, mounted) = process.devices.seat_of(at)?;
     let key = mounted.unwrap_or_else(|| process.actors.device_of(&role));
     Some((role, key))
-}
-
-/// A call's arguments as JSON text, for an approval, an act and the rules that look at them. They are read at the first
-/// look alone: a call that appends a thousand items runs without them ever being written out.
-pub(crate) struct Args<'r> {
-    resource: &'r Resource<'r>,
-    read: OnceCell<ArgsText>,
-}
-
-/// What [Args] read.
-struct ArgsText {
-    /// The text, or why there is none.
-    text: String,
-    /// How much of them `text` does not show; not 0 for arguments that cannot be read.
-    hidden: Bytes<u32>,
-}
-
-impl<'r> Args<'r> {
-    fn of(resource: &'r Resource<'r>) -> Self {
-        Self { resource, read: OnceCell::new() }
-    }
-
-    fn read(&self) -> &ArgsText {
-        self.read.get_or_init(|| ArgsText::of(self.resource))
-    }
-
-    /// The start of their text for the act of a call that is `bound`; another leaves none, so it stays empty.
-    fn kept(&self, bound: bool) -> String {
-        if bound {
-            clipped(self.text(), ARGS_TEXT_MAX)
-        } else {
-            String::new()
-        }
-    }
-
-    /// Their text; `None` where it does not show them whole.
-    pub(crate) fn whole(&self) -> Option<&str> {
-        let read = self.read();
-        (read.hidden == Bytes::new(0)).then_some(read.text.as_str())
-    }
-
-    /// Their text, however long; `None` where they cannot be read.
-    pub(crate) fn full(&self) -> Option<Cow<'_, str>> {
-        let long = || self.resource.payload_text(usize::MAX).ok().flatten().map(|shown| Cow::Owned(shown.text));
-        self.whole().map(Cow::Borrowed).or_else(long)
-    }
-}
-
-impl ArgsShown for Args<'_> {
-    fn text(&self) -> &str {
-        &self.read().text
-    }
-
-    fn hidden(&self) -> Bytes<u32> {
-        self.read().hidden
-    }
-}
-
-impl core::fmt::Debug for Args<'_> {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        f.debug_struct("Args").field("read", &self.read.get().is_some()).finish_non_exhaustive()
-    }
-}
-
-impl ArgsText {
-    fn of(resource: &Resource<'_>) -> Self {
-        match resource.payload_text(APPROVAL_ARGS_MAX) {
-            Ok(Some(shown)) if shown.cut => {
-                // Only the whole text tells its length.
-                let whole = resource.payload_text(usize::MAX).ok().flatten();
-                let hidden = whole.as_ref().and_then(|whole| whole.text.as_bytes().get(shown.text.len()..));
-                Self {
-                    hidden: hidden.map_or(Bytes::new(u32::MAX), size),
-                    text: shown.text,
-                }
-            }
-            Ok(Some(shown)) => Self { text: shown.text, hidden: Bytes::new(0) },
-            Ok(None) => Self { text: String::new(), hidden: Bytes::new(0) },
-            Err(e) => {
-                let carried = resource.payload.as_ref().and_then(|payload| payload.bytes().ok());
-                Self {
-                    text: format!("(arguments not readable: {e})"),
-                    hidden: carried.map_or(Bytes::new(1), |bytes| size(&bytes).max(Bytes::new(1))),
-                }
-            }
-        }
-    }
-}
-
-/// How long `bytes` are, or the most that fits.
-fn size(bytes: &[u8]) -> Bytes<u32> {
-    Bytes::new(u32::try_from(bytes.len()).unwrap_or(u32::MAX))
 }
 
 /// Whether the call of `resource` at `path` with `args` asks the person even where the policy allows it.
