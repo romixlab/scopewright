@@ -3,7 +3,7 @@
 use crate::{TALL, panel, power};
 use egui::accesskit::Role;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_audio_in::FakeEndpoint;
 use futures_lite::future::block_on;
 use std::time::Duration;
@@ -100,6 +100,35 @@ fn a_current_shows_in_amperes() {
     let mut h = panel(&bench);
     fed(&mut h, "the current", || bench.power.plug().measure(Fixed::new(120)), |h| shows(h, "0.120"));
     assert!(shows(&h, " A"));
+}
+
+/// The rows as they stand: where each has its button, and how many are said to be live, silent and away.
+fn rows<S>(h: &Harness<'_, S>) -> (Vec<(String, egui::Rect)>, [usize; 3]) {
+    let buttons = h.query_all_by_role(Role::Button);
+    let named = buttons.filter_map(|button| Some((button.accesskit_node().label()?, button.rect())));
+    let words = ["live", "not listening", "not connected"].map(|word| h.query_all_by_label(word).count());
+    (named.filter(|(name, _)| name.starts_with("Record ")).collect(), words)
+}
+
+/// A stream that ends while its device is there is opened again each second: no row changes its word or moves.
+#[test]
+fn a_stream_that_ends_and_opens_again_moves_no_row() {
+    let bench = Bench::new();
+    let mut h = panel(&bench);
+    let opens = || bench.power.ticks().opens().get();
+    fed(&mut h, "the stream opened again", || {}, |_| opens() >= 2);
+    fed(&mut h, "the rows as they stand", || {}, |h| rows(h).1[0] > 0);
+    let (stood, until) = (rows(&h), opens() + 2);
+    assert!(stood.0.iter().any(|(name, _)| name.contains("ticks")), "the stream has a row: {:?}", stood.0);
+    fed(
+        &mut h,
+        "two more ends",
+        || {},
+        |h| {
+            assert_eq!(rows(h), stood, "the rows stand still");
+            opens() >= until
+        },
+    );
 }
 
 #[test]

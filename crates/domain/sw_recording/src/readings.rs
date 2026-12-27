@@ -34,6 +34,8 @@ use ww_si::{Millis, Nanos};
 
 /// Why an input of a device that is away is not read or set.
 const AWAY: &str = "the device of this input is not connected";
+/// Why an input whose device is there gives no reading.
+const ENDED: &str = "the stream of this input ended before it gave a reading";
 /// Why a time between readings is refused.
 const EVERY: &str = "a reading takes 10 ms to 60 s";
 /// The name of the work that reads what the recordings of the inputs hold.
@@ -219,6 +221,7 @@ impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {
             InputState::Held => Err(CallError::Api(SessionError::InUse)),
             // one that waits may be read already: its device is back on another port
             InputState::Absent | InputState::Waiting if reading.channels.is_empty() => Err(Error::unavailable(AWAY).into()),
+            InputState::Closed if reading.channels.is_empty() => Err(Error::unavailable(ENDED).into()),
             _ => Ok(reading),
         }
     }
@@ -310,6 +313,11 @@ struct Follower<H> {
     ask: Ask,
     /// The readings of the device; `None` while it is away.
     readings: Option<ItemStream<SourceReadingOwned>>,
+    /// Whether the stream they come from was heard since it was opened: one that ends then is opened again before
+    /// anything is told of it.
+    was_heard: bool,
+    /// Whether the stream was opened again and nothing was told since: the next reading is also of the time between.
+    is_reopened: bool,
     /// Why it was not read last, so that this is logged once.
     not_read: Option<String>,
     /// The connection the readings come from.
@@ -334,6 +342,8 @@ impl<H: RecordHost> Follower<H> {
             source,
             ask,
             readings: None,
+            was_heard: false,
+            is_reopened: false,
             not_read: None,
             connection: None,
             kept: Kept::Tracks,
@@ -380,6 +390,7 @@ impl<H: RecordHost> Follower<H> {
             opened(&*process, &self.source, input.connection.as_ref(), error);
         }
         self.readings = Some(followed?);
+        self.was_heard = false;
         self.connection = input.connection;
         self.kept = input.kept;
         self.ask.take_over = false;
@@ -397,17 +408,74 @@ impl<H: RecordHost> Follower<H> {
 
     /// The next reading; `None` once the process is gone.
     async fn next(&mut self) -> Option<SourceReadingOwned> {
-        if let Some(readings) = &mut self.readings {
-            match readings.next().await {
-                Some(Ok(reading)) if self.is_mounted() => return self.complete(reading).await,
+        while let Some(readings) = &mut self.readings {
+            let next = readings.next().await;
+            let is_mounted = self.is_mounted();
+            match next {
+                Some(Ok(mut reading)) if is_mounted => {
+                    if core::mem::take(&mut self.is_reopened) {
+                        reading.over = SessionSpan::new(reading.at.raw().saturating_sub(self.told.raw()).max(0));
+                    }
+                    self.was_heard = reading.state == InputState::Listening;
+                    return self.complete(reading).await;
+                }
                 // the device left its role; its streams need not end by that
-                Some(Ok(_)) => {}
-                Some(Err(error)) => not_told(self.source.role.0.as_str(), &error),
+                Some(Ok(_)) => self.was_heard = false,
+                Some(Err(error)) => {
+                    self.was_heard = false;
+                    not_told(self.source.role.0.as_str(), &error);
+                }
                 None => {}
             }
             self.readings = None;
+            if !is_mounted {
+                return self.unread().await;
+            }
+            if self.was_heard && !self.reopened().await? {
+                return self.unread().await;
+            }
         }
         self.away().await
+    }
+
+    /// Opens the stream of a device that is there again, after it ended: at once, or a second after it was opened last.
+    /// Nothing is told meanwhile, so the input stands as it did. False once the device left or does not open it.
+    async fn reopened(&mut self) -> Option<bool> {
+        loop {
+            let look = self.looks_at();
+            let clock = Arc::clone(self.process.upgrade()?.clock());
+            let next = clock.now().raw().saturating_add(self.every());
+            clock.sleep_until(SessionTime::new(Nanos::new(next.min(look)))).await;
+            if !self.is_mounted() {
+                return Some(false);
+            }
+            let process = self.process.upgrade()?;
+            let now = process.clock().now();
+            if now.raw() >= look {
+                self.look(&process, now).await;
+                self.is_reopened = self.readings.is_some();
+                return Some(self.is_reopened);
+            }
+        }
+    }
+
+    /// The time between two readings, in nanoseconds.
+    fn every(&self) -> i64 {
+        i64::from(self.ask.every.get()).saturating_mul(1_000_000)
+    }
+
+    /// When its device is looked for next, in nanoseconds of the session.
+    fn looks_at(&self) -> i64 {
+        self.looked.raw().saturating_add(LOOK_AGAIN.get())
+    }
+
+    /// Looks for its device `now` and reads it if it is there; one that still refuses is asked again next time.
+    async fn look(&mut self, process: &Arc<H>, now: SessionTime) {
+        self.looked = now;
+        let cx = self.cx;
+        if let Err(error) = self.start(process, &cx).await {
+            self.not_read(&error);
+        }
     }
 
     /// Whether the device it reads is still the one under the role.
@@ -422,26 +490,29 @@ impl<H: RecordHost> Follower<H> {
     /// The reading of an input whose device is away: at the time of the next one, or as soon as the device is back,
     /// which is looked for about once a second.
     async fn away(&mut self) -> Option<SourceReadingOwned> {
-        let due = self.told.raw().saturating_add(i64::from(self.ask.every.get()).saturating_mul(1_000_000));
-        let (process, now) = loop {
-            let look = self.looked.raw().saturating_add(LOOK_AGAIN.get());
+        let due = self.told.raw().saturating_add(self.every());
+        loop {
+            let look = self.looks_at();
             // the process is not kept over the wait
             let wait = self.process.upgrade()?.clock().sleep_until(SessionTime::new(Nanos::new(due.min(look))));
             wait.await;
             let process = self.process.upgrade()?;
             let now = process.clock().now();
             if now.raw() >= look {
-                self.looked = now;
-                let cx = self.cx;
-                // a device that still refuses is asked again next time
-                if let Err(error) = self.start(&process, &cx).await {
-                    self.not_read(&error);
-                }
+                self.look(&process, now).await;
             }
             if now.raw() >= due || self.readings.is_some() {
-                break (process, now);
+                break;
             }
-        };
+        }
+        self.unread().await
+    }
+
+    /// The reading of an input that is not read now: its device is away, or there and gives nothing.
+    async fn unread(&mut self) -> Option<SourceReadingOwned> {
+        self.is_reopened = false;
+        let process = self.process.upgrade()?;
+        let now = process.clock().now();
         let is_there = connection(&*process, self.source.role.0.as_str()).is_some();
         let reading = SourceReadingOwned {
             source: self.source.clone(),

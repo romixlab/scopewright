@@ -139,7 +139,7 @@ use ve_widget::{FrameSpec, Owner, Widget, WidgetInfo};
 
 // what a drawing offers, in the menus of the selection (PLAT-79)
 
-pub use app_bar::{AppBar, WindowTools, app_bar, has_timeline, window_tools};
+pub use app_bar::{AppBar, WindowTools, app_bar, has_timeline, settle_app_bar, window_tools};
 pub use demo_leave::{allow_demo, demo_plays_over, end_demo};
 pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
 pub use glide::glide_to_runs;

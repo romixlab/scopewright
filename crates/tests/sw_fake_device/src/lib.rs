@@ -80,6 +80,7 @@ mod meter;
 mod numbers;
 mod plug;
 mod store;
+mod ticks;
 mod uart;
 
 use futures_lite::stream;
@@ -268,6 +269,7 @@ pub use meter::{FakeMeter, FakeMeterApi, FakeRail, Limits, RAILS, RailApi, Suppl
 pub use numbers::{FakeNumbers, FakeNumbersApi, NUMBERED_SESSION, SAMPLE_STEP, SAMPLE_T0, sample_time};
 pub use plug::FakePlug;
 pub use store::{FakeStore, StoreApi, StoreCalls};
+pub use ticks::FakeTicks;
 pub use uart::{BREAKS_MAX, FakeUart, SENT_MAX, UARTS};
 
 /// One power cycle the fake ran.
@@ -314,6 +316,7 @@ struct State {
     store: FakeStore,
     banks: Vec<BankCell>,
     mode: Mutex<Mode>,
+    ticks: FakeTicks,
 }
 
 impl Default for State {
@@ -328,6 +331,7 @@ impl Default for State {
             store: FakeStore::default(),
             banks,
             mode: Mutex::new(Mode::Off),
+            ticks: FakeTicks::default(),
         }
     }
 }
@@ -466,7 +470,7 @@ impl FakePortwrightLocal for Served {
     }
 
     async fn ticks(&self, _cx: &CallContext) -> Result<ItemStream<u32>, Error> {
-        Ok(item_stream(stream::iter((1..=TICKS).map(Ok))))
+        self.0.ticks.open()
     }
 
     async fn set_mode(&self, _cx: &CallContext, mode: Mode, limit: Option<u16>) -> Result<Mode, CallError<FakeError>> {
@@ -517,6 +521,11 @@ impl FakePortwright {
     /// Its plug.
     pub fn plug(&self) -> &FakePlug {
         &self.state.plug
+    }
+
+    /// Its stream `ticks`, which ends each time it is opened.
+    pub fn ticks(&self) -> &FakeTicks {
+        &self.state.ticks
     }
 
     /// Its consoles, as `console[0]`, `console[1]`.

@@ -18,7 +18,8 @@ pub trait InputReadings: Send + Sync {
     /// those.
     fn info(&self) -> BoxFuture<'_, Result<InputInfoOwned, ReadingsError>>;
 
-    /// Its levels, one reading every `every`, until the stream is dropped. The first follower opens the input and the
+    /// Its levels, one reading every `every`, until the stream is dropped or the device ends its own: whether the device
+    /// left by that is for the caller to find out. The first follower opens the input and the
     /// last one closes it; while it records, the readings come from the stream the recording opened. An input another
     /// program uses gives a reading that says so, or is taken from it with `take_over`.
     fn follow(&self, every: Millis<u32>, take_over: bool) -> BoxFuture<'_, Result<ItemStream<SourceReadingOwned>, ReadingsError>>;
