@@ -1,10 +1,12 @@
 //! Pictures of the Agent panel in each of its states and widths, dark and light (AI-38).
 
+use super::looked::Look as Found;
 use super::panel::Now;
-use super::{Last, Place, StartPage};
+use super::shared::Pc;
+use super::{Last, StartPage};
 use egui::{Theme, vec2};
 use egui_kittest::{Harness, SnapshotResults};
-use sw_agent::{KeptHere, NotFound, Preset, Remote, TileId};
+use sw_agent::{FarPrograms, KeptHere, NotFound, Preset, Remote, TileId};
 use sw_ui_testkit::snapshot_options;
 
 /// A picture of the panel.
@@ -57,8 +59,9 @@ fn there() -> Look {
         command: "codex".to_owned(),
         folder: "~/bring-up".to_owned(),
     };
-    look.page.picks.place = Place::There;
-    look.page.picks.far = remote.clone();
+    look.page.picks.pc = Some(Pc { host: remote.host.clone(), folder: remote.folder.clone() });
+    look.page.there = Some(Found::Has(FarPrograms::new(vec![Preset::Claude, Preset::Codex, Preset::Gemini])));
+    look.page.known.hosts = ["build-1", "build-2", "scope-pi", "desk"].map(str::to_owned).into();
     look.page.known.remotes = vec![remote.clone()];
     look.last = Some(Last {
         tile: TileId(7),
@@ -71,9 +74,23 @@ fn there() -> Look {
     look
 }
 
+/// The other PC lacks a program.
+fn missing_there() -> Look {
+    let mut look = there();
+    look.page.there = Some(Found::Has(FarPrograms::new(vec![Preset::Claude, Preset::Codex])));
+    look
+}
+
+/// The app got into the other PC only with a question.
+fn asks() -> Look {
+    let mut look = there();
+    look.page.there = Some(Found::Asks);
+    look
+}
+
 /// Takes the picture `name` of `look`, `width` points wide in `theme`, into the `taken` ones.
 fn picture(taken: &mut SnapshotResults, name: &str, (width, theme): (f32, Theme), look: Look) {
-    let mut h = Harness::builder().with_size(vec2(width, 460.0)).wgpu().build_ui_state(
+    let mut h = Harness::builder().with_size(vec2(width, 600.0)).wgpu().build_ui_state(
         |ui, look: &mut Look| {
             let now = Now { last: look.last.as_ref(), starts: &look.starts };
             let _asked = look.page.panel(ui, &now, &mut look.is_open);
@@ -99,10 +116,12 @@ fn the_panel_fits_its_widths() {
 
 #[test]
 fn every_state_has_its_words() {
-    let looks: [(&str, fn() -> Look); 5] = [
+    let looks: [(&str, fn() -> Look); 7] = [
         ("missing", missing),
         ("starting", || Look { starts: vec![Preset::Claude], ..day() }),
         ("there", there),
+        ("there_missing", missing_there),
+        ("there_asks", asks),
         ("open", || Look { is_open: true, ..there() }),
         ("first", || Look { last: None, ..day() }),
     ];

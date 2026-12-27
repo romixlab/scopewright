@@ -1,15 +1,15 @@
-//! The left panel that starts an agent in a tile (AI-38): a card for the last conversation, a tile per program, a line with the
-//! folder and the PC, and the way to the start page. It draws a [StartPage] of its own in short, and starts nothing itself: the tile it
-//! asks for does.
+//! The left panel that starts an agent in a tile (AI-38): the PC it runs on, a card for the last conversation, a tile per
+//! program, a line with the folder and the PC, and the way to the start page. It draws a [StartPage] of its own in short, and
+//! starts nothing itself: the tile it asks for does.
 
 use super::cards::{self, GoOn, State, Tile};
-use super::remote::{command_of, line_of};
-use super::shared;
+use super::remote::line_of;
 #[cfg(not(target_arch = "wasm32"))]
 use super::shared::Project;
+use super::shared::{self, Pc};
 use super::{Choice, Last, Place, StartPage};
 use egui::{Align, Layout, Ui};
-use sw_agent::{KeptHere, Preset, Remote, TileId};
+use sw_agent::{KeptHere, Preset, TileId};
 use sw_commands::Commands;
 use sw_panels::Api;
 use ve_theme::icons::ph;
@@ -100,7 +100,10 @@ impl StartPanel {
         let starts: [Preset; 0] = [];
         let now = Now { last: last.as_ref(), starts: &starts };
         let (page, is_open) = (&mut self.page, &mut self.is_place_open);
-        page.on_shared(&ctx, Some(&project), |page| scroll.show(ui, |ui| page.panel(ui, &now, is_open)).inner)
+        let asked = page.on_shared(&ctx, Some(&project), |page| scroll.show(ui, |ui| page.panel(ui, &now, is_open)).inner);
+        #[cfg(not(target_arch = "wasm32"))]
+        page.look_there((&self.commands, &self.api, &ctx));
+        asked
     }
 
     /// Looks at this PC once the panel opens, shows another project, or this PC's file changed, and as the person comes back
@@ -168,6 +171,8 @@ impl StartPage {
     /// Draws the panel as things stand `now`; `is_open` tells whether the fields of the folder and the PC are open.
     pub(super) fn panel(&mut self, ui: &mut Ui, now: &Now<'_>, is_open: &mut bool) -> Option<StartAsk> {
         let gap = Tokens::of_ui(ui).space.m;
+        self.pcs_ui(ui);
+        ui.add_space(gap);
         let mut asked = self.last_ui(ui, now.last);
         ui.add_space(gap);
         ui.horizontal(|ui| {
@@ -179,14 +184,16 @@ impl StartPage {
                 }
             });
         });
-        let does = format!("Opens a tile and starts it there, in {}", self.whole_place());
+        let pc = self.picks.pc.as_ref().map(Pc::short);
         let tile = |preset| Tile {
             preset,
             state: self.state(preset, now.starts),
+            pc: pc.as_deref(),
             off: self.off_picked(preset),
-            does: &does,
+            does: self.does(preset),
         };
-        if let Some(preset) = cards::tiles(ui, &PRESETS.map(tile)) {
+        let clicked = cards::tiles(ui, &PRESETS.map(tile));
+        if let Some(preset) = clicked {
             asked = self.start(preset);
         }
         ui.add_space(gap);
@@ -222,13 +229,20 @@ impl StartPage {
     /// What the tile of `preset` says, while a program of each of `starts` starts.
     fn state(&self, preset: Preset, starts: &[Preset]) -> State {
         let is_missing = matches!(self.found(preset), Some(Err(_)));
-        match (self.picks.place, preset.install_page()) {
+        match (&self.picks.pc, preset.install_page()) {
             _ if self.build.0.is_some() => State::Plain,
             _ if starts.contains(&preset) => State::Starting,
-            (Place::There, _) if runs_there(preset) => State::There,
-            (Place::There, _) => State::HereOnly,
-            (Place::Here | Place::Same, Some(page)) if is_missing => State::Missing(page),
-            (Place::Here | Place::Same, _) => State::Plain,
+            (Some(pc), _) => self.state_there(pc, preset),
+            (None, Some(page)) if is_missing => State::Missing(page),
+            (None, _) => State::Plain,
+        }
+    }
+
+    /// What a click on the tile of `preset` does.
+    fn does(&self, preset: Preset) -> String {
+        match &self.picks.pc {
+            Some(pc) => self.does_there(pc, preset),
+            None => format!("Opens a tile and starts it there, in {}", self.whole_place()),
         }
     }
 
@@ -237,36 +251,18 @@ impl StartPage {
         if self.build.0.is_some() {
             return self.build.0;
         }
-        if self.picks.place == Place::Here {
-            let missing = "Its program was not found on this PC. Get it tells how to install it; All settings tells where the app looked";
-            return self.off(preset).map(|off| if self.state(preset, &[]) == State::Plain { off } else { missing });
+        if let Some(pc) = &self.picks.pc {
+            return self.off_there(pc, preset);
         }
-        if !runs_there(preset) {
-            return Some("On another PC the app starts Claude, Codex, or a command you type under All settings");
-        }
-        self.far_off().or_else(|| self.far_of(preset).check().err().map(sw_agent::RemoteError::text))
-    }
-
-    /// `preset` on the picked PC: as it was started there last, else by its own command, in the folder set.
-    fn far_of(&self, preset: Preset) -> Remote {
-        let draft = &self.picks.far;
-        let is_it = |remote: &&Remote| remote.preset == preset && remote.host == draft.host;
-        let new = || Remote {
-            name: String::new(),
-            preset,
-            command: command_of(preset).to_owned(),
-            ..draft.clone()
-        };
-        let known = || self.known.remotes.iter().rev().find(is_it).cloned();
-        let remote = Some(draft).filter(is_it).cloned().or_else(known).unwrap_or_else(new);
-        Remote { folder: draft.folder.clone(), ..remote }
+        let missing = "Its program was not found on this PC. Get it tells how to install it; All settings tells where the app looked";
+        self.off(preset).map(|off| if self.state(preset, &[]) == State::Plain { off } else { missing })
     }
 
     /// Asks for `preset` in a new tile, where the panel starts agents.
     fn start(&mut self, preset: Preset) -> Option<StartAsk> {
-        let place = self.picks.place;
-        if place == Place::There {
-            self.picks.far = self.far_of(preset);
+        let place = self.place();
+        if let Some(pc) = &self.picks.pc {
+            self.picks.far = self.far_of(pc, preset);
         }
         match new_tile() {
             Ok(tile) => Some(StartAsk(What::Start(tile, Choice { preset, resumes: false, place }))),
@@ -278,14 +274,9 @@ impl StartPage {
     }
 }
 
-/// Whether the panel starts `preset` on another PC.
-const fn runs_there(preset: Preset) -> bool {
-    matches!(preset, Preset::Claude | Preset::Codex)
-}
-
 #[cfg(test)]
 mod tests {
-    use super::{Last, Place, Preset, StartPage, State, place_of, whole};
+    use super::{Last, Pc, Place, Preset, StartPage, State, place_of, whole};
     use crate::start::{Build, WEB};
     use sw_agent::{KeptHere, Remote, TileId};
 
@@ -299,21 +290,20 @@ mod tests {
         }
     }
 
+    fn build() -> Pc {
+        Pc { host: "build".to_owned(), folder: "~/new".to_owned() }
+    }
+
     #[test]
-    fn an_agent_starts_on_the_picked_pc_as_it_did_before_in_the_folder_set() {
+    fn a_click_starts_the_program_on_the_picked_pc() {
         let mut page = StartPage { is_known: true, ..StartPage::default() };
-        page.known.remotes = vec![on("build", Preset::Codex, "~/bin/codex"), on("lab", Preset::Codex, "codex")];
-        page.picks.place = Place::There;
-        page.picks.far = Remote {
-            folder: "~/new".to_owned(),
-            ..on("build", Preset::Other, "aider")
-        };
-        let codex = page.far_of(Preset::Codex);
-        assert_eq!((codex.command.as_str(), codex.folder.as_str()), ("~/bin/codex", "~/new"));
-        let claude = page.far_of(Preset::Claude);
-        assert_eq!((claude.host.as_str(), claude.command.as_str(), claude.name.as_str()), ("build", "claude", ""));
-        assert_eq!(page.off_picked(Preset::Codex), None);
-        assert!(page.off_picked(Preset::Shell).expect("no shell there").contains("All settings"));
+        page.picks.pc = Some(build());
+        for preset in super::PRESETS {
+            let asked = page.start(preset).expect("a tile for it");
+            assert!(matches!(asked.0, super::What::Start(_, choice) if choice.preset == preset && choice.place == Place::There));
+            let far = &page.picks.far;
+            assert_eq!((far.host.as_str(), far.preset, far.folder.as_str()), ("build", preset, "~/new"));
+        }
     }
 
     #[test]
@@ -326,17 +316,18 @@ mod tests {
         assert!(matches!(page.state(Preset::Codex, &[]), State::Missing(page) if page.starts_with("https://")));
         assert_eq!(page.state(Preset::Claude, &[]), State::Plain);
         assert_eq!(page.state(Preset::Claude, &[Preset::Claude]), State::Starting);
-        page.picks.place = Place::There;
+        page.picks.pc = Some(build());
         assert_eq!(page.state(Preset::Codex, &[]), State::There, "what is missing here may be there");
-        assert_eq!(page.state(Preset::Shell, &[]), State::HereOnly);
+        assert_eq!(page.state(Preset::Shell, &[]), State::There);
+        assert_eq!(page.off_picked(Preset::Codex), None);
     }
 
     #[test]
     fn in_a_browser_every_start_says_that_programs_run_in_the_installed_app() {
         let mut page = StartPage { build: Build(Some(WEB)), ..StartPage::default() };
-        for place in [Place::Here, Place::There] {
-            page.picks.place = place;
-            assert!(super::PRESETS.iter().all(|preset| page.off_picked(*preset) == Some(WEB)), "{place:?}");
+        for pc in [None, Some(build())] {
+            page.picks.pc = pc;
+            assert!(super::PRESETS.iter().all(|preset| page.off_picked(*preset) == Some(WEB)), "{:?}", page.place());
         }
         let kept = KeptHere { preset: Some(Preset::Claude), ..KeptHere::default() };
         assert_eq!(page.off_last(&Last { tile: TileId(1), kept }), Some(WEB));

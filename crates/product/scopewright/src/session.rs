@@ -170,6 +170,9 @@ impl Session {
             };
             let runtime = Arc::new(runtime);
             let (mut session, problem) = Self::for_this_user_running(root, limits, runtime.tasks());
+            if let Some(home) = std::env::home_dir() {
+                session.commands.agents().offer_hosts_of(home.join(".ssh/config"));
+            }
             let calls = im_promise::Runtime::tokio(runtime.handle().clone(), im_promise::Wake::None, calls);
             session.runtime = Some(runtime);
             let problems: Vec<String> = failed.into_iter().chain(problem).collect();

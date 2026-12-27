@@ -1,21 +1,18 @@
-//! The last line of the Agent panel (AI-38): the folder and the PC an agent starts on, in words. A click opens the fields that
-//! change them.
+//! The last line of the Agent panel (AI-38): the folder and the PC a program starts on, in words. A click opens the field of the
+//! folder.
 
+use super::StartPage;
 use super::cards::{left_middle, words_of};
-use super::{Place, StartPage, field};
 use egui::{Rect, Sense, Ui, Vec2, WidgetInfo, WidgetType, vec2};
-use sw_agent::Remote;
 use ve_theme::icons::{IconImage, ph};
-use ve_theme::{Tip, Tokens, UiExt as _, brand_font};
+use ve_theme::{Tip, Tokens, brand_font};
 
-/// What this PC is called.
-const HERE: &str = "This PC";
 /// The side of the line's icon and of its caret, points.
 const ICON: f32 = 14.0;
 const CARET: f32 = 12.0;
 
 impl StartPage {
-    /// Draws the line, and the fields under it while the person has them open.
+    /// Draws the line, and the folder's field under it while the person has it open.
     pub(super) fn place_ui(&mut self, ui: &mut Ui, is_open: &mut bool) {
         *is_open ^= self.place_line(ui, *is_open);
         if !*is_open {
@@ -25,20 +22,19 @@ impl StartPage {
         let edge = egui::Stroke::new(tokens.stroke.thin, tokens.colors.line);
         let frame = egui::Frame::new().fill(tokens.colors.bg).stroke(edge).corner_radius(tokens.radius.m);
         frame.inner_margin(tokens.space.m).show(ui, |ui| {
-            if self.picks.place == Place::Here {
-                self.folder_ui(ui);
+            if self.picks.pc.is_some() {
+                self.pc_folder_ui(ui);
             } else {
-                self.far_folder_ui(ui);
+                self.folder_ui(ui);
             }
-            self.pcs_ui(ui);
         });
     }
 
     /// The folder and the PC, short: "bring-up" and "build". The folder on another PC may be the home folder there.
     fn place_words(&self) -> (&str, String) {
-        let (folder, pc) = match self.picks.place {
-            Place::There => (self.picks.far.folder.trim(), self.picks.far.short_host()),
-            Place::Here | Place::Same => (self.folder.trim(), "this PC".to_owned()),
+        let (folder, pc) = match &self.picks.pc {
+            Some(pc) => (pc.folder.trim(), pc.short()),
+            None => (self.folder.trim(), "this PC".to_owned()),
         };
         let last = folder.trim_end_matches(['/', '\\']).rsplit(['/', '\\']).next();
         (last.filter(|last| !matches!(*last, "" | "~")).unwrap_or("home folder"), pc)
@@ -46,14 +42,14 @@ impl StartPage {
 
     /// The folder and the PC, whole, for a tooltip.
     pub(super) fn whole_place(&self) -> String {
-        match self.picks.place {
-            Place::There => {
-                let folder = self.picks.far.folder.trim();
+        match &self.picks.pc {
+            Some(pc) => {
+                let folder = pc.folder.trim();
                 let folder = if folder.is_empty() { "the home folder" } else { folder };
-                format!("{folder} on {}", self.picks.far.host.trim())
+                format!("{folder} on {}", pc.host)
             }
-            Place::Here | Place::Same if self.folder.trim().is_empty() => "the project's folder on this PC".to_owned(),
-            Place::Here | Place::Same => format!("{} on this PC", self.folder.trim()),
+            None if self.folder.trim().is_empty() => "the project's folder on this PC".to_owned(),
+            None => format!("{} on this PC", self.folder.trim()),
         }
     }
 
@@ -77,7 +73,7 @@ impl StartPage {
                 let ring = egui::Stroke::new(tokens.stroke.thick, colors.focus);
                 ui.painter().rect_stroke(rect, tokens.radius.m, ring, egui::StrokeKind::Inside);
             }
-            let (is_here, muted) = (self.picks.place != Place::There, colors.text_muted);
+            let (is_here, muted) = (self.picks.pc.is_none(), colors.text_muted);
             let side = |x: f32, side: f32| Rect::from_center_size(egui::pos2(x, rect.center().y), Vec2::splat(side));
             let icon = side(rect.left() + ICON / 2.0, ICON);
             let sign = if is_here { ph::FOLDER } else { ph::DESKTOP };
@@ -93,52 +89,19 @@ impl StartPage {
             ui.painter().galley(left_middle(room, words.size().y), words, colors.text);
         }
         let does = if is_open {
-            "A click closes the fields"
+            "A click closes the field of the folder"
         } else {
-            "A click opens both for a change"
+            "A click opens the folder for a change; Runs on above picks the PC"
         };
         let about = format!("Agents start in {}. {does}", self.whole_place());
         Tip::new("Folder and PC").text(about).show(response).clicked()
-    }
-
-    /// Draws the PCs an agent may run on: this one, and those where one was started before.
-    fn pcs_ui(&mut self, ui: &mut Ui) {
-        ui.muted_label("Runs on");
-        let mut known: Vec<&Remote> = Vec::new();
-        for remote in self.known.remotes.iter().rev() {
-            if known.iter().all(|other| other.host != remote.host) {
-                known.push(remote);
-            }
-        }
-        let picks = &mut self.picks;
-        let is_here = picks.place != Place::There;
-        let about = "The agent runs on this PC";
-        if Tip::new(HERE).text(about).show(ui.selectable_label(is_here, HERE)).clicked() {
-            picks.place = Place::Here;
-        }
-        for remote in &known {
-            let (host, is_it) = (remote.host.trim(), !is_here && picks.far.host == remote.host);
-            let about = "The agent runs there, over ssh, and works on this project";
-            if Tip::new(host).text(about).show(ui.selectable_label(is_it, host)).clicked() && !is_it {
-                picks.far = (*remote).clone();
-                picks.place = Place::There;
-            }
-        }
-        if known.is_empty() {
-            ui.muted_label("A PC where you started an agent before shows here. All settings has the fields for the first one.");
-        }
-    }
-
-    /// Draws the folder on the other PC.
-    pub(super) fn far_folder_ui(&mut self, ui: &mut Ui) {
-        let tip = "The folder on that PC the command starts in; ~ is your home folder there";
-        field(ui, &mut self.picks.far.folder, ("Folder there", "Your home folder there", tip));
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{Place, StartPage};
+    use super::StartPage;
+    use crate::start::shared::Pc;
 
     #[test]
     fn the_line_names_the_folder_and_the_pc_short() {
@@ -148,13 +111,17 @@ mod tests {
         };
         assert_eq!(page.place_words(), ("bring-up", "this PC".to_owned()));
         assert_eq!(page.whole_place(), "/work/portwright/bring-up/ on this PC");
-        page.picks.place = Place::There;
-        page.picks.far.host = "ann@lab-pc.example.org".to_owned();
+        let on = |folder: &str| {
+            Some(Pc {
+                host: "ann@lab-pc.example.org".to_owned(),
+                folder: folder.to_owned(),
+            })
+        };
         for home in ["", "~", "~/"] {
-            page.picks.far.folder = home.to_owned();
+            page.picks.pc = on(home);
             assert_eq!(page.place_words(), ("home folder", "lab-pc".to_owned()), "{home:?}");
         }
-        page.picks.far.folder = "~/bench".to_owned();
+        page.picks.pc = on("~/bench");
         assert_eq!(
             (page.place_words().0, page.whole_place()),
             ("bench", "~/bench on ann@lab-pc.example.org".to_owned())
