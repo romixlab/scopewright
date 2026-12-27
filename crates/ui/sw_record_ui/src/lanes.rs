@@ -232,11 +232,7 @@ impl Drawing<'_> {
         let caption = ui.muted_label(words);
         Tip::new(name.as_str()).text(self.about).show(caption);
         let size = vec2(ui.available_width(), HEIGHT);
-        PanelLane::new(&name, item)
-            .size(size)
-            .about(self.about)
-            .refused(self.refused)
-            .show(ui, self.host);
+        PanelLane::new(&name, item).size(size).about(self.about).refused(self.refused).show(ui, self.host);
     }
 }
 
@@ -340,7 +336,12 @@ mod tests {
     fn a_sound_is_no_quantity() {
         let bench = Bench::new();
         let mut lanes = lanes_of(&bench);
-        let level = ChannelReadingOwned::Level { peak: None, average: None, held: None, over: ww_si::Count::new(0) };
+        let level = ChannelReadingOwned::Level {
+            peak: None,
+            average: None,
+            held: None,
+            over: ww_si::Count::new(0),
+        };
         lanes.take(&reading(at(1), vec![level], None));
         assert!(lanes.inputs.is_empty());
         assert_eq!(gaps(&bench, 0), None, "it has no track");

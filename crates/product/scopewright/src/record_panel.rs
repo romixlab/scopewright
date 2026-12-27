@@ -7,6 +7,7 @@ use std::collections::BTreeSet;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_audio_in_ui::{Knobs, SettingsPage, SoundParts};
 use sw_commands::{Commands, Keeper};
+use sw_panels::{Home, LaneHost, LaneLooks};
 use sw_record_ui::{RecordPanel, Ticks, Way};
 use sw_settings::RecordSettings;
 use ve_app::Shell;
@@ -20,6 +21,8 @@ const HEIGHT_MIN: f32 = 160.0;
 /// The tool: the panel, and the system's settings page it opens.
 pub(crate) struct RecordTool {
     panel: RecordPanel,
+    /// The window of the panel, whose GPU its lanes draw with; nowhere before the first poll.
+    home: Home,
     page: SettingsPage,
     /// A click asked for the Devices page.
     asks_devices: bool,
@@ -29,8 +32,12 @@ impl RecordTool {
     /// The panel of `commands`' window, calling through `api`.
     pub(crate) fn new(commands: &Commands, api: sw_panels::Api) -> Self {
         let cards = SoundParts::new(api.clone()).with_knobs(Box::new(KeptKnobs(commands.keeper())));
+        let home = Home::default();
+        let lanes = LaneHost::new(commands.clone(), home.clone(), LaneLooks::default());
+        let panel = RecordPanel::new(api, vec![Box::new(cards)]);
         Self {
-            panel: RecordPanel::new(api, vec![Box::new(cards)]).with_ticks(Box::new(KeptTicks(commands.keeper()))),
+            panel: panel.with_ticks(Box::new(KeptTicks(commands.keeper()))).with_lanes(lanes),
+            home,
             page: SettingsPage::default(),
             asks_devices: false,
         }
@@ -38,6 +45,9 @@ impl RecordTool {
 
     /// Follows what records while the panel is hidden too; why the system's settings page did not open, once.
     pub(crate) fn poll(&mut self, ctx: &egui::Context) -> Option<String> {
+        if self.home.ctx().is_none() {
+            self.home.moved(ctx);
+        }
         self.panel.poll(ctx);
         self.page.poll(ctx)
     }

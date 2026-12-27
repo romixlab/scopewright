@@ -138,6 +138,11 @@ fn a_sound_has_its_level_and_no_lane() {
     fed(&mut h, "the button that shows the level", || {}, |h| h.query_by_label("Preview").is_some());
     h.get_by_label("Preview").click_accesskit();
     click_set_up(&mut h, &input);
-    fed(&mut h, "the level in decibels", || bench.release(2), |h| h.query_all_by_label_contains(" dB").next().is_some());
+    fed(
+        &mut h,
+        "the level in decibels",
+        || bench.release(2),
+        |h| h.query_all_by_label_contains(" dB").next().is_some(),
+    );
     assert!(h.query_all_by_label_contains("Average").next().is_none(), "a lane is for a quantity");
 }

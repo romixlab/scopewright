@@ -76,7 +76,9 @@ impl Timed {
     fn measure(&self, h: &mut Harness<'_, Opened>, amps: f32) {
         self.clock.advance(Millis::new(100));
         measure(&self.bench, amps);
-        until(h, "the reading on the lane", |h| newest(h, "current").is_some_and(|newest| near(newest, amps.into())));
+        until(h, "the reading on the lane", |h| {
+            newest(h, "current").is_some_and(|newest| near(newest, amps.into()))
+        });
     }
 
     /// The times of the live value `name` on the session's clock.
@@ -117,7 +119,9 @@ fn reading(amps: f32) -> MeterReading {
 
 /// What the lane `name` says to accessibility; the value before it in the row has the same name.
 fn lane(h: &Harness<'_, Opened>, name: &str) -> Option<String> {
-    let mut said = texts(h).into_iter().filter_map(|line| line.strip_prefix(name)?.strip_prefix(": ").map(str::to_owned));
+    let mut said = texts(h)
+        .into_iter()
+        .filter_map(|line| line.strip_prefix(name)?.strip_prefix(": ").map(str::to_owned));
     said.find(|said| said.contains(" to ") || said.contains(UNREAD))
 }
 
@@ -213,7 +217,9 @@ fn the_lanes_go_on_over_a_new_observation_and_a_restart_of_the_dongle() {
     timed.clock.advance(Millis::new(2_000));
     let restarted = dongle(0.6);
     bench.commands.mount(ROLE, restarted.api()).expect("the role is known");
-    until(&mut h, "the first reading of the restarted dongle", |h| newest(h, "current").is_some_and(|amps| near(amps, 0.6)));
+    until(&mut h, "the first reading of the restarted dongle", |h| {
+        newest(h, "current").is_some_and(|amps| near(amps, 0.6))
+    });
     assert!(spans(&h, "current", (0.3, 0.9)), "a restart: {:?}", lane(&h, "current"));
     assert!(spans(&h, "power", (1.5, 4.5)), "the panel's own power too: {:?}", lane(&h, "power"));
     assert_eq!(timed.gaps("meter.reading"), 2, "nothing was measured while the dongle was away");

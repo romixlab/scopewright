@@ -2,7 +2,7 @@
 
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
-use crate::{inputs, meter, row, setup, trouble, verdict};
+use crate::{inputs, lanes, meter, row, setup, trouble, verdict};
 use egui::{
     Align, CursorIcon, Frame, Layout, Margin, Rect, Response, RichText, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder,
     WidgetInfo, WidgetType, pos2,
@@ -118,6 +118,7 @@ fn large(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned) -> Option
         ask = ask.or(trouble::trouble(ui, drawn, source));
         if inputs::is_input(drawn.shown, source) {
             ui.add_space(tokens.space.m);
+            lanes::lanes(ui, drawn, source);
             ask = ask.or(setup::set_up(ui, drawn, source));
         }
         ask

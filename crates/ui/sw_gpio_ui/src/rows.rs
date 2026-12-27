@@ -327,7 +327,10 @@ impl<'a> Row<'a> {
         let room = ui.available_rect_before_wrap();
         let size = vec2(room.width().max(LANE_LEAST.x), LANE_LEAST.y);
         let place = self.device.place();
-        let item = LiveItem { role: place.role.clone(), name: item_name(&place.path, self.at, "level") };
+        let item = LiveItem {
+            role: place.role.clone(),
+            name: item_name(&place.path, self.at, "level"),
+        };
         let name = format!("{} level over time", self.name);
         // a pin that had a level shows it, and the gap since
         let why = match self.missing("input_level") {
@@ -336,7 +339,11 @@ impl<'a> Row<'a> {
             None => self.pin.is_off().then_some(OFF),
         };
         let mut inner = ui.new_child(UiBuilder::new().max_rect(Rect::from_min_size(room.min, size)));
-        PanelLane::new(&name, &item).words(&LEVEL_WORDS).size(size).refused(why).show(&mut inner, self.device.lanes());
+        PanelLane::new(&name, &item)
+            .words(&LEVEL_WORDS)
+            .size(size)
+            .refused(why)
+            .show(&mut inner, self.device.lanes());
         ui.allocate_space(vec2(room.width().max(0.0), size.y));
     }
 
@@ -405,7 +412,13 @@ mod tests {
         fn new() -> Self {
             let live = Live::new(Count::new(1 << 20), SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
             let feeder = live.follow(ROLE, Millis::new(500));
-            let mut bench = Self { live, feeder, bank: Bank::default(), levels: Levels::default(), frames: 0 };
+            let mut bench = Self {
+                live,
+                feeder,
+                bank: Bank::default(),
+                levels: Levels::default(),
+                frames: 0,
+            };
             bench.set(Mode::Input);
             bench
         }

@@ -5,23 +5,27 @@ use egui::{Id, Pos2, ScrollArea, Theme, Vec2, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use portwright_api::{Ampere, MeterReading, VbusState, Volt};
-use std::sync::Arc;
+use std::future::poll_fn;
+use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::{Arc, Mutex};
+use std::task::{Poll, Waker};
 use sw_actors::{Actors, Settings};
-use sw_api::sw_api_types::RoleOwned;
-use sw_commands::Commands;
+use sw_api::sw_api_types::{RoleOwned, SessionTime};
+use sw_commands::{Commands, Tick};
 use sw_devices::FakeHub;
 use sw_mock_portwright::MockPortwright;
 use sw_mock_portwright::mock::MockState;
 use sw_panel_testkit::{shows, texts, until};
 use sw_portwright_ui::farm::FarmWidget;
-use sw_session_host::{Clock as _, SystemClock, Threads};
+use sw_session_host::{Clock, Threads};
 use sw_ui_testkit::Calls;
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use ve_widget::Widget;
 use ve_widget::context::Context;
 use wire_weaver::CallContext;
+use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
-use ww_si::{Millis, Second};
+use ww_si::{Millis, Nanos, Second};
 use ww_uart::RxChunkOwned;
 
 /// The window's time of a frame. Not longer than the pause between two frames of a wait, so that no deadline of the
@@ -31,11 +35,57 @@ const FRAME: Millis<u32> = Millis::new(4);
 /// The size of the window of most tests: every tile of the rack is in view.
 pub const WINDOW: Vec2 = Vec2::new(1_310.0, 640.0);
 
+/// How far the clocks move on in each frame of [Rack::until].
+const STEP: Millis<u32> = Millis::new(20);
+
+/// The session's clock, which only the test moves. A clone is the same clock.
+#[derive(Clone, Default)]
+struct HandClock(Arc<Hand>);
+
+#[derive(Default)]
+struct Hand {
+    now: AtomicI64,
+    sleepers: Mutex<Vec<Waker>>,
+}
+
+impl HandClock {
+    /// Moves it on by `by`.
+    fn advance(&self, by: Millis<u32>) {
+        self.0.now.fetch_add(i64::from(by.get()) * 1_000_000, Ordering::SeqCst);
+        let sleepers = std::mem::take(&mut *self.0.sleepers.lock().expect("not poisoned"));
+        sleepers.into_iter().for_each(Waker::wake);
+    }
+}
+
+impl Clock for HandClock {
+    fn now(&self) -> SessionTime {
+        SessionTime::new(Nanos::new(self.0.now.load(Ordering::SeqCst)))
+    }
+
+    fn wall_zero(&self) -> Tick {
+        Tick(0)
+    }
+
+    fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
+        let clock = self.clone();
+        Box::pin(poll_fn(move |cx| {
+            // held while the time is read: an advance after it finds the waker
+            let mut sleepers = clock.0.sleepers.lock().expect("not poisoned");
+            if clock.now() >= at {
+                return Poll::Ready(());
+            }
+            sleepers.push(cx.waker().clone());
+            Poll::Pending
+        }))
+    }
+}
+
 /// A session with dongles on a hub, each under the role of its number: `pw0`, `pw1`.
 pub struct Rack {
     pub commands: Commands,
     pub hub: Arc<FakeHub>,
     pub mocks: Vec<MockPortwright>,
+    clock: HandClock,
 }
 
 /// The farm as the app holds it.
@@ -61,13 +111,13 @@ impl Rack {
 
     /// A session whose hub finds nothing.
     pub fn empty() -> Self {
-        let clock = Arc::new(SystemClock::new());
+        let clock = HandClock::default();
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
+        let commands = Commands::new(Arc::new(actors), Arc::new(clock.clone()), Arc::new(Threads), [1; 16]);
         commands.set_widget_kinds(["uart-terminal".to_owned(), "portwright-power".to_owned()]);
         let hub = Arc::new(FakeHub::new());
         commands.use_hub(hub.clone());
-        Self { commands, hub, mocks: Vec::new() }
+        Self { commands, hub, mocks: Vec::new(), clock }
     }
 
     /// Plugs in a dongle in `state` and connects it.
@@ -118,12 +168,18 @@ impl Rack {
         self.mocks[index].with(|state| state.vbus_cycles)
     }
 
-    /// [until] with the clocks of the dongles running: a dongle tells a change only as its own clock moves on.
+    /// Moves the clocks of the session and of the dongles on by `by`.
+    pub fn advance(&self, by: Millis<u32>) {
+        self.clock.advance(by);
+        for mock in &self.mocks {
+            mock.advance(by);
+        }
+    }
+
+    /// [until] with these clocks running: a dongle tells a change only as its own clock moves on.
     pub fn until(&self, h: &mut Window, what: &str, done: impl Fn(&View<'_>) -> bool) {
         until(h, what, |h| {
-            for mock in &self.mocks {
-                mock.advance(Millis::new(20));
-            }
+            self.advance(STEP);
             done(h)
         });
     }

@@ -6,8 +6,8 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{
-    LookupError, MarkerKind, RoleOwned, RunId, SessionId, SessionTime, SourceRefOwned, TapeRun, TargetOwned, TileNumber, TimeRange, TrackId,
-    TrackRef,
+    LookupError, MarkerKind, RoleOwned, RunId, SessionId, SessionTime, SourceRefOwned, TapeRun, TargetOwned, TileNumber, TimeRange,
+    TrackId, TrackRef,
 };
 use sw_capture::Tick;
 use sw_capture_api::Capture as _;
@@ -220,7 +220,9 @@ async fn a_moment_in_a_gap_is_not_recorded() {
     let (view, person) = (bench.served.view(), Bench::person());
     let refused = view.show_target(&person, stretch(track, (Tick(from), Tick(to - 1)))).await;
     assert!(matches!(refused, Err(CallError::Api(ViewError::NotRecorded))), "{refused:?}");
-    view.show_target(&person, stretch(track, (Tick(from), Tick(to)))).await.expect("it reaches the next value");
+    view.show_target(&person, stretch(track, (Tick(from), Tick(to))))
+        .await
+        .expect("it reaches the next value");
 }
 
 #[tokio::test(start_paused = true)]
@@ -250,7 +252,9 @@ async fn a_target_that_is_not_there_is_refused_for_what_it_lacks() {
     let (view, person) = (bench.served.view(), Bench::person());
     let unknown = TrackRef { track: TrackId(1), ..track };
     let refused = view.show_target(&person, stretch(unknown, (tick(7), tick(7)))).await;
-    let Err(CallError::Api(ViewError::Lookup { lookup })) = refused else { panic!("{refused:?}") };
+    let Err(CallError::Api(ViewError::Lookup { lookup })) = refused else {
+        panic!("{refused:?}")
+    };
     assert_eq!(lookup, LookupError::UnknownTrack);
     let backwards = view.show_target(&person, stretch(track, (tick(7), tick(6)))).await;
     assert!(matches!(&backwards, Err(error) if !matches!(error, CallError::Api(_))), "{backwards:?}");
@@ -265,7 +269,9 @@ async fn a_source_shown_opens_the_view_of_its_device_as_its_link_does() {
     let refused = view.show_target(&Bench::agent(), source("pw0")).await;
     assert!(matches!(refused, Err(CallError::Api(ViewError::NotFollowed))), "{refused:?}");
     let unknown = view.show_target(&person, source("pw7")).await;
-    let Err(CallError::Api(ViewError::Lookup { lookup })) = unknown else { panic!("{unknown:?}") };
+    let Err(CallError::Api(ViewError::Lookup { lookup })) = unknown else {
+        panic!("{unknown:?}")
+    };
     assert_eq!(lookup, LookupError::UnknownSource);
     assert!(layouts.widgets(&person).await.expect("readable").is_empty(), "nothing opened yet");
 
@@ -298,7 +304,10 @@ async fn a_lane_is_of_the_project_its_window_shows() {
     let refused = layouts.set_panel_lane(&in_b, TileNumber(3), text("Current"), wanted).await;
     assert!(matches!(refused, Err(CallError::Api(LayoutError::UnknownPanelLane))), "{refused:?}");
     assert_eq!(link.take(), None, "a command of the other project changes nothing");
-    layouts.set_panel_lane(&in_a, TileNumber(3), text("Current"), wanted).await.expect("the lane is there");
+    layouts
+        .set_panel_lane(&in_a, TileNumber(3), text("Current"), wanted)
+        .await
+        .expect("the lane is there");
     assert_eq!(link.take(), Some(wanted));
 
     let of_window = CallContext::local().with_connection(window.connection());

@@ -6,7 +6,7 @@ use egui::accesskit::Role;
 use egui_kittest::kittest::Queryable as _;
 use portwright_api::{Ampere, GuardTrip, VbusState, Volt};
 use sw_mock_portwright::mock::MockState;
-use sw_panel_testkit::{shows, snapshot_options};
+use sw_panel_testkit::{shows, snapshot_options, until};
 use ve_widget::Widget as _;
 use ww_si::Millis;
 
@@ -40,13 +40,15 @@ fn snapshot(theme: Theme, name: &str, is_small: bool) {
     rack.until(&mut h, "every dongle", |h| shows(h, "6 live") && shows(h, "1 tripped"));
     rack.until(&mut h, "every console", |h| lines.iter().all(|(_, line)| shows(h, line)));
     // nine seconds later the trace holds no start; the lower voltage, seen in the sum, says that all of it came
+    rack.advance(Millis::new(9_000));
     for mock in &rack.mocks {
-        mock.advance(Millis::new(9_000));
         mock.with(|state| state.reading.vbus_in = Volt::milli(4_900));
     }
     rack.until(&mut h, "the lower voltage", |h| shows(h, "10.065"));
     rack.unplug(6);
-    rack.until(&mut h, "the loss", |h| shows(h, "1 gone"));
+    // the clocks stand here, so that the lanes show the same stretch in each run
+    until(&mut h, "the loss", |h| shows(h, "1 gone"));
+    rack.advance(Millis::new(2_000));
     wait(&mut h, Millis::new(8_000));
     if is_small {
         click(&mut h, "small");
@@ -55,7 +57,7 @@ fn snapshot(theme: Theme, name: &str, is_small: bool) {
     for name in ["pw0", "pw2"] {
         pick(&mut h, name);
     }
-    rack.until(&mut h, "the button", |h| has(h, "Cycle 2"));
+    until(&mut h, "the button", |h| has(h, "Cycle 2"));
     click(&mut h, "Cycle 2");
     h.remove_cursor();
     h.run_steps(3);

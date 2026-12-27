@@ -3,8 +3,8 @@
 use egui::vec2;
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
-use sw_mock_portwright::MockPortwright;
 use sw_live::LiveItem;
+use sw_mock_portwright::MockPortwright;
 use sw_panel_testkit::{Bench, Opened, ROLE, shows, snapshot_options, until};
 
 /// The mock's header in a panel, read: its pins are `H0` to `H3`, all off but the UART's `H1` and `H2`.
@@ -134,7 +134,9 @@ fn said(h: &Harness<'_, Opened>, label: &str) -> String {
 fn a_level_is_kept_while_it_is_read_and_its_lane_says_it_in_words() {
     let bench = powered();
     let mut h = open(&bench);
-    until(&mut h, "three readings of a pin the UART holds", |_| kept(&bench, 1).is_some_and(|(levels, _)| levels >= 3));
+    until(&mut h, "three readings of a pin the UART holds", |_| {
+        kept(&bench, 1).is_some_and(|(levels, _)| levels >= 3)
+    });
     assert_eq!(kept(&bench, 3), None, "a pin that is off has no level to keep");
     until(&mut h, "the high of H1", |h| said(h, "H1 level over time").contains("high"));
     until(&mut h, "the low of H2", |h| said(h, "H2 level over time").contains("low"));

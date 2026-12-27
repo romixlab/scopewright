@@ -5,7 +5,7 @@
 //! only when the device has answered.
 
 use crate::request::{Ask, Set};
-use crate::rows::{COLUMNS, NAME, Row};
+use crate::rows::{COLUMNS, Levels, NAME, Row};
 use egui::Ui;
 use sw_gpio::bank::{Bank, PINS_MAX};
 use sw_panels::{DevicePanel, DeviceView, Failed};
@@ -20,15 +20,18 @@ sw_panels::role_panel! {
     view: BankView,
 }
 
-/// The GPIO panel; nothing is typed in it, so it keeps nothing.
+/// The GPIO panel; nothing is typed in it, so it keeps only what the live values were given.
 #[derive(Default)]
-struct BankView;
+struct BankView {
+    levels: Levels,
+}
 
 impl DeviceView for BankView {
     type Model = Bank;
     type Ask = Ask;
 
     fn draw(&mut self, ui: &mut Ui, device: &DevicePanel<Bank>) -> Vec<Ask> {
+        self.levels.give(ui.ctx(), device);
         let mut asks = Vec::new();
         device.card(ui).show(ui, |ui| {
             pins(ui, device, &mut asks);

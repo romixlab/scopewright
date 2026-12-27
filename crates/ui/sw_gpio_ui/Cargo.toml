@@ -12,7 +12,12 @@ publish = false
 [dependencies]
 egui = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
+# the time of a reading on the session's clock
+sw_capture = { workspace = true }
 sw_gpio = { workspace = true }
+# the level over time, and what keeps it
+sw_lane_ui = { workspace = true }
+sw_live = { workspace = true }
 sw_panels = { workspace = true }
 sw_tree = { workspace = true }
 # the parts every device panel is drawn with
@@ -25,6 +30,7 @@ ww_gpio = { workspace = true, features = ["std"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 sw_mock_portwright = { workspace = true }
 sw_panel_testkit = { workspace = true }
+ww_si = { workspace = true, features = ["std", "time"] }
 
 [lints]
 workspace = true
