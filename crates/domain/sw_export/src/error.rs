@@ -1,8 +1,10 @@
 //! Why what is to be exported does not open.
 
+use eventfull_dataset::DatasetError;
 use eventfull_export_host::{ExportError, GridError, SamplesError};
 use eventfull_store::StoreError;
 use sw_capture::CaptureError;
+use sw_data_api::RecipesErrorOwned;
 use sw_project_reader::ProjectError;
 use sw_session_api::ExportRefused;
 use sw_sound::SoundError;
@@ -30,23 +32,41 @@ pub enum OpenError {
     Scales,
     /// A run of the track does not say when it starts.
     Run(Box<ProjectError>),
+    /// A table of the project was not read.
+    Dataset(DatasetError),
+    /// What a table keeps of the recipe that made it was not read.
+    Recipe(Box<RecipesErrorOwned>),
+}
+
+impl OpenError {
+    /// What did not go, without its cause.
+    const fn what(&self) -> &'static str {
+        match self {
+            Self::Refused(_) => "it cannot be exported",
+            Self::NotSeries => "the track is no series of numbers",
+            Self::Store(_) | Self::Lane(_) | Self::Samples(_) => "the track was not read",
+            Self::Spectrum(_) => "the spectrum was not computed",
+            Self::Table(_) => "the samples make no table",
+            Self::Grid(_) => "the spectrogram makes no table",
+            Self::Scales => {
+                "The stored numbers of a run have no one exact scale, and this format holds them as stored: take a span of one scale."
+            }
+            Self::Run(_) => "a run of the track was not read",
+            Self::Dataset(_) => "the table was not read",
+            Self::Recipe(_) => "how the table was made was not read",
+        }
+    }
 }
 
 impl core::fmt::Display for OpenError {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Refused(why) => write!(f, "{why}"),
-            Self::NotSeries => f.write_str("the track is no series of numbers"),
-            Self::Store(e) => write!(f, "the track was not read: {e}"),
-            Self::Lane(e) => write!(f, "the track was not read: {e}"),
-            Self::Spectrum(e) => write!(f, "the spectrum was not computed: {e}"),
-            Self::Samples(e) => write!(f, "the track was not read: {e}"),
-            Self::Table(e) => write!(f, "the samples make no table: {e}"),
-            Self::Grid(e) => write!(f, "the spectrogram makes no table: {e}"),
-            Self::Scales => f.write_str(
-                "The stored numbers of a run have no one exact scale, and this format holds them as stored: take a span of one scale.",
-            ),
-            Self::Run(e) => write!(f, "a run of the track was not read: {e}"),
+        if let Self::Refused(why) = self {
+            return write!(f, "{why}");
+        }
+        f.write_str(self.what())?;
+        match core::error::Error::source(self) {
+            Some(cause) => write!(f, ": {cause}"),
+            None => Ok(()),
         }
     }
 }
@@ -61,6 +81,8 @@ impl core::error::Error for OpenError {
             Self::Table(e) => Some(e),
             Self::Grid(e) => Some(e),
             Self::Run(e) => Some(e),
+            Self::Dataset(e) => Some(e),
+            Self::Recipe(e) => Some(e),
             Self::Refused(_) | Self::NotSeries | Self::Scales => None,
         }
     }
@@ -96,6 +118,18 @@ impl core::error::Error for WriteError {
 impl From<ProjectError> for OpenError {
     fn from(error: ProjectError) -> Self {
         Self::Run(Box::new(error))
+    }
+}
+
+impl From<DatasetError> for OpenError {
+    fn from(error: DatasetError) -> Self {
+        Self::Dataset(error)
+    }
+}
+
+impl From<RecipesErrorOwned> for OpenError {
+    fn from(error: RecipesErrorOwned) -> Self {
+        Self::Recipe(Box::new(error))
     }
 }
 

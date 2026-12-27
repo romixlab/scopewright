@@ -8,6 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `session.exports` writes a table of the project to CSV, Excel or JSON with its conditions (DATA-4, FILE-15).
+- A table that a recipe made goes out with the recipe, its settings and its findings (DATA-20, FILE-15).
+- `session.exports` writes the bands, figures and limits of a result as a table, a row a number (DATA-20, FILE-15).
 - A step tells of what it did not find the most that can be there (DATA-17, DATA-20).
 - "Run a step" at a table opens a tile that tries a step and keeps its result (DATA-17).
 - `data.recipes` keeps steps in their order, tries them and runs them on any table, as one undo step (DATA-20).

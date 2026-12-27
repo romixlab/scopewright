@@ -1,10 +1,12 @@
 //! The session's data as files of other programs (FILE-15).
 //!
 //! [open] gives the data a command names, [Modules] what it can be written as, [offers()] what of a track goes with
-//! which. [Modules::choose] is a format with the settings in force, [preview()] how the file will look and [text] its cells
-//! for the clipboard. [ready] names the files a format writes, and [Ready::write] writes them.
+//! which and [table_offers] what of a table. [Modules::choose] is a format with the settings in force, [preview()] how
+//! the file will look and [text] its cells for the clipboard. [ready] names the files a format writes, and
+//! [Ready::write] writes them.
 
 mod about;
+mod datasets;
 mod error;
 mod first;
 mod frames;
@@ -30,7 +32,7 @@ pub use eventfull_export_host::{Cell, ExportError, Output, Progress, Rows, Sourc
 pub use kinds::{check, open};
 pub use lane::reach;
 pub use modules::{BUILT_IN, Chosen, Installed, ModuleError, Modules, Pace};
-pub use offers::offers;
+pub use offers::{offers, table_offers};
 pub use opened::{Opened, Ready, ready};
 pub use origin::Origin;
 pub use preview::{Asked, preview, text, text_format};

@@ -8,7 +8,7 @@ use sw_api::sw_session_api::{
     EXPORT_FORMAT_ID_MAX, EXPORT_SETTINGS_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportOfferOwned, ExportPreviewOwned,
     ExportTargetOwned, ExportWhatOwned, FilePathOwned, JobId, JobInfoOwned, PROJECT_PATH_MAX, SessionError,
 };
-use sw_api_types::TrackId;
+use sw_api_types::{DataPathOwned, TrackId};
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::{Failure, Promise};
 use wire_weaver::call::CallError;
@@ -76,13 +76,22 @@ impl Agreed {
     }
 }
 
-/// Reads the formats, what of `track` they take, and the settings.
-pub(crate) async fn load(api: Caller, track: Option<TrackId>) -> Result<Loaded, Failed> {
+/// What the formats are asked about.
+pub(crate) enum Asks {
+    Track(TrackId),
+    /// The table at this path of the project.
+    Table(DataPathOwned),
+    Nothing,
+}
+
+/// Reads the formats, what of `asks` they take, and the settings.
+pub(crate) async fn load(api: Caller, asks: Asks) -> Result<Loaded, Failed> {
     let cx = api.cx();
     let formats = api.session().exports().formats(&cx).await?.into_inner();
-    let offers = match track {
-        Some(track) => api.session().exports().offers(&cx, track).await?.into_inner(),
-        None => Vec::new(),
+    let offers = match asks {
+        Asks::Track(track) => api.session().exports().offers(&cx, track).await?.into_inner(),
+        Asks::Table(path) => api.session().exports().table_offers(&cx, path).await?.into_inner(),
+        Asks::Nothing => Vec::new(),
     };
     let below = below(&api.session().exports().defaults(&cx).await?)?;
     let groups = groups(&api).await?;

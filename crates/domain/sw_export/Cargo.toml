@@ -1,6 +1,6 @@
 [package]
 name = "sw_export"
-description = "The session's data as files of other programs: what can be exported to which format, the settings in force, a preview, and the sources"
+description = "The session's data and the project's tables as files of other programs: what can be exported to which format, the settings in force, a preview, and the sources"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# the tables of a project, read a part at a time
+eventfull_dataset = { workspace = true }
 # every export's host: the data in blocks, the module that writes them, files that are whole or not there
 eventfull_export_host = { workspace = true }
 # the kit of the module that is part of the app, and the wording of its cells, which a preview shares
@@ -36,11 +38,15 @@ serde_json = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_can = { workspace = true }
 sw_capture = { workspace = true }
+# why what a table keeps of its recipe does not read
+sw_data_api = { workspace = true, features = ["std"] }
 sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
 # the names and starts of runs, as the Python package tells them
 sw_project_reader = { workspace = true }
+# how a table came to be that steps made
+sw_recipes = { workspace = true }
 # the columns of an item type and its values
 sw_reader = { workspace = true }
 sw_session = { workspace = true }
@@ -63,6 +69,8 @@ arrow-ipc = { workspace = true }
 arrow-schema = { workspace = true }
 # reads the workbook back, so the round trip is checked by another implementation
 calamine = { workspace = true }
+# puts the tables of the tests into a project
+eventfull_core = { workspace = true, features = ["std"] }
 sw_i2c = { workspace = true }
 # made projects, and the runs of one
 sw_py_testkit = { workspace = true }

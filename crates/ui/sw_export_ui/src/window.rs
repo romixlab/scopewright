@@ -167,8 +167,9 @@ impl ExportWindow {
                 (Kind::Data(kind), Some(offers)) => kinds::off(offers, Some(kind)),
                 (Kind::Data(_), None) => Some("The formats are not read yet".to_owned()),
             };
+            let is_table = self.request.sources.get(self.source).is_some_and(|source| source.table_path().is_some());
             PropertyRow::new("What").tooltip("What of the view goes into the file").inline().show(ui, |ui| {
-                kinds::kind_ui(ui, &off, &mut kind);
+                kinds::kind_ui(ui, is_table, &off, &mut kind);
             });
             self.kind = Some(kind);
         }
@@ -231,7 +232,14 @@ impl ExportWindow {
             return;
         }
         if self.kind.is_none() && failed.is_none() {
-            hint(ui, "Reading what the track holds");
+            hint(
+                ui,
+                if source.table_path().is_some() {
+                    "Reading what the table holds"
+                } else {
+                    "Reading what the track holds"
+                },
+            );
         }
         let of = of((self.kind, &self.span), &self.request, source);
         self.data.answers(ui, answers, &of);

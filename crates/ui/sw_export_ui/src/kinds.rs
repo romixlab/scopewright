@@ -8,8 +8,8 @@ use ve_theme::props::Segmented;
 
 /// Most formats shown side by side; more are a list that opens.
 const SEGMENTS_MAX: usize = 8;
-/// What a window can export, in the order it lists them.
-pub(crate) const KINDS: [Kind; 7] = [
+/// What a window can export of a track, in the order it lists them.
+const OF_TRACK: [Kind; 7] = [
     Kind::Picture,
     Kind::Data(ExportKind::Series),
     Kind::Data(ExportKind::Items),
@@ -18,8 +18,11 @@ pub(crate) const KINDS: [Kind; 7] = [
     Kind::Data(ExportKind::Spectrum),
     Kind::Data(ExportKind::Spectrogram),
 ];
-/// The kinds a track has its own data in, the one that says most of it first.
-const TRACK_KINDS: [ExportKind; 5] = [
+/// What a window can export of a table of the project.
+const OF_TABLE: [Kind; 3] = [Kind::Picture, Kind::Data(ExportKind::Table), Kind::Data(ExportKind::Findings)];
+/// The kinds a source has its own data in, the one that says most of it first.
+const OWN_KINDS: [ExportKind; 6] = [
+    ExportKind::Table,
     ExportKind::Spectrogram,
     ExportKind::Series,
     ExportKind::Frames,
@@ -40,10 +43,10 @@ pub(crate) enum Kind {
     Data(ExportKind),
 }
 
-/// The kind a track is exported as at first: one of its own data, else its picture.
+/// The kind a track or a table is exported as at first: one of its own data, else its picture.
 pub(crate) fn of_track(offers: &[ExportOfferOwned]) -> Kind {
     let can = |kind: &ExportKind| off(offers, Some(*kind)).is_none();
-    TRACK_KINDS.into_iter().find(can).map_or(Kind::Picture, Kind::Data)
+    OWN_KINDS.into_iter().find(can).map_or(Kind::Picture, Kind::Data)
 }
 
 /// The sort of track the last format is kept for, and the app's own format first offered for it. A sound is a sort of its
@@ -57,6 +60,8 @@ pub(crate) const fn sort(kind: ExportKind, is_sound: bool) -> (&'static str, &'s
         ExportKind::Levels => ("levels", "vcd"),
         ExportKind::Spectrum => ("spectrum", "csv"),
         ExportKind::Spectrogram => ("spectrogram", "csv"),
+        ExportKind::Table => ("table", "csv"),
+        ExportKind::Findings => ("findings", "csv"),
         ExportKind::Unknown(_) => ("unknown", "csv"),
     }
 }
@@ -78,6 +83,8 @@ const fn words(kind: Option<ExportKind>) -> (&'static str, &'static str) {
         Some(ExportKind::Frames) => ("Frames", "The frames of the bus as a log other CAN programs replay"),
         Some(ExportKind::Levels) => ("Levels", "The pin's level over time, for a waveform viewer"),
         Some(ExportKind::Spectrogram) => ("Spectrogram", "How much of each frequency there is over time, as the lane was computed"),
+        Some(ExportKind::Table) => ("Table", "Every row, with the units and the conditions, and the recipe where one made it"),
+        Some(ExportKind::Findings) => ("Findings", "The bands, figures and limits the steps found, a row a number with its error"),
         Some(ExportKind::Unknown(_)) | None => ("Unknown", "A newer app knows this kind"),
     }
 }
@@ -127,10 +134,12 @@ pub(crate) fn formats(loaded: &Loaded, kind: Option<ExportKind>) -> Vec<Listed<'
     listed
 }
 
-/// The kinds side by side, `picked` the one chosen; one that cannot be chosen says why: `off` knows.
-pub(crate) fn kind_ui(ui: &mut Ui, off: &dyn Fn(Kind) -> Option<String>, picked: &mut Kind) {
+/// The kinds of a source side by side, `picked` the one chosen; one that cannot be chosen says why: `off` knows. `is_table`:
+/// the source is a table of the project.
+pub(crate) fn kind_ui(ui: &mut Ui, is_table: bool, off: &dyn Fn(Kind) -> Option<String>, picked: &mut Kind) {
     let choice = Segmented::new(picked).id_salt("sw_export_ui.kind");
-    let choice = KINDS.into_iter().fold(choice, |choice, kind| {
+    let kinds: &[Kind] = if is_table { &OF_TABLE } else { &OF_TRACK };
+    let choice = kinds.iter().fold(choice, |choice, &kind| {
         let (label, about) = match kind {
             Kind::Picture => ("Picture", "The view as an image, for a report or a bug"),
             Kind::Data(kind) => words(Some(kind)),
@@ -201,6 +210,17 @@ mod tests {
         );
         assert_eq!(of_track(&[can(ExportKind::Items)]), Kind::Data(ExportKind::Items));
         assert_eq!(of_track(&[offer(ExportKind::Items, "csv", Some("None"))]), Kind::Picture, "nothing of it is data");
+    }
+
+    #[test]
+    fn a_table_starts_with_its_rows_and_what_was_found_is_off_without_a_recipe() {
+        let offers = [
+            offer(ExportKind::Table, "csv", None),
+            offer(ExportKind::Findings, "csv", Some("No recipe")),
+        ];
+        assert_eq!(of_track(&offers), Kind::Data(ExportKind::Table));
+        assert_eq!(off(&offers, Some(ExportKind::Findings)).as_deref(), Some("No recipe"));
+        assert_ne!(sort(ExportKind::Table, false).0, sort(ExportKind::Items, false).0, "the last format is its own");
     }
 
     #[test]

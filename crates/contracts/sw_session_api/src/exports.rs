@@ -1,5 +1,5 @@
-//! `session.exports`: the data of the caller's session written to files of other programs (FILE-15): what can be
-//! exported to which format, how it is written, a look at it before, and the export itself as a job.
+//! `session.exports`: the data of the caller's session, its tracks and its tables, written to files of other programs
+//! (FILE-15): what can be exported to which format, how it is written, a look at it before, and the export itself as a job.
 //!
 //! A format is one of a module and is called `module/format`. The settings of an export are groups of fields the modules
 //! define, and a field has four layers: the module's default, the program's (`exports.groups` of the settings), the
@@ -13,7 +13,7 @@ pub use preview::*;
 #[cfg(feature = "std")]
 use crate::FilePathOwned;
 use crate::{FilePath, JobId, SessionError, SpectrumWindow};
-use sw_api_types::{TimeRange, TrackId, TrackRef};
+use sw_api_types::{DataPath, TimeRange, TrackId, TrackRef};
 pub use sw_items::export::EXPORT_SETTINGS_MAX;
 use ww_api::prelude::*;
 use ww_si::exact_units::Index;
@@ -64,12 +64,14 @@ pub const EXPORT_FACTS_MAX: usize = 64;
 pub const EXPORT_LOSSES_MAX: usize = 32;
 /// Most channels one export names.
 pub const EXPORT_CHANNELS_MAX: usize = 8;
+/// Most columns of a table that is exported.
+pub const EXPORT_COLUMNS_MAX: usize = 1024;
 /// Most tracks one export names.
 pub const EXPORT_TRACKS_MAX: usize = 64;
 /// Most text `text` answers, 4 MiB: what a clipboard and a reply take without a halt.
 pub const EXPORT_TEXT_MAX: usize = 4_194_304;
 
-/// What of a track is exported, without its parameters.
+/// What of a track or of a table is exported, without its parameters.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash), ww_repr = u4)]
 pub enum ExportKind {
     /// The spectrum of a span of a series: a row per frequency, a column per channel.
@@ -84,6 +86,10 @@ pub enum ExportKind {
     Levels,
     /// The levels of a spectrogram: at each step of time and each frequency.
     Spectrogram,
+    /// The rows of a table of the project, with its columns.
+    Table,
+    /// What the steps found that made a table: a row per number, with its error.
+    Findings,
 }
 
 /// The spectrum of a span of a series track, as the Spectrum view shows it.
@@ -149,6 +155,13 @@ pub struct SpectrogramExport {
     pub span: Option<TimeRange>,
 }
 
+/// A table of the project, whole.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct TableExport<'i> {
+    /// Where it lies, under `data/`.
+    pub path: DataPath<'i>,
+}
+
 /// What is exported.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
 pub enum ExportWhat<'i> {
@@ -164,6 +177,11 @@ pub enum ExportWhat<'i> {
     Levels(LevelsExport<'i>),
     /// The levels of a span of a spectrogram.
     Spectrogram(SpectrogramExport),
+    /// The rows of a table of the project. Its file says the conditions of the table and, where a recipe made it, the recipe
+    /// with its settings and what it found.
+    Table(TableExport<'i>),
+    /// The bands, figures and limits that the steps found which made a table: a row per number, with its error.
+    Findings(TableExport<'i>),
 }
 
 #[cfg(feature = "std")]
@@ -177,11 +195,13 @@ impl ExportWhatOwned {
             Self::Frames(_) => Some(ExportKind::Frames),
             Self::Levels(_) => Some(ExportKind::Levels),
             Self::Spectrogram(_) => Some(ExportKind::Spectrogram),
+            Self::Table(_) => Some(ExportKind::Table),
+            Self::Findings(_) => Some(ExportKind::Findings),
             Self::Unknown(_) => None,
         }
     }
 
-    /// The tracks it is made from.
+    /// The tracks it is made from; none for a table of the project.
     pub fn tracks(&self) -> &[TrackRef] {
         match self {
             Self::Spectrum(asked) => core::slice::from_ref(&asked.track),
@@ -190,7 +210,7 @@ impl ExportWhatOwned {
             Self::Frames(asked) => &asked.tracks,
             Self::Levels(asked) => &asked.tracks,
             Self::Spectrogram(asked) => core::slice::from_ref(&asked.track),
-            Self::Unknown(_) => &[],
+            Self::Table(_) | Self::Findings(_) | Self::Unknown(_) => &[],
         }
     }
 }
@@ -298,10 +318,10 @@ pub struct ExportFormat<'i> {
     pub groups: MaxLen<RefVec<'i, MaxLen<&'i str, EXPORT_GROUP_ID_MAX>>, EXPORT_GROUPS_MAX>,
 }
 
-/// One thing of a track in one format, and why not where it cannot be written.
+/// One thing of a track or of a table in one format, and why not where it cannot be written.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ExportOffer<'i> {
-    /// What of the track.
+    /// What of it.
     pub kind: ExportKind,
     /// The format, as the commands call it.
     pub format: MaxLen<&'i str, EXPORT_FORMAT_ID_MAX>,
@@ -440,6 +460,17 @@ pub enum ExportRefused {
     WrongFormat,
     /// No track is named, or one is not of the kind this export takes.
     WrongTrack,
+    /// The project has no table at this path: `data.list` lists its tables. A grid and a file are none.
+    NoTable,
+    /// The table does not read: `data.describe` tells more of it.
+    TableUnread,
+    /// The table has more than {max} columns.
+    TooWide {
+        /// The most.
+        max: Count<Entry, u32>,
+    },
+    /// No recipe of steps made this table, or its steps found no number.
+    NoFindings,
 }
 ww_api::api_error!(ExportRefused);
 
@@ -515,6 +546,12 @@ pub trait ExportsApi {
         path: FilePath<'i>,
         files: MaxLen<RefVec<'i, ExportTarget<'i>>, EXPORT_FILES_MAX>,
     ) -> Result<JobId, SessionError>;
+
+    /// What of the table at `path` of the project can be exported to which format, with the reason where it cannot: its rows,
+    /// and what the steps found that made it. A format that never holds a table is listed with its reason too.
+    /// [ExportRefused::NoTable] where no table lies there.
+    #[effect(read)]
+    fn table_offers(path: DataPath<'i>) -> Result<MaxLen<RefVec<'i, ExportOffer<'i>>, EXPORT_OFFERS_MAX>, SessionError>;
 }
 
 #[cfg(feature = "local")]
