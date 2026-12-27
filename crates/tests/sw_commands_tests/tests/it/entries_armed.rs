@@ -11,9 +11,10 @@ use std::sync::mpsc::{Receiver, RecvTimeoutError, SyncSender, sync_channel};
 use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api_types::{EntryRef, LimitError};
+use sw_api_types::{EntryRef, LimitError, SessionTime};
 use sw_capture_api::{Capture as _, CaptureState};
 use sw_decode_api::DecoderKind;
+use sw_script::decimal::{Decimal, NANO};
 use sw_script::{
     Args, Call, Checked, Fault, FaultKind, Go, Host, HostError, Language, Limits, MadeTrack, Op, Samples, Steps, Table, Value,
 };
@@ -26,6 +27,7 @@ use sw_session_api::{Project as _, Session as _, SessionError, Threads as _, Use
 use sw_settings::ScriptsSettings;
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
+use ww_si::Nanos;
 
 /// How long a test waits for a run, which has a thread of its own.
 const WAIT_MAX: Duration = Duration::from_secs(10);
@@ -170,7 +172,9 @@ fn told(bench: &Bench) -> Arc<Told> {
 
 /// Puts an entry for a new script that a recording starts, with `settings`.
 async fn put(bench: &Bench, settings: &str) -> EntryRef {
-    let script = person(bench).program(TRIGGER).await;
+    // no two scripts of a project have one name
+    let name = format!("trigger {}", entries(bench).len());
+    let script = person(bench).create(&name, ScriptUse::Program, TRIGGER).await;
     let entry = NewEntryOwned {
         place: EntryPlace::Moment(span(0, 1).start),
         script,
@@ -367,13 +371,14 @@ async fn a_slow_script_loses_no_item_and_holds_none_up() {
     states(&bench, |states| states.iter().all(is_there)).await;
 }
 
-/// The time 1 us after `item` starts, as a script gives it: the items of the test lie 1 s apart.
+/// The time 1 ns after `item` starts, as a script gives it. A float would not do: a short text is read as an `f32`, whose
+/// steps are longer than 1 us from 16 s on.
 fn next_after(item: &Json) -> Json {
     let at = item["at"].as_str().expect("a time as text");
     let quantity = ww_quantity::parse_quantity(at, None).expect("a time");
-    let second = ww_quantity::parse_quantity("1 s", None).expect("a second").unit;
-    let seconds = quantity.convert(&second).expect("of time").to_f64();
-    json!(format!("{:.6} s", seconds + 0.000_001))
+    let nanos = Decimal::of(&quantity).and_then(|time| time.at(NANO)).expect("whole nanoseconds");
+    let nanos = i64::try_from(nanos).expect("a time of the session");
+    Value::Time(SessionTime::new(Nanos::new(nanos + 1))).to_json()
 }
 
 #[tokio::test(start_paused = true)]
@@ -452,6 +457,11 @@ async fn an_entry_without_a_place_starts_as_one_comes_free() {
     let count = |states: &[ScriptEntryStateOwned]| states.iter().filter(|state| is_armed(state)).count();
     let states_then = states(&bench, |states| count(states) == SCRIPT_RUNS_MAX).await;
     assert_eq!(states_then.iter().filter(|state| **state == ScriptEntryStateOwned::Waiting).count(), 1);
+    // a script makes itself known on a thread of its own, after its entry says that it runs
+    let from = Instant::now();
+    while language.count() < SCRIPT_RUNS_MAX {
+        turn(from).await;
+    }
     assert_eq!(language.count(), SCRIPT_RUNS_MAX);
     let first: ScriptRunId = {
         let ran = bench.served.scripts().runs(&Bench::person()).await.expect("readable");
