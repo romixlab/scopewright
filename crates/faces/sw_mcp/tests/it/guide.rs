@@ -248,12 +248,12 @@ impl SoundFolder {
         Self(folder)
     }
 
-    /// Writes a second of sound, mono at 8 kHz, and gives the file's path: a quiet square wave with a click of 10 ms
-    /// each 0.1 s.
+    /// Writes a second of sound, mono at 8 kHz, and gives the file's path: a quiet square wave with a click of 1 ms
+    /// each 0.1 s, short enough for the preset the topic takes to find it.
     fn sound(&self) -> PathBuf {
         let samples: Vec<u8> = (0..8_000_i16)
             .flat_map(|at| {
-                let high = if at % 800 < 80 { 0x4000_i16 } else { 0x20 };
+                let high = if at % 800 < 8 { 0x4000_i16 } else { 0x20 };
                 (if at % 16 < 8 { high } else { -high }).to_le_bytes()
             })
             .collect();
@@ -308,6 +308,9 @@ async fn run_all(name: &str, guide: &str) {
         assert!(answer.get("failed").is_none() || !is_batch, "{name}: {call} answered {answer}");
         assert!(!answer.to_string().contains("\"Err\":"), "{name}: {call} answered {answer}");
         let path = call["arguments"]["path"].as_str().unwrap_or_default();
+        if call["arguments"]["args"]["question"] == json!({ "question": "stats", "track": "Sound bursts" }) {
+            assert_ne!(answer["Ok"]["count"], json!(0), "the analysis finds the clicks: {answer}");
+        }
         learn(&mut known, path, &answer);
         match path {
             "picture.video.render" => films.draw(&bench.commands),
