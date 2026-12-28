@@ -73,7 +73,7 @@ fn a_file_that_arrives_in_pieces_is_the_same_sound() {
         ("long.ogg", ogg::LONG_VORBIS),
         ("six.ogg", ogg::SIX_VORBIS),
         ("flac.oga", ogg::FLAC),
-        ("nothing", b""),
+        ("nothing", b"".as_slice()),
     ] {
         assert_same(bytes, name);
     }

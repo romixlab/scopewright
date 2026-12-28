@@ -1,17 +1,27 @@
 //! The tags of a file as its head keeps them.
 
-use eventfull_symphonia::{TAG_BYTES_MAX, TAGS_MAX};
+/// Most tags kept of a file; the rest are left out.
+pub(crate) const TAGS_MAX: usize = 64;
+/// Most bytes kept of a tag's name or value; a longer one is cut at a character's boundary.
+const TAG_BYTES_MAX: usize = 1024;
 
 /// The tags read of a file so far.
 #[derive(Debug, Default)]
 pub(crate) struct Tags(Vec<(String, String)>);
 
 impl Tags {
-    /// Keeps the tag `name` of `value`, each cut to what a head holds; an empty one, one kept already and one past the
-    /// most a head holds are left out.
+    /// Keeps the tag `name` of `value` as [Self::keep] does, without the space around the value; an empty one is left out.
     pub(crate) fn put(&mut self, name: &str, value: &str) {
         let value = value.trim_matches(|c: char| c == '\0' || c.is_whitespace());
-        if value.is_empty() || self.0.len() >= TAGS_MAX {
+        if !value.is_empty() {
+            self.keep(name, value);
+        }
+    }
+
+    /// Keeps the tag `name` of `value`, each cut to what a head holds; one kept already and one past the most a head holds
+    /// are left out.
+    pub(crate) fn keep(&mut self, name: &str, value: &str) {
+        if self.0.len() >= TAGS_MAX {
             return;
         }
         let tag = (cut(name).to_owned(), cut(value).to_owned());

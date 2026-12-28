@@ -17,9 +17,13 @@
 //! decodes a limited amount. The silence an encoder added is left out where the file says how much it is; [Ends] says where
 //! it does not. What is damaged is left out and counted in [Damage], and the sound after it keeps its place.
 //!
-//! WAV and FLAC are read by `eventfull_symphonia` and Ogg by `sw_ogg`. The other containers are read here, because those of
-//! symphonia do not limit what they read at once, fail on a file cut short and do not cut an encoder's silence; its
-//! decoders are used.
+//! Ogg is read by `sw_ogg`. The other containers are read here, because those of symphonia do not limit what they read at
+//! once, wait for bytes inside a read, fail on a file cut short and do not cut an encoder's silence; its decoders are used.
+//!
+//! The bytes may arrive in pieces, as those of a file in a browser do. A source answers a read it has no bytes for with an
+//! error of kind [WouldBlock](std::io::ErrorKind::WouldBlock). [Opening::step] and [SoundFile::next_block] then fail with
+//! [SoundFileError::Wanted], which names the bytes, and go on when they are called again. The source need not keep what it
+//! gave: one that keeps the last four blocks of 256 KiB asked for is enough.
 //!
 //! ```
 //! use core::num::{NonZeroU16, NonZeroU32};
@@ -42,6 +46,8 @@ mod coded;
 mod config;
 mod error;
 mod file;
+mod flac;
+mod format;
 mod head;
 mod id3;
 mod input;
@@ -55,7 +61,7 @@ mod tags;
 mod wave;
 
 pub use error::SoundFileError;
-pub use file::{EXTENSIONS, SoundFile};
-pub use head::{Damage, Ends, Head};
+pub use file::{EXTENSIONS, Opening, SoundFile};
+pub use head::{Damage, Encoding, Ends, Head};
 pub use pcm::{ByteOrder, Number, RawLayout};
 pub use sample::SampleValue;

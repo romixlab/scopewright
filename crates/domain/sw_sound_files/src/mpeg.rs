@@ -3,13 +3,12 @@
 use crate::coded::{Codec, Coded, Kept, Next, Packets, Place, decoder};
 use crate::error::SoundFileError;
 use crate::file::Opened;
-use crate::head::{Damage, Ends, Head};
+use crate::head::{Damage, Encoding, Ends, Head};
 use crate::id3;
 use crate::input::{Input, be16, be32, field};
 use crate::tags::Tags;
 use core::num::{NonZeroU16, NonZeroU32};
 use eventfull_sound::SoundShape;
-use eventfull_symphonia::Encoding;
 use exact_units::units::{Item, Sample};
 use exact_units::{Bytes, Count, Index};
 use std::io;

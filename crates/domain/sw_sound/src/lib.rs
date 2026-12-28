@@ -63,7 +63,7 @@ pub use eventfull_spectrogram::{
     EngineKind, Error as SpectrogramError, PRODUCER as SPECTROGRAM_PRODUCER, Settings as SpectrogramSettings,
     Threads as SpectrogramThreads, ThreadsError as SpectrogramThreadsError, WindowKind,
 };
-pub use eventfull_symphonia::{Encoding, Reshape};
+pub use eventfull_symphonia::Reshape;
 pub use made::{MadeSource, header_made, made};
 pub use mix::{LaneSound, LaneStream, Mix};
 pub use reach::{Reach, Reached};
@@ -73,6 +73,7 @@ pub use spectrogram::{Read, Spectrogram, is_spectrogram};
 pub use spectrum::{
     FFT_MIN, SPECTRUM_CHANNELS_MAX, SPECTRUM_SAMPLES_MAX, Spectrum, SpectrumSettings, channel_name, channel_names, level, newest, spectrum,
 };
+pub use sw_sound_files::Encoding;
 pub use timeline::{Spawn, TimelineMix, TimelineSound, TimelineStream};
 pub use tones::{Figures, Frequency, HARMONIC_MAX, Power, TONES_MAX, Tone, ToneIs, Tones};
 pub use track::{TrackSound, TrackStream, sound_track, sound_tracks, sounding_tracks};

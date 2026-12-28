@@ -1,15 +1,16 @@
 //! Files cut short and files with a damaged part: what is left keeps its place.
 
 use crate::made::aac_caf;
-use crate::{Read, open, read, refused, rest};
+use crate::{Read, every, open, read, refused, rest};
+use exact_units::Index;
 use std::path::Path;
 use sw_sound_files::{Damage, SoundFileError};
-use sw_sound_testkit::files::{self, ALL};
+use sw_sound_testkit::files;
 use sw_sound_testkit::{Clip, saw};
 
 #[test]
 fn a_file_cut_short_gives_its_good_part() {
-    for file in ALL {
+    for file in every() {
         let whole = read(file.bytes);
         let cut = &file.bytes[..file.bytes.len() * 7 / 10];
         if file.container == "mp4" || file.name == "alac.caf" {
@@ -90,7 +91,7 @@ fn junk_around_the_frames_of_an_mp3_file_is_passed() {
 }
 
 /// The bytes of the file `name` that `write` writes.
-fn written(name: &str, write: impl FnOnce(&Path) -> std::io::Result<()>) -> Vec<u8> {
+pub(crate) fn written(name: &str, write: impl FnOnce(&Path) -> std::io::Result<()>) -> Vec<u8> {
     let folder = std::env::temp_dir().join(format!("sw_sound_files-{name}-{}", std::process::id()));
     std::fs::create_dir_all(&folder).expect("a folder");
     let path = folder.join(name);
@@ -107,6 +108,10 @@ fn a_wav_file_cut_short_says_so() {
     let cut = read(&bytes[..bytes.len() - 5000]);
     assert!(cut.damage.is_cut);
     assert!((1000..=1500).contains(&cut.samples()), "{} samples", cut.samples());
+    // the head says what the file promised, and a place past what is there is not reached
+    let mut file = open(&bytes[..bytes.len() - 5000], None);
+    assert_eq!((file.head().samples.map(|n| n.get()), file.damage().is_cut), (Some(4000), false));
+    assert!(file.seek(Index::new(1400)) && !file.seek(Index::new(1501)));
 }
 
 #[test]

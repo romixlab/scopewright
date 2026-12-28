@@ -293,6 +293,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Record panel listens to a sound card only while its Preview is on or while it records (REC-13).
 - Preview shares a sound card with other programs where the system offers it, instead of taking it from them (REC-23).
 - `session.inputs.list` tells per input whether it is listened to only when asked: `listens_when_asked` (REC-16).
+- WAV files whose sound is stored as A-law or µ-law open (FILE-22).
 
 ### Changed
 

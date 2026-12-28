@@ -74,7 +74,7 @@ impl Table {
         let len = packet.len.get();
         let is_read = (1..=PACKET_MAX.get()).contains(&len);
         if is_read {
-            input.read(packet.at, Bytes::new(len), bytes)?;
+            input.read_once(packet.at, Bytes::new(len), bytes)?;
         }
         let place = Place { first: self.first, samples: packet.samples };
         self.next += Count::new(1);

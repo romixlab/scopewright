@@ -5,14 +5,17 @@ status: testing
 summary: MP3, M4A and MP4, AIFF, CAF, Wave64 and RF64 files open as WAV and FLAC files do, read in pure Rust.
 code:
   - crates/domain/sw_sound_files/src
+  - crates/domain/sw_ogg/src/file.rs
   - crates/domain/sw_sound/src/write.rs
   - crates/domain/sw_commands/src/file.rs
   - crates/ui/sw_session_ui/src/open
 tests:
   - crates/domain/sw_sound_files/tests/it
+  - crates/domain/sw_ogg/tests/it/asking.rs
   - crates/domain/sw_sound/tests/it/files.rs
   - crates/tests/sw_commands_tests/tests/it/sound_files.rs
   - crates/tests/sw_sound_testkit/src/files.rs
+  - crates/tests/sw_sound_testkit/src/asking.rs
   - fuzz/fuzz_targets/sound_files.rs
 related: [FILE-2, FILE-3, FILE-6]
 ---
@@ -28,6 +31,11 @@ related: [FILE-2, FILE-3, FILE-6]
 - Done: opening a file and reading a block are bounded in bytes and in packets, so a reader never works for long
   without answering.
 - Done: `SoundFile::open_raw` reads samples without a header, by the rate, channels, number type and byte order given.
+- Done: the bytes of a file may arrive in pieces. A source says `WouldBlock` for those it lacks; opening it (`Opening`)
+  and reading a block then name the bytes and go on when asked again. It gives the same sound, damage and head as a
+  whole file, from a source that keeps only the last four blocks of 256 KiB (`sw_sound_files/src/input.rs`).
+- Done: WAV and FLAC are read by the app's own code too (`wave.rs`, `flac`), checked against eventfull's reader. A WAV
+  file goes to a place at once (`SoundFile::seek`), and one of A-law or µ-law opens.
 - Next: a window that asks for the layout of raw samples.
 - Not read: HE-AAC, AAC of more than two channels, AC-3, protected files, MP4 in fragments, and MP3 or plain samples in
   MP4. The error names the codec.

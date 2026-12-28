@@ -1,8 +1,8 @@
 //! The corpus of the fuzz target `sound_files`, replayed: a sound in each format, some cut, damaged or refused.
 
+use crate::every;
 use crate::fuzzed::check;
 use std::path::PathBuf;
-use sw_sound_testkit::files::ALL;
 
 fn folder() -> PathBuf {
     PathBuf::from(env!("CARGO_MANIFEST_DIR")).join("../../../fuzz/corpus/sound_files")
@@ -21,7 +21,7 @@ fn the_corpus_of_sound_files_is_read() {
 
 #[test]
 fn the_seeds_of_sound_files_give_their_samples() {
-    for file in ALL {
+    for file in every() {
         let bytes = std::fs::read(folder().join(file.name)).expect("a seed");
         assert_eq!(check(&bytes), Some(u64::from(file.samples.get())), "{}", file.name);
     }
@@ -30,7 +30,7 @@ fn the_seeds_of_sound_files_give_their_samples() {
 // what the fuzzer does, a little of it on every run: the same bytes each time
 #[test]
 fn damaged_files_are_read_or_refused() {
-    for file in ALL {
+    for file in every() {
         let mut state = 0x9e37_79b9_u32;
         let mut random = |max: usize| {
             state ^= state << 13;

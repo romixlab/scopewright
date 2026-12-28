@@ -140,11 +140,13 @@ eventfull_timeline = { git = "https://github.com/vhrdtech/eventfull", default-fe
 # The questions of an agent over the open project (AI-36)
 eventfull_query = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_view = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
-# Sound files (FILE-2): the sound contract, WAV and FLAC read in pure Rust, the player and its sound device; Opus in
-# Ogg files by opuscule, Vorbis by symphonia's decoder, both without C and without unsafe code
+# Sound files (FILE-2): the sound contract, the player and its sound device, and eventfull's own reader of WAV and FLAC,
+# which gives sound at another rate and checks the one here; Opus in Ogg files by opuscule, the other codecs by
+# symphonia's decoders, all without C and without unsafe code
 eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_symphonia = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 opuscule = { version = "0.2.2", default-features = false }
+symphonia-bundle-flac = { version = "0.6.1", default-features = false }
 symphonia-bundle-mp3 = { version = "0.6.1", default-features = false, features = ["mp3"] }
 symphonia-codec-aac = { version = "0.6.1", default-features = false }
 symphonia-codec-alac = { version = "0.6.1", default-features = false }

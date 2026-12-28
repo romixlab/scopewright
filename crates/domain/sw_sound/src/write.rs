@@ -9,14 +9,11 @@ use eventfull_core::TrackId;
 use eventfull_sound::AudioInfo;
 use eventfull_sound::SoundRead as _;
 use eventfull_store::SeriesWriter;
-use eventfull_symphonia::Encoding;
-#[cfg(not(target_arch = "wasm32"))]
-use eventfull_symphonia::SymphoniaError;
 use eventfull_time::{Tick, TickSpan, Ticks};
 use sw_capture::{Capture, SeriesTrack};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_sound_files::SoundFileError;
-use sw_sound_files::{Head, SoundFile};
+use sw_sound_files::{Encoding, Head, SoundFile};
 use ww_si::units::{Byte, Sample};
 use ww_si::{Count, Magnitude};
 use ww_tape::samples::Scalar;
@@ -126,7 +123,7 @@ impl Stored {
 /// [SoundError::File] for a file that does not open or holds no sound that is read.
 #[cfg(not(target_arch = "wasm32"))]
 pub fn open_path(path: &std::path::Path) -> Result<SoundFile, SoundError> {
-    let file = std::fs::File::open(path).map_err(|e| SoundFileError::from(SymphoniaError::Open(e)))?;
+    let file = std::fs::File::open(path).map_err(SoundFileError::Read)?;
     Ok(SoundFile::open(Box::new(file), path.extension().and_then(|e| e.to_str()))?)
 }
 

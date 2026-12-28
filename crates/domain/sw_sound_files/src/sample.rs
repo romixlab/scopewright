@@ -1,13 +1,18 @@
 //! The types samples are read as.
 
-use eventfull_symphonia::FileSample;
 use symphonia_core::audio::GenericAudioBufferRef;
 
 /// A type [SoundFile::next_block](crate::SoundFile::next_block) reads samples as: `i16` and `i32` at full scale, `f32`
 /// from -1 to 1.
-pub trait SampleValue: FileSample + sealed::Sealed {}
+///
+/// A wider encoding read as a narrower type keeps its high bits: 24-bit read as `i16` drops the low 8. Read
+/// [Encoding::Int8](crate::Encoding::Int8) and [Encoding::Int16](crate::Encoding::Int16) as `i16`, the other integers as
+/// `i32` and floats as `f32` to keep every bit but those of a 64-bit float.
+pub trait SampleValue: Copy + Default + Send + Sync + 'static + sealed::Sealed {}
 
-impl<T: FileSample + sealed::Sealed> SampleValue for T {}
+impl SampleValue for i16 {}
+impl SampleValue for i32 {}
+impl SampleValue for f32 {}
 
 pub(crate) mod sealed {
     use super::GenericAudioBufferRef;

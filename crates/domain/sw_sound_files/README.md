@@ -20,7 +20,11 @@ starts no thread and knows no track; `sw_sound` writes the samples onto one.
 - The silence an encoder adds is cut where the file says how much it is. `missing` says so where it does not.
 - What does not decode is counted and left out: the index of the next block jumps, so later sound keeps its time.
 - A step (`open`, `next_block`) reads and decodes a bounded amount, also over junk. A block may be empty then.
+- The bytes may arrive in pieces. A source answers a read it has no bytes for with `WouldBlock`; `Opening::step` and
+  `next_block` then fail with `SoundFileError::Wanted`, which names the bytes, and go on when called again. What was
+  read is kept, so a source that keeps its last four blocks of 256 KiB is enough.
 - Any other codec is an error that names it. Of several sounds the first is read, and `damage` tells of the others.
 
 The containers are read here, for symphonia's readers scan without a limit and leave out edit lists. Its decoders of
-MP3, AAC and Apple Lossless are used. The fuzz target is `sound_files`.
+FLAC, MP3, AAC and Apple Lossless are used. The tests compare WAV and FLAC with `eventfull_symphonia`. The fuzz target
+is `sound_files`.
