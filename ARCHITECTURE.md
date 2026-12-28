@@ -228,7 +228,6 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_recipe_ui`](crates/ui/sw_recipe_ui) | ui | The panel of a recipe: its steps in order, each on or off with its settings and findings, and the menu of the steps in use |
 | [`sw_record_ui`](crates/ui/sw_record_ui) | ui | The Record panel: every input with its live level, its own record button, its set-up and its trouble |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |
-| [`sw_scene_ui`](crates/product/sw_scene_ui) | ui | What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them |
 | [`sw_script_track_ui`](crates/ui/sw_script_track_ui) | ui | The scripts tied to places of the timeline: their lane, their menus, and the card that asks before their first play |
 | [`sw_script_ui`](crates/ui/sw_script_ui) | ui | The script tile: the editor, the list of what a script does before it runs, its output, and Run, Pause and Stop |
 | [`sw_session_ui`](crates/ui/sw_session_ui) | ui | The session's tabs, its size, saving and recovery, and the dialogs that open files |
@@ -242,6 +241,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 | [`sw_labspec_reader`](crates/product/sw_labspec_reader) | product | The reader of LabSpec files as a module program: the same reader the app has, in a process of its own |
 | [`sw_launch`](crates/product/sw_launch) | product | The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one |
+| [`sw_scene_ui`](crates/product/sw_scene_ui) | product | What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them |
 | [`sw_web`](crates/product/sw_web) | product | The web build's entry: starts the app in a browser page, on the device the page is about |
 | [`sw_web_cli`](crates/product/sw_web_cli) | product | Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network |
 | [`sw_worker`](crates/product/sw_worker) | product | The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session |
