@@ -165,11 +165,11 @@ fn in_project(store: &Store, snapshot: &str, names: &str) -> Result<Picture, Str
     sw_pcb::read(&snapshot, names.as_deref()).map_err(|why| why.to_string())
 }
 
-/// The text of the file at `path`, which may have `bytes_max` bytes.
-fn text(store: &Store, path: &str, bytes_max: usize) -> Result<String, String> {
+/// The text of the file at `path`, which may have `len_max` bytes.
+fn text(store: &Store, path: &str, len_max: usize) -> Result<String, String> {
     let blob = sw_data::files::find(store, path).map_err(|why| format!("{path}: {why}"))?;
-    if blob.len > bytes_max as u64 {
-        return Err(format!("{path}: it is longer than {bytes_max} bytes"));
+    if !usize::try_from(blob.len).is_ok_and(|len| len <= len_max) {
+        return Err(format!("{path}: it is longer than {len_max} bytes"));
     }
     let mut bytes = Vec::new();
     while (bytes.len() as u64) < blob.len {
