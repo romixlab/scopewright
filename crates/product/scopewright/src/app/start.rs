@@ -108,7 +108,7 @@ impl super::App {
 
     /// `shows` with the shipped page as a script, where the setting `start.script_tour` asks for it and scripts run. Else the
     /// shipped page is the demo loop, as in a browser.
-    fn with_shipped(&self, mut shows: sw_timeline_ui::StartShows) -> sw_timeline_ui::StartShows {
+    fn with_shipped(&mut self, mut shows: sw_timeline_ui::StartShows) -> sw_timeline_ui::StartShows {
         if self.values.now().start.script_tour && shows.no_scripts.is_none() {
             shows.shipped = Some(SHIPPED.clone());
         }
