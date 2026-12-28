@@ -7,9 +7,11 @@ ignore = [
     "RUSTSEC-2026-0370",
     "RUSTSEC-2026-0371",
     "RUSTSEC-2026-0372",
-    # both zbus in the lock hold the fix, 5.19.1 and 6.9.0; the advisory does not list 5.19.1 yet. Goes once it does.
-    "RUSTSEC-2026-0724",
     # chrono, pulled by arrow-array (SCR-11); an unmaintained notice, no vulnerability. It is reached only for times as
     # text, which nothing here asks for.
     "RUSTSEC-2026-0543",
+    # rustybuzz and ttf-parser: unmaintained notices, no vulnerability. svg2pdf, resvg and usvg set the text of a saved
+    # chart with them. They go once svg2pdf takes a newer usvg.
+    "RUSTSEC-2026-0206",
+    "RUSTSEC-2026-0192",
 ]
