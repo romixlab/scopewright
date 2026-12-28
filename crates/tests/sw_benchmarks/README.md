@@ -28,6 +28,34 @@ Time of all 60 calls, `dev` profile, x86_64 build PC under other load, 25 Dec 20
 
 ## The demo's data
 
-`session.demo` opened 5 times in a process of its own, with the tour of the demo as scripts. Its tracks come from the Rust scenes, or
-from the script `demo data` in the app's own process. The time is from the call to its answer: every track is written then, and the
-analyses over them have only begun.
+```sh
+cargo build --release -p sw_worker -p sw_benchmarks
+target/release/sw_benchmarks demo          # opens the demo
+target/release/sw_benchmarks engine FILE   # the script of FILE by itself, without a rebuild
+```
+
+`session.demo` opened 5 times, with the tour of the demo as scripts. Its tracks come from the Rust scenes, or from the script
+`demo data`, in the app's own process or in a worker as the app runs it. The time is from the call to its answer: every track is
+written then, and the analyses over them have begun. A second table splits the time of the script by scene, a third gives the
+processor time of the script by itself, its calls answered at once.
+
+Release profile, x86_64 build PC with 14 cores under other load (about 18), 27 Dec 2026, the shortest of 5 openings in each of 3 runs:
+
+| The demo's data from | Run 1 | Run 2 | Run 3 |
+|---|---:|---:|---:|
+| the Rust scenes | 451 ms | 415 ms | 623 ms |
+| the script, in this process | 428 ms | 415 ms | 564 ms |
+| the script, in a worker as in the app | 523 ms | 807 ms | 526 ms |
+
+The load moves each number by up to 2 times, so compare only within a run. With little load the Rust scenes took 223 ms to 261 ms,
+and the first form of the script 2302 ms in a worker.
+
+What made the difference:
+
+| Where the time went | Before | After |
+|---|---|---|
+| Long lists on their way to a command | an object of JSON for each number | the bytes written at once |
+| A value of a script in memory | hundreds of bytes | 32 bytes |
+| The scenes | one after another | side by side |
+| Levels of digital lines | unpacked under the lock of the tapes | unpacked before it |
+| The analyses of the sound and the CAN frames | after the last scene | beside the scenes still made |

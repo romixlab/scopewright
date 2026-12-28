@@ -83,10 +83,11 @@ async fn fill(process: &Arc<Process>, cx: &CallContext, (session, actor): (&Arc<
         None => {
             let (writer, from) = (Arc::clone(session), session.clock.now());
             let work = move || write(&writer, from, has_tour);
-            (from, sw_session_host::host::blocking(&*session.tasks, DEMO_TASK, work).await??)
+            let written = sw_session_host::host::blocking(&*session.tasks, DEMO_TASK, work).await??;
+            analyse((session, actor), &written)?;
+            (from, written)
         }
     };
-    analyse((session, actor), &written)?;
     if !has_tour {
         return open_xy(process, (cx, session), &written);
     }
@@ -195,7 +196,7 @@ fn dropped(run: FileRun, error: &sw_demo::DemoError) -> CallError<SessionError> 
 
 /// Starts, as jobs of the caller, what the loop shows over the scenes `written`: the sound's spectrogram, and the
 /// frames' filter lanes and heat map.
-fn analyse(me: (&Arc<Session>, ActorId), written: &[(RunId, Written)]) -> Reply<()> {
+pub(crate) fn analyse(me: (&Arc<Session>, ActorId), written: &[(RunId, Written)]) -> Reply<()> {
     for &(run, tracks) in written {
         match tracks {
             Written::Sound(track) => spectrogram(me, TrackRef { run, track })?,

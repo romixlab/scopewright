@@ -175,7 +175,7 @@ PC, and costs steps by its length.
 
 With the setting `start.script_tour` on, the script `demo data` makes the tracks of the demo: the word on 8 lines, the sound, the PWM
 outputs and the CAN frames, the same at every run. It lies in the demo's project beside the scripts of the tour, for a person to read,
-change and run. Opening the demo runs it 4 times side by side, each run told in its text which scene it makes. Together they are the
+change and run. Opening the demo runs it 4 times side by side, each run told in its text which scene it makes. The analyses of a scene start once it is there. Together they are the
 job `session.demo` of the session the caller is on, with its progress; a cancel stops them, and the demo does not open then. They run
 without a click, so they reach only the commands that make tracks and fill them, for at most 60 s, 64 MB and 64 tracks in all. In a
 build without a language for scripts the Rust scenes write the tracks, as with the setting off.

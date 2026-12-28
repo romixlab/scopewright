@@ -100,12 +100,16 @@ pub(crate) trait Watch {
     fn tell(&mut self, done: Permille<u16>);
     /// Whether the person or an agent cancelled it.
     fn is_cancelled(&self) -> bool;
+    /// The run of `part`, from 0, came to its end, while others may still go on: told once.
+    fn ended(&mut self, part: usize) -> Result<(), Error>;
 }
 
 /// How a run of a part began.
 struct Run {
     id: ScriptRunId,
     follow: Option<Follow>,
+    /// Whether its end was told.
+    has_ended: bool,
 }
 
 /// The runs of the parts; those still going are stopped when nobody waits for them any more.
@@ -137,7 +141,7 @@ impl<'a> Parts<'a> {
         let until = clock.now() + TIME_MAX;
         loop {
             self.start(&new)?;
-            let (going, done) = self.look()?;
+            let (going, done) = self.look(watch)?;
             // a cancel holds, also where the last run got to its end before it was stopped
             if watch.is_cancelled() {
                 return Err(Error::unavailable("the demo's script was stopped"));
@@ -160,7 +164,7 @@ impl<'a> Parts<'a> {
         let runs = &self.process.scripts.runs;
         while self.runs.len() < PARTS {
             match runs.start(new(self.runs.len())) {
-                Ok(Started(id)) => self.runs.push(Run { id, follow: runs.follow(id) }),
+                Ok(Started(id)) => self.runs.push(Run { id, follow: runs.follow(id), has_ended: false }),
                 Err(StartError::Full) if self.runs.iter().any(|run| run.follow.is_some()) => return Ok(()),
                 Err(error) => return Err(Error::unavailable(error.to_string())),
             }
@@ -168,16 +172,20 @@ impl<'a> Parts<'a> {
         Ok(())
     }
 
-    /// How many parts are not at their end, and how much of the work is done; the error of a run that failed.
-    fn look(&mut self) -> Result<(usize, Permille<u16>), Error> {
+    /// How many parts are not at their end, and how much of the work is done; the error of a run that failed. Tells `watch`
+    /// of each that ended since the last look.
+    fn look(&mut self, watch: &mut impl Watch) -> Result<(usize, Permille<u16>), Error> {
         let (mut ended, mut done) = (0, 0);
         for (part, run) in self.runs.iter_mut().enumerate() {
             let info = self.process.scripts.runs.status(run.id);
             let info = info.ok_or_else(|| Error::internal("a run of the demo's script is gone"))?;
             if info.ended.is_some() {
-                outcome(&info).map_err(Error::unavailable)?;
-                run.follow = None;
-                self.turns.pass(part);
+                if !run.has_ended {
+                    outcome(&info).map_err(Error::unavailable)?;
+                    (run.follow, run.has_ended) = (None, true);
+                    self.turns.pass(part);
+                    watch.ended(part)?;
+                }
                 ended += 1;
                 done += 1000;
             } else {

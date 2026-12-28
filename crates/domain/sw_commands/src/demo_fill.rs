@@ -1,11 +1,12 @@
 //! The demo's data written by its script (SCR-13): the tracks of each scene, made and filled by `tour/data.rhai` of
 //! `sw_script`, which a person can read and change.
 //!
-//! It runs before anyone is in the demo, without a click, once for each scene side by side ([crate::demo_parts]). So the gate at each of its calls ([Filling]) passes only
-//! the commands that make tracks and fill them ([COMMANDS]), up to [BYTES_MAX] and [TRACKS_MAX] in all, and
-//! it is stopped after a while. While it runs it is a job of the session its caller is on, where it shows how far it is and can be cancelled.
+//! It runs before anyone is in the demo, without a click, once for each scene side by side ([crate::demo_parts]). So the
+//! gate at each of its calls ([Filling]) passes only the commands that make tracks and fill them ([COMMANDS]), up to
+//! [BYTES_MAX] and [TRACKS_MAX] in all, and it is stopped after a while. While it runs it is a job of the session its
+//! caller is on, where it shows how far it is and can be cancelled.
 
-use crate::demo_parts::{Parts, StillTime, Turns, Watch, text_of};
+use crate::demo_parts::{PARTS, Parts, StillTime, Turns, Watch, text_of};
 use crate::process::Process;
 use crate::state::Session;
 use crate::{Commands, Served};
@@ -51,11 +52,13 @@ const PHASE: &str = "making the demo's data";
 /// The scenes as they were written: when the first of them begins, and each with its run.
 pub(crate) type Scenes = (SessionTime, Vec<(RunId, Written)>);
 
-/// Runs the demo's data script on `session` for the caller of `cx`, as the project's script `id`: the scenes it wrote.
+/// Runs the demo's data script on `session` for the caller of `cx`, as the project's script `id`, and starts the analyses
+/// of each scene once it is there: the scenes it wrote.
 ///
 /// # Errors
 ///
-/// Why the data is not there: the script failed, was stopped, took too long, or wrote other tracks than the demo shows.
+/// Why the data is not there: the script failed, was stopped, took too long, or wrote other tracks than the demo shows; or
+/// an analysis that did not start.
 pub(crate) async fn fill(
     process: &Arc<Process>,
     cx: &CallContext,
@@ -96,15 +99,23 @@ pub(crate) async fn fill(
         pace: None,
         output_folder: None,
         // dropped in this order: the end is told once the last run's connection left
-        keep: Box::new((EndsTracks(session.clone(), actor, Take::ALL[part]), held.clone(), Told::new(process, session.id))),
+        keep: Box::new((held.clone(), Told::new(process, session.id))),
     };
-    let mut job = Job::start(process, cx, me.id);
-    let ended = Parts::new(process, turns.clone()).run(new, &mut job).await;
-    job.end(&ended);
+    let job = Job::start(process, cx, me.id);
+    let mut ends = Ends {
+        job,
+        session,
+        script: actor,
+        opener: me.id,
+        ended: [false; PARTS],
+        analysed: 0,
+    };
+    let ended = Parts::new(process, turns.clone()).run(new, &mut ends).await;
+    ends.job.end(&ended);
     // the script's connection leaves only after its end is told: its tracks end here, whichever comes first
     end_tracks(session, actor);
     ended?;
-    written(session).ok_or_else(|| Error::internal("the demo's script did not make the tracks of every scene"))
+    written(session).ok_or_else(missing)
 }
 
 /// The commands as the script on `caller` calls them.
@@ -120,23 +131,6 @@ fn filling(
 ) -> Filling<ScopewrightByPath<Served>> {
     let root = ScopewrightByPath::<Served>::new(commands(process, caller).served()).with_api(crate::api());
     Filling { root, part, turns, counts }
-}
-
-/// Ends the tracks of a scene, which the actor made, as its run ends: the other parts still write then.
-struct EndsTracks(Arc<Session>, ActorId, Take);
-
-impl Drop for EndsTracks {
-    fn drop(&mut self) {
-        let Self(session, actor, take) = &*self;
-        let now = session.clock.now();
-        session.change_tapes(|tapes| {
-            let of_scene = made_run(tapes, *take).map(|(tape, run)| TapeRun { tape: tape.id(), run: run.id() });
-            if let Some(run) = of_scene {
-                // one that ended already stays as it is
-                let _ = tapes.finish_made(run, *actor, now);
-            }
-        });
-    }
 }
 
 /// The run of made tracks on the tape named as `take`.
@@ -159,22 +153,23 @@ fn end_tracks(session: &Session, actor: ActorId) {
 /// The scenes in `session`, each on the tape of its name; `None` when one is missing a track.
 fn written(session: &Session) -> Option<Scenes> {
     let tapes = session.tapes();
-    let mut from = None;
-    let mut scenes = Vec::with_capacity(Take::ALL.len());
-    for take in Take::ALL {
-        let (_, run) = made_run(&tapes, take)?;
-        let tracks: Vec<_> = run.made()?.tracks().iter().map(MadeTrack::id).collect();
-        let tracks = match (take, tracks.as_slice()) {
-            (Take::Bits, &[track]) => Written::Bits(track),
-            (Take::Sound, &[track]) => Written::Sound(track),
-            (Take::Pwm, &[x, x_out, y, y_out]) => Written::Pwm([x, x_out, y, y_out]),
-            (Take::Can, &[track]) => Written::Frames(track),
-            _ => return None,
-        };
-        from.get_or_insert(run.start());
-        scenes.push((run.id(), tracks));
-    }
-    Some((from?, scenes))
+    let (_, first) = made_run(&tapes, Take::ALL[0])?;
+    let scenes = Take::ALL.iter().map(|take| scene(&tapes, *take)).collect::<Option<_>>()?;
+    Some((first.start(), scenes))
+}
+
+/// The run of the scene `take` with its tracks; `None` when one is missing.
+fn scene(tapes: &Tapes, take: Take) -> Option<(RunId, Written)> {
+    let (_, run) = made_run(tapes, take)?;
+    let tracks: Vec<_> = run.made()?.tracks().iter().map(MadeTrack::id).collect();
+    let tracks = match (take, tracks.as_slice()) {
+        (Take::Bits, &[track]) => Written::Bits(track),
+        (Take::Sound, &[track]) => Written::Sound(track),
+        (Take::Pwm, &[x, x_out, y, y_out]) => Written::Pwm([x, x_out, y, y_out]),
+        (Take::Can, &[track]) => Written::Frames(track),
+        _ => return None,
+    };
+    Some((run.id(), tracks))
 }
 
 /// What the runs of all parts asked for.
@@ -291,7 +286,7 @@ impl Job {
     }
 }
 
-impl Watch for Job {
+impl Job {
     fn tell(&mut self, done: Permille<u16>) {
         let Some(job) = self.0.as_mut().filter(|job| job.done != done) else {
             return;
@@ -300,10 +295,68 @@ impl Watch for Job {
         job.session.work.jobs().progress(job.id, done, PHASE);
         job.session.note(ChangeKind::Jobs);
     }
+}
+
+/// The scenes as their runs end: the tracks of each end then, and its analyses start beside the runs still going.
+struct Ends<'a> {
+    job: Job,
+    session: &'a Arc<Session>,
+    /// The script, whose tracks they are.
+    script: ActorId,
+    /// Who opened the demo, whose analyses they are.
+    opener: ActorId,
+    /// Which parts ended.
+    ended: [bool; PARTS],
+    /// How many parts, from the first, have their analyses.
+    analysed: usize,
+}
+
+impl Ends<'_> {
+    /// Ends the tracks of `take`.
+    fn seal(&self, take: Take) {
+        let now = self.session.clock.now();
+        self.session.change_tapes(|tapes| {
+            let of_scene = made_run(tapes, take).map(|(tape, run)| TapeRun { tape: tape.id(), run: run.id() });
+            if let Some(run) = of_scene {
+                // one that ended already stays as it is
+                let _ = tapes.finish_made(run, self.script, now);
+            }
+        });
+    }
+}
+
+impl Watch for Ends<'_> {
+    fn tell(&mut self, done: Permille<u16>) {
+        self.job.tell(done);
+    }
 
     fn is_cancelled(&self) -> bool {
-        self.0.as_ref().is_some_and(|job| job.stop.asked())
+        self.job.0.as_ref().is_some_and(|job| job.stop.asked())
     }
+
+    fn ended(&mut self, part: usize) -> Result<(), Error> {
+        self.seal(Take::ALL[part]);
+        self.ended[part] = true;
+        // in the order of the scenes, whichever ends first; no scene waits for one without analyses
+        while let Some(take) = Take::ALL.get(self.analysed) {
+            let is_analysed = matches!(take, Take::Sound | Take::Can);
+            if is_analysed && !self.ended[self.analysed] {
+                break;
+            }
+            self.analysed += 1;
+            if is_analysed {
+                let scene = scene(&self.session.tapes(), *take).ok_or_else(missing)?;
+                let started = crate::demo::analyse((self.session, self.opener), &[scene]);
+                started.map_err(|error| Error::internal(format!("an analysis of the demo did not start: {error}")))?;
+            }
+        }
+        Ok(())
+    }
+}
+
+/// The error of a scene without its tracks.
+fn missing() -> Error {
+    Error::internal("the demo's script did not make the tracks of every scene")
 }
 
 impl Drop for Listed {
