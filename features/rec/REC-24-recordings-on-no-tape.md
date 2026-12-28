@@ -2,7 +2,7 @@
 id: REC-24
 title: Recordings on no tape
 status: done
-summary: A recording that a crash or a full disk left on no tape is one line in the Record panel, with a button that puts it on a tape of its own.
+summary: A recording left on no tape by a crash or full disk shows in the Record panel, with a button that gives it one.
 code:
   - crates/contracts/sw_session_api/src/stray.rs
   - crates/domain/sw_recording/src/stray.rs

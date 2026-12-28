@@ -2,7 +2,7 @@
 id: FILE-21
 title: Export from the command line
 status: testing
-summary: "`scopewright export` writes a track of a project's file, or of a project open in the app, as a file of other programs or to a pipe."
+summary: "`scopewright export` writes a track of a project, from its file or open in the app, as a file or to a pipe."
 code:
   - crates/product/scopewright/src/export_cli.rs
   - crates/product/scopewright/src/export_cli

@@ -2,7 +2,7 @@
 id: FILE-2
 title: Sound files
 status: done
-summary: A WAV, FLAC, Opus or Ogg Vorbis file opens as a run of tape 1 or of a tape of its own, read in pure Rust.
+summary: A WAV, FLAC, Opus or Ogg Vorbis file opens as a run of tape 1 or its own tape, read in pure Rust.
 code:
   - crates/domain/sw_sound/src/write.rs
   - crates/domain/sw_sound/src/file.rs

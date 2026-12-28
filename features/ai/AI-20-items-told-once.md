@@ -15,7 +15,7 @@ code:
   - crates/domain/sw_jobs/src/describe.rs
   - crates/domain/sw_can/src/describe.rs
   - crates/domain/sw_spi/src/describe.rs
-  - crates/domain/sw_commands/src/describe.rs
+  - crates/domain/sw_describers/src/lib.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/i2c.rs
 ---

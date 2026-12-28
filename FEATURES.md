@@ -183,7 +183,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [REC-21 One panel in place of two](features/rec/REC-21-one-record-panel.md): The Record panel replaces the Sources panel and the audio panel on the Devices page.
 - ✅ [REC-22 Inputs remembered by device](features/rec/REC-22-inputs-remembered.md): Name, tick, rate and bits, channels, tracks, set-up and gain choice stay with a device over restarts and projects.
 - ✅ [REC-23 Sound cards beside other programs](features/rec/REC-23-beside-other-programs.md): Preview shares a sound card with other programs; a card's recordings are exclusive unless a person sets them to Shared.
-- ✅ [REC-24 Recordings on no tape](features/rec/REC-24-recordings-on-no-tape.md): A recording that a crash or a full disk left on no tape is one line in the Record panel, with a button that puts it on a tape of its own.
+- ✅ [REC-24 Recordings on no tape](features/rec/REC-24-recordings-on-no-tape.md): A recording left on no tape by a crash or full disk shows in the Record panel, with a button that gives it one.
 - ✅ [REC-25 Live values without a recording](features/rec/REC-25-live-values.md): The values the open panels follow lie on tracks in memory for about 2 min, bounded by a setting, and are never saved.
 
 ## Power (`PWR`)
@@ -331,7 +331,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 ## Files (`FILE`)
 
 - 📋 [FILE-1 Import](features/file/FILE-1-import.md): CSV files as captures of CAN and I2C, and as tables. `later`
-- ✅ [FILE-2 Sound files](features/file/FILE-2-sound-files.md): A WAV, FLAC, Opus or Ogg Vorbis file opens as a run of tape 1 or of a tape of its own, read in pure Rust.
+- ✅ [FILE-2 Sound files](features/file/FILE-2-sound-files.md): A WAV, FLAC, Opus or Ogg Vorbis file opens as a run of tape 1 or its own tape, read in pure Rust.
 - ✅ [FILE-3 Open any file](features/file/FILE-3-open-any-file.md): One command opens any file by its extension, from the Open button, File, Open (Ctrl+O), the palette or a drop on the window.
 - ✅ [FILE-4 Files onto a track](features/file/FILE-4-files-onto-a-track.md): A sound file goes onto an earlier file's track, so recordings of several experiments lie on one lane.
 - ✅ [FILE-5 Import asks where](features/file/FILE-5-import-asks-where.md): File, Import asks where the picked file goes before it reads it, with the places a drop on a lane offers.
@@ -349,7 +349,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-17 Export items](features/file/FILE-17-items-export.md): Any track of items is written to a file, a row per item with a column per field, as CSV, Excel or JSON.
 - ✅ [FILE-19 Channel tracks play together](features/file/FILE-19-channel-tracks-play-together.md): All sound tracks play together, mixed; M and S on their heads and two commands mute and solo them, kept with the project.
 - 🧪 [FILE-20 Export as Arrow](features/file/FILE-20-arrow-export.md): Samples and events are written as an Arrow file with stored numbers, scale, unit, runs and gaps, for Polars and pandas.
-- 🧪 [FILE-21 Export from the command line](features/file/FILE-21-export-command.md): `scopewright export` writes a track of a project's file, or of a project open in the app, as a file of other programs or to a pipe.
+- 🧪 [FILE-21 Export from the command line](features/file/FILE-21-export-command.md): `scopewright export` writes a track of a project, from its file or open in the app, as a file or to a pipe.
 
 ## Data of a project (`DATA`)
 

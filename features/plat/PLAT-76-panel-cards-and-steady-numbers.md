@@ -5,7 +5,7 @@ status: testing
 summary: Every control of a bar or panel shows the same card on hover, and a live number that changes moves nothing beside it.
 code:
   - crates/ui/sw_audio_in_ui/src/numbers.rs
-  - crates/ui/sw_i2c_ui/src/table.rs
+  - crates/ui/sw_i2c_ui/src/tile.rs
   - crates/ui/sw_uart_ui/src/bars.rs
   - crates/ui/sw_timeline_ui/src/spectrum/plot.rs
   - crates/ui/sw_tree_ui/src/stream.rs

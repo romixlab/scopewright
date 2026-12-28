@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_commands/src/view.rs
   - crates/domain/sw_commands/src/capture.rs
   - crates/domain/sw_track_reads/src
-  - crates/domain/sw_commands/src/sources
+  - crates/domain/sw_recording/src/sources
 related: [DEC-1, PLAT-12]
 ---
 
