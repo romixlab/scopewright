@@ -376,6 +376,7 @@ fn listed(ui: &mut Ui, steps: &[(Nanos<i64>, &ScriptEntryInfoOwned)], report: &E
     let is_step = |script: &sw_script_api::EntryScriptOwned| steps.iter().any(|(_, entry)| entry.script == script.script);
     let others: Vec<_> = report.scripts.iter().filter(|script| !is_step(script)).collect();
     if !others.is_empty() && !report.is_agreed {
+        // spirit-level: allow(ui-more-count) the header of the fold below, which opens to every one of them
         let title = format!("You also agree to {} more on this timeline, outside the span", others.len());
         ui.collapsing(title, |ui| {
             for script in others {

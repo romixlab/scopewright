@@ -5,7 +5,7 @@ mod drag;
 mod flag;
 
 use crate::checks;
-use crate::flags::{self, Look, Place, ROWS_MAX, Told, spots, start, stretch};
+use crate::flags::{self, Look, Place, ROWS_MAX, Told, nth, spots, start, stretch};
 use crate::track::{Ask, Left, Shared, lock};
 use egui::{Align2, Painter, Rect, Stroke, Ui, vec2};
 use eventfull_timeline::card::Card;
@@ -21,6 +21,7 @@ use sw_api_types::SessionTime;
 use sw_capture::Tick;
 use sw_script_api::{ChecksOwned, EntriesSwitch, EntryListOwned, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptRunId};
 use ve_theme::ActionButton;
+use ww_si::Index;
 
 pub(crate) use flag::runs;
 
@@ -49,33 +50,23 @@ fn rows_of(of: &[usize]) -> usize {
     of.iter().max().map_or(1, |last| last + 1).min(ROWS_MAX)
 }
 
-/// The rows of the lane as they are shown, in points across it.
-struct Rows {
-    count: usize,
-    /// Where the first begins.
-    top: f32,
-    /// How much each takes.
-    each: f32,
-}
-
-impl Rows {
-    /// Those of the `wanted` rows that fit under `top` in `own`, one at least.
-    fn fit((theme, own): (&Theme, &Frame), top: f32, wanted: usize) -> Self {
-        let room = own.thick() - top;
-        match own.o {
-            Orientation::Horizontal => {
-                let each = theme.sizes.comment_row_px;
-                let fit = (room / each).floor().max(1.0) as usize;
-                Self { count: wanted.min(fit), top, each }
-            }
-            Orientation::Vertical => Self { count: wanted, top, each: room / wanted as f32 },
+/// The rows of the lane as they are shown, each from where to where it goes in points across it: those of the `wanted` rows
+/// that fit under `top` in `own`, one at least.
+fn rows_shown((theme, own): (&Theme, &Frame), top: f32, wanted: usize) -> Vec<Range<f32>> {
+    let room = own.thick() - top;
+    let (shown, each) = match own.o {
+        Orientation::Horizontal => {
+            let each = theme.sizes.comment_row_px;
+            let fit = (room / each).floor().max(1.0) as usize;
+            (wanted.min(fit), each)
         }
-    }
-
-    fn across(&self, row: usize) -> Range<f32> {
-        let start = self.top + row as f32 * self.each;
-        start..start + self.each
-    }
+        Orientation::Vertical => (wanted, room / wanted as f32),
+    };
+    let across = |row: usize| {
+        let start = top + row as f32 * each;
+        start..start + each
+    };
+    (0..shown).map(across).collect()
 }
 
 /// The scripts of a project as a view lane.
@@ -178,7 +169,7 @@ fn poles(ui: &Ui, (theme, area): (&Theme, &Frame), (list, told): (&EntryListOwne
     let over = Painter::new(ui.ctx().clone(), ui.layer_id(), area.rect);
     let len = area.len() as f32;
     for Place { n, from, to } in places {
-        let look = list.entries.get(*n).map_or(Look::Quiet, |entry| told.word(entry).1);
+        let look = nth(&list.entries, *n).map_or(Look::Quiet, |entry| told.word(entry).1);
         let line = Stroke::new(theme.sizes.hairline_px, look.colour(theme, ui.ctx()).gamma_multiply(0.6));
         if to <= from {
             pole(&over, area, f64::from(*from), line);
@@ -231,6 +222,7 @@ impl LaneView for ScriptsLane {
             let (start, end) = (offset(start)?, offset(end)?);
             let is_off = end.get() < cx.axis.start().get() || start.get() > cx.axis.end().get();
             let along = |offset| cx.axis.along_clamped(offset) as f32;
+            let n = Index::new(u32::try_from(n).ok()?);
             (!is_off).then(|| Place { n, from: along(start), to: along(end) })
         };
         let places: Vec<_> = list.entries.iter().enumerate().filter_map(place).collect();
@@ -243,13 +235,13 @@ impl LaneView for ScriptsLane {
         };
         let across = self.top(ui, (cx, &own), &list);
         let of = flags::rows(&list.entries);
-        let shown = Rows::fit((theme, &own), across, rows_of(&of));
-        for row in 0..shown.count {
+        let shown = rows_shown((theme, &own), across, rows_of(&of));
+        for (row, row_across) in shown.iter().enumerate() {
             // a lane made too low for its rows joins the rest into the last
-            let is_here = |place: &Place| of.get(place.n).is_some_and(|n| (*n).min(shown.count - 1) == row);
+            let is_here = |place: &Place| nth(&of, place.n).is_some_and(|of| (*of).min(shown.len() - 1) == row);
             let here = places.iter().copied().filter(is_here);
             for spot in spots(here, (own.len() as f32, least)) {
-                self.flag(ui, (cx, view, &own), (&spot, &shown.across(row), least), (&list, told));
+                self.flag(ui, (cx, view, &own), (&spot, row_across, least), (&list, told));
             }
         }
         if places.is_empty() && cx.orientation == Orientation::Horizontal {

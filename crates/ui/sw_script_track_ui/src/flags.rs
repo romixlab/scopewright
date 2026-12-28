@@ -7,7 +7,8 @@ use sw_api_types::{SessionTime, TimeRange};
 use sw_script_api::{ChecksOwned, EntriesSwitch, EntryPlace, ScriptEntryInfoOwned, ScriptEntryStateOwned};
 use ve_theme::Tokens;
 use ve_theme::icons::ph;
-use ww_si::Millis;
+use ww_si::units::Item;
+use ww_si::{Index, Millis};
 
 /// The least lateness the lane tells: less a person does not see.
 const LATE_TOLD: Millis<u32> = Millis::new(50);
@@ -197,7 +198,7 @@ pub(crate) fn rows(entries: &[ScriptEntryInfoOwned]) -> Vec<usize> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Place {
     /// The entry, by its place in the list.
-    pub(crate) n: usize,
+    pub(crate) n: Index<Item, u32>,
     pub(crate) from: f32,
     /// Its end; its start again for one at a time.
     pub(crate) to: f32,
@@ -213,7 +214,12 @@ pub(crate) struct Spot {
     /// How much room it has.
     pub(crate) room: f32,
     /// The entries, by their place in the list.
-    pub(crate) group: Vec<usize>,
+    pub(crate) group: Vec<Index<Item, u32>>,
+}
+
+/// What `list` holds at the place `n`.
+pub(crate) fn nth<T>(list: &[T], n: Index<Item, u32>) -> Option<&T> {
+    list.get(usize::try_from(n.get()).ok()?)
 }
 
 impl Spot {
@@ -255,22 +261,23 @@ pub(crate) mod tests {
     use sw_api_types::{EntryRef, SessionTime, TimeRange};
     use sw_script_api::{EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptId};
     use ww_api::prelude::MaxLen;
-    use ww_si::Nanos;
+    use ww_si::{Index, Nanos};
 
     const LANE: (f32, f32) = (1_000.0, 80.0);
 
-    fn place(n: usize, from: f32, to: f32) -> Place {
-        Place { n, from, to }
+    fn place(n: u32, from: f32, to: f32) -> Place {
+        Place { n: Index::new(n), from, to }
     }
 
-    fn spot((at, to): (f32, f32), room: f32, group: &[usize]) -> Spot {
-        Spot { at, to, room, group: group.to_vec() }
+    fn spot((at, to): (f32, f32), room: f32, group: &[u32]) -> Spot {
+        let group = group.iter().copied().map(Index::new).collect();
+        Spot { at, to, room, group }
     }
 
     #[test]
     fn flags_too_close_share_a_place_and_the_others_part() {
         let made = spots([(0, 0.0), (1, 30.0), (2, 100.0), (3, 990.0)].map(|(n, at)| place(n, at, at)), LANE);
-        let flag = |at, room, group: &[usize]| spot((at, at), room, group);
+        let flag = |at, room, group: &[u32]| spot((at, at), room, group);
         assert_eq!(made, [flag(0.0, 100.0, &[0, 1]), flag(100.0, 890.0, &[2]), flag(990.0, 80.0, &[3])]);
         assert!(spots([], LANE).is_empty());
     }

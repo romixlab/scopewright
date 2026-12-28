@@ -162,6 +162,7 @@ fn of_one(ui: &mut Ui, entry: &ScriptEntryInfoOwned, no_run: NoRun<'_>) -> Optio
     }
     ui.separator();
     let does = "Takes it off the timeline; Undo brings it back. The script stays";
+    // spirit-level: allow(ui-destructive-unconfirmed) it is one change of the project, which Undo takes back, as its tip says
     if Tip::new("Delete").text(does).show(ui.button("Delete")).clicked() {
         asked = Some(Ask::Remove(entry.entry));
     }
