@@ -295,7 +295,9 @@ async fn tones_follow_a_sound_in_time() {
     assert_eq!(answer(&bench, &few).await["steps"]["columns"], json!(["tone"]));
     let bench = Bench::new();
     currents(&bench, 3).await;
-    let refused = asked(&bench, r#"{"question":"tones","track":"plug.current"}"#).await.expect_err("no samples");
+    let refused = asked(&bench, r#"{"question":"tones","track":"plug.current","from":"0s","to":"1s"}"#)
+        .await
+        .expect_err("no samples");
     assert!(refused.to_string().contains("samples"), "{refused}");
 }
 

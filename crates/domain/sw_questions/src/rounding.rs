@@ -1,4 +1,4 @@
-//! Numbers as an agent reads them: six significant digits.
+//! Numbers as an agent reads them: measured ones with six significant digits, any other with all it has.
 
 use serde_json::{Number, Value};
 
@@ -10,6 +10,31 @@ const TIME_UNITS: [&str; 5] = ["s", "ms", "us", "µs", "ns"];
 
 /// The ends of the names of times.
 const TIME_NAMES: [&str; 4] = ["_s", "_ms", "_us", "_ns"];
+
+/// Writes each number in `value` that is a 32-bit float with the fewest digits that read back as it: 0.1, not
+/// 0.10000000149011612. Any other stays exact.
+pub fn unwidened(value: &mut Value) {
+    match value {
+        Value::Number(number) => {
+            if let Some(plain) = narrow(number) {
+                *number = plain;
+            }
+        }
+        Value::Array(all) => all.iter_mut().for_each(unwidened),
+        Value::Object(fields) => fields.values_mut().for_each(unwidened),
+        _ => {}
+    }
+}
+
+/// `number` as the 32-bit float it is; `None` for a whole one and for one that is none.
+fn narrow(number: &Number) -> Option<Number> {
+    let exact = number.as_f64().filter(|exact| number.is_f64() && exact.fract() != 0.0)?;
+    let narrow = exact as f32;
+    if f64::from(narrow) != exact {
+        return None;
+    }
+    narrow.to_string().parse().ok().and_then(Number::from_f64)
+}
 
 /// Rounds the numbers in `value` to six significant digits. Whole numbers stay as they are, and so do times: what is named
 /// as one, `period_s`, and what stands in an object whose `unit` is one of time.
@@ -50,7 +75,7 @@ fn short(number: &Number) -> Option<Number> {
 
 #[cfg(test)]
 mod tests {
-    use super::rounded;
+    use super::{rounded, unwidened};
     use serde_json::{Value, json};
 
     fn of(mut value: Value) -> Value {
@@ -65,6 +90,13 @@ mod tests {
             json!([0.123_457, -1234.57, 1.234_57e-9])
         );
         assert_eq!(of(json!(0.1)), json!(0.1));
+    }
+
+    #[test]
+    fn a_32_bit_float_loses_only_the_digits_it_never_had() {
+        let mut value = json!({ "level": f64::from(0.1_f32), "small": f64::from(1.234_567_9e-9_f32), "frequency": 433.920_125_4 });
+        unwidened(&mut value);
+        assert_eq!(value, json!({ "level": 0.1, "small": 1.234_567_9e-9, "frequency": 433.920_125_4 }));
     }
 
     #[test]

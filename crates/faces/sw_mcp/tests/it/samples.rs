@@ -134,7 +134,14 @@ async fn a_second_of_sound_comes_whole_by_its_exact_rate() {
     let written = noise(SECOND);
     let track = sound(&bench, &written).await;
     let blocks = whole(&bench, &whole_reference(track)).await;
-    assert_eq!(values(&blocks), written, "each sample once, in order");
+    let read = values(&blocks);
+    assert_eq!(read.len(), written.len(), "each sample once");
+    for (nth, (read, written)) in read.iter().zip(&written).enumerate() {
+        assert!(
+            (read - written).abs() <= written.abs() * 5e-6,
+            "sample {nth} in order, with six digits: {read}, not {written}"
+        );
+    }
     let mut nth = 0;
     for block in &blocks {
         let even = &block["times"]["Even"];

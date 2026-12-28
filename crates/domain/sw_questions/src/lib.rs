@@ -22,4 +22,4 @@ mod tones;
 pub use ask::{Asking, answer};
 pub use listing::listed;
 pub use refusal::Refusal;
-pub use rounding::rounded;
+pub use rounding::{rounded, unwidened};

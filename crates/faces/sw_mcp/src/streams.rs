@@ -2,7 +2,7 @@
 //! where a cursor left off; `send` writes items into a sink. Both go to the served root, so the gate rules on the
 //! open and on each item sent.
 
-use crate::calls::{codec, encoded_args, reads_only, size_of, told, value_json};
+use crate::calls::{codec, encoded_args, measured, reads_only, size_of, told, value_json};
 use crate::catalogue::{self, LookupError, Named, Target};
 use crate::projects::{self, PROJECT};
 use crate::server::tool;
@@ -110,7 +110,7 @@ pub(crate) async fn follow(
     let deadline = clock.now().checked_add(span_of(follow.wait)).ok_or(FaceError::Request("`wait_ms` is too long"))?;
     let until = Until { clock, deadline, room: Room::of(&follow, reply_max) };
     let model = &target.model;
-    let (mut reply, opened) = taken(answer, &types, model, &until).await?;
+    let (mut reply, opened) = taken(answer, &types, &target, &until).await?;
     if let (Some(ty), false) = (&types.opened, opened.is_empty()) {
         reply.insert("opened".to_owned(), told(model, ty, value_json(model, ty, &opened)?));
     }
@@ -118,13 +118,8 @@ pub(crate) async fn follow(
 }
 
 /// The items `answer` brings `until` it stops, as the reply tells them, and the bytes its open answered.
-async fn taken(
-    answer: PathAnswer,
-    types: &Types,
-    model: &ApiBundleOwned,
-    until: &Until<'_>,
-) -> Result<(Map<String, Value>, Vec<u8>), FaceError> {
-    let item = |bytes: &[u8]| value_json(model, &types.item, bytes);
+async fn taken(answer: PathAnswer, types: &Types, target: &Target, until: &Until<'_>) -> Result<(Map<String, Value>, Vec<u8>), FaceError> {
+    let item = |bytes: &[u8]| value_json(&target.model, &types.item, bytes).map(|json| measured(&target.path, json));
     match answer {
         PathAnswer::Positioned { opened, items } => Ok((positioned(items, until, item).await?, opened)),
         PathAnswer::Stream { opened, items } => Ok((plain(items, until, item).await?, opened)),

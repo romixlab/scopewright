@@ -537,6 +537,11 @@ incremental = true
 [profile.dev.package."*"]
 opt-level = 2
 
+# its integers wrap on a damaged file, as those of the C decoder it follows
+[profile.dev.package.opuscule]
+opt-level = 2
+overflow-checks = false
+
 [workspace.lints.rust]
 # Unsafe code only in the crates spirit_level.toml's map marks unsafe; each sets unsafe_code = "deny" in its own [lints]
 unsafe_code = "forbid"

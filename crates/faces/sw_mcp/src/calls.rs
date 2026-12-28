@@ -66,6 +66,9 @@ enum Answer {
     Indices,
 }
 
+/// What the paths of recorded data begin with.
+const RECORDED: &str = "capture.";
+
 /// Calls `request` through `tool` as `cx`'s actor and answers its result as JSON, at most `reply_max` of it.
 pub(crate) async fn call(
     root: &Root,
@@ -85,7 +88,8 @@ pub(crate) async fn call(
         let encoded = answer.into_bytes().map_err(FaceError::Call)?;
         return Reply::of_picture(&target.model, (ty, &encoded), reply_max);
     }
-    let reply = plan.answer.read(&target.model, answer)?;
+    let mut reply = plan.answer.read(&target.model, answer)?;
+    reply.json = measured(&target.path, reply.json);
     let size = size_of(&reply.json);
     if size > reply_max {
         return Err(FaceError::TooBig { what: Oversized::Reply, size, max: reply_max });
@@ -265,13 +269,21 @@ fn written(model: &ApiBundleOwned, error: Option<TypeOwned>, ended: Written) -> 
     Ok(Reply::of_refusal(told(model, &answered, value_json(model, &answered, &encoded)?)))
 }
 
-/// The `encoded` value of type `ty` as JSON, its numbers with six digits: an agent pays for each digit, and what needs them
-/// all reads the API.
+/// The `encoded` value of type `ty` as JSON. Its numbers are exact: an agent gives a setting back as it read it.
 pub(crate) fn value_json(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8]) -> Result<Value, FaceError> {
     let value = ValueOwned::des_shrink_wrap_dyn(encoded, ty, model).map_err(|error| FaceError::Model(error.into()))?;
     let mut json = json_text::opened(model, ty, codec(model).to_json(&value, ty).map_err(FaceError::Json)?)?;
-    sw_questions::rounded(&mut json);
+    sw_questions::unwidened(&mut json);
     Ok(json)
+}
+
+/// `json`, an answer or an item of `path`: what was recorded has six digits. An agent pays for each, and what needs them all
+/// reads the API or an export.
+pub(crate) fn measured(path: &str, mut json: Value) -> Value {
+    if path.starts_with(RECORDED) {
+        sw_questions::rounded(&mut json);
+    }
+    json
 }
 
 /// `answer` of type `ty`; an error beside what its docs say of it, so a reader needs no schema to know what it is.

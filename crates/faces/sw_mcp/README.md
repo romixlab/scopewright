@@ -20,8 +20,8 @@ Layer `faces`. `McpFace::serve` runs one MCP session on a byte stream the host h
 - A command is a dotted path: `capture.items`, `devices.pw0.plug.vbus_cycle`, `devices.pw0.uart[0].send`.
 - The JSON and the JSON Schema come from the API's model and each device's through `ww_json`. A call is a request
   by path, so nothing is written per command.
-- The numbers of an answer have six significant digits (`sw_questions::rounded`); whole numbers and times have all of
-  theirs.
+- The numbers of recorded data (`capture.*`) have six significant digits (`sw_questions::rounded`). Whole numbers, times
+  and every other answer are exact, so an agent gives a setting back as it read it.
 - A reply over 64 KiB of JSON is refused, never cut; a page of `list` holds at most 1000 commands and ends before
   that size. The three limits are settings (`sw_settings::McpSettings`).
 - A call held for a person's approval sends a progress notification every 5 s naming the approval. A client's
