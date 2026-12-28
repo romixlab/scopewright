@@ -97,7 +97,7 @@ impl BusSpans {
 pub struct Levels {
     /// All of one sample before those of the next.
     each: Vec<bool>,
-    samples: usize,
+    samples: Count<Sample, u64>,
 }
 
 impl Levels {
@@ -108,7 +108,7 @@ impl Levels {
         for sample in bytes {
             each.extend((0..lines.get()).map(|line| (u32::from(*sample) >> line) & 1 == 1));
         }
-        Self { each, samples: bytes.len() }
+        Self { each, samples: Count::new(bytes.len() as u64) }
     }
 }
 
@@ -126,27 +126,29 @@ impl SampleValues<'_> {
     pub(crate) fn is_empty(&self) -> bool {
         match self {
             Self::Numbers(numbers) => numbers.is_empty(),
-            Self::Levels(levels) => levels.samples == 0,
+            Self::Levels(levels) => levels.samples.get() == 0,
         }
     }
 
     /// How many samples of `channels` they are.
     pub(crate) fn count(&self, channels: NonZeroU16) -> Result<Count<Sample, u64>, Unfit> {
-        let (numbers, of_each) = match self {
-            Self::Numbers(numbers) => (numbers.len(), usize::from(channels.get())),
-            Self::Levels(levels) => (levels.samples, 1),
-        };
-        if !numbers.is_multiple_of(of_each) {
-            return Err(Unfit::PartOfSample(channels));
+        match self {
+            Self::Numbers(numbers) => {
+                let of_each = usize::from(channels.get());
+                if !numbers.len().is_multiple_of(of_each) {
+                    return Err(Unfit::PartOfSample(channels));
+                }
+                Ok(Count::new((numbers.len() / of_each) as u64))
+            }
+            Self::Levels(levels) => Ok(levels.samples),
         }
-        Ok(Count::new((numbers / of_each) as u64))
     }
 
     /// The most bytes they take in a store.
     pub(crate) fn size(&self) -> Count<Byte, u64> {
         Count::new(match self {
             Self::Numbers(numbers) => size_of_val(*numbers) as u64,
-            Self::Levels(levels) => levels.samples as u64,
+            Self::Levels(levels) => levels.samples.get(),
         })
     }
 
