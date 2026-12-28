@@ -38,7 +38,7 @@ enum Form {
     RemoveOnPc(DataPathOwned),
     /// The note of the entry.
     Note { of: DataPathOwned, typed: String },
-    /// A note that is not there yet, a file of its own.
+    /// A new note, a file of its own.
     NewNote { name: String, typed: String },
     /// A table that is not there yet.
     Table(TypedTable),

@@ -48,6 +48,7 @@ impl Copy {
     }
 
     /// What replacing that entry does.
+    // spirit-level: allow(near-duplicate-fns) the tip of the button that replaces; `is_there` is the title over it
     pub(super) const fn replaces(&self) -> &'static str {
         match self {
             Self::ToPc(_) => "Puts the copy in the place of the one on this PC, for every project. Undo does not take that back",
