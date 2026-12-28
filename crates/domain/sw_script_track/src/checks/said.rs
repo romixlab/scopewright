@@ -13,7 +13,7 @@ use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
 /// Most items of a track of a result that are read: the count of places stops there.
-const ITEMS_READ_MAX: u64 = 10_000;
+const ITEMS_READ_MAX: Count<Item, u64> = Count::new(10_000);
 /// The field of an item that holds the value there.
 const VALUE: &str = "value";
 /// The field of an item that holds the limit it broke.
@@ -78,7 +78,7 @@ fn read_items<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned) -> R
             continue;
         }
         let reads = chain.event_reads(track).map_err(|error| error.to_string())?;
-        for item in reads.iter_items(0..reads.end_ordinal().min(ITEMS_READ_MAX)) {
+        for item in reads.iter_items(0..reads.end_ordinal().min(ITEMS_READ_MAX.get())) {
             let item = item.map_err(|error| error.to_string())?;
             let shown = ScriptItemOwned::from_ww_bytes_owned(&item.payload).map_err(|error| format!("{error:?}"))?;
             said.take(item.start, &shown);
