@@ -1,9 +1,8 @@
 //! The samples of a radio signal: complex ones, two channels that are I and Q, or one real channel.
 
 use crate::progress::Progress;
-use crate::radio::RadioSettings;
 use crate::timing::{Held, Signal};
-use crate::{ChartKind, NoChart, Spec};
+use crate::{ChartKind, NoChart, RadioSettings, Spec};
 use eventfull_core::{ItemsOwned, TrackKindOwned};
 use eventfull_store::HeldRun;
 use sw_api_types::TrackId;

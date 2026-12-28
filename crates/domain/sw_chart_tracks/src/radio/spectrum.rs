@@ -3,10 +3,9 @@
 use crate::figure::Figure;
 use crate::progress::Progress;
 use crate::protocol::{Place, noted};
-use crate::radio::RadioSettings;
 use crate::radio::source::Lanes;
 use crate::radio::spectra::{Frames, hertz, level, unit};
-use crate::{ChartKind, NoChart};
+use crate::{ChartKind, NoChart, RadioSettings};
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;
 use ve_chart::{Axis, Chart, Column, DecibelOf, Layer, Look, Mark, Pane, Scale, Series, Xy};

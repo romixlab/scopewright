@@ -1,11 +1,15 @@
 //! Why a description makes no chart.
 
-use crate::{ChartKind, NetworkProblem};
+mod network;
+
+use crate::ChartKind;
 use core::error::Error as _;
 use eventfull_store::StoreError;
 use ve_chart_kinds::protocol::ProtocolError;
 use ve_chart_kinds::radio::{ConstellationError, MaskError, WaterfallError};
 use ve_chart_kinds::timing::TimingError;
+
+pub use network::NetworkProblem;
 
 /// A description of a chart that cannot be read, or says what does not go.
 #[derive(Debug)]

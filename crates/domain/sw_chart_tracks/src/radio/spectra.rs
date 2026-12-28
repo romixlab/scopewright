@@ -2,8 +2,7 @@
 
 use crate::progress::Progress;
 use crate::radio::source::{Lanes, Stretch};
-use crate::radio::{POINTS, RadioSettings};
-use crate::{ChartKind, NoChart};
+use crate::{ChartKind, NoChart, POINTS, RadioSettings};
 use eventfull_dsp::{Complex, ShortTime, Window};
 
 /// The power that stands for none: silence has a level too.

@@ -2,16 +2,14 @@
 //!
 //! These read no track, so they have no time and lead to no item. The file is read each time the chart is made.
 
-mod error;
-mod settings;
 mod smith;
 mod sweep;
-mod through;
 
 use crate::figure::Figure;
 use crate::files::read_bytes;
 use crate::protocol::noted;
-use crate::{ChartKind, NoChart, Spec};
+use crate::sweep::Sweep;
+use crate::{ChartKind, NetworkProblem, NoChart, Spec};
 use serde_json::{Map, Value, json};
 use std::collections::HashMap;
 use std::path::Path;
@@ -19,10 +17,6 @@ use ve_chart::{Chart, Unit};
 use ve_chart_kinds::radio::GammaReading;
 use ve_chart_kinds::radio::network::Network;
 use ve_chart_kinds::radio::touchstone;
-
-pub use error::NetworkProblem;
-pub use settings::{Circle, LISTED_MAX, NetworkEnd, NetworkSettings, NetworkView, PATH_BYTES_MAX, VIEWS};
-pub use sweep::Sweep;
 
 /// A network and the name of its file.
 struct Opened {

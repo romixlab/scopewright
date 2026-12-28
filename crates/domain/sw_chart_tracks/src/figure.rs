@@ -1,6 +1,6 @@
 //! A computed chart, and the items its marks lead to.
 
-use crate::network::Sweep;
+use crate::sweep::Sweep;
 use eventfull_chart_inputs::ItemAt;
 use eventfull_core::ItemRef;
 use std::collections::{BTreeSet, HashMap};

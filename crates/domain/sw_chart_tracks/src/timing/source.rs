@@ -2,8 +2,7 @@
 
 use crate::progress::{Progress, READ_A_STEP};
 use crate::timing::signal::{Held, Level, Signal};
-use crate::timing::{EdgesTaken, TimingSettings};
-use crate::{ChartKind, NoChart, Spec};
+use crate::{ChartKind, EdgesTaken, NoChart, Spec, TimingSettings};
 use eventfull_chart_inputs::EdgesRead;
 use eventfull_core::{ItemsOwned, TrackKindOwned};
 use eventfull_edges::Direction;

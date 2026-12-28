@@ -3,9 +3,9 @@
 use crate::figure::{Figure, Lead, Moments};
 use crate::place::{origin_note, placed};
 use crate::protocol::{Place, noted};
+use crate::timing::eye;
 use crate::timing::source::{Edges, Lanes};
-use crate::timing::{TimingSettings, eye};
-use crate::{ChartKind, NoChart};
+use crate::{ChartKind, NoChart, TimingSettings};
 use eventfull_chart_inputs::ItemAt;
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;
