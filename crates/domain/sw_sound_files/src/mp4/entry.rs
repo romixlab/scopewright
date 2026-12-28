@@ -16,6 +16,32 @@ use exact_units::{Bytes, Count};
 const HEAD_LEN: Bytes<u32> = Bytes::new(8);
 /// Bytes of an entry before the boxes in it.
 const ENTRY_LEN: Bytes<u32> = Bytes::new(36);
+/// Codecs that are not read, by name.
+const UNREAD: [([u8; 4], &str); 23] = [
+    (*b"enca", "sound locked by DRM"),
+    (*b"drms", "sound locked by DRM"),
+    (*b"ac-3", "AC-3"),
+    (*b"ec-3", "E-AC-3"),
+    (*b"ac-4", "AC-4"),
+    (*b"Opus", "Opus"),
+    (*b"fLaC", "FLAC"),
+    (*b".mp3", "MP3"),
+    (*b"samr", "AMR"),
+    (*b"sawb", "AMR"),
+    (*b"dtsc", "DTS"),
+    (*b"dtse", "DTS"),
+    (*b"dtsh", "DTS"),
+    (*b"dtsl", "DTS"),
+    (*b"twos", "PCM"),
+    (*b"sowt", "PCM"),
+    (*b"lpcm", "PCM"),
+    (*b"in24", "PCM"),
+    (*b"in32", "PCM"),
+    (*b"fl32", "PCM"),
+    (*b"fl64", "PCM"),
+    (*b"ipcm", "PCM"),
+    (*b"fpcm", "PCM"),
+];
 
 /// How the sound of a track is stored.
 #[derive(Debug)]
@@ -37,27 +63,30 @@ impl Entry {
     ///
     /// Names a codec that is not read.
     pub(super) fn read(description: &[u8]) -> Result<Self, SoundFileError> {
-        let wrong = |why| SoundFileError::header(CONTAINER, why);
-        let short = || wrong("the description of its sound is cut");
         let entry = description.get(HEAD_LEN.get() as usize..).ok_or_else(short)?;
-        let codec = field(entry, 4).ok_or_else(short)?;
-        if let Some(name) = unread(codec) {
-            return Err(SoundFileError::codec(CONTAINER, name));
+        match &field(entry, 4).ok_or_else(short)? {
+            b"alac" => Self::alac(entry),
+            b"mp4a" => Self::aac(entry),
+            code => Err(SoundFileError::unread(CONTAINER, *code, &UNREAD)),
         }
-        // QuickTime has two longer entries
-        let version = be16(entry, 16).ok_or_else(short)?;
-        let boxes_at = ENTRY_LEN.get() as usize + [0, 16, 36].get(usize::from(version)).ok_or_else(|| wrong("its version is unknown"))?;
-        let boxes = entry.get(boxes_at..).ok_or_else(short)?;
-        let wrapped = inside(boxes, *b"wave").unwrap_or_default();
-        let set_up = |name| inside(boxes, name).or_else(|| inside(wrapped, name)).and_then(|inside| inside.get(4..));
-        if codec == *b"alac" {
-            let alac = of_alac(CONTAINER, set_up(*b"alac").ok_or_else(short)?)?;
-            let (shape, samples, bits) = (alac.shape, alac.samples, Some(alac.bits));
-            return Ok(Self { codec: Codec::Alac, shape, samples, bits, config: alac.config });
-        }
-        let aac = of_stream(CONTAINER, set_up(*b"esds").ok_or_else(short)?)?;
-        // a high band that the settings do not tell of shows in the rate of the entry
-        let rate = be32(entry, 32).filter(|_| version < 2).map_or(0, |rate| rate >> 16);
+    }
+
+    fn alac(entry: &[u8]) -> Result<Self, SoundFileError> {
+        let alac = of_alac(CONTAINER, set_up(entry, *b"alac")?)?;
+        Ok(Self {
+            codec: Codec::Alac,
+            shape: alac.shape,
+            samples: alac.samples,
+            bits: Some(alac.bits),
+            config: alac.config,
+        })
+    }
+
+    fn aac(entry: &[u8]) -> Result<Self, SoundFileError> {
+        let aac = of_stream(CONTAINER, set_up(entry, *b"esds")?)?;
+        // a high band that the settings do not tell of shows in the rate of the entry, which version 2 says elsewhere
+        let is_short = be16(entry, 16).is_some_and(|version| version < 2);
+        let rate = be32(entry, 32).filter(|_| is_short).map_or(0, |rate| rate >> 16);
         if rate == aac.shape.rate.get() * 2 {
             return Err(SoundFileError::codec(CONTAINER, "HE-AAC"));
         }
@@ -90,23 +119,22 @@ impl Entry {
     }
 }
 
-/// The name of the codec of an entry `codec` that is not read; none for one that is.
-fn unread(codec: [u8; 4]) -> Option<String> {
-    let name = match &codec {
-        b"mp4a" | b"alac" => return None,
-        b"enca" | b"drms" => "sound locked by DRM",
-        b"ac-3" => "AC-3",
-        b"ec-3" => "E-AC-3",
-        b"ac-4" => "AC-4",
-        b"Opus" => "Opus",
-        b"fLaC" => "FLAC",
-        b".mp3" => "MP3",
-        b"samr" | b"sawb" => "AMR",
-        b"dtsc" | b"dtse" | b"dtsh" | b"dtsl" => "DTS",
-        b"twos" | b"sowt" | b"lpcm" | b"in24" | b"in32" | b"fl32" | b"fl64" | b"ipcm" | b"fpcm" => "PCM",
-        _ => return Some(format!("the codec `{}`", codec.escape_ascii())),
-    };
-    Some(name.to_owned())
+/// The error of a description that ends early.
+const fn short() -> SoundFileError {
+    SoundFileError::header(CONTAINER, "the description of its sound is cut")
+}
+
+/// What the box `name` of `entry` holds for the decoder, after its version.
+fn set_up(entry: &[u8], name: [u8; 4]) -> Result<&[u8], SoundFileError> {
+    // QuickTime has two longer entries
+    let version = be16(entry, 16).ok_or_else(short)?;
+    let more = [0, 16, 36]
+        .get(usize::from(version))
+        .ok_or(SoundFileError::header(CONTAINER, "its version is unknown"))?;
+    let boxes = entry.get(ENTRY_LEN.get() as usize + more..).ok_or_else(short)?;
+    let wrapped = inside(boxes, *b"wave").unwrap_or_default();
+    let found = inside(boxes, name).or_else(|| inside(wrapped, name));
+    found.and_then(|inside| inside.get(4..)).ok_or_else(short)
 }
 
 #[cfg(test)]

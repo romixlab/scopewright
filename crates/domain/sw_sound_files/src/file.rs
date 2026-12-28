@@ -3,7 +3,7 @@
 use crate::coded::Coded;
 use crate::error::SoundFileError;
 use crate::head::{Damage, Ends, Head};
-use crate::input::{Input, field};
+use crate::input::{Input, field, known};
 use crate::meter::{Meter, Metered};
 use crate::pcm::{Pcm, RawLayout};
 use crate::sample::SampleValue;
@@ -25,6 +25,17 @@ use symphonia_core::io::MediaSource;
 const MAGIC_LEN: u32 = 16;
 /// What the files of `eventfull_symphonia` begin with: WAV and FLAC.
 const OTHERS: [[u8; 4]; 2] = [*b"RIFF", *b"fLaC"];
+/// What the files of one format begin with.
+const MAGICS: [([u8; 4], Format); 6] = [
+    (*b"OggS", Format::Ogg),
+    (*b"RIFF", Format::Symphonia),
+    (*b"fLaC", Format::Symphonia),
+    (*b"RF64", Format::Own(Own::Wide(Wide::Rf64))),
+    (*b"BW64", Format::Own(Own::Wide(Wide::Rf64))),
+    (*b"caff", Format::Own(Own::Caf)),
+];
+/// The kinds of `FORM` that are AIFF.
+const AIFF_KINDS: [[u8; 4]; 2] = [*b"AIFF", *b"AIFC"];
 /// The boxes an MP4 file may begin with.
 const MP4_NAMES: [[u8; 4]; 6] = [*b"ftyp", *b"moov", *b"mdat", *b"free", *b"skip", *b"wide"];
 /// Most blocks in a row that do not decode: a FLAC or WAV file with more of them ends there.
@@ -95,11 +106,30 @@ enum Format {
     /// WAV, FLAC, and whatever is unknown: its reader says so.
     Symphonia,
     Ogg,
+    Own(Own),
+}
+
+/// The formats this crate itself reads.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Own {
     Wide(Wide),
     Aiff,
     Caf,
     Mp4,
     Mp3,
+}
+
+impl Own {
+    /// Opens the sound in `input`, a file of this format.
+    fn open(self, input: &mut Input) -> Result<Opened, SoundFileError> {
+        match self {
+            Self::Wide(wide) => wave::open(input, wide),
+            Self::Aiff => aiff::open(input),
+            Self::Caf => caf::open(input),
+            Self::Mp4 => mp4::open(input),
+            Self::Mp3 => mpeg::open(input),
+        }
+    }
 }
 
 impl SoundFile {
@@ -114,12 +144,8 @@ impl SoundFile {
         let opened = match format_of(&mut input, extension)? {
             Format::Symphonia => return Symphonia::open(input.into_source()?, extension),
             Format::Ogg => return Ogg::open(input.into_source()?),
-            Format::Wide(wide) => wave::open(&mut input, wide),
-            Format::Aiff => aiff::open(&mut input),
-            Format::Caf => caf::open(&mut input),
-            Format::Mp4 => mp4::open(&mut input),
-            Format::Mp3 => mpeg::open(&mut input),
-        }?;
+            Format::Own(own) => own.open(&mut input)?,
+        };
         Ok(Self::new(opened.head, Reader::Own(input, opened.body), opened.damage))
     }
 
@@ -236,27 +262,39 @@ fn format_of(input: &mut Input, extension: Option<&str>) -> Result<Format, Sound
         return Ok(if after.is_some_and(|after| OTHERS.contains(&after)) {
             Format::Symphonia
         } else {
-            Format::Mp3
+            Format::Own(Own::Mp3)
         });
     }
-    let form = field::<4>(&magic, 8);
-    let found = match &field::<4>(&magic, 0).unwrap_or_default() {
-        b"OggS" => Some(Format::Ogg),
-        b"RIFF" | b"fLaC" => Some(Format::Symphonia),
-        b"RF64" | b"BW64" => Some(Format::Wide(Wide::Rf64)),
-        b"FORM" if matches!(&form, Some(kind) if kind == b"AIFF" || kind == b"AIFC") => Some(Format::Aiff),
-        b"caff" => Some(Format::Caf),
-        _ if magic == W64_ID => Some(Format::Wide(Wide::W64)),
-        _ if field(&magic, 4).is_some_and(|name| MP4_NAMES.contains(&name)) => Some(Format::Mp4),
-        _ => None,
-    };
+    Ok(format_by_magic(&magic).unwrap_or_else(|| format_by_name(&magic, extension)))
+}
+
+/// The format of a file that begins with `magic`; none for bytes of none.
+fn format_by_magic(magic: &[u8]) -> Option<Format> {
+    let id = field::<4>(magic, 0)?;
+    if let Some(format) = known(id, &MAGICS) {
+        return Some(format);
+    }
+    if id == *b"FORM" {
+        let is_read = field(magic, 8).is_some_and(|kind| AIFF_KINDS.contains(&kind));
+        return is_read.then_some(Format::Own(Own::Aiff));
+    }
+    if magic == W64_ID {
+        return Some(Format::Own(Own::Wide(Wide::W64)));
+    }
+    let is_mp4 = field(magic, 4).is_some_and(|name| MP4_NAMES.contains(&name));
+    is_mp4.then_some(Format::Own(Own::Mp4))
+}
+
+/// The format of a file by its `extension`, where its first bytes, `magic`, are of none.
+fn format_by_name(magic: &[u8], extension: Option<&str>) -> Format {
     let is_named = |names: &[&str]| extension.is_some_and(|own| names.iter().any(|name| own.eq_ignore_ascii_case(name)));
-    Ok(match found {
-        Some(format) => format,
-        None if is_named(&["ogg", "oga", "opus"]) => Format::Ogg,
-        None if is_named(&["mp3"]) || mpeg::is_frame(&magic) => Format::Mp3,
-        None => Format::Symphonia,
-    })
+    if is_named(&["ogg", "oga", "opus"]) {
+        return Format::Ogg;
+    }
+    if is_named(&["mp3"]) || mpeg::is_frame(magic) {
+        return Format::Own(Own::Mp3);
+    }
+    Format::Symphonia
 }
 
 /// The samples of `shape` a file of `length` holds.
@@ -407,7 +445,7 @@ impl Ogg {
 
 #[cfg(test)]
 mod tests {
-    use super::{EXTENSIONS, Format, format_of};
+    use super::{EXTENSIONS, Format, Own, format_of};
     use crate::input::Input;
     use crate::wave::Wide;
     use std::io::Cursor;
@@ -422,15 +460,15 @@ mod tests {
         assert_eq!(is(b"OggS and more", Some("wav")), Format::Ogg, "the bytes win");
         assert_eq!(is(b"RIFF and more", Some("ogg")), Format::Symphonia, "the bytes win");
         assert_eq!(is(b"damaged", Some("OPUS")), Format::Ogg);
-        assert_eq!(is(b"damaged", Some("MP3")), Format::Mp3);
+        assert_eq!(is(b"damaged", Some("MP3")), Format::Own(Own::Mp3));
         assert_eq!(is(b"", Some("wav")), Format::Symphonia);
-        assert_eq!(is(b"BW64\xff\xff\xff\xffWAVE", None), Format::Wide(Wide::Rf64));
-        assert_eq!(is(b"FORM\0\0\0\x04AIFC", None), Format::Aiff);
+        assert_eq!(is(b"BW64\xff\xff\xff\xffWAVE", None), Format::Own(Own::Wide(Wide::Rf64)));
+        assert_eq!(is(b"FORM\0\0\0\x04AIFC", None), Format::Own(Own::Aiff));
         assert_eq!(is(b"FORM\0\0\0\x048SVX", None), Format::Symphonia, "no sound that is read");
-        assert_eq!(is(b"\0\0\0\x18ftypM4A ", None), Format::Mp4);
-        assert_eq!(is(b"\xff\xfb\x90\x64", None), Format::Mp3);
+        assert_eq!(is(b"\0\0\0\x18ftypM4A ", None), Format::Own(Own::Mp4));
+        assert_eq!(is(b"\xff\xfb\x90\x64", None), Format::Own(Own::Mp3));
         assert_eq!(is(b"ID3\x04\0\0\0\0\0\x01xfLaC", None), Format::Symphonia);
-        assert_eq!(is(b"ID3\x04\0\0\0\0\0\x01x\xff\xfb\x90\x64", None), Format::Mp3);
+        assert_eq!(is(b"ID3\x04\0\0\0\0\0\x01x\xff\xfb\x90\x64", None), Format::Own(Own::Mp3));
     }
 
     #[test]

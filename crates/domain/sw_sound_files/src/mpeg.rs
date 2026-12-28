@@ -41,6 +41,40 @@ enum Layer {
     Three,
 }
 
+impl Version {
+    /// The version a header names by `index`.
+    const fn of(index: u32) -> Option<Self> {
+        match index {
+            0 => Some(Self::TwoHalf),
+            2 => Some(Self::Two),
+            3 => Some(Self::One),
+            _ => None,
+        }
+    }
+
+    /// The sample rate a header names by `index`.
+    fn rate(self, index: u32) -> Option<NonZeroU32> {
+        let of_one = *[44_100, 48_000, 32_000].get(index as usize)?;
+        NonZeroU32::new(match self {
+            Self::One => of_one,
+            Self::Two => of_one / 2,
+            Self::TwoHalf => of_one / 4,
+        })
+    }
+}
+
+impl Layer {
+    /// The layer a header names by `index`.
+    const fn of(index: u32) -> Option<Self> {
+        match index {
+            1 => Some(Self::Three),
+            2 => Some(Self::Two),
+            3 => Some(Self::One),
+            _ => None,
+        }
+    }
+}
+
 /// What stays the same in every frame of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 struct Kind {
@@ -68,6 +102,23 @@ impl Kind {
             (_, Layer::Three) => 576,
         }
     }
+
+    /// How long a frame of `kbits` kbit/s is, with its header and with `padding`, 1 for one that is a unit longer.
+    fn frame_len(self, kbits: u32, padding: u32) -> Bytes<u32> {
+        Bytes::new(match self.layer {
+            Layer::One => (12_000 * kbits / self.rate + padding) * 4,
+            Layer::Two | Layer::Three => self.samples() / 8 * 1000 * kbits / self.rate + padding,
+        })
+    }
+
+    /// Bytes between the header of a frame of layer III and its sound.
+    const fn side_len(self) -> usize {
+        match (self.version, self.is_mono) {
+            (Version::One, false) => 32,
+            (Version::One, true) | (_, false) => 17,
+            (_, true) => 9,
+        }
+    }
 }
 
 /// The header of a frame in `bytes`; none where they are not one.
@@ -76,39 +127,12 @@ fn frame_head(bytes: [u8; 4]) -> Option<FrameHead> {
     if word >> 21 != 0x7ff {
         return None;
     }
-    let version = match (word >> 19) & 3 {
-        0 => Version::TwoHalf,
-        2 => Version::Two,
-        3 => Version::One,
-        _ => return None,
-    };
-    let layer = match (word >> 17) & 3 {
-        1 => Layer::Three,
-        2 => Layer::Two,
-        3 => Layer::One,
-        _ => return None,
-    };
-    let of_one: u32 = match (word >> 10) & 3 {
-        0 => 44_100,
-        1 => 48_000,
-        2 => 32_000,
-        _ => return None,
-    };
-    let rate = NonZeroU32::new(match version {
-        Version::One => of_one,
-        Version::Two => of_one / 2,
-        Version::TwoHalf => of_one / 4,
-    })?;
+    let version = Version::of((word >> 19) & 3)?;
+    let layer = Layer::of((word >> 17) & 3)?;
+    let rate = version.rate((word >> 10) & 3)?;
     let kind = Kind { version, layer, rate, is_mono: (word >> 6) & 3 == 3 };
     let kbits = bitrate(kind, (word >> 12) & 15)?;
-    let len = (kbits > 0).then(|| {
-        let padding = (word >> 9) & 1;
-        let bytes = match layer {
-            Layer::One => (12_000 * kbits / rate + padding) * 4,
-            Layer::Two | Layer::Three => kind.samples() / 8 * 1000 * kbits / rate + padding,
-        };
-        Bytes::new(bytes)
-    });
+    let len = (kbits > 0).then(|| kind.frame_len(kbits, (word >> 9) & 1));
     Some(FrameHead { kind, len, has_checksum: (word >> 16) & 1 == 0 })
 }
 
@@ -255,12 +279,7 @@ fn info(frame: &[u8], head: FrameHead) -> Option<Info> {
     if frame.get(36..40) == Some(b"VBRI") {
         return Some(Info { frames: be32(frame, 50).map(Count::new), added: None });
     }
-    let side_len = match (head.kind.version, head.kind.is_mono) {
-        (Version::One, false) => 32,
-        (Version::One, true) | (_, false) => 17,
-        (_, true) => 9,
-    };
-    let from = 4 + side_len + if head.has_checksum { 2 } else { 0 };
+    let from = 4 + head.kind.side_len() + if head.has_checksum { 2 } else { 0 };
     let tag = frame.get(from..)?;
     if !tag.starts_with(b"Xing") && !tag.starts_with(b"Info") {
         return None;
@@ -270,12 +289,16 @@ fn info(frame: &[u8], head: FrameHead) -> Option<Info> {
     // each flag says that a field is there: frames, bytes, the table to seek by, the quality
     let fields = [4, 4, 100, 4].iter().enumerate().filter(|(bit, _)| flags & (1 << bit) != 0);
     let encoder = tag.get(8 + fields.map(|(_, len)| len).sum::<usize>()..).unwrap_or_default();
-    let is_named = encoder.get(..4).is_some_and(|name| name.iter().all(u8::is_ascii_alphanumeric));
-    let added = (is_named && encoder.len() >= 24)
-        .then(|| Some((be16(encoder, 21)? >> 4, be16(encoder, 22)? & 0xfff)))
-        .flatten()
-        .map(|(before, after)| (Count::new(before), Count::new(after)));
-    Some(Info { frames, added })
+    Some(Info { frames, added: added(encoder) })
+}
+
+/// The samples before and after the sound that `encoder`, where the encoder tells of itself, says it put there.
+fn added(encoder: &[u8]) -> Option<(Count<Sample, u16>, Count<Sample, u16>)> {
+    let is_named = encoder.get(..4)?.iter().all(u8::is_ascii_alphanumeric);
+    if !is_named || encoder.len() < 24 {
+        return None;
+    }
+    Some((Count::new(be16(encoder, 21)? >> 4), Count::new(be16(encoder, 22)? & 0xfff)))
 }
 
 /// What `info` says is the file's own sound, and what became of the rest.

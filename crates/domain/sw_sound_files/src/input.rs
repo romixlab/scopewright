@@ -59,6 +59,11 @@ pub(crate) fn field<const N: usize>(bytes: &[u8], at: usize) -> Option<[u8; N]> 
     bytes.get(at..)?.first_chunk().copied()
 }
 
+/// What `known` says of the four letters `code`; none for others.
+pub(crate) fn known<T: Copy>(code: [u8; 4], known: &[([u8; 4], T)]) -> Option<T> {
+    known.iter().find(|(own, _)| *own == code).map(|(_, what)| *what)
+}
+
 /// The big-endian number of 16 bits at `at` of `bytes`.
 pub(crate) fn be16(bytes: &[u8], at: usize) -> Option<u16> {
     field(bytes, at).map(u16::from_be_bytes)

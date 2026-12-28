@@ -82,16 +82,8 @@ fn edit(list: &[u8], rate: NonZeroU32, (clock, film): (NonZeroU32, NonZeroU32)) 
     let is_long = list.first() == Some(&1);
     let count = be32(list, 4)?;
     let len = if is_long { 20 } else { 12 };
-    let mut played = list.get(8..)?.chunks_exact(len).take(count as usize).filter_map(|entry| {
-        let (ticks, first) = if is_long {
-            (be64(entry, 0)?, be64(entry, 8)?)
-        } else {
-            // the sign of -1 is kept
-            (u64::from(be32(entry, 0)?), i64::from(be32(entry, 4)?.cast_signed()) as u64)
-        };
-        // a pause plays nothing: its place is -1
-        i64::try_from(first).ok().map(|_| (ticks, first))
-    });
+    let entries = list.get(8..)?.chunks_exact(len).take(count as usize);
+    let mut played = entries.filter_map(|entry| edit_entry(entry, is_long));
     let (ticks, first) = played.next()?;
     if played.next().is_some() {
         return None;
@@ -101,6 +93,18 @@ fn edit(list: &[u8], rate: NonZeroU32, (clock, film): (NonZeroU32, NonZeroU32)) 
         samples: (ticks > 0).then(|| in_samples(ticks, film, rate)),
         tick: Count::new(u64::from(rate.get().div_ceil(film.get()))),
     })
+}
+
+/// The length and the place that `entry` of an `elst` plays; none for a pause. In the long form (`is_long`) each takes 64 bits.
+fn edit_entry(entry: &[u8], is_long: bool) -> Option<(u64, u64)> {
+    let (ticks, first) = if is_long {
+        (be64(entry, 0)?, be64(entry, 8)?)
+    } else {
+        // the sign of -1 is kept
+        (u64::from(be32(entry, 0)?), i64::from(be32(entry, 4)?.cast_signed()) as u64)
+    };
+    // a pause plays nothing: its place is -1
+    i64::try_from(first).ok().map(|_| (ticks, first))
 }
 
 /// Which of the `total` samples are the file's own, as the tag `iTunSMPB` of iTunes says: hexadecimal numbers, after a

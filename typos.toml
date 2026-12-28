@@ -15,6 +15,11 @@ inh = "inh"
 BA = "BA"
 # in the first letters of every minisign secret key without a password
 Iy = "Iy"
+# the box of a track in an MP4 file
+trak = "trak"
+# the frames of an artist and of a year in an ID3 tag of an MP3 file
+TPE = "TPE"
+TYE = "TYE"
 
 [files]
 # names of parts and nets, as the circuit board has them
