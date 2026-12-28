@@ -290,6 +290,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- `describe` names a command's errors only with `full` (AI-40).
 - MCP answers write numbers with six significant digits; whole numbers and times stay exact (AI-2).
 - `capture.questions` tells each question in one line; the question `questions` tells one in full (AI-36).
 - `capture.ask` gives buckets, samples and bands as columns, with one start and exact step per stretch (AI-36).

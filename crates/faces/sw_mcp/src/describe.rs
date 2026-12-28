@@ -16,7 +16,7 @@ use ww_self::ApiItemKindOwned;
 pub(crate) fn describe_tool(limits: &McpSettings, read: ToolAnnotations) -> McpTool {
     tool(
         "describe",
-        "Describes commands in short: effects, docs, arguments, what `Ok` holds, the errors' names. `full` gives the JSON Schema.",
+        "Describes commands in short: effects, docs, arguments, what `Ok` holds. `full` gives the JSON Schema and the errors' names.",
         json!({
             "type": "object",
             "properties": {
@@ -68,6 +68,9 @@ pub(crate) async fn describe(root: &Root, cx: &CallContext, args: &JsonObject, l
         for (key, schema) in parts {
             let schema = defs.take(schema);
             if asked.is_full {
+                if let Some(error) = error_of(key, &schema) {
+                    out.insert("errors".to_owned(), json!(named.errors(error, &defs)));
+                }
                 out.insert(key.to_owned(), schema);
             } else {
                 shorten(&mut out, key, &schema, (&mut named, &defs));
@@ -83,8 +86,9 @@ pub(crate) async fn describe(root: &Root, cx: &CallContext, args: &JsonObject, l
     if asked.is_full {
         out.insert("$schema".to_owned(), json!(DIALECT));
         out.insert("$defs".to_owned(), Value::Object(defs.into_map()));
+        named.write_errors(&mut out);
     } else {
-        named.write(&mut out);
+        named.write_types(&mut out);
     }
     let out = Value::Object(out);
     let size = size_of(&out);
@@ -141,18 +145,24 @@ fn parts(target: &Target) -> Result<(Map<String, Value>, Parts), FaceError> {
     Ok((out, all))
 }
 
-/// Tells the part `key` of a command, whose schema is `schema`, in short: a result as what `Ok` holds and its errors.
+/// What the part `key` of a command, whose schema is `schema`, says of its errors.
+fn error_of<'s>(key: &str, schema: &'s Value) -> Option<&'s Value> {
+    if key == "write_error" {
+        return Some(schema);
+    }
+    schema.pointer("/oneOf/1/properties/Err")
+}
+
+/// Tells the part `key` of a command, whose schema is `schema`, in short: a result as what `Ok` holds. An answer with an
+/// error says what it means, so the errors are left to the full form.
 fn shorten(out: &mut Map<String, Value>, key: &'static str, schema: &Value, (named, defs): (&mut short::Named, &Definitions)) {
-    if let (Some(ok), Some(error)) = (schema.pointer("/oneOf/0/properties/Ok"), schema.pointer("/oneOf/1/properties/Err")) {
-        let ok = named.shape(ok, defs);
-        out.insert(key.to_owned(), json!(format!("{{Ok: {ok}}}")));
-        out.insert("errors".to_owned(), json!(named.errors(error, defs)));
+    if key == "write_error" {
         return;
     }
-    let told = if key == "write_error" {
-        named.errors(schema, defs)
-    } else {
-        named.shape(schema, defs)
+    let ok = error_of(key, schema).and(schema.pointer("/oneOf/0/properties/Ok"));
+    let told = match ok {
+        Some(ok) => format!("{{Ok: {}}}", named.shape(ok, defs)),
+        None => named.shape(schema, defs),
     };
     out.insert(key.to_owned(), json!(told));
 }

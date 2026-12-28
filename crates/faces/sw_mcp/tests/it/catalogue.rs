@@ -111,6 +111,16 @@ async fn describe_gives_the_effects_and_the_shape_in_short() {
     assert_eq!(opens["tool"], "execute");
     assert_eq!(opens["result"], "{Ok: FileOpened}");
     assert!(opens["types"]["FileOpened"].as_str().is_some_and(|shape| shape.contains("Project")), "{opens}");
+    assert!(
+        opens.get("errors").is_none() && opens.get("error_names").is_none(),
+        "left to the full form: {opens}"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn describe_gives_the_errors_by_name_in_full() {
+    let bench = Bench::new().await;
+    let opens = bench.ok("describe", json!({ "path": "session.tapes.open_file", "full": true })).await;
     let errors = opens["error_names"][opens["errors"].as_str().expect("the errors' type")]
         .as_array()
         .expect("a list");
@@ -142,6 +152,8 @@ async fn describe_takes_one_path_or_several() {
     let several = bench.ok("describe", json!({ "paths": ["session.new", "session.attach"] })).await;
     let paths = several["commands"].as_array().expect("a list").iter().map(|told| told["path"].as_str());
     assert_eq!(paths.collect::<Vec<_>>(), [Some("session.new"), Some("session.attach")]);
+    assert!(several.get("error_names").is_none(), "{several}");
+    let several = bench.ok("describe", json!({ "paths": ["session.new", "session.attach"], "full": true })).await;
     assert_eq!(several["error_names"].as_object().map(serde_json::Map::len), Some(1), "the errors once: {several}");
     for wrong in [
         json!({}),

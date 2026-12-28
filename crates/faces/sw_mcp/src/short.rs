@@ -117,12 +117,17 @@ impl Named {
         name.to_owned()
     }
 
-    /// Writes the types and the errors into the answer `out`.
-    pub(crate) fn write(self, out: &mut Map<String, Value>) {
-        for (key, named) in [("types", self.types), ("error_names", self.errors)] {
-            if !named.is_empty() {
-                out.insert(key.to_owned(), Value::Object(named));
-            }
+    /// Writes the types into the answer `out`.
+    pub(crate) fn write_types(self, out: &mut Map<String, Value>) {
+        if !self.types.is_empty() {
+            out.insert("types".to_owned(), Value::Object(self.types));
+        }
+    }
+
+    /// Writes the errors into the answer `out`.
+    pub(crate) fn write_errors(self, out: &mut Map<String, Value>) {
+        if !self.errors.is_empty() {
+            out.insert("error_names".to_owned(), Value::Object(self.errors));
         }
     }
 }
