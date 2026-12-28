@@ -51,6 +51,8 @@ pub struct Form {
     pub asked: f64,
     /// How the person set up each input on the hardware.
     pub setup: SetupOwned,
+    /// The set-up sent since the card was read: until the next read it is what the card keeps.
+    pub sent: Option<SetupOwned>,
     /// Whether a field is being edited: a read of the card then leaves the form as it is.
     pub editing: bool,
 }
@@ -62,6 +64,7 @@ impl Default for Form {
             period: Period::Default,
             asked: 0.0,
             setup: SetupOwned::default(),
+            sent: None,
             editing: false,
         }
     }
@@ -79,6 +82,7 @@ impl Form {
             period: card.period,
             asked,
             setup: card.setup.clone(),
+            sent: None,
             editing: false,
         }
     }

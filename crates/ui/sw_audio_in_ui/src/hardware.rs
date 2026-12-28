@@ -93,8 +93,11 @@ pub(crate) fn hardware(ui: &mut Ui, card: &Card, (form, told): (&mut Form, &mut 
     }
     let left = form.editing && !edit.typing;
     form.editing = edit.typing;
-    let kept = padded(&card.setup, names.len());
-    ((edit.commit || left) && form.setup != kept).then(|| Act::Setup(form.setup.clone()))
+    let kept = padded(form.sent.as_ref().unwrap_or(&card.setup), names.len());
+    ((edit.commit || left) && form.setup != kept).then(|| {
+        form.sent = Some(form.setup.clone());
+        Act::Setup(form.setup.clone())
+    })
 }
 
 /// Draws how the input of each channel of `names` stands, past [CHANNELS_SHOWN_MAX] under a fold; what was edited.

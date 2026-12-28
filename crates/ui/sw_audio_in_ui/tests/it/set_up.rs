@@ -335,6 +335,23 @@ fn a_device_without_a_knob_keeps_no_gain_of_one() {
     until(&mut h, "a recording says no knob gain", |_| gain(&bench).is_none());
 }
 
+/// The second click comes before the card is read again after the first.
+#[test]
+fn a_change_taken_back_at_once_is_sent_too() {
+    let bench = Bench::with_card(turned_down());
+    let mut h = drawn(&bench, Shows::SetUp, |parts| parts);
+    let gain = |bench: &Bench| card(bench).setup.channels.first().and_then(|channel| channel.gain);
+    until_shown(&mut h, "On the device itself");
+    for _ in 0..2 {
+        h.get_by_label("Channel 1: knob known in dB").click();
+        h.step();
+    }
+    // requests go one after another: once the last is done, those before it are
+    h.get_by_role_and_label(Role::Button, "Set to 0 dB").click();
+    until(&mut h, "0 dB", |_| master(&bench) == 0.0);
+    assert_eq!(gain(&bench), None, "the box was ticked and cleared");
+}
+
 #[test]
 fn a_channel_that_stands_apart_goes_to_0_db_too() {
     let mut apart = FakeEndpoint::umc202hd();

@@ -423,6 +423,7 @@ impl CardPart {
         }
         if self.cards.commands_waiting() == 0 && self.queue.is_empty() {
             self.draft.follow();
+            self.form.sent = None;
             if !self.form.editing {
                 self.form = Form::of(card);
             }
