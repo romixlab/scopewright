@@ -11,6 +11,7 @@ use sw_api::sw_session_api::{Analyses as _, Session as _};
 use sw_api::sw_view_api::View as _;
 use sw_api_types::WidgetRefOwned;
 use sw_commands::{STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageShown, StageState, StageStop, StartKeeper, StartStage};
+use sw_script::shipped::START_PAGE;
 use sw_script_api::ScriptRunStateOwned;
 use sw_script_api::{FindingOwned, Scripts as _, ScriptsError, Severity, Start as _, StartChoiceOwned, StartPageOwned, StartPlays};
 use wire_weaver::call::{CallError, Error};
@@ -113,6 +114,22 @@ fn the_page_to_begin_ones_own_from_passes_and_plays() {
     let beside = widget_of(&bench, &stage, &on);
     assert_eq!(beside.kind.as_str(), "xy-view");
     assert!(matches!(stage.state(), StageState::Plays(_)));
+}
+
+#[test]
+fn the_shipped_page_plays_on_the_stage_and_moves_its_view() {
+    let bench = Bench::new();
+    let stage = play(&bench, START_PAGE.text);
+    let on = shown(&bench, &stage);
+    let shows = bench.until(|| {
+        stage.drawn();
+        if let StageState::Stopped(stop) = stage.state() {
+            panic!("it plays on: {stop:?}");
+        }
+        let view = block_on(on.commands.clone().served().view().get(&person())).expect("the view");
+        (!view.visible.tracks.is_empty()).then(|| view.visible.tracks.len())
+    });
+    assert_eq!(shows, 1, "the lane of the word");
 }
 
 /// Moves the view over a track of its own, again and again.

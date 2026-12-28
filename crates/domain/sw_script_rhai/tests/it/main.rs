@@ -20,6 +20,7 @@ mod ready;
 mod safe;
 mod shapes;
 mod signals;
+mod start_loop;
 mod start_page;
 mod table;
 mod tour;
