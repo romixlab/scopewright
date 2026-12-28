@@ -5,7 +5,7 @@ use super::{Ask, DATA, ORIENTATION, sbu_said};
 use crate::board::{BOARD, HEADER, PLUG, contact_tone, header_io_tone, part, plug_tone, sbu_tone};
 use egui::Ui;
 use portwright_api::{CcPull, CcState, DataPath, Orientation, SbuFunction};
-use sw_panels::DevicePanel;
+use sw_device_panels::DevicePanel;
 use sw_pcb::{Carries, Pin};
 use sw_pcb_ui::Drawn;
 use sw_portwright::pins::Pins;

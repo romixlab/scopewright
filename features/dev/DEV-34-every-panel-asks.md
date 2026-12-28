@@ -4,8 +4,8 @@ title: Every panel asks before dangerous calls
 status: done
 summary: A person's destructive, permanent or reset call asks first in every device panel; a setting acts at once.
 code:
-  - crates/ui/sw_panels/src/question.rs
-  - crates/ui/sw_panels/src/device.rs
+  - crates/ui/sw_device_panels/src/question.rs
+  - crates/ui/sw_device_panels/src/device.rs
   - crates/domain/sw_commands/src/asking.rs
 tests:
   - crates/ui/sw_portwright_ui/tests/it/asking.rs

@@ -4,8 +4,9 @@
 use crate::tile::BusTile;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
+use sw_device_panels::PanelApi;
 use sw_i2c::BadBus;
-use sw_panels::{PanelApi, TraitName, WidgetKind};
+use sw_panels::{TraitName, WidgetKind};
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};

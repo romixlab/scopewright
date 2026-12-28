@@ -9,16 +9,17 @@ use egui::Ui;
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_api::Caller;
 use sw_api::sw_firmware_api::UpdateId;
+use sw_device_panels::firmware::{self, Firmwares};
+use sw_device_panels::{DeviceCard, DevicePanel, DeviceView};
 use sw_dfu::told::in_use;
 use sw_dfu::{Firmware, Latest, Progress, Stage, Step, version_text};
-use sw_panels::firmware::{self, Firmwares};
-use sw_panels::{DeviceCard, DevicePanel, DeviceView, Failed};
+use sw_panels::Failed;
 use ve_device::{Number, PanelButton, Section, State, Steps, Value, row, sign};
 use ve_theme::{Tip, UiExt as _};
 
 use offer::{Press, Seen, busy};
 
-sw_panels::role_panel! {
+sw_device_panels::role_panel! {
     kind: "device-firmware",
     title: "Firmware",
     about: "The running firmware and its update, one device after another.",

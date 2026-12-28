@@ -13,8 +13,9 @@ use crate::power::Power;
 use crate::saved::{SavedList, Shown};
 use crate::wires::Wires;
 use egui::{Frame, ScrollArea, Stroke, Ui, vec2};
+use sw_device_panels::PanelApi;
 use sw_i2c::BadBus;
-use sw_panels::{Api, PanelApi};
+use sw_panels::Api;
 use ve_theme::Tokens;
 
 /// Under this width everything stands below each other, in points.

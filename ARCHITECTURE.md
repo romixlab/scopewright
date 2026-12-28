@@ -210,6 +210,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_chart_ui`](crates/ui/sw_chart_ui) | ui | The chart tile: one tile for every kind of chart of recorded tracks, linked to the timeline |
 | [`sw_data_ui`](crates/ui/sw_data_ui) | ui | The Data page: what a project keeps beside its recordings, listed, taken in, shown and plotted |
 | [`sw_decode_ui`](crates/ui/sw_decode_ui) | ui | Decoders attached to tracks, their parameters, and decoded items as tables |
+| [`sw_device_panels`](crates/ui/sw_device_panels) | ui | What the panels of a device share: the panel itself, its role, its questions, its live feed |
 | [`sw_devices_ui`](crates/ui/sw_devices_ui) | ui | The device list with identify, the info panel, the settings editor and firmware update |
 | [`sw_export_ui`](crates/ui/sw_export_ui) | ui | The export window: what is exported, the format, its settings, a preview, and the file it goes to |
 | [`sw_gpio_ui`](crates/ui/sw_gpio_ui) | ui | The GPIO pin table: mode, level, pull and speed per pin, read and set |

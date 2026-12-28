@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
+# the panel of a device: its state, its requests and the question before a dangerous one
+sw_device_panels = { workspace = true }
 # each panel as a widget of the app's tiles
 sw_panels = { workspace = true }
 # what all OS windows show alike

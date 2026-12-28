@@ -32,7 +32,7 @@ at landing. So look every name up in its source before using it, and copy the fo
 | `lib.rs` and `tests/it/main.rs` of a crate that several pieces share | The modules are declared |
 | `crates/*/schema/*.json` | The driver writes the schema of a changed contract |
 | `tests/snapshots/*.png` | Drawn at landing; write the `snapshot_options` call, not the picture |
-| `sw_panels`, `sw_tree`, `sw_panel_testkit`, `sw_mock_portwright`, `sw_portwright/src/words.rs` | The base, used by all; only piece 16 edits `sw_panels` |
+| `sw_panels`, `sw_device_panels`, `sw_tree`, `sw_panel_testkit`, `sw_mock_portwright`, `sw_portwright/src/words.rs` | The base, used by all; only piece 16 edits `sw_device_panels` |
 
 A crate's `lib.rs` holds lines such as `use ve_device as _;` for crates that no code names yet. Leave them, also once
 your code names the crate. A dependency your own crate lacks goes into its manifest with `{ workspace = true }` if the
@@ -117,10 +117,10 @@ Every field is an `Option`: it is empty until its first value, and stays empty o
 
 ### The view
 
-`sw_panels::DeviceView`, and `sw_panels::role_panel!` that registers it. The macro call is in your shell already:
+`sw_device_panels::DeviceView`, and `sw_device_panels::role_panel!` that registers it. The macro call is in your shell already:
 
 ```rust
-sw_panels::role_panel! {
+sw_device_panels::role_panel! {
     kind: "portwright-meter",
     title: "Meter",
     about: "Voltage, current and power of the plug, and the totals since the last reset.",
@@ -300,7 +300,7 @@ in `tests/it` of its UI crate and named as its module. Mockups are pages of
 | 13 | Device log | LOG-1 | `sw_log`, `sw_log_ui` | `device` |
 | 14 | Button, switch, hub and SWD events | TL-2 | `P/inputs.rs`, `U/inputs.rs` | `small`, `device` |
 | 15 | Clock drift, recording on after a reconnect | DEV-6, TL-4 | `sw_clock`, `sw_devices/src/clock.rs`, `sw_capture/src/record.rs`, `sw_capture/src/clocks.rs`, `sw_commands/src/record.rs` | none |
-| 16 | Asking before dangerous calls | DEV-34 | `sw_panels`, `sw_portwright_ui/tests/it/asking.rs` | `farm` (a button for many) |
+| 16 | Asking before dangerous calls | DEV-34 | `sw_device_panels`, `sw_portwright_ui/tests/it/asking.rs` | `farm` (a button for many) |
 
 What each reads and asks, and what the mock serves of it:
 

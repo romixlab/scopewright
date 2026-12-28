@@ -2,10 +2,10 @@
 
 use crate::request::{Ask, Control, Set, request};
 use egui::{Align, Rect, RichText, Ui, WidgetInfo, WidgetType, vec2};
+use sw_device_panels::DevicePanel;
 use sw_gpio::bank::{Bank, Pin, PinIndex};
 use sw_lane_ui::PanelLane;
 use sw_live::LiveItem;
-use sw_panels::DevicePanel;
 use ve_device::{Choice, State, row_with};
 use ve_theme::Tip;
 use ww_gpio::{Level, Mode, Pull, Speed};

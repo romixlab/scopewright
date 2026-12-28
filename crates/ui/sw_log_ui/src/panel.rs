@@ -7,10 +7,10 @@ use crate::lines::{self, Show};
 use crate::pick::{self, Picker};
 use egui::Ui;
 use std::sync::{Arc, Mutex, PoisonError};
+use sw_device_panels::{DevicePanel, DeviceView};
 use sw_log::firmware::{Firmware, FirmwareError, Fit};
 use sw_log::lines::Lines;
 use sw_log::log::{ENTRIES_MAX, FRAMES, INFO, Log};
-use sw_panels::{DevicePanel, DeviceView};
 use sw_tree::live::Link;
 use ve_device::{Choice, PanelButton, Section, State, sign};
 use ve_theme::props::notice;
@@ -21,7 +21,7 @@ use sw_panels::Failed;
 #[cfg(not(target_arch = "wasm32"))]
 use ww_log::DefmtInfoOwned;
 
-sw_panels::role_panel! {
+sw_device_panels::role_panel! {
     kind: "device-log",
     title: "Log",
     about: "The lines a device logs, read with its firmware file.",

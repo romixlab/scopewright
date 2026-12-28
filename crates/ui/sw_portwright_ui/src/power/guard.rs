@@ -6,7 +6,7 @@ use egui::{Align, Ui};
 use exact_units::units::{Ampere as AmpereUnit, Watt as WattUnit};
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{GuardTrip, VbusState};
-use sw_panels::DevicePanel;
+use sw_device_panels::DevicePanel;
 use sw_portwright::power::{Limits, Power, trip_reason};
 use sw_portwright::send::{self, NotSendable};
 use ve_device::{Kind, LimitBar, Live, Number, Section, State, Value, row_with, sign};

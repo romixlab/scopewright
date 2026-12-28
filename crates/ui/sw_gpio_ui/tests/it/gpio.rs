@@ -130,7 +130,7 @@ fn takes_input(h: &Harness<'_, Opened>, label: &str) -> bool {
     !h.get_by_label(label).accesskit_node().is_disabled()
 }
 
-/// The time after which the mark comes is tested in `sw_panels`.
+/// The time after which the mark comes is tested in `sw_device_panels`.
 #[test]
 fn a_dongle_that_does_not_answer_shows_that_it_was_asked() {
     let bench = powered();

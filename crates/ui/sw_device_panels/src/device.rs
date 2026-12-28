@@ -6,9 +6,8 @@
 //! when the device has answered. A dangerous request waits for the person's yes: [ViewPanel](crate::ViewPanel) draws its
 //! question under every panel (DEV-34).
 
-use crate::changes::window_time;
 use crate::question::{self, PanelApi, Questions};
-use crate::{Api, Changes, DeviceCard, Failed, LaneHost, LiveFeed, Place, following, run, spawn};
+use crate::{DeviceCard, LiveFeed, Place};
 use egui::{Color32, Context, Ui};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -16,6 +15,7 @@ use std::sync::MutexGuard;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_live::Feeder;
+use sw_panels::{Api, Changes, Failed, LaneHost, following, run, spawn, window_time};
 use sw_tree::live::{self, Change, Link, Live, Model};
 use sw_tree::typed::Device;
 use ve_basics::calls::Feed;
@@ -504,10 +504,10 @@ pub fn role_colour(role: &str, tokens: &Tokens) -> Option<Color32> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::{Home, LaneLooks};
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
     use sw_commands::Commands;
+    use sw_panels::{Home, LaneLooks};
     use sw_session_host::{Clock as _, SystemClock, Threads};
     use sw_tree::live::Plan;
     use sw_tree::typed::Value;

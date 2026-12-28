@@ -150,7 +150,7 @@ impl Tile<'_> {
             painter.rect_filled(bar, 0.0, c.red);
         }
         painter.rect_stroke(rect, 5.0, Stroke::new(look.t.stroke.thin, edge), StrokeKind::Inside);
-        let own = sw_panels::role_colour(self.dongle.role.as_deref().unwrap_or(""), &look.t);
+        let own = sw_device_panels::role_colour(self.dongle.role.as_deref().unwrap_or(""), &look.t);
         let own = own.filter(|_| self.standing.is_answering()).unwrap_or(c.text_muted);
         painter.rect_filled(Rect::from_min_size(rect.min + vec2(10.0, 9.0), vec2(3.0, 14.0)), 1.0, own);
         self.paint_top(painter, look, rect);

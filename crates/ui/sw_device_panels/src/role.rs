@@ -1,10 +1,11 @@
 //! Panels of a device under a role, each a widget kind: [role_panel!](crate::role_panel) submits one, and
 //! [RoleWidget] carries whichever its tab names, saved with the layout as its kind, role and path.
 
-use crate::{Home, LaneLooks, PanelApi, device_source, show, tile};
+use crate::PanelApi;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::WidgetSourceOwned;
+use sw_panels::{Home, LaneLooks, device_source, show, tile};
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};

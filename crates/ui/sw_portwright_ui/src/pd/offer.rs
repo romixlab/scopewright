@@ -5,7 +5,7 @@ use egui::Ui;
 use exact_units::units::Ampere as AmpereUnit;
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{PdSource, PdState};
-use sw_panels::DevicePanel;
+use sw_device_panels::DevicePanel;
 use sw_portwright::pd::Pd;
 use sw_portwright::send::{self, NotSendable};
 use ve_device::{Dip, Kind, LimitBar, Live, Number, Section, State, Value, row_with, sign};

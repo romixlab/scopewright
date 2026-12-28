@@ -8,12 +8,13 @@ use crate::levels::Levels;
 use crate::request::{Ask, Set};
 use crate::rows::{COLUMNS, NAME, Row};
 use egui::Ui;
+use sw_device_panels::{DevicePanel, DeviceView};
 use sw_gpio::bank::{Bank, PINS_MAX};
-use sw_panels::{DevicePanel, DeviceView, Failed};
+use sw_panels::Failed;
 use ve_device::{Number, Section, State, Value, row_with, sign};
 use ww_gpio::{GpioError, Level};
 
-sw_panels::role_panel! {
+sw_device_panels::role_panel! {
     kind: "gpio-bank",
     title: "GPIO",
     about: "The pins of one bank: mode, level, pull and speed, read and set.",

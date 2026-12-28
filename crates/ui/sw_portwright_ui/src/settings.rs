@@ -5,7 +5,8 @@ use egui::Ui;
 use exact_units::units::{Ampere as AmpereUnit, Volt as VoltUnit};
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{ButtonAction, MeterDeadband, MeterError, PowerError, VbusMode, VioError};
-use sw_panels::{DevicePanel, DeviceView, Failed};
+use sw_device_panels::{DevicePanel, DeviceView};
+use sw_panels::Failed;
 use sw_portwright::send::{self, NotSendable};
 use sw_portwright::settings::{self, PowerOn, Settings, UartConfig, UartTextError};
 use sw_portwright::words;
@@ -14,7 +15,7 @@ use ve_device::{Choice, Kind, LimitBar, Number, PanelButton, Section, State, Tex
 use ve_theme::Tip;
 use ww_si::{Ampere, Second, Volt};
 
-sw_panels::role_panel! {
+sw_device_panels::role_panel! {
     kind: "portwright-settings",
     title: "Settings",
     about: "What the dongle does at its start, kept over a power cycle.",

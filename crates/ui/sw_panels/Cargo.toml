@@ -22,13 +22,10 @@ egui-wgpu = { workspace = true }
 inventory = { workspace = true }
 # a session time shown and typed as a date in UTC
 jiff = { workspace = true }
-# why a panel's charts have a gap: an observation opened anew, a device's clock that started again
-logweaver_marks = { workspace = true }
-# a role's panel as a widget, saved with its layout
+# how the person wants the lanes of a panel, saved with its layout
 serde = { workspace = true }
 # the tile a widget is, read from what is saved of it
 serde_json = { workspace = true }
-typetag = { workspace = true }
 # the session's change feed, followed through the gate
 sw_api = { workspace = true, features = ["local"] }
 # the agent a tile holds
@@ -36,15 +33,8 @@ sw_agent = { workspace = true }
 # what the windows show alike
 sw_across = { workspace = true }
 sw_commands = { workspace = true }
-sw_dfu = { workspace = true }
-# the live values its small lanes show
-sw_live = { workspace = true }
-# the device of a role and its state, kept up to date
-sw_tree = { workspace = true }
 # the feed a panel's reads and commands run in, and its waker
 ve_basics = { workspace = true }
-# the card and the states of a device's panel
-ve_device = { workspace = true }
 # the GPU of the window a widget arrives in
 ve_native = { workspace = true, features = ["wgpu"] }
 # where a tile is, for a picture of it
@@ -72,6 +62,8 @@ futures-channel = { workspace = true }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 sw_session_host = { workspace = true }
+# a widget the tests submit
+typetag = { workspace = true }
 
 [lints]
 workspace = true

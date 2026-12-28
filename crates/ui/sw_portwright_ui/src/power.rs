@@ -12,7 +12,8 @@ use egui::Ui;
 use exact_units::units::Volt as VoltUnit;
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{DataPath, PowerError, VbusMode, VbusState};
-use sw_panels::{DevicePanel, DeviceView, Failed};
+use sw_device_panels::{DevicePanel, DeviceView};
+use sw_panels::Failed;
 use sw_portwright::power::{HELD, Limits, Power, state_text, trip_reason, trip_word};
 use sw_portwright::send::NotSendable;
 use sw_portwright::words;
@@ -20,7 +21,7 @@ use ve_device::{ContactBox, Flow, Number, PlugEnd, Section, State, Wire, WireSwi
 use ve_theme::Tokens;
 use ww_si::{Micros, Millis};
 
-sw_panels::role_panel! {
+sw_device_panels::role_panel! {
     kind: "portwright-power",
     title: "Power",
     about: "VBUS of the plug and of the header, and the relay: switch, cycle, pulse.",

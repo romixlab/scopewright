@@ -9,11 +9,12 @@ use egui::Ui;
 use std::collections::BTreeMap;
 use std::sync::Arc;
 use sw_api::sw_api_types::RoleOwned;
+use sw_device_panels::{DevicePanel, PanelApi, Place};
 use sw_devices::{
     LEVELS, LastWords, LevelChange, Lifecycle, Protection, choose, forget_choices, last_words, level_name, lifecycle_item, time_from,
     time_in_force, time_text,
 };
-use sw_panels::{DevicePanel, Failed, PanelApi, Place, window_time};
+use sw_panels::{Failed, window_time};
 use sw_tree::live::Link;
 use sw_tree::typed::Device;
 use ve_device::{Choice, PanelButton, State, TextEntry};
@@ -287,7 +288,7 @@ impl Guard {
 
     /// The hold time of one level and what it does without a program; `hold` says why neither can be set.
     fn level(&self, ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), hold: Option<&str>, asks: &mut Vec<Ask>) {
-        let state = |part| sw_panels::held_back(self.state_at(&choice.level, part), hold.map(str::to_owned));
+        let state = |part| sw_device_panels::held_back(self.state_at(&choice.level, part), hold.map(str::to_owned));
         ui.push_id(name, |ui| {
             ve_device::row_with(ui, name, NAME_WIDTH_POINTS, |ui| {
                 asks.extend(self.time(ui, (choice, name), state));
@@ -310,7 +311,7 @@ impl Guard {
         let is_own = choice.time.is_none().then(|| format!("It has the device's own time, {own}"));
         let own_label = format!("Own time {own}");
         let back = PanelButton::new(&own_label, "Goes back to the hold time of the device's firmware");
-        if ui.add(back.state(sw_panels::held_back(state(Part::OwnTime), is_own))).clicked() {
+        if ui.add(back.state(sw_device_panels::held_back(state(Part::OwnTime), is_own))).clicked() {
             return Some(Ask::Change(choice.level.clone(), Part::OwnTime, LevelChange::Time(None)));
         }
         let typed = typed?;

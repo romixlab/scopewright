@@ -11,11 +11,11 @@ use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use portwright_api::SbuFunction;
 use sw_api::Caller;
 use sw_commands::Commands;
+use sw_device_panels::PanelApi;
 use sw_fake_device::{FakeI2c, I2cLine, I2cStep};
 use sw_i2c::control::SPEED_MAX;
 use sw_i2c_ui::{BusState, BusTile};
 use sw_panel_testkit::{Bench as Mock, shows, until};
-use sw_panels::PanelApi;
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use ww_si::Hz;
 

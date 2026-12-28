@@ -12,7 +12,7 @@ code:
   - crates/domain/sw_recording/src/hub/aside.rs
   - crates/ui/sw_devices_ui/src/firmware.rs
   - crates/ui/sw_devices_ui/src/firmware
-  - crates/ui/sw_panels/src/firmware.rs
+  - crates/ui/sw_device_panels/src/firmware.rs
 tests:
   - crates/domain/sw_dfu/src
   - crates/domain/sw_portwright_update/tests/it

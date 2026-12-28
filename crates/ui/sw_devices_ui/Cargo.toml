@@ -18,6 +18,8 @@ typetag = { workspace = true }
 ve_widget = { workspace = true }
 # what the app's windows share: why a device did not open
 sw_across = { workspace = true }
+# the panel of a device: its state, its requests and the question before a dangerous one
+sw_device_panels = { workspace = true }
 # the session's commands, taken from the widgets' context, and the runner of a panel's commands
 sw_panels = { workspace = true }
 # the command API's local traits: the panel calls the hub area through the gate, as an agent would

@@ -3,13 +3,13 @@
 //! under Enter and Escape. The device view asks the same way under its rows (DEV-27).
 
 use crate::firmware::UPDATE;
-use crate::{Api, Asking, Failed, Home, LaneHost, LaneLooks, api, commands, refusal_only, whole};
 use egui::style::ScrollAnimation;
 use egui::{Frame, Key, RichText, Ui};
 use sw_api::Caller;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, Effects};
 use sw_commands::Commands;
+use sw_panels::{Api, Asking, Failed, Home, LaneHost, LaneLooks, api, commands, refusal_only, whole};
 use ve_basics::calls::im_promise::Runtime;
 use ve_device::{PanelButton, State};
 use ve_theme::{Tone, UiExt as _};

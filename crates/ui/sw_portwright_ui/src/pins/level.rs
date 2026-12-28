@@ -4,7 +4,7 @@ use super::{Ask, DETECT, VIO, written};
 use egui::{Align2, FontId, Rect, Sense, Ui, pos2, vec2};
 use portwright_api::VioRange;
 use std::ops::RangeInclusive;
-use sw_panels::DevicePanel;
+use sw_device_panels::DevicePanel;
 use sw_portwright::pins::{Pins, found};
 use sw_portwright::{send, words};
 use ve_device::{Choice, Kind, LimitBar, Live, PanelButton, Section, State, Value, row, sign};

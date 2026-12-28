@@ -13,8 +13,5 @@ A panel calls the command API through `Commands::served`, so every call passes t
 run from its frames without blocking in `ve_basics::calls::Feed`: on a timer, or, through `following` and its `Changes`
 trigger, after `session.history.changes` tells of a change it shows. `show` draws a panel in its widget.
 
-`role_panel!` submits a panel of a role's device; its `DevicePanel` sends the requests. A request the policy asks the
-person about waits: the panel shows the question at its foot, with Cancel as the default, and sends nothing before the
-yes. No panel builds a question of its own. Destructive, permanent and reset ask, also together with persist. An effect
-of persist alone does not ask: a panel's control says what it sets and can be moved back, so a setting acts at once. The
-device view asks about persist too.
+The panels of a device build on `sw_device_panels`, which adds the device, its requests and the question before a
+dangerous one.

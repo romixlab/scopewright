@@ -7,34 +7,26 @@
 //! connection and fails with [Failed] (PLAT-53); it may read track data from [Commands::captures]. A panel's feed
 //! starts its reads and commands from its frames and takes their answers: on a timer with `ve_basics::calls::Feed`,
 //! or as the session's change feed tells of changes with [following]. [show] draws a panel in its widget. [WidgetKind] names a widget a layout
-//! opens on a source, such as a device's view, and [role_panel!] submits a panel of a role's device, whose state
-//! and requests a [DevicePanel] keeps; a dangerous request asks first at the panel's foot (DEV-34). [Opener] hands the
-//! app each widget the layout gained. [firmware] tells how far the session's firmware updates are.
+//! opens on a source, such as a device's view. [Opener] hands the app each widget the layout gained. What the panels of
+//! a device share on top of this is in `sw_device_panels`.
 
 pub mod carry;
 pub mod clock;
-pub mod firmware;
 pub mod notice;
 pub mod tile;
 
-mod card;
 mod changes;
 mod closed;
 mod closing;
-mod device;
 mod failed;
-mod feed;
 mod home;
 mod kinds;
 mod lanes;
 mod opener;
 mod panel;
-mod question;
-mod role;
 mod started;
 mod take_layout;
 mod unknown;
-mod view;
 mod whole;
 
 use egui_wgpu::RenderState;
@@ -44,27 +36,21 @@ use sw_commands::Commands;
 use ve_basics::calls::im_promise::{Promise, Runtime, Spec};
 use ve_widget::context::Context;
 
-pub use card::DeviceCard;
 pub use changes::{Changes, window_time};
 pub use closed::{closed_project, outlived_project};
 pub use closing::{Closing, ask_to_close, take_closing};
-pub use device::{DevicePanel, held_back, role_colour};
 pub use failed::Failed;
-pub use feed::{LiveFeed, PlanPace};
 pub use home::Home;
 pub use kinds::{DEVICE_API, TraitName, WidgetKind, device_source, open_widget, views_of, views_of_crate, widget_kind, widget_kinds};
 pub use lanes::{LaneHost, LaneLooks};
 pub use opener::{Finder, Opened, Opener};
 pub use panel::{change_feed, failed_read, following, outcome, show};
-pub use question::PanelApi;
-pub use role::{Place, RolePanel, RolePanelKind, RoleWidget};
 pub use started::Started;
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
 pub use unknown::unknown_parts;
-pub use view::{DeviceView, ViewPanel};
 pub use whole::{approve, no_always, no_grant, not_whole, project_of, refusal_only, shown, shown_name, whole};
 
-/// For [role_panel!].
+/// For what submits a [WidgetKind] by a macro of another crate.
 #[doc(hidden)]
 pub use inventory;
 
