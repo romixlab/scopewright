@@ -115,6 +115,26 @@ fn each_view_button_of_a_dongle_opens_its_view() {
     }
 }
 
+/// Each panel of a dongle shows a part of it, so Connect opens none (P2482#26dec-2341).
+#[test]
+fn connect_opens_no_panel_of_a_dongle() {
+    let dongle = Bench::start();
+    let session = TestSession::new("roman", [1; 16]);
+    let hub = FakeHub::new();
+    hub.plug("portwright", "0A1B", dongle.mock.api());
+    session.commands().use_hub(Arc::new(hub));
+    let mut h = app_on(session.clone());
+    h.state_mut().app_mut().show_page(Page::Devices);
+    crate::keep::until(&mut h, "the button that connects", |h| h.query_by_label("Connect").is_some());
+    h.get_by_label("Connect").click();
+    crate::keep::until(&mut h, "it is connected and the command ended", |h| {
+        h.query_by_label("Disconnect").is_some() && h.query_by_label("working…").is_none()
+    });
+    for view in sw_panels::views_of_crate("portwright_api") {
+        assert_eq!(path_of(&session, view.kind), None, "{}", view.kind);
+    }
+}
+
 /// The path the open view of `kind` shows on `portwright0`; `None` while none is open.
 fn path_of(session: &Session, kind: &str) -> Option<String> {
     let widgets = block_on(session.served().layouts().widgets(&CallContext::local()))

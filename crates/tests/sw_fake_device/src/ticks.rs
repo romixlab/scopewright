@@ -12,12 +12,18 @@ use ww_si::units::Item;
 pub struct FakeTicks {
     opens: Mutex<Count<Item, u64>>,
     is_refused: Mutex<bool>,
+    refusals: Mutex<Count<Item, u64>>,
 }
 
 impl FakeTicks {
     /// How often it was opened, the refused times not counted.
     pub fn opens(&self) -> Count<Item, u64> {
         held(&self.opens)
+    }
+
+    /// How often an open was refused.
+    pub fn refusals(&self) -> Count<Item, u64> {
+        held(&self.refusals)
     }
 
     /// Refuses every open from now on.
@@ -27,6 +33,7 @@ impl FakeTicks {
 
     pub(crate) fn open(&self) -> Result<ItemStream<u32>, Error> {
         if held(&self.is_refused) {
+            hold(&self.refusals, self.refusals().saturating_add(Count::new(1)));
             return Err(Error::unavailable("the fake counts no more"));
         }
         let opens = self.opens().saturating_add(Count::new(1));
