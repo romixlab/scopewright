@@ -275,8 +275,7 @@ impl Format {
 /// What a `fmt ` chunk of a file of `wave` says.
 fn format(chunk: &[u8], wave: Wave) -> Result<Format, SoundFileError> {
     let container = wave.name();
-    let wrong = |why| SoundFileError::header(container, why);
-    let short = || wrong("its format is cut");
+    let short = || SoundFileError::header(container, "its format is cut");
     let own = le16(chunk, 0).ok_or_else(short)?;
     // the extensible format says its tag in the first bytes of an id
     let is_extensible = own == 0xfffe;
@@ -285,13 +284,7 @@ fn format(chunk: &[u8], wave: Wave) -> Result<Format, SoundFileError> {
     let channels = usize::from(shape.channels.get());
     let stride = usize::from(le16(chunk, 12).ok_or_else(short)?);
     let bits = le16(chunk, 14).ok_or_else(short)?;
-    // the bytes a plain WAV file says a sample takes are often wrong, so they count only where its bits fill no bytes
-    let has_width = wave == Wave::Riff && bits > 0 && bits.is_multiple_of(8);
-    let width = if has_width { usize::from(bits / 8) } else { stride / channels };
-    let number = number(tag, width, container)?;
-    if (!has_width && number.width() * channels != stride) || usize::from(bits) > number.width() * 8 {
-        return Err(wrong("the width of its samples contradicts itself"));
-    }
+    let number = stored(tag, (channels, stride, bits), wave)?;
     let used = if is_extensible {
         le16(chunk, 18).filter(|used| (1..=bits).contains(used)).or(Some(bits))
     } else {
@@ -302,6 +295,18 @@ fn format(chunk: &[u8], wave: Wave) -> Result<Format, SoundFileError> {
         layout: RawLayout { shape, number, order: ByteOrder::Little },
         used: used.map(|used| Count::new(u32::from(used))),
     })
+}
+
+/// How a file of `wave` stores a value of `bits` bits in the codec `tag`, a sample of `channels` values taking `stride` bytes.
+fn stored(tag: u16, (channels, stride, bits): (usize, usize, u16), wave: Wave) -> Result<Number, SoundFileError> {
+    // the bytes a plain WAV file says a sample takes are often wrong, so they count only where its bits fill no bytes
+    let has_width = wave == Wave::Riff && bits > 0 && bits.is_multiple_of(8);
+    let width = if has_width { usize::from(bits / 8) } else { stride / channels };
+    let number = number(tag, width, wave.name())?;
+    if (!has_width && number.width() * channels != stride) || usize::from(bits) > number.width() * 8 {
+        return Err(SoundFileError::header(wave.name(), "the width of its samples contradicts itself"));
+    }
+    Ok(number)
 }
 
 /// The channels and the rate a `fmt ` chunk of a `container` says.

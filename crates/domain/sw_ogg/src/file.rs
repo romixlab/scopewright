@@ -124,19 +124,11 @@ impl<R: Read + Seek> Opening<R> {
             }
         }
         let file = self.file.as_mut().ok_or(OggError::Empty)?;
-        if self.end.is_none() {
-            // the first page of sound says where the samples begin, which their number needs
-            if file.next_block(&mut Vec::new())?.is_none() {
-                return Err(OggError::Empty);
-            }
-            self.end = Some(End { len: file.pages.seek_last()?, granule: None });
-        }
-        if let Some(end) = &mut self.end {
-            file.pages.last_granule(file.serial, &mut end.granule)?;
-            let samples = end.granule.and_then(|granule| file.place.samples_to(granule));
-            let samples_max = SAMPLES_PER_BYTE_MAX.saturating_mul(end.len.get());
-            file.head.samples = samples.filter(|samples| *samples <= samples_max);
-        }
+        let end = match &mut self.end {
+            Some(end) => end,
+            none => none.insert(file.to_end()?),
+        };
+        file.read_len(end)?;
         file.rewind()?;
         self.file.take().ok_or(OggError::Empty)
     }
@@ -180,6 +172,24 @@ impl<R: Read + Seek> OggFile<R> {
         };
         file.rewind()?;
         Ok(file)
+    }
+
+    /// Goes from the first sample to where the end of the file is read.
+    fn to_end(&mut self) -> Result<End, OggError> {
+        // the first page of sound says where the samples begin, which their number needs
+        if self.next_block(&mut Vec::new())?.is_none() {
+            return Err(OggError::Empty);
+        }
+        Ok(End { len: self.pages.seek_last()?, granule: None })
+    }
+
+    /// Reads the number of samples from the last page of the sound, `end` holding what was read of it before.
+    fn read_len(&mut self, end: &mut End) -> Result<(), OggError> {
+        self.pages.last_granule(self.serial, &mut end.granule)?;
+        let samples = end.granule.and_then(|granule| self.place.samples_to(granule));
+        let samples_max = SAMPLES_PER_BYTE_MAX.saturating_mul(end.len.get());
+        self.head.samples = samples.filter(|samples| *samples <= samples_max);
+        Ok(())
     }
 
     /// What the headers say of the sound.

@@ -88,25 +88,25 @@ impl Info {
         if is_fixed != (second & 1 == 0) {
             return None;
         }
-        let mut fields = Fields { bytes, at: 4 };
-        let number = fields.number()?;
-        let samples = fields.samples(sizes >> 4)?;
-        let rate = fields.rate(sizes & 15, self.shape.rate.get())?;
-        let number_end = if is_fixed { 1 << 31 } else { 1 << 36 };
-        let is_whole = number < number_end && crc8(bytes.get(..fields.at)?) == *bytes.get(fields.at)?;
-        let is_own = rate == self.shape.rate.get()
-            && samples <= u32::from(self.blocks.1.get())
-            && channels(kinds >> 4)? == self.shape.channels.get()
-            && bits((kinds >> 1) & 7, self.bits.get())? == self.bits.get();
-        if !is_whole || !is_own {
+        let (number, samples, rate) = Fields { bytes, at: 4 }.rest(sizes, self.shape.rate.get())?;
+        if !self.has(samples, rate, kinds)? {
             return None;
         }
-        let first = if is_fixed {
-            number * u64::from(self.blocks.0.get())
-        } else {
-            number
-        };
-        Some(FrameHead { number, first: Index::new(first), samples: Count::new(samples) })
+        Some(FrameHead { number, first: self.first_sample(number, is_fixed)?, samples })
+    }
+
+    /// Whether a frame of `samples` at `rate`, whose channels and bits `kinds` names, may be one of the sound.
+    fn has(&self, samples: Count<Sample, u32>, rate: u32, kinds: u8) -> Option<bool> {
+        let kind = (rate, channels(kinds >> 4)?, bits((kinds >> 1) & 7, self.bits.get())?);
+        let own = (self.shape.rate.get(), self.shape.channels.get(), self.bits.get());
+        Some(kind == own && samples.get() <= u32::from(self.blocks.1.get()))
+    }
+
+    /// The first sample of the frame `number`, counted in frames of one length (`is_fixed`) or in samples; none for a number
+    /// the format does not hold.
+    fn first_sample(&self, number: u64, is_fixed: bool) -> Option<Index<Sample, u64>> {
+        let (end, len) = if is_fixed { (1 << 31, self.blocks.0.get()) } else { (1 << 36, 1) };
+        (number < end).then(|| Index::new(number * u64::from(len)))
     }
 }
 
@@ -117,6 +117,15 @@ struct Fields<'a> {
 }
 
 impl Fields<'_> {
+    /// The number, the samples and the rate of a frame whose header names the last two by `sizes`, in a file of the rate
+    /// `own`; none where the header's checksum is wrong.
+    fn rest(mut self, sizes: u8, own: u32) -> Option<(u64, Count<Sample, u32>, u32)> {
+        let number = self.number()?;
+        let samples = self.samples(sizes >> 4)?;
+        let rate = self.rate(sizes & 15, own)?;
+        (crc8(self.bytes.get(..self.at)?) == *self.bytes.get(self.at)?).then_some((number, samples, rate))
+    }
+
     fn take<const N: usize>(&mut self) -> Option<[u8; N]> {
         let bytes = field(self.bytes, self.at)?;
         self.at += N;
@@ -149,8 +158,8 @@ impl Fields<'_> {
     }
 
     /// The samples of a frame that names their count by `code`.
-    fn samples(&mut self, code: u8) -> Option<u32> {
-        Some(match code {
+    fn samples(&mut self, code: u8) -> Option<Count<Sample, u32>> {
+        let samples = match code {
             1 => 192,
             2..=5 => 576 << (code - 2),
             6 => self.byte()? + 1,
@@ -158,7 +167,8 @@ impl Fields<'_> {
             7 => self.word().filter(|last| *last < 0xffff)? + 1,
             8..=15 => 256 << (code - 8),
             _ => return None,
-        })
+        };
+        Some(Count::new(samples))
     }
 
     /// The rate of a frame that names it by `code`, in a file of the rate `own`.
