@@ -245,15 +245,18 @@ impl Answer {
             }
             Self::Done => answer.into_bytes().map(|_empty| Reply::of(Value::Null)).map_err(FaceError::Call),
             Self::Written(error) => written(model, error, answer.into_written().map_err(FaceError::Call)?),
-            Self::Indices => {
-                let encoded = answer.into_bytes().map_err(FaceError::Call)?;
-                let indices = ValidIndicesOwned::from_ww_bytes_owned(&encoded).map_err(|error| FaceError::Model(Box::new(error)))?;
-                let mut all = indices.iter();
-                let listed: Vec<u32> = all.by_ref().take(INDICES_MAX).collect();
-                Ok(Reply::of(json!({ "indices": listed, "more": all.next().is_some() })))
-            }
+            Self::Indices => valid_indices(answer),
         }
     }
+}
+
+/// The valid indices of an array in the device's `answer`, at most [INDICES_MAX] of them.
+fn valid_indices(answer: PathAnswer) -> Result<Reply, FaceError> {
+    let encoded = answer.into_bytes().map_err(FaceError::Call)?;
+    let indices = ValidIndicesOwned::from_ww_bytes_owned(&encoded).map_err(|error| FaceError::Model(Box::new(error)))?;
+    let mut all = indices.iter();
+    let listed: Vec<u32> = all.by_ref().take(INDICES_MAX).collect();
+    Ok(Reply::of(json!({ "indices": listed, "more": all.next().is_some() })))
 }
 
 /// How a write ended; `error` is the type of the property's error.
