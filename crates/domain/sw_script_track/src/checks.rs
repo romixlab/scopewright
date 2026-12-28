@@ -329,13 +329,21 @@ fn lanes_of(checks: &[Check], started: &HashMap<EntryRef, Started>, lanes: &[Scr
 
 /// The checks of `session` and what each found last.
 pub fn found<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> ChecksOwned {
-    let checks = checks(host, session);
+    let track = host.tracks().of(session.key());
+    let (before, (checks, analysed)) = track.checks.read_then(|| {
+        // a check names the run its lane has now: read before the queue, that may be older than the one it ran on
+        let checks = checks(host, session);
+        let analysed = if checks.is_empty() {
+            Analysed::default()
+        } else {
+            host.analysed(session)
+        };
+        (checks, analysed)
+    });
     if checks.is_empty() {
         return ChecksOwned { checks: MaxLen::default(), running: Count::new(0) };
     }
-    let track = host.tracks().of(session.key());
-    let (queued, analysed) = track.checks.queued_then(|| host.analysed(session));
-    track.checks.keep(&checks, &analysed.lanes);
+    track.checks.keep(&before, &checks, &analysed.lanes);
     let scripts = host.scripting().of_use(session.id(), ScriptUse::Analysis);
     let lanes = lanes_of(&checks, &track.checks.started(), &analysed.lanes);
     let result = |check: &Check| {
@@ -345,7 +353,7 @@ pub fn found<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> ChecksOwned {
             check,
             script,
             analysed: &analysed,
-            waits: queued.contains(&check.entry),
+            waits: before.queued.contains(&check.entry),
             parts: parts.unwrap_or_default(),
         };
         let gone = check.why_gone().map(|why| (error(&why), false));

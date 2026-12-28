@@ -45,6 +45,15 @@ struct State {
     has_task: bool,
 }
 
+/// What was known of the checks before their entries and results were read.
+#[derive(Debug)]
+pub(super) struct Before {
+    /// Those that waited to be started.
+    pub(super) queued: HashSet<EntryRef>,
+    /// Those that had started, or did not start.
+    begun: HashSet<EntryRef>,
+}
+
 /// The checks of a project that run.
 #[derive(Debug, Default)]
 pub(crate) struct CheckRuns {
@@ -132,11 +141,17 @@ impl CheckRuns {
         rests
     }
 
-    /// Those that wait to be started, and what `analysed` tells after that. One that starts between the two still waits:
-    /// read the other way round, it would neither wait nor have a result.
-    pub(super) fn queued_then<T>(&self, analysed: impl FnOnce() -> T) -> (HashSet<EntryRef>, T) {
-        let queued = locked(&self.state).queued.iter().map(|(entry, _)| *entry).collect();
-        (queued, analysed())
+    /// What is known of the checks, and what `read` tells of their entries and results after that. One that starts between
+    /// the two still waits: read the other way round, it would neither wait nor have a result.
+    pub(super) fn read_then<T>(&self, read: impl FnOnce() -> T) -> (Before, T) {
+        let before = {
+            let state = locked(&self.state);
+            Before {
+                queued: state.queued.iter().map(|(entry, _)| *entry).collect(),
+                begun: state.started.keys().chain(state.refused.keys()).copied().collect(),
+            }
+        };
+        (before, read())
     }
 
     /// Why `check` did not start, unless it changed since.
@@ -159,12 +174,14 @@ impl CheckRuns {
         }
     }
 
-    /// Forgets what was of other entries than `checks` and of other results than `lanes`.
-    pub(super) fn keep(&self, checks: &[Check], lanes: &[ScriptedInfoOwned]) {
+    /// Forgets what was of other entries than `checks` and of other results than `lanes`, both read after `before`. An entry
+    /// that `before` does not know may have come after the entries were read, and stays.
+    pub(super) fn keep(&self, before: &Before, checks: &[Check], lanes: &[ScriptedInfoOwned]) {
         let entries: HashSet<_> = checks.iter().map(|check| check.entry).collect();
+        let stays = |entry: &EntryRef| entries.contains(entry) || !before.begun.contains(entry);
         let mut state = locked(&self.state);
-        state.started.retain(|entry, _| entries.contains(entry));
-        state.refused.retain(|entry, _| entries.contains(entry));
+        state.started.retain(|entry, _| stays(entry));
+        state.refused.retain(|entry, _| stays(entry));
         state.said.retain(|run, _| lanes.iter().any(|part| part.output.run == *run));
     }
 }
@@ -191,14 +208,28 @@ mod tests {
     fn one_that_starts_while_the_results_are_read_still_waits() {
         let runs = CheckRuns::default();
         assert!(runs.queue([entry(1)].into_iter(), Connection(1)));
-        let (queued, lanes) = runs.queued_then(|| {
+        let (before, lanes) = runs.read_then(|| {
             // read just before its lane is made
             let lanes = 0;
             runs.began(entry(1), Some(Ok(started(1))));
             lanes
         });
-        assert_eq!((queued, lanes), (HashSet::from([entry(1)]), 0));
+        assert_eq!((before.queued, lanes), (HashSet::from([entry(1)]), 0));
         assert!(!runs.has_queued(), "it began");
+    }
+
+    #[test]
+    fn one_put_and_started_after_the_entries_were_read_is_not_forgotten() {
+        let runs = CheckRuns::default();
+        runs.began(entry(1), Some(Ok(started(1))));
+        let (before, checks) = runs.read_then(|| {
+            // the first was removed, and the second is not there yet
+            let checks = Vec::<Check>::new();
+            runs.began(entry(2), Some(Ok(started(2))));
+            checks
+        });
+        runs.keep(&before, &checks, &[]);
+        assert_eq!(runs.started().into_keys().collect::<Vec<_>>(), [entry(2)], "the removed one alone is forgotten");
     }
 
     #[test]
