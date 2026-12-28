@@ -108,22 +108,36 @@ impl std::error::Error for PcbError {
     }
 }
 
+impl Why {
+    /// The thing that is wrong in itself, and what is wrong with it; none where the file is wrong or something is missing.
+    const fn flaw(&self) -> Option<(&str, &'static str)> {
+        match self {
+            Self::BadNumber { what } => Some((what, "has a number that no board has")),
+            Self::BadShape { what } => Some((what, "encloses nothing")),
+            Self::Twice { name } => Some((name.as_str(), "is there twice")),
+            Self::OtherSide { part } => Some((part.as_str(), "is on the other side of the board")),
+            Self::BadTurn => Some(("a board", "is turned by 0, 90, 180 or 270 degrees")),
+            _ => None,
+        }
+    }
+}
+
 impl fmt::Display for Why {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        if let Some((thing, flaw)) = self.flaw() {
+            return write!(f, "{thing} {flaw}");
+        }
         match self {
             Self::TooLong { bytes_max } => write!(f, "it is longer than {bytes_max} bytes"),
             // the whole text of the error repeats the line of the file, which may be long
             Self::Toml(why) => f.write_str(why.message()),
             Self::Format { met } => write!(f, "it has format {met}, and this version reads format 1"),
             Self::TooMany { what, most } => write!(f, "it has more than {most} {what}"),
-            Self::BadNumber { what } => write!(f, "{what} has a number that no board has"),
-            Self::BadShape { what } => write!(f, "{what} encloses nothing"),
-            Self::Twice { name } => write!(f, "{name} is there twice"),
             Self::NoPart { part } => write!(f, "the board has no part {part}"),
             Self::NoPin { part, number } => write!(f, "{part} has no pin {number}"),
             Self::NoNet { net } => write!(f, "no pin is on the net {net}"),
-            Self::OtherSide { part } => write!(f, "{part} is on the other side of the board"),
-            Self::BadTurn => f.write_str("a board is turned by 0, 90, 180 or 270 degrees"),
+            // written above, by [Self::flaw]
+            Self::BadNumber { .. } | Self::BadShape { .. } | Self::Twice { .. } | Self::OtherSide { .. } | Self::BadTurn => Ok(()),
         }
     }
 }

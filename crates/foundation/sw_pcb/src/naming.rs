@@ -96,6 +96,16 @@ struct Written {
     pins: Vec<PinName>,
 }
 
+impl Written {
+    /// Whether it names and hides no more than such a file may.
+    fn check_counts(&self, source: Source<'_>) -> Result<(), PcbError> {
+        source.at_most(self.parts.len(), PARTS_MAX, "named parts")?;
+        source.at_most(self.hide.len(), PARTS_MAX, "hidden parts")?;
+        source.at_most(self.nets.len(), NAMED_PINS_MAX, "named nets")?;
+        source.at_most(self.pins.len(), NAMED_PINS_MAX, "named pins")
+    }
+}
+
 /// A part that stands out.
 #[derive(Deserialize)]
 #[serde(deny_unknown_fields)]
@@ -168,10 +178,7 @@ pub(crate) struct Naming {
 /// Reads the picture file `source` of the board `snapshot`.
 pub(crate) fn read(source: Source<'_>, snapshot: &Snapshot) -> Result<Naming, PcbError> {
     let written: Written = source.parse()?;
-    source.at_most(written.parts.len(), PARTS_MAX, "named parts")?;
-    source.at_most(written.hide.len(), PARTS_MAX, "hidden parts")?;
-    source.at_most(written.nets.len(), NAMED_PINS_MAX, "named nets")?;
-    source.at_most(written.pins.len(), NAMED_PINS_MAX, "named pins")?;
+    written.check_counts(source)?;
     let turn = match &written.turn {
         Some(degrees) => Turn::of(*degrees.get_ref()).ok_or_else(|| source.refuse(&degrees.span(), Why::BadTurn))?,
         None => Turn::default(),
