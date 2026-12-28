@@ -7,6 +7,10 @@ code:
   - crates/domain/sw_recording/src/hub.rs
   - crates/domain/sw_devices/src/ww_hub
   - crates/domain/sw_devices/src/roles.rs
+tests:
+  - crates/ui/sw_devices_ui/tests/it/connect.rs
+  - crates/ui/sw_devices_ui/tests/it/list.rs
+  - crates/product/scopewright/tests/it/devices.rs
 related: [DEV-8, DEV-12]
 ---
 

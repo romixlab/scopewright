@@ -238,6 +238,9 @@ fn a_view_the_firmware_leaves_out_has_its_button_off() {
     click(&mut h, "Connect");
     read_again(&mut h);
     assert!(disabled(&h, "Firmware"), "the fake dongle has no such trait");
+    h.get_by_label("Firmware").hover();
+    h.run_steps(60);
+    assert!(h.query_by_label_contains("its firmware leaves it out").is_some(), "the tooltip says why");
 }
 
 #[test]
