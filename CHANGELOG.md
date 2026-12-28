@@ -302,6 +302,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `capture.ask` with buckets, aligned comparisons and times such as `+1s` work on a track still being recorded (AI-36).
 - An agent's relative path to a sound is also found in the projects folder (AI-9).
 - An agent's `batch` stops at a command that answers an error, not only at one not run (AI-2).
 - Logged items that a crash left in the live log alone are kept when the recording goes on (PLAT-20).
