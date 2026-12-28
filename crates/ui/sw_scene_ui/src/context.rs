@@ -1,6 +1,6 @@
 //! What each tile tells of itself to an area drawn over it: its title, its kind and what it shows (AI-37).
 //!
-//! The app tells for every tile as a window's frame ends, so no kind of tile can be forgotten: one not in [KINDS]
+//! The app tells for every tile as a window's frame ends, so no kind of tile can be forgotten: one not in `KINDS`
 //! counts as a terminal, and its own title stays out. The event table and the timeline tell more from inside their
 //! tiles; [told] makes one answer of both.
 
