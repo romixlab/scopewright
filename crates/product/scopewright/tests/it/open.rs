@@ -10,7 +10,7 @@ use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::{Session as _, Tapes as _};
 use sw_session_ui::{PickKind, Picker};
-use sw_sound_testkit::Clip;
+use sw_sound_testkit::{Clip, ogg};
 use wire_weaver::CallContext;
 use wire_weaver::call::BoxFuture;
 
@@ -174,6 +174,27 @@ fn a_dropped_sound_opens_at_the_time_under_the_pointer() {
         both.iter().any(|start| (start - under).abs() < DRIFT_NS_MAX),
         "one starts under the pointer: {both:?} vs {under}"
     );
+}
+
+/// An Opus file dropped on the timeline opens as a WAV does; one cut short opens with its good part, and the notice says so.
+#[test]
+fn a_dropped_opus_file_opens_and_a_cut_one_says_what_is_missing() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let session = TestSession::new("roman", [1; 16]);
+    let mut h = app_on(session.clone());
+    let pos = over_lanes(&h);
+    let whole = dir.path().join("note.opus");
+    std::fs::write(&whole, ogg::LONG_OPUS).expect("written");
+    drop_at(&mut h, pos, whole);
+    until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened note.opus").is_some());
+    let cut = dir.path().join("cut.opus");
+    let last = *ogg::pages(ogg::LONG_OPUS).last().expect("pages");
+    std::fs::write(&cut, ogg::LONG_OPUS.get(..last).expect("within the file")).expect("written");
+    drop_at(&mut h, pos, cut);
+    until(&mut h, "the good part opens", |h| {
+        h.query_by_label_contains("Opened cut.opus, but its end may be missing").is_some()
+    });
+    assert_eq!(starts(&session).len(), 2);
 }
 
 /// The Open button asks the picker for a project (the dialog filters to `.wwt`, see `open::native`'s own test); it

@@ -140,9 +140,13 @@ eventfull_timeline = { git = "https://github.com/vhrdtech/eventfull", default-fe
 # The questions of an agent over the open project (AI-36)
 eventfull_query = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_view = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
-# Sound files (FILE-2): the sound contract, WAV and FLAC read in pure Rust, the player and its sound device
+# Sound files (FILE-2): the sound contract, WAV and FLAC read in pure Rust, the player and its sound device; Opus in
+# Ogg files by opuscule, Vorbis by symphonia's decoder, both without C and without unsafe code
 eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_symphonia = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+opuscule = { version = "0.2.2", default-features = false }
+symphonia-codec-vorbis = { version = "0.6.1", default-features = false }
+symphonia-core = { version = "0.6.1", default-features = false }
 eventfull_player = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_audio_out = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # Sound cards' capture endpoints as devices (DEV-19): the contract, its fake and its mountable API
@@ -478,6 +482,7 @@ sw_step_run = { path = "crates/domain/sw_step_run" }
 sw_steps = { path = "crates/domain/sw_steps" }
 sw_module_form = { path = "crates/ui/sw_module_form" }
 sw_recipe_ui = { path = "crates/ui/sw_recipe_ui" }
+sw_ogg = { path = "crates/domain/sw_ogg" }
 sw_sound = { path = "crates/domain/sw_sound" }
 sw_sound_take = { path = "crates/domain/sw_sound_take" }
 sw_session_api = { path = "crates/contracts/sw_session_api", default-features = false }

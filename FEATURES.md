@@ -331,7 +331,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 ## Files (`FILE`)
 
 - 📋 [FILE-1 Import](features/file/FILE-1-import.md): CSV files as captures of CAN and I2C, and as tables. `later`
-- ✅ [FILE-2 Sound files](features/file/FILE-2-sound-files.md): A WAV or FLAC file opens as a run of tape 1 or of a tape of its own, read in pure Rust.
+- ✅ [FILE-2 Sound files](features/file/FILE-2-sound-files.md): A WAV, FLAC, Opus or Ogg Vorbis file opens as a run of tape 1 or of a tape of its own, read in pure Rust.
 - ✅ [FILE-3 Open any file](features/file/FILE-3-open-any-file.md): One command opens any file by its extension, from the Open button, File, Open (Ctrl+O), the palette or a drop on the window.
 - ✅ [FILE-4 Files onto a track](features/file/FILE-4-files-onto-a-track.md): A sound file goes onto an earlier file's track, so recordings of several experiments lie on one lane.
 - ✅ [FILE-5 Import asks where](features/file/FILE-5-import-asks-where.md): File, Import asks where the picked file goes before it reads it, with the places a drop on a lane offers.

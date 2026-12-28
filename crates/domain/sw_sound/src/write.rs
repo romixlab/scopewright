@@ -2,14 +2,14 @@
 //! stores its own; a stored track written anew as a wider type (FILE-10).
 
 use crate::widen::{Blocks, Value, Widen};
-use crate::{SoundError, TrackSound};
+use crate::{SoundError, SoundFile, TrackSound};
 use core::ops::ControlFlow;
 use eventfull_core::TrackHints;
 use eventfull_core::TrackId;
 use eventfull_sound::AudioInfo;
 use eventfull_sound::SoundRead as _;
 use eventfull_store::SeriesWriter;
-use eventfull_symphonia::{Encoding, SoundFile};
+use eventfull_symphonia::Encoding;
 use eventfull_time::{Tick, TickSpan};
 use sw_capture::{Capture, SeriesTrack};
 use ww_si::units::{Byte, Sample};

@@ -2,9 +2,10 @@
 
 From a sound to figures and a file, without taking the samples out: the app counts and measures where the data is.
 
-1. Open a WAV or FLAC file. FILE is its path; `session.jobs.one` says `Done` once it is read. `Ask` answers `SpillAsked`
-   for a large one: `First` in its place moves the session to disk, then reads. A project of recordings:
-   `session.open`.
+1. Open a sound file: WAV, FLAC, or Opus or Vorbis in Ogg (`.ogg`, `.oga`, `.opus`). FILE is its path;
+   `session.jobs.one` says `Done` once it is read, and in `phase` what a damaged file lacks (`read, but ...`).
+   `Ask` answers `SpillAsked` for a large one: `First` in its place moves the session to disk, then reads. A project
+   of recordings: `session.open`.
 
 ```json
 {"tool":"execute","arguments":{"path":"session.tapes.open_file","args":{"path":"FILE","spill":"Ask"}}}

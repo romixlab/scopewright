@@ -1,5 +1,5 @@
-//! `session.tapes.open_sound`: a sound file (WAV, FLAC) opened into the session as a run of the gathering tape, or of a
-//! tape of its own (FILE-2, PLAT-8).
+//! `session.tapes.open_sound`: a sound file (WAV, FLAC, Ogg) opened into the session as a run of the gathering tape, or
+//! of a tape of its own (FILE-2, PLAT-8).
 //!
 //! The file is read in pure Rust ([sw_sound]) by a job ([crate::reading]), its samples written on a series track of
 //! its run, which then closes; the store holds the sound from then on, so a saved project keeps it without the file.
@@ -102,7 +102,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_
 /// Finds the sound file `path` names for the caller and reads its header.
 pub(crate) fn find(process: &Process, cx: &CallContext, path: &str) -> Reply<Found> {
     let file = sound_file(process, cx, path)?;
-    let sound = SoundFile::open_path(&file).map_err(|e| refused(&SoundError::File(e)))?;
+    let sound = SoundFile::open_path(&file).map_err(|e| refused(&e))?;
     let bytes = sw_sound::stored_bytes(&sound, Stored::of(sound.encoding()))
         .unwrap_or_else(|| Bytes::new(std::fs::metadata(&file).map_or(0, |meta| meta.len())));
     Ok(Found { file, sound, bytes })

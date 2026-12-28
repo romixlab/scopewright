@@ -238,6 +238,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A script's tile tries the text as a start page and marks what one may not call, and why (SCR-13).
 - The setting `start.page` chooses the start page; `start.demo_loop = false` still turns the demo off (SCR-13).
 - `view.play`, `pause`, `glide` play the timeline from a place, to a place, and move its window (SCR-13).
+- Opus and Vorbis sound files (`.ogg`, `.oga`, `.opus`) open like WAV and FLAC (FILE-2).
+- A damaged or cut Ogg sound file opens with its good part, and the notice says what is missing (FILE-2).
 
 - Takes wire_weaver 0.27.0, ww_stdlib 0.29.0 and exact_units 0.3.1; older projects open as before (DEV-1).
 

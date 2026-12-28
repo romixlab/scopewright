@@ -32,7 +32,7 @@ fn flac(bench: &Bench) -> String {
 }
 
 /// Every sample of the sound track of `run`, at full scale 1.
-fn samples_of(bench: &Bench, run: RunId) -> Vec<f32> {
+pub(crate) fn samples_of(bench: &Bench, run: RunId) -> Vec<f32> {
     let store = bench.commands.captures().store().clone();
     let described = store.described(run).expect("the run is described");
     let def = described.tracks.values().find(|def| def.label == sw_sound::LABEL).expect("a sound track");

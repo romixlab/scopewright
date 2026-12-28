@@ -11,6 +11,7 @@ use sw_sound_testkit::Clip;
 
 mod events;
 mod lane;
+mod ogg;
 mod spectrogram;
 mod spectrum;
 mod take;

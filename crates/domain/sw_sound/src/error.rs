@@ -1,5 +1,6 @@
 //! Why a sound file could not be opened, or a track not read as sound.
 
+use crate::SoundFileError;
 use eventfull_store::StoreError;
 use eventfull_symphonia::{ReshapeError, SymphoniaError};
 use exact_units::Ratio64;
@@ -12,7 +13,7 @@ use ww_si::units::Sample;
 #[non_exhaustive]
 pub enum SoundError {
     /// The file could not be opened or decoded.
-    File(SymphoniaError),
+    File(SoundFileError),
     /// The capture refused the track or its samples.
     Capture(CaptureError),
     /// The store refused a write or a read of the samples.
@@ -56,7 +57,7 @@ impl core::fmt::Display for SoundError {
     // spirit-level: allow(function-complexity) one message per variant, a split would scatter them
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         match self {
-            Self::File(_) => f.write_str("the sound file could not be read"),
+            Self::File(e) => write!(f, "the sound file could not be read: {e}"),
             Self::Capture(_) => f.write_str("the capture refused the sound"),
             Self::Store(_) => f.write_str("the store refused the sound's samples"),
             Self::TooLong { max } => write!(f, "the sound file holds more than {} samples", max.get()),
@@ -102,7 +103,13 @@ impl core::error::Error for SoundError {
 
 impl From<SymphoniaError> for SoundError {
     fn from(e: SymphoniaError) -> Self {
-        Self::File(e)
+        Self::File(e.into())
+    }
+}
+
+impl From<sw_ogg::OggError> for SoundError {
+    fn from(e: sw_ogg::OggError) -> Self {
+        Self::File(e.into())
     }
 }
 
