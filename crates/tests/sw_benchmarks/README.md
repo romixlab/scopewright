@@ -60,3 +60,15 @@ What made the difference:
 | The scenes | one after another | side by side |
 | Levels of digital lines | unpacked under the lock of the tapes | unpacked before it |
 | The analyses of the sound and the CAN frames | after the last scene | beside the scenes still made |
+
+## The start page
+
+```sh
+target/release/sw_benchmarks start
+```
+
+A round of the shipped start page, 60 s in frames of 16.667 ms, 5 times at once and not at the speed it plays at: the loop written in
+Rust against the script `start page` in the app's own process. Both write the same data. The script writes it through the app's
+commands, but its calls that move the view and open the XY view are answered at once, because no window draws them.
+
+No numbers are kept here yet.

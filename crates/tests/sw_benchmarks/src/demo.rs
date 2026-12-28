@@ -20,8 +20,8 @@ use wire_weaver::CallContext;
 /// How often each is opened, in a session of its own.
 pub(crate) const OPENS: usize = 5;
 
-/// How long one demo took to open, its data made by a script of `language` or by the scenes.
-fn opened(language: Option<Arc<dyn Language>>) -> Duration {
+/// A process of its own with the setting `start.script_tour` on, whose scripts are in `language`, if it knows one.
+pub(crate) fn process(language: Option<Arc<dyn Language>>) -> Commands {
     let clock = Arc::new(SystemClock::new());
     let actors = Actors::new("bench", ActorSettings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
@@ -31,7 +31,12 @@ fn opened(language: Option<Arc<dyn Language>>) -> Duration {
     if let Some(language) = language {
         commands.use_scripts(language, ScriptsSettings::default());
     }
-    let served = commands.served();
+    commands
+}
+
+/// How long one demo took to open, its data made by a script of `language` or by the scenes.
+fn opened(language: Option<Arc<dyn Language>>) -> Duration {
+    let served = process(language).served();
     let from = Instant::now();
     block_on(served.session().demo(&CallContext::local())).expect("the demo opens");
     from.elapsed()

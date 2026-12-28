@@ -5,6 +5,7 @@
 mod appends;
 mod demo;
 mod engine;
+mod start_page;
 mod timed;
 
 fn main() {
@@ -12,7 +13,8 @@ fn main() {
     let tables = match asked.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
         ["engine", rest @ ..] => vec![engine::run(rest)],
         ["demo"] => vec![demo::run(), engine::run(&[])],
-        _ => vec![appends::run(), demo::run(), engine::run(&[])],
+        ["start"] => vec![start_page::run()],
+        _ => vec![appends::run(), demo::run(), engine::run(&[]), start_page::run()],
     };
     println!("{}", tables.join("\n"));
 }
