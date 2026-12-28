@@ -18,7 +18,7 @@ use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};
 use wire_weaver::call::{Error, ItemStream, item_source};
 use wire_weaver::stream::{Cause, Cursor, Positioned, Run, Session};
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, Delivery, TypeOwned};
+use ww_self::{ApiItemKindOwned, ApiItemOwned, Delivery, TypeOwned};
 use ww_si::{Millis, Nanos};
 
 /// Longest a `follow` takes items after the stream opened.

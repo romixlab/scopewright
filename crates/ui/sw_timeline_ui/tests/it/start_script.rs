@@ -16,15 +16,17 @@ use std::time::{Duration, Instant};
 use sw_actors::{Actors, Settings};
 use sw_api::Scopewright as _;
 use sw_api::sw_session_api::Session as _;
+use sw_api_types::SessionTime;
 use sw_api_types::ww_si::Nanos;
-use sw_commands::Commands;
+use sw_commands::{Commands, Tick};
 use sw_script::shipped::START_PAGE;
 use sw_script::{AtLast, Language, Pacing, Stepped};
 use sw_script_rhai::Rhai;
-use sw_session_host::{Clock as _, SystemClock, Threads};
+use sw_session_host::{Clock, SystemClock, Threads};
 use sw_settings::StartPlays;
 use sw_timeline_ui::{DEMO_TITLE, EMPTY_TITLE, OWN_TITLE, StartShows, TimelinePanel};
 use wire_weaver::CallContext;
+use wire_weaver::call::BoxFuture;
 
 /// The size and the step of the pictures of the loop.
 const SIZE: [f32; 2] = [900.0, 640.0];
@@ -38,9 +40,26 @@ const ANEW: &str = "Play from the start";
 /// A page that plays until it is ended.
 const PLAYS: &str = "loop { sleep(q(\"20 ms\")); }";
 
+/// The real clock on a day of its own: the pictures show the day and the time of day.
+struct Dated(SystemClock);
+
+impl Clock for Dated {
+    fn now(&self) -> SessionTime {
+        self.0.now()
+    }
+
+    fn wall_zero(&self) -> Tick {
+        Tick(0)
+    }
+
+    fn sleep_until(&self, at: SessionTime) -> BoxFuture<'static, ()> {
+        self.0.sleep_until(at)
+    }
+}
+
 /// An empty session whose shipped start page is the script `text` in `language`.
 fn page(language: Arc<dyn Language>, text: &str) -> (Harness<'static, State>, TestSession) {
-    let clock = Arc::new(SystemClock::new());
+    let clock = Arc::new(Dated(SystemClock::new()));
     let actors = Actors::new(PERSON, Settings::default(), clock.now()).expect("the person joins");
     let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
     commands.set_snapshots(&SNAPSHOTS);
