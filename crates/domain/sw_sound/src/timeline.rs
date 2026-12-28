@@ -5,6 +5,7 @@
 //! one that reads slowly is silent and holds up no other.
 
 use crate::limiter::Limiter;
+use crate::lock::held;
 use crate::reach::Reach;
 use crate::shelf::{Course, Lane, Patience, Shelf, Trouble};
 use crate::{LaneSound, SoundError};
@@ -13,7 +14,7 @@ use eventfull_sound::{AudioInfo, SoundRead, SoundShape, SoundStream};
 use eventfull_time::{Tick, TickSpan, Ticks};
 use std::collections::{BTreeMap, BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicUsize, Ordering};
-use std::sync::{Arc, Mutex, MutexGuard};
+use std::sync::{Arc, Mutex};
 use ww_si::units::Sample;
 use ww_si::{Count, Millis};
 
@@ -55,11 +56,6 @@ impl Shared {
             limited: Mutex::default(),
         }
     }
-}
-
-/// What `mutex` holds.
-fn held<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
-    mutex.lock().expect("a mix never panics while it holds its state")
 }
 
 /// The lanes of a timeline that play together, to look at and to change while their [TimelineSound] plays.
@@ -290,13 +286,13 @@ impl Drop for Reader {
 impl TimelineStream {
     /// Starts the readers of the lanes that sound among the next `samples` or soon after, and ends those of lanes that
     /// are gone; the lanes for which there is no reader left.
-    fn follow(&mut self, lanes: &[Numbered], samples: u64) -> Vec<u64> {
+    fn follow(&mut self, lanes: &[Numbered], samples: Count<Sample, u64>) -> Vec<u64> {
         let gone = self.begun.iter().copied().filter(|begun| lanes.iter().all(|(number, _)| number != begun));
         for number in gone.collect::<Vec<_>>() {
             self.begun.remove(&number);
             self.shelf.close(number);
         }
-        let near = self.mixed + samples + self.course.samples(NEAR);
+        let near = self.mixed.saturating_add((samples + self.course.samples(NEAR)).get());
         let mut refused = Vec::new();
         for (number, lane) in lanes {
             if self.begun.contains(number) || !lane.is_heard() {
@@ -335,7 +331,7 @@ impl TimelineStream {
     fn mix(&mut self) {
         let lanes = held(&self.shared.lanes).clone();
         let samples = (self.room.len() / self.course.channels()) as u64;
-        let refused = self.follow(&lanes, samples);
+        let refused = self.follow(&lanes, Count::new(samples));
         let mut troubles = self.shelf.mix(self.mixed, &mut self.room, &self.shared.patience);
         self.mixed += samples;
         troubles.extend(refused.into_iter().map(|number| (number, Trouble::TooMany)));
@@ -346,8 +342,9 @@ impl TimelineStream {
     }
 
     /// Notes that the `samples` given next are turned down.
-    fn note_limited(&self, samples: u64) {
-        let (from, to) = (self.course.tick(self.given), self.course.tick(self.given + samples));
+    fn note_limited(&self, samples: Count<Sample, u16>) {
+        let end = self.given.saturating_add(samples.get().into());
+        let (from, to) = (self.course.tick(self.given), self.course.tick(end));
         let mut limited = held(&self.shared.limited);
         let grown = limited.pop_back_if(|last| last.end() == from);
         if limited.len() >= LIMITED_MAX {
@@ -373,17 +370,19 @@ impl SoundStream for TimelineStream {
     fn read(&mut self, out: &mut [f32]) -> Result<usize, SoundError> {
         let channels = self.course.channels();
         let left = usize::try_from(self.total - self.given).unwrap_or(usize::MAX);
-        let samples = (out.len() / channels).min(usize::from(MIX_MAX.get())).min(left);
-        let Some(out) = out.get_mut(..samples * channels).filter(|out| !out.is_empty()) else {
+        let samples = (out.len() / channels).min(left);
+        // more than fit are more than are mixed at once
+        let samples = Count::<Sample, u16>::new(u16::try_from(samples).map_or(MIX_MAX.get(), |samples| samples.min(MIX_MAX.get())));
+        let Some(out) = out.get_mut(..usize::from(samples.get()) * channels).filter(|out| !out.is_empty()) else {
             return Ok(0);
         };
         self.room.clear();
         self.room.resize(self.limiter.lacks(samples) * channels, 0.0);
         self.mix();
         if self.limiter.pass(&self.room, out) {
-            self.note_limited(samples as u64);
+            self.note_limited(samples);
         }
-        self.given += samples as u64;
+        self.given += u64::from(samples.get());
         Ok(out.len())
     }
 }

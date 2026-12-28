@@ -170,8 +170,8 @@ impl Floor {
         let bins = NonZeroUsize::new(powers.len() / parts).unwrap_or(NonZeroUsize::MIN);
         let mut held: Vec<f32> = Vec::new();
         let mut part = |nth: usize| {
-            let from = nth * bins.get();
-            let to = if nth + 1 == parts { powers.len() } else { from + bins.get() };
+            let from = nth * usize::from(bins);
+            let to = if nth + 1 == parts { powers.len() } else { from + usize::from(bins) };
             held.clear();
             held.extend_from_slice(powers.get(from..to).unwrap_or_default());
             let middle = held.len() / 2;
@@ -187,7 +187,7 @@ impl Floor {
 
     /// The floor at `bin`.
     fn at(&self, bin: usize) -> f64 {
-        let nth = (bin / self.bins.get()).min(self.parts.len().saturating_sub(1));
+        let nth = (bin / self.bins).min(self.parts.len().saturating_sub(1));
         self.parts.get(nth).map_or(0.0, |part| part.power)
     }
 }
@@ -235,7 +235,7 @@ fn drops<'a>(powers: impl Iterator<Item = &'a f32>, power: f32) -> bool {
 /// Says of each of `tones`, the strongest first, what it is to the one at `asked`, else to the strongest; the place of
 /// that one, if there is a tone. A harmonic past half the sample rate is looked for where it folds back to.
 fn name(tones: &mut [Tone], (spectrum, lobe): (&Spectrum, usize), asked: Option<Frequency>) -> Option<usize> {
-    let off = |tone: &Tone, from: Frequency| (tone.frequency.get() - from.get()).abs();
+    let off = |tone: &Tone, from: Frequency| (tone.frequency - from).get().abs();
     let followed = asked.and_then(|asked| {
         let near = tones.iter().enumerate().min_by(|a, b| off(a.1, asked).total_cmp(&off(b.1, asked)))?;
         let within = (asked.get().abs() * FOLLOWED_WITHIN).max(spectrum.bin_width() * lobe as f64);
@@ -247,12 +247,10 @@ fn name(tones: &mut [Tone], (spectrum, lobe): (&Spectrum, usize), asked: Option<
         tone.is = ToneIs::Fundamental;
     }
     for times in 2..=HARMONIC_MAX {
-        let at = folded(of * f64::from(times), spectrum);
+        let at = Frequency::of(folded(of * f64::from(times), spectrum));
         // the frequency is as sure as a part of a bin, its multiples as many times less
         let within = spectrum.bin_width() * (0.5 + 0.1 * f64::from(times));
-        let found = tones
-            .iter_mut()
-            .find(|tone| tone.is == ToneIs::Other && (tone.frequency.get() - at).abs() <= within);
+        let found = tones.iter_mut().find(|tone| tone.is == ToneIs::Other && off(tone, at) <= within);
         if let Some(tone) = found {
             tone.is = ToneIs::Harmonic(times);
         }

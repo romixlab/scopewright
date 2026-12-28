@@ -5,7 +5,8 @@
 
 use eventfull_sound::SoundShape;
 use std::collections::VecDeque;
-use ww_si::Millis;
+use ww_si::units::Sample;
+use ww_si::{Count, Millis};
 
 /// How far the limiter looks ahead.
 const AHEAD: Millis<u32> = Millis::new(2);
@@ -56,9 +57,9 @@ impl Limiter {
     }
 
     /// The samples it must take before it can give `samples` more.
-    pub(crate) fn lacks(&self, samples: usize) -> usize {
+    pub(crate) fn lacks(&self, samples: Count<Sample, u16>) -> usize {
         let held = self.held.len() / self.channels;
-        (samples + self.ahead).saturating_sub(held)
+        (usize::from(samples.get()) + self.ahead).saturating_sub(held)
     }
 
     /// Takes `values` and writes what it can give now to the start of `out`; whether it turned any of that down.
