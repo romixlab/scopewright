@@ -5,7 +5,6 @@
 //! An entry is in the project file at once. The session keeps which entries no save has sealed yet, to say that it
 //! has unsaved changes ([Tapes::unstored]) and to take them back when they are discarded ([Tapes::take_back]).
 
-mod carried;
 mod entries;
 mod error;
 mod marks;

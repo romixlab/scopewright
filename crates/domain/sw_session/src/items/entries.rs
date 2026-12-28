@@ -1,5 +1,7 @@
 //! The scripts tied to places of a project's timeline (SCR-13): put, changed, read and taken out as user items.
 
+// TODO(SCR-13): keep the scripts that a project carries for its entries.
+
 use super::read::range;
 use super::{ArgumentError, Editor, ItemError, Placed, ThreadError, edit_call, new_item, place::Spot, placed, put_call, user_item};
 use crate::tapes::Tapes;
