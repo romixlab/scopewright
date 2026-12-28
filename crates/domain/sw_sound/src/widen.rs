@@ -2,8 +2,8 @@
 //! bit (FILE-10): a track widened for a file placed onto it keeps every sample of its runs.
 
 use crate::SoundError;
-use crate::file::{OfFloat, SoundFile};
 use eventfull_symphonia::FileSample;
+use sw_sound_files::{OfFloat, SoundFile};
 
 /// Full scale of a 16-bit sample: 2^15.
 const FULL_16: f32 = 32_768.0;

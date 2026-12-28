@@ -5,7 +5,8 @@ use core::error::Error as _;
 use eventfull_time::Tick;
 use std::io::Cursor;
 use std::path::PathBuf;
-use sw_sound::{Encoding, SoundError, SoundFile, SoundRead as _};
+use sw_sound::{Encoding, SoundError, SoundRead as _};
+use sw_sound_files::SoundFile;
 use sw_sound_testkit::ogg;
 
 /// `bytes` as the file `name` in `dir`.

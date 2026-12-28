@@ -2,9 +2,7 @@
 //! stores its own; a stored track written anew as a wider type (FILE-10).
 
 use crate::widen::{Blocks, Value, Widen};
-#[cfg(not(target_arch = "wasm32"))]
-use crate::SoundFileError;
-use crate::{SoundError, SoundFile, TrackSound};
+use crate::{SoundError, TrackSound};
 use core::ops::ControlFlow;
 use eventfull_core::TrackHints;
 use eventfull_core::TrackId;
@@ -16,6 +14,9 @@ use eventfull_symphonia::Encoding;
 use eventfull_symphonia::SymphoniaError;
 use eventfull_time::{Tick, TickSpan};
 use sw_capture::{Capture, SeriesTrack};
+use sw_sound_files::SoundFile;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_sound_files::SoundFileError;
 use ww_si::units::{Byte, Sample};
 use ww_si::{Count, Magnitude};
 use ww_tape::samples::Scalar;

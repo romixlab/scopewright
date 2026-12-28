@@ -1,7 +1,7 @@
 //! Sound files (WAV, FLAC, Ogg) read in pure Rust onto a series track of a tape, and such a track read back as sound to
 //! play (FILE-2).
 //!
-//! [write()] reads a [SoundFile], WAV and FLAC through `eventfull_symphonia`, Ogg through `sw_ogg`,
+//! [write()] reads a [SoundFile](sw_sound_files::SoundFile), whatever its format,
 //! and writes its samples on a series track of a [Capture](sw_capture::Capture), as the file stores them: 8 and
 //! 16-bit integers as `i16`, 24 and 32-bit as `i32`, floats as `f32`, the track's scale making each full scale 1. The session's store then holds the sound: producers
 //! such as a spectrogram run on the track, and a saved project keeps it without the file.
@@ -36,7 +36,6 @@ mod card;
 mod choice;
 mod error;
 mod event;
-mod file;
 mod grid;
 mod lane;
 mod limiter;
@@ -65,7 +64,6 @@ pub use eventfull_spectrogram::{
     Threads as SpectrogramThreads, ThreadsError as SpectrogramThreadsError, WindowKind,
 };
 pub use eventfull_symphonia::{Encoding, Reshape};
-pub use file::{SoundFile, SoundFileError};
 pub use made::{MadeSource, header_made, made};
 pub use mix::{LaneSound, LaneStream, Mix};
 pub use reach::{Reach, Reached};

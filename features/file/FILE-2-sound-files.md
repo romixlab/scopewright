@@ -5,7 +5,7 @@ status: done
 summary: A WAV, FLAC, Opus or Ogg Vorbis file opens as a run of tape 1 or its own tape, read in pure Rust.
 code:
   - crates/domain/sw_sound/src/write.rs
-  - crates/domain/sw_sound/src/file.rs
+  - crates/domain/sw_sound_files/src/file.rs
   - crates/domain/sw_ogg/src
   - crates/domain/sw_commands/src/sound.rs
   - crates/domain/sw_session/src/file.rs
@@ -58,7 +58,7 @@ A WAV or FLAC file, or an Ogg file of Opus or Vorbis, opens as a run of tape 1, 
   A page with a wrong checksum is left out, with silence in its place; a cut file gives its good part. The job then
   ends in the phase `read, but ...` and the app's notice says it. Of several sounds in a row the first is read. Any
   other codec in Ogg is refused. The date of such a file is that of its last change: its `DATE` tag shows, but does not
-  place it (`sw_ogg/src`, `sw_sound/src/file.rs`). Decoders: `opuscule` and `symphonia-codec-vorbis`, without C and
+  place it (`sw_ogg/src`, `sw_sound_files/src/file.rs`). Decoders: `opuscule` and `symphonia-codec-vorbis`, without C and
   unsafe code. The setup of a Vorbis stream is checked first, for the decoder panics on a few that no encoder writes
   (`sw_ogg/src/setup.rs`). Tests: `sw_ogg/tests/it`, the fuzz target `ogg`, `sw_commands_tests/tests/it/ogg.rs`,
   `scopewright/tests/it/open.rs`.

@@ -1,10 +1,10 @@
 //! Why a sound file could not be opened, or a track not read as sound.
 
-use crate::SoundFileError;
 use eventfull_store::StoreError;
 use eventfull_symphonia::ReshapeError;
 use exact_units::Ratio64;
 use sw_capture::CaptureError;
+use sw_sound_files::SoundFileError;
 use ww_si::Count;
 use ww_si::units::Sample;
 

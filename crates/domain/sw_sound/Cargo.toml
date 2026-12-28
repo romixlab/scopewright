@@ -31,10 +31,8 @@ ww_tape = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
-# Opus and Vorbis in Ogg files (FILE-2)
-sw_ogg = { workspace = true }
-# what a sound file is read from
-symphonia-core = { workspace = true }
+# the sound of a file, whatever its format (FILE-22)
+sw_sound_files = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]

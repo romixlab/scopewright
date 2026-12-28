@@ -2,7 +2,6 @@
 //! length, its container and codec, and its tags, as the application item of the run's record; and the text a sound
 //! track's lane shows of it.
 
-use crate::SoundFile;
 use crate::write::samples;
 use eventfull_core::{RunRecordOwned, TypedItemOwned};
 use eventfull_symphonia::Encoding;
@@ -10,6 +9,7 @@ use sw_items::ITEMS_CRATE;
 use sw_items::sound::{
     FORMAT_NAME_MAX, SOUND_SOURCE_PATH, SampleFormat, SoundSourceOwned, SoundTagOwned, TAG_NAME_MAX, TAG_VALUE_MAX, TAGS_MAX,
 };
+use sw_sound_files::SoundFile;
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 use ww_si::exact_units::format::{Digits, Format};
