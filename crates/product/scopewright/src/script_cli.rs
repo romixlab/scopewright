@@ -7,7 +7,7 @@
 mod told;
 
 use self::told::{Asked, Told};
-use crate::cli::{Script, ScriptUsed};
+use clap::{Subcommand, ValueHint};
 use core::error::Error;
 use core::fmt::Display;
 use exact_units::Millis;
@@ -17,7 +17,7 @@ use futures_lite::future::{or, poll_once};
 use serde_json::{Value, json};
 use std::fs::File;
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::sync::Arc;
 use std::time::Duration;
@@ -47,6 +47,74 @@ const ROLE: &str = "pw0";
 const NAME: &str = "script";
 /// Which record the session would be of; it is never stored.
 const RECORD: [u8; 16] = [0; 16];
+
+/// What `script` does.
+#[derive(Debug, PartialEq, Eq, Subcommand)]
+pub enum Script {
+    /// Print what is wrong in a script as FILE:LINE:COLUMN: message, and the commands it will call
+    #[command(after_help = "Examples:\n  scopewright script check bench.rhai                  a program\n  \
+                            scopewright script check pmbus.rhai --use decoder    a decoder")]
+    Check {
+        /// The script; - reads standard input
+        #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
+        file: PathBuf,
+        /// What the script is for
+        #[arg(long = "use", value_enum, default_value_t, value_name = "USE")]
+        used_as: ScriptUsed,
+        /// Print one JSON object per finding and command
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a script against the demo dongle, pw0, in a session of its own: no real device, no file
+    #[command(after_help = "Examples:\n  scopewright script test bench.rhai               until it ends\n  \
+                            scopewright script test bench.rhai --time 30s    30 s at most; that is no failure")]
+    Test {
+        /// The script; - reads standard input
+        #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
+        file: PathBuf,
+        /// What the script is for; only a program runs so far
+        #[arg(long = "use", value_enum, default_value_t, value_name = "USE")]
+        used_as: ScriptUsed,
+        /// The recording an analysis or a decoder runs on; not there yet
+        #[arg(long, value_name = "FILE.csv", value_hint = ValueHint::FilePath)]
+        input: Option<PathBuf>,
+        /// Stop it after TIME, such as 500ms, 30s, 5min or 2h; its on_end still runs
+        #[arg(long, value_name = "TIME", value_parser = time)]
+        time: Option<exact_units::Millis<u64>>,
+        /// Print one JSON object per event
+        #[arg(long)]
+        json: bool,
+    },
+    /// Run a script in the open window; not there yet, `test` runs it on the demo dongle
+    #[command(after_help = "Examples:\n  scopewright script run bench.rhai")]
+    Run {
+        /// The script; - reads standard input
+        #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
+        file: PathBuf,
+    },
+}
+
+/// What a script is for, as `--use` takes it.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
+pub enum ScriptUsed {
+    /// It drives devices and the session
+    #[default]
+    Program,
+    /// It makes tracks from tracks
+    Analysis,
+    /// It decodes the bytes of a bus
+    Decoder,
+}
+
+impl From<ScriptUsed> for sw_script_api::ScriptUse {
+    fn from(used_as: ScriptUsed) -> Self {
+        match used_as {
+            ScriptUsed::Program => Self::Program,
+            ScriptUsed::Analysis => Self::Analysis,
+            ScriptUsed::Decoder => Self::Decoder,
+        }
+    }
+}
 
 /// Where the answer goes.
 struct Output<'a> {
