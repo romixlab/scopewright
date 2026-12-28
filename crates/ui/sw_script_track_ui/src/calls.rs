@@ -37,6 +37,13 @@ pub(crate) enum Call {
     StopAll,
     /// Does something with a span.
     Span(SpanCall),
+    /// Does something with a tour that moves the view.
+    Tour(TourCall),
+}
+
+/// A command on a tour.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum TourCall {
     /// Presses Next on the caption.
     Next,
     /// The person's hand moved the view.
@@ -70,6 +77,15 @@ impl Call {
             Self::Run(_) => "The script did not run",
             Self::StopAll => "The scripts did not stop",
             Self::Span(call) => call.refused(),
+            Self::Tour(call) => call.refused(),
+        }
+    }
+}
+
+impl TourCall {
+    /// What did not happen when it is refused.
+    const fn refused(self) -> &'static str {
+        match self {
             Self::Next => "The tour did not go on",
             Self::TakeOver => "The scripts may still move the view",
         }
@@ -144,10 +160,19 @@ async fn made(api: Caller, call: Call) -> Result<Option<ScriptId>, Refused> {
         Call::Run(entry) => entries.run(&cx, entry, None).await.map(drop),
         Call::StopAll => entries.stop_all(&cx).await,
         Call::Span(call) => return made_on_span(&api, call).await,
-        Call::Next => return api.view().next(&cx).await.map(|()| None).map_err(|error| Refused::of(error.to_string())),
-        Call::TakeOver => return api.view().take_over(&cx).await.map(|()| None).map_err(|error| Refused::of(error.to_string())),
+        Call::Tour(call) => return made_on_tour(&api, call).await.map(|()| None),
     }?;
     Ok(None)
+}
+
+/// Makes `call` over `api`.
+async fn made_on_tour(api: &Caller, call: TourCall) -> Result<(), Refused> {
+    let cx = api.cx();
+    let went = match call {
+        TourCall::Next => api.view().next(&cx).await,
+        TourCall::TakeOver => api.view().take_over(&cx).await,
+    };
+    went.map_err(|error| Refused::of(error.to_string()))
 }
 
 /// Makes `call` over `api`.

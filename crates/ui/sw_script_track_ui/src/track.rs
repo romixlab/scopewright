@@ -1,7 +1,7 @@
 //! A timeline's part in the scripts on it: what it is told, what it asks of the session, and what it draws.
 
 use crate::bench::BenchPanel;
-use crate::calls::{Call, Done, SpanCall, send};
+use crate::calls::{Call, Done, SpanCall, TourCall, send};
 use crate::card::{Answer, AskCard, For};
 use crate::known::{Known, Report};
 use crate::lane::ScriptsLane;
@@ -286,14 +286,14 @@ impl ScriptTrack {
         self.read_output(stage);
         let is_toured = stage.commands.is_toured();
         if is_toured && !self.is_hand_told && caption::hand(ui, lanes) {
-            self.calls.push(Call::TakeOver);
+            self.calls.push(Call::Tour(TourCall::TakeOver));
             self.is_hand_told = true;
         }
         self.is_hand_told &= is_toured;
         if let Some(caption) = stage.commands.caption_shown()
             && caption::strip(ui, lanes, &caption)
         {
-            self.calls.push(Call::Next);
+            self.calls.push(Call::Tour(TourCall::Next));
         }
         let answered = self.answers(stage, view);
         self.ask_soon();
@@ -316,17 +316,27 @@ impl ScriptTrack {
             Ask::Remove(entry) => self.calls.push(Call::Remove(entry)),
             Ask::Switch(on) => self.calls.push(Call::Switch(on)),
             Ask::StopAll => self.calls.push(Call::StopAll),
-            Ask::Send(Call::Span(SpanCall::Bench(span, late_max))) => self.bench.ask(span, late_max),
-            Ask::Send(call) => self.calls.push(call),
-            Ask::Report => {
-                if let Some(checks) = self.known.checks() {
-                    self.reports.ask(stage, checks);
-                }
-            }
+            Ask::Send(call) => self.do_chosen(call),
+            Ask::Report => self.report(stage),
             // [Self::after] moves the view
             Ask::GoTo(_) => {}
         }
         stage.ctx.request_repaint();
+    }
+
+    /// Sends `call`, chosen in a menu or on what a piece draws; the panel of the bench asks the person about a bench run first.
+    fn do_chosen(&mut self, call: Call) {
+        match call {
+            Call::Span(SpanCall::Bench(span, late_max)) => self.bench.ask(span, late_max),
+            call => self.calls.push(call),
+        }
+    }
+
+    /// Writes what the checks found to a file, where there are any.
+    fn report(&mut self, stage: Stage<'_>) {
+        if let Some(checks) = self.known.checks() {
+            self.reports.ask(stage, checks);
+        }
     }
 
     /// Shows the card where a script was set to start with a recording and the person has not agreed to what it does: none
