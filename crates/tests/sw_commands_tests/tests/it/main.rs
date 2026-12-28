@@ -92,7 +92,6 @@ mod resume;
 mod samples;
 mod save_span;
 mod saving;
-mod scratch;
 mod script_decoders;
 mod script_ends;
 mod scripted;
@@ -121,6 +120,7 @@ mod undo_kinds;
 mod updates;
 mod videos;
 mod view;
+mod visible_folder;
 mod wait_item;
 mod watch;
 mod windows;
@@ -274,7 +274,7 @@ impl Bench {
 
     /// [Self::made] on a clock whose session time 0 is `wall_zero` in UTC.
     fn made_at(wall_zero: Tick, make: impl FnOnce(Arc<Actors>, Arc<TokioClock>, &std::path::Path) -> Commands) -> Self {
-        let root = scratch::visible();
+        let root = visible_folder::visible();
         Self::made_on(root, wall_zero, make)
     }
 
