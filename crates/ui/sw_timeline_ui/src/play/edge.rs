@@ -108,10 +108,10 @@ impl End {
         };
         let times = i64::from(course.times);
         // what the device still holds is played, but not heard yet
-        let ahead = nanos(course.latency).saturating_mul(times);
-        let near = ahead.saturating_add(nanos(NEAR.into()).saturating_mul(times));
+        let ahead = in_ticks(course.latency).0.saturating_mul(times);
+        let near = ahead.saturating_add(in_ticks(NEAR.into()).0.saturating_mul(times));
         let is_there = course.at.0.saturating_add(near) >= self.at.0;
-        let cushion = ahead.saturating_add(nanos(CUSHION.into()).saturating_mul(times));
+        let cushion = ahead.saturating_add(in_ticks(CUSHION.into()).0.saturating_mul(times));
         let is_far = there.0.saturating_sub(self.at.0) >= cushion;
         if is_there && !is_far {
             return Self { waits: true, ..self };
@@ -121,8 +121,8 @@ impl End {
 }
 
 /// `time` in the clock's ticks, a nanosecond each.
-fn nanos(time: Duration) -> i64 {
-    i64::try_from(time.as_nanos()).unwrap_or(i64::MAX)
+fn in_ticks(time: Duration) -> Ticks {
+    Ticks(i64::try_from(time.as_nanos()).unwrap_or(i64::MAX))
 }
 
 /// How far before the playhead a take that records may end for a play to begin there: its newest sample is never quite
