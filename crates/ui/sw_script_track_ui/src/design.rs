@@ -42,14 +42,14 @@ pub async fn pick(api: &Caller, picked: Pick) -> Result<(), String> {
     api.scripts().start().set(&cx, page).await.map_err(|error| error.to_string())
 }
 
-/// Makes a script of the project that holds `own`, the person's page, else one to begin from, and plays it on the stage.
+/// Makes a script of the project that holds `own`, the person's page, else a copy of the shipped one, and plays it on the stage.
 /// A script made for the very text before is taken again.
 ///
 /// # Errors
 ///
 /// Why there is none, for the person.
 pub async fn design(api: &Caller, own: Option<&str>) -> Result<ScriptId, String> {
-    let text = own.unwrap_or(sw_script_ui::START_SAMPLE);
+    let text = own.unwrap_or(sw_script_ui::START_PAGE.text);
     let script = match made_before(api, text).await? {
         Some(script) => script,
         None => sw_script_ui::create_as(api, (DESIGN_NAME, ScriptUse::Program), text).await?,

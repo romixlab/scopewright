@@ -92,7 +92,7 @@ impl Widget for StagePanel {
             return;
         }
         let mut is_anew = false;
-        ui.horizontal_wrapped(|ui| match &self.view {
+        ui.horizontal_wrapped(|ui| match &mut self.view {
             Some(view) => is_anew = controls(ui, view),
             None => {
                 let help = "Plays the text tried last anew. A page that stopped does not start again by itself";
@@ -100,7 +100,7 @@ impl Widget for StagePanel {
             }
         });
         if let Some(stop) = &self.stop {
-            ve_theme::props::notice(ui, Tone::Warn, stopped(stop));
+            ve_theme::props::notice(ui, Tone::Warn, stopped("Your start page", stop));
         }
         let area = ui.available_rect_before_wrap();
         if let Some(Look::Stopped(stop)) = self.view.as_mut().map(|view| view.show(ui, area, (api.runtime(), &self.home))) {

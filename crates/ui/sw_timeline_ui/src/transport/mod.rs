@@ -150,9 +150,10 @@ impl State {
         }
     }
 
-    /// The transport of the person's own start page: it plays or is paused, and starts anew. Its script moves the view.
-    pub(crate) fn of_page(is_paused: bool) -> Self {
-        let mut state = Self::off("your start page moves its view itself");
+    /// The transport of a start page that is a script: it plays or is paused, and starts anew. The script moves the view, as
+    /// `moves` says.
+    pub(crate) fn of_page(is_paused: bool, moves: &'static str) -> Self {
+        let mut state = Self::off(moves);
         state.playing = (!is_paused).then_some(Speed::FORWARD);
         (state.off.play, state.off.stop, state.off.rewind) = (None, None, None);
         state

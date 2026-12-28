@@ -59,7 +59,7 @@ const ENTRIES: [(Pick, &str, &str); 4] = [
     (
         Pick::Design,
         "Design my start page",
-        "Opens your start page as a script of this project, one to begin from when you have none, with the tile that plays it beside it",
+        "Opens your start page as a script of this project, a copy of the shipped one when you have none, with the tile that plays it",
     ),
     (Pick::Own, "My start page", "Plays your own script on the start page from now on"),
     (

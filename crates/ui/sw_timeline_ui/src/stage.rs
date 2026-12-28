@@ -30,6 +30,8 @@ pub struct StartShows {
     pub plays: StartPlays,
     /// The person's own text, kept also while another page is chosen.
     pub own: Option<Arc<str>>,
+    /// The text of the shipped page when it plays as a script; `None`: the shipped page is the demo loop.
+    pub shipped: Option<Arc<str>>,
     /// Why the person's own page does not play although it is chosen, such as starts that failed.
     pub held: Option<String>,
     /// Why no script runs in this app.
@@ -47,17 +49,17 @@ pub(crate) struct Asking {
     pub(crate) commands: Commands,
 }
 
-/// `stop` in words, for the person.
-pub(crate) fn stopped(stop: &StageStop) -> String {
+/// `stop` of the page `called` so, in words for the person.
+pub(crate) fn stopped(called: &str, stop: &StageStop) -> String {
     let message = sw_panels::shown(&stop.message);
     stop.at.map_or_else(
-        || format!("Your start page stopped: {message}"),
-        |at| format!("Your start page stopped at line {}: {message}", at.line),
+        || format!("{called} stopped: {message}"),
+        |at| format!("{called} stopped at line {}: {message}", at.line),
     )
 }
 
 /// Play or Pause of `view`, and Play from the start; whether that one was pressed.
-pub(crate) fn controls(ui: &mut egui::Ui, view: &StageView) -> bool {
+pub(crate) fn controls(ui: &mut egui::Ui, view: &mut StageView) -> bool {
     let is_paused = view.is_paused();
     let (label, help) = if is_paused {
         ("Play", "Lets the page go on where it was paused")
@@ -85,6 +87,6 @@ mod tests {
             at: Some(TextPlace { line: 12, column: 1 }),
             message: "no such track".to_owned(),
         };
-        assert_eq!(stopped(&stop), "Your start page stopped at line 12: no such track");
+        assert_eq!(stopped("Your start page", &stop), "Your start page stopped at line 12: no such track");
     }
 }

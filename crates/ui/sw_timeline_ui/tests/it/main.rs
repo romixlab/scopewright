@@ -51,6 +51,7 @@ mod spectrum_chart;
 mod spectrum_export;
 mod split;
 mod spotlight;
+mod start_script;
 mod to_table;
 mod transport;
 mod two_timelines;

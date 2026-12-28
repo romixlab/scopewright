@@ -10504,6 +10504,7 @@ dependencies = [
  "sw_panels",
  "sw_paths",
  "sw_record_testkit",
+ "sw_script",
  "sw_script_rhai",
  "sw_script_track_ui",
  "sw_session_host",

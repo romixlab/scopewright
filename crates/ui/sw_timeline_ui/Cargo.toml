@@ -98,6 +98,8 @@ sw_items = { workspace = true }
 sw_mcp = { workspace = true }
 # a session of a sound card, a meter and a bus, for the lights of what they record (TL-362)
 sw_record_testkit = { workspace = true }
+# the shipped start page, on a time of its own for its picture (SCR-13)
+sw_script = { workspace = true, features = ["test-support"] }
 # a look that a lane is shown by (SCR-12)
 sw_script_rhai = { workspace = true }
 sw_sound_testkit = { workspace = true }

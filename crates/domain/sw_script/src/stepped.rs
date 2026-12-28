@@ -1,4 +1,5 @@
-//! A language whose scripts have a time of their own, for tests: each wait takes one frame, and nothing waits for a clock.
+//! A language whose scripts have a time of their own, for tests: it begins at 0, each wait takes one frame, and nothing waits for
+//! a clock.
 //!
 //! What a script does at a moment then depends on no clock and no load. Its commands reach the real host, but for those the
 //! test answers.
@@ -87,7 +88,6 @@ impl Language for Stepped {
 
     fn run(&self, text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
         let host: Arc<dyn Host> = Arc::new(SteppedHost {
-            start: host.now(),
             inner: host.clone(),
             passed: Mutex::new(SessionSpan::new(0)),
             pacing: self.pacing,
@@ -117,8 +117,7 @@ impl Language for Stepped {
 /// The host of one run.
 struct SteppedHost {
     inner: Arc<dyn Host>,
-    start: SessionTime,
-    /// How far its time is.
+    /// How far its time is, from the start of the session.
     passed: Mutex<SessionSpan>,
     pacing: Pacing,
     answers: BTreeMap<String, Value>,
@@ -167,7 +166,7 @@ impl Host for SteppedHost {
     }
 
     fn now(&self) -> SessionTime {
-        self.start + self.passed()
+        SessionTime::new(self.passed())
     }
 
     fn sleep_until(&self, _at: SessionTime) -> Result<(), HostError> {
