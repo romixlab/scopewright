@@ -16,7 +16,7 @@ use wire_weaver::shrink_wrap::UNib32;
 use ww_lifecycle::{Event, HoldTime, Outcome, PathId, StoreState, WithoutHost};
 
 /// The panel over a hub that `plugs`, its first device connected, on callers that ask the person.
-fn connected(plugs: impl FnOnce(&FakeHub)) -> Harness<'static, DevicesPanel> {
+pub(crate) fn connected(plugs: impl FnOnce(&FakeHub)) -> Harness<'static, DevicesPanel> {
     let hub = Arc::new(FakeHub::new());
     plugs(&hub);
     let commands = session_on(hub);

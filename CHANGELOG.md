@@ -67,6 +67,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `library.boards`, `library.board` and `library.board_pins` tell a circuit board's parts and pins, read from its snapshot (DEV-39).
 - The setting `live.memory` bounds the RAM of the open panels' live values, 32 MiB by default (REC-25).
 - A device's card shows what it did last to protect itself, when and why, and who holds its outputs (DEV-38).
+- A device's card shows levels that a program arms through `ww_arming::Arming`: who has each and how it ended (DEV-38).
+- A device's card unfolds an armed level's safe values, and says when the firmware leaves out who has it (DEV-38).
 - A device's card marks outputs without a safe state declared, and firmware too old to say (DEV-38).
 - A person sets how long a hold lasts, and whether a level keeps going without a program (DEV-38).
 - An agent sets hold times with a device's `set_level` as grants allow; keeping a level going is refused (DEV-38).
