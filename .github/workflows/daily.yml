@@ -1,0 +1,41 @@
+name: Daily check
+
+# Starts the CI workflow on `nightly` once a day, and only for a commit that has no run of it yet: pushes to `nightly`
+# start none. GitHub takes a schedule from the default branch alone, so this file works from `main`. It publishes
+# nothing.
+
+on:
+  schedule:
+    - cron: "17 1 * * *"
+  workflow_dispatch:
+
+permissions: {}
+
+concurrency:
+  group: ${{ github.workflow }}
+
+jobs:
+  start:
+    name: start CI on nightly
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions:
+      contents: read
+      # starts a workflow run
+      actions: write
+    env:
+      GH_TOKEN: ${{ github.token }}
+      GH_REPO: ${{ github.repository }}
+    steps:
+      - name: start CI unless this commit had it
+        run: |
+          set -euo pipefail
+          sha=$(gh api "repos/$GH_REPO/git/ref/heads/nightly" --jq .object.sha)
+          runs=$(gh api "repos/$GH_REPO/actions/workflows/ci.yml/runs?head_sha=$sha" \
+            --jq '[.workflow_runs[] | select(.conclusion != "cancelled")] | length')
+          if [ "$runs" -gt 0 ]; then
+            echo "nightly $sha was checked before" >> "$GITHUB_STEP_SUMMARY"
+          else
+            gh workflow run ci.yml --ref nightly
+            echo "CI started on nightly $sha" >> "$GITHUB_STEP_SUMMARY"
+          fi
