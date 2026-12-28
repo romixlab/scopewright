@@ -40,36 +40,49 @@ impl Headers {
                 continue;
             }
             for packet in packets.take(&page).packets {
-                let (sound_at, setup) = match next(&first, &packet) {
-                    Next::Tags(read) => {
-                        tags = Some(read);
-                        match first {
-                            First::Opus(_) => (pages.at(), Vec::new()),
-                            First::Vorbis(_) => continue,
-                        }
-                    }
-                    Next::Setup => (pages.at(), packet),
-                    // the page of the tags is lost, and this is one of sound
-                    Next::Sound if matches!(first, First::Opus(_)) => (before, Vec::new()),
-                    Next::Sound => return Err(OggError::Header("its setup is missing")),
-                };
-                return Ok(Self {
-                    serial,
-                    first,
-                    setup,
-                    is_damaged: tags.is_none(),
-                    tags: tags.unwrap_or_default(),
-                    sound_at,
-                });
+                if let Some((sound_at, setup)) = end(&first, packet, (before, pages.at()), &mut tags)? {
+                    return Ok(Self {
+                        serial,
+                        first,
+                        setup,
+                        is_damaged: tags.is_none(),
+                        tags: tags.unwrap_or_default(),
+                        sound_at,
+                    });
+                }
             }
         }
         Err(OggError::Header("it does not end"))
     }
 }
 
+/// The tags of a stream: names and values.
+type Tags = Vec<(String, String)>;
+
+/// Where the sound begins, and the setup header, when `packet`, one behind `first`, ends the headers; none while more of
+/// them follow. Its page stands between `before` and `after`. The tags it holds go to `tags`.
+fn end(
+    first: &First,
+    packet: Vec<u8>,
+    (before, after): (Bytes<u64>, Bytes<u64>),
+    tags: &mut Option<Tags>,
+) -> Result<Option<(Bytes<u64>, Vec<u8>)>, OggError> {
+    match next(first, &packet) {
+        Next::Tags(read) => {
+            *tags = Some(read);
+            // a Vorbis stream has its setup behind them
+            Ok(matches!(first, First::Opus(_)).then(|| (after, Vec::new())))
+        }
+        Next::Setup => Ok(Some((after, packet))),
+        // the page of the tags is lost, and this is one of sound
+        Next::Sound if matches!(first, First::Opus(_)) => Ok(Some((before, Vec::new()))),
+        Next::Sound => Err(OggError::Header("its setup is missing")),
+    }
+}
+
 /// What a packet behind the first is.
 enum Next {
-    Tags(Vec<(String, String)>),
+    Tags(Tags),
     Setup,
     Sound,
 }

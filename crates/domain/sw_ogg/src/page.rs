@@ -58,28 +58,40 @@ impl Page {
 
     /// The page `bytes` begin with, and its length; none where no whole page with a right checksum is there.
     fn read(bytes: &[u8]) -> Option<(Self, usize)> {
-        let head = bytes.get(..HEAD_LEN)?;
-        // the byte after the mark is the version, always 0
-        if !head.starts_with(&MARK) || *head.get(4)? != 0 {
-            return None;
-        }
-        let body_at = HEAD_LEN + usize::from(*head.get(26)?);
-        let laces = bytes.get(HEAD_LEN..body_at)?;
-        let end = body_at + laces.iter().map(|lace| usize::from(*lace)).sum::<usize>();
-        let whole = bytes.get(..end)?;
-        if checksum(whole)? != u32::from_le_bytes(field(head, 22)?) {
-            return None;
-        }
+        let (whole, body_at) = whole(bytes)?;
         let page = Self {
-            flags: *head.get(5)?,
-            granule: Some(i64::from_le_bytes(field(head, 6)?)).filter(|granule| *granule >= 0),
-            serial: u32::from_le_bytes(field(head, 14)?),
-            sequence: u32::from_le_bytes(field(head, 18)?),
-            laces: laces.to_vec(),
+            flags: *whole.get(5)?,
+            granule: Some(i64::from_le_bytes(field(whole, 6)?)).filter(|granule| *granule >= 0),
+            serial: u32::from_le_bytes(field(whole, 14)?),
+            sequence: u32::from_le_bytes(field(whole, 18)?),
+            laces: whole.get(HEAD_LEN..body_at)?.to_vec(),
             body: whole.get(body_at..)?.to_vec(),
         };
-        Some((page, end))
+        Some((page, whole.len()))
     }
+}
+
+/// The bytes of the page `bytes` begin with, and where in them its body begins; none where no whole page with a right
+/// checksum is there.
+fn whole(bytes: &[u8]) -> Option<(&[u8], usize)> {
+    let head = bytes.get(..HEAD_LEN)?;
+    if !is_head(head) {
+        return None;
+    }
+    let body_at = HEAD_LEN + usize::from(*head.get(26)?);
+    let laces = bytes.get(HEAD_LEN..body_at)?;
+    let end = body_at + laces.iter().map(|lace| usize::from(*lace)).sum::<usize>();
+    let whole = bytes.get(..end)?;
+    if checksum(whole)? != u32::from_le_bytes(field(head, 22)?) {
+        return None;
+    }
+    Some((whole, body_at))
+}
+
+/// Whether `head` begins as a page's header does.
+fn is_head(head: &[u8]) -> bool {
+    // the byte after the mark is the version, always 0
+    head.starts_with(&MARK) && head.get(4) == Some(&0)
 }
 
 /// The `N` bytes of `bytes` from `at` on.
