@@ -61,7 +61,6 @@ struct Channel {
 
 impl Channel {
     /// The channel `at`, counted from 0, of the input `key`.
-    // spirit-level: allow(exact-units-plain-number) a place in a slice, written into a name only
     fn new(key: &Key, at: usize) -> Self {
         let item = LiveItem { role: key.role.clone(), name: format!("{}#{at}", key.path) };
         Self { item, heard: None }
@@ -168,7 +167,6 @@ impl Lanes {
     }
 
     /// Draws a lane for each channel of the input `key`, called `name`: at least `told` ones, as many as it told it has.
-    // spirit-level: allow(exact-units-plain-number) how many channels a list has at least
     fn show(&mut self, ui: &mut Ui, (key, name): (&Key, &str), told: usize) {
         let Self { host: Some(host), inputs, refused, .. } = self else {
             return;
@@ -212,7 +210,6 @@ struct Drawing<'a> {
     /// The input's name.
     name: &'a str,
     /// How many channels it has.
-    // spirit-level: allow(exact-units-plain-number) the length of a list
     channels: usize,
     /// What a lane draws, said on its caption and in the card at the pointer.
     about: &'a str,
@@ -221,7 +218,6 @@ struct Drawing<'a> {
 
 impl Drawing<'_> {
     /// Draws what the lane shows in a word, then the lane of the channel `at`, counted from 0, whose values are `item`.
-    // spirit-level: allow(exact-units-plain-number) a place in a list, written into a name only
     fn lane(&self, ui: &mut Ui, at: usize, item: &LiveItem) {
         let (words, name) = if self.channels == 1 {
             ("Average".to_owned(), format!("Average of {}", self.name))
