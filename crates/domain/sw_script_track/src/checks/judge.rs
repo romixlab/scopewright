@@ -1,10 +1,11 @@
 //! What a check says of its result: how it went, and whether that is still of what is there now.
 
 use super::lane::lies_in;
-use super::{Analysed, Check, NO_SCRIPT, WAITS, ticks};
+use super::read::read;
+use super::{Check, NO_SCRIPT, WAITS, ticks};
 use crate::check_runs::{CheckRuns, Why};
-use crate::check_said::{self, Said, error, summed};
-use crate::stage::TrackHost;
+use crate::check_said::{Said, error, summed};
+use crate::host::{Analysed, TrackHost};
 use sw_api_types::RunId;
 use sw_script_api::{CheckFoundOwned, ScriptInfoOwned, ScriptRevision};
 use sw_scripts::ScriptedSession as _;
@@ -134,7 +135,7 @@ fn said<H: TrackHost>(session: &H::Session, runs: &CheckRuns, part: &ScriptedInf
     if let Some(said) = runs.said(part.output.run) {
         return Ok(said);
     }
-    let said = check_said::read::<H>(session, part)?;
+    let said = read::<H>(session, part)?;
     runs.keep_said(part.output.run, said.clone());
     Ok(said)
 }

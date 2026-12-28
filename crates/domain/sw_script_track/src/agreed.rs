@@ -1,9 +1,9 @@
 //! What the entries of a project would do, as one report, and what the person agrees to: each entry with the text of its
 //! script and what that calls, and with its place and options where the script drives a device.
 
-use crate::area::{EntriesArea, of_script};
+use crate::entries::{EntriesArea, of_script};
+use crate::host::TrackHost;
 use crate::list::{Held, held};
-use crate::stage::TrackHost;
 use core::fmt::Write as _;
 use std::collections::BTreeMap;
 use sw_api_types::Effects;

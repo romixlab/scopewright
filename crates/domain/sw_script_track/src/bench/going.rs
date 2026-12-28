@@ -3,10 +3,11 @@
 use super::plan::{Act, Step, acts, roles_there};
 use super::{Claim, between, failed, later};
 use crate::ahead::{AHEAD_MAX, PREPARED_MAX};
-use crate::area::EntriesArea;
 use crate::engine::{Left, LeftWhy, Met};
+use crate::entries::EntriesArea;
+use crate::host::TrackHost;
 use crate::list::{Held, held};
-use crate::stage::{TrackHost, allowed};
+use crate::stage::allowed;
 use crate::stretch;
 use crate::track::{By, LOOK_EVERY, NotStarted, Track, ended};
 use core::future::poll_fn;
