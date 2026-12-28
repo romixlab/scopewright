@@ -1,7 +1,7 @@
 //! A recording of a fake Portwright's streams draws on a lane each while it runs.
 
 use crate::session::TestSession;
-use crate::{HELD_AT_NS, PERSON, SteppingClock, harness, settle};
+use crate::{HELD_AT_NS, PERSON, SteppingClock, harness_stepped, settle};
 use egui_kittest::kittest::Queryable as _;
 use std::future::Future;
 use std::sync::atomic::Ordering;
@@ -13,6 +13,7 @@ use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_commands::Commands;
 use sw_fake_device::{FakePortwright, PortState};
 use sw_session_host::{Clock as _, Tasks};
+use sw_timeline_ui::TimelinePanel;
 use tokio::runtime::{Builder, Handle, Runtime};
 use wire_weaver::CallContext;
 use wire_weaver::call::BoxFuture;
@@ -25,6 +26,8 @@ const PATHS: [&str; 3] = ["plug.current", "plug.port", "console[0].received"];
 const TURNS_MAX: usize = 1_000;
 /// Between two samples of the current.
 const SAMPLE_NS: i64 = 100_000_000;
+/// A window with room for every lane of a recording.
+const TALL: [f32; 2] = [900.0, 640.0];
 
 /// Background work that goes on only while the test waits.
 struct OnTest {
@@ -149,7 +152,7 @@ impl Bench {
 #[test]
 fn a_recording_draws_on_a_lane_per_stream_while_it_runs() {
     let bench = Bench::new();
-    let mut h = harness(bench.commands.clone());
+    let mut h = harness_stepped(bench.commands.clone(), TimelinePanel::default(), (TALL, 1.0 / 60.0));
     settle(&mut h);
     assert!(h.state().panel.is_empty(), "nothing records yet");
     h.get_by_label(sw_timeline_ui::EMPTY_TITLE);
