@@ -265,10 +265,13 @@ fn written(model: &ApiBundleOwned, error: Option<TypeOwned>, ended: Written) -> 
     Ok(Reply::of_refusal(told(model, &answered, value_json(model, &answered, &encoded)?)))
 }
 
-/// The `encoded` value of type `ty` as JSON.
+/// The `encoded` value of type `ty` as JSON, its numbers with six digits: an agent pays for each digit, and what needs them
+/// all reads the API.
 pub(crate) fn value_json(model: &ApiBundleOwned, ty: &TypeOwned, encoded: &[u8]) -> Result<Value, FaceError> {
     let value = ValueOwned::des_shrink_wrap_dyn(encoded, ty, model).map_err(|error| FaceError::Model(error.into()))?;
-    json_text::opened(model, ty, codec(model).to_json(&value, ty).map_err(FaceError::Json)?)
+    let mut json = json_text::opened(model, ty, codec(model).to_json(&value, ty).map_err(FaceError::Json)?)?;
+    sw_questions::rounded(&mut json);
+    Ok(json)
 }
 
 /// `answer` of type `ty`; an error beside what its docs say of it, so a reader needs no schema to know what it is.

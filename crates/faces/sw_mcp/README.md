@@ -14,12 +14,14 @@ Layer `faces`. `McpFace::serve` runs one MCP session on a byte stream the host h
 - `follow` takes a stream's items for up to 30 s or 1000 items. A counted or reliable stream answers each item at
   its position, its gaps and `next`, a cursor a later `follow` gives as `from` to go on without a loss.
 - `send` writes up to 256 items into a sink. The gate asks for the open and for each item; the send is one act.
-- `describe` answers in short: shapes as text, the errors' names, each shared type once. `full` gives the JSON Schema
+- `describe` answers in short: shapes as text, each shared type once. `full` gives the errors' names and the JSON Schema
   (AI-40).
 - A command this build refuses carries `not_built` in `list` and first in `describe`, with what works today (AI-39).
 - A command is a dotted path: `capture.items`, `devices.pw0.plug.vbus_cycle`, `devices.pw0.uart[0].send`.
 - The JSON and the JSON Schema come from the API's model and each device's through `ww_json`. A call is a request
   by path, so nothing is written per command.
+- The numbers of an answer have six significant digits (`sw_questions::rounded`); whole numbers and times have all of
+  theirs.
 - A reply over 64 KiB of JSON is refused, never cut; a page of `list` holds at most 1000 commands and ends before
   that size. The three limits are settings (`sw_settings::McpSettings`).
 - A call held for a person's approval sends a progress notification every 5 s naming the approval. A client's

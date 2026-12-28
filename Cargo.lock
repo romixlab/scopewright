@@ -8083,6 +8083,7 @@ dependencies = [
  "sw_picture_api",
  "sw_pictures",
  "sw_places",
+ "sw_questions",
  "sw_reader",
  "sw_recipes",
  "sw_recording",
@@ -8179,6 +8180,7 @@ dependencies = [
  "sw_modules",
  "sw_paths",
  "sw_picture_api",
+ "sw_questions",
  "sw_reader",
  "sw_report_api",
  "sw_script",
@@ -9300,9 +9302,11 @@ dependencies = [
  "sw_fake_device",
  "sw_layouts",
  "sw_paths",
+ "sw_questions",
  "sw_script_rhai",
  "sw_session_host",
  "sw_settings",
+ "sw_sound_testkit",
  "sw_tree",
  "sw_video",
  "tokio",
@@ -9743,6 +9747,18 @@ dependencies = [
  "ww_si",
  "ww_tape",
  "ww_version",
+]
+
+[[package]]
+name = "sw_questions"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_query",
+ "eventfull_store",
+ "exact_units",
+ "serde_json",
+ "ww_tape",
 ]
 
 [[package]]

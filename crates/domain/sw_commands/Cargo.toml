@@ -17,7 +17,7 @@ test-support = ["sw_tiling/test-support", "sw_export_programs/test-support", "sw
 [dependencies]
 # the settings of the export modules, by layer (FILE-15)
 eventfull_module_host = { workspace = true }
-# the questions over a project, and their JSON (AI-36)
+# the questions over a project (AI-36)
 eventfull_query = { workspace = true }
 futures-channel = { workspace = true }
 futures-lite = { workspace = true }
@@ -93,6 +93,8 @@ serde_json = { workspace = true }
 sw_tiling = { workspace = true }
 # the reads of the session's tracks, behind the reads of `capture`
 sw_track_reads = { workspace = true }
+# the answers to the questions in their shape (AI-36)
+sw_questions = { workspace = true }
 # charts of numbers from their descriptions (AI-43)
 sw_charts = { workspace = true }
 sw_picture_api = { workspace = true, features = ["local"] }

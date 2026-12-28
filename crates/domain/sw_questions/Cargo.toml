@@ -1,0 +1,22 @@
+[package]
+name = "sw_questions"
+description = "The answers of capture.ask as an agent can afford them: evenly spaced rows as columns, tones over time, a size limit with a cursor, rounded numbers"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_query = { workspace = true }
+eventfull_store = { workspace = true }
+# the exact step between two rows
+exact_units = { workspace = true }
+serde_json = { workspace = true }
+ww_tape = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

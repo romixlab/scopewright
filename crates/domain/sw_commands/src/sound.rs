@@ -204,16 +204,15 @@ pub(crate) fn folder_of(folders: &Folders, reach: sw_actors::Reach, path: &str) 
         return sounds;
     }
     let is_open_to_agents = |file: PathBuf| !crate::project::is_the_persons(folders, &file).unwrap_or(true);
-    if found(&projects).is_some_and(is_open_to_agents) { projects } else { sounds }
+    if found(&projects).is_some_and(is_open_to_agents) {
+        projects
+    } else {
+        sounds
+    }
 }
 
 /// The file `path` names for the caller: a person's as given, an agent's as its reach allows a read, from its `folder` on.
-pub(crate) fn named_file(
-    process: &Process,
-    cx: &CallContext,
-    folder: impl FnOnce(&Folders) -> PathBuf,
-    path: &str,
-) -> Reply<PathBuf> {
+pub(crate) fn named_file(process: &Process, cx: &CallContext, folder: impl FnOnce(&Folders) -> PathBuf, path: &str) -> Reply<PathBuf> {
     let me = process
         .actors
         .me(sw_session_host::calls::connection(cx))

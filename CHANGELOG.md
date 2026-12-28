@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `fields` picks the columns of an answer of `capture.ask`, `bytes` limits its size, and `cursor` goes on (AI-36).
+- `capture.ask` answers `tones`: per step of time the strongest tone and the level in a few bands (AI-36).
 - The update channel `nightly` offers builds of the newest work, started by hand, once a build carries its key (PLAT-84).
 - Leaving or choosing `nightly` moves the app at once, also to an older version; no update does (PLAT-84).
 - `just nightly` builds, signs and publishes the branch `nightly` by hand, `just nightly COMMIT` a chosen commit (PLAT-84).
@@ -285,6 +287,12 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The Record panel listens to a sound card only while its Preview is on or while it records (REC-13).
 - Preview shares a sound card with other programs where the system offers it, instead of taking it from them (REC-23).
 - `session.inputs.list` tells per input whether it is listened to only when asked: `listens_when_asked` (REC-16).
+
+### Changed
+
+- MCP answers write numbers with six significant digits; whole numbers and times stay exact (AI-2).
+- `capture.questions` tells each question in one line; the question `questions` tells one in full (AI-36).
+- `capture.ask` gives buckets, samples and bands as columns, with one start and exact step per stretch (AI-36).
 
 ### Fixed
 

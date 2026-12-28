@@ -13,6 +13,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::SessionTime;
 use sw_capture_api::{AskErrorOwned, Capture as _, JsonTextOwned};
 use sw_session_api::{Project as _, Session as _};
+use sw_sound_testkit::Clip;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::{Fixed, Nanos};
@@ -50,8 +51,11 @@ async fn the_questions_are_listed_with_their_arguments() {
     let listed = bench.served.capture().questions(&Bench::agent()).await.expect("listed");
     let listed: Value = serde_json::from_str(&listed.json).expect("JSON");
     let questions = listed["questions"].as_array().expect("a list");
-    assert_eq!(questions.len(), eventfull_query::questions().len());
+    assert_eq!(questions.len(), eventfull_query::questions().len() + 1, "with `tones`, the app's own");
     let stats = questions.iter().find(|question| question["name"] == "stats").expect("stats");
+    assert_eq!(stats["args"], "track, run?, from?, to?, clock?");
+    assert!(listed["args"]["clock"].as_str().is_some_and(|told| !told.is_empty()), "told once: {listed}");
+    let stats = answer(&bench, &json!({ "question": "questions", "of": "stats" })).await;
     assert_eq!(stats["args"][0]["name"], "track");
     assert_eq!(stats["args"][0]["required"], true);
 }
@@ -113,12 +117,17 @@ async fn the_times_of_a_sound_are_on_the_sessions_clock() {
         &json!({ "question": "items", "track": format!("{:016x}", track.track.0), "from": "5s", "limit": 3 }),
     )
     .await;
-    let rows = asked["items"]["rows"].as_array().expect("rows");
-    assert_eq!(rows.len(), 3, "{asked}");
-    for (row, item) in rows.iter().zip(read.items.iter()) {
-        assert_eq!(row["at"]["start"], item.at.raw(), "{asked}");
+    let stretches = asked["items"]["stretches"].as_array().expect("stretches");
+    assert_eq!(stretches.len(), 1, "one start and one step: {asked}");
+    let (first, step) = (
+        stretches[0]["start"].as_i64().expect("a start"),
+        stretches[0]["step"].as_str().expect("an exact step"),
+    );
+    assert_eq!((first, step), (start.raw(), "15625/3"), "192 kHz in nanoseconds");
+    assert_eq!(stretches[0]["rows"].as_array().map(Vec::len), Some(3), "{asked}");
+    for (nth, item) in (0..3).zip(read.items.iter()) {
+        assert!((first + nth * 15_625 / 3 - item.at.raw()).abs() <= 1, "row {nth} is a step on, to a tick: {asked}");
     }
-    assert_eq!(rows[0]["at"]["start"], start.raw());
 }
 
 /// An answer too long for a reply has fewer rows, and its cursor leads through all of them.
@@ -182,4 +191,128 @@ async fn a_check_needs_a_file() {
         .await;
     saved.expect("saved");
     assert_eq!(answer(&bench, &json!({ "question": "check" })).await["answer"], "check");
+}
+
+/// A second of sound from the session's start on: 440 Hz, then from its middle on 3 kHz twice as loud, at 48 kHz.
+async fn two_tones(bench: &Bench) {
+    let file = bench.root.path().join("tones.wav");
+    let sample = |at: i32| {
+        let (hertz, loud) = if at < 24_000 { (440.0, 4_000.0) } else { (3_000.0, 8_000.0) };
+        let phase = f64::from(at) / 48_000.0 * hertz * core::f64::consts::TAU;
+        (phase.sin() * loud).round() as i64
+    };
+    let samples: Vec<i64> = (0..48_000).map(sample).collect();
+    Clip { rate: 48_000, bytes: 2 }.wav(&file, &samples).expect("the clip written");
+    sound(bench, file.to_str().expect("text"), Some(SessionTime::new(Nanos::new(0)))).await;
+}
+
+/// Buckets have their start and exact step once, and of the columns those asked for.
+#[tokio::test(start_paused = true)]
+async fn buckets_come_as_columns_with_one_exact_step() {
+    let bench = Bench::new();
+    two_tones(&bench).await;
+    let ask = json!({ "question": "buckets", "track": "Sound", "buckets": 7, "fields": ["rms", "count"] });
+    let buckets = answer(&bench, &ask).await;
+    let table = &buckets["buckets"];
+    assert_eq!(table["columns"], json!(["rms", "count"]), "{buckets}");
+    let stretches = table["stretches"].as_array().expect("stretches");
+    assert_eq!((stretches.len(), &stretches[0]["start"]), (1, &json!(0)), "{buckets}");
+    let ticks = buckets["range"]["end"].as_i64().expect("an end");
+    let step = stretches[0]["step"].as_str().map_or_else(|| stretches[0]["step"].to_string(), str::to_owned);
+    let exact = if ticks % 7 == 0 {
+        (ticks / 7).to_string()
+    } else {
+        format!("{ticks}/7")
+    };
+    assert_eq!(step, exact, "{buckets}");
+    let rows = stretches[0]["rows"].as_array().expect("rows");
+    assert_eq!(rows.iter().map(|row| row[1].as_u64().expect("a count")).sum::<u64>(), 48_000);
+    let rms = rows[0][0].as_f64().expect("a level");
+    assert!(rms.to_string().len() > 9, "the API keeps the full precision: {rms}");
+    let refused = asked(&bench, &json!({ "question": "buckets", "track": "Sound", "fields": ["loud"] }).to_string()).await;
+    assert!(refused.expect_err("no such column").to_string().contains("rms"), "names the columns there are");
+}
+
+/// `bytes` limits an answer, and its cursor leads through the rows left out.
+#[tokio::test(start_paused = true)]
+async fn an_answer_keeps_to_the_bytes_asked_for() {
+    const BYTES: usize = 1_200;
+    let bench = Bench::new();
+    two_tones(&bench).await;
+    let (mut seen, mut pages, mut cursor) = (0, 0, Value::Null);
+    while pages < 100 {
+        let ask =
+            json!({ "question": "buckets", "track": "Sound", "from": "0s", "to": "1s", "buckets": 100, "bytes": BYTES, "cursor": cursor });
+        let mut page = answer(&bench, &ask).await;
+        cursor = page["buckets"]["next"].take();
+        sw_questions::rounded(&mut page);
+        assert!(page.to_string().len() <= BYTES, "{page}");
+        let stretch = &page["buckets"]["stretches"][0];
+        assert_eq!(stretch["start"].as_u64(), Some(seen as u64 * 10_000_000), "the page starts at its first row");
+        seen += stretch["rows"].as_array().expect("rows").len();
+        pages += 1;
+        if cursor.is_null() {
+            break;
+        }
+    }
+    assert_eq!(seen, 100);
+    assert!(pages > 1, "one page does not hold them");
+    let samples = json!({ "question": "items", "track": "Sound", "limit": 500, "bytes": BYTES });
+    let samples = answer(&bench, &samples).await;
+    assert!(!samples["items"]["next"].is_null(), "samples too: {samples}");
+    let whole = asked(&bench, &json!({ "question": "summary", "bytes": 500 }).to_string()).await;
+    if let Err(refused) = whole {
+        assert!(refused.to_string().contains("bytes"), "says how many it needs: {refused}");
+    }
+}
+
+/// The strongest tone of each step, and where its level lies.
+#[tokio::test(start_paused = true)]
+async fn tones_follow_a_sound_in_time() {
+    let bench = Bench::new();
+    two_tones(&bench).await;
+    let tones = answer(
+        &bench,
+        &json!({ "question": "tones", "track": "Sound", "from": "0s", "to": "1s", "steps": 10, "bands": 12 }),
+    )
+    .await;
+    assert_eq!(tones["steps"]["columns"], json!(["tone", "tone_rms", "over_floor", "rms", "bands"]), "{tones}");
+    let width = tones["bands"]["width"].as_f64().expect("a width");
+    assert!((width - 2_000.0).abs() < 50.0, "12 bands up to 24 kHz: {tones}");
+    let stretches = tones["steps"]["stretches"].as_array().expect("stretches");
+    assert_eq!((stretches.len(), &stretches[0]["step"]), (1, &json!(100_000_000)), "{tones}");
+    let rows = stretches[0]["rows"].as_array().expect("rows");
+    assert_eq!(rows.len(), 10);
+    for (nth, row) in rows.iter().enumerate() {
+        let (hertz, band) = if nth < 5 { (440.0, 0) } else { (3_000.0, 1) };
+        let tone = row[0].as_f64().expect("a tone");
+        assert!((tone - hertz).abs() < 30.0, "step {nth}: {tone} Hz");
+        let bands: Vec<f64> = row[4].as_array().expect("bands").iter().map(|level| level.as_f64().expect("a level")).collect();
+        let strongest = (0..bands.len()).max_by(|a, b| bands[*a].total_cmp(&bands[*b]));
+        assert_eq!(strongest, Some(band), "step {nth}: {bands:?}");
+    }
+    let few = json!({ "question": "tones", "track": "Sound", "steps": 3, "fields": ["tone"] });
+    assert_eq!(answer(&bench, &few).await["steps"]["columns"], json!(["tone"]));
+    let bench = Bench::new();
+    currents(&bench, 3).await;
+    let refused = asked(&bench, r#"{"question":"tones","track":"plug.current"}"#).await.expect_err("no samples");
+    assert!(refused.to_string().contains("samples"), "{refused}");
+}
+
+/// The bands of a spectrum have their width once, its peaks their names once.
+#[tokio::test(start_paused = true)]
+async fn a_spectrum_tells_its_bands_as_one_column() {
+    let bench = Bench::new();
+    two_tones(&bench).await;
+    let ask = json!({ "question": "spectrum", "track": "Sound", "to": "0.4s", "peaks": 1, "bands": 8 });
+    let spectrum = answer(&bench, &ask).await;
+    assert_eq!(spectrum["peaks"]["columns"], json!(["frequency", "rms", "level", "over_floor"]), "{spectrum}");
+    let tone = spectrum["peaks"]["rows"][0][0].as_f64().expect("a peak");
+    assert!((tone - 440.0).abs() < 5.0, "{spectrum}");
+    assert_eq!(
+        (&spectrum["bands"]["from"], &spectrum["bands"]["columns"]),
+        (&json!(0.0), &json!(["rms"])),
+        "{spectrum}"
+    );
+    assert_eq!(spectrum["bands"]["rows"].as_array().map(Vec::len), Some(8));
 }
