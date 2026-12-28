@@ -28,6 +28,8 @@ libm = { workspace = true }
 serde_json = { workspace = true }
 # a known text is kept as its hash (SCR-1)
 sha2 = { workspace = true }
+# the writer of a call's bytes (SCR-13)
+shrink_wrap = { workspace = true, features = ["std"] }
 sw_actors = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }

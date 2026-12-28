@@ -24,7 +24,7 @@ const WAIT_MAX: Duration = Duration::from_secs(10);
 const TEXTS: usize = 3_000;
 
 fn quantity(text: &str) -> Value {
-    Value::Quantity(parse_quantity(text, None).expect("a quantity"))
+    Value::quantity(parse_quantity(text, None).expect("a quantity"))
 }
 
 fn time(nanos: i64) -> Value {

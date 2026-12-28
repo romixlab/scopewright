@@ -1,6 +1,6 @@
 //! Random numbers from a seed, and noise whose loudness at each frequency a script gives.
 
-use super::{BLOCK_MAX, SignalError, Work, counted, single, work};
+use super::{BLOCK_MAX, Picture, SignalError, Work, counted, scaled, single, work};
 use eventfull_dsp::{Complex, Fft, Window};
 
 /// Fewest points of a frame of [Noise].
@@ -137,6 +137,28 @@ impl Noise {
         Ok(block)
     }
 
+    /// [Self::block] as loud as `column` of `picture`: its lowest row at the frequency `low`, the rows above at those after it,
+    /// `loud` where the drawing covers a cell, and `quiet` added to all, also beside the picture.
+    ///
+    /// # Errors
+    ///
+    /// [SignalError::Outside] for a column the picture has not, or a `low` from which its rows reach past the frequencies.
+    pub fn column(&mut self, (picture, column): (&Picture, i64), low: i64, (loud, quiet): (f64, f64)) -> Result<Vec<f64>, SignalError> {
+        let cells = scaled(&picture.cells(column)?, (loud, quiet));
+        let half = self.points() / 2;
+        let above = half.checked_sub(cells.len()).ok_or(SignalError::Outside {
+            what: "rows of a picture, one for each frequency",
+            min: 1,
+            max: half as u64,
+        })?;
+        let low = counted(low, "the frequency of the lowest row", (0, above))?;
+        let mut amplitudes = vec![quiet; half];
+        for (amplitude, cell) in amplitudes.iter_mut().skip(low).zip(cells.iter().rev()) {
+            *amplitude = *cell;
+        }
+        self.block(&amplitudes)
+    }
+
     /// Adds a frame as loud as `amplitudes`, each frequency at a random phase, to the sound.
     fn add_frame(&mut self, amplitudes: &[f64]) {
         let points = self.points();
@@ -180,6 +202,19 @@ mod tests {
             noise.block(&[]).expect("the frames end");
         }
         assert!(noise.block(&[]).expect("silence").iter().all(|sample| *sample == 0.0));
+    }
+
+    #[test]
+    fn a_column_is_as_loud_as_its_cells_the_lowest_row_first() {
+        // the top row of the only column is covered, the one below is not
+        let picture =
+            Picture::of_outline(&[vec![0.0, 1.0, 1.0, 1.0, 1.0, 2.0, 0.0, 2.0], vec![0.0, 0.0, 1.0, 0.0]], (1, 2)).expect("a picture");
+        let (mut one, mut other) = (Noise::new(5, 64, 16).expect("a frame"), Noise::new(5, 64, 16).expect("a frame"));
+        let mut amplitudes = vec![0.25; 32];
+        amplitudes[11] = 0.75;
+        assert_eq!(one.column((&picture, 0), 10, (0.5, 0.25)), other.block(&amplitudes));
+        assert!(one.column((&picture, 0), 31, (0.5, 0.25)).is_err(), "the upper row lies past the last frequency");
+        assert!(one.column((&picture, 1), 10, (0.5, 0.25)).is_err());
     }
 
     #[test]

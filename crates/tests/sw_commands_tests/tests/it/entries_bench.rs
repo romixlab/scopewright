@@ -68,7 +68,7 @@ impl Bends {
             match what {
                 "cycle" => {
                     let off = parse_quantity(&format!("{off} ms"), None).expect("a time");
-                    let op = Op::Call(Args::Positional(vec![Value::Quantity(off)]));
+                    let op = Op::Call(Args::Positional(vec![Value::quantity(off)]));
                     host.call(&Call { path: CYCLE_PATH.to_owned(), op }).map_err(|error| {
                         let kind = if error == HostError::Stopped {
                             FaultKind::Stopped

@@ -173,7 +173,7 @@ fn a_stretch_shows_its_tile_and_takes_its_caption_away() {
     let fault = run("entry_layout", &host).expect_err("it holds until it is stopped");
     assert_eq!(fault.kind, FaultKind::Stopped, "{}", fault.message);
 
-    let share = Value::Quantity(parse_quantity("60 %", None).expect("a share"));
+    let share = Value::quantity(parse_quantity("60 %", None).expect("a share"));
     let shares = Value::List(vec![map([("share", share), ("tile", Value::Integer(2))])]);
     let steps = Value::List(vec![map([("Front", Value::Integer(2))]), map([("Shares", map([("shares", shares)]))])]);
     assert_eq!(calls_of(&host, "layouts.tiles.arrange"), [[steps]], "once: nothing puts the tiles back here");

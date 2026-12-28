@@ -29,6 +29,7 @@ code:
   - crates/domain/sw_commands/src/start_stage.rs
   - crates/domain/sw_commands/src/demo.rs
   - crates/domain/sw_commands/src/demo_fill.rs
+  - crates/domain/sw_commands/src/demo_parts.rs
   - crates/domain/sw_commands/src/demo_reset.rs
   - crates/domain/sw_scripts/src/entering.rs
   - crates/domain/sw_scripts/src/agreed.rs
@@ -163,17 +164,21 @@ PC, and costs steps by its length.
 |---|---|
 | `random(seed)`, `.next()`, `.next(count)` | Numbers from 0 to 1 |
 | `noise(seed, points, hop)`, `.next(amplitudes)` | The next `hop` samples of a noise that is as loud at each frequency as asked |
+| `.next_column(picture, column, low, loud, quiet)` | The next block of a noise as loud as a column of a filled outline |
 | `fill_outline(rings, columns, rows)`, `.cells(column)` | How much of each cell of a grid the outline covers, 0 to 1 |
 | `points_along(path, count)`, `nearest_points(a, b)` | Points an even way apart; where two rings are closest |
+| `evenly(from, apart, count)` | Times, each so long after the one before |
+| `rows_of(columns)` | A list of maps from a map of lists, for the frames or items of a call |
 | `straight_between(list, steps)`, `scaled(list, factor, offset)` | Steps from each number to the next; numbers in single precision |
 | `pulse_width(period)`, `.next(duties)` | The levels of a PWM output |
 | `low_pass(cutoff, rate, held)`, `.next(levels, every, first)` | Levels or numbers through a filter of second order |
 
 With the setting `start.script_tour` on, the script `demo data` makes the tracks of the demo: the word on 8 lines, the sound, the PWM
 outputs and the CAN frames, the same at every run. It lies in the demo's project beside the scripts of the tour, for a person to read,
-change and run. Opening the demo runs it as the job `session.demo` of the session the caller is on, with its progress; a cancel stops
-it, and the demo does not open then. It runs without a click, so it reaches only the commands that make tracks and fill them, for at
-most 60 s, 64 MB and 64 tracks. In a build without a language for scripts the Rust scenes write the tracks, as with the setting off.
+change and run. Opening the demo runs it 4 times side by side, each run told in its text which scene it makes. The analyses of a scene start once it is there. Together they are the
+job `session.demo` of the session the caller is on, with its progress; a cancel stops them, and the demo does not open then. They run
+without a click, so they reach only the commands that make tracks and fill them, for at most 60 s, 64 MB and 64 tracks in all. In a
+build without a language for scripts the Rust scenes write the tracks, as with the setting off.
 
 **Reset the demo** in the menu of the project's tab (`session.reset_demo`) brings the shipped scripts and their places on the timeline
 back. Tracks, comments and other scripts stay, and undo takes each step back. A changed copy of a script asks as any project's does.

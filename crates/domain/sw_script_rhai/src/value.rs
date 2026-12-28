@@ -58,7 +58,7 @@ pub fn to_script(value: Value) -> Dynamic {
             let fields: Map = fields.into_iter().map(|(name, value)| (name.into(), to_script(value))).collect();
             fields.into()
         }
-        Value::Quantity(quantity) => Dynamic::from(quantity),
+        Value::Quantity(quantity) => Dynamic::from(*quantity),
         Value::Time(at) => Dynamic::from(at),
     }
 }
@@ -89,6 +89,7 @@ fn from_within(value: &Dynamic, depth: usize, left: &mut usize) -> Result<Value,
         Some(Value::Float(number)) => finite(number).map(Value::Float),
         Some(Value::Text(text)) => take(left, text.len()).map(|()| Value::Text(text)),
         Some(Value::Bytes(bytes)) => take(left, bytes.len()).map(|()| Value::Bytes(bytes)),
+        Some(Value::Quantity(quantity)) => take(left, size_of_val(&*quantity)).map(|()| Value::Quantity(quantity)),
         Some(other) => Ok(other),
         None => Err(format!("a command takes no {}", value.type_name())),
     }
@@ -149,7 +150,7 @@ fn plain(value: &Dynamic) -> Option<Value> {
 
 /// `value` when it is of a type the app gave the language.
 fn app_type(value: &Dynamic) -> Option<Value> {
-    let quantity = value.read_lock::<DynQuantity>().map(|quantity| Value::Quantity(quantity.clone()));
+    let quantity = value.read_lock::<DynQuantity>().map(|quantity| Value::quantity(quantity.clone()));
     quantity.or_else(|| value.read_lock::<SessionTime>().map(|at| Value::Time(*at)))
 }
 
@@ -365,7 +366,7 @@ mod tests {
         let shared = Dynamic::from(7_i64).into_shared();
         let inner = Dynamic::from_array(vec![shared.clone(), Dynamic::from(quantity("5 V").expect("5 V"))]);
         let outer = Dynamic::from_array(vec![inner.into_shared(), shared]).into_shared();
-        let five = Value::Quantity(quantity("5 V").expect("5 V"));
+        let five = Value::quantity(quantity("5 V").expect("5 V"));
         let expected = Value::List(vec![Value::List(vec![Value::Integer(7), five]), Value::Integer(7)]);
         assert_eq!(from_script(&outer), Ok(expected), "no level stays shared");
     }

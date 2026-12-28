@@ -90,13 +90,35 @@ impl BusSpans {
     }
 }
 
+/// Levels of digital lines, each by itself as a store takes them.
+///
+/// They are made of the bytes of a call before the lock of the tapes, which every other writer and the window wait for.
+#[derive(Clone, Debug)]
+pub struct Levels {
+    /// All of one sample before those of the next.
+    each: Vec<bool>,
+    samples: usize,
+}
+
+impl Levels {
+    /// Those of `bytes`, a byte a sample whose bit 0 is the first of `lines`.
+    #[must_use]
+    pub fn of(bytes: &[u8], lines: NonZeroU16) -> Self {
+        let mut each = Vec::with_capacity(bytes.len() * usize::from(lines.get()));
+        for sample in bytes {
+            each.extend((0..lines.get()).map(|line| (u32::from(*sample) >> line) & 1 == 1));
+        }
+        Self { each, samples: bytes.len() }
+    }
+}
+
 /// What the samples of a call are.
 #[derive(Clone, Copy, Debug)]
 pub enum SampleValues<'s> {
     /// Numbers in the track's unit, all of one sample before those of the next.
     Numbers(&'s [f64]),
-    /// A byte a sample: bit 0 is the level of the first channel.
-    Levels(&'s [u8]),
+    /// Levels of the track's lines.
+    Levels(&'s Levels),
 }
 
 impl SampleValues<'_> {
@@ -104,7 +126,7 @@ impl SampleValues<'_> {
     pub(crate) fn is_empty(&self) -> bool {
         match self {
             Self::Numbers(numbers) => numbers.is_empty(),
-            Self::Levels(levels) => levels.is_empty(),
+            Self::Levels(levels) => levels.samples == 0,
         }
     }
 
@@ -112,7 +134,7 @@ impl SampleValues<'_> {
     pub(crate) fn count(&self, channels: NonZeroU16) -> Result<Count<Sample, u64>, Unfit> {
         let (numbers, of_each) = match self {
             Self::Numbers(numbers) => (numbers.len(), usize::from(channels.get())),
-            Self::Levels(levels) => (levels.len(), 1),
+            Self::Levels(levels) => (levels.samples, 1),
         };
         if !numbers.is_multiple_of(of_each) {
             return Err(Unfit::PartOfSample(channels));
@@ -124,7 +146,7 @@ impl SampleValues<'_> {
     pub(crate) fn size(&self) -> Count<Byte, u64> {
         Count::new(match self {
             Self::Numbers(numbers) => size_of_val(*numbers) as u64,
-            Self::Levels(levels) => levels.len() as u64,
+            Self::Levels(levels) => levels.samples as u64,
         })
     }
 
@@ -141,26 +163,15 @@ impl SampleValues<'_> {
         }
     }
 
-    /// Writes them, which [Self::fit] took, to `writer` of a series of `channels` kept as `element`.
-    pub(crate) fn write(
-        &self,
-        writer: &mut SeriesWriter,
-        (element, channels): (Option<PlainElement>, NonZeroU16),
-    ) -> Result<(), StoreError> {
+    /// Writes them, which [Self::fit] took, to `writer` of a series kept as `element`.
+    pub(crate) fn write(&self, writer: &mut SeriesWriter, element: Option<PlainElement>) -> Result<(), StoreError> {
         match (self, element) {
             (Self::Numbers(numbers), Some(PlainElement::Single)) => {
                 let singles: Vec<f32> = numbers.iter().map(|number| single(*number)).collect();
                 writer.push_samples(&singles)
             }
             (Self::Numbers(numbers), _) => writer.push_samples(numbers),
-            (Self::Levels(levels), _) => {
-                let lines = 0..channels.get();
-                let frames: Vec<bool> = levels
-                    .iter()
-                    .flat_map(|sample| lines.clone().map(move |line| (u32::from(*sample) >> line) & 1 == 1))
-                    .collect();
-                writer.push_samples(&frames)
-            }
+            (Self::Levels(levels), _) => writer.push_samples(&levels.each),
         }
     }
 }
@@ -183,14 +194,17 @@ mod tests {
 
     #[test]
     fn a_byte_is_a_sample_of_every_line_and_numbers_come_whole() {
-        assert_eq!(SampleValues::Levels(&[1, 2, 3]).count(TWO), Ok(Count::new(3)));
+        let levels = Levels::of(&[1, 2, 3], TWO);
+        assert_eq!(levels.each, [true, false, false, true, true, true]);
+        assert_eq!(SampleValues::Levels(&levels).count(TWO), Ok(Count::new(3)));
         assert_eq!(SampleValues::Numbers(&[1.0, 2.0]).count(TWO), Ok(Count::new(1)));
         assert_eq!(SampleValues::Numbers(&[1.0]).count(TWO), Err(Unfit::PartOfSample(TWO)));
     }
 
     #[test]
     fn each_series_takes_what_it_keeps() {
-        let (numbers, levels) = (SampleValues::Numbers(&[1.0]), SampleValues::Levels(&[1]));
+        let one = Levels::of(&[1], NonZeroU16::MIN);
+        let (numbers, levels) = (SampleValues::Numbers(&[1.0]), SampleValues::Levels(&one));
         assert_eq!(numbers.fit(None), Ok(()));
         assert_eq!(numbers.fit(Some(PlainElement::Single)), Ok(()));
         assert_eq!(numbers.fit(Some(PlainElement::Level)), Err(Unfit::Track(WrongTrack::IsLevels)));

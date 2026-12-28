@@ -17,6 +17,7 @@ pub use noise::{Noise, POINTS_MAX, POINTS_MIN, Random};
 pub use outline::{CELLS_MAX, Picture};
 pub use path::{nearest_points, pairs_work, points_along, straight_between};
 
+use sw_api_types::{SessionSpan, SessionTime};
 use ww_si::Count;
 use ww_si::units::Step;
 
@@ -50,6 +51,8 @@ pub enum SignalError {
     NotFinite,
     /// A cutoff that is not above 0 and below half the rate.
     BadCutoff,
+    /// A time past the end of the session's clock.
+    PastClock,
     /// The call would look at more than [WORK_MAX] pairs, crossings or samples.
     TooMuch,
 }
@@ -62,6 +65,7 @@ impl core::fmt::Display for SignalError {
             Self::NoPoints => f.write_str("points are a list of x, y, x, y, with at least one point"),
             Self::NotFinite => f.write_str("a number is infinite or no number"),
             Self::BadCutoff => f.write_str("a cutoff lies above 0 and below half the rate"),
+            Self::PastClock => f.write_str("a time lies past the end of the session's clock"),
             Self::TooMuch => f.write_str("this is too much for one call: split it"),
         }
     }
@@ -73,6 +77,20 @@ impl core::error::Error for SignalError {}
 fn counted(value: i64, what: &'static str, (min, max): (usize, usize)) -> Result<usize, SignalError> {
     let count = usize::try_from(value).ok().filter(|count| (min..=max).contains(count));
     count.ok_or(SignalError::Outside { what, min: min as u64, max: max as u64 })
+}
+
+/// `count` times from `from` on, each `apart` after the one before.
+///
+/// # Errors
+///
+/// [SignalError::Outside] for more than [BLOCK_MAX], [SignalError::PastClock] for a time the clock does not reach.
+pub fn evenly(from: SessionTime, apart: SessionSpan, count: i64) -> Result<Vec<SessionTime>, SignalError> {
+    let count = counted(count, "times of a call", (0, BLOCK_MAX))?;
+    let time = |nth: usize| {
+        let after = i64::try_from(nth).ok()?.checked_mul(apart.get())?;
+        Some(SessionTime::new(SessionSpan::new(from.raw().checked_add(after)?)))
+    };
+    (0..count).map(time).collect::<Option<_>>().ok_or(SignalError::PastClock)
 }
 
 /// The steps of a call that looks at `looks` things.

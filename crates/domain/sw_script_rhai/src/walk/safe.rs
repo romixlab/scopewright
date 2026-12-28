@@ -121,7 +121,7 @@ fn fields(parts: &[(rhai::Ident, Expr)]) -> Result<Vec<(String, Value)>, String>
 /// The value of the two calls that count as written out: `q("5 V")` and a minus sign.
 fn of_call(call: &FnCallExpr) -> Result<Value, String> {
     match (call.name.as_str(), call.args.as_slice()) {
-        ("q", [Expr::StringConstant(text, _)]) => quantity(text).map(Value::Quantity),
+        ("q", [Expr::StringConstant(text, _)]) => quantity(text).map(Value::quantity),
         ("-", [number]) => match literal(number)? {
             Value::Integer(number) => number.checked_neg().map(Value::Integer).ok_or_else(|| LITERAL.to_owned()),
             Value::Float(number) => Ok(Value::Float(-number)),

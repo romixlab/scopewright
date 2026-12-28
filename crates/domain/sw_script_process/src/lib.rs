@@ -23,3 +23,4 @@ mod words;
 
 pub use processes::Processes;
 pub use serve::{Leash, SCRIPT_ARG, ServeError, serve};
+pub use sw_link::WORKER_FILE as WORKER;

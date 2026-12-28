@@ -38,7 +38,9 @@ impl Language for Tour {
     }
 
     fn run(&self, text: &str, host: &Arc<dyn Host>, limits: &Limits) -> Result<(), Fault> {
-        let language: &dyn Language = if text == DEMO_DATA.text { &Rhai } else { &self.0 };
+        // each run of it names the scene it makes in a line of its own; the line that says what it does stays
+        let is_data = text.lines().nth(1) == DEMO_DATA.text.lines().nth(1);
+        let language: &dyn Language = if is_data { &Rhai } else { &self.0 };
         language.run(text, host, limits)
     }
 

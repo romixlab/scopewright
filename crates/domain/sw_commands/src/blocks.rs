@@ -10,7 +10,9 @@ use sw_capture_api::{
     Appended, BLOCK_LINES_MAX, BlockKindOwned, BusFrameOwned, BusRate, CaptureError, FRAME_ID_MAX, MADE_CHANNELS_MAX, MADE_TRACKS_MAX,
     NewBlockTrackOwned, NewBlockTracksOwned,
 };
-use sw_session::{BusSpans, MadePayload, MadeSamples, NewKind, NewMade, PlainElement, SampleValues, Unmade, plain_series};
+use sw_session::{
+    BusSpans, Levels, MadePayload, MadeSamples, MadeTrack, NewKind, NewMade, PlainElement, SampleValues, Unmade, plain_series,
+};
 use sw_session_host::calls::invalid;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -59,7 +61,11 @@ pub(crate) fn append_levels(
     track: TrackRef,
     (levels, at): (&[u8], Option<SessionTime>),
 ) -> Reply<Appended> {
-    append_values(process, cx, track, &MadeSamples { values: SampleValues::Levels(levels), at })
+    let session = process.session(cx)?;
+    let caller = crate::actors::caller(&session.actors, cx)?;
+    let lines = session.tapes().made_track(track, caller.id).map(MadeTrack::channels).map_err(answer)?;
+    let levels = Levels::of(levels, lines);
+    append_values(process, cx, track, &MadeSamples { values: SampleValues::Levels(&levels), at })
 }
 
 /// Appends `frames` to `track`, each as long as the bus takes for it: none when one does not fit the track.
@@ -68,7 +74,7 @@ pub(crate) fn append_frames(process: &Arc<Process>, cx: &CallContext, track: Tra
     let caller = crate::actors::caller(&session.actors, cx)?;
     let rate = {
         let tapes = session.tapes();
-        tapes.made_track(track, caller.id).and_then(sw_session::MadeTrack::bus_rate).map_err(answer)?
+        tapes.made_track(track, caller.id).and_then(MadeTrack::bus_rate).map_err(answer)?
     };
     let payload = |(nth, frame)| payload(frame, rate).map_err(|why| not_a_frame(why, nth));
     let payloads = (0..).zip(frames).map(payload).collect::<Reply<Vec<_>>>()?;

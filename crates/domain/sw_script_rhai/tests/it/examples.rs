@@ -246,7 +246,7 @@ fn host() -> Arc<FakeHost> {
 }
 
 fn quantity(text: &str) -> Value {
-    Value::Quantity(parse_quantity(text, None).unwrap_or_else(|error| panic!("{text}: {error}")))
+    Value::quantity(parse_quantity(text, None).unwrap_or_else(|error| panic!("{text}: {error}")))
 }
 
 fn text(text: &str) -> Value {

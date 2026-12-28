@@ -26,13 +26,23 @@ pub enum Value {
     List(Vec<Value>),
     /// Values by name, in the order of the type.
     Map(Vec<(String, Value)>),
-    /// A number with its unit.
-    Quantity(DynQuantity),
+    /// A number with its unit; apart, so that the other values and a list of them stay small.
+    Quantity(Box<DynQuantity>),
     /// A point on the session's timeline.
     Time(SessionTime),
 }
 
+/// Most bytes a value takes beside what it holds: a script gives lists of 100,000 of them.
+const VALUE_BYTES_MAX: usize = 32;
+const _: () = assert!(size_of::<Value>() <= VALUE_BYTES_MAX, "a list of numbers stays small");
+
 impl Value {
+    /// `quantity` as a value.
+    #[must_use]
+    pub fn quantity(quantity: DynQuantity) -> Self {
+        Self::Quantity(Box::new(quantity))
+    }
+
     /// The value as the JSON the API's codec reads: a quantity as its text
     /// ([crate::decimal::sent]), a time as its nanoseconds.
     #[must_use]
@@ -112,7 +122,7 @@ mod tests {
     #[test]
     fn a_quantity_goes_out_as_its_text() {
         let volts = parse_quantity("3.3 V", None).expect("a quantity");
-        let value = Value::Map(vec![("level".to_owned(), Value::Quantity(volts))]);
+        let value = Value::Map(vec![("level".to_owned(), Value::quantity(volts))]);
         assert_eq!(value.to_json(), serde_json::json!({ "level": "3300 mV" }));
     }
 

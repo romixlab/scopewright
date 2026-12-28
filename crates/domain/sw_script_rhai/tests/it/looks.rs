@@ -16,7 +16,7 @@ fn look(text: &str) -> Result<Box<dyn Look>, Fault> {
 }
 
 fn quantity(text: &str) -> Value {
-    Value::Quantity(parse_quantity(text, None).expect("a quantity"))
+    Value::quantity(parse_quantity(text, None).expect("a quantity"))
 }
 
 fn item() -> Value {

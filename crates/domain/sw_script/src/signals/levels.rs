@@ -2,9 +2,11 @@
 //! them again.
 
 use super::{BLOCK_MAX, SignalError, counted, single};
+use ww_si::Count;
+use ww_si::units::Sample;
 
 /// Most samples of one period of [PulseWidth].
-pub const PULSE_MAX: usize = 10_000;
+pub const PULSE_MAX: u16 = 10_000;
 
 /// An output with one pulse a period, as wide as a number between 0 and 1 says: a PWM.
 ///
@@ -13,22 +15,21 @@ pub const PULSE_MAX: usize = 10_000;
 /// [LowPass] takes it out.
 #[derive(Debug, Clone)]
 pub struct PulseWidth {
-    period: usize,
+    period: Count<Sample, u16>,
     /// The rounding errors of the last two periods, the last first.
     error: [f64; 2],
 }
 
 impl PulseWidth {
-    /// An output of `period` samples a period.
+    /// An output of `period`.
     ///
     /// # Errors
     ///
     /// [SignalError::Outside] for a period of none or more than [PULSE_MAX] samples.
-    pub fn new(period: i64) -> Result<Self, SignalError> {
-        Ok(Self {
-            period: counted(period, "samples of a period", (1, PULSE_MAX))?,
-            error: [0.0; 2],
-        })
+    pub fn new(period: Count<Sample, i64>) -> Result<Self, SignalError> {
+        let samples = counted(period.get(), "samples of a period", (1, PULSE_MAX.into()))?;
+        let period = Count::new(u16::try_from(samples).expect("at most PULSE_MAX"));
+        Ok(Self { period, error: [0.0; 2] })
     }
 
     /// The samples of the periods of `duties`, one period each: 1 while the output is high.
@@ -43,22 +44,23 @@ impl PulseWidth {
         reason = "a whole width within its period"
     )]
     pub fn levels(&mut self, duties: &[f64]) -> Result<Vec<u8>, SignalError> {
-        let periods_max = BLOCK_MAX / self.period;
+        let period = usize::from(self.period.get());
+        let periods_max = BLOCK_MAX / period;
         if duties.len() > periods_max {
             return Err(SignalError::Outside { what: "periods of a call", min: 0, max: periods_max as u64 });
         }
         if !duties.iter().all(|duty| duty.is_finite()) {
             return Err(SignalError::NotFinite);
         }
-        let mut levels = Vec::with_capacity(duties.len() * self.period);
-        let samples = self.period as f64;
+        let mut levels = Vec::with_capacity(duties.len() * period);
+        let samples = period as f64;
         for duty in duties {
             let wanted = duty * samples + 2.0 * self.error[0] - self.error[1];
             let width = libm::round(wanted).clamp(0.0, samples);
             self.error = [wanted - width, self.error[0]];
             let width = width as usize;
-            let first = (self.period - width) / 2;
-            levels.extend((0..self.period).map(|at| u8::from((first..first + width).contains(&at))));
+            let first = (period - width) / 2;
+            levels.extend((0..period).map(|at| u8::from((first..first + width).contains(&at))));
         }
         Ok(levels)
     }
@@ -131,7 +133,7 @@ mod tests {
 
     #[test]
     fn the_pulses_have_the_mean_of_their_duty_and_stand_in_the_middle() {
-        let mut output = PulseWidth::new(20).expect("a period");
+        let mut output = PulseWidth::new(Count::new(20)).expect("a period");
         assert_eq!(output.levels(&[0.1]).expect("a period"), [[0; 9].as_slice(), &[1; 2], &[0; 9]].concat());
         let high: usize = output.levels(&[0.333; 1_000]).expect("periods").iter().map(|level| usize::from(*level)).sum();
         assert!((6_657..=6_663).contains(&high), "{high} of 20000 samples are high");

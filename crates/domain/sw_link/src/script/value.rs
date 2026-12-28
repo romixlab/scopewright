@@ -49,6 +49,8 @@ pub enum Node<'i> {
     Quantity(RefBox<'i, Number<'i>>),
     /// A point on the session's timeline.
     Time(Nanos<i64>),
+    /// A list of nothing but [Node::Float]s, in one node.
+    Floats(MaxLen<RefVec<'i, f64>, NODES_MAX>),
 }
 
 /// A number with its unit, with all that tells how it is shown and converted.

@@ -233,7 +233,7 @@ impl Waits {
             ("tracks", Value::List(wait.tracks.clone())),
             ("filter", every_item()),
             ("after", cursor.after.clone().unwrap_or(Value::Unit)),
-            ("at_most", Value::Quantity(DynQuantity::new(Prefix::Milli, millis, second))),
+            ("at_most", Value::quantity(DynQuantity::new(Prefix::Milli, millis, second))),
             ("detail", Value::Text("Fields".to_owned())),
         ]);
         let waited = self.call("capture.wait_item", vec![("wait", spec)], wait.at)?;
