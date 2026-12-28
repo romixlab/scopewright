@@ -141,7 +141,7 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
 
 /// The bench of an example: the device sends text and a current, and the person allows each call that asks.
 /// Its projects and files are in `folder`.
-async fn example_bench(folder: &SoundFolder) -> Bench {
+pub(crate) async fn example_bench(folder: &SoundFolder) -> Bench {
     let bench = Bench::on_files(&folder.0.join("app")).await;
     bench.commands.set_widget_kinds(KINDS.map(str::to_owned));
     crate::pictures::shown(&bench);
@@ -226,7 +226,7 @@ async fn done(bench: &Bench, run: &Value) {
 }
 
 /// Waits until `job` is done.
-async fn read_whole(bench: &Bench, job: &Value) {
+pub(crate) async fn read_whole(bench: &Bench, job: &Value) {
     for _try in 0..ARRIVE_TRIES_MAX {
         let one = bench.ok("query", json!({ "path": "session.jobs.one", "args": { "job": job } })).await;
         if one["Ok"]["state"] == "Done" {
