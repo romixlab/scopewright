@@ -2,7 +2,8 @@
 
 use crate::Refusal;
 use core::ops::Range;
-use exact_units::Ratio64;
+use exact_units::units::Item;
+use exact_units::{Index, Ratio64};
 use serde_json::{Map, Value, json};
 
 /// Rows of a stretch on average from which on a step is worth telling; below it each row has its time.
@@ -63,7 +64,7 @@ impl Table {
         let mut told = Map::new();
         match self.spacing {
             Spacing::Band { from, width } => {
-                told.insert("from".to_owned(), json!(from + width * whole(shown.start)));
+                told.insert("from".to_owned(), json!(from + width * whole(Index::new(shown.start as u64))));
                 told.insert("width".to_owned(), json!(width));
                 told.insert("columns".to_owned(), json!(self.columns));
                 told.insert("rows".to_owned(), cells(rows));
@@ -88,8 +89,8 @@ impl Table {
 }
 
 /// `index` as a factor; exact, as a table has few rows.
-fn whole(index: usize) -> f64 {
-    u32::try_from(index).map_or(f64::INFINITY, f64::from)
+fn whole(index: Index<Item, u64>) -> f64 {
+    u32::try_from(index.get()).map_or(f64::INFINITY, f64::from)
 }
 
 fn cells(rows: &[Row]) -> Value {

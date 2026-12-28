@@ -13,8 +13,8 @@ publish = false
 eventfull_core = { workspace = true, features = ["std"] }
 eventfull_query = { workspace = true }
 eventfull_store = { workspace = true }
-# the exact step between two rows
-exact_units = { workspace = true }
+# the exact step between two rows, and the place of one
+exact_units = { workspace = true, features = ["counting"] }
 serde_json = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 
