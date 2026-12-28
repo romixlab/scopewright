@@ -14,3 +14,5 @@ setup = "software-gl"
 # A run shows every failing test, not the first: a full check that stops early hides the next failure.
 [profile.default]
 fail-fast = false
+# A test waits for its condition without a deadline of its own; one that waits for ever ends here and is named.
+slow-timeout = { period = "60s", terminate-after = 5 }
