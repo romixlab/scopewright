@@ -14,8 +14,8 @@ use sw_api::sw_view_api::MARKER_NAME_MAX;
 use sw_api_types::{EntryRef, MarkerKind};
 use sw_capture::Tick;
 use sw_panels::{Api, Started};
-use ve_theme::ActionButton;
 use ve_theme::icons::ph;
+use ve_theme::{ActionButton, Tokens};
 use ww_api::prelude::MaxLen;
 
 /// The kinds a person gives a marker, in the order they show.
@@ -261,7 +261,7 @@ impl Strip {
     fn contents(&mut self, ui: &mut Ui, theme: &Theme, (field, is_sent): (Id, bool)) -> Option<End> {
         let mut end = None;
         ui.horizontal(|ui| {
-            ui.spacing_mut().item_spacing.x = 4.0;
+            ui.spacing_mut().item_spacing.x = Tokens::of_ui(ui).space.s;
             if matches!(self.of, Of::New(_)) {
                 for kind in KINDS {
                     if self.kind_button(ui, theme, kind) {

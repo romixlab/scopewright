@@ -301,9 +301,9 @@ impl Reading {
 
     /// The seconds from tick `from` of the track to `to`; `None` for a clock that counts no time.
     pub(crate) fn seconds_between(&self, from: i64, to: i64) -> Option<f64> {
-        let (ticks, seconds) = self.clock.ticks_per_second()?.parts();
+        let (num, den) = self.clock.ticks_per_second()?.parts();
         #[expect(clippy::cast_precision_loss, reason = "a time for drawing, to an f64's digits")]
-        let apart = to.checked_sub(from)? as f64 * seconds as f64 / ticks as f64;
+        let apart = to.checked_sub(from)? as f64 * den as f64 / num as f64;
         Some(apart)
     }
 

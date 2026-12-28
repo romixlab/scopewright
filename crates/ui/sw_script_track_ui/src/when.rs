@@ -1,8 +1,7 @@
 //! When the script of an entry runs: the choice in its menu, and the words of its card.
 
 use crate::flags;
-use crate::menu::change;
-use crate::track::Ask;
+use crate::left::{Ask, change};
 use egui::{Checkbox, RadioButton, Ui};
 use sw_script_api::{EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, ScriptEntryChangeOwned, ScriptEntryInfoOwned};
 use ve_theme::Tip;

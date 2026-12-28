@@ -3,7 +3,7 @@
 //! runs placed on its input later (TL-244) and Remove. What the menus offer is `sw_jobs::offers`; this module only sends
 //! the chosen command.
 
-use crate::analyse::{Analysis, Call, compute_or_remove, started};
+use crate::analysis_calls::{Analysis, Call, compute_or_remove, started};
 use sw_api::Caller;
 use sw_api::sw_session_api::{ScriptedInfoOwned, ScriptedSettingsOwned};
 use sw_api_types::TrackId;

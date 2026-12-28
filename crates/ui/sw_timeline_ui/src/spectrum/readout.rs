@@ -98,19 +98,19 @@ pub(super) fn cursors_text((spectrum, lines): (&Spectrum, &Lines), look: &Look) 
         let at = at?;
         Some((at, read_line(lines, look.channel).and_then(|line| level_at(line, spectrum, at))))
     });
-    let db = |db: Option<f64>, unit: &str| db.map_or_else(|| "no level".to_owned(), |db| format!("{} {unit}", level(db)));
+    let said = |read: Option<f64>, unit: &str| read.map_or_else(|| "no level".to_owned(), |read| format!("{} {unit}", level(read)));
     let mut parts: Vec<String> = read
         .iter()
         .zip(CURSORS)
         .filter_map(|(read, name)| {
             let (at, level) = (*read)?;
-            Some(format!("{name} {}  {}", frequency(at, lines.across), db(level, unit)))
+            Some(format!("{name} {}  {}", frequency(at, lines.across), said(level, unit)))
         })
         .collect();
     if let [Some(a), Some(b)] = read {
         let apart = a.1.zip(b.1).map(|(a, b)| b - a);
         let half = lines.across[1] - lines.across[0];
-        parts.push(format!("B \u{2212} A {}  {}", frequency(b.0 - a.0, [-half, half]), db(apart, "dB")));
+        parts.push(format!("B \u{2212} A {}  {}", frequency(b.0 - a.0, [-half, half]), said(apart, "dB")));
     }
     parts.join("   ")
 }
@@ -246,8 +246,8 @@ fn channel(ui: &mut egui::Ui, (count, sound): (usize, bool), picked: &mut usize)
 /// dB over its level at full scale.
 fn words(figures: &Figures, (offset, unit): (f64, &str)) -> Vec<(&'static str, String, &'static str)> {
     // the minus sign of the list
-    let db = |db: f64| format!("{db:.1}").replace('-', "\u{2212}");
-    let share = |ratio: Power| format!("{:.4} %  ({} dB)", ratio.get().sqrt() * 100.0, db(decibels(ratio)));
+    let tenths = |level: f64| format!("{level:.1}").replace('-', "\u{2212}");
+    let share = |ratio: Power| format!("{:.4} %  ({} dB)", ratio.get().sqrt() * 100.0, tenths(decibels(ratio)));
     let none = || "none above the noise".to_owned();
     vec![
         (
@@ -262,17 +262,17 @@ fn words(figures: &Figures, (offset, unit): (f64, &str)) -> Vec<(&'static str, S
         ),
         (
             "SNR",
-            format!("{} dB", db(decibels(figures.signal_to_noise))),
+            format!("{} dB", tenths(decibels(figures.signal_to_noise))),
             "The fundamental over the noise, harmonics and 0 Hz left out.",
         ),
         (
             "SFDR",
-            figures.spurious_free.map_or_else(none, |ratio| format!("{} dB", db(decibels(ratio)))),
+            figures.spurious_free.map_or_else(none, |ratio| format!("{} dB", tenths(decibels(ratio)))),
             "The range free of spurious tones: the fundamental over the next strongest tone, a harmonic too.",
         ),
         (
             "Noise",
-            format!("{} {unit}", db(decibels(figures.noise) + offset)),
+            format!("{} {unit}", tenths(decibels(figures.noise) + offset)),
             "The noise over the whole band, together.",
         ),
     ]

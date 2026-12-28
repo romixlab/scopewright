@@ -1,7 +1,7 @@
 //! "Make a table" of a selection's menu (DATA-7): the events or the samples of the span, a histogram or a spectrum of it, as a
 //! table of the project. The call is `data.derive`, which an agent has too.
 
-use crate::analyse::{Call, Done};
+use crate::analysis_calls::{Call, Done};
 use crate::lane_entries::plain;
 use eventfull_timeline::widget::LaneAction;
 use sw_api::Caller;

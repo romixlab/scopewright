@@ -1,6 +1,6 @@
 //! How an entry stands whose script a recording starts, in words for its flag and its card.
 
-use crate::flags::{Look, Told};
+use crate::look::{Look, Told};
 use sw_script_api::{EntriesSwitch, EntryRuns, EntrySkipped, ScriptEntryInfoOwned, ScriptEntryStateOwned};
 use ww_si::Count;
 use ww_si::units::Item;
@@ -111,7 +111,7 @@ fn times(count: Count<Item, u32>) -> String {
 mod tests {
     use super::{waits_for_yes, why, word};
     use crate::flags::tests::{at, entry};
-    use crate::flags::{Look, Told};
+    use crate::look::{Look, Told};
     use sw_script_api::{
         EntriesSwitch, EntryPlace, EntryRuns, EntrySkipped, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptErrorOwned, ScriptRunId,
     };

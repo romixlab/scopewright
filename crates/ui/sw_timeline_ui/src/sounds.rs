@@ -1,7 +1,7 @@
 //! Which tracks are heard (FILE-19): M and S on the head of each track of sound with a sign of what it does now, and the
 //! same choices in the lane's menu. Each is a command of the view, `view.silence` or `view.solo`, which the project keeps.
 
-use crate::analyse::{Call, Done};
+use crate::analysis_calls::{Call, Done};
 use crate::names::lane_name;
 use crate::play::{How, Playback};
 use egui::{Response, Sense, Shape, Stroke, Ui, WidgetInfo, WidgetType, vec2};

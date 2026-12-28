@@ -4,7 +4,7 @@
 //! on the events track later (TL-244) and Remove; a change counts them again and keeps the filter an agent set. What
 //! the menu offers is `sw_jobs::rate`; this module only sends the chosen command.
 
-use crate::analyse::{Analysis, Call, removed, started};
+use crate::analysis_calls::{Analysis, Call, removed, started};
 use sw_api::Caller;
 use sw_api::sw_session_api::RateInfoOwned;
 

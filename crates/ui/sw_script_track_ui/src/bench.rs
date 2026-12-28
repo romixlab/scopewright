@@ -5,8 +5,9 @@ use crate::calls::{Call, SpanCall};
 use crate::card;
 use crate::flags;
 use crate::known::{Known, Report};
+use crate::left::Ask;
 use crate::needs::{role, roles_there};
-use crate::track::{Ask, Stage};
+use crate::stage::Stage;
 use egui::{Align2, Area, DragValue, Id, Key, Order, Rect, RichText, ScrollArea, Ui, vec2};
 use eventfull_timeline::widget::LaneAction;
 use std::collections::BTreeSet;
@@ -376,6 +377,7 @@ fn listed(ui: &mut Ui, steps: &[(Nanos<i64>, &ScriptEntryInfoOwned)], report: &E
     let is_step = |script: &sw_script_api::EntryScriptOwned| steps.iter().any(|(_, entry)| entry.script == script.script);
     let others: Vec<_> = report.scripts.iter().filter(|script| !is_step(script)).collect();
     if !others.is_empty() && !report.is_agreed {
+        // spirit-level: allow(ui-more-count) the header of the fold below, which opens to every one of them
         let title = format!("You also agree to {} more on this timeline, outside the span", others.len());
         ui.collapsing(title, |ui| {
             for script in others {
@@ -460,7 +462,7 @@ async fn show_run(api: Caller, run: RunId) -> Result<(), Failed> {
 mod tests {
     use super::{RECORDS, chosen, held, line, word};
     use crate::calls::{Call, SpanCall};
-    use crate::track::Ask;
+    use crate::left::Ask;
     use sw_api_types::eventfull_core::{ProjectId, ProjectRef};
     use sw_api_types::{EntryRef, SessionTime, TimeRange};
     use sw_script_api::{BenchReportOwned, BenchStateOwned, BenchStepOwned, ScriptEntryStateOwned};

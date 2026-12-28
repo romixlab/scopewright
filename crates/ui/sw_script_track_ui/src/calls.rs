@@ -1,7 +1,6 @@
 //! What the person does with the scripts of a timeline, as commands of the session.
 
-use crate::checks::{self, CheckKind};
-use crate::menu::Put;
+use crate::shipped::{self, CheckKind};
 use std::fmt;
 use sw_api::Caller;
 use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
@@ -19,6 +18,13 @@ const WHEN_NEW: EntryWhen = EntryWhen {
     ways: EntryWays::Forwards,
     passes: EntryPasses::Each,
 };
+
+/// What a person chose of the submenu that puts a script.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Put {
+    Script(ScriptId),
+    New,
+}
 
 /// A command on the scripts of the timeline.
 #[derive(Clone, Debug, PartialEq)]
@@ -204,7 +210,7 @@ async fn put_at(api: &Caller, what: Put, place: EntryPlace) -> Result<Option<Scr
 
 /// Puts a check of `kind` on the stretch `range` of `track`.
 async fn put_check(api: &Caller, (track, range): (TrackRef, TimeRange), kind: CheckKind) -> Result<(), Refused> {
-    let script = checks::script_of(api, kind).await.map_err(Refused::of)?;
+    let script = shipped::script_of(api, kind).await.map_err(Refused::of)?;
     let when = EntryWhen { runs: EntryRuns::AsCheck, ..WHEN_NEW };
     put(api, script, (EntryPlace::OnTrack { track, range }, when)).await
 }

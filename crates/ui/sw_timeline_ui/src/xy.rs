@@ -88,6 +88,7 @@ impl From<SeriesChannel> for Side {
 
 impl PairBound {
     /// The pair `source` names; `None` for a track, a device or no source.
+    // spirit-level: allow(near-duplicate-fns) `linked::Bound::of` takes a track and leaves a pair, this one the other way round
     fn of(source: Option<&WidgetSourceOwned>) -> Option<Self> {
         match source? {
             WidgetSourceOwned::Pair(pair) => Some(Self::from(*pair)),

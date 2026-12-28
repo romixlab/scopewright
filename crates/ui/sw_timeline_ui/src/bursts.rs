@@ -6,7 +6,7 @@
 //! An entry that would give settings the session refuses stays in its menu, off, saying why. What the menu offers is
 //! `sw_jobs::bursts`; this module only sends the chosen command.
 
-use crate::analyse::{Analysis, Call, removed, started};
+use crate::analysis_calls::{Analysis, Call, removed, started};
 use sw_api::Caller;
 use sw_api::sw_session_api::{AnalysisPresetOwned, BurstsInfo};
 

@@ -1,84 +1,17 @@
 //! What a flag of the lane says of its script, and which flags share a place.
 
+use crate::look::{Look, Told};
 use crate::{armed, checks};
-use egui::{Color32, Context};
-use eventfull_timeline::theme::Theme;
 use sw_api_types::{SessionTime, TimeRange};
-use sw_script_api::{ChecksOwned, EntriesSwitch, EntryPlace, ScriptEntryInfoOwned, ScriptEntryStateOwned};
-use ve_theme::Tokens;
-use ve_theme::icons::ph;
-use ww_si::Millis;
+use sw_script_api::{EntriesSwitch, EntryPlace, ScriptEntryInfoOwned, ScriptEntryStateOwned};
+use ww_si::units::Item;
+use ww_si::{Index, Millis};
 
 /// The least lateness the lane tells: less a person does not see.
 const LATE_TOLD: Millis<u32> = Millis::new(50);
 
-/// How much of its colour the result of a check keeps once it is old.
-const OLD: f32 = 0.5;
-
 /// Most rows of the lane: what stands at one time past them shares the last.
 pub(crate) const ROWS_MAX: usize = 4;
-
-/// How a script stands, as its flag looks.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Look {
-    Quiet,
-    Runs,
-    /// A recording has it wait for what it looks for.
-    Live,
-    Went,
-    Warns,
-    Fails,
-    /// A check found all as it should be; one that is old is of data, a script or settings that changed since.
-    Passed {
-        is_old: bool,
-    },
-    /// A check found some of it not so.
-    Broke {
-        is_old: bool,
-    },
-}
-
-impl Look {
-    pub(crate) fn colour(self, theme: &Theme, ctx: &Context) -> Color32 {
-        let c = &theme.colors;
-        match self {
-            Self::Quiet => c.ink3,
-            Self::Runs => c.accent,
-            Self::Live => Tokens::of(ctx, ctx.theme()).colors.good,
-            Self::Went => c.ink2,
-            Self::Warns => c.warn,
-            Self::Fails | Self::Broke { is_old: false } => c.error,
-            Self::Broke { is_old: true } => c.error.gamma_multiply(OLD),
-            Self::Passed { is_old } => {
-                let good = Tokens::of(ctx, ctx.theme()).colors.good;
-                if is_old { good.gamma_multiply(OLD) } else { good }
-            }
-        }
-    }
-
-    pub(crate) const fn icon(self) -> &'static str {
-        match self {
-            Self::Quiet => ph::CODE,
-            Self::Runs => ph::PLAY,
-            Self::Live => ph::PULSE,
-            Self::Went | Self::Passed { .. } => ph::CHECK,
-            Self::Warns => ph::WARNING,
-            Self::Fails | Self::Broke { .. } => ph::WARNING_OCTAGON,
-        }
-    }
-}
-
-/// What tells how the entries stand: whether play starts any, what the checks found, and what those wait for that a recording
-/// starts.
-#[derive(Clone, Copy)]
-pub(crate) struct Told<'a> {
-    pub(crate) switch: EntriesSwitch,
-    pub(crate) checks: Option<&'a ChecksOwned>,
-    /// Whether the person agreed to what the scripts do; `None` until it is read.
-    pub(crate) is_agreed: Option<bool>,
-    /// A recording goes on.
-    pub(crate) records: bool,
-}
 
 impl Told<'_> {
     /// How `entry` stands, in a word or two.
@@ -197,7 +130,7 @@ pub(crate) fn rows(entries: &[ScriptEntryInfoOwned]) -> Vec<usize> {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct Place {
     /// The entry, by its place in the list.
-    pub(crate) n: usize,
+    pub(crate) n: Index<Item, u32>,
     pub(crate) from: f32,
     /// Its end; its start again for one at a time.
     pub(crate) to: f32,
@@ -213,7 +146,12 @@ pub(crate) struct Spot {
     /// How much room it has.
     pub(crate) room: f32,
     /// The entries, by their place in the list.
-    pub(crate) group: Vec<usize>,
+    pub(crate) group: Vec<Index<Item, u32>>,
+}
+
+/// What `list` holds at the place `n`.
+pub(crate) fn nth<T>(list: &[T], n: Index<Item, u32>) -> Option<&T> {
+    list.get(usize::try_from(n.get()).ok()?)
 }
 
 impl Spot {
@@ -255,22 +193,23 @@ pub(crate) mod tests {
     use sw_api_types::{EntryRef, SessionTime, TimeRange};
     use sw_script_api::{EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptId};
     use ww_api::prelude::MaxLen;
-    use ww_si::Nanos;
+    use ww_si::{Index, Nanos};
 
     const LANE: (f32, f32) = (1_000.0, 80.0);
 
-    fn place(n: usize, from: f32, to: f32) -> Place {
-        Place { n, from, to }
+    fn place(n: u32, from: f32, to: f32) -> Place {
+        Place { n: Index::new(n), from, to }
     }
 
-    fn spot((at, to): (f32, f32), room: f32, group: &[usize]) -> Spot {
-        Spot { at, to, room, group: group.to_vec() }
+    fn spot((at, to): (f32, f32), room: f32, group: &[u32]) -> Spot {
+        let group = group.iter().copied().map(Index::new).collect();
+        Spot { at, to, room, group }
     }
 
     #[test]
     fn flags_too_close_share_a_place_and_the_others_part() {
         let made = spots([(0, 0.0), (1, 30.0), (2, 100.0), (3, 990.0)].map(|(n, at)| place(n, at, at)), LANE);
-        let flag = |at, room, group: &[usize]| spot((at, at), room, group);
+        let flag = |at, room, group: &[u32]| spot((at, at), room, group);
         assert_eq!(made, [flag(0.0, 100.0, &[0, 1]), flag(100.0, 890.0, &[2]), flag(990.0, 80.0, &[3])]);
         assert!(spots([], LANE).is_empty());
     }

@@ -1,6 +1,6 @@
 //! The looks in a lane's menu (SCR-12): an entry per script of the project that shows items, and one for the plain fields.
 
-use crate::analyse::{Call, Done};
+use crate::analysis_calls::{Call, Done};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
 use sw_api::Caller;
 use sw_api::sw_script_api::{ScriptId, ScriptInfoOwned};

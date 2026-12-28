@@ -2,7 +2,7 @@
 
 use super::ScriptsLane;
 use crate::flags::Spot;
-use crate::menu::change;
+use crate::left::change;
 use crate::play::time;
 use egui::{CursorIcon, Key, Modifiers, PointerButton, Pos2, Response, Ui, Vec2};
 use eventfull_time::Rounding;
@@ -190,7 +190,7 @@ mod tests {
     const LEAST: f32 = 80.0;
 
     fn spot(at: f32, to: f32) -> Spot {
-        Spot { at, to, room: LEN, group: vec![0] }
+        Spot { at, to, room: LEN, group: vec![ww_si::Index::new(0)] }
     }
 
     /// A point is ten ticks.

@@ -1,6 +1,6 @@
 //! Which scripts of the project need a device that is not connected: a menu that offers one says so, and what to connect.
 
-use crate::track::Stage;
+use crate::stage::Stage;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
 use sw_api::Caller;

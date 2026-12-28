@@ -9,6 +9,8 @@ use ve_chart::{Axis, AxisOf, Bins as Bars, Chart, Dash, Flow, Grow, Layer, Look,
 const BARS_SHARE: f32 = 0.45;
 /// How much further than the bars a log axis of heights goes, as a ratio.
 const LOG_ROOM: f64 = 1.25;
+/// The size of the symbols of a trace, in points.
+const SYMBOL_PX: f32 = 4.0;
 /// The side of the plot the fitted law is laid out in before it is drawn: any will do.
 const LAYOUT: f64 = 1_000.0;
 
@@ -243,7 +245,11 @@ impl Builder<'_> {
             .pointed
             .and_then(bin)
             .map(|range| Layer::new("bin", self.region(range), Look::role(Role::Quiet).unnamed()).over());
-        let line = Layer::new(self.values.quantity().name(), Mark::Points(trace.clone()), Look::series(0).size(4.0).unnamed());
+        let line = Layer::new(
+            self.values.quantity().name(),
+            Mark::Points(trace.clone()),
+            Look::series(0).size(SYMBOL_PX).unnamed(),
+        );
         self.selected().into_iter().chain(pointed).chain([line]).collect()
     }
 }

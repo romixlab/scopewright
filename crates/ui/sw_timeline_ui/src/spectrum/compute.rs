@@ -7,6 +7,7 @@ use super::{TASK, Target};
 use std::sync::Arc;
 use sw_api_types::TrackRef;
 use sw_api_types::ww_si::Count;
+use sw_api_types::ww_si::units::{Frame, Sample};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::Commands;
 use sw_panels::{Api, Failed};
@@ -17,7 +18,7 @@ use ve_chart::{Column, DataError, Series};
 /// The lowest level drawn, in dB at full scale: a bin of no power, digital silence, sits on it.
 pub(super) const FLOOR_DB: f64 = -160.0;
 /// FFT frames the newest samples hold, laid end to end.
-const LIVE_FRAMES: u64 = 2;
+const LIVE_FRAMES: Count<Frame, u64> = Count::new(2);
 /// How far under the noise floor the axis goes, in dB: the bins of one frame scatter that far.
 const UNDER_FLOOR_DB: f64 = 20.0;
 /// What the ends of the axis are rounded to, in dB.
@@ -110,7 +111,7 @@ impl Read {
 #[derive(Clone, Debug)]
 pub(super) struct Held {
     /// Frames averaged.
-    frames: f64,
+    frames: Count<Sample, u64>,
     average: Vec<Vec<f32>>,
     highest: Vec<Vec<f32>>,
 }
@@ -132,9 +133,8 @@ impl Held {
             return Self::of(spectrum);
         }
         let mut all = self.clone();
-        all.frames += frames_of(spectrum);
-        #[expect(clippy::cast_possible_truncation, reason = "a share")]
-        let share = (frames_of(spectrum) / all.frames) as f32;
+        all.frames = all.frames.saturating_add(frames_of(spectrum));
+        let share = share_of(frames_of(spectrum), all.frames);
         let each = |held: &mut [Vec<f32>], new: &[Vec<f32>], join: &dyn Fn(f32, f32) -> f32| {
             for (held, new) in held.iter_mut().flatten().zip(new.iter().flatten()) {
                 *held = join(*held, *new);
@@ -147,10 +147,18 @@ impl Held {
 }
 
 /// The frames `spectrum` averages.
-fn frames_of(spectrum: &Spectrum) -> f64 {
-    #[expect(clippy::cast_precision_loss, reason = "frames of a bounded span, far below 2^52")]
-    let frames = spectrum.frames.get().max(1) as f64;
-    frames
+fn frames_of(spectrum: &Spectrum) -> Count<Sample, u64> {
+    spectrum.frames.max(Count::new(1))
+}
+
+/// How much of `all` the frames `some` are; `all` is not 0.
+#[expect(
+    clippy::cast_possible_truncation,
+    clippy::cast_precision_loss,
+    reason = "a share, of frames of bounded spans, far below 2^52"
+)]
+fn share_of(some: Count<Sample, u64>, all: Count<Sample, u64>) -> f32 {
+    (some.get() as f64 / all.get() as f64) as f32
 }
 
 /// Where the level passes a limit the most.
@@ -268,7 +276,7 @@ fn read(captures: &Captures, ask: Ask, parts: &[Part]) -> Result<Option<Arc<Read
 /// The run on the lane of `track` that holds the newest samples, and the span of the last of them: enough for
 /// [LIVE_FRAMES] frames of `settings`. `None` where there are none yet.
 fn newest(captures: &Captures, track: TrackRef, settings: SpectrumSettings) -> Result<Option<Part>, String> {
-    let samples = Count::new(u64::from(settings.fft.get()) * LIVE_FRAMES);
+    let samples = Count::<Sample, u64>::new(u64::from(settings.fft.get())).saturating_mul(LIVE_FRAMES.get());
     let mut last: Option<Part> = None;
     for run in sw_jobs::series::runs_of(captures.store(), track.track) {
         let span = sw_sound::newest(captures, (run, track.track), samples).map_err(|e| e.to_string())?;

@@ -1,10 +1,12 @@
 //! A flag or a bar of the lane: how it is drawn, its card, and what clicks and keys on it do.
 
 use super::ScriptsLane;
-use crate::flags::{self, Look, Spot, Told, name, start};
-use crate::menu::{of_flag, when};
+use crate::flags::{self, Spot, name, nth, start};
+use crate::left::{Ask, lock};
+use crate::look::{Look, Told};
+use crate::menu::of_flag;
+use crate::play::when;
 use crate::stretch;
-use crate::track::{Ask, lock};
 use crate::{armed, when as runs_when};
 use egui::{Align2, Key, Modifiers, Painter, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, vec2};
 use eventfull_timeline::card::Card;
@@ -40,7 +42,7 @@ impl ScriptsLane {
         (spot, row, least): (&Spot, &Range<f32>, f32),
         (list, told): (&EntryListOwned, Told<'_>),
     ) {
-        let entries: Vec<&ScriptEntryInfoOwned> = spot.group.iter().filter_map(|&n| list.entries.get(n)).collect();
+        let entries: Vec<&ScriptEntryInfoOwned> = spot.group.iter().filter_map(|&n| nth(&list.entries, n)).collect();
         let Some(first) = entries.first() else { return };
         let (text, look) = said(&entries, told);
         let (theme, painter) = (cx.theme, ui.painter());

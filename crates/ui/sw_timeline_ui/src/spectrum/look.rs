@@ -113,6 +113,7 @@ impl OwnUnit {
     }
 
     /// What 0 of it is.
+    // spirit-level: allow(near-duplicate-fns) a sentence per unit for its tooltip; `symbol` is what stands after a level
     pub(super) const fn hover(self) -> &'static str {
         match self {
             Self::DbV => "0 dBV is 1 V, root mean square",
@@ -152,6 +153,7 @@ impl Reference {
     }
 
     /// What it means.
+    // spirit-level: allow(near-duplicate-fns) a sentence per reference for its tooltip; `name` is its entry in the menu
     pub(super) const fn hover(self) -> &'static str {
         match self {
             Self::FullScale => "0 dB is a mean square of 1 at full scale, as in a spectrogram: a full-scale sine reads -3 dB",
