@@ -22734,7 +22734,7 @@
         "drives"
       ],
       "additionalProperties": false,
-      "description": "What a device is used for now.",
+      "description": "What a device is used for at present.",
       "title": "DeviceUse"
     },
     "DiskError": {
