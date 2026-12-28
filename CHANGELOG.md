@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `fields` picks the columns of an answer of `capture.ask`, `bytes` limits its size, and `cursor` goes on (AI-36).
+- `capture.ask` answers `tones`: per step of time the strongest tone and the level in a few bands (AI-36).
 - The update channel `nightly` offers builds of the newest work, started by hand, once a build carries its key (PLAT-84).
 - Leaving or choosing `nightly` moves the app at once, also to an older version; no update does (PLAT-84).
 - `just nightly` builds, signs and publishes the branch `nightly` by hand, `just nightly COMMIT` a chosen commit (PLAT-84).
@@ -288,8 +290,18 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Preview shares a sound card with other programs where the system offers it, instead of taking it from them (REC-23).
 - `session.inputs.list` tells per input whether it is listened to only when asked: `listens_when_asked` (REC-16).
 
+### Changed
+
+- The guide topic `sound` leads with the bursts, then tones, and names the Python package for the rest (AI-31).
+- `describe` names a command's errors only with `full` (AI-40).
+- MCP answers write numbers with six significant digits; whole numbers and times stay exact (AI-2).
+- `capture.questions` tells each question in one line; the question `questions` tells one in full (AI-36).
+- `capture.ask` gives buckets, samples and bands as columns, with one start and exact step per stretch (AI-36).
+
 ### Fixed
 
+- An agent's relative path to a sound is also found in the projects folder (AI-9).
+- An agent's `batch` stops at a command that answers an error, not only at one that did not run (AI-2).
 - Logged items that a crash left in the live log alone are kept when the recording goes on (PLAT-20).
 - A start page of one's own can move the view of its page and filter CAN frames by their identifiers (SCR-13).
 - `scopewright check` no longer says of a check that starts or ends just then that it did not run (SCR-13).

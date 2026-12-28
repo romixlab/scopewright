@@ -25,6 +25,8 @@ sw_agent = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_commands = { workspace = true }
+# numbers as an agent reads them (AI-2)
+sw_questions = { workspace = true }
 # The limits of a tool call
 sw_settings = { workspace = true }
 # The parts of a device's API this app does not know the definition of
@@ -49,6 +51,8 @@ sw_layouts = { workspace = true }
 # the folders of a session on files, which an export needs
 sw_paths = { workspace = true }
 sw_fake_device = { workspace = true }
+# the recordings whose answers are measured (AI-36)
+sw_sound_testkit = { workspace = true }
 # frames of a film that is on no disk (PLAT-82)
 sw_video = { workspace = true, features = ["test-support"] }
 # the scripts the worked calls write and run

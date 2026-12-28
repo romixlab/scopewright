@@ -10,8 +10,9 @@ tests:
 ---
 
 - The short form is made from the JSON Schema (`sw_mcp/src/short.rs`): `{at: "1 s", name?: text up to 64}`. A quantity
-  is an example with its unit. An error is its name and the first words of its docs, one that wraps another the names
-  of those.
+  is an example with its unit.
+- The short form says nothing of the errors. `full` names them: each with the first words of its docs, one that wraps
+  another with the names of those.
 - `tool` names the one that takes the command: `query`, `execute`, `follow` for a stream, `send` for a sink.
 - A command that takes a bare `TrackId` or `RunId` takes the whole reference of `capture.tracks` too (`sw_mcp/src/refs.rs`).
 - `full` gives the schema with every definition once (`sw_mcp/src/definitions.rs`); two devices' types of one name get

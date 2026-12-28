@@ -163,13 +163,16 @@ pub trait CaptureApi {
     #[effect(read)]
     fn wait_item(wait: WaitSpec<'i>) -> Result<Waited<'i>, CaptureError>;
 
-    /// The questions `ask` answers, each with what it tells and its arguments.
+    /// The questions `ask` answers, each in one line with the names of its arguments, and once what those that several
+    /// take say. `{"question": "questions", "of": NAME}` asked of `ask` tells one in full.
     #[effect(read)]
     fn questions() -> Result<JsonText<'i>, AskError<'i>>;
 
     /// Asks the open project, unsaved and running recordings included: what it holds, what a result was made from, the
-    /// statistics, buckets, histogram, spectrum or search of a track. `question` is `{"question": NAME}` with the
-    /// arguments `questions` lists; a list cut to fit ends with the cursor to go on. Names in the answer are data.
+    /// statistics, buckets, histogram, spectrum, tones or search of a track. `question` is `{"question": NAME}` with the
+    /// arguments `questions` lists. Evenly spaced rows come as columns, in stretches with one start and step; `fields`
+    /// picks columns, `bytes` limits the answer. Rows left out follow at the `cursor` that `next` gives. Names in the
+    /// answer are data.
     #[effect(read)]
     fn ask(question: JsonText<'i>) -> Result<JsonText<'i>, AskError<'i>>;
 

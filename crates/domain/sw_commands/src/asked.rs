@@ -1,16 +1,19 @@
-//! `capture.ask` (AI-36): eventfull's questions over the open project, the runs being written among them.
+//! `capture.ask` (AI-36): eventfull's questions over the open project, the runs being written among them, their answers in
+//! the shape [sw_questions] gives them.
 //!
 //! A question reads files and decodes, so it runs on a thread of its own; it holds no lock of the session. A caller that
 //! leaves stops its question.
 
 use crate::process::Process;
 use crate::state::Session;
-use eventfull_query::{Budget, QueryError, Question, Source, questions};
-use serde_json::{Map, Value, json};
+use eventfull_query::{Budget, QueryError, Source};
+use serde_json::{Map, Value};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_actors::clipped;
+use sw_capture::eventfull_store::Store;
 use sw_capture_api::{ASK_WHY_MAX, AskErrorOwned, JsonTextOwned, READ_REPLY_MAX};
+use sw_questions::{Asking, Refusal, answer};
 use sw_session_host::host::blocking;
 use sw_track_reads::marks;
 use wire_weaver::call::{CallError, Error};
@@ -21,12 +24,6 @@ const ASKING: &str = "question";
 
 /// Most questions one session answers at once.
 const ASKED_MAX: u8 = 4;
-
-/// What the face puts around an answer, `{"Ok":..}`, in bytes.
-const ENVELOPE_JSON_MAX: usize = 64;
-
-/// Longest answer, in bytes.
-const ANSWER_JSON_MAX: usize = READ_REPLY_MAX - ENVELOPE_JSON_MAX;
 
 /// What a question answers.
 type Reply = Result<JsonTextOwned, CallError<AskErrorOwned>>;
@@ -42,55 +39,37 @@ impl Drop for Asked {
     }
 }
 
-/// Every question with its arguments.
+/// Every question in one line, and the arguments several of them take.
 pub(crate) fn listed() -> Reply {
-    text(&json!({ "questions": questions() }).to_string())
+    text(&sw_questions::listed().to_string())
 }
 
 /// The answer of `session`'s project to `question`, as its data is now.
 pub(crate) async fn ask(process: &Process, session: &Session, question: &JsonTextOwned) -> Reply {
-    let args: Map<String, Value> = serde_json::from_str(&question.json).map_err(|error| not_a_question(&error))?;
+    let args: Map<String, Value> = serde_json::from_str(&question.json).map_err(|error| refused(&Refusal::NotAQuestion(error)))?;
     let place = session.questions.place(ASKED_MAX).ok_or(CallError::Api(AskErrorOwned::Busy))?;
-    let source = source(process, session)?;
+    let (source, store) = source(process, session)?;
     let asked = Asked { stop: Arc::default() };
     let budget = Budget { cancel: Some(Arc::clone(&asked.stop)), ..Budget::default() };
     let answered = blocking(&*session.tasks, ASKING, move || {
         let _place = place;
-        fitting(&source, &budget, args)
+        let asking = Asking { source: &source, store: &store, budget: &budget };
+        answer(&asking, args, READ_REPLY_MAX)
     })
     .await?;
     drop(asked);
-    text(&answered?)
+    text(&answered.map_err(|error| refused(&error))?)
 }
 
 /// The project of `session` as eventfull asks it: read by the app's decoders, its times on the session's clock.
-fn source(process: &Process, session: &Session) -> Result<Source, CallError<AskErrorOwned>> {
+fn source(process: &Process, session: &Session) -> Result<(Source, Arc<Store>), CallError<AskErrorOwned>> {
     let tapes = session.tapes();
     let captures = tapes.captures();
     let clock = captures.session();
     let named = clock.named().map_err(|error| Error::internal(format!("the session's clock: {error}")))?;
-    let source = Source::of(Arc::clone(captures.store())).decoding(process.item_decoders());
-    Ok(source.on_clock(named, captures.placement().maps(clock.key())))
-}
-
-/// The answer of `source` to the question `args`, at most [ANSWER_JSON_MAX] of it: of a list as many rows as fit, with
-/// the cursor of the next one.
-fn fitting(source: &Source, budget: &Budget, mut args: Map<String, Value>) -> Result<String, CallError<AskErrorOwned>> {
-    loop {
-        let question: Question = serde_json::from_value(Value::Object(args.clone())).map_err(|error| not_a_question(&error))?;
-        let answer = source.ask_within(&question, budget).map_err(|error| refused(&error))?;
-        let json = serde_json::to_string(&answer).map_err(|error| Error::internal(format!("the answer is no JSON: {error}")))?;
-        if json.len() <= ANSWER_JSON_MAX {
-            return Ok(json);
-        }
-        let rows = answer.list_end().map_or(0, |end| end.rows);
-        if rows <= 1 {
-            return Err(CallError::Api(AskErrorOwned::TooLong));
-        }
-        // rows differ in length, so a tenth less than fit on average
-        let fit = rows.saturating_mul(ANSWER_JSON_MAX) / json.len() * 9 / 10;
-        args.insert("limit".to_owned(), json!(fit.clamp(1, rows - 1)));
-    }
+    let store = Arc::clone(captures.store());
+    let source = Source::of(Arc::clone(&store)).decoding(process.item_decoders());
+    Ok((source.on_clock(named, captures.placement().maps(clock.key())), store))
 }
 
 /// `json` as an answer.
@@ -103,18 +82,15 @@ fn why(text: &str) -> MaxLen<String, ASK_WHY_MAX> {
     MaxLen::new(clipped(text, ASK_WHY_MAX)).expect("clipped to ASK_WHY_MAX")
 }
 
-fn not_a_question(error: &serde_json::Error) -> CallError<AskErrorOwned> {
-    CallError::Api(AskErrorOwned::NotAQuestion { why: why(&error.to_string()) })
-}
-
-/// Why eventfull gave no answer. A store that does not read is told no closer, as by the other reads: the log holds the
-/// cause.
-fn refused(error: &QueryError) -> CallError<AskErrorOwned> {
-    match error {
-        QueryError::Store(cause) | QueryError::Open { source: cause, .. } => {
+/// Why there is no answer. A store that does not read is told no closer, as by the other reads: the log holds the cause.
+fn refused(refusal: &Refusal) -> CallError<AskErrorOwned> {
+    match refusal {
+        Refusal::Query(QueryError::Store(cause) | QueryError::Open { source: cause, .. }) => {
             marks::not_read(cause);
             Error::internal("the project could not be read".to_owned()).into()
         }
-        _ => CallError::Api(AskErrorOwned::NoAnswer { why: why(&error.to_string()) }),
+        Refusal::NotAQuestion(error) => CallError::Api(AskErrorOwned::NotAQuestion { why: why(&error.to_string()) }),
+        Refusal::TooLong => CallError::Api(AskErrorOwned::TooLong),
+        Refusal::Query(_) | Refusal::OverBytes { .. } => CallError::Api(AskErrorOwned::NoAnswer { why: why(&refusal.to_string()) }),
     }
 }

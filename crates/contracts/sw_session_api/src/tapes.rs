@@ -21,7 +21,7 @@ pub trait TapesApi {
     /// Opens a sound file (WAV, FLAC) into the session as a run of the gathering tape, or of a tape of its own when
     /// `own_tape`, a track holding its samples, from `start` or else from now. A job reads it; the run joins its tape
     /// once read. A session without a disk refuses a file that does not fit its RAM limit with `NoRoom`, before
-    /// reading. An agent's path is relative to the app's sounds folder. A recording goes on meanwhile.
+    /// reading. An agent's relative path is looked up as `open_file` does. A recording goes on meanwhile.
     #[effect(edit)]
     fn open_sound(path: FilePath<'i>, start: Option<SessionTime>, own_tape: bool) -> Result<OpenedFile, SessionError>;
 
@@ -29,7 +29,8 @@ pub trait TapesApi {
     /// `open` does; a sound file (`.wav`, `.flac`) into the session, as `open_sound` does on the gathering tape, a
     /// large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header
     /// says (a Broadcast WAV's `bext` origination), else now. Any other extension is refused with `NotOpenable`. An
-    /// agent's path is relative to the app's folders (AI-9).
+    /// agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds
+    /// folder, then in the projects folder (AI-9).
     #[effect(edit)]
     fn open_file(path: FilePath<'i>, at: Option<SessionTime>, spill: Spill) -> Result<FileOpened, SessionError>;
 

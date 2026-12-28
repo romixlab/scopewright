@@ -29,7 +29,8 @@ reach (`sw_settings/src/agents.rs`), also those of an agent on another PC (AI-32
   the whole path. Only an export can have such a name (`sw_commands/src/reaching.rs`).
 - The section is used whole or not at all: one that a project file sets, or with a key this version does not know,
   is held, and an agent then reads and writes only inside the app's folders.
-- Layout export and import use the layouts folder (`sw_commands/src/layouts.rs`), sound files the sounds folder.
+- Layout export and import use the layouts folder (`sw_commands/src/layouts.rs`), sound files the sounds folder,
+  then the projects folder where only that one holds the file (`sw_commands/src/sound.rs`).
 - Project open and save-as use `<data>/projects`; a path without an extension gets `.wwt`. Without
   `agents.read_anywhere`, a project that refers to a project outside the folder (eventfull run references) does
   not open for an agent. The untitled projects stay out of an agent's reach whatever the settings: they hold other

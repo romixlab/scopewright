@@ -98,6 +98,8 @@ sw_chart_tracks = { workspace = true }
 sw_charts = { workspace = true }
 sw_charts_api = { workspace = true, features = ["local"] }
 sw_picture_api = { workspace = true, features = ["local"] }
+# the numbers of an answer as an agent reads them (AI-36)
+sw_questions = { workspace = true }
 sw_reader = { workspace = true }
 sw_report_api = { workspace = true, features = ["local"] }
 sw_script = { workspace = true }

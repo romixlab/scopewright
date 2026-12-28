@@ -126,3 +126,46 @@ async fn an_agents_file_stays_in_the_apps_folders_without_read_anywhere() {
     let reply = session.tapes().open_file(&agent, path("../bench.wwt"), None, Spill::Ask).await;
     assert_eq!(refused(reply), Some(SessionError::PathRefused), "a project outside");
 }
+
+/// An agent's relative path to a sound is looked up in the sounds folder, then in the projects folder, however far its
+/// reach goes; what lies in neither is `NotFound`.
+#[tokio::test(start_paused = true)]
+async fn an_agents_relative_sound_is_found_in_the_projects_folder() {
+    for read_anywhere in [true, false] {
+        let bench = Bench::on_files();
+        reach(&bench, (read_anywhere, false));
+        let folders = sw_paths::Folders::under(bench.root.path().to_owned());
+        for folder in [folders.sounds(), folders.projects()] {
+            std::fs::create_dir_all(folder).expect("the folder");
+        }
+        clip(&folders.projects().join("ice.wav"));
+        let session = bench.served.session();
+        for by in [Bench::agent(), crate::ended::far(&bench)] {
+            let reply = session.tapes().open_file(&by, path("ice.wav"), None, Spill::Ask).await;
+            let FileOpened::Sound(opened) = reply.expect("a sound beside the projects") else {
+                panic!("a sound; read anywhere: {read_anywhere}")
+            };
+            bench.read(opened).await;
+            let reply = session.tapes().open_file(&by, path("snow.wav"), None, Spill::Ask).await;
+            assert_eq!(refused(reply), Some(SessionError::NotFound), "in neither folder");
+        }
+    }
+}
+
+/// Of two sounds of one name the one in the sounds folder opens.
+#[tokio::test(start_paused = true)]
+async fn an_agents_relative_sound_is_first_the_one_in_the_sounds_folder() {
+    let bench = Bench::on_files();
+    let folders = sw_paths::Folders::under(bench.root.path().to_owned());
+    let samples: Vec<i64> = vec![0; 1920];
+    for (folder, day) in [(folders.sounds(), "2026-12-17"), (folders.projects(), "2026-12-18")] {
+        std::fs::create_dir_all(&folder).expect("the folder");
+        let clip = Clip { rate: 192_000, bytes: 2 };
+        clip.bwf(&folder.join("take.wav"), &samples, (day, "00:00:01")).expect("written");
+    }
+    let session = bench.served.session();
+    let made = session.tapes().file_time(&Bench::agent(), path("take.wav")).await;
+    let made = made.expect("a time").expect("a date");
+    // The bench's session starts 2026-12-17 00:00 UTC.
+    assert_eq!(made.at, SessionTime::new(Nanos::new(1_000_000_000)), "the one of the sounds folder");
+}

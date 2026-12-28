@@ -3,8 +3,9 @@
 //!
 //! The file is read in pure Rust ([sw_sound]) by a job ([crate::reading]), its samples written on a series track of
 //! its run, which then closes; the store holds the sound from then on, so a saved project keeps it without the file.
-//! A person's path is used as given. An agent's is relative to the app's sounds folder, and reaches any file the user
-//! can read while the setting `agents.read_anywhere` is on, else only the folder (AI-9).
+//! A person's path is used as given. An agent's is looked up in the app's sounds folder, then in its projects folder
+//! ([folder_of]), and reaches any file the user can read while the setting `agents.read_anywhere` is on, else only
+//! these folders (AI-9).
 //! A file at least as large as the setting `session.new_tape_offer_bytes` that joins the gathering tape is offered a
 //! tape of its own. A session without a disk refuses a file whose samples do not fit its RAM limit, before reading.
 
@@ -186,13 +187,32 @@ pub(crate) fn on_session(utc: Nanos<i64>, wall_zero: Tick) -> Option<SessionTime
     Some(SessionTime::new(Nanos::new(utc.get().checked_sub(wall_zero.0)?)))
 }
 
-/// The sound file `path` names for the caller, as [named_file] does.
+/// The sound file `path` names for the caller, as [named_file] does in the folder [folder_of] finds.
 pub(crate) fn sound_file(process: &Process, cx: &CallContext, path: &str) -> Reply<PathBuf> {
-    named_file(process, cx, Folders::sounds, path)
+    named_file(process, cx, |folders| folder_of(folders, process.actors.reach(), path), path)
+}
+
+/// The folder where the relative `path` of a sound is looked up for a caller who is no person: the sounds folder, or the
+/// projects folder where only that one holds the file. What is only for the person there counts as not there.
+pub(crate) fn folder_of(folders: &Folders, reach: sw_actors::Reach, path: &str) -> PathBuf {
+    let found = |folder: &Path| {
+        let file = sw_actors::confine(sw_api_types::ActorKind::Agent, (reach, sw_actors::Access::Read), folder, path).ok()?;
+        file.is_file().then_some(file)
+    };
+    let (sounds, projects) = (folders.sounds(), folders.projects());
+    if found(&sounds).is_some() {
+        return sounds;
+    }
+    let is_open_to_agents = |file: PathBuf| !crate::project::is_the_persons(folders, &file).unwrap_or(true);
+    if found(&projects).is_some_and(is_open_to_agents) {
+        projects
+    } else {
+        sounds
+    }
 }
 
 /// The file `path` names for the caller: a person's as given, an agent's as its reach allows a read, from its `folder` on.
-pub(crate) fn named_file(process: &Process, cx: &CallContext, folder: fn(&Folders) -> PathBuf, path: &str) -> Reply<PathBuf> {
+pub(crate) fn named_file(process: &Process, cx: &CallContext, folder: impl FnOnce(&Folders) -> PathBuf, path: &str) -> Reply<PathBuf> {
     let me = process
         .actors
         .me(sw_session_host::calls::connection(cx))
