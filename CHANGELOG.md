@@ -306,7 +306,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - An agent's relative path to a sound is also found in the projects folder (AI-9).
 - An agent's `batch` stops at a command that answers an error, not only at one not run (AI-2).
 - Logged items that a crash left in the live log alone are kept when the recording goes on (PLAT-20).
-- A start page of one's own can move the view of its page and filter CAN frames by their identifiers (SCR-13).
+- A start page of one's own can move the view of its page and filter CAN frames by identifier (SCR-13).
 - `scopewright check` no longer says of a check that starts or ends just then that it did not run (SCR-13).
 - A check asked for again just as it starts runs once more, with its newest settings (SCR-13).
 - A check keeps its result when its entry or its lane comes just as the results are read (SCR-13).
