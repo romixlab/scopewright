@@ -2,7 +2,7 @@
 //! actor.
 
 use crate::registry::Connection;
-use crate::{Actors, State, is_far};
+use crate::state::{Actors, State, is_far};
 use sw_api_types::ActorId;
 
 /// The actors a caller sees, with their grants and approvals, and may stop.

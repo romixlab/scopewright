@@ -7,6 +7,7 @@
 //! clock and no transport.
 
 mod approvals;
+mod call;
 mod data;
 mod far;
 mod grants;
@@ -20,10 +21,13 @@ mod registry;
 mod ruling;
 mod scripts;
 mod seen;
+mod state;
+mod texts;
 mod tile;
 mod watch;
 
 pub use approvals::{Settled, Waiter};
+pub use call::{ArgsShown, Call, Rights};
 pub use data::{
     DataCall, DataFrom, DataReason, DataRules, asks, is_decided, is_settled, makers, question, quoted, removes, replaces_result, takes_in,
 };
@@ -36,129 +40,27 @@ pub use places::Bound;
 pub use policy::{Device, PERSON_ASKED, counted, counted_for, default_policy};
 pub use project::{Named, Nth, ProjectKey};
 pub use registry::{ACTORS_KEPT_MAX, Arrival, CONNECTIONS_PER_ACTOR_MAX, Connection, JoinError, Joining, actor_id};
-pub use ruling::{ArgsShown, Call, Refusal, Rights, Ruling, clipped, head};
+pub use ruling::{Refusal, Ruling};
 pub use scripts::{LISTED_MAX, Trust};
 pub use seen::Seen;
+pub use state::{APPROVAL_WAIT_DEFAULT, Actors, Settings};
+pub use texts::{clipped, head};
 pub use tile::Tile;
 pub use watch::{Follower, Moved, WATCHERS_MAX, WatchersFull, Watching};
 
-use std::sync::{Mutex, MutexGuard};
+use state::{State, actor, is_far, person, withdraw};
 use std::task::Waker;
 use sw_actors_api::{ACTORS_MAX, ActorsError, ApprovalFilter};
 use sw_api_types::{
-    ActorId, ActorInfoOwned, ActorKind, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, Face, GrantId, GrantOwned,
-    GrantSpecOwned, PolicyOwned, REASON_MAX, SessionSpan, SessionTime,
+    ActorId, ActorInfoOwned, ActorKind, AnswerOwned, ApprovalId, ApprovalOwned, ApprovalStateOwned, Effects, GrantId, GrantOwned,
+    GrantSpecOwned, PolicyOwned, REASON_MAX, SessionTime,
 };
 use ww_api::prelude::MaxLen;
-use ww_si::Nanos;
 
 /// Most connections the actors are on at once.
 pub const CONNECTIONS_MAX: usize = ACTORS_MAX * CONNECTIONS_PER_ACTOR_MAX;
 
-/// How long a held call waits for a person by default: five minutes.
-pub const APPROVAL_WAIT_DEFAULT: SessionSpan = Nanos::new(300_000_000_000);
-
-/// The settings of the actors.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub struct Settings {
-    /// How long a held call waits for a person's answer before it is refused.
-    pub approval_wait: SessionSpan,
-    /// Most actors connected at once, at most [ACTORS_MAX].
-    pub connected_max: usize,
-}
-
-impl Default for Settings {
-    fn default() -> Self {
-        Self { approval_wait: APPROVAL_WAIT_DEFAULT, connected_max: ACTORS_MAX }
-    }
-}
-
-/// The actors of the process, the policy, the grants and the approvals.
-pub struct Actors {
-    state: Mutex<State>,
-    settings: Settings,
-    watch: watch::Watch,
-}
-
-struct State {
-    registry: registry::Registry,
-    rules: policy::Rules,
-    /// The policy changed since [State::take_moved].
-    policy_moved: bool,
-    grants: grants::Grants,
-    /// The grants kept on this PC.
-    kept: kept::Kept,
-    /// The scripts that run, and on whose behalf.
-    scripts: scripts::Scripts,
-    approvals: approvals::Approvals,
-    /// The questions a person refused lately.
-    refusals: refusals::Refusals,
-    /// The device each role has or had last.
-    places: places::Places,
-    /// How far an agent's or a tool's file paths reach.
-    reach: Reach,
-    /// Hears what moves.
-    follower: Option<Follower>,
-}
-
-impl State {
-    /// What moved since the last call.
-    fn take_moved(&mut self) -> Vec<Moved> {
-        let policy = std::mem::take(&mut self.policy_moved);
-        let actors = self.registry.take_moved() || policy;
-        let grants = self.grants.take_moved();
-        let approvals = self.approvals.take_moved().into_iter().map(Moved::Approval);
-        actors
-            .then_some(Moved::Actors)
-            .into_iter()
-            .chain(grants.then_some(Moved::Grants))
-            .chain(approvals)
-            .collect()
-    }
-}
-
 impl Actors {
-    /// The actors with the person `name` at the app's own windows ([Connection::LOCAL]), under the default policy.
-    pub fn new(name: &str, settings: Settings, now: SessionTime) -> Result<Self, JoinError> {
-        let mut state = State {
-            registry: registry::Registry::default(),
-            rules: policy::Rules::new(default_policy(), |_| None),
-            policy_moved: false,
-            grants: grants::Grants::default(),
-            kept: kept::Kept::default(),
-            scripts: scripts::Scripts::default(),
-            approvals: approvals::Approvals::default(),
-            refusals: refusals::Refusals::default(),
-            places: places::Places::default(),
-            reach: Reach::default(),
-            follower: None,
-        };
-        let person = Joining { name, kind: ActorKind::Person, face: Face::Ui, client: None };
-        state.registry.join(Connection::LOCAL, &person, settings.connected_max.min(ACTORS_MAX), now)?;
-        // Nobody follows yet.
-        state.take_moved();
-        Ok(Self {
-            state: Mutex::new(state),
-            settings,
-            watch: watch::Watch::default(),
-        })
-    }
-
-    fn lock(&self) -> MutexGuard<'_, State> {
-        self.state.lock().expect("a panic while the actors were held poisoned them")
-    }
-
-    /// Runs `change` on the state, and tells what moved in it after the lock is let go.
-    fn change<R>(&self, change: impl FnOnce(&mut State) -> R) -> R {
-        let (out, moved, follower) = {
-            let mut state = self.lock();
-            let out = change(&mut state);
-            (out, state.take_moved(), state.follower.clone())
-        };
-        self.watch.tell(&moved, follower.as_ref());
-        out
-    }
-
     /// Calls `follower` with each thing that moves from now on, the actors free for what it asks back; it replaces
     /// the one given before. A grant that ends at a time moves when the grants are next looked at.
     pub fn follow(&self, follower: Follower) {
@@ -329,6 +231,14 @@ impl Actors {
         })
     }
 
+    /// Ends what was allowed or asked for `project`, which closes: its grants, and the calls that wait for it.
+    pub fn project_closed(&self, project: ProjectKey) {
+        self.change(|state: &mut State| {
+            state.grants.end_project(project);
+            state.approvals.end_project(project);
+        });
+    }
+
     /// Approvals, newest first.
     pub fn approvals(&self, filter: ApprovalFilter, now: SessionTime) -> Vec<ApprovalOwned> {
         self.change(|state| state.approvals.list(filter.actor, filter.pending, now))
@@ -435,17 +345,6 @@ impl Actors {
     }
 }
 
-/// Whether the caller on `connection` is an agent on another PC or its script.
-fn is_far(state: &State, connection: Connection) -> bool {
-    let actor = state.registry.on(connection);
-    state.registry.is_far(connection) || actor.is_some_and(|actor| state.scripts.is_far(actor.id))
-}
-
-/// `text` as a text of at most `MAX` bytes, `None` for a longer one.
-fn fit<const MAX: usize>(text: &str) -> Option<MaxLen<String, MAX>> {
-    MaxLen::new(text.to_owned()).ok()
-}
-
 /// Unbinds `connection`, and withdraws what [Actors::leave] says.
 fn unbind(state: &mut State, connection: Connection) {
     withdraw(state, &state.approvals.pending_of(connection, &[]));
@@ -458,15 +357,6 @@ fn unbind(state: &mut State, connection: Connection) {
         state.scripts.left(id);
     }
     state.scripts.ended(id);
-}
-
-/// Withdraws `approvals`, whose callers gave them up.
-fn withdraw(state: &mut State, approvals: &[ApprovalId]) {
-    for approval in approvals {
-        if let Some((question, asked)) = state.approvals.withdraw(*approval) {
-            state.refusals.taken_back(question, asked);
-        }
-    }
 }
 
 /// Ends the grants of the agent or tool `id` and of the scripts it started, and settles their open
@@ -504,21 +394,6 @@ fn refuse(
     let taken = state.approvals.settle(approval, ApprovalStateOwned::Refused { by, why }, settled)?;
     state.refusals.refused(taken.question, now);
     Ok(())
-}
-
-/// The actor on `caller`.
-fn actor(state: &State, caller: Connection) -> Result<ActorId, ActorsError> {
-    state.registry.on(caller).map(|a| a.id).ok_or(ActorsError::UnknownActor)
-}
-
-/// The person on `caller`; an agent or a tool is refused.
-fn person(state: &State, caller: Connection) -> Result<ActorId, ActorsError> {
-    let info = state.registry.on(caller).ok_or(ActorsError::UnknownActor)?;
-    if info.kind == ActorKind::Person {
-        Ok(info.id)
-    } else {
-        Err(ActorsError::NotAPerson)
-    }
 }
 
 #[cfg(test)]

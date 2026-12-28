@@ -1,6 +1,5 @@
 //! The project a call, a grant or an approval is for: what is allowed in one project counts in no other.
 
-use crate::{Actors, State};
 use sw_api_types::SessionId;
 
 /// Which of the projects of a session it is, in the order they were open in it: the only session of the process goes on
@@ -53,16 +52,6 @@ pub struct Named<'a> {
     pub key: ProjectKey,
     /// Its name.
     pub name: &'a str,
-}
-
-impl Actors {
-    /// Ends what was allowed or asked for `project`, which closes: its grants, and the calls that wait for it.
-    pub fn project_closed(&self, project: ProjectKey) {
-        self.change(|state: &mut State| {
-            state.grants.end_project(project);
-            state.approvals.end_project(project);
-        });
-    }
 }
 
 #[cfg(test)]

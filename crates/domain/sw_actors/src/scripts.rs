@@ -9,7 +9,7 @@
 use crate::far::{self, FarText};
 use crate::policy::{self, Decided, Device};
 use crate::registry::{Connection, JoinError, Joining, Registry};
-use crate::{Actors, State};
+use crate::state::{Actors, State};
 use std::collections::VecDeque;
 use sw_actors_api::ACTORS_MAX;
 use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, Decision, Effects, Face, SessionTime};

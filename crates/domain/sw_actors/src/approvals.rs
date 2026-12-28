@@ -4,7 +4,7 @@ use crate::kept::Scope;
 use crate::project::ProjectKey;
 use crate::refusals::Question;
 use crate::registry::Connection;
-use crate::ruling::clipped;
+use crate::texts::clipped;
 use futures_channel::oneshot;
 use sw_actors_api::{APPROVALS_MAX, ActorsError};
 use sw_api_types::{
