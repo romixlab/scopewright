@@ -21,7 +21,7 @@ use ww_snapshots::Resolver;
 /// The snapshots a build of this workspace sees, from its `Cargo.lock` only.
 static SNAPSHOTS: LazyLock<Resolver> = LazyLock::new(|| Resolver::offline(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")));
 /// A frame at 60 frames a second.
-const FRAME: Micros<u32> = Micros::new(16_667);
+pub(crate) const FRAME: Micros<u32> = Micros::new(16_667);
 /// Where the first scene of the demo begins on the timeline: not at 0, as on a clock that ran before.
 const BASE: i64 = 100_000_000_000;
 /// How far the view of a script may be from that of the loop: the rounding of a time to whole nanoseconds.
@@ -34,17 +34,17 @@ const ROOM: f64 = 0.05;
 const GLIDE: &str = "300 ms";
 
 /// One frame of the loop.
-struct Frame {
+pub(crate) struct Frame {
     /// Into the loop, in nanoseconds.
-    at: i64,
+    pub(crate) at: i64,
     camera: Camera,
     /// The span the loop marks, from the start of the scene.
     mark: Option<(i64, i64)>,
-    lanes: usize,
+    pub(crate) lanes: usize,
 }
 
 /// Every frame of the loop until its rest.
-static LOOP: LazyLock<Vec<Frame>> = LazyLock::new(|| {
+pub(crate) static LOOP: LazyLock<Vec<Frame>> = LazyLock::new(|| {
     let mut director = Director::new(Some(&SNAPSHOTS));
     let end = TOUR.iter().map(|part| part.to).max().expect("the tour has parts");
     let mut frames = Vec::new();
@@ -62,7 +62,7 @@ static LOOP: LazyLock<Vec<Frame>> = LazyLock::new(|| {
     }
 });
 
-fn nanos(at: Micros<u32>) -> i64 {
+pub(crate) fn nanos(at: Micros<u32>) -> i64 {
     i64::from(at.get()) * 1_000
 }
 
@@ -70,11 +70,11 @@ fn time(at: i64) -> Value {
     Value::Time(SessionTime::new(Nanos::new(at)))
 }
 
-fn quantity(of: &str) -> Value {
+pub(crate) fn quantity(of: &str) -> Value {
     Value::quantity(parse_quantity(of, None).expect("a quantity"))
 }
 
-fn stretch(part: TourPart) -> TourStretch {
+pub(crate) fn stretch(part: TourPart) -> TourStretch {
     TOUR.into_iter().find(|stretch| stretch.part == part).expect("a part of the tour")
 }
 
@@ -131,7 +131,7 @@ fn calls_at(script: Shipped, part: TourPart, heads: &[(i64, bool)]) -> Vec<Vec<C
     told
 }
 
-fn args(call: &Call) -> &[Value] {
+pub(crate) fn args(call: &Call) -> &[Value] {
     match &call.op {
         Op::Call(Args::Positional(args)) => args,
         other => panic!("a call with its arguments in order: {other:?}"),
@@ -166,27 +166,35 @@ fn check_follows_the_loop(script: Shipped, part: TourPart, frames: &[&Frame]) {
     let heads: Vec<_> = frames.iter().map(|frame| (frame.at, true)).collect();
     let mut was_whole = false;
     for (frame, calls) in frames.iter().zip(calls_at(script, part, &heads)) {
-        let glides: Vec<_> = calls.iter().filter(|call| call.path == "view.glide").map(args).collect();
-        let (expected, during, is_whole) = match frame.camera {
-            Camera::Follow => (follows(frame.at - start), "0 ms", false),
-            Camera::Show(span) => ((span.start().0, span.end().0), "0 ms", false),
-            Camera::Fit(span) => ((span.start().0, span.end().0), GLIDE, true),
-        };
-        let at = format!("{} at {} ms of the loop", script.name, frame.at / 1_000_000);
-        if is_whole && was_whole {
-            assert!(glides.is_empty(), "{at}: it glides on");
-            continue;
-        }
-        was_whole = is_whole;
-        let [glide] = glides.as_slice() else {
-            panic!("{at}: one move, not {glides:?}")
-        };
-        let (from, to) = range(&glide[0]);
-        let (from, to) = (from - BASE - start, to - BASE - start);
-        let is_near = (from - expected.0).abs() <= ROUNDING && (to - expected.1).abs() <= ROUNDING;
-        assert!(is_near, "{at}: {from} to {to}, not {expected:?}");
-        assert_eq!(glide[1], quantity(during), "{at}");
+        was_whole = check_moves((script.name, &calls), frame, (BASE, start), was_whole);
     }
+}
+
+/// Checks that `calls`, which the script `name` makes at `frame` of the loop, move the view as the loop does there; whether it
+/// shows a whole recording then, `was_whole` whether it did at the frame before. The loop begins at `base`, and the scene shown
+/// `start` later.
+#[track_caller]
+pub(crate) fn check_moves((name, calls): (&str, &[Call]), frame: &Frame, (base, start): (i64, i64), was_whole: bool) -> bool {
+    let glides: Vec<_> = calls.iter().filter(|call| call.path == "view.glide").map(args).collect();
+    let (expected, during, is_whole) = match frame.camera {
+        Camera::Follow => (follows(frame.at - start), "0 ms", false),
+        Camera::Show(span) => ((span.start().0, span.end().0), "0 ms", false),
+        Camera::Fit(span) => ((span.start().0, span.end().0), GLIDE, true),
+    };
+    let at = format!("{name} at {} ms of the loop", frame.at / 1_000_000);
+    if is_whole && was_whole {
+        assert!(glides.is_empty(), "{at}: it glides on");
+        return true;
+    }
+    let [glide] = glides.as_slice() else {
+        panic!("{at}: one move, not {glides:?}")
+    };
+    let (from, to) = range(&glide[0]);
+    let (from, to) = (from - base - start, to - base - start);
+    let is_near = (from - expected.0).abs() <= ROUNDING && (to - expected.1).abs() <= ROUNDING;
+    assert!(is_near, "{at}: {from} to {to}, not {expected:?}");
+    assert_eq!(glide[1], quantity(during), "{at}");
+    is_whole
 }
 
 /// The scripts that move the view, each with its part.

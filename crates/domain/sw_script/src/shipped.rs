@@ -29,7 +29,26 @@ pub const TOUR_XY: Shipped = Shipped { name: "tour XY view", text: include_str!(
 /// The view over the demo's CAN frames.
 pub const TOUR_CAN: Shipped = Shipped { name: "tour CAN", text: include_str!("tour/can.rhai") };
 /// The data of the demo: every track the tour shows, made and filled.
-pub const DEMO_DATA: Shipped = Shipped { name: "demo data", text: include_str!("tour/data.rhai") };
+pub const DEMO_DATA: Shipped = Shipped {
+    name: "demo data",
+    text: concat!(
+        include_str!("tour/data_begin.rhai"),
+        include_str!("tour/shape.rhai"),
+        include_str!("tour/data.rhai")
+    ),
+};
+/// The start page that comes with the app (PLAT-56), as a script: the scenes of the start page's demo loop, made and shown within
+/// the closed list of a start page. The person's own page begins as a copy of it.
+///
+/// It is not one of [SHIPPED]: it plays on the stage alone, and on the timeline it is a script like any other.
+pub const START_PAGE: Shipped = Shipped {
+    name: "start page",
+    text: concat!(
+        include_str!("tour/start_begin.rhai"),
+        include_str!("tour/shape.rhai"),
+        include_str!("tour/start.rhai")
+    ),
+};
 
 /// Every script that comes with the app and plays without a question.
 pub const SHIPPED: [Shipped; 7] = [TOUR_WORD, TOUR_MARK, TOUR_SOUND, TOUR_PWM, TOUR_XY, TOUR_CAN, DEMO_DATA];
@@ -56,7 +75,7 @@ pub fn is_shipped_hash(hash: TextHash) -> bool {
 
 #[cfg(test)]
 mod tests {
-    use super::{SHIPPED, TOUR_ALSO, TextHash, is_shipped, is_shipped_hash};
+    use super::{DEMO_DATA, SHIPPED, START_PAGE, TOUR_ALSO, TextHash, is_shipped, is_shipped_hash};
     use crate::known::Known;
     use crate::unasked::UNASKED;
     use std::collections::BTreeSet;
@@ -89,6 +108,17 @@ mod tests {
         for script in SHIPPED {
             assert!(script.name.len() <= SCRIPT_NAME_MAX && script.text.len() <= SCRIPT_TEXT_MAX, "{}", script.name);
         }
+    }
+
+    #[test]
+    fn the_start_page_fits_a_project_and_asks_on_the_timeline() {
+        assert!(START_PAGE.name.len() <= SCRIPT_NAME_MAX && START_PAGE.text.len() <= SCRIPT_TEXT_MAX);
+        assert!(!is_shipped(START_PAGE.text));
+        assert_eq!(
+            crate::head::head(START_PAGE.text),
+            crate::head::head(DEMO_DATA.text),
+            "both name the version they are for"
+        );
     }
 
     /// Another command here is a decision: the tour plays without a question.

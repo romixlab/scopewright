@@ -21,7 +21,10 @@ pub(crate) enum Look {
     /// It was drawn.
     Shown,
     /// It is to start from its beginning.
-    Anew,
+    Anew {
+        /// It is held there until Play.
+        is_held: bool,
+    },
     /// The script stopped.
     Stopped(StageStop),
 }
@@ -32,6 +35,8 @@ pub(crate) struct StageView {
     /// The widgets over the session of this pass.
     pass: Option<Pass>,
     timelines: Timelines,
+    /// It is held because its window is minimized, not by the person.
+    rests: bool,
 }
 
 impl StageView {
@@ -42,15 +47,28 @@ impl StageView {
             stage: commands.play_start_page(text.to_owned(), move || ctx.request_repaint()),
             pass: None,
             timelines,
+            rests: false,
         }
     }
 
+    /// Whether the person holds it.
     pub(crate) fn is_paused(&self) -> bool {
-        self.stage.is_paused()
+        self.stage.is_paused() && !self.rests
     }
 
-    pub(crate) fn pause(&self, is_paused: bool) {
+    pub(crate) fn pause(&mut self, is_paused: bool) {
+        self.rests = false;
         self.stage.pause(is_paused);
+    }
+
+    /// Holds it while its window is minimized, when it plays, and lets it go on after.
+    pub(crate) fn rest(&mut self, is_minimized: bool) {
+        if is_minimized && !self.stage.is_paused() {
+            self.pause(true);
+            self.rests = true;
+        } else if !is_minimized && self.rests {
+            self.pause(false);
+        }
     }
 
     /// Draws it in `area` of `ui`. Its widgets call on `runtime` and draw as those of the window `home`.

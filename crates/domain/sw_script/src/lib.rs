@@ -46,6 +46,8 @@ pub mod shipped;
 pub mod signals;
 mod since;
 pub mod stays;
+#[cfg(any(test, feature = "test-support"))]
+mod stepped;
 pub mod stopping;
 pub mod store;
 pub mod table;
@@ -70,6 +72,8 @@ pub use pace::{Allowance, Pace, Share};
 pub use run::{AtEnd, NewRun, RunOf, Runs, StartError, Started, Time};
 pub use run_host::RunHost;
 pub use safe::Safe;
+#[cfg(any(test, feature = "test-support"))]
+pub use stepped::{AtLast, Pacing, Stepped};
 pub use stopping::Closing;
 pub use store::Store;
 pub use table::{Command, CommandKind, Found, Table};

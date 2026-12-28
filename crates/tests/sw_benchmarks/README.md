@@ -31,7 +31,8 @@ Time of all 60 calls, `dev` profile, x86_64 build PC under other load, 25 Dec 20
 ```sh
 cargo build --release -p sw_worker -p sw_benchmarks
 target/release/sw_benchmarks demo          # opens the demo
-target/release/sw_benchmarks engine FILE   # the script of FILE by itself, without a rebuild
+# the script by itself from the files of its text, without a rebuild
+target/release/sw_benchmarks engine crates/domain/sw_script/src/tour/{data_begin,shape,data}.rhai
 ```
 
 `session.demo` opened 5 times, with the tour of the demo as scripts. Its tracks come from the Rust scenes, or from the script
@@ -59,3 +60,15 @@ What made the difference:
 | The scenes | one after another | side by side |
 | Levels of digital lines | unpacked under the lock of the tapes | unpacked before it |
 | The analyses of the sound and the CAN frames | after the last scene | beside the scenes still made |
+
+## The start page
+
+```sh
+target/release/sw_benchmarks start
+```
+
+A round of the shipped start page, 60 s in frames of 16.667 ms, 5 times at once and not at the speed it plays at: the loop written in
+Rust against the script `start page` in the app's own process. Both write the same data. The script writes it through the app's
+commands, but its calls that move the view and open the XY view are answered at once, because no window draws them.
+
+No numbers are kept here yet.

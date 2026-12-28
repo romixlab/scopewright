@@ -7786,6 +7786,7 @@ dependencies = [
  "sw_capture_api",
  "sw_commands",
  "sw_decode_api",
+ "sw_demo",
  "sw_panels",
  "sw_script",
  "sw_script_api",
@@ -7799,6 +7800,7 @@ dependencies = [
  "ww_api",
  "ww_quantity",
  "ww_si",
+ "ww_snapshots",
 ]
 
 [[package]]
@@ -10504,6 +10506,7 @@ dependencies = [
  "sw_panels",
  "sw_paths",
  "sw_record_testkit",
+ "sw_script",
  "sw_script_rhai",
  "sw_script_track_ui",
  "sw_session_host",

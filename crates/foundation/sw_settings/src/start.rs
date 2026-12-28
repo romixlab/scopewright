@@ -11,8 +11,9 @@ pub struct StartSettings {
     pub page: StartPlays,
     /// The switch of older versions: `false` shows the plain page whatever `start.page` says.
     pub demo_loop: bool,
-    /// Opens the demo project with its tour as scripts on the timeline, which play as the start page's demo does. Off: the
-    /// project opens without a tour. A browser runs no scripts and opens it without one.
+    /// Opens the demo project with its tour as scripts on the timeline, and plays the shipped start page as a script too. Off:
+    /// the project opens without a tour, and the start page plays the demo built into the app. A browser runs no scripts: there
+    /// it is as if off.
     pub script_tour: bool,
 }
 

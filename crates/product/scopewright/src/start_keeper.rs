@@ -74,6 +74,7 @@ impl Kept {
         StartShows {
             plays,
             own: held.own.as_ref().ok().cloned().flatten(),
+            shipped: None,
             held: held.why.clone(),
             no_scripts: commands.no_scripts(),
         }

@@ -19,6 +19,8 @@ code:
   - crates/domain/sw_script/src/shipped.rs
   - crates/domain/sw_script/src/tour/word.rhai
   - crates/domain/sw_script/src/tour/data.rhai
+  - crates/domain/sw_script/src/tour/shape.rhai
+  - crates/domain/sw_script/src/tour/start.rhai
   - crates/domain/sw_demo/src/tour.rs
   - crates/domain/sw_script_track/src/lib.rs
   - crates/domain/sw_script_track/src/whereabouts.rs
@@ -55,6 +57,8 @@ tests:
   - crates/product/scopewright/tests/it/notices.rs
   - crates/product/scopewright/tests/it/script_tour.rs
   - crates/domain/sw_script_rhai/tests/it/start_page.rs
+  - crates/domain/sw_script_rhai/tests/it/start_loop.rs
+  - crates/ui/sw_timeline_ui/tests/it/start_script.rs
   - crates/product/scopewright/tests/it/start_page.rs
 related: [SCR-1, TL-286, AI-1, PLAT-8, PLAT-56, PLAT-60]
 ---
@@ -117,6 +121,20 @@ page") and chooses between one's own, the shipped and the plain page.
 - After two starts with it that reached no working window the plain page shows and says so.
 - The choice and the text belong to this PC. No project can set them, so nothing that came with a file runs by itself.
 - The web build shows one's own page as off, with the reason.
+
+The shipped start page is a script too, `start page`, of the same closed list. "Design my start page" opens a copy of it while this
+PC has no own page. With the setting `start.script_tour` on, "Shipped start page" plays it in place of the loop written in Rust
+(PLAT-56). A browser runs no scripts and always plays the loop.
+
+- It makes the loop's tracks as if they were recorded, starts the same analyses, and moves the view along the same places. A test
+  compares both at every frame of a round.
+- A round takes 60 s. The first round makes the data. The later ones move the view over the same data, because a start page has room
+  for 64 tracks and 64 MB. After 5 minutes it starts anew in another session.
+- Stop puts it back to its start, held there until Play. A minimized window holds it. A script that fails leaves the plain page
+  with one line that says where, and the loop does not take its place.
+- What the loop shows and the script does not: the mark on the column the view dives into, because `view.select` is not on the closed
+  list; the spectrogram painted over 2 s, which the script shows at once; and the plain page during the 3 s of rest, in which the last
+  picture stands. No command sets the heights and value ranges of lanes, so they are those of any project.
 
 The demo project (PLAT-60) can bring the tour of the start page's loop as scripts. The setting `start.script_tour`, off by
 default, opens it so on the desktop. The loop itself stays as it is, on the desktop and on the web, and the web opens the demo
@@ -184,4 +202,4 @@ build without a language for scripts the Rust scenes write the tracks, as with t
 back. Tracks, comments and other scripts stay, and undo takes each step back. A changed copy of a script asks as any project's does.
 
 Missing: scripts prepared ahead of their time; scripts that a project carries; the demo's
-data kept for its next opening, the tour as the demo's default, and the shipped start page as a script: until then a design begins from a small sample.
+data kept for its next opening, the tour and the script of the start page as the default.

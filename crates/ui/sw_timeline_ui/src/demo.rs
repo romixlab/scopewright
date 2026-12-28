@@ -165,6 +165,11 @@ impl Loop {
         says_over(ctx, session.id, self.playing.is_some());
     }
 
+    /// Ends the loop: a script is the start page in its place.
+    pub(crate) fn end(&mut self) {
+        self.playing = None;
+    }
+
     /// Whether the loop plays, at rest or paused included.
     pub(crate) fn plays(&self) -> bool {
         self.playing.is_some()

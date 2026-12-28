@@ -22,5 +22,5 @@ pub use ask::commands_list;
 pub use model::{create, create_as};
 pub use quit::{QuitScripts, QuitStep, left_on_text};
 pub use start::{STAGE, TRY, USE, design, try_out};
-pub use sw_script::unasked::SAMPLE as START_SAMPLE;
+pub use sw_script::shipped::START_PAGE;
 pub use widget::{SCRIPT, ScriptWidget};

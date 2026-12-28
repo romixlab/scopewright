@@ -24,6 +24,8 @@ sw_capture_api = { workspace = true, features = ["std"] }
 sw_commands = { workspace = true }
 sw_panels = { workspace = true }
 sw_decode_api = { workspace = true }
+# the start page's demo loop, beside its script
+sw_demo = { workspace = true }
 # the table of the commands for a script without a session
 # spirit-level: allow(C0015) a benchmark runs a script as its tests do
 sw_script = { workspace = true, features = ["test-support"] }
@@ -37,6 +39,8 @@ ve_widget = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_quantity = { workspace = true }
+# the API snapshots both read CAN frames with
+ww_snapshots = { workspace = true }
 ww_si = { workspace = true, features = ["std", "electrical", "time"] }
 
 [lints]

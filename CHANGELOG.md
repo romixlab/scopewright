@@ -39,6 +39,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `evenly` gives a script times, `rows_of` a list of maps, `next_column` a noise from a drawing (SCR-13).
 - Scripts give long lists of numbers to a command many times faster (SCR-13).
 - With `start.script_tour` on, the demo opens several times faster: its scenes are made side by side (SCR-13).
+- "Design my start page" opens a copy of the shipped start page as a script, to read and change (SCR-13).
+- With `start.script_tour` on, the shipped start page plays as a script in place of the built-in loop (SCR-13).
 - **Reset the demo** in a project tab's menu brings the demo's shipped scripts and their places back (SCR-13).
 - Example scripts for the timeline, a guide topic for agents, and a page about entries, benches, checks and triggers (SCR-13).
 - The agent cards start Claude, Codex, Gemini or a shell on any PC of the ssh settings too (AI-32).
@@ -289,6 +291,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - Logged items that a crash left in the live log alone are kept when the recording goes on (PLAT-20).
+- A start page of one's own can move the view of its page and filter CAN frames by their identifiers (SCR-13).
 - `scopewright check` no longer says of a check that starts or ends just then that it did not run (SCR-13).
 - The start page's menu stays open, and takes its click, while the page's lanes come (SCR-13).
 - The Meter panel's lanes keep their values over a dongle restart, start empty and draw back flow below zero (PWR-2).

@@ -19,6 +19,8 @@ const DESIGN: &str = "Design my start page";
 const OWN: &str = "My start page";
 const SHIPPED: &str = "Shipped start page";
 const PLAIN: &str = "Plain start page";
+/// What a page that is a script has over it.
+const ANEW: &str = "Play from the start";
 /// The label of the script tile's editor.
 const TEXT: &str = "Script text";
 /// The file of the own text in the app's folder.
@@ -40,6 +42,11 @@ fn at_home(folder: &Path, session: &TestSession) -> Harness<'static, Settled> {
 
 fn session() -> TestSession {
     TestSession::new("roman", [1; 16])
+}
+
+/// Has this PC play the shipped page as a script, or not.
+fn shipped_by_script(folder: &Path, script_tour: bool) {
+    std::fs::write(folder.join("scopewright.toml"), format!("[start]\nscript_tour = {script_tour}\n")).expect("the settings");
 }
 
 /// Writes `text` as the page this PC keeps, chosen.
@@ -74,6 +81,11 @@ fn a_start_page_is_designed_tried_and_used_and_the_others_chosen_again() {
         session.commands().start_tried().map(|tried| tried.number),
         Some(1),
         "the text to begin from plays at once"
+    );
+    assert_eq!(
+        session.commands().start_tried().map(|tried| tried.text.to_string()).as_deref(),
+        Some(sw_script_ui::START_PAGE.text),
+        "a copy of the shipped page"
     );
     until(&mut h, "a track of the page", |h| h.query_all_by_label("Lane settings").count() > 0);
     h.run_steps(4);
@@ -150,4 +162,29 @@ fn a_new_project_ends_the_own_page_with_its_process_and_its_session() {
         h.query_by_label(OWN_TITLE).is_none() && h.query_by_label(EMPTY_TITLE).is_some()
     });
     assert!(h.query_by_label("My clock").is_none(), "nothing of the page is left");
+}
+
+#[test]
+fn the_setting_plays_the_shipped_page_as_a_script() {
+    let folder = tempfile::tempdir().expect("a folder");
+    shipped_by_script(folder.path(), true);
+    let mut h = at_home(folder.path(), &session());
+    until(&mut h, "the script's first lane", |h| {
+        h.query_by_label(ANEW).is_some() && h.query_by_label("GPIO port").is_some()
+    });
+    h.get_by_label(DEMO_TITLE);
+    assert!(h.query_by_label(OWN_TITLE).is_none(), "it is not the person's");
+    pick(&mut h, PLAIN);
+    until(&mut h, "the plain page", |h| h.query_by_label(EMPTY_TITLE).is_some());
+    assert!(h.query_by_label(ANEW).is_none(), "the script ended");
+}
+
+#[test]
+fn without_the_setting_the_shipped_page_is_the_loop() {
+    let folder = tempfile::tempdir().expect("a folder");
+    shipped_by_script(folder.path(), false);
+    let mut h = at_home(folder.path(), &session());
+    until(&mut h, "the loop's first lane", |h| h.query_by_label("GPIO port").is_some());
+    h.get_by_label(DEMO_TITLE);
+    assert!(h.query_by_label(ANEW).is_none(), "no script plays");
 }

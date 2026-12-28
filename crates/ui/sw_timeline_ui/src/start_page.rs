@@ -8,7 +8,7 @@
 use crate::TimelinePanel;
 use crate::demo::{Loop, Scene, Session};
 use crate::hints::{self, Card};
-use crate::start_script::OwnPage;
+use crate::start_script::{Part, ScriptPage};
 use crate::transport::{self, Ask, State};
 use eventfull_timeline::active::{self, TimelineId};
 use eventfull_view::ViewState;
@@ -90,6 +90,19 @@ impl Shared {
             Across::of(ui.ctx()).wake(&viewers, Some(WindowId::of(ui.ctx())));
         }
         drew
+    }
+
+    /// Puts the loop to rest, as a script is the start page, and tells the other windows where that one's transport stands.
+    fn rest(&self, ctx: &egui::Context, state: Option<State>) {
+        locked(&self.demo).end();
+        let mut told = locked(&self.told);
+        let same = told.state == state && told.xy.is_none();
+        (told.state, told.xy) = (state, None);
+        let viewers = told.viewers.clone();
+        drop(told);
+        if !same {
+            Across::of(ctx).wake(&viewers, Some(WindowId::of(ctx)));
+        }
     }
 
     /// Leaves `ask`, a click on the transport beside another timeline, for the loop while it plays. `host` is the window
@@ -272,8 +285,8 @@ pub(crate) struct StartPage {
     turn: Turn,
     /// The demo's scene while this panel draws the loop.
     scene: Scene,
-    /// The person's own page while this panel draws it (SCR-13).
-    own: OwnPage,
+    /// The page as a script while this panel draws it (SCR-13).
+    script: ScriptPage,
     /// The panel shows none: it is part of one itself.
     is_off: bool,
 }
@@ -283,7 +296,7 @@ impl StartPage {
     /// stands.
     pub(crate) fn moved(&mut self) {
         self.scene = Scene::default();
-        self.own.end();
+        self.script.end();
     }
 
     /// Takes its turn over `session` in `ui`, `id` the panel's widget, and plays a frame of the demo loop if it shows
@@ -303,14 +316,24 @@ impl StartPage {
         self.turn = turn(ui.ctx(), session);
         if !matches!(self.turn, Turn::Hosts(_)) {
             self.scene = Scene::default();
-            self.own.end();
+            self.script.end();
         }
         match &self.turn {
             Turn::None => {
                 crate::demo_leave::says_over(ui.ctx(), session.id, false);
                 false
             }
-            Turn::Hosts(demo) => self.own.frame(ui, session, ask) || demo.frame(ui, id, (session, ask), (&mut self.scene, pointer)),
+            Turn::Hosts(demo) => {
+                let demo = Arc::clone(demo);
+                let part = self.script_frame(ui, session, (&demo, &mut *ask));
+                if part == Part::None {
+                    return demo.frame(ui, id, (session, ask), (&mut self.scene, pointer));
+                }
+                self.scene = Scene::default();
+                demo.rest(ui.ctx(), self.script.transport());
+                crate::demo_leave::says_over(ui.ctx(), session.id, self.script.plays_shipped());
+                part == Part::Drew
+            }
             Turn::Waits(Some((demo, host))) => {
                 demo.leave(ui.ctx(), *host, ask);
                 // the timeline that shows the page may be gone from another window, which does not say so
@@ -322,6 +345,13 @@ impl StartPage {
                 false
             }
         }
+    }
+
+    /// Plays a frame of the page as a script, which also takes what another timeline left for it in `demo`.
+    fn script_frame(&mut self, ui: &mut egui::Ui, session: &Session, (demo, ask): (&Shared, &mut Option<Ask>)) -> Part {
+        let mut left = self.script.transport().and_then(|_| locked(&demo.told).ask.take());
+        let ask = if left.is_some() { &mut left } else { ask };
+        self.script.frame(ui, session, ask)
     }
 
     /// The loop, while this panel shows the page.
@@ -339,8 +369,8 @@ impl StartPage {
 
     /// Where the transport of the session's loop stands, for the bottom bar; none while it does not play.
     pub(crate) fn transport(&self) -> Option<State> {
-        if let Some(own) = self.own.transport() {
-            return Some(own);
+        if let Some(script) = self.script.transport() {
+            return Some(script);
         }
         match &self.turn {
             Turn::Hosts(demo) | Turn::Waits(Some((demo, _))) => locked(&demo.told).state.clone(),
@@ -381,6 +411,11 @@ impl TimelinePanel {
     /// Time into the start page's demo loop while it plays here (PLAT-56); none once it stopped or before it began.
     pub fn demo_at(&self) -> Option<Micros<u32>> {
         self.start.hosted()?.at()
+    }
+
+    /// Whether the start page that is a script is paused (SCR-13); none while none plays here.
+    pub fn page_paused(&self) -> Option<bool> {
+        Some(self.start.script.transport()?.playing.is_none())
     }
 
     /// The span the demo loop's view shows, on its scene's clock (PLAT-57); none while no scene shows.

@@ -1,5 +1,6 @@
 //! What the start of the app gives the session: the settings read from their files.
 
+use std::sync::{Arc, LazyLock};
 use sw_commands::Commands;
 use ve_app::Shell;
 use ve_basics::StartupGuard;
@@ -11,6 +12,10 @@ use crate::arrange::Arrangements;
 use crate::report::Reports;
 use crate::settings::Layered;
 use sw_scene_ui::pictures::Pictures;
+
+/// The text of the shipped start page as a script, one for all frames.
+// spirit-level: allow(static-interior-mutability) written once, by its first reader
+static SHIPPED: LazyLock<Arc<str>> = LazyLock::new(|| sw_script_ui::START_PAGE.text.into());
 
 /// Gives `commands` what lays tiles out, takes pictures and makes reports in the windows of `cc`.
 pub(super) fn give_desks(cc: &WindowCx<'_>, commands: &Commands) -> (Arrangements, Pictures, Reports) {
@@ -92,11 +97,22 @@ impl super::App {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(kept) = &self.start_kept {
             kept.reached(ctx.input(|input| input.time));
-            sw_timeline_ui::give_start_page(ctx, kept.shows(plays, self.session.commands()));
+            let shows = kept.shows(plays, self.session.commands());
+            sw_timeline_ui::give_start_page(ctx, self.with_shipped(shows));
             return;
         }
         let no_scripts = self.session.commands().no_scripts();
-        sw_timeline_ui::give_start_page(ctx, sw_timeline_ui::StartShows { plays, own: None, held: None, no_scripts });
+        let shows = sw_timeline_ui::StartShows { plays, no_scripts, ..Default::default() };
+        sw_timeline_ui::give_start_page(ctx, self.with_shipped(shows));
+    }
+
+    /// `shows` with the shipped page as a script, where the setting `start.script_tour` asks for it and scripts run. Else the
+    /// shipped page is the demo loop, as in a browser.
+    fn with_shipped(&self, mut shows: sw_timeline_ui::StartShows) -> sw_timeline_ui::StartShows {
+        if self.values.now().start.script_tour && shows.no_scripts.is_none() {
+            shows.shipped = Some(SHIPPED.clone());
+        }
+        shows
     }
 }
 
