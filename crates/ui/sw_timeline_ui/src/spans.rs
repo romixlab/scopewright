@@ -1,7 +1,7 @@
 //! Analyse span of a selection's menu (TL-255): the span of session time selected, the name of each track's submenu and
 //! the call an entry sends. The entries of a result lane's span (TL-361): the calls that give it another or show it.
 
-use crate::analyse::{COMPUTE_AGAIN, Call, Done, spectrum_view};
+use crate::analysis_calls::{COMPUTE_AGAIN, Call, Done, spectrum_view};
 use crate::place::session_span;
 use sw_api::Caller;
 #[cfg(not(target_arch = "wasm32"))]

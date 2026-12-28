@@ -3,7 +3,7 @@
 //! with it. Such a track's own menu holds Compute for the runs placed on its input later (TL-244) and Remove. What the
 //! menus offer is `sw_jobs::operator`; this module only sends the chosen command.
 
-use crate::analyse::{Analysis, Call, Done, compute_or_remove};
+use crate::analysis_calls::{Analysis, Call, Done, compute_or_remove};
 use sw_api::Caller;
 use sw_api::sw_session_api::{Analyses as _, OperatorInfoOwned};
 use sw_api_types::TrackRef;
