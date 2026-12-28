@@ -1,0 +1,20 @@
+[package]
+name = "sw_compare"
+description = "The projects a comparison attaches: where each lies in time, how they line up, and what of theirs shows"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_store = { workspace = true }
+eventfull_time = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+ww_si = { workspace = true }
+
+[lints]
+workspace = true

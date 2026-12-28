@@ -435,7 +435,7 @@ impl<'a, H: LinkHost> Look<'a, H> {
     /// Whether the run of `track` has it.
     fn track(&self, track: TrackRef) -> Result<(), LookupError> {
         let is_own = self.session.tapes().run(track.run).is_some();
-        if !is_own && !matches!(self.captures.attached_store(track.run), Ok(Some(_))) {
+        if !is_own && !matches!(sw_compare::attached_store(&self.captures, track.run), Ok(Some(_))) {
             return Err(LookupError::UnknownTape);
         }
         self.label(track).map(drop).ok_or(LookupError::UnknownTrack)
@@ -476,7 +476,7 @@ impl<'a, H: LinkHost> Look<'a, H> {
     fn times(&self, item: ItemRef) -> Option<(i64, i64)> {
         let own = self.session.tapes().run(item.run).map(|(_, run)| (run.place().shift.0, run.snapshot()));
         let Some((shift, written)) = own else {
-            return self.captures.attached_item(item).ok()?.map(|(start, end)| (start.0, end.0));
+            return sw_compare::attached_item(&self.captures, item).ok()?.map(|(start, end)| (start.0, end.0));
         };
         let times = match written {
             Some(run) => self.written(&run, item),
@@ -507,7 +507,7 @@ impl<'a, H: LinkHost> Look<'a, H> {
         let EntryRef::Project(at) = entry else {
             return Err(LookupError::UnknownEntry);
         };
-        let attached = self.captures.attached(at.project).ok_or(LookupError::UnknownEntry)?;
+        let attached = sw_compare::attached(&self.captures, at.project).ok_or(LookupError::UnknownEntry)?;
         if let Some(open) = self.host.holder(at.project) {
             let theirs = note_of(&open.tapes(), entry);
             return theirs.map(Some).ok_or(LookupError::UnknownEntry);
@@ -554,8 +554,8 @@ impl<'a, H: LinkHost> Look<'a, H> {
 
     /// When comment or marker `entry` of a compared project starts in the comparison's time; `None` for another.
     fn attached_time(&self, entry: EntryRef) -> Option<Tick> {
-        let (project, wall) = self.captures.entry_wall(entry).ok()??;
-        let members = self.captures.members().ok()?;
+        let (project, wall) = sw_compare::entry_wall(&self.captures, entry).ok()??;
+        let members = sw_compare::members(&self.captures).ok()?;
         let clocks = &members.iter().find(|member| member.project == project)?.clocks;
         clocks.iter().find_map(|placed| {
             let on_clock = Tick(wall.0.saturating_sub(placed.wall_zero.0));

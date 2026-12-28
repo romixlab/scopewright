@@ -51,8 +51,10 @@ struct Line {
     files: bool,
     /// The names of the effects.
     effects: Vec<String>,
+    // spirit-level: allow(exact-units-quantity) the bare number of the file, typed as soon as it is read
     /// Nanoseconds since 1970, UTC.
     given_ns: i64,
+    // spirit-level: allow(exact-units-quantity) the bare number of the file, typed as soon as it is read
     #[serde(default, skip_serializing_if = "Option::is_none")]
     used_ns: Option<i64>,
 }

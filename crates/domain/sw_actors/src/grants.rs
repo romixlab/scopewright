@@ -1,9 +1,8 @@
 //! Grants: a person's leave for an actor to do without asking what the policy would ask.
 
-use crate::fit;
 use crate::policy::{Device, covers, role_of};
 use crate::project::{Named, ProjectKey};
-use crate::ruling::shown_name;
+use crate::texts::{fit, shown_name};
 use sw_actors_api::{ActorsError, GRANTS_MAX};
 use sw_api_types::{ActorId, DeviceKeyOwned, Effects, GrantEnd, GrantId, GrantOwned, GrantSpecOwned, LimitError, SessionTime};
 

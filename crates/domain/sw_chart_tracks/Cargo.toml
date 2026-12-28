@@ -38,6 +38,8 @@ ve_chart = { workspace = true }
 ve_chart_kinds = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 ww_snapshots = { workspace = true }
+# the counts of items and samples read
+ww_si = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
@@ -45,7 +47,6 @@ tempfile = { workspace = true }
 sw_i2c = { workspace = true }
 ww_can_bus = { workspace = true, features = ["std"] }
 ww_i2c = { workspace = true, features = ["std"] }
-ww_si = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

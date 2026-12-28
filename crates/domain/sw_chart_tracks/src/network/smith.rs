@@ -1,9 +1,9 @@
 //! The Smith chart of a network: the reflections of its ports and the circles at one frequency.
 
-use super::settings::parameter_name;
-use super::{Circle, NetworkProblem, NetworkSettings, Opened, hertz, reflection};
-use crate::NoChart;
+use super::{Opened, hertz, reflection};
 use crate::figure::Figure;
+use crate::settings::parameter_name;
+use crate::{Circle, NetworkProblem, NetworkSettings, NoChart};
 use serde_json::{Value, json};
 use ve_chart::Unit;
 use ve_chart_kinds::radio::twoport::{MaxGain, TwoPort};

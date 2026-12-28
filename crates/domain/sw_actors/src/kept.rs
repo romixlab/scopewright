@@ -13,11 +13,14 @@ mod file;
 
 pub(crate) use file::Store;
 
+use crate::approvals::Settled;
+use crate::call::Call;
 use crate::far::{self, FarText};
 use crate::policy::{self, Device};
 use crate::registry::Connection;
-use crate::ruling::{Call, clipped};
-use crate::{Actors, Settled, State, actor, fit, person, seen};
+use crate::seen;
+use crate::state::{Actors, State, actor, is_far, person};
+use crate::texts::{clipped, fit};
 use core::time::Duration;
 use std::sync::Arc;
 use sw_actors_api::ActorsError;
@@ -282,7 +285,7 @@ impl Actors {
     pub fn asks_to_read(&self, connection: Connection) -> bool {
         let (scope, store) = {
             let state = self.lock();
-            if !crate::is_far(&state, connection) {
+            if !is_far(&state, connection) {
                 return false;
             }
             let Some(caller) = state.registry.on(connection) else { return true };

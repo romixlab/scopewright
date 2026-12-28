@@ -1,7 +1,7 @@
 //! Where a call goes: the device each role has. What a person allowed for one device never passes to another; the
 //! projects are in `project.rs`.
 
-use crate::{Actors, State};
+use crate::state::{Actors, State};
 use std::collections::BTreeMap;
 use ww_si::Seq;
 use ww_si::units::Event;

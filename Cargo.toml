@@ -376,6 +376,7 @@ sw_client = { path = "crates/foundation/sw_client" }
 sw_capture_api = { path = "crates/contracts/sw_capture_api", default-features = false }
 sw_clock = { path = "crates/domain/sw_clock" }
 sw_commands = { path = "crates/domain/sw_commands" }
+sw_compare = { path = "crates/domain/sw_compare" }
 sw_decode = { path = "crates/domain/sw_decode" }
 sw_decode_api = { path = "crates/contracts/sw_decode_api" }
 sw_decode_bq769x2 = { path = "crates/decoders/sw_decode_bq769x2" }

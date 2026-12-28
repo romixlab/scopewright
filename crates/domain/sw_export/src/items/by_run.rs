@@ -3,14 +3,12 @@
 //! The columns are those of the Python package: the start, the end, whether the end was estimated, a column per field,
 //! and the bytes of an item that does not decode.
 
-use super::{Has, Known, RAW_BYTES_MAX, UNKNOWN_TYPE, causes, cell, defined, end, kind};
+use super::{Has, Known, RAW_BYTES_MAX, UNKNOWN_TYPE, causes, cell, cut_loss, defined, end, kind};
 use crate::lane::{self, LaneEntry, LaneItem, LaneReader};
 use crate::opened::Sources;
 use crate::{OpenError, Origin, about};
 use eventfull_export_arrow::RUN_FACT;
-use eventfull_export_host::api::{
-    ColumnOwned, DataOwned, FactOwned, Kind, LossKind, LossOwned, Place, Role, ScalarOwned, ShapeOwned, TrackOwned,
-};
+use eventfull_export_host::api::{ColumnOwned, DataOwned, FactOwned, Kind, LossOwned, Role, ScalarOwned, ShapeOwned, TrackOwned};
 use eventfull_export_host::{Cell, RowError, Rows, Source, SourceError};
 use eventfull_store::describe::Described;
 use std::sync::Arc;
@@ -217,12 +215,7 @@ impl Source for RunItems {
     }
 
     fn losses(&self) -> Vec<LossOwned> {
-        let text = format!(
-            "Events of more than {RAW_BYTES_MAX} bytes are cut where their row is too large: {} here.",
-            self.large
-        );
-        let loss = LossOwned { place: Place::Track(0), kind: LossKind::Cut, text };
-        if self.large == 0 { Vec::new() } else { vec![loss] }
+        cut_loss("Events", self.large)
     }
 }
 

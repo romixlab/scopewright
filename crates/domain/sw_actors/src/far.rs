@@ -1,7 +1,7 @@
 //! Who on another PC wrote a script (AI-32): a run of such a text asks for each file as that agent does, whoever starts it.
 
 use crate::registry::Connection;
-use crate::{Actors, State};
+use crate::state::{Actors, State};
 use sw_api_types::ActorId;
 
 /// The agents on other PCs that wrote any of a text.

@@ -38,6 +38,7 @@ pub struct HeldLevel {
 /// A write of a list that the device does not keep.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct NotKept {
+    // spirit-level: allow(exact-units-plain-number) a place in the caller's list of writes, which a slice takes as a usize
     /// Its place in the list; `None` when the answer had no room for it.
     pub index: Option<usize>,
     /// The device's reason.

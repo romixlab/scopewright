@@ -1,7 +1,7 @@
 //! What is exported, opened: one source of data, given to a format as it takes it.
 
+use crate::losses::losses;
 use crate::modules::{self, Pace};
-use crate::preview::losses;
 use crate::{Chosen, OpenError, WriteError, table};
 use core::ops::Range;
 use eventfull_export_host::api::ShapeKind;

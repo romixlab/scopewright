@@ -78,7 +78,7 @@ fn own(look: &Look<'_, impl LinkHost>) -> (u64, u64) {
 fn compared(look: &Look<'_, impl LinkHost>, projects: impl Iterator<Item = ProjectId>) -> Vec<(ProjectId, Option<u64>, Option<u64>)> {
     projects
         .map(|project| {
-            let here = look.captures.attached(project).map(|store| store.project().version());
+            let here = sw_compare::attached(&look.captures, project).map(|store| store.project().version());
             (
                 project,
                 here,

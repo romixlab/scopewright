@@ -1,13 +1,12 @@
 //! A look at an export before it is written, and its text for the clipboard.
 
 use crate::first::{bounded, first};
+use crate::losses::losses;
 use crate::modules::BUILT_IN;
 use crate::opened::Sources;
 use crate::{Chosen, ExportError, Layers, Modules, OpenError, Opened, Origin, WriteError};
 use eventfull_export_host::Cell;
-use eventfull_export_host::api::{
-    ColumnOwned, DataOwned, ExportErrorOwned, FactOwned, LossOwned, Place, Preview, ShapeOwned, TrackOwned, VerdictOwned,
-};
+use eventfull_export_host::api::{ColumnOwned, DataOwned, ExportErrorOwned, FactOwned, Preview, ShapeOwned, TrackOwned, VerdictOwned};
 use eventfull_export_module::settings::{OriginSettings, TextSettings, ValueSettings};
 use eventfull_export_module::text::{NOT_RECORDED, Wording};
 use eventfull_module_host::Dropped;
@@ -94,22 +93,6 @@ fn look(asked: Asked<'_>, format: &Chosen, (title, sources): (&str, Sources)) ->
     }
     shown.says_refused = refused;
     Ok(shown)
-}
-
-/// What the file does not hold exactly, each sentence once: runs often lose the same.
-pub(crate) fn losses(verdict: &VerdictOwned, sources: &Sources) -> Vec<String> {
-    let mut all: Vec<String> = Vec::new();
-    for loss in &verdict.losses {
-        let of = match loss.place {
-            Place::Part { track, .. } => sources.get(usize::from(track)),
-            _ => None,
-        };
-        let sentence = of.map_or_else(|| loss.text.clone(), |source| told(loss, source.track()));
-        if !all.contains(&sentence) {
-            all.push(sentence);
-        }
-    }
-    all
 }
 
 /// The rows of `track` that were recorded; `None` where they are not counted before they are read.
@@ -202,23 +185,6 @@ fn not_taken(group: &str, dropped: &Dropped) -> ExportUnfitOwned {
         field: bounded(&dropped.field),
         reason: bounded(&format!("In the settings of the {}: {}", dropped.source, dropped.why)),
     }
-}
-
-/// `loss` as a sentence, with the name of the column or channel of `track` it is of.
-fn told(loss: &LossOwned, track: &TrackOwned) -> String {
-    let Place::Part { part, .. } = loss.place else {
-        return loss.text.clone();
-    };
-    let at = usize::from(part);
-    let name = match &track.shape {
-        ShapeOwned::Table { columns, .. } => columns.get(at).map(|column| &column.name),
-        ShapeOwned::Samples { channels, .. } | ShapeOwned::SampleBlocks { channels, .. } => channels.get(at).map(|channel| &channel.name),
-        ShapeOwned::CanFrames { buses, .. } => buses.get(at),
-        ShapeOwned::Levels { signals, .. } => signals.get(at),
-        ShapeOwned::Grid { cell, .. } => Some(&cell.name),
-        ShapeOwned::Unknown(_) => None,
-    };
-    name.map_or_else(|| loss.text.clone(), |name| format!("{name}: {}", loss.text))
 }
 
 /// The wording of `format` for the values of `track`.

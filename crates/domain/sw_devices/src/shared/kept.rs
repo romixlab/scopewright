@@ -112,6 +112,7 @@ impl Kept {
         }
     }
 
+    // spirit-level: allow(exact-units-plain-number) a position in the units the device counts, plain in its cursor and in every piece
     /// The first piece kept of the session the stream is in now that ends after the position `pos`, with its position.
     fn since(&self, pos: u64) -> Option<(Nth, u64)> {
         let mut found = None;

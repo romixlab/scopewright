@@ -1,9 +1,8 @@
 //! Where the edges of a chart of timing come from.
 
-use crate::job::{Progress, READ_A_STEP};
+use crate::progress::{Progress, READ_A_STEP};
 use crate::timing::signal::{Held, Level, Signal};
-use crate::timing::{EdgesTaken, TimingSettings};
-use crate::{ChartKind, NoChart, Spec};
+use crate::{ChartKind, EdgesTaken, NoChart, Spec, TimingSettings};
 use eventfull_chart_inputs::EdgesRead;
 use eventfull_core::{ItemsOwned, TrackKindOwned};
 use eventfull_edges::Direction;
@@ -11,6 +10,7 @@ use eventfull_store::{ChainReader, HeldRun, PieceSources};
 use sw_api_types::TrackId;
 use sw_capture::{Tick, TickSpan};
 use ww_self::signature::Resolve;
+use ww_si::Count;
 use ww_tape::{Ends, TrackDefOwned};
 
 /// The lanes of a chart of timing.
@@ -131,7 +131,7 @@ impl Source {
                     return Err(NoChart::Stopped);
                 }
                 let step = read.step(chain, READ_A_STEP)?;
-                progress.add(step.read);
+                progress.add(Count::new(step.read));
                 if step.ahead == 0 {
                     return Ok(());
                 }

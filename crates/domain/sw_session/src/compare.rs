@@ -3,7 +3,7 @@
 //!
 //! The layout is eventfull's own `Layout` (crate `eventfull_view`), a user item of the project that the app puts:
 //! it marks the project as a comparison. Each line-up is a map segment per clock of a project that moves
-//! ([sw_capture::Member]), an entry of the person that `undo` takes back.
+//! ([sw_compare::Member]), an entry of the person that `undo` takes back.
 
 use crate::item::{item_of, put_payload};
 use crate::items::{Editor, ItemError};
@@ -15,7 +15,8 @@ use eventfull_view::numbers::LaneNumbers;
 use std::path::Path;
 use sw_api_types::eventfull_core::{self, CallOwned, EntryRef, FullVersion, ProjectId, ProjectState, TypeRefOwned, TypedItemOwned};
 use sw_api_types::{RunId, TrackRef};
-use sw_capture::{CaptureError, Captures, Member, Tick, Ticks};
+use sw_capture::{CaptureError, Captures, Tick, Ticks};
+use sw_compare::Member;
 use sw_items::ITEMS_CRATE;
 use sw_items::timeline::{TIMELINE_LAYOUT_MAX, TIMELINE_LAYOUT_PATH, TimelineLayoutOwned};
 use sw_session_api::{AlignmentOwned, CompareError, LAYOUT_BYTES_MAX};
@@ -23,7 +24,7 @@ use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 
 const _: () = assert!(
-    sw_session_api::FIT_PAIRS_MAX as u64 == sw_capture::FIT_PAIRS_MAX,
+    sw_session_api::FIT_PAIRS_MAX as u64 == sw_compare::FIT_PAIRS_MAX,
     "a fit takes the pairs the contract says"
 );
 
@@ -88,8 +89,8 @@ impl From<ItemError> for CompareFault {
 fn attach_all(captures: &Captures, files: &[&Path]) -> Result<Vec<Member>, CompareFault> {
     let mut members: Vec<Member> = Vec::new();
     for file in files {
-        let member = captures.attach(file)?;
-        let attached = captures.attached(member.project);
+        let member = sw_compare::attach(captures, file)?;
+        let attached = sw_compare::attached(captures, member.project);
         if attached.is_some_and(|store| layout_of(&store.project().state()).is_some()) {
             return Err(CompareFault::Refused(CompareError::Nested));
         }
@@ -143,7 +144,7 @@ impl Tapes {
     /// The attached projects in the order they were compared: the first is the one the others line up on.
     fn members(&self) -> Result<Vec<Member>, CaptureError> {
         let order = self.view_layout().map(|bytes| apart(&bytes)).unwrap_or_default();
-        let mut members = self.captures().members()?;
+        let mut members = sw_compare::members(self.captures())?;
         members.sort_by_key(|member| order.iter().position(|apart| *apart == member.project).unwrap_or(order.len()));
         Ok(members)
     }
@@ -156,10 +157,10 @@ impl Tapes {
     /// [CaptureError::Store] when the project or the graph cannot be read.
     pub fn attached_run(&self, run: RunId) -> Result<Option<(Tick, Tick)>, CaptureError> {
         let captures = self.captures();
-        if let Some(span) = captures.attached_span(run)? {
+        if let Some(span) = sw_compare::attached_span(captures, run)? {
             return Ok(Some(span));
         }
-        let Some(attached) = captures.attached_store(run)? else {
+        let Some(attached) = sw_compare::attached_store(captures, run)? else {
             return Ok(None);
         };
         let state = attached.project().state();
@@ -172,7 +173,7 @@ impl Tapes {
         };
         let start = listed.start.get();
         let end = listed.end.map_or(start, |end| end.get().max(start));
-        captures.attached_on_session(run, (Tick(start), Tick(end)))
+        sw_compare::attached_on_session(captures, run, (Tick(start), Tick(end)))
     }
 
     /// Where the first run of compared project `project` starts in session time, lined up; `None` while it has no
@@ -182,7 +183,7 @@ impl Tapes {
     ///
     /// [CaptureError::Store] when a project or the graph cannot be read.
     pub fn member_start(&self, project: ProjectId) -> Result<Option<Tick>, CaptureError> {
-        let members = self.captures().members()?;
+        let members = sw_compare::members(self.captures())?;
         let Some(member) = members.iter().find(|member| member.project == project) else {
             return Ok(None);
         };
@@ -203,7 +204,7 @@ impl Tapes {
     /// [CaptureError::Store] when a project or the graph cannot be read.
     pub fn attached_span(&self) -> Result<Option<(Tick, Tick)>, CaptureError> {
         let mut span: Option<(Tick, Tick)> = None;
-        for run in self.captures().members()?.iter().flat_map(|member| &member.runs) {
+        for run in sw_compare::members(self.captures())?.iter().flat_map(|member| &member.runs) {
             if let Some((start, end)) = self.attached_run(*run)? {
                 span = Some(span.map_or((start, end), |(s, e)| (s.min(start), e.max(end))));
             }
@@ -278,7 +279,7 @@ fn calls(captures: &Captures, members: &[Member], alignment: &AlignmentOwned) ->
     let shifts: Vec<Ticks> = match alignment {
         AlignmentOwned::Wall | AlignmentOwned::Unknown(_) => vec![Ticks(0); members.len()],
         AlignmentOwned::Start => {
-            let starts = members.iter().map(|m| captures.start_of(m)).collect::<Result<Vec<_>, _>>()?;
+            let starts = members.iter().map(|m| sw_compare::start_of(captures, m)).collect::<Result<Vec<_>, _>>()?;
             let to = starts.first().copied().flatten();
             starts
                 .iter()
@@ -288,14 +289,18 @@ fn calls(captures: &Captures, members: &[Member], alignment: &AlignmentOwned) ->
         AlignmentOwned::Markers { markers } => marker_shifts(captures, members, markers)?,
         AlignmentOwned::Fit { reference, other } => return fit_calls(captures, members, (*reference, *other)),
     };
-    Ok(members.iter().zip(shifts).flat_map(|(member, shift)| captures.shifted(member, shift)).collect())
+    Ok(members
+        .iter()
+        .zip(shifts)
+        .flat_map(|(member, shift)| sw_compare::shifted(captures, member, shift))
+        .collect())
 }
 
 /// How far each of `members` moves for its marker of `markers` to sit where the first's does.
 fn marker_shifts(captures: &Captures, members: &[Member], markers: &[EntryRef]) -> Result<Vec<Ticks>, CompareFault> {
     let mut walls = vec![None; members.len()];
     for marker in markers {
-        let Some((project, wall)) = captures.entry_wall(*marker)? else {
+        let Some((project, wall)) = sw_compare::entry_wall(captures, *marker)? else {
             return Err(CompareFault::Refused(CompareError::NoMarker));
         };
         let index = members.iter().position(|member| member.project == project);
@@ -320,14 +325,14 @@ fn fit_calls(captures: &Captures, members: &[Member], (reference, other): (Track
     if to.project == moved.project {
         return Err(no_fit);
     }
-    let fitted = captures.fit((to, reference.run, reference.track), (moved, other.run, other.track))?;
+    let fitted = sw_compare::fit(captures, (to, reference.run, reference.track), (moved, other.run, other.track))?;
     let fitted = fitted.ok_or(no_fit)?;
     let mut calls = Vec::new();
     for member in members {
         if member.project == moved.project {
-            calls.extend(captures.fitted(member, &fitted));
+            calls.extend(sw_compare::fitted(captures, member, &fitted));
         } else {
-            calls.extend(captures.shifted(member, Ticks(0)));
+            calls.extend(sw_compare::shifted(captures, member, Ticks(0)));
         }
     }
     Ok(calls)

@@ -139,7 +139,7 @@ impl Commands {
     /// The kind of the widget a link to a source opens: the view of a device's whole API.
     pub const DEVICE_VIEW: &str = "device-api";
 
-    /// The name of the look at a link's target for its chip, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
+    /// The name of the look at a link's target for its chip, run through [Tasks::blocking].
     pub const LINK_TASK: &str = sw_links::LINK_TASK;
 
     /// Where link `link` of `session` leads, looked up now, which may read the project's files; `None` for a number not given.

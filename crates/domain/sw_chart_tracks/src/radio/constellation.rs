@@ -1,12 +1,12 @@
 //! The constellation of a digital modulation, sampled at the middle of each symbol.
 
+use crate::fielded::name_of;
 use crate::figure::{Figure, Moments};
-use crate::job::placed;
+use crate::place::placed;
 use crate::protocol::{Place, noted};
 use crate::radio::source::{Lanes, Stretch};
-use crate::radio::{MODULATIONS, RadioSettings};
-use crate::timing::{name_of, stretch};
-use crate::{ChartKind, NoChart};
+use crate::timing::stretch;
+use crate::{ChartKind, MODULATIONS, NoChart, RadioSettings};
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;
 use sw_capture::Tick;
@@ -121,6 +121,7 @@ fn sampled(stretch: Stretch<'_>, [first, symbol, step]: [f64; 3], most: usize) -
     symbols
 }
 
+// spirit-level: allow(exact-units-plain-number) the samples themselves, not how many
 /// The value at place `at` of `samples`, from a curve through the four about it; `None` where one is lost or missing.
 fn between(samples: &[f32], at: f64) -> Option<f64> {
     let nearest = at.round();

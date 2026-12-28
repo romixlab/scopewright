@@ -1,13 +1,13 @@
 //! The waterfall of a signal: its spectrum over time.
 
 use crate::figure::{Figure, Moments};
-use crate::job::{Progress, origin_note, placed};
+use crate::place::{origin_note, placed};
+use crate::progress::Progress;
 use crate::protocol::{Place, noted};
-use crate::radio::RadioSettings;
 use crate::radio::source::Lanes;
 use crate::radio::spectra::{Frames, hertz, level, unit};
 use crate::timing::stretch;
-use crate::{ChartKind, NoChart};
+use crate::{ChartKind, NoChart, RadioSettings};
 use serde_json::json;
 use std::collections::HashMap;
 use sw_capture::Tick;
@@ -97,6 +97,7 @@ pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, ((run, shift), progr
     })
 }
 
+// spirit-level: allow(exact-units-quantity) seconds, in the plain numbers of a chart's columns
 /// `origin` in seconds of the session.
 fn seconds(origin: Tick) -> f64 {
     origin.0 as f64 / 1e9

@@ -1,13 +1,12 @@
 //! The eye of a signal.
 
-use crate::NoChart;
 use crate::figure::{Figure, Moments};
-use crate::job::placed;
+use crate::place::placed;
 use crate::protocol::{Place, noted};
 use crate::timing::draw::{spread_json, stretch, value_json};
 use crate::timing::signal::Held;
 use crate::timing::source::{Lanes, Source, signal_notes};
-use crate::timing::{EdgesTaken, TimingSettings};
+use crate::{EdgesTaken, NoChart, TimingSettings};
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;
 use sw_capture::Tick;

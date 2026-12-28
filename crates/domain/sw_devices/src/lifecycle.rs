@@ -134,7 +134,7 @@ pub fn level_name(model: &ApiBundleOwned, level: &[PathId]) -> String {
 /// The last action in words.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LastWords {
-    /// "supply[0] went to its safe state 3 min ago: Scopewright was lost."
+    /// `supply[0] went to its safe state 3 min ago: Scopewright was lost.`
     pub text: String,
     /// Something in it did not go as declared.
     pub is_trouble: bool,
@@ -208,6 +208,7 @@ fn capital(text: &str) -> String {
 
 /// How long ago `age` is: "12 s ago", "5 min ago", "3 h ago", "2 days ago".
 pub fn ago_words(age: Millis<u64>) -> String {
+    // spirit-level: allow(exact-units-in-bodies) the digits of an age, each unit cut to whole ones
     let secs = age.get() / 1_000;
     match secs {
         0 => "just now".to_owned(),
@@ -221,6 +222,7 @@ pub fn ago_words(age: Millis<u64>) -> String {
 /// `time` as a person writes it: "500 ms", "2 s", "1.5 s".
 pub fn time_text(time: HoldTime) -> String {
     let ms = time.get().0;
+    // spirit-level: allow(exact-units-in-bodies) the digits of the time: whole seconds and the exact rest, nothing rounded
     let (secs, rest) = (ms / 1_000, ms % 1_000);
     match (secs, rest) {
         (0, _) => format!("{ms} ms"),

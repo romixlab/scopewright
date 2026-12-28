@@ -1,5 +1,8 @@
 //! The kinds of charts that open from recorded tracks, and from the file of a network.
 
+/// Most tracks a chart reads.
+pub const TRACKS_MAX: usize = eventfull_chart_inputs::SOURCES_MAX;
+
 /// A kind of chart that opens from recorded tracks, or from a file where it [is of one](Self::is_of_file).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub enum ChartKind {
@@ -175,7 +178,7 @@ impl ChartKind {
     /// Most tracks it reads.
     pub const fn tracks_max(self) -> usize {
         match self {
-            Self::MessageLadder | Self::AnswerTimes => crate::TRACKS_MAX,
+            Self::MessageLadder | Self::AnswerTimes => TRACKS_MAX,
             // the signal and its clock line
             Self::Eye => 2,
             Self::BusLoad | Self::EdgeTiming | Self::Bathtub | Self::Constellation | Self::SpectralMask | Self::Waterfall => 1,

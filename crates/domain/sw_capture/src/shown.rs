@@ -23,9 +23,8 @@ impl Captures {
     /// # Errors
     ///
     /// [CaptureError::Store] when the store refuses the put: an aborted or hidden run, or a track it does not hold.
-    pub fn show_over(&self, run: RunId, tracks: &[TrackId], (clock, span): (ClockKey, TickSpan)) -> Result<(), CaptureError> {
-        self.store().put(run, tracks, Some(ClockSpan { clock, span }), Aborted::Refuse)?;
-        Ok(())
+    pub fn show_over(&self, run: RunId, tracks: &[TrackId], at: (ClockKey, TickSpan)) -> Result<(), CaptureError> {
+        self.put_over(run, tracks, at, Aborted::Refuse)
     }
 
     /// [Self::show_over] of a recording that may have stopped without closing, as a crash leaves it: what it holds is
@@ -34,8 +33,13 @@ impl Captures {
     /// # Errors
     ///
     /// [CaptureError::Store] when the store refuses the put: a hidden run, or a track it does not hold.
-    pub fn show_left(&self, run: RunId, tracks: &[TrackId], (clock, span): (ClockKey, TickSpan)) -> Result<(), CaptureError> {
-        self.store().put(run, tracks, Some(ClockSpan { clock, span }), Aborted::Allow)?;
+    pub fn show_left(&self, run: RunId, tracks: &[TrackId], at: (ClockKey, TickSpan)) -> Result<(), CaptureError> {
+        self.put_over(run, tracks, at, Aborted::Allow)
+    }
+
+    /// Puts `run` over `tracks` over `span` of clock `clock` alone; `aborted` says whether an aborted run may show.
+    fn put_over(&self, run: RunId, tracks: &[TrackId], (clock, span): (ClockKey, TickSpan), aborted: Aborted) -> Result<(), CaptureError> {
+        self.store().put(run, tracks, Some(ClockSpan { clock, span }), aborted)?;
         Ok(())
     }
 

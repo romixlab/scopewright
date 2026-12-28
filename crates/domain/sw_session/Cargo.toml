@@ -17,6 +17,8 @@ ww_api = { workspace = true, features = ["std"] }
 # the layout of a comparison's view, kept as its project's item (PLAT-32)
 eventfull_view = { workspace = true }
 sw_capture = { workspace = true }
+# what a comparison attaches, and where it lies (PLAT-32)
+sw_compare = { workspace = true }
 # the tracks and items a caller tells, made into the session's own (SCR-1)
 sw_capture_api = { workspace = true }
 sw_describe = { workspace = true }

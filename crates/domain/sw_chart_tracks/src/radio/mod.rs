@@ -3,18 +3,16 @@
 //! A signal has I and Q as complex samples or on two channels; one real channel has a spectrum from 0 Hz up.
 
 mod constellation;
-mod settings;
 mod source;
 mod spectra;
 mod spectrum;
 mod waterfall;
 
 use crate::figure::Figure;
-use crate::job::Progress;
+use crate::progress::Progress;
 use crate::protocol::Place;
-use crate::{ChartKind, NoChart};
+use crate::{ChartKind, NoChart, RadioSettings};
 
-pub use settings::{MASK_POINTS_MAX, MODULATIONS, MaskReference, Modulation, POINTS, RadioSettings};
 pub(crate) use source::{Lanes, lacks};
 
 /// The chart of `kind` of what `lanes` have read.
