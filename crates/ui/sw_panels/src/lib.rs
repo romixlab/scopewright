@@ -170,8 +170,9 @@ impl Asking {
         Ok(Self::on(commands.asking()?, runtime))
     }
 
-    /// The API on the caller `held`, its calls promises on `runtime`.
-    fn on(held: sw_commands::Asking, runtime: Runtime) -> Self {
+    /// The API on the caller `held`, its calls promises on `runtime`: as [Self::of], for one that leaves some effects
+    /// unasked.
+    pub fn on(held: sw_commands::Asking, runtime: Runtime) -> Self {
         Self { api: held.caller().promises(runtime), _held: held }
     }
 

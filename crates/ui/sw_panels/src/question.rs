@@ -51,10 +51,10 @@ impl PanelApi {
     ///
     /// `None` when `cx` was not made by [context](crate::context), or while something writes it.
     pub fn of(cx: &ve_widget::context::Context, home: &crate::Home) -> Option<Self> {
-        let user = cx.user.try_read().ok()?;
-        let shared = user.downcast_ref::<crate::Shared>()?;
-        let api = Self::on(&shared.commands, shared.runtime.with_wake(home.wake()));
-        let lanes = LaneHost::new(shared.commands.clone(), home.clone(), LaneLooks::default());
+        let commands = crate::commands(cx)?;
+        let runtime = crate::api(cx, home)?.runtime().clone();
+        let api = Self::on(&commands, runtime);
+        let lanes = LaneHost::new(commands, home.clone(), LaneLooks::default());
         Some(Self { lanes, ..api })
     }
 
