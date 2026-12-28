@@ -6,6 +6,7 @@ summary: Each sound card capture endpoint is listed beside the hub's devices, so
 code:
   - crates/domain/sw_devices/src/sound.rs
   - crates/domain/sw_recording/src/sound_take.rs
+  - crates/domain/sw_recording/src/takes.rs
   - crates/domain/sw_sound_take/src/lib.rs
   - crates/domain/sw_sound/src/card.rs
   - crates/product/scopewright/src/session.rs

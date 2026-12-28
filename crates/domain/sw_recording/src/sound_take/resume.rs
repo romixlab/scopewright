@@ -6,12 +6,13 @@
 //! [TRY_AFTER], as no backend tells each return. While it is away the source stays recorded and is told as waiting. The
 //! wait ends with Stop waiting, and with every stop of the source, as that takes the source out of the session's takes.
 
-use super::{Card, Gone, Opened, last_take, refused, sound_source, take};
+use super::{Card, Gone, Opened, last_take, refused, take};
 use crate::host::{RecordHost, RecordedSession as _};
 use crate::hub::{self, Hold};
 use crate::marks;
-use crate::record;
 use crate::sources::{Away, SOUND_SOURCE, away_sound, device_key, sound_of};
+use crate::stop::stop_source;
+use crate::takes::sound_source;
 use crate::waiting::Lanes;
 use futures_channel::oneshot;
 use futures_lite::future::or;
@@ -300,7 +301,7 @@ impl<H: RecordHost> Keeper<H> {
             return;
         };
         if self.held(&session) {
-            record::stop_source(&*process, &*session, sound_source(&self.card.role));
+            stop_source(&*process, &*session, sound_source(&self.card.role));
         }
     }
 }

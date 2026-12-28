@@ -6,6 +6,7 @@ summary: In the Record panel a source starts or stops while others record; picki
 code:
   - crates/domain/sw_session/src/record.rs
   - crates/domain/sw_recording/src/record/mod.rs
+  - crates/domain/sw_recording/src/stop.rs
   - crates/domain/sw_recording/src/record/refused.rs
   - crates/domain/sw_session_host/src/recorders.rs
   - crates/ui/sw_record_ui/src/row.rs

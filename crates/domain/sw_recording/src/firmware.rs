@@ -146,7 +146,7 @@ async fn drives(caller: &Caller, role: &str) -> Result<Vec<String>, Error> {
 /// Whether an open project records the device of `role`.
 fn is_recorded<H: RecordHost>(process: &H, role: &str) -> bool {
     let mut sessions = process.sessions().into_iter();
-    sessions.any(|session| crate::record::recorded(&*session).iter().any(|source| source.role.0.as_str() == role))
+    sessions.any(|session| crate::stop::recorded(&*session).iter().any(|source| source.role.0.as_str() == role))
 }
 
 impl<C: FirmwareHost> sw_firmware_api::Firmware for FirmwareArea<'_, C> {

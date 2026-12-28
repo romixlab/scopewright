@@ -178,7 +178,7 @@ impl<H: RecordHost> Opener<H> {
             if let (Some(process), Some(session)) = (process.upgrade(), of.upgrade())
                 && locked(process.recorders()).holds(claim, &source)
             {
-                super::stop_source(&*process, &*session, source);
+                crate::stop::stop_source(&*process, &*session, source);
             }
         };
         if let Err(error) = session.tasks().spawn(ENDER, Box::pin(work)) {

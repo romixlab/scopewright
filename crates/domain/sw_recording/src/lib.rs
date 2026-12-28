@@ -17,8 +17,12 @@ mod registers;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod sound_take;
 pub mod sources;
+mod stop;
 pub mod stray;
 pub mod take_layout;
+#[cfg(not(target_arch = "wasm32"))]
+mod takes;
+mod timers;
 pub mod waiting;
 
 pub use host::{RecordHost, RecordedSession};
