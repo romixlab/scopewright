@@ -1,6 +1,5 @@
 //! The checks of a project under way: which wait, which began and which did not.
 
-use super::Check;
 use super::said::Said;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
@@ -174,11 +173,11 @@ impl CheckRuns {
         (before, read())
     }
 
-    /// Why `check` did not start, unless it changed since.
-    pub(super) fn refused(&self, check: &Check) -> Option<Why> {
+    /// Why the check `entry`, which is as `version` now, did not start, unless it changed since.
+    pub(super) fn refused(&self, entry: EntryRef, version: EntryRef) -> Option<Why> {
         let state = locked(&self.state);
-        let (version, why) = state.refused.get(&check.entry)?;
-        (*version == check.version).then(|| why.clone())
+        let (tried, why) = state.refused.get(&entry)?;
+        (*tried == version).then(|| why.clone())
     }
 
     /// What the finished result in `run` says, if it was read.
@@ -194,10 +193,9 @@ impl CheckRuns {
         }
     }
 
-    /// Forgets what was of other entries than `checks` and of other results than `lanes`, both read after `before`. An entry
+    /// Forgets what was of other entries than the checks `entries` and of other results than `lanes`, both read after `before`. An entry
     /// that `before` does not know may have come after the entries were read, and stays.
-    pub(super) fn keep(&self, before: &Before, checks: &[Check], lanes: &[ScriptedInfoOwned]) {
-        let entries: HashSet<_> = checks.iter().map(|check| check.entry).collect();
+    pub(super) fn keep(&self, before: &Before, entries: &HashSet<EntryRef>, lanes: &[ScriptedInfoOwned]) {
         let stays = |entry: &EntryRef| entries.contains(entry) || !before.begun.contains(entry);
         let mut state = locked(&self.state);
         state.started.retain(|entry, _| stays(entry));
@@ -244,7 +242,7 @@ mod tests {
         runs.began(entry(1), Some(Ok(started(1))));
         let (before, checks) = runs.read_then(|| {
             // the first was removed, and the second is not there yet
-            let checks = Vec::<Check>::new();
+            let checks = HashSet::new();
             runs.began(entry(2), Some(Ok(started(2))));
             checks
         });

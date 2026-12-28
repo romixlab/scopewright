@@ -47,7 +47,7 @@ fn under_way(runs: &CheckRuns, seen: &Seen<'_>) -> Option<CheckFoundOwned> {
     if seen.waits {
         return Some(CheckFoundOwned::Running);
     }
-    if let Some(why) = runs.refused(seen.check) {
+    if let Some(why) = runs.refused(seen.check.entry, seen.check.version) {
         return Some(match why {
             Why::Empty => CheckFoundOwned::Nothing,
             Why::Error(why) => error(&why),

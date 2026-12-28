@@ -343,7 +343,8 @@ pub fn found<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> ChecksOwned {
     if checks.is_empty() {
         return ChecksOwned { checks: MaxLen::default(), running: Count::new(0) };
     }
-    track.checks.keep(&before, &checks, &analysed.lanes);
+    let entries = checks.iter().map(|check| check.entry).collect();
+    track.checks.keep(&before, &entries, &analysed.lanes);
     let scripts = host.scripting().of_use(session.id(), ScriptUse::Analysis);
     let lanes = lanes_of(&checks, &track.checks.started(), &analysed.lanes);
     let result = |check: &Check| {
