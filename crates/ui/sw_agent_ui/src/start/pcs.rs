@@ -59,11 +59,9 @@ fn rest_ui(ui: &mut Ui, rest: &[Pc], search: &mut String) -> Option<Pc> {
     if rest.is_empty() {
         return None;
     }
-    let header = if rest.len() == 1 {
-        "1 more PC".to_owned()
-    } else {
-        format!("{} more PCs", rest.len())
-    };
+    let word = if rest.len() == 1 { "PC" } else { "PCs" };
+    // spirit-level: allow(ui-more-count) the header of a fold that opens to every PC
+    let header = format!("{} more {word}", rest.len());
     let (header, chosen) = ve_basics::fold_rest(ui, "sw_agent_ui-pcs", header, |ui| {
         field(ui, search, ("Find a PC", "A part of its name", "Shows the PCs with this text in their name"));
         let part = search.trim().to_lowercase();

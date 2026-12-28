@@ -92,6 +92,7 @@ pub(crate) fn mark(ui: &mut Ui, protection: &Protection) {
 fn unsaid(about: &str, open: &[String]) -> String {
     let named = open.iter().take(NAMED_MAX).map(String::as_str).collect::<Vec<_>>().join(", ");
     let rest = open.len().saturating_sub(NAMED_MAX);
+    // spirit-level: allow(ui-more-count) a tooltip, which cannot fold; it says where every one is listed
     let rest = if rest > 0 {
         format!(" and {rest} more, all in its API view")
     } else {
@@ -259,6 +260,7 @@ impl Guard {
             self.level(ui, (choice, &level_name(model, &choice.level)), hold, asks);
         }
         if !rest.is_empty() {
+            // spirit-level: allow(ui-more-count) the header of a fold that opens to every level
             let header = format!("{} more levels", rest.len());
             ve_basics::fold_rest(ui, ("guard-levels", &self.place.role), header, |ui| {
                 for choice in rest {
