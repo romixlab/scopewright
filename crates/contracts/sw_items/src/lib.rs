@@ -35,6 +35,8 @@ pub mod export;
 pub mod i2c;
 #[cfg(feature = "std")]
 mod i2c_text;
+#[cfg(feature = "std")]
+mod item;
 pub mod layout;
 pub mod pd;
 pub mod project_script;

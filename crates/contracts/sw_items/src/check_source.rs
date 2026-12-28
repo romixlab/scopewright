@@ -6,6 +6,8 @@
 //! bytes.
 
 use crate::derived::{PRODUCER_MAX, SETTINGS_MAX};
+#[cfg(feature = "std")]
+use crate::item;
 use eventfull_core::{RunId, TrackId};
 use ww_api::prelude::*;
 
@@ -47,11 +49,7 @@ pub struct CheckStep<'i> {
 /// read, and one without a step.
 #[cfg(feature = "std")]
 pub fn read(krate: &str, path: &str, value: &[u8]) -> Option<CheckSourceOwned> {
-    use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
-    if krate != crate::ITEMS_CRATE || path != CHECK_SOURCE_PATH {
-        return None;
-    }
-    CheckSourceOwned::from_ww_bytes_owned(value).ok().filter(|source| !source.steps.is_empty())
+    item::read(CHECK_SOURCE_PATH, (krate, path), value).filter(|source: &CheckSourceOwned| !source.steps.is_empty())
 }
 
 /// The track that step `step` of `source` makes, `lane` the track of its last one.

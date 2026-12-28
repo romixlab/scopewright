@@ -12,7 +12,6 @@ pub const TABLE_SOURCE_PATH: &str = "table_source::TableSource";
 pub const TABLE_FILE_MAX: usize = 256;
 
 /// What a table was read from.
-// spirit-level: allow(dead-pub) the wire type that defines the item; std code takes its generated TableSourceOwned
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct TableSource<'i> {
     /// The file's name, without its folder.

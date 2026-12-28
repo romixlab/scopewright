@@ -5,6 +5,8 @@
 //! The payload is a [TrackLook] in `shrink_wrap` bytes. A project comes from anyone: the item only names a script, which waits
 //! for a first Run as any other that came with a project.
 
+#[cfg(feature = "std")]
+use crate::item;
 use eventfull_core::TrackId;
 use ww_api::prelude::*;
 
@@ -23,9 +25,5 @@ pub struct TrackLook {
 /// The choice that the item `value` of type `path` of `krate` holds; none for an item of another type, or one that does not read.
 #[cfg(feature = "std")]
 pub fn read(krate: &str, path: &str, value: &[u8]) -> Option<TrackLook> {
-    use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
-    if krate != crate::ITEMS_CRATE || path != TRACK_LOOK_PATH {
-        return None;
-    }
-    TrackLook::from_ww_bytes_owned(value).ok()
+    item::read(TRACK_LOOK_PATH, (krate, path), value)
 }
