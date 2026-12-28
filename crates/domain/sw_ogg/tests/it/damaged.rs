@@ -19,7 +19,7 @@ fn without(file: &[u8], gone: usize) -> Vec<u8> {
 #[test]
 fn a_missing_page_leaves_silence_of_its_length() {
     let file = read(&without(ogg::LONG_OPUS, HEADERS + 5));
-    assert_eq!(file.samples(), u64::from(ogg::LONG_OPUS_SAMPLES), "what follows keeps its time");
+    assert_eq!(file.samples(), u64::from(ogg::LONG_OPUS_SAMPLES.get()), "what follows keeps its time");
     let (before, after) = (file.blocks[4], file.blocks[5]);
     assert_eq!(after.0 - (before.0 + before.1), PAGE);
     assert_eq!((file.damage.losses.get(), file.damage.is_cut), (1, false));
@@ -29,8 +29,8 @@ fn a_missing_page_leaves_silence_of_its_length() {
 #[test]
 fn a_damaged_page_is_left_out() {
     for (bytes, samples) in [
-        (ogg::LONG_OPUS, ogg::LONG_OPUS_SAMPLES),
-        (ogg::LONG_VORBIS, ogg::LONG_VORBIS_SAMPLES),
+        (ogg::LONG_OPUS, ogg::LONG_OPUS_SAMPLES.get()),
+        (ogg::LONG_VORBIS, ogg::LONG_VORBIS_SAMPLES.get()),
     ] {
         let mut damaged = bytes.to_vec();
         let starts = ogg::pages(bytes);
@@ -47,7 +47,7 @@ fn a_damaged_page_is_left_out() {
 fn bytes_between_pages_lose_nothing() {
     let at = ogg::pages(ogg::LONG_OPUS)[6];
     let file = read(&[&ogg::LONG_OPUS[..at], b"OggS and what is no page", &ogg::LONG_OPUS[at..]].concat());
-    assert_eq!(file.blocks.iter().map(|(_, len)| len).sum::<u64>(), u64::from(ogg::LONG_OPUS_SAMPLES));
+    assert_eq!(file.blocks.iter().map(|(_, len)| len).sum::<u64>(), u64::from(ogg::LONG_OPUS_SAMPLES.get()));
     assert_eq!((file.damage.skipped.get(), file.damage.losses.get()), (24, 0));
 }
 
@@ -73,7 +73,10 @@ fn a_cut_file_gives_its_good_part() {
 
 #[test]
 fn a_file_cut_anywhere_gives_a_part_or_an_error() {
-    for (bytes, samples) in [(ogg::MONO_OPUS, ogg::OPUS_SAMPLES), (ogg::MONO_VORBIS, ogg::VORBIS_SAMPLES)] {
+    for (bytes, samples) in [
+        (ogg::MONO_OPUS, ogg::OPUS_SAMPLES.get()),
+        (ogg::MONO_VORBIS, ogg::VORBIS_SAMPLES.get()),
+    ] {
         for len in 0..bytes.len() {
             let read = fuzzed::check(&bytes[..len]);
             assert!(read.is_none_or(|read| read <= u64::from(samples)), "{len} bytes give {read:?} samples");
@@ -96,14 +99,14 @@ fn a_header_without_sound_is_refused() {
 #[test]
 fn an_opus_file_without_its_tags_still_reads() {
     let file = read(&without(ogg::LONG_OPUS, 1));
-    assert_eq!((file.samples(), file.head.tags.len()), (u64::from(ogg::LONG_OPUS_SAMPLES), 0));
+    assert_eq!((file.samples(), file.head.tags.len()), (u64::from(ogg::LONG_OPUS_SAMPLES.get()), 0));
     assert!(file.damage.has_holes(), "the loss is told");
 }
 
 #[test]
 fn of_two_sounds_in_a_row_the_first_is_read() {
     let file = read(&[ogg::MONO_OPUS, ogg::MONO_VORBIS].concat());
-    assert_eq!(file.samples(), u64::from(ogg::OPUS_SAMPLES));
+    assert_eq!(file.samples(), u64::from(ogg::OPUS_SAMPLES.get()));
     assert!(file.damage.has_more);
     assert!(!file.damage.has_holes());
 }

@@ -27,7 +27,7 @@ fn an_opus_file_reads_back_at_its_rate_and_length() {
     );
     assert_eq!((sound.info().rate.get(), sound.info().channels.get()), (48_000, 2));
     let samples = all(&mut sound);
-    assert_eq!(samples.len(), 2 * usize::try_from(ogg::OPUS_SAMPLES).expect("small"));
+    assert_eq!(samples.len(), 2 * usize::try_from(ogg::OPUS_SAMPLES.get()).expect("small"));
     let peak = samples.iter().step_by(2).fold(0f32, |peak, value| peak.max(value.abs()));
     assert!((peak - 0.5).abs() < 0.05, "the tone of the left side: {peak}");
 }
@@ -41,7 +41,7 @@ fn a_lost_page_is_written_as_silence() {
     *bytes.get_mut(page + 100).expect("within the page") ^= 1;
     let (_, mut sound) = written(&put(dir.path(), "damaged.opus", &bytes));
     let samples = all(&mut sound);
-    assert_eq!(samples.len(), usize::try_from(ogg::LONG_OPUS_SAMPLES).expect("small"));
+    assert_eq!(samples.len(), usize::try_from(ogg::LONG_OPUS_SAMPLES.get()).expect("small"));
     // the page before ends at 48 000 of the file's own count, 312 of them the pre-skip
     let hole = samples.get(48_000 - 312..57_600 - 312).expect("within the sound");
     assert!(hole.iter().all(|value| *value == 0.0), "silence");
