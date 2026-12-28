@@ -44,8 +44,8 @@ ignore = [
     { id = "RUSTSEC-2026-0370", reason = "zvariant via accesskit_unix; goes with accesskit's next release" },
     { id = "RUSTSEC-2026-0371", reason = "zbus_names via accesskit_unix; goes with accesskit's next release" },
     { id = "RUSTSEC-2026-0372", reason = "zvariant_derive via accesskit_unix; goes with accesskit's next release" },
-    # zbus 5 has no release with the fix; zbus 6, for the sound cards, is at 6.9.0
-    { id = "RUSTSEC-2026-0724", reason = "zbus 5 via accesskit_unix: a local program can cut off the screen reader; goes with accesskit's next release" },
+    # both zbus in the lock hold the fix, 5.19.1 and 6.9.0; the advisory does not list 5.19.1 yet
+    { id = "RUSTSEC-2026-0724", reason = "fixed in zbus 5.19.1, which is locked; goes once the advisory lists it" },
     # chrono, pulled by arrow-array (SCR-11): a notice, no vulnerability
     { id = "RUSTSEC-2026-0543", reason = "chrono via arrow-array; reached only for times as text, which nothing here asks for" },
 ]
