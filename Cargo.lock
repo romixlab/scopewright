@@ -8067,6 +8067,7 @@ dependencies = [
  "sw_chart_tracks",
  "sw_charts",
  "sw_clip",
+ "sw_compare",
  "sw_data",
  "sw_data_api",
  "sw_data_jobs",
@@ -8225,6 +8226,17 @@ dependencies = [
  "ww_snapshots",
  "ww_tape",
  "ww_uart",
+]
+
+[[package]]
+name = "sw_compare"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_core",
+ "eventfull_store",
+ "eventfull_time",
+ "sw_capture",
+ "ww_si",
 ]
 
 [[package]]
@@ -9234,6 +9246,7 @@ dependencies = [
  "sw_areas",
  "sw_capture",
  "sw_capture_api",
+ "sw_compare",
  "sw_items",
  "sw_jobs",
  "sw_reader",
@@ -10321,6 +10334,7 @@ dependencies = [
  "sw_api_types",
  "sw_capture",
  "sw_capture_api",
+ "sw_compare",
  "sw_decode",
  "sw_describe",
  "sw_devices",
