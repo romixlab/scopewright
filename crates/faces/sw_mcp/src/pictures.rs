@@ -73,12 +73,19 @@ pub(crate) struct Reply {
     pub(crate) json: Value,
     /// A PNG file.
     pub(crate) picture: Option<Vec<u8>>,
+    /// Whether the command answered with an error of its own.
+    pub(crate) is_refusal: bool,
 }
 
 impl Reply {
     /// An answer without a picture.
     pub(crate) fn of(json: Value) -> Self {
-        Self { json, picture: None }
+        Self { json, picture: None, is_refusal: false }
+    }
+
+    /// The error `json` that a command answered.
+    pub(crate) fn of_refusal(json: Value) -> Self {
+        Self { is_refusal: true, ..Self::of(json) }
     }
 
     /// The answer `encoded` of a picture command, of type `ty`: its JSON has an empty `png`, and of what is on the picture
@@ -100,7 +107,7 @@ impl Reply {
     {
         let mut answer = Result::<T, E>::from_ww_bytes_owned(encoded).map_err(|e| FaceError::Model(Box::new(e)))?;
         let Ok(held) = &mut answer else {
-            return value_json(model, ty, encoded).map(|json| Self::of(told(model, ty, json)));
+            return value_json(model, ty, encoded).map(|json| Self::of_refusal(told(model, ty, json)));
         };
         let nothing = MaxLen::new(Vec::new()).expect("nothing is under every limit");
         let png = core::mem::replace(&mut held.picture().png, nothing);
@@ -109,7 +116,7 @@ impl Reply {
             let json = value_json(model, ty, &bytes)?;
             let size = size_of(&json);
             if size <= reply_max {
-                return Ok(Self { json, picture: Some(png.into_inner()) });
+                return Ok(Self { picture: Some(png.into_inner()), ..Self::of(json) });
             }
             if !answer.as_mut().is_ok_and(|held| shorten(&mut held.picture().about)) {
                 return Err(FaceError::TooBig { what: Oversized::Reply, size, max: reply_max });

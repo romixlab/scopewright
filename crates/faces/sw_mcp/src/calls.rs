@@ -85,16 +85,17 @@ pub(crate) async fn call(
         let encoded = answer.into_bytes().map_err(FaceError::Call)?;
         return Reply::of_picture(&target.model, (ty, &encoded), reply_max);
     }
-    let json = plan.answer.read(&target.model, answer)?;
-    let size = size_of(&json);
+    let reply = plan.answer.read(&target.model, answer)?;
+    let size = size_of(&reply.json);
     if size > reply_max {
         return Err(FaceError::TooBig { what: Oversized::Reply, size, max: reply_max });
     }
-    Ok(Reply::of(json))
+    Ok(reply)
 }
 
-/// Calls each of `calls` in order, each for the project it names or that of the batch, stopping at the first error. `cx_of`
-/// gives each call its own context: a fresh trace. The answer names the project of each call beside its result.
+/// Calls each of `calls` in order, each for the project it names or that of the batch, stopping at the first that fails:
+/// one that did not run, and one that answers an error. `cx_of` gives each call its own context: a fresh trace. The answer
+/// names the project of each call beside its result; `failed` holds the place of the one that failed and its error.
 pub(crate) async fn batch(
     root: &Root,
     args: &Map<String, Value>,
@@ -117,15 +118,14 @@ pub(crate) async fn batch(
         let outcome = match in_batch(object, args, projects, &cx_of()) {
             Ok((request, fixed)) => {
                 went.push(fixed.project.map(|project| project.session().0));
-                let reply = self::call(root, &fixed.cx, Tool::Execute, &request, limits.reply_max).await;
-                reply.map(|reply| reply.json)
+                self::call(root, &fixed.cx, Tool::Execute, &request, limits.reply_max).await
             }
             Err(error) => Err(error),
         };
         let result = match outcome {
-            Ok(result) => result,
-            Err(error) => {
-                let failed = json!({ "at": at, "error": error.to_string() });
+            Ok(reply) if !reply.is_refusal => reply.json,
+            failed => {
+                let failed = failed_at(at, failed);
                 return Ok(json!({ "results": results, "projects": went, "failed": failed }));
             }
         };
@@ -136,6 +136,18 @@ pub(crate) async fn batch(
         results.push(result);
     }
     Ok(json!({ "results": results, "projects": went }))
+}
+
+/// What a batch says of its call `at`, which failed: the error the command answered with what it means, else why the call
+/// did not run.
+fn failed_at(at: usize, failed: Result<Reply, FaceError>) -> Value {
+    let mut told = Map::from_iter([("at".to_owned(), json!(at))]);
+    match failed {
+        Ok(Reply { json: Value::Object(refusal), .. }) => told.extend(refusal),
+        Ok(Reply { json, .. }) => drop(told.insert("Err".to_owned(), json)),
+        Err(error) => drop(told.insert("error".to_owned(), Value::String(error.to_string()))),
+    }
+    Value::Object(told)
 }
 
 /// The call `object` of the batch `args`, for the project it names, else the batch, else the caller's default. That one is looked
@@ -218,37 +230,39 @@ pub(crate) fn codec(model: &ApiBundleOwned) -> ww_json::Codec<'_> {
 }
 
 impl Answer {
-    /// The device's `answer` as JSON.
-    fn read(self, model: &ApiBundleOwned, answer: PathAnswer) -> Result<Value, FaceError> {
+    /// The device's `answer`.
+    fn read(self, model: &ApiBundleOwned, answer: PathAnswer) -> Result<Reply, FaceError> {
         match self {
             Self::Value(ty) => {
                 let json = value_json(model, &ty, &answer.into_bytes().map_err(FaceError::Call)?)?;
-                Ok(told(model, &ty, json))
+                let is_refusal = matches!(ty.get_in_line(model), Ok(TypeOwned::Result { .. })) && json.get("Err").is_some();
+                let json = told(model, &ty, json);
+                Ok(if is_refusal { Reply::of_refusal(json) } else { Reply::of(json) })
             }
-            Self::Done => answer.into_bytes().map(|_empty| Value::Null).map_err(FaceError::Call),
+            Self::Done => answer.into_bytes().map(|_empty| Reply::of(Value::Null)).map_err(FaceError::Call),
             Self::Written(error) => written(model, error, answer.into_written().map_err(FaceError::Call)?),
             Self::Indices => {
                 let encoded = answer.into_bytes().map_err(FaceError::Call)?;
                 let indices = ValidIndicesOwned::from_ww_bytes_owned(&encoded).map_err(|error| FaceError::Model(Box::new(error)))?;
                 let mut all = indices.iter();
                 let listed: Vec<u32> = all.by_ref().take(INDICES_MAX).collect();
-                Ok(json!({ "indices": listed, "more": all.next().is_some() }))
+                Ok(Reply::of(json!({ "indices": listed, "more": all.next().is_some() })))
             }
         }
     }
 }
 
-/// How a write ended, as JSON; `error` is the type of the property's error.
-fn written(model: &ApiBundleOwned, error: Option<TypeOwned>, ended: Written) -> Result<Value, FaceError> {
+/// How a write ended; `error` is the type of the property's error.
+fn written(model: &ApiBundleOwned, error: Option<TypeOwned>, ended: Written) -> Result<Reply, FaceError> {
     let Written::Refused(encoded) = ended else {
-        return Ok(Value::Null);
+        return Ok(Reply::of(Value::Null));
     };
     let error = error.ok_or_else(|| FaceError::model("a write was refused with an error its property does not name"))?;
     let answered = TypeOwned::Result {
         ok_ty: Box::new(TypeOwned::Tuple(Vec::new())),
         err_ty: Box::new(error),
     };
-    Ok(told(model, &answered, value_json(model, &answered, &encoded)?))
+    Ok(Reply::of_refusal(told(model, &answered, value_json(model, &answered, &encoded)?)))
 }
 
 /// The `encoded` value of type `ty` as JSON.

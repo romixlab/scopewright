@@ -49,6 +49,22 @@ async fn a_batch_runs_in_order_and_stops_at_the_first_error() {
     assert!(answer["failed"]["error"].as_str().expect("text").contains("capture.nope"), "{answer}");
 }
 
+/// A command that answers an error, or a write that is refused, ends the batch as a call that does not run does.
+#[tokio::test(start_paused = true)]
+async fn a_batch_stops_at_a_command_that_answers_an_error() {
+    let bench = Bench::new().await;
+    let stop = json!({ "path": "capture.stop" });
+    let refused = json!({ "path": "devices.pw0.bank[0].threshold", "value": 5000 });
+    for (fails, error) in [(stop, "NotRecording"), (refused, "OverThreshold")] {
+        let write = json!({ "path": "devices.pw0.bank[0].threshold", "value": 700 });
+        let calls = json!([{ "path": "devices.pw0.plug.vbus" }, fails, write]);
+        let answer = bench.ok("batch", json!({ "calls": calls })).await;
+        assert_eq!(answer["results"], json!([true]), "{answer}");
+        assert_eq!((&answer["failed"]["at"], &answer["failed"]["Err"]), (&json!(1), &json!(error)), "{answer}");
+        assert_eq!(bench.device.bank_threshold(0), Some(0), "the call after it does not run");
+    }
+}
+
 #[tokio::test(start_paused = true)]
 async fn a_refused_write_answers_the_error_of_the_api() {
     let bench = Bench::new().await;

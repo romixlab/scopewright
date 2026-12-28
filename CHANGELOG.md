@@ -288,6 +288,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An agent's `batch` stops at a command that answers an error, not only at one that did not run (AI-2).
 - Logged items that a crash left in the live log alone are kept when the recording goes on (PLAT-20).
 - `scopewright check` no longer says of a check that starts or ends just then that it did not run (SCR-13).
 - The start page's menu stays open, and takes its click, while the page's lanes come (SCR-13).
