@@ -53,7 +53,7 @@ pub enum SignalError {
     BadCutoff,
     /// A time past the end of the session's clock.
     PastClock,
-    /// The call would look at more than [WORK_MAX] pairs, crossings or samples.
+    /// The call would look at more than `WORK_MAX` pairs, crossings or samples.
     TooMuch,
 }
 

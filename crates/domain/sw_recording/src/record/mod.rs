@@ -5,10 +5,10 @@
 //!
 //! Each source starts and stops on its own (TL-275): sources asked for while a run records join it, and
 //! `capture.stop` of some sources lets the others go on. The run ends with its last source. A source that does not open
-//! is left out, and the answer says why ([refused]).
+//! is left out, and the answer says why (`refused`).
 //!
-//! A stream whose device leaves is opened again once it is back (TL-4, [reopen]), and the drift of each device's clock
-//! is followed meanwhile (DEV-6, [followed]). A sound card's take goes on the same way (REC-19).
+//! A stream whose device leaves is opened again once it is back (TL-4, `reopen`), and the drift of each device's clock
+//! is followed meanwhile (DEV-6, [FollowedClock]). A sound card's take goes on the same way (REC-19).
 
 mod refused;
 mod reopen;

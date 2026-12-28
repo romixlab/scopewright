@@ -2,7 +2,7 @@
 //!
 //! A script is put, renamed and removed as an entry of whoever does it, as any value at a path is. So its actor undoes it,
 //! the project has unsaved changes at once, and a save seals it. Scripts run from these paths alone: those that a project of
-//! an older version keeps in items ([crate::old_scripts]) are read beside them.
+//! an older version keeps in items (`old_scripts`) are read beside them.
 //!
 //! No number is given twice in a project. A script goes when it is removed or its making is undone, so
 //! [Tapes::keep_script_number] first keeps each new number in an item of the app's own.

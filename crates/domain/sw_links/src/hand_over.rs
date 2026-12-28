@@ -175,7 +175,7 @@ fn noun(info: &TrackInfoOwned) -> Noun {
     }
 }
 
-/// The names of `lanes`, the first [NAMED_MAX] of `all`, and how many others there are.
+/// The names of `lanes`, the first `NAMED_MAX` of `all`, and how many others there are.
 pub fn names(lanes: &[&str], all: usize) -> String {
     let named: Vec<String> = lanes.iter().take(NAMED_MAX).map(|lane| clipped(lane, LANE_NAME_MAX)).collect();
     let others = all.saturating_sub(named.len());

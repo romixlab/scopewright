@@ -58,7 +58,6 @@ pub const SHIPPED: [Shipped; 7] = [TOUR_WORD, TOUR_MARK, TOUR_SOUND, TOUR_PWM, T
 pub const TOUR_ALSO: [&str; 2] = ["scripts.entries.here", "view.select"];
 
 /// The hashes of the texts of [SHIPPED].
-// spirit-level: allow(static-interior-mutability) computed once from constants, and never changed
 static HASHES: LazyLock<[TextHash; SHIPPED.len()]> = LazyLock::new(|| SHIPPED.map(|script| TextHash::of(script.text)));
 
 /// Whether `text` is that of a script that comes with the app, letter by letter.

@@ -12,7 +12,7 @@
 //! role's layout says, those of the role's last take or its own (TL-296). The endpoint's server keeps how the
 //! take stands for its clients.
 //!
-//! A take whose device goes begins again once the device is back, onto the same tracks (REC-19, [resume]). One that ends
+//! A take whose device goes begins again once the device is back, onto the same tracks (REC-19, `resume`). One that ends
 //! by itself for another reason ends the recording of its source.
 
 mod names;
