@@ -50,7 +50,7 @@ jobs:
         env:
           CARGO_BUILD_WARNINGS: warn
       - run: spl tools needed --spec --missing | xargs -r cargo binstall -y
-      - run: just lint
+      - run: .github/named.sh lint just lint
 
   test:
     name: just test
@@ -62,7 +62,7 @@ jobs:
       - uses: ./.github/actions/test-setup
         with:
           tools: just@1.59.0,cargo-nextest@0.9.151
-      - run: just test
+      - run: .github/named.sh test just test
 
   # The runner's own Chrome and Firefox open the bundle, drawing on the CPU
   web:
@@ -77,7 +77,7 @@ jobs:
       - run: just web
       # Firefox has WebGL on a display only: a virtual one
       - run: command -v Xvfb || { sudo apt-get update && sudo apt-get install --yes --no-install-recommends xvfb; }
-      - run: just test-web
+      - run: .github/named.sh web just test-web
       # what the browsers drew, to look at after a failure
       - if: always()
         uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
