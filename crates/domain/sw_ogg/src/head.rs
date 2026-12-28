@@ -2,10 +2,10 @@
 
 use crate::OggError;
 use exact_units::units::{Channel, Sample};
-use exact_units::{Count, Hz};
+use exact_units::{Count, Hz, Range};
 
-/// Most channels read: those both codecs give a place.
-const CHANNELS_MAX: u8 = 8;
+/// The channels of a stream that is read: at most those both codecs give a place.
+pub(crate) type Channels = Count<Channel, u8, Range<1, 8>>;
 /// The magic of an Opus stream's first header.
 const OPUS: &[u8] = b"OpusHead";
 /// The magic of a Vorbis stream's first header.
@@ -62,7 +62,7 @@ impl First {
         }
     }
 
-    pub(crate) const fn channels(&self) -> Count<Channel, u8> {
+    pub(crate) const fn channels(&self) -> Channels {
         match self {
             Self::Opus(head) => head.channels,
             Self::Vorbis(head) => head.channels,
@@ -83,19 +83,18 @@ pub(crate) fn other(packet: &[u8]) -> Option<&'static str> {
     OTHERS.iter().find(|(magic, _)| packet.starts_with(magic)).map(|(_, name)| *name)
 }
 
-/// The channels of a stream, 1 to [CHANNELS_MAX].
-fn channels(count: u8) -> Result<Count<Channel, u8>, OggError> {
-    match count {
-        0 => Err(OggError::Header("it has no channels")),
-        1..=CHANNELS_MAX => Ok(Count::new(count)),
-        _ => Err(OggError::Channels(Count::new(count))),
+/// `count` as the channels of a stream that is read.
+fn channels(count: Count<Channel, u8>) -> Result<Channels, OggError> {
+    if count.get() == 0 {
+        return Err(OggError::Header("it has no channels"));
     }
+    Channels::try_new(count.get()).ok().ok_or(OggError::Channels(count))
 }
 
 /// The first header of an Opus stream (RFC 7845, section 5.1).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct OpusHead {
-    pub(crate) channels: Count<Channel, u8>,
+    pub(crate) channels: Channels,
     pub(crate) pre_skip: Count<Sample, u16>,
     /// The gain to apply, in 1/256 dB.
     pub(crate) gain_q8: i16,
@@ -115,7 +114,7 @@ impl OpusHead {
         if version >> 4 != 0 {
             return Err(OggError::Header("its version is not known"));
         }
-        let channels = channels(*count)?;
+        let channels = channels(Count::new(*count))?;
         let (streams, mapping) = match (family, layout) {
             (0, _) if *count <= 2 => ((1, count - 1), (0..*count).collect()),
             (1 | 255, [streams, coupled, mapping @ ..]) => {
@@ -157,7 +156,7 @@ fn wav_order(mapping: &[u8]) -> Vec<u8> {
 /// The first header of a Vorbis stream.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub(crate) struct VorbisHead {
-    pub(crate) channels: Count<Channel, u8>,
+    pub(crate) channels: Channels,
     rate: Hz<u32>,
     /// The whole packet, which the decoder reads itself.
     pub(crate) packet: Vec<u8>,
@@ -174,7 +173,7 @@ impl VorbisHead {
             return Err(OggError::Header("its rate is 0"));
         }
         Ok(Self {
-            channels: channels(*count)?,
+            channels: channels(Count::new(*count))?,
             rate: Hz::new(rate),
             packet: packet.to_vec(),
         })

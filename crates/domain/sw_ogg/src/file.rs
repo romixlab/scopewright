@@ -1,19 +1,19 @@
 //! An Ogg file open for reading: its head, then its samples page by page.
 
 use crate::decode::Decoder;
-use crate::head::Codec;
+use crate::head::{Channels, Codec};
 use crate::headers::Headers;
 use crate::packets::Packets;
 use crate::page::{Page, Pages};
 use crate::place::Place;
 use crate::{Damage, OggError};
 use core::fmt;
-use exact_units::units::{Channel, Sample};
+use exact_units::units::Sample;
 use exact_units::{Bytes, Count, Hz, Index};
 use std::io::{Read, Seek};
 
 /// Most samples a byte of a file stands for: an Opus packet of one byte lasts up to 120 ms.
-const SAMPLES_PER_BYTE_MAX: u64 = 5760;
+const SAMPLES_PER_BYTE_MAX: Count<Sample, u64> = Count::new(5760);
 
 /// What the headers of a file say of its sound.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -23,7 +23,7 @@ pub struct Head {
     /// Samples a second, each with every channel: 48 kHz for Opus.
     pub rate: Hz<u32>,
     /// Its channels, 1 to 8, in the order of a WAV file.
-    pub channels: Count<Channel, u8>,
+    pub channels: Channels,
     /// Its samples, each with every channel, as its last page counts them; none where that is lost or cannot be.
     pub samples: Option<Count<Sample, u64>>,
     /// Its tags, name and value, in the file's order: a known one by a plain name (`title`, `date`), any other by its key.
@@ -107,8 +107,8 @@ impl<R: Read + Seek> OggFile<R> {
         }
         let (last, len) = file.pages.last_granule(file.serial)?;
         let samples = last.and_then(|granule| file.place.samples_to(granule));
-        let samples_max = len.get().saturating_mul(SAMPLES_PER_BYTE_MAX);
-        file.head.samples = samples.filter(|samples| samples.get() <= samples_max);
+        let samples_max = SAMPLES_PER_BYTE_MAX.saturating_mul(len.get());
+        file.head.samples = samples.filter(|samples| *samples <= samples_max);
         file.rewind()?;
         Ok(file)
     }
@@ -153,7 +153,7 @@ impl<R: Read + Seek> OggFile<R> {
                 self.damage.is_cut = true;
                 break;
             };
-            self.damage.skipped = Bytes::new(self.head_damage.skipped.get() + self.pages.skipped().get());
+            self.damage.skipped = self.head_damage.skipped + self.pages.skipped();
             if page.serial != self.serial {
                 self.damage.has_more |= page.is_first();
                 continue;
