@@ -108,7 +108,7 @@ impl RecipePanel {
         if self.is_found_old {
             ui.muted_label("What the steps found is from before the last change. Try them again.");
         }
-        let (panel, count) = (ui.id().with("recipe-steps"), self.draft.steps.len());
+        let (panel, steps) = (ui.id().with("recipe-steps"), self.draft.steps.len());
         let modules = self.in_use.as_ref().map_or(&[][..], |(_, modules)| modules);
         let mut did = None;
         for (at, step) in self.draft.steps.iter_mut().enumerate() {
@@ -116,7 +116,8 @@ impl RecipePanel {
                 Some(Told::Refused(Some(key), why)) if *key == step.key => Some(why.as_str()),
                 _ => None,
             };
-            let of = At { panel, at, count, modules, fault };
+            let is_last = at + 1 >= steps;
+            let of = At { panel, at, is_last, modules, fault };
             let done = ui.push_id(("recipe-step", step.key), |ui| step::ui(ui, step, &of)).inner;
             did = did.or(done);
         }
