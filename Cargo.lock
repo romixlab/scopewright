@@ -8517,6 +8517,34 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_device_panels"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "im_promise",
+ "inventory",
+ "logweaver_marks",
+ "serde",
+ "serde_json",
+ "sw_actors",
+ "sw_api",
+ "sw_commands",
+ "sw_dfu",
+ "sw_live",
+ "sw_panels",
+ "sw_session_host",
+ "sw_tree",
+ "typetag",
+ "ve_basics",
+ "ve_device",
+ "ve_theme",
+ "ve_widget",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_devices"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -8570,6 +8598,7 @@ dependencies = [
  "sw_actors",
  "sw_api",
  "sw_commands",
+ "sw_device_panels",
  "sw_devices",
  "sw_dfu",
  "sw_fake_device",
@@ -8813,6 +8842,7 @@ dependencies = [
  "egui_kittest",
  "sw_api",
  "sw_capture",
+ "sw_device_panels",
  "sw_gpio",
  "sw_lane_ui",
  "sw_live",
@@ -8902,6 +8932,7 @@ dependencies = [
  "sw_api",
  "sw_capture",
  "sw_commands",
+ "sw_device_panels",
  "sw_devices",
  "sw_fake_device",
  "sw_i2c",
@@ -9268,6 +9299,7 @@ dependencies = [
  "egui_kittest",
  "rfd",
  "sw_api",
+ "sw_device_panels",
  "sw_log",
  "sw_mock_portwright",
  "sw_panel_testkit",
@@ -9439,7 +9471,6 @@ dependencies = [
  "im_promise",
  "inventory",
  "jiff",
- "logweaver_marks",
  "serde",
  "serde_json",
  "sw_across",
@@ -9447,13 +9478,9 @@ dependencies = [
  "sw_agent",
  "sw_api",
  "sw_commands",
- "sw_dfu",
- "sw_live",
  "sw_session_host",
- "sw_tree",
  "typetag",
  "ve_basics",
- "ve_device",
  "ve_native",
  "ve_picture",
  "ve_theme",
@@ -9619,6 +9646,7 @@ dependencies = [
  "sw_actors",
  "sw_api",
  "sw_commands",
+ "sw_device_panels",
  "sw_devices",
  "sw_dfu",
  "sw_fake_device",
@@ -10426,6 +10454,9 @@ dependencies = [
 [[package]]
 name = "sw_sound_testkit"
 version = "0.37.0-beta.2"
+dependencies = [
+ "exact_units",
+]
 
 [[package]]
 name = "sw_spi"
