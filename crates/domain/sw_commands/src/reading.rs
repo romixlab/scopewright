@@ -139,7 +139,7 @@ async fn spilled(session: &Arc<Session>, (job, stop): (JobId, &Stop)) -> bool {
 fn read(session: &Arc<Session>, (plan, actor): (Plan, ActorId), mut run: Unjoined, (job, stop): (JobId, &Stop)) {
     let Plan { found, name, joins, stored, rewrites, .. } = plan;
     let Found { mut sound, .. } = found;
-    let file_samples = sw_sound::samples(&sound);
+    let file_samples = sound.head().samples;
     let total = file_samples.map(|file| rewrites.iter().fold(file, |sum, rewrite| sum + rewrite.sound.samples()));
     let mut progress = Progress { session, job, stop, total, before: Count::new(0), told: None };
     let capture = run.0.as_mut().expect("held until it joins its tape").capture();

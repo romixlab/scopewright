@@ -105,7 +105,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_
 pub(crate) fn find(process: &Process, cx: &CallContext, path: &str) -> Reply<Found> {
     let file = sound_file(process, cx, path)?;
     let sound = sw_sound::open_path(&file).map_err(|e| refused(&e))?;
-    let bytes = sw_sound::stored_bytes(&sound, Stored::of(sound.encoding()))
+    let bytes = sw_sound::stored_bytes(&sound, Stored::of(sound.head().encoding))
         .unwrap_or_else(|| Bytes::new(std::fs::metadata(&file).map_or(0, |meta| meta.len())));
     Ok(Found { file, sound, bytes })
 }
@@ -135,7 +135,7 @@ pub(crate) fn read(
     let file = name_of(&found.file);
     let large = std::fs::metadata(&found.file).is_ok_and(|meta| meta.len() >= locked(&process.tape_settings).new_tape_offer_bytes.get());
     let gathers = matches!(placing, Placing::Gathering);
-    let own = Stored::of(found.sound.encoding());
+    let own = Stored::of(found.sound.head().encoding);
     let (name, joins, layer, (stored, rewrites)) = match placing {
         Placing::Gathering => (name_of(&found.file), Joins::Gathering, None, (own, Vec::new())),
         Placing::OwnTape => (name_of(&found.file), Joins::Own(Some(name_of(&found.file))), None, (own, Vec::new())),

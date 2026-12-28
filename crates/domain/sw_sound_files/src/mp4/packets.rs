@@ -1,0 +1,148 @@
+//! The packets of a track, listed in several tables: how long each lasts, how long it is, how many stand together in a
+//! chunk, and where each chunk is.
+
+use super::CONTAINER;
+use super::boxes::{Found, read_child};
+use super::times::Times;
+use crate::error::SoundFileError;
+use crate::input::{Input, be32, be64};
+use crate::table::{Listed, PACKETS_MAX, TABLE_MAX, Table};
+use exact_units::units::{Item, Sample};
+use exact_units::{Bytes, Count};
+
+/// Bytes of a table of [PACKETS_MAX] entries with the counts before them.
+const LIST_MAX: Bytes<u32> = Bytes::new(TABLE_MAX.get() + 16);
+
+/// The tables of a track.
+struct Tables {
+    /// Runs of packets that last the same.
+    times: Vec<u8>,
+    lens: Vec<u8>,
+    /// Runs of chunks with as many packets.
+    chunks: Vec<u8>,
+    places: Vec<u8>,
+    /// Whether a place takes 64 bits.
+    is_wide: bool,
+}
+
+/// The packets the tables in `table` list, which last as `times` says.
+pub(super) fn read(input: &mut Input, table: Found, times: &Times) -> Result<Table, SoundFileError> {
+    let missing = || SoundFileError::header(CONTAINER, "a table of its packets is missing");
+    let mut named = |name| read_child(input, table, name, LIST_MAX);
+    let places = named(*b"stco")?;
+    let is_wide = places.is_none();
+    let places = match places {
+        Some(places) => places,
+        None => named(*b"co64")?.ok_or_else(missing)?,
+    };
+    let tables = Tables {
+        times: named(*b"stts")?.ok_or_else(missing)?,
+        lens: named(*b"stsz")?.ok_or_else(missing)?,
+        chunks: named(*b"stsc")?.ok_or_else(missing)?,
+        places,
+        is_wide,
+    };
+    tables.list(times, input.len())
+}
+
+/// How many packets there are.
+struct Lengths {
+    count: Count<Item, u32>,
+    /// How long each is, where all are the same.
+    same: Option<Bytes<u32>>,
+}
+
+/// How long the packets last, one after the other.
+struct Lasting<'a> {
+    runs: &'a [u8],
+    /// Packets left of the run, and how long each lasts.
+    run: (u32, u32),
+}
+
+impl Lasting<'_> {
+    /// How long the next packet lasts, in ticks: none past the end of the table.
+    fn next(&mut self) -> Option<u32> {
+        while self.run.0 == 0 {
+            self.run = (be32(self.runs, 0)?, be32(self.runs, 4)?);
+            self.runs = self.runs.get(8..)?;
+        }
+        self.run.0 -= 1;
+        Some(self.run.1)
+    }
+}
+
+impl Tables {
+    /// How many packets there are in a file of `len`, which holds no more bytes of them than that.
+    fn count(&self, len: Bytes<u64>) -> Option<Lengths> {
+        let (same, count) = (be32(&self.lens, 4)?, be32(&self.lens, 8)?);
+        if same == 0 {
+            let listed = self.lens.len().saturating_sub(12) / 4;
+            return Some(Lengths { count: Count::new(count.min(listed as u32)), same: None });
+        }
+        let there = u64::from(count).min(len.get() / u64::from(same));
+        Some(Lengths {
+            count: Count::new(there.min(u64::from(PACKETS_MAX)) as u32),
+            same: Some(Bytes::new(same)),
+        })
+    }
+
+    /// The place of the chunk `index`.
+    fn place(&self, index: usize) -> Option<u64> {
+        if self.is_wide {
+            be64(&self.places, index.checked_mul(8)?.checked_add(8)?)
+        } else {
+            be32(&self.places, index.checked_mul(4)?.checked_add(8)?).map(u64::from)
+        }
+    }
+
+    /// The run of chunks `index`: its first chunk, counted from 0, its packets a chunk, and which description they use.
+    fn run(&self, index: usize) -> Option<(usize, u32, u32)> {
+        let at = index.checked_mul(12)?.checked_add(8)?;
+        let first = be32(&self.chunks, at)?.checked_sub(1)?;
+        Some((first as usize, be32(&self.chunks, at + 4)?, be32(&self.chunks, at + 8)?))
+    }
+
+    /// The packets of a file of `len`.
+    fn list(&self, times: &Times, len: Bytes<u64>) -> Result<Table, SoundFileError> {
+        let wrong = || SoundFileError::header(CONTAINER, "a table of its packets is cut");
+        let Lengths { count, same } = self.count(len).ok_or_else(wrong)?;
+        let mut lasting = Lasting { runs: self.times.get(8..).unwrap_or_default(), run: (0, 0) };
+        let mut packets = Vec::new();
+        let (mut run, mut chunk) = (0, 0);
+        while packets.len() < count.get() as usize {
+            let (Some(at), Some((_, in_chunk, description))) = (self.place(chunk), self.run(run)) else {
+                break;
+            };
+            let mut at = at;
+            for _ in 0..in_chunk {
+                let index = packets.len();
+                let packet_len = same.or_else(|| be32(&self.lens, index * 4 + 12).map(Bytes::new));
+                let (Some(packet_len), true) = (packet_len, index < count.get() as usize) else {
+                    break;
+                };
+                let Some(ticks) = lasting.next() else {
+                    return Ok(Table::new(packets));
+                };
+                // the packets of another description are of another codec, or set up another way
+                let is_own = description == 1;
+                packets.push(Listed {
+                    at: Bytes::new(at),
+                    len: if is_own { packet_len } else { Bytes::new(0) },
+                    samples: samples(ticks, times),
+                });
+                at = at.saturating_add(u64::from(packet_len.get()));
+            }
+            chunk += 1;
+            if self.run(run + 1).is_some_and(|(first, ..)| first <= chunk) {
+                run += 1;
+            }
+        }
+        Ok(Table::new(packets))
+    }
+}
+
+/// The samples of a packet that lasts `ticks`.
+fn samples(ticks: u32, times: &Times) -> Count<Sample, u32> {
+    // a clock that does not count samples cannot say how many: each has as many as its codec gives
+    if times.is_in_samples { Count::new(ticks) } else { times.samples }
+}

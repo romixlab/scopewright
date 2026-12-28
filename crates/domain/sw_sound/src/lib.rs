@@ -1,10 +1,10 @@
-//! Sound files (WAV, FLAC, Ogg) read in pure Rust onto a series track of a tape, and such a track read back as sound to
+//! Sound files read onto a series track of a tape, and such a track read back as sound to
 //! play (FILE-2).
 //!
-//! [write()] reads a [SoundFile](sw_sound_files::SoundFile), whatever its format,
-//! and writes its samples on a series track of a [Capture](sw_capture::Capture), as the file stores them: 8 and
-//! 16-bit integers as `i16`, 24 and 32-bit as `i32`, floats as `f32`, the track's scale making each full scale 1. The session's store then holds the sound: producers
-//! such as a spectrogram run on the track, and a saved project keeps it without the file.
+//! [write()] reads a [SoundFile](sw_sound_files::SoundFile), whatever its format, and writes its samples on a series
+//! track of a [Capture](sw_capture::Capture), as the file stores them: 8 and 16-bit integers as `i16`, 24 and 32-bit as
+//! `i32`, floats as `f32`, the track's scale making each full scale 1. The session's store then holds the sound:
+//! producers such as a spectrogram run on the track, and a saved project keeps it without the file.
 //!
 //! [write_paced] does the same, telling its caller how far it got after each block and stopping when told to, and
 //! converts the samples to the [Stored] type of a track the file joins (FILE-4); [stored_bytes] says beforehand how
@@ -78,4 +78,4 @@ pub use tones::{Figures, Frequency, HARMONIC_MAX, Power, TONES_MAX, Tone, ToneIs
 pub use track::{TrackSound, TrackStream, sound_track, sound_tracks, sounding_tracks};
 #[cfg(not(target_arch = "wasm32"))]
 pub use write::open_path;
-pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, Stored, is_sound, rewrite, samples, stored_bytes, write, write_paced};
+pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, Stored, is_sound, rewrite, stored_bytes, write, write_paced};

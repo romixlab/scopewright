@@ -243,9 +243,9 @@ fn a_clips_header_says_the_bytes_its_track_takes() {
     let wav = wav(dir.path(), "16.wav", 2, &samples);
     for (path, width) in [(&flac, 2), (&wide, 4), (&wav, 2)] {
         let file = sw_sound::open_path(path).expect("the clip opens");
-        assert_eq!(sw_sound::samples(&file).map(|n| n.get()), Some(u64::from(SAMPLES)), "{}", path.display());
+        assert_eq!(file.head().samples.map(|n| n.get()), Some(u64::from(SAMPLES)), "{}", path.display());
         assert_eq!(
-            sw_sound::stored_bytes(&file, Stored::of(file.encoding())).map(|n| n.get()),
+            sw_sound::stored_bytes(&file, Stored::of(file.head().encoding)).map(|n| n.get()),
             Some(u64::from(SAMPLES) * width),
             "{}",
             path.display()

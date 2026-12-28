@@ -57,7 +57,7 @@ fn a_sound_opens_from_memory_and_says_what_is_missing_once_read() {
     let last = *ogg::pages(ogg::LONG_OPUS).last().expect("pages");
     let whole = SoundFile::open(Box::new(Cursor::new(ogg::LONG_OPUS)), None).expect("it opens");
     assert_eq!(whole.missing(), None);
-    let details = whole.details();
+    let details = whole.head();
     assert_eq!((details.container, details.codec, details.bits), ("ogg", "opus", None));
 
     let dir = tempfile::tempdir().expect("a scratch folder");

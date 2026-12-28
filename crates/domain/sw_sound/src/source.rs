@@ -2,7 +2,6 @@
 //! length, its container and codec, and its tags, as the application item of the run's record; and the text a sound
 //! track's lane shows of it.
 
-use crate::write::samples;
 use eventfull_core::{RunRecordOwned, TypedItemOwned};
 use eventfull_symphonia::Encoding;
 use sw_items::ITEMS_CRATE;
@@ -23,19 +22,19 @@ const LENGTH_DECIMALS: u8 = 3;
 
 /// What `file` says of itself.
 pub fn source(file: &SoundFile) -> SoundSourceOwned {
-    let (info, details) = (file.info(), file.details());
-    let tags = details.tags.iter().take(TAGS_MAX).map(|(name, value)| SoundTagOwned {
+    let head = file.head();
+    let tags = head.tags.iter().take(TAGS_MAX).map(|(name, value)| SoundTagOwned {
         name: cut::<TAG_NAME_MAX>(name),
         value: cut::<TAG_VALUE_MAX>(value),
     });
     SoundSourceOwned {
-        rate: Hz::new(info.rate.get()),
-        channels: Count::<Channel, u16>::new(info.channels.get()),
-        format: format_of(file.encoding()),
-        bits: details.bits.and_then(|b| u8::try_from(b).ok()).map(Count::<Bit, u8>::new),
-        samples: samples(file),
-        container: cut::<FORMAT_NAME_MAX>(details.container),
-        codec: cut::<FORMAT_NAME_MAX>(details.codec),
+        rate: Hz::new(head.shape.rate.get()),
+        channels: Count::<Channel, u16>::new(head.shape.channels.get()),
+        format: format_of(head.encoding),
+        bits: head.bits.and_then(|b| u8::try_from(b.get()).ok()).map(Count::<Bit, u8>::new),
+        samples: head.samples,
+        container: cut::<FORMAT_NAME_MAX>(head.container),
+        codec: cut::<FORMAT_NAME_MAX>(head.codec),
         tags: MaxLen::new(tags.collect::<Vec<_>>().into()).expect("at most TAGS_MAX tags taken"),
     }
 }
@@ -154,6 +153,7 @@ fn container_name(container: &str) -> String {
     match container {
         "wave" => "WAV".to_owned(),
         "ogg" => "Ogg".to_owned(),
+        "w64" => "Wave64".to_owned(),
         other => other.to_uppercase(),
     }
 }

@@ -1,8 +1,61 @@
 //! Sound files opened from any source of bytes, whatever their format (FILE-2, FILE-22).
 //!
-//! [SoundFile] picks the reader by the first bytes: WAV and FLAC through `eventfull_symphonia`, Ogg through `sw_ogg`. It
-//! opens no path, starts no thread and knows no track: `sw_sound` writes its samples onto one.
+//! [SoundFile] tells the format by the first bytes and gives one [Head] and one kind of block for all of them:
+//!
+//! | Format | Sound |
+//! |---|---|
+//! | WAV, RF64, BW64, Wave64 | integers, floats, A-law, µ-law |
+//! | AIFF, AIFF-C | the same |
+//! | FLAC | |
+//! | Ogg | Opus, Vorbis |
+//! | MP3 | |
+//! | MP4, M4A | AAC-LC, Apple Lossless |
+//! | CAF | integers, floats, A-law, µ-law, AAC-LC, Apple Lossless |
+//! | raw samples | as the caller lays them out: [RawLayout] |
+//!
+//! The reader is pulled: it starts no thread, opens no path, prints nothing, and every step, opening included, reads and
+//! decodes a limited amount. The silence an encoder added is left out where the file says how much it is; [Ends] says where
+//! it does not. What is damaged is left out and counted in [Damage], and the sound after it keeps its place.
+//!
+//! WAV and FLAC are read by `eventfull_symphonia` and Ogg by `sw_ogg`. The other containers are read here, because those of
+//! symphonia do not limit what they read at once, fail on a file cut short and do not cut an encoder's silence; its
+//! decoders are used.
+//!
+//! ```
+//! use core::num::{NonZeroU16, NonZeroU32};
+//! use eventfull_sound::SoundShape;
+//! use sw_sound_files::{ByteOrder, Number, RawLayout, SoundFile};
+//!
+//! let shape = SoundShape { rate: NonZeroU32::MIN, channels: NonZeroU16::MIN };
+//! let layout = RawLayout { shape, number: Number::I16, order: ByteOrder::Big };
+//! let mut file = SoundFile::open_raw(Box::new(std::io::Cursor::new([0, 1, 0, 2])), layout)?;
+//! let mut block: Vec<i16> = Vec::new();
+//! while let Some(_first) = file.next_block(&mut block)? {
+//!     assert_eq!(block, [1, 2]);
+//! }
+//! # Ok::<(), sw_sound_files::SoundFileError>(())
+//! ```
 
+mod aiff;
+mod caf;
+mod coded;
+mod config;
+mod error;
 mod file;
+mod head;
+mod id3;
+mod input;
+mod meter;
+mod mp4;
+mod mpeg;
+mod pcm;
+mod sample;
+mod table;
+mod tags;
+mod wave;
 
-pub use file::{OfFloat, SoundFile, SoundFileError};
+pub use error::SoundFileError;
+pub use file::{EXTENSIONS, SoundFile};
+pub use head::{Damage, Ends, Head};
+pub use pcm::{ByteOrder, Number, RawLayout};
+pub use sample::SampleValue;

@@ -1,0 +1,135 @@
+//! How the sound of a track is stored: the box `stsd`.
+
+use super::CONTAINER;
+use super::boxes::inside;
+use crate::caf::encoding_of;
+use crate::coded::Codec;
+use crate::config::{AAC_SAMPLES, of_alac, of_stream};
+use crate::error::SoundFileError;
+use crate::input::{be16, be32, field};
+use eventfull_sound::SoundShape;
+use eventfull_symphonia::Encoding;
+use exact_units::units::{Bit, Sample};
+use exact_units::{Bytes, Count};
+
+/// Bytes before the first entry.
+const HEAD_LEN: Bytes<u32> = Bytes::new(8);
+/// Bytes of an entry before the boxes in it.
+const ENTRY_LEN: Bytes<u32> = Bytes::new(36);
+
+/// How the sound of a track is stored.
+#[derive(Debug)]
+pub(super) struct Entry {
+    pub(super) codec: Codec,
+    pub(super) shape: SoundShape,
+    /// Samples of a packet; the last may have fewer.
+    pub(super) samples: Count<Sample, u32>,
+    /// Bits of a value; none for a lossy codec.
+    pub(super) bits: Option<Count<Bit, u32>>,
+    /// What the decoder takes.
+    pub(super) config: Vec<u8>,
+}
+
+impl Entry {
+    /// The first entry of `description`, a `stsd`.
+    ///
+    /// # Errors
+    ///
+    /// Names a codec that is not read.
+    pub(super) fn read(description: &[u8]) -> Result<Self, SoundFileError> {
+        let wrong = |why| SoundFileError::header(CONTAINER, why);
+        let short = || wrong("the description of its sound is cut");
+        let entry = description.get(HEAD_LEN.get() as usize..).ok_or_else(short)?;
+        let codec = field(entry, 4).ok_or_else(short)?;
+        if let Some(name) = unread(codec) {
+            return Err(SoundFileError::codec(CONTAINER, name));
+        }
+        // QuickTime has two longer entries
+        let version = be16(entry, 16).ok_or_else(short)?;
+        let boxes_at = ENTRY_LEN.get() as usize + [0, 16, 36].get(usize::from(version)).ok_or_else(|| wrong("its version is unknown"))?;
+        let boxes = entry.get(boxes_at..).ok_or_else(short)?;
+        let wrapped = inside(boxes, *b"wave").unwrap_or_default();
+        let set_up = |name| inside(boxes, name).or_else(|| inside(wrapped, name)).and_then(|inside| inside.get(4..));
+        if codec == *b"alac" {
+            let alac = of_alac(CONTAINER, set_up(*b"alac").ok_or_else(short)?)?;
+            let (shape, samples, bits) = (alac.shape, alac.samples, Some(alac.bits));
+            return Ok(Self { codec: Codec::Alac, shape, samples, bits, config: alac.config });
+        }
+        let aac = of_stream(CONTAINER, set_up(*b"esds").ok_or_else(short)?)?;
+        // a high band that the settings do not tell of shows in the rate of the entry
+        let rate = be32(entry, 32).filter(|_| version < 2).map_or(0, |rate| rate >> 16);
+        if rate == aac.shape.rate.get() * 2 {
+            return Err(SoundFileError::codec(CONTAINER, "HE-AAC"));
+        }
+        Ok(Self {
+            codec: Codec::Aac,
+            shape: aac.shape,
+            samples: AAC_SAMPLES,
+            bits: None,
+            config: aac.config,
+        })
+    }
+
+    /// The codec by a short name.
+    pub(super) const fn name(&self) -> &'static str {
+        match self.codec {
+            Codec::Mp3 => "mp3",
+            Codec::Aac => "aac",
+            Codec::Alac => "alac",
+        }
+    }
+
+    /// Whether the encoder adds no silence.
+    pub(super) fn is_exact(&self) -> bool {
+        self.codec == Codec::Alac
+    }
+
+    /// How its samples come out.
+    pub(super) fn encoding(&self) -> Encoding {
+        self.bits.map_or(Encoding::Float32, encoding_of)
+    }
+}
+
+/// The name of the codec of an entry `codec` that is not read; none for one that is.
+fn unread(codec: [u8; 4]) -> Option<String> {
+    let name = match &codec {
+        b"mp4a" | b"alac" => return None,
+        b"enca" | b"drms" => "sound locked by DRM",
+        b"ac-3" => "AC-3",
+        b"ec-3" => "E-AC-3",
+        b"ac-4" => "AC-4",
+        b"Opus" => "Opus",
+        b"fLaC" => "FLAC",
+        b".mp3" => "MP3",
+        b"samr" | b"sawb" => "AMR",
+        b"dtsc" | b"dtse" | b"dtsh" | b"dtsl" => "DTS",
+        b"twos" | b"sowt" | b"lpcm" | b"in24" | b"in32" | b"fl32" | b"fl64" | b"ipcm" | b"fpcm" => "PCM",
+        _ => return Some(format!("the codec `{}`", codec.escape_ascii())),
+    };
+    Some(name.to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::Entry;
+
+    /// A description with an entry `codec` of `rate`, and `boxes` in it.
+    fn description(codec: [u8; 4], rate: u16, boxes: &[u8]) -> Vec<u8> {
+        let head = [&[0; 12][..], &codec, &[0; 24], &rate.to_be_bytes(), &[0; 2]].concat();
+        [&head, boxes].concat()
+    }
+
+    #[test]
+    fn a_codec_that_is_not_read_is_named() {
+        let error = |codec, rate, boxes: &[u8]| Entry::read(&description(codec, rate, boxes)).err().map(|e| e.to_string());
+        let named = |name| Some(format!("the MP4 file holds {name}, which is not read"));
+        assert_eq!(error(*b"enca", 0, b""), named("sound locked by DRM"));
+        assert_eq!(error(*b"ac-3", 0, b""), named("AC-3"));
+        assert_eq!(error(*b"zz\0z", 0, b""), named(r"the codec `zz\x00z`"));
+        // AAC-LC of 22.05 kHz
+        let stream = b"\0\0\0\x25esds\0\0\0\0\x03\x17\0\x01\0\x04\x12\x40\0\0\0\0\0\0\0\0\0\0\0\0\x05\x02\x13\x90";
+        assert_eq!(error(*b"mp4a", 22_050, stream), None);
+        assert_eq!(error(*b"mp4a", 44_100, stream), named("HE-AAC"));
+        assert!(error(*b"mp4a", 22_050, b"").is_some_and(|e| e.contains("cut")));
+    }
+}

@@ -145,6 +145,9 @@ eventfull_view = { git = "https://github.com/vhrdtech/eventfull", default-featur
 eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_symphonia = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 opuscule = { version = "0.2.2", default-features = false }
+symphonia-bundle-mp3 = { version = "0.6.1", default-features = false, features = ["mp3"] }
+symphonia-codec-aac = { version = "0.6.1", default-features = false }
+symphonia-codec-alac = { version = "0.6.1", default-features = false }
 symphonia-codec-vorbis = { version = "0.6.1", default-features = false }
 symphonia-core = { version = "0.6.1", default-features = false }
 eventfull_player = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
