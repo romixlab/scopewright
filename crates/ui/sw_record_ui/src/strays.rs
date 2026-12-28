@@ -121,6 +121,7 @@ fn shows(what: &ChangeKind) -> bool {
 }
 
 /// The line over `count` recordings.
+// spirit-level: allow(exact-units-plain-number) the length of a list, for the words
 fn title(count: usize) -> String {
     match count {
         1 => "1 recording on no tape".to_owned(),
