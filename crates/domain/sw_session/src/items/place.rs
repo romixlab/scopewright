@@ -89,7 +89,7 @@ impl Tapes {
             if let Some(run) = own {
                 return run.item_times(self.captures(), item).map_err(ItemError::Store);
             }
-            let times = self.captures().attached_item(item).map_err(|e| ItemError::Tape(TapeError::Capture(e)))?;
+            let times = sw_capture::compare::attached_item(self.captures(), item).map_err(|e| ItemError::Tape(TapeError::Capture(e)))?;
             Ok(times.map(|(start, end)| (start.0, end.0)))
         };
         let (Some((start, _)), Some((_, end))) = (times(first)?, times(last)?) else {

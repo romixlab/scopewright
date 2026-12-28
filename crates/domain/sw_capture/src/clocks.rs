@@ -8,7 +8,7 @@
 //! A project saved before has its runs on [HOST_CLOCK] and no anchor. Its anchor is estimated once from the file's
 //! time, which is when its last run ended at the latest ([is_estimated]).
 
-use crate::{CaptureError, HOST_CLOCK};
+use crate::{CaptureError, Captures, HOST_CLOCK};
 use eventfull_core::{CallOwned, ClockRef, PutMapSegment, RunId};
 use eventfull_store::{ClockGraph, ClockNames, Store, StoreError};
 use eventfull_time::{At, Clock, ClockError, ClockKey, ClockMap, ClockOrigin, MapSegment, Rate, Rounding, Tick, Ticks};
@@ -221,4 +221,17 @@ pub(crate) fn placement(graph: &ClockGraph, session: ClockKey) -> Placement {
         }
     }
     Placement { shifts, names: Arc::clone(graph.names()) }
+}
+
+impl Captures {
+    /// Tick `tick` of clock `clock` in session time of this store, through its clock graph; `None` without a path.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Store] when the graph cannot be read.
+    pub fn on_session(&self, (clock, tick): (ClockKey, Tick)) -> Result<Option<Tick>, CaptureError> {
+        let graph = self.store.clock_graph()?;
+        let on = graph.convert(At::new(clock, tick), self.session.key(), Rounding::NearestEven);
+        Ok(on.ok().map(|on| on.mapped.at.tick))
+    }
 }
