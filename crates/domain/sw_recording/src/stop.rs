@@ -8,6 +8,7 @@ use sw_capture::DeviceSource;
 use sw_capture_api::{CaptureError, StoppedTapeOwned};
 use sw_jobs::Host as _;
 use sw_session::Stopped;
+#[cfg(not(target_arch = "wasm32"))]
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
