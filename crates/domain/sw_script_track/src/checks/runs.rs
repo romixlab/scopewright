@@ -31,10 +31,20 @@ pub(super) enum Why {
     Error(String),
 }
 
+/// A check on its way from the queue to its job.
+#[derive(Clone, Copy, Debug)]
+struct Starting {
+    entry: EntryRef,
+    /// Whether it was asked for once more meanwhile: its job may read what was there before that.
+    is_asked_again: bool,
+}
+
 #[derive(Debug, Default)]
 struct State {
     /// Those to start, the next first, and for whom.
     queued: VecDeque<(EntryRef, Connection)>,
+    /// The one that is starting, still queued.
+    starting: Option<Starting>,
     started: HashMap<EntryRef, Started>,
     /// Those that did not start, as the version of the entry that was read then.
     refused: HashMap<EntryRef, (EntryRef, Why)>,
@@ -75,6 +85,9 @@ impl CheckRuns {
     pub(super) fn queue(&self, entries: impl Iterator<Item = EntryRef>, by: Connection) -> bool {
         let mut state = locked(&self.state);
         for entry in entries {
+            if let Some(starting) = state.starting.as_mut().filter(|starting| starting.entry == entry) {
+                starting.is_asked_again = true;
+            }
             if state.queued.len() < ENTRIES_MAX && state.queued.iter().all(|(queued, _)| *queued != entry) {
                 state.queued.push_back((entry, by));
             }
@@ -88,6 +101,7 @@ impl CheckRuns {
     pub(super) fn left(&self) {
         let mut state = locked(&self.state);
         state.has_task = false;
+        state.starting = None;
         state.queued.clear();
         state.to_stop.clear();
     }
@@ -101,16 +115,22 @@ impl CheckRuns {
         !locked(&self.state).queued.is_empty()
     }
 
-    /// The next to start that is not among those `held` back.
+    /// The next to start that is not among those `held` back. It stays queued until [Self::began].
     pub(super) fn next(&self, held: &HashSet<EntryRef>) -> Option<(EntryRef, Connection)> {
-        locked(&self.state).queued.iter().find(|(entry, _)| !held.contains(entry)).copied()
+        let mut state = locked(&self.state);
+        let next = state.queued.iter().find(|(entry, _)| !held.contains(entry)).copied();
+        state.starting = next.map(|(entry, _)| Starting { entry, is_asked_again: false });
+        next
     }
 
-    /// Notes how the start of the queued `entry` went; `None` for one that is no check any more, or is off.
+    /// Notes how the start of the queued `entry` went; `None` for one that is no check any more, or is off. One asked for
+    /// again since [Self::next] stays queued and starts once more.
     pub(super) fn began(&self, entry: EntryRef, how: Option<Result<Started, (EntryRef, Why)>>) {
         let mut state = locked(&self.state);
         let was_queued = state.queued.iter().position(|(queued, _)| *queued == entry);
-        if let Some(at) = was_queued {
+        let starting = state.starting.take();
+        let is_asked_again = starting.is_some_and(|starting| starting.entry == entry && starting.is_asked_again);
+        if let Some(at) = was_queued.filter(|_| !is_asked_again) {
             state.queued.remove(at);
         }
         state.refused.remove(&entry);
@@ -240,6 +260,20 @@ mod tests {
         assert_eq!(runs.next(&HashSet::from([entry(1)])), Some((entry(2), Connection(1))));
         assert_eq!(runs.next(&HashSet::from([entry(1), entry(2)])), None);
         assert!(runs.has_queued() && !runs.rests(), "the task waits for it");
+    }
+
+    #[test]
+    fn one_asked_for_again_as_it_starts_starts_once_more() {
+        let runs = CheckRuns::default();
+        let next = || runs.next(&HashSet::new()).map(|(entry, _)| entry);
+        assert!(runs.queue([entry(1)].into_iter(), Connection(1)));
+        assert_eq!(next(), Some(entry(1)));
+        // its settings changed after its start read them
+        assert!(!runs.queue([entry(1)].into_iter(), Connection(1)), "the task is there");
+        runs.began(entry(1), Some(Ok(started(1))));
+        assert_eq!(next(), Some(entry(1)), "with what is there now");
+        runs.began(entry(1), Some(Ok(started(2))));
+        assert_eq!(next(), None, "nobody asked a third time");
     }
 
     #[test]
