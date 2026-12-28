@@ -72,9 +72,14 @@ fn spent() -> Option<Duration> {
     told.split(' ').next()?.parse().ok().map(Duration::from_nanos)
 }
 
-/// The table: the shortest of some runs of each part of the shipped script, or of the one in the file `path`.
-pub(crate) fn run(path: Option<&str>) -> String {
-    let text = path.map_or_else(|| DEMO_DATA.text.to_owned(), |path| std::fs::read_to_string(path).expect("the script reads"));
+/// The table: the shortest of some runs of each part of the shipped script, or of the one whose text is in the files
+/// `paths`, one after the other.
+pub(crate) fn run(paths: &[&str]) -> String {
+    let text = if paths.is_empty() {
+        DEMO_DATA.text.to_owned()
+    } else {
+        paths.iter().map(|path| std::fs::read_to_string(path).expect("the script reads")).collect()
+    };
     let host: Arc<dyn Host> = Arc::new(Mute(Arc::new(Names::of(&fake_table()))));
     let mut table = "| Part of the demo's data | The script by itself |\n|---|---:|\n".to_owned();
     for part in PARTS {

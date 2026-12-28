@@ -31,7 +31,8 @@ Time of all 60 calls, `dev` profile, x86_64 build PC under other load, 25 Dec 20
 ```sh
 cargo build --release -p sw_worker -p sw_benchmarks
 target/release/sw_benchmarks demo          # opens the demo
-target/release/sw_benchmarks engine FILE   # the script of FILE by itself, without a rebuild
+# the script by itself from the files of its text, without a rebuild
+target/release/sw_benchmarks engine crates/domain/sw_script/src/tour/{data_begin,shape,data}.rhai
 ```
 
 `session.demo` opened 5 times, with the tour of the demo as scripts. Its tracks come from the Rust scenes, or from the script

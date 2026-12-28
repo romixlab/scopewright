@@ -29,7 +29,14 @@ pub const TOUR_XY: Shipped = Shipped { name: "tour XY view", text: include_str!(
 /// The view over the demo's CAN frames.
 pub const TOUR_CAN: Shipped = Shipped { name: "tour CAN", text: include_str!("tour/can.rhai") };
 /// The data of the demo: every track the tour shows, made and filled.
-pub const DEMO_DATA: Shipped = Shipped { name: "demo data", text: include_str!("tour/data.rhai") };
+pub const DEMO_DATA: Shipped = Shipped {
+    name: "demo data",
+    text: concat!(
+        include_str!("tour/data_begin.rhai"),
+        include_str!("tour/shape.rhai"),
+        include_str!("tour/data.rhai")
+    ),
+};
 
 /// Every script that comes with the app and plays without a question.
 pub const SHIPPED: [Shipped; 7] = [TOUR_WORD, TOUR_MARK, TOUR_SOUND, TOUR_PWM, TOUR_XY, TOUR_CAN, DEMO_DATA];
