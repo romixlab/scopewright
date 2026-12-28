@@ -19,8 +19,8 @@ pub(crate) struct Vorbis {
 impl Vorbis {
     /// The decoder of the stream that begins with `head` and has the setup header `setup`.
     pub(crate) fn new(head: &VorbisHead, setup: &[u8]) -> Result<Self, OggError> {
-        setup::check(setup, head.channels.get())?;
-        let headers = [head.packet.as_slice(), setup].concat();
+        let setup = setup::readied(setup, head.channels.get())?;
+        let headers = [head.packet.as_slice(), &setup].concat();
         let mut parameters = AudioCodecParameters::new();
         parameters.for_codec(CODEC_ID_VORBIS).with_extra_data(headers.into_boxed_slice());
         let decoder = VorbisDecoder::try_new(&parameters, &AudioDecoderOptions::default())?;

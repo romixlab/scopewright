@@ -2,6 +2,9 @@
 //!
 //! The decoder checks most of a setup itself. It panics on a few that no encoder writes, and takes 16 MiB for each of up
 //! to 256 codebooks. So this walks the header by the Vorbis I specification, section 4.2.4, and refuses those.
+//!
+//! The decoder also undoes the coupling of channels from the first step to the last. The specification, section 4.3.5, says
+//! from the last to the first, which matters from three channels on. So the decoder gets the steps the other way round.
 
 use crate::OggError;
 use exact_units::Count;
@@ -56,17 +59,44 @@ impl Fields<'_> {
     }
 }
 
+/// The coupling steps of a mapping, as the header holds them.
+struct Steps {
+    /// Where the first begins.
+    at: Count<Bit, u64>,
+    count: Count<Item, u32>,
+    /// The bits of one: its two channels.
+    width: u32,
+}
+
+impl Steps {
+    /// Puts the last step of `bytes` first, and so on.
+    fn turn(&self, bytes: &mut [u8]) -> Result<(), OggError> {
+        let mut fields = Fields { bytes, at: self.at };
+        let steps = (0..self.count.get()).map(|_| fields.take(self.width)).collect::<Result<Vec<_>, _>>()?;
+        let mut at = self.at.get();
+        for step in steps.iter().rev() {
+            for k in 0..self.width {
+                let byte = usize::try_from(at / 8).ok().and_then(|byte| bytes.get_mut(byte)).ok_or(SHORT)?;
+                let bit = 1u8 << (at % 8);
+                *byte = if step >> k & 1 == 1 { *byte | bit } else { *byte & !bit };
+                at += 1;
+            }
+        }
+        Ok(())
+    }
+}
+
 /// Bits that hold `value`.
 const fn width_of(value: u32) -> u32 {
     u32::BITS - value.leading_zeros()
 }
 
-/// Checks the setup header `packet` of a stream of `channels`.
+/// The setup header `packet` of a stream of `channels`, checked, as the decoder takes it.
 ///
 /// # Errors
 ///
 /// [OggError::Header] for a header that ends early, takes too much memory or that the decoder cannot take.
-pub(crate) fn check(packet: &[u8], channels: u8) -> Result<(), OggError> {
+pub(crate) fn readied(packet: &[u8], channels: u8) -> Result<Vec<u8>, OggError> {
     let bytes = packet.strip_prefix(MAGIC).ok_or(OggError::Header("its setup is missing"))?;
     let mut fields = Fields { bytes, at: Count::new(0) };
     let books = codebooks(&mut fields)?;
@@ -80,10 +110,15 @@ pub(crate) fn check(packet: &[u8], channels: u8) -> Result<(), OggError> {
     for _ in 0..=fields.take(6)? {
         are_joined.push(residue(&mut fields)?);
     }
+    let mut coupled = Vec::new();
     for _ in 0..=fields.take(6)? {
-        mapping(&mut fields, channels, &are_joined)?;
+        coupled.extend(mapping(&mut fields, channels, &are_joined)?);
     }
-    Ok(())
+    let mut bytes = bytes.to_vec();
+    for steps in coupled {
+        steps.turn(&mut bytes)?;
+    }
+    Ok([MAGIC, &bytes].concat())
 }
 
 /// Walks the codebooks: the entries of each.
@@ -245,14 +280,18 @@ fn residue(fields: &mut Fields<'_>) -> Result<bool, OggError> {
 
 /// Walks a mapping of `channels` onto the residues, of which `are_joined` says which join their channels. The decoder
 /// takes the wrong channels, or panics, where a joined residue holds two channels and the first is not channel 0.
-fn mapping(fields: &mut Fields<'_>, channels: u8, are_joined: &[bool]) -> Result<(), OggError> {
+/// Gives its coupling steps, if it has any.
+fn mapping(fields: &mut Fields<'_>, channels: u8, are_joined: &[bool]) -> Result<Option<Steps>, OggError> {
     if fields.take(16)? != 0 {
         return Err(OggError::Header("a mapping is of no known kind"));
     }
     let submaps = if fields.flag()? { fields.take(4)? + 1 } else { 1 };
+    let mut coupled = None;
     if fields.flag()? {
-        let pairs = u64::from(fields.take(8)?) + 1;
-        fields.pass(pairs * 2 * u64::from(width_of(u32::from(channels.saturating_sub(1)))))?;
+        let count = fields.take(8)? + 1;
+        let width = 2 * width_of(u32::from(channels.saturating_sub(1)));
+        coupled = Some(Steps { at: fields.at, count: Count::new(count), width });
+        fields.pass(u64::from(count) * u64::from(width))?;
     }
     fields.pass(2)?;
     let mut submap_of = Vec::new();
@@ -269,12 +308,12 @@ fn mapping(fields: &mut Fields<'_>, channels: u8, are_joined: &[bool]) -> Result
             return Err(OggError::Header("its channels are joined in a way that is not read"));
         }
     }
-    Ok(())
+    Ok(coupled)
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{CODEWORD_BITS_MAX, Fields, MAGIC, OggError, check, steps};
+    use super::{CODEWORD_BITS_MAX, Fields, MAGIC, OggError, Steps, readied, steps};
     use exact_units::Count;
 
     /// Writes fields as a header holds them, the lowest bit first.
@@ -327,7 +366,7 @@ mod tests {
     }
 
     fn why(packet: &[u8], channels: u8) -> &'static str {
-        match check(packet, channels) {
+        match readied(packet, channels) {
             Err(OggError::Header(why)) => why,
             other => panic!("{other:?}"),
         }
@@ -344,11 +383,24 @@ mod tests {
 
     #[test]
     fn a_setup_is_walked_to_its_end() {
-        assert!(check(&setup(3, [0, 0, 0, 1]), 4).is_ok());
+        let whole = setup(3, [0, 0, 0, 1]);
+        assert_eq!(readied(&whole, 4).expect("sound"), whole, "nothing to turn");
         let cut = setup(3, [0, 0, 0, 1]);
         assert_eq!(why(cut.get(..cut.len() - 4).expect("within"), 4), "its setup ends early");
         assert_eq!(why(b"\x05vorbis", 1), "its setup ends early");
         assert_eq!(why(b"\x03vorbis", 1), "its setup is missing");
+    }
+
+    #[test]
+    fn the_coupling_steps_are_turned_round() {
+        let mut to = Writer::default();
+        to.put(&[(0b101, 3), (0x12, 6), (0x34, 6), (0x05, 6), (0b11, 2)]);
+        let mut bytes = to.packet().split_off(MAGIC.len());
+        let steps = Steps { at: Count::new(3), count: Count::new(3), width: 6 };
+        steps.turn(&mut bytes).expect("there");
+        let mut turned = Writer::default();
+        turned.put(&[(0b101, 3), (0x05, 6), (0x34, 6), (0x12, 6), (0b11, 2)]);
+        assert_eq!(bytes, turned.packet().split_off(MAGIC.len()));
     }
 
     #[test]

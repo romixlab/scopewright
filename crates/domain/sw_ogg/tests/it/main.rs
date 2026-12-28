@@ -95,6 +95,17 @@ fn a_vorbis_file_gives_its_samples_up_to_its_end() {
     assert_eq!(file.damage, Damage::default());
 }
 
+// the encoder joins these channels in several steps, one on top of the other
+#[test]
+fn a_vorbis_file_keeps_six_channels_apart() {
+    let file = read(ogg::SIX_VORBIS);
+    assert_eq!((file.head.codec, file.head.channels.get()), (Codec::Vorbis, 6));
+    for (channel, full_scale) in ogg::SIX_LOUDNESS.into_iter().enumerate() {
+        let loudness = file.loudness(channel);
+        assert!((loudness - sine(full_scale)).abs() < 0.01, "channel {channel}: {loudness}");
+    }
+}
+
 #[test]
 fn a_file_of_many_pages_gives_a_block_for_each_without_a_hole() {
     for (bytes, samples, pages) in [

@@ -11,6 +11,10 @@ pub const LONG_OPUS: &[u8] = include_bytes!("../clips/long.opus");
 pub const MONO_VORBIS: &[u8] = include_bytes!("../clips/mono.ogg");
 /// Vorbis at 8 kHz, one channel: 3 s on 14 pages.
 pub const LONG_VORBIS: &[u8] = include_bytes!("../clips/long.ogg");
+/// Vorbis at 48 kHz, six channels: 0.25 s. Each has a tone of its own, as loud as [SIX_LOUDNESS] says.
+pub const SIX_VORBIS: &[u8] = include_bytes!("../clips/six.ogg");
+/// Full scale of the tone of each channel of [SIX_VORBIS], in the order of a WAV file.
+pub const SIX_LOUDNESS: [f64; 6] = [0.5, 0.4, 0.3, 0.1, 0.25, 0.2];
 /// FLAC in an Ogg file, which is not read.
 pub const FLAC: &[u8] = include_bytes!("../clips/flac.oga");
 
