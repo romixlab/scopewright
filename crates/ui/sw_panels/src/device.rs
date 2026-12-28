@@ -387,7 +387,7 @@ impl<M: Model> DevicePanel<M> {
     }
 
     /// The state of the control that sends the request `request`: at work once it has been on its way for
-    /// [WAIT_SHOWN], the reason after a refusal, [Self::state] otherwise.
+    /// `WAIT_SHOWN`, the reason after a refusal, [Self::state] otherwise.
     pub fn state_of(&self, request: &str) -> State {
         let is_slow = |waiting: &Waiting| waiting.request == request && shown_at(waiting.since) <= self.now;
         if self.waiting.iter().any(is_slow) {

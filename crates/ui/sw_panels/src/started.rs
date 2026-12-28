@@ -5,7 +5,7 @@ use ve_basics::calls::Full;
 use ve_basics::calls::im_promise::{Failure, Promise};
 
 /// Most promises a [Started] holds at once by default; one more is refused with [Full].
-pub const STARTED_MAX: usize = 16;
+const STARTED_MAX: usize = 16;
 
 /// Promises a panel started apart from its feed, each answered once in [Started::poll]; at most a bound wait at once.
 pub struct Started<T, E = Failed> {
@@ -20,7 +20,7 @@ impl<T, E> Default for Started<T, E> {
 }
 
 impl<T, E> Started<T, E> {
-    /// None yet; at most [STARTED_MAX] wait at once.
+    /// None yet; at most `STARTED_MAX` wait at once.
     pub fn new() -> Self {
         Self::default()
     }

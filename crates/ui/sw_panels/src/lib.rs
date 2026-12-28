@@ -58,7 +58,7 @@ pub use opener::{Finder, Opened, Opener};
 pub use panel::{change_feed, failed_read, following, outcome, show};
 pub use question::PanelApi;
 pub use role::{Place, RolePanel, RolePanelKind, RoleWidget};
-pub use started::{STARTED_MAX, Started};
+pub use started::Started;
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
 pub use unknown::unknown_parts;
 pub use view::{DeviceView, ViewPanel};
