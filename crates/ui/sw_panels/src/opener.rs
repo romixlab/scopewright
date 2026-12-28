@@ -33,7 +33,7 @@ pub struct Opened {
 /// Reads of the layout a reveal waits for its widget: one under way when it was asked, and the next.
 const REVEAL_READS: u8 = 2;
 
-/// The field of [RoleWidget](crate::RoleWidget) that says which panel it is.
+/// The field of `RoleWidget`, the widget of a device's panel, that says which panel it is.
 const PANEL_KIND: &str = "panel_kind";
 
 /// Follows the widgets of the current layout and builds each new one from its kind.

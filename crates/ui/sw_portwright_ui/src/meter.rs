@@ -7,9 +7,10 @@ use egui::{Align, Layout, Ui, vec2};
 use exact_units::units::{Ampere as AmpereUnit, Volt as VoltUnit};
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{MeterDeadband, MeterError};
+use sw_device_panels::{DevicePanel, DeviceView};
 use sw_lane_ui::PanelLane;
 use sw_live::{LiveItem, OwnValue};
-use sw_panels::{DevicePanel, DeviceView, Failed};
+use sw_panels::Failed;
 use sw_portwright::meter::{Meter, Taken, WINDOWS};
 use sw_portwright::send::{self, NotSendable};
 use sw_portwright::words;
@@ -18,7 +19,7 @@ use ww_si::{Ampere, Second, Volt};
 
 use crate::{UNIT, rest, within};
 
-sw_panels::role_panel! {
+sw_device_panels::role_panel! {
     kind: "portwright-meter",
     title: "Meter",
     about: "Voltage, current and power of the plug, and the totals since the last reset.",

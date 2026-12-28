@@ -3,6 +3,8 @@
 use crate::reader::Reader;
 use crate::{span_words, tip};
 use std::path::Path;
+use sw_api_types::ww_si::Count;
+use sw_api_types::ww_si::units::Item;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::Captures;
 use sw_chart_tracks::{Spec, lanes_of};
@@ -87,7 +89,8 @@ fn file_heading(ui: &mut egui::Ui, (spec, reader): (&Spec, &Reader)) {
     let held = told("ports").zip(told("frequencies"));
     let held = held
         .map(|(ports, frequencies)| {
-            format!(" · {} · {}", counted(ports, ["port", "ports"]), counted(frequencies, ["frequency", "frequencies"]))
+            let ports = counted(Count::new(ports), ["port", "ports"]);
+            format!(" · {ports} · {}", counted(Count::new(frequencies), ["frequency", "frequencies"]))
         })
         .unwrap_or_default();
     let about = format!(
@@ -100,8 +103,9 @@ fn file_heading(ui: &mut egui::Ui, (spec, reader): (&Spec, &Reader)) {
 }
 
 /// `count` with the word for one or for more.
-fn counted(count: u64, [one, more]: [&str; 2]) -> String {
-    format!("{count} {}", if count == 1 { one } else { more })
+fn counted(count: Count<Item, u64>, [one, more]: [&str; 2]) -> String {
+    let word = if count == Count::new(1) { one } else { more };
+    format!("{} {word}", count.get())
 }
 
 /// The name on the head of the lane of `track`, else its number.

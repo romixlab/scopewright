@@ -18,6 +18,8 @@ inventory = { workspace = true }
 serde = { workspace = true }
 typetag = { workspace = true }
 ve_widget = { workspace = true }
+# the panel of a device: its state, its requests and the question before a dangerous one
+sw_device_panels = { workspace = true }
 # the session's commands, the runner of the tile's requests, and the dedicated view of ww_i2c::I2c
 sw_panels = { workspace = true }
 # the command API's local traits: the library's lists and the devices through the gate

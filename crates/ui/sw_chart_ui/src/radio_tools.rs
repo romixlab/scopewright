@@ -14,6 +14,8 @@ const OVER: f64 = 3.0;
 const HERTZ_STEP: f64 = 1.0;
 /// The step of a level by a point of a drag, in decibels.
 pub(crate) const LEVEL_STEP: f64 = 0.1;
+/// How high the list of a mask's points grows before it scrolls, in points.
+const MASK_HEIGHT_MAX: f32 = 200.0;
 /// Bandwidths there can be, in hertz.
 const BANDWIDTHS: core::ops::RangeInclusive<f64> = 1e-6..=1e12;
 
@@ -202,7 +204,7 @@ fn mask_points(ui: &mut egui::Ui, (mask, least): (&mut Vec<[f64; 2]>, f64)) {
     let mut added = None;
     let few = (mask.len() <= 2).then_some("A mask has two points at least. Switch it off to have none.");
     let many = (mask.len() >= MASK_POINTS_MAX).then(|| format!("A mask has {MASK_POINTS_MAX} points at most."));
-    let list = egui::ScrollArea::vertical().id_salt("chart.mask").max_height(200.0);
+    let list = egui::ScrollArea::vertical().id_salt("chart.mask").max_height(MASK_HEIGHT_MAX);
     list.show(ui, |ui| {
         for n in 0..mask.len() {
             // between its neighbours, so that the frequencies stay in order; the ends stay apart

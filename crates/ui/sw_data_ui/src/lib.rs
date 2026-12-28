@@ -10,6 +10,7 @@ mod detail;
 mod edit;
 mod empty;
 mod entry;
+mod entry_tile;
 mod family;
 mod finder;
 mod followed;

@@ -2,7 +2,8 @@
 
 use super::{DATA, DETECT, ORIENTATION, PULLUPS, ROUTE_USB, VIO, written};
 use portwright_api::{DataPath, Orientation, TargetLevel, VioError};
-use sw_panels::{DevicePanel, Failed};
+use sw_device_panels::DevicePanel;
+use sw_panels::Failed;
 use sw_portwright::pins::{Pins, found};
 use sw_portwright::words;
 use ww_si::Volt;

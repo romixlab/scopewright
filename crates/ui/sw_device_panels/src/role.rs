@@ -1,10 +1,11 @@
 //! Panels of a device under a role, each a widget kind: [role_panel!](crate::role_panel) submits one, and
 //! [RoleWidget] carries whichever its tab names, saved with the layout as its kind, role and path.
 
-use crate::{Home, LaneLooks, PanelApi, device_source};
+use crate::PanelApi;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::WidgetSourceOwned;
+use sw_panels::{Home, LaneLooks, device_source, show, tile};
 use ve_theme::Tone;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
@@ -49,7 +50,7 @@ inventory::collect!(RolePanelKind);
 /// it shows.
 ///
 /// ```ignore
-/// sw_panels::role_panel! {
+/// sw_device_panels::role_panel! {
 ///     kind: "portwright-meter",
 ///     title: "Meter",
 ///     about: "Voltage, current and power of the plug, and the totals since the last reset.",
@@ -148,14 +149,14 @@ impl Widget for RoleWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
-        crate::tile::tell(ui, self, crate::tile::Is::Panel);
+        tile::tell(ui, self, tile::Is::Panel);
         if self.kind().is_none() {
             let why = format!("This version of the app has no panel \"{}\".", self.panel_kind);
             ve_theme::props::notice(ui, Tone::Crit, &why);
         } else if self.place.role.is_empty() {
             ve_theme::props::notice(ui, Tone::Crit, "This panel names no device: open it from a device's API.");
         } else {
-            crate::show(self.panel.as_mut(), ui, |panel, ui| panel.ui(ui));
+            show(self.panel.as_mut(), ui, |panel, ui| panel.ui(ui));
         }
     }
 

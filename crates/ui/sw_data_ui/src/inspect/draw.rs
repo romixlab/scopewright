@@ -160,6 +160,7 @@ fn columns(ui: &mut Ui, detail: &Detail) -> Option<Did> {
         ve_theme::props::notice(ui, Tone::Warn, says);
     }
     let left = entry.left_out.get();
+    // spirit-level: allow(ui-more-count) a button that reads and shows the next of them
     (left > 0 && more(ui, &format!("Show {left} more columns"), "Reads the next columns, with what they hold")).then_some(Did::MoreColumns)
 }
 

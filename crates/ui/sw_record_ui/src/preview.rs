@@ -52,6 +52,7 @@ pub(crate) fn preview(ui: &mut Ui, drawn: &mut Drawn<'_>, info: &InputInfoOwned)
         drawn.view.previews.remove(&key);
     }
     // what is listened to follows with the next frame
+    // spirit-level: allow(egui-repaint-every-frame) reached only in the frame of a click on Preview
     ui.ctx().request_repaint();
 }
 

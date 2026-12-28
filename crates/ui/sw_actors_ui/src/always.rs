@@ -156,7 +156,6 @@ fn row(ui: &mut Ui, grant: &KeptGrantOwned) -> bool {
     Tip::new("Last used")
         .text("When a call last ran because of it, to about an hour")
         .show(ui.muted_label(used));
-    // spirit-level: allow(ui-destructive-unconfirmed) taking back only narrows what an agent may do; its next such call asks again
     ui.add(ActionButton::new(
         "Take back",
         match grant.files {

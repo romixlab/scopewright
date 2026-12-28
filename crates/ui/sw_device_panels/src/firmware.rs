@@ -1,13 +1,13 @@
 //! The firmware updates of the session, as every panel shows them alike: the latest release and how far each device of
 //! the last update is (DEV-4), and the commands of the `firmware` area.
 
-use crate::{Api, Changes, Failed, failed_read, following, run};
 use egui::Context;
 use sw_api::Caller;
 use sw_api::sw_api_types::RoleOwned;
 use sw_api::sw_firmware_api::{DeviceUpdateOwned, DeviceUseOwned, FirmwareStatusOwned, UPDATE_DEVICES_MAX, UpdateId};
 use sw_api::sw_session_api::ChangeKind;
 use sw_dfu::Latest;
+use sw_panels::{Api, Changes, Failed, failed_read, following, run};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Promise, Spec};
 use ww_api::prelude::MaxLen;

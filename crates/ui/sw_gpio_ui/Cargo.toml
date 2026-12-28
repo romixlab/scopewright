@@ -18,6 +18,8 @@ sw_gpio = { workspace = true }
 # the level over time, and what keeps it
 sw_lane_ui = { workspace = true }
 sw_live = { workspace = true }
+# the panel of a device: its state, its requests and the question before a dangerous one
+sw_device_panels = { workspace = true }
 sw_panels = { workspace = true }
 sw_tree = { workspace = true }
 # the parts every device panel is drawn with

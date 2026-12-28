@@ -4,7 +4,7 @@ use egui::{Color32, Label, RichText, ScrollArea, Ui};
 use exact_units::units::Second as SecondUnit;
 use exact_units::{Prefix, Unit as _};
 use portwright_api::{CcPolarity, PdEventOwned, PdSop, PdState, PdTxOutcome};
-use sw_panels::DevicePanel;
+use sw_device_panels::DevicePanel;
 use sw_portwright::pd::{Entry, Message, Pd, PdKind, kind_of};
 use ve_device::{Kind, Number, Section, State, row_with, sign};
 use ve_theme::Tokens;

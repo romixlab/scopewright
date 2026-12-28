@@ -2,12 +2,13 @@
 
 use egui::Ui;
 use portwright_api::{ButtonAction, HubLoss, HubPhase, HubState, SwdMode, SwdSession};
-use sw_panels::{DevicePanel, DeviceView, Failed};
+use sw_device_panels::{DevicePanel, DeviceView};
+use sw_panels::Failed;
 use sw_portwright::inputs::{Inputs, clock_words, loss_words, recovery_words, swd_lines, switch_word};
 use ve_device::{Choice, Number, PanelButton, Section, State, Steps, Value, row, sign};
 use ve_theme::Tone;
 
-sw_panels::role_panel! {
+sw_device_panels::role_panel! {
     kind: "portwright-inputs",
     title: "Inputs",
     about: "The button and what a press does, the switch, the USB hub and the SWD session.",

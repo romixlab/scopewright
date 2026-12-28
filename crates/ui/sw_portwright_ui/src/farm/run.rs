@@ -4,8 +4,8 @@ use super::ask::Question;
 use super::member::{Member, Request};
 use std::collections::BTreeMap;
 use sw_api::sw_firmware_api::UpdateId;
+use sw_device_panels::firmware::Firmwares;
 use sw_dfu::{Progress, Stage, Step};
-use sw_panels::firmware::Firmwares;
 use sw_portwright_farm::{Act, Batch, Listing, Outcome, Target};
 use ww_si::Millis;
 

@@ -86,7 +86,6 @@ fn unit_of(text: &str) -> Option<&str> {
 }
 
 /// The start of `text` that a field of at most `max` bytes holds.
-// spirit-level: allow(exact-units-plain-number) the length of a text, in bytes
 fn start(text: &str, max: usize) -> &str {
     text.get(..text.floor_char_boundary(max)).unwrap_or_default()
 }

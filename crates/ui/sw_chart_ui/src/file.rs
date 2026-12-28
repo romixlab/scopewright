@@ -78,7 +78,7 @@ pub(crate) struct Choice {
 }
 
 impl Choice {
-    /// Why no file can be asked for now.
+    /// Why no file can be asked for at the moment.
     pub(crate) fn off(&self, ctx: &Context) -> Option<&'static str> {
         if picker(ctx).is_none() {
             return Some(NO_FILES);

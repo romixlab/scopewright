@@ -5,14 +5,15 @@ use crate::board::{BOARD, HEADER, PLUG, contact_tone};
 use crate::pins::sbu_said;
 use egui::{Label, Ui};
 use portwright_api::DataPath;
-use sw_panels::{DevicePanel, DeviceView, Failed};
+use sw_device_panels::{DevicePanel, DeviceView};
+use sw_panels::Failed;
 use sw_portwright::info::Info;
 use sw_portwright::words::held;
 use ve_device::{BoardPicture, Number, PanelButton, Section, State, TextEntry, Value, block, row, row_with, sign};
 use ve_theme::{Tip, UiExt as _};
 use ww_user_info::UserInfoError;
 
-sw_panels::role_panel! {
+sw_device_panels::role_panel! {
     kind: "portwright-info",
     title: "Device",
     about: "Firmware, board, last reset, label and counters of a Portwright.",

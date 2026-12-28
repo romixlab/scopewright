@@ -10,10 +10,10 @@ code:
   - crates/foundation/sw_describe/src
   - crates/domain/sw_portwright/src/words.rs
   - crates/domain/sw_portwright/src/send.rs
-  - crates/ui/sw_panels/src/card.rs
-  - crates/ui/sw_panels/src/device.rs
-  - crates/ui/sw_panels/src/role.rs
-  - crates/ui/sw_panels/src/view.rs
+  - crates/ui/sw_device_panels/src/card.rs
+  - crates/ui/sw_device_panels/src/device.rs
+  - crates/ui/sw_device_panels/src/role.rs
+  - crates/ui/sw_device_panels/src/view.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/tree/following.rs
   - crates/tests/sw_panel_testkit/src/bench.rs

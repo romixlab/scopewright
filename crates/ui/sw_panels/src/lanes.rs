@@ -97,7 +97,7 @@ pub struct LaneHost {
 }
 
 impl LaneHost {
-    /// For a widget of its own, such as the farm; a role's panel has one ([DevicePanel::lanes](crate::DevicePanel::lanes)).
+    /// For a widget of its own, such as the farm; a role's panel has one (`DevicePanel::lanes`).
     pub fn new(commands: Commands, home: Home, looks: LaneLooks) -> Self {
         Self { commands, home, looks, kept: Arc::default() }
     }

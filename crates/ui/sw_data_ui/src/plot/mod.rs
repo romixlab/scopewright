@@ -305,16 +305,16 @@ impl PlotView {
             spec: drawn,
             is_older: !read::has_same_columns(drawn, spec),
         };
-        let count = legend.tables.all().count() * legend.spec.curves.len();
-        if count < 2 {
+        let named = legend.tables.all().count() * legend.spec.curves.len();
+        if named < 2 {
             return;
         }
-        ui.horizontal_wrapped(|ui| self.legend(ui, &legend, 0..count.min(LEGEND), changes));
-        if count > LEGEND {
+        ui.horizontal_wrapped(|ui| self.legend(ui, &legend, 0..named.min(LEGEND), changes));
+        if named > LEGEND {
             // spirit-level: allow(ui-more-count) the header of a fold that opens to every curve
-            let header = format!("{} more curves", count - LEGEND);
+            let header = format!("{} more curves", named - LEGEND);
             ve_basics::fold_rest(ui, "plot-legend", header, |ui| {
-                ui.horizontal_wrapped(|ui| self.legend(ui, &legend, LEGEND..count, changes));
+                ui.horizontal_wrapped(|ui| self.legend(ui, &legend, LEGEND..named, changes));
             });
         }
     }

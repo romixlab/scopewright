@@ -409,6 +409,7 @@ fn table_line(table: &RecipeTableMadeOwned) -> String {
     let names: Vec<String> = table.columns.iter().map(|column| sw_panels::shown_name(&column.says_name)).collect();
     let more = match table.columns_left_out.get() {
         0 => String::new(),
+        // spirit-level: allow(ui-more-count) the answer of a try holds no more names; a run keeps the table with all of them
         more => format!(" and {more} more"),
     };
     format!("{name}: {rows} rows with {}{more}", names.join(", "))

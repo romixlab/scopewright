@@ -4,9 +4,9 @@ use crate::rows::item_name;
 use egui::Context;
 use std::collections::BTreeMap;
 use sw_capture::Tick;
+use sw_device_panels::DevicePanel;
 use sw_gpio::bank::{Bank, PinIndex, Reading};
 use sw_live::{Feeder, OwnValue};
-use sw_panels::DevicePanel;
 use ve_device::State;
 
 /// The longest time between two frames of a panel in view, 1 s: it is drawn as often as its levels are read, and more often

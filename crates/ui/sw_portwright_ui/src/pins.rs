@@ -11,14 +11,14 @@ mod sbu;
 
 use egui::Ui;
 use portwright_api::{DataPath, Orientation};
-use sw_panels::{DevicePanel, DeviceView};
+use sw_device_panels::{DevicePanel, DeviceView};
 use sw_portwright::pins::Pins;
 use sw_portwright::send::NotSendable;
 use sw_portwright::words;
 use ve_device::{Number, State};
 use ww_si::Volt;
 
-sw_panels::role_panel! {
+sw_device_panels::role_panel! {
     kind: "portwright-pins",
     title: "Pins",
     about: "The board with what each pin carries: data path, orientation, SBU owner, header, I/O voltage.",

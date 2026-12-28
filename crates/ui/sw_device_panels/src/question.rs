@@ -2,13 +2,14 @@
 //! a call the policy asks the person about waits, and the panel shows the question at its foot. Cancel is the default,
 //! under Enter and Escape. The device view asks the same way under its rows (DEV-27).
 
-use crate::{Api, Asking, Failed, Home, LaneHost, LaneLooks};
+use crate::firmware::UPDATE;
 use egui::style::ScrollAnimation;
 use egui::{Frame, Key, RichText, Ui};
 use sw_api::Caller;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, Effects};
 use sw_commands::Commands;
+use sw_panels::{Api, Asking, Failed, Home, LaneHost, LaneLooks, api, commands, refusal_only, whole};
 use ve_basics::calls::im_promise::Runtime;
 use ve_device::{PanelButton, State};
 use ve_theme::{Tone, UiExt as _};
@@ -49,13 +50,13 @@ impl PanelApi {
     /// The API for a panel in the widgets' context `cx`, its widget in the window `home`. When too many panels ask already, its calls run at once and
     /// the panel says so.
     ///
-    /// `None` when `cx` was not made by [context](crate::context), or while something writes it.
-    pub fn of(cx: &ve_widget::context::Context, home: &crate::Home) -> Option<Self> {
-        let user = cx.user.try_read().ok()?;
-        let shared = user.downcast_ref::<crate::Shared>()?;
-        let api = Self::on(&shared.commands, shared.runtime.with_wake(home.wake()));
-        let lanes = LaneHost::new(shared.commands.clone(), home.clone(), LaneLooks::default());
-        Some(Self { lanes, ..api })
+    /// `None` when `cx` was not made by `sw_panels::context`, or while something writes it.
+    pub fn of(cx: &ve_widget::context::Context, home: &Home) -> Option<Self> {
+        let session = commands(cx)?;
+        let runtime = api(cx, home)?.runtime().clone();
+        let made = Self::on(&session, runtime);
+        let lanes = LaneHost::new(session, home.clone(), LaneLooks::default());
+        Some(Self { lanes, ..made })
     }
 
     /// This API, the panel's small lanes shown as `looks` keeps them.
@@ -164,7 +165,7 @@ fn is_about(question: &ApprovalOwned, role: &str) -> bool {
     if let Some(of) = &question.role {
         return of.0.as_str() == role;
     }
-    question.path.as_str() == crate::firmware::UPDATE && is_named(&question.args, role)
+    question.path.as_str() == UPDATE && is_named(&question.args, role)
 }
 
 /// Whether the arguments `args` of a call, as JSON, name `role` among their roles.
@@ -218,7 +219,7 @@ fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Opti
     let shown = Frame::group(ui.style()).stroke((1.0, tokens.colors.warn)).show(ui, |ui| {
         ui.set_width(ui.available_width());
         ui.label(RichText::new(format!("Send this to {role}?")).strong());
-        crate::whole(ui, question, &sent(question, role));
+        whole(ui, question, &sent(question, role));
         for meaning in meanings(question.effects) {
             ui.label(meaning);
         }
@@ -227,7 +228,7 @@ fn draw(ui: &mut Ui, question: &ApprovalOwned, role: &str, is_new: bool) -> Opti
             if is_new {
                 cancel.request_focus();
             }
-            let state = crate::refusal_only(question).map_or(State::Ready, State::NotNow);
+            let state = refusal_only(question).map_or(State::Ready, State::NotNow);
             let send = ui.add(PanelButton::new("Send it", "Sends it this once. The next time asks again.").state(state));
             if send.clicked() {
                 answer = Some(true);

@@ -32,9 +32,9 @@ pub(crate) enum Did {
 /// Where a step stands, and what is known beside it.
 pub(crate) struct At<'a> {
     pub(crate) panel: Id,
-    /// Its place, 0 the first, among `count` steps.
+    /// Its place, 0 the first.
     pub(crate) at: usize,
-    pub(crate) count: usize,
+    pub(crate) is_last: bool,
     pub(crate) modules: &'a [StepModule],
     /// Why the last try or run ended at it.
     pub(crate) fault: Option<&'a str>,
@@ -88,7 +88,7 @@ fn head(ui: &mut Ui, step: &mut Step, at: &At<'_>, name: &str) -> Option<Did> {
         if ui.add(up_button.disabled_because(up)).clicked() {
             did = Some(Did::PutBefore { key: step.key, to: at.at.saturating_sub(1) });
         }
-        let down = (at.at + 1 >= at.count).then_some("it is the last");
+        let down = at.is_last.then_some("it is the last");
         let down_button = ActionButton::icon(ph::ARROW_DOWN, format!("Move {name} down"), "Runs it after the step below it.");
         if ui.add(down_button.disabled_because(down)).clicked() {
             did = Some(Did::PutBefore { key: step.key, to: at.at + 2 });

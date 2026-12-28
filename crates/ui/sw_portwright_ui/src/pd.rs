@@ -9,13 +9,14 @@ mod steps;
 use egui::{Align, Layout, Ui};
 use offer::Offer;
 use portwright_api::{PdSource, PdSourceError, PdState};
-use sw_panels::{DevicePanel, DeviceView, Failed};
+use sw_device_panels::{DevicePanel, DeviceView};
+use sw_panels::Failed;
 use sw_portwright::pd::Pd;
 use sw_portwright::send::NotSendable;
 use sw_portwright::words;
 use ve_device::{PanelButton, State, block};
 
-sw_panels::role_panel! {
+sw_device_panels::role_panel! {
     kind: "portwright-pd",
     title: "USB PD",
     about: "What the plug offers as a source, and the contract with the device.",

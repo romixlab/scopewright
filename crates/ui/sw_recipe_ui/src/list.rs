@@ -13,6 +13,7 @@ pub fn listed<T>(ui: &mut Ui, what: &str, items: &[T], mut each: impl FnMut(&mut
     if rest.is_empty() {
         return;
     }
+    // spirit-level: allow(ui-more-count) the header of a fold that opens to every item
     let title = format!("{} more {what}", rest.len());
     let (header, _) = ve_basics::fold_rest(ui, ("step-list", what), title, |ui| {
         rest.iter().for_each(|item| each(ui, item));

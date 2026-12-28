@@ -6,9 +6,8 @@
 //! when the device has answered. A dangerous request waits for the person's yes: [ViewPanel](crate::ViewPanel) draws its
 //! question under every panel (DEV-34).
 
-use crate::changes::window_time;
 use crate::question::{self, PanelApi, Questions};
-use crate::{Api, Changes, DeviceCard, Failed, LaneHost, LiveFeed, Place, following, run, spawn};
+use crate::{DeviceCard, LiveFeed, Place};
 use egui::{Color32, Context, Ui};
 use std::collections::BTreeMap;
 use std::future::Future;
@@ -16,6 +15,7 @@ use std::sync::MutexGuard;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_live::Feeder;
+use sw_panels::{Api, Changes, Failed, LaneHost, following, run, spawn, window_time};
 use sw_tree::live::{self, Change, Link, Live, Model};
 use sw_tree::typed::Device;
 use ve_basics::calls::Feed;
@@ -387,7 +387,7 @@ impl<M: Model> DevicePanel<M> {
     }
 
     /// The state of the control that sends the request `request`: at work once it has been on its way for
-    /// [WAIT_SHOWN], the reason after a refusal, [Self::state] otherwise.
+    /// `WAIT_SHOWN`, the reason after a refusal, [Self::state] otherwise.
     pub fn state_of(&self, request: &str) -> State {
         let is_slow = |waiting: &Waiting| waiting.request == request && shown_at(waiting.since) <= self.now;
         if self.waiting.iter().any(is_slow) {
@@ -507,6 +507,7 @@ mod tests {
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
     use sw_commands::Commands;
+    use sw_panels::{Home, LaneLooks};
     use sw_session_host::{Clock as _, SystemClock, Threads};
     use sw_tree::live::Plan;
     use sw_tree::typed::Value;
@@ -555,7 +556,7 @@ mod tests {
         let api = PanelApi {
             api: commands.caller().promises(runtime),
             asking: Err("nothing asks here".to_owned()),
-            lanes: LaneHost::new(commands, crate::Home::default(), crate::LaneLooks::default()),
+            lanes: LaneHost::new(commands, Home::default(), LaneLooks::default()),
         };
         let place = Place { role: "board".to_owned(), path: String::new() };
         let mut device = DevicePanel::<Nothing>::new(api, place);

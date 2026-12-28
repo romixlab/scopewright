@@ -4,15 +4,17 @@
 //! text is told too, and the app looks for a picture or for files itself.
 
 use egui::{Context, Event, Key, ViewportCommand};
+use ww_si::Count;
+use ww_si::units::Frame;
 
 /// The frames in which the window may answer the button with a text.
-const FRAMES_WAITED: u8 = 3;
+const FRAMES_WAITED: Count<Frame, u8> = Count::new(3);
 
 /// The pastes of a page.
 #[derive(Debug, Default)]
 pub(crate) struct Pasting {
     /// The button asked the window for its text: the frames left for it.
-    waits: Option<u8>,
+    waits: Option<Count<Frame, u8>>,
     /// The Ctrl+V whose V is still held came with a text.
     is_told: bool,
 }
@@ -48,7 +50,7 @@ impl Pasting {
             return Some(Came::NoText);
         }
         let left = self.waits?;
-        self.waits = left.checked_sub(1);
+        self.waits = left.checked_sub(Count::new(1));
         ctx.request_repaint();
         self.waits.is_none().then_some(Came::NoText)
     }
@@ -116,7 +118,7 @@ mod tests {
     fn the_button_waits_for_the_window_and_then_tells_that_there_is_no_text() {
         let mut pasting = Pasting::default();
         pasting.ask(&Context::default());
-        for _ in 0..FRAMES_WAITED {
+        for _ in 0..FRAMES_WAITED.get() {
             assert_eq!(frame(&mut pasting, Vec::new(), false), None);
         }
         assert_eq!(frame(&mut pasting, Vec::new(), false), Some(Came::NoText));

@@ -4,11 +4,11 @@
 //! farm. It gets each change before the model does. When the live values cannot be kept it gives nothing, and the lanes
 //! say why.
 
-use crate::LaneHost;
 use logweaver_marks::Text;
 use std::sync::{Arc, Mutex, MutexGuard, OnceLock, PoisonError};
 use sw_commands::{Commands, Tick};
 use sw_live::{Feeder, Live};
+use sw_panels::LaneHost;
 use sw_tree::live::{Change, Model, Plan};
 use sw_tree::typed::Device;
 use ww_si::Millis;

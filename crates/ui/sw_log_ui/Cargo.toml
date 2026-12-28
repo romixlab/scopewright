@@ -13,6 +13,8 @@ publish = false
 egui = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_log = { workspace = true }
+# the panel of a device: its state, its requests and the question before a dangerous one
+sw_device_panels = { workspace = true }
 sw_panels = { workspace = true }
 sw_tree = { workspace = true }
 # the parts every device panel is drawn with

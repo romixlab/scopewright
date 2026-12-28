@@ -3,7 +3,7 @@
 use super::offer;
 use egui::{Label, RichText, Ui, UiBuilder, vec2};
 use portwright_api::{CcPolarity, PdState};
-use sw_panels::DevicePanel;
+use sw_device_panels::DevicePanel;
 use sw_portwright::pd::Pd;
 use ve_device::{State, Steps};
 use ve_theme::{Tip, Tokens};

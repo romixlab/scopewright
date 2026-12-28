@@ -3,7 +3,7 @@
 use super::{Ask, NO_SBU_USB, PULLUPS, RELEASE, RELEASE_IO, ROUTE_USB, sbu_said};
 use egui::Ui;
 use portwright_api::{HeaderFunction, SbuFunction};
-use sw_panels::{DevicePanel, held_back};
+use sw_device_panels::{DevicePanel, held_back};
 use sw_portwright::pins::Pins;
 use sw_portwright::words;
 use ve_device::{Kind, Number, PanelButton, Pin, Section, State, Tile, Traces, Value, WordSwitch, row, row_with, sign};
