@@ -2,7 +2,7 @@
 
 use crate::SoundFileError;
 use eventfull_store::StoreError;
-use eventfull_symphonia::{ReshapeError, SymphoniaError};
+use eventfull_symphonia::ReshapeError;
 use exact_units::Ratio64;
 use sw_capture::CaptureError;
 use ww_si::Count;
@@ -101,15 +101,9 @@ impl core::error::Error for SoundError {
     }
 }
 
-impl From<SymphoniaError> for SoundError {
-    fn from(e: SymphoniaError) -> Self {
-        Self::File(e.into())
-    }
-}
-
-impl From<sw_ogg::OggError> for SoundError {
-    fn from(e: sw_ogg::OggError) -> Self {
-        Self::File(e.into())
+impl From<SoundFileError> for SoundError {
+    fn from(e: SoundFileError) -> Self {
+        Self::File(e)
     }
 }
 

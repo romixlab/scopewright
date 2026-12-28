@@ -103,7 +103,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_
 /// Finds the sound file `path` names for the caller and reads its header.
 pub(crate) fn find(process: &Process, cx: &CallContext, path: &str) -> Reply<Found> {
     let file = sound_file(process, cx, path)?;
-    let sound = SoundFile::open_path(&file).map_err(|e| refused(&e))?;
+    let sound = sw_sound::open_path(&file).map_err(|e| refused(&e))?;
     let bytes = sw_sound::stored_bytes(&sound, Stored::of(sound.encoding()))
         .unwrap_or_else(|| Bytes::new(std::fs::metadata(&file).map_or(0, |meta| meta.len())));
     Ok(Found { file, sound, bytes })

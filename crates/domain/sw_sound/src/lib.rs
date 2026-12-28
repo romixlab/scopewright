@@ -78,4 +78,6 @@ pub use spectrum::{
 pub use timeline::{Spawn, TimelineMix, TimelineSound, TimelineStream};
 pub use tones::{Figures, Frequency, HARMONIC_MAX, Power, TONES_MAX, Tone, ToneIs, Tones};
 pub use track::{TrackSound, TrackStream, sound_track, sound_tracks, sounding_tracks};
+#[cfg(not(target_arch = "wasm32"))]
+pub use write::open_path;
 pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, Stored, is_sound, rewrite, samples, stored_bytes, write, write_paced};

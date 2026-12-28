@@ -1,8 +1,6 @@
 //! A sound file open for reading, whatever its format: WAV and FLAC through `eventfull_symphonia`, Opus and Vorbis in
 //! Ogg through `sw_ogg`.
 
-use crate::SoundError;
-use crate::widen::Blocks;
 use core::fmt;
 use eventfull_sound::{AudioInfo, SoundShape};
 use eventfull_symphonia::{Encoding, FileDetails, FileSample, SymphoniaError};
@@ -71,24 +69,13 @@ enum Format {
 }
 
 impl SoundFile {
-    /// Opens the sound file at `path`; its extension helps tell the format.
-    ///
-    /// # Errors
-    ///
-    /// [SoundError::File] for a file that does not open or holds no sound that is read.
-    #[cfg(not(target_arch = "wasm32"))]
-    pub fn open_path(path: &std::path::Path) -> Result<Self, SoundError> {
-        let file = std::fs::File::open(path).map_err(SymphoniaError::Open)?;
-        Self::open(Box::new(file), path.extension().and_then(|e| e.to_str()))
-    }
-
     /// Opens the sound in `source`, which stands at its start: its format is told from its first bytes, and from the file
     /// name's `extension` where they say nothing.
     ///
     /// # Errors
     ///
-    /// [SoundError::File] for a source that does not read or holds no sound that is read.
-    pub fn open(mut source: Box<dyn MediaSource>, extension: Option<&str>) -> Result<Self, SoundError> {
+    /// [SoundFileError] for a source that does not read or holds no sound that is read.
+    pub fn open(mut source: Box<dyn MediaSource>, extension: Option<&str>) -> Result<Self, SoundFileError> {
         let format = if is_ogg(source.as_mut(), extension).map_err(SymphoniaError::Open)? {
             Format::Ogg(Box::new(Ogg::open(source)?))
         } else {
@@ -131,17 +118,25 @@ impl SoundFile {
     }
 
     /// Goes back to the first sample.
-    pub(crate) fn rewind(&mut self) -> Result<(), SoundError> {
+    ///
+    /// # Errors
+    ///
+    /// [SoundFileError] for a source that does not seek.
+    pub fn rewind(&mut self) -> Result<(), SoundFileError> {
         match &mut self.0 {
             Format::Symphonia(file) => file.rewind()?,
             Format::Ogg(file) => file.file.rewind()?,
         }
         Ok(())
     }
-}
 
-impl<T: FileSample + OfFloat> Blocks<T> for SoundFile {
-    fn next_block(&mut self, out: &mut Vec<T>) -> Result<Option<u64>, SoundError> {
+    /// Replaces `out` with the next block, the channels of each sample interleaved: the index of its first sample, or
+    /// `None` past the last block. A jump of the index is a hole in the file.
+    ///
+    /// # Errors
+    ///
+    /// [SoundFileError] for a source that does not read or a block that does not decode.
+    pub fn next_block<T: FileSample + OfFloat>(&mut self, out: &mut Vec<T>) -> Result<Option<u64>, SoundFileError> {
         match &mut self.0 {
             Format::Symphonia(file) => Ok(file.next_block(out)?),
             Format::Ogg(file) => {
@@ -186,7 +181,7 @@ struct Ogg {
 }
 
 impl Ogg {
-    fn open(source: Box<dyn MediaSource>) -> Result<Self, SoundError> {
+    fn open(source: Box<dyn MediaSource>) -> Result<Self, SoundFileError> {
         let file = OggFile::open(source)?;
         let head = file.head();
         // the reader refuses a file without a rate or channels
@@ -215,7 +210,7 @@ impl Ogg {
 }
 
 /// A sample made of a float whose full scale is 1.
-pub(crate) trait OfFloat {
+pub trait OfFloat {
     /// The sample nearest to `value`, at most full scale.
     fn of_float(value: f32) -> Self;
 }

@@ -63,7 +63,7 @@ fn a_sound_opens_from_memory_and_says_what_is_missing_once_read() {
     let cut = put(dir.path(), "cut.opus", ogg::LONG_OPUS.get(..last).expect("within the file"));
     let captures = sw_capture::Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
-    let mut file = SoundFile::open_path(&cut).expect("a cut file opens");
+    let mut file = sw_sound::open_path(&cut).expect("a cut file opens");
     sw_sound::write(&mut capture, &mut file, "cut.opus", START).expect("its good part is written");
     assert_eq!(file.missing().as_deref(), Some("its end may be missing"));
 }
@@ -71,6 +71,7 @@ fn a_sound_opens_from_memory_and_says_what_is_missing_once_read() {
 #[test]
 fn a_refused_file_says_why() {
     let refused = SoundFile::open(Box::new(Cursor::new(ogg::FLAC)), Some("oga")).expect_err("refused");
+    let refused = SoundError::from(refused);
     assert!(matches!(refused, SoundError::File(_)));
     assert!(refused.source().is_some(), "with its cause");
     assert_eq!(

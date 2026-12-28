@@ -2,6 +2,8 @@
 //! stores its own; a stored track written anew as a wider type (FILE-10).
 
 use crate::widen::{Blocks, Value, Widen};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::SoundFileError;
 use crate::{SoundError, SoundFile, TrackSound};
 use core::ops::ControlFlow;
 use eventfull_core::TrackHints;
@@ -10,6 +12,8 @@ use eventfull_sound::AudioInfo;
 use eventfull_sound::SoundRead as _;
 use eventfull_store::SeriesWriter;
 use eventfull_symphonia::Encoding;
+#[cfg(not(target_arch = "wasm32"))]
+use eventfull_symphonia::SymphoniaError;
 use eventfull_time::{Tick, TickSpan};
 use sw_capture::{Capture, SeriesTrack};
 use ww_si::units::{Byte, Sample};
@@ -112,6 +116,17 @@ impl Stored {
         };
         (Element::of_scalar(self.scalar()), scale)
     }
+}
+
+/// Opens the sound file at `path`; its extension helps tell the format.
+///
+/// # Errors
+///
+/// [SoundError::File] for a file that does not open or holds no sound that is read.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn open_path(path: &std::path::Path) -> Result<SoundFile, SoundError> {
+    let file = std::fs::File::open(path).map_err(|e| SoundFileError::from(SymphoniaError::Open(e)))?;
+    Ok(SoundFile::open(Box::new(file), path.extension().and_then(|e| e.to_str()))?)
 }
 
 /// Writes the samples of `file`, from its start, on a new series track of `capture` named after `name`, the first
