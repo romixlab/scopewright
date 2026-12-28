@@ -345,7 +345,7 @@ impl Items {
 
     /// Room for one more track: one nobody follows any more ends where all are taken.
     fn make_room(&mut self) -> Result<(), LiveError> {
-        if self.open_count() < usize::from(LIVE_TRACKS_MAX.get()) {
+        if self.open_count().get() < u64::from(LIVE_TRACKS_MAX.get()) {
             return Ok(());
         }
         let free = self.slots.iter().find(|(_, slot)| slot.is_left()).map(|(item, _)| item.clone());
@@ -356,11 +356,11 @@ impl Items {
 
     /// Whether one more track may open.
     fn has_room(&self) -> bool {
-        self.open_count() < usize::from(LIVE_TRACKS_MAX.get()) || self.slots.values().any(Slot::is_left)
+        self.open_count().get() < u64::from(LIVE_TRACKS_MAX.get()) || self.slots.values().any(Slot::is_left)
     }
 
-    fn open_count(&self) -> usize {
-        self.slots.values().filter(|slot| matches!(slot.state, State::Open(_))).count()
+    fn open_count(&self) -> Count<Item, u64> {
+        Count::new(self.slots.values().filter(|slot| matches!(slot.state, State::Open(_))).count() as u64)
     }
 
     /// Leaves a gap in what the feeder `id` writes of the items `which`, from the last value on or from `from`.
