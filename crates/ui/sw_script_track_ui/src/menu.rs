@@ -1,9 +1,10 @@
 //! The entries of a lane's menu that put a script on the timeline, and the menu of a script's flag.
 
-use crate::calls::{Call, SpanCall};
+use crate::calls::{Call, Put, SpanCall};
 use crate::flags;
+use crate::left::{Ask, Shared, change, lock};
 use crate::needs::Missing;
-use crate::track::{Ask, Shared, lock};
+use crate::play::when;
 use crate::when::{self, WHEN_MENU};
 use egui::{Response, ScrollArea, Ui};
 use eventfull_timeline::widget::{LaneAction, LaneActions};
@@ -24,13 +25,6 @@ const PUT: &str = "script.put:";
 const NEW: &str = "script.new";
 /// Why nothing is put without a place.
 const NOWHERE: &str = "Click a lane to set the cursor: the script goes there";
-
-/// What a person chose of [PUT_MENU].
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Put {
-    Script(ScriptId),
-    New,
-}
 
 /// A submenu that puts a script somewhere.
 pub(crate) struct Offer<'a> {
@@ -91,11 +85,6 @@ pub(crate) fn chosen_of(id: &str, (new, put): (&str, &str)) -> Option<Put> {
         return Some(Put::New);
     }
     id.strip_prefix(put)?.parse().ok().map(ScriptId).map(Put::Script)
-}
-
-/// `at` in session time, for a sentence.
-pub(crate) fn when(at: Tick) -> String {
-    format!("{:#}", ww_si::Nanos::new(at.0))
 }
 
 /// The entries `rest` of a lane's menu and those that put a script.
@@ -197,11 +186,6 @@ fn switch(ui: &mut Ui, entry: &ScriptEntryInfoOwned) -> Option<Ask> {
     let button = Tip::new(label).text(does).show(ui.button(label));
     let to = ScriptEntryChangeOwned::Switch(!entry.is_on);
     button.clicked().then(|| change(entry, to))
-}
-
-/// The change of `entry` to `to`, as it was read.
-pub(crate) fn change(entry: &ScriptEntryInfoOwned, to: ScriptEntryChangeOwned) -> Ask {
-    Ask::Change(entry.entry, entry.version, to)
 }
 
 /// The entry of `entries` with the id `of`.

@@ -5,20 +5,22 @@ use crate::calls::{Call, Done, SpanCall, TourCall, send};
 use crate::card::{Answer, AskCard, For};
 use crate::known::{Known, Report};
 use crate::lane::ScriptsLane;
+use crate::left::{Ask, Shared, lock};
 use crate::menu::{self, find};
-use crate::needs::{Missing, Needs};
+use crate::needs::Needs;
 use crate::play::{Asker, Play, Playhead, Resume, time};
+use crate::stage::Stage;
 use crate::{bench, caption, checks, lane, open, stretch};
 use egui::{Rect, Ui};
 use eventfull_timeline::lane_view::LaneView;
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::ViewState;
-use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
-use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
+use std::sync::Arc;
+use sw_api_types::{EntryRef, TimeRange, TrackRef};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
-use sw_panels::{Api, Failed, Started};
-use sw_script_api::{ChecksOwned, EntriesReportOwned, EntryListOwned, EntryRuns, ScriptEntryChangeOwned, ScriptId, ScriptRunId};
+use sw_panels::{Failed, Started};
+use sw_script_api::{EntryRuns, ScriptEntryChangeOwned, ScriptRunId};
 use ww_si::Index;
 
 /// The id of the scripts' lane among the timeline's view lanes: a layout names it.
@@ -27,70 +29,6 @@ const SCRIPTS_VIEW: &str = "scopewright.scripts";
 const NO_SESSION: &str = "No session answers here";
 /// Most commands under way at once.
 const CALLS_MAX: usize = 4;
-
-/// What the person asks of a script on the timeline, in the lane or a menu.
-#[derive(Clone, Debug, PartialEq)]
-pub(crate) enum Ask {
-    Run(EntryRef),
-    Open(ScriptId),
-    /// Change the first, read as the second.
-    Change(EntryRef, EntryRef, ScriptEntryChangeOwned),
-    Remove(EntryRef),
-    /// Let play start the scripts, or none.
-    Switch(bool),
-    StopAll,
-    /// Show the card.
-    Show,
-    /// Send this, chosen in the menu of a selected span or on what a piece draws.
-    Send(Call),
-    /// Bring this time into view, with the cursor on it.
-    GoTo(SessionTime),
-    /// Write what the checks found to a file.
-    Report,
-}
-
-/// What the lane, which the timeline owns, and the panel share.
-#[derive(Default)]
-pub(crate) struct Left {
-    pub(crate) list: Option<Arc<EntryListOwned>>,
-    /// The checks and what each found last; `None` for a timeline without one.
-    pub(crate) checks: Option<Arc<ChecksOwned>>,
-    /// What the scripts do, once it was read.
-    pub(crate) report: Option<Arc<EntriesReportOwned>>,
-    /// Whether the person agreed to that, as it was read last.
-    pub(crate) is_agreed: Option<bool>,
-    /// A recording goes on.
-    pub(crate) records: bool,
-    pub(crate) ask: Option<Ask>,
-    /// What a lane's menu offers of putting a script, while one may be open.
-    pub(crate) offered: Vec<LaneAction>,
-    /// Which scripts cannot be used now, and why.
-    pub(crate) missing: Arc<Missing>,
-    /// Why this app runs no script.
-    pub(crate) no_scripts: Option<&'static str>,
-    /// The run of the flag under the pointer.
-    pub(crate) hovered: Option<ScriptRunId>,
-    /// The last line of a run.
-    pub(crate) output: Option<(ScriptRunId, String)>,
-}
-
-/// [Left], shared.
-pub(crate) type Shared = Arc<Mutex<Left>>;
-
-pub(crate) fn lock(left: &Shared) -> MutexGuard<'_, Left> {
-    left.lock().unwrap_or_else(PoisonError::into_inner)
-}
-
-/// The session a timeline draws, as a frame sees it.
-#[derive(Clone, Copy)]
-pub struct Stage<'a> {
-    /// The window's egui.
-    pub ctx: &'a egui::Context,
-    /// The session's commands, as the person at the window.
-    pub api: Option<&'a Api>,
-    /// The session.
-    pub commands: &'a Commands,
-}
 
 /// The scripts of a timeline.
 #[derive(Default)]

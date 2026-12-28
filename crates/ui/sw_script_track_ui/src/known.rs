@@ -1,6 +1,6 @@
 //! What the session says of the scripts on its timeline, read again as it changes.
 
-use crate::track::Stage;
+use crate::stage::Stage;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;

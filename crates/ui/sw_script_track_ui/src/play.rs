@@ -24,6 +24,11 @@ pub(crate) fn time(at: Tick) -> SessionTime {
     SessionTime::new(Nanos::new(at.0))
 }
 
+/// `at` in session time, for a sentence.
+pub(crate) fn when(at: Tick) -> String {
+    format!("{:#}", Nanos::new(at.0))
+}
+
 /// Who asked the timeline to play, when it was no click at the window: an agent or a script, by a command of `view`.
 #[derive(Debug, Default)]
 pub struct Asker {

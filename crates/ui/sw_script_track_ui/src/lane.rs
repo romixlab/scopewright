@@ -5,8 +5,9 @@ mod drag;
 mod flag;
 
 use crate::checks;
-use crate::flags::{self, Look, Place, ROWS_MAX, Told, nth, spots, start, stretch};
-use crate::track::{Ask, Left, Shared, lock};
+use crate::flags::{self, Place, ROWS_MAX, nth, spots, start, stretch};
+use crate::left::{Ask, Left, Shared, lock};
+use crate::look::{Look, Told};
 use egui::{Align2, Painter, Rect, Stroke, Ui, vec2};
 use eventfull_timeline::card::Card;
 use eventfull_timeline::frame::{Frame, PixelGrid};

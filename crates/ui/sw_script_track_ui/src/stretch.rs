@@ -3,9 +3,10 @@
 
 use crate::calls::{Call, SpanCall};
 use crate::flags;
-use crate::menu::{Offer, chosen_of, listed, when};
+use crate::left::Ask;
+use crate::menu::{Offer, chosen_of, listed};
 use crate::needs::Missing;
-use crate::track::Ask;
+use crate::play::when;
 use eventfull_timeline::widget::LaneAction;
 use sw_api_types::{Effects, TimeRange};
 use sw_capture::Tick;
@@ -62,7 +63,7 @@ pub(crate) fn no_run(entry: &ScriptEntryInfoOwned, report: Option<&EntriesReport
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::menu::Put;
+    use crate::calls::Put;
     use sw_api_types::SessionTime;
     use sw_script_api::ScriptId;
     use ww_si::Nanos;

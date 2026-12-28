@@ -1,10 +1,12 @@
 //! A flag or a bar of the lane: how it is drawn, its card, and what clicks and keys on it do.
 
 use super::ScriptsLane;
-use crate::flags::{self, Look, Spot, Told, name, nth, start};
-use crate::menu::{of_flag, when};
+use crate::flags::{self, Spot, name, nth, start};
+use crate::left::{Ask, lock};
+use crate::look::{Look, Told};
+use crate::menu::of_flag;
+use crate::play::when;
 use crate::stretch;
-use crate::track::{Ask, lock};
 use crate::{armed, when as runs_when};
 use egui::{Align2, Key, Modifiers, Painter, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, vec2};
 use eventfull_timeline::card::Card;

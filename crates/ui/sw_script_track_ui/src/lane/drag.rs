@@ -2,7 +2,7 @@
 
 use super::ScriptsLane;
 use crate::flags::Spot;
-use crate::menu::change;
+use crate::left::change;
 use crate::play::time;
 use egui::{CursorIcon, Key, Modifiers, PointerButton, Pos2, Response, Ui, Vec2};
 use eventfull_time::Rounding;
