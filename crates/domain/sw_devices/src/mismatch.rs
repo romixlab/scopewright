@@ -83,6 +83,48 @@ fn release_in(text: &str) -> SpokenVersion {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use wire_weaver_client::ww_version::{FullVersionOwned, WireVersion};
+
+    /// The refusal of a device of API `device` 0.7.0 on wire version `wire`, by an app of `dongle_api` 0.13.0 on w4.7.
+    fn other_api(device: &str, wire: Option<WireVersion>) -> Error {
+        let version = |name: &str, minor| Box::new(FullVersionOwned::new(name.to_owned(), VersionOwned::new(0, minor, 0)));
+        Error::IncompatibleDeviceProtocol {
+            device: version(device, 7),
+            device_wire: wire,
+            host: version("dongle_api", 13),
+            host_wire: WireVersion::new(4, 7),
+            host_other_wires: Vec::new(),
+        }
+    }
+
+    #[test]
+    fn another_api_line_tells_both_versions_and_the_older_side() {
+        let told = |line| {
+            let mismatch = of(&other_api("dongle_api", Some(WireVersion::new(line, 1))));
+            mismatch.expect("a mismatch").to_string()
+        };
+        assert_eq!(
+            told(2),
+            "This app and the device's firmware do not match: of the device's API, the firmware speaks version w2.1 and \
+             this app version w4.7. The firmware is older: update the firmware, then connect again."
+        );
+        let newer = told(5);
+        assert!(newer.ends_with("This app is older: update the app, then connect again."), "{newer}");
+    }
+
+    #[test]
+    fn an_api_from_before_the_wire_versions_tells_its_release() {
+        let mismatch = of(&other_api("dongle_api", None)).expect("a mismatch");
+        assert_eq!(mismatch.layer, SpokenLayer::Api);
+        assert_eq!(mismatch.firmware, SpokenVersion::Release { major: 0, minor: 7, patch: 0 });
+        assert_eq!(mismatch.app, SpokenVersion::Release { major: 0, minor: 13, patch: 0 });
+        assert_eq!(mismatch.older, OlderSide::Firmware);
+    }
+
+    #[test]
+    fn another_api_is_another_device() {
+        assert_eq!(of(&other_api("scale_api", Some(WireVersion::new(2, 1)))), None);
+    }
 
     fn generation(layer: &'static str, device: u8, host: u8) -> String {
         let mismatch = of(&Error::IncompatibleGeneration { layer, device, host });
