@@ -76,6 +76,7 @@ impl Agent {
     }
 
     /// Acts by the command `path`: the window may ask the person first.
+    // spirit-level: allow(near-duplicate-fns) `query` only reads and this acts: which one a call site needs shows in its name
     pub(super) async fn execute(&mut self, path: &str, args: Value, told: &Told<'_>) -> Result<Value, ExitError> {
         self.call("execute", (path, args), told).await
     }

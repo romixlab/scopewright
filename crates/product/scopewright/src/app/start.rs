@@ -14,7 +14,6 @@ use crate::settings::Layered;
 use sw_scene_ui::pictures::Pictures;
 
 /// The text of the shipped start page as a script, one for all frames.
-// spirit-level: allow(static-interior-mutability) written once, by its first reader
 static SHIPPED: LazyLock<Arc<str>> = LazyLock::new(|| sw_script_ui::START_PAGE.text.into());
 
 /// Gives `commands` what lays tiles out, takes pictures and makes reports in the windows of `cc`.
