@@ -14,7 +14,6 @@ mod batched;
 mod bytes;
 mod carried;
 mod clocks;
-pub mod compare;
 mod device;
 mod events;
 mod files;

@@ -5,12 +5,12 @@
 //! other's layers in the merged view, and with them the maps their runs define; a segment of the comparison's own for
 //! each clock keeps every one placed, and moving it lines the projects up.
 
-use crate::{CaptureError, Captures, WALL_CLOCK};
 use eventfull_core::{CallOwned, ClockRef, DropMapSegment, EntryRef, ItemRef, Place, ProjectId, PutMapSegment, RunId, TrackId};
 use eventfull_store::{Aborted, ClockGraph, Store};
 use eventfull_time::{At, ClockKey, MapFit, MapSegment, Rounding, Tick, Ticks};
 use std::path::Path;
 use std::sync::Arc;
+use sw_capture::{CaptureError, Captures, WALL_CLOCK};
 use ww_si::exact_units::Ratio64;
 
 /// Most clocks of one attached project a comparison places.

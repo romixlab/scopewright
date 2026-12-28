@@ -24,10 +24,10 @@ use std::sync::atomic::Ordering;
 #[cfg(not(target_arch = "wasm32"))]
 use std::task::Poll;
 use sw_api_types::{EntryRef, ProjectId, SessionId, SessionTime, TargetOwned};
-use sw_capture::compare::Member;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_capture::eventfull_store::store::Look;
 use sw_capture::{Captures, Tick, project_file};
+use sw_compare::Member;
 use sw_paths::Folders;
 use sw_session::{CompareFault, Doer, Editor};
 use sw_session_api::{
@@ -193,7 +193,7 @@ pub(crate) fn opened(process: &Process, cx: &CallContext, folders: &Folders, ses
 
 /// Where the file or folder of attached project `project` lies.
 fn attached_path(captures: &Captures, project: ProjectId) -> Option<PathBuf> {
-    sw_capture::compare::attached(captures, project).and_then(|store| store.path().map(Path::to_path_buf))
+    sw_compare::attached(captures, project).and_then(|store| store.path().map(Path::to_path_buf))
 }
 
 /// The session that has project `project` open, or one opened from `file` in `folders`, its references inside the
@@ -292,7 +292,7 @@ pub(crate) fn route(
         return stay();
     }
     let captures = session.tapes().captures().clone();
-    let members = sw_capture::compare::members(&captures).map_err(|e| project::io("read", &e))?;
+    let members = sw_compare::members(&captures).map_err(|e| project::io("read", &e))?;
     let owners: Vec<Option<&Member>> = targets.iter().map(|target| owner(&members, target)).collect();
     let Some(Some(first)) = owners.first().copied() else {
         return stay();
@@ -344,7 +344,7 @@ fn in_member(captures: &Captures, member: &Member, to: &Session, target: &Target
     };
     let theirs = to.tapes().captures().clone();
     let moved = |at: SessionTime| -> Reply<SessionTime> {
-        let on = sw_capture::compare::on_member(captures, member, track.run, Tick(at.raw())).map_err(|e| project::io("read", &e))?;
+        let on = sw_compare::on_member(captures, member, track.run, Tick(at.raw())).map_err(|e| project::io("read", &e))?;
         let on = on.map(|on| theirs.on_session(on)).transpose().map_err(|e| project::io("read", &e))?.flatten();
         let on = on.ok_or_else(|| wrong_state("the stretch has no place in its project's time"))?;
         Ok(SessionTime::new(Nanos::new(on.0)))
@@ -363,7 +363,7 @@ pub(crate) fn routed(from: &Session, to: &Session) {
 /// Takes what the compared projects of `comparison` added, and tells its callers.
 fn took(comparison: &Session) {
     let captures = comparison.tapes().captures().clone();
-    match sw_capture::compare::follow_attached(&captures) {
+    match sw_compare::follow_attached(&captures) {
         Ok(true) => comparison.note(ChangeKind::Gap),
         Ok(false) => {}
         Err(error) => crate::marks::project_failed("followed", &error),
