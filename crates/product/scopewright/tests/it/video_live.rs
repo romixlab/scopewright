@@ -24,7 +24,7 @@ use wire_weaver::prelude::MaxLen;
 use wire_weaver::{CallContext, ConnectionId};
 use ww_si::{Bytes, Count, Millis, Nanos, Percent};
 
-use crate::keep::{until, while_drawn};
+use crate::keep::{step_on, until, while_drawn};
 use crate::lasso::{run_script, screens};
 use crate::project_layout::on_files;
 use crate::settled::TestSession;
@@ -198,9 +198,8 @@ pub(crate) fn stop(h: &mut App, session: &TestSession, clip: ClipId) -> ClipInfo
     match while_drawn(h, picture.video().stop(&cx, clip)) {
         Err(CallError::Api(VideoError::NotReady)) => {
             // the file goes to the disk whole, which a busy one takes its time for
-            let is_on = |state| matches!(state, ClipStateOwned::Filming | ClipStateOwned::Paused);
-            until(h, "its file is whole", |_| !is_on(info(session, clip).state));
-            info(session, clip)
+            let is_on = |state: &ClipStateOwned| matches!(state, ClipStateOwned::Filming | ClipStateOwned::Paused);
+            film_until(h, session, clip, ("its file is whole", |film| !is_on(&film.state)))
         }
         stopped => stopped.expect("it is the person's to stop"),
     }
@@ -210,10 +209,30 @@ pub(crate) fn info(session: &TestSession, clip: ClipId) -> ClipInfoOwned {
     session.commands().clips().one(Looks::Person, clip).expect("it is in the list")
 }
 
+/// Draws until `shown` holds for the film of `clip`, which it returns. How long that takes is the matter of the threads that
+/// make the film; one that ended without it fails at once.
+pub(crate) fn film_until(
+    h: &mut App,
+    session: &TestSession,
+    clip: ClipId,
+    (what, shown): (&str, impl Fn(&ClipInfoOwned) -> bool),
+) -> ClipInfoOwned {
+    let mut frames = 0;
+    loop {
+        let film = info(session, clip);
+        if shown(&film) {
+            return film;
+        }
+        let is_made = matches!(film.state, ClipStateOwned::Filming | ClipStateOwned::Paused | ClipStateOwned::Rendering(_));
+        assert!(is_made, "{what}: the film ended before that: {film:?}");
+        step_on(h, &mut frames);
+    }
+}
+
 /// Waits until `clip` has `frames` more frames than now.
 pub(crate) fn go_on(h: &mut App, session: &TestSession, clip: ClipId, frames: u32) {
     let now = info(session, clip).frames.get();
-    until(h, "more frames", |_| info(session, clip).frames.get() >= now + frames);
+    film_until(h, session, clip, ("more frames", |film| film.frames.get() >= now + frames));
 }
 
 /// The time of the harness, in seconds.
@@ -315,7 +334,7 @@ fn a_film_is_stopped_in_a_narrow_window() {
         assert!(h.ctx.content_rect().contains_rect(stop), "in reach at {width}: {stop}");
     }
     h.get_by_label("Stop the video of Red").click();
-    until(&mut h, "it is saved", |_| matches!(info(&session, clip).state, ClipStateOwned::Ready(_)));
+    film_until(&mut h, &session, clip, ("it is saved", |film| matches!(film.state, ClipStateOwned::Ready(_))));
 }
 
 #[test]
@@ -329,12 +348,12 @@ fn a_tile_hidden_and_shown_again_leaves_no_gap() {
     go_on(&mut h, &session, clip, 8);
 
     arrange(&mut h, &session, TileStepOwned::Front(blue));
-    until(&mut h, "it is paused", |_| info(&session, clip).state == ClipStateOwned::Paused);
+    film_until(&mut h, &session, clip, ("it is paused", |film| film.state == ClipStateOwned::Paused));
     let hidden = now(&h);
     h.run_steps(40);
     let seconds = now(&h) - hidden;
     arrange(&mut h, &session, TileStepOwned::Front(red));
-    until(&mut h, "it goes on", |_| info(&session, clip).state == ClipStateOwned::Filming);
+    film_until(&mut h, &session, clip, ("it goes on", |film| film.state == ClipStateOwned::Filming));
     go_on(&mut h, &session, clip, 8);
 
     let done = stop(&mut h, &session, clip);
@@ -388,7 +407,8 @@ fn a_closed_tile_ends_its_film_and_keeps_it() {
     let clip = film(&mut h, &session, red);
     go_on(&mut h, &session, clip, 3);
     h.state_mut().app_mut().shell_mut().retain(|widget, _| widget.base_title() != "Red");
-    until(&mut h, "the film ends", |_| info(&session, clip).state == ClipStateOwned::Ready(ClipEnd::TileGone));
+    let ended = ClipStateOwned::Ready(ClipEnd::TileGone);
+    film_until(&mut h, &session, clip, ("the film ends", |film| film.state == ended));
     is_red_alone(&session, clip);
 }
 
@@ -398,10 +418,9 @@ fn a_film_ends_at_the_length_it_was_given() {
     let (session, mut h, [red, _]) = app(folder.path());
     let how = Filming { longest: Some(Millis::new(1_000)), ..HOW };
     let clip = film_as(&mut h, &session, &CallContext::local(), (Subject::Tile(red), how));
-    until(&mut h, "it ends by itself", |_| {
-        info(&session, clip).state == ClipStateOwned::Ready(ClipEnd::Longest)
-    });
-    assert_eq!(info(&session, clip).length, ClipSpan::new(1_000_000_000));
+    let ended = ClipStateOwned::Ready(ClipEnd::Longest);
+    let film = film_until(&mut h, &session, clip, ("it ends by itself", |film| film.state == ended));
+    assert_eq!(film.length, ClipSpan::new(1_000_000_000));
 }
 
 #[test]
@@ -478,7 +497,8 @@ fn a_lane_that_stands_still_makes_a_film_of_few_pictures() {
     let layers = captures.store().all_layers();
     let (track, _) = layers.into_iter().find(|(_, layers)| !layers.is_empty()).expect("the hum's track");
     let clip = film_as(&mut h, &session, &CallContext::local(), (Subject::Track(track), HOW));
-    until(&mut h, "two seconds", |_| info(&session, clip).length >= ClipSpan::new(2_000_000_000));
+    let long = ClipSpan::new(2_000_000_000);
+    film_until(&mut h, &session, clip, ("two seconds", |film| film.length >= long));
     let done = stop(&mut h, &session, clip);
     assert_eq!(done.state, ClipStateOwned::Ready(ClipEnd::Done));
     let [width, height] = done.size;

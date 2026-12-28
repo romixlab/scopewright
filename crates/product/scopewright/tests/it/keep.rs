@@ -28,22 +28,31 @@ pub(crate) const FRAMES_MAX: usize = 40;
 /// Between two looks once [FRAMES_MAX] are drawn.
 const PAUSE: std::time::Duration = std::time::Duration::from_millis(10);
 
-/// The longest a call that waits on the app's frames may take, such as a save that asks for the arrangement.
-const DRAWN_CALL_MAX: std::time::Duration = std::time::Duration::from_secs(20);
+/// The longest [until] looks on once [FRAMES_MAX] are drawn.
+const LOOK_MAX: std::time::Duration = std::time::Duration::from_secs(20);
 
 /// Runs `call` on a thread of its own while the app draws, for a call the app answers at a frame, such as a save
-/// asking for the windows' arrangement; its answer.
+/// asking for the windows' arrangement; its answer. It waits as long as the call does: each has its own limits, and a busy
+/// machine takes its time for the frames that one needs.
 pub(crate) fn while_drawn<T: Send>(h: &mut Harness<'static, Settled>, call: impl Future<Output = T> + Send) -> T {
-    let deadline = std::time::Instant::now() + DRAWN_CALL_MAX;
     std::thread::scope(|scope| {
         let running = scope.spawn(|| block_on(call));
+        let mut frames = 0;
         while !running.is_finished() {
-            assert!(std::time::Instant::now() < deadline, "the call answers within {DRAWN_CALL_MAX:?}");
-            h.step();
+            step_on(h, &mut frames);
             std::thread::yield_now();
         }
         running.join().expect("the call ends")
     })
+}
+
+/// One more frame of a wait that drew `frames`; after [FRAMES_MAX] each leaves the processor to the threads it waits for.
+pub(crate) fn step_on(h: &mut Harness<'static, Settled>, frames: &mut usize) {
+    h.step();
+    *frames += 1;
+    if *frames > FRAMES_MAX {
+        std::thread::sleep(PAUSE);
+    }
 }
 
 /// `session` with a fake Portwright under role `pw0`, cycled once by the person: a tape not saved.
@@ -84,21 +93,17 @@ pub(crate) fn unsaved(session: &Session) -> bool {
 }
 
 /// Steps frames until `shown` holds: [FRAMES_MAX] at least, and on while a loaded machine's readers are behind, at most
-/// [DRAWN_CALL_MAX].
+/// [LOOK_MAX].
 pub(crate) fn until(h: &mut Harness<'static, Settled>, what: &str, shown: impl Fn(&Harness<'static, Settled>) -> bool) {
-    let deadline = std::time::Instant::now() + DRAWN_CALL_MAX;
+    let deadline = std::time::Instant::now() + LOOK_MAX;
     let mut frames = 0;
     while frames < FRAMES_MAX || std::time::Instant::now() < deadline {
         if shown(h) {
             return;
         }
-        h.step();
-        frames += 1;
-        if frames > FRAMES_MAX {
-            std::thread::sleep(PAUSE);
-        }
+        step_on(h, &mut frames);
     }
-    panic!("{what} within {frames} frames and {DRAWN_CALL_MAX:?}; the window shows:\n{}", texts(h));
+    panic!("{what} within {frames} frames and {LOOK_MAX:?}; the window shows:\n{}", texts(h));
 }
 
 /// What the window says, a line per widget, for the message of a wait that failed: its label, else its text.

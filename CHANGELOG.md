@@ -293,6 +293,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Logged items that a crash left in the live log alone are kept when the recording goes on (PLAT-20).
 - A start page of one's own can move the view of its page and filter CAN frames by their identifiers (SCR-13).
 - `scopewright check` no longer says of a check that starts or ends just then that it did not run (SCR-13).
+- A check asked for again just as it starts runs once more, with its newest settings (SCR-13).
+- A check keeps its result when its entry or its lane comes just as the results are read (SCR-13).
 - The start page's menu stays open, and takes its click, while the page's lanes come (SCR-13).
 - The Meter panel's lanes keep their values over a dongle restart, start empty and draw back flow below zero (PWR-2).
 - A timeline that comes back into view shows one play bar from its first frame, not two (TL-233).

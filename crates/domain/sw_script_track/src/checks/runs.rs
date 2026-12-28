@@ -31,10 +31,20 @@ pub(super) enum Why {
     Error(String),
 }
 
+/// A check on its way from the queue to its job.
+#[derive(Clone, Copy, Debug)]
+struct Starting {
+    entry: EntryRef,
+    /// Whether it was asked for once more meanwhile: its job may read what was there before that.
+    is_asked_again: bool,
+}
+
 #[derive(Debug, Default)]
 struct State {
     /// Those to start, the next first, and for whom.
     queued: VecDeque<(EntryRef, Connection)>,
+    /// The one that is starting, still queued.
+    starting: Option<Starting>,
     started: HashMap<EntryRef, Started>,
     /// Those that did not start, as the version of the entry that was read then.
     refused: HashMap<EntryRef, (EntryRef, Why)>,
@@ -43,6 +53,15 @@ struct State {
     said: HashMap<RunId, Said>,
     /// Whether a task starts what is queued.
     has_task: bool,
+}
+
+/// What was known of the checks before their entries and results were read.
+#[derive(Debug)]
+pub(super) struct Before {
+    /// Those that waited to be started.
+    pub(super) queued: HashSet<EntryRef>,
+    /// Those that had started, or did not start.
+    begun: HashSet<EntryRef>,
 }
 
 /// The checks of a project that run.
@@ -66,6 +85,9 @@ impl CheckRuns {
     pub(super) fn queue(&self, entries: impl Iterator<Item = EntryRef>, by: Connection) -> bool {
         let mut state = locked(&self.state);
         for entry in entries {
+            if let Some(starting) = state.starting.as_mut().filter(|starting| starting.entry == entry) {
+                starting.is_asked_again = true;
+            }
             if state.queued.len() < ENTRIES_MAX && state.queued.iter().all(|(queued, _)| *queued != entry) {
                 state.queued.push_back((entry, by));
             }
@@ -79,6 +101,7 @@ impl CheckRuns {
     pub(super) fn left(&self) {
         let mut state = locked(&self.state);
         state.has_task = false;
+        state.starting = None;
         state.queued.clear();
         state.to_stop.clear();
     }
@@ -92,16 +115,22 @@ impl CheckRuns {
         !locked(&self.state).queued.is_empty()
     }
 
-    /// The next to start that is not among those `held` back.
+    /// The next to start that is not among those `held` back. It stays queued until [Self::began].
     pub(super) fn next(&self, held: &HashSet<EntryRef>) -> Option<(EntryRef, Connection)> {
-        locked(&self.state).queued.iter().find(|(entry, _)| !held.contains(entry)).copied()
+        let mut state = locked(&self.state);
+        let next = state.queued.iter().find(|(entry, _)| !held.contains(entry)).copied();
+        state.starting = next.map(|(entry, _)| Starting { entry, is_asked_again: false });
+        next
     }
 
-    /// Notes how the start of the queued `entry` went; `None` for one that is no check any more, or is off.
+    /// Notes how the start of the queued `entry` went; `None` for one that is no check any more, or is off. One asked for
+    /// again since [Self::next] stays queued and starts once more.
     pub(super) fn began(&self, entry: EntryRef, how: Option<Result<Started, (EntryRef, Why)>>) {
         let mut state = locked(&self.state);
         let was_queued = state.queued.iter().position(|(queued, _)| *queued == entry);
-        if let Some(at) = was_queued {
+        let starting = state.starting.take();
+        let is_asked_again = starting.is_some_and(|starting| starting.entry == entry && starting.is_asked_again);
+        if let Some(at) = was_queued.filter(|_| !is_asked_again) {
             state.queued.remove(at);
         }
         state.refused.remove(&entry);
@@ -132,11 +161,17 @@ impl CheckRuns {
         rests
     }
 
-    /// Those that wait to be started, and what `analysed` tells after that. One that starts between the two still waits:
-    /// read the other way round, it would neither wait nor have a result.
-    pub(super) fn queued_then<T>(&self, analysed: impl FnOnce() -> T) -> (HashSet<EntryRef>, T) {
-        let queued = locked(&self.state).queued.iter().map(|(entry, _)| *entry).collect();
-        (queued, analysed())
+    /// What is known of the checks, and what `read` tells of their entries and results after that. One that starts between
+    /// the two still waits: read the other way round, it would neither wait nor have a result.
+    pub(super) fn read_then<T>(&self, read: impl FnOnce() -> T) -> (Before, T) {
+        let before = {
+            let state = locked(&self.state);
+            Before {
+                queued: state.queued.iter().map(|(entry, _)| *entry).collect(),
+                begun: state.started.keys().chain(state.refused.keys()).copied().collect(),
+            }
+        };
+        (before, read())
     }
 
     /// Why `check` did not start, unless it changed since.
@@ -159,12 +194,14 @@ impl CheckRuns {
         }
     }
 
-    /// Forgets what was of other entries than `checks` and of other results than `lanes`.
-    pub(super) fn keep(&self, checks: &[Check], lanes: &[ScriptedInfoOwned]) {
+    /// Forgets what was of other entries than `checks` and of other results than `lanes`, both read after `before`. An entry
+    /// that `before` does not know may have come after the entries were read, and stays.
+    pub(super) fn keep(&self, before: &Before, checks: &[Check], lanes: &[ScriptedInfoOwned]) {
         let entries: HashSet<_> = checks.iter().map(|check| check.entry).collect();
+        let stays = |entry: &EntryRef| entries.contains(entry) || !before.begun.contains(entry);
         let mut state = locked(&self.state);
-        state.started.retain(|entry, _| entries.contains(entry));
-        state.refused.retain(|entry, _| entries.contains(entry));
+        state.started.retain(|entry, _| stays(entry));
+        state.refused.retain(|entry, _| stays(entry));
         state.said.retain(|run, _| lanes.iter().any(|part| part.output.run == *run));
     }
 }
@@ -191,14 +228,28 @@ mod tests {
     fn one_that_starts_while_the_results_are_read_still_waits() {
         let runs = CheckRuns::default();
         assert!(runs.queue([entry(1)].into_iter(), Connection(1)));
-        let (queued, lanes) = runs.queued_then(|| {
+        let (before, lanes) = runs.read_then(|| {
             // read just before its lane is made
             let lanes = 0;
             runs.began(entry(1), Some(Ok(started(1))));
             lanes
         });
-        assert_eq!((queued, lanes), (HashSet::from([entry(1)]), 0));
+        assert_eq!((before.queued, lanes), (HashSet::from([entry(1)]), 0));
         assert!(!runs.has_queued(), "it began");
+    }
+
+    #[test]
+    fn one_put_and_started_after_the_entries_were_read_is_not_forgotten() {
+        let runs = CheckRuns::default();
+        runs.began(entry(1), Some(Ok(started(1))));
+        let (before, checks) = runs.read_then(|| {
+            // the first was removed, and the second is not there yet
+            let checks = Vec::<Check>::new();
+            runs.began(entry(2), Some(Ok(started(2))));
+            checks
+        });
+        runs.keep(&before, &checks, &[]);
+        assert_eq!(runs.started().into_keys().collect::<Vec<_>>(), [entry(2)], "the removed one alone is forgotten");
     }
 
     #[test]
@@ -209,6 +260,20 @@ mod tests {
         assert_eq!(runs.next(&HashSet::from([entry(1)])), Some((entry(2), Connection(1))));
         assert_eq!(runs.next(&HashSet::from([entry(1), entry(2)])), None);
         assert!(runs.has_queued() && !runs.rests(), "the task waits for it");
+    }
+
+    #[test]
+    fn one_asked_for_again_as_it_starts_starts_once_more() {
+        let runs = CheckRuns::default();
+        let next = || runs.next(&HashSet::new()).map(|(entry, _)| entry);
+        assert!(runs.queue([entry(1)].into_iter(), Connection(1)));
+        assert_eq!(next(), Some(entry(1)));
+        // its settings changed after its start read them
+        assert!(!runs.queue([entry(1)].into_iter(), Connection(1)), "the task is there");
+        runs.began(entry(1), Some(Ok(started(1))));
+        assert_eq!(next(), Some(entry(1)), "with what is there now");
+        runs.began(entry(1), Some(Ok(started(2))));
+        assert_eq!(next(), None, "nobody asked a third time");
     }
 
     #[test]

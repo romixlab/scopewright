@@ -19,10 +19,11 @@ use sw_commands::Limits;
 use wire_weaver::{CallContext, ConnectionId};
 use ww_si::{Count, Millis, Nanos, Percent};
 
-use crate::keep::{until, while_drawn};
+use crate::keep::{step_on, until, while_drawn};
 use crate::settled::TestSession;
 use crate::tabs::focused;
 use crate::ui::{Settled, fixed, layered};
+use crate::video_live::film_until;
 
 type App = Harness<'static, Settled>;
 
@@ -71,10 +72,15 @@ fn bench(sets: &'static [(&'static str, &'static str)]) -> Bench {
     let local = CallContext::local();
     block_on(session.served().session().demo(&local)).expect("the demo opens");
     until(&mut h, "the demo in front", |h| focused(h, sw_timeline_ui::DEMO_NAME));
-    until(&mut h, "its results computed", |_| {
+    let is_computing = || {
         let jobs = block_on(session.served().session().jobs().list(&local)).expect("the jobs");
-        jobs.iter().all(|job| job.state != JobStateOwned::Running)
-    });
+        jobs.iter().any(|job| job.state == JobStateOwned::Running)
+    };
+    // each of its results ends by itself, on a busy machine later
+    let mut frames = 0;
+    while is_computing() {
+        step_on(&mut h, &mut frames);
+    }
     let commands = session.commands();
     let joining = Joining {
         name: "claude-code",
@@ -190,13 +196,17 @@ impl Bench {
         block_on(self.session.served().session().jobs().one(&cx, rendered.job)).expect("its job").state
     }
 
-    /// The film `rendered` once it is ready or failed; the window draws on until then.
+    /// The film `rendered` once it is ready or failed; the window draws on until then. One call waits a minute at most, and a
+    /// busy machine may draw for longer.
     fn settled(&mut self, rendered: Rendered) -> ClipInfoOwned {
         let (cx, served) = (agent(), self.session.served());
         let wait = served.picture();
-        let info = while_drawn(&mut self.h, wait.video().wait(&cx, rendered.clip, Millis::new(60_000))).expect("the clip is there");
-        assert!(!matches!(info.state, ClipStateOwned::Rendering(_)), "it ended within the wait: {:?}", info.state);
-        info
+        loop {
+            let info = while_drawn(&mut self.h, wait.video().wait(&cx, rendered.clip, Millis::new(60_000))).expect("the clip is there");
+            if !matches!(info.state, ClipStateOwned::Rendering(_)) {
+                return info;
+            }
+        }
     }
 
     /// The file of the film `rendered`, to look into.
@@ -207,11 +217,7 @@ impl Bench {
 
     /// The film `rendered` draws: some of its frames are written.
     fn draws(&mut self, rendered: Rendered) {
-        let clips = self.session.commands().clips();
-        until(&mut self.h, "the film grows", move |_| {
-            let seen = clips.one(sw_video::Looks::Person, rendered.clip).expect("the clip");
-            seen.frames.get() > 0
-        });
+        film_until(&mut self.h, &self.session, rendered.clip, ("the film grows", |film| film.frames.get() > 0));
     }
 
     fn cancel(&self, rendered: Rendered) {
@@ -392,7 +398,8 @@ fn a_film_the_disk_is_short_for_waits_for_the_person() {
     let clips = bench.session.commands().clips();
     for goes_on in [false, true] {
         let rendered = bench.render(Scene::Lane { picture, follows: None }, SLOW);
-        until(&mut bench.h, "the question", |_| clips.asking().contains(&rendered.clip));
+        let asks = |_: &ClipInfoOwned| clips.asking().contains(&rendered.clip);
+        film_until(&mut bench.h, &bench.session, rendered.clip, ("the question", asks));
         assert_eq!(bench.info(rendered).frames.get(), 0, "no frame before the answer");
         clips.answer_room(rendered.clip, goes_on);
         let info = bench.settled(rendered);

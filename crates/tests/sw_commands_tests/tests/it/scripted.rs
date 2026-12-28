@@ -702,9 +702,11 @@ async fn a_start_leaves_the_thread_that_serves_calls() {
     let own = std::thread::current().id();
     let asked_on = || lab.language.asked_on.lock().expect("no test panicked").take().expect("its settings were read");
     let (input, script) = (lab.series(), lab.script("mean").await);
-    lab.try_start(input, script, "").await.expect("begun");
+    let job = lab.try_start(input, script, "").await.expect("begun");
     assert_ne!(asked_on(), own, "other calls are served while the script says its settings");
 
+    // until its first result the lane shows an empty track, which no analysis made and which goes with that result
+    assert_eq!(lab.bench.ended(job).await, JobStateOwned::Done, "the first result is recorded");
     let output = lab.one().await.output.track;
     let inside = TimeRange::new(ms(20), ms(60)).expect("a range");
     lab.bench.served.session().analyses().set_span(&lab.cx, output, Some(inside)).await.expect("begun");

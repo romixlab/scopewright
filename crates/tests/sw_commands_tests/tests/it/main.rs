@@ -91,6 +91,7 @@ mod resume;
 mod samples;
 mod save_span;
 mod saving;
+mod scratch;
 mod script_decoders;
 mod script_ends;
 mod scripted;
@@ -272,8 +273,7 @@ impl Bench {
 
     /// [Self::made] on a clock whose session time 0 is `wall_zero` in UTC.
     fn made_at(wall_zero: Tick, make: impl FnOnce(Arc<Actors>, Arc<TokioClock>, &std::path::Path) -> Commands) -> Self {
-        // no dot in front: an agent writes under no hidden folder
-        let root = tempfile::Builder::new().prefix("bench").tempdir().expect("a scratch folder");
+        let root = scratch::visible();
         Self::made_on(root, wall_zero, make)
     }
 
