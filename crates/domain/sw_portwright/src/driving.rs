@@ -51,7 +51,6 @@ async fn is_on(device: &Device, name: &str) -> Result<bool, Error> {
 }
 
 /// How many GPIO pins drive a level.
-// spirit-level: allow(exact-units-plain-number) only told in words
 async fn driving_pins(device: &Device) -> Result<u32, Error> {
     if !device.has("gpio[0].pin[0].mode") {
         return Ok(0);
