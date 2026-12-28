@@ -170,7 +170,7 @@ mod on_disk {
         let folder = match path {
             "layouts.import" => folders.layouts(),
             _ if path.starts_with("data.") => folders.imports(),
-            _ => folders.sounds(),
+            _ => crate::sound::folder_of(folders, reach.0, named),
         };
         let file = sw_actors::confine(ActorKind::Agent, reach, &folder, named).ok()?;
         let is_closed = sw_export_programs::closed(folders, &file) && sw_actors::resolved(&file).is_ok();
