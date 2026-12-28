@@ -12,7 +12,7 @@ use eventfull_store::{ChainReader, Damage, HeldRun, ProjectPieces, Store, StoreE
 use rayon::prelude::*;
 use sw_capture::{Tick, TickSpan, Ticks};
 use ww_si::exact_units::Ratio64;
-use ww_si::units::Item;
+use ww_si::units::{Frame, Item};
 use ww_si::{Count, Magnitude};
 use ww_tape::samples::Scalar;
 use ww_tape::{ElementDesc, ItemNum, ItemsOwned, Sample, SeriesStretch, SeriesTimeline, TrackDefOwned, TrackKindOwned};
@@ -21,7 +21,7 @@ use ww_tape::{ElementDesc, ItemNum, ItemsOwned, Sample, SeriesStretch, SeriesTim
 pub const PIECES_MAX: usize = 1 << 20;
 /// Samples one thread decodes in a row, where chunks end near: many fewer than a long track holds, many more than a
 /// thread costs to start on.
-const SAMPLES_A_JOB: u64 = 1 << 18;
+const SAMPLES_A_JOB: Count<Item, u64> = Count::new(1 << 18);
 
 /// The samples of a series could not be read.
 #[derive(Debug)]
@@ -51,7 +51,7 @@ pub enum SamplesError {
     /// The buffers given do not fit the samples asked for.
     WrongRoom {
         /// The samples to read.
-        samples: usize,
+        samples: Count<Item, u64>,
     },
 }
 
@@ -65,7 +65,7 @@ impl core::fmt::Display for SamplesError {
             SamplesError::NotHeld(range) => write!(f, "the file does not hold samples {} to {}", range.start, range.end),
             SamplesError::TooManyPieces { max } => write!(f, "the samples lie in more than {max} stretches: take a shorter span"),
             SamplesError::NoLane { lane, lanes } => write!(f, "a sample has {lanes} values, and value {lane} was asked for"),
-            SamplesError::WrongRoom { samples } => write!(f, "each buffer has to hold {samples} samples"),
+            SamplesError::WrongRoom { samples } => write!(f, "each buffer has to hold {} samples", samples.get()),
         }
     }
 }
@@ -346,7 +346,6 @@ impl SampleReader {
     /// # Errors
     ///
     /// As [Self::decode_into].
-    // spirit-level: allow(function-complexity) one read per type of number, a split would scatter them
     pub fn scaled_into(&self, pieces: &[SamplePiece], lanes: &[usize], rows: &mut [&mut [f32]]) -> Result<(), SamplesError> {
         let zero = self.zero();
         by_scalar!(
@@ -368,9 +367,9 @@ impl SampleReader {
         let mut rest: Vec<&mut [O]> = rows.iter_mut().map(|row| &mut **row).collect();
         let mut jobs = Vec::new();
         for (range, factor) in self.jobs(pieces)? {
-            let count = room_of(range.end.saturating_sub(range.start));
-            let rows: Option<Vec<_>> = rest.iter_mut().map(|row| cut(row, count)).collect();
-            let rows = rows.ok_or(SamplesError::WrongRoom { samples: count })?;
+            let samples = Count::new(range.end.saturating_sub(range.start));
+            let rows: Option<Vec<_>> = rest.iter_mut().map(|row| cut(row, samples)).collect();
+            let rows = rows.ok_or(SamplesError::WrongRoom { samples })?;
             jobs.push(Job { range, factor, rows });
         }
         jobs.into_par_iter()
@@ -382,8 +381,8 @@ impl SampleReader {
         if let Some(lane) = lanes.iter().find(|lane| **lane >= self.lanes()) {
             return Err(SamplesError::NoLane { lane: *lane, lanes: self.lanes() });
         }
-        let samples = pieces.iter().fold(0_usize, |sum, piece| sum.saturating_add(room_of(piece.len)));
-        if rows.len() != lanes.len() || rows.iter().any(|row| row.len() != samples) {
+        let samples = Count::new(pieces.iter().fold(0_u64, |sum, piece| sum.saturating_add(piece.len)));
+        if rows.len() != lanes.len() || rows.iter().any(|row| row.len() != room_of(samples)) {
             return Err(SamplesError::WrongRoom { samples });
         }
         Ok(())
@@ -397,7 +396,7 @@ impl SampleReader {
             let (factor, end) = (piece.scale.to_f64(), piece.samples().end);
             let mut from = piece.first;
             while from < end {
-                let far = from.saturating_add(SAMPLES_A_JOB);
+                let far = from.saturating_add(SAMPLES_A_JOB.get());
                 let chunk = chunks.get(chunks.partition_point(|chunk| chunk.end_item() < far));
                 // past the last chunk there are only the samples of an open one
                 let to = chunk.map_or(end, |chunk| chunk.end_item().min(end));
@@ -514,7 +513,7 @@ pub struct PointAxis {
     /// The frame the piece's first sample stands at.
     pub at: u64,
     /// The frames of the span.
-    pub frames: u64,
+    pub frames: Count<Frame, u64>,
     /// How many points it has.
     pub points: usize,
     /// Most samples read for one point where the store keeps no summary, of a longer part its first ones; `None` for all.
@@ -534,13 +533,13 @@ impl PointAxis {
     }
 
     fn edge(&self, frame: u64) -> usize {
-        let point = u128::from(frame) * self.points as u128 / u128::from(self.frames.max(1));
+        let point = u128::from(frame) * self.points as u128 / u128::from(self.frames.get().max(1));
         usize::try_from(point).unwrap_or(self.points).min(self.points)
     }
 
     /// The samples of `bare` to read: all of them, or the first ones of each point where a point has too many.
     fn reads(self, piece: &SamplePiece, bare: Range<u64>) -> impl Iterator<Item = Range<u64>> {
-        let a_point = self.frames.div_ceil(self.points.max(1) as u64).max(1);
+        let a_point = self.frames.get().div_ceil(self.points.max(1) as u64).max(1);
         let most = self.samples_a_point_max.map(Count::get).filter(|most| *most < a_point);
         let first = piece.first;
         let mut from = bare.start;
@@ -567,16 +566,16 @@ fn widen(line: &mut [Option<(f64, f64)>], at: usize, (least, most): (f64, f64)) 
     }
 }
 
-/// The first `count` places of `row`, which goes on after them; `None` where it has fewer.
-fn cut<'b, O>(row: &mut &'b mut [O], count: usize) -> Option<&'b mut [O]> {
-    let (now, later) = core::mem::take(row).split_at_mut_checked(count)?;
+/// The places of the first `samples` of `row`, which goes on after them; `None` where it has fewer.
+fn cut<'b, O>(row: &mut &'b mut [O], samples: Count<Item, u64>) -> Option<&'b mut [O]> {
+    let (now, later) = core::mem::take(row).split_at_mut_checked(room_of(samples))?;
     *row = later;
     Some(now)
 }
 
 /// `samples` as a length in memory; more than any memory holds where it is none.
-fn room_of(samples: u64) -> usize {
-    usize::try_from(samples).unwrap_or(usize::MAX)
+fn room_of(samples: Count<Item, u64>) -> usize {
+    usize::try_from(samples.get()).unwrap_or(usize::MAX)
 }
 
 /// The chain of `held` with the samples of `track`: its stream file, else the run's own chain.

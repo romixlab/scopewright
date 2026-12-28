@@ -59,20 +59,20 @@ pub fn nanos_of_text(text: &str) -> Result<Nanos<i64>, ProjectError> {
     let (prefix, unit) = scale.ok_or_else(|| refused("its scale is unknown"))?;
     // the parsed number may be a 32-bit float, 400 ns off at 10 s: the number is read as written
     let number = text.trim_end_matches(|last: char| !last.is_ascii_digit() && last != '.');
-    match exact_nanos(number.trim(), prefix, unit) {
-        Some(nanos) => Ok(Nanos::new(nanos)),
+    match exact_time(number.trim(), prefix, unit) {
+        Some(time) => Ok(time),
         None => nanos_of_number(time.to_si_f64().ok_or_else(|| refused("its scale is unknown"))?),
     }
 }
 
 /// The decimal `number` of units of `num / den * unit` seconds, in nanoseconds to the nearest. `None` for one with an
 /// exponent, for a unit of no whole seconds, and past what the numbers here hold.
-fn exact_nanos(number: &str, (num, den): (u128, u128), unit: f64) -> Option<i64> {
+fn exact_time(number: &str, (num, den): (u128, u128), unit: f64) -> Option<Nanos<i64>> {
     let unit = (unit.fract() == 0.0 && (1.0..=UNIT_MAX).contains(&unit)).then_some(unit as i128)?;
     let (digits, parts) = decimal(number)?;
     let den = i128::try_from(den).ok()?.checked_mul(parts)?;
     let scale = i128::try_from(num).ok()?.checked_mul(unit)?.checked_mul(1_000_000_000)?;
-    nearest(digits.checked_mul(scale)?, den)
+    nearest(digits.checked_mul(scale)?, den).map(Nanos::new)
 }
 
 /// The decimal `number` as a whole number and the power of ten it is divided by: `2.5` is 25 and 10.
@@ -83,10 +83,10 @@ fn decimal(number: &str) -> Option<(i128, i128)> {
     Some((digits, 10_i128.checked_pow(u32::try_from(part.len()).ok()?)?))
 }
 
-/// `num / den` to the nearest whole number, a half away from zero; `den` is above zero.
-fn nearest(num: i128, den: i128) -> Option<i64> {
-    let half = (den / 2) * num.signum();
-    i64::try_from(num.checked_add(half)?.checked_div(den)?).ok()
+/// `dividend / divisor` to the nearest whole number, a half away from zero; `divisor` is above zero.
+fn nearest(dividend: i128, divisor: i128) -> Option<i64> {
+    let half = (divisor / 2) * dividend.signum();
+    i64::try_from(dividend.checked_add(half)?.checked_div(divisor)?).ok()
 }
 
 #[cfg(test)]

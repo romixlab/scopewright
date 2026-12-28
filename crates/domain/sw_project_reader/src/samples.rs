@@ -152,7 +152,7 @@ impl Samples {
     // spirit-level: allow(exact-units-quantity) the caller's own array of plain doubles, as numpy has them
     pub fn times_into(&self, seconds: &mut [f64]) -> Result<(), ProjectError> {
         if seconds.len() != self.len {
-            return Err(SamplesError::WrongRoom { samples: self.len }.into());
+            return Err(SamplesError::WrongRoom { samples: Count::new(self.len as u64) }.into());
         }
         let period = period(&self.reader);
         let mut rest = seconds;
@@ -170,7 +170,7 @@ impl Samples {
 /// Writes `start` and every `step` after it into `times`, in seconds.
 pub(crate) fn fill_times<'t>(times: impl Iterator<Item = &'t mut f64>, start: Nanos<f64>, step: Nanos<f64>) {
     let (start, step, second) = (start.get(), step.get(), A_SECOND.get());
-    // spirit-level: allow(exact-units-in-bodies) one division for each of millions of samples, rounded once
+    // one division for each of millions of samples, rounded once
     times.enumerate().for_each(|(at, time)| *time = (start + at as f64 * step) / second);
 }
 

@@ -197,6 +197,7 @@ impl Project {
     /// # Errors
     ///
     /// [ProjectError::Name] when nothing is there, [ProjectError::Refused] for what is no file.
+    // spirit-level: allow(near-duplicate-fns) one call each: a grid and a file are types that open themselves
     pub fn file(&self, path: &str) -> Result<File, ProjectError> {
         File::open(self.shared.store(), path)
     }
