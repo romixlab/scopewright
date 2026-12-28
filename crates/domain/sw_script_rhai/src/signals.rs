@@ -225,7 +225,9 @@ fn lists(engine: &mut Engine, cost: &Cost) {
 /// `pulse_width(period)`, `low_pass(cutoff, rate, held)` and their next blocks.
 fn levels(engine: &mut Engine, cost: &Cost) {
     engine.register_fn("pulse_width", |cx: Cx<'_>, period: INT| -> Result<Going<PulseWidth>, Failed> {
-        PulseWidth::new(period).map(Going::new).map_err(|error| failed(&error, cx.call_position()))
+        PulseWidth::new(Count::new(period))
+            .map(Going::new)
+            .map_err(|error| failed(&error, cx.call_position()))
     });
     let paying = cost.clone();
     engine.register_fn("next", move |cx: Cx<'_>, output: &mut Going<PulseWidth>, duties: Array| -> Result<Blob, Failed> {

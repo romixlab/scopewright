@@ -66,31 +66,36 @@ impl Writer<'_> {
         let below = depth.checked_sub(1)?;
         let ty = ty.get_in_line(self.model).ok()?;
         match (ty, value) {
-            (TypeOwned::MaxLen { max_len, ty }, _) => {
-                let len = length(value)?;
-                let max = usize::try_from(max_len.fixed().ok()?).ok()?;
-                (len <= max).then(|| self.field(ty, value, below)).flatten()
-            }
-            (TypeOwned::Vec(ty), _) => {
-                self.to.write_rev_len(length(value)?).ok()?;
-                self.values(ty, value, below)
-            }
-            (TypeOwned::Array { len, ty }, _) => {
-                let is_whole = usize::try_from(len.fixed().ok()?) == Ok(length(value)?);
-                is_whole.then(|| self.values(ty, value, below)).flatten()
-            }
+            (TypeOwned::MaxLen { .. } | TypeOwned::Vec(_) | TypeOwned::Array { .. }, _) => self.list(ty, value, below),
             (TypeOwned::Option { .. }, Value::Unit) => self.to.write_bool(false).ok(),
             (TypeOwned::Option { some_ty }, _) => {
                 self.to.write_bool(true).ok()?;
                 self.field(some_ty, value, below)
             }
-            (TypeOwned::NumericAny(NumericAnyTypeOwned::Base(base)), Value::Integer(number)) => self.whole(base, *number),
-            (TypeOwned::NumericAny(NumericAnyTypeOwned::Base(NumericBaseType::F64)), Value::Float(number)) => {
-                number.is_finite().then(|| self.to.write_f64(*number).ok()).flatten()
-            }
+            (TypeOwned::NumericAny(NumericAnyTypeOwned::Base(base)), Value::Integer(_) | Value::Float(_)) => self.number((ty, base), value),
             (TypeOwned::Struct(_), Value::Time(at)) if is_time(ty, self.model) => self.to.write_i64(at.raw()).ok(),
             (TypeOwned::Struct(item), Value::Map(values)) if is_plain(item) => self.fields(ty, item, values, below),
             _ => self.coded(ty, value),
+        }
+    }
+
+    /// Writes `value` as the list or the bytes of type `ty`, with their number where the type leaves it open.
+    fn list(&mut self, ty: &TypeOwned, value: &Value, depth: usize) -> Option<()> {
+        let len = length(value)?;
+        match ty {
+            TypeOwned::MaxLen { max_len, ty } => {
+                let max = usize::try_from(max_len.fixed().ok()?).ok()?;
+                (len <= max).then(|| self.field(ty, value, depth)).flatten()
+            }
+            TypeOwned::Vec(ty) => {
+                self.to.write_rev_len(len).ok()?;
+                self.values(ty, value, depth)
+            }
+            TypeOwned::Array { len: fixed, ty } => {
+                let is_whole = usize::try_from(fixed.fixed().ok()?) == Ok(len);
+                is_whole.then(|| self.values(ty, value, depth)).flatten()
+            }
+            _ => None,
         }
     }
 
@@ -122,6 +127,22 @@ impl Writer<'_> {
         size.finish(&mut self.to).ok()
     }
 
+    /// Writes the number `value` as one of `base`, the type `ty`.
+    fn number(&mut self, (ty, base): (&TypeOwned, &NumericBaseType), value: &Value) -> Option<()> {
+        match (base, value) {
+            (NumericBaseType::F64, Value::Float(number)) => self.float(*number),
+            #[expect(clippy::cast_precision_loss, reason = "a float holds each whole number up to there")]
+            (NumericBaseType::F64, Value::Integer(number)) if number.unsigned_abs() <= EXACT_MAX => self.float(*number as f64),
+            (_, Value::Integer(number)) => self.whole(base, *number),
+            _ => self.coded(ty, value),
+        }
+    }
+
+    /// Writes `number`, when it is one: the codec says what is wrong with any other.
+    fn float(&mut self, number: f64) -> Option<()> {
+        number.is_finite().then(|| self.to.write_f64(number).ok()).flatten()
+    }
+
     /// Writes the whole `number` as one of type `base`.
     fn whole(&mut self, base: &NumericBaseType, number: i64) -> Option<()> {
         let to = &mut self.to;
@@ -131,8 +152,6 @@ impl Writer<'_> {
             NumericBaseType::U32 => to.write_u32(number.try_into().ok()?),
             NumericBaseType::U64 => to.write_u64(number.try_into().ok()?),
             NumericBaseType::I64 => to.write_i64(number),
-            #[expect(clippy::cast_precision_loss, reason = "a float holds each whole number up to there")]
-            NumericBaseType::F64 if number.unsigned_abs() <= EXACT_MAX => to.write_f64(number as f64),
             _ => return None,
         }
         .ok()
