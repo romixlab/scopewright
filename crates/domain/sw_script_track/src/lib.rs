@@ -9,6 +9,8 @@ mod ahead;
 mod area;
 mod armed;
 mod bench;
+mod check_runs;
+mod check_said;
 mod checks;
 mod course;
 mod engine;

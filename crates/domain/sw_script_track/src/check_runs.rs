@@ -1,6 +1,6 @@
 //! The checks of a project under way: which wait, which began and which did not.
 
-use super::said::Said;
+use crate::check_said::Said;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 use sw_actors::Connection;

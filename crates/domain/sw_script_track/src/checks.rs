@@ -8,21 +8,18 @@
 mod again;
 mod judge;
 pub(crate) mod lane;
-mod runs;
-mod said;
 
 pub use again::{LaneCheck, follow, reading, run_again};
 pub use lane::ComputedPart;
-pub(crate) use runs::CheckRuns;
 
 use crate::area::{EntriesArea, Reply};
+use crate::check_runs::{Lane, Started, Why};
+use crate::check_said::error;
 use crate::list::{Held, held};
 use crate::stage::TrackHost;
 use crate::track::{LOOK_EVERY, Track};
 use judge::{Seen, judged, stands};
 use lane::LaneRead;
-use runs::{Lane, Started, Why};
-use said::error;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 use sw_actors::{Connection, ProjectKey};
@@ -290,7 +287,7 @@ async fn start(api: &sw_api::Caller, check: &Check, part: Option<&ScriptedInfoOw
 }
 
 /// `range` on the clock of the run of `track`; `None` where that has no place on the session's.
-fn ticks<H: TrackHost>(session: &H::Session, track: TrackRef, range: TimeRange) -> Option<(i64, i64)> {
+pub(crate) fn ticks<H: TrackHost>(session: &H::Session, track: TrackRef, range: TimeRange) -> Option<(i64, i64)> {
     let captures = session.tapes().captures().clone();
     let shift = captures.place_of(track.run).ok()??.shift.0;
     Some((range.start.raw().checked_sub(shift)?, range.end.raw().checked_sub(shift)?))

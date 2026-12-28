@@ -112,7 +112,7 @@ fn has_data<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned) -> Res
     let read = held.chain_of(part.input.track).series_timeline(part.input.track);
     let (timeline, _damaged) = read.map_err(|error| error.to_string())?;
     let (start, end) = match part.span {
-        Some(span) => super::ticks::<H>(session, part.input, span).ok_or("its recording has no place on the timeline")?,
+        Some(span) => crate::checks::ticks::<H>(session, part.input, span).ok_or("its recording has no place on the timeline")?,
         None => (i64::MIN, i64::MAX),
     };
     let holds = timeline.stretches().iter().any(|stretch| {
