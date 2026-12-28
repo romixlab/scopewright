@@ -2,7 +2,7 @@
 //! stores its own; a stored track written anew as a wider type (FILE-10).
 
 use crate::widen::{Blocks, Value, Widen};
-use crate::{SoundError, SoundFile, TrackSound};
+use crate::{SoundError, TrackSound};
 use core::ops::ControlFlow;
 use eventfull_core::TrackHints;
 use eventfull_core::TrackId;
@@ -10,8 +10,13 @@ use eventfull_sound::AudioInfo;
 use eventfull_sound::SoundRead as _;
 use eventfull_store::SeriesWriter;
 use eventfull_symphonia::Encoding;
-use eventfull_time::{Tick, TickSpan};
+#[cfg(not(target_arch = "wasm32"))]
+use eventfull_symphonia::SymphoniaError;
+use eventfull_time::{Tick, TickSpan, Ticks};
 use sw_capture::{Capture, SeriesTrack};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_sound_files::SoundFileError;
+use sw_sound_files::{Head, SoundFile};
 use ww_si::units::{Byte, Sample};
 use ww_si::{Count, Magnitude};
 use ww_tape::samples::Scalar;
@@ -114,6 +119,17 @@ impl Stored {
     }
 }
 
+/// Opens the sound file at `path`; its extension helps tell the format.
+///
+/// # Errors
+///
+/// [SoundError::File] for a file that does not open or holds no sound that is read.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn open_path(path: &std::path::Path) -> Result<SoundFile, SoundError> {
+    let file = std::fs::File::open(path).map_err(|e| SoundFileError::from(SymphoniaError::Open(e)))?;
+    Ok(SoundFile::open(Box::new(file), path.extension().and_then(|e| e.to_str()))?)
+}
+
 /// Writes the samples of `file`, from its start, on a new series track of `capture` named after `name`, the first
 /// sample at `start`, as the file stores them ([Stored::of]). A gap between two of the file's blocks is written as
 /// silence.
@@ -123,7 +139,7 @@ impl Stored {
 /// [SoundError::File] when the file does not decode; [SoundError::TooLong] past [SAMPLES_MAX] samples;
 /// [SoundError::Capture] when the capture refuses the track or its samples. The track keeps what was written before.
 pub fn write(capture: &mut Capture, file: &mut SoundFile, name: &str, start: Tick) -> Result<Opened, SoundError> {
-    let stored = Stored::of(file.encoding());
+    let stored = Stored::of(file.head().encoding);
     write_paced(capture, file, (name, start, stored), &mut |_| ControlFlow::Continue(()))
 }
 
@@ -148,8 +164,7 @@ pub fn write_paced(
     (name, start, stored): (&str, Tick, Stored),
     pace: &mut Pace<'_>,
 ) -> Result<Opened, SoundError> {
-    let info = *file.info();
-    let encoding = file.encoding();
+    let (info, encoding) = (info(file.head()), file.head().encoding);
     let own = Stored::of(encoding);
     assert!(own.holding(stored) == stored, "{own:?} samples would lose bits stored as {stored:?}");
     let (track, mut series) = add_track(capture, info, (name, start, stored))?;
@@ -190,6 +205,17 @@ pub fn rewrite(
     span_of(info, start, samples)
 }
 
+/// The rate, channels and length `head` tells of.
+fn info(head: &Head) -> AudioInfo {
+    let samples = head.samples.and_then(|samples| i64::try_from(samples.get()).ok());
+    let end = samples.and_then(|samples| head.shape.tick_of(Tick(0), samples));
+    AudioInfo {
+        rate: head.shape.rate,
+        channels: head.shape.channels,
+        length: end.map(|end| Ticks(end.0)),
+    }
+}
+
 /// A new series track of `capture` for sound of `info`, named after `name`, its first sample at `start`, stored as
 /// `stored`.
 fn add_track(
@@ -216,19 +242,10 @@ fn span_of(info: AudioInfo, start: Tick, samples: Count<Sample, u64>) -> Result<
     end.and_then(|end| TickSpan::new(start, end)).ok_or(SoundError::TooLong { max: SAMPLES_MAX })
 }
 
-/// The samples `file` holds, each with every channel, as its header counts them; `None` where it does not say.
-pub fn samples(file: &SoundFile) -> Option<Count<Sample, u64>> {
-    let info = file.info();
-    let length = u128::try_from(info.length?.0).ok()?;
-    let rate = u128::from(info.rate.get());
-    let whole = (length * rate).div_ceil(u128::try_from(eventfull_sound::TICKS_PER_SECOND).ok()?);
-    u64::try_from(whole).ok().map(Count::new)
-}
-
-/// Bytes the samples of `file` take on a track that stores them as `stored`, as its header counts them; `None` where
-/// it does not say.
+/// Bytes the samples of `file` take on a track that stores them as `stored`, as its header counts them, or about as many
+/// for an MP3 file that does not say; `None` where nothing tells.
 pub fn stored_bytes(file: &SoundFile, stored: Stored) -> Option<Count<Byte, u64>> {
-    let values = samples(file)?.get().checked_mul(u64::from(file.info().channels.get()))?;
+    let values = file.samples_about()?.get().checked_mul(u64::from(file.head().shape.channels.get()))?;
     values.checked_mul(stored.width()).map(Count::new)
 }
 
@@ -280,7 +297,10 @@ fn pump<T: Widen<U>, U: Value, B: Blocks<T>>(source: &mut B, sink: Sink<'_, '_>)
         let fresh = block.get(repeated..).unwrap_or_default();
         wide_block.clear();
         wide_block.extend(fresh.iter().map(|value| value.to_wide()));
-        series.push_samples(&wide_block)?;
+        // a step of a reader that only passed damage gives no samples
+        if !wide_block.is_empty() {
+            series.push_samples(&wide_block)?;
+        }
         written = written.saturating_add(u64::try_from(fresh.len() / channels).unwrap_or(u64::MAX));
         if written > SAMPLES_MAX.get() {
             return Err(SoundError::TooLong { max: SAMPLES_MAX });

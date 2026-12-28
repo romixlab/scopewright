@@ -1,4 +1,4 @@
-//! `session.tapes.open_sound`: a sound file (WAV, FLAC, Ogg) opened into the session as a run of the gathering tape, or
+//! `session.tapes.open_sound`: a sound file opened into the session as a run of the gathering tape, or
 //! of a tape of its own (FILE-2, PLAT-8).
 //!
 //! The file is read in pure Rust ([sw_sound]) by a job ([crate::reading]), its samples written on a series track of
@@ -23,7 +23,8 @@ use sw_session_api::{OpenedFile, SessionError, Spill};
 use sw_session_host::calls::cut;
 use sw_session_host::lock::locked;
 use sw_settings::Bytes;
-use sw_sound::{MadeSource, SoundError, SoundFile, Stored};
+use sw_sound::{MadeSource, SoundError, Stored};
+use sw_sound_files::SoundFile;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -103,8 +104,8 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_
 /// Finds the sound file `path` names for the caller and reads its header.
 pub(crate) fn find(process: &Process, cx: &CallContext, path: &str) -> Reply<Found> {
     let file = sound_file(process, cx, path)?;
-    let sound = SoundFile::open_path(&file).map_err(|e| refused(&e))?;
-    let bytes = sw_sound::stored_bytes(&sound, Stored::of(sound.encoding()))
+    let sound = sw_sound::open_path(&file).map_err(|e| refused(&e))?;
+    let bytes = sw_sound::stored_bytes(&sound, Stored::of(sound.head().encoding))
         .unwrap_or_else(|| Bytes::new(std::fs::metadata(&file).map_or(0, |meta| meta.len())));
     Ok(Found { file, sound, bytes })
 }
@@ -134,7 +135,7 @@ pub(crate) fn read(
     let file = name_of(&found.file);
     let large = std::fs::metadata(&found.file).is_ok_and(|meta| meta.len() >= locked(&process.tape_settings).new_tape_offer_bytes.get());
     let gathers = matches!(placing, Placing::Gathering);
-    let own = Stored::of(found.sound.encoding());
+    let own = Stored::of(found.sound.head().encoding);
     let (name, joins, layer, (stored, rewrites)) = match placing {
         Placing::Gathering => (name_of(&found.file), Joins::Gathering, None, (own, Vec::new())),
         Placing::OwnTape => (name_of(&found.file), Joins::Own(Some(name_of(&found.file))), None, (own, Vec::new())),

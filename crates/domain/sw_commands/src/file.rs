@@ -1,7 +1,7 @@
 //! `session.tapes.open_file`: a file opened by its extension, a project or a sound (FILE-3).
 //!
-//! A project (`.wwt`) opens in a new session the caller is bound to, as `session.open` does. A sound (`.wav`,
-//! `.flac`, `.ogg`, `.oga`, `.opus`) joins the gathering tape, as `session.tapes.open_sound` does, from the
+//! A project (`.wwt`) opens in a new session the caller is bound to, as `session.open` does. A sound
+//! ([sw_sound_files::EXTENSIONS]) joins the gathering tape, as `session.tapes.open_sound` does, from the
 //! time asked, else the time its own header says it was made, else now. A sound whose samples take at least
 //! `session.import_spill_bytes`, opened into a session in RAM with a disk, is read only once the caller says whether the
 //! session spills first (FILE-2). Any other extension is refused, and the refusal says what opens.
@@ -29,7 +29,7 @@ pub(crate) fn kind(path: &str) -> Option<Kind> {
     let extension = Path::new(path).extension()?.to_str()?.to_ascii_lowercase();
     match extension.as_str() {
         "wwt" => Some(Kind::Project),
-        "wav" | "flac" | "ogg" | "oga" | "opus" => Some(Kind::Sound),
+        sound if sw_sound_files::EXTENSIONS.contains(&sound) => Some(Kind::Sound),
         _ => None,
     }
 }
@@ -76,6 +76,7 @@ mod tests {
         assert_eq!(kind("/a/b.wwt"), Some(Kind::Project));
         assert_eq!(kind("take.WAV"), Some(Kind::Sound));
         assert_eq!(kind("take.Flac"), Some(Kind::Sound));
+        assert_eq!(kind("take.M4A"), Some(Kind::Sound));
         for ogg in ["note.ogg", "note.oga", "note.Opus"] {
             assert_eq!(kind(ogg), Some(Kind::Sound), "{ogg}");
         }

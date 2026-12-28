@@ -1,10 +1,10 @@
-//! Sound files (WAV, FLAC, Ogg) read in pure Rust onto a series track of a tape, and such a track read back as sound to
+//! Sound files read onto a series track of a tape, and such a track read back as sound to
 //! play (FILE-2).
 //!
-//! [write()] reads a [SoundFile], WAV and FLAC through `eventfull_symphonia`, Ogg through `sw_ogg`,
-//! and writes its samples on a series track of a [Capture](sw_capture::Capture), as the file stores them: 8 and
-//! 16-bit integers as `i16`, 24 and 32-bit as `i32`, floats as `f32`, the track's scale making each full scale 1. The session's store then holds the sound: producers
-//! such as a spectrogram run on the track, and a saved project keeps it without the file.
+//! [write()] reads a [SoundFile](sw_sound_files::SoundFile), whatever its format, and writes its samples on a series
+//! track of a [Capture](sw_capture::Capture), as the file stores them: 8 and 16-bit integers as `i16`, 24 and 32-bit as
+//! `i32`, floats as `f32`, the track's scale making each full scale 1. The session's store then holds the sound:
+//! producers such as a spectrogram run on the track, and a saved project keeps it without the file.
 //!
 //! [write_paced] does the same, telling its caller how far it got after each block and stopping when told to, and
 //! converts the samples to the [Stored] type of a track the file joins (FILE-4); [stored_bytes] says beforehand how
@@ -36,7 +36,6 @@ mod card;
 mod choice;
 mod error;
 mod event;
-mod file;
 mod grid;
 mod lane;
 mod limiter;
@@ -65,7 +64,6 @@ pub use eventfull_spectrogram::{
     Threads as SpectrogramThreads, ThreadsError as SpectrogramThreadsError, WindowKind,
 };
 pub use eventfull_symphonia::{Encoding, Reshape};
-pub use file::{SoundFile, SoundFileError};
 pub use made::{MadeSource, header_made, made};
 pub use mix::{LaneSound, LaneStream, Mix};
 pub use reach::{Reach, Reached};
@@ -78,4 +76,6 @@ pub use spectrum::{
 pub use timeline::{Spawn, TimelineMix, TimelineSound, TimelineStream};
 pub use tones::{Figures, Frequency, HARMONIC_MAX, Power, TONES_MAX, Tone, ToneIs, Tones};
 pub use track::{TrackSound, TrackStream, sound_track, sound_tracks, sounding_tracks};
-pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, Stored, is_sound, rewrite, samples, stored_bytes, write, write_paced};
+#[cfg(not(target_arch = "wasm32"))]
+pub use write::open_path;
+pub use write::{FILE, LABEL, Opened, Pace, SAMPLES_MAX, Stored, is_sound, rewrite, stored_bytes, write, write_paced};

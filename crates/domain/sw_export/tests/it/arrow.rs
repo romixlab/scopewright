@@ -20,7 +20,6 @@ use sw_project_reader::{Project, Span, Values};
 use sw_py_testkit::{FIRST_SAMPLES, GAP_END, GAP_START, LATE, PROJECT, SAMPLES, STARTED, number};
 use sw_session::Tapes;
 use sw_session_api::{ExportKind, ExportShown, ExportWhatOwned, ItemsExport, SeriesExportOwned};
-use sw_sound::SoundFile;
 use sw_sound_testkit::Clip;
 use ww_api::prelude::MaxLen;
 use ww_si::{Magnitude, Nanos};
@@ -233,7 +232,7 @@ fn a_sound_of_24_bits_keeps_every_bit_in_32() {
     let captures = session();
     let mut capture = captures.begin(1).expect("a run");
     let run = capture.id();
-    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let mut file = sw_sound::open_path(&path).expect("the clip opens");
     let track = sw_sound::write(&mut capture, &mut file, "deep.wav", Tick(0)).expect("the clip on a track").track;
     capture.close().expect("closed");
     captures.show(run).expect("shown");

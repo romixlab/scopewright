@@ -144,6 +144,7 @@ ww_tape = { workspace = true, features = ["std"] }
 # what starts an export program confined, given by the app (FILE-15)
 # sound files opened as tapes (FILE-2); the browser opens no files by path
 sw_sound = { workspace = true }
+sw_sound_files = { workspace = true }
 # a project's folder of pieces goes to the system's trash once joined into one file (PLAT-54)
 trash = { workspace = true }
 # the space left on the disk of a project (REC-1)

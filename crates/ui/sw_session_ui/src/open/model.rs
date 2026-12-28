@@ -146,12 +146,17 @@ pub(crate) fn is_report(file: &std::path::Path) -> bool {
     file.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
 }
 
-/// The endings of the files a session opens: a project, and the sounds of [PickKind::Audio].
-const OPENED: [&str; 6] = ["wwt", "wav", "flac", "ogg", "oga", "opus"];
+/// The ending of a project.
+const PROJECT: &str = "wwt";
+
+/// The endings of the sound files a session opens (FILE-2, FILE-22).
+pub(crate) const SOUNDS: [&str; 14] = [
+    "wav", "flac", "ogg", "oga", "opus", "mp3", "m4a", "mp4", "aif", "aiff", "aifc", "caf", "w64", "rf64",
+];
 
 /// Whether a drop of `file` opens it, by its name: a project, a sound file or a bug report.
 pub fn opens(file: &std::path::Path) -> bool {
-    let is_opened = |extension: &std::ffi::OsStr| OPENED.iter().any(|known| extension.eq_ignore_ascii_case(known));
+    let is_opened = |extension: &std::ffi::OsStr| [PROJECT].iter().chain(&SOUNDS).any(|known| extension.eq_ignore_ascii_case(known));
     is_report(file) || file.extension().is_some_and(is_opened)
 }
 

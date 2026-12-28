@@ -21,7 +21,12 @@ const OPENED: [(&[&str], &str); 9] = [
     (&["yaml", "yml"], "application/yaml"),
     (&["s1p", "s2p", "s3p", "s4p", "step", "stp", "kicad_sch", "kicad_pcb"], "text/plain"),
     (&["docx", "xlsx", "pptx", "odt", "ods", "odp"], "application/zip"),
-    (&["wav", "flac", "ogg", "oga", "opus", "mp3", "mp4"], "application/octet-stream"),
+    (
+        &[
+            "wav", "flac", "ogg", "oga", "opus", "mp3", "m4a", "mp4", "aif", "aiff", "aifc", "caf", "w64", "rf64",
+        ],
+        "application/octet-stream",
+    ),
 ];
 
 /// The largest file that is opened: the folder of its copy may lie in RAM.

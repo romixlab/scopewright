@@ -49,11 +49,11 @@ pub(crate) fn open(
     let session = process.session(cx)?;
     let mut found = sound::find(process, cx, path)?;
     let target = target(&session, track)?;
-    let channels = found.sound.info().channels.get();
+    let channels = found.sound.head().shape.channels.get();
     if channels != target.channels {
         return Err(CallError::Api(SessionError::OtherChannels { track: target.channels, file: channels }));
     }
-    let (stored, rewrites) = widened(&session, (track.track, target.stored), Stored::of(found.sound.encoding()))?;
+    let (stored, rewrites) = widened(&session, (track.track, target.stored), Stored::of(found.sound.head().encoding))?;
     let rewritten = bytes_as(&rewrites, stored);
     found.bytes = sw_sound::stored_bytes(&found.sound, stored).unwrap_or(found.bytes);
     let needed = Bytes::new(found.bytes.get().saturating_add(rewritten.get()));
@@ -91,7 +91,7 @@ pub(crate) fn tracks(process: &Process, cx: &CallContext, path: &str) -> Reply<M
         return Err(CallError::Api(SessionError::NotOpenable));
     }
     let found = sound::find(process, cx, path)?;
-    let (channels, file) = (found.sound.info().channels.get(), Stored::of(found.sound.encoding()));
+    let (channels, file) = (found.sound.head().shape.channels.get(), Stored::of(found.sound.head().encoding));
     let session = process.session(cx)?;
     let firsts: Vec<TrackRef> = {
         let tapes = session.tapes();

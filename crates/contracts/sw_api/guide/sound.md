@@ -3,7 +3,7 @@
 "What is this sound?": start with its bursts (1 to 4), then its tones (5). The app measures where the data is; take no
 samples out for it.
 
-1. Open a sound file, FILE: WAV, FLAC, or Opus or Vorbis in Ogg. `session.jobs.one` says `Done` once it is read, and in
+1. Open a sound file, FILE: WAV, FLAC, Ogg, MP3, M4A, AIFF, CAF or W64. `session.jobs.one` says `Done` once it is read, and in
    `phase` what a damaged file lacks. `Ask` answers `SpillAsked` for a large one: `First` moves the session to disk first.
 
 ```json

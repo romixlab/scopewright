@@ -18,19 +18,21 @@ pub trait TapesApi {
     #[effect(edit)]
     fn rename(tape: TapeId, name: MaxLen<&'i str, TAPE_NAME_MAX>) -> Result<(), SessionError>;
 
-    /// Opens a sound file (WAV, FLAC, Ogg) into the session as a run of the gathering tape, or of a tape of its own when
-    /// `own_tape`, a track holding its samples, from `start` or else from now. A job reads it; the run joins its tape
-    /// once read. A session without a disk refuses a file that does not fit its RAM limit with `NoRoom`, before
-    /// reading. An agent's relative path is looked up as `open_file` does. A recording goes on meanwhile.
+    /// Opens a sound file (WAV, FLAC, Ogg, MP3, MP4, AIFF, CAF, W64) into the session as a run of the gathering tape,
+    /// or of a tape of its own when `own_tape`, a track holding its samples, from `start` or else from now. A job reads
+    /// it; the run joins its tape once read. A session without a disk refuses a file that does not fit its RAM limit
+    /// with `NoRoom`, before reading. An agent's relative path is looked up as `open_file` does. A recording goes on
+    /// meanwhile.
     #[effect(edit)]
     fn open_sound(path: FilePath<'i>, start: Option<SessionTime>, own_tape: bool) -> Result<OpenedFile, SessionError>;
 
-    /// Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as
-    /// `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`) into the session, as `open_sound` does on
-    /// the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the
-    /// time its own header says (a Broadcast WAV's `bext` origination), else now. Any other extension is refused with
-    /// `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a
-    /// sound in the sounds folder, then in the projects folder (AI-9).
+    /// Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open`
+    /// does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`,
+    /// `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first
+    /// spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast
+    /// WAV's `bext` origination), else now. Any other extension is refused with `NotOpenable`. An agent's relative path
+    /// is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the
+    /// projects folder (AI-9).
     #[effect(edit)]
     fn open_file(path: FilePath<'i>, at: Option<SessionTime>, spill: Spill) -> Result<FileOpened, SessionError>;
 

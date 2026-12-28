@@ -277,7 +277,7 @@ pub(crate) const ACTIONS: [(&str, &str, &str); 5] = [
     (
         IMPORT_FILE,
         "Import a file",
-        "Pick a sound file (WAV, FLAC, Ogg, Opus) to add as a track; File, Import has the other importers",
+        "Pick a sound file (WAV, FLAC, Ogg, Opus, MP3, M4A, AIFF, CAF, W64) to add as a track; File, Import has the other importers",
     ),
     (DEMO, "Try the demo", DEMO_HELP),
 ];

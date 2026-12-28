@@ -3,7 +3,7 @@
 use super::{RATE, START, wav};
 use eventfull_store::RunOptions;
 use sw_capture::Captures;
-use sw_sound::{EngineKind, SoundError, SoundFile, Spectrogram, SpectrogramSettings, SpectrogramThreads, write};
+use sw_sound::{EngineKind, SoundError, Spectrogram, SpectrogramSettings, SpectrogramThreads, write};
 use ww_si::Count;
 
 /// The sine's period in samples: 12 kHz at [super::RATE].
@@ -61,7 +61,7 @@ fn a_sine_peaks_at_its_bin_over_batches() {
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
     let input = capture.id();
-    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let mut file = sw_sound::open_path(&path).expect("the clip opens");
     let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
     capture.close().expect("the run closed");
 
@@ -105,7 +105,7 @@ fn a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note() {
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
     let input = capture.id();
-    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let mut file = sw_sound::open_path(&path).expect("the clip opens");
     let opened = write(&mut capture, &mut file, "click.wav", START).expect("the clip written");
     capture.close().expect("the run closed");
 
@@ -139,7 +139,7 @@ fn refused_settings_begin_no_run() {
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
     let input = capture.id();
-    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let mut file = sw_sound::open_path(&path).expect("the clip opens");
     let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
     capture.close().expect("the run closed");
     let settings = SpectrogramSettings::stft(1000, 1000);
@@ -175,7 +175,7 @@ fn sine_on(threads: usize) -> Vec<i16> {
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
     let input = capture.id();
-    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let mut file = sw_sound::open_path(&path).expect("the clip opens");
     let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
     capture.close().expect("the run closed");
     let settings = SpectrogramSettings {
@@ -214,7 +214,7 @@ fn stereo_peak(channel: u32) -> u32 {
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
     let mut capture = captures.begin(1).expect("a run");
     let input = capture.id();
-    let mut file = SoundFile::open_path(&path).expect("the clip opens");
+    let mut file = sw_sound::open_path(&path).expect("the clip opens");
     let opened = write(&mut capture, &mut file, "stereo.wav", START).expect("the clip written");
     capture.close().expect("the run closed");
     let settings = SpectrogramSettings {

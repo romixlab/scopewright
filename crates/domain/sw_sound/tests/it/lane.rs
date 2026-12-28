@@ -4,7 +4,7 @@ use super::{START, wav};
 use eventfull_sound::{SoundRead, SoundStream};
 use eventfull_time::{Tick, TickSpan};
 use sw_capture::Captures;
-use sw_sound::{LaneSound, SoundFile, write};
+use sw_sound::{LaneSound, write};
 
 /// Samples in each clip: a hundredth of a second.
 const SAMPLES: usize = 1_920;
@@ -24,7 +24,7 @@ fn two_runs_at(dir: &std::path::Path, (first, second): (i64, i64), at: Tick) -> 
     let mut tracks = Vec::new();
     for (run, name, value, at) in [(1, "first.wav", first, START), (2, "second.wav", second, at)] {
         let mut capture = captures.begin(run).expect("a run");
-        let mut file = SoundFile::open_path(&wav(dir, name, 2, &[value; SAMPLES])).expect("the clip opens");
+        let mut file = sw_sound::open_path(&wav(dir, name, 2, &[value; SAMPLES])).expect("the clip opens");
         tracks.push(write(&mut capture, &mut file, "lane.wav", at).expect("the clip written").track);
         capture.close().expect("the run closed");
     }

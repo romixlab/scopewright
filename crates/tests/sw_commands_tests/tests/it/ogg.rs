@@ -11,14 +11,14 @@ use sw_session_api::{FileOpened, JOB_PHASE_MAX, Jobs as _, OpenedFile, READ_BUT,
 use sw_sound_testkit::ogg;
 
 /// `bytes` as the file `name` in the bench's scratch folder; its path.
-fn file(bench: &Bench, name: &str, bytes: &[u8]) -> String {
+pub(crate) fn file(bench: &Bench, name: &str, bytes: &[u8]) -> String {
     let file = bench.root.path().join(name);
     std::fs::write(&file, bytes).expect("written");
     file.to_str().expect("a scratch path is text").to_owned()
 }
 
 /// Opens `file` from now, as a sound read at once.
-async fn opened(bench: &Bench, file: &str) -> OpenedFile {
+pub(crate) async fn opened(bench: &Bench, file: &str) -> OpenedFile {
     let reply = bench.served.session().tapes().open_file(&Bench::person(), path(file), None, Spill::Ask).await;
     let FileOpened::Sound(opened) = reply.expect("opened") else {
         panic!("a sound, read at once")
@@ -27,7 +27,7 @@ async fn opened(bench: &Bench, file: &str) -> OpenedFile {
 }
 
 /// The phase the job of `opened` ended in.
-async fn phase(bench: &Bench, opened: OpenedFile) -> String {
+pub(crate) async fn phase(bench: &Bench, opened: OpenedFile) -> String {
     let info = bench.served.session().jobs().one(&Bench::person(), opened.job).await.expect("the job is listed");
     info.phase.as_str().to_owned()
 }

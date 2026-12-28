@@ -1,0 +1,33 @@
+[package]
+name = "sw_sound_files"
+description = "Sound files opened from any source of bytes, whatever their format: one head, one kind of block, and what was left out"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_sound = { workspace = true }
+# WAV and FLAC
+eventfull_symphonia = { workspace = true }
+eventfull_time = { workspace = true }
+# samples, bytes and places counted in types
+exact_units = { workspace = true, features = ["counting", "information"] }
+# Opus and Vorbis in Ogg files (FILE-2)
+sw_ogg = { workspace = true }
+# the packets of MP3, AAC and Apple Lossless (FILE-22)
+symphonia-bundle-mp3 = { workspace = true }
+symphonia-codec-aac = { workspace = true }
+symphonia-codec-alac = { workspace = true }
+# what a sound file is read from, and the types the decoders take
+symphonia-core = { workspace = true }
+
+[dev-dependencies]
+# sounds an encoder wrote, one in each format
+sw_sound_testkit = { workspace = true }
+
+[lints]
+workspace = true

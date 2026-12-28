@@ -372,7 +372,7 @@ pub struct OpenedFile {
 pub enum FileOpened {
     /// A project (`.wwt`): the new session the caller is bound to.
     Project(SessionId),
-    /// A sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`): the job that reads it into the session.
+    /// A sound file, by one of the endings `open_file` names: the job that reads it into the session.
     Sound(OpenedFile),
     /// Nothing was read: the file's samples take at least the setting `session.import_spill_bytes`, and the session
     /// lies in RAM with a disk to spill to. Ask the person, then open it again with `Spill::First` or `Spill::Later`.
@@ -871,8 +871,8 @@ pub enum SessionError {
     WrongParams,
     /// No such job or attachment.
     UnknownJob,
-    /// The file or track is no sound that can be read: WAV, FLAC, or Opus or Vorbis in Ogg, at most 2^32 samples, or a
-    /// series of them.
+    /// The file or track is no sound that can be read: WAV, RF64, W64, AIFF, CAF, FLAC, MP3, AAC-LC or Apple Lossless
+    /// in MP4, Opus or Vorbis in Ogg, at most 2^32 samples, or a series of them.
     NotSound,
     /// The comment changed since it was read.
     Conflict,
@@ -880,7 +880,8 @@ pub enum SessionError {
     NotSeries,
     /// A run moves to another tape whole: name every track of it.
     PartOfRun,
-    /// No such file opens: a project is `.wwt`, a sound `.wav`, `.flac`, `.ogg`, `.oga` or `.opus`.
+    /// No such file opens: a project is `.wwt`, a sound `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`,
+    /// `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64` or `.rf64`.
     NotOpenable,
     /// The track is no events track the analysis reads: a series, or a state track.
     NotEvents,
