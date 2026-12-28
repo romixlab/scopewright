@@ -99,13 +99,13 @@ impl Place {
 
 #[cfg(test)]
 mod tests {
-    use super::{Place, SILENCE_MAX};
+    use super::{Channels, Place, SILENCE_MAX};
     use exact_units::Count;
 
     /// Puts pages of (samples decoded, position, whether the last) one after the other: where what is left of each begins,
     /// and how much it is.
     fn put(pre_skip: Option<u16>, pages: &[(usize, i64, bool)]) -> Vec<Option<(u64, usize)>> {
-        let mut place = Place::new(Count::bounded(2), pre_skip.map(Count::new));
+        let mut place = Place::new(Channels::bounded(2), pre_skip.map(Count::new));
         let one = |(decoded, granule, is_last): &(usize, i64, bool)| {
             let mut out = vec![0.5; decoded * 2];
             let granule = Some(*granule).filter(|granule| *granule >= 0);

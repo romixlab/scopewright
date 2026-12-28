@@ -28,7 +28,7 @@ pub(crate) fn waves(
         let run = layout.runs.get(piece.run).ok_or(OpenError::NotSeries)?;
         let axis = PointAxis {
             at: piece.at,
-            frames: layout.frames.get(),
+            frames: layout.frames,
             points,
             samples_a_point_max: Some(FRAMES_A_POINT_MAX),
         };

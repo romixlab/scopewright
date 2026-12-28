@@ -12,7 +12,7 @@ mod read;
 
 pub use again::{LaneCheck, follow, reading, run_again};
 
-use crate::check_runs::{Lane, Started, Why};
+use crate::check_runs::{CheckRuns, Lane, Started, Why};
 use crate::check_said::error;
 use crate::entries::{EntriesArea, Reply};
 use crate::host::{Analysed, ComputedPart, TrackHost};
