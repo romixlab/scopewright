@@ -23,6 +23,7 @@ use sw_capture::Tick;
 use sw_script_api::{ChecksOwned, EntriesSwitch, EntryListOwned, ScriptEntryInfoOwned, ScriptEntryStateOwned, ScriptRunId};
 use ve_theme::ActionButton;
 use ww_si::Index;
+use ww_si::units::Item;
 
 pub(crate) use flag::runs;
 
@@ -217,16 +218,15 @@ impl LaneView for ScriptsLane {
         let own = frame(cx.rect);
         let edge = [own.pt(0.0, own.thick()), own.pt(own.len(), own.thick())];
         ui.painter().line_segment(edge, Stroke::new(theme.sizes.hairline_px, theme.colors.line));
-        let place = |(n, entry): (usize, &ScriptEntryInfoOwned)| {
+        let place = |(n, entry): (Index<Item, u32>, &ScriptEntryInfoOwned)| {
             let (start, end) = ends(entry)?;
             let offset = |at: SessionTime| cx.axis.offset_of(view.clock(), Tick(at.raw()));
             let (start, end) = (offset(start)?, offset(end)?);
             let is_off = end.get() < cx.axis.start().get() || start.get() > cx.axis.end().get();
             let along = |offset| cx.axis.along_clamped(offset) as f32;
-            let n = Index::new(u32::try_from(n).ok()?);
             (!is_off).then(|| Place { n, from: along(start), to: along(end) })
         };
-        let places: Vec<_> = list.entries.iter().enumerate().filter_map(place).collect();
+        let places: Vec<_> = (0_u32..).map(Index::new).zip(list.entries.iter()).filter_map(place).collect();
         let checks = self.checks();
         let told = self.told(&list, checks.as_deref());
         poles(ui, (theme, &frame(cx.lanes_area)), (&list, told), &places);
