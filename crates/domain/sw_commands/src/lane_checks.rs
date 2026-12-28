@@ -74,8 +74,8 @@ pub(crate) fn about_to_lose(process: &Arc<Process>, session: &Session, tracks: &
     }
 }
 
-/// Notes on each of `lost` which step of its lane the caller of `cx` removed. The lane is gone already: a note that is not
-/// taken is logged, and the check says that its lane is not there.
+/// Notes on each of `lost` which step of its lane the caller of `cx` removed. The lane is gone already: a note refused is
+/// logged, and the check says that its lane is not there.
 pub(crate) fn note_removed((cx, session): (&CallContext, &Session), lost: &[LaneCheck]) {
     if lost.is_empty() {
         return;
