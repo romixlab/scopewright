@@ -7,7 +7,7 @@
 //! The results go to the standard output, everything else to the standard error. A text of the project is escaped for the
 //! terminal. Times count from the start of the first dated run, as `scopewright export` counts them.
 
-use crate::cli::CheckArgs;
+use clap::ValueHint;
 use core::error::Error;
 use core::pin::pin;
 use exact_units::Nanos;
@@ -57,6 +57,23 @@ const LISTS_MAX: usize = 1_024;
 const DEPTH_MAX: usize = 8;
 /// What a check says whose script nobody ran on this PC.
 const WAITS: &str = "waits for a first Run: its script came with the project, and nobody ran it on this PC";
+
+/// What `check` takes.
+#[derive(Debug, Default, PartialEq, Eq, clap::Args)]
+pub struct CheckArgs {
+    /// The project whose checks run; left out, the settings are checked
+    #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
+    pub project: Option<PathBuf>,
+    /// Run only the checks that lie within FROM..TO of the project's time, as 1s..2.5s
+    #[arg(long, value_name = "FROM..TO", requires = "project", value_parser = span)]
+    pub span: Option<Span>,
+    /// Write one page of HTML with the results to FILE; one that is there is replaced
+    #[arg(long, value_name = "FILE", requires = "project", value_hint = ValueHint::FilePath)]
+    pub report: Option<PathBuf>,
+    /// Print the results as one JSON object
+    #[arg(long, requires = "project")]
+    pub json: bool,
+}
 
 /// Runs `scopewright check` on the project `args` names. The code is that of the checks: 1 unless all of them passed. An
 /// error is one of the command itself.

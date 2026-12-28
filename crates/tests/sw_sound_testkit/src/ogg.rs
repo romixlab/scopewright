@@ -1,6 +1,9 @@
 //! Tones in Ogg files: a sine of 1 kHz at half of full scale, made by ffmpeg with libopus and libvorbis. In
 //! [STEREO_OPUS] the right channel is 500 Hz at a quarter.
 
+use exact_units::Count;
+use exact_units::units::Sample;
+
 /// Opus, one channel: 0.25 s, on one page of sound that is the last. Its tag `title` is `tone`.
 pub const MONO_OPUS: &[u8] = include_bytes!("../clips/mono.opus");
 /// Opus, two channels: 0.25 s.
@@ -19,13 +22,13 @@ pub const SIX_LOUDNESS: [f64; 6] = [0.5, 0.4, 0.3, 0.1, 0.25, 0.2];
 pub const FLAC: &[u8] = include_bytes!("../clips/flac.oga");
 
 /// Samples of [MONO_OPUS] and of each channel of [STEREO_OPUS], at 48 kHz.
-pub const OPUS_SAMPLES: u32 = 12_000;
+pub const OPUS_SAMPLES: Count<Sample, u32> = Count::new(12_000);
 /// Samples of [LONG_OPUS], at 48 kHz.
-pub const LONG_OPUS_SAMPLES: u32 = 144_000;
+pub const LONG_OPUS_SAMPLES: Count<Sample, u32> = Count::new(144_000);
 /// Samples of [MONO_VORBIS], at 44.1 kHz.
-pub const VORBIS_SAMPLES: u32 = 11_025;
+pub const VORBIS_SAMPLES: Count<Sample, u32> = Count::new(11_025);
 /// Samples of [LONG_VORBIS], at 8 kHz.
-pub const LONG_VORBIS_SAMPLES: u32 = 24_000;
+pub const LONG_VORBIS_SAMPLES: Count<Sample, u32> = Count::new(24_000);
 
 /// Where each page of `file`, an undamaged Ogg file, begins.
 ///

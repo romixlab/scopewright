@@ -343,6 +343,7 @@ impl Answer {
     /// # Errors
     ///
     /// When it is none; the caller bounds the time.
+    // spirit-level: allow(near-duplicate-fns) another message: an answer ends with its line, a hello with an empty one, each with its own limit
     pub async fn read(input: &mut (impl AsyncRead + Unpin)) -> Result<Self, HelloError> {
         Self::parse(&read_to(input, b"\n", ANSWER_LEN_MAX).await?)
     }

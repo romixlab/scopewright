@@ -13,6 +13,7 @@ use ww_si::units::Baud;
 /// Most samples one call appends to a track of levels: the longest run of bytes a script holds.
 pub const BLOCK_LEVELS_MAX: usize = 100_000;
 /// Most frames one call appends to a track of CAN frames.
+// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const BLOCK_FRAMES_MAX: usize = 1024;
 /// Most lines of a track of levels: a sample is a byte, a bit for each line.
 pub const BLOCK_LINES_MAX: u16 = 8;

@@ -9,6 +9,8 @@
 //! is read and never written: its script runs once it is put at a path. One item stays in use, that with the number 0: it
 //! keeps the greatest number given.
 
+#[cfg(feature = "std")]
+use crate::item;
 use ww_api::prelude::*;
 
 /// The path of the value's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
@@ -40,11 +42,7 @@ pub struct StoredScript<'i> {
 /// and one with a purpose a later version added.
 #[cfg(feature = "std")]
 pub fn read(krate: &str, path: &str, value: &[u8]) -> Option<StoredScriptOwned> {
-    use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
-    if krate != crate::ITEMS_CRATE || path != STORED_SCRIPT_PATH {
-        return None;
-    }
-    let script = StoredScriptOwned::from_ww_bytes_owned(value).ok()?;
+    let script: StoredScriptOwned = item::read(STORED_SCRIPT_PATH, (krate, path), value)?;
     (!matches!(script.used_as, ScriptPurpose::Unknown(_))).then_some(script)
 }
 

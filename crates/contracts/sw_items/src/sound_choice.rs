@@ -3,6 +3,8 @@
 //!
 //! The payload is a [SoundChoice] in `shrink_wrap` bytes. A project without the item mutes and solos none.
 
+#[cfg(feature = "std")]
+use crate::item;
 use eventfull_core::{RunId, TrackId};
 use ww_api::prelude::*;
 
@@ -33,9 +35,5 @@ pub struct ChosenTrack {
 /// The choice that the item `value` of type `path` of `krate` holds; none for an item of another type, or one that does not read.
 #[cfg(feature = "std")]
 pub fn read(krate: &str, path: &str, value: &[u8]) -> Option<SoundChoiceOwned> {
-    use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
-    if krate != crate::ITEMS_CRATE || path != SOUND_CHOICE_PATH {
-        return None;
-    }
-    SoundChoiceOwned::from_ww_bytes_owned(value).ok()
+    item::read(SOUND_CHOICE_PATH, (krate, path), value)
 }

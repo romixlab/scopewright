@@ -7,6 +7,7 @@ use super::output::{Output, beside, writable};
 use super::told::Told;
 use super::wanted::{Kind, Offer, Wanted};
 use core::time::Duration;
+use exact_units::Nanos;
 use serde_json::{Value, json};
 use std::collections::BTreeMap;
 use std::fs::{self, File};
@@ -189,23 +190,23 @@ async fn extension(agent: &mut Agent, wanted: &Wanted, told: &Told<'_>) -> Resul
     Ok(extension.filter(|text| text.chars().all(char::is_alphanumeric)).unwrap_or("data").to_owned())
 }
 
-/// `nanos` of the session's clock as the command API reads it: in seconds, since it takes the `s` of `ns` for the unit.
+/// `time` of the session's clock as the command API reads it: in seconds, since it takes the `s` of `ns` for the unit.
 ///
 /// It reads a double, which past some 97 days keeps not every nanosecond: then the time just before, which has the same
 /// samples after it.
-fn session_time(nanos: i64) -> String {
+fn session_time(time: Nanos<i64>) -> String {
     /// More than the nanoseconds between two doubles at the end of the clock.
     const STEPS_MAX: i64 = 4_096;
-    let text = |nanos: i64| {
-        let (sign, size) = (if nanos < 0 { "-" } else { "" }, nanos.unsigned_abs());
+    let text = |time: Nanos<i64>| {
+        let (sign, size) = (if time.get() < 0 { "-" } else { "" }, time.get().unsigned_abs());
         format!("{sign}{}.{:09} s", size / 1_000_000_000, size % 1_000_000_000)
     };
-    let is_kept = |nanos: &i64| {
-        let written = text(*nanos);
+    let is_kept = |time: &Nanos<i64>| {
+        let written = text(*time);
         let read = written.trim_end_matches(" s").parse::<f64>().map(|seconds| format!("{seconds} s"));
-        read.is_ok_and(|read| nanos_of_text(&read).is_ok_and(|read| read.get() == *nanos))
+        read.is_ok_and(|read| nanos_of_text(&read).is_ok_and(|read| read == *time))
     };
-    text((0..STEPS_MAX).map(|step| nanos.saturating_sub(step)).find(is_kept).unwrap_or(nanos))
+    text((0..STEPS_MAX).map(|step| time.saturating_sub(Nanos::new(step))).find(is_kept).unwrap_or(time))
 }
 
 /// What is `wanted` of the project of `agent`, as the window's export commands take it.
@@ -216,7 +217,7 @@ async fn what(agent: &mut Agent, wanted: &Wanted, told: &Told<'_>) -> Result<Val
     let span = if wanted.is_span() {
         let (start, end) = reach(agent, lane, told).await?;
         let (from, to) = wanted.span(start, end)?;
-        json!({ "start": session_time(from), "end": session_time(to) })
+        json!({ "start": session_time(Nanos::new(from)), "end": session_time(Nanos::new(to)) })
     } else {
         Value::Null
     };
@@ -408,18 +409,19 @@ fn bring(written: &Path, place: &Path) -> io::Result<()> {
 #[cfg(test)]
 mod tests {
     use super::{Written, bring, session_time};
+    use exact_units::Nanos;
     use serde_json::json;
     use std::path::{Path, PathBuf};
     use sw_project_reader::nanos_of_text;
 
     #[test]
     fn a_time_goes_to_the_app_in_seconds() {
-        assert_eq!(session_time(2_000_000), "0.002000000 s");
-        assert_eq!(session_time(-500_000_000), "-0.500000000 s");
-        assert_eq!(session_time(-2_199_057_189_615_594), "-2199057.189615594 s");
+        assert_eq!(session_time(Nanos::new(2_000_000)), "0.002000000 s");
+        assert_eq!(session_time(Nanos::new(-500_000_000)), "-0.500000000 s");
+        assert_eq!(session_time(Nanos::new(-2_199_057_189_615_594)), "-2199057.189615594 s");
         // two years: a double keeps 7 ns there
         let far = -63_072_000_123_456_789;
-        let sent = nanos_of_text(&session_time(far)).expect("a time").get();
+        let sent = nanos_of_text(&session_time(Nanos::new(far))).expect("a time").get();
         assert!((0..8).contains(&(far - sent)), "{sent}");
     }
 

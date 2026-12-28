@@ -28,7 +28,7 @@ fn bare(model: &ApiBundleOwned, ty: &TypeOwned, given: &Value) -> Option<Value> 
         return None;
     }
     match ty {
-        TypeOwned::OutOfLine { type_idx } => of_named(model, type_idx.0, given),
+        TypeOwned::OutOfLine { type_idx } => of_named(model, model.get_ty(type_idx.0).ok()?, given),
         TypeOwned::Struct(held) => of_fields(model, &held.fields, given),
         TypeOwned::Enum(held) => of_variant(model, &held.variants, given),
         TypeOwned::Option { some_ty } => bare(model, some_ty, given),
@@ -38,9 +38,8 @@ fn bare(model: &ApiBundleOwned, ty: &TypeOwned, given: &Value) -> Option<Value> 
     }
 }
 
-/// [bare] of the type at `index` of `model`: the id itself where it is one of [IDS].
-fn of_named(model: &ApiBundleOwned, index: u32, given: &Value) -> Option<Value> {
-    let (held, from) = model.get_ty(index).ok()?;
+/// [bare] of the type `held` of the crate `from` of `model`: the id itself where it is one of [IDS].
+fn of_named(model: &ApiBundleOwned, (held, from): (&TypeOwned, u32), given: &Value) -> Option<Value> {
     match id_field(held).filter(|_| model.crate_version(from).is_ok_and(|from| from.crate_id == CRATE)) {
         Some(field) => is_whole(given).then(|| given[field].clone()),
         None => bare(model, held, given),

@@ -8,13 +8,29 @@ mod engine;
 mod start_page;
 mod timed;
 
-fn main() {
+use std::io;
+use std::process::ExitCode;
+
+fn main() -> ExitCode {
     let asked: Vec<String> = std::env::args().skip(1).collect();
-    let tables = match asked.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
-        ["engine", rest @ ..] => vec![engine::run(rest)],
-        ["demo"] => vec![demo::run(), engine::run(&[])],
+    match tables(&asked) {
+        Ok(tables) => {
+            println!("{}", tables.join("\n"));
+            ExitCode::SUCCESS
+        }
+        Err(error) => {
+            eprintln!("{error}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+/// The tables that the words `asked` name; all of them without any.
+fn tables(asked: &[String]) -> io::Result<Vec<String>> {
+    Ok(match asked.iter().map(String::as_str).collect::<Vec<_>>().as_slice() {
+        ["engine", rest @ ..] => vec![engine::run(rest)?],
+        ["demo"] => vec![demo::run(), engine::run(&[])?],
         ["start"] => vec![start_page::run()],
-        _ => vec![appends::run(), demo::run(), engine::run(&[]), start_page::run()],
-    };
-    println!("{}", tables.join("\n"));
+        _ => vec![appends::run(), demo::run(), engine::run(&[])?, start_page::run()],
+    })
 }

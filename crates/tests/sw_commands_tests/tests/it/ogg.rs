@@ -36,9 +36,9 @@ async fn phase(bench: &Bench, opened: OpenedFile) -> String {
 async fn an_opus_and_a_vorbis_file_open_with_every_sample() {
     let bench = Bench::new();
     let clips = [
-        ("note.opus", ogg::MONO_OPUS, ogg::OPUS_SAMPLES, (48_000, "opus")),
-        ("note.OGG", ogg::LONG_OPUS, ogg::LONG_OPUS_SAMPLES, (48_000, "opus")),
-        ("note.oga", ogg::MONO_VORBIS, ogg::VORBIS_SAMPLES, (44_100, "vorbis")),
+        ("note.opus", ogg::MONO_OPUS, ogg::OPUS_SAMPLES.get(), (48_000, "opus")),
+        ("note.OGG", ogg::LONG_OPUS, ogg::LONG_OPUS_SAMPLES.get(), (48_000, "opus")),
+        ("note.oga", ogg::MONO_VORBIS, ogg::VORBIS_SAMPLES.get(), (44_100, "vorbis")),
     ];
     for (name, bytes, samples, (rate, codec)) in clips {
         let opened = opened(&bench, &file(&bench, name, bytes)).await;

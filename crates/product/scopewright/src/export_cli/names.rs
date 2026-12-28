@@ -42,6 +42,15 @@ pub fn projects(typed: &OsStr) -> Vec<CompletionCandidate> {
     filtered(open.unwrap_or_default(), typed)
 }
 
+/// The windows that run, for the completion of `--window`.
+pub fn windows() -> Vec<CompletionCandidate> {
+    let running = sw_serve::socket_dir().map(|dir| sw_serve::running(&dir)).unwrap_or_default();
+    running
+        .into_iter()
+        .map(|window| vc_complete::cand(window.to_string(), "a running window"))
+        .collect()
+}
+
 /// The tracks of the project that `words`, a command line, names.
 fn of_tracks(words: &[String], typed: &OsStr) -> Vec<CompletionCandidate> {
     let names = if let Some(project) = after(words, "--project") {

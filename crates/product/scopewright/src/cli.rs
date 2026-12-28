@@ -1,9 +1,11 @@
 //! The command line: the window without a subcommand, `mcp` for an agent that starts its MCP server as a program,
 //! `config` and `check` for the settings, and `self` and `--self-check` for the install (PLAT-52).
 
+use crate::check_cli::CheckArgs;
+use crate::export_cli::{ExportArgs, windows};
+use crate::script_cli::Script;
 use clap::{CommandFactory as _, FromArgMatches as _, Parser, Subcommand, ValueHint};
-use clap_complete::engine::{ArgValueCandidates, ArgValueCompleter, CompletionCandidate};
-use std::ffi::OsString;
+use clap_complete::engine::{ArgValueCandidates, CompletionCandidate};
 use std::path::PathBuf;
 use sw_serve::Window;
 use ve_basics::BuildInfo;
@@ -187,23 +189,6 @@ pub enum Command {
     },
 }
 
-/// What `check` takes.
-#[derive(Debug, Default, PartialEq, Eq, clap::Args)]
-pub struct CheckArgs {
-    /// The project whose checks run; left out, the settings are checked
-    #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
-    pub project: Option<PathBuf>,
-    /// Run only the checks that lie within FROM..TO of the project's time, as 1s..2.5s
-    #[arg(long, value_name = "FROM..TO", requires = "project", value_parser = crate::check_cli::span)]
-    pub span: Option<crate::check_cli::Span>,
-    /// Write one page of HTML with the results to FILE; one that is there is replaced
-    #[arg(long, value_name = "FILE", requires = "project", value_hint = ValueHint::FilePath)]
-    pub report: Option<PathBuf>,
-    /// Print the results as one JSON object
-    #[arg(long, requires = "project")]
-    pub json: bool,
-}
-
 /// What `chart` takes.
 #[derive(Debug, PartialEq, Eq, clap::Args)]
 pub struct ChartArgs {
@@ -223,107 +208,10 @@ pub struct ChartArgs {
     pub about: Option<Option<String>>,
 }
 
-/// What `export` takes.
-#[derive(Debug, PartialEq, Eq, clap::Args)]
-pub struct ExportArgs {
-    /// The project's file; left out with --project
-    #[arg(value_name = "FILE", add = ArgValueCompleter::new(crate::export_cli::files))]
-    pub file: Option<OsString>,
-    /// The track, by the name on its lane
-    #[arg(value_name = "TRACK", add = ArgValueCompleter::new(crate::export_cli::tracks))]
-    pub track: Option<String>,
-    /// Export from the project NAME that is open in the running app
-    #[arg(long, value_name = "NAME", add = ArgValueCompleter::new(crate::export_cli::projects))]
-    pub project: Option<String>,
-    /// The window that has the project open, by number [default: all that run]
-    #[arg(long, value_name = "N", requires = "project", add = ArgValueCandidates::new(windows))]
-    pub window: Option<Window>,
-    /// The format, as arrow, csv or wav; one of another program as MODULE/FORMAT
-    #[arg(long, value_name = "F", add = ArgValueCompleter::new(crate::export_cli::formats))]
-    pub format: String,
-    /// Leave out what is before TIME
-    #[arg(long, value_name = "TIME", value_parser = crate::export_cli::time)]
-    pub from: Option<exact_units::Nanos<i64>>,
-    /// Leave out what is at TIME and after
-    #[arg(long, value_name = "TIME", value_parser = crate::export_cli::time)]
-    pub to: Option<exact_units::Nanos<i64>>,
-    /// Write to FILE; - is standard output, also the default where that is no terminal
-    #[arg(short, long, value_name = "FILE", value_hint = ValueHint::FilePath)]
-    pub output: Option<PathBuf>,
-}
-
 /// The kinds of charts, each with the question it answers, for completion.
 fn chart_kinds() -> Vec<CompletionCandidate> {
     let candidate = |kind: &sw_charts::Kind| CompletionCandidate::new(kind.name).help(Some(kind.text.into()));
     sw_charts::kinds().iter().map(candidate).collect()
-}
-
-/// What `script` does.
-#[derive(Debug, PartialEq, Eq, Subcommand)]
-pub enum Script {
-    /// Print what is wrong in a script as FILE:LINE:COLUMN: message, and the commands it will call
-    #[command(after_help = "Examples:\n  scopewright script check bench.rhai                  a program\n  \
-                            scopewright script check pmbus.rhai --use decoder    a decoder")]
-    Check {
-        /// The script; - reads standard input
-        #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
-        file: PathBuf,
-        /// What the script is for
-        #[arg(long = "use", value_enum, default_value_t, value_name = "USE")]
-        used_as: ScriptUsed,
-        /// Print one JSON object per finding and command
-        #[arg(long)]
-        json: bool,
-    },
-    /// Run a script against the demo dongle, pw0, in a session of its own: no real device, no file
-    #[command(after_help = "Examples:\n  scopewright script test bench.rhai               until it ends\n  \
-                            scopewright script test bench.rhai --time 30s    30 s at most; that is no failure")]
-    Test {
-        /// The script; - reads standard input
-        #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
-        file: PathBuf,
-        /// What the script is for; only a program runs so far
-        #[arg(long = "use", value_enum, default_value_t, value_name = "USE")]
-        used_as: ScriptUsed,
-        /// The recording an analysis or a decoder runs on; not there yet
-        #[arg(long, value_name = "FILE.csv", value_hint = ValueHint::FilePath)]
-        input: Option<PathBuf>,
-        /// Stop it after TIME, such as 500ms, 30s, 5min or 2h; its on_end still runs
-        #[arg(long, value_name = "TIME", value_parser = crate::script_cli::time)]
-        time: Option<exact_units::Millis<u64>>,
-        /// Print one JSON object per event
-        #[arg(long)]
-        json: bool,
-    },
-    /// Run a script in the open window; not there yet, `test` runs it on the demo dongle
-    #[command(after_help = "Examples:\n  scopewright script run bench.rhai")]
-    Run {
-        /// The script; - reads standard input
-        #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
-        file: PathBuf,
-    },
-}
-
-/// What a script is for, as `--use` takes it.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, clap::ValueEnum)]
-pub enum ScriptUsed {
-    /// It drives devices and the session
-    #[default]
-    Program,
-    /// It makes tracks from tracks
-    Analysis,
-    /// It decodes the bytes of a bus
-    Decoder,
-}
-
-impl From<ScriptUsed> for sw_script_api::ScriptUse {
-    fn from(used_as: ScriptUsed) -> Self {
-        match used_as {
-            ScriptUsed::Program => Self::Program,
-            ScriptUsed::Analysis => Self::Analysis,
-            ScriptUsed::Decoder => Self::Decoder,
-        }
-    }
 }
 
 /// What `self` does.
@@ -409,15 +297,6 @@ pub fn parse(build: &BuildInfo) -> Cli {
     let cli = Cli::from_arg_matches(&matches).unwrap_or_else(|error| error.exit());
     cli.color.apply();
     cli
-}
-
-/// The windows that run, for the completion of `--window`.
-fn windows() -> Vec<CompletionCandidate> {
-    let running = sw_serve::socket_dir().map(|dir| sw_serve::running(&dir)).unwrap_or_default();
-    running
-        .into_iter()
-        .map(|window| vc_complete::cand(window.to_string(), "a running window"))
-        .collect()
 }
 
 /// `KEY=VALUE` of `--set`, split at the first `=`; the value is read with the other layers.

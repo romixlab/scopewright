@@ -1,7 +1,8 @@
 //! The program on a PC: the command line and the settings, then the log, the crash guard and the eframe window, the MCP
 //! bridge, or the settings commands.
 
-use crate::cli::{self, CheckArgs, Command};
+use crate::check_cli::CheckArgs;
+use crate::cli::{self, Command};
 use crate::{chart_cli, check_cli, config, export_cli, install, script_cli};
 use core::error::Error;
 use logweaver_marks::Text;

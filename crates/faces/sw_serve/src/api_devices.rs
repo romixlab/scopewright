@@ -14,11 +14,11 @@ use tokio::task::{AbortHandle, Id, JoinError, JoinSet};
 use wire_weaver::by_path::PathOp;
 use wire_weaver::call::Error;
 use wire_weaver::prelude::{GetResult, RpcResult, SerializeShrinkWrapOwned as _, UNib32};
-use wire_weaver::ww_api::mount::{MountNameOwned, MountPresenceOwned};
 use wire_weaver::{CallContext, CommonError, Context, EventOut, EventWriter, Failure, MessageSink, Route, ValidIndicesOwned, forward};
 use wire_weaver_client::ww_client_server::mount::{MountAnswer, MountRequest};
 use wire_weaver_client::ww_client_server::{Error as WireError, ErrorKind, RequestKind, ResourceIndex, StreamSideband, dispatch, util};
 use wire_weaver_server::{PumpId, Serves as _};
+use ww_api::mount::{MountNameOwned, MountPresenceOwned};
 use ww_keyed::KeyEvent;
 
 /// Most requests of one program to devices that run at once.
@@ -51,6 +51,7 @@ enum Answered {
 #[derive(Clone, Copy)]
 struct Asked {
     /// 0 when no answer is expected.
+    // spirit-level: allow(exact-units-plain-number) the request's number, a plain u32 in wire_weaver's CallContext and events
     seq: u32,
     route: Route,
 }
@@ -93,8 +94,8 @@ impl Wanted {
     }
 
     /// Asks the device at `index` for it, through the gate, as `cx`.
-    async fn answered(self, served: &Served, cx: &CallContext, index: u32) -> Result<Answered, Error> {
-        let slot = served.devices(cx, index).await?;
+    async fn answered(self, served: &Served, cx: &CallContext, index: ResourceIndex) -> Result<Answered, Error> {
+        let slot = served.devices(cx, index.get().0).await?;
         match self {
             Self::Item(path, op) => slot.request(cx, &path, op).await?.into_bytes().map(Answered::Value),
             Self::Model => match slot.api(cx).await? {
@@ -124,7 +125,7 @@ impl Requests {
     }
 
     /// Starts `request` to the device at `index`, made as `cx`.
-    fn start(&mut self, cx: CallContext, index: u32, request: &MountRequest<'_, '_>) {
+    fn start(&mut self, cx: CallContext, index: ResourceIndex, request: &MountRequest<'_, '_>) {
         let asked = Asked { seq: cx.seq, route: Route::reply_to(&cx) };
         let path: Vec<u32> = request.path.iter().map(|id| id.get().0).collect();
         let Some(wanted) = Wanted::of(&request.request.kind, path) else {
@@ -174,6 +175,7 @@ impl Requests {
     }
 
     /// Ends the request `seq`, whose answer the program does not want any more; what it asked the person is withdrawn.
+    // spirit-level: allow(exact-units-plain-number) the request's number, a plain u32 in wire_weaver_server's Backend
     pub(crate) fn cancel(&mut self, seq: u32) {
         for (asked, task) in self.asked.values() {
             if asked.seq == seq {
@@ -320,7 +322,7 @@ impl ApiServer {
         [index]: [ResourceIndex; 1],
         request: MountRequest<'_, '_>,
     ) -> MountAnswer<'_> {
-        self.requests.start(*cx.call(), index.get().0, &request);
+        self.requests.start(*cx.call(), index, &request);
         MountAnswer::Forwarded
     }
 }

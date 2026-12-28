@@ -4,6 +4,8 @@
 //! enters it. What became of a start is not kept, nor whether a person agreed to it: a project may come from anyone, so
 //! the app keeps that on its PC.
 
+#[cfg(feature = "std")]
+use crate::item;
 use ww_api::prelude::*;
 
 /// The path of the item's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
@@ -63,11 +65,7 @@ pub enum EntryPasses {
 /// read, and one with a choice a later version added.
 #[cfg(feature = "std")]
 pub fn read(krate: &str, path: &str, value: &[u8]) -> Option<ScriptEntryOwned> {
-    use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
-    if krate != crate::ITEMS_CRATE || path != SCRIPT_ENTRY_PATH {
-        return None;
-    }
-    let entry = ScriptEntryOwned::from_ww_bytes_owned(value).ok()?;
+    let entry: ScriptEntryOwned = item::read(SCRIPT_ENTRY_PATH, (krate, path), value)?;
     let is_known = !matches!(entry.runs, EntryRuns::Unknown(_))
         && !matches!(entry.ways, EntryWays::Unknown(_))
         && !matches!(entry.passes, EntryPasses::Unknown(_));

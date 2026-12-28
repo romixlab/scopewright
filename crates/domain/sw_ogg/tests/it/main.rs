@@ -69,7 +69,7 @@ fn sine(peak: f64) -> f64 {
 fn an_opus_file_gives_its_samples_without_pre_skip_and_padding() {
     let file = read(ogg::MONO_OPUS);
     assert_eq!((file.head.codec, file.head.rate.get(), file.head.channels.get()), (Codec::Opus, 48_000, 1));
-    assert_eq!(file.samples(), u64::from(ogg::OPUS_SAMPLES));
+    assert_eq!(file.samples(), u64::from(ogg::OPUS_SAMPLES.get()));
     assert_eq!(file.head.samples.map(|n| n.get()), Some(file.samples()), "as its header counts them");
     assert!((file.loudness(0) - sine(0.5)).abs() < 0.02, "{}", file.loudness(0));
     assert_eq!(file.damage, Damage::default());
@@ -80,7 +80,7 @@ fn an_opus_file_gives_its_samples_without_pre_skip_and_padding() {
 #[test]
 fn a_stereo_opus_file_keeps_its_sides() {
     let file = read(ogg::STEREO_OPUS);
-    assert_eq!((file.head.channels.get(), file.samples()), (2, u64::from(ogg::OPUS_SAMPLES)));
+    assert_eq!((file.head.channels.get(), file.samples()), (2, u64::from(ogg::OPUS_SAMPLES.get())));
     assert!((file.loudness(0) - sine(0.5)).abs() < 0.02, "left: {}", file.loudness(0));
     assert!((file.loudness(1) - sine(0.25)).abs() < 0.02, "right: {}", file.loudness(1));
 }
@@ -89,7 +89,7 @@ fn a_stereo_opus_file_keeps_its_sides() {
 fn a_vorbis_file_gives_its_samples_up_to_its_end() {
     let file = read(ogg::MONO_VORBIS);
     assert_eq!((file.head.codec, file.head.rate.get(), file.head.channels.get()), (Codec::Vorbis, 44_100, 1));
-    assert_eq!(file.samples(), u64::from(ogg::VORBIS_SAMPLES));
+    assert_eq!(file.samples(), u64::from(ogg::VORBIS_SAMPLES.get()));
     assert_eq!(file.head.samples.map(|n| n.get()), Some(file.samples()));
     assert!((file.loudness(0) - sine(0.5)).abs() < 0.02, "{}", file.loudness(0));
     assert_eq!(file.damage, Damage::default());
@@ -109,8 +109,8 @@ fn a_vorbis_file_keeps_six_channels_apart() {
 #[test]
 fn a_file_of_many_pages_gives_a_block_for_each_without_a_hole() {
     for (bytes, samples, pages) in [
-        (ogg::LONG_OPUS, ogg::LONG_OPUS_SAMPLES, 16),
-        (ogg::LONG_VORBIS, ogg::LONG_VORBIS_SAMPLES, 14),
+        (ogg::LONG_OPUS, ogg::LONG_OPUS_SAMPLES.get(), 16),
+        (ogg::LONG_VORBIS, ogg::LONG_VORBIS_SAMPLES.get(), 14),
     ] {
         let file = read(bytes);
         assert_eq!(file.samples(), u64::from(samples));

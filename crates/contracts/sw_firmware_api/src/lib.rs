@@ -111,7 +111,7 @@ pub struct FirmwareRelease<'i> {
     pub takes: Option<Secs<u32>>,
 }
 
-/// What a device is used for now.
+/// What a device is used for at present.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct DeviceUse<'i> {
     /// Its role.
