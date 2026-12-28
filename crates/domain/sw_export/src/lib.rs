@@ -15,6 +15,7 @@ mod kinds;
 mod lane;
 mod levels;
 mod listed;
+mod losses;
 mod modules;
 mod offers;
 mod opened;
