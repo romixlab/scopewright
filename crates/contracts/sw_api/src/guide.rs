@@ -32,7 +32,7 @@ pub const TOPICS: &[Topic] = &[
     },
     Topic {
         name: "questions",
-        about: "ask for statistics, a shape over time, a histogram, a spectrum, a comparison, what a result was made from",
+        about: "ask for statistics, a shape over time, a histogram, a spectrum, tones, a comparison, what a result was made from",
         text: include_str!("../guide/questions.md"),
     },
     Topic {
@@ -52,7 +52,7 @@ pub const TOPICS: &[Topic] = &[
     },
     Topic {
         name: "sound",
-        about: "analyse a sound recording: presets for clicks, bursts, their statistics, samples, export to WAV, FLAC, NumPy, CSV",
+        about: "what is this sound: its bursts and their statistics, tones over time, samples in Python, export to WAV, FLAC, NumPy, CSV",
         text: include_str!("../guide/sound.md"),
     },
     Topic {

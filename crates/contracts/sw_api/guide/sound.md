@@ -1,10 +1,10 @@
 # Analyse a sound recording
 
-From a sound to figures and a file, without taking the samples out: the app counts and measures where the data is.
+"What is this sound?": start with its bursts (1 to 4), then its tones (5). The app measures where the data is; take no
+samples out for it.
 
-1. Open a WAV or FLAC file. FILE is its path; `session.jobs.one` says `Done` once it is read. `Ask` answers `SpillAsked`
-   for a large one: `First` in its place moves the session to disk, then reads. A project of recordings:
-   `session.open`.
+1. Open a WAV or FLAC file, FILE. `session.jobs.one` says `Done` once it is read. `Ask` answers `SpillAsked` for a large
+   one: `First` in its place moves the session to disk, then reads.
 
 ```json
 {"tool":"execute","arguments":{"path":"session.tapes.open_file","args":{"path":"FILE","spill":"Ask"}}}
@@ -14,14 +14,14 @@ From a sound to figures and a file, without taking the samples out: the app coun
 {"tool":"query","arguments":{"path":"capture.tracks","args":{"filter":{"name":"Sound"},"limit":100}}}
 ```
 
-2. The person's presets for clicks: "Ice crackle" for short clicks over a loud background, "Clicks" for single ones in
-   quiet. SETTINGS is the `settings` of one, given back whole; change a field if the result needs it.
+2. The person's presets: "Ice crackle" for short clicks over a loud background, "Clicks" for single ones in quiet.
+   SETTINGS is the `settings` of one, given back whole; change a field if needed.
 
 ```json
 {"tool":"query","arguments":{"path":"session.analyses.presets"}}
 ```
 
-3. Find the bursts of SERIES, the sound. JOB is the answer.
+3. The analysis `Bursts` of SERIES, the sound. JOB is the answer.
 
 ```json
 {"tool":"execute","arguments":{"path":"session.analyses.start","args":{"track":"SERIES","settings":"SETTINGS"}}}
@@ -31,20 +31,23 @@ From a sound to figures and a file, without taking the samples out: the app coun
 {"tool":"query","arguments":{"path":"session.jobs.one","args":{"job":"JOB"}}}
 ```
 
-4. The result is a track of spans, one per burst, named after the sound: `Sound bursts`; `capture.tracks` lists it too.
-   The count, and the least, most, mean and percentiles of `peak`, `rise`, `energy`, `centroid`, `ratio`, `(length)` and
-   `(interval)`. Several sounds in the project: give a question the `run` too.
+4. The result is a track, `Sound bursts`, a span per burst. Statistics of `peak`, `rise`, `energy`, `centroid`, `ratio`,
+   `(length)` and `(interval)`. Several sounds in the project: give a question the `run` too.
 
 ```json
 {"tool":"query","arguments":{"path":"capture.ask","args":{"question":{"question":"stats","track":"Sound bursts"}}}}
 ```
 
 ```json
-{"tool":"batch","arguments":{"calls":[{"path":"capture.ask","args":{"question":{"question":"histogram","track":"Sound bursts","field":"(interval)","bins":20}}},{"path":"capture.ask","args":{"question":{"question":"buckets","track":"Sound bursts","field":"peak","buckets":10}}}]}}
+{"tool":"batch","arguments":{"calls":[{"path":"capture.ask","args":{"question":{"question":"histogram","track":"Sound bursts","field":"(interval)","bins":20}}},{"path":"capture.ask","args":{"question":{"question":"buckets","track":"Sound bursts","field":"peak","buckets":10,"fields":["count","most"]}}}]}}
 ```
 
-5. Without an analysis: where the sound passes a level, 1 being full scale. A click rings around the level: with `gap`
-   matches nearer to each other are one row.
+5. A tone in time: per step the strongest one and the level in a few bands. Then where the sound passes a level, 1 being
+   full scale; matches nearer than `gap` are one row.
+
+```json
+{"tool":"query","arguments":{"path":"capture.ask","args":{"question":{"question":"tones","track":"Sound","steps":20,"bands":4}}}}
+```
 
 ```json
 {"tool":"query","arguments":{"path":"capture.ask","args":{"question":{"question":"search","track":"Sound","above":0.1,"gap":"5ms","limit":20}}}}
@@ -57,6 +60,14 @@ From a sound to figures and a file, without taking the samples out: the app coun
 {"tool":"follow","arguments":{"path":"capture.samples","args":{"spec":{"track":"SERIES","channel":0,"range":{"start":"0 s","end":"0.1 s"}}},"wait_ms":5000}}
 ```
 
+   What no question answers: the Python package `scopewright` reads a saved project (`bench.wwt`) into numpy.
+
+```python
+import scopewright as sw
+sound = sw.open("bench.wwt")["FILE NAME"]["Sound"].samples(0.0, "0.5 s")
+levels, rate = sound.scaled(), sound.rate
+```
+
 7. All of it as a file. The formats a track goes to, with the reason where one does not:
 
 ```json
@@ -64,10 +75,9 @@ From a sound to figures and a file, without taking the samples out: the app coun
 ```
 
    Samples go to `arrow`, `wav`, `flac`, `npz` (NumPy) and `csv`, bursts to `arrow`, `csv` and `json` as `Items`.
-   `arrow` keeps the stored numbers with their scale, runs and gaps apart, for Polars and pandas. There is no Parquet.
+   `arrow` keeps the stored numbers, runs and gaps apart, for Polars and pandas. There is no Parquet.
    The person is asked. A relative path is in the projects folder; the answer is a job.
-   With a shell on the app's computer, `scopewright export bench.wwt "Sound" --format arrow -o sound.arrow` writes a
-   saved project's track without the app.
+   In a shell: `scopewright export bench.wwt "Sound" --format arrow -o sound.arrow`.
 
 ```json
 {"tool":"execute","arguments":{"path":"session.exports.start","args":{"what":{"Series":{"track":"SERIES","span":null,"channels":[]}},"format":"tech.vhrd.scopewright/npz","settings":"","path":"sound","files":[]}}}
