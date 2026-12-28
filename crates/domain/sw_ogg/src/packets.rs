@@ -24,18 +24,32 @@ pub(crate) struct Taken {
     pub(crate) is_broken: bool,
 }
 
+/// How a page goes on from the one before it.
+struct Joint {
+    /// The beginning of the packet the page goes on with.
+    before: Option<Vec<u8>>,
+    /// The page goes on with a packet whose beginning is missing.
+    is_headless: bool,
+    /// Whether packets are missing before those of the page.
+    is_broken: bool,
+}
+
 impl Packets {
-    /// Takes the next page of the stream.
-    pub(crate) fn take(&mut self, page: &Page) -> Taken {
+    /// Joins `page` to the pages taken before.
+    fn join(&mut self, page: &Page) -> Joint {
         let has_gap = self.next.is_some_and(|next| next != page.sequence);
         self.next = Some(page.sequence.wrapping_add(1));
         let before = self.open.take();
         let was_open = before.is_some();
         let before = before.filter(|_| page.is_continued() && !has_gap);
-        // the page goes on with a packet whose beginning is missing
-        let mut is_headless = page.is_continued() && before.is_none();
+        let is_headless = page.is_continued() && before.is_none();
         let is_broken = has_gap || is_headless || (was_open && before.is_none());
+        Joint { before, is_headless, is_broken }
+    }
 
+    /// Takes the next page of the stream.
+    pub(crate) fn take(&mut self, page: &Page) -> Taken {
+        let Joint { before, mut is_headless, is_broken } = self.join(page);
         let mut is_open = before.is_some();
         let mut packet = before.unwrap_or_default();
         let mut packets = Vec::new();

@@ -121,11 +121,16 @@ pub(crate) fn read(source: Source<'_>) -> Result<Snapshot, PcbError> {
     source.at_most(snapshot.footprints.len(), PARTS_MAX, "parts")?;
     source.at_most(snapshot.hole.len(), HOLES_MAX, "holes")?;
     source.at_most(snapshot.cutout.len(), HOLES_MAX, "cutouts")?;
-    snapshot
-        .outline
-        .get_ref()
-        .check("the outline")
-        .map_err(|why| source.refuse(&snapshot.outline.span(), why))?;
+    check_board(source, &snapshot)?;
+    check_parts(source, &snapshot.footprints)?;
+    check_shapes(source, &snapshot.footprints)?;
+    Ok(snapshot)
+}
+
+/// Whether the board itself can be drawn: its outline, its cutouts and its holes.
+fn check_board(source: Source<'_>, snapshot: &Snapshot) -> Result<(), PcbError> {
+    let outline = &snapshot.outline;
+    outline.get_ref().check("the outline").map_err(|why| source.refuse(&outline.span(), why))?;
     for cutout in &snapshot.cutout {
         cutout.get_ref().check("a cutout").map_err(|why| source.refuse(&cutout.span(), why))?;
     }
@@ -134,11 +139,14 @@ pub(crate) fn read(source: Source<'_>) -> Result<Snapshot, PcbError> {
             return Err(source.refuse(&hole.span(), Why::BadNumber { what: "a hole" }));
         }
     }
-    check_parts(source, &snapshot.footprints)?;
-    let shapes = || snapshot.footprints.iter().flat_map(|part| &part.detail);
+    Ok(())
+}
+
+/// Whether the drawings of all `parts` together have no more shapes and corners than a board may.
+fn check_shapes(source: Source<'_>, parts: &[Footprint]) -> Result<(), PcbError> {
+    let shapes = || parts.iter().flat_map(|part| &part.detail);
     source.at_most(shapes().count(), SHAPES_MAX, "shapes")?;
-    source.at_most(shapes().map(Shape::corners).sum(), SHAPE_CORNERS_MAX, "corners of polygons")?;
-    Ok(snapshot)
+    source.at_most(shapes().map(Shape::corners).sum(), SHAPE_CORNERS_MAX, "corners of polygons")
 }
 
 /// Whether every part can be drawn, and has a reference of its own.

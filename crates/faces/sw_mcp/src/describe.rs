@@ -64,19 +64,7 @@ pub(crate) async fn describe(root: &Root, cx: &CallContext, args: &JsonObject, l
     let mut named = short::Named::default();
     for path in &asked.paths {
         let target = catalogue::resolve(root, cx, path).await?;
-        let (mut out, parts) = parts(&target)?;
-        for (key, schema) in parts {
-            let schema = defs.take(schema);
-            if asked.is_full {
-                if let Some(error) = error_of(key, &schema) {
-                    out.insert("errors".to_owned(), json!(named.errors(error, &defs)));
-                }
-                out.insert(key.to_owned(), schema);
-            } else {
-                shorten(&mut out, key, &schema, (&mut named, &defs));
-            }
-        }
-        told.push(out);
+        told.push(command(&target, asked.is_full, (&mut named, &mut defs))?);
     }
     let mut out = if asked.is_list {
         Map::from_iter([("commands".to_owned(), told.into_iter().map(Value::Object).collect())])
@@ -94,6 +82,23 @@ pub(crate) async fn describe(root: &Root, cx: &CallContext, args: &JsonObject, l
     let size = size_of(&out);
     if size > limits.reply_max {
         return Err(FaceError::TooBig { what: Oversized::Reply, size, max: limits.reply_max });
+    }
+    Ok(out)
+}
+
+/// What is told of the command `target`, whole or in short; the types it shares with others go to `named` and `defs`.
+fn command(target: &Target, is_full: bool, (named, defs): (&mut short::Named, &mut Definitions)) -> Result<Map<String, Value>, FaceError> {
+    let (mut out, parts) = parts(target)?;
+    for (key, schema) in parts {
+        let schema = defs.take(schema);
+        if is_full {
+            if let Some(error) = error_of(key, &schema) {
+                out.insert("errors".to_owned(), json!(named.errors(error, defs)));
+            }
+            out.insert(key.to_owned(), schema);
+        } else {
+            shorten(&mut out, key, &schema, (&mut *named, &*defs));
+        }
     }
     Ok(out)
 }

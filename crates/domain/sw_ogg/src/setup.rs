@@ -100,25 +100,25 @@ pub(crate) fn readied(packet: &[u8], channels: u8) -> Result<Vec<u8>, OggError> 
     let bytes = packet.strip_prefix(MAGIC).ok_or(OggError::Header("its setup is missing"))?;
     let mut fields = Fields { bytes, at: Count::new(0) };
     let books = codebooks(&mut fields)?;
-    // times: placeholders of 16 bits each
-    let times = fields.take(6)? + 1;
-    fields.pass(u64::from(times) * 16)?;
-    for _ in 0..=fields.take(6)? {
-        floor(&mut fields, &books)?;
-    }
-    let mut are_joined = Vec::new();
-    for _ in 0..=fields.take(6)? {
-        are_joined.push(residue(&mut fields)?);
-    }
-    let mut coupled = Vec::new();
-    for _ in 0..=fields.take(6)? {
-        coupled.extend(mapping(&mut fields, channels, &are_joined)?);
-    }
+    // times: placeholders
+    each(&mut fields, |fields| fields.pass(16))?;
+    each(&mut fields, |fields| floor(fields, &books))?;
+    let are_joined = each(&mut fields, residue)?;
+    let coupled = each(&mut fields, |fields| mapping(fields, channels, &are_joined))?;
     let mut bytes = bytes.to_vec();
-    for steps in coupled {
+    for steps in coupled.into_iter().flatten() {
         steps.turn(&mut bytes)?;
     }
     Ok([MAGIC, &bytes].concat())
+}
+
+/// Walks a list of 1 to 64 parts, each by `walk`: what it gives of each.
+fn each<T>(fields: &mut Fields<'_>, walk: impl Fn(&mut Fields<'_>) -> Result<T, OggError>) -> Result<Vec<T>, OggError> {
+    let mut parts = Vec::new();
+    for _ in 0..=fields.take(6)? {
+        parts.push(walk(fields)?);
+    }
+    Ok(parts)
 }
 
 /// Walks the codebooks: the entries of each.
@@ -138,6 +138,18 @@ fn codebooks(fields: &mut Fields<'_>) -> Result<Vec<u32>, OggError> {
 
 /// Walks a codebook: its entries, and the numbers the decoder keeps of it.
 fn codebook(fields: &mut Fields<'_>) -> Result<(u32, u64), OggError> {
+    let (entries, dimensions) = codebook_size(fields)?;
+    if fields.flag()? {
+        ordered_codewords(fields, entries)?;
+    } else {
+        codewords(fields, entries)?;
+    }
+    let held = codebook_numbers(fields, (entries, dimensions))?;
+    Ok((entries, u64::from(entries) + held))
+}
+
+/// Walks the mark and the size of a codebook: its entries and its dimensions.
+fn codebook_size(fields: &mut Fields<'_>) -> Result<(u32, u32), OggError> {
     if fields.take(24)? != 0x56_43_42 {
         return Err(OggError::Header("a codebook has no mark"));
     }
@@ -146,30 +158,28 @@ fn codebook(fields: &mut Fields<'_>) -> Result<(u32, u64), OggError> {
     if dimensions == 0 || entries > ENTRIES_MAX {
         return Err(OggError::Header("a codebook has no size the decoder takes"));
     }
-    if fields.flag()? {
-        ordered_codewords(fields, entries)?;
-    } else {
-        codewords(fields, entries)?;
-    }
-    let held = match fields.take(4)? {
-        0 => 0,
-        kind @ (1 | 2) => {
-            // the least value and the step
-            fields.pass(64)?;
-            let width = fields.take(4)? + 1;
-            fields.pass(1)?;
-            let numbers = u64::from(entries) * u64::from(dimensions);
-            let written = if kind == 1 {
-                u64::from(steps(entries, dimensions))
-            } else {
-                numbers
-            };
-            fields.pass(written * u64::from(width))?;
-            numbers
-        }
+    Ok((entries, dimensions))
+}
+
+/// Walks the numbers that a codebook of `entries` and `dimensions` gives: how many the decoder keeps.
+fn codebook_numbers(fields: &mut Fields<'_>, (entries, dimensions): (u32, u32)) -> Result<u64, OggError> {
+    let kind = match fields.take(4)? {
+        0 => return Ok(0),
+        kind @ (1 | 2) => kind,
         _ => return Err(OggError::Header("a codebook is of no known kind")),
     };
-    Ok((entries, u64::from(entries) + held))
+    // the least value and the step
+    fields.pass(64)?;
+    let width = fields.take(4)? + 1;
+    fields.pass(1)?;
+    let numbers = u64::from(entries) * u64::from(dimensions);
+    let written = if kind == 1 {
+        u64::from(steps(entries, dimensions))
+    } else {
+        numbers
+    };
+    fields.pass(written * u64::from(width))?;
+    Ok(numbers)
 }
 
 /// Walks the lengths of `entries` codewords, one each.
@@ -210,7 +220,7 @@ fn steps(entries: u32, dimensions: u32) -> u32 {
     (1..=entries).take_while(fits).last().unwrap_or(0)
 }
 
-/// Walks a floor. The decoder divides by zero where a point stands on the first one.
+/// Walks a floor.
 fn floor(fields: &mut Fields<'_>, books: &[u32]) -> Result<(), OggError> {
     match fields.take(16)? {
         1 => {}
@@ -226,11 +236,17 @@ fn floor(fields: &mut Fields<'_>, books: &[u32]) -> Result<(), OggError> {
     for _ in 0..classes {
         points.push(floor_class(fields, books)?);
     }
+    floor_points(fields, &partitions, &points)
+}
+
+/// Walks the points of a floor: `partitions` gives the class of each partition, `points` how many each class has. The
+/// decoder divides by zero where a point stands on the first one.
+fn floor_points(fields: &mut Fields<'_>, partitions: &[u32], points: &[u32]) -> Result<(), OggError> {
     // the multiplier
     fields.pass(2)?;
     let width = fields.take(4)?;
     for class in partitions {
-        let here = usize::try_from(class).ok().and_then(|class| points.get(class)).copied().unwrap_or(0);
+        let here = usize::try_from(*class).ok().and_then(|class| points.get(class)).copied().unwrap_or(0);
         for _ in 0..here {
             if fields.take(width)? == 0 {
                 return Err(OggError::Header("a floor has two points in one place"));
@@ -268,36 +284,61 @@ fn residue(fields: &mut Fields<'_>) -> Result<bool, OggError> {
     fields.pass(72)?;
     let classes = fields.take(6)? + 1;
     fields.pass(8)?;
+    let books = residue_books(fields, classes)?;
+    fields.pass(u64::from(books) * 8)?;
+    Ok(kind == 2)
+}
+
+/// Walks which passes the `classes` of a residue have a codebook for: how many codebooks that are.
+fn residue_books(fields: &mut Fields<'_>, classes: u32) -> Result<u32, OggError> {
     let mut books = 0u32;
     for _ in 0..classes {
         let low = fields.take(3)?;
         let high = if fields.flag()? { fields.take(5)? } else { 0 };
         books += low.count_ones() + high.count_ones();
     }
-    fields.pass(u64::from(books) * 8)?;
-    Ok(kind == 2)
+    Ok(books)
 }
 
-/// Walks a mapping of `channels` onto the residues, of which `are_joined` says which join their channels. The decoder
-/// takes the wrong channels, or panics, where a joined residue holds two channels and the first is not channel 0.
-/// Gives its coupling steps, if it has any.
+/// Walks a mapping of `channels` onto the residues, of which `are_joined` says which join their channels. Gives its
+/// coupling steps, if it has any.
 fn mapping(fields: &mut Fields<'_>, channels: u8, are_joined: &[bool]) -> Result<Option<Steps>, OggError> {
     if fields.take(16)? != 0 {
         return Err(OggError::Header("a mapping is of no known kind"));
     }
     let submaps = if fields.flag()? { fields.take(4)? + 1 } else { 1 };
-    let mut coupled = None;
-    if fields.flag()? {
-        let count = fields.take(8)? + 1;
-        let width = 2 * width_of(u32::from(channels.saturating_sub(1)));
-        coupled = Some(Steps { at: fields.at, count: Count::new(count), width });
-        fields.pass(u64::from(count) * u64::from(width))?;
-    }
+    let coupled = coupling(fields, channels)?;
+    // reserved
     fields.pass(2)?;
+    let submap_of = submap_of_each(fields, channels, submaps)?;
+    check_submaps(fields, (submaps, &submap_of), are_joined)?;
+    Ok(coupled)
+}
+
+/// Walks the coupling of a mapping of `channels`: its steps, if it has any.
+fn coupling(fields: &mut Fields<'_>, channels: u8) -> Result<Option<Steps>, OggError> {
+    if !fields.flag()? {
+        return Ok(None);
+    }
+    let count = fields.take(8)? + 1;
+    let width = 2 * width_of(u32::from(channels.saturating_sub(1)));
+    let steps = Steps { at: fields.at, count: Count::new(count), width };
+    fields.pass(u64::from(count) * u64::from(width))?;
+    Ok(Some(steps))
+}
+
+/// Walks which of the `submaps` of a mapping each of `channels` is on; with one submap the header does not say it.
+fn submap_of_each(fields: &mut Fields<'_>, channels: u8, submaps: u32) -> Result<Vec<u32>, OggError> {
     let mut submap_of = Vec::new();
     for _ in 0..channels {
         submap_of.push(if submaps > 1 { fields.take(4)? } else { 0 });
     }
+    Ok(submap_of)
+}
+
+/// Walks the `submaps` of a mapping, `submap_of` the one of each channel. The decoder takes the wrong channels, or panics,
+/// where a joined residue holds two channels and the first is not channel 0.
+fn check_submaps(fields: &mut Fields<'_>, (submaps, submap_of): (u32, &[u32]), are_joined: &[bool]) -> Result<(), OggError> {
     for submap in 0..submaps {
         // a placeholder and the floor
         fields.pass(16)?;
@@ -308,7 +349,7 @@ fn mapping(fields: &mut Fields<'_>, channels: u8, are_joined: &[bool]) -> Result
             return Err(OggError::Header("its channels are joined in a way that is not read"));
         }
     }
-    Ok(coupled)
+    Ok(())
 }
 
 #[cfg(test)]

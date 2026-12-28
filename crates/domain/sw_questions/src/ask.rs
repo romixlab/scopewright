@@ -58,23 +58,35 @@ pub fn answer(asking: &Asking<'_>, mut args: Map<String, Value>, reply_len_max: 
     let fields = fields(&mut args)?;
     let fields = fields.as_deref();
     let name = args.get("question").and_then(Value::as_str).unwrap_or_default().to_owned();
-    let read: Read = match name.as_str() {
-        "buckets" => shapes::buckets,
-        "spectrum" => shapes::spectrum,
-        "tones" => tones::answer,
-        "questions" => {
-            let told = listing::one(&args)?;
-            return room.takes(told).map_err(|over| over.fewer(0).err().unwrap_or(Refusal::TooLong));
-        }
-        "items" | "search" => return list(asking, args, fields, &room),
+    if let Some(read) = read_at_once(&name) {
+        let first = paged::cursor(&mut args)?;
+        return read(asking, args, fields)?.fitting(first, &room);
+    }
+    match name.as_str() {
+        "questions" => questions(&args, &room),
+        "items" | "search" => list(asking, args, fields, &room),
         _ if fields.is_some() => {
             let why = "it picks the columns of buckets, spectrum, tones, items and search";
-            return Err(Refusal::argument("fields", why));
+            Err(Refusal::argument("fields", why))
         }
-        _ => return list(asking, args, None, &room),
-    };
-    let first = paged::cursor(&mut args)?;
-    read(asking, args, fields)?.fitting(first, &room)
+        _ => list(asking, args, None, &room),
+    }
+}
+
+/// How the question `name` is answered when its rows are all read at once; none for any other.
+fn read_at_once(name: &str) -> Option<Read> {
+    match name {
+        "buckets" => Some(shapes::buckets),
+        "spectrum" => Some(shapes::spectrum),
+        "tones" => Some(tones::answer),
+        _ => None,
+    }
+}
+
+/// The answer to `questions`, which has no rows to leave out.
+fn questions(args: &Map<String, Value>, room: &Room) -> Result<String, Refusal> {
+    let told = listing::one(args)?;
+    room.takes(told).map_err(|over| over.fewer(0).err().unwrap_or(Refusal::TooLong))
 }
 
 /// The answer to a question whose rows eventfull gives a page at a time: asked again for fewer where they do not fit.

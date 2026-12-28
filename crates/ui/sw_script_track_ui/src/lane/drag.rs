@@ -4,7 +4,7 @@ use super::ScriptsLane;
 use crate::flags::Spot;
 use crate::menu::change;
 use crate::play::time;
-use egui::{CursorIcon, Key, Modifiers, PointerButton, Pos2, Response, Ui};
+use egui::{CursorIcon, Key, Modifiers, PointerButton, Pos2, Response, Ui, Vec2};
 use eventfull_time::Rounding;
 use eventfull_timeline::frame::Frame;
 use eventfull_view::{Orientation, ViewState, Viewport};
@@ -59,7 +59,15 @@ impl Drag {
             EntryPlace::OnTrack { track, range } => (range, Some(track)),
             EntryPlace::Unknown(_) => return None,
         };
-        let range = match self.grip {
+        let range = self.stretch(range, (&there, len), tick)?;
+        // a check stays on its track
+        Some(track.map_or(EntryPlace::Stretch(range), |track| EntryPlace::OnTrack { track, range }))
+    }
+
+    /// The times of a bar over `range` once it is let go of at `there` on a lane `len` points long; `tick` is the time at a
+    /// point of the lane.
+    fn stretch(&self, range: TimeRange, (there, len): (&Range<f32>, f32), tick: impl Fn(f32) -> Option<Tick>) -> Option<TimeRange> {
+        Some(match self.grip {
             Grip::Whole => {
                 // its ends may be off the lane, where no point has a time
                 let by = tick(self.from + self.shift(len))?.0.saturating_sub(tick(self.from)?.0);
@@ -80,9 +88,7 @@ impl Drag {
                     end: time(Tick(tick(there.end)?.0.max(first))),
                 }
             }
-        };
-        // a check stays on its track
-        Some(track.map_or(EntryPlace::Stretch(range), |track| EntryPlace::OnTrack { track, range }))
+        })
     }
 }
 
@@ -100,6 +106,22 @@ fn grip(spot: &Spot, along: f32, (len, least): (f32, f32)) -> Grip {
     }
 }
 
+/// How far `way` goes along the lane of `frame`.
+const fn along(frame: &Frame, way: Vec2) -> f32 {
+    match frame.o {
+        Orientation::Horizontal => way.x,
+        Orientation::Vertical => way.y,
+    }
+}
+
+/// Shows by the cursor that an end of a bar of `frame` can be dragged.
+fn show_resize(ui: &Ui, frame: &Frame) {
+    ui.ctx().set_cursor_icon(match frame.o {
+        Orientation::Horizontal => CursorIcon::ResizeHorizontal,
+        Orientation::Vertical => CursorIcon::ResizeVertical,
+    });
+}
+
 impl ScriptsLane {
     /// Where along the lane the flag or bar `response` of `entry` at `spot` is dragged to; changes the entry once it is let
     /// go of, and nothing after Esc. `least` is the least room of a flag.
@@ -115,46 +137,48 @@ impl ScriptsLane {
             return None;
         }
         let len = frame.len() as f32;
-        let along = |pos: Pos2| match frame.o {
-            Orientation::Horizontal => pos.x - frame.rect.left(),
-            Orientation::Vertical => pos.y - frame.rect.top(),
-        };
+        let point = |pos: Pos2| along(frame, pos - frame.rect.min);
         let id = response.id.with("dragged");
-        let hovered = response.hover_pos().map(|pos| grip(spot, along(pos), (len, least)));
+        let hovered = response.hover_pos().map(|pos| grip(spot, point(pos), (len, least)));
         if response.drag_started_by(PointerButton::Primary) {
-            let pressed = ui.input(|input| input.pointer.press_origin()).map_or(spot.at, along);
+            let pressed = ui.input(|input| input.pointer.press_origin()).map_or(spot.at, point);
             let from = if matches!(place, EntryPlace::Moment(_)) { spot.at } else { pressed };
             let grip = grip(spot, pressed, (len, least));
             ui.data_mut(|data| data.insert_temp(id, Drag { grip, from, by: 0.0 }));
         }
         let under_way: Option<Drag> = ui.data(|data| data.get_temp(id));
         if under_way.map(|drag| drag.grip).or(hovered).is_some_and(|grip| grip != Grip::Whole) {
-            ui.ctx().set_cursor_icon(match frame.o {
-                Orientation::Horizontal => CursorIcon::ResizeHorizontal,
-                Orientation::Vertical => CursorIcon::ResizeVertical,
-            });
+            show_resize(ui, frame);
         }
         let mut drag = under_way?;
         if ui.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
             ui.data_mut(|data| data.remove::<Drag>(id));
             return None;
         }
-        drag.by += match frame.o {
-            Orientation::Horizontal => response.drag_delta().x,
-            Orientation::Vertical => response.drag_delta().y,
-        };
+        drag.by += along(frame, response.drag_delta());
         if !response.drag_stopped() {
             ui.data_mut(|data| data.insert_temp(id, drag));
             return Some(drag.brings(spot, len));
         }
         ui.data_mut(|data| data.remove::<Drag>(id));
-        let vp = Viewport::new(frame.len())?;
-        let tick = |along: f32| view.tick_at_px(along.into(), vp, Rounding::NearestEven).ok();
-        let there = drag.place(place, (spot, len), tick).filter(|_| drag.by.abs() > f32::EPSILON);
+        self.let_go((view, frame), (&drag, spot), (entry, place));
+        None
+    }
+
+    /// Asks for the place that `drag` brought `entry` to, which was at `place` and drawn at `spot`; nothing where it did not
+    /// move.
+    fn let_go(
+        &self,
+        (view, frame): (&ViewState, &Frame),
+        (drag, spot): (&Drag, &Spot),
+        (entry, place): (&ScriptEntryInfoOwned, EntryPlace),
+    ) {
+        let Some(vp) = Viewport::new(frame.len()) else { return };
+        let tick = |at: f32| view.tick_at_px(at.into(), vp, Rounding::NearestEven).ok();
+        let there = drag.place(place, (spot, frame.len() as f32), tick).filter(|_| drag.by.abs() > f32::EPSILON);
         if let Some(there) = there {
             self.ask(change(entry, ScriptEntryChangeOwned::Move(there)));
         }
-        None
     }
 }
 

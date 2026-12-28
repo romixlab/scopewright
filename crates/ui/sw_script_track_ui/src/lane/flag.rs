@@ -87,17 +87,7 @@ impl ScriptsLane {
             self.ask(asked);
         }
         if let [entry] = entries {
-            let is_failed = matches!(entry.state, ScriptEntryStateOwned::Failed { .. });
-            if response.double_clicked() || (response.clicked() && is_failed) {
-                self.ask(Ask::Open(entry.script));
-            } else if response.clicked() {
-                response.request_focus();
-                if let Some(at) = told.first(entry) {
-                    self.ask(Ask::GoTo(at));
-                } else if armed::waits_for_yes(entry, told) {
-                    self.ask(Ask::Show);
-                }
-            }
+            self.clicked(&response, entry, told);
             let delete = |key| ui.input_mut(|input| input.consume_key(Modifiers::NONE, key));
             if response.has_focus() && (delete(Key::Delete) || delete(Key::Backspace)) {
                 self.ask(Ask::Remove(entry.entry));
@@ -105,6 +95,21 @@ impl ScriptsLane {
         }
         let output = self.output(&response, entries);
         response.on_hover_ui(|ui| tip(ui, theme, (entries, told), output.as_deref()));
+    }
+
+    /// Does what a click on the flag `response` of `entry` alone asks: a double click, or one on a failed script, opens it.
+    fn clicked(&self, response: &Response, entry: &ScriptEntryInfoOwned, told: Told<'_>) {
+        let is_failed = matches!(entry.state, ScriptEntryStateOwned::Failed { .. });
+        if response.double_clicked() || (response.clicked() && is_failed) {
+            self.ask(Ask::Open(entry.script));
+        } else if response.clicked() {
+            response.request_focus();
+            if let Some(at) = told.first(entry) {
+                self.ask(Ask::GoTo(at));
+            } else if armed::waits_for_yes(entry, told) {
+                self.ask(Ask::Show);
+            }
+        }
     }
 
     /// The last line the script of `entries` printed, once it was read; asked for while the pointer is on its flag.

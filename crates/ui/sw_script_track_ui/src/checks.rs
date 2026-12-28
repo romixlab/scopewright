@@ -178,15 +178,24 @@ fn id(kind: &str, track: TrackRef) -> String {
 /// What `id` of the menu of the selected `span` chose, if it is of [offered].
 pub(crate) fn chosen(id: &str, span: TimeRange) -> Option<Ask> {
     let mut parts = id.strip_prefix(PUT)?.strip_prefix('.')?.split('.');
-    let kind = parts.next()?;
-    let kind = match SHIPPED.iter().find(|check| check.id == kind) {
-        Some(check) => check.kind,
-        None => CheckKind::Script(ScriptId(kind.parse().ok()?)),
-    };
+    let kind = kind_of(parts.next()?)?;
+    let track = track_of(&mut parts)?;
+    parts.next().is_none().then_some(Ask::Send(Call::Span(SpanCall::PutCheck(track, span, kind))))
+}
+
+/// The check that the part `text` of an [id] names: one that comes with the app, or a script of the project.
+fn kind_of(text: &str) -> Option<CheckKind> {
+    match SHIPPED.iter().find(|check| check.id == text) {
+        Some(check) => Some(check.kind),
+        None => Some(CheckKind::Script(ScriptId(text.parse().ok()?))),
+    }
+}
+
+/// The track that the next three of the `parts` of an [id] name.
+fn track_of<'a>(parts: &mut impl Iterator<Item = &'a str>) -> Option<TrackRef> {
     let record = u128::from_str_radix(parts.next()?, 16).ok()?.to_be_bytes();
     let run = RunId { record, nonce: parts.next()?.parse().ok()? };
-    let track = TrackRef { run, track: TrackId(parts.next()?.parse().ok()?) };
-    parts.next().is_none().then_some(Ask::Send(Call::Span(SpanCall::PutCheck(track, span, kind))))
+    Some(TrackRef { run, track: TrackId(parts.next()?.parse().ok()?) })
 }
 
 /// The script of a check of `kind`, made in the project where it is not there yet.
