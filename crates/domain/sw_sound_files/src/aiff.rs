@@ -90,7 +90,7 @@ impl Chunks {
         }
         if id == *b"SSND" && self.sound.is_none() {
             // the sound may begin some bytes later, so that it is aligned
-            let skipped = SOUND_HEAD_LEN.get() + u64::from(be32(bytes, 0).unwrap_or(0));
+            let skipped = (SOUND_HEAD_LEN + Bytes::new(u64::from(be32(bytes, 0).unwrap_or(0)))).get();
             self.sound = Some((body.saturating_add(skipped), len.saturating_sub(skipped)));
         }
         Ok(())

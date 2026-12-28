@@ -7,6 +7,7 @@ use crate::coded::Codec;
 use crate::config::{AAC_SAMPLES, of_alac, of_stream};
 use crate::error::SoundFileError;
 use crate::input::{be16, be32, field};
+use core::num::NonZeroU32;
 use eventfull_sound::SoundShape;
 use eventfull_symphonia::Encoding;
 use exact_units::units::{Bit, Sample};
@@ -16,6 +17,8 @@ use exact_units::{Bytes, Count};
 const HEAD_LEN: Bytes<u32> = Bytes::new(8);
 /// Bytes of an entry before the boxes in it.
 const ENTRY_LEN: Bytes<u32> = Bytes::new(36);
+/// The rate of the sound with its high band, in rates of that without.
+const HIGH_BAND: NonZeroU32 = NonZeroU32::new(2).expect("not zero");
 /// Codecs that are not read, by name.
 const UNREAD: [([u8; 4], &str); 23] = [
     (*b"enca", "sound locked by DRM"),
@@ -87,7 +90,7 @@ impl Entry {
         // a high band that the settings do not tell of shows in the rate of the entry, which version 2 says elsewhere
         let is_short = be16(entry, 16).is_some_and(|version| version < 2);
         let rate = be32(entry, 32).filter(|_| is_short).map_or(0, |rate| rate >> 16);
-        if rate == aac.shape.rate.get() * 2 {
+        if NonZeroU32::new(rate) == Some(aac.shape.rate.saturating_mul(HIGH_BAND)) {
             return Err(SoundFileError::codec(CONTAINER, "HE-AAC"));
         }
         Ok(Self {

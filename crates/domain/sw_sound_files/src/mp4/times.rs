@@ -8,7 +8,7 @@ use crate::error::SoundFileError;
 use crate::input::{Input, be32, be64};
 use core::num::NonZeroU32;
 use exact_units::Count;
-use exact_units::units::Sample;
+use exact_units::units::{Cycle, Sample};
 
 /// The times of a track.
 #[derive(Debug)]
@@ -49,17 +49,17 @@ impl Times {
     /// Which of the `total` samples of the track are played; none where it does not say.
     pub(super) fn kept(&self, total: Count<Sample, u64>) -> Option<Kept> {
         let edit = self.edit?;
-        let skipped = edit.first.get().min(total.get());
-        let rest = total.get() - skipped;
+        let skipped = edit.first.min(total);
+        let rest = total - skipped;
         // its length is rounded to a tick: one that ends within a tick of the last packet ends with it
         let samples = edit.samples.map_or(rest, |samples| {
-            if rest.abs_diff(samples.get()) <= edit.tick.get() {
+            if rest.get().abs_diff(samples.get()) <= edit.tick.get() {
                 rest
             } else {
-                samples.get().min(rest)
+                samples.min(rest)
             }
         });
-        Some(Kept { skipped: Count::new(skipped), samples: Some(Count::new(samples)) })
+        Some(Kept { skipped, samples: Some(samples) })
     }
 }
 
@@ -70,9 +70,9 @@ fn scale(head: &[u8]) -> Option<NonZeroU32> {
 }
 
 /// `ticks` of a clock of `scale`, in samples of `rate`, to the nearest.
-fn in_samples(ticks: u64, scale: NonZeroU32, rate: NonZeroU32) -> Count<Sample, u64> {
+fn in_samples(ticks: Count<Cycle, u64>, scale: NonZeroU32, rate: NonZeroU32) -> Count<Sample, u64> {
     let scale = u128::from(scale.get());
-    let samples = (u128::from(ticks) * u128::from(rate.get()) + scale / 2) / scale;
+    let samples = (u128::from(ticks.get()) * u128::from(rate.get()) + scale / 2) / scale;
     Count::new(u64::try_from(samples).unwrap_or(u64::MAX))
 }
 
@@ -89,8 +89,8 @@ fn edit(list: &[u8], rate: NonZeroU32, (clock, film): (NonZeroU32, NonZeroU32)) 
         return None;
     }
     Some(Edit {
-        first: in_samples(first, clock, rate),
-        samples: (ticks > 0).then(|| in_samples(ticks, film, rate)),
+        first: in_samples(Count::new(first), clock, rate),
+        samples: (ticks > 0).then(|| in_samples(Count::new(ticks), film, rate)),
         tick: Count::new(u64::from(rate.get().div_ceil(film.get()))),
     })
 }

@@ -7,8 +7,8 @@ use super::times::Times;
 use crate::error::SoundFileError;
 use crate::input::{Input, be32, be64};
 use crate::table::{Listed, PACKETS_MAX, TABLE_MAX, Table};
-use exact_units::units::{Item, Sample};
-use exact_units::{Bytes, Count};
+use exact_units::units::{Cycle, Item, Sample};
+use exact_units::{Bytes, Count, Index};
 
 /// Bytes of a table of [PACKETS_MAX] entries with the counts before them.
 const LIST_MAX: Bytes<u32> = Bytes::new(TABLE_MAX.get() + 16);
@@ -66,13 +66,13 @@ struct Lasting<'a> {
 
 impl Lasting<'_> {
     /// How long the next packet lasts, in ticks: none past the end of the table.
-    fn next(&mut self) -> Option<u32> {
+    fn next(&mut self) -> Option<Count<Cycle, u32>> {
         while self.run.0 == 0 {
             self.run = (be32(self.runs, 0)?, be32(self.runs, 4)?);
             self.runs = self.runs.get(8..)?;
         }
         self.run.0 -= 1;
-        Some(self.run.1)
+        Some(Count::new(self.run.1))
     }
 }
 
@@ -84,27 +84,28 @@ impl Tables {
             let listed = self.lens.len().saturating_sub(12) / 4;
             return Some(Lengths { count: Count::new(count.min(listed as u32)), same: None });
         }
-        let there = u64::from(count).min(len.get() / u64::from(same));
+        let there = u64::from(count).min((len / u64::from(same)).get());
         Some(Lengths {
-            count: Count::new(there.min(u64::from(PACKETS_MAX)) as u32),
+            count: Count::new(there.min(u64::from(PACKETS_MAX.get())) as u32),
             same: Some(Bytes::new(same)),
         })
     }
 
     /// The place of the chunk `index`.
-    fn place(&self, index: usize) -> Option<u64> {
+    fn place(&self, index: Index<Item, u32>) -> Option<u64> {
+        let places = self.places.get(8..)?;
         if self.is_wide {
-            be64(&self.places, index.checked_mul(8)?.checked_add(8)?)
+            be64(places.chunks_exact(8).nth(index.get() as usize)?, 0)
         } else {
-            be32(&self.places, index.checked_mul(4)?.checked_add(8)?).map(u64::from)
+            be32(places.chunks_exact(4).nth(index.get() as usize)?, 0).map(u64::from)
         }
     }
 
     /// The run of chunks `index`: its first chunk, counted from 0, its packets a chunk, and which description they use.
-    fn run(&self, index: usize) -> Option<(usize, u32, u32)> {
-        let at = index.checked_mul(12)?.checked_add(8)?;
-        let first = be32(&self.chunks, at)?.checked_sub(1)?;
-        Some((first as usize, be32(&self.chunks, at + 4)?, be32(&self.chunks, at + 8)?))
+    fn run(&self, index: Index<Item, u32>) -> Option<(Index<Item, u32>, u32, u32)> {
+        let run = self.chunks.get(8..)?.chunks_exact(12).nth(index.get() as usize)?;
+        let first = be32(run, 0)?.checked_sub(1)?;
+        Some((Index::new(first), be32(run, 4)?, be32(run, 8)?))
     }
 
     /// The packets of a file of `len`.
@@ -113,7 +114,7 @@ impl Tables {
         let Lengths { count, same } = self.count(len).ok_or_else(wrong)?;
         let mut lasting = Lasting { runs: self.times.get(8..).unwrap_or_default(), run: (0, 0) };
         let mut packets = Vec::new();
-        let (mut run, mut chunk) = (0, 0);
+        let (mut run, mut chunk) = (Index::new(0), Index::new(0));
         while packets.len() < count.get() as usize {
             let (Some(at), Some((_, in_chunk, description))) = (self.place(chunk), self.run(run)) else {
                 break;
@@ -137,9 +138,10 @@ impl Tables {
                 });
                 at = at.saturating_add(u64::from(packet_len.get()));
             }
-            chunk += 1;
-            if self.run(run + 1).is_some_and(|(first, ..)| first <= chunk) {
-                run += 1;
+            chunk += Count::new(1);
+            let after = run + Count::new(1);
+            if self.run(after).is_some_and(|(first, ..)| first <= chunk) {
+                run = after;
             }
         }
         Ok(Table::new(packets))
@@ -147,7 +149,11 @@ impl Tables {
 }
 
 /// The samples of a packet that lasts `ticks`.
-fn samples(ticks: u32, times: &Times) -> Count<Sample, u32> {
+fn samples(ticks: Count<Cycle, u32>, times: &Times) -> Count<Sample, u32> {
     // a clock that does not count samples cannot say how many: each has as many as its codec gives
-    if times.is_in_samples { Count::new(ticks) } else { times.samples }
+    if times.is_in_samples {
+        Count::new(ticks.get())
+    } else {
+        times.samples
+    }
 }

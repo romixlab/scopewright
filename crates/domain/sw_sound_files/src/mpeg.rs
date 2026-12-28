@@ -42,9 +42,9 @@ enum Layer {
 }
 
 impl Version {
-    /// The version a header names by `index`.
-    const fn of(index: u32) -> Option<Self> {
-        match index {
+    /// The version a header names by `code`.
+    const fn of(code: u32) -> Option<Self> {
+        match code {
             0 => Some(Self::TwoHalf),
             2 => Some(Self::Two),
             3 => Some(Self::One),
@@ -52,9 +52,9 @@ impl Version {
         }
     }
 
-    /// The sample rate a header names by `index`.
-    fn rate(self, index: u32) -> Option<NonZeroU32> {
-        let of_one = *[44_100, 48_000, 32_000].get(index as usize)?;
+    /// The sample rate a header names by `code`.
+    fn rate(self, code: u32) -> Option<NonZeroU32> {
+        let of_one = *[44_100, 48_000, 32_000].get(code as usize)?;
         NonZeroU32::new(match self {
             Self::One => of_one,
             Self::Two => of_one / 2,
@@ -64,9 +64,9 @@ impl Version {
 }
 
 impl Layer {
-    /// The layer a header names by `index`.
-    const fn of(index: u32) -> Option<Self> {
-        match index {
+    /// The layer a header names by `code`.
+    const fn of(code: u32) -> Option<Self> {
+        match code {
             1 => Some(Self::Three),
             2 => Some(Self::Two),
             3 => Some(Self::One),
@@ -95,20 +95,24 @@ struct FrameHead {
 }
 
 impl Kind {
-    const fn samples(self) -> u32 {
-        match (self.version, self.layer) {
+    const fn samples(self) -> Count<Sample, u32> {
+        Count::new(match (self.version, self.layer) {
             (_, Layer::One) => 384,
             (Version::One, _) | (_, Layer::Two) => 1152,
             (_, Layer::Three) => 576,
-        }
+        })
     }
 
     /// How long a frame of `kbits` kbit/s is, with its header and with `padding`, 1 for one that is a unit longer.
     fn frame_len(self, kbits: u32, padding: u32) -> Bytes<u32> {
-        Bytes::new(match self.layer {
-            Layer::One => (12_000 * kbits / self.rate + padding) * 4,
-            Layer::Two | Layer::Three => self.samples() / 8 * 1000 * kbits / self.rate + padding,
-        })
+        match self.layer {
+            Layer::One => Bytes::new((12_000 * kbits / self.rate + padding) * 4),
+            Layer::Two | Layer::Three => {
+                // 1 kbit/s is 125 bytes a second
+                let len = self.samples() * (125 * kbits) / u32::from(self.rate);
+                Bytes::new(len.get()) + Bytes::new(padding)
+            }
+        }
     }
 
     /// Bytes between the header of a frame of layer III and its sound.
@@ -136,8 +140,8 @@ fn frame_head(bytes: [u8; 4]) -> Option<FrameHead> {
     Some(FrameHead { kind, len, has_checksum: (word >> 16) & 1 == 0 })
 }
 
-/// The bitrate, in kbit/s, of a frame of `kind` that names it by `index`: 0 for a free one, none for the index of none.
-fn bitrate(kind: Kind, index: u32) -> Option<u32> {
+/// The bitrate, in kbit/s, of a frame of `kind` that names it by `code`: 0 for a free one, none for the code of none.
+fn bitrate(kind: Kind, code: u32) -> Option<u32> {
     const ONE_ONE: [u32; 15] = [0, 32, 64, 96, 128, 160, 192, 224, 256, 288, 320, 352, 384, 416, 448];
     const ONE_TWO: [u32; 15] = [0, 32, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320, 384];
     const ONE_THREE: [u32; 15] = [0, 32, 40, 48, 56, 64, 80, 96, 112, 128, 160, 192, 224, 256, 320];
@@ -150,7 +154,7 @@ fn bitrate(kind: Kind, index: u32) -> Option<u32> {
         (_, Layer::One) => TWO_ONE,
         (_, Layer::Two | Layer::Three) => TWO_OTHER,
     };
-    table.get(index as usize).copied()
+    table.get(code as usize).copied()
 }
 
 /// The first frame in `bytes` that another of its kind follows, or that the file ends with, where `bytes` end as the file
@@ -199,7 +203,7 @@ impl Frames {
     /// About how many samples a file of `len` holds, were every frame as long as the last one read.
     pub(crate) fn about(&self, len: Bytes<u64>) -> Count<Sample, u64> {
         let frames = len.get().saturating_sub(self.from.get()) / u64::from(self.len.get().max(1));
-        Count::new(frames.saturating_mul(u64::from(self.kind.samples())))
+        Count::new(frames.saturating_mul(u64::from(self.kind.samples().get())))
     }
 
     /// Goes back to the first.
@@ -228,8 +232,8 @@ impl Frames {
             return Ok(Next::End);
         }
         bytes.truncate(len.get() as usize);
-        let place = Place { first: self.first, samples: Count::new(self.kind.samples()) };
-        self.pass(len, 1);
+        let place = Place { first: self.first, samples: self.kind.samples() };
+        self.pass(len, Count::new(1));
         self.len = len;
         Ok(Next::Packet(place))
     }
@@ -253,15 +257,15 @@ impl Frames {
         }
         damage.skip(u64::from(passed));
         let frame = self.len.get().max(1);
-        self.pass(Bytes::new(passed), (passed + frame / 2) / frame);
+        self.pass(Bytes::new(passed), Count::new((passed + frame / 2) / frame));
         self.is_lost = found.is_none();
         Ok(Next::Passed)
     }
 
     /// Goes on by `bytes`, which stand for `frames`.
-    fn pass(&mut self, bytes: Bytes<u32>, frames: u32) {
+    fn pass(&mut self, bytes: Bytes<u32>, frames: Count<Item, u32>) {
         self.at = Bytes::new(self.at.get().saturating_add(u64::from(bytes.get())));
-        let samples = u64::from(frames).saturating_mul(u64::from(self.kind.samples()));
+        let samples = u64::from(frames.get()).saturating_mul(u64::from(self.kind.samples().get()));
         self.first = Index::new(self.first.get().saturating_add(samples));
     }
 }
@@ -304,14 +308,15 @@ fn added(encoder: &[u8]) -> Option<(Count<Sample, u16>, Count<Sample, u16>)> {
 /// What `info` says is the file's own sound, and what became of the rest.
 fn kept(info: Info, kind: Kind) -> (Kept, Ends) {
     let frames = info.frames.filter(|frames| frames.get() > 0);
-    let total = frames.map(|frames| u64::from(frames.get()) * u64::from(kind.samples()));
+    let total = frames.map(|frames| Count::new(u64::from(frames.get()) * u64::from(kind.samples().get())));
     let (Some(total), Some((before, after))) = (total, info.added) else {
-        return (Kept { skipped: Count::new(0), samples: total.map(Count::new) }, Ends::Unknown);
+        return (Kept { skipped: Count::new(0), samples: total }, Ends::Unknown);
     };
-    let skipped = (u64::from(before.get()) + DECODER_DELAY.get()).min(total);
-    let own = total.saturating_sub(u64::from(before.get()) + u64::from(after.get()));
+    let (before, after) = (Count::new(u64::from(before.get())), Count::new(u64::from(after.get())));
+    let skipped = (before + DECODER_DELAY).min(total);
+    let own = total.saturating_sub(before + after);
     let samples = own.min(total - skipped);
-    (Kept { skipped: Count::new(skipped), samples: Some(Count::new(samples)) }, Ends::Cut)
+    (Kept { skipped, samples: Some(samples) }, Ends::Cut)
 }
 
 /// Opens the MP3 sound in `input`. At most [SEARCH_MAX] after its tags are searched for the first frame, so the
@@ -390,11 +395,11 @@ mod tests {
     #[test]
     fn a_header_says_the_frame() {
         let head = frame_head(HEAD).expect("a header");
-        assert_eq!((head.kind.rate.get(), head.kind.is_mono, head.kind.samples()), (44_100, false, 1152));
+        assert_eq!((head.kind.rate.get(), head.kind.is_mono, head.kind.samples()), (44_100, false, Count::new(1152)));
         assert_eq!(head.len, Some(Bytes::new(417)));
         let low = frame_head([0xff, 0xe3, 0x18, 0xc4]).expect("a header");
         assert_eq!((low.kind.version, low.kind.layer), (Version::TwoHalf, Layer::Three));
-        assert_eq!((low.kind.rate.get(), low.kind.samples(), low.len), (8000, 576, Some(Bytes::new(72))));
+        assert_eq!((low.kind.rate.get(), low.kind.samples(), low.len), (8000, Count::new(576), Some(Bytes::new(72))));
         for none in [
             [0xff, 0xfb, 0xf0, 0x64],
             [0xff, 0xfb, 0x9c, 0x64],

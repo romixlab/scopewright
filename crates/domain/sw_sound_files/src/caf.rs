@@ -269,10 +269,10 @@ impl PacketTable {
             let ends = if is_aac { Ends::Unknown } else { Ends::Whole };
             return (Kept { skipped: Count::new(0), samples: Some(total) }, ends);
         };
-        let skipped = self.before.get().min(total.get());
-        let samples = samples.get().min(total.get() - skipped);
-        let ends = if skipped == 0 && !is_aac { Ends::Whole } else { Ends::Cut };
-        (Kept { skipped: Count::new(skipped), samples: Some(Count::new(samples)) }, ends)
+        let skipped = self.before.min(total);
+        let samples = samples.min(total - skipped);
+        let ends = if skipped.get() == 0 && !is_aac { Ends::Whole } else { Ends::Cut };
+        (Kept { skipped, samples: Some(samples) }, ends)
     }
 }
 
@@ -285,11 +285,11 @@ fn list(
 ) -> Result<Table, SoundFileError> {
     let wrong = |why| SoundFileError::header(CONTAINER, why);
     let count: Count<Item, u64> = Count::new(match (be64(chunk, 0), description.packet_len) {
-        (_, Some(packet)) => len.get() / u64::from(packet.get()),
+        (_, Some(packet)) => (len / u64::from(packet.get())).get(),
         (Some(count), None) => count,
         (None, None) => return Err(wrong("it does not list its packets")),
     });
-    if count.get() > u64::from(PACKETS_MAX) {
+    if count.get() > u64::from(PACKETS_MAX.get()) {
         return Err(wrong("it lists more packets than are read"));
     }
     let mut rest = chunk.get(PacketTable::LEN.get() as usize..).unwrap_or_default();

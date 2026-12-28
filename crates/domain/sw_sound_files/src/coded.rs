@@ -8,7 +8,7 @@ use crate::mpeg::Frames;
 use crate::sample::SampleValue;
 use crate::table::Table;
 use eventfull_sound::SoundShape;
-use exact_units::units::Sample;
+use exact_units::units::{Item, Sample};
 use exact_units::{Bytes, Count, Index};
 use std::io;
 use symphonia_bundle_mp3::MpaDecoder;
@@ -20,7 +20,7 @@ use symphonia_core::packet::PacketRef;
 use symphonia_core::units::{Duration, Timestamp};
 
 /// Most packets, and places without one, a step passes.
-const PACKETS_PER_STEP_MAX: u32 = 8;
+const PACKETS_PER_STEP_MAX: Count<Item, u32> = Count::new(8);
 /// Most bytes of a packet: far over any real one, the largest being one of Apple Lossless that did not shrink.
 pub(crate) const PACKET_MAX: Bytes<u32> = Bytes::new(1 << 20);
 
@@ -170,7 +170,7 @@ impl Coded {
     ) -> Result<Option<Index<Sample, u64>>, SoundFileError> {
         out.clear();
         let mut step = Step { out, block: Vec::new(), first: None };
-        for _ in 0..PACKETS_PER_STEP_MAX {
+        for _ in 0..PACKETS_PER_STEP_MAX.get() {
             if self.reached.get() >= self.kept.end() {
                 return Ok(self.index_of(step.first));
             }

@@ -8,9 +8,9 @@ use exact_units::{Bytes, Count, Index};
 use std::io;
 
 /// Most packets of a file: 27 hours of AAC at 44.1 kHz.
-pub(crate) const PACKETS_MAX: u32 = 1 << 22;
-/// Most bytes of a table of them that are read: 4 for each packet.
-pub(crate) const TABLE_MAX: Bytes<u32> = Bytes::new(PACKETS_MAX * 4);
+pub(crate) const PACKETS_MAX: Count<Item, u32> = Count::new(1 << 22);
+/// Most bytes of a table of them that are read: 4 for each of [PACKETS_MAX].
+pub(crate) const TABLE_MAX: Bytes<u32> = Bytes::new(4 << 22);
 
 /// A packet of a file.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -77,7 +77,7 @@ impl Table {
             input.read(packet.at, Bytes::new(len), bytes)?;
         }
         let place = Place { first: self.first, samples: packet.samples };
-        self.next = Index::new(self.next.get() + 1);
+        self.next += Count::new(1);
         self.first = Index::new(self.first.get().saturating_add(u64::from(packet.samples.get())));
         if !is_read {
             damage.lose();

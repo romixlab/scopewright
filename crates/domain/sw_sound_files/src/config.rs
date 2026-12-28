@@ -106,8 +106,8 @@ struct Bits<'a> {
 
 impl Bits<'_> {
     /// The next `count` bits, at most 32; none past the end.
-    fn take(&mut self, count: u32) -> Option<u32> {
-        (0..count).try_fold(0, |value, _| {
+    fn take(&mut self, count: Count<Bit, u32>) -> Option<u32> {
+        (0..count.get()).try_fold(0, |value, _| {
             let byte = self.bytes.get(self.at / 8)?;
             let bit = byte >> (7 - self.at % 8) & 1;
             self.at += 1;
@@ -117,8 +117,8 @@ impl Bits<'_> {
 
     /// The next number of an object's type.
     fn object(&mut self) -> Option<u32> {
-        match self.take(5)? {
-            31 => Some(32 + self.take(6)?),
+        match self.take(Count::new(5))? {
+            31 => Some(32 + self.take(Count::new(6))?),
             object => Some(object),
         }
     }
@@ -128,8 +128,8 @@ impl Bits<'_> {
         const RATES: [u32; 13] = [
             96_000, 88_200, 64_000, 48_000, 44_100, 32_000, 24_000, 22_050, 16_000, 12_000, 11_025, 8000, 7350,
         ];
-        match self.take(4)? {
-            15 => self.take(24),
+        match self.take(Count::new(4))? {
+            15 => self.take(Count::new(24)),
             index => RATES.get(index as usize).copied(),
         }
     }
@@ -145,8 +145,8 @@ pub(crate) fn of_aac(container: &'static str, config: &[u8]) -> Result<Aac, Soun
         return Err(codec(&aac_name(object)));
     }
     let rate = bits.rate().and_then(NonZeroU32::new).ok_or_else(short)?;
-    let channels = aac_channels(container, bits.take(4).ok_or_else(short)?)?;
-    if bits.take(1).ok_or_else(short)? == 1 {
+    let channels = aac_channels(container, bits.take(Count::new(4)).ok_or_else(short)?)?;
+    if bits.take(Count::new(1)).ok_or_else(short)? == 1 {
         return Err(codec("AAC of 960 samples a packet"));
     }
     if is_high_efficiency(bits) {
@@ -169,11 +169,11 @@ fn aac_channels(container: &'static str, layout: u32) -> Result<NonZeroU16, Soun
 fn is_high_efficiency(mut bits: Bits<'_>) -> bool {
     let mut read = || {
         // the delay of a core coder
-        if bits.take(1)? == 1 {
-            bits.take(14)?;
+        if bits.take(Count::new(1))? == 1 {
+            bits.take(Count::new(14))?;
         }
-        bits.take(1)?;
-        Some(bits.take(11)? == 0x2b7 && bits.object()? == 5 && bits.take(1)? == 1)
+        bits.take(Count::new(1))?;
+        Some(bits.take(Count::new(11))? == 0x2b7 && bits.object()? == 5 && bits.take(Count::new(1))? == 1)
     };
     read().unwrap_or(false)
 }

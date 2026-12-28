@@ -521,11 +521,11 @@ fn renaming<'a>(doc: DocTab<'a>, info: &SessionInfoOwned) -> DocTab<'a> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use im_promise::{Runtime, Settings as PromiseSettings, Wake};
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
     use sw_commands::Commands;
     use sw_session_host::{Clock as _, SystemClock, Threads};
-    use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 
     /// A project window's tabs opening a project, and a read of the sessions as the window's caller sees them now.
     fn opening() -> (ProjectTabs, Listed) {

@@ -2,13 +2,14 @@
 
 use crate::input::{Input, be16, be32, field, known};
 use crate::tags::{Tags, latin};
-use exact_units::Bytes;
+use exact_units::units::Item;
+use exact_units::{Bytes, Count};
 use std::io;
 
 /// Most tags before the sound.
 const TAGS_BEFORE_MAX: u32 = 8;
 /// Most frames of a tag looked at.
-const FRAMES_MAX: u32 = 256;
+const FRAMES_MAX: Count<Item, u32> = Count::new(256);
 /// Most bytes read of a frame's text.
 const TEXT_MAX: Bytes<u32> = Bytes::new(4 << 10);
 /// Bytes of the head of a tag.
@@ -47,8 +48,8 @@ pub(crate) fn tag_len(bytes: &[u8]) -> Option<Bytes<u64>> {
     let head = field::<10>(bytes, 0).filter(|head| head.starts_with(b"ID3"))?;
     let len = u64::from(seven_bits(field(&head, 6)?)?);
     // a tag may repeat its head at its end
-    let foot = if head[5] & 0x10 != 0 { HEAD_LEN.get() } else { 0 };
-    Some(Bytes::new(HEAD_LEN.get() + len + foot))
+    let foot = if head[5] & 0x10 != 0 { HEAD_LEN } else { Bytes::new(0) };
+    Some(HEAD_LEN + Bytes::new(len) + foot)
 }
 
 /// The number whose bytes hold 7 bits each; none where one holds 8.
@@ -77,25 +78,26 @@ pub(crate) fn read(input: &mut Input, tags: &mut Tags) -> io::Result<Bytes<u64>>
 
 /// Keeps the text frames between `from` and `to`, of a tag of `version`.
 fn read_frames(input: &mut Input, version: u8, (from, to): (Bytes<u64>, Bytes<u64>), tags: &mut Tags) -> io::Result<()> {
-    let mut at = from.get();
-    let head_len: u64 = if version == 2 { 6 } else { 10 };
+    let mut at = from;
+    let head_len = Bytes::new(if version == 2 { 6 } else { 10 });
     let mut bytes = Vec::new();
-    for _ in 0..FRAMES_MAX {
-        let Some(body) = at.checked_add(head_len).filter(|body| *body < to.get()) else {
+    for _ in 0..FRAMES_MAX.get() {
+        let Some(body) = at.checked_add(head_len).filter(|body| *body < to) else {
             break;
         };
-        let Some(head) = input.array::<10>(Bytes::new(at))? else { break };
+        let Some(head) = input.array::<10>(at)? else { break };
         let Some((id, len)) = frame(version, head) else { break };
+        let len = Bytes::new(u64::from(len.get()));
         let Some(name) = known(id, &NAMES) else {
-            at = body.saturating_add(u64::from(len.get()));
+            at = body.saturating_add(len);
             continue;
         };
-        let there = (to.get() - body).min(u64::from(len.get())).min(u64::from(TEXT_MAX.get()));
-        input.read(Bytes::new(body), Bytes::new(there as u32), &mut bytes)?;
+        let there = (to - body).min(len).min(Bytes::new(u64::from(TEXT_MAX.get())));
+        input.read(body, Bytes::new(there.get() as u32), &mut bytes)?;
         if let Some(value) = text(id, &bytes) {
             tags.put(name, &value);
         }
-        at = body.saturating_add(u64::from(len.get()));
+        at = body.saturating_add(len);
     }
     Ok(())
 }
