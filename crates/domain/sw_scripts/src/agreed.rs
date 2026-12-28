@@ -1,6 +1,8 @@
 //! What the person agreed that play starts (SCR-13), kept on this PC and never in a project, so no project brings its own
 //! agreement.
 
+// TODO(SCR-13): hold the scripts that came with a project until the person agrees.
+
 use super::texts::{self, List, Place};
 use super::{Reply, ScriptHost, ScriptsArea};
 use sw_script_api::ScriptId;
