@@ -1,12 +1,13 @@
 //! Short sound clips written as WAV and FLAC files, for the tests of the code that opens and plays sound files (FILE-2)
 //! and finds the bursts in them (TL-15).
 //!
-//! A test makes the clip it reads, so no recording is ever committed.
+//! A test makes the clip it reads, so no recording is ever committed. The clips of [ogg] are tones an encoder wrote.
 
 use std::io;
 use std::path::Path;
 
 mod flac;
+pub mod ogg;
 
 /// A mono integer PCM clip: its rate and the width of a sample.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]

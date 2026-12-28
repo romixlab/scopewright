@@ -147,7 +147,7 @@ pub(crate) fn is_report(file: &std::path::Path) -> bool {
 }
 
 /// The endings of the files a session opens: a project, and the sounds of [PickKind::Audio].
-const OPENED: [&str; 3] = ["wwt", "wav", "flac"];
+const OPENED: [&str; 6] = ["wwt", "wav", "flac", "ogg", "oga", "opus"];
 
 /// Whether a drop of `file` opens it, by its name: a project, a sound file or a bug report.
 pub fn opens(file: &std::path::Path) -> bool {

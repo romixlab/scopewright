@@ -1,6 +1,6 @@
 [package]
 name = "sw_sound"
-description = "Sound files (WAV, FLAC) read in pure Rust onto a series track of a tape, and such a track read back as sound to play"
+description = "Sound files (WAV, FLAC, Ogg) read in pure Rust onto a series track of a tape, and such a track read back as sound to play"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -31,6 +31,10 @@ ww_tape = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
+# Opus and Vorbis in Ogg files (FILE-2)
+sw_ogg = { workspace = true }
+# what a sound file is read from
+symphonia-core = { workspace = true }
 ww_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]

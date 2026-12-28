@@ -37,7 +37,7 @@ count or measure once, `capture.measure` needs no analysis.
 {"tool":"execute","arguments":{"path":"session.analyses.drop","args":{"track":"TRACK","kind":"Rate","lane":0}}}
 ```
 
-6. A sound: FILE is the path of a WAV or FLAC file. The answer names the job that reads it; the track is there once
+6. A sound: FILE is the path of a WAV, FLAC, Ogg or Opus file (`.ogg`, `.oga`, `.opus`; Opus or Vorbis). The answer names the job that reads it; the track is there once
    `session.jobs.one` says `Done`. `Ask` reads no large file at once: it answers `SpillAsked`; `First` in its place moves the session to disk, then reads.
 
 ```json

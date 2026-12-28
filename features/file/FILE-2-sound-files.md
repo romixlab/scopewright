@@ -2,9 +2,11 @@
 id: FILE-2
 title: Sound files
 status: done
-summary: A WAV or FLAC file opens as a run of tape 1 or of a tape of its own, read in pure Rust.
+summary: A WAV, FLAC, Opus or Ogg Vorbis file opens as a run of tape 1 or of a tape of its own, read in pure Rust.
 code:
   - crates/domain/sw_sound/src/write.rs
+  - crates/domain/sw_sound/src/file.rs
+  - crates/domain/sw_ogg/src
   - crates/domain/sw_commands/src/sound.rs
   - crates/domain/sw_session/src/file.rs
   - crates/domain/sw_sound/src/track.rs
@@ -16,14 +18,17 @@ code:
   - crates/ui/sw_session_ui/src/open
 tests:
   - crates/domain/sw_sound/tests/it
+  - crates/domain/sw_ogg/tests/it
+  - fuzz/fuzz_targets/ogg.rs
   - crates/tests/sw_commands_tests/tests/it/sound.rs
+  - crates/tests/sw_commands_tests/tests/it/ogg.rs
   - crates/ui/sw_timeline_ui/tests/it/sound.rs
   - crates/tests/sw_commands_tests/tests/it/import.rs
   - crates/product/scopewright/tests/it/import.rs
 related: [PLAT-8, AI-9]
 ---
 
-A WAV or FLAC file opens as a run of tape 1, or of a tape of its own (PLAT-8), read in pure Rust: no FFmpeg, no C.
+A WAV or FLAC file, or an Ogg file of Opus or Vorbis, opens as a run of tape 1, or of a tape of its own (PLAT-8), read in pure Rust: no FFmpeg, no C.
 
 - Done: `session.tapes.open_sound` reads the file through eventfull's symphonia reader and writes its samples as the
   file stores them, 16-bit, 32-bit or float, on a series track of a new run, from the time given or now. The store
@@ -48,3 +53,12 @@ A WAV or FLAC file opens as a run of tape 1, or of a tape of its own (PLAT-8), r
   `sw_commands_tests/tests/it/import.rs`.
 - Done: the app asks on the bottom bar: Spill first, Keep in RAM or Don't open. The read shows among the bar's jobs
   with its progress; Cancel there cancels the job (`sw_session_ui/src/open`). Tests: `scopewright/tests/it/import.rs`.
+- Done: Opus and Vorbis in Ogg files (`.ogg`, `.oga`, `.opus`) open the same way, as floats, up to 8 channels in the
+  order of a WAV file. The Opus pre-skip and the padding at the end are left out and the Opus output gain is applied.
+  A page with a wrong checksum is left out, with silence in its place; a cut file gives its good part. The job then
+  ends in the phase `read, but ...` and the app's notice says it. Of several sounds in a row the first is read. Any
+  other codec in Ogg is refused. The date of such a file is that of its last change: its `DATE` tag shows, but does not
+  place it (`sw_ogg/src`, `sw_sound/src/file.rs`). Decoders: `opuscule` and `symphonia-codec-vorbis`, without C and
+  unsafe code. The setup of a Vorbis stream is checked first, for the decoder panics on a few that no encoder writes
+  (`sw_ogg/src/setup.rs`). Tests: `sw_ogg/tests/it`, the fuzz target `ogg`, `sw_commands_tests/tests/it/ogg.rs`,
+  `scopewright/tests/it/open.rs`.

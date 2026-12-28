@@ -64,7 +64,7 @@ async fn picked(mut dialog: rfd::AsyncFileDialog, suggested: &Path) -> Option<Pa
 fn spec(kind: PickKind) -> (&'static str, &'static str, &'static [&'static str]) {
     match kind {
         PickKind::Project => ("Open a project or a bug report", "Projects and reports", &["wwt", "zip"]),
-        PickKind::Audio => ("Import an audio file", "Sound files", &["wav", "flac"]),
+        PickKind::Audio => ("Import an audio file", "Sound files", &["wav", "flac", "ogg", "oga", "opus"]),
         PickKind::Data => ("Import a data file", "Tables", &["csv", "tsv", "tab", "txt", "dat", "asc", "ngs"]),
         PickKind::File => ("Keep a file in the project", "All files", &["*"]),
     }
@@ -77,6 +77,6 @@ mod tests {
     #[test]
     fn open_asks_for_a_project_or_a_report_import_audio_asks_for_sound_files() {
         assert_eq!(spec(PickKind::Project).2, &["wwt", "zip"]);
-        assert_eq!(spec(PickKind::Audio).2, &["wav", "flac"]);
+        assert_eq!(spec(PickKind::Audio).2, &["wav", "flac", "ogg", "oga", "opus"]);
     }
 }

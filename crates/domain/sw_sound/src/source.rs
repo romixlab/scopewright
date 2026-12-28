@@ -2,9 +2,10 @@
 //! length, its container and codec, and its tags, as the application item of the run's record; and the text a sound
 //! track's lane shows of it.
 
+use crate::SoundFile;
 use crate::write::samples;
 use eventfull_core::{RunRecordOwned, TypedItemOwned};
-use eventfull_symphonia::{Encoding, SoundFile};
+use eventfull_symphonia::Encoding;
 use sw_items::ITEMS_CRATE;
 use sw_items::sound::{
     FORMAT_NAME_MAX, SOUND_SOURCE_PATH, SampleFormat, SoundSourceOwned, SoundTagOwned, TAG_NAME_MAX, TAG_VALUE_MAX, TAGS_MAX,
@@ -148,10 +149,11 @@ fn depth(source: &SoundSourceOwned) -> String {
     format!("{}-bit", bits.unwrap_or(width))
 }
 
-/// A container by the name a person knows it by: `wave` is `WAV`; any other in capitals.
+/// A container by the name a person knows it by: `wave` is `WAV`, `ogg` is `Ogg`; any other in capitals.
 fn container_name(container: &str) -> String {
     match container {
         "wave" => "WAV".to_owned(),
+        "ogg" => "Ogg".to_owned(),
         other => other.to_uppercase(),
     }
 }

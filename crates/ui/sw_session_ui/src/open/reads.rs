@@ -5,7 +5,7 @@
 use crate::notice::Notice;
 use std::path::PathBuf;
 use sw_api::sw_api_types::RunId;
-use sw_api::sw_session_api::{JOBS_MAX, JobId, JobInfoOwned, JobStateOwned, OpenedFile};
+use sw_api::sw_session_api::{JOBS_MAX, JobId, JobInfoOwned, JobStateOwned, OpenedFile, READ_BUT};
 use ve_theme::Tone;
 
 /// Most reads followed at once: the session runs no more jobs.
@@ -71,7 +71,7 @@ impl Reads {
             Ok(info) => {
                 let read = self.list.remove(at);
                 let glide = (read.glides && info.state == JobStateOwned::Done).then_some(read.opened.run);
-                Some((ended(&read, info.state), glide))
+                Some((ended(&read, info), glide))
             }
             Err(error) => {
                 let read = self.list.remove(at);
@@ -82,10 +82,14 @@ impl Reads {
     }
 }
 
-/// The notice of `read`, ended as `state`.
-fn ended(read: &Read, state: JobStateOwned) -> Notice {
+/// The notice of `read`, ended as `info` says.
+fn ended(read: &Read, info: JobInfoOwned) -> Notice {
     let name = super::name(&read.file);
-    let (tone, text) = match state {
+    let missing = info.phase.as_str().strip_prefix(READ_BUT);
+    if let (JobStateOwned::Done, Some(missing)) = (&info.state, missing) {
+        return Notice::new(Tone::Warn, format!("Opened {name}, but {missing}"));
+    }
+    let (tone, text) = match info.state {
         JobStateOwned::Done if read.opened.offer_own_tape => (
             Tone::Good,
             format!("Opened {name} on tape 1; it is large, `extract_tape` gives it a tape of its own"),

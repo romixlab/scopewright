@@ -164,6 +164,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_looks`](crates/domain/sw_looks) | domain | The looks of the open projects at work: scripts that show the items of tracks, each on a thread of its own, their answers kept |
 | [`sw_modules`](crates/domain/sw_modules) | domain | The modules in use, of every contract: what each offers, and how one is started, the app's own or a program |
 | [`sw_net`](crates/domain/sw_net) | domain | Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters |
+| [`sw_ogg`](crates/domain/sw_ogg) | domain | Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted |
 | [`sw_pcap`](crates/domain/sw_pcap) | domain | pcap and pcapng files read into a track of frames |
 | [`sw_pictures`](crates/domain/sw_pictures) | domain | Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes |
 | [`sw_places`](crates/domain/sw_places) | domain | The places of data outside a project: what this PC keeps for every project, the folders and projects attached, and copies to and from a project |
@@ -186,7 +187,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_scripts`](crates/domain/sw_scripts) | domain | The scripts of the open projects as the commands serve them: their texts, checks and runs, what the person typed, and what they leave on at their end |
 | [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file |
 | [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills |
-| [`sw_sound`](crates/domain/sw_sound) | domain | Sound files (WAV, FLAC) read in pure Rust onto a series track of a tape, and such a track read back as sound to play |
+| [`sw_sound`](crates/domain/sw_sound) | domain | Sound files (WAV, FLAC, Ogg) read in pure Rust onto a series track of a tape, and such a track read back as sound to play |
 | [`sw_sound_take`](crates/domain/sw_sound_take) | domain | A sound card's capture stream recorded onto a run of its own, on a thread of its own |
 | [`sw_spi`](crates/domain/sw_spi) | domain | SPI buses: the frames a monitor saw, told as text |
 | [`sw_step_run`](crates/domain/sw_step_run) | domain | A step of any module run on tables in memory, with its progress, a stop and a limit of memory |
@@ -253,7 +254,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_panel_testkit`](crates/tests/sw_panel_testkit) | tests | Portwright's mock in a session and a panel opened on it by its kind, for the tests of the device panels |
 | [`sw_py_testkit`](crates/tests/sw_py_testkit) | tests | Small made projects written to a folder, whole, damaged and unfinished, for the tests of what reads a project without the app |
 | [`sw_record_testkit`](crates/tests/sw_record_testkit) | tests | A session with a sound card, a power meter and a bus, all fakes a test feeds, for the tests of the inputs and the Record panel |
-| [`sw_sound_testkit`](crates/tests/sw_sound_testkit) | tests | Short sound clips written as WAV files, for the tests of the code that opens and plays sound files |
+| [`sw_sound_testkit`](crates/tests/sw_sound_testkit) | tests | Short sound clips, written as WAV and FLAC files or encoded in Ogg files, for the tests of the code that opens and plays sound files |
 | [`sw_ui_testkit`](crates/tests/sw_ui_testkit) | tests | The headless UI harness: a window with the app's theme, fixed build info, image snapshots |
 | [`sw_web_testkit`](crates/tests/sw_web_testkit) | tests | The web build's harness in headless browsers: a stand-in of a device's start page, and what watches the app's canvas |
 <!-- /spirit-level:crates -->

@@ -12,7 +12,7 @@ allow = [
     "CDLA-Permissive-2.0",            # webpki-roots: Mozilla's CA list, for the update check's TLS (PLAT-48)
     "ISC",
     "MIT",
-    "MPL-2.0",                        # colored, through egui_kittest's snapshot diff (tests only)
+    "MPL-2.0",                        # symphonia and opuscule, which read sound files (FILE-2); colored, in tests only
     "OFL-1.1",                        # egui's fonts
     "Ubuntu-font-1.0",                # egui's fonts
     "Unicode-3.0",

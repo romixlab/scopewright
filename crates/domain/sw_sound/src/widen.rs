@@ -2,7 +2,6 @@
 //! bit (FILE-10): a track widened for a file placed onto it keeps every sample of its runs.
 
 use crate::SoundError;
-use eventfull_symphonia::{FileSample, SoundFile};
 
 /// Full scale of a 16-bit sample: 2^15.
 const FULL_16: f32 = 32_768.0;
@@ -74,12 +73,6 @@ pub(crate) trait Blocks<T> {
     /// Replaces `out` with the next block, the channels of each sample interleaved: the index of its first sample, or
     /// `None` past the last block.
     fn next_block(&mut self, out: &mut Vec<T>) -> Result<Option<u64>, SoundError>;
-}
-
-impl<T: FileSample> Blocks<T> for SoundFile {
-    fn next_block(&mut self, out: &mut Vec<T>) -> Result<Option<u64>, SoundError> {
-        Ok(Self::next_block(self, out)?)
-    }
 }
 
 #[cfg(test)]

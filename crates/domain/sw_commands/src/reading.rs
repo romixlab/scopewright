@@ -7,6 +7,8 @@
 //!
 //! A session asked to spill first moves its data to disk before the samples go in, so RAM holds only the store's
 //! pieces in flight. `session.jobs.cancel` stops the read between blocks; a read cancelled or failed drops its run.
+//!
+//! A damaged file gives its good part: the phase the job ends in says what is missing.
 
 use crate::marks;
 use crate::sound::{Found, NOT_OPENED, Start};
@@ -19,9 +21,9 @@ use sw_capture::{Tick, TickSpan};
 use sw_items::tape::FILE_NAME_MAX;
 use sw_jobs::{Ended, Stop};
 use sw_session::{FileRun, Joins, TapeError};
-use sw_session_api::{ChangeKind, JOBS_MAX, JobId, SessionError};
+use sw_session_api::{ChangeKind, JOBS_MAX, JobId, READ_BUT, SessionError};
 use sw_session_host::calls::{connection, tape_error};
-use sw_sound::{SoundError, Stored, TrackSound};
+use sw_sound::{SoundError, SoundFile, Stored, TrackSound};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -161,6 +163,7 @@ fn read(session: &Arc<Session>, (plan, actor): (Plan, ActorId), mut run: Unjoine
     match placed {
         Ok(_) => {
             sw_jobs::fill(session, actor);
+            tell_missing(session, job, &sound);
             end(session, job, Ended::Done);
         }
         Err(error) => Halt::Tape(error).end(session, job),
@@ -261,6 +264,14 @@ fn permille(written: Count<Sample, u64>, total: Option<Count<Sample, u64>>) -> D
 fn progress(session: &Session, job: JobId, done: Done, phase: &str) {
     session.work.jobs().progress(job, done.unbounded(), phase);
     session.note(ChangeKind::Jobs);
+}
+
+/// Says in the phase of `job` what of `sound`, read to its end, is missing; nothing for a whole file.
+fn tell_missing(session: &Session, job: JobId, sound: &SoundFile) {
+    if let Some(missing) = sound.missing() {
+        marks::sound_incomplete(&missing);
+        progress(session, job, Done::bounded(1000), &format!("{READ_BUT}{missing}"));
+    }
 }
 
 /// Ends job `job` as `ended`.

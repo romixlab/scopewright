@@ -1,0 +1,28 @@
+[package]
+name = "sw_ogg"
+description = "Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# samples, bytes and rates counted in types
+exact_units = { workspace = true, features = ["counting", "information", "time"] }
+# the output gain of an Opus file, the same bits on every machine
+libm = { workspace = true }
+# the packets of Opus; its math from libm, the same bits on every machine
+opuscule = { workspace = true, features = ["libm"] }
+# the packets of Vorbis
+symphonia-codec-vorbis = { workspace = true }
+# the checksum of a page, and the types the Vorbis decoder takes
+symphonia-core = { workspace = true }
+
+[dev-dependencies]
+sw_sound_testkit = { workspace = true }
+
+[lints]
+workspace = true

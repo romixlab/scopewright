@@ -1,0 +1,395 @@
+//! The setup header of a Vorbis stream, checked before the decoder reads it.
+//!
+//! The decoder checks most of a setup itself. It panics on a few that no encoder writes, and takes 16 MiB for each of up
+//! to 256 codebooks. So this walks the header by the Vorbis I specification, section 4.2.4, and refuses those.
+
+use crate::OggError;
+use exact_units::Count;
+use exact_units::units::{Bit, Item};
+
+/// The magic of a setup header.
+pub(crate) const MAGIC: &[u8] = b"\x05vorbis";
+/// Most numbers all codebooks hold together: 32 MiB as the decoder keeps them.
+const NUMBERS_MAX: Count<Item, u64> = Count::new(1 << 23);
+/// Most entries of a codebook the decoder reads.
+const ENTRIES_MAX: u32 = 1 << 17;
+/// Most entries of a codebook that gives the points of a floor; a point is below 256.
+const POINT_ENTRIES_MAX: u32 = 1 << 12;
+/// The longest codeword.
+const CODEWORD_BITS_MAX: u32 = 32;
+
+/// A header that ends before its last field.
+const SHORT: OggError = OggError::Header("its setup ends early");
+
+/// The bits of a header, the lowest of each byte first.
+struct Fields<'a> {
+    bytes: &'a [u8],
+    /// The next bit.
+    at: Count<Bit, u64>,
+}
+
+impl Fields<'_> {
+    /// The next `width` bits as a number, at most 32.
+    fn take(&mut self, width: u32) -> Result<u32, OggError> {
+        let from = self.at.get();
+        self.pass(u64::from(width))?;
+        let first = usize::try_from(from / 8).unwrap_or(usize::MAX);
+        let bytes = self.bytes.get(first..).unwrap_or_default().iter().take(5);
+        let word = bytes.enumerate().fold(0u64, |word, (k, byte)| word | u64::from(*byte) << (8 * k));
+        let mask = (1u64 << width) - 1;
+        Ok(u32::try_from((word >> (from % 8)) & mask).unwrap_or(u32::MAX))
+    }
+
+    /// Whether the next bit is set.
+    fn flag(&mut self) -> Result<bool, OggError> {
+        Ok(self.take(1)? == 1)
+    }
+
+    /// Passes `width` bits.
+    fn pass(&mut self, width: u64) -> Result<(), OggError> {
+        let end = self.at.get().saturating_add(width);
+        if end > (self.bytes.len() as u64).saturating_mul(8) {
+            return Err(SHORT);
+        }
+        self.at = Count::new(end);
+        Ok(())
+    }
+}
+
+/// Bits that hold `value`.
+const fn width_of(value: u32) -> u32 {
+    u32::BITS - value.leading_zeros()
+}
+
+/// Checks the setup header `packet` of a stream of `channels`.
+///
+/// # Errors
+///
+/// [OggError::Header] for a header that ends early, takes too much memory or that the decoder cannot take.
+pub(crate) fn check(packet: &[u8], channels: u8) -> Result<(), OggError> {
+    let bytes = packet.strip_prefix(MAGIC).ok_or(OggError::Header("its setup is missing"))?;
+    let mut fields = Fields { bytes, at: Count::new(0) };
+    let books = codebooks(&mut fields)?;
+    // times: placeholders of 16 bits each
+    let times = fields.take(6)? + 1;
+    fields.pass(u64::from(times) * 16)?;
+    for _ in 0..=fields.take(6)? {
+        floor(&mut fields, &books)?;
+    }
+    let mut are_joined = Vec::new();
+    for _ in 0..=fields.take(6)? {
+        are_joined.push(residue(&mut fields)?);
+    }
+    for _ in 0..=fields.take(6)? {
+        mapping(&mut fields, channels, &are_joined)?;
+    }
+    Ok(())
+}
+
+/// Walks the codebooks: the entries of each.
+fn codebooks(fields: &mut Fields<'_>) -> Result<Vec<u32>, OggError> {
+    let mut books = Vec::new();
+    let mut numbers = 0u64;
+    for _ in 0..=fields.take(8)? {
+        let (entries, held) = codebook(fields)?;
+        books.push(entries);
+        numbers = numbers.saturating_add(held);
+        if numbers > NUMBERS_MAX.get() {
+            return Err(OggError::Header("its codebooks take too much memory"));
+        }
+    }
+    Ok(books)
+}
+
+/// Walks a codebook: its entries, and the numbers the decoder keeps of it.
+fn codebook(fields: &mut Fields<'_>) -> Result<(u32, u64), OggError> {
+    if fields.take(24)? != 0x56_43_42 {
+        return Err(OggError::Header("a codebook has no mark"));
+    }
+    let dimensions = fields.take(16)?;
+    let entries = fields.take(24)?;
+    if dimensions == 0 || entries > ENTRIES_MAX {
+        return Err(OggError::Header("a codebook has no size the decoder takes"));
+    }
+    if fields.flag()? {
+        ordered_codewords(fields, entries)?;
+    } else {
+        codewords(fields, entries)?;
+    }
+    let held = match fields.take(4)? {
+        0 => 0,
+        kind @ (1 | 2) => {
+            // the least value and the step
+            fields.pass(64)?;
+            let width = fields.take(4)? + 1;
+            fields.pass(1)?;
+            let numbers = u64::from(entries) * u64::from(dimensions);
+            let written = if kind == 1 {
+                u64::from(steps(entries, dimensions))
+            } else {
+                numbers
+            };
+            fields.pass(written * u64::from(width))?;
+            numbers
+        }
+        _ => return Err(OggError::Header("a codebook is of no known kind")),
+    };
+    Ok((entries, u64::from(entries) + held))
+}
+
+/// Walks the lengths of `entries` codewords, one each.
+fn codewords(fields: &mut Fields<'_>, entries: u32) -> Result<(), OggError> {
+    if !fields.flag()? {
+        return fields.pass(u64::from(entries) * 5);
+    }
+    for _ in 0..entries {
+        if fields.flag()? {
+            fields.pass(5)?;
+        }
+    }
+    Ok(())
+}
+
+/// Walks the lengths of `entries` codewords written as how many there are of each length. The decoder panics on a length
+/// past [CODEWORD_BITS_MAX].
+fn ordered_codewords(fields: &mut Fields<'_>, entries: u32) -> Result<(), OggError> {
+    let first = fields.take(5)? + 1;
+    let mut left = entries;
+    for _ in first..=CODEWORD_BITS_MAX {
+        let here = fields.take(width_of(left))?;
+        left = left.checked_sub(here).ok_or(OggError::Header("a codebook has too many codewords"))?;
+        if left == 0 {
+            return Ok(());
+        }
+    }
+    Err(OggError::Header("a codeword is too long"))
+}
+
+/// The largest number whose power `dimensions` is at most `entries`.
+fn steps(entries: u32, dimensions: u32) -> u32 {
+    let fits = |n: &u32| n.checked_pow(dimensions).is_some_and(|power| power <= entries);
+    if dimensions == 1 {
+        return entries;
+    }
+    // at two dimensions and ENTRIES_MAX entries it is 362
+    (1..=entries).take_while(fits).last().unwrap_or(0)
+}
+
+/// Walks a floor. The decoder divides by zero where a point stands on the first one.
+fn floor(fields: &mut Fields<'_>, books: &[u32]) -> Result<(), OggError> {
+    match fields.take(16)? {
+        1 => {}
+        0 => return Err(OggError::Header("its floors are of the kind 0, which no encoder in use writes")),
+        _ => return Err(OggError::Header("a floor is of no known kind")),
+    }
+    let mut partitions = Vec::new();
+    for _ in 0..fields.take(5)? {
+        partitions.push(fields.take(4)?);
+    }
+    let mut points = Vec::new();
+    let classes = partitions.iter().max().map_or(0, |most| most + 1);
+    for _ in 0..classes {
+        points.push(floor_class(fields, books)?);
+    }
+    // the multiplier
+    fields.pass(2)?;
+    let width = fields.take(4)?;
+    for class in partitions {
+        let here = usize::try_from(class).ok().and_then(|class| points.get(class)).copied().unwrap_or(0);
+        for _ in 0..here {
+            if fields.take(width)? == 0 {
+                return Err(OggError::Header("a floor has two points in one place"));
+            }
+        }
+    }
+    Ok(())
+}
+
+/// Walks a class of a floor's partitions: how many points each partition of it has.
+fn floor_class(fields: &mut Fields<'_>, books: &[u32]) -> Result<u32, OggError> {
+    let points = fields.take(3)? + 1;
+    let choices = fields.take(2)?;
+    if choices > 0 {
+        fields.pass(8)?;
+    }
+    for _ in 0..1u32 << choices {
+        // the number of a codebook and one more; 0 is none
+        let book = usize::try_from(fields.take(8)?).unwrap_or(usize::MAX);
+        let entries = book.checked_sub(1).and_then(|book| books.get(book));
+        if entries.is_some_and(|entries| *entries > POINT_ENTRIES_MAX) {
+            return Err(OggError::Header("a floor has points out of reach"));
+        }
+    }
+    Ok(points)
+}
+
+/// Walks a residue: whether it holds its channels joined, the kind 2.
+fn residue(fields: &mut Fields<'_>) -> Result<bool, OggError> {
+    let kind = fields.take(16)?;
+    if kind > 2 {
+        return Err(OggError::Header("a residue is of no known kind"));
+    }
+    // begin, end and the size of a partition
+    fields.pass(72)?;
+    let classes = fields.take(6)? + 1;
+    fields.pass(8)?;
+    let mut books = 0u32;
+    for _ in 0..classes {
+        let low = fields.take(3)?;
+        let high = if fields.flag()? { fields.take(5)? } else { 0 };
+        books += low.count_ones() + high.count_ones();
+    }
+    fields.pass(u64::from(books) * 8)?;
+    Ok(kind == 2)
+}
+
+/// Walks a mapping of `channels` onto the residues, of which `are_joined` says which join their channels. The decoder
+/// takes the wrong channels, or panics, where a joined residue holds two channels and the first is not channel 0.
+fn mapping(fields: &mut Fields<'_>, channels: u8, are_joined: &[bool]) -> Result<(), OggError> {
+    if fields.take(16)? != 0 {
+        return Err(OggError::Header("a mapping is of no known kind"));
+    }
+    let submaps = if fields.flag()? { fields.take(4)? + 1 } else { 1 };
+    if fields.flag()? {
+        let pairs = u64::from(fields.take(8)?) + 1;
+        fields.pass(pairs * 2 * u64::from(width_of(u32::from(channels.saturating_sub(1)))))?;
+    }
+    fields.pass(2)?;
+    let mut submap_of = Vec::new();
+    for _ in 0..channels {
+        submap_of.push(if submaps > 1 { fields.take(4)? } else { 0 });
+    }
+    for submap in 0..submaps {
+        // a placeholder and the floor
+        fields.pass(16)?;
+        let residue = usize::try_from(fields.take(8)?).unwrap_or(usize::MAX);
+        let is_pair = submap_of.iter().filter(|of| **of == submap).count() == 2;
+        let is_first = submap_of.first() == Some(&submap);
+        if is_pair && !is_first && are_joined.get(residue) == Some(&true) {
+            return Err(OggError::Header("its channels are joined in a way that is not read"));
+        }
+    }
+    Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{CODEWORD_BITS_MAX, Fields, MAGIC, OggError, check, steps};
+    use exact_units::Count;
+
+    /// Writes fields as a header holds them, the lowest bit first.
+    #[derive(Default)]
+    struct Writer(Vec<bool>);
+
+    impl Writer {
+        fn put(&mut self, fields: &[(u32, u32)]) -> &mut Self {
+            for (value, width) in fields {
+                self.0.extend((0..*width).map(|k| value >> k & 1 == 1));
+            }
+            self
+        }
+
+        fn packet(&self) -> Vec<u8> {
+            let bytes = self.0.chunks(8).map(|bits| bits.iter().rev().fold(0, |byte, bit| byte << 1 | u8::from(*bit)));
+            MAGIC.iter().copied().chain(bytes).collect()
+        }
+    }
+
+    /// A codebook of `entries`, a power of two, all codewords as long, that holds `dimensions` numbers an entry.
+    fn book(to: &mut Writer, (entries, dimensions): (u32, u32)) {
+        let width = u32::BITS - entries.leading_zeros();
+        to.put(&[
+            (0x56_43_42, 24),
+            (dimensions, 16),
+            (entries, 24),
+            (1, 1),
+            (width - 2, 5),
+            (entries, width),
+        ]);
+        // the kind 1, whose numbers are few, each of 1 bit
+        to.put(&[(1, 4), (0, 32), (0, 32), (0, 4), (0, 1)]);
+        to.put(&vec![(0, 1); steps(entries, dimensions) as usize]);
+    }
+
+    /// A setup of one floor whose one partition has a point at `point`, a joined residue, and a mapping of two submaps
+    /// onto four channels, `second` of them on the second.
+    fn setup(point: u32, second: [u32; 4]) -> Vec<u8> {
+        let mut to = Writer::default();
+        to.put(&[(0, 8)]);
+        book(&mut to, (4, 2));
+        to.put(&[(0, 6), (0, 16)]);
+        to.put(&[(0, 6), (1, 16), (1, 5), (0, 4), (0, 3), (0, 2), (1, 8), (0, 2), (4, 4), (point, 4)]);
+        to.put(&[(0, 6), (2, 16), (0, 24), (8, 24), (1, 24), (0, 6), (0, 8), (0, 3), (0, 1)]);
+        to.put(&[(0, 6), (0, 16), (1, 1), (1, 4), (0, 1), (0, 2)]);
+        to.put(&second.map(|submap| (submap, 4)));
+        to.put(&[(0, 24), (0, 24)]);
+        to.packet()
+    }
+
+    fn why(packet: &[u8], channels: u8) -> &'static str {
+        match check(packet, channels) {
+            Err(OggError::Header(why)) => why,
+            other => panic!("{other:?}"),
+        }
+    }
+
+    #[test]
+    fn fields_are_read_from_the_lowest_bit() {
+        let mut fields = Fields { bytes: &[0b1010_0101, 0xff, 0, 0x80, 1], at: Count::new(0) };
+        assert_eq!(fields.take(3).expect("there"), 0b101);
+        assert_eq!(fields.take(32).expect("there"), 0b0011_0000_0000_0000_0001_1111_1111_0100);
+        assert_eq!(fields.take(0).expect("nothing to read"), 0);
+        assert!(fields.take(6).is_err(), "5 bits are left");
+    }
+
+    #[test]
+    fn a_setup_is_walked_to_its_end() {
+        assert!(check(&setup(3, [0, 0, 0, 1]), 4).is_ok());
+        let cut = setup(3, [0, 0, 0, 1]);
+        assert_eq!(why(cut.get(..cut.len() - 4).expect("within"), 4), "its setup ends early");
+        assert_eq!(why(b"\x05vorbis", 1), "its setup ends early");
+        assert_eq!(why(b"\x03vorbis", 1), "its setup is missing");
+    }
+
+    #[test]
+    fn a_setup_the_decoder_panics_on_is_refused() {
+        assert_eq!(why(&setup(0, [0, 0, 0, 1]), 4), "a floor has two points in one place");
+        assert_eq!(why(&setup(3, [0, 0, 1, 1]), 4), "its channels are joined in a way that is not read");
+        let mut long = Writer::default();
+        long.put(&[
+            (0, 8),
+            (0x56_43_42, 24),
+            (1, 16),
+            (2, 24),
+            (1, 1),
+            (CODEWORD_BITS_MAX - 1, 5),
+            (1, 2),
+            (1, 1),
+        ]);
+        assert_eq!(why(&long.packet(), 1), "a codeword is too long");
+    }
+
+    #[test]
+    fn codebooks_that_take_too_much_memory_are_refused() {
+        let mut to = Writer::default();
+        to.put(&[(255, 8)]);
+        for _ in 0..8 {
+            book(&mut to, (1 << 17, 16));
+        }
+        assert_eq!(why(&to.packet(), 1), "its codebooks take too much memory");
+    }
+
+    #[test]
+    fn the_steps_of_a_codebook_are_the_whole_root_of_its_entries() {
+        for (entries, dimensions, root) in [
+            (81, 4, 3),
+            (80, 4, 2),
+            (1 << 17, 1, 1 << 17),
+            (1 << 17, 2, 362),
+            (3, 32, 1),
+            (0, 2, 0),
+        ] {
+            assert_eq!(steps(entries, dimensions), root, "{entries} entries of {dimensions}");
+        }
+    }
+}

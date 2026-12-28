@@ -5422,6 +5422,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "opuscule"
+version = "0.2.2"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "418827b94acaa183462024021324b6e733086466375604eb60e584c7acd4462c"
+dependencies = [
+ "libm",
+]
+
+[[package]]
 name = "orbclient"
 version = "0.3.55"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -9383,6 +9392,18 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_ogg"
+version = "0.37.0-beta.2"
+dependencies = [
+ "exact_units",
+ "libm",
+ "opuscule",
+ "sw_sound_testkit",
+ "symphonia-codec-vorbis",
+ "symphonia-core",
+]
+
+[[package]]
 name = "sw_panel_testkit"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -10375,7 +10396,9 @@ dependencies = [
  "sw_capture",
  "sw_describe",
  "sw_items",
+ "sw_ogg",
  "sw_sound_testkit",
+ "symphonia-core",
  "tempfile",
  "ww_api",
  "ww_si",
@@ -10870,6 +10893,17 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "e04ba75686acbe43542fdd374571195f0530c0b7785ca25cc6840e9c6c4b6eea"
 dependencies = [
  "log",
+ "symphonia-core",
+]
+
+[[package]]
+name = "symphonia-codec-vorbis"
+version = "0.6.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "73d90b4fcf796137cc683c538282804ff9629f8ad9dbfd881fcbba331ac4e986"
+dependencies = [
+ "log",
+ "symphonia-common",
  "symphonia-core",
 ]
 

@@ -20,7 +20,8 @@ One command opens a file by its extension; the app opens a file from the Timelin
 (Ctrl+O), the palette, and a drop on the window.
 
 - Done: `session.tapes.open_file(path, at, spill)` opens a project (`.wwt`) as `session.open` does, a sound (`.wav`,
-  `.flac`) as `session.tapes.open_sound` does on the gathering tape, and refuses another extension with `NotOpenable`.
+  `.flac`, `.ogg`, `.oga`, `.opus`) as `session.tapes.open_sound` does on the gathering tape, and refuses another
+  extension with `NotOpenable`.
   A sound starts at `at`, else at the origination time of its Broadcast WAV `bext` chunk, else now
   (`sw_commands/src/file.rs`, `sw_sound/src/bext.rs`). An agent's path stays in the app's folders (AI-9). Contract
   v24. Tests: `sw_commands_tests/tests/it/files.rs`, `sw_sound/tests/it`.
