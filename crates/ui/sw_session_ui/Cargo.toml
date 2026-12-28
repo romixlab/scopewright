@@ -36,6 +36,8 @@ rfd = { workspace = true }
 
 [dev-dependencies]
 futures-lite = { workspace = true }
+# the runtime a test steps by hand, `Runtime::manual`
+im_promise = { workspace = true, features = ["test-support"] }
 sw_actors = { workspace = true }
 sw_commands = { workspace = true }
 sw_session_host = { workspace = true }

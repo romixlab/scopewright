@@ -10395,6 +10395,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "egui",
  "futures-lite",
+ "im_promise",
  "rfd",
  "sw_actors",
  "sw_api",
