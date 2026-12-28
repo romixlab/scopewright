@@ -15,3 +15,8 @@ does, with no hub. `NetworkDevice::with_a_hole` sends
 one of its parts by the name alone, as firmware does whose API crate is not public.
 
 `SteeredNetworkDevice` has nothing but a clock, which runs and takes steer points: `steered` waits for the first one.
+
+`ArmedDevice` has levels a program arms through `ww_arming::Arming`: `motor`, `axis[0]`, `axis[1]` and `fan`. The
+generated server and `ww_device`'s table of armed levels answer, on a thread of its own and with no hub. A test arms and
+disarms a level under a program's name, and moves the clock past a deadline; no real time decides anything.
+`ArmedKind::Silent` is firmware that leaves the property `state` out.

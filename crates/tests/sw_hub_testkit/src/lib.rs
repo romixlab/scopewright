@@ -25,6 +25,7 @@ macro_rules! serve_generated {
 }
 pub(crate) use serve_generated;
 
+mod armed;
 mod device;
 mod network;
 mod old_firmware;
@@ -46,6 +47,7 @@ use ww_si::origins::DeviceMicros;
 use ww_si::units::Item;
 use ww_si::{Count, Secs, Timed};
 
+pub use armed::{ArmedDevice, ArmedKind, ArmedLevel};
 pub use network::NetworkDevice;
 pub use old_firmware::{OldDevice, OldNetworkDevice};
 pub use recorded::{RecordedDevice, Recording};
