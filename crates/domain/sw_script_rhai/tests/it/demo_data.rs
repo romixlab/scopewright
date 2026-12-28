@@ -15,6 +15,7 @@ use sw_api::sw_session_api::{Session as _, Tapes as _};
 use sw_api_types::{SessionId, SessionTime, TimeRange, TrackRef};
 use sw_capture::Captures;
 use sw_commands::{Commands, Served};
+use sw_script::Language;
 use sw_script_rhai::Rhai;
 use sw_session_host::{Clock as _, SystemClock, Threads};
 use sw_settings::project_keys::Base;
@@ -24,15 +25,15 @@ use ww_si::Nanos;
 use ww_snapshots::Resolver;
 
 /// The snapshots a build of this workspace sees, from its `Cargo.lock` only: a CAN frame's fields are read with them.
-static SNAPSHOTS: LazyLock<Resolver> = LazyLock::new(|| Resolver::offline(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")));
+pub(crate) static SNAPSHOTS: LazyLock<Resolver> = LazyLock::new(|| Resolver::offline(&Path::new(env!("CARGO_MANIFEST_DIR")).join("../../..")));
 /// How far a number of the script may be from that of the Rust scene: the rounding of its sums. The sound reaches about 0.8.
-const NUMBERS_OFF_MAX: f32 = 1e-5;
+pub(crate) const NUMBERS_OFF_MAX: f32 = 1e-5;
 /// Items of a page.
 const PAGE: u16 = 200;
 
 /// What a track is, but for its items.
 #[derive(Debug, PartialEq, Eq)]
-struct Shape {
+pub(crate) struct Shape {
     tape: String,
     name: String,
     /// How its items lie and what each is, with the unit and the lines of a sample.
@@ -42,31 +43,42 @@ struct Shape {
     reaches: Option<(i64, i64)>,
 }
 
-/// A demo opened in a process of its own.
-struct Demo {
-    served: Served,
+/// A process of its own with the setting `start.script_tour` on, whose scripts are in `language`, if it knows one.
+pub(crate) fn process(language: Option<Arc<dyn Language>>) -> Commands {
+    let clock = Arc::new(SystemClock::new());
+    let actors = Actors::new("roman", ActorSettings::default(), clock.now()).expect("the person joins");
+    let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+    let mut settings = Settings::default();
+    settings.start.script_tour = true;
+    commands.use_settings(Base::new(settings, &[]));
+    commands.set_snapshots(&SNAPSHOTS);
+    if let Some(language) = language {
+        commands.use_scripts(language, ScriptsSettings::default());
+    }
+    commands
+}
+
+/// The scenes of a demo in a process of its own.
+pub(crate) struct Demo {
+    pub(crate) served: Served,
     captures: Captures,
     /// When its first scene begins.
-    from: i64,
+    pub(crate) from: i64,
     /// The tracks of its scenes, by tape and name.
     tracks: Vec<(Shape, TrackRef)>,
 }
 
 impl Demo {
     /// One whose data a script makes, or the Rust scenes.
-    fn open(by_script: bool) -> Self {
-        let clock = Arc::new(SystemClock::new());
-        let actors = Actors::new("roman", ActorSettings::default(), clock.now()).expect("the person joins");
-        let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
-        let mut settings = Settings::default();
-        settings.start.script_tour = true;
-        commands.use_settings(Base::new(settings, &[]));
-        commands.set_snapshots(&SNAPSHOTS);
-        if by_script {
-            commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
-        }
+    pub(crate) fn open(by_script: bool) -> Self {
+        let commands = process(by_script.then(|| Arc::new(Rhai) as Arc<dyn Language>));
+        let id = block_on(commands.clone().served().session().demo(&person())).expect("the demo opens");
+        Self::of(&commands, id)
+    }
+
+    /// The scenes in the session `id` of `commands`.
+    pub(crate) fn of(commands: &Commands, id: SessionId) -> Self {
         let served = commands.clone().served();
-        let id: SessionId = block_on(served.session().demo(&person())).expect("the demo opens");
         let captures = commands.captures_of(id).expect("it is open");
         let mut demo = Self { served, captures, from: 0, tracks: Vec::new() };
         demo.find();
@@ -159,7 +171,7 @@ impl Demo {
 
 /// Holds `one` and `other` to the same tracks, whose numbers are at most `off_max` apart and whose levels and events are equal.
 #[track_caller]
-fn check_same(one: &Demo, other: &Demo, off_max: f32) {
+pub(crate) fn check_same(one: &Demo, other: &Demo, off_max: f32) {
     let shapes = |demo: &Demo| demo.tracks.iter().map(|(shape, _)| format!("{shape:?}")).collect::<Vec<_>>();
     assert_eq!(shapes(one), shapes(other));
     assert_eq!(one.tracks.len(), 7, "the lines, the sound, the two outputs with their filters, and the bus");

@@ -321,10 +321,16 @@ impl Scene {
         scene.commands.set_widget_kinds(sw_script::unasked::WIDGETS.iter().map(|kind| (*kind).to_owned()));
         scene.commands.use_tiler(scene.desk.clone());
         scene.desk.follow();
+        // a filter of CAN frames reads their identifiers with them
+        let snapshots = *locked(&process.snapshots);
+        *locked(&scene.commands.process.snapshots) = snapshots;
         let actors = &scene.commands.process.actors;
-        actors
+        let script = actors
             .join_script(SCRIPT, Connection::LOCAL, (NAME, Trust::Every), now)
             .map_err(|error| not_open(error.to_string()))?;
+        // the view of its own stage is the script's to move, also after the person scrolled in it
+        let session = scene.commands.process.focused();
+        session.view().follow(script, true).map_err(|error| not_open(error.to_string()))?;
         Ok(scene)
     }
 

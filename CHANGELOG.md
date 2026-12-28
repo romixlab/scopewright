@@ -288,6 +288,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A start page of one's own can move the view of its page and filter CAN frames by their identifiers (SCR-13).
 - `scopewright check` no longer says of a check that starts or ends just then that it did not run (SCR-13).
 - The start page's menu stays open, and takes its click, while the page's lanes come (SCR-13).
 - The Meter panel's lanes keep their values over a dongle restart, start empty and draw back flow below zero (PWR-2).

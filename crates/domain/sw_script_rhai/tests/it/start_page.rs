@@ -7,6 +7,8 @@ use std::sync::{Arc, Mutex};
 use sw_api::Scopewright as _;
 use sw_api::sw_capture_api::{Capture as _, TrackFilterOwned};
 use sw_api::sw_layouts_api::Layouts as _;
+use sw_api::sw_session_api::{Analyses as _, Session as _};
+use sw_api::sw_view_api::View as _;
 use sw_api_types::WidgetRefOwned;
 use sw_commands::{STAGE_TILES_MAX, STAGE_TRACKS_MAX, StageShown, StageState, StageStop, StartKeeper, StartStage};
 use sw_script_api::ScriptRunStateOwned;
@@ -111,6 +113,64 @@ fn the_page_to_begin_ones_own_from_passes_and_plays() {
     let beside = widget_of(&bench, &stage, &on);
     assert_eq!(beside.kind.as_str(), "xy-view");
     assert!(matches!(stage.state(), StageState::Plays(_)));
+}
+
+/// Moves the view over a track of its own, again and again.
+const MOVES: &str = r#"
+let start = now();
+let pace = #{ start: start, period: q("1 kHz"), channels: 1 };
+let line = capture.create_block_tracks(#{ tape: "Line", tracks: [#{ name: "line", holds: #{ Numbers: pace } }] });
+loop {
+    view.show(#{ start: now() - q("1 s"), end: now() }, line);
+    sleep(q("20 ms"));
+}
+"#;
+
+#[test]
+fn a_page_moves_the_view_of_its_stage_also_after_the_person_did() {
+    let bench = Bench::new();
+    let stage = play(&bench, MOVES);
+    let on = shown(&bench, &stage);
+    let served = on.commands.clone().served();
+    let moves = || {
+        stage.drawn();
+        if let StageState::Stopped(stop) = stage.state() {
+            panic!("it plays on: {stop:?}");
+        }
+        let view = block_on(served.view().get(&person())).expect("the view");
+        (view.visible.tracks.len() == 1).then_some(view.visible.range)
+    };
+    let first = bench.until(moves);
+    bench.until(|| moves().filter(|range| *range != first));
+    // as a scroll on the stage does
+    block_on(served.view().take_over(&person())).expect("the person moves it");
+    let there = bench.until(moves);
+    bench.until(|| moves().filter(|range| *range != there));
+}
+
+/// A track of CAN frames and a filter over their identifiers, which need the app's API snapshots.
+const FILTERS: &str = r#"
+let bus = capture.create_block_tracks(#{ tape: "Bus", tracks: [#{ name: "bus", holds: #{ CanFrames: q("500 kBd") } }] })[0];
+let filter = #{ field: "frame.id.Standard", above: 255.5, below: 271.5 };
+session.analyses.start(bus, (), #{ Filter: #{ filter: filter, label: "first" } });
+sleep(q("1 h"));
+"#;
+
+#[test]
+fn a_page_filters_frames_by_their_identifiers() {
+    let bench = Bench::new();
+    bench.commands.set_snapshots(&crate::demo_data::SNAPSHOTS);
+    let stage = play(&bench, FILTERS);
+    let on = shown(&bench, &stage);
+    bench.until(|| {
+        stage.drawn();
+        if let StageState::Stopped(stop) = stage.state() {
+            panic!("it plays on: {stop:?}");
+        }
+        let served = on.commands.clone().served();
+        let made = block_on(served.session().analyses().list(&person())).expect("the analyses");
+        (made.len() == 1).then_some(())
+    });
 }
 
 #[test]
