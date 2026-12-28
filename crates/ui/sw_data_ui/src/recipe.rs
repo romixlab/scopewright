@@ -1,11 +1,11 @@
 //! The panel of a recipe in a tile (DATA-20).
 
+use crate::entry_tile::{self, EntryTile};
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::{DataPathOwned, SessionId};
 use sw_panels::WidgetKind;
 use sw_recipe_ui::RecipePanel;
-use ve_theme::UiExt as _;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
 use ww_api::prelude::MaxLen;
@@ -55,6 +55,25 @@ impl RecipeWidget {
     }
 }
 
+impl EntryTile for RecipeWidget {
+    type Panel = RecipePanel;
+    const EMPTY: &'static str = "Open a recipe on the Data page, or choose Steps, then Several steps, at a table";
+    const DRAW: fn(&mut RecipePanel, &mut Ui) = RecipePanel::ui;
+    const TAKE_KEPT: fn(&mut RecipePanel) -> Option<DataPathOwned> = RecipePanel::take_kept;
+
+    fn has_entry(&self) -> bool {
+        self.path.is_some()
+    }
+
+    fn panel(&mut self) -> Option<&mut RecipePanel> {
+        self.panel.as_mut()
+    }
+
+    fn session(&self) -> Option<SessionId> {
+        self.session.as_ref().map(|session| session())
+    }
+}
+
 #[typetag::serde]
 impl Widget for RecipeWidget {
     fn init(&mut self, cx: &Context) {
@@ -80,16 +99,7 @@ impl Widget for RecipeWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
-        if self.path.is_none() {
-            sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
-            ui.muted_label("Open a recipe on the Data page, or choose Steps, then Several steps, at a table");
-            return;
-        }
-        sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), RecipePanel::ui);
-        let kept = self.panel.as_mut().and_then(RecipePanel::take_kept);
-        if let (Some(path), Some(session)) = (kept, &self.session) {
-            crate::show_entry(ui.ctx(), session(), path);
-        }
+        entry_tile::ui(self, ui);
     }
 
     fn frame_spec(&self) -> FrameSpec {

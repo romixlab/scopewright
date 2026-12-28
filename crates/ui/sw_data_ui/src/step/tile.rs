@@ -5,6 +5,7 @@
 
 use super::keep;
 use super::{StepMade, StepView, StepWish};
+use crate::entry_tile::{self, EntryTile};
 use crate::followed::{Followed, InFront, Look, Opened};
 use crate::open::{OpenTable, name_of};
 use crate::reading::Reader;
@@ -320,6 +321,25 @@ impl StepWidget {
     }
 }
 
+impl EntryTile for StepWidget {
+    type Panel = StepPanel;
+    const EMPTY: &'static str = "Pick a table on the Data page and click Run a step to open it here";
+    const DRAW: fn(&mut StepPanel, &mut Ui) = StepPanel::ui;
+    const TAKE_KEPT: fn(&mut StepPanel) -> Option<DataPathOwned> = StepPanel::take_kept;
+
+    fn has_entry(&self) -> bool {
+        self.path.is_some()
+    }
+
+    fn panel(&mut self) -> Option<&mut StepPanel> {
+        self.panel.as_mut()
+    }
+
+    fn session(&self) -> Option<SessionId> {
+        self.session.as_ref().map(|session| session())
+    }
+}
+
 #[typetag::serde]
 impl Widget for StepWidget {
     fn init(&mut self, cx: &Context) {
@@ -343,16 +363,7 @@ impl Widget for StepWidget {
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
-        if self.path.is_none() {
-            sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
-            ui.muted_label("Pick a table on the Data page and click Run a step to open it here");
-            return;
-        }
-        sw_panels::tile::show(self, ui, |widget| widget.panel.as_mut(), StepPanel::ui);
-        let kept = self.panel.as_mut().and_then(StepPanel::take_kept);
-        if let (Some(path), Some(session)) = (kept, &self.session) {
-            crate::show_entry(ui.ctx(), session(), path);
-        }
+        entry_tile::ui(self, ui);
     }
 
     fn frame_spec(&self) -> FrameSpec {
