@@ -74,6 +74,10 @@ let sound = ();
 let pwm = ();
 let can = ();
 let duties = [];       // of the two PWM outputs, 8000 each
+// what makes one block after the other stands by itself: in a map its `next` would look like the wait for an item
+let hiss = ();         // of the sound
+let outputs = [];      // the two PWM outputs
+let filters = [];      // and the filter of each
 let lanes = #{};       // the tracks of each scene, the last one first: what the view goes to last is whole in view
 let xy = ();           // the XY view while it is open
 
@@ -140,9 +144,9 @@ loop {
             sound = #{
                 track: made[0], samples: samples, hop: hop, frames: frames, margin: margin, low: low, quiet: quiet,
                 inside: fill_outline(outline, frames - 2 * margin, high - low),
-                hiss: noise(seed, points, hop),
                 frame: 0, done: 0,
             };
+            hiss = noise(seed, points, hop);
             lanes.sound = made;
         }
         // two frames at a time
@@ -152,9 +156,9 @@ loop {
                 let frame = sound.frame + turn;
                 // the frames that are over by then still sound a little
                 block += if frame >= sound.margin && frame < sound.frames - sound.margin {
-                    sound.hiss.next_column(sound.inside, frame - sound.margin, sound.low, 0.006, 0.0002)
+                    hiss.next_column(sound.inside, frame - sound.margin, sound.low, 0.006, 0.0002)
                 } else {
-                    sound.hiss.next(if frame >= sound.frames { [] } else { sound.quiet })
+                    hiss.next(if frame >= sound.frames { [] } else { sound.quiet })
                 };
             }
             block.truncate(sound.samples - sound.done);
@@ -177,11 +181,9 @@ loop {
                 #{ name: "PWM X", holds: levels }, #{ name: "X out", holds: filtered },
                 #{ name: "PWM Y", holds: levels }, #{ name: "Y out", holds: filtered },
             ] });
-            pwm = #{
-                tracks: made, done: 0,
-                outputs: [pulse_width(20), pulse_width(20)], // 10 000 periods a second
-                filters: [low_pass(100.0, 200000.0, duties[0][0]), low_pass(100.0, 200000.0, duties[1][0])],
-            };
+            pwm = #{ tracks: made, done: 0 };
+            outputs = [pulse_width(20), pulse_width(20)]; // 10 000 periods a second
+            filters = [low_pass(100.0, 200000.0, duties[0][0]), low_pass(100.0, 200000.0, duties[1][0])];
             lanes.pwm = [made[3], made[2], made[1], made[0]];
         }
         // 125 points at a time
@@ -189,9 +191,9 @@ loop {
             for axis in 0..2 {
                 // one point more, for the way to it
                 let some = straight_between(duties[axis].extract(pwm.done * 125, 126), 10).extract(0, 1250);
-                let levels = pwm.outputs[axis].next(some);
+                let levels = outputs[axis].next(some);
                 capture.append_levels(pwm.tracks[2 * axis], levels, ());
-                capture.append_samples(pwm.tracks[2 * axis + 1], pwm.filters[axis].next(levels, 10, 5), ());
+                capture.append_samples(pwm.tracks[2 * axis + 1], filters[axis].next(levels, 10, 5), ());
             }
             pwm.done += 1;
         }
