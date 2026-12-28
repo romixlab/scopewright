@@ -288,6 +288,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Logged items that a crash left in the live log alone are kept when the recording goes on (PLAT-20).
 - `scopewright check` no longer says of a check that starts or ends just then that it did not run (SCR-13).
 - The start page's menu stays open, and takes its click, while the page's lanes come (SCR-13).
 - The Meter panel's lanes keep their values over a dongle restart, start empty and draw back flow below zero (PWR-2).
@@ -365,6 +366,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- A project with many recordings opens faster, and its window stays usable while they load (FILE-3).
 - 0.37.0-beta.1 has no packages; this beta is the first of 0.37 to install and holds all of it (PLAT-5).
 - The web build may be up to 32 MiB compressed (PLAT-6).
 
