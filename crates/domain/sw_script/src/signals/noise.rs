@@ -2,6 +2,8 @@
 
 use super::{BLOCK_MAX, Picture, SignalError, Work, counted, scaled, single, work};
 use eventfull_dsp::{Complex, Fft, Window};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Fewest points of a frame of [Noise].
 pub const POINTS_MIN: usize = 64;
@@ -43,8 +45,8 @@ impl Random {
     /// # Errors
     ///
     /// [SignalError::Outside] for more than [BLOCK_MAX].
-    pub fn numbers(&mut self, count: i64) -> Result<Vec<f64>, SignalError> {
-        let count = counted(count, "random numbers of a call", (0, BLOCK_MAX))?;
+    pub fn numbers(&mut self, count: Count<Item, i64>) -> Result<Vec<f64>, SignalError> {
+        let count = counted(count.get(), "random numbers of a call", (0, BLOCK_MAX))?;
         Ok((0..count).map(|_| self.number()).collect())
     }
 
@@ -184,11 +186,11 @@ mod tests {
 
     #[test]
     fn a_seed_gives_the_same_numbers_again_and_another_gives_others() {
-        let of = |seed| Random::new(seed).numbers(100).expect("a few");
+        let of = |seed| Random::new(seed).numbers(Count::new(100)).expect("a few");
         assert_eq!(of(7), of(7));
         assert_ne!(of(7), of(8));
         assert!(of(7).iter().all(|number| (0.0..1.0).contains(number)));
-        assert!(Random::new(7).numbers(100_001).is_err());
+        assert!(Random::new(7).numbers(Count::new(100_001)).is_err());
     }
 
     #[test]

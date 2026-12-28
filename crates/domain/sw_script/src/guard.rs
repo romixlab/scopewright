@@ -25,6 +25,7 @@ pub struct GuardWrite {
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RefusedValue {
     /// Its place in the list that was handed over; `None` for one the answer had no room to name.
+    // spirit-level: allow(exact-units-plain-number) a place in the Vec of the writes, used for nothing else
     pub index: Option<usize>,
     /// The device's reason.
     pub why: String,

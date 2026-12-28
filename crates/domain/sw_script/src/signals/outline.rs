@@ -50,11 +50,11 @@ impl Picture {
         let rings = rings.iter().map(|ring| points(ring)).collect::<Result<Vec<_>, _>>()?;
         let mut cells = vec![0.0; columns * rows];
         let [left, right, bottom, top] = bounds(&rings).ok_or(SignalError::NoPoints)?;
-        let across = |x: f32| (x - left) / (right - left) * count(columns);
-        let row_height = (top - bottom) / count(rows);
+        let across = |x: f32| (x - left) / (right - left) * whole(columns);
+        let row_height = (top - bottom) / whole(rows);
         for (at, row) in cells.chunks_exact_mut(columns).enumerate() {
             for line in 0..LINES_A_ROW {
-                let y = top - (count(at) + (f32::from(line) + 0.5) / f32::from(LINES_A_ROW)) * row_height;
+                let y = top - (whole(at) + (f32::from(line) + 0.5) / f32::from(LINES_A_ROW)) * row_height;
                 fill(row, &crossings(&rings, y), (across, 1.0 / f32::from(LINES_A_ROW)));
             }
         }
@@ -84,9 +84,9 @@ fn sizes(columns: i64, rows: i64) -> Result<(usize, usize), SignalError> {
     Ok((columns, counted(rows, "rows of a picture of so many columns", (1, CELLS_MAX / columns))?))
 }
 
-/// A count of cells, at most [CELLS_MAX].
+/// `cells`, at most [CELLS_MAX], as a number to compute with.
 #[expect(clippy::cast_precision_loss, reason = "at most a million, exact in an f32")]
-fn count(cells: usize) -> f32 {
+fn whole(cells: usize) -> f32 {
     cells as f32
 }
 
@@ -149,7 +149,7 @@ fn fill(row: &mut [f32], crossings: &[Crossing], (across, weight): (impl Fn(f32)
 fn add_span(row: &mut [f32], (from, to): (f32, f32), weight: f32) {
     let first = from.max(0.0).floor() as usize;
     for (at, cell) in row.iter_mut().enumerate().skip(first) {
-        let start = count(at);
+        let start = whole(at);
         if start >= to {
             break;
         }

@@ -41,7 +41,7 @@ impl<T> Going<T> {
 
 /// The bytes `value` holds when it is one of these.
 pub fn held(value: &Dynamic) -> Option<Count<Byte, u64>> {
-    let of = |bytes: usize| Count::new(HELD + bytes as u64);
+    let of = |lists: usize| Count::new(HELD + lists as u64);
     if let Some(noise) = value.read_lock::<Going<Noise>>() {
         return Some(of(noise.with(|noise| noise.held())));
     }
@@ -103,7 +103,7 @@ fn randoms(engine: &mut Engine, cost: &Cost) {
     let cost = cost.clone();
     engine.register_fn("next", move |cx: Cx<'_>, random: &mut Going<Random>, count: INT| -> Result<Array, Failed> {
         let at = cx.call_position();
-        let numbers = random.with(|random| random.numbers(count)).map_err(|error| failed(&error, at))?;
+        let numbers = random.with(|random| random.numbers(Count::new(count))).map_err(|error| failed(&error, at))?;
         listed(numbers, &cost, at)
     });
 }
@@ -155,7 +155,7 @@ fn times(engine: &mut Engine, cost: &Cost) {
         move |cx: Cx<'_>, from: SessionTime, apart: DynQuantity, count: INT| -> Result<Array, Failed> {
             let at = cx.call_position();
             let apart = span(&apart).map_err(|why| fail(why, at))?;
-            let times = signals::evenly(from, apart, count).map_err(|error| failed(&error, at))?;
+            let times = signals::evenly(from, apart, Count::new(count)).map_err(|error| failed(&error, at))?;
             cost.steps(signals::length_work(times.len()), at)?;
             Ok(times.into_iter().map(Dynamic::from).collect())
         },
@@ -201,7 +201,7 @@ fn paths(engine: &mut Engine, cost: &Cost) {
     let paying = cost.clone();
     engine.register_fn("points_along", move |cx: Cx<'_>, path: Array, count: INT| -> Result<Map, Failed> {
         let at = cx.call_position();
-        let along = signals::points_along(&numbers(&path, &paying, at)?, count).map_err(|error| failed(&error, at))?;
+        let along = signals::points_along(&numbers(&path, &paying, at)?, Count::new(count)).map_err(|error| failed(&error, at))?;
         let of = |axis: usize| listed(along.iter().map(|point| point[axis]).collect(), &paying, at);
         Ok(Map::from([("x".into(), of(0)?.into()), ("y".into(), of(1)?.into())]))
     });
