@@ -131,6 +131,29 @@ fn a_stream_that_ends_and_opens_again_moves_no_row() {
     );
 }
 
+/// An input whose stream the device refuses is tried again each second: no row changes its word or moves.
+#[test]
+fn a_stream_that_is_refused_each_time_moves_no_row() {
+    let bench = Bench::new();
+    bench.power.ticks().refuse();
+    let mut h = panel(&bench);
+    let refusals = || bench.power.ticks().refusals().get();
+    fed(&mut h, "the stream tried again", || {}, |_| refusals() >= 2);
+    fed(&mut h, "the rows as they stand", || {}, |h| rows(h).1[0] > 0 && rows(h).1[1] > 0);
+    let (stood, until) = (rows(&h), refusals() + 2);
+    assert!(stood.0.iter().any(|(name, _)| name.contains("ticks")), "the stream has a row: {:?}", stood.0);
+    assert_eq!(stood.1[2], 0, "every device is there");
+    fed(
+        &mut h,
+        "two more tries",
+        || {},
+        |h| {
+            assert_eq!(rows(h), stood, "the rows stand still");
+            refusals() >= until
+        },
+    );
+}
+
 #[test]
 fn a_bus_shows_items_a_second() {
     let bench = Bench::new();
