@@ -1,6 +1,6 @@
 //! The power of a signal over frequency, frame by frame.
 
-use crate::job::Progress;
+use crate::progress::Progress;
 use crate::radio::source::{Lanes, Stretch};
 use crate::radio::{POINTS, RadioSettings};
 use crate::{ChartKind, NoChart};

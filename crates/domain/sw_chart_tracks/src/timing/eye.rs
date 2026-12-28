@@ -2,7 +2,7 @@
 
 use crate::NoChart;
 use crate::figure::{Figure, Moments};
-use crate::job::placed;
+use crate::place::placed;
 use crate::protocol::{Place, noted};
 use crate::timing::draw::{spread_json, stretch, value_json};
 use crate::timing::signal::Held;

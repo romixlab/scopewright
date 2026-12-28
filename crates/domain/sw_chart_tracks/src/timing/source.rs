@@ -1,6 +1,6 @@
 //! Where the edges of a chart of timing come from.
 
-use crate::job::{Progress, READ_A_STEP};
+use crate::progress::{Progress, READ_A_STEP};
 use crate::timing::signal::{Held, Level, Signal};
 use crate::timing::{EdgesTaken, TimingSettings};
 use crate::{ChartKind, NoChart, Spec};

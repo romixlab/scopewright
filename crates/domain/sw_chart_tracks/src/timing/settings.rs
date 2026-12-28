@@ -1,6 +1,6 @@
 //! The settings of the charts of timing, by the names `ve_chart_doc` has for them where it has one.
 
-use crate::spec::Fielded;
+use crate::fielded::{Fielded, name_of, named};
 use crate::{ChartKind, SpecError};
 use serde_json::{Map, Value, json};
 use ve_chart_kinds::timing::{Mask, Quantity};
@@ -198,21 +198,6 @@ const fn bit_name(kind: ChartKind) -> &'static str {
         ChartKind::EdgeTiming => "period",
         _ => "bit",
     }
-}
-
-/// The name of `value` in a document, by the table `names`.
-pub(crate) fn name_of<T: Copy + PartialEq>(names: &[(T, &'static str, &str)], value: T) -> Option<&'static str> {
-    names.iter().find(|(of, ..)| *of == value).map(|(_, name, _)| *name)
-}
-
-/// The value of `names` that field `field` names.
-pub(crate) fn named<T: Copy>(input: &Fielded<'_>, field: &str, names: &[(T, &str, &str)]) -> Result<Option<T>, SpecError> {
-    let Some(name) = input.text(field)? else { return Ok(None) };
-    let found = names.iter().find(|(_, known, _)| *known == name).map(|(value, ..)| *value);
-    let known = || names.iter().map(|(_, name, _)| *name).collect::<Vec<_>>().join(", ");
-    found
-        .map(Some)
-        .ok_or_else(|| input.wrong(field, &format!("one of these belongs here: {}", known())))
 }
 
 fn mask(input: &Fielded<'_>) -> Result<Option<EyeMask>, SpecError> {

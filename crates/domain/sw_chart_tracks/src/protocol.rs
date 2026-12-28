@@ -1,7 +1,7 @@
 //! The charts of messages and of a bus.
 
 use crate::figure::{Figure, Lead};
-use crate::job::{origin_note, placed};
+use crate::place::{origin_note, placed};
 use crate::preset::Preset;
 use crate::{NoChart, Settings};
 use eventfull_chart_inputs::{AnswerTime, Bus, Exchange, ItemAt, Message};

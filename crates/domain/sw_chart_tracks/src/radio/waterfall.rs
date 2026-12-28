@@ -1,7 +1,8 @@
 //! The waterfall of a signal: its spectrum over time.
 
 use crate::figure::{Figure, Moments};
-use crate::job::{Progress, origin_note, placed};
+use crate::place::{origin_note, placed};
+use crate::progress::Progress;
 use crate::protocol::{Place, noted};
 use crate::radio::RadioSettings;
 use crate::radio::source::Lanes;

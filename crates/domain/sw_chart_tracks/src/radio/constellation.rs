@@ -1,11 +1,12 @@
 //! The constellation of a digital modulation, sampled at the middle of each symbol.
 
+use crate::fielded::name_of;
 use crate::figure::{Figure, Moments};
-use crate::job::placed;
+use crate::place::placed;
 use crate::protocol::{Place, noted};
 use crate::radio::source::{Lanes, Stretch};
 use crate::radio::{MODULATIONS, RadioSettings};
-use crate::timing::{name_of, stretch};
+use crate::timing::stretch;
 use crate::{ChartKind, NoChart};
 use serde_json::{Value as Json, json};
 use std::collections::HashMap;

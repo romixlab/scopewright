@@ -1,7 +1,7 @@
 //! A lane of samples held as numbers: its stretches, its level and its edges. The charts of radio signals read it too.
 
 use crate::NoChart;
-use crate::job::Progress;
+use crate::progress::Progress;
 use crate::timing::{EdgesTaken, TimingSettings};
 use eventfull_core::ItemsOwned;
 use eventfull_dsp::Complex;

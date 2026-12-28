@@ -3,24 +3,22 @@
 use crate::figure::Figure;
 use crate::offers::{def_of, shows};
 use crate::pairing::Pairing;
+use crate::place::placed;
 use crate::preset::{Preset, field, item_type};
+use crate::progress::{Progress, READ_A_STEP};
 use crate::protocol::{self, Said, Words};
 use crate::timing::{self, Lanes};
 use crate::{ChartKind, Fields, From, NoChart, Spec, radio, words};
-use core::time::Duration;
 use eventfull_chart_inputs::{BusRead, BusSource, ExchangeRead, ItemAt, MESSAGES_MAX, Receiver, Source, Step, When};
 use eventfull_core::ItemRef;
 use eventfull_store::HeldRun;
 use std::collections::HashMap;
 use std::sync::Arc;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::{Captures, Tick, TickSpan, Ticks};
 use sw_describe::Describers;
 use ww_snapshots::Resolver;
 
-/// Items of a track read between two looks whether to stop.
-pub const READ_A_STEP: usize = 65_536;
 /// Messages of a ladder at most, those the kind draws.
 const LADDER_MAX: usize = ve_chart_kinds::protocol::MESSAGES_MAX;
 /// Digits of the floats in the words of an item, as its lane writes them.
@@ -42,35 +40,6 @@ pub struct Asked {
 impl core::fmt::Debug for Asked {
     fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
         f.debug_struct("Asked").field("spec", &self.spec).finish_non_exhaustive()
-    }
-}
-
-/// How far a job is, and whether it is to stop: shared with the thread it runs on.
-#[derive(Debug, Default)]
-pub struct Progress {
-    stopped: AtomicBool,
-    read: AtomicU64,
-}
-
-impl Progress {
-    /// Stops the job at its next step.
-    pub fn stop(&self) {
-        self.stopped.store(true, Ordering::Relaxed);
-    }
-
-    /// Whether it was asked to stop.
-    pub fn is_stopped(&self) -> bool {
-        self.stopped.load(Ordering::Relaxed)
-    }
-
-    /// Items read since it started.
-    pub fn read(&self) -> u64 {
-        self.read.load(Ordering::Relaxed)
-    }
-
-    /// Adds `items` just read.
-    pub(crate) fn add(&self, items: u64) {
-        self.read.fetch_add(items, Ordering::Relaxed);
     }
 }
 
@@ -432,18 +401,4 @@ pub fn start_of(captures: &Captures, item: ItemRef) -> Option<Tick> {
 fn moved(span: TickSpan, by: Ticks) -> Option<TickSpan> {
     let end = |tick: Tick| Tick(tick.0.saturating_add(by.0));
     TickSpan::new(end(span.start()), end(span.end()))
-}
-
-/// `origin` of the tracks' clock on the session's.
-pub(crate) fn placed(origin: Tick, shift: Ticks) -> Tick {
-    Tick(origin.0.saturating_add(shift.0))
-}
-
-/// The note of where the time 0 of a chart lies.
-pub(crate) fn origin_note(origin: Tick) -> String {
-    if origin.0 == 0 {
-        return "0 s is the start of the session.".to_owned();
-    }
-    let sign = if origin.0 < 0 { "-" } else { "" };
-    format!("0 s is {sign}{} of the session.", words::length(Duration::from_nanos(origin.0.unsigned_abs())))
 }

@@ -1,7 +1,7 @@
 //! The spectrum of a signal, against its mask where one is set.
 
 use crate::figure::Figure;
-use crate::job::Progress;
+use crate::progress::Progress;
 use crate::protocol::{Place, noted};
 use crate::radio::RadioSettings;
 use crate::radio::source::Lanes;

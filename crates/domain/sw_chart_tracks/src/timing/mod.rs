@@ -10,7 +10,6 @@ mod source;
 
 pub(crate) use draw::{draw, stretch};
 pub use settings::{EDGES_TAKEN, EdgesTaken, EyeMask, Hexagon, QUANTITIES, TimingSettings};
-pub(crate) use settings::{name_of, named};
 pub use signal::SAMPLES_MAX;
 pub(crate) use signal::{Held, Signal};
 pub(crate) use source::{Lanes, lacks};

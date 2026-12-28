@@ -1,7 +1,6 @@
 //! The settings of the charts of a network, by the names `ve_chart_doc` has for them.
 
-use crate::spec::Fielded;
-use crate::timing::{name_of, named};
+use crate::fielded::{Fielded, name_of, named};
 use crate::{ChartKind, SpecError};
 use serde_json::{Map, Value, json};
 use ve_chart_kinds::radio::twoport::End;
@@ -48,7 +47,7 @@ pub enum NetworkView {
 
 impl NetworkView {
     /// As the kind takes it.
-    pub(super) const fn view(self) -> View {
+    pub(crate) const fn view(self) -> View {
         match self {
             Self::Magnitude => View::Magnitude,
             Self::Phase => View::Phase,
@@ -70,7 +69,7 @@ pub enum NetworkEnd {
 
 impl NetworkEnd {
     /// As the kind takes it.
-    pub(super) const fn end(self) -> End {
+    pub(crate) const fn end(self) -> End {
         match self {
             Self::Source => End::Source,
             Self::Load => End::Load,
@@ -78,7 +77,7 @@ impl NetworkEnd {
     }
 
     /// Its port, counted from 1.
-    pub(super) const fn port(self) -> usize {
+    pub(crate) const fn port(self) -> usize {
         match self {
             Self::Source => 1,
             Self::Load => 2,
@@ -103,7 +102,7 @@ pub enum Circle {
 
 impl Circle {
     /// As the kind takes it.
-    pub(super) const fn ask(self) -> Ask {
+    pub(crate) const fn ask(self) -> Ask {
         match self {
             Self::Swr(value) => Ask::Swr(value),
             Self::Noise(value) => Ask::Noise(value),
@@ -114,7 +113,7 @@ impl Circle {
     }
 
     /// Whether it belongs to the network at one frequency, not to every one.
-    pub(super) const fn needs_network(self) -> bool {
+    pub(crate) const fn needs_network(self) -> bool {
         !matches!(self, Self::Swr(_))
     }
 
@@ -130,7 +129,7 @@ impl Circle {
     }
 
     /// As a document has it.
-    pub(super) fn json(self) -> Value {
+    pub(crate) fn json(self) -> Value {
         let (of, value) = self.told();
         value.map_or_else(|| json!({ "of": of }), |value| json!({ "of": of, "value": value }))
     }
@@ -276,7 +275,7 @@ fn frequency(value: &Value) -> Option<f64> {
 }
 
 /// `S21` of what goes to port 2 from port 1; `S10,2` where a port has two digits.
-pub(super) fn parameter_name([to, from]: [usize; 2]) -> String {
+pub(crate) fn parameter_name([to, from]: [usize; 2]) -> String {
     let comma = if to > 9 || from > 9 { "," } else { "" };
     format!("S{to}{comma}{from}")
 }

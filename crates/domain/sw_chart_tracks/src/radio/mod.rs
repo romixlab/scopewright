@@ -10,7 +10,7 @@ mod spectrum;
 mod waterfall;
 
 use crate::figure::Figure;
-use crate::job::Progress;
+use crate::progress::Progress;
 use crate::protocol::Place;
 use crate::{ChartKind, NoChart};
 

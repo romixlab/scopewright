@@ -1,7 +1,6 @@
 //! The settings of the charts of radio signals, by the names `ve_chart_doc` has for them where it has one.
 
-use crate::spec::Fielded;
-use crate::timing::{name_of, named};
+use crate::fielded::{Fielded, name_of, named};
 use crate::{ChartKind, SpecError};
 use serde_json::{Map, Value};
 use ve_chart_kinds::radio::{Level, Scheme};

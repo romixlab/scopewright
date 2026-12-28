@@ -1,6 +1,6 @@
 //! The samples of a radio signal: complex ones, two channels that are I and Q, or one real channel.
 
-use crate::job::Progress;
+use crate::progress::Progress;
 use crate::radio::RadioSettings;
 use crate::timing::{Held, Signal};
 use crate::{ChartKind, NoChart, Spec};

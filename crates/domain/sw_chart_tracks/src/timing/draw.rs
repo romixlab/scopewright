@@ -1,7 +1,7 @@
 //! The charts of edges: their timing, and the bathtub that follows from it.
 
 use crate::figure::{Figure, Lead, Moments};
-use crate::job::{origin_note, placed};
+use crate::place::{origin_note, placed};
 use crate::protocol::{Place, noted};
 use crate::timing::source::{Edges, Lanes};
 use crate::timing::{TimingSettings, eye};
