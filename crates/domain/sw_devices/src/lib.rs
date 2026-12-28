@@ -9,7 +9,8 @@
 //! - [device_streams]: the streams an open device serves, found by walking its API.
 //! - [device_time]: the time of a device that serves a clock.
 //! - [protection()]: what a device's API says of its outputs without a host; [Lifecycle]: what it did last to protect
-//!   itself, who holds its levels and what a person chose for them (DEV-38).
+//!   itself, who holds its levels and what a person chose for them; [protected_levels()]: the levels a program can hold
+//!   or arm through `ww_arming::Arming`, and [LevelNow]: who has one now (DEV-38).
 //! - [Roles]: the session's roles, which device each is bound to, pins, and the project's labels of devices.
 
 mod beside;
@@ -19,6 +20,7 @@ mod demo;
 #[cfg(any(test, feature = "test-support"))]
 mod fake;
 mod kept;
+mod levels;
 mod lifecycle;
 mod lock;
 mod mismatch;
@@ -40,14 +42,15 @@ pub use demo::{DemoDevice, DemoMaker, DemoPlug, DemoPort};
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::FakeHub;
 pub use kept::{KEPT_INPUTS_MAX, KeptInput, KeptInputs, KeptInputsError};
+pub use levels::{ARMED_MAX, Holder, LevelNow, NotRead, PROTECTED_MAX, ProtectedLevel, SafeOutput, Way};
 pub use lifecycle::{
-    LAST_ACTION, LEVELS, LastWords, LevelChange, Lifecycle, OPEN_HOLDS, TimeTextError, ago_words, choose, forget_choices, last_words,
-    level_name, lifecycle_item, time_from, time_in_force, time_text,
+    End, LAST_ACTION, LEVELS, LastWords, LevelChange, Lifecycle, OPEN_HOLDS, TimeTextError, Went, Why, ago_words, choose, forget_choices,
+    last_words, level_name, lifecycle_item, time_from, time_in_force, time_text,
 };
 pub use none::NoDevices;
 pub use page::{PageDevice, Spawn, UNKNOWN_PRODUCT};
 pub use port::{FirmwareMismatch, Follower, Found, HoldRefused, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
-pub use protection::{Protection, lifecycle_path, protection};
+pub use protection::{Protection, lifecycle_path, protected_levels, protection};
 pub use readings::{InputReadings, ReadingClock, ReadingsError, Sent, StreamItem, StreamReadings, StreamTap, Told};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
 pub use shared::{SHARED_BYTES_MAX, SHARED_ITEMS_MAX, SharedStreams};
