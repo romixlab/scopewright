@@ -58,7 +58,7 @@ pub(crate) struct Lanes<'l> {
     pub(crate) clocks: &'l dyn Fn() -> Vec<(TrackRef, String)>,
 }
 
-/// The toolbar of the chart of `spec`; `file_off` says why no other file can be asked for now. What was chosen.
+/// The toolbar of the chart of `spec`; `file_off` says why no other file can be asked for. What was chosen.
 pub(crate) fn ui(ui: &mut egui::Ui, (spec, reader, file_off): (&Spec, &Reader, Option<&'static str>), lanes: &Lanes<'_>) -> Option<Chosen> {
     let tokens = Tokens::of_ui(ui);
     let foot = egui::Stroke::new(tokens.stroke.thin, tokens.colors.line);
