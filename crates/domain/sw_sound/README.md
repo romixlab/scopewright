@@ -1,9 +1,9 @@
 # sw_sound
 
-Sound files (WAV, FLAC, Ogg) read in pure Rust onto a series track of a tape, and such a track read back as sound to
-play (FILE-2).
+Sound files of any format written onto a series track of a tape, and such a track read back as sound to play
+(FILE-2).
 
-Layer `domain`, builds for wasm32. `write` reads a file through `eventfull_symphonia` and writes its samples as
+Layer `domain`, builds for wasm32. `write` reads a file through `sw_sound_files` and writes its samples as
 stored, 16-bit, 32-bit or float, on a series track of a capture: the session's store keeps them, so producers such as
 a spectrogram run on the track and a project holds it without the file. `sw_sound_files` opens the file,
 whatever its format, and says what of a damaged one is left out. `TrackSound` reads such a track back as an `eventfull_sound::SoundRead` at its own rate, which the player takes through `eventfull_symphonia::Reshape`.

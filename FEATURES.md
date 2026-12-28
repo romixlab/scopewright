@@ -350,6 +350,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-19 Channel tracks play together](features/file/FILE-19-channel-tracks-play-together.md): All sound tracks play together, mixed; M and S on their heads and two commands mute and solo them, kept with the project.
 - 🧪 [FILE-20 Export as Arrow](features/file/FILE-20-arrow-export.md): Samples and events are written as an Arrow file with stored numbers, scale, unit, runs and gaps, for Polars and pandas.
 - 🧪 [FILE-21 Export from the command line](features/file/FILE-21-export-command.md): `scopewright export` writes a track of a project, from its file or open in the app, as a file or to a pipe.
+- 🧪 [FILE-22 More sound formats](features/file/FILE-22-more-sound-formats.md): MP3, M4A and MP4, AIFF, CAF, Wave64 and RF64 files open as WAV and FLAC files do, read in pure Rust.
 
 ## Data of a project (`DATA`)
 

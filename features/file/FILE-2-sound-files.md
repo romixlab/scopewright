@@ -25,7 +25,7 @@ tests:
   - crates/ui/sw_timeline_ui/tests/it/sound.rs
   - crates/tests/sw_commands_tests/tests/it/import.rs
   - crates/product/scopewright/tests/it/import.rs
-related: [PLAT-8, AI-9]
+related: [PLAT-8, AI-9, FILE-22]
 ---
 
 A WAV or FLAC file, or an Ogg file of Opus or Vorbis, opens as a run of tape 1, or of a tape of its own (PLAT-8), read in pure Rust: no FFmpeg, no C.

@@ -188,7 +188,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_scripts`](crates/domain/sw_scripts) | domain | The scripts of the open projects as the commands serve them: their texts, checks and runs, what the person typed, and what they leave on at their end |
 | [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file |
 | [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills |
-| [`sw_sound`](crates/domain/sw_sound) | domain | Sound files (WAV, FLAC, Ogg) read in pure Rust onto a series track of a tape, and such a track read back as sound to play |
+| [`sw_sound`](crates/domain/sw_sound) | domain | Sound files of any format written onto a series track of a tape, and such a track read back as sound to play |
 | [`sw_sound_files`](crates/domain/sw_sound_files) | domain | Sound files opened from any source of bytes, whatever their format: one head, one kind of block, and what was left out |
 | [`sw_sound_take`](crates/domain/sw_sound_take) | domain | A sound card's capture stream recorded onto a run of its own, on a thread of its own |
 | [`sw_spi`](crates/domain/sw_spi) | domain | SPI buses: the frames a monitor saw, told as text |

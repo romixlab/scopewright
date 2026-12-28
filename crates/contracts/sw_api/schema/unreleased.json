@@ -3098,7 +3098,7 @@
       }
     },
     "session.tapes.open_sound": {
-      "description": "Opens a sound file (WAV, FLAC, Ogg) into the session as a run of the gathering tape, or of a tape of its own when `own_tape`, a track holding its samples, from `start` or else from now. A job reads it; the run joins its tape once read. A session without a disk refuses a file that does not fit its RAM limit with `NoRoom`, before reading. An agent's relative path is looked up as `open_file` does. A recording goes on meanwhile.",
+      "description": "Opens a sound file (WAV, FLAC, Ogg, MP3, MP4, AIFF, CAF, W64) into the session as a run of the gathering tape, or of a tape of its own when `own_tape`, a track holding its samples, from `start` or else from now. A job reads it; the run joins its tape once read. A session without a disk refuses a file that does not fit its RAM limit with `NoRoom`, before reading. An agent's relative path is looked up as `open_file` does. A recording goes on meanwhile.",
       "effects": [
         "edit"
       ],
@@ -3162,7 +3162,7 @@
       }
     },
     "session.tapes.open_file": {
-      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
+      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
       "effects": [
         "edit"
       ],
@@ -25606,7 +25606,7 @@
             "Sound"
           ],
           "additionalProperties": false,
-          "description": "A sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`): the job that reads it into the session."
+          "description": "A sound file, by one of the endings `open_file` names: the job that reads it into the session."
         },
         {
           "type": "object",
@@ -36672,7 +36672,7 @@
         },
         {
           "const": "NotSound",
-          "description": "The file or track is no sound that can be read: WAV, FLAC, or Opus or Vorbis in Ogg, at most 2^32 samples, or a series of them."
+          "description": "The file or track is no sound that can be read: WAV, RF64, W64, AIFF, CAF, FLAC, MP3, AAC-LC or Apple Lossless in MP4, Opus or Vorbis in Ogg, at most 2^32 samples, or a series of them."
         },
         {
           "const": "Conflict",
@@ -36688,7 +36688,7 @@
         },
         {
           "const": "NotOpenable",
-          "description": "No such file opens: a project is `.wwt`, a sound `.wav`, `.flac`, `.ogg`, `.oga` or `.opus`."
+          "description": "No such file opens: a project is `.wwt`, a sound `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64` or `.rf64`."
         },
         {
           "const": "NotEvents",

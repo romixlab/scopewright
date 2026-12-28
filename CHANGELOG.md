@@ -242,6 +242,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A script's tile tries the text as a start page and marks what one may not call, and why (SCR-13).
 - The setting `start.page` chooses the start page; `start.demo_loop = false` still turns the demo off (SCR-13).
 - `view.play`, `pause`, `glide` play the timeline from a place, to a place, and move its window (SCR-13).
+- MP3, M4A, MP4, AIFF, CAF, Wave64 and RF64 sound files open like WAV and FLAC (FILE-22).
+- MP3 and M4A sound starts and ends where it should, without the silence its encoder added (FILE-22).
 - Opus and Vorbis sound files (`.ogg`, `.oga`, `.opus`) open like WAV and FLAC (FILE-2).
 - A damaged or cut Ogg sound file opens with its good part, and the notice says what is missing (FILE-2).
 
@@ -302,6 +304,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A damaged or cut WAV or FLAC file opens with its good part; the notice says what is missing (FILE-22).
+- An RF64 file, a WAV past 4 GiB, opens instead of being refused (FILE-22).
 - A sound card's set-up changed and changed back at once keeps the last answer, not the first (REC-10).
 - `capture.ask` with buckets, aligned comparisons and times such as `+1s` work on a track still being recorded (AI-36).
 - An agent's relative path to a sound is also found in the projects folder (AI-9).

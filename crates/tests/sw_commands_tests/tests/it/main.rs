@@ -101,6 +101,7 @@ mod sessions;
 mod similar;
 mod sound;
 mod sound_card;
+mod sound_files;
 mod sources;
 mod span;
 mod spectrogram;

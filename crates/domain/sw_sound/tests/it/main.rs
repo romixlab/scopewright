@@ -10,6 +10,7 @@ use sw_sound::{Encoding, Opened, SoundError, Stored, TrackSound, write, write_pa
 use sw_sound_testkit::Clip;
 
 mod events;
+mod files;
 mod lane;
 mod ogg;
 mod spectrogram;

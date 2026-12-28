@@ -96,7 +96,7 @@ pub const NO_LOG: &str = "Not built yet: no importer for a device's own saved lo
 pub enum PickKind {
     /// A project (.wwt).
     Project,
-    /// A sound file (WAV, FLAC, Ogg).
+    /// A sound file.
     Audio,
     /// A file with tables, of any format.
     Data,
@@ -124,7 +124,7 @@ pub fn actions() -> [Action; 6] {
         Action::new(IMPORT_AUDIO, "Audio…")
             .group("File/Import")
             .order(11)
-            .help("Import a sound file (WAV, FLAC, Ogg, Opus) as a track of the session: pick it in a dialog"),
+            .help("Import a sound file (WAV, FLAC, Ogg, Opus, MP3, M4A, AIFF, CAF, W64) as a track of the session: pick it in a dialog"),
         Action::new(IMPORT_DATA, "Data file…")
             .group("File/Import")
             .order(12)

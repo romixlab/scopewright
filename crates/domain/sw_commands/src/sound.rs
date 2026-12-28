@@ -1,4 +1,4 @@
-//! `session.tapes.open_sound`: a sound file (WAV, FLAC, Ogg) opened into the session as a run of the gathering tape, or
+//! `session.tapes.open_sound`: a sound file opened into the session as a run of the gathering tape, or
 //! of a tape of its own (FILE-2, PLAT-8).
 //!
 //! The file is read in pure Rust ([sw_sound]) by a job ([crate::reading]), its samples written on a series track of

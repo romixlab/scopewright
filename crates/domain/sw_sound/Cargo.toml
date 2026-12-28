@@ -1,6 +1,6 @@
 [package]
 name = "sw_sound"
-description = "Sound files (WAV, FLAC, Ogg) read in pure Rust onto a series track of a tape, and such a track read back as sound to play"
+description = "Sound files of any format written onto a series track of a tape, and such a track read back as sound to play"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
