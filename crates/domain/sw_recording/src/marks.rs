@@ -73,7 +73,6 @@ pub(crate) fn properties_left_out(role: &str, count: Count<Item, u64>) {
 
 /// The take of the sound card's input under `role` failed because of `error`: its tape gets what came before (DEV-19).
 #[cfg(not(target_arch = "wasm32"))]
-// spirit-level: allow(near-duplicate-fns) the name and the text of a mark are literals of its macro
 pub(crate) fn sound_ended_early(role: &str, error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "record.sound_ended_early",
@@ -85,6 +84,7 @@ pub(crate) fn sound_ended_early(role: &str, error: &dyn core::fmt::Display) {
 
 /// The take of the sound card's input under `role` placed no run on a tape (DEV-19), because of `error`.
 #[cfg(not(target_arch = "wasm32"))]
+// spirit-level: allow(near-duplicate-fns) the name and the text of a mark are literals of its macro
 pub(crate) fn sound_not_placed(role: &str, error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "record.sound_not_placed",
@@ -115,6 +115,7 @@ pub(crate) fn tracks_apart(card: &str, error: &eventfull_audio_record::RecordErr
 }
 
 /// A run on no tape does not read, so it is not listed among the recordings on no tape (REC-24), because of `error`.
+// spirit-level: allow(near-duplicate-fns) the name and the text of a mark are literals of its macro
 pub(crate) fn stray_not_read(error: &dyn core::fmt::Display) {
     logweaver_marks::warn!(
         name: "record.stray_not_read",

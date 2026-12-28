@@ -98,7 +98,7 @@ impl<'a, C: FirmwareHost> FirmwareArea<'a, C> {
         roles.iter().map(target).collect()
     }
 
-    /// What each device of `roles` is used for now, read as the caller of `cx`.
+    /// What each device of `roles` is used for as this is asked, read as the caller of `cx`.
     async fn used(&self, cx: &CallContext, roles: &Roles) -> Vec<DeviceUseOwned> {
         let caller = Caller::in_context(self.0.served(), *cx);
         let mut used = Vec::with_capacity(roles.len());
