@@ -8,6 +8,7 @@ Sound in Ogg files (`.ogg`, `.oga`, `.opus`), Opus and Vorbis, read in pure Rust
 - The first and the last samples of a file are cut where its positions say so.
 - A page whose checksum is wrong is left out, and so is a packet that does not decode. Silence stands in the place of what is lost, so the sound after it keeps its time.
 - A file cut short gives its good part.
+- A source may lack bytes and say so with `WouldBlock`: `Opening::step` and `next_block` then name the bytes wanted, and the same call goes on once they are there.
 - Of several sounds one after the other in one file, the first is read.
 
 Layer `domain`, builds for wasm32. The page reader is this crate's own. `opuscule` decodes Opus and `symphonia-codec-vorbis` decodes Vorbis; neither has C or unsafe code.

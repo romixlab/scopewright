@@ -3,6 +3,12 @@
 //! [OggFile] reads the headers of a file, then its samples block by block, a page each. It opens no file and starts no
 //! thread: a caller gives it anything that reads and seeks.
 //!
+//! # Bytes that arrive in pieces
+//!
+//! A source may answer a read with an error of kind [WouldBlock](std::io::ErrorKind::WouldBlock) while it has not got the
+//! bytes. [Opening::step] and [OggFile::next_block] then fail with [OggError::Wanted], which names them, and the same call
+//! goes on where it stopped: what comes out is the same as for a source that has all bytes.
+//!
 //! # Where samples stand
 //!
 //! A page says the position just after its last sample. The samples of a page end there, so a page lost before it leaves
@@ -31,5 +37,5 @@ mod vorbis;
 
 pub use damage::Damage;
 pub use error::OggError;
-pub use file::{Head, OggFile};
+pub use file::{Head, OggFile, Opening};
 pub use head::Codec;

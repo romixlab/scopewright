@@ -2,11 +2,12 @@
 //! and finds the bursts in them (TL-15).
 //!
 //! A test makes the clip it reads, so no recording is ever committed. The clips of [ogg] and
-//! [files] are tones an encoder wrote.
+//! [files] are tones an encoder wrote. [asking] gives the bytes of any of them in pieces.
 
 use std::io;
 use std::path::Path;
 
+pub mod asking;
 pub mod files;
 mod flac;
 pub mod ogg;

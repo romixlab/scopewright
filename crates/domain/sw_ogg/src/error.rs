@@ -1,7 +1,7 @@
 //! Why an Ogg file does not read as sound.
 
 use core::fmt;
-use exact_units::Count;
+use exact_units::{Bytes, Count};
 use exact_units::units::Channel;
 
 /// Why an Ogg file does not read as sound.
@@ -10,6 +10,13 @@ use exact_units::units::Channel;
 pub enum OggError {
     /// The file could not be read or sought in.
     Read(std::io::Error),
+    /// The source has not got these bytes yet: the same call goes on once it has.
+    Wanted {
+        /// Where they begin.
+        at: Bytes<u64>,
+        /// How many there are, those past the end of the file among them.
+        len: Bytes<u32>,
+    },
     /// The bytes hold no Ogg page.
     NotOgg,
     /// The file holds no Opus and no Vorbis, but this.
@@ -30,6 +37,7 @@ impl fmt::Display for OggError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Read(e) => write!(f, "the file does not read: {e}"),
+            Self::Wanted { at, len } => write!(f, "{} bytes of the file from byte {} on are not here yet", len.get(), at.get()),
             Self::NotOgg => f.write_str("the file is no Ogg file"),
             Self::Codec(name) => write!(f, "the Ogg file holds {name}; only Opus and Vorbis open"),
             Self::Header(why) => write!(f, "the header of the Ogg file is damaged: {why}"),
@@ -47,7 +55,7 @@ impl core::error::Error for OggError {
             Self::Read(e) => Some(e),
             Self::Opus(e) => Some(e),
             Self::Vorbis(e) => Some(e),
-            Self::NotOgg | Self::Codec(_) | Self::Header(_) | Self::Channels(_) | Self::Empty => None,
+            Self::Wanted { .. } | Self::NotOgg | Self::Codec(_) | Self::Header(_) | Self::Channels(_) | Self::Empty => None,
         }
     }
 }
