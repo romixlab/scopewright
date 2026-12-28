@@ -12,3 +12,12 @@ include = ["crates.toml"]
 [rule.formatting]
 array_auto_expand = false
 array_auto_collapse = true
+
+# a board's snapshot, written by `vz board pull` and never edited: one shape per line
+[[rule]]
+include = ["**/*.board.toml"]
+
+[rule.formatting]
+array_auto_expand = false
+array_auto_collapse = false
+indent_string = "  "
