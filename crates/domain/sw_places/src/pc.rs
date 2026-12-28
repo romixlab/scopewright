@@ -252,13 +252,7 @@ fn kept_in(file: &Path) -> Result<EntryInfoOwned, DataError> {
 
 fn damaged(info: EntryInfoOwned, why: &DataError) -> EntryInfoOwned {
     EntryInfoOwned {
-        state: EntryStateOwned::Damaged { why: cut(&why.to_string()) },
+        state: EntryStateOwned::Damaged { why: sw_entries::short(&why.to_string()) },
         ..info
     }
-}
-
-/// The start of `text` that fits.
-pub(crate) fn cut<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
-    let start = text.get(..text.floor_char_boundary(MAX)).unwrap_or_default();
-    MaxLen::new(start.to_owned()).expect("cut to fit")
 }

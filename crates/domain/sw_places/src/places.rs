@@ -246,7 +246,7 @@ fn script_info(store: &Store, at: &str) -> Option<(StoredScriptOwned, EntryInfoO
         size: Bytes::new(script.text.len() as u64),
         changed: WallTime::new(Nanos::new(newest.map_or(0, |by| by.wall.0))),
     };
-    let by_name = newest.and_then(|by| store.actor_name(by.actor)).map(|name| pc::cut(&name));
+    let by_name = newest.and_then(|by| store.actor_name(by.actor)).map(|name| sw_entries::short(&name));
     let info = EntryInfoOwned {
         by: newest.map_or(ActorId(0), |by| by.actor),
         by_name,
