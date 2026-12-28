@@ -11,14 +11,17 @@ use sw_api_types::TrackId;
 use sw_capture::{Tick, TickSpan};
 use ve_chart::Unit;
 use ve_chart_kinds::timing::TimingError;
+use ww_si::Count;
+use ww_si::units::Sample;
 use ww_tape::{SeriesGrid, SeriesStretch, SeriesTimeline};
 
+// spirit-level: allow(exact-units-plain-number) a bound on a list's length, compared with Vec::len
 /// Most samples of a channel a chart holds: 16 MB of them, twice that of complex ones.
 pub const SAMPLES_MAX: usize = 4_000_000;
 /// Most edges it takes from them.
 const EDGES_MAX: usize = 1_000_000;
 /// Samples read between two looks whether to stop.
-const READ_SAMPLES: u64 = 1 << 18;
+const READ_SAMPLES: Count<Sample, u64> = Count::new(1 << 18);
 /// The share of the swing that a signal goes past its level before an edge counts.
 const HYSTERESIS: f64 = 0.1;
 
@@ -119,7 +122,7 @@ impl Signal {
             return Ok(());
         }
         let mut taking = Taking { held: &mut self.held, progress, told: 0 };
-        match self.follower.follow(chain, &mut taking, READ_SAMPLES) {
+        match self.follower.follow(chain, &mut taking, READ_SAMPLES.get()) {
             Ok(_) => Ok(()),
             Err(Halt::Full) => {
                 self.is_cut = true;
@@ -191,7 +194,7 @@ impl Sink for Taking<'_> {
     }
 
     fn read(&mut self, _timeline: &SeriesTimeline) -> Result<(), Halt> {
-        self.progress.add(core::mem::take(&mut self.told));
+        self.progress.add(Count::new(core::mem::take(&mut self.told)));
         if self.held.values.len() >= SAMPLES_MAX {
             return Err(Halt::Full);
         }
@@ -237,6 +240,7 @@ impl Held {
         Tick(self.origin.unwrap_or(0))
     }
 
+    // spirit-level: allow(exact-units-quantity, exact-units-plain-number) seconds, in the plain numbers of a chart's columns; the rate of the ticks is known only at run time
     /// `ticks` of its clock in seconds.
     pub(crate) fn seconds(&self, ticks: i128) -> f64 {
         let (num, den) = self.input.clock.ticks_per_second().map_or((1, 1), |rate| rate.parts());
@@ -266,17 +270,20 @@ impl Held {
         self.values.len()
     }
 
+    // spirit-level: allow(exact-units-plain-number) a place in the list of the pieces, which a Vec takes as a usize
     /// Where the samples of piece `n` are.
     fn range(&self, n: usize) -> core::ops::Range<usize> {
         let at = |n: usize| self.pieces.get(n).map_or(self.values.len(), |piece| piece.at);
         at(n)..at(n + 1)
     }
 
+    // spirit-level: allow(exact-units-plain-number) a place in the list of the pieces, which a Vec takes as a usize; the answer is the samples, not how many
     /// The samples of piece `n`.
     fn samples(&self, n: usize) -> &[f32] {
         self.values.get(self.range(n)).unwrap_or_default()
     }
 
+    // spirit-level: allow(exact-units-plain-number) a place in the list of the pieces, which a Vec takes as a usize
     /// Stretch `n`, its samples and, of complex ones, their Q.
     pub(crate) fn stretch(&self, n: usize) -> Option<(Piece, &[f32], Option<&[f32]>)> {
         let imaginary = self.imaginary.get(self.range(n)).filter(|_| self.is_complex());

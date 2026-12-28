@@ -121,6 +121,7 @@ fn sampled(stretch: Stretch<'_>, [first, symbol, step]: [f64; 3], most: usize) -
     symbols
 }
 
+// spirit-level: allow(exact-units-plain-number) the samples themselves, not how many
 /// The value at place `at` of `samples`, from a curve through the four about it; `None` where one is lost or missing.
 fn between(samples: &[f32], at: f64) -> Option<f64> {
     let nearest = at.round();

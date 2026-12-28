@@ -1,6 +1,8 @@
 //! How far a job is, and whether it is to stop.
 
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// Items of a track read between two looks whether to stop.
 pub const READ_A_STEP: usize = 65_536;
@@ -29,7 +31,7 @@ impl Progress {
     }
 
     /// Adds `items` just read.
-    pub(crate) fn add(&self, items: u64) {
-        self.read.fetch_add(items, Ordering::Relaxed);
+    pub(crate) fn add(&self, items: Count<Item, u64>) {
+        self.read.fetch_add(items.get(), Ordering::Relaxed);
     }
 }

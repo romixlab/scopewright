@@ -118,6 +118,7 @@ pub(crate) fn spread_json(spread: Result<&Spread, &TimingError>) -> Json {
 
 /// The stretch of session time from `from` to `to` seconds after `origin`; one tick at least.
 pub(crate) fn stretch(origin: Tick, [from, to]: [f64; 2]) -> TickSpan {
+    // spirit-level: allow(exact-units-in-bodies) seconds, in the plain numbers of a chart's columns
     let at = |seconds: f64| origin.0.saturating_add((seconds * TICKS_A_SECOND).round() as i64);
     let (start, end) = (at(from), at(to));
     TickSpan::new(Tick(start), Tick(end.max(start.saturating_add(1)))).unwrap_or(TickSpan::instant(Tick(start)))
@@ -157,6 +158,7 @@ impl Rows<'_> {
         led
     }
 
+    // spirit-level: allow(exact-units-quantity) seconds, in the plain numbers of a chart's columns
     /// Lets the rows of layer `at` lead to the edges `rows`.
     fn lead(&self, led: &mut Led, at: [usize; 2], rows: &[usize], period: f64) {
         if self.edges.ordinals.is_empty() {

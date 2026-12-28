@@ -97,6 +97,7 @@ pub(crate) fn draw(lanes: &Lanes, settings: &RadioSettings, ((run, shift), progr
     })
 }
 
+// spirit-level: allow(exact-units-quantity) seconds, in the plain numbers of a chart's columns
 /// `origin` in seconds of the session.
 fn seconds(origin: Tick) -> f64 {
     origin.0 as f64 / 1e9

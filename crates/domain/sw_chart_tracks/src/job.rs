@@ -17,6 +17,7 @@ use std::sync::Arc;
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::{Captures, Tick, TickSpan, Ticks};
 use sw_describe::Describers;
+use ww_si::Count;
 use ww_snapshots::Resolver;
 
 /// Messages of a ladder at most, those the kind draws.
@@ -179,7 +180,7 @@ impl Job {
                 Reading::Timing(lanes) => return lanes.read(held, progress),
                 Reading::Radio(lanes) => return lanes.read(held, progress),
             };
-            progress.add(read);
+            progress.add(Count::new(read));
             if ahead == 0 {
                 return Ok(());
             }

@@ -44,6 +44,7 @@ fn short(value: f64) -> f64 {
     if rounded.is_finite() { rounded } else { value }
 }
 
+// spirit-level: allow(exact-units-plain-number) a step of a plain range, made a share of the way at once
 /// How far step `n` is, from 0 to 1.
 fn share(n: usize) -> f64 {
     n as f64 / STEPS as f64
