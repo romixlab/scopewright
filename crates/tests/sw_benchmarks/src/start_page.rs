@@ -19,7 +19,8 @@ use sw_script_api::{NewScriptOwned, ScriptRunOn, ScriptRunSpec, ScriptRunStateOw
 use sw_script_rhai::Rhai;
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
-use ww_si::Micros;
+use ww_si::units::Frame;
+use ww_si::{Count, Micros};
 use ww_snapshots::Resolver;
 
 /// The API snapshots of this workspace, which a CAN frame's fields are read with.
@@ -27,7 +28,7 @@ static SNAPSHOTS: LazyLock<Resolver> = LazyLock::new(|| Resolver::offline(&Path:
 /// A frame of a window that draws 60 a second.
 const FRAME: Micros<u32> = Micros::new(16_667);
 /// The frames of a round.
-const FRAMES: u32 = sw_demo::LOOP.get() / FRAME.get();
+const FRAMES: Count<Frame, u32> = Count::new(sw_demo::LOOP.get() / FRAME.get());
 /// How often the script's run is looked at.
 const LOOK: Duration = Duration::from_millis(1);
 
@@ -35,7 +36,7 @@ const LOOK: Duration = Duration::from_millis(1);
 fn by_rust() -> Duration {
     let from = Instant::now();
     let mut director = Director::new(Some(&SNAPSHOTS));
-    for _ in 0..FRAMES {
+    for _ in 0..FRAMES.get() {
         director.advance(FRAME).expect("the loop plays");
     }
     from.elapsed()
@@ -46,7 +47,7 @@ fn by_script() -> Duration {
     let frame = SessionSpan::new(i64::from(FRAME.get()) * 1_000);
     let pacing = Pacing {
         frame,
-        last: SessionSpan::new(frame.get() * i64::from(FRAMES)),
+        last: SessionSpan::new(frame.get() * i64::from(FRAMES.get())),
         then: AtLast::Stops,
     };
     let opened = Value::Map(vec![("widget".to_owned(), Value::Text("the view".to_owned()))]);

@@ -4,6 +4,7 @@
 
 use crate::demo::{OPENS, millis};
 use std::fmt::Write as _;
+use std::io;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api_types::SessionTime;
@@ -72,13 +73,22 @@ fn spent() -> Option<Duration> {
     told.split(' ').next()?.parse().ok().map(Duration::from_nanos)
 }
 
+/// The text of the file `path`; an error names it.
+fn read(path: &str) -> io::Result<String> {
+    std::fs::read_to_string(path).map_err(|error| io::Error::new(error.kind(), format!("{path} does not read: {error}")))
+}
+
 /// The table: the shortest of some runs of each part of the shipped script, or of the one whose text is in the files
 /// `paths`, one after the other.
-pub(crate) fn run(paths: &[&str]) -> String {
+///
+/// # Errors
+///
+/// When one of these files does not read.
+pub(crate) fn run(paths: &[&str]) -> io::Result<String> {
     let text = if paths.is_empty() {
         DEMO_DATA.text.to_owned()
     } else {
-        paths.iter().map(|path| std::fs::read_to_string(path).expect("the script reads")).collect()
+        paths.iter().map(|path| read(path)).collect::<io::Result<String>>()?
     };
     let host: Arc<dyn Host> = Arc::new(Mute(Arc::new(Names::of(&fake_table()))));
     let mut table = "| Part of the demo's data | The script by itself |\n|---|---:|\n".to_owned();
@@ -100,5 +110,5 @@ pub(crate) fn run(paths: &[&str]) -> String {
         let took = took.min().map_or_else(|| "not told on this system".to_owned(), millis);
         writeln!(table, "| {part} | {took} |").expect("a string");
     }
-    table
+    Ok(table)
 }
