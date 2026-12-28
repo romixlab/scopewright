@@ -35,6 +35,13 @@ Each command below begins with `ffmpeg -bitexact -f lavfi -i "$SOURCE"` and ends
 | `tone.w64` | `PLAIN` | `-c:a pcm_s16le` |
 | `mulaw.w64` | `PLAIN` | `-c:a pcm_mulaw` |
 | `tone.rf64` | `PLAIN` | `-c:a pcm_s24le -rf64 always -metadata title=tone -f wav` |
+| `tone.wav` | `PLAIN` | `-c:a pcm_s16le -metadata title=tone` |
+| `tone24.wav` | `PLAIN` | `-c:a pcm_s24le` |
+| `tone32.wav` | `PLAIN` | `-c:a pcm_f32le` |
+| `tone.flac` | `LOSSLESS` | `-c:a flac -sample_fmt s16 -frame_size 576 -metadata title=tone` |
+| `tone24.flac` | `LOSSLESS` | `-c:a flac -sample_fmt s32 -bits_per_raw_sample 24 -frame_size 576 -ac 1` |
+
+`metaflac --remove --block-type=PADDING --dont-use-padding` then took the empty 8 KiB out of both FLAC files.
 
 `film.mp4` has a picture and two sounds:
 
@@ -52,5 +59,5 @@ ffmpeg -bitexact -f lavfi -i "aevalsrc=exprs='if(eq(n\,1000)\,0.9\,if(gte(n\,250
 lame -V 4 low.wav vbr22.mp3
 ```
 
-`-ac 1` mixes both channels into one. In Apple Lossless that is their mean: the sine is at 0.375 of full scale, the click at
-0.9. In AAC and MP3 it is their sum divided by the square root of 2: 0.53 and 1.27.
+`-ac 1` mixes both channels into one. In Apple Lossless and FLAC that is their mean: the sine is at 0.375 of
+full scale, the click at 0.9. In AAC and MP3 it is their sum divided by the square root of 2: 0.53 and 1.27.

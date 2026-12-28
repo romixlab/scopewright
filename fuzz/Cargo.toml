@@ -28,7 +28,10 @@ sw_pcb = { path = "../crates/foundation/sw_pcb" }
 sw_regmap = { path = "../crates/foundation/sw_regmap", features = ["std"] }
 sw_script_process = { path = "../crates/domain/sw_script_process" }
 sw_sound_files = { path = "../crates/domain/sw_sound_files" }
+sw_sound_testkit = { path = "../crates/tests/sw_sound_testkit" }
 sw_log = { path = "../crates/domain/sw_log", features = ["test-support"] }
+# the source of a sound file
+symphonia-core = { version = "0.6.1", default-features = false }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false, features = ["std"] }
 ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false, features = ["counting", "information", "time"] }

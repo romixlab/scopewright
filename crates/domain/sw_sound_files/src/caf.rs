@@ -4,14 +4,13 @@ use crate::coded::{Codec, Coded, Kept, Packets, decoder};
 use crate::config::{AAC_SAMPLES, of_aac, of_alac, of_stream};
 use crate::error::SoundFileError;
 use crate::file::{Body, Opened};
-use crate::head::{Damage, Ends, Head};
+use crate::head::{Damage, Encoding, Ends, Head};
 use crate::input::{Input, be32, be64, field};
 use crate::pcm::{ByteOrder, Number, Pcm, RawLayout};
 use crate::table::{Listed, PACKETS_MAX, TABLE_MAX, Table};
 use crate::tags::{Tags, text};
 use core::num::{NonZeroU16, NonZeroU32};
 use eventfull_sound::SoundShape;
-use eventfull_symphonia::Encoding;
 use exact_units::units::{Bit, Item, Sample};
 use exact_units::{Bytes, Count};
 

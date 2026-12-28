@@ -4,11 +4,13 @@ use crate::head::{First, other};
 use crate::packets::Packets;
 use crate::page::Pages;
 use crate::{OggError, comment, setup};
-use exact_units::Bytes;
+use exact_units::units::Item;
+use exact_units::{Bytes, Count};
 use std::io::{Read, Seek};
 
-/// Most pages looked through for the headers: 256 MiB, room for tags with large pictures.
-const PAGES_MAX: usize = 4096;
+/// Most pages looked through for the first sound, and again for the headers behind its first: 256 MiB, room for tags with
+/// large pictures.
+const PAGES_MAX: Count<Item, u32> = Count::new(4096);
 /// The magic of an Opus stream's tags.
 const OPUS_TAGS: &[u8] = b"OpusTags";
 /// The magic of a Vorbis stream's tags.
@@ -28,27 +30,100 @@ pub(crate) struct Headers {
     pub(crate) is_damaged: bool,
 }
 
-impl Headers {
-    /// Reads the headers from `pages`, which stand at the start.
-    pub(crate) fn read<R: Read + Seek>(pages: &mut Pages<R>) -> Result<Self, OggError> {
-        let (serial, first, mut packets) = first(pages)?;
-        let mut tags = None;
-        for _ in 0..PAGES_MAX {
-            let before = pages.at();
+/// The first sound stream of a file.
+struct Stream {
+    serial: u32,
+    first: First,
+    packets: Packets,
+}
+
+/// The headers on their way: what was read of them stays here while bytes are lacking.
+#[derive(Default)]
+pub(crate) struct Reading {
+    /// The first sound stream; none before its first page.
+    stream: Option<Stream>,
+    /// What the first stream of no sound that is read holds.
+    met: Option<&'static str>,
+    /// A page was found.
+    is_ogg: bool,
+    /// The pages looked through: for the first sound, then for the headers behind its first.
+    looked: Count<Item, u32>,
+    /// Where the page looked for now was looked for first.
+    before: Option<Bytes<u64>>,
+    tags: Option<Tags>,
+}
+
+impl Reading {
+    /// Reads the headers from `pages`, which stand at the start or where the last call left them.
+    ///
+    /// # Errors
+    ///
+    /// After [OggError::Wanted] the same call goes on where this one stopped.
+    pub(crate) fn read<R: Read + Seek>(&mut self, pages: &mut Pages<R>) -> Result<Headers, OggError> {
+        let mut stream = match self.stream.take() {
+            Some(stream) => stream,
+            None => {
+                let stream = self.first(pages)?;
+                self.looked = Count::new(0);
+                stream
+            }
+        };
+        match self.rest(pages, &mut stream) {
+            Ok((sound_at, setup)) => {
+                let tags = self.tags.take();
+                Ok(Headers {
+                    serial: stream.serial,
+                    first: stream.first,
+                    setup,
+                    is_damaged: tags.is_none(),
+                    tags: tags.unwrap_or_default(),
+                    sound_at,
+                })
+            }
+            Err(e) => {
+                self.stream = Some(stream);
+                Err(e)
+            }
+        }
+    }
+
+    /// The first sound stream among the streams that begin the file.
+    fn first<R: Read + Seek>(&mut self, pages: &mut Pages<R>) -> Result<Stream, OggError> {
+        while self.looked < PAGES_MAX {
+            let Some(page) = pages.page()? else { break };
+            self.looked += Count::new(1);
+            self.is_ogg = true;
+            // every stream has its first page before any stream has its second
+            if !page.is_first() {
+                break;
+            }
+            let mut packets = Packets::default();
+            let begin = packets.take(&page).packets.into_iter().next().unwrap_or_default();
+            if let Some(first) = First::read(&begin) {
+                return Ok(Stream { serial: page.serial, first: first?, packets });
+            }
+            self.met = self.met.or(Some(other(&begin).unwrap_or("a codec that is not known")));
+        }
+        Err(match self.met {
+            Some(name) => OggError::Codec(name),
+            None if self.is_ogg => OggError::Header("its first page is missing"),
+            None => OggError::NotOgg,
+        })
+    }
+
+    /// Reads the headers of `stream` behind its first: where its sound begins, and its setup header.
+    fn rest<R: Read + Seek>(&mut self, pages: &mut Pages<R>, stream: &mut Stream) -> Result<(Bytes<u64>, Vec<u8>), OggError> {
+        while self.looked < PAGES_MAX {
+            let before = *self.before.get_or_insert(pages.at());
             let page = pages.page()?.ok_or(OggError::Header("the file ends in it"))?;
-            if page.serial != serial {
+            self.before = None;
+            self.looked += Count::new(1);
+            if page.serial != stream.serial {
                 continue;
             }
-            for packet in packets.take(&page).packets {
-                if let Some((sound_at, setup)) = end(&first, packet, (before, pages.at()), &mut tags)? {
-                    return Ok(Self {
-                        serial,
-                        first,
-                        setup,
-                        is_damaged: tags.is_none(),
-                        tags: tags.unwrap_or_default(),
-                        sound_at,
-                    });
+            for packet in stream.packets.take(&page).packets {
+                if let Some(found) = end(&stream.first, packet, (before, pages.at()), &mut self.tags)? {
+                    return Ok(found);
                 }
             }
         }
@@ -100,30 +175,4 @@ fn next(first: &First, packet: &[u8]) -> Next {
         return Next::Setup;
     }
     Next::Sound
-}
-
-/// The first sound stream among the streams that begin the file: its number, its first header and what puts its packets
-/// together.
-fn first<R: Read + Seek>(pages: &mut Pages<R>) -> Result<(u32, First, Packets), OggError> {
-    let mut met = None;
-    let mut is_ogg = false;
-    for _ in 0..PAGES_MAX {
-        let Some(page) = pages.page()? else { break };
-        is_ogg = true;
-        // every stream has its first page before any stream has its second
-        if !page.is_first() {
-            break;
-        }
-        let mut packets = Packets::default();
-        let begin = packets.take(&page).packets.into_iter().next().unwrap_or_default();
-        if let Some(first) = First::read(&begin) {
-            return Ok((page.serial, first?, packets));
-        }
-        met = met.or(Some(other(&begin).unwrap_or("a codec that is not known")));
-    }
-    Err(match met {
-        Some(name) => OggError::Codec(name),
-        None if is_ogg => OggError::Header("its first page is missing"),
-        None => OggError::NotOgg,
-    })
 }

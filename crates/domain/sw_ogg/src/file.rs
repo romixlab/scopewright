@@ -2,7 +2,7 @@
 
 use crate::decode::Decoder;
 use crate::head::{Channels, Codec};
-use crate::headers::Headers;
+use crate::headers::{Headers, Reading};
 use crate::packets::Packets;
 use crate::page::{Page, Pages};
 use crate::place::Place;
@@ -44,6 +44,8 @@ pub struct Head {
 pub struct OggFile<R> {
     pages: Pages<R>,
     packets: Packets,
+    /// The last page of the sound, read but not decoded while the one after it is lacking.
+    held: Option<Page>,
     decoder: Decoder,
     place: Place,
     head: Head,
@@ -68,15 +70,90 @@ impl<R> fmt::Debug for OggFile<R> {
     }
 }
 
+/// An Ogg file on its way open, for a source whose bytes arrive in pieces.
+///
+/// Such a source answers a read it has no bytes for with an error of kind [WouldBlock](std::io::ErrorKind::WouldBlock),
+/// having given none; it never says that its bytes end there. [Self::step] then fails with [OggError::Wanted], which names
+/// the bytes, and goes on where it stopped when it is called again.
+pub struct Opening<R> {
+    /// The source, until the headers are read.
+    pages: Option<Pages<R>>,
+    headers: Reading,
+    /// The file, once they are.
+    file: Option<OggFile<R>>,
+    /// What the end of the file said so far, once its start is read.
+    end: Option<End>,
+}
+
+/// The end of a file.
+struct End {
+    /// The length of the file.
+    len: Bytes<u64>,
+    /// The position the last page of the sound says, of those read so far.
+    granule: Option<i64>,
+}
+
+impl<R> fmt::Debug for Opening<R> {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        f.debug_struct("Opening").field("file", &self.file).finish_non_exhaustive()
+    }
+}
+
+impl<R: Read + Seek> Opening<R> {
+    /// Begins to open the first sound in `source`, which stands at its start. Nothing is read yet.
+    pub fn new(source: R) -> Self {
+        Self {
+            pages: Some(Pages::new(source)),
+            headers: Reading::default(),
+            file: None,
+            end: None,
+        }
+    }
+
+    /// Opens the file, from where the last call stopped: first its headers and its first page of sound, then its last page.
+    ///
+    /// # Errors
+    ///
+    /// [OggError::Wanted] for bytes that are not here yet: call it again once they are. Any other error is final: the source
+    /// does not read, holds no Opus and no Vorbis, or nothing of it decodes. [OggError::Empty] also after the file was given.
+    pub fn step(&mut self) -> Result<OggFile<R>, OggError> {
+        if let Some(pages) = &mut self.pages {
+            let headers = self.headers.read(pages)?;
+            if let Some(pages) = self.pages.take() {
+                self.file = Some(OggFile::new(pages, headers)?);
+            }
+        }
+        let file = self.file.as_mut().ok_or(OggError::Empty)?;
+        if self.end.is_none() {
+            // the first page of sound says where the samples begin, which their number needs
+            if file.next_block(&mut Vec::new())?.is_none() {
+                return Err(OggError::Empty);
+            }
+            self.end = Some(End { len: file.pages.seek_last()?, granule: None });
+        }
+        if let Some(end) = &mut self.end {
+            file.pages.last_granule(file.serial, &mut end.granule)?;
+            let samples = end.granule.and_then(|granule| file.place.samples_to(granule));
+            let samples_max = SAMPLES_PER_BYTE_MAX.saturating_mul(end.len.get());
+            file.head.samples = samples.filter(|samples| *samples <= samples_max);
+        }
+        file.rewind()?;
+        self.file.take().ok_or(OggError::Empty)
+    }
+}
+
 impl<R: Read + Seek> OggFile<R> {
-    /// Opens the first sound in `source`, which stands at its start.
+    /// Opens the first sound in `source`, which stands at its start and has all its bytes; [Opening] is for one that has not.
     ///
     /// # Errors
     ///
     /// [OggError] for a source that does not read, holds no Opus and no Vorbis, or of which nothing decodes.
     pub fn open(source: R) -> Result<Self, OggError> {
-        let mut pages = Pages::new(source);
-        let headers = Headers::read(&mut pages)?;
+        Opening::new(source).step()
+    }
+
+    /// The file of `pages` that begins with `headers`, at its first sample; its length is not known yet.
+    fn new(pages: Pages<R>, headers: Headers) -> Result<Self, OggError> {
         let mut head_damage = Damage { skipped: pages.skipped(), ..Damage::default() };
         if headers.is_damaged {
             head_damage.lose();
@@ -94,21 +171,13 @@ impl<R: Read + Seek> OggFile<R> {
             },
             pages,
             packets: Packets::default(),
+            held: None,
             serial: headers.serial,
             sound_at: headers.sound_at,
             head_damage,
             damage: head_damage,
             is_over: false,
         };
-        // the first page of sound says where the samples begin, which their number needs
-        file.rewind()?;
-        if file.next_block(&mut Vec::new())?.is_none() {
-            return Err(OggError::Empty);
-        }
-        let (last, len) = file.pages.last_granule(file.serial)?;
-        let samples = last.and_then(|granule| file.place.samples_to(granule));
-        let samples_max = SAMPLES_PER_BYTE_MAX.saturating_mul(len.get());
-        file.head.samples = samples.filter(|samples| *samples <= samples_max);
         file.rewind()?;
         Ok(file)
     }
@@ -131,6 +200,7 @@ impl<R: Read + Seek> OggFile<R> {
     pub fn rewind(&mut self) -> Result<(), OggError> {
         self.pages.seek(self.sound_at)?;
         self.packets = Packets::default();
+        self.held = None;
         self.decoder.reset();
         self.place.rewind();
         self.damage = self.head_damage;
@@ -143,32 +213,51 @@ impl<R: Read + Seek> OggFile<R> {
     ///
     /// # Errors
     ///
-    /// [OggError::Read] when the source does not read. Damage is no error: [Self::damage] tells it.
+    /// [OggError::Wanted] for bytes that are not here yet, [OggError::Read] when the source does not read: the same call then
+    /// goes on where this one stopped. Damage is no error: [Self::damage] tells it.
     pub fn next_block(&mut self, out: &mut Vec<f32>) -> Result<Option<Index<Sample, u64>>, OggError> {
         out.clear();
         while !self.is_over {
-            let Some(page) = self.pages.page()? else {
+            let Some(page) = self.next_page()? else {
                 // what a cut page leaves at the end is no damage between two pages
                 self.is_over = true;
                 self.damage.is_cut = true;
                 break;
             };
-            self.damage.skipped = self.head_damage.skipped + self.pages.skipped();
             if page.serial != self.serial {
                 self.damage.has_more |= page.is_first();
                 continue;
             }
-            let first = self.sound_of(&page, out);
             if page.is_last() {
+                // before it is decoded, for this may have to be asked again
+                match self.pages.page() {
+                    Ok(next) => self.damage.has_more |= next.is_some_and(|next| next.is_first()),
+                    Err(e) => {
+                        self.held = Some(page);
+                        return Err(e);
+                    }
+                }
                 self.is_over = true;
-                self.damage.has_more |= self.pages.page()?.is_some_and(|next| next.is_first());
             }
+            let first = self.sound_of(&page, out);
             if first.is_some() {
                 return Ok(first);
             }
         }
         out.clear();
         Ok(None)
+    }
+
+    /// The page held, or the next one of the file; none at its end.
+    fn next_page(&mut self) -> Result<Option<Page>, OggError> {
+        if let Some(page) = self.held.take() {
+            return Ok(Some(page));
+        }
+        let page = self.pages.page()?;
+        if page.is_some() {
+            self.damage.skipped = self.head_damage.skipped + self.pages.skipped();
+        }
+        Ok(page)
     }
 
     /// Puts the samples of `page` that are heard into `out`: the index of the first, or none where there are none.

@@ -1,8 +1,7 @@
 //! Why a sound file does not open or read.
 
-use crate::input::known;
+use crate::input::{Wanted, known};
 use core::fmt;
-use eventfull_symphonia::SymphoniaError;
 use exact_units::Bytes;
 use sw_ogg::OggError;
 
@@ -10,12 +9,20 @@ use sw_ogg::OggError;
 #[derive(Debug)]
 #[non_exhaustive]
 pub enum SoundFileError {
-    /// A WAV or FLAC file, or one of no known format.
-    Symphonia(SymphoniaError),
+    /// The bytes are of no format that is read.
+    Unknown,
     /// An Ogg file.
     Ogg(OggError),
     /// The source does not read or seek.
     Read(std::io::Error),
+    /// The source has not got these bytes yet: it answered a read with an error of kind
+    /// [WouldBlock](std::io::ErrorKind::WouldBlock). The same call goes on once it has them.
+    Wanted {
+        /// Where they begin.
+        at: Bytes<u64>,
+        /// How many there are: at most 512 KiB. More may be wanted after them.
+        len: Bytes<u32>,
+    },
     /// A container that is read holds sound that is not.
     Codec {
         /// The container, as a person knows it.
@@ -62,9 +69,10 @@ impl SoundFileError {
 impl fmt::Display for SoundFileError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            Self::Symphonia(e) => e.fmt(f),
+            Self::Unknown => f.write_str("the file is of no format that is read"),
             Self::Ogg(e) => e.fmt(f),
             Self::Read(e) => write!(f, "the file does not read: {e}"),
+            Self::Wanted { at, len } => Wanted { at: *at, len: *len }.fmt(f),
             Self::Codec { container, codec } => write!(f, "the {container} file holds {codec}, which is not read"),
             Self::Header { container, why } => write!(f, "the header of the {container} file is damaged: {why}"),
             Self::TooLong { container, max } => {
@@ -78,30 +86,29 @@ impl fmt::Display for SoundFileError {
 impl core::error::Error for SoundFileError {
     fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
         match self {
-            Self::Symphonia(e) => e.source(),
             Self::Ogg(e) => e.source(),
             Self::Read(e) => Some(e),
             Self::Decoder(e) => Some(e),
-            Self::Codec { .. } | Self::Header { .. } | Self::TooLong { .. } => None,
+            Self::Unknown | Self::Wanted { .. } | Self::Codec { .. } | Self::Header { .. } | Self::TooLong { .. } => None,
         }
-    }
-}
-
-impl From<SymphoniaError> for SoundFileError {
-    fn from(e: SymphoniaError) -> Self {
-        Self::Symphonia(e)
     }
 }
 
 impl From<OggError> for SoundFileError {
     fn from(e: OggError) -> Self {
-        Self::Ogg(e)
+        match e {
+            OggError::Wanted { at, len } => Self::Wanted { at, len },
+            e => Self::Ogg(e),
+        }
     }
 }
 
 impl From<std::io::Error> for SoundFileError {
     fn from(e: std::io::Error) -> Self {
-        Self::Read(e)
+        match Wanted::of(&e) {
+            Some(Wanted { at, len }) => Self::Wanted { at, len },
+            None => Self::Read(e),
+        }
     }
 }
 

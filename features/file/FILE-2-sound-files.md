@@ -30,8 +30,8 @@ related: [PLAT-8, AI-9, FILE-22]
 
 A WAV or FLAC file, or an Ogg file of Opus or Vorbis, opens as a run of tape 1, or of a tape of its own (PLAT-8), read in pure Rust: no FFmpeg, no C.
 
-- Done: `session.tapes.open_sound` reads the file through eventfull's symphonia reader and writes its samples as the
-  file stores them, 16-bit, 32-bit or float, on a series track of a new run, from the time given or now. The store
+- Done: `session.tapes.open_sound` reads the file (`sw_sound_files`, FILE-22) and writes its samples as the file
+  stores them, 16-bit, 32-bit or float, on a series track of a new run, from the time given or now. The store
   holds them, so a saved project keeps the sound and producers run on the track (`sw_sound/src/write.rs`,
   `sw_commands/src/sound.rs`). The file is written outside the tapes' lock; a recording goes on meanwhile
   (`sw_session/src/file.rs`). An agent's path reaches as far as `agents.read_anywhere` lets it (AI-9).

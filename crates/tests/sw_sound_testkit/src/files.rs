@@ -103,7 +103,21 @@ pub const MULAW_W64: File = file(clip!("mulaw.w64"), ("w64", "pcm_mulaw"), 2, PL
 /// RF64 of 24 bits, both channels, title `tone`; every length stands in its `ds64` chunk.
 pub const TONE_RF64: File = file(clip!("tone.rf64"), ("rf64", "pcm_s24le"), 2, PLAIN);
 
-/// Every file that says how long it is.
+/// WAV of 16 bits, both channels, title `tone`.
+pub const TONE_WAV: File = file(clip!("tone.wav"), ("wave", "pcm_s16le"), 2, PLAIN);
+/// WAV of 24 bits in the extensible format, both channels.
+pub const TONE24_WAV: File = file(clip!("tone24.wav"), ("wave", "pcm_s24le"), 2, PLAIN);
+/// WAV of floats, both channels.
+pub const TONE32_WAV: File = file(clip!("tone32.wav"), ("wave", "pcm_f32le"), 2, PLAIN);
+/// FLAC of 16 bits, both channels, title `tone`, in 8 frames.
+pub const TONE_FLAC: File = file(clip!("tone.flac"), ("flac", "flac"), 2, LOSSLESS);
+/// FLAC of 24 bits, one channel, in 8 frames.
+pub const TONE24_FLAC: File = file(clip!("tone24.flac"), ("flac", "flac"), 1, LOSSLESS);
+
+/// WAV and FLAC, the most common formats.
+pub const COMMON: [File; 5] = [TONE_WAV, TONE24_WAV, TONE32_WAV, TONE_FLAC, TONE24_FLAC];
+
+/// Every file of the less common formats that says how long it is.
 pub const ALL: [File; 16] = [
     LAME_MP3,
     VBR_MP3,

@@ -11,14 +11,12 @@ publish = false
 
 [dependencies]
 eventfull_sound = { workspace = true }
-# WAV and FLAC
-eventfull_symphonia = { workspace = true }
-eventfull_time = { workspace = true }
 # samples, bytes and places counted in types
 exact_units = { workspace = true, features = ["counting", "information"] }
 # Opus and Vorbis in Ogg files (FILE-2)
 sw_ogg = { workspace = true }
-# the packets of MP3, AAC and Apple Lossless (FILE-22)
+# the packets of FLAC, MP3, AAC and Apple Lossless (FILE-22)
+symphonia-bundle-flac = { workspace = true }
 symphonia-bundle-mp3 = { workspace = true }
 symphonia-codec-aac = { workspace = true }
 symphonia-codec-alac = { workspace = true }
@@ -26,6 +24,8 @@ symphonia-codec-alac = { workspace = true }
 symphonia-core = { workspace = true }
 
 [dev-dependencies]
+# another reader of WAV and FLAC, which must give the same
+eventfull_symphonia = { workspace = true }
 # sounds an encoder wrote, one in each format
 sw_sound_testkit = { workspace = true }
 

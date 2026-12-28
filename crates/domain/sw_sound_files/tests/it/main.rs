@@ -2,15 +2,22 @@
 
 #![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 
+mod asking;
 mod corpus;
 mod damaged;
 mod fuzzed;
 mod made;
+mod same;
 
 use exact_units::Index;
 use std::io::Cursor;
 use sw_sound_files::{Damage, Ends, Head, SampleValue, SoundFile, SoundFileError};
-use sw_sound_testkit::files::{self, ALL, File};
+use sw_sound_testkit::files::{self, ALL, COMMON, File};
+
+/// A file of each format that says how long it is.
+fn every() -> impl Iterator<Item = File> {
+    COMMON.into_iter().chain(ALL)
+}
 
 /// What a file gave.
 struct Read<T> {
@@ -98,7 +105,7 @@ fn assert_sounds(file: File, read: &Read<f32>) {
 
 #[test]
 fn every_format_gives_the_sound_it_was_made_of() {
-    for file in ALL {
+    for file in every() {
         let name = file.name;
         let read = read(file.bytes);
         let shape = read.head.shape;
@@ -124,7 +131,7 @@ fn every_format_gives_the_sound_it_was_made_of() {
 
 #[test]
 fn a_file_keeps_its_scale_in_every_type() {
-    for file in ALL {
+    for file in every() {
         let floats = read(file.bytes);
         let short: Read<i16> = rest(&mut open(file.bytes, None));
         let long: Read<i32> = rest(&mut open(file.bytes, None));
@@ -139,7 +146,7 @@ fn a_file_keeps_its_scale_in_every_type() {
 
 #[test]
 fn a_rewound_file_gives_the_same_again() {
-    for file in ALL.into_iter().chain([files::PLAIN_MP3]) {
+    for file in every().chain([files::PLAIN_MP3]) {
         let mut sound = open(file.bytes, None);
         let once: Read<f32> = rest(&mut sound);
         sound.rewind().expect("memory seeks");
@@ -151,12 +158,12 @@ fn a_rewound_file_gives_the_same_again() {
 
 #[test]
 fn a_sought_file_goes_on_from_there() {
-    for file in ALL {
+    for file in every() {
         let whole = read(file.bytes);
         let mut sound = open(file.bytes, None);
         let to = u64::from(file.tone.get()) + 123;
         if !sound.seek(Index::new(to)) {
-            assert_eq!(file.container, "mp3", "{} does not seek", file.name);
+            assert!(matches!(file.container, "mp3" | "flac"), "{} does not seek", file.name);
             continue;
         }
         let mut block = Vec::<f32>::new();
@@ -175,7 +182,14 @@ fn a_sought_file_goes_on_from_there() {
 
 #[test]
 fn the_title_of_a_file_is_read() {
-    for file in [files::LAME_MP3, files::AAC_M4A, files::ALAC_M4A, files::TONE_RF64] {
+    for file in [
+        files::TONE_WAV,
+        files::TONE_FLAC,
+        files::LAME_MP3,
+        files::AAC_M4A,
+        files::ALAC_M4A,
+        files::TONE_RF64,
+    ] {
         let head = open(file.bytes, None).head().clone();
         let title = head.tags.iter().find(|(name, _)| name == "title");
         assert_eq!(title.map(|(_, value)| value.as_str()), Some("tone"), "{}", file.name);
@@ -210,6 +224,6 @@ fn a_codec_that_is_not_read_is_named() {
         refused(files::FRAGMENTS_MP4).to_string(),
         "the MP4 file holds its sound in fragments, which is not read"
     );
-    assert!(matches!(refused(b"nothing of the kind"), SoundFileError::Symphonia(_)));
-    assert!(matches!(refused(b""), SoundFileError::Symphonia(_)));
+    assert!(matches!(refused(b"nothing of the kind"), SoundFileError::Unknown));
+    assert!(matches!(refused(b""), SoundFileError::Unknown));
 }

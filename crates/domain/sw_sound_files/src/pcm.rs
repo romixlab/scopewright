@@ -1,11 +1,10 @@
 //! Samples stored one after the other, each a number: of a container, or of a file of nothing else.
 
 use crate::error::SoundFileError;
-use crate::head::Damage;
+use crate::head::{Damage, Encoding};
 use crate::input::Input;
 use crate::sample::SampleValue;
 use eventfull_sound::SoundShape;
-use eventfull_symphonia::Encoding;
 use exact_units::units::{Bit, Sample};
 use exact_units::{Bytes, Count, Index};
 use std::io;
@@ -147,6 +146,8 @@ pub(crate) struct Pcm {
     samples: Count<Sample, u64>,
     /// The sample read next.
     next: Index<Sample, u64>,
+    /// Samples are missing at the end, which only shows there.
+    is_short: bool,
     bytes: Vec<u8>,
 }
 
@@ -174,9 +175,15 @@ impl Pcm {
             from,
             samples: Count::new(samples),
             next: Index::new(0),
+            is_short: false,
             bytes: Vec::new(),
         };
         Ok((pcm, damage))
+    }
+
+    /// Says at the end that samples are missing, where fewer than `promised` are there.
+    pub(crate) fn promise(&mut self, promised: Count<Sample, u64>) {
+        self.is_short = self.samples < promised;
     }
 
     /// The samples that are there.
@@ -189,13 +196,22 @@ impl Pcm {
         self.samples = Count::new(self.samples.get().min(samples.get()));
     }
 
-    /// Goes to the sample `to`.
-    pub(crate) fn seek(&mut self, to: Index<Sample, u64>) {
-        self.next = to;
+    /// Goes to the sample `to`: false, and nothing changes, where the sound that is there ends before.
+    pub(crate) fn seek(&mut self, to: Index<Sample, u64>) -> bool {
+        let is_there = to.get() <= self.samples.get();
+        if is_there {
+            self.next = to;
+        }
+        is_there
+    }
+
+    /// Goes back to the first sample.
+    pub(crate) fn rewind(&mut self) {
+        self.next = Index::new(0);
     }
 
     /// Replaces `out` with the next samples: the index of the first, or none at the end. A source that ends before its
-    /// length said so ends them too, and `damage` says it.
+    /// length said so ends them too, and `damage` says it. A step reads once, so one that failed is asked again whole.
     pub(crate) fn next_block<T: SampleValue>(
         &mut self,
         input: &mut Input,
@@ -208,10 +224,11 @@ impl Pcm {
         let left = self.samples.get().saturating_sub(first);
         let count = left.min((BLOCK_MAX.get() as usize / stride) as u64);
         if count == 0 {
+            damage.is_cut |= self.is_short;
             return Ok(None);
         }
         let at = self.from.get().saturating_add(first.saturating_mul(stride as u64));
-        input.read(Bytes::new(at), Bytes::new((count as usize * stride) as u32), &mut self.bytes)?;
+        input.read_once(Bytes::new(at), Bytes::new((count as usize * stride) as u32), &mut self.bytes)?;
         let read = self.bytes.len() / stride;
         if (read as u64) < count {
             damage.is_cut = true;

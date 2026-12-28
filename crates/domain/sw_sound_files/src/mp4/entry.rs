@@ -6,10 +6,10 @@ use crate::caf::encoding_of;
 use crate::coded::Codec;
 use crate::config::{AAC_SAMPLES, of_alac, of_stream};
 use crate::error::SoundFileError;
+use crate::head::Encoding;
 use crate::input::{be16, be32, field};
 use core::num::NonZeroU32;
 use eventfull_sound::SoundShape;
-use eventfull_symphonia::Encoding;
 use exact_units::units::{Bit, Sample};
 use exact_units::{Bytes, Count};
 
@@ -108,6 +108,7 @@ impl Entry {
             Codec::Mp3 => "mp3",
             Codec::Aac => "aac",
             Codec::Alac => "alac",
+            Codec::Flac => "flac",
         }
     }
 

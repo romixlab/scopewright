@@ -1,8 +1,9 @@
 //! The pages of an Ogg file: found by their mark, checked by their checksum.
 
+use crate::OggError;
 use exact_units::units::Item;
 use exact_units::{Bytes, Count};
-use std::io::{self, Read, Seek, SeekFrom};
+use std::io::{ErrorKind, Read, Seek, SeekFrom};
 use symphonia_core::checksum::Crc32;
 use symphonia_core::io::Monitor as _;
 
@@ -116,7 +117,8 @@ fn to_next_mark(bytes: &[u8]) -> usize {
     mark.map_or(bytes.len().saturating_sub(MARK.len() - 1).max(1), |at| at + 1)
 }
 
-/// The pages of `source`, one after the other.
+/// The pages of `source`, one after the other. A step that lacks bytes keeps what it read and passed, so the same step goes
+/// on from there when it is asked again.
 #[derive(Debug)]
 pub(crate) struct Pages<R> {
     source: R,
@@ -128,6 +130,8 @@ pub(crate) struct Pages<R> {
     at: Bytes<u64>,
     /// The source has no more bytes than the window.
     is_ended: bool,
+    /// The source may stand elsewhere than behind the window: a read of it failed.
+    is_astray: bool,
     skipped: Bytes<u64>,
     refused: Count<Item, u32>,
 }
@@ -141,6 +145,7 @@ impl<R: Read + Seek> Pages<R> {
             passed: 0,
             at: Bytes::new(0),
             is_ended: false,
+            is_astray: false,
             skipped: Bytes::new(0),
             refused: Count::new(0),
         }
@@ -157,19 +162,24 @@ impl<R: Read + Seek> Pages<R> {
     }
 
     /// Goes to `at`, and counts anew what is skipped.
-    pub(crate) fn seek(&mut self, at: Bytes<u64>) -> io::Result<()> {
+    pub(crate) fn seek(&mut self, at: Bytes<u64>) -> Result<(), OggError> {
         self.source.seek(SeekFrom::Start(at.get()))?;
         self.window.clear();
         self.passed = 0;
         self.at = at;
         self.is_ended = false;
+        self.is_astray = false;
         self.skipped = Bytes::new(0);
         self.refused = Count::new(0);
         Ok(())
     }
 
     /// The next good page; none at the end of the source.
-    pub(crate) fn page(&mut self) -> io::Result<Option<Page>> {
+    ///
+    /// # Errors
+    ///
+    /// [OggError::Wanted] names the bytes that are not here yet: the same call then goes on where this one stopped.
+    pub(crate) fn page(&mut self) -> Result<Option<Page>, OggError> {
         loop {
             self.fill()?;
             let bytes = self.window.get(self.passed..).unwrap_or_default();
@@ -191,29 +201,53 @@ impl<R: Read + Seek> Pages<R> {
         }
     }
 
-    /// The position the last page of stream `serial` says, from the last pages of the source; and the length of the source.
-    pub(crate) fn last_granule(&mut self, serial: u32) -> io::Result<(Option<i64>, Bytes<u64>)> {
+    /// Goes to where the last page of the source is sure to begin after: the length of the source.
+    pub(crate) fn seek_last(&mut self) -> Result<Bytes<u64>, OggError> {
         let len = Bytes::new(self.source.seek(SeekFrom::End(0))?);
         self.seek(Bytes::new(len.get().saturating_sub(WINDOW_LEN as u64)))?;
-        let mut last = None;
-        while let Some(page) = self.page()? {
-            if page.serial == serial {
-                last = page.granule.or(last);
-            }
-        }
-        Ok((last, len))
+        Ok(len)
     }
 
-    /// Reads on until the window holds the longest page, or the source ends.
-    fn fill(&mut self) -> io::Result<()> {
+    /// Reads the pages from here to the end of the source, and puts the last position those of stream `serial` say into
+    /// `last`, which keeps what was found when bytes are lacking.
+    pub(crate) fn last_granule(&mut self, serial: u32, last: &mut Option<i64>) -> Result<(), OggError> {
+        while let Some(page) = self.page()? {
+            if page.serial == serial {
+                *last = page.granule.or(*last);
+            }
+        }
+        Ok(())
+    }
+
+    /// Reads on until the window holds the longest page, or the source ends. This is the one place that reads.
+    fn fill(&mut self) -> Result<(), OggError> {
         if self.is_ended || self.window.len() - self.passed >= PAGE_LEN_MAX {
             return Ok(());
         }
         self.window.drain(..self.passed);
         self.passed = 0;
         let room = WINDOW_LEN - self.window.len();
-        let read = self.source.by_ref().take(room as u64).read_to_end(&mut self.window)?;
-        self.is_ended = read < room;
+        let at = self.at + Bytes::new(self.window.len() as u64);
+        if self.is_astray {
+            self.source.seek(SeekFrom::Start(at.get()))?;
+            self.is_astray = false;
+        }
+        // what was read before an error is in the window
+        let held = self.window.len();
+        match self.source.by_ref().take(room as u64).read_to_end(&mut self.window) {
+            Ok(read) => self.is_ended = read < room,
+            Err(e) => {
+                self.is_astray = true;
+                let read = self.window.len() - held;
+                if e.kind() != ErrorKind::WouldBlock {
+                    return Err(e.into());
+                }
+                if self.window.len() < PAGE_LEN_MAX {
+                    let at = at + Bytes::new(read as u64);
+                    return Err(OggError::Wanted { at, len: Bytes::new((room - read) as u32) });
+                }
+            }
+        }
         Ok(())
     }
 

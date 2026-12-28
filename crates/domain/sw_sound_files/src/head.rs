@@ -1,12 +1,40 @@
 //! What a sound file says of its sound, and what of it was left out.
 
 use eventfull_sound::SoundShape;
-use eventfull_symphonia::Encoding;
 use exact_units::units::{Bit, Item, Sample};
 use exact_units::{Bytes, Count};
 
 /// Most bytes of what [Damage::text] says: a job's phase holds them after `read, but `.
 const TEXT_LEN_MAX: usize = 54;
+
+/// How the samples of a file come out.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
+pub enum Encoding {
+    /// Integers of 8 bits or fewer.
+    Int8,
+    /// Integers of 9 to 16 bits.
+    Int16,
+    /// Integers of 17 to 24 bits.
+    Int24,
+    /// Integers of 25 to 32 bits.
+    Int32,
+    /// 32-bit floats.
+    Float32,
+    /// 64-bit floats.
+    Float64,
+}
+
+impl Encoding {
+    /// The narrowest one of integers that holds `bits`.
+    pub(crate) const fn of_bits(bits: Count<Bit, u32>) -> Self {
+        match bits.get() {
+            0..=8 => Self::Int8,
+            9..=16 => Self::Int16,
+            17..=24 => Self::Int24,
+            _ => Self::Int32,
+        }
+    }
+}
 
 /// What a sound file says of its sound.
 #[derive(Debug, Clone, PartialEq, Eq)]

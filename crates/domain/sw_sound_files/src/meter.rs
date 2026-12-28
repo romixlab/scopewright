@@ -6,7 +6,7 @@ use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use symphonia_core::io::MediaSource;
 
-/// Most bytes one step of a WAV, FLAC or Ogg file reads: well over the largest picture in a FLAC file, 16 MiB.
+/// Most bytes one step of an Ogg file reads, and of a FLAC file the search for its first frame.
 pub(crate) const STEP_MAX: Bytes<u64> = Bytes::new(64 << 20);
 
 /// What is left of a step.

@@ -10,7 +10,9 @@ license.workspace = true
 publish = false
 
 [dependencies]
-exact_units = { workspace = true, features = ["counting"] }
+exact_units = { workspace = true, features = ["counting", "information"] }
+# what a sound file is read from
+symphonia-core = { workspace = true }
 
 [lints]
 workspace = true

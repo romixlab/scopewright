@@ -10459,10 +10459,10 @@ version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_sound",
  "eventfull_symphonia",
- "eventfull_time",
  "exact_units",
  "sw_ogg",
  "sw_sound_testkit",
+ "symphonia-bundle-flac",
  "symphonia-bundle-mp3",
  "symphonia-codec-aac",
  "symphonia-codec-alac",
@@ -10489,6 +10489,7 @@ name = "sw_sound_testkit"
 version = "0.37.0-beta.2"
 dependencies = [
  "exact_units",
+ "symphonia-core",
 ]
 
 [[package]]
