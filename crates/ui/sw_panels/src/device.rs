@@ -504,6 +504,7 @@ pub fn role_colour(role: &str, tokens: &Tokens) -> Option<Color32> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use crate::{Home, LaneLooks};
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
     use sw_commands::Commands;
@@ -555,7 +556,7 @@ mod tests {
         let api = PanelApi {
             api: commands.caller().promises(runtime),
             asking: Err("nothing asks here".to_owned()),
-            lanes: LaneHost::new(commands, crate::Home::default(), crate::LaneLooks::default()),
+            lanes: LaneHost::new(commands, Home::default(), LaneLooks::default()),
         };
         let place = Place { role: "board".to_owned(), path: String::new() };
         let mut device = DevicePanel::<Nothing>::new(api, place);
