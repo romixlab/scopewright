@@ -1,5 +1,6 @@
 //! Why a sound file does not open or read.
 
+use crate::input::known;
 use core::fmt;
 use eventfull_symphonia::SymphoniaError;
 use exact_units::Bytes;
@@ -49,6 +50,12 @@ impl SoundFileError {
     /// The error of a `container` that holds `codec`.
     pub(crate) fn codec(container: &'static str, codec: impl Into<String>) -> Self {
         Self::Codec { container, codec: codec.into() }
+    }
+
+    /// The error of a `container` that holds the codec `code`, which `names` may name.
+    pub(crate) fn unread(container: &'static str, code: [u8; 4], names: &[([u8; 4], &str)]) -> Self {
+        let name = known(code, names).map_or_else(|| format!("the codec `{}`", code.escape_ascii()), str::to_owned);
+        Self::codec(container, name)
     }
 }
 

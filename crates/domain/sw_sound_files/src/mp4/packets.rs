@@ -12,6 +12,8 @@ use exact_units::{Bytes, Count};
 
 /// Bytes of a table of [PACKETS_MAX] entries with the counts before them.
 const LIST_MAX: Bytes<u32> = Bytes::new(TABLE_MAX.get() + 16);
+/// The error of a track without one of the tables.
+const MISSING: SoundFileError = SoundFileError::header(CONTAINER, "a table of its packets is missing");
 
 /// The tables of a track.
 struct Tables {
@@ -27,22 +29,25 @@ struct Tables {
 
 /// The packets the tables in `table` list, which last as `times` says.
 pub(super) fn read(input: &mut Input, table: Found, times: &Times) -> Result<Table, SoundFileError> {
-    let missing = || SoundFileError::header(CONTAINER, "a table of its packets is missing");
-    let mut named = |name| read_child(input, table, name, LIST_MAX);
-    let places = named(*b"stco")?;
-    let is_wide = places.is_none();
-    let places = match places {
-        Some(places) => places,
-        None => named(*b"co64")?.ok_or_else(missing)?,
-    };
+    let (places, is_wide) = read_places(input, table)?;
+    let mut named = |name| read_child(input, table, name, LIST_MAX)?.ok_or(MISSING);
     let tables = Tables {
-        times: named(*b"stts")?.ok_or_else(missing)?,
-        lens: named(*b"stsz")?.ok_or_else(missing)?,
-        chunks: named(*b"stsc")?.ok_or_else(missing)?,
+        times: named(*b"stts")?,
+        lens: named(*b"stsz")?,
+        chunks: named(*b"stsc")?,
         places,
         is_wide,
     };
     tables.list(times, input.len())
+}
+
+/// The places of the chunks of packets in `table`, and whether one takes 64 bits.
+fn read_places(input: &mut Input, table: Found) -> Result<(Vec<u8>, bool), SoundFileError> {
+    if let Some(places) = read_child(input, table, *b"stco", LIST_MAX)? {
+        return Ok((places, false));
+    }
+    let places = read_child(input, table, *b"co64", LIST_MAX)?.ok_or(MISSING)?;
+    Ok((places, true))
 }
 
 /// How many packets there are.

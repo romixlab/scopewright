@@ -4,7 +4,7 @@
 use crate::error::SoundFileError;
 use crate::file::Opened;
 use crate::head::{Ends, Head};
-use crate::input::{Input, field, le16, le32, le64};
+use crate::input::{Input, field, known, le16, le32, le64};
 use crate::pcm::{ByteOrder, Number, Pcm, RawLayout};
 use crate::tags::{Tags, text};
 use core::num::{NonZeroU16, NonZeroU32};
@@ -23,6 +23,23 @@ pub(crate) const W64_ID: [u8; 16] = *b"riff\x2e\x91\xcf\x11\xa5\xd6\x28\xdb\x04\
 const W64_TAIL: [u8; 12] = *b"\xf3\xac\xd3\x11\x8c\xd1\x00\xc0\x4f\x8e\xdb\x8a";
 /// Bytes of the id and length of a chunk of Wave64.
 const W64_HEAD_LEN: Bytes<u64> = Bytes::new(24);
+/// The chunks that are read, besides the sound.
+const READ: [[u8; 4]; 5] = [*b"ds64", *b"fmt ", *b"LIST", *b"list", *b"bext"];
+/// The fields of an `INFO` list, by the plain name of what they say.
+const FIELDS: [([u8; 4], &str); 12] = [
+    (*b"INAM", "title"),
+    (*b"IART", "artist"),
+    (*b"IPRD", "album"),
+    (*b"ICMT", "comment"),
+    (*b"ISBJ", "subject"),
+    (*b"ICRD", "date"),
+    (*b"ISFT", "encoder"),
+    (*b"ITCH", "encoded by"),
+    (*b"IENG", "engineer"),
+    (*b"ICOP", "copyright"),
+    (*b"IGNR", "genre"),
+    (*b"IKEY", "keywords"),
+];
 
 /// Which of the two a file is.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -131,7 +148,7 @@ impl Chunks {
     /// Takes what the chunk `id` of `len` bytes from `body` on says: its true length.
     fn take(&mut self, input: &mut Input, wide: Wide, (id, body, len): ([u8; 4], u64, u64)) -> Result<u64, SoundFileError> {
         let mut bytes = Vec::new();
-        if matches!(&id, b"ds64" | b"fmt " | b"LIST" | b"list" | b"bext") {
+        if READ.contains(&id) {
             input.read(Bytes::new(body), Bytes::new(len.min(CHUNK_MAX.get()) as u32), &mut bytes)?;
         }
         match &id {
@@ -139,15 +156,21 @@ impl Chunks {
             b"fmt " => self.format = Some(format(&bytes, wide.name())?),
             b"LIST" | b"list" => info(&bytes, &mut self.tags),
             b"bext" => broadcast(&bytes, &mut self.tags),
-            b"data" if self.sound.is_none() => {
-                let is_long = wide == Wide::Rf64 && len == u64::from(LEN_IN_DS64);
-                let len = if is_long { self.long.unwrap_or(len) } else { len };
-                self.sound = Some((body, len));
-                return Ok(len);
-            }
+            b"data" => return Ok(self.take_sound(wide, (body, len))),
             _ => {}
         }
         Ok(len)
+    }
+
+    /// Takes the place of the first sound, a chunk of `len` bytes from `body` on: its true length.
+    fn take_sound(&mut self, wide: Wide, (body, len): (u64, u64)) -> u64 {
+        if self.sound.is_some() {
+            return len;
+        }
+        let is_long = wide == Wide::Rf64 && len == u64::from(LEN_IN_DS64);
+        let len = if is_long { self.long.unwrap_or(len) } else { len };
+        self.sound = Some((body, len));
+        len
     }
 }
 
@@ -160,13 +183,30 @@ fn format(chunk: &[u8], container: &'static str) -> Result<RawLayout, SoundFileE
         0xfffe => le16(chunk, 24).ok_or_else(short)?,
         tag => tag,
     };
+    let shape = read_shape(chunk, container)?;
+    let channels = usize::from(shape.channels.get());
+    let stride = usize::from(le16(chunk, 12).ok_or_else(short)?);
+    let bits = le16(chunk, 14).ok_or_else(short)?;
+    let number = number(tag, stride / channels, container)?;
+    if number.width() * channels != stride || usize::from(bits) > number.width() * 8 {
+        return Err(wrong("the width of its samples contradicts itself"));
+    }
+    Ok(RawLayout { shape, number, order: ByteOrder::Little })
+}
+
+/// The channels and the rate a `fmt ` chunk of a `container` says.
+fn read_shape(chunk: &[u8], container: &'static str) -> Result<SoundShape, SoundFileError> {
+    let wrong = |why| SoundFileError::header(container, why);
+    let short = || wrong("its format is cut");
     let channels = le16(chunk, 2).ok_or_else(short)?;
     let channels = NonZeroU16::new(channels).ok_or_else(|| wrong("it has no channels"))?;
     let rate = le32(chunk, 4).ok_or_else(short)?;
     let rate = NonZeroU32::new(rate).ok_or_else(|| wrong("it has no sample rate"))?;
-    let stride = usize::from(le16(chunk, 12).ok_or_else(short)?);
-    let bits = le16(chunk, 14).ok_or_else(short)?;
-    let width = stride / usize::from(channels.get());
+    Ok(SoundShape { rate, channels })
+}
+
+/// How a `container` that names the codec `tag` stores a value of `width` bytes.
+fn number(tag: u16, width: usize, container: &'static str) -> Result<Number, SoundFileError> {
     let number = match tag {
         1 if width == 1 => Some(Number::U8),
         1 => Number::integer(width),
@@ -175,15 +215,7 @@ fn format(chunk: &[u8], container: &'static str) -> Result<RawLayout, SoundFileE
         7 => Some(Number::MuLaw),
         _ => return Err(SoundFileError::codec(container, codec_name(tag))),
     };
-    let number = number.ok_or_else(|| wrong("its samples have a width that is not read"))?;
-    if number.width() * usize::from(channels.get()) != stride || usize::from(bits) > number.width() * 8 {
-        return Err(wrong("the width of its samples contradicts itself"));
-    }
-    Ok(RawLayout {
-        shape: SoundShape { rate, channels },
-        number,
-        order: ByteOrder::Little,
-    })
+    number.ok_or(SoundFileError::header(container, "its samples have a width that is not read"))
 }
 
 /// The codec a `fmt ` chunk names by `tag`.
@@ -208,22 +240,8 @@ fn info(chunk: &[u8], tags: &mut Tags) {
             return;
         };
         let Some(value) = rest.get(8..end) else { return };
-        let name = match &id {
-            b"INAM" => "title",
-            b"IART" => "artist",
-            b"IPRD" => "album",
-            b"ICMT" => "comment",
-            b"ISBJ" => "subject",
-            b"ICRD" => "date",
-            b"ISFT" => "encoder",
-            b"ITCH" => "encoded by",
-            b"IENG" => "engineer",
-            b"ICOP" => "copyright",
-            b"IGNR" => "genre",
-            b"IKEY" => "keywords",
-            id => &text(id),
-        };
-        tags.put(name, &text(value));
+        let name = known(id, &FIELDS).map_or_else(|| text(&id), str::to_owned);
+        tags.put(&name, &text(value));
         // a field is padded to an even length
         rest = rest.get(end.next_multiple_of(2)..).unwrap_or_default();
     }

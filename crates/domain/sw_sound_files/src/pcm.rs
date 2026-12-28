@@ -83,6 +83,7 @@ impl Number {
     }
 
     /// Its short name, as other readers call it.
+    // spirit-level: allow(S0002) one name per way to store a value; a split would scatter them
     pub(crate) const fn name(self, order: ByteOrder) -> &'static str {
         match (self, order) {
             (Self::U8, _) => "pcm_u8",

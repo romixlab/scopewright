@@ -145,12 +145,7 @@ pub(crate) fn of_aac(container: &'static str, config: &[u8]) -> Result<Aac, Soun
         return Err(codec(&aac_name(object)));
     }
     let rate = bits.rate().and_then(NonZeroU32::new).ok_or_else(short)?;
-    let channels = match bits.take(4).ok_or_else(short)? {
-        1 => NonZeroU16::MIN,
-        2 => NonZeroU16::MIN.saturating_add(1),
-        0 => return Err(codec("AAC with a layout of channels of its own")),
-        _ => return Err(codec("AAC of more than 2 channels")),
-    };
+    let channels = aac_channels(container, bits.take(4).ok_or_else(short)?)?;
     if bits.take(1).ok_or_else(short)? == 1 {
         return Err(codec("AAC of 960 samples a packet"));
     }
@@ -158,6 +153,16 @@ pub(crate) fn of_aac(container: &'static str, config: &[u8]) -> Result<Aac, Soun
         return Err(codec("HE-AAC"));
     }
     Ok(Aac { shape: SoundShape { rate, channels }, config: config.to_vec() })
+}
+
+/// The channels of the layout AAC numbers `layout`: one or two.
+fn aac_channels(container: &'static str, layout: u32) -> Result<NonZeroU16, SoundFileError> {
+    match layout {
+        1 => Ok(NonZeroU16::MIN),
+        2 => Ok(NonZeroU16::MIN.saturating_add(1)),
+        0 => Err(SoundFileError::codec(container, "AAC with a layout of channels of its own")),
+        _ => Err(SoundFileError::codec(container, "AAC of more than 2 channels")),
+    }
 }
 
 /// Whether what follows in `bits` adds the high band of HE-AAC to a sound that says it is AAC-LC.

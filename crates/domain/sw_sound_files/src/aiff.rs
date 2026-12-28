@@ -3,7 +3,7 @@
 use crate::error::SoundFileError;
 use crate::file::Opened;
 use crate::head::{Damage, Ends, Head};
-use crate::input::{Input, be16, be32, be64, field};
+use crate::input::{Input, be16, be32, be64, field, known};
 use crate::pcm::{ByteOrder, Number, Pcm, RawLayout};
 use crate::tags::{Tags, text};
 use core::num::{NonZeroU16, NonZeroU32};
@@ -18,6 +18,29 @@ const CHUNKS_MAX: u32 = 1024;
 const CHUNK_MAX: Bytes<u64> = Bytes::new(4 << 10);
 /// Bytes at the start of the chunk of sound that are none.
 const SOUND_HEAD_LEN: Bytes<u64> = Bytes::new(8);
+/// The chunks that tell of the sound.
+const READ: [[u8; 4]; 2] = [*b"COMM", *b"SSND"];
+/// The chunks of text, by the plain name of what they say.
+const TEXTS: [([u8; 4], &str); 4] = [
+    (*b"NAME", "title"),
+    (*b"AUTH", "artist"),
+    (*b"(c) ", "copyright"),
+    (*b"ANNO", "comment"),
+];
+/// The codecs of AIFF-C that say how a value is stored; its highest byte comes first.
+const NUMBERS: [([u8; 4], Number); 11] = [
+    (*b"raw ", Number::U8),
+    (*b"in24", Number::I24),
+    (*b"in32", Number::I32),
+    (*b"fl32", Number::F32),
+    (*b"FL32", Number::F32),
+    (*b"fl64", Number::F64),
+    (*b"FL64", Number::F64),
+    (*b"alaw", Number::ALaw),
+    (*b"ALAW", Number::ALaw),
+    (*b"ulaw", Number::MuLaw),
+    (*b"ULAW", Number::MuLaw),
+];
 
 /// What the chunk `COMM` says.
 struct Common {
@@ -27,35 +50,56 @@ struct Common {
     bits: u16,
 }
 
+/// What the chunks of a file said.
+#[derive(Default)]
+struct Chunks {
+    common: Option<Common>,
+    /// Where the sound stands, and its length.
+    sound: Option<(u64, u64)>,
+    tags: Tags,
+}
+
+impl Chunks {
+    fn read(input: &mut Input) -> Result<Self, SoundFileError> {
+        let is_c = input.array::<4>(Bytes::new(8))? == Some(*b"AIFC");
+        let mut chunks = Self::default();
+        let (mut at, mut bytes) = (12u64, Vec::new());
+        for _ in 0..CHUNKS_MAX {
+            let Some(head) = input.array::<8>(Bytes::new(at))? else { break };
+            let (Some(id), Some(len)) = (field::<4>(&head, 0), be32(&head, 4)) else {
+                break;
+            };
+            let (body, len) = (at.saturating_add(8), u64::from(len));
+            let name = known(id, &TEXTS);
+            if name.is_some() || READ.contains(&id) {
+                input.read(Bytes::new(body), Bytes::new(len.min(CHUNK_MAX.get()) as u32), &mut bytes)?;
+            }
+            if let Some(name) = name {
+                chunks.tags.put(name, &text(&bytes));
+            }
+            chunks.take(id, &bytes, (body, len, is_c))?;
+            at = body.saturating_add(len).next_multiple_of(2);
+        }
+        Ok(chunks)
+    }
+
+    /// Takes what the chunk `id` of `len` bytes from `body` on, which begins with `bytes`, says of the sound.
+    fn take(&mut self, id: [u8; 4], bytes: &[u8], (body, len, is_c): (u64, u64, bool)) -> Result<(), SoundFileError> {
+        if id == *b"COMM" {
+            self.common = Some(read_common(bytes, is_c)?);
+        }
+        if id == *b"SSND" && self.sound.is_none() {
+            // the sound may begin some bytes later, so that it is aligned
+            let skipped = SOUND_HEAD_LEN.get() + u64::from(be32(bytes, 0).unwrap_or(0));
+            self.sound = Some((body.saturating_add(skipped), len.saturating_sub(skipped)));
+        }
+        Ok(())
+    }
+}
+
 /// Opens the sound in `input`, an AIFF or AIFF-C file.
 pub(crate) fn open(input: &mut Input) -> Result<Opened, SoundFileError> {
-    let is_c = input.array::<4>(Bytes::new(8))? == Some(*b"AIFC");
-    let (mut common, mut sound, mut tags) = (None, None, Tags::default());
-    let (mut at, mut bytes) = (12u64, Vec::new());
-    for _ in 0..CHUNKS_MAX {
-        let Some(head) = input.array::<8>(Bytes::new(at))? else { break };
-        let (Some(id), Some(len)) = (field::<4>(&head, 0), be32(&head, 4)) else {
-            break;
-        };
-        let (body, len) = (at.saturating_add(8), u64::from(len));
-        if matches!(&id, b"COMM" | b"SSND" | b"NAME" | b"AUTH" | b"(c) " | b"ANNO") {
-            input.read(Bytes::new(body), Bytes::new(len.min(CHUNK_MAX.get()) as u32), &mut bytes)?;
-        }
-        match &id {
-            b"COMM" => common = Some(read_common(&bytes, is_c)?),
-            // the sound may begin some bytes later, so that it is aligned
-            b"SSND" if sound.is_none() => {
-                let skipped = SOUND_HEAD_LEN.get() + u64::from(be32(&bytes, 0).unwrap_or(0));
-                sound = Some((body.saturating_add(skipped), len.saturating_sub(skipped)));
-            }
-            b"NAME" => tags.put("title", &text(&bytes)),
-            b"AUTH" => tags.put("artist", &text(&bytes)),
-            b"(c) " => tags.put("copyright", &text(&bytes)),
-            b"ANNO" => tags.put("comment", &text(&bytes)),
-            _ => {}
-        }
-        at = body.saturating_add(len).next_multiple_of(2);
-    }
+    let Chunks { common, sound, tags } = Chunks::read(input)?;
     let Some(Common { layout, samples, bits }) = common else {
         return Err(SoundFileError::header(CONTAINER, "it does not say its format"));
     };
@@ -79,36 +123,45 @@ pub(crate) fn open(input: &mut Input) -> Result<Opened, SoundFileError> {
 
 /// What `chunk`, a `COMM` of AIFF or, `is_c`, of AIFF-C says.
 fn read_common(chunk: &[u8], is_c: bool) -> Result<Common, SoundFileError> {
+    let short = || SoundFileError::header(CONTAINER, "its format is cut");
+    let samples = be32(chunk, 2).ok_or_else(short)?;
+    let bits = be16(chunk, 6).ok_or_else(short)?;
+    let shape = read_shape(chunk)?;
+    let code = if is_c { field(chunk, 18).ok_or_else(short)? } else { *b"NONE" };
+    // a value narrower than its bytes fills the high bits
+    let width = usize::from(bits.div_ceil(8));
+    let (number, order) = number(code, width)?;
+    // a compressed value is stored in fewer bits than the chunk says
+    let bits = if number.width() == width { bits } else { number.width() as u16 * 8 };
+    let layout = RawLayout { shape, number, order };
+    Ok(Common { layout, samples: Count::new(u64::from(samples)), bits })
+}
+
+/// The channels and the rate `chunk`, a `COMM`, says.
+fn read_shape(chunk: &[u8]) -> Result<SoundShape, SoundFileError> {
     let wrong = |why| SoundFileError::header(CONTAINER, why);
     let short = || wrong("its format is cut");
     let channels = be16(chunk, 0).ok_or_else(short)?;
     let channels = NonZeroU16::new(channels).ok_or_else(|| wrong("it has no channels"))?;
-    let samples = be32(chunk, 2).ok_or_else(short)?;
-    let bits = be16(chunk, 6).ok_or_else(short)?;
     let exponent = be16(chunk, 8).ok_or_else(short)?;
     let mantissa = be64(chunk, 10).ok_or_else(short)?;
     let rate = rate(exponent, mantissa).ok_or_else(|| wrong("it has no sample rate"))?;
-    // a value narrower than its bytes fills the high bits
-    let width = usize::from(bits.div_ceil(8));
-    let code = if is_c { field(chunk, 18).ok_or_else(short)? } else { *b"NONE" };
+    Ok(SoundShape { rate, channels })
+}
+
+/// How the codec `code` stores values of `width` bytes.
+fn number(code: [u8; 4], width: usize) -> Result<(Number, ByteOrder), SoundFileError> {
     let (number, order) = match &code {
         b"NONE" | b"twos" => (Number::integer(width), ByteOrder::Big),
         b"sowt" => (Number::integer(width), ByteOrder::Little),
-        b"raw " => (Some(Number::U8), ByteOrder::Big),
-        b"in24" => (Some(Number::I24), ByteOrder::Big),
-        b"in32" => (Some(Number::I32), ByteOrder::Big),
-        b"fl32" | b"FL32" => (Some(Number::F32), ByteOrder::Big),
-        b"fl64" | b"FL64" => (Some(Number::F64), ByteOrder::Big),
-        b"alaw" | b"ALAW" => (Some(Number::ALaw), ByteOrder::Big),
-        b"ulaw" | b"ULAW" => (Some(Number::MuLaw), ByteOrder::Big),
-        b"ima4" => return Err(SoundFileError::codec(CONTAINER, "ADPCM")),
-        _ => return Err(SoundFileError::codec(CONTAINER, format!("the codec `{}`", code.escape_ascii()))),
+        _ => {
+            let number = known(code, &NUMBERS);
+            let unread = || SoundFileError::unread(CONTAINER, code, &[(*b"ima4", "ADPCM")]);
+            (Some(number.ok_or_else(unread)?), ByteOrder::Big)
+        }
     };
-    let number = number.ok_or_else(|| wrong("its samples have a width that is not read"))?;
-    // a compressed value is stored in fewer bits than the chunk says
-    let bits = if number.width() == width { bits } else { number.width() as u16 * 8 };
-    let layout = RawLayout { shape: SoundShape { rate, channels }, number, order };
-    Ok(Common { layout, samples: Count::new(u64::from(samples)), bits })
+    let number = number.ok_or(SoundFileError::header(CONTAINER, "its samples have a width that is not read"))?;
+    Ok((number, order))
 }
 
 /// The sample rate of a float of 80 bits, to the nearest hertz; none for one that is no rate.

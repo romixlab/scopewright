@@ -1,6 +1,6 @@
 //! ID3v2 tags, which stand before the sound of an MP3 file.
 
-use crate::input::{Input, be16, be32, field};
+use crate::input::{Input, be16, be32, field, known};
 use crate::tags::{Tags, latin};
 use exact_units::Bytes;
 use std::io;
@@ -13,6 +13,34 @@ const FRAMES_MAX: u32 = 256;
 const TEXT_MAX: Bytes<u32> = Bytes::new(4 << 10);
 /// Bytes of the head of a tag.
 const HEAD_LEN: Bytes<u64> = Bytes::new(10);
+/// The frames that are kept, by the plain name of what they say: first the id of version 3 and 4, then that of version 2.
+const NAMES: [([u8; 4], &str); 25] = [
+    (*b"TIT2", "title"),
+    (*b"TT2 ", "title"),
+    (*b"TPE1", "artist"),
+    (*b"TP1 ", "artist"),
+    (*b"TPE2", "album artist"),
+    (*b"TP2 ", "album artist"),
+    (*b"TALB", "album"),
+    (*b"TAL ", "album"),
+    (*b"TDRC", "date"),
+    (*b"TYER", "date"),
+    (*b"TYE ", "date"),
+    (*b"TCON", "genre"),
+    (*b"TCO ", "genre"),
+    (*b"TCOM", "composer"),
+    (*b"TCM ", "composer"),
+    (*b"TRCK", "track"),
+    (*b"TRK ", "track"),
+    (*b"TCOP", "copyright"),
+    (*b"TCR ", "copyright"),
+    (*b"TENC", "encoded by"),
+    (*b"TEN ", "encoded by"),
+    (*b"TSSE", "encoder"),
+    (*b"TSS ", "encoder"),
+    (*b"COMM", "comment"),
+    (*b"COM ", "comment"),
+];
 
 /// The whole length of the tag `bytes` begin with; none where they begin none.
 pub(crate) fn tag_len(bytes: &[u8]) -> Option<Bytes<u64>> {
@@ -58,7 +86,7 @@ fn read_frames(input: &mut Input, version: u8, (from, to): (Bytes<u64>, Bytes<u6
         };
         let Some(head) = input.array::<10>(Bytes::new(at))? else { break };
         let Some((id, len)) = frame(version, head) else { break };
-        let Some(name) = name(id) else {
+        let Some(name) = known(id, &NAMES) else {
             at = body.saturating_add(u64::from(len.get()));
             continue;
         };
@@ -80,25 +108,6 @@ fn frame(version: u8, head: [u8; 10]) -> Option<([u8; 4], Bytes<u32>)> {
         _ => (field(&head, 0)?, be32(&head, 4)?),
     };
     (id[0] != 0).then_some((id, Bytes::new(len)))
-}
-
-/// The plain name of what the frame `id` says; none for one that is not kept.
-fn name(id: [u8; 4]) -> Option<&'static str> {
-    Some(match &id {
-        b"TIT2" | b"TT2 " => "title",
-        b"TPE1" | b"TP1 " => "artist",
-        b"TPE2" | b"TP2 " => "album artist",
-        b"TALB" | b"TAL " => "album",
-        b"TDRC" | b"TYER" | b"TYE " => "date",
-        b"TCON" | b"TCO " => "genre",
-        b"TCOM" | b"TCM " => "composer",
-        b"TRCK" | b"TRK " => "track",
-        b"TCOP" | b"TCR " => "copyright",
-        b"TENC" | b"TEN " => "encoded by",
-        b"TSSE" | b"TSS " => "encoder",
-        b"COMM" | b"COM " => "comment",
-        _ => return None,
-    })
 }
 
 /// The text of the frame `id` in `bytes`; none where its character set is unknown.

@@ -20,6 +20,16 @@ const CONTAINER: &str = "CAF";
 const CHUNKS_MAX: u32 = 1024;
 /// Most bytes read of a chunk that is no sound and no table.
 const CHUNK_MAX: Bytes<u32> = Bytes::new(64 << 10);
+/// The chunks that are read, besides the sound.
+const READ: [[u8; 4]; 4] = [*b"desc", *b"pakt", *b"kuki", *b"info"];
+/// Codecs that are not read, by name.
+const UNREAD: [([u8; 4], &str); 5] = [
+    (*b"aach", "HE-AAC"),
+    (*b"aacp", "HE-AAC"),
+    (*b"ima4", "ADPCM"),
+    (*b".mp3", "MP3"),
+    (*b"ac-3", "AC-3"),
+];
 
 /// What the chunk `desc` says.
 #[derive(Debug, Clone, Copy)]
@@ -82,7 +92,7 @@ impl Description {
 
 fn read_chunks(input: &mut Input) -> Result<Chunks, SoundFileError> {
     let mut chunks = Chunks::default();
-    let (mut at, mut bytes) = (8u64, Vec::new());
+    let mut at = 8u64;
     for _ in 0..CHUNKS_MAX {
         let Some(head) = input.array::<12>(Bytes::new(at))? else { break };
         let (Some(id), Some(len)) = (field::<4>(&head, 0), be64(&head, 4)) else {
@@ -98,24 +108,32 @@ fn read_chunks(input: &mut Input) -> Result<Chunks, SoundFileError> {
             at = body.saturating_add(len);
             continue;
         }
-        let max = if id == *b"pakt" { TABLE_MAX } else { CHUNK_MAX };
-        let is_known = matches!(&id, b"desc" | b"pakt" | b"kuki" | b"info");
-        if is_known {
-            if len > u64::from(max.get()) {
-                return Err(SoundFileError::TooLong { container: CONTAINER, max });
-            }
-            input.read(Bytes::new(body), Bytes::new(len as u32), &mut bytes)?;
-        }
-        match &id {
-            b"desc" => chunks.description = Some(describe(&bytes)?),
-            b"pakt" => chunks.packets = Some(core::mem::take(&mut bytes)),
-            b"kuki" => chunks.cookie = core::mem::take(&mut bytes),
-            b"info" => info(&bytes, &mut chunks.tags),
-            _ => {}
-        }
+        chunks.take(input, id, (body, len))?;
         at = body.saturating_add(len);
     }
     Ok(chunks)
+}
+
+impl Chunks {
+    /// Takes what the chunk `id` of `len` bytes from `body` on says, where it is one that is read.
+    fn take(&mut self, input: &mut Input, id: [u8; 4], (body, len): (u64, u64)) -> Result<(), SoundFileError> {
+        if !READ.contains(&id) {
+            return Ok(());
+        }
+        let max = if id == *b"pakt" { TABLE_MAX } else { CHUNK_MAX };
+        if len > u64::from(max.get()) {
+            return Err(SoundFileError::TooLong { container: CONTAINER, max });
+        }
+        let mut bytes = Vec::new();
+        input.read(Bytes::new(body), Bytes::new(len as u32), &mut bytes)?;
+        match &id {
+            b"desc" => self.description = Some(describe(&bytes)?),
+            b"pakt" => self.packets = Some(bytes),
+            b"kuki" => self.cookie = bytes,
+            _ => info(&bytes, &mut self.tags),
+        }
+        Ok(())
+    }
 }
 
 /// What `chunk`, a `desc`, says.
@@ -147,28 +165,27 @@ fn number(description: Description) -> Result<Option<(Number, ByteOrder)>, Sound
         ByteOrder::Little
     };
     let number = match &description.codec {
-        b"lpcm" => {
-            let channels = u32::from(description.channels.get());
-            let len = description.packet_len.map_or(0, Bytes::get);
-            let width = if len.is_multiple_of(channels) {
-                (len / channels) as usize
-            } else {
-                0
-            };
-            let is_float = description.flags & 1 != 0;
-            let number = if is_float { Number::float(width) } else { Number::integer(width) };
-            number.ok_or(SoundFileError::header(CONTAINER, "its samples have a width that is not read"))?
-        }
+        b"lpcm" => plain(description)?,
         b"alaw" => Number::ALaw,
         b"ulaw" => Number::MuLaw,
         b"aac " | b"alac" => return Ok(None),
-        b"aach" | b"aacp" => return Err(SoundFileError::codec(CONTAINER, "HE-AAC")),
-        b"ima4" => return Err(SoundFileError::codec(CONTAINER, "ADPCM")),
-        b".mp3" => return Err(SoundFileError::codec(CONTAINER, "MP3")),
-        b"ac-3" => return Err(SoundFileError::codec(CONTAINER, "AC-3")),
-        code => return Err(SoundFileError::codec(CONTAINER, format!("the codec `{}`", code.escape_ascii()))),
+        code => return Err(SoundFileError::unread(CONTAINER, *code, &UNREAD)),
     };
     Ok(Some((number, order)))
+}
+
+/// How the integers or floats `description` tells of are stored.
+fn plain(description: Description) -> Result<Number, SoundFileError> {
+    let channels = u32::from(description.channels.get());
+    let len = description.packet_len.map_or(0, Bytes::get);
+    let width = if len.is_multiple_of(channels) {
+        (len / channels) as usize
+    } else {
+        0
+    };
+    let is_float = description.flags & 1 != 0;
+    let number = if is_float { Number::float(width) } else { Number::integer(width) };
+    number.ok_or(SoundFileError::header(CONTAINER, "its samples have a width that is not read"))
 }
 
 /// Opens AAC or Apple Lossless as `description` tells, in the bytes of `sound`.
