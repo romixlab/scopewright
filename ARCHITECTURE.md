@@ -228,7 +228,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_recipe_ui`](crates/ui/sw_recipe_ui) | ui | The panel of a recipe: its steps in order, each on or off with its settings and findings, and the menu of the steps in use |
 | [`sw_record_ui`](crates/ui/sw_record_ui) | ui | The Record panel: every input with its live level, its own record button, its set-up and its trouble |
 | [`sw_regmap_ui`](crates/ui/sw_regmap_ui) | ui | The register and bit-field editor over a register map |
-| [`sw_scene_ui`](crates/ui/sw_scene_ui) | ui | What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them |
+| [`sw_scene_ui`](crates/product/sw_scene_ui) | ui | What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them |
 | [`sw_script_track_ui`](crates/ui/sw_script_track_ui) | ui | The scripts tied to places of the timeline: their lane, their menus, and the card that asks before their first play |
 | [`sw_script_ui`](crates/ui/sw_script_ui) | ui | The script tile: the editor, the list of what a script does before it runs, its output, and Run, Pause and Stop |
 | [`sw_session_ui`](crates/ui/sw_session_ui) | ui | The session's tabs, its size, saving and recovery, and the dialogs that open files |

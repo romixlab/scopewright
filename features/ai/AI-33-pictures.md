@@ -8,12 +8,12 @@ code:
   - crates/contracts/sw_api_types/src/picture.rs
   - crates/domain/sw_pictures/src/pictures.rs
   - crates/faces/sw_mcp/src/pictures.rs
-  - crates/ui/sw_scene_ui/src/pictures.rs
-  - crates/ui/sw_scene_ui/src/pictures/develop.rs
-  - crates/ui/sw_scene_ui/src/pictures/alone.rs
+  - crates/product/sw_scene_ui/src/pictures.rs
+  - crates/product/sw_scene_ui/src/pictures/develop.rs
+  - crates/product/sw_scene_ui/src/pictures/alone.rs
   - crates/ui/sw_timeline_ui/src/portrait.rs
   - crates/ui/sw_export_ui/src/photo.rs
-  - crates/ui/sw_scene_ui/src/scene.rs
+  - crates/product/sw_scene_ui/src/scene.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/pictures.rs
   - crates/faces/sw_mcp/tests/it/pictures.rs

@@ -12,7 +12,7 @@ code:
   - crates/domain/sw_tiling/src/lib.rs
   - crates/domain/sw_commands/src/tiling/mod.rs
   - crates/product/scopewright/src/tiler.rs
-  - crates/ui/sw_scene_ui/src/scene.rs
+  - crates/product/sw_scene_ui/src/scene.rs
   - crates/ui/sw_timeline_ui/src/seats.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/layouts.rs

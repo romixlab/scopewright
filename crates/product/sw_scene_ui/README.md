@@ -9,5 +9,5 @@ see blanked. A view no window shows is drawn off screen. On the web there are no
 is answered with that.
 
 The app calls the functions in each frame of its windows and gives the session's commands the photographer and the
-videographer. Layer `ui`; the files of films are `sw_video`'s, and the tool, the chips and the notes of a film are
+videographer. Layer `product`; the files of films are `sw_video`'s, and the tool, the chips and the notes of a film are
 `sw_video_ui`'s.
