@@ -66,7 +66,8 @@ fn a_preview_of_very_short_lines_fits_into_the_memory_of_the_program() {
     assert_eq!(preview.rows[0].cells[0].text.as_str(), "1");
 }
 
-/// Without the number of the app's process it cannot give up its files and network, so it reads nothing.
+/// Without the number of the app's process it cannot give up its files and network, so it reads nothing. Where the
+/// test itself was started with a file left open, as on GitHub's runners, the program refuses that first.
 #[test]
 fn a_program_that_is_not_confined_reads_nothing() {
     let ran = Command::new(PROGRAM)
@@ -77,7 +78,8 @@ fn a_program_that_is_not_confined_reads_nothing() {
     assert!(!ran.status.success());
     assert!(ran.stdout.is_empty(), "it answers");
     let told = String::from_utf8_lossy(&ran.stderr);
-    assert!(told.contains("the app starts this program"), "{told}");
+    let refused = ["the app starts this program", "the process has files of the app"];
+    assert!(refused.iter().any(|why| told.contains(why)), "{told}");
 }
 
 #[test]

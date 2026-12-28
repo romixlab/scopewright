@@ -15,9 +15,10 @@ default:
 test *flags:
     {{ if flags == "--changed" { "changedtests run" } else { just_executable() + " test-all " + flags } }}
 
-# Unit tests and the headless egui_kittest UI tests, then the doctests (nextest does not run those)
+# Unit tests and the headless egui_kittest UI tests, then the doctests (nextest does not run those). No
+# `--all-targets`: it builds an example as a test, and the tests of sw_worker start one as a program
 test-all:
-    cargo nextest run --workspace --all-targets
+    cargo nextest run --workspace
     cargo test --workspace --doc
 
 # nextest under cargo-llvm-cov, which needs the llvm-tools component. Doctests are not measured: cargo-llvm-cov runs
@@ -29,7 +30,7 @@ coverage:
     rustup component add llvm-tools
     cargo install --quiet --locked --root target/coverage-tools --git https://github.com/vhrdtech/eventfull --rev "$(grep -A2 '^name = "eventfull_core"$' Cargo.lock | sed -n 's/^source = ".*#\([0-9a-f]*\)"$/\1/p')" eventfull_coverage
     mkdir -p target/coverage
-    cargo llvm-cov nextest --workspace --all-targets --ignore-run-fail --failure-mode all --lcov --output-path target/coverage/lcov.info
+    cargo llvm-cov nextest --workspace --ignore-run-fail --failure-mode all --lcov --output-path target/coverage/lcov.info
     cargo llvm-cov report --failure-mode all --html --output-dir target/coverage
     target/coverage-tools/bin/eventfull-coverage target/coverage/lcov.info > target/coverage/summary.md
     cat target/coverage/summary.md
@@ -62,7 +63,7 @@ test-web:
 
 # Refresh the kittest image snapshots after an intended visual change (then commit tests/snapshots/*.png)
 snapshots:
-    UPDATE_SNAPSHOTS=1 cargo nextest run --workspace --all-targets
+    UPDATE_SNAPSHOTS=1 cargo nextest run --workspace
 
 # Save the API snapshot of each crate of stored types at a release (then commit their api_snapshots/*.ron)
 api-snapshots:
