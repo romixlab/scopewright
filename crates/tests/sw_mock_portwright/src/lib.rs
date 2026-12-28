@@ -77,6 +77,7 @@ struct Line {
 impl Line {
     /// Observes the level that has the property `index`, which the firmware does not serve: it grants the observation,
     /// and in place of each value of that property it counts a missed update.
+    // spirit-level: allow(exact-units-plain-number) the index of a wire_weaver resource, a plain u32 in its paths and observed values
     async fn observe_without(&self, cx: &CallContext, level: &[u32], op: PathOp, index: u32) -> Result<PathAnswer, Error> {
         let mut observation = self.dongle.request(cx, level, op).await?.into_observation()?;
         let left_out = move |update| match update {
