@@ -1,13 +1,18 @@
 //! What a device did to protect itself, who holds its levels, and what a person chose for them (DEV-38): the state
 //! behind the device's card, and its words.
 
+use crate::levels::{ARM_STATE, ARMED_MAX, armed_mounts};
+use crate::protection::{lifecycle_path, protected_levels};
 use core::fmt;
+use std::collections::BTreeMap;
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::ww_api::prelude::UNib32;
+use ww_arming::ArmState;
 use ww_lifecycle::{
-    ChoiceError, Event, HoldTime, LastActionOwned, LevelChoiceOwned, LevelChoicesOwned, OpenHoldOwned, Outcome, PathId, WithoutHost,
+    ChoiceError, Event, HoldTime, LastActionOwned, LevelChoiceOwned, LevelChoicesOwned, OpenHoldOwned, Outcome, PathId, ValueCount,
+    WithoutHost,
 };
 use ww_self::ApiBundleOwned;
 use ww_si::units::Item;
@@ -27,7 +32,7 @@ const RESET_LEVELS: &str = "reset_levels";
 /// Each change of the properties at most this often.
 const CHANGES_EVERY: Millis<u32> = Millis::new(100);
 
-/// What a device says of its held levels; each part is empty until its first value.
+/// What a device says of its levels that a program can hold or arm; each part is empty until its first value.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
 pub struct Lifecycle {
     /// What it did last.
@@ -38,11 +43,20 @@ pub struct Lifecycle {
     pub holds: Option<Vec<OpenHoldOwned>>,
     /// What counts for each level.
     pub choices: Option<LevelChoicesOwned>,
+    /// Who has each level that is armed through `ww_arming::Arming`, by the name of its `state`, at most [ARMED_MAX].
+    pub armed: BTreeMap<String, ArmState>,
 }
 
 impl Model for Lifecycle {
     async fn plan(device: &Device) -> Result<Plan, Error> {
-        Ok(Plan::new().follow(device.path(), &[LAST_ACTION, OPEN_HOLDS, LEVELS], CHANGES_EVERY))
+        let mut plan = Plan::new();
+        if lifecycle_path(device.bundle()).as_deref() == Some(device.path()) {
+            plan = plan.follow(device.path(), &[LAST_ACTION, OPEN_HOLDS, LEVELS], CHANGES_EVERY);
+        }
+        for mount in armed_mounts(device, &protected_levels(device.bundle())).await? {
+            plan = plan.follow(&mount, &[ARM_STATE], CHANGES_EVERY);
+        }
+        Ok(plan)
     }
 
     fn take(&mut self, value: &Value) -> Result<(), Error> {
@@ -54,6 +68,9 @@ impl Model for Lifecycle {
             }
             OPEN_HOLDS => self.holds = Some(value.read()?),
             LEVELS => self.choices = Some(value.read()?),
+            ARM_STATE if self.armed.contains_key(&value.name) || self.armed.len() < ARMED_MAX => {
+                self.armed.insert(value.name.clone(), value.read()?);
+            }
             _ => {}
         }
         Ok(())
@@ -149,37 +166,104 @@ pub fn last_words(last: &LastActionOwned, since: Millis<u64>, model: &ApiBundleO
         };
         return LastWords { text: text.to_owned(), is_trouble: false };
     };
+    let end = End {
+        went: Went::of(outcome),
+        why: Some(Why::Event(*event)),
+        who: who.clone(),
+        failed: *failed,
+    };
     let went_wrong = match outcome {
         Outcome::StepFailed => " A step on the way failed.",
         Outcome::StepLate => " Its steps took longer than they may.",
         _ => "",
     };
-    let failed = failed.get().0;
-    let subject = level_name(model, level);
     let age = since.saturating_add(Millis::new(u64::from(ago.get().0)));
-    let is_trouble = failed > 0 || !went_wrong.is_empty();
-    let text = format!(
-        "{} {} {}: {}.{went_wrong}{}",
-        capital(&subject),
-        outcome_words(outcome),
-        ago_words(age),
-        event_words(event, who),
-        unwritten_words(failed),
-    );
-    LastWords { text, is_trouble }
+    let mut words = end.words(&capital(&level_name(model, level)), Some(age), went_wrong);
+    words.is_trouble |= !went_wrong.is_empty();
+    words
 }
 
-/// What the level did.
-fn outcome_words(outcome: &Outcome) -> &'static str {
-    match outcome {
-        Outcome::Acting => "is on its way to its safe state, begun",
-        Outcome::Done | Outcome::StepFailed | Outcome::StepLate => "went to its safe state",
-        Outcome::Kept => "kept its outputs as they were",
-        _ => "did something this app is too old to name",
+/// How the hold or the arming of a level ended.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct End {
+    /// What the outputs of the level did.
+    pub went: Went,
+    /// Why; `None` for a reason of firmware newer than this app that says nothing more.
+    pub why: Option<Why>,
+    /// The program that had the level; empty when none had, or it gave no name.
+    pub who: String,
+    /// How many safe values the device could not write.
+    pub failed: ValueCount,
+}
+
+/// What the outputs of a level did when nobody had it any more.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Went {
+    /// They are on the way to their safe values.
+    Acting,
+    /// They have their safe values, but for those that failed.
+    Safe,
+    /// They stayed as they were.
+    Kept,
+    /// This app is too old to name it.
+    Unknown,
+}
+
+/// Why the hold or the arming of a level ended.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum Why {
+    /// The event the device names.
+    Event(Event),
+    /// The program left the outputs on, or a person chose that they stay without one: the device does not say which.
+    LeftOrChosen,
+}
+
+impl Went {
+    fn of(outcome: &Outcome) -> Self {
+        match outcome {
+            Outcome::Acting => Self::Acting,
+            Outcome::Done | Outcome::StepFailed | Outcome::StepLate => Self::Safe,
+            Outcome::Kept => Self::Kept,
+            _ => Self::Unknown,
+        }
+    }
+
+    fn words(self) -> &'static str {
+        match self {
+            Self::Acting => "is on its way to its safe state",
+            Self::Safe => "went to its safe state",
+            Self::Kept => "kept its outputs as they were",
+            Self::Unknown => "did something this app is too old to name",
+        }
     }
 }
 
-/// Why it did so, `who` having held it.
+impl End {
+    /// The end of `subject`, `age` ago where the device tells it, `beside` said before the values not written.
+    pub(crate) fn words(&self, subject: &str, age: Option<Millis<u64>>, beside: &str) -> LastWords {
+        let begun = if self.went == Went::Acting { ", begun" } else { "" };
+        let when = age.map(|age| format!("{begun} {}", ago_words(age))).unwrap_or_default();
+        let why = self.why.map(|why| format!(": {}", why.words(&self.who))).unwrap_or_default();
+        let failed = self.failed.get().0;
+        let text = format!("{subject} {}{when}{why}.{beside}{}", self.went.words(), unwritten_words(failed));
+        LastWords { text, is_trouble: failed > 0 }
+    }
+}
+
+impl Why {
+    /// It in words, `who` having had the level.
+    fn words(self, who: &str) -> String {
+        match self {
+            Self::Event(event) => event_words(&event, who),
+            Self::LeftOrChosen => {
+                let who = if who.is_empty() { "the program that had it" } else { who };
+                format!("{who} left it so, or a person chose that it goes on without a program")
+            }
+        }
+    }
+}
+
+/// Why a level acted, `who` having held it.
 fn event_words(event: &Event, who: &str) -> String {
     let who = if who.is_empty() { "the program that held it" } else { who };
     match event {
@@ -202,7 +286,7 @@ fn unwritten_words(failed: u32) -> String {
 }
 
 /// `text` with a capital first letter where it is words, not the name of a level.
-fn capital(text: &str) -> String {
+pub(crate) fn capital(text: &str) -> String {
     text.strip_prefix("the ").map_or_else(|| text.to_owned(), |rest| format!("The {rest}"))
 }
 

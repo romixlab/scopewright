@@ -29,6 +29,57 @@ pub trait SteeredTestDevice {
     ww_impl!(clock: ww_timebase::Clock);
 }
 
+/// A device whose levels a program arms through `ww_arming::Arming`.
+#[ww_api_root]
+#[effect(actuate)]
+pub trait ArmedTestDevice {
+    /// Moves only while a program has it.
+    ww_impl!(motor: ArmedMotor);
+    /// Two axes, each with a program of its own.
+    #[lifecycle(hold = required, time = "1 s")]
+    ww_impl!(axis[]: ArmedAxis);
+    /// Runs without a program too.
+    #[lifecycle(hold = optional, time = "2 s")]
+    ww_impl!(fan: ArmedFan);
+}
+
+/// A motor with a brake.
+#[ww_trait]
+#[lifecycle(hold = required, time = "500 ms", time_max = "2 s")]
+#[effect(actuate)]
+pub trait ArmedMotor {
+    /// Who has the motor.
+    ww_impl!(arming: ww_arming::Arming);
+    /// The bridge is on.
+    #[safe(false)]
+    property!(rw enabled: bool);
+    /// The brake is closed: a program that is done leaves the motor free to turn.
+    #[safe(lost = true, closed = false, start = true)]
+    property!(rw brake: bool);
+}
+
+/// One axis.
+#[ww_trait]
+#[effect(actuate)]
+pub trait ArmedAxis {
+    /// Who has the axis.
+    ww_impl!(arming: ww_arming::Arming);
+    /// The axis is driven.
+    #[safe(false)]
+    property!(rw enabled: bool);
+}
+
+/// A fan.
+#[ww_trait]
+#[effect(actuate)]
+pub trait ArmedFan {
+    /// Who has the fan.
+    ww_impl!(arming: ww_arming::Arming);
+    /// The fan turns.
+    #[safe(true)]
+    property!(rw on: bool);
+}
+
 /// A part of the device. `sw_hub_testkit::NetworkDevice::with_a_hole` sends its name alone, as firmware does whose crate
 /// is not public.
 #[ww_trait]

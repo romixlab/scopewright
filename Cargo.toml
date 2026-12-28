@@ -229,6 +229,8 @@ ww_hub = { git = "https://github.com/vhrdtech/wire_weaver", default-features = f
 bench_supply = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 bench_supply_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 tests_common = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
+# a program arms a level of a device through a trait: the other way beside the holds of the protocol
+ww_arming = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 # The device side of a connection: of the command API on its socket (SCR-3), and a test device that answers with bytes of its own
 ww_device = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false }
 ww_indication = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }

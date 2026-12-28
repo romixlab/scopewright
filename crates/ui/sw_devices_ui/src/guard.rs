@@ -11,8 +11,8 @@ use std::sync::Arc;
 use sw_api::sw_api_types::RoleOwned;
 use sw_device_panels::{DevicePanel, PanelApi, Place};
 use sw_devices::{
-    LEVELS, LastWords, LevelChange, Lifecycle, Protection, choose, forget_choices, last_words, level_name, lifecycle_item, time_from,
-    time_in_force, time_text,
+    ARMED_MAX, Holder, LEVELS, LastWords, LevelChange, LevelNow, Lifecycle, NotRead, ProtectedLevel, Protection, Way, choose,
+    forget_choices, last_words, level_name, lifecycle_item, time_from, time_in_force, time_text,
 };
 use sw_panels::{Failed, window_time};
 use sw_tree::live::Link;
@@ -20,7 +20,7 @@ use sw_tree::typed::Device;
 use ve_device::{Choice, PanelButton, State, TextEntry};
 use ve_theme::props::notice;
 use ve_theme::{Tip, Tone, UiExt as _};
-use ww_lifecycle::{LastActionOwned, LevelChoiceOwned, OpenHoldOwned, PathId, StoreState, WithoutHost};
+use ww_lifecycle::{LastActionOwned, LevelChoiceOwned, PathId, StoreState, WithoutHost};
 use ww_self::ApiBundleOwned;
 use ww_si::units::Item;
 use ww_si::{Count, Millis};
@@ -29,7 +29,7 @@ use ww_si::{Count, Millis};
 const CHOOSE: &str = "lifecycle.set_level";
 /// The request that forgets every choice.
 const FORGET: &str = "lifecycle.reset_levels";
-/// Most levels, and most holds, shown on a card; the rest is under a fold.
+/// Most levels with a choice, and most with a program, shown on a card; the rest is under a fold.
 const SHOWN_MAX: usize = 4;
 /// The width of a hold time's field.
 const TIME_WIDTH_POINTS: f32 = 72.0;
@@ -49,6 +49,8 @@ pub(crate) struct Says {
     pub(crate) protection: Protection,
     /// Where it tells what it did; `None` for a device that does not.
     pub(crate) lifecycle: Option<String>,
+    /// The levels a program can hold or arm.
+    pub(crate) levels: Vec<ProtectedLevel>,
     pub(crate) role: RoleOwned,
     pub(crate) model: Arc<ApiBundleOwned>,
 }
@@ -59,9 +61,17 @@ impl Says {
         Self {
             protection: sw_devices::protection(&model),
             lifecycle: sw_devices::lifecycle_path(&model),
+            levels: sw_devices::protected_levels(&model),
             role: role.clone(),
             model,
         }
+    }
+
+    /// The path its card follows: that of its lifecycle level, or the whole device for one that has levels to arm and
+    /// tells nothing more. `None` for a device with nothing to follow.
+    fn followed(&self) -> Option<&str> {
+        let armed = || self.levels.iter().any(|level| matches!(level.way, Way::Arming { .. })).then_some("");
+        self.lifecycle.as_deref().or_else(armed)
     }
 }
 
@@ -107,16 +117,16 @@ fn unsaid(about: &str, open: &[String]) -> String {
 pub(crate) struct Guards(BTreeMap<String, Guard>);
 
 impl Guards {
-    /// One part for each device of `shown` that tells what it does, and none for any other. `make` gives the command
-    /// API of a new one, on a caller of its own that asks the person; `None` while there is none.
+    /// One part for each device of `shown` that tells what it does or has a level to arm, and none for any other. `make`
+    /// gives the command API of a new one, on a caller of its own that asks the person; `None` while there is none.
     pub(crate) fn follow(&mut self, shown: &Shown, make: &dyn Fn() -> Option<PanelApi>) {
         self.0.retain(|key, guard| shown.says.get(key).is_some_and(|says| guard.is_of(says)));
         for (key, says) in &shown.says {
-            let Some(path) = says.lifecycle.as_ref().filter(|_| !self.0.contains_key(key)) else {
+            let Some(path) = says.followed().filter(|_| !self.0.contains_key(key)) else {
                 continue;
             };
             let Some(api) = make() else { continue };
-            let place = Place { role: says.role.0.as_str().to_owned(), path: path.clone() };
+            let place = Place { role: says.role.0.as_str().to_owned(), path: path.to_owned() };
             self.0.insert(key.clone(), Guard::new(api, place));
         }
     }
@@ -124,7 +134,7 @@ impl Guards {
     /// The part of the device under `key`, whose API says `says`; nothing for one that tells nothing.
     pub(crate) fn ui(&mut self, ui: &mut Ui, key: &str, says: &Says) {
         if let Some(guard) = self.0.get_mut(key) {
-            guard.ui(ui, &says.model);
+            guard.ui(ui, says);
         }
     }
 }
@@ -169,15 +179,19 @@ impl Guard {
     }
 
     fn is_of(&self, says: &Says) -> bool {
-        self.place.role == says.role.0.as_str() && says.lifecycle.as_ref() == Some(&self.place.path)
+        self.place.role == says.role.0.as_str() && says.followed() == Some(self.place.path.as_str())
     }
 
-    fn ui(&mut self, ui: &mut Ui, model: &ApiBundleOwned) {
+    fn ui(&mut self, ui: &mut Ui, says: &Says) {
         self.device.poll(ui.ctx());
-        self.last_action(ui, model);
         let mut asks = Vec::new();
-        self.holds(ui, model);
-        self.levels(ui, model, &mut asks);
+        if says.lifecycle.is_some() {
+            self.last_action(ui, &says.model);
+        }
+        self.holders(ui, says);
+        if says.lifecycle.is_some() {
+            self.levels(ui, &says.model, &mut asks);
+        }
         for ask in asks {
             self.send(ask);
         }
@@ -224,21 +238,35 @@ impl Guard {
         }
     }
 
-    /// Who holds which level; nothing on a firmware that does not tell.
-    fn holds(&self, ui: &mut Ui, model: &ApiBundleOwned) {
-        let Some(holds) = &self.device.model().holds else { return };
-        if holds.is_empty() {
+    /// Who has which level, held or armed; nothing on a firmware that has neither.
+    fn holders(&self, ui: &mut Ui, says: &Says) {
+        let live = self.device.model();
+        if live.holds.as_ref().is_some_and(Vec::is_empty) {
             let shown = ui.muted_label("No program holds an output.");
             Tip::new("Holds")
                 .text("A program that drives an output can hold it: when the program is gone, the output goes to its safe state")
                 .show(shown);
-            return;
         }
-        let (first, rest) = holds.split_at(holds.len().min(SHOWN_MAX));
-        let list = |ui: &mut Ui, holds: &[OpenHoldOwned]| holds.iter().for_each(|hold| held(ui, hold, model));
+        let failed = if let Link::Failed(why) = self.device.link() {
+            Some(why.as_str())
+        } else {
+            None
+        };
+        let not_read = NotRead { missing: self.device.all_missing().collect(), failed };
+        let now = live.levels_now(&says.levels, &says.model, &not_read);
+        let (first, rest) = now.split_at(now.len().min(SHOWN_MAX));
+        let list = |ui: &mut Ui, levels: &[LevelNow<'_>]| levels.iter().for_each(|now| holder(ui, &self.place.role, now));
         list(ui, first);
         if !rest.is_empty() {
-            ve_basics::fold_rest(ui, ("guard-holds", &self.place.role), format!("{} more holds", rest.len()), |ui| list(ui, rest));
+            // spirit-level: allow(ui-more-count) the header of a fold that opens to every level
+            let header = format!("{} more levels and who holds them", rest.len());
+            ve_basics::fold_rest(ui, ("guard-holds", &self.place.role), header, |ui| list(ui, rest));
+        }
+        if live.armed.len() >= ARMED_MAX {
+            let shown = ui.muted_label(format!("Only the first {ARMED_MAX} levels are shown."));
+            Tip::new("Levels")
+                .text("This app follows no more levels of one device. Its API view has every one")
+                .show(shown);
         }
     }
 
@@ -362,18 +390,64 @@ fn is_as_declared(choice: &LevelChoiceOwned) -> bool {
     choice.time.is_none() && choice.without_host == WithoutHost::Stop
 }
 
-/// One open hold.
-fn held(ui: &mut Ui, hold: &OpenHoldOwned, model: &ApiBundleOwned) {
-    let who = if hold.who.is_empty() {
-        "a program without a name"
-    } else {
-        hold.who.as_str()
-    };
-    let time = time_text(hold.time);
-    let shown = ui.label(format!("{} is held by {who}, {time}", level_name(model, &hold.level)));
-    Tip::new("Held")
-        .text(format!("Without a sign of life of the program for {time}, the device acts as chosen below"))
-        .show(shown);
+/// Who has one level of the device `role`, and under a level to arm what the device declares for it.
+fn holder(ui: &mut Ui, role: &str, now: &LevelNow<'_>) {
+    let LastWords { text, is_trouble } = now.words();
+    let shown = ui
+        .horizontal_wrapped(|ui| {
+            if is_trouble {
+                ui.badge("look at it", Tone::Warn, "Not every output is known to be in its safe state");
+            }
+            if matches!(now.holder, Holder::Program(_)) {
+                ui.label(text)
+            } else {
+                ui.muted_label(text)
+            }
+        })
+        .inner;
+    Tip::new("Held").text(holder_about(now)).show(shown);
+    if let Some(level) = now.level.filter(|level| level.way != Way::Hold) {
+        declared(ui, role, (level, &now.name));
+    }
+}
+
+/// What the line of [holder] means.
+fn holder_about(now: &LevelNow<'_>) -> String {
+    match (&now.holder, now.time) {
+        (Holder::Program(_), Some(time)) => {
+            let time = time_text(time);
+            format!("Without a sign of life of the program for {time}, the device acts as chosen below")
+        }
+        (Holder::Program(_), None) => "This program has the level. When its signs of life stop, the device writes the safe \
+                                       values. The device does not tell the time this program asked for"
+            .to_owned(),
+        (Holder::Nobody, _) => "No program has taken this level. The line says how the last one ended, if one had it".to_owned(),
+        (Holder::NotTold, _) => "The firmware leaves this out, so a program may have the level now. It still protects them as declared \
+                                 below"
+            .to_owned(),
+        (Holder::NotRead, _) => "It comes with the next answer of the device".to_owned(),
+        (Holder::Failed(_), _) => "A program may have the level now".to_owned(),
+        (Holder::TooNew, _) => "A program may have the level now. A newer Scopewright may know what the device says".to_owned(),
+    }
+}
+
+/// What the device declares for `level`, the element `name` of it: whether it needs a program, the time, and the safe
+/// values under a fold.
+fn declared(ui: &mut Ui, role: &str, (level, name): (&ProtectedLevel, &str)) {
+    let header = format!("{name} {}", level.rule());
+    let (header, _) = ve_basics::fold_rest(ui, ("guard-safe", role, name), header, |ui| {
+        if level.safe.is_empty() {
+            let shown = ui.muted_label("No safe value is declared.");
+            Tip::new("Safe values").text("The outputs stay as they are when the program is gone").show(shown);
+        }
+        for output in &level.safe {
+            let shown = ui.label(format!("{}: {}", output.name, output.values()));
+            Tip::new("Safe value")
+                .text("What the device writes to this output by itself, and when. It is written as in the API of the device")
+                .show(shown);
+        }
+    });
+    Tip::new("Protection").text(format!("{}. Click for the safe values", level.about())).show(header);
 }
 
 /// What a level does once the program that held it is gone.

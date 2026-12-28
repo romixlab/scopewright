@@ -18,12 +18,14 @@ exact_units = { workspace = true }
 futures-util = { workspace = true }
 tempfile = { workspace = true }
 tests_common = { workspace = true, features = ["ws"] }
-tokio = { workspace = true, features = ["net", "rt"] }
+tokio = { workspace = true, features = ["macros", "net", "rt", "sync"] }
 tokio-tungstenite = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 wire_weaver_client = { workspace = true, features = ["clock_sync", "in_process", "ws"] }
 ww_date_time = { workspace = true }
-ww_device = { workspace = true, features = ["lifecycle"] }
+ww_device = { workspace = true, features = ["arming", "lifecycle"] }
+# the trait a program arms a level through, answered by the generated server
+ww_arming = { workspace = true, features = ["std"] }
 ww_board_info = { workspace = true, features = ["std"] }
 ww_firmware_info = { workspace = true, features = ["std"] }
 ww_hub = { workspace = true }
@@ -31,6 +33,8 @@ ww_indication = { workspace = true, features = ["std"] }
 ww_local_socket = { workspace = true }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
+# what the generated server keeps of an observed property
+ww_stream = { workspace = true, features = ["std"] }
 ww_timebase = { workspace = true, features = ["std"] }
 
 [lints]

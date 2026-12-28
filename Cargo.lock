@@ -8579,6 +8579,7 @@ dependencies = [
  "tokio",
  "wire_weaver",
  "wire_weaver_client",
+ "ww_arming",
  "ww_board_info",
  "ww_firmware_info",
  "ww_indication",
@@ -8617,6 +8618,7 @@ dependencies = [
  "sw_devices",
  "sw_dfu",
  "sw_fake_device",
+ "sw_hub_testkit",
  "sw_panel_testkit",
  "sw_panels",
  "sw_session_host",
@@ -8629,6 +8631,7 @@ dependencies = [
  "ve_widget",
  "wire_weaver",
  "ww_api",
+ "ww_arming",
  "ww_firmware_info",
  "ww_lifecycle",
  "ww_self",
@@ -8888,6 +8891,7 @@ dependencies = [
  "tokio-tungstenite",
  "wire_weaver",
  "wire_weaver_client",
+ "ww_arming",
  "ww_board_info",
  "ww_date_time",
  "ww_device",
@@ -8897,6 +8901,7 @@ dependencies = [
  "ww_local_socket",
  "ww_self",
  "ww_si",
+ "ww_stream",
  "ww_timebase",
 ]
 
@@ -8905,6 +8910,7 @@ name = "sw_hub_testkit_api"
 version = "0.35.0"
 dependencies = [
  "ww_api",
+ "ww_arming",
  "ww_board_info",
  "ww_firmware_info",
  "ww_indication",
@@ -13359,6 +13365,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "ww_arming"
+version = "0.1.0"
+source = "git+https://github.com/vhrdtech/wire_weaver#6e1cb385b3a746598248a780ed7cb147e348cd00"
+dependencies = [
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "ww_board_info"
 version = "0.4.0"
 source = "git+https://github.com/vhrdtech/ww_stdlib#e04e205e58096e951b30f64e831c042b21ccd0cc"
@@ -13497,6 +13512,7 @@ dependencies = [
  "httparse",
  "shrink_wrap",
  "wire_weaver",
+ "ww_arming",
  "ww_client_core",
  "ww_client_server",
  "ww_framer",

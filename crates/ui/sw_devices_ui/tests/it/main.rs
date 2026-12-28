@@ -3,6 +3,7 @@
 //!
 //! After an intended visual change: `just snapshots`, then commit the PNG under `tests/snapshots/`.
 
+mod armed;
 mod connect;
 mod firmware;
 mod guard;

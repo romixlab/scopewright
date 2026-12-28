@@ -1,6 +1,7 @@
 //! The roles: binding, pins, labels, and how roles find their devices again; the streams of a device; and the port to
 //! a real hub.
 
+mod armed;
 mod demo;
 mod kept;
 mod listen;

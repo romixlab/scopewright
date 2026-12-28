@@ -1,9 +1,11 @@
 //! What the API of a device says of its outputs without a host: whether it brings them to safe values by itself
 //! (DEV-38).
 
-use sw_tree::walk::{TraitRef, walk};
+use crate::levels::{ARM_STATE, PROTECTED_MAX, ProtectedLevel, SafeOutput, Way};
+use sw_tree::Path;
+use sw_tree::walk::{TraitRef, trait_of, walk};
 use wire_weaver::ww_api::prelude::UNib32;
-use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, Effects, PropertyAccess};
+use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned, ApiLevelOwned, Effects, LifecycleDeclOwned, PropertyAccess};
 use ww_si::Count;
 use ww_si::units::Item;
 
@@ -31,17 +33,7 @@ pub enum Protection {
 
 /// What `model` says of the outputs of its device.
 pub fn protection(model: &ApiBundleOwned) -> Protection {
-    let mut found = Found::default();
-    let declared = model.root.meta.as_ref().and_then(|meta| meta.lifecycle.as_ref());
-    found.declares = declared.is_some_and(|declared| declared.none.is_none());
-    let root = At {
-        level: &model.root,
-        omitted: model.root_omitted.as_deref().unwrap_or_default(),
-        path: "",
-        declares: declared.is_some(),
-        depth: 0,
-    };
-    found.level(model, &root);
+    let found = Found::of(model);
     let version = &model.ww_self_version;
     if (version.major.0, version.minor.0) < DECLARES_SINCE {
         return if found.drives { Protection::TooOld } else { Protection::NotNeeded };
@@ -52,6 +44,12 @@ pub fn protection(model: &ApiBundleOwned) -> Protection {
         (false, true) => Protection::Partly(found.open),
         (false, false) => Protection::Nothing(found.open),
     }
+}
+
+/// The levels of `model` that a program can hold, or arm through `ww_arming::Arming`, with what the device does once the
+/// program is gone; the first [PROTECTED_MAX].
+pub fn protected_levels(model: &ApiBundleOwned) -> Vec<ProtectedLevel> {
+    Found::of(model).levels
 }
 
 /// The path by name of the level that tells what `model`'s device did to protect itself: `lifecycle`. `None` for a
@@ -70,6 +68,10 @@ struct At<'a> {
     omitted: &'a [UNib32],
     /// Its path by name, empty for the root.
     path: &'a str,
+    /// The same path by ids.
+    ids: Path,
+    /// Which of [Found::levels] its safe values belong to.
+    protected: Option<usize>,
     /// It says what happens to it, so its items need not.
     declares: bool,
     depth: usize,
@@ -84,10 +86,37 @@ struct Found {
     drives: bool,
     /// The items that drive something of which nothing is said.
     open: Vec<String>,
+    /// The levels a program can hold or arm.
+    levels: Vec<ProtectedLevel>,
     looked_at: Count<Item, u32>,
 }
 
 impl Found {
+    /// What a walk over the whole API of `model` finds.
+    fn of(model: &ApiBundleOwned) -> Self {
+        let mut found = Self::default();
+        let declared = model.root.meta.as_ref().and_then(|meta| meta.lifecycle.as_ref());
+        found.declares = declared.is_some_and(|declared| declared.none.is_none());
+        let root = At {
+            level: &model.root,
+            omitted: model.root_omitted.as_deref().unwrap_or_default(),
+            path: "",
+            ids: Path::root(),
+            protected: declared.and_then(|declared| found.protects("", &Path::root(), declared)),
+            declares: declared.is_some(),
+            depth: 0,
+        };
+        found.level(model, &root);
+        found
+    }
+
+    /// Adds the level at `path` when `declared` says that a program can hold it; its place in the list.
+    fn protects(&mut self, path: &str, ids: &Path, declared: &LifecycleDeclOwned) -> Option<usize> {
+        let hold = declared.hold.filter(|_| self.levels.len() < PROTECTED_MAX)?;
+        self.levels.push(ProtectedLevel::new(path, ids.clone(), hold));
+        Some(self.levels.len() - 1)
+    }
+
     fn level(&mut self, model: &ApiBundleOwned, at: &At<'_>) {
         for item in &at.level.items {
             if at.omitted.contains(&item.id) {
@@ -99,8 +128,11 @@ impl Found {
             self.looked_at = self.looked_at.saturating_add(Count::new(1));
             let name = named(at.path, item);
             if let ApiItemKindOwned::Trait { omitted, .. } = &item.kind {
-                self.below(model, (item, &name), (omitted.as_deref().unwrap_or_default(), at.depth));
+                self.below(model, (item, &name), (omitted.as_deref().unwrap_or_default(), at));
                 continue;
+            }
+            if let (Some(safe), Some(level)) = (item.safe(), at.protected.and_then(|of| self.levels.get_mut(of))) {
+                level.safe.push(SafeOutput::new(&level.pattern, &name, safe.clone()));
             }
             self.drives |= may_drive(item);
             if drives(item) {
@@ -113,24 +145,46 @@ impl Found {
         }
     }
 
-    /// The level of the trait item `item`, by `name`.
-    fn below(&mut self, model: &ApiBundleOwned, (item, name): (&ApiItemOwned, &str), (omitted, depth): (&[UNib32], usize)) {
+    /// The level of the trait item `item`, by `name`, in the level `above`; the firmware leaves its items `omitted` out.
+    fn below(&mut self, model: &ApiBundleOwned, (item, name): (&ApiItemOwned, &str), (omitted, above): (&[UNib32], &At<'_>)) {
         // a trait whose definition is unknown says nothing
         let Ok(level) = item.get_as_level(model) else { return };
-        if depth >= DEPTH_MAX {
+        if above.depth >= DEPTH_MAX {
+            return;
+        }
+        let ids = above.ids.item(item.id.0);
+        if is_arming(level, model) {
+            if let Some(armed) = above.protected.and_then(|of| self.levels.get_mut(of)) {
+                armed.way = Way::Arming {
+                    mount: ids,
+                    named: name.to_owned(),
+                    tells: level.items.iter().any(|item| item.ident == ARM_STATE && !omitted.contains(&item.id)),
+                };
+            }
             return;
         }
         let declared = item.lifecycle(model);
         self.declares |= declared.is_some_and(|declared| declared.none.is_none());
+        let protected = match declared {
+            Some(declared) => self.protects(name, &ids, declared),
+            None => above.protected,
+        };
         let at = At {
             level,
             omitted,
             path: name,
+            ids,
+            protected,
             declares: declared.is_some(),
-            depth: depth + 1,
+            depth: above.depth + 1,
         };
         self.level(model, &at);
     }
+}
+
+/// Whether `level` is the trait a program arms the level around it through.
+fn is_arming(level: &ApiLevelOwned, model: &ApiBundleOwned) -> bool {
+    trait_of(level, model).is_ok_and(|of| of.krate == "ww_arming" && of.name == "Arming")
 }
 
 /// The path of `item` in the level at `path`: `supply[].voltage`.

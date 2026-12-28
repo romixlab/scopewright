@@ -53,10 +53,13 @@ sw_commands = { workspace = true }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_dfu = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
+# a device whose levels a program arms, served by the generated code (DEV-38)
+sw_hub_testkit = { workspace = true }
 sw_panel_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
 # what the mock dongle answers in the firmware tests
 portwright_api = { workspace = true, features = ["std"] }
+ww_arming = { workspace = true, features = ["std"] }
 ww_firmware_info = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
 
