@@ -50,7 +50,7 @@ inventory::collect!(RolePanelKind);
 /// it shows.
 ///
 /// ```ignore
-/// sw_panels::role_panel! {
+/// sw_device_panels::role_panel! {
 ///     kind: "portwright-meter",
 ///     title: "Meter",
 ///     about: "Voltage, current and power of the plug, and the totals since the last reset.",
