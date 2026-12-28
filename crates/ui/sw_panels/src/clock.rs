@@ -32,18 +32,20 @@ pub fn date_text(at: SessionTime, zero: Nanos<i64>) -> String {
 /// `at`, a time after the Unix epoch, as the time of day in UTC: `14:03:12 UTC`; its seconds past the years a date
 /// reaches.
 pub fn time_of_day(at: Nanos<i64>) -> String {
-    jiff::Timestamp::from_nanosecond(i128::from(at.get())).map_or_else(
-        |_| text(SessionTime::new(at)),
-        |stamp| jiff::tz::TimeZone::UTC.to_datetime(stamp).strftime("%H:%M:%S UTC").to_string(),
-    )
+    in_utc(at, "%H:%M:%S UTC")
 }
 
 /// `at`, a time after the Unix epoch, as a day and a time to the minute in UTC: `26 Dec 2026, 14:03 UTC`; its seconds past
 /// the years a date reaches.
 pub fn day_and_time(at: Nanos<i64>) -> String {
+    in_utc(at, "%-d %b %Y, %H:%M UTC")
+}
+
+/// `at`, a time after the Unix epoch, in UTC as `format` says; as [text] writes it past the years a date reaches.
+fn in_utc(at: Nanos<i64>, format: &str) -> String {
     jiff::Timestamp::from_nanosecond(i128::from(at.get())).map_or_else(
         |_| text(SessionTime::new(at)),
-        |stamp| jiff::tz::TimeZone::UTC.to_datetime(stamp).strftime("%-d %b %Y, %H:%M UTC").to_string(),
+        |stamp| jiff::tz::TimeZone::UTC.to_datetime(stamp).strftime(format).to_string(),
     )
 }
 
