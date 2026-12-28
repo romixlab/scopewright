@@ -405,13 +405,15 @@ impl Source for Items {
     }
 
     fn losses(&self) -> Vec<LossOwned> {
-        let text = format!(
-            "Items of more than {RAW_BYTES_MAX} bytes are cut where their row is too large: {} here.",
-            self.large
-        );
-        let loss = LossOwned { place: Place::Track(0), kind: LossKind::Cut, text };
-        if self.large == 0 { Vec::new() } else { vec![loss] }
+        cut_loss("Items", self.large)
     }
+}
+
+/// The loss of the rows of a table: `large` of its `what` had more than [RAW_BYTES_MAX] bytes. None where none had.
+fn cut_loss(what: &str, large: u64) -> Vec<LossOwned> {
+    let text = format!("{what} of more than {RAW_BYTES_MAX} bytes are cut where their row is too large: {large} here.");
+    let loss = LossOwned { place: Place::Track(0), kind: LossKind::Cut, text };
+    if large == 0 { Vec::new() } else { vec![loss] }
 }
 
 impl Items {
