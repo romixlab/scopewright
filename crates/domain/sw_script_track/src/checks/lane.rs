@@ -3,24 +3,13 @@
 //! No tape holds such a lane, and its run is another each time it is computed. So a check names the lane by its track, which
 //! stays, and keeps the steps that make it. Here its run of now is found, and how the lane stands to what was kept.
 
+use crate::host::{ComputedPart, TrackHost};
 use crate::list::Held;
-use crate::stage::TrackHost;
 use std::sync::Arc;
-use sw_api_types::{RunId, TimeRange, TrackRef};
+use sw_api_types::{RunId, TimeRange};
 use sw_items::check_source::CheckSourceOwned;
 use sw_script_api::{CheckLaneOwned, CheckLaneStateOwned, EntryPlace};
 use sw_scripts::ScriptedSession as _;
-
-/// A part of a lane that an analysis made, one per recording it reads.
-#[derive(Debug, Clone)]
-pub struct ComputedPart {
-    /// The run and the track it shows.
-    pub output: TrackRef,
-    /// The recording it comes from, and the steps between.
-    pub source: CheckSourceOwned,
-    /// Whether one of these steps works on what is there now.
-    pub is_computing: bool,
-}
 
 /// The lane a check reads, as it was kept and as it is.
 #[derive(Debug, Clone)]
@@ -131,7 +120,7 @@ pub(super) fn lies_in<H: TrackHost>(session: &H::Session, run: RunId, range: Tim
 #[cfg(test)]
 mod tests {
     use super::*;
-    use sw_api_types::TrackId;
+    use sw_api_types::{TrackId, TrackRef};
     use sw_items::check_source::CheckStepOwned;
     use ww_api::prelude::MaxLen;
 

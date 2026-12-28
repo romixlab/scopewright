@@ -1,19 +1,13 @@
-//! What the finished result of a check says, read from its run.
+//! What the finished result of a check says.
 
-use crate::stage::TrackHost;
 use sw_api_types::SessionTime;
 use sw_items::script::{FieldValueOwned, ScriptItemOwned, Verdict};
 use sw_script_api::{CHECK_WORD_MAX, CheckFoundOwned, MESSAGE_MAX, ScriptErrorOwned, TextPlace};
-use sw_scripts::ScriptedSession as _;
-use sw_session_api::ScriptedInfoOwned;
 use sw_session_host::calls::cut;
-use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
 use ww_si::{Count, Nanos};
 
-/// Most items of a track of a result that are read: the count of places stops there.
-const ITEMS_READ_MAX: u64 = 10_000;
 /// The field of an item that holds the value there.
 const VALUE: &str = "value";
 /// The field of an item that holds the limit it broke.
@@ -21,7 +15,7 @@ const LIMIT: &str = "limit";
 
 /// The first place that is not as it should be, on the clock of its run.
 #[derive(Clone, Debug)]
-pub(super) struct Place {
+pub(crate) struct Place {
     tick: i64,
     value: String,
     limit: String,
@@ -29,24 +23,14 @@ pub(super) struct Place {
 
 /// What a finished result says. Its run never changes, so it is read once.
 #[derive(Clone, Debug, Default)]
-pub(super) struct Said {
-    bad: Count<Item, u64>,
-    first: Option<Place>,
-    has_data: bool,
-}
-
-/// What the finished result `part` says.
-///
-/// # Errors
-///
-/// Why its run or its input does not read.
-pub(super) fn read<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned) -> Result<Said, String> {
-    let said = read_items::<H>(session, part)?;
-    Ok(Said { has_data: has_data::<H>(session, part)?, ..said })
+pub(crate) struct Said {
+    pub(crate) bad: Count<Item, u64>,
+    pub(crate) first: Option<Place>,
+    pub(crate) has_data: bool,
 }
 
 /// What the parts of a result say together, each with the shift of its clock.
-pub(super) fn summed(parts: &[(Said, i64)]) -> CheckFoundOwned {
+pub(crate) fn summed(parts: &[(Said, i64)]) -> CheckFoundOwned {
     let at = |(said, shift): &(Said, i64)| {
         let place = said.first.clone()?;
         Some((place.tick.saturating_add(*shift), place))
@@ -66,30 +50,9 @@ pub(super) fn summed(parts: &[(Said, i64)]) -> CheckFoundOwned {
     }
 }
 
-/// The items with a verdict on the tracks of `part`.
-fn read_items<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned) -> Result<Said, String> {
-    let store = session.tapes().captures().store().clone();
-    let held = store.read_run(part.output.run).map_err(|error| error.to_string())?;
-    let mut said = Said::default();
-    for track in std::iter::once(&part.output).chain(part.more.iter()).map(|track| track.track) {
-        let chain = held.chain_of(track);
-        if chain.series_timeline(track).is_ok() {
-            // values the script made hold no verdict
-            continue;
-        }
-        let reads = chain.event_reads(track).map_err(|error| error.to_string())?;
-        for item in reads.iter_items(0..reads.end_ordinal().min(ITEMS_READ_MAX)) {
-            let item = item.map_err(|error| error.to_string())?;
-            let shown = ScriptItemOwned::from_ww_bytes_owned(&item.payload).map_err(|error| format!("{error:?}"))?;
-            said.take(item.start, &shown);
-        }
-    }
-    Ok(said)
-}
-
 impl Said {
     /// Takes the item `shown` at `tick`.
-    fn take(&mut self, tick: i64, shown: &ScriptItemOwned) {
+    pub(crate) fn take(&mut self, tick: i64, shown: &ScriptItemOwned) {
         if shown.verdict != Verdict::Bad {
             return;
         }
@@ -103,34 +66,6 @@ impl Said {
             });
         }
     }
-}
-
-/// Whether the track `part` read holds a sample in its span.
-fn has_data<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned) -> Result<bool, String> {
-    let store = session.tapes().captures().store().clone();
-    let held = store.read_run(part.input.run).map_err(|error| error.to_string())?;
-    let read = held.chain_of(part.input.track).series_timeline(part.input.track);
-    let (timeline, _damaged) = read.map_err(|error| error.to_string())?;
-    let (start, end) = match part.span {
-        Some(span) => super::ticks::<H>(session, part.input, span).ok_or("its recording has no place on the timeline")?,
-        None => (i64::MIN, i64::MAX),
-    };
-    let holds = timeline.stretches().iter().any(|stretch| {
-        let tick = |item: u64| stretch.grid.tick(timeline.period(), item.into());
-        let (mut low, mut high) = (stretch.first_item.get(), stretch.end_item.get());
-        let last = high;
-        // the first sample at `start` or later
-        while low < high {
-            let middle = low.midpoint(high);
-            if tick(middle).is_some_and(|at| at < start) {
-                low = middle.saturating_add(1);
-            } else {
-                high = middle;
-            }
-        }
-        low < last && tick(low).is_some_and(|at| at < end)
-    });
-    Ok(holds)
 }
 
 /// The value of a field in words, with its unit.
@@ -151,7 +86,7 @@ fn word(text: &str) -> MaxLen<String, CHECK_WORD_MAX> {
 }
 
 /// The error of a script as its job says it, `line 3: why`, with its line.
-pub(super) fn error(text: &str) -> CheckFoundOwned {
+pub(crate) fn error(text: &str) -> CheckFoundOwned {
     let placed = text.strip_prefix("line ").and_then(|rest| rest.split_once(": "));
     let placed = placed.and_then(|(line, why)| Some((line.parse().ok()?, why)));
     let (at, why) = placed.map_or((None, text), |(line, why)| (Some(TextPlace { line, column: 1 }), why));

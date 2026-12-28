@@ -16,6 +16,7 @@ mod versions;
 
 pub use describe::bare;
 pub use others::{is_folder, nothing, script};
+pub use page::short;
 pub use told::{EditTold, told};
 pub use versions::{go_back, versions};
 

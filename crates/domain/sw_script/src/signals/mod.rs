@@ -19,7 +19,7 @@ pub use path::{nearest_points, pairs_work, points_along, straight_between};
 
 use sw_api_types::{SessionSpan, SessionTime};
 use ww_si::Count;
-use ww_si::units::Step;
+use ww_si::units::{Item, Step};
 
 /// Longest run of numbers or levels one call gives back: the longest list a script holds.
 pub const BLOCK_MAX: usize = 100_000;
@@ -53,7 +53,7 @@ pub enum SignalError {
     BadCutoff,
     /// A time past the end of the session's clock.
     PastClock,
-    /// The call would look at more than [WORK_MAX] pairs, crossings or samples.
+    /// The call would look at more than `WORK_MAX` pairs, crossings or samples.
     TooMuch,
 }
 
@@ -84,8 +84,8 @@ fn counted(value: i64, what: &'static str, (min, max): (usize, usize)) -> Result
 /// # Errors
 ///
 /// [SignalError::Outside] for more than [BLOCK_MAX], [SignalError::PastClock] for a time the clock does not reach.
-pub fn evenly(from: SessionTime, apart: SessionSpan, count: i64) -> Result<Vec<SessionTime>, SignalError> {
-    let count = counted(count, "times of a call", (0, BLOCK_MAX))?;
+pub fn evenly(from: SessionTime, apart: SessionSpan, count: Count<Item, i64>) -> Result<Vec<SessionTime>, SignalError> {
+    let count = counted(count.get(), "times of a call", (0, BLOCK_MAX))?;
     let time = |nth: usize| {
         let after = i64::try_from(nth).ok()?.checked_mul(apart.get())?;
         Some(SessionTime::new(SessionSpan::new(from.raw().checked_add(after)?)))

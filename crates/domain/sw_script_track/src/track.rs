@@ -2,9 +2,9 @@
 //! last (SCR-13). Nothing of it is saved.
 
 use crate::ahead::{AHEAD_MAX, Ahead, PREPARED_MAX};
-use crate::armed::Armed;
-use crate::bench::Bench;
-use crate::checks::CheckRuns;
+use crate::arming::Armed;
+use crate::bench_state::Bench;
+use crate::check_runs::CheckRuns;
 use crate::engine::{Due, Engine, Entry, Left, Met};
 use crate::stretch::{Stretches, is_stretch};
 use crate::whereabouts::{CameFrom, Rest};

@@ -235,7 +235,8 @@ impl Runs {
 }
 
 /// The start of `text` that fits, cut at a character's end. A path of the store is never cut: it is as short as one here.
-pub(crate) fn short<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
+#[must_use]
+pub fn short<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     let start = text.get(..text.floor_char_boundary(MAX)).unwrap_or_default();
     MaxLen::new(start.to_owned()).expect("cut to MAX")
 }

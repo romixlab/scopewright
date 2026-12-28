@@ -1,10 +1,11 @@
 //! The steps of a bench run: which entries of the span it starts, and when.
 
 use super::{between, later};
-use crate::area::{EntriesArea, Reply, of_script};
 use crate::engine::{Entry, Met};
+use crate::entries::{EntriesArea, Reply, of_script};
+use crate::host::TrackHost;
 use crate::list::{Held, held};
-use crate::stage::{TrackHost, allowed};
+use crate::stage::allowed;
 use crate::track::By;
 use std::collections::BTreeSet;
 use std::collections::btree_map::{BTreeMap, Entry as Slot};

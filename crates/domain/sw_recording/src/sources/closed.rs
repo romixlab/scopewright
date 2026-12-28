@@ -105,7 +105,7 @@ pub async fn connect_closed<H: RecordHost>(process: &Arc<H>, cx: &CallContext, r
     })
 }
 
-/// The sources of [closed_cards], as `session.sources.list` lists them: not live, their channels not known yet.
+/// The sources of `closed_cards`, as `session.sources.list` lists them: not live, their channels not known yet.
 pub async fn closed_sound<H: RecordHost>(process: &Arc<H>, cx: &CallContext) -> Vec<SourceInfoOwned> {
     closed_cards(process, cx)
         .await

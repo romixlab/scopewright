@@ -1,0 +1,72 @@
+//! Reads what the finished result of a check says from its run.
+
+use crate::check_said::Said;
+use crate::host::TrackHost;
+use sw_items::script::ScriptItemOwned;
+use sw_scripts::ScriptedSession as _;
+use sw_session_api::ScriptedInfoOwned;
+use wire_weaver::shrink_wrap::DeserializeShrinkWrapOwned as _;
+use ww_si::Count;
+use ww_si::units::Item;
+
+/// Most items of a track of a result that are read: the count of places stops there.
+const ITEMS_READ_MAX: Count<Item, u64> = Count::new(10_000);
+
+/// What the finished result `part` says.
+///
+/// # Errors
+///
+/// Why its run or its input does not read.
+pub(super) fn read<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned) -> Result<Said, String> {
+    let said = read_items::<H>(session, part)?;
+    Ok(Said { has_data: has_data::<H>(session, part)?, ..said })
+}
+
+/// The items with a verdict on the tracks of `part`.
+fn read_items<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned) -> Result<Said, String> {
+    let store = session.tapes().captures().store().clone();
+    let held = store.read_run(part.output.run).map_err(|error| error.to_string())?;
+    let mut said = Said::default();
+    for track in std::iter::once(&part.output).chain(part.more.iter()).map(|track| track.track) {
+        let chain = held.chain_of(track);
+        if chain.series_timeline(track).is_ok() {
+            // values the script made hold no verdict
+            continue;
+        }
+        let reads = chain.event_reads(track).map_err(|error| error.to_string())?;
+        for item in reads.iter_items(0..reads.end_ordinal().min(ITEMS_READ_MAX.get())) {
+            let item = item.map_err(|error| error.to_string())?;
+            let shown = ScriptItemOwned::from_ww_bytes_owned(&item.payload).map_err(|error| format!("{error:?}"))?;
+            said.take(item.start, &shown);
+        }
+    }
+    Ok(said)
+}
+
+/// Whether the track `part` read holds a sample in its span.
+fn has_data<H: TrackHost>(session: &H::Session, part: &ScriptedInfoOwned) -> Result<bool, String> {
+    let store = session.tapes().captures().store().clone();
+    let held = store.read_run(part.input.run).map_err(|error| error.to_string())?;
+    let read = held.chain_of(part.input.track).series_timeline(part.input.track);
+    let (timeline, _damaged) = read.map_err(|error| error.to_string())?;
+    let (start, end) = match part.span {
+        Some(span) => super::ticks::<H>(session, part.input, span).ok_or("its recording has no place on the timeline")?,
+        None => (i64::MIN, i64::MAX),
+    };
+    let holds = timeline.stretches().iter().any(|stretch| {
+        let tick = |item: u64| stretch.grid.tick(timeline.period(), item.into());
+        let (mut low, mut high) = (stretch.first_item.get(), stretch.end_item.get());
+        let last = high;
+        // the first sample at `start` or later
+        while low < high {
+            let middle = low.midpoint(high);
+            if tick(middle).is_some_and(|at| at < start) {
+                low = middle.saturating_add(1);
+            } else {
+                high = middle;
+            }
+        }
+        low < last && tick(low).is_some_and(|at| at < end)
+    });
+    Ok(holds)
+}

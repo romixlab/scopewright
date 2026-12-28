@@ -3,10 +3,11 @@
 use super::plan::{Act, Step, acts, roles_there};
 use super::{Claim, between, failed, later};
 use crate::ahead::{AHEAD_MAX, PREPARED_MAX};
-use crate::area::EntriesArea;
 use crate::engine::{Left, LeftWhy, Met};
+use crate::entries::EntriesArea;
+use crate::host::TrackHost;
 use crate::list::{Held, held};
-use crate::stage::{TrackHost, allowed};
+use crate::stage::allowed;
 use crate::stretch;
 use crate::track::{By, LOOK_EVERY, NotStarted, Track, ended};
 use core::future::poll_fn;
@@ -55,6 +56,7 @@ impl Ready {
     }
 
     /// The script made ready for step `n`; `None` where none could be.
+    // spirit-level: allow(exact-units-plain-number) a place in the Vec of the steps, used for nothing else
     async fn take(&mut self, n: usize) -> Option<Prepared> {
         self.next = self.next.max(n.saturating_add(1));
         if let Some((_, making)) = self.making.take_if(|(of, _)| *of == n) {
@@ -275,6 +277,7 @@ impl<H: TrackHost> BenchRun<H> {
     }
 
     /// Starts step `n`, and ends the run when that failed or came too late.
+    // spirit-level: allow(exact-units-plain-number) a place in the Vec of the steps, used for nothing else
     async fn send(&mut self, n: usize, prepared: Option<Prepared>) -> Result<(), BenchStateOwned> {
         let Some(step) = self.steps.get(n) else { return Ok(()) };
         let (entry, name) = (step.entry, step.name.clone());
@@ -375,6 +378,7 @@ impl<H: TrackHost> BenchRun<H> {
     }
 
     /// Leaves the stretch of step `n` if the run is in it: its script stops, and what it changed of the tiles is put back.
+    // spirit-level: allow(exact-units-plain-number) a place in the Vec of the steps, used for nothing else
     fn leave(&mut self, n: usize, why: LeftWhy) {
         let Some(step) = self.steps.get_mut(n) else { return };
         if step.until.is_none() || step.is_left || step.run.is_none() {

@@ -1,7 +1,6 @@
 //! The checks of a project under way: which wait, which began and which did not.
 
-use super::Check;
-use super::said::Said;
+use crate::check_said::Said;
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::sync::Mutex;
 use sw_actors::Connection;
@@ -11,21 +10,21 @@ use sw_session_api::{JobId, ResultLane, SCRIPTED_MAX, ScriptedInfoOwned};
 use sw_session_host::lock::locked;
 
 /// A result lane, whichever run its parts read.
-pub(super) type Lane = (TrackId, ResultLane);
+pub(crate) type Lane = (TrackId, ResultLane);
 
 /// What was started for an entry last.
 #[derive(Clone, Copy, Debug)]
-pub(super) struct Started {
-    pub(super) lane: Lane,
-    pub(super) job: JobId,
-    pub(super) by: Connection,
+pub(crate) struct Started {
+    pub(crate) lane: Lane,
+    pub(crate) job: JobId,
+    pub(crate) by: Connection,
     /// The stretch on the clock of its run: moving the recording leaves it as it is.
-    pub(super) ticks: Option<(i64, i64)>,
+    pub(crate) ticks: Option<(i64, i64)>,
 }
 
 /// Why the analyses took a check not.
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub(super) enum Why {
+pub(crate) enum Why {
     /// Its stretch holds no data.
     Empty,
     Error(String),
@@ -57,9 +56,9 @@ struct State {
 
 /// What was known of the checks before their entries and results were read.
 #[derive(Debug)]
-pub(super) struct Before {
+pub(crate) struct Before {
     /// Those that waited to be started.
-    pub(super) queued: HashSet<EntryRef>,
+    pub(crate) queued: HashSet<EntryRef>,
     /// Those that had started, or did not start.
     begun: HashSet<EntryRef>,
 }
@@ -82,7 +81,7 @@ impl CheckRuns {
 
     /// Queues `entries` for `by`. True when a task is to start them.
     #[must_use = "without a task none starts"]
-    pub(super) fn queue(&self, entries: impl Iterator<Item = EntryRef>, by: Connection) -> bool {
+    pub(crate) fn queue(&self, entries: impl Iterator<Item = EntryRef>, by: Connection) -> bool {
         let mut state = locked(&self.state);
         for entry in entries {
             if let Some(starting) = state.starting.as_mut().filter(|starting| starting.entry == entry) {
@@ -98,7 +97,7 @@ impl CheckRuns {
     }
 
     /// No task looks after them any more.
-    pub(super) fn left(&self) {
+    pub(crate) fn left(&self) {
         let mut state = locked(&self.state);
         state.has_task = false;
         state.starting = None;
@@ -107,16 +106,16 @@ impl CheckRuns {
     }
 
     /// The jobs to cancel, once.
-    pub(super) fn take_stops(&self) -> Vec<(JobId, Connection)> {
+    pub(crate) fn take_stops(&self) -> Vec<(JobId, Connection)> {
         std::mem::take(&mut locked(&self.state).to_stop)
     }
 
-    pub(super) fn has_queued(&self) -> bool {
+    pub(crate) fn has_queued(&self) -> bool {
         !locked(&self.state).queued.is_empty()
     }
 
     /// The next to start that is not among those `held` back. It stays queued until [Self::began].
-    pub(super) fn next(&self, held: &HashSet<EntryRef>) -> Option<(EntryRef, Connection)> {
+    pub(crate) fn next(&self, held: &HashSet<EntryRef>) -> Option<(EntryRef, Connection)> {
         let mut state = locked(&self.state);
         let next = state.queued.iter().find(|(entry, _)| !held.contains(entry)).copied();
         state.starting = next.map(|(entry, _)| Starting { entry, is_asked_again: false });
@@ -125,7 +124,7 @@ impl CheckRuns {
 
     /// Notes how the start of the queued `entry` went; `None` for one that is no check any more, or is off. One asked for
     /// again since [Self::next] stays queued and starts once more.
-    pub(super) fn began(&self, entry: EntryRef, how: Option<Result<Started, (EntryRef, Why)>>) {
+    pub(crate) fn began(&self, entry: EntryRef, how: Option<Result<Started, (EntryRef, Why)>>) {
         let mut state = locked(&self.state);
         let was_queued = state.queued.iter().position(|(queued, _)| *queued == entry);
         let starting = state.starting.take();
@@ -149,12 +148,12 @@ impl CheckRuns {
         }
     }
 
-    pub(super) fn started(&self) -> HashMap<EntryRef, Started> {
+    pub(crate) fn started(&self) -> HashMap<EntryRef, Started> {
         locked(&self.state).started.clone()
     }
 
     /// Whether the task may end, as nothing is queued: the next one queued asks for another.
-    pub(super) fn rests(&self) -> bool {
+    pub(crate) fn rests(&self) -> bool {
         let mut state = locked(&self.state);
         let rests = state.queued.is_empty() && state.to_stop.is_empty();
         state.has_task = !rests;
@@ -163,7 +162,7 @@ impl CheckRuns {
 
     /// What is known of the checks, and what `read` tells of their entries and results after that. One that starts between
     /// the two still waits: read the other way round, it would neither wait nor have a result.
-    pub(super) fn read_then<T>(&self, read: impl FnOnce() -> T) -> (Before, T) {
+    pub(crate) fn read_then<T>(&self, read: impl FnOnce() -> T) -> (Before, T) {
         let before = {
             let state = locked(&self.state);
             Before {
@@ -174,30 +173,29 @@ impl CheckRuns {
         (before, read())
     }
 
-    /// Why `check` did not start, unless it changed since.
-    pub(super) fn refused(&self, check: &Check) -> Option<Why> {
+    /// Why the check `entry`, which is as `version` now, did not start, unless it changed since.
+    pub(crate) fn refused(&self, entry: EntryRef, version: EntryRef) -> Option<Why> {
         let state = locked(&self.state);
-        let (version, why) = state.refused.get(&check.entry)?;
-        (*version == check.version).then(|| why.clone())
+        let (tried, why) = state.refused.get(&entry)?;
+        (*tried == version).then(|| why.clone())
     }
 
     /// What the finished result in `run` says, if it was read.
-    pub(super) fn said(&self, run: RunId) -> Option<Said> {
+    pub(crate) fn said(&self, run: RunId) -> Option<Said> {
         locked(&self.state).said.get(&run).cloned()
     }
 
     /// Keeps what the finished result in `run` says.
-    pub(super) fn keep_said(&self, run: RunId, said: Said) {
+    pub(crate) fn keep_said(&self, run: RunId, said: Said) {
         let mut state = locked(&self.state);
         if state.said.len() < SCRIPTED_MAX {
             state.said.insert(run, said);
         }
     }
 
-    /// Forgets what was of other entries than `checks` and of other results than `lanes`, both read after `before`. An entry
+    /// Forgets what was of other entries than the checks `entries` and of other results than `lanes`, both read after `before`. An entry
     /// that `before` does not know may have come after the entries were read, and stays.
-    pub(super) fn keep(&self, before: &Before, checks: &[Check], lanes: &[ScriptedInfoOwned]) {
-        let entries: HashSet<_> = checks.iter().map(|check| check.entry).collect();
+    pub(crate) fn keep(&self, before: &Before, entries: &HashSet<EntryRef>, lanes: &[ScriptedInfoOwned]) {
         let stays = |entry: &EntryRef| entries.contains(entry) || !before.begun.contains(entry);
         let mut state = locked(&self.state);
         state.started.retain(|entry, _| stays(entry));
@@ -244,7 +242,7 @@ mod tests {
         runs.began(entry(1), Some(Ok(started(1))));
         let (before, checks) = runs.read_then(|| {
             // the first was removed, and the second is not there yet
-            let checks = Vec::<Check>::new();
+            let checks = HashSet::new();
             runs.began(entry(2), Some(Ok(started(2))));
             checks
         });

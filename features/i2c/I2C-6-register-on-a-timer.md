@@ -6,6 +6,7 @@ summary: A register read again and again is a source like an ADC channel, always
 code:
   - crates/domain/sw_i2c/src/watch.rs
   - crates/domain/sw_recording/src/registers.rs
+  - crates/domain/sw_recording/src/timers.rs
   - crates/ui/sw_i2c_ui/src/chart.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/watch.rs

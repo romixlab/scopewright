@@ -4,6 +4,7 @@
 //! for it again until it is back: its reader leaves out what is past and opens the lane [LEAD] ahead of the mix.
 
 use crate::SoundError;
+use crate::lock::held;
 use crate::reach::Reached;
 use eventfull_core::TrackId;
 use eventfull_sound::{SoundShape, TICKS_PER_SECOND};
@@ -109,8 +110,8 @@ impl Course {
     }
 
     /// The samples of `time`.
-    pub(crate) fn samples(&self, time: Millis<u32>) -> u64 {
-        u64::from(self.shape.rate.get()) * u64::from(time.get()) / 1_000
+    pub(crate) fn samples(&self, time: Millis<u32>) -> Count<Sample, u64> {
+        Count::new(u64::from(self.shape.rate.get()) * u64::from(time.get()) / 1_000)
     }
 
     /// The samples before `at`: the number of the first one at `at` or after it.
@@ -233,7 +234,7 @@ impl Shelf {
     }
 
     fn rings(&self) -> MutexGuard<'_, Rings> {
-        self.rings.lock().expect("a reader never panics while it holds the shelf")
+        held(&self.rings)
     }
 
     /// Makes room for the lane `number` of the first track `track`, whose reader starts at `from`.
@@ -318,7 +319,7 @@ impl Shelf {
     /// an end that moves on where it `grows`.
     fn turn(&self, number: u64, at: u64, (limit, grows): (u64, bool)) -> Turn {
         let channels = self.course.channels();
-        let held_max = self.course.samples(HELD).max(HELD_MIN.get().into());
+        let held_max = self.course.samples(HELD).get().max(HELD_MIN.get().into());
         let mut rings = self.rings();
         loop {
             let (needed, is_stopped) = (rings.at, rings.is_stopped);
@@ -331,7 +332,7 @@ impl Shelf {
                 return Turn::Gone;
             }
             if ring.is_late && at < needed {
-                let from = self.course.whole(needed + self.course.samples(LEAD));
+                let from = self.course.whole(needed.saturating_add(self.course.samples(LEAD).get()));
                 ring.values.clear();
                 ring.from = from;
                 return Turn::From(from);

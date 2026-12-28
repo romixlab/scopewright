@@ -8,28 +8,25 @@
 mod again;
 mod judge;
 pub(crate) mod lane;
-mod runs;
-mod said;
+mod read;
 
 pub use again::{LaneCheck, follow, reading, run_again};
-pub use lane::ComputedPart;
-pub(crate) use runs::CheckRuns;
 
-use crate::area::{EntriesArea, Reply};
+use crate::check_runs::{Lane, Started, Why};
+use crate::check_said::error;
+use crate::entries::{EntriesArea, Reply};
+use crate::host::{Analysed, ComputedPart, TrackHost};
 use crate::list::{Held, held};
-use crate::stage::TrackHost;
 use crate::track::{LOOK_EVERY, Track};
 use judge::{Seen, judged, stands};
 use lane::LaneRead;
-use runs::{Lane, Started, Why};
-use said::error;
 use std::collections::{HashMap, HashSet};
 use std::sync::{Arc, Weak};
 use sw_actors::{Connection, ProjectKey};
 use sw_api_types::{EntryRef, SessionTime, TimeRange, TrackRef};
 use sw_script_api::{CheckFoundOwned, CheckResultOwned, ChecksOwned, ENTRIES_MAX, EntryPlace, EntryRuns, ScriptUse};
 use sw_scripts::ScriptedSession as _;
-use sw_session_api::{ChangeKind, JobId, JobInfoOwned, JobStateOwned, ScriptedInfoOwned, ScriptedSettingsOwned, SessionError};
+use sw_session_api::{ChangeKind, JobId, ScriptedInfoOwned, ScriptedSettingsOwned, SessionError};
 use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
 use wire_weaver::call::{BoxFuture, CallError, Error};
@@ -44,30 +41,6 @@ const AT_ONCE_MAX: usize = 4;
 const WAITS: &str = "waits for your yes: the script came with the project, and no one here wrote or ran it";
 /// What a check says whose script was removed.
 const NO_SCRIPT: &str = "its script is gone from the project";
-
-/// What the analyses of a session know of its scripts' results.
-#[derive(Debug, Default)]
-pub struct Analysed {
-    /// Every part of every lane of an analysis script.
-    pub lanes: Vec<ScriptedInfoOwned>,
-    /// The session's jobs.
-    pub jobs: Vec<JobInfoOwned>,
-}
-
-impl Analysed {
-    fn job(&self, id: JobId) -> Option<&JobInfoOwned> {
-        self.jobs.iter().find(|job| job.id == id)
-    }
-
-    fn runs(&self, id: JobId) -> bool {
-        self.job(id).is_some_and(|job| job.state == JobStateOwned::Running)
-    }
-
-    /// Whether job `id` works on what is there. One that did all of it and waits for a recording to go on does not.
-    fn works(&self, id: JobId) -> bool {
-        self.job(id).is_some_and(|job| job.state == JobStateOwned::Running && job.done.get() < 1_000)
-    }
-}
 
 /// An entry that checks a stretch of a track.
 #[derive(Clone, Debug)]
@@ -343,7 +316,8 @@ pub fn found<H: TrackHost>(host: &Arc<H>, session: &H::Session) -> ChecksOwned {
     if checks.is_empty() {
         return ChecksOwned { checks: MaxLen::default(), running: Count::new(0) };
     }
-    track.checks.keep(&before, &checks, &analysed.lanes);
+    let entries = checks.iter().map(|check| check.entry).collect();
+    track.checks.keep(&before, &entries, &analysed.lanes);
     let scripts = host.scripting().of_use(session.id(), ScriptUse::Analysis);
     let lanes = lanes_of(&checks, &track.checks.started(), &analysed.lanes);
     let result = |check: &Check| {

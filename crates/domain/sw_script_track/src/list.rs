@@ -1,6 +1,6 @@
 //! The entries of a project as its commands and the lane show them.
 
-use crate::stage::TrackHost;
+use crate::host::TrackHost;
 use std::collections::HashMap;
 use std::sync::Arc;
 use sw_api_types::{TimeRange, TrackRef};

@@ -1,6 +1,8 @@
 //! Paths of points in a plane, each a list `x, y, x, y`, and what lies between the numbers of a list.
 
 use super::{BLOCK_MAX, SignalError, Work, counted, work};
+use ww_si::Count;
+use ww_si::units::Item;
 
 type Point = [f64; 2];
 
@@ -56,9 +58,9 @@ pub fn nearest_points(a: &[f64], b: &[f64]) -> Result<(usize, usize), SignalErro
 ///
 /// [SignalError::NoPoints] and [SignalError::NotFinite] for a list that is no path of two points or more,
 /// [SignalError::Outside] for no point, or more numbers than [BLOCK_MAX].
-pub fn points_along(path: &[f64], count: i64) -> Result<Vec<Point>, SignalError> {
+pub fn points_along(path: &[f64], count: Count<Item, i64>) -> Result<Vec<Point>, SignalError> {
     let path = points(path)?;
-    let count = counted(count, "points along a path", (1, BLOCK_MAX / 2))?;
+    let count = counted(count.get(), "points along a path", (1, BLOCK_MAX / 2))?;
     if path.len() < 2 {
         return Err(SignalError::NoPoints);
     }
@@ -97,10 +99,10 @@ pub fn straight_between(numbers: &[f64], steps: i64) -> Result<Vec<f64>, SignalE
     Ok(numbers.iter().zip(next).flat_map(between).collect())
 }
 
-/// A count, at most [BLOCK_MAX].
+/// `places`, at most [BLOCK_MAX], as a number to compute with.
 #[expect(clippy::cast_precision_loss, reason = "at most a hundred thousand, exact in an f64")]
-fn whole(count: usize) -> f64 {
-    count as f64
+fn whole(places: usize) -> f64 {
+    places as f64
 }
 
 #[cfg(test)]
@@ -118,10 +120,10 @@ mod tests {
 
     #[test]
     fn points_along_a_path_are_as_far_from_each_other() {
-        let along = points_along(&[0.0, 0.0, 2.0, 0.0, 2.0, 2.0], 4).expect("points");
+        let along = points_along(&[0.0, 0.0, 2.0, 0.0, 2.0, 2.0], Count::new(4)).expect("points");
         assert_eq!(along, [[0.0, 0.0], [1.0, 0.0], [2.0, 0.0], [2.0, 1.0]]);
-        assert_eq!(points_along(&[0.0, 0.0], 4), Err(SignalError::NoPoints));
-        assert!(points_along(&[0.0, 0.0, 1.0, 1.0], 50_001).is_err());
+        assert_eq!(points_along(&[0.0, 0.0], Count::new(4)), Err(SignalError::NoPoints));
+        assert!(points_along(&[0.0, 0.0, 1.0, 1.0], Count::new(50_001)).is_err());
     }
 
     #[test]

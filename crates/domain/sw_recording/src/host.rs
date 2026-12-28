@@ -3,9 +3,9 @@
 use crate::hub::Bench;
 use crate::keeper::Keeper;
 use crate::lines::Lines;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::sound_take::Takes;
 use crate::sources::Inputs;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::takes::Takes;
 use std::sync::atomic::AtomicBool;
 use std::sync::{Arc, Mutex};
 use sw_actors::{Actors, ProjectKey};

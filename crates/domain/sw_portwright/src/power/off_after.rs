@@ -64,7 +64,7 @@ impl OffAfter {
         let number = self.said.map_or(0, |said| said.number.get().wrapping_add(1));
         let said = Said { left, at, number: Count::new(number) };
         if !self.said.is_some_and(|known| known.goes_on_as(&said)) {
-            self.set = left.map(whole_seconds);
+            self.set = left.map(as_set);
         }
         self.newest = self.newest.max(at);
         self.said = Some(said);
@@ -144,24 +144,25 @@ impl Countdown {
 
 /// `left` as a clock shows it, a started second as a whole one: `0:09`, `4:32`, `1:00:00`.
 pub fn clock_text(left: Duration) -> String {
-    let secs = started_seconds(left);
-    let (hours, minutes, secs) = (secs / 3_600, secs / 60 % 60, secs % 60);
-    if hours > 0 {
-        format!("{hours}:{minutes:02}:{secs:02}")
+    let whole = rounded_up(left).as_secs();
+    let (rest, second) = (whole / 60, whole % 60);
+    let (hour, minute) = (rest / 60, rest % 60);
+    if hour > 0 {
+        format!("{hour}:{minute:02}:{second:02}")
     } else {
-        format!("{minutes}:{secs:02}")
+        format!("{minute}:{second:02}")
     }
 }
 
 /// How long [clock_text] of `left` stays as it is; `None` at zero, where it stays for good.
 pub fn next_change(left: Duration) -> Option<Duration> {
-    let whole = Duration::from_secs(started_seconds(left).checked_sub(1)?);
-    Some(left.saturating_sub(whole))
+    let next = rounded_up(left).checked_sub(Duration::from_secs(1))?;
+    Some(left.saturating_sub(next))
 }
 
-/// The seconds of `left`, a started one counted.
-fn started_seconds(left: Duration) -> u64 {
-    left.as_secs().saturating_add(u64::from(left.subsec_nanos() > 0))
+/// `left` in whole seconds, a started one counted.
+fn rounded_up(left: Duration) -> Duration {
+    Duration::from_secs(left.as_secs().saturating_add(u64::from(left.subsec_nanos() > 0)))
 }
 
 /// `time` in the type of the clocks.
@@ -170,7 +171,7 @@ pub fn duration(time: Millis<u32>) -> Duration {
 }
 
 /// `left` in whole seconds, a started one counted: the dongle says a time a few milliseconds after it was set.
-fn whole_seconds(left: Millis<u32>) -> Millis<u32> {
+fn as_set(left: Millis<u32>) -> Millis<u32> {
     Millis::new(left.get().div_ceil(1_000).saturating_mul(1_000))
 }
 

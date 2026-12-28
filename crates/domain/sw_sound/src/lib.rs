@@ -40,6 +40,7 @@ mod file;
 mod grid;
 mod lane;
 mod limiter;
+mod lock;
 mod made;
 mod mix;
 mod reach;

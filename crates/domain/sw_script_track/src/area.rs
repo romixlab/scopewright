@@ -3,10 +3,10 @@
 use crate::agreed::part;
 use crate::checks::lane::source_at;
 use crate::engine::{Entry, Met};
+use crate::entries::{EntriesArea, Reply, of_script};
+use crate::host::TrackHost;
 use crate::list::{Held, held, listed};
-use crate::stage::TrackHost;
 use crate::{armed, bench, checks};
-use std::sync::Arc;
 use sw_api_types::{ActorKind, EntryRef, LimitError, LookupError, TargetOwned, TimeRange};
 use sw_items::check_source::CheckSourceOwned;
 use sw_items::script_entry::{self, ScriptEntryOwned};
@@ -15,7 +15,7 @@ use sw_script_api::{
     EntryListOwned, EntryPasses, EntryPlace, EntryRuns, EntryWays, EntryWhen, NewEntryOwned, ScriptEntryChangeOwned, ScriptId, ScriptRunId,
     ScriptUse, ScriptsError,
 };
-use sw_scripts::{Entering, ScriptedSession as _, ScriptsArea};
+use sw_scripts::{Entering, ScriptedSession as _};
 use sw_session::{EntryEdit, ItemError, ThreadError};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
@@ -24,23 +24,7 @@ use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::Millis;
 
-pub(crate) type Reply<T> = Result<T, CallError<EntriesError>>;
-
-/// The `scripts.entries` commands, as the app `H` serves them.
-pub struct EntriesArea<'a, H> {
-    pub(crate) host: &'a Arc<H>,
-}
-
-impl<'a, H: TrackHost> EntriesArea<'a, H> {
-    /// The commands on `host`.
-    pub fn new(host: &'a Arc<H>) -> Self {
-        Self { host }
-    }
-
-    pub(crate) fn scripts(&self) -> ScriptsArea<'a, H> {
-        ScriptsArea::new(self.host)
-    }
-
+impl<H: TrackHost> EntriesArea<'_, H> {
     fn is_person(&self, cx: &CallContext) -> Result<bool, Error> {
         let me = self.host.actors().me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
         Ok(me.kind == ActorKind::Person)
@@ -325,15 +309,6 @@ impl<H: TrackHost> sw_script_api::Entries for EntriesArea<'_, H> {
         let me = self.host.actors().me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
         let (now, cursor) = (self.host.clock().now(), self.host.cursor(&session));
         Ok(self.host.tracks().of(session.key()).here(me.id, now, cursor))
-    }
-}
-
-/// `error` of a command on scripts as the answer of one on entries.
-pub(crate) fn of_script(error: CallError<ScriptsError>) -> CallError<EntriesError> {
-    match error {
-        CallError::Api(why) => CallError::Api(EntriesError::Script { why }),
-        CallError::Common(error) => CallError::Common(error),
-        error => Error::internal(error.to_string()).into(),
     }
 }
 

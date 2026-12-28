@@ -4,7 +4,7 @@ use crate::notes::{Gap, Note};
 use crate::samples::{fill_times, period};
 use crate::{ProjectError, Samples};
 use sw_reader::{PointAxis, Reach};
-use ww_si::Nanos;
+use ww_si::{Count, Nanos};
 
 /// Most points of an overview.
 pub const POINTS_MAX: usize = 1 << 20;
@@ -57,7 +57,12 @@ pub(crate) fn read(samples: &Samples, points: usize) -> Result<Overview, Project
     let mut reach: Reach = vec![vec![None; points]; samples.lanes.len()];
     if points > 0 {
         for piece in &samples.pieces {
-            let axis = PointAxis { at: at(piece.start.0), frames, points, samples_a_point_max: None };
+            let axis = PointAxis {
+                at: at(piece.start.0),
+                frames: Count::new(frames),
+                points,
+                samples_a_point_max: None,
+            };
             samples.reader.reach(piece, axis, &samples.lanes, &mut reach)?;
         }
     }

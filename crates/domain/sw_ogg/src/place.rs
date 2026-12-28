@@ -1,6 +1,7 @@
 //! Where the samples of each page stand, by the positions the pages say.
 
-use exact_units::units::{Channel, Sample};
+use crate::head::Channels;
+use exact_units::units::Sample;
 use exact_units::{Count, Index};
 
 /// Most samples of silence a file gets in the place of lost ones, all holes together: 87 s at 48 kHz. Past it the sound
@@ -23,9 +24,9 @@ pub(crate) struct Place {
 
 impl Place {
     /// The start of a stream of `channels`.
-    pub(crate) fn new(channels: Count<Channel, u8>, pre_skip: Option<Count<Sample, u16>>) -> Self {
+    pub(crate) fn new(channels: Channels, pre_skip: Option<Count<Sample, u16>>) -> Self {
         Self {
-            channels: usize::from(channels.get()).max(1),
+            channels: usize::from(channels.get()),
             pre_skip: pre_skip.map(|samples| i64::from(samples.get())),
             next: 0,
             origin: None,
@@ -61,8 +62,8 @@ impl Place {
         self.next = end;
         let origin = self.origin.unwrap_or(0);
         let unheard = origin.saturating_sub(start).clamp(0, end - start);
-        out.truncate(self.values(end - start));
-        out.drain(..self.values(unheard));
+        out.truncate(self.values(Count::new(end - start)));
+        out.drain(..self.values(Count::new(unheard)));
         let first = u64::try_from(start.saturating_add(unheard).saturating_sub(origin)).ok()?;
         (!out.is_empty()).then(|| Index::new(first))
     }
@@ -91,8 +92,8 @@ impl Place {
     }
 
     /// The values of `samples`, one a channel.
-    fn values(&self, samples: i64) -> usize {
-        usize::try_from(samples).unwrap_or(0).saturating_mul(self.channels)
+    fn values(&self, samples: Count<Sample, i64>) -> usize {
+        usize::try_from(samples.get()).unwrap_or(0).saturating_mul(self.channels)
     }
 }
 
@@ -104,7 +105,7 @@ mod tests {
     /// Puts pages of (samples decoded, position, whether the last) one after the other: where what is left of each begins,
     /// and how much it is.
     fn put(pre_skip: Option<u16>, pages: &[(usize, i64, bool)]) -> Vec<Option<(u64, usize)>> {
-        let mut place = Place::new(Count::new(2), pre_skip.map(Count::new));
+        let mut place = Place::new(Count::bounded(2), pre_skip.map(Count::new));
         let one = |(decoded, granule, is_last): &(usize, i64, bool)| {
             let mut out = vec![0.5; decoded * 2];
             let granule = Some(*granule).filter(|granule| *granule >= 0);

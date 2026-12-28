@@ -56,7 +56,7 @@ fn pieces(reader: &SampleReader, range: (i64, i64)) -> Vec<SamplePiece> {
 fn decoded<T: Number>(reader: &SampleReader, range: (i64, i64), lanes: &[usize]) -> Result<Vec<Vec<T>>, SamplesError> {
     let pieces = pieces(reader, range);
     let count: u64 = pieces.iter().map(|piece| piece.len).sum();
-    let mut rows = vec![vec![T::default(); room_of(count)]; lanes.len()];
+    let mut rows = vec![vec![T::default(); room_of(Count::new(count))]; lanes.len()];
     let mut given: Vec<&mut [T]> = rows.iter_mut().map(Vec::as_mut_slice).collect();
     reader.decode_into(&pieces, lanes, &mut given)?;
     Ok(rows)
@@ -72,7 +72,7 @@ fn by_store<T: Number>(reader: &SampleReader, range: Range<u64>, lane: usize) ->
 
 #[test]
 fn a_long_track_decodes_in_many_jobs_as_the_store_reads_it() {
-    let count = i32::try_from(SAMPLES_A_JOB * 3 + 1_234).expect("a small count");
+    let count = i32::try_from(SAMPLES_A_JOB.get() * 3 + 1_234).expect("a small count");
     let values: Vec<i16> = (0..count).flat_map(|at| [(at % 30_011) as i16, (at % 17) as i16 - 8]).collect();
     let (_captures, reader) = recorded(2, Element::I16, Magnitude::ONE, &[(0, values)]);
     assert!(reader.jobs(&pieces(&reader, ALL)).expect("cut").len() >= 3, "the samples are shared out");
@@ -141,7 +141,7 @@ fn what_does_not_fit_is_refused() {
     assert!(matches!(decoded::<i16>(&reader, ALL, &[1]), Err(SamplesError::NoLane { lane: 1, lanes: 1 })));
     let mut short = [0_i16; 2];
     let refused = reader.decode_into(&pieces(&reader, ALL), &[0], &mut [&mut short]);
-    assert!(matches!(refused, Err(SamplesError::WrongRoom { samples: 3 })), "{refused:?}");
+    assert!(matches!(refused, Err(SamplesError::WrongRoom { samples }) if samples.get() == 3), "{refused:?}");
     assert!(decoded::<f32>(&reader, ALL, &[0]).is_err(), "the numbers are no floats");
     let past = SamplePiece { len: 9, ..pieces(&reader, ALL)[0] };
     let mut room = [0_i16; 9];
@@ -155,7 +155,12 @@ fn the_reach_of_the_points_is_that_of_their_samples() {
     let (_captures, reader) = recorded(1, Element::I16, Magnitude::ONE, &[(0, values.clone())]);
     let laid = pieces(&reader, ALL);
     for points in [1, 10, 100_000] {
-        let axis = PointAxis { at: 0, frames: 100_000, points, samples_a_point_max: None };
+        let axis = PointAxis {
+            at: 0,
+            frames: Count::new(100_000),
+            points,
+            samples_a_point_max: None,
+        };
         let mut reach: Reach = vec![vec![None; points]];
         reader.reach(&laid[0], axis, &[0], &mut reach).expect("read");
         let across = values.len() / points;
@@ -172,7 +177,7 @@ fn the_reach_of_the_points_is_that_of_their_samples() {
 fn a_point_reads_at_most_the_samples_it_may() {
     let axis = PointAxis {
         at: 10,
-        frames: 100,
+        frames: Count::new(100),
         points: 2,
         samples_a_point_max: Some(Count::new(4)),
     };

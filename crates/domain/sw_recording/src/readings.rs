@@ -168,7 +168,7 @@ fn refused(error: ReadingsError) -> CallError<SessionError> {
 
 /// The session that records `source` now.
 fn recording_session<H: RecordHost>(process: &H, source: &SourceRefOwned) -> Option<Arc<H::Session>> {
-    process.sessions().into_iter().find(|session| crate::record::recorded(&**session).contains(source))
+    process.sessions().into_iter().find(|session| crate::stop::recorded(&**session).contains(source))
 }
 
 impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {

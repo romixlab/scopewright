@@ -3,10 +3,12 @@
 use crate::OggError;
 use crate::decode::finite;
 use crate::head::OpusHead;
+use exact_units::Count;
+use exact_units::units::Sample;
 use opuscule::{Channels, Decoder, Error, MsDecoder, SampleRate};
 
 /// Most samples a packet holds: 120 ms at 48 kHz.
-const PACKET_SAMPLES_MAX: usize = 5760;
+const PACKET_SAMPLES_MAX: Count<Sample, u16> = Count::new(5760);
 
 /// The decoder of an Opus stream.
 pub(crate) struct Opus {
@@ -29,7 +31,7 @@ impl Opus {
         let mut opus = Self {
             layout,
             streams: Vec::new(),
-            pcm: vec![0.0; PACKET_SAMPLES_MAX * channels],
+            pcm: vec![0.0; usize::from(PACKET_SAMPLES_MAX.get()) * channels],
             channels,
             gain: libm::pow(10.0, decibels / 20.0) as f32,
         };

@@ -282,9 +282,9 @@ fn size_of(image: &FirmwareImage) -> Bytes<u32> {
     bytes(image.update_bytes() as u64)
 }
 
-/// `count` bytes; an image is bounded far below what the type holds.
-fn bytes(count: u64) -> Bytes<u32> {
-    Bytes::new(u32::try_from(count).unwrap_or(u32::MAX))
+/// `len` in the type of the steps; an image is bounded far below what it holds.
+fn bytes(len: u64) -> Bytes<u32> {
+    Bytes::new(u32::try_from(len).unwrap_or(u32::MAX))
 }
 
 /// The version a firmware tells as text.

@@ -3,7 +3,7 @@
 //!
 //! The roles are behind a lock; the hub is asked with no lock held. Each read of the devices binds the roles again,
 //! so a role finds its device when it comes back. The role of a recording keeps its device while that is away; a bind of
-//! the same card on another port has a recording that waits go on with it (REC-19, [held]).
+//! the same card on another port has a recording that waits go on with it (REC-19, `held`).
 
 mod aside;
 mod held;
