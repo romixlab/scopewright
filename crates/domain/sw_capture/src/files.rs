@@ -27,6 +27,15 @@ impl Captures {
         ClockKey(ww_tape::clock_key(root, &segments, 0).get())
     }
 
+    /// The clock with the key `clock`, one of [Self::file_clock]: nanoseconds from the first sample of a file.
+    ///
+    /// # Errors
+    ///
+    /// [CaptureError::Clock] when no such clock can be made.
+    pub fn clock_of_file(clock: ClockKey) -> Result<Clock, CaptureError> {
+        Clock::with_tick_resolution(clock, ClockOrigin::MediaStart, clocks::nanoseconds(), "file".into()).map_err(CaptureError::Clock)
+    }
+
     /// Begins the run of a file, told from the session's other runs by `nonce`, its samples counted on `clock`, a clock
     /// of [Self::file_clock], from the file's first. Its record holds `application`, what the file said of itself
     /// (FILE-6).
@@ -36,8 +45,7 @@ impl Captures {
     /// [CaptureError::Store] when the store refuses the run, such as one of the same nonce.
     pub fn begin_file(&self, nonce: u64, clock: ClockKey, application: Option<TypedItemOwned>) -> Result<Capture, CaptureError> {
         let mut writer = self.store.begin_run(&record(application), self.run_options(nonce))?;
-        let clock = Clock::with_tick_resolution(clock, ClockOrigin::MediaStart, clocks::nanoseconds(), "file".into())
-            .map_err(CaptureError::Clock)?;
+        let clock = Self::clock_of_file(clock)?;
         let number = writer.add_clock(&clock)?;
         Ok(Capture {
             writer,

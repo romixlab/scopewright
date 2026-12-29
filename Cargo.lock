@@ -7928,6 +7928,7 @@ name = "sw_capture"
 version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_core",
+ "eventfull_feed_store",
  "eventfull_store",
  "eventfull_time",
  "futures-channel",

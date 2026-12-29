@@ -57,11 +57,30 @@ impl Member {
 /// [CaptureError::Store] when the store refuses: no project at `path`, this project's own file, or a call.
 pub fn attach(captures: &Captures, path: &Path) -> Result<Member, CaptureError> {
     let project = captures.store().attach(path)?.project;
+    if let Some(attached) = captures.store().referenced(project) {
+        withdraw_kept_off(captures, (project, &attached))?;
+    }
     let member = member(captures, project)?;
     for placed in &member.clocks {
         captures.store().call(put_offset(*placed, Ticks(0)))?;
     }
     Ok(member)
+}
+
+/// Takes the puts of runs that the project `attached` keeps off its own timeline back: those of an import that is not
+/// over, and those an undo took off there (FILE-2). Gives whether there were any.
+fn withdraw_kept_off(captures: &Captures, (project, attached): (ProjectId, &Store)) -> Result<bool, CaptureError> {
+    let theirs = attached.project().state();
+    let puts = captures.store().project().state().puts;
+    let kept_off = puts
+        .into_iter()
+        .filter(|(at, put)| put.from == Some(project) && sw_capture::is_kept_off(attached, &theirs, at.run));
+    let mut changed = false;
+    for (at, put) in kept_off {
+        captures.store().withdraw(at, &put.tracks.into_iter().collect::<Vec<_>>())?;
+        changed = true;
+    }
+    Ok(changed)
 }
 
 /// The projects attached, oldest first.
@@ -367,7 +386,8 @@ pub fn attached_on_session(captures: &Captures, run: RunId, ticks: (Tick, Tick))
 }
 
 /// Takes what the attached projects added since the last look: their new entries, the runs they began and the
-/// tracks their runs grew, each run put over every track it holds now. Gives whether anything changed.
+/// tracks their runs grew, each run put over every track it holds now. A run that its project took off its timeline goes,
+/// and comes back once it shows there again. Gives whether anything changed.
 ///
 /// # Errors
 ///
@@ -379,12 +399,15 @@ pub fn follow_attached(captures: &Captures) -> Result<bool, CaptureError> {
         let Some(attached) = captures.store().referenced(*project) else {
             continue;
         };
-        for (run, held) in attached.project().state().runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
-            let put = state.puts.iter().filter(|(at, put)| at.run == *run && put.from == Some(*project));
+        changed |= withdraw_kept_off(captures, (*project, &attached))?;
+        let theirs = attached.project().state();
+        for run in sw_capture::runs_on_timeline(&attached, &theirs) {
+            let Some(held) = theirs.runs.get(&run) else { continue };
+            let put = state.puts.iter().filter(|(at, put)| at.run == run && put.from == Some(*project));
             let shown: Vec<TrackId> = put.flat_map(|(_, put)| put.tracks.iter().copied()).collect();
             let missing: Vec<TrackId> = held.tracks.iter().filter(|track| !shown.contains(track)).copied().collect();
             if !missing.is_empty() {
-                captures.store().put_from(*project, *run, &missing, None, Aborted::Allow)?;
+                captures.store().put_from(*project, run, &missing, None, Aborted::Allow)?;
                 changed = true;
             }
         }

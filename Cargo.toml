@@ -120,6 +120,7 @@ eventfull_program_testkit = { git = "https://github.com/vhrdtech/eventfull", def
 # the block feed that the contract of readers mounts, and a carrier of it in memory for tests
 eventfull_feed = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_feed_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_feed_store = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_reader_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_reader_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_step_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }

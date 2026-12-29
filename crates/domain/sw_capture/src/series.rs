@@ -30,7 +30,11 @@ pub struct SeriesTrack<'a> {
 
 impl SeriesTrack<'_> {
     /// The track's definition as track `number` on clock `clock` of `ticks_per_second`.
-    pub(crate) fn def(&self, number: u32, clock: u32, ticks_per_second: Ratio64) -> TrackDefOwned {
+    ///
+    /// # Panics
+    ///
+    /// When the clock ticks so fast that its second over the rate is no ratio of 64-bit numbers.
+    pub fn def(&self, number: u32, clock: u32, ticks_per_second: Ratio64) -> TrackDefOwned {
         let mut segments = vec![Segment::Name(self.label)];
         segments.extend(self.dimensions.iter().map(|(_, value)| Segment::Name(value)));
         let element = ElementDesc::of(self.element);

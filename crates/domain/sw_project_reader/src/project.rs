@@ -349,8 +349,8 @@ fn of_tapes(tapes: &Tapes, store: &Store) -> Vec<Facts> {
 fn on_no_tape(store: &Store, on_tapes: &BTreeSet<RunId>) -> Vec<Facts> {
     let of_paths = store.runs_of_paths();
     let state = store.project().state();
-    let shown = state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed);
-    let others = shown.map(|(id, _)| *id).filter(|id| !on_tapes.contains(id) && !of_paths.contains(id));
+    let shown = sw_capture::runs_on_timeline(store, &state);
+    let others = shown.filter(|id| !on_tapes.contains(id) && !of_paths.contains(id));
     let facts = |id: RunId| {
         let is_open = store.is_run_open(id);
         let name = match store.described(id) {

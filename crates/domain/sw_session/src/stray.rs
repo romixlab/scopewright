@@ -29,6 +29,7 @@ pub struct Adopted {
 
 impl Tapes {
     /// The closed runs the project holds and shows on no tape: recordings a crash left, and the results of analyses.
+    /// What an import or an undo keeps off the timeline is not among them.
     ///
     /// # Errors
     ///
@@ -37,8 +38,9 @@ impl Tapes {
         let store = self.captures().store();
         let written = store.snapshot().map_err(|error| TapeError::Capture(error.into()))?.runs;
         let state = store.project().state();
-        let kept = state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed).map(|(id, _)| *id);
-        Ok(kept.filter(|id| !written.contains_key(id) && self.run(*id).is_none()).collect())
+        Ok(sw_capture::runs_on_timeline(store, &state)
+            .filter(|id| !written.contains_key(id) && self.run(*id).is_none())
+            .collect())
     }
 
     /// Puts `found` on a tape of its own named `name`, shown over its own span alone. It stands where its clock does; a

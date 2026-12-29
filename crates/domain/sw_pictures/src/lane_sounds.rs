@@ -60,7 +60,7 @@ fn projects_from<H: PictureHost>(process: &H, own: SessionId) -> Vec<Captures> {
 fn take_in(captures: &Captures, card: &str) -> Option<TrackId> {
     let store = captures.store();
     let state = store.project().state();
-    let mut shown = state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed).map(|(run, _)| *run);
+    let mut shown = sw_capture::runs_on_timeline(store, &state);
     let run = shown.find(|run| is_of_card(store, *run, card) && is_recording(captures, *run))?;
     sw_sound::sound_tracks(store, run).ok()?.first().map(|(track, _)| *track)
 }

@@ -18,6 +18,7 @@ mod device;
 mod events;
 mod files;
 mod head;
+mod kept_off;
 mod lanes;
 mod origin;
 pub mod project_file;
@@ -48,6 +49,7 @@ pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, Fa
 pub use eventfull_store;
 pub use eventfull_time::{Clock, ClockKey, Tick, TickSpan, Ticks};
 pub use events::EventsTrack;
+pub use kept_off::{is_kept_off, is_taken_off, runs_on_timeline};
 pub use origin::DeviceOrigin;
 pub use record::{Input, Items, Now, OpenStream, Recorder, RecorderTask};
 pub use series::SeriesTrack;
@@ -513,7 +515,7 @@ pub fn run_record() -> RunRecordOwned {
 }
 
 /// The record of a run of a session: Scopewright of this version, holding `application`.
-fn record(application: Option<TypedItemOwned>) -> RunRecordOwned {
+pub fn record(application: Option<TypedItemOwned>) -> RunRecordOwned {
     let version = VersionOwned::new(
         env!("CARGO_PKG_VERSION_MAJOR").parse().unwrap_or(0),
         env!("CARGO_PKG_VERSION_MINOR").parse().unwrap_or(0),
