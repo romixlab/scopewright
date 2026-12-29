@@ -7,8 +7,8 @@ use eventfull_dataset::{Column, ColumnKind, Condition, ConditionValue, Condition
 use std::collections::BTreeSet;
 use sw_data_api::RecipeMatchingOwned;
 use sw_items::recipe::RecipeMeasure;
-use ww_si::Index;
 use ww_si::units::Item;
+use ww_si::{Index, Ppm};
 
 /// The column with the name of each table.
 pub(crate) const TABLE: &str = "Table";
@@ -24,8 +24,11 @@ const CONDITIONS_MAX: usize = 64;
 const FIGURES_MAX: usize = 128;
 /// Most bytes of the notes of a row.
 const ROW_NOTES_BYTES_MAX: usize = 4_000;
-/// Parts of a million in a percent.
-const PPM_PER_PERCENT: f64 = 10_000.0;
+
+/// The number of percent that `confidence` is.
+fn chance_of(confidence: Ppm<u32>) -> f64 {
+    f64::from(confidence.get()) / 10_000.0
+}
 
 /// The summary, not kept yet.
 #[derive(Debug)]
@@ -332,12 +335,11 @@ impl Making<'_> {
         for (table, sample) in samples.iter().enumerate() {
             for limit in &sample.limits {
                 let Some(about) = self.about(table, &limit.about) else { continue };
-                let percent = f64::from(limit.confidence.get()) / PPM_PER_PERCENT;
                 coming.push(Coming {
                     table,
                     step: limit.step,
                     about,
-                    name: format!("{}, at most ({percent} %)", limit.name),
+                    name: format!("{}, at most ({} %)", limit.name, chance_of(limit.confidence)),
                     unit: limit.unit.clone(),
                     number: RecipeMeasure { value: limit.at_most, error: None },
                 });

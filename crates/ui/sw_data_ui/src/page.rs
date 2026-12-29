@@ -422,13 +422,10 @@ impl DataPanel {
 
     /// What `act` asks of the window.
     fn wish_of(&self, act: Act) -> Option<DataWish> {
+        if let Some(wish) = DataWish::of_none(act) {
+            return Some(wish);
+        }
         match act {
-            Act::SetSetting => Some(DataWish::Settings),
-            Act::NewScript => Some(DataWish::Script(None)),
-            Act::Import => Some(DataWish::Import),
-            Act::FromSelection => Some(DataWish::OnTimeline(TimelineWish::Selection)),
-            Act::KeepFile => Some(DataWish::KeepFile),
-            Act::Example => Some(DataWish::Example),
             Act::Step => self.all_picked_for(act).map(DataWish::Step),
             Act::EachRecipe => self.all_picked_for(act).map(DataWish::EachRecipe),
             Act::Export => self.picked_for(act).map(|(entry, _)| DataWish::Export(entry.path)),

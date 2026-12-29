@@ -1,6 +1,7 @@
 //! What the page asks the app to open: a file dialog, a window and another crate's tile are the app's. And what the app made,
 //! for the page to pick.
 
+use crate::acts::Act;
 use crate::moment::RowTimes;
 use sw_across::Across;
 #[cfg(not(target_arch = "wasm32"))]
@@ -51,6 +52,21 @@ pub enum DataWish {
     Settings,
     /// Open the tile of this script, or one that offers a new script.
     Script(Option<ScriptId>),
+}
+
+impl DataWish {
+    /// What `act` asks, where it is about no entry.
+    pub(crate) fn of_none(act: Act) -> Option<Self> {
+        Some(match act {
+            Act::SetSetting => Self::Settings,
+            Act::NewScript => Self::Script(None),
+            Act::Import => Self::Import,
+            Act::FromSelection => Self::OnTimeline(TimelineWish::Selection),
+            Act::KeepFile => Self::KeepFile,
+            Act::Example => Self::Example,
+            _ => return None,
+        })
+    }
 }
 
 /// The entry the app made last in a session, for the page there to pick.
