@@ -5,6 +5,7 @@ use egui_kittest::Harness;
 use eventfull_dataset::{Column, Columns, Conditions, HeldTable, Role, TableSource, Values};
 use serde_json::json;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
+use sw_data_ui::DrawnOn;
 use sw_modules::InUse;
 use sw_session_host::{HeldTasks, Threads};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
@@ -35,21 +36,27 @@ fn reader() -> Reader {
     Reader::new(runtime, Arc::new(HeldTasks::new("sw-data-read", Arc::new(Threads))))
 }
 
+/// The regions left out as the plot of `work` takes them.
+fn left_out(view: &StepView, work: &Work) -> Option<DrawnOn> {
+    let ground = ground(&view.subject, &view.choice, &view.layers, &view.drawings.all);
+    let setting = view.drawings.all.first().expect("the regions left out");
+    ground.drawable((0, setting), &view.form, &work.plot)
+}
+
 #[test]
 fn a_drawn_setting_goes_into_the_plot_and_into_the_run() {
     let mut view = baseline();
     let work = view.begun(&reader());
     let before = view.question().expect("all is chosen");
-    let setting = view.drawn.first().expect("the regions left out").clone();
-    let empty = view.drawable(&setting, &work.plot).expect("the plot goes along the shift");
+    let empty = left_out(&view, &work).expect("the plot goes along the shift");
     assert!(empty.value.is_empty(), "nothing is drawn yet");
     assert_eq!(empty.value.unit(), "1/cm", "what is drawn next is on this axis");
-    assert_eq!(empty.items_max, setting.items_max);
+    assert_eq!(empty.items_max, view.drawings.all[0].items_max);
 
     view.form
         .set(GROUP, "left_out", Some(json!({ "unit": "1/cm", "regions": [{ "from": 10.0, "to": 20.0 }] })));
     view.settings = view.form.values();
-    let drawn = view.drawable(&setting, &work.plot).expect("the plot goes along the shift");
+    let drawn = left_out(&view, &work).expect("the plot goes along the shift");
     assert_eq!(drawn.value.len(), 1);
     assert_ne!(view.question().expect("all is chosen"), before, "it is another run");
 }
@@ -58,10 +65,9 @@ fn a_drawn_setting_goes_into_the_plot_and_into_the_run() {
 fn what_was_drawn_in_another_unit_has_no_handles() {
     let mut view = baseline();
     let work = view.begun(&reader());
-    let setting = view.drawn.first().expect("the regions left out").clone();
     view.form
         .set(GROUP, "left_out", Some(json!({ "unit": "nm", "regions": [{ "from": 10.0, "to": 20.0 }] })));
-    assert!(view.drawable(&setting, &work.plot).is_none());
+    assert!(left_out(&view, &work).is_none());
 }
 
 #[test]
