@@ -807,6 +807,8 @@ fn a_refused_newer_project_offers_the_check_for_updates() {
     let mut h = app(&fake, session, ran_before(Some("c")), &Relaunch::new());
     commands.refuse_newer();
     h.run_steps(4);
+    h.get_by_label_contains("Messages: 0 errors, 1 warnings").click();
+    h.run_steps(4);
     h.get_all_by_label("Check for updates").next().expect("the check is offered").click();
     h.run_steps(4);
     assert_eq!(fake.checks.load(Ordering::Relaxed), 1, "one check asked for");

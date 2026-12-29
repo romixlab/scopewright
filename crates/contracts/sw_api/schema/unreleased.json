@@ -30584,6 +30584,95 @@
       "description": "A step to try.",
       "title": "NewTry"
     },
+    "NewerFormat": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Wire": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Line of the wire the file states."
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Revision of the wire the file states."
+                },
+                "reads_line": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Line of the wire this build reads."
+                },
+                "reads_revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Revision of the wire this build reads."
+                }
+              },
+              "required": [
+                "line",
+                "revision",
+                "reads_line",
+                "reads_revision"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Wire"
+          ],
+          "additionalProperties": false,
+          "description": "the file holds types on wire w{line}.{revision}, this build reads w{reads_line}.{reads_revision}"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Tape": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "Tape format of the file."
+                },
+                "reads": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "Tape format this build reads."
+                }
+              },
+              "required": [
+                "file",
+                "reads"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Tape"
+          ],
+          "additionalProperties": false,
+          "description": "the file is of tape format {file}, this build reads {reads}"
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The format a project file of a newer Scopewright is written in, beside the one this build reads.",
+      "title": "NewerFormat"
+    },
     "NewestRelease": {
       "type": "object",
       "properties": {
@@ -37266,6 +37355,33 @@
         {
           "const": "NoItems",
           "description": "The track holds samples: a look shows events."
+        },
+        {
+          "const": "DamagedProject",
+          "description": "The project file is damaged and does not open."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NewerProject": {
+              "type": "object",
+              "properties": {
+                "format": {
+                  "$ref": "#/$defs/NewerFormat",
+                  "description": "What the file states of its format, and what this build reads."
+                }
+              },
+              "required": [
+                "format"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NewerProject"
+          ],
+          "additionalProperties": false,
+          "description": "This project was saved by a newer Scopewright; update Scopewright to open it ({format})."
         },
         {
           "type": "string",
