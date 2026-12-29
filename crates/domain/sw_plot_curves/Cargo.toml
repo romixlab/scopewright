@@ -17,6 +17,9 @@ eventfull_dataset_view = { workspace = true }
 # a kept plot is a JSON document
 serde = { workspace = true }
 serde_json = { workspace = true }
+# a spec as the command `data.plot` has it
+sw_api = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 eventfull_dataset = { workspace = true, features = ["fakes"] }

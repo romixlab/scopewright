@@ -9625,6 +9625,8 @@ dependencies = [
  "eventfull_dataset_view",
  "serde",
  "serde_json",
+ "sw_api",
+ "ww_api",
 ]
 
 [[package]]
