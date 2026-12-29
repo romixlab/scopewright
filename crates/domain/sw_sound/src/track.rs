@@ -14,7 +14,7 @@ use std::sync::Arc;
 use sw_capture::Captures;
 use ww_si::Count;
 use ww_si::units::{Byte, Sample};
-use ww_tape::{Element, ElementDesc, Ratio64, TrackDefOwned};
+use ww_tape::{Ratio64, TrackDefOwned};
 
 /// Most samples one read of a stream takes from the store, each with every channel.
 const READ_SAMPLES_MAX: Count<Sample, i64> = Count::new(1 << 14);
@@ -113,10 +113,10 @@ impl TrackSound {
     pub fn at(captures: &Captures, at: Tick) -> Result<Option<Self>, SoundError> {
         let store = captures.store();
         let state = store.project().state();
-        for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
-            let described = store.described(*run)?;
+        for run in sw_capture::runs_on_timeline(store, &state) {
+            let described = store.described(run)?;
             for def in described.tracks.values().filter(|def| crate::is_sound(def)) {
-                match Self::open(captures, *run, describe::track_def_id(def)) {
+                match Self::open(captures, run, describe::track_def_id(def)) {
                     Ok(sound) if sound.span.contains(at) => return Ok(Some(sound)),
                     Ok(_) | Err(SoundError::NotSound(_)) => {}
                     Err(e) => return Err(e),
@@ -275,11 +275,11 @@ pub fn sounding_tracks(captures: &Captures) -> Result<BTreeMap<TrackId, RunId>, 
     let store = captures.store();
     let state = store.project().state();
     let mut tracks = BTreeMap::new();
-    for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
-        let described = store.described(*run)?;
+    for run in sw_capture::runs_on_timeline(store, &state) {
+        let described = store.described(run)?;
         let sounds = described.tracks.values().filter(|def| crate::is_sound(def) && Layout::of(def).is_ok());
         for def in sounds {
-            tracks.entry(describe::track_def_id(def)).or_insert(*run);
+            tracks.entry(describe::track_def_id(def)).or_insert(run);
         }
     }
     Ok(tracks)
@@ -301,10 +301,7 @@ impl Layout {
         let ItemsOwned::Numbers { element, .. } = &def.items else {
             return Err(SoundError::NotSound("its samples are no numbers"));
         };
-        let stored = [Stored::I16, Stored::I32, Stored::F32, Stored::F64]
-            .into_iter()
-            .find(|stored| ElementDesc::of(Element::of_scalar(stored.scalar())) == *element)
-            .ok_or(SoundError::NotSound("its samples are neither 16 nor 32-bit integers nor 32 or 64-bit floats"))?;
+        let stored = Stored::of_element(element)?;
         let channels = u16::try_from(grid.channels.0).ok().and_then(NonZeroU16::new);
         let channels = channels.ok_or(SoundError::NotSound("its channels are more than a sound has"))?;
         let rate = rate_of(grid.period).ok_or(SoundError::NotSound("its rate is no whole number of hertz"))?;

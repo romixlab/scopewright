@@ -98,11 +98,11 @@ impl LaneSound {
     pub fn is_recorded(captures: &Captures) -> Result<bool, SoundError> {
         let store = captures.store();
         let state = store.project().state();
-        for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
-            let Some(place) = captures.place_of(*run).map_err(SoundError::Capture)? else {
+        for run in sw_capture::runs_on_timeline(store, &state) {
+            let Some(place) = captures.place_of(run).map_err(SoundError::Capture)? else {
                 continue;
             };
-            if store.covered(*run, place.clock).is_some() && store.described(*run)?.tracks.values().any(crate::is_sound) {
+            if store.covered(run, place.clock).is_some() && store.described(run)?.tracks.values().any(crate::is_sound) {
                 return Ok(true);
             }
         }
@@ -212,10 +212,10 @@ fn sounds(captures: &Captures) -> Result<Vec<TrackSound>, SoundError> {
     let store = captures.store();
     let state = store.project().state();
     let mut sounds = Vec::new();
-    for (run, _) in state.runs.iter().filter(|(_, run)| !run.hidden && !run.removed) {
-        let described = store.described(*run)?;
+    for run in sw_capture::runs_on_timeline(store, &state) {
+        let described = store.described(run)?;
         for def in described.tracks.values().filter(|def| crate::is_sound(def)) {
-            match TrackSound::open(captures, *run, describe::track_def_id(def)) {
+            match TrackSound::open(captures, run, describe::track_def_id(def)) {
                 Ok(sound) => sounds.push(sound),
                 Err(SoundError::NotSound(_)) => {}
                 Err(e) => return Err(e),

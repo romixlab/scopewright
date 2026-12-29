@@ -15,8 +15,14 @@ eventfull_audio_in = { workspace = true }
 # which of a take's tracks hold its samples (TL-296)
 eventfull_audio_record = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }
+# the samples of a reader of files, on their way into a run (DATA-15)
+eventfull_feed = { workspace = true }
+eventfull_feed_api = { workspace = true, features = ["std"] }
+eventfull_feed_store = { workspace = true }
 # a series' samples of any number type, at full scale (TL-307)
 eventfull_follow = { workspace = true }
+# what a reader of files finds in one (DATA-15)
+eventfull_reader_api = { workspace = true, features = ["std", "sink"] }
 eventfull_sound = { workspace = true }
 eventfull_spectrogram = { workspace = true }
 eventfull_store = { workspace = true }

@@ -10,6 +10,10 @@
 //! converts the samples to the [Stored] type of a track the file joins (FILE-4); [stored_bytes] says beforehand how
 //! much the track will hold.
 //!
+//! [SoundImport] takes in what a reader of files gives (DATA-15): its samples on a run that nothing shows yet, on the clock
+//! and as the type the session wants, and the copies of the runs a wider file widens. [FoundSound] is what such a reader
+//! found.
+//!
 //! [origination] reads the time a Broadcast WAV file says it was made (FILE-3); [made] the time any sound file says,
 //! and what says it (FILE-4).
 //!
@@ -37,6 +41,7 @@ mod choice;
 mod error;
 mod event;
 mod grid;
+mod import;
 mod lane;
 mod limiter;
 mod lock;
@@ -63,6 +68,7 @@ pub use eventfull_spectrogram::{
     Threads as SpectrogramThreads, ThreadsError as SpectrogramThreadsError, WindowKind,
 };
 pub use eventfull_symphonia::Reshape;
+pub use import::{FoundSound, Halted, ImportFault, NewRun, SoundImport, Written};
 pub use made::{MadeSource, header_made, made};
 pub use mix::{LaneSound, LaneStream, Mix};
 pub use reach::{Reach, Reached};
@@ -72,7 +78,7 @@ pub use spectrum::{
     FFT_MIN, SPECTRUM_CHANNELS_MAX, SPECTRUM_SAMPLES_MAX, Spectrum, SpectrumSettings, channel_name, channel_names, level, newest, spectrum,
 };
 pub use sw_sound_files::Encoding;
-pub use sw_sound_files::source::{SourceText, facts_text, source, source_item, source_of, source_text};
+pub use sw_sound_files::source::{SourceText, facts_text, source, source_item, source_of, source_of_item, source_text};
 pub use timeline::{Spawn, TimelineMix, TimelineSound, TimelineStream};
 pub use tones::{Figures, Frequency, HARMONIC_MAX, Power, TONES_MAX, Tone, ToneIs, Tones};
 pub use track::{TrackSound, TrackStream, sound_track, sound_tracks, sounding_tracks};

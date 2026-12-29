@@ -17,7 +17,7 @@ use sw_sound_files::{Encoding, Head, SoundFile};
 use ww_si::units::{Byte, Sample};
 use ww_si::{Count, Magnitude};
 use ww_tape::samples::Scalar;
-use ww_tape::{Element, TrackDefOwned};
+use ww_tape::{Element, ElementDesc, TrackDefOwned};
 
 /// The label of a sound file's track; its dimension [FILE] names the file.
 pub const LABEL: &str = "Sound";
@@ -32,7 +32,7 @@ pub const FILE: &str = "file";
 /// Most samples a file may hold, each with every channel: 2^32, over six hours at 192 kHz.
 pub const SAMPLES_MAX: Count<Sample, u64> = Count::new(1 << 32);
 /// Most values of silence pushed at once over a gap between two of a file's blocks.
-const SILENCE_MAX: usize = 1 << 12;
+pub(crate) const SILENCE_MAX: usize = 1 << 12;
 
 /// A sound file written on a track.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -86,6 +86,18 @@ impl Stored {
         }
     }
 
+    /// How a track of `element` stores a sample.
+    ///
+    /// # Errors
+    ///
+    /// [SoundError::NotSound] for numbers of any other kind.
+    pub(crate) fn of_element(element: &ElementDesc) -> Result<Self, SoundError> {
+        [Self::I16, Self::I32, Self::F32, Self::F64]
+            .into_iter()
+            .find(|stored| ElementDesc::of(Element::of_scalar(stored.scalar())) == *element)
+            .ok_or(SoundError::NotSound("its samples are neither 16 nor 32-bit integers nor 32 or 64-bit floats"))
+    }
+
     /// The scalar of a stored sample.
     pub(crate) const fn scalar(self) -> Scalar {
         match self {
@@ -106,7 +118,7 @@ impl Stored {
     }
 
     /// The element and scale of a track that stores so: the scale makes full scale 1.
-    fn layout(self) -> (Element, Magnitude) {
+    pub(crate) fn layout(self) -> (Element, Magnitude) {
         let scale = match self {
             Self::I16 => Magnitude::new(1, 1, 0, -15, 0),
             Self::I32 => Magnitude::new(1, 1, 0, -31, 0),
@@ -234,7 +246,7 @@ fn add_track(
 }
 
 /// Where `samples` of sound of `info` stand from `start`: from the first to just after the last.
-fn span_of(info: AudioInfo, start: Tick, samples: Count<Sample, u64>) -> Result<TickSpan, SoundError> {
+pub(crate) fn span_of(info: AudioInfo, start: Tick, samples: Count<Sample, u64>) -> Result<TickSpan, SoundError> {
     let end = i64::try_from(samples.get()).ok().and_then(|n| info.shape().tick_of(start, n));
     end.and_then(|end| TickSpan::new(start, end)).ok_or(SoundError::TooLong { max: SAMPLES_MAX })
 }

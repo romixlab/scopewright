@@ -51,7 +51,11 @@ pub fn source_item(source: &SoundSourceOwned) -> Result<TypedItemOwned, ww_api::
 /// What the file read onto the run of `record` said of itself; none for a run no sound file was read onto, or whose
 /// item does not decode.
 pub fn source_of(record: &RunRecordOwned) -> Option<SoundSourceOwned> {
-    let item = record.application.as_ref()?;
+    source_of_item(record.application.as_ref()?)
+}
+
+/// What the file said of itself in `item`; none for an item of another type or one that does not decode.
+pub fn source_of_item(item: &TypedItemOwned) -> Option<SoundSourceOwned> {
     if item.ty.krate.crate_id != ITEMS_CRATE || item.ty.path != SOUND_SOURCE_PATH {
         return None;
     }
