@@ -329,16 +329,8 @@ impl FileImportWindow {
         if let Some(why) = self.off() {
             return Err(why);
         }
-        let is_replacing = self.target.is_replacing();
         if self.becomes == Becomes::File {
-            return Ok(FileImportWish::KeepAsIs(Box::new(NewImportOwned {
-                from: self.source.from.clone(),
-                becomes: ImportAsOwned::File,
-                path: self.target.path(DataRoot::Files)?,
-                conditions: MaxLen::default(),
-                note: MaxLen::default(),
-                replace: is_replacing,
-            })));
+            return self.as_it_is().map(|new| FileImportWish::KeepAsIs(Box::new(new)));
         }
         let read_as = self.readers.read_as().ok_or("No reader is chosen")??;
         let holds = self.holds.as_ref().ok_or("The file was not looked at")?;
@@ -350,8 +342,20 @@ impl FileImportWindow {
             seen: holds.looked.seen(read_as),
             parts: holds.taken(&added(&self.target)?)?,
             note: self.target.note(DataRoot::Data)?.as_str().to_owned(),
-            is_replacing,
+            is_replacing: self.target.is_replacing(),
         })))
+    }
+
+    /// The import that keeps the file as it is.
+    fn as_it_is(&self) -> Result<NewImportOwned, String> {
+        Ok(NewImportOwned {
+            from: self.source.from.clone(),
+            becomes: ImportAsOwned::File,
+            path: self.target.path(DataRoot::Files)?,
+            conditions: MaxLen::default(),
+            note: MaxLen::default(),
+            replace: self.target.is_replacing(),
+        })
     }
 
     fn choices(&mut self, ui: &mut Ui) {

@@ -407,16 +407,8 @@ fn stop<T>(running: Option<&Running<T>>) {
 impl OfReaders {
     fn frame(&mut self, (ctx, shown): (&Context, bool), choices: &ReaderChoices) -> Went {
         self.look_came();
-        match ended(&mut self.import) {
-            Some(Ok(tables)) => return Went::TakenIn(Taken::one(tables)),
-            Some(Err(error)) => self.window.sent(Err(error.to_string())),
-            None => {}
-        }
-        match ended(&mut self.sound) {
-            Some(Ok(Ok(opened))) => return Went::Reads(opened),
-            Some(Ok(Err(why))) => self.window.sent(Err(why)),
-            Some(Err(error)) => self.window.sent(Err(error.to_string())),
-            None => {}
+        if let Some(went) = self.taken() {
+            return went;
         }
         match Asking::frame_of(&mut self.asking, (ctx, shown), || self.picked.let_fill()) {
             Asked::No => {}
@@ -434,6 +426,27 @@ impl OfReaders {
         }
         let wish = if shown { self.window.ui(ctx) } else { None };
         wish.map_or(Went::On, |wish| self.follow(wish))
+    }
+
+    /// What became of the file once it is taken in, as tables or as a sound. The window shows why it is not.
+    fn taken(&mut self) -> Option<Went> {
+        let tables = ended(&mut self.import).map(|came| match came {
+            Ok(tables) => Ok(Went::TakenIn(Taken::one(tables))),
+            Err(error) => Err(error.to_string()),
+        });
+        let sound = || {
+            ended(&mut self.sound).map(|came| match came {
+                Ok(opened) => opened.map(Went::Reads),
+                Err(error) => Err(error.to_string()),
+            })
+        };
+        match tables.or_else(sound)? {
+            Ok(went) => Some(went),
+            Err(why) => {
+                self.window.sent(Err(why));
+                None
+            }
+        }
     }
 
     /// Shows what the look at the file came to, or how far it is.

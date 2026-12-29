@@ -50,28 +50,34 @@ pub(crate) fn open(
     let session = process.session(cx)?;
     let mut found = sound::find(process, cx, path)?;
     let target = target(&session, track)?;
-    let channels = found.sound.shape().channels.get();
-    if channels != target.channels {
-        return Err(CallError::Api(SessionError::OtherChannels { track: target.channels, file: channels }));
-    }
-    let (stored, rewrites) = widened(&session, (track.track, target.stored), found.sound.stored())?;
-    let rewritten = bytes_as(&rewrites, stored);
-    found.bytes = found.sound.bytes_as(stored).unwrap_or(found.bytes);
-    let needed = Bytes::new(found.bytes.get().saturating_add(rewritten.get()));
+    let layer = layer(&session, (track.track, &target), &found)?;
+    found.bytes = found.sound.bytes_as(layer.stored).unwrap_or(found.bytes);
+    let needed = Bytes::new(found.bytes.get().saturating_add(layer.rewritten.get()));
     if spill == Spill::Ask && asks_to_spill(process, &session, needed) {
         return Ok(FileOpened::SpillAsked { bytes: needed });
     }
     let at = target.start(start, &session, &found)?;
-    let layer = Layer {
+    let who = session.who(cx)?;
+    sound::read(process, (&session, who), found, (at, Placing::Layer(layer), spill), COMMAND).map(FileOpened::Sound)
+}
+
+/// How the file `found` lies on track `track`, which `target` tells of, and which runs of it are written anew for that.
+/// Refused where their channels differ.
+fn layer(session: &Session, (track, target): (TrackId, &Target), found: &Found) -> Reply<Layer> {
+    let channels = found.sound.shape().channels.get();
+    if channels != target.channels {
+        return Err(CallError::Api(SessionError::OtherChannels { track: target.channels, file: channels }));
+    }
+    let (stored, rewrites) = widened(session, (track, target.stored), found.sound.stored())?;
+    let rewritten = bytes_as(&rewrites, stored);
+    Ok(Layer {
         tape: target.tape,
-        track: track.track,
-        file: target.file,
+        track,
+        file: target.file.clone(),
         stored,
         rewrites,
         rewritten,
-    };
-    let who = session.who(cx)?;
-    sound::read(process, (&session, who), found, (at, Placing::Layer(layer), spill), COMMAND).map(FileOpened::Sound)
+    })
 }
 
 /// Whether `needed` bytes more in memory are enough to ask whether `session` goes to disk first.

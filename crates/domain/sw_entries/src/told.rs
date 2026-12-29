@@ -2,7 +2,9 @@
 //!
 //! It is told from the entry alone, without its older versions, so it is cheap enough for a frame.
 
-use eventfull_core::{CallOwned, EntryRef, ItemEditOwned, PathEditOwned, PathRoot, UserItemOwned, is_clip, is_comment, type_ref_owned};
+use eventfull_core::{
+    CallOwned, EntryRef, ItemEditOwned, PathEditOwned, PathRoot, ShowPutsOwned, UserItemOwned, is_clip, is_comment, type_ref_owned,
+};
 use eventfull_store::Store;
 use std::collections::BTreeSet;
 use sw_data_api::WallTime;
@@ -84,16 +86,21 @@ fn of_timeline(call: &CallOwned) -> &'static str {
         CallOwned::Withdraw(_) => "hide a run",
         CallOwned::Cut(_) => "cut a stretch",
         CallOwned::Keep(_) => "bring back a part of a cut",
-        CallOwned::ShowPuts(puts) => match (&puts.show[..], &puts.hide[..]) {
-            ([_, ..], []) => "add a file to the timeline",
-            // the runs of the lane were written anew for it
-            ([_, ..], [_, ..]) => "add a file to a lane",
-            ([], _) => "remove a file from the timeline",
-        },
+        CallOwned::ShowPuts(puts) => of_shown(puts),
         CallOwned::DeleteRun(_) => "remove a run",
         CallOwned::RestoreRun(_) => "bring back a run",
         CallOwned::PutMapSegment(_) | CallOwned::DropMapSegment(_) => "align two clocks",
         _ => "change the timeline",
+    }
+}
+
+/// What `puts` did to the files on the timeline.
+fn of_shown(puts: &ShowPutsOwned) -> &'static str {
+    match (&puts.show[..], &puts.hide[..]) {
+        ([_, ..], []) => "add a file to the timeline",
+        // the runs of the lane were written anew for it
+        ([_, ..], [_, ..]) => "add a file to a lane",
+        ([], _) => "remove a file from the timeline",
     }
 }
 

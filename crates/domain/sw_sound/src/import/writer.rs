@@ -16,7 +16,7 @@ use ww_si::units::Sample;
 use ww_tape::{ClockDefOwned, DescribeOwned, ItemNum, SeriesGrid, TrackDefOwned, TrackNum};
 
 /// `len` as a number of samples.
-pub(super) fn count(len: usize) -> Count<Sample, u64> {
+pub(super) fn samples_of(len: usize) -> Count<Sample, u64> {
     Count::new(u64::try_from(len).expect("a length in memory fits 64 bits"))
 }
 
@@ -107,7 +107,7 @@ impl SoundWriter {
     /// Writes `values`, whole samples of the sound, `at` samples from its first, and the hole before them.
     pub(super) fn take<T: Value + FeedSample>(&mut self, at: u64, values: &[T]) -> Result<(), Halted> {
         let len = values.len() / self.wanted.channels;
-        let end = at.checked_add(count(len).get()).filter(|end| *end <= SAMPLES_MAX.get());
+        let end = at.checked_add(samples_of(len).get()).filter(|end| *end <= SAMPLES_MAX.get());
         let end = end.ok_or_else(|| self.shared.halt(SoundError::TooLong { max: SAMPLES_MAX }.into()))?;
         if len == 0 {
             return Ok(());
@@ -169,7 +169,7 @@ impl SoundWriter {
         while left.get() > 0 {
             let now = usize::try_from(left.get()).map_or(most, |left| left.min(most));
             self.put(zeros.get(..now * channels).unwrap_or_default())?;
-            left -= count(now);
+            left -= samples_of(now);
         }
         Ok(())
     }
@@ -228,7 +228,7 @@ impl WriteItems for SoundWriter {
     fn push_flagged<T: FeedSample>(&mut self, track: TrackNum, values: &[T], _: u32) -> Result<(), Halted> {
         self.check(track)?;
         self.take(self.at, values)?;
-        let len = count(values.len() / self.wanted.channels).get();
+        let len = samples_of(values.len() / self.wanted.channels).get();
         (self.at, self.next) = (self.at.saturating_add(len), self.next.saturating_add(len));
         Ok(())
     }
