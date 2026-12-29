@@ -231,6 +231,8 @@ fn the_panel_snapshot() {
         ["left bench", "no protection declared", "held by ww monitor", "unplugged"]
             .iter()
             .all(|text| shows(h, text))
+            // the last command was answered
+            && !shows(h, "working")
     });
     read_again(&mut h);
     h.snapshot_options("devices", &sw_ui_testkit::snapshot_options());
