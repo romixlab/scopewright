@@ -1,4 +1,5 @@
-//! The view of a step (DATA-17): its settings as a form, and what it makes of a table in that table's plot.
+//! The view of a step (DATA-17): its settings as a form, and what it makes of a table in that table's plot. And the tiles on
+//! an entry of the project that run steps: one step, or a recipe of several (DATA-20).
 //!
 //! - `columns`: which columns go in, proposed by role and kind.
 //! - `run`: the runs on a thread of their own, the newest in the place of the one before.
@@ -6,20 +7,19 @@
 //! - `drawn`: the settings a person draws in the plot.
 //! - `panel` and `found`: the controls beside the plot, and what the step found.
 //! - `tile` and `keep`: the view in a tile over an entry of the project, and its result kept there.
+//! - `recipe`: the panel of a recipe in a tile; `entry_tile`: what both tiles do in a frame.
 
 mod columns;
 mod drawn;
+mod entry_tile;
 mod found;
 mod keep;
 mod layers;
-mod menu;
 mod panel;
+mod recipe;
 mod run;
 mod tile;
 
-use crate::open::OpenTable;
-use crate::plot::{DrawnOn, PlotView};
-use crate::reading::Reader;
 use columns::Choice;
 use drawn::Setting;
 use egui::{Layout, Rect, Ui, UiBuilder, vec2};
@@ -28,10 +28,11 @@ use eventfull_dataset_view::Across;
 use eventfull_module_api::GroupValueOwned;
 use eventfull_table_api::{MadeByOwned, NoteOwned};
 use layers::Layers;
-pub use menu::{StepsMenu, StepsWish};
+pub use recipe::RecipeWidget;
 use run::{Done, End, Fault, Question, Runner, Subject};
 use std::sync::Arc;
 use std::time::Duration;
+use sw_data_ui::{DrawnOn, OpenTable, PlotView, Reader, show_entry};
 use sw_module_form::ModuleForm;
 use sw_modules::StepModule;
 use sw_step_run::Made;

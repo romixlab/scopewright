@@ -9,13 +9,13 @@ code:
   - crates/domain/sw_recipes
   - crates/domain/sw_commands/src/data_recipes.rs
   - crates/ui/sw_recipe_ui
-  - crates/ui/sw_data_ui/src/recipe.rs
+  - crates/ui/sw_step_ui/src/recipe.rs
   - crates/domain/sw_script_rhai/src/data/recipe.rs
 tests:
   - crates/domain/sw_recipes/tests/it
   - crates/tests/sw_commands_tests/tests/it/data_steps/recipes.rs
   - crates/ui/sw_recipe_ui/src
-  - crates/ui/sw_data_ui/tests/it/recipe_tile.rs
+  - crates/ui/sw_step_ui/tests/it/recipe_tile.rs
   - crates/domain/sw_script_rhai/tests/it/data.rs
 related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 ---

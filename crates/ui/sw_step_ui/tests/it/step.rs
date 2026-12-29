@@ -1,6 +1,6 @@
 //! The view of a step (DATA-17), with runs that end only when a test ends them.
 
-use super::tiles::table;
+use crate::bench::table;
 use core::ops::Range;
 use core::sync::atomic::{AtomicU64, AtomicUsize, Ordering};
 use egui::accesskit::Role as Widget;
@@ -20,9 +20,10 @@ use eventfull_step_module::tables::{BandOwned, CellsOwned, ColumnAt, ColumnOwned
 use eventfull_step_module::{Desk, Module, Result as StepResult, Step, Work, column, need, share, unfit};
 use std::sync::mpsc::{Receiver, Sender, channel};
 use std::sync::{Arc, Mutex};
-use sw_data_ui::{OpenTable, Reader, StepView, StepWish};
+use sw_data_ui::{OpenTable, Reader};
 use sw_modules::{InUse, Listed, StartError, StartedBy, StepModule, Stopping};
 use sw_session_host::{HeldTasks, Threads};
+use sw_step_ui::{StepView, StepWish};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ww_si::Ppm;
 

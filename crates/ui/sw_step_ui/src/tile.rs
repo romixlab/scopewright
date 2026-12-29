@@ -6,12 +6,10 @@
 use super::keep;
 use super::{StepMade, StepView, StepWish};
 use crate::entry_tile::{self, EntryTile};
-use crate::followed::{Followed, InFront, Look, Opened};
-use crate::open::{OpenTable, name_of};
-use crate::reading::Reader;
 use egui::{Id, ScrollArea, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::{DataPathOwned, SessionId};
+use sw_data_ui::{Followed, InFront, Look, OpenTable, Opened, Reader, name_of};
 use sw_modules::StepModule;
 use sw_panels::{Api, WidgetKind};
 use sw_recipe_ui::{RecipeWork, StepName, Target, TargetWords, kept_at, module_ui};

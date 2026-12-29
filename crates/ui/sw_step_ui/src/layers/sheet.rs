@@ -1,7 +1,6 @@
 //! The table of the layers while it is made: columns of numbers over one column across.
 
 use super::{Axes, Kind, Layer, Layers, numbers};
-use crate::open::OpenTable;
 use eventfull_dataset::{
     Column, ColumnIndex, Columns, Conditions, DatasetError, HeldTable, NAME_BYTES_MAX, Role, TableSource, Unit, Values,
 };
@@ -9,6 +8,7 @@ use eventfull_dataset_view::Across;
 use std::collections::BTreeSet;
 use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
+use sw_data_ui::OpenTable;
 use ww_api::prelude::MaxLen;
 
 /// The room kept in a name for what tells it from another of the same name.

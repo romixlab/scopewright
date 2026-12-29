@@ -20,8 +20,6 @@ eventfull_core = { workspace = true, features = ["std"] }
 eventfull_store = { workspace = true }
 eventfull_dataset_view = { workspace = true }
 # what a person draws in a plot for a step
-eventfull_module_api = { workspace = true, features = ["std"] }
-eventfull_step_api = { workspace = true, features = ["std"] }
 eventfull_table_api = { workspace = true, features = ["std"] }
 # the value card, the wheel's preset and the look of the charts beside the timeline
 eventfull_timeline = { workspace = true }
@@ -52,11 +50,9 @@ sw_chart_tables = { workspace = true }
 sw_chart_board = { workspace = true }
 # the settings a project may set
 sw_settings = { workspace = true }
-sw_step_run = { workspace = true }
-# the settings of a step, the modules in use, the steps of the app
-sw_module_form = { workspace = true }
+# the modules in use, whose steps the menu of a table lists
 sw_modules = { workspace = true }
-# the panel of a recipe, and what the view of a step shares with it
+# the menu of the steps in use, and the name of one
 sw_recipe_ui = { workspace = true }
 sw_panels = { workspace = true }
 # reads of tables and files on threads of their own
@@ -73,7 +69,6 @@ ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [dev-dependencies]
-eventfull_step_module = { workspace = true }
 eventfull_dataset = { workspace = true, features = ["fakes"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }

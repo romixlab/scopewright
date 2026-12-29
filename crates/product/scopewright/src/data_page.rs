@@ -2,8 +2,9 @@
 
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_script_api::ScriptId;
-use sw_data_ui::{EntryWidget, RecipeWidget, StepName, StepWidget};
+use sw_data_ui::{EntryWidget, StepName};
 use sw_script_ui::ScriptWidget;
+use sw_step_ui::{RecipeWidget, StepWidget};
 use ve_app::prelude::Widget;
 use ve_app::{At, Shell, Side};
 

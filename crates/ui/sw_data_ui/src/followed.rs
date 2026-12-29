@@ -37,7 +37,7 @@ pub struct InFront {
 
 impl InFront {
     /// The project in front in the window of the tile that `cx` is of; `None` in a window without the app's commands.
-    pub(crate) fn of(cx: &Context) -> Option<Self> {
+    pub fn of(cx: &Context) -> Option<Self> {
         let commands = sw_panels::commands(cx)?;
         let counts = commands.clone();
         Some(Self {
@@ -52,9 +52,12 @@ pub type FindElsewhere = Arc<dyn Fn(&DataRefOwned) -> Result<Elsewhere, DataErro
 
 /// What lies at a path, opened.
 #[derive(Clone)]
-pub(crate) enum Opened {
+pub enum Opened {
+    /// A table, by its rows.
     Table(Arc<StoredRows>),
+    /// A grid, by its quantities.
     Grid(Vec<Arc<StoredCells>>),
+    /// A file.
     File(OpenFile),
 }
 
@@ -74,7 +77,7 @@ struct Held {
 }
 
 /// What is new at the path.
-pub(crate) enum Look {
+pub enum Look {
     /// The same as before lies there, its new rows taken in.
     Same,
     /// Another table, grid or file than before lies there.
@@ -158,7 +161,7 @@ fn look(store: &Arc<Store>, reads: &Arc<Reads>, (place, path): (&DataPlaceOwned,
 }
 
 /// What lies at one path of the project in front, followed.
-pub(crate) struct Followed {
+pub struct Followed {
     at: DataRefOwned,
     reader: Reader,
     in_front: InFront,
@@ -175,7 +178,7 @@ pub(crate) struct Followed {
 
 impl Followed {
     /// What lies at `path` of the project that `in_front` tells, followed through `api` and read through `reader`.
-    pub(crate) fn new(api: Api, reader: Reader, in_front: InFront, path: DataPathOwned) -> Self {
+    pub fn new(api: Api, reader: Reader, in_front: InFront, path: DataPathOwned) -> Self {
         Self {
             at: DataRefOwned { place: DataPlaceOwned::Project, path },
             reader,
@@ -205,12 +208,12 @@ impl Followed {
     }
 
     /// Where it lies.
-    pub(crate) const fn at(&self) -> &DataRefOwned {
+    pub const fn at(&self) -> &DataRefOwned {
         &self.at
     }
 
     /// The store of the project in front.
-    pub(crate) fn store(&self) -> Arc<Store> {
+    pub fn store(&self) -> Arc<Store> {
         (self.in_front.store)()
     }
 
@@ -225,12 +228,12 @@ impl Followed {
     }
 
     /// Whether the last look failed.
-    pub(crate) const fn has_failed(&self) -> bool {
+    pub const fn has_failed(&self) -> bool {
         self.failed.is_some()
     }
 
     /// What is new since the last call; never waits. Call it once a frame.
-    pub(crate) fn poll(&mut self, ctx: &egui::Context) -> Vec<Look> {
+    pub fn poll(&mut self, ctx: &egui::Context) -> Vec<Look> {
         let moves = (self.in_front.moves)();
         if moves != self.moves {
             self.moves = moves;
@@ -279,7 +282,7 @@ impl Followed {
     }
 
     /// Says why the last look failed, where it did.
-    pub(crate) fn failed_ui(&self, ui: &mut Ui) {
+    pub fn failed_ui(&self, ui: &mut Ui) {
         if let Some(why) = &self.failed {
             let name = name_of(&self.at);
             notice(ui, Tone::Crit, format!("{name} could not be read: {}", sw_panels::shown(why)));
@@ -287,7 +290,7 @@ impl Followed {
     }
 
     /// Says that nothing lies at the path.
-    pub(crate) fn gone_ui(&self, ui: &mut Ui) {
+    pub fn gone_ui(&self, ui: &mut Ui) {
         let path = sw_panels::shown(&self.at.path.0);
         let place = Place::of(&self.at.place).unwrap_or_default().title();
         drop(hint(

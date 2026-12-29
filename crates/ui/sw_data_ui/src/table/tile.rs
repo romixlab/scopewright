@@ -9,7 +9,7 @@ use crate::plot::PlotView;
 #[cfg(not(target_arch = "wasm32"))]
 use crate::plot::StillPlot;
 use crate::reading::Reader;
-use crate::step::{StepsMenu, StepsWish};
+use crate::steps_menu::{StepsMenu, StepsWish};
 use egui::{Ui, Vec2, vec2};
 #[cfg(not(target_arch = "wasm32"))]
 use eventfull_dataset::Conditions;

@@ -2,7 +2,7 @@
 
 use super::sheet::Sheet;
 use super::{Axes, Kind};
-use crate::step::columns::{Given, column_at};
+use crate::columns::{Given, column_at};
 use eventfull_dataset::{Column, ColumnIndex};
 use eventfull_table_api::{BandOwned, MarkAt, MarkOwned, Region};
 

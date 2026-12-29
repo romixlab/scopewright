@@ -1,8 +1,7 @@
 //! The panel of a recipe (DATA-20): its steps added, moved, switched and run, and one whose module is gone.
 
-use crate::bench::{PAGE, commands};
+use crate::bench::{PAGE, at, commands};
 use crate::step_tile::{CURVE, FRAMES, own, put_curve};
-use crate::tiles::at;
 use egui::{Event, Modifiers, PointerButton, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;

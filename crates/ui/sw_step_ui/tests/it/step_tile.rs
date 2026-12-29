@@ -1,8 +1,6 @@
 //! A step on an entry of the project in a tile (DATA-17): chosen by the person, its result kept as a recipe's.
 
-use crate::bench::{PAGE, commands};
-use crate::entry::record;
-use crate::tiles::at;
+use crate::bench::{PAGE, at, commands, record};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use eventfull_core::{Actor, ActorId};
@@ -11,8 +9,9 @@ use eventfull_store::Store;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU64, Ordering};
 use sw_commands::{Commands, SettledTasks};
-use sw_data_ui::{InFront, Reader, StepName, StepPanel};
+use sw_data_ui::{InFront, Reader, StepName};
 use sw_modules::{InUse, StepModule};
+use sw_step_ui::StepPanel;
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 
 pub(crate) const CURVE: &str = "data/curve";

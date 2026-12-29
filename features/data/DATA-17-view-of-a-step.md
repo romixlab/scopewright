@@ -4,11 +4,11 @@ title: View of a step
 status: wip
 summary: A step is tried on a table, with input, what it takes away, result and rest in one plot, following a slider.
 code:
-  - crates/ui/sw_data_ui/src/step
+  - crates/ui/sw_step_ui/src
 tests:
-  - crates/ui/sw_data_ui/src/step
-  - crates/ui/sw_data_ui/tests/it/step.rs
-  - crates/ui/sw_data_ui/tests/it/step_tile.rs
+  - crates/ui/sw_step_ui/src
+  - crates/ui/sw_step_ui/tests/it/step.rs
+  - crates/ui/sw_step_ui/tests/it/step_tile.rs
   - crates/ui/sw_data_ui/tests/it/entry.rs
 related: [DATA-5, DATA-16, DATA-18, DATA-19, DATA-20]
 ---

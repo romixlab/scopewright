@@ -4,8 +4,6 @@
 
 use super::columns::{Given, given_at};
 use super::layers::{self, Layers};
-use crate::open::OpenTable;
-use crate::reading::{Reader, Reading};
 use core::ops::ControlFlow;
 use eventfull_dataset::RowCount;
 use eventfull_module_api::GroupValueOwned;
@@ -13,6 +11,7 @@ use eventfull_step_api::{StepInfoOwned, StepModuleDyn};
 use eventfull_table_api::{JobErrorOwned, NoteOwned, Place};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
+use sw_data_ui::{OpenTable, Reader, Reading};
 use sw_modules::{StartedBy, StepModule, Stopping};
 use sw_step_run::{GoesIn, Made, Progress, RunError, StepError};
 
