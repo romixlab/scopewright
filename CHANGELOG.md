@@ -332,6 +332,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The Firmware panel shows the new version after an update, also when the dongle was away only for a moment (DEV-4).
 - On the Data page, Rename or move scrolls to its form and puts the cursor in it (DATA-1).
 - A project opened from the command line no longer shows that keeping a tab on the empty one failed (PLAT-8).
 - Notices about a project's tab say "session 1", no longer "session session 1" (PLAT-8).

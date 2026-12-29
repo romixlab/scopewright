@@ -149,6 +149,16 @@ fn an_update_is_done_when_the_dongle_says_so() {
 }
 
 #[test]
+fn a_dongle_that_was_away_between_two_frames_shows_its_new_version() {
+    let bench = Bench::start();
+    let mut h = open(&bench, 24);
+    bench.pull();
+    bench.run_the_latest();
+    bench.connect();
+    until(&mut h, "the new version", |h| shows(h, "runs: 0.25.0"));
+}
+
+#[test]
 fn the_write_goes_on_without_the_panel() {
     let bench = Bench::start();
     let mut h = update(&bench, Script::HoldsAt(Step::Write));

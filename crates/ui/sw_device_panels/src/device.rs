@@ -188,6 +188,10 @@ impl<M: Model> DevicePanel<M> {
             self.follow = Some(Follow::spawn(self.api.runtime(), "device.follow", open));
             self.read_due = M::READ_EVERY.map(|every| window_time(ctx).saturating_add(widened(every)));
             self.refused.clear();
+        } else {
+            // It may have left and come back since the last look, with other firmware of the same API. What is followed ends
+            // then and starts anew; what is only read says nothing.
+            self.read_due = Some(window_time(ctx));
         }
         self.fed.reached(&device);
         (self.device, self.kind) = (Some(device), kind);
