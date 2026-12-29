@@ -15945,6 +15945,52 @@
         ]
       }
     },
+    "data.recipes.run_each": {
+      "description": "Runs a recipe on many tables of the project, each by itself, and keeps one table with a row for each: its bands with their errors, and what failed or is in doubt. One that fails stops no other, and a stop keeps those that are done. With a program that has the network it counts as outbound too.",
+      "effects": [
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "new": {
+            "$ref": "#/$defs/NewRecipeSeries"
+          }
+        },
+        "required": [
+          "new"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/JobId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/RecipesError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "charts.kinds": {
       "description": "The kinds of charts and the question each answers.",
       "effects": [
@@ -30230,6 +30276,62 @@
       "description": "A recipe to run, with its result kept.",
       "title": "NewRecipeRun"
     },
+    "NewRecipeSeries": {
+      "type": "object",
+      "properties": {
+        "recipe": {
+          "$ref": "#/$defs/RecipeFrom",
+          "description": "The recipe."
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DataRef"
+          },
+          "maxItems": 256,
+          "description": "The tables it runs on, each by itself: the rows of the summary in this order. None is there twice."
+        },
+        "path": {
+          "$ref": "#/$defs/DataPath",
+          "description": "Where the summary goes: `data/fits/series`."
+        },
+        "results": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/DataPath"
+            }
+          ],
+          "description": "The folder where the result of each table goes, under the name of its table: `data/fits/each`. `None`: they are not kept, only the summary is."
+        },
+        "replace": {
+          "type": "boolean",
+          "description": "Take the place of what lies at any of these paths, which stays as an older version."
+        },
+        "note": {
+          "type": "string",
+          "maxLength": 4096,
+          "description": "The note of the summary. At most 4096 bytes of UTF-8."
+        },
+        "matching": {
+          "$ref": "#/$defs/RecipeMatching",
+          "description": "How the summary finds the same band in every table."
+        }
+      },
+      "required": [
+        "recipe",
+        "tables",
+        "path",
+        "replace",
+        "note",
+        "matching"
+      ],
+      "additionalProperties": false,
+      "description": "A recipe to run on many tables.",
+      "title": "NewRecipeSeries"
+    },
     "NewRecipeTry": {
       "type": "object",
       "properties": {
@@ -32959,6 +33061,19 @@
           "description": "It ran, and its result is kept."
         },
         {
+          "type": "object",
+          "properties": {
+            "Series": {
+              "$ref": "#/$defs/RecipeSeriesKept"
+            }
+          },
+          "required": [
+            "Series"
+          ],
+          "additionalProperties": false,
+          "description": "It ran on many tables, and what it came to is kept."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -33014,6 +33129,38 @@
       "additionalProperties": false,
       "description": "A band a step found.",
       "title": "RecipeBand"
+    },
+    "RecipeBandAsked": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "What the columns of the summary call it: `D`. At most 64 bytes of UTF-8."
+        },
+        "place": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "Where it is, in the unit of the places of the first table with a band. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        }
+      },
+      "required": [
+        "name",
+        "place"
+      ],
+      "additionalProperties": false,
+      "description": "A band that each table is asked for.",
+      "title": "RecipeBandAsked"
     },
     "RecipeColumn": {
       "type": "object",
@@ -33393,6 +33540,71 @@
       "description": "A place or a region a step marked.",
       "title": "RecipeMark"
     },
+    "RecipeMatching": {
+      "type": "object",
+      "properties": {
+        "bands": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeBandAsked"
+          },
+          "maxItems": 32,
+          "description": "The bands to have in it. Empty: all that the steps found, those at the same place as one band."
+        },
+        "tolerance": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "How far a band may lie from the place asked for, and how far the bands of all tables may lie apart that count as one. `None`: half of the median width of the bands. The summary tells the one it used."
+        },
+        "ratios_to": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "The place of the band whose height and area those of the others are divided by; `None` for no ratios."
+        }
+      },
+      "required": [
+        "bands"
+      ],
+      "additionalProperties": false,
+      "description": "How the summary finds the same band in every table.",
+      "title": "RecipeMatching"
+    },
     "RecipeMeasure": {
       "type": "object",
       "properties": {
@@ -33495,6 +33707,160 @@
       "additionalProperties": false,
       "description": "A table that a recipe read.",
       "title": "RecipeReadShown"
+    },
+    "RecipeSeriesKept": {
+      "type": "object",
+      "properties": {
+        "summary": {
+          "$ref": "#/$defs/DataPath",
+          "description": "Where the summary lies."
+        },
+        "is_stopped": {
+          "type": "boolean",
+          "description": "Whether it was stopped before all tables were done."
+        },
+        "done": {
+          "type": "string",
+          "description": "How many tables it ran on to the end. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "failed": {
+          "type": "string",
+          "description": "How many made nothing, or a result that could not be kept. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "not_reached": {
+          "type": "string",
+          "description": "How many it did not reach. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "tables": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeSeriesTable"
+          },
+          "maxItems": 256,
+          "description": "The tables: first those that failed, then those not reached, then the others, each in the order given."
+        },
+        "tables_left_out": {
+          "type": "string",
+          "description": "How many tables this answer has no room for; the summary has a row for each that was reached. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "summary",
+        "is_stopped",
+        "done",
+        "failed",
+        "not_reached",
+        "tables",
+        "tables_left_out"
+      ],
+      "additionalProperties": false,
+      "description": "What a recipe came to on many tables. What was done before a stop is kept.",
+      "title": "RecipeSeriesKept"
+    },
+    "RecipeSeriesTable": {
+      "type": "object",
+      "properties": {
+        "table": {
+          "$ref": "#/$defs/DataPath",
+          "description": "The table."
+        },
+        "went": {
+          "$ref": "#/$defs/RecipeSeriesWent",
+          "description": "What the recipe came to on it."
+        }
+      },
+      "required": [
+        "table",
+        "went"
+      ],
+      "additionalProperties": false,
+      "description": "One of the tables a recipe ran on.",
+      "title": "RecipeSeriesTable"
+    },
+    "RecipeSeriesWent": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Done": {
+              "type": "object",
+              "properties": {
+                "result": {
+                  "anyOf": [
+                    {
+                      "type": "null"
+                    },
+                    {
+                      "$ref": "#/$defs/DataPath"
+                    }
+                  ],
+                  "description": "Where its result lies; `None` where results are not kept."
+                },
+                "has_notes": {
+                  "type": "boolean",
+                  "description": "Whether its row has something in the column of notes."
+                }
+              },
+              "required": [
+                "has_notes"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Done"
+          ],
+          "additionalProperties": false,
+          "description": "It ran."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Failed": {
+              "type": "object",
+              "properties": {
+                "says_why": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "Why. At most 1000 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "says_why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Failed"
+          ],
+          "additionalProperties": false,
+          "description": "It made nothing, or its result could not be kept."
+        },
+        {
+          "const": "NotReached",
+          "description": "It was stopped before this table was done. The summary has no row for it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the recipe came to on one table.",
+      "title": "RecipeSeriesWent"
     },
     "RecipeStep": {
       "type": "object",
@@ -33853,6 +34219,30 @@
         {
           "const": "Busy",
           "description": "As many jobs or tries run as the session or this caller may have, or their results take all the memory there is for them: wait for one to end."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Series": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "type": "string",
+                  "maxLength": 1000,
+                  "description": "Why. At most 1000 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Series"
+          ],
+          "additionalProperties": false,
+          "description": "The recipe cannot run on these tables, or no such summary can be made. Nothing ran."
         },
         {
           "type": "string",
