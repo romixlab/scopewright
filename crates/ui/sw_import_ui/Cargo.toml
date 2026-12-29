@@ -27,6 +27,8 @@ sw_import_csv = { workspace = true }
 sw_module_form = { workspace = true }
 sw_panels = { workspace = true }
 sw_pcap = { workspace = true }
+# what a reader found in a sound file
+sw_sound = { workspace = true }
 ve_basics = { workspace = true }
 ve_theme = { workspace = true, features = ["icons"] }
 ww_api = { workspace = true, features = ["std"] }
@@ -39,7 +41,12 @@ eventfull_module_api = { workspace = true, features = ["std"] }
 eventfull_module_trial_api = { workspace = true }
 shrink_wrap = { workspace = true, features = ["std"] }
 sw_data = { workspace = true, features = ["test-support"] }
+# a sound as the app's own reader finds it
+sw_modules = { workspace = true }
+sw_readers = { workspace = true }
+sw_sound_testkit = { workspace = true }
 sw_ui_testkit = { workspace = true }
+tempfile = { workspace = true }
 
 [lints]
 workspace = true

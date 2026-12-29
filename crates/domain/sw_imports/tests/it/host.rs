@@ -9,9 +9,9 @@ use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api_types::ActorId;
 use sw_data::disk::Weighs;
 use sw_data::tables::Maker;
-use sw_imports::ImportHost;
+use sw_imports::{FoundFile, ImportHost};
 use sw_jobs::Work;
-use sw_session_api::ChangeKind;
+use sw_session_api::{ChangeKind, OpenedFile};
 use sw_session_host::Tasks;
 use wire_weaver::call::BoxFuture;
 use ww_si::Bytes;
@@ -193,6 +193,10 @@ impl ImportHost for Session {
 
     fn listed(&self, path: &str) {
         locked(&self.listed).push(path.to_owned());
+    }
+
+    fn take_sound(&self, _actor: ActorId, _sound: FoundFile) -> Result<OpenedFile, String> {
+        Err("this session has no timeline".to_owned())
     }
 
     fn note(&self, _what: ChangeKind) {}

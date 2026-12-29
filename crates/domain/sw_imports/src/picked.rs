@@ -1,6 +1,6 @@
 //! A file the person picked, looked at and taken in by any reader they allowed (DATA-15).
 
-use crate::host::{ImportHost, NotBegun};
+use crate::host::{FoundFile, ImportHost, NotBegun};
 use crate::job::{Go, begin, sink};
 use crate::keep::{NewFile, begin_file};
 use crate::running::{NOTHING, Running, Told, away};
@@ -22,6 +22,7 @@ use sw_data::import::{
 use sw_data::tables::{Place, StoreSink};
 use sw_data_api::{CsvChoicesOwned, DataError, ImportPreviewOwned, NewImportOwned};
 use sw_modules::{ReaderModule, StartedBy};
+use sw_session_api::OpenedFile;
 use ww_si::units::Item;
 use ww_si::{Bytes, Index};
 
@@ -130,6 +131,24 @@ pub fn csv_reader() -> ReaderId {
     ReaderId {
         module: sw_readers::MODULE.to_owned(),
         reader: sw_readers::CSV.to_owned(),
+    }
+}
+
+/// The app's own reader of sound files, of every format (FILE-23).
+#[must_use]
+pub fn sound_reader() -> ReaderId {
+    ReaderId {
+        module: sw_readers::MODULE.to_owned(),
+        reader: sw_readers::SOUND.to_owned(),
+    }
+}
+
+/// The app's own reader of sound files without a header, whose settings say what they hold (FILE-23).
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn raw_sound_reader() -> ReaderId {
+    ReaderId {
+        module: sw_readers::MODULE.to_owned(),
+        reader: sw_readers::SOUND_RAW.to_owned(),
     }
 }
 
@@ -312,6 +331,20 @@ impl Picked {
         let told = Told::new();
         let (_job, answer) = begin_file(host, (*person, Arc::clone(&told)), new).map_err(NotTaken::NotBegun)?;
         Ok(Running::import(told, answer))
+    }
+
+    /// Has the session read the sound in it onto a track of its own, as a reader `looked` at it as `read_as` says. The answer is
+    /// the job that reads it.
+    pub fn take_in_sound(&self, read_as: ReadAs, looked: Looked) -> Running<Result<OpenedFile, String>> {
+        let Imports { host, person, .. } = &self.imports;
+        let (picked, person) = (self.clone(), *person);
+        away(host, person, move |_go| {
+            let host = &picked.imports.host;
+            if !Arc::ptr_eq(&host.store(), &picked.project) {
+                return Ok(Err(NotBegun::OtherProject.to_string()));
+            }
+            Ok(host.take_sound(person, FoundFile { file: picked.file.clone(), read_as, looked }))
+        })
     }
 
     /// Takes tables of it in as a job. All of them are listed in one step, or none is; the answer is their paths.

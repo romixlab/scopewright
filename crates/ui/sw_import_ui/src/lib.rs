@@ -17,6 +17,6 @@ use sw_import_csv as _;
 use sw_pcap as _;
 
 pub use window::{
-    FileImportWindow, FileImportWish, FileTakeIn, ImportSource, ImportWindow, ImportWish, ManyImportWindow, ManyImportWish, ManyLeftOut,
-    ManySource, PartTaken,
+    FileImportWindow, FileImportWish, FileTakeIn, FileTakeSound, ImportSource, ImportWindow, ImportWish, ManyImportWindow, ManyImportWish,
+    ManyLeftOut, ManySource, PartTaken,
 };

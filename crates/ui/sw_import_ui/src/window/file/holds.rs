@@ -9,6 +9,7 @@ use sw_api_types::{DataPathOwned, DataRoot};
 use sw_data::import::Looked;
 use sw_data::names::check;
 use sw_data_api::CONDITIONS_MAX;
+use sw_sound::FoundSound;
 use ww_si::units::Item;
 use ww_si::{Count, Index};
 
@@ -51,6 +52,8 @@ pub(super) enum Change {
 /// What the last look found, and what the person picked of it.
 pub(super) struct Holds {
     pub looked: Looked,
+    /// The sound the file is, or why its recordings can't be taken in; `None` for a file of tables.
+    pub sound: Option<Result<FoundSound, String>>,
     picks: Vec<Pick>,
     problems: Vec<Option<String>>,
     /// The names of the conditions of the tables taken, each with the place of the first that has it.
@@ -85,6 +88,7 @@ impl Holds {
         });
         let (picks, shown) = before.map_or_else(|| (picks(&looked.found.parts, stem), 0), |before| (before.picks, before.shown));
         let mut holds = Self {
+            sound: super::sound::of(&looked.found),
             looked,
             picks,
             problems: Vec::new(),
@@ -132,6 +136,7 @@ impl Holds {
             return Some(format!("Table {}: {why}", at.saturating_add(1)));
         }
         match self.tables() {
+            (0, _) if self.sound.is_some() => Some("The file is a sound. Import it on its own".to_owned()),
             (0, _) => Some("The file holds no table that can be taken in".to_owned()),
             (_, 0) => Some("No table is taken. Take at least one".to_owned()),
             _ => None,

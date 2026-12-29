@@ -14,7 +14,7 @@ use eventfull_table_api::{
     ColumnAt, ColumnOwned, ConditionOwned, ConditionValueOwned, KindOwned, NoteLevel, NoteOwned, Place, Role as ColumnRole, Stored,
 };
 use shrink_wrap::{DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
-use sw_data::import::{FileVersion, Looked, Offered, ReadAs, ReaderId, ReaderOffer};
+use sw_data::import::{FileBytes, FileVersion, Importer, Looked, Offered, ReadAs, ReaderId, ReaderOffer};
 use sw_data_api::{ImportAsOwned, ImportFromOwned};
 use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, ImportSource};
 use sw_ui_testkit::writes_in;
@@ -785,6 +785,70 @@ fn hostile_names_are_written_out_and_never_offered() {
     }
     assert_eq!(value(&h, "Name of table 1 in the project"), "table 1");
     assert_eq!(value(&h, "Name of table 2 in the project"), "down");
+}
+
+/// A file held as its bytes.
+struct Held(Vec<u8>);
+
+impl FileBytes for Held {
+    fn name(&self) -> &'static str {
+        "take.wav"
+    }
+
+    fn size(&self) -> Bytes<u64> {
+        Bytes::new(u64::try_from(self.0.len()).expect("a short file"))
+    }
+
+    fn mark(&self) -> String {
+        "held".to_owned()
+    }
+
+    fn bytes(&mut self, at: Bytes<u64>, len: Bytes<u32>) -> std::io::Result<Vec<u8>> {
+        let from = usize::try_from(at.get()).expect("within the file");
+        Ok(self.0[from..from + len.get() as usize].to_vec())
+    }
+
+    fn unchanged(&mut self) -> std::io::Result<()> {
+        Ok(())
+    }
+}
+
+/// What the app's reader finds in a WAV file of one second.
+fn recorded() -> Looked {
+    let dir = tempfile::tempdir().expect("a folder");
+    let file = dir.path().join("take.wav");
+    let samples: Vec<i64> = (0..96_000).map(|k| k % 1_000).collect();
+    let clip = sw_sound_testkit::Clip { rate: 48_000, bytes: 2 };
+    clip.wav_channels(&file, 2, &samples).expect("written");
+    let read_as = ReadAs {
+        reader: ReaderId {
+            module: sw_readers::MODULE.to_owned(),
+            reader: sw_readers::SOUND.to_owned(),
+        },
+        settings: Vec::new(),
+    };
+    let mut held = Held(std::fs::read(&file).expect("read"));
+    Importer::in_place().look(&sw_modules::InUse::own().readers, &mut held, &read_as).expect("a sound")
+}
+
+#[test]
+fn a_file_of_a_recording_is_offered_as_a_sound() {
+    let found = recorded();
+    let mut h = open(offered(vec![reader("Wave", Sure::Sure)]), found.clone());
+    assert!(says(&h, "The file is a sound") && says(&h, "1 s, 48000 Hz, 2 channels, 16-bit"));
+    assert!(h.query_by_label("As a sound").is_some() && h.query_by_label("As tables").is_none());
+    click(&mut h, "Add the sound");
+    let FileImportWish::TakeSound(taken) = wish(&mut h) else {
+        panic!("the sound is not taken in")
+    };
+    assert_eq!((taken.read_as.reader, taken.looked.found), (id("Wave"), found.found));
+}
+
+#[test]
+fn a_program_takes_no_sound_in_and_the_window_says_so() {
+    let h = open(offered(vec![program("Wave")]), recorded());
+    assert!(is_off(&h, "Add the sound"));
+    assert!(says(&h, "A sound is taken in by a reader of the app alone"));
 }
 
 #[test]

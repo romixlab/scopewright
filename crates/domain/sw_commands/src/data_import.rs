@@ -17,8 +17,8 @@ use sw_data::import::FileBytes as _;
 use sw_data::tables::Maker;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
 use sw_data_jobs::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
-use sw_imports::{ImportHost, Imports, NewFile, NewText, NotBegun, SourceFile};
-use sw_session_api::{ChangeKind, JobId};
+use sw_imports::{FoundFile, ImportHost, Imports, NewFile, NewText, NotBegun, SourceFile};
+use sw_session_api::{ChangeKind, JobId, OpenedFile};
 use sw_session_host::Tasks;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
@@ -138,6 +138,12 @@ impl ImportHost for InSession {
 
     fn let_fill(&self) {
         self.may_fill.store(true, Ordering::Relaxed);
+    }
+
+    fn take_sound(&self, actor: ActorId, sound: FoundFile) -> Result<OpenedFile, String> {
+        let FoundFile { file, read_as, looked } = sound;
+        let who = self.session.who_is(actor);
+        crate::sound::take_in(&self.process, (&self.session, who), (file, read_as, looked))
     }
 
     fn listed(&self, path: &str) {

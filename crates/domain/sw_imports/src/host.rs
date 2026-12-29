@@ -1,16 +1,29 @@
 //! What an import needs of the session it is made in.
 
+use crate::source::SourceFile;
 use core::fmt;
 use eventfull_store::Store;
 use std::io;
 use std::sync::Arc;
 use sw_api_types::ActorId;
 use sw_data::disk::Weighs;
+use sw_data::import::{Looked, ReadAs};
 use sw_data::tables::Maker;
 use sw_jobs::Work;
-use sw_session_api::ChangeKind;
+use sw_session_api::{ChangeKind, OpenedFile};
 use sw_session_host::Tasks;
 use ww_si::Bytes;
+
+/// A file, open, as a reader found it.
+#[derive(Debug, Clone)]
+pub struct FoundFile {
+    /// The file.
+    pub file: SourceFile,
+    /// How the reader read it.
+    pub read_as: ReadAs,
+    /// What it found.
+    pub looked: Looked,
+}
 
 /// The session an import is made in, as the import sees it.
 pub trait ImportHost: Send + Sync + 'static {
@@ -40,6 +53,14 @@ pub trait ImportHost: Send + Sync + 'static {
 
     /// Counts what was listed at `path` as an unsaved change of the project, and tells who follows its data.
     fn listed(&self, path: &str);
+
+    /// Starts the job that reads a sound onto a track of its own in the session, for `actor`, as `sound` says. It may wait for
+    /// the disk, not for the file.
+    ///
+    /// # Errors
+    ///
+    /// Why it is not read, in a sentence.
+    fn take_sound(&self, actor: ActorId, sound: FoundFile) -> Result<OpenedFile, String>;
 
     /// Tells the session's callers that `what` changed.
     fn note(&self, what: ChangeKind);

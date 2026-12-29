@@ -16,6 +16,7 @@ use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_api::sw_data_api::{Data as _, RowPick, RowQueryOwned};
+use sw_api::sw_session_api::{History as _, Session as _};
 use sw_data::import::Importer;
 use sw_modules::{InUse, Listed};
 use sw_session_ui::PickKind;
@@ -210,4 +211,60 @@ fn a_sound_and_tables_picked_on_the_empty_timeline_go_each_to_their_own_import()
     h.get_by_label("Add 2 files").click();
     until(&mut h, "it is told", |h| h.query_by_label_contains("Took 2 tables of 2 files in").is_some());
     assert_eq!((rows(&session, "data/a"), rows(&session, "data/b")), (Some(1), Some(1)));
+}
+
+/// Whether a label of the window holds `part`.
+fn says(h: &Harness<'static, Settled>, part: &str) -> bool {
+    h.query_all_by_label_contains(part).next().is_some()
+}
+
+/// Samples without a header (FILE-23): the settings say what they are, the window what comes of it, and the sound goes on
+/// the timeline as one step of the history.
+#[test]
+fn raw_samples_are_taken_in_as_a_sound_by_their_settings() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let samples: Vec<u8> = (0..48_000_i32).flat_map(|k| i16::try_from(k % 2_000 * 10).expect("small").to_le_bytes()).collect();
+    let (session, mut h) = picked(dir.path(), ("tone.raw", &samples));
+    until(&mut h, "it is looked at as one channel", |h| says(h, "1 s, 48000 Hz, 1 channel, 16-bit"));
+    assert!(says(&h, "The file is a sound"));
+    let channels = |h: &mut Harness<'static, Settled>| h.get_by_role_and_label(egui::accesskit::Role::TextInput, "Channels").focus();
+    channels(&mut h);
+    h.run_steps(2);
+    h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::A);
+    h.run_steps(2);
+    h.event(egui::Event::Text("2".to_owned()));
+    until(&mut h, "it is looked at as two", |h| says(h, "0.5 s, 48000 Hz, 2 channels, 16-bit"));
+    until(&mut h, "it can be added", |h| !is_off(h, "Add the sound"));
+    h.get_by_label("Add the sound").click();
+    until(&mut h, "it is told", |h| says(h, "Opened tone.raw"));
+    assert!(h.query_by_label("Import tone.raw").is_none(), "the window is gone");
+    assert_eq!(crate::open::starts(&session).len(), 1, "a track of the timeline");
+    let history = |redo: bool| {
+        let cx = CallContext::local();
+        let app = session.served().session();
+        let history = app.history();
+        let done = if redo {
+            block_on(history.redo(&cx))
+        } else {
+            block_on(history.undo(&cx))
+        };
+        done.expect("it is done");
+        crate::open::starts(&session).len()
+    };
+    assert_eq!((history(false), history(true)), (0, 1), "one step of the history");
+}
+
+/// A sound among many files picked as data is not taken in with their tables, and the window says how it is.
+#[test]
+fn a_sound_among_many_data_files_is_named_with_what_to_do() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let sound = std::fs::read(crate::open::sound(dir.path(), "made.wav")).expect("read");
+    let table = counts_file(&[("curve", &[1, 2])], &[]);
+    let (session, mut h) = all_picked(dir.path(), &[("a.cnt", &table), ("take.wav", &sound)]);
+    until(&mut h, "both are looked at", |h| !is_off(h, "Add 1 of 2 files"));
+    assert!(says(&h, "Import it on its own"));
+    h.get_by_label("Add 1 of 2 files").click();
+    until(&mut h, "it is told", |h| says(h, "in as data/a"));
+    assert_eq!(rows(&session, "data/a"), Some(2));
+    assert!(crate::open::starts(&session).is_empty(), "no sound came");
 }

@@ -10,6 +10,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - One undo takes an imported sound file off the timeline with all that came with it; redo brings it back (FILE-2).
 - Undo brings back the recordings that a wider file replaced on its track (FILE-10).
+- A `.raw` or `.pcm` file picked as a data file goes on the timeline by its rate, channels and number format (FILE-23).
 - Bands, regions and places of a recipe's step are drawn in the plot of what the step gets (DATA-20).
 - `data.recipes.run_each` runs a recipe on many tables and makes one table with a row for each (DATA-20).
 - The summary of many tables has each band with its errors, ratios to one band, and notes (DATA-20).

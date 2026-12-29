@@ -122,6 +122,11 @@ impl Readers {
         self.all.iter().any(Reader::takes)
     }
 
+    /// Whether the reader chosen is a program from outside.
+    pub fn is_program(&self) -> bool {
+        self.chosen().is_some_and(|reader| reader.offer.is_program)
+    }
+
     /// Why nothing can be read yet.
     pub fn problem(&self) -> Option<&'static str> {
         if !self.any_takes() {

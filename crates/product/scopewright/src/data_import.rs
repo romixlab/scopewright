@@ -16,8 +16,9 @@ use many::{Goes, OfMany};
 use std::time::Duration;
 use sw_api::sw_api_types::{DataPathOwned, SessionId};
 use sw_api::sw_data_api::{ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
+use sw_api::sw_session_api::OpenedFile;
 use sw_commands::Commands;
-use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, ImportSource, ImportWindow, ImportWish};
+use sw_import_ui::{FileImportWindow, FileImportWish, FileTakeIn, FileTakeSound, ImportSource, ImportWindow, ImportWish};
 use sw_imports::{FileBytes as _, From, Given, ImportError, Imports, Looked, Many, Part, Picked, Running, TakeIn, refused_setting};
 use sw_session_ui::{Notice, PickedData, ReaderChoices};
 use ve_theme::Tone;
@@ -39,6 +40,8 @@ pub(crate) struct DataImports {
     left: Vec<(String, Left)>,
     /// The sessions whose window the person closed in the last frame.
     closed: Vec<SessionId>,
+    /// The sounds the session reads since they were last asked for, by the name of the file.
+    sounds: Vec<(String, OpenedFile)>,
 }
 
 /// A file whose window is to open.
@@ -104,6 +107,8 @@ struct OfReaders {
     look: Option<Running<Looked>>,
     asking: Option<Asking<Wanted>>,
     import: Option<Running<Vec<String>>>,
+    /// The sound that is handed to the session, which reads it as a job.
+    sound: Option<Running<Result<OpenedFile, String>>>,
 }
 
 /// What the person takes in of a file.
@@ -126,6 +131,8 @@ enum Went {
     On,
     /// Its tables are listed.
     TakenIn(Taken),
+    /// The session reads its sound.
+    Reads(OpenedFile),
     /// The person closed it.
     Closed,
 }
@@ -133,7 +140,18 @@ enum Went {
 impl DataImports {
     /// No import yet; readers start with `choices`.
     pub(crate) const fn new(choices: ReaderChoices) -> Self {
-        Self { open: Vec::new(), choices, left: Vec::new(), closed: Vec::new() }
+        Self {
+            open: Vec::new(),
+            choices,
+            left: Vec::new(),
+            closed: Vec::new(),
+            sounds: Vec::new(),
+        }
+    }
+
+    /// The sounds taken in since the last call, by the name of the file, each with the job that reads it.
+    pub(crate) fn take_sounds(&mut self) -> Vec<(String, OpenedFile)> {
+        std::mem::take(&mut self.sounds)
     }
 
     /// Opens the window for what the person `picked` at the window of `commands`, in the project it shows: one file has a
@@ -216,6 +234,7 @@ impl DataImports {
                     show(ctx, import.session, &taken.tables);
                     notices.extend(taken_in(&import.name, &taken));
                 }
+                Ok(Went::Reads(opened)) => self.sounds.push((import.name, opened)),
                 Ok(Went::Closed) => {
                     self.closed.push(import.session);
                     self.left.extend(import.leave());
@@ -306,7 +325,7 @@ impl Import {
         match &self.stage {
             Stage::Opening(_) | Stage::OpeningMany(_) => true,
             Stage::Many(many) => many.is_busy(),
-            Stage::File(file) => file.look.is_some() || file.asking.is_some() || file.import.is_some(),
+            Stage::File(file) => file.look.is_some() || file.asking.is_some() || file.import.is_some() || file.sound.is_some(),
             Stage::Text(text) => text.preview.is_some() || text.asking.is_some() || text.import.is_some(),
         }
     }
@@ -336,7 +355,14 @@ impl Stage {
         if FileImportWindow::is_for(picked.offered(), &sw_imports::csv_reader()) {
             let window = FileImportWindow::new(source, picked.offered().clone()).with_settings(&labspec::settings(choices));
             let window = if is_kept { window.kept() } else { window };
-            Self::File(Box::new(OfReaders { picked, window, look: None, asking: None, import: None }))
+            Self::File(Box::new(OfReaders {
+                picked,
+                window,
+                look: None,
+                asking: None,
+                import: None,
+                sound: None,
+            }))
         } else {
             let window = ImportWindow::new(source);
             let window = if is_kept { window.kept() } else { window };
@@ -386,6 +412,12 @@ impl OfReaders {
             Some(Err(error)) => self.window.sent(Err(error.to_string())),
             None => {}
         }
+        match ended(&mut self.sound) {
+            Some(Ok(Ok(opened))) => return Went::Reads(opened),
+            Some(Ok(Err(why))) => self.window.sent(Err(why)),
+            Some(Err(error)) => self.window.sent(Err(error.to_string())),
+            None => {}
+        }
         match Asking::frame_of(&mut self.asking, (ctx, shown), || self.picked.let_fill()) {
             Asked::No => {}
             Asked::Shows => return Went::On,
@@ -423,6 +455,10 @@ impl OfReaders {
             FileImportWish::Look(read_as) => self.look = Some(self.picked.look(read_as)),
             FileImportWish::StopLook => stop(self.look.as_ref()),
             FileImportWish::TakeIn(new) => self.asking = Some(Asking::new(&self.picked, Wanted::Tables(new))),
+            FileImportWish::TakeSound(new) => {
+                let FileTakeSound { read_as, looked } = *new;
+                self.sound = Some(self.picked.take_in_sound(read_as, looked));
+            }
             FileImportWish::KeepAsIs(new) => self.asking = Some(Asking::new(&self.picked, Wanted::AsItIs(new))),
             FileImportWish::StopImport if self.asking.take().is_some() => self.window.sent(Err("it was stopped".to_owned())),
             FileImportWish::StopImport => stop(self.import.as_ref()),

@@ -9,6 +9,8 @@ use crate::host::NotBegun;
 use crate::job::{Go, begin};
 use crate::listing::{Batch, Later, Read};
 use crate::picked::{From, Imports, Picked, TakeIn};
+#[cfg(not(target_arch = "wasm32"))]
+use crate::picked::{raw_sound_reader, sound_reader};
 use crate::running::{NOTHING, Running, Told, away};
 use crate::several::{Several, Shared};
 use core::cell::RefCell;
@@ -210,10 +212,14 @@ impl Gathered {
     }
 }
 
-/// Whether `reader` knows the file called `name`. Any text may be a table, so one that is not sure knows only files that end
-/// as its own do: the notes and programs beside a measurement are not taken for one.
+/// Whether `reader` knows the file called `name` and finds tables in it: a sound is imported on its own. Any text may be a
+/// table, so one that is not sure knows only files that end as its own do: the notes and programs beside a measurement are
+/// not taken for one.
 #[cfg(not(target_arch = "wasm32"))]
 fn knows(reader: &ReaderOffer, name: &str) -> bool {
+    if [sound_reader(), raw_sound_reader()].contains(&reader.id) {
+        return false;
+    }
     let name = name.to_lowercase();
     let ends = |extension: &String| {
         let before = name.strip_suffix(&extension.to_lowercase()).and_then(|before| before.strip_suffix('.'));
