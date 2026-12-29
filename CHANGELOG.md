@@ -317,6 +317,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The top bar shows the version alone; commit, channel and build type are on the card a click opens (PLAT-1).
 - The timeline stays at its first lane while further lanes come in (CAP-1).
 - The guide topic `sound` leads with the bursts, then tones, and names the Python package for the rest (AI-31).
 - `describe` names a command's errors only with `full` (AI-40).
