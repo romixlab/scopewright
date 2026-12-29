@@ -13,6 +13,10 @@ publish = false
 # names no file may have, and projects with data, for the tests of the crates over this one
 test-support = []
 
+# Named only by the code that eventfull_module::serve! writes in the tests.
+[package.metadata.cargo-shear]
+ignored = ["wire_weaver_server", "ww_stream"]
+
 [dependencies]
 # who makes a table, and from what
 eventfull_core = { workspace = true, features = ["std"] }
