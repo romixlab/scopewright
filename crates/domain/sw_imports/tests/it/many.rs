@@ -8,7 +8,9 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use sw_data::import::{ImportError, Importer, Looked, SinkError};
-use sw_imports::{FILES_MAX, FileBytes as _, From, Given, Imports, LeftOut, Many, NotBegun, Part, Several, SourceFile, TakeIn, Went};
+use sw_imports::{
+    FILES_MAX, FileBytes as _, From, Given, ImportHost as _, Imports, LeftOut, Many, NotBegun, Part, Several, SourceFile, TakeIn, Went,
+};
 use sw_session_api::JobStateOwned;
 use ww_si::units::Item;
 use ww_si::{Count, Index};

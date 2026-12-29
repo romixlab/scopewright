@@ -41,6 +41,7 @@ mod tests {
         Seen {
             read_as: ReadAs { reader, settings },
             version: FileVersion { size: Bytes::new(1), mark: String::new() },
+            parts: Vec::new(),
         }
     }
 

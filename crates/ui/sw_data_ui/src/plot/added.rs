@@ -7,7 +7,7 @@ use crate::kind::others::lines;
 use egui::containers::menu::{MenuConfig, SubMenuButton};
 use egui::{DragValue, PopupCloseBehavior, ScrollArea, Ui};
 use eventfull_dataset::{Column, Unit};
-use eventfull_dataset_view::{Across, PlotSpec, Scale, Side};
+use eventfull_dataset_view::{Across, PlotSpec, Side};
 use std::ops::{Range, RangeInclusive};
 use sw_chart_tables::Listed;
 use sw_panels::shown_name;
