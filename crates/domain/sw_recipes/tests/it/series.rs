@@ -21,13 +21,21 @@ const EACH: &str = "data/each";
 
 /// A curve with one band at `place`.
 fn curve(place: f64) -> HeldTable {
+    spiked(place, &[])
+}
+
+/// [curve] with a spike at each of the rows `spikes`.
+fn spiked(place: f64, spikes: &[usize]) -> HeldTable {
     let across: Vec<f64> = (0..200).map(f64::from).collect();
     let noise = [0.02, -0.01, 0.0, 0.01, -0.02].into_iter().cycle();
-    let values = across
+    let mut values: Vec<f64> = across
         .iter()
         .zip(noise)
         .map(|(x, noise)| 10.0 + 40.0 / (1.0 + ((x - place) / 4.0).powi(2)) + noise)
         .collect();
+    for row in spikes {
+        values[*row] += 500.0;
+    }
     let columns = Columns::new(vec![Column::number("x", "mm").role(Role::Independent), Column::number("y", "V")]).expect("columns");
     HeldTable::new(columns, Conditions::default(), vec![Values::Numbers(across), Values::Numbers(values)]).expect("a table")
 }
@@ -124,6 +132,21 @@ fn one_that_fails_and_one_without_the_band_stop_no_other() {
         assert!(store.path_value(&format!("{EACH}/{name}")).is_some(), "the result of {name} is kept");
     }
     assert!(store.path_value(&format!("{EACH}/gone")).is_none());
+}
+
+#[test]
+fn spikes_are_one_count_for_each_table_and_stay_in_its_result() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = project(root.path());
+    put_table(&store, TABLES[0], &spiked(BAND, &[40, 60]), true);
+    put_table(&store, TABLES[2], &spiked(BAND, &[150]), true);
+    run(&store, new(&TABLES, Some(EACH))).expect("a summary");
+    assert_eq!(numbers(&store, SUMMARY, "Spike, count"), [2.0, 0.0, 1.0]);
+    let names = names(&store, SUMMARY);
+    assert!(!names.iter().any(|name| name.contains("spike at")), "no column for a single spike: {names:?}");
+    let made = sw_recipes::made(&store, &format!("{EACH}/a"), None).expect("a recipe made it");
+    let heights: Vec<&str> = made.done[0].figures.iter().map(|figure| figure.says_name.as_str()).collect();
+    assert_eq!(heights, ["Height of the spike at 40 mm", "Height of the spike at 60 mm"]);
 }
 
 #[test]

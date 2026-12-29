@@ -21,6 +21,9 @@ pub(crate) const RATIOS_TO: &str = "Ratios to";
 /// Why the ratio of two bands of one step has no error.
 const ONE_FIT: &str = "Ratios of two bands that one step found have no error here: fitted together, their errors depend on each \
                        other. The step's own ratios have the right one.";
+/// What is told where marks are counted.
+const SINGLE_MARKS: &str = "What a step marked is counted in each row. Each mark with its numbers stands in the result of its table; \
+                            where the results are not kept, run the recipe on that table alone to see them.";
 /// Most conditions that get a column.
 const CONDITIONS_MAX: usize = 64;
 /// Most figures that get a column, and most limits.
@@ -77,6 +80,7 @@ pub(crate) fn summary(samples: &[Sample], how: &RecipeMatchingOwned) -> Result<S
     let over = making.ratios(how);
     making.figures();
     making.limits();
+    making.marks();
     if !making.matched.groups.is_empty() {
         let across = making.matched.across.symbol();
         shared.push(Condition::number(&free(TOLERANCE, &shared), making.matched.tolerance, across));
@@ -86,7 +90,8 @@ pub(crate) fn summary(samples: &[Sample], how: &RecipeMatchingOwned) -> Result<S
     }
     let rows: Vec<Option<String>> = (0..samples.len()).map(|row| making.notes_of(row)).collect();
     let has_notes = rows.iter().map(Option::is_some).collect();
-    making.gathered.add_kept(Column::new(NOTES, ColumnKind::Text), rows);
+    // near the front: they say which rows to doubt
+    making.gathered.put_second(Column::new(NOTES, ColumnKind::Text), rows);
     making.tell_matching(how);
     let table = making.gathered.table(Conditions::new(shared)?)?;
     Ok(Summary { table, told: making.told, has_notes })
@@ -376,6 +381,30 @@ impl Making<'_> {
         for numbers in self.sorted(coming, "limits") {
             let cells: Vec<_> = numbers.cells.iter().map(|cell| cell.map(|cell| cell.value)).collect();
             self.gathered.add_numbers(&self.name_of(&numbers), &numbers.unit, Role::Measured, &cells);
+        }
+    }
+
+    /// Adds how many marks each step made in each table; a step that made none in any table has no column.
+    fn marks(&mut self) {
+        let samples = self.samples;
+        let all = || samples.iter().flat_map(|sample| &sample.marks);
+        let steps: BTreeSet<_> = all().filter(|marks| marks.count.get() > 0).map(|marks| marks.step).collect();
+        for step in steps.iter().copied() {
+            let its = || all().filter(move |marks| marks.step == step);
+            let kinds: BTreeSet<&str> = its().flat_map(|marks| &marks.kinds).map(String::as_str).collect();
+            let label = its().next().map_or("", |marks| marks.label.as_str());
+            // marks of several kinds go by the name of their step
+            let kind = kinds.first().copied().filter(|kind| kinds.len() == 1 && !kind.is_empty());
+            let what = kind.unwrap_or(label);
+            let count = |sample: &Sample| {
+                let found = sample.marks.iter().find(|marks| marks.step == step)?;
+                Some(f64::from(found.count.get()))
+            };
+            let cells: Vec<Option<f64>> = samples.iter().map(count).collect();
+            self.gathered.add_numbers(&format!("{what}, count"), &Unit::none(), Role::Measured, &cells);
+        }
+        if !steps.is_empty() {
+            self.told.push(SINGLE_MARKS.to_owned());
         }
     }
 

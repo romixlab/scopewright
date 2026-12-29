@@ -1,5 +1,6 @@
 //! Bands of several tables matched, and the summary of them, on numbers made up by hand.
 
+use super::marks::MarksFound;
 use super::sample::{About, BandAt, BandFound, FigureFound, LimitFound, Note, Sample};
 use super::series_paths;
 use super::summary::{NOTES, RATIOS_TO, Summary, TABLE, TOLERANCE, summary};
@@ -10,7 +11,7 @@ use sw_items::recipe::{RecipeBandOwned, RecipeMeasure};
 use sw_step_tries::said;
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
-use ww_si::{Index, Ppm};
+use ww_si::{Count, Index, Ppm};
 
 const STEP: Index<Item, u16> = Index::new(1);
 
@@ -226,6 +227,37 @@ fn a_doubt_is_told_of_the_band_as_the_summary_calls_it() {
     });
     let made = made(&samples, &asked(&[("G", 1580.0)], Some(10.0), None));
     assert_eq!(texts(&made, NOTES)[0].as_deref(), Some("Fit, G: It did not converge."));
+}
+
+/// `count` marks of [STEP], each one of `kinds`.
+fn marks(kinds: &[&str], count: u32) -> MarksFound {
+    MarksFound {
+        step: STEP,
+        label: "Take spikes away".to_owned(),
+        kinds: kinds.iter().map(|kind| (*kind).to_owned()).collect(),
+        count: Count::new(count),
+    }
+}
+
+#[test]
+fn marks_are_counted_and_the_summary_says_where_each_of_them_is() {
+    let mut samples = three();
+    samples[0].marks.push(marks(&["Spike"], 12));
+    samples[1].marks.push(marks(&[], 0));
+    let first = made(&samples, &asked(&[], None, None));
+    near(&numbers(&first, "Spike, count"), &[Some(12.0), Some(0.0), None]);
+    assert!(first.told.iter().any(|told| told.contains("in the result of its table")), "{:?}", first.told);
+    samples[1].marks = vec![marks(&["Dip"], 3)];
+    let mixed = made(&samples, &asked(&[], None, None));
+    near(&numbers(&mixed, "Take spikes away, count"), &[Some(12.0), Some(3.0), None]);
+    let none = made(&three(), &asked(&[], None, None));
+    assert!(!names(&none).iter().any(|name| name.ends_with(", count")), "{:?}", names(&none));
+}
+
+#[test]
+fn the_notes_stand_beside_the_name_of_the_table() {
+    let made = made(&three(), &asked(&[], None, None));
+    assert_eq!(names(&made)[..3], [TABLE, NOTES, "temperature"]);
 }
 
 #[test]

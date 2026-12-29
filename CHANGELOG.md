@@ -318,6 +318,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The summary of many tables counts spikes per row, and has the notes beside each table's name (DATA-20).
+- A table of samples opens as points over their names, no longer as a line along a condition (DATA-5, DATA-20).
 - The top bar shows the version alone; commit, channel and build type are on the card a click opens (PLAT-1).
 - "Import a file" on the empty timeline takes several files: sounds become tracks, tables project data (FILE-3).
 - The menus of tables are as high as the window allows; a plot's has a search field (DATA-5).

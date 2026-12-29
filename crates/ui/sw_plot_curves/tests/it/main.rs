@@ -5,7 +5,7 @@ use eventfull_dataset_view::{Across, AxisLook, CurveSpec, Drawn, PlotData, PlotS
 use std::sync::Arc;
 use sw_plot_curves::{
     ADDED_MAX, Added, Arranged, Axes, Curves, Edit, Found, KEPT_BYTES_MAX, Laid, Level, Lift, NotAPlot, Plan, Standing, Which, arrange,
-    from_kept, to_keep,
+    first_plot, from_kept, to_keep,
 };
 
 const COLD: &str = "data/runs/cold";
@@ -323,6 +323,40 @@ fn a_plan_says_why_nothing_is_levelled() {
     spec.left.scale = Scale::Log;
     assert!(two.level_off(Level::Stack, &spec).is_some_and(|why| why.contains("log axis")));
     assert_eq!(two.level_off(Level::SameHeight, &spec), None);
+}
+
+/// The columns of a summary: the name of each row, a condition and two numbers, the first with an error.
+fn samples() -> Columns {
+    let error = Role::ErrorOf("place".to_owned());
+    Columns::new(vec![
+        Column::label("Table"),
+        Column::number("X", "µm").role(Role::Independent),
+        Column::number("place", "mm"),
+        Column::number("place error", "mm").role(error),
+        Column::number("height", "V"),
+    ])
+    .expect("columns")
+}
+
+#[test]
+fn a_table_of_samples_opens_as_points_over_their_names() {
+    let columns = samples();
+    let first = first_plot(&columns).expect("numbers to draw");
+    assert_eq!(first.across, Across::Rows, "X is in no order");
+    let curve = |column: &str, side| CurveSpec { column: column.to_owned(), side, drawn: Drawn::Points };
+    assert_eq!(first.curves, [curve("place", Side::Left), curve("height", Side::Right)]);
+    assert_eq!(first.check(&columns), Ok(()));
+    let mut plan = plan(Curves::default());
+    plan.keep(&first, &columns);
+    assert_eq!(plan.kept(), "", "a layout keeps nothing of the plot a table opens with");
+}
+
+#[test]
+fn any_other_table_opens_as_its_roles_say() {
+    let boards = Columns::new(vec![Column::label("board"), Column::number("ripple", "mV")]).expect("columns");
+    for columns in [own().columns(), &boards] {
+        assert_eq!(first_plot(columns), PlotSpec::first(columns));
+    }
 }
 
 #[test]

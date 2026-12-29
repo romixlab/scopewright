@@ -42,6 +42,13 @@ impl Gathered {
         self.push(column, texts_of(texts));
     }
 
+    /// Puts a column of texts under a name that was kept for it behind the first one.
+    pub(super) fn put_second(&mut self, column: Column, texts: Vec<Option<String>>) {
+        let at = self.columns.len().min(1);
+        self.columns.insert(at, column);
+        self.cells.insert(at, texts_of(texts));
+    }
+
     /// Adds a column of texts.
     pub(super) fn add_texts(&mut self, name: &str, texts: Vec<Option<String>>) {
         let name = self.named(name);

@@ -1,9 +1,11 @@
 //! A recipe on many tables, each by itself, and one table with a row for each of them.
 //!
-//! [sample] holds what the recipe came to on one table, [matched] finds the same band in all of them, and [summary] makes the
-//! table of it. What a summary was made with is noted as the result of a recipe with one step more: that says how.
+//! [sample] holds what the recipe came to on one table, [marks] counts what its steps marked there, [matched] finds the same
+//! band in all of them, and [summary] makes the table of it. What a summary was made with is noted as the result of a recipe
+//! with one step more: that says how.
 
 mod columns;
+mod marks;
 mod matched;
 mod sample;
 mod summary;

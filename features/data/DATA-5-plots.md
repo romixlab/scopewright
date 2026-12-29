@@ -15,6 +15,8 @@ related: [DATA-4, DATA-10, FILE-15]
 
 The model and its layout are DATA-3 of eventfull.
 
+- Done: a table opens with the plot its roles choose. One with a name for each row, and conditions or errors beside it, opens as
+  points over the names.
 - Done: zoom, log axes, a second axis, error bars, other tables underneath, rows picked by a box.
 - Done: numbers by the length of an axis with one prefix, fine lines that a button turns off for every plot, a card for
   the row under the pointer, the wheel by the timeline's preset. The plain wheel over an axis zooms that one.
