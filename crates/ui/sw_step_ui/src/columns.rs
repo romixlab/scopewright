@@ -5,6 +5,8 @@ use eventfull_dataset::{Column, ColumnIndex, Columns};
 use eventfull_step_api::{InputInfoOwned, KindNeeded, StepInfoOwned};
 use eventfull_table_api::ColumnAt;
 use sw_step_run::{has_kind, proposed};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// What goes into a step of one table.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -67,14 +69,15 @@ pub(super) struct Picks {
 #[derive(Debug, Clone)]
 pub(super) struct Choice(pub(super) Vec<Picks>);
 
-/// Which of `count` tables go into each input of the step `info`: as many as each needs, then the rest where there is room.
+/// Which of so many `tables` go into each input of the step `info`: as many as each needs, then the rest where there is room.
 /// One table stands for every input that takes one, as its columns do.
 ///
 /// # Errors
 ///
 /// The step takes more tables or fewer, as a reason for a control that is off.
-pub(super) fn spread(info: &StepInfoOwned, count: usize) -> Result<Vec<Vec<usize>>, String> {
+pub(super) fn spread(info: &StepInfoOwned, tables: Count<Item, u64>) -> Result<Vec<Vec<usize>>, String> {
     let most: usize = info.inputs.iter().map(|input| usize::from(input.tables_max)).sum();
+    let count = tables.get() as usize;
     if count > 1 && count > most {
         let takes = if most == 1 {
             "one table".to_owned()
@@ -93,7 +96,7 @@ pub(super) fn spread(info: &StepInfoOwned, count: usize) -> Result<Vec<Vec<usize
         }
         if own.len() < least {
             let label = sw_panels::shown_name(&input.label);
-            return Err(format!("\"{label}\" takes {least} tables or more, and {} here. Add some first", are(count)));
+            return Err(format!("\"{label}\" takes {least} tables or more, and {} here. Add some first", are(tables)));
         }
         all.push(own);
     }
@@ -104,9 +107,9 @@ pub(super) fn spread(info: &StepInfoOwned, count: usize) -> Result<Vec<Vec<usize
     Ok(all)
 }
 
-/// `count` tables, in the words after "and".
-fn are(count: usize) -> String {
-    match count {
+/// So many `tables`, in the words after "and".
+fn are(tables: Count<Item, u64>) -> String {
+    match tables.get() {
         0 => "none is".to_owned(),
         1 => "one is".to_owned(),
         many => format!("{many} are"),
@@ -118,7 +121,7 @@ impl Choice {
     /// not suit the step all go into its first input, which then says why.
     pub(super) fn proposed(info: &StepInfoOwned, tables: &Tables) -> Self {
         let all = tables.all();
-        let spread = spread(info, all.len()).unwrap_or_else(|_| {
+        let spread = spread(info, Count::new(all.len() as u64)).unwrap_or_else(|_| {
             let inputs = info.inputs.iter().enumerate();
             inputs.map(|(at, _)| if at == 0 { (0..all.len()).collect() } else { Vec::new() }).collect()
         });
@@ -156,7 +159,7 @@ impl Choice {
                 } else {
                     format!("{least} tables or more")
                 };
-                return Err(format!("\"{label}\" takes {takes}, and {} here. Add one.", are(count)));
+                return Err(format!("\"{label}\" takes {takes}, and {} here. Add one.", are(Count::new(count as u64))));
             }
             if count > most {
                 return Err(format!("\"{label}\" takes {most} tables at most, and {count} are here. Take some out."));
@@ -187,8 +190,8 @@ impl Choice {
     }
 
     /// How many tables all inputs have, a table in two inputs counted twice.
-    fn count(&self) -> usize {
-        self.0.iter().map(|picks| picks.tables.len()).sum()
+    fn count(&self) -> Count<Item, u64> {
+        Count::new(self.0.iter().map(|picks| picks.tables.len() as u64).sum())
     }
 
     /// Why the input at `at`, which is `input`, takes no further table.
@@ -203,12 +206,12 @@ impl Choice {
             };
             return Some(format!("it takes {takes}. Take one out first."));
         }
-        (self.count() >= TABLES_MAX).then(|| format!("a result names {TABLES_MAX} tables at most. Take one out first."))
+        (self.count().get() >= TABLES_MAX as u64).then(|| format!("a result names {TABLES_MAX} tables at most. Take one out first."))
     }
 
     /// Why no table can be taken out.
     pub(super) fn off_to_take_out(&self) -> Option<&'static str> {
-        (self.count() <= 1).then_some("it is the only table here. Add another one first.")
+        (self.count().get() <= 1).then_some("it is the only table here. Add another one first.")
     }
 
     /// Adds the table `id` with these `columns` to the input at `at`, which is `input`. Not where it is there already.
@@ -276,22 +279,26 @@ mod tests {
 
     #[test]
     fn one_table_stands_for_every_input_that_takes_one() {
-        assert_eq!(spread(&info(&[(1, 1), (1, 1)]), 1), Ok(vec![vec![0], vec![0]]));
-        assert_eq!(spread(&info(&[(1, 1), (0, 1)]), 1), Ok(vec![vec![0], vec![]]), "the second can stay out");
+        assert_eq!(spread(&info(&[(1, 1), (1, 1)]), Count::new(1)), Ok(vec![vec![0], vec![0]]));
+        assert_eq!(
+            spread(&info(&[(1, 1), (0, 1)]), Count::new(1)),
+            Ok(vec![vec![0], vec![]]),
+            "the second can stay out"
+        );
     }
 
     #[test]
     fn several_tables_fill_what_is_needed_and_then_the_room() {
-        assert_eq!(spread(&info(&[(1, 64)]), 3), Ok(vec![vec![0, 1, 2]]));
-        assert_eq!(spread(&info(&[(1, 2), (1, 1)]), 3), Ok(vec![vec![0, 2], vec![1]]));
-        assert_eq!(spread(&info(&[(1, 1), (0, 1)]), 2), Ok(vec![vec![0], vec![1]]));
+        assert_eq!(spread(&info(&[(1, 64)]), Count::new(3)), Ok(vec![vec![0, 1, 2]]));
+        assert_eq!(spread(&info(&[(1, 2), (1, 1)]), Count::new(3)), Ok(vec![vec![0, 2], vec![1]]));
+        assert_eq!(spread(&info(&[(1, 1), (0, 1)]), Count::new(2)), Ok(vec![vec![0], vec![1]]));
     }
 
     #[test]
     fn a_step_that_takes_more_or_fewer_tables_says_so() {
-        let many = spread(&info(&[(1, 1)]), 3).expect_err("it takes one");
+        let many = spread(&info(&[(1, 1)]), Count::new(3)).expect_err("it takes one");
         assert!(many.contains("takes one table, and 3 are here"), "{many}");
-        let few = spread(&info(&[(2, 4)]), 1).expect_err("it takes two");
+        let few = spread(&info(&[(2, 4)]), Count::new(1)).expect_err("it takes two");
         assert!(few.contains("takes 2 tables or more, and one is here"), "{few}");
     }
 

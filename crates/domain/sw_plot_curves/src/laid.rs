@@ -3,7 +3,7 @@
 use crate::axes::Axes;
 use crate::curves::{Added, Curves, Lift, Which};
 use crate::view::{Cells, View};
-use eventfull_dataset::{Column, Columns, DatasetError, Role, TableSource, Unit};
+use eventfull_dataset::{Column, ColumnIndex, Columns, DatasetError, Role, TableSource, Unit};
 use eventfull_dataset_view::{CurveSpec, PlotSpec, Side};
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -230,6 +230,34 @@ fn free(taken: &mut BTreeSet<String>, name: &str) -> String {
     free
 }
 
+/// The first column of the view of the table `from`, the `at`th of the plot, and its place there: what lies `across`, or in the
+/// own table the names of the rows.
+fn first(from: &Columns, at: usize, across: (Option<&str>, Option<&str>)) -> Result<Option<(Column, ColumnIndex)>, DatasetError> {
+    if let (Some(name), Some(real)) = across {
+        let real = from.find_number(real)?;
+        let column = Column::number(name, from.get(real)?.unit.symbol()).role(Role::Independent);
+        return Ok(Some((column, real)));
+    }
+    let names = row_names(from).filter(|_| at == 0);
+    Ok(names.map(|(place, label)| (label.clone(), place)))
+}
+
+/// The first label of the table: it names the rows.
+fn row_names(from: &Columns) -> Option<(ColumnIndex, &Column)> {
+    let mut columns = from.places().into_iter().zip(from.iter());
+    columns.find(|(_, column)| column.role == Role::Label && !column.is_number())
+}
+
+/// The error of `curve` in its table `from`, as a column of the plot under a name not `taken`, with where its cells come from.
+fn error_of(from: &Columns, curve: &LaidCurve, taken: &mut BTreeSet<String>) -> Result<Option<(Column, Cells)>, DatasetError> {
+    let Some(error) = from.error_of(&curve.column) else {
+        return Ok(None);
+    };
+    let name = free(taken, &format!("error of {}", curve.key));
+    let column = Column::number(&name, from.get(error)?.unit.symbol()).role(Role::ErrorOf(curve.key.clone()));
+    Ok(Some((column, Cells::Of(error, curve.lift.scale_alone()))))
+}
+
 /// The view of the table `plain`, the `at`th of the plot of `curves`. `across` is what the plot calls the column across, and
 /// what the table does.
 fn view(
@@ -243,18 +271,9 @@ fn view(
     let mut taken = taken.clone();
     let mut columns: Vec<Column> = Vec::new();
     let mut cells = Vec::new();
-    if let (Some(name), Some(real)) = across {
-        let real = from.find_number(real)?;
-        columns.push(Column::number(name, from.get(real)?.unit.symbol()).role(Role::Independent));
-        cells.push(Cells::Of(real, Lift::NONE));
-    } else if at == 0 {
-        // the first label names the rows
-        let label = from.places().into_iter().zip(from.iter());
-        let label = label.filter(|(_, column)| column.role == Role::Label && !column.is_number()).take(1);
-        for (place, column) in label {
-            columns.push(column.clone());
-            cells.push(Cells::Of(place, Lift::NONE));
-        }
+    if let Some((column, place)) = first(from, at, across)? {
+        columns.push(column);
+        cells.push(Cells::Of(place, Lift::NONE));
     }
     for curve in curves {
         // the column across, drawn against itself, is here already
@@ -267,11 +286,9 @@ fn view(
             continue;
         }
         cells.push(Cells::Of(from.find_number(&curve.column)?, curve.lift));
-        if let Some(error) = from.error_of(&curve.column) {
-            let name = free(&mut taken, &format!("error of {}", curve.key));
-            let column = Column::number(&name, from.get(error)?.unit.symbol());
-            columns.push(column.role(Role::ErrorOf(curve.key.clone())));
-            cells.push(Cells::Of(error, curve.lift.scale_alone()));
+        if let Some((column, from)) = error_of(from, curve, &mut taken)? {
+            columns.push(column);
+            cells.push(from);
         }
     }
     Ok(View::new(Arc::clone(plain), Columns::new(columns)?, cells))

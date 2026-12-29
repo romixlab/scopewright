@@ -54,12 +54,7 @@ pub(super) fn counted(many: u64, name: &str) -> String {
 
 /// How long a list is, for [counted].
 pub(super) fn length<T>(list: &[T]) -> u64 {
-    many(list.len())
-}
-
-/// How many were counted, for [counted].
-pub(super) fn many(count: usize) -> u64 {
-    u64::try_from(count).unwrap_or(u64::MAX)
+    list.len() as u64
 }
 
 #[cfg(test)]

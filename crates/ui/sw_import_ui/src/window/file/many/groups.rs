@@ -1,7 +1,7 @@
 //! The files of one reader among many, and its settings, which hold for all of them (DATA-15).
 
 use super::super::readers::{Readers, Refusal};
-use super::super::words::{clause, counted, many, sentence};
+use super::super::words::{clause, counted, sentence};
 use super::ManySource;
 use egui::{Button, Ui};
 use eventfull_reader_api::Sure;
@@ -101,7 +101,7 @@ impl Group {
 
     fn name(&self) -> String {
         let reader = self.readers.label().unwrap_or_else(|| "No reader chosen".to_owned());
-        format!("{reader}: {}", counted(many(self.files), "file"))
+        format!("{reader}: {}", counted(self.files as u64, "file"))
     }
 
     /// Draws its readers and the settings of the one chosen. Whether its files are to be looked at again.

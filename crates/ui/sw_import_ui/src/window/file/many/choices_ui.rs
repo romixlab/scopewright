@@ -1,7 +1,7 @@
 //! What the window of many files shows: its files, the settings of a reader, and the file picked (DATA-15).
 
 use super::super::super::frame::Button;
-use super::super::words::{counted, many};
+use super::super::words::counted;
 use super::super::{Stop, detail, notes, parts_ui, progress};
 use super::entry::{Entry, Import, Look};
 use super::{HowFar, ManyImportWindow, groups, list_ui};
@@ -47,13 +47,13 @@ impl ManyImportWindow {
             notice(
                 ui,
                 Tone::Good,
-                format!("{} taken into the project, marked in the list.", counted(many(done), "file")),
+                format!("{} taken into the project, marked in the list.", counted(done as u64, "file")),
             );
         }
         if failed + missed > 0 {
             let left = format!(
                 "Not in the project: {} failed, {missed} not reached. The list says why.",
-                counted(many(failed), "file")
+                counted(failed as u64, "file")
             );
             notice(ui, Tone::Warn, left);
         }
@@ -114,7 +114,7 @@ impl ManyImportWindow {
         let asked = self.files.iter().filter(|file| file.import == Import::Asked).count();
         let Some((how_far, stop)) = self.import else { return };
         hint(ui, "They are being taken in. The window can be closed: the import goes on.");
-        hint(ui, format!("Reading {}{}", counted(many(asked), "file"), self.now(how_far)));
+        hint(ui, format!("Reading {}{}", counted(asked as u64, "file"), self.now(how_far)));
         progress(ui, how_far.done, "the import");
         let off = (stop != Stop::No).then_some("It is being stopped");
         let about = "Ends it. The files read by then are taken in, and the list says which";
@@ -138,9 +138,9 @@ impl ManyImportWindow {
         let ready = self.ready(&common);
         let all = self.files.iter().filter(|file| file.import != Import::Done).count();
         let add = if ready.len() == all {
-            format!("Add {}", counted(many(all), "file"))
+            format!("Add {}", counted(all as u64, "file"))
         } else {
-            format!("Add {} of {}", ready.len(), counted(many(all), "file"))
+            format!("Add {} of {}", ready.len(), counted(all as u64, "file"))
         };
         let close = if self.import.is_some() {
             ActionButton::new("Close", "Closes the window. The import goes on")

@@ -326,16 +326,7 @@ pub(super) fn laid(tables: &Tables, info: &StepInfoOwned, given: &[Given], made:
     let mut apart = Vec::new();
     for made in &made.tables {
         sheet.next_table();
-        let is_laid = match made.rows {
-            Rows::Of { .. } if has_new_axis(given, &axes, made) => along(&mut sheet, given, &axes, made)?,
-            Rows::Of { table } => match given.get(usize::from(table)) {
-                Some(of) => beside(&mut sheet, given, (of.table, made))?,
-                None => false,
-            },
-            Rows::Own { .. } => along(&mut sheet, given, &axes, made)?,
-            Rows::Unknown(_) => false,
-        };
-        if !is_laid {
+        if !lay(&mut sheet, given, &axes, made)? {
             apart.push(sw_panels::shown_name(&made.name));
         }
     }
@@ -345,6 +336,19 @@ pub(super) fn laid(tables: &Tables, info: &StepInfoOwned, given: &[Given], made:
     let main = tables.get(axes.main.table).expect("the axes are of tables of the view");
     let layers = sheet.layers(main, apart)?;
     Ok(Layers { off: axes.off, ..layers })
+}
+
+/// Lays `made` where its rows go: beside the table they are of, or along the axis. Whether it is in the plot.
+fn lay(sheet: &mut Sheet, given: &[Given], axes: &Axes, made: &MadeTable) -> Result<bool, DatasetError> {
+    match made.rows {
+        Rows::Of { .. } if has_new_axis(given, axes, made) => along(sheet, given, axes, made),
+        Rows::Of { table } => match given.get(usize::from(table)) {
+            Some(of) => beside(sheet, given, (of.table, made)),
+            None => Ok(false),
+        },
+        Rows::Own { .. } => along(sheet, given, axes, made),
+        Rows::Unknown(_) => Ok(false),
+    }
 }
 
 /// What a column of `relation` is drawn as, and the column that went in which it is about.

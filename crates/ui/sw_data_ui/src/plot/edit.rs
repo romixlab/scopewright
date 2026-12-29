@@ -108,16 +108,18 @@ pub(super) fn apply(spec: &mut PlotSpec, change: Change) {
             }
         }
         Change::Remove(at) => remove(spec, at),
-        Change::Scale(axis, scale) => {
-            let look = axis.look_mut(spec);
-            look.scale = scale;
-            look.range = look.range.filter(|range| scale == Scale::Linear || range.lo > 0.0);
-        }
+        Change::Scale(axis, scale) => rescale(axis.look_mut(spec), scale),
         Change::Range(axis, range) => axis.look_mut(spec).range = range,
         Change::FitAll => fit_all(spec),
         Change::Beside(_) | Change::Listing => {}
     }
     sane(spec);
+}
+
+/// Gives an axis the `scale`. A range that reaches 0 or below does not go on a log axis: it fits again.
+fn rescale(look: &mut AxisLook, scale: Scale) {
+    look.scale = scale;
+    look.range = look.range.filter(|range| scale == Scale::Linear || range.lo > 0.0);
 }
 
 /// Makes `spec` one a plot can show: the rows in their order have no log axis.

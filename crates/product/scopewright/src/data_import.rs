@@ -274,23 +274,9 @@ fn taken_in(name: &str, taken: &Taken) -> Option<Notice> {
 impl Import {
     /// Takes what its work came to; draws its window where it is `shown`. An error is why the file did not open.
     fn frame(&mut self, (ctx, shown): (&Context, bool), choices: &ReaderChoices) -> Result<Went, String> {
-        let opened = match &mut self.stage {
-            Stage::Opening(opening) => Some(opening.poll()),
-            Stage::OpeningMany(opening) => Some(opening.poll().map(|many| many.map(Given::Folder))),
-            Stage::File(_) | Stage::Text(_) | Stage::Many(_) => None,
-        };
-        match opened {
-            None => {}
-            Some(None) => {
-                let is_over = shown && opening_ui(ctx, &self.name);
-                return Ok(if is_over { Went::Closed } else { Went::On });
-            }
-            Some(Some(opened)) => {
-                self.stage = match opened.map_err(|error| error.to_string())? {
-                    Given::File(picked) => Stage::of(*picked, self.is_kept, choices),
-                    Given::Folder(many) => Stage::Many(Box::new(OfMany::new(many, choices))),
-                };
-            }
+        if !self.open(choices)? {
+            let is_over = shown && opening_ui(ctx, &self.name);
+            return Ok(if is_over { Went::Closed } else { Went::On });
         }
         Ok(match &mut self.stage {
             Stage::Opening(_) | Stage::OpeningMany(_) => Went::On,
@@ -298,6 +284,21 @@ impl Import {
             Stage::File(file) => file.frame((ctx, shown), choices),
             Stage::Text(text) => text.frame(ctx, shown),
         })
+    }
+
+    /// Whether what was picked is open: its window takes the place of the opening once it is. An error is why it did not open.
+    fn open(&mut self, choices: &ReaderChoices) -> Result<bool, String> {
+        let opened = match &mut self.stage {
+            Stage::Opening(opening) => opening.poll(),
+            Stage::OpeningMany(opening) => opening.poll().map(|many| many.map(Given::Folder)),
+            Stage::File(_) | Stage::Text(_) | Stage::Many(_) => return Ok(true),
+        };
+        let Some(opened) = opened else { return Ok(false) };
+        self.stage = match opened.map_err(|error| error.to_string())? {
+            Given::File(picked) => Stage::of(*picked, self.is_kept, choices),
+            Given::Folder(many) => Stage::Many(Box::new(OfMany::new(many, choices))),
+        };
+        Ok(true)
     }
 
     /// Whether work of it runs.

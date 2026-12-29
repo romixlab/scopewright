@@ -128,7 +128,7 @@ impl StepPanel {
         }
         self.entries.left();
         let is_open = self.entries.tables().is_some();
-        if !is_open && self.entries.count() == 1 {
+        if !is_open && self.entries.count().get() == 1 {
             self.entries.alone_ui(ui);
             return;
         }

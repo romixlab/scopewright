@@ -58,6 +58,12 @@ fn name_of(path: &std::path::Path) -> String {
 }
 
 impl Pile {
+    /// Opens the window of its next file, where one is left; why it did not open.
+    fn open_next(&mut self, commands: &Commands, imports: &mut DataImports) -> Result<(), String> {
+        let Some(path) = self.next() else { return Ok(()) };
+        imports.open(commands, PickedData { files: vec![path], is_kept: false })
+    }
+
     /// Reads the sizes of its files anew.
     fn weigh(&mut self) {
         self.weighed = Weighed::Yet;
@@ -261,8 +267,7 @@ impl DataOutside {
                 Some(PileAnswer::Together) => return self.together((commands, imports), pile, notices),
             }
             if pile.is_each
-                && let Some(path) = pile.next()
-                && let Err(why) = imports.open(commands, PickedData { files: vec![path], is_kept: false })
+                && let Err(why) = pile.open_next(commands, imports)
             {
                 notices.push(Notice::new(Tone::Warn, why));
                 // the next one opens in the next frame

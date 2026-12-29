@@ -138,16 +138,16 @@ impl Plan {
         true
     }
 
-    /// How many curves are drawn at `side`.
-    fn count_at(&self, side: Side) -> usize {
+    /// Whether two curves or more are drawn at `side`.
+    fn has_several_at(&self, side: Side) -> bool {
         let laid = self.laid.iter().flat_map(|laid| &laid.curves);
-        laid.filter(|curve| curve.side == side).count()
+        laid.filter(|curve| curve.side == side).nth(1).is_some()
     }
 
     /// Why the curves of `spec` can't be lifted by `level`, as the end of a sentence; `None` where they can.
     pub fn level_off(&self, level: Level, spec: &PlotSpec) -> Option<&'static str> {
         let sides = [(Side::Left, spec.left.scale), (Side::Right, spec.right.scale)];
-        let mut several = sides.into_iter().filter(|(side, _)| self.count_at(*side) > 1).peekable();
+        let mut several = sides.into_iter().filter(|(side, _)| self.has_several_at(*side)).peekable();
         if several.peek().is_none() {
             Some("no axis has two curves. Put another one on it first.")
         } else if level == Level::Stack && several.any(|(_, scale)| scale == Scale::Log) {

@@ -10,6 +10,8 @@ use sw_panels::Api;
 use ve_theme::icons::ph;
 use ve_theme::props::hint;
 use ve_theme::{ActionButton, Tip, UiExt as _};
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// What lies at a path.
 enum Lies {
@@ -83,8 +85,8 @@ impl Entries {
     }
 
     /// How many there are.
-    pub(super) fn count(&self) -> usize {
-        self.all.len()
+    pub(super) fn count(&self) -> Count<Item, u64> {
+        Count::new(self.all.len() as u64)
     }
 
     /// The tables, once every entry is one.
