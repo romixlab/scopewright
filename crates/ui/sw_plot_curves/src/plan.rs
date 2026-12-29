@@ -208,7 +208,7 @@ impl Plan {
         if self.unread.is_some() {
             return;
         }
-        let is_first = self.curves.is_empty() && PlotSpec::first(columns).is_ok_and(|first| first == *spec);
+        let is_first = self.curves.is_empty() && crate::first_plot(columns).is_ok_and(|first| first == *spec);
         // names and finite numbers: there is nothing in it that JSON can't write
         self.kept = if is_first {
             String::new()

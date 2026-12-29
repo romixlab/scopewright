@@ -3,7 +3,7 @@
 use crate::bench::{PAGE, api_on, settled};
 use crate::made;
 use egui_kittest::Harness;
-use egui_kittest::kittest::Queryable as _;
+use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::sync::{Arc, Mutex};
 use sw_api::sw_api_types::{DataPathOwned, SessionTime, TimeRange};
 use sw_api::sw_data_api::{
@@ -67,6 +67,43 @@ fn a_table_made_from_a_track_shows_its_span_and_is_made_again_once_stale() {
     let paths: Vec<String> = asked.lock().expect("no test panicked").iter().map(|path| path.0.to_string()).collect();
     assert_eq!(paths, ["data/sweeps/efficiency"]);
     h.get_by_label_contains("does not say what it was made from");
+}
+
+/// The form stands above the details, so with them scrolled down it opened out of sight.
+#[test]
+fn a_form_opened_from_far_down_comes_into_sight_with_the_cursor_in_its_field() {
+    let low = egui::vec2(PAGE.x, 360.0);
+    let mut h = settled(low, |api| DataPanel::reading(api, made::answers(made::entries(), 0), made::details()));
+    click(&mut h, "sweeps/efficiency, 401 rows, stale");
+    h.get_by_label("Second run, after the fan was fixed.").scroll_to_me();
+    h.run_steps(30);
+    let heading = |h: &Harness<'_, DataPanel>| h.get_by_label("Actions").rect().top();
+    assert!(heading(&h) < 0.0, "the details are scrolled down past the actions");
+
+    // wherever the button stands
+    h.get_by_label("Rename or move").click_accesskit();
+    h.run_steps(30);
+    // its caption has the same name and stands before it
+    let field = h.get_all_by_label("New name").last().expect("the field");
+    let page = egui::Rect::from_min_size(egui::Pos2::ZERO, low);
+    assert!(page.contains_rect(field.rect()), "the field is in sight: {:?}", field.rect());
+    assert!(field.is_focused(), "the cursor is in it");
+    h.event(egui::Event::Text("-2".to_owned()));
+    h.run_steps(4);
+    let field = h.get_all_by_label("New name").last().expect("the field");
+    assert_eq!(
+        field.accesskit_node().value().as_deref(),
+        Some("sweeps/efficiency-2"),
+        "typed at the end of the name"
+    );
+
+    h.get_by_label("Second run, after the fan was fixed.").scroll_to_me();
+    h.run_steps(30);
+    assert!(heading(&h) < 0.0, "it scrolls once, and leaves the person free to scroll on");
+    h.get_by_label("Write a note").click_accesskit();
+    h.run_steps(30);
+    let why = h.get_by_label("Save or cancel what is typed here first").rect();
+    assert!(page.contains_rect(why), "why nothing opened is in sight: {why:?}");
 }
 
 /// A script is told no conditions and no columns, and why.

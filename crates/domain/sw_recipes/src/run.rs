@@ -44,6 +44,8 @@ pub struct Ran {
     pub(crate) done: Vec<RecipeStepDoneOwned>,
     /// The units of the bands of each step that is done.
     pub(crate) units: Vec<Vec<BandUnits>>,
+    /// How many marks each step that is done made, also those there is no room for.
+    pub(crate) marks: Vec<Count<Item, u32>>,
     pub(crate) table: HeldTable,
     pub(crate) beside: Vec<(String, HeldTable)>,
 }
@@ -80,7 +82,7 @@ impl Ready {
     /// The table cannot be read, or the first step that made nothing.
     pub fn run(&self, runs: &Runs<'_>, stopping: &Stopping, tell: Tell<'_>) -> Result<Ran, RecipesErrorOwned> {
         let (chain, done) = self.chained(runs, stopping, tell)?;
-        let Chain { hand, reads, units, .. } = chain;
+        let Chain { hand, reads, units, marks, .. } = chain;
         let Hand { table, is_changed, mut beside } = hand;
         // where no step changed the table, its result is what they made, not a copy of it
         let table = if is_changed || beside.is_empty() {
@@ -94,6 +96,7 @@ impl Ready {
             reads,
             done,
             units,
+            marks,
             table,
             beside,
         })
@@ -131,6 +134,7 @@ impl Ready {
             references: Vec::new(),
             reads: vec![read],
             units: Vec::new(),
+            marks: Vec::new(),
         };
         let count = count_of(self.steps.len());
         let mut done = Vec::with_capacity(self.steps.len());
@@ -155,6 +159,7 @@ struct Chain<'a> {
     references: Vec<Reference>,
     reads: Vec<RecipeReadOwned>,
     units: Vec<Vec<BandUnits>>,
+    marks: Vec<Count<Item, u32>>,
 }
 
 impl Chain<'_> {
@@ -187,6 +192,7 @@ impl Chain<'_> {
         self.runs.room.holds(self.held());
         let names = Names { sent: &sent, tables: &tables, made: &came };
         self.units.push(found::band_units(&names, &made.findings));
+        self.marks.push(count_of(made.findings.marks.len()));
         Ok(found::done((step.place, &step.chosen), &names, &made.findings, more))
     }
 

@@ -153,7 +153,8 @@ time or by a marker (`sw_session`).
   its tapes again and tells its feed what grew (`sw_commands/src/read_only.rs`, `sw_capture::Captures::open_read`).
 - Done: `session.tab` keeps a tab of the caller on a session: a connection of its actor bound there, so an empty
   session stays open while the person looks at another. The tab ends with its session; a project opened or
-  made from an untouched session takes its place (PLAT-73, `sw_commands/src/tabs.rs`).
+  made from an untouched session takes its place (PLAT-73, `sw_commands/src/tabs.rs`), and the window asks for no tab on
+  a session that closed since it read them.
 - Done: `session.similar` lists the open sessions with the same device and file track keys, Who tracks aside
   (`sw_commands/src/similar.rs`).
 - Done: a tab per open session at the top of the window, with its unsaved dot and a read-only tag; the panels

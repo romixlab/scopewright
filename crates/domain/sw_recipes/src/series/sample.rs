@@ -1,12 +1,13 @@
 //! What a recipe came to on one table, as the summary needs it: its numbers with their units, and what is in doubt.
 
+use super::marks::{MarksFound, figures_of_all};
 use crate::found::BandUnits;
 use crate::run::Ran;
 use eventfull_dataset::{Conditions, Unit};
 use sw_data_api::RecipesErrorOwned;
 use sw_items::recipe::{RecipeAboutOwned, RecipeBandOwned, RecipeLevel, RecipeMeasure, RecipeStepDoneOwned};
 use ww_si::units::Item;
-use ww_si::{Index, Ppm};
+use ww_si::{Count, Index, Ppm};
 
 /// Most numbers taken of one table: bands, figures and limits, of each. One that has more says so in its notes.
 const NUMBERS_MAX: usize = 400;
@@ -76,6 +77,8 @@ pub(crate) struct Sample {
     pub(crate) bands: Vec<BandFound>,
     pub(crate) figures: Vec<FigureFound>,
     pub(crate) limits: Vec<LimitFound>,
+    /// How many marks each step made that ran on it.
+    pub(crate) marks: Vec<MarksFound>,
     pub(crate) notes: Vec<Note>,
 }
 
@@ -90,8 +93,8 @@ impl Sample {
     /// The table at `path`, on which the recipe came to `ran`.
     pub(crate) fn of(path: &str, conditions: Option<Conditions>, ran: &Ran) -> Self {
         let mut sample = Self { table: path.to_owned(), conditions, ..Self::default() };
-        for (done, units) in ran.done.iter().zip(&ran.units) {
-            sample.take(done, units);
+        for ((done, units), marks) in ran.done.iter().zip(&ran.units).zip(&ran.marks) {
+            sample.take(done, units, *marks);
         }
         let mut more = 0;
         for left in [
@@ -113,8 +116,8 @@ impl Sample {
         self.notes.push(Note { by: String::new(), about: About::All, text });
     }
 
-    /// Adds what the step `done` found, its bands in `units`.
-    fn take(&mut self, done: &RecipeStepDoneOwned, units: &[BandUnits]) {
+    /// Adds what the step `done` found, its bands in `units` and as many marks as `marks`.
+    fn take(&mut self, done: &RecipeStepDoneOwned, units: &[BandUnits], marks: Count<Item, u32>) {
         let step = done.step;
         let bands = (0_u16..).zip(done.bands.iter()).zip(units).map(|((band, found), units)| BandFound {
             at: BandAt { step, band: Index::new(band) },
@@ -122,7 +125,8 @@ impl Sample {
             band: found.clone(),
         });
         self.bands.extend(bands);
-        self.figures.extend(done.figures.iter().map(|figure| FigureFound {
+        self.marks.push(MarksFound::of(done, marks));
+        self.figures.extend(figures_of_all(done).map(|figure| FigureFound {
             step,
             name: figure.says_name.as_str().to_owned(),
             about: about(step, &figure.about),

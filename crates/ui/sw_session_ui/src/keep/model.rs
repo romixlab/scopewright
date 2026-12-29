@@ -168,7 +168,7 @@ impl What for Command {
             Self::AskSaveAs(_) => "Save as".to_owned(),
             Self::Close { discard: false } => "Close".to_owned(),
             Self::Close { discard: true } => "Discard and close".to_owned(),
-            Self::Attach(id) => format!("Focusing session {id} to close it"),
+            Self::Attach(id) => format!("Focusing {id} to close it"),
             Self::Spill => "Spill to disk".to_owned(),
         }
     }

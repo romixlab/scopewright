@@ -50,7 +50,10 @@ related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, DATA-18, AI-41]
 - Done: it makes one table with a row for each: the name, the conditions that differ, and place, width, height and area of each band with their errors.
 - Done: bands are the same one in all tables by the place asked for, or by lying within a tolerance. A band a table lacks is a missing cell, never 0.
 - Done: the heights and areas of the bands over those of one band. Bands of different steps carry both errors over as independent; bands of one step give a ratio without an error.
-- Done: a limit has a column of its own. What failed or is in doubt stands in the column Notes, in the words of the step.
+- Done: a limit has a column of its own. What failed or is in doubt stands in the column Notes beside the name, in the words of the step.
+- Done: what a step marked, such as the spikes it took out, is one count for each row. Each single one with its height stands in
+  the result of its table, and the note of the summary says so.
+- Done: a summary opens as points over the names of the tables, never as a line along a condition.
 - Done: the results of the tables are kept in a folder, or left out. The summary is stale as any result is, and names what it was made from.
 - Done: `data.run_recipe_on_each` in a script does the same and gives what each table came to.
 - Done: "Run a recipe on each" on the Data page opens a tile over the tables picked: the recipe, the bands, the tolerance, the band for ratios and the names.

@@ -4,6 +4,7 @@
 //! cancelled, also while another entry is picked.
 
 mod places;
+mod reveal;
 mod typed;
 
 pub(crate) use places::Copy;
@@ -12,6 +13,7 @@ use crate::finder::Place;
 use crate::list;
 use egui::{Id, TextEdit, Ui};
 use places::{Copying, Ended};
+use reveal::{Reveal, field_id};
 use sw_api::sw_api_types::{DATA_PATH_MAX, DATA_PLACE_NAME_MAX, DataPathOwned, DataRoot};
 use sw_api::sw_data_api::{Data as _, EntryChangeOwned, EntryInfoOwned, NOTE_MAX, NewPartOwned, PART_TEXT_MAX, PartContentOwned};
 use sw_api::sw_script_api::SCRIPT_NAME_MAX;
@@ -27,6 +29,12 @@ use ww_si::Bytes;
 const NOTE_ENDING: &str = ".md";
 /// The lines a note's field shows.
 const NOTE_LINES: usize = 5;
+
+/// The labels of the fields that a form opens with.
+const NEW_NAME: &str = "New name";
+const NOTE_OF_ENTRY: &str = "Note of the entry";
+const NOTE_NAME: &str = "Name of the note";
+const PLACE_NAME: &str = "Name of the place";
 
 /// What is typed.
 enum Form {
@@ -91,6 +99,8 @@ pub(crate) struct Editor {
     copying: Option<Copying>,
     /// What the last copy came to.
     says: Option<&'static str>,
+    /// Transient: what the next frame brings into sight, for a click further down.
+    reveal: Option<Reveal>,
 }
 
 impl Editor {
@@ -103,6 +113,7 @@ impl Editor {
             refused: None,
             copying: None,
             says: None,
+            reveal: None,
         }
     }
 
@@ -123,7 +134,7 @@ impl Editor {
     pub(crate) fn note(&mut self, entry: &EntryInfoOwned, note: Option<&str>) {
         match note {
             Some(note) => self.open(Form::Note { of: entry.path.clone(), typed: note.to_owned() }),
-            None => self.refused = Some("Its note is not read yet: try again in a moment".to_owned()),
+            None => self.refuse("Its note is not read yet: try again in a moment"),
         }
     }
 
@@ -138,10 +149,16 @@ impl Editor {
     /// Opens `form`, unless what is typed in the one that is open would be lost.
     fn open(&mut self, form: Form) {
         if self.is_changed || self.sent.is_some() {
-            self.refused = Some("Save or cancel what is typed here first".to_owned());
+            self.refuse("Save or cancel what is typed here first");
             return;
         }
         (self.form, self.refused, self.says) = (Some(form), None, None);
+        self.reveal = Some(Reveal::Opened);
+    }
+
+    /// Says `why` a click did nothing, where the person sees it.
+    fn refuse(&mut self, why: &str) {
+        (self.refused, self.reveal) = (Some(why.to_owned()), Some(Reveal::Refused));
     }
 
     fn close(&mut self) {
@@ -151,8 +168,10 @@ impl Editor {
     /// Whether a command may be sent; if not, it is said.
     fn may_send(&mut self) -> bool {
         let is_free = self.sent.is_none();
-        self.says = None;
-        self.refused = (!is_free).then(|| "The last change is still on its way: try again in a moment".to_owned());
+        (self.says, self.refused) = (None, None);
+        if !is_free {
+            self.refuse("The last change is still on its way: try again in a moment");
+        }
         is_free
     }
 
@@ -206,7 +225,7 @@ impl Editor {
     /// Whether a copy may begin; if not, it is said.
     fn may_copy(&mut self) -> bool {
         if self.copying.is_some() {
-            self.refused = Some("A copy goes on: wait for its end, or stop it".to_owned());
+            self.refuse("A copy goes on: wait for its end, or stop it");
             return false;
         }
         self.may_send()
@@ -215,7 +234,7 @@ impl Editor {
     /// Asks where the file at `path` goes, and writes it there.
     pub(crate) fn take_out(&mut self, ctx: &egui::Context, path: DataPathOwned) {
         let Some(picker) = sw_export_ui::picker(ctx) else {
-            self.refused = Some("This window can ask for no file".to_owned());
+            self.refuse("This window can ask for no file");
             return;
         };
         if self.may_copy() {
@@ -301,7 +320,10 @@ impl Editor {
     pub(crate) fn ui(&mut self, ui: &mut Ui) {
         let mut saves = false;
         let mut cancels = false;
+        let top = ui.cursor().min;
+        let reveal = self.reveal.take();
         if let Some(form) = &mut self.form {
+            reveal::take_cursor(ui, reveal, form.first_field());
             let (title, about) = form.title();
             ui.section_header(title, about);
             self.is_changed |= form.ui(ui);
@@ -325,6 +347,7 @@ impl Editor {
         if let Some(says) = self.says {
             ui.muted_label(says);
         }
+        reveal::scroll(ui, reveal, top);
         if saves {
             self.save();
         } else if cancels {
@@ -370,24 +393,36 @@ impl Form {
         }
     }
 
+    /// The label of the field to type in first; `None` where nothing is typed.
+    const fn first_field(&self) -> Option<&'static str> {
+        match self {
+            Self::Path { .. } | Self::PathOnPc { .. } => Some(NEW_NAME),
+            Self::Note { .. } => Some(NOTE_OF_ENTRY),
+            Self::NewNote { .. } => Some(NOTE_NAME),
+            Self::Table(_) => Some(typed::TABLE_NAME),
+            Self::Attach { .. } => Some(PLACE_NAME),
+            Self::RemoveOnPc(_) | Self::Replace(_) => None,
+        }
+    }
+
     /// Draws the fields; whether one was changed.
     fn ui(&mut self, ui: &mut Ui) -> bool {
         match self {
             Self::Path { of, typed } | Self::PathOnPc { of, typed } => {
                 ui.muted_label(sw_panels::shown_name(of.0.as_str()));
-                line(ui, "New name", "A / makes a folder: sweeps/efficiency", typed)
+                line(ui, NEW_NAME, "A / makes a folder: sweeps/efficiency", typed)
             }
             Self::Note { of, typed } => {
                 ui.muted_label(sw_panels::shown_name(of.0.as_str()));
-                text(ui, "Note of the entry", "Kept with the entry. Enter begins a new line", typed, NOTE_MAX)
+                text(ui, NOTE_OF_ENTRY, "Kept with the entry. Enter begins a new line", typed, NOTE_MAX)
             }
             Self::NewNote { name, typed } => {
-                let is_named = line(ui, "Name of the note", "A / makes a folder: bench/first run", name);
+                let is_named = line(ui, NOTE_NAME, "A / makes a folder: bench/first run", name);
                 is_named | text(ui, "Text", "Markdown: # begins a heading, - an item of a list", typed, PART_TEXT_MAX)
             }
             Self::Table(table) => table.ui(ui),
             Self::Attach { name, path } => {
-                let is_named = line(ui, "Name of the place", "What it is called in the list: lab drive", name);
+                let is_named = line(ui, PLACE_NAME, "What it is called in the list: lab drive", name);
                 is_named | line(ui, "Folder or project file", "Its whole path on this PC: /mnt/lab/measured", path)
             }
             Self::RemoveOnPc(path) => {
@@ -514,7 +549,7 @@ fn name(ui: &Ui, id: Id, label: &str) {
 fn line(ui: &mut Ui, label: &'static str, about: &'static str, typed: &mut String) -> bool {
     ui.muted_label(label);
     let field = TextEdit::singleline(typed)
-        .id_salt(("sw_data_ui.edit", label))
+        .id(field_id(ui, label))
         .char_limit(DATA_PATH_MAX)
         .desired_width(f32::INFINITY);
     let field = ui.add(field);
@@ -528,7 +563,7 @@ fn line(ui: &mut Ui, label: &'static str, about: &'static str, typed: &mut Strin
 fn text(ui: &mut Ui, label: &'static str, about: &'static str, typed: &mut String, chars_max: usize) -> bool {
     ui.muted_label(label);
     let field = TextEdit::multiline(typed)
-        .id_salt(("sw_data_ui.edit", label))
+        .id(field_id(ui, label))
         .char_limit(chars_max)
         .desired_rows(NOTE_LINES)
         .desired_width(f32::INFINITY);

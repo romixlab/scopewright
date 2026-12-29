@@ -43,6 +43,7 @@ use read::{Reads, Scene, Tables};
 use std::sync::{Arc, Weak};
 use std::time::Duration;
 use sw_api::sw_api_types::DataRefOwned;
+use sw_plot_curves::first_plot;
 use ve_chart::{AxisSide, View};
 use ve_chart_ui::{ChartView, Drag};
 use ve_theme::Tip;
@@ -159,10 +160,10 @@ pub struct PlotView {
 }
 
 impl PlotView {
-    /// The plot of `table` that its columns' roles choose ([PlotSpec::first]), read through `reader`. A table without two
+    /// The plot of `table` that its columns' roles choose ([first_plot]), read through `reader`. A table without two
     /// columns to plot shows a sentence that says so.
     pub fn new(reader: Reader, table: OpenTable) -> Self {
-        let spec = PlotSpec::first(table.source.columns()).ok();
+        let spec = first_plot(table.source.columns()).ok();
         let (tables, _) = Tables::new(table.clone(), "", &[], None);
         Self {
             table,
@@ -256,7 +257,7 @@ impl PlotView {
             return;
         }
         let columns = self.table.source.columns();
-        let mut spec = self.spec.take().or_else(|| PlotSpec::first(columns).ok());
+        let mut spec = self.spec.take().or_else(|| first_plot(columns).ok());
         if let Some(spec) = &mut spec {
             if !read::has_units_of(spec, before.source.columns(), columns) {
                 edit::fit_all(spec);
@@ -345,7 +346,7 @@ impl PlotView {
     /// Why the spec can't be shown, and the way back to one that can.
     fn fault_ui(&mut self, ui: &mut Ui, fault: &str) {
         ui.label(format!("This plot does not fit the table. {fault}"));
-        let first = PlotSpec::first(self.table.source.columns()).ok();
+        let first = first_plot(self.table.source.columns()).ok();
         let button = ui.add_enabled(first.is_some(), egui::Button::new("Plot the first columns"));
         let off = first.is_none().then_some("the table has no measured column of numbers.");
         let button = Tip::new("Plot the first columns")

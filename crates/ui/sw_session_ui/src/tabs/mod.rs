@@ -498,7 +498,7 @@ impl ProjectTabs {
     fn names(&self, ids: &[SessionId]) -> String {
         let name = |id: &SessionId| {
             let tab = self.listed.as_ref().and_then(|listed| listed.tabs.iter().find(|tab| tab.info.id == *id));
-            tab.map_or_else(|| format!("session {id}"), |tab| tab.info.name.as_str().to_owned())
+            tab.map_or_else(|| id.to_string(), |tab| tab.info.name.as_str().to_owned())
         };
         ids.iter().map(name).collect::<Vec<_>>().join(", ")
     }
@@ -524,20 +524,57 @@ mod tests {
     use im_promise::{Runtime, Settings as PromiseSettings, Wake};
     use std::sync::Arc;
     use sw_actors::{Actors, Settings};
+    use sw_api::ScopewrightDyn;
     use sw_commands::Commands;
     use sw_session_host::{Clock as _, SystemClock, Threads};
 
-    /// A project window's tabs opening a project, and a read of the sessions as the window's caller sees them now.
-    fn opening() -> (ProjectTabs, Listed) {
+    /// The commands of an app that just started, with one empty session.
+    fn served() -> Arc<dyn ScopewrightDyn> {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
-        let served = Arc::new(Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]).served());
+        Arc::new(Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]).served())
+    }
+
+    /// A project window's tabs opening a project, and a read of the sessions as the window's caller sees them now.
+    fn opening() -> (ProjectTabs, Listed) {
+        let served = served();
         let (runtime, _manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let tabs = ProjectTabs::opening(sw_api::Caller::local(served.clone()).promises(runtime), "/p/bench.wwt".to_owned());
         let Ok(Done::Read(listed)) = futures_lite::future::block_on(model::read(sw_api::Caller::local(served))) else {
             panic!("the sessions read");
         };
         (tabs, listed)
+    }
+
+    /// A project opened from the empty session closes it between the read that showed it and the call for its tab.
+    #[test]
+    fn a_session_that_closed_since_the_read_needs_no_tab() {
+        let served = served();
+        let (runtime, _manual) = Runtime::manual(Wake::None, PromiseSettings::default());
+        let mut tabs = ProjectTabs::new(sw_api::Caller::local(served.clone()).promises(runtime));
+        let caller = || sw_api::Caller::local(served.clone());
+        let done = futures_lite::future::block_on(async {
+            let Ok(Done::Read(before)) = model::read(caller()).await else {
+                panic!("the sessions read")
+            };
+            let made = model::send(caller(), Command::New).await;
+            assert!(matches!(made, Ok(Done::Sent { result: Ok(_), .. })), "{made:?}");
+            let open = caller().session().list(&caller().cx()).await.expect("the sessions");
+            assert!(open.iter().all(|info| info.id != before.current), "the new one took the place of the empty one");
+            model::send(caller(), Command::Tab(before.current)).await
+        });
+        let Ok(done) = done else { panic!("the command ends") };
+        tabs.finish(Ok(done));
+        assert!(tabs.notices.is_empty(), "{:?}", tabs.notices);
+    }
+
+    #[test]
+    fn a_tab_that_fails_is_told_with_its_session_named_once() {
+        let (mut tabs, listed) = opening();
+        let result = Err("too many".to_owned());
+        tabs.finish(Ok(Done::Sent { command: Command::Tab(listed.current), result }));
+        let told: Vec<&str> = tabs.notices.iter().map(|notice| notice.text.as_str()).collect();
+        assert_eq!(told, ["Keeping a tab on session 1 failed: too many"]);
     }
 
     #[test]

@@ -47,9 +47,8 @@ async fn a_recipe_runs_on_each_table_and_gives_one_summary() {
 
     let told = described(&bench, SUMMARY).await;
     let names: Vec<&str> = told.columns.iter().map(|column| column.column.name.0.as_str()).collect();
-    assert_eq!(names.first(), Some(&"Table"));
+    assert_eq!(names.get(..2), Some(&["Table", "Notes"][..]));
     assert!(names.contains(&"A, height") && names.contains(&"A, height error"), "{names:?}");
-    assert_eq!(names.last(), Some(&"Notes"));
     assert!(told.note.as_str().starts_with("a series"), "{}", told.note.as_str());
     assert!(told.stale.is_none());
 
