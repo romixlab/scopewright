@@ -1,6 +1,7 @@
 //! The app's own readers over a real link, called without an import around them.
 
-use super::{Own, Process};
+use super::{Ends, Own, Process};
+use crate::import::error::ImportError;
 use crate::import::played::{Played, Player};
 use core::ops::ControlFlow;
 use eventfull_reader_api::ReaderModule as _;
@@ -8,6 +9,7 @@ use eventfull_table_api::{JobErrorOwned, JobId};
 use futures_lite::future::block_on;
 use std::sync::Arc;
 use wire_weaver::CallContext;
+use wire_weaver::call::Error;
 
 /// The readers of the app, served on a thread.
 fn own() -> Own {
@@ -30,4 +32,24 @@ fn the_readers_of_the_app_answer_every_call_after_one_they_refuse() {
     }
     block_on(own.cancel(&cx, JobId(7))).expect("a job that is not there is no error");
     assert!(own.program().said().is_empty());
+}
+
+#[test]
+fn a_call_on_a_closed_link_is_told_by_what_closed_it() {
+    let ends = || {
+        let player: Player = Arc::new(|hears, says| drop((hears, says)));
+        let (played, _from, _to) = Played::start(&player).expect("pipes");
+        Ends::of(Process::Played(played))
+    };
+    let why = |ends: &Ends| {
+        let failed = ends.failed(Error::from(wire_weaver_client::Error::Disconnected));
+        let cause = failed.into_cause().expect("it has a cause");
+        *cause.downcast::<ImportError>().expect("an error of the import")
+    };
+    // the process is still there, so the link closed over what it said
+    assert!(matches!(why(&ends()), ImportError::Nonsense(_)));
+    // the process closed its pipes
+    let left = ends();
+    left.seen.closed();
+    assert!(matches!(why(&left), ImportError::Gone { .. }));
 }

@@ -206,8 +206,10 @@ impl Ends {
         let ended = error.cause().and_then(|cause| cause.downcast_ref::<Ended>());
         let why = match ended {
             Some(ended) => self.ended(ended),
-            // the link gave up: it ended the process
-            None if self.seen.is_killed.load(Ordering::Acquire) => self.why_left().unwrap_or_else(|| nonsense(&error)),
+            // the link gave up and ends the process, which this call may hear before the end is noted
+            None if self.seen.is_killed.load(Ordering::Acquire) || is_without_link(&error) => {
+                self.why_left().unwrap_or_else(|| nonsense(&error))
+            }
             None if is_unreadable(&error) => nonsense("its answer cannot be read"),
             None => return error,
         };
@@ -358,6 +360,12 @@ impl Own {
 fn is_unreadable(error: &Error) -> bool {
     let of_link = error.cause().and_then(|cause| cause.downcast_ref::<wire_weaver_client::Error>());
     matches!(of_link, Some(wire_weaver_client::Error::ShrinkWrap(_)))
+}
+
+/// Whether a call found the link closed.
+fn is_without_link(error: &Error) -> bool {
+    let of_link = error.cause().and_then(|cause| cause.downcast_ref::<wire_weaver_client::Error>());
+    matches!(of_link, Some(wire_weaver_client::Error::Disconnected))
 }
 
 /// `time` in whole milliseconds.
