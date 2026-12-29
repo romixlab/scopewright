@@ -348,19 +348,30 @@ impl sw_session_api::Session for SessionArea<'_> {
         Ok(MaxLen::new(list).expect("the process keeps at most UNTITLED_MAX"))
     }
 
-    async fn recent(&self, _cx: &CallContext) -> Result<MaxLen<Vec<RecentProjectOwned>, RECENT_MAX>, Error> {
+    async fn recent(&self, cx: &CallContext) -> Result<MaxLen<Vec<RecentProjectOwned>, RECENT_MAX>, Error> {
         #[cfg(not(target_arch = "wasm32"))]
         let folders = locked(&self.process.folders).clone();
         #[cfg(not(target_arch = "wasm32"))]
         let list = match folders {
             Some(folders) => {
-                let untitled = self.process.recoverable();
-                sw_session_host::host::blocking(&*self.process.tasks, RECENT_TASK, move || crate::recent::list(&folders, &untitled)).await?
+                let (untitled, is_person) = (self.process.recoverable(), self.process.is_person(connection(cx)));
+                let list = move || {
+                    let opened = if is_person {
+                        crate::opened_elsewhere::noted(&folders)
+                    } else {
+                        Vec::new()
+                    };
+                    crate::recent::list(&folders, &opened, &untitled)
+                };
+                sw_session_host::host::blocking(&*self.process.tasks, RECENT_TASK, list).await?
             }
             None => Vec::new(),
         };
         #[cfg(target_arch = "wasm32")]
-        let list: Vec<RecentProjectOwned> = Vec::new();
+        let list: Vec<RecentProjectOwned> = {
+            let _no_disk = cx;
+            Vec::new()
+        };
         Ok(MaxLen::new(list).expect("the list holds at most RECENT_MAX"))
     }
 

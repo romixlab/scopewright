@@ -170,7 +170,7 @@ pub struct UntitledInfo<'i> {
 /// What a project in the recent list is (PLAT-8).
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
 pub enum RecentKind {
-    /// Saved under a name, in the projects folder.
+    /// Saved under a name, in the projects folder or where the person opened it from.
     Saved,
     /// Autosaved untitled: spilled to the untitled folder and left by an earlier quit or crash (PLAT-20).
     Untitled,
@@ -179,7 +179,7 @@ pub enum RecentKind {
 /// A project `session.recent` lists: `session.open` opens it.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct RecentProject<'i> {
-    /// Its path: a project file in the projects folder, or a folder under the untitled folder.
+    /// Its path: a project file, or a folder under the untitled folder.
     pub path: ProjectPath<'i>,
     /// Saved under a name, or autosaved untitled.
     pub kind: RecentKind,
@@ -787,7 +787,8 @@ pub trait SessionApi {
     fn untitled() -> MaxLen<RefVec<'i, UntitledInfo<'i>>, UNTITLED_MAX>;
 
     /// The projects to open again, newest first and at most [RECENT_MAX]: those saved in the projects folder and the
-    /// spilled untitled ones of `session.untitled`, each marked which it is (PLAT-8, PLAT-20). Empty without a disk.
+    /// spilled untitled ones of `session.untitled`, each marked which it is (PLAT-8, PLAT-20). A person also gets those they
+    /// opened from elsewhere. Empty without a disk.
     #[effect(read)]
     fn recent() -> MaxLen<RefVec<'i, RecentProject<'i>>, RECENT_MAX>;
 
