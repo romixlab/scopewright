@@ -7,7 +7,7 @@ use crate::span::as_read;
 use egui::{Ui, Vec2, vec2};
 use eventfull_export_picture::{PICTURE_SIDE_MAX, PictureSize};
 use std::path::PathBuf;
-use sw_panels::Api;
+use sw_panels::{Api, Failed};
 use ve_theme::Tokens;
 use ve_theme::props::{PathField, PropertyRow, ScalarField, Segmented, hint};
 
