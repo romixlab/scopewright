@@ -1,6 +1,6 @@
 //! What a person adds to the plot of a table: curves of other tables, and how each curve is lifted.
 
-use eventfull_dataset::Unit;
+use eventfull_dataset::{Columns, Unit};
 use eventfull_dataset_view::{Drawn, Side};
 
 /// The most curves of other tables in one plot.
@@ -9,6 +9,12 @@ pub const ADDED_MAX: usize = 16;
 /// The path of a table without the folder that all of them lie in: `runs/cold` for `data/runs/cold`.
 pub fn table_name(path: &str) -> &str {
     path.strip_prefix("data/").unwrap_or(path)
+}
+
+/// The unit of the column of numbers `name` among `columns`; none where there is no such column.
+pub fn unit_of(columns: &Columns, name: &str) -> Unit {
+    let column = columns.find_number(name).and_then(|at| columns.get(at));
+    column.map(|column| column.unit.clone()).unwrap_or_default()
 }
 
 /// How a curve is drawn away from its values: scaled, then shifted. The values themselves never change.

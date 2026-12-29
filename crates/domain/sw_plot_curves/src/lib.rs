@@ -4,6 +4,7 @@
 //! - [Axes]: which table and which column an axis takes, and why not;
 //! - [arrange]: the tables as the plot of eventfull reads them. It draws each curve from each table by the same column
 //!   names, so each table gets a view with all of them, empty where a curve is of another table;
+//! - [Plan]: all of that for one plot, with the changes a person makes ([Edit]);
 //! - [Laid::level]: the scales that make the curves equally high, the shifts that stack them;
 //! - [to_keep] and [from_kept]: the whole plot as a layout keeps it.
 //!
@@ -14,10 +15,12 @@ mod curves;
 mod keep;
 mod laid;
 mod level;
+mod plan;
 mod view;
 
 pub use axes::Axes;
-pub use curves::{ADDED_MAX, Added, Curves, Lift, Which, table_name};
+pub use curves::{ADDED_MAX, Added, Curves, Lift, Which, table_name, unit_of};
 pub use keep::{KEPT_BYTES_MAX, NotAPlot, from_kept, to_keep};
 pub use laid::{Arranged, Found, Laid, LaidCurve, LaidTable, Standing, arrange};
 pub use level::{Level, Leveled};
+pub use plan::{Edit, Plan};

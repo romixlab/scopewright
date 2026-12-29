@@ -4,7 +4,8 @@ use eventfull_dataset::{Column, ColumnIndex, Columns, Conditions, HeldTable, Mem
 use eventfull_dataset_view::{Across, AxisLook, CurveSpec, Drawn, PlotData, PlotSpec, Scale, Side, Table, ValueRange};
 use std::sync::Arc;
 use sw_plot_curves::{
-    ADDED_MAX, Added, Arranged, Axes, Curves, Found, Laid, Level, Lift, NotAPlot, Standing, Which, arrange, from_kept, to_keep,
+    ADDED_MAX, Added, Arranged, Axes, Curves, Edit, Found, KEPT_BYTES_MAX, Laid, Level, Lift, NotAPlot, Plan, Standing, Which, arrange,
+    from_kept, to_keep,
 };
 
 const COLD: &str = "data/runs/cold";
@@ -239,7 +240,7 @@ fn a_document_that_is_no_plot_is_refused_in_words() {
     assert!(matches!(from_kept(r#"{"plot":2,"curves":7}"#), Err(NotAPlot::Later)));
     let flat = r#"{"plot":1,"curves":[{"column":"output","side":"left","look":"line","factor":0}]}"#;
     assert!(matches!(from_kept(flat), Err(NotAPlot::Value(_))));
-    assert!(matches!(from_kept(&" ".repeat(70_000)), Err(NotAPlot::TooLong)));
+    assert!(matches!(from_kept(&" ".repeat(KEPT_BYTES_MAX + 1)), Err(NotAPlot::TooLong)));
     // one of an app that knew no scale
     let short = r#"{"plot":1,"across":"level","curves":[{"column":"output","side":"left","look":"line"}]}"#;
     assert_eq!(from_kept(short).expect("read"), (spec(), Curves::default()));
@@ -267,4 +268,100 @@ fn a_lift_is_told_in_words() {
     for (factor, shift) in [(0.0, 0.0), (-1.0, 0.0), (f64::NAN, 0.0), (1.0, f64::INFINITY)] {
         assert_eq!(Lift::new(factor, shift), None);
     }
+}
+
+/// A plan of `all`, laid out over [own] and [cold].
+fn plan(all: Curves) -> Plan {
+    let mut plan = Plan::of(all);
+    plan.arrange(&own(), &spec(), find);
+    plan
+}
+
+#[test]
+fn a_plan_adds_changes_and_takes_out_a_curve() {
+    let mut spec = spec();
+    spec.left.range = Some(ValueRange { lo: 0.0, hi: 1.0 });
+    let mut plan = plan(Curves::default());
+    let mut curve = added(COLD, "output", Side::Left);
+    assert!(plan.apply(Edit::Add(curve.clone()), &mut spec).is_none());
+    assert_eq!(spec.left.range, None, "the axis fits the new curve");
+    assert_eq!(plan.tables(), [COLD]);
+    assert!(plan.arrange(&own(), &spec, find).is_some());
+    assert_eq!(plan.standing(0), &Standing::Drawn);
+    assert_eq!(plan.across_of(0), Some("drive"));
+    assert_eq!(plan.laid_spec(&spec).curves.len(), 2);
+    curve.is_hidden = true;
+    plan.apply(Edit::Change(0, curve), &mut spec);
+    assert!(plan.arrange(&own(), &spec, find).is_none(), "the own table alone is drawn as it is");
+    assert_eq!(plan.standing(0), &Standing::Hidden);
+    assert_eq!(plan.laid_spec(&spec), spec);
+    plan.apply(Edit::Remove(0), &mut spec);
+    assert!(plan.curves().is_empty());
+}
+
+#[test]
+fn a_plan_levels_the_curves_it_was_asked_for_and_puts_them_back() {
+    let mut spec = spec();
+    let mut plan = plan(curves(vec![added(COLD, "output", Side::Left)]));
+    assert_eq!(plan.level_off(Level::Stack, &spec), None);
+    let (of, level) = plan.apply(Edit::Level(Level::SameHeight), &mut spec).expect("it reads the tables");
+    let leveled = of.level(level).expect("read");
+    assert!(plan.level(&of, Ok(leveled.clone()), &mut spec));
+    assert_eq!(plan.curves().lift(&Which::Added(0)), lift(4.0, 0.0));
+    plan.arrange(&own(), &spec, find);
+    assert!(!plan.level(&of, Ok(leveled), &mut spec), "the curves changed since it was asked");
+    plan.apply(Edit::Reset, &mut spec);
+    assert!(!plan.curves().has_lifts());
+}
+
+#[test]
+fn a_plan_says_why_nothing_is_levelled() {
+    let mut spec = spec();
+    let alone = plan(Curves::default());
+    assert!(alone.level_off(Level::SameHeight, &spec).is_some_and(|why| why.contains("no axis has two curves")));
+    let two = plan(curves(vec![added(COLD, "output", Side::Left)]));
+    spec.left.scale = Scale::Log;
+    assert!(two.level_off(Level::Stack, &spec).is_some_and(|why| why.contains("log axis")));
+    assert_eq!(two.level_off(Level::SameHeight, &spec), None);
+}
+
+#[test]
+fn a_plan_keeps_what_differs_from_the_first_plot() {
+    let own = own();
+    let first = PlotSpec::first(own.columns()).expect("two columns");
+    let mut plan = plan(Curves::default());
+    plan.keep(&first, own.columns());
+    assert_eq!(plan.kept(), "");
+    plan.apply(Edit::Add(added(HOT, "output", Side::Left)), &mut first.clone());
+    plan.arrange(&own, &first, find);
+    assert_eq!(plan.left_out(), ["runs/hot, output is not drawn. Its table is gone from the project."]);
+    plan.keep(&first, own.columns());
+    let mut again = Plan::default();
+    assert_eq!(again.read(plan.kept()), Some(first));
+    assert_eq!(again.curves(), plan.curves());
+}
+
+#[test]
+fn a_document_that_cannot_be_read_stays_until_the_plot_is_changed() {
+    let own = own();
+    let mut plan = Plan::default();
+    assert_eq!(plan.read(r#"{"plot":2}"#), None);
+    plan.keep(&spec(), own.columns());
+    assert_eq!(plan.kept(), r#"{"plot":2}"#);
+    assert!(plan.left_out()[0].contains("a later version of the app wrote it"));
+    plan.changed(&spec());
+    plan.keep(&spec(), own.columns());
+    assert_ne!(plan.kept(), r#"{"plot":2}"#);
+    assert!(plan.left_out().is_empty());
+}
+
+#[test]
+fn a_lift_goes_with_the_curve_that_leaves() {
+    let mut all = Curves::default();
+    all.set_lift(&Which::Own("output".to_owned()), lift(2.0, 0.0));
+    let mut plan = plan(all);
+    plan.changed(&spec());
+    assert!(plan.curves().has_lifts());
+    plan.changed(&PlotSpec::default());
+    assert!(!plan.curves().has_lifts());
 }

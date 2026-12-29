@@ -6,7 +6,7 @@ use serde::{Deserialize, Serialize};
 use std::fmt;
 
 /// The longest document of a plot that is read, in bytes.
-pub const KEPT_BYTES_MAX: usize = 64 * 1024;
+pub const KEPT_BYTES_MAX: usize = 256 * 1024;
 /// The version of the document. A later one is refused and kept as it is.
 const VERSION: u32 = 1;
 

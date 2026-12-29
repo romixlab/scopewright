@@ -1,7 +1,7 @@
 //! The tables of a plot as they are read: each with every curve, its own ones lifted, the others empty.
 
 use crate::axes::Axes;
-use crate::curves::{Added, Curves, Lift, Which, table_name};
+use crate::curves::{Added, Curves, Lift, Which};
 use crate::view::{Cells, View};
 use eventfull_dataset::{Column, Columns, DatasetError, Role, TableSource, Unit};
 use eventfull_dataset_view::{CurveSpec, PlotSpec, Side};
@@ -37,6 +37,19 @@ pub enum Standing {
     Gone,
     /// It can't be drawn, as a sentence that says why.
     Off(String),
+}
+
+impl Standing {
+    /// What the legend adds to the name of the curve, and the sentence that says why it is not drawn.
+    pub fn said(&self) -> (&'static str, Option<&str>) {
+        match self {
+            Self::Drawn => ("", None),
+            Self::Hidden => (", hidden", Some("It is hidden. Its menu shows it again.")),
+            Self::Opening => (", opening", Some("Its table is being opened.")),
+            Self::Gone => (", gone", Some("Its table is gone from the project. A table at the same path brings it back.")),
+            Self::Off(why) => (", not drawn", Some(why)),
+        }
+    }
 }
 
 /// A table of a plot.
@@ -93,6 +106,25 @@ impl Laid {
         self.tables.len() == 1 && self.curves.iter().all(|curve| curve.lift.is_none())
     }
 
+    /// Whether the column `column` of the own table is drawn away from its values.
+    pub fn is_lifted(&self, column: &str) -> bool {
+        let mut own = self.curves.iter().filter(|curve| curve.added.is_none());
+        own.any(|curve| curve.column == column && !curve.lift.is_none())
+    }
+
+    /// Whether the table `table` has the curve `curve`.
+    pub fn draws(&self, table: usize, curve: usize) -> bool {
+        self.curves.get(curve).is_some_and(|curve| curve.table == table)
+    }
+
+    /// The place of the curve `curve` among all that a person chose, also those that are not drawn: its colour stays while
+    /// others are hidden.
+    pub fn place_of(&self, curve: usize) -> usize {
+        let own = || self.curves.iter().filter(|curve| curve.added.is_none()).count();
+        let added = self.curves.get(curve).and_then(|curve| curve.added);
+        added.map_or(curve, |place| own() + place)
+    }
+
     /// Whether both draw the same curves from the same tables.
     pub fn is_same(&self, other: &Self) -> bool {
         let is_one = |(a, b): (&LaidTable, &LaidTable)| a.path == b.path && a.across == b.across && Arc::ptr_eq(&a.plain, &b.plain);
@@ -130,7 +162,7 @@ pub fn arrange(own: &Arc<dyn TableSource>, spec: &PlotSpec, curves: &Curves, fin
             }
         };
         axes.stand(added.side, &unit);
-        let key = free(&mut taken, &format!("{}, {}", table_name(&added.table), added.column));
+        let key = free(&mut taken, &added.name());
         specs.push(CurveSpec { column: key.clone(), side: added.side, drawn: added.drawn });
         laid.push(LaidCurve {
             table: tables.len(),
