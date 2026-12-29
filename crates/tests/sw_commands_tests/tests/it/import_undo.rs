@@ -144,18 +144,19 @@ async fn the_same_file_twice_is_two_undos() {
     assert_eq!(shown(&bench).await, one, "and it comes back alone");
 }
 
-/// The person renames a tape while a file is read: both stand, each with an undo of its own.
+/// The person renames a tape and removes another file while a file is read: all of it stands, and the import and the
+/// removal have an undo each. A name is no step of the history.
 #[tokio::test(start_paused = true)]
 async fn an_edit_while_a_file_is_read_keeps_its_own_undo() {
     let bench = Bench::new();
     let cx = Bench::person();
     let file = wav(&bench, "take.wav", (2, 1_000));
     let first = on_its_own(&bench, &file).await;
+    let other = on_its_own(&bench, &file).await;
     let name = async |bench: &Bench| {
         let tapes = bench.served.session().tapes().list(&Bench::person()).await.expect("the tapes");
         tapes.iter().find(|tape| tape.tape == first.tape).expect("listed").name.to_string()
     };
-    let old = name(&bench).await;
     let tapes = bench.served.session();
     let opened = tapes.tapes().open_sound(&cx, path(&file), None, true).await.expect("opened");
     tapes
@@ -163,13 +164,16 @@ async fn an_edit_while_a_file_is_read_keeps_its_own_undo() {
         .rename(&cx, first.tape, crate::session::name("bench 1"))
         .await
         .expect("renamed meanwhile");
+    tapes.tapes().remove_file_run(&cx, other.run).await.expect("removed meanwhile");
     let second = bench.read(opened).await;
-    assert_eq!(name(&bench).await, "bench 1", "the edit stands");
+    let has = async |run: RunId| shown(&bench).await.iter().any(|(_, runs)| runs.iter().any(|(shown, ..)| *shown == run));
+    assert_eq!((has(second.run).await, has(other.run).await), (true, false), "both stand");
+    assert_eq!(name(&bench).await, "bench 1", "and the name");
     undo(&bench).await;
-    assert!(shown(&bench).await.iter().all(|(tape, _)| *tape != second.tape), "the file went");
-    assert_eq!(name(&bench).await, "bench 1", "the edit stays");
+    assert_eq!((has(second.run).await, has(other.run).await), (false, false), "the file went alone");
     undo(&bench).await;
-    assert_eq!(name(&bench).await, old, "then the edit");
+    assert!(has(other.run).await, "then the removal");
+    assert_eq!(name(&bench).await, "bench 1", "the name stays");
 }
 
 /// A file that was removed is hidden, not deleted.
@@ -254,7 +258,11 @@ async fn a_crash_half_way_leaves_nothing_after_a_new_start() {
     bench.served.session().project().save_as(&cx, project_at(&project)).await.expect("saved");
     let before = shown(&bench).await;
     let (from, to) = (project.clone(), crashed.clone());
-    bench.commands.use_importer(worker(move || std::fs::copy(&from, &to).is_ok()));
+    // once: the copy is the project in front later
+    let copied = Arc::new(AtomicBool::new(false));
+    bench
+        .commands
+        .use_importer(worker(move || copied.swap(true, Ordering::Relaxed) || std::fs::copy(&from, &to).is_ok()));
     let long = long(&bench);
     let half = sound(&bench, &long, Some(ZERO)).await;
     assert_ne!(shown(&bench).await, before, "here it came to its end");

@@ -235,6 +235,8 @@ fn raw_samples_are_taken_in_as_a_sound_by_their_settings() {
     h.event(egui::Event::Text("2".to_owned()));
     until(&mut h, "it is looked at as two", |h| says(h, "0.5 s, 48000 Hz, 2 channels, 16-bit"));
     until(&mut h, "it can be added", |h| !is_off(h, "Add the sound"));
+    // the window grew with what was found, and its buttons move with it
+    h.run_steps(2);
     h.get_by_label("Add the sound").click();
     until(&mut h, "it is told", |h| says(h, "Opened tone.raw"));
     assert!(h.query_by_label("Import tone.raw").is_none(), "the window is gone");

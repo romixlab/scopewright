@@ -110,11 +110,12 @@ fn count_anew() {
     std::fs::write("/proc/self/clear_refs", "5").expect("the system counts anew");
 }
 
-/// A file 16 times as long takes no more memory of the app: its samples go from the program to the disk.
+/// A file three times as long takes no more memory of the app: its samples go from the program to the disk. Both files are
+/// larger than what the store keeps of a run in memory, 64 MiB of its samples.
 #[cfg(target_os = "linux")]
 #[test]
 fn the_memory_of_the_app_does_not_grow_with_the_file() {
-    let held = [8, 128].map(|blocks| {
+    let held = [128, 384].map(|blocks| {
         let root = tempfile::tempdir().expect("a folder");
         let app = app(root.path());
         let file = root.path().join("long.wav");
@@ -124,5 +125,5 @@ fn the_memory_of_the_app_does_not_grow_with_the_file() {
         most_held().get() >> 20
     });
     let [short, long] = held;
-    assert!(long < short + 48, "{long} MiB for 128 MiB of sound, {short} MiB for 8 MiB");
+    assert!(long < short + 48, "{long} MiB for 384 MiB of sound, {short} MiB for 128 MiB");
 }
