@@ -89,8 +89,9 @@ fn a_table_that_the_session_refuses_is_told() {
     let tasks = Arc::new(SettledTasks::new());
     let limits = Limits { memory_full: MemoryFull::DropOldest, ..Limits::default() };
     let commands = Commands::within(actors, clock, tasks.clone(), [7; 16], limits).expect("a session");
-    let sound = opened_in(&commands, dir.path(), RATE, &crackling());
-    let mut h = harness_of(TestSession::settled(commands, tasks), TimelinePanel::default());
+    let session = TestSession::settled(commands, tasks);
+    let sound = opened_in(&session, dir.path(), RATE, &crackling());
+    let mut h = harness_of(session, TimelinePanel::default());
     settle(&mut h);
     open_selection(&mut h, sound);
     choose(&mut h, "Make a table \u{23f5}");
