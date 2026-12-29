@@ -50,7 +50,7 @@ pub(crate) type Go<'a> = &'a dyn Fn(Progress) -> ControlFlow<()>;
 pub type GoOn<'a> = &'a dyn Fn(Option<Ppm<u32>>) -> ControlFlow<()>;
 
 /// Whether the session of `host` still has the project of `store` open.
-fn is_open(host: &dyn ImportHost, store: &Arc<Store>) -> bool {
+pub(crate) fn is_open(host: &dyn ImportHost, store: &Arc<Store>) -> bool {
     Arc::ptr_eq(&host.store(), store)
 }
 
