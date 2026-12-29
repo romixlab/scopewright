@@ -7,6 +7,7 @@
 mod columns;
 mod marks;
 mod matched;
+mod ratios;
 mod sample;
 mod summary;
 #[cfg(test)]
