@@ -1,11 +1,12 @@
 //! Opus and Vorbis files written on a track and read back as sound.
 
-use crate::{START, all, written};
+use crate::{START, all, format, written};
 use core::error::Error as _;
 use eventfull_time::Tick;
 use std::io::Cursor;
 use std::path::PathBuf;
-use sw_sound::{Encoding, SoundError, SoundRead as _};
+use sw_items::sound::SampleFormat;
+use sw_sound::{SoundError, SoundRead as _};
 use sw_sound_files::SoundFile;
 use sw_sound_testkit::ogg;
 
@@ -20,7 +21,7 @@ fn put(dir: &std::path::Path, name: &str, bytes: &[u8]) -> PathBuf {
 fn an_opus_file_reads_back_at_its_rate_and_length() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let (opened, mut sound) = written(&put(dir.path(), "tone.opus", ogg::STEREO_OPUS));
-    assert_eq!(opened.encoding, Encoding::Float32);
+    assert_eq!(format(&opened), Some(SampleFormat::Float32));
     assert_eq!(
         (opened.span.start(), opened.span.end()),
         (START, Tick(START.0 + 250_000_000)),
@@ -62,11 +63,8 @@ fn a_sound_opens_from_memory_and_says_what_is_missing_once_read() {
 
     let dir = tempfile::tempdir().expect("a scratch folder");
     let cut = put(dir.path(), "cut.opus", ogg::LONG_OPUS.get(..last).expect("within the file"));
-    let captures = sw_capture::Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let mut capture = captures.begin(1).expect("a run");
-    let mut file = sw_sound::open_path(&cut).expect("a cut file opens");
-    sw_sound::write(&mut capture, &mut file, "cut.opus", START).expect("its good part is written");
-    assert_eq!(file.missing().as_deref(), Some("its end may be missing"));
+    let (cut, _) = written(&cut);
+    assert_eq!(cut.missing.as_deref(), Some("its end may be missing"));
 }
 
 #[test]

@@ -4,7 +4,8 @@ use super::{START, wav};
 use eventfull_sound::{SoundRead, SoundStream};
 use eventfull_time::{Tick, TickSpan};
 use sw_capture::Captures;
-use sw_sound::{LaneSound, write};
+use sw_sound::LaneSound;
+use sw_sound_import_testkit::take_in;
 
 /// Samples in each clip: a hundredth of a second.
 const SAMPLES: usize = 1_920;
@@ -23,10 +24,8 @@ fn two_runs_at(dir: &std::path::Path, (first, second): (i64, i64), at: Tick) -> 
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
     let mut tracks = Vec::new();
     for (run, name, value, at) in [(1, "first.wav", first, START), (2, "second.wav", second, at)] {
-        let mut capture = captures.begin(run).expect("a run");
-        let mut file = sw_sound::open_path(&wav(dir, name, 2, &[value; SAMPLES])).expect("the clip opens");
-        tracks.push(write(&mut capture, &mut file, "lane.wav", at).expect("the clip written").track);
-        capture.close().expect("the run closed");
+        let path = wav(dir, name, 2, &[value; SAMPLES]);
+        tracks.push(take_in(&captures, run, &path, ("lane.wav", at)).expect("the clip taken in").track);
     }
     assert_eq!(tracks.first(), tracks.last(), "both clips lie on one track");
     captures

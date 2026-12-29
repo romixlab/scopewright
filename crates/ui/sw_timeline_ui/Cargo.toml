@@ -104,6 +104,7 @@ sw_record_testkit = { workspace = true }
 sw_script = { workspace = true, features = ["test-support"] }
 # a look that a lane is shown by (SCR-12)
 sw_script_rhai = { workspace = true }
+sw_sound_import_testkit = { workspace = true }
 sw_sound_testkit = { workspace = true }
 sw_uart = { workspace = true }
 sw_ui_testkit = { workspace = true }

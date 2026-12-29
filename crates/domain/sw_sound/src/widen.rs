@@ -1,8 +1,7 @@
-//! Samples taken block by block from a sound file or a stored track, and converted to a wider type without losing a
+//! Samples taken block by block from a stored track, and converted to a wider type without losing a
 //! bit (FILE-10): a track widened for a file placed onto it keeps every sample of its runs.
 
 use crate::SoundError;
-use sw_sound_files::{SampleValue, SoundFile};
 
 /// Full scale of a 16-bit sample: 2^15.
 const FULL_16: f32 = 32_768.0;
@@ -69,17 +68,11 @@ impl Widen<f64> for f32 {
     }
 }
 
-/// Where a write takes its samples from, block by block, as `T`: a sound file, or the stored track of a run.
+/// Where a write takes its samples from, block by block, as `T`: the stored track of a run.
 pub(crate) trait Blocks<T> {
     /// Replaces `out` with the next block, the channels of each sample interleaved: the index of its first sample, or
     /// `None` past the last block. A block may be empty: there is more.
     fn next_block(&mut self, out: &mut Vec<T>) -> Result<Option<u64>, SoundError>;
-}
-
-impl<T: SampleValue> Blocks<T> for SoundFile {
-    fn next_block(&mut self, out: &mut Vec<T>) -> Result<Option<u64>, SoundError> {
-        Ok(Self::next_block(self, out)?.map(|first| first.get()))
-    }
 }
 
 #[cfg(test)]

@@ -9,7 +9,8 @@ use std::path::Path;
 use std::sync::Mutex;
 use sw_capture::{Captures, SessionClock};
 use sw_session_host::lock::locked;
-use sw_sound::{SoundShape, Wait, write};
+use sw_sound::{SoundShape, Wait};
+use sw_sound_import_testkit::take_in;
 use sw_sound_testkit::Clip;
 use ww_si::Secs;
 
@@ -57,10 +58,7 @@ fn two_tracks(dir: &Path) -> Captures {
         Clip { rate: RATE, bytes: 2 }
             .wav(&path, &vec![value; seconds * RATE as usize])
             .expect("the clip written");
-        let mut capture = captures.begin(run).expect("a run");
-        let mut file = sw_sound::open_path(&path).expect("the clip opens");
-        write(&mut capture, &mut file, &name, Tick(0)).expect("written");
-        capture.close().expect("the run closed");
+        take_in(&captures, run, &path, (&name, Tick(0))).expect("the clip taken in");
     }
     captures
 }

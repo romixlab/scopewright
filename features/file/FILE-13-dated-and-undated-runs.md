@@ -5,7 +5,7 @@ status: wip
 summary: A run is dated, by its file or its device, or undated.
 code:
   - crates/domain/sw_sound/src/made.rs
-  - crates/domain/sw_sound/src/bext.rs
+  - crates/domain/sw_sound_reader/src/start.rs
   - crates/domain/sw_commands/src/onto.rs
   - crates/ui/sw_timeline_ui/src/onto.rs
   - crates/domain/sw_commands/src/session/mod.rs
@@ -36,7 +36,8 @@ related: [FILE-10]
 Zero is not a time, so an undated run never lands decades away from dated ones.
 
 - Done: a time before 1981 is a clock nobody set (Unix or FAT zero, GPS epoch) and counts as no date, in a header
-  and in a modified time alike (`sw_items::tape::DATED_FROM`, `sw_sound/src/made.rs`, `bext.rs`).
+  and in a modified time alike (`sw_items::tape::DATED_FROM`, `sw_sound/src/made.rs`,
+  `sw_sound_reader/src/start.rs`).
   `session.tapes.file_time` answers none for such a file, `FileTime` refuses it with `Undated`, and a drop on a
   lane shows "no date" (`sw_commands/src/onto.rs`, `sw_timeline_ui/src/onto.rs`). Tests: `sw_sound/tests/it`,
   `sw_commands_tests/tests/it/onto.rs`. A device's run is dated by the host's clock, but not when that clock reads

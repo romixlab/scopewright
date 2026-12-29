@@ -9,7 +9,8 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::path::Path;
 use std::sync::Arc;
 use sw_capture::Captures;
-use sw_sound::{LaneSound, Spawn, TimelineMix, endless_patience, write};
+use sw_sound::{LaneSound, Spawn, TimelineMix, endless_patience};
+use sw_sound_import_testkit::take_in;
 use sw_sound_testkit::Clip;
 
 const MS: i64 = 1_000_000;
@@ -32,10 +33,8 @@ fn lanes(dir: &Path, files: &[File<'_>]) -> Vec<LaneSound> {
         let channels = u16::try_from(file.values.len()).expect("few channels");
         let clip = Clip { rate: file.rate, bytes: 2 };
         clip.wav_channels(&path, channels, &file.values.repeat(frames)).expect("the clip written");
-        let mut capture = captures.begin(run).expect("a run");
-        let mut opened = sw_sound::open_path(&path).expect("the clip opens");
-        write(&mut capture, &mut opened, file.name, Tick(START.0 + file.start_ms * MS)).expect("written");
-        capture.close().expect("the run closed");
+        let at = Tick(START.0 + file.start_ms * MS);
+        take_in(&captures, run, &path, (file.name, at)).expect("the clip taken in");
     }
     LaneSound::all(&captures).expect("a read")
 }
@@ -199,6 +198,8 @@ fn the_same_lanes_again_change_nothing_and_one_less_does() {
             },
         ],
     );
+    // they come in the order of their tracks' ids, which says nothing of the files
+    lanes.sort_by_key(|lane| lane.info().length.map(|length| length.0));
     let mut mix = mix(lanes.clone());
     assert!(!mix.renew(lanes.clone()), "the same runs");
     let end = |mix: &TimelineMix| mix.reach().map(|reach| reach.now().span.end());

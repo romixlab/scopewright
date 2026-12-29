@@ -27,6 +27,7 @@ use sw_session_api::{
     EXPORT_TEXT_MAX, ExportPreviewOwned, ExportRefused, ExportWhatOwned, FFT_MAX, FFT_MIN, SpectrumExportOwned, SpectrumWindow,
 };
 use sw_sound::{SpectrumSettings, WindowKind};
+use sw_sound_import_testkit::take_in;
 use sw_sound_testkit::Clip;
 use ww_api::prelude::MaxLen;
 use ww_si::exact_units::Index;
@@ -105,12 +106,8 @@ impl Bench {
             .collect();
         Clip { rate: RATE, bytes: 2 }.wav_channels(&path, channels, &samples).expect("the clip written");
         let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
-        let mut capture = captures.begin(1).expect("a run");
-        let run = capture.id();
-        let mut file = sw_sound::open_path(&path).expect("the clip opens");
-        let track = sw_sound::write(&mut capture, &mut file, "tones.wav", START).expect("the clip on a track").track;
-        capture.close().expect("the run closed");
-        captures.show(run).expect("the run on the timeline");
+        let clip = take_in(&captures, 1, &path, ("tones.wav", START)).expect("the clip on a track");
+        let (run, track) = (clip.run, clip.track);
         Self { captures, track: TrackRef { run, track }, dir }
     }
 

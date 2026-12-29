@@ -125,6 +125,24 @@ async fn a_widened_track_gets_its_own_runs_back() {
     assert!(timeline.track(track.track).expect("the track").holes(None).is_empty(), "no run shows as missing");
 }
 
+/// What an agent opens is a step of the agent's history: its undo takes that alone, and the person's import stays.
+#[tokio::test(start_paused = true)]
+async fn an_agents_import_is_a_step_of_the_agent() {
+    let bench = Bench::new();
+    let file = wav(&bench, "take.wav", (2, 1_000));
+    on_its_own(&bench, &file).await;
+    let before = shown(&bench).await;
+    let agent = Bench::agent();
+    let opened = bench.served.session().tapes().open_sound(&agent, path(&file), None, true).await;
+    bench.read(opened.expect("opened")).await;
+    let after = shown(&bench).await;
+    assert_eq!(after.len(), before.len() + 1);
+    bench.served.session().history().undo(&agent).await.expect("undone");
+    assert_eq!(shown(&bench).await, before, "the person's stays");
+    bench.served.session().history().redo(&agent).await.expect("redone");
+    assert_eq!(shown(&bench).await, after);
+}
+
 /// The same file twice is two imports: each has its own run, and each its own undo.
 #[tokio::test(start_paused = true)]
 async fn the_same_file_twice_is_two_undos() {

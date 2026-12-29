@@ -195,4 +195,25 @@ mod tests {
         assert_eq!(read(&block), pairs[..4], "the last one is cut");
         assert!(read(&[0xff; 8]).is_empty(), "a length past the end");
     }
+
+    /// A tag as a comment block holds it.
+    fn counted(text: &str) -> Vec<u8> {
+        let len = u32::try_from(text.len()).expect("short");
+        [&len.to_le_bytes(), text.as_bytes()].concat()
+    }
+
+    #[test]
+    fn the_date_is_found_in_any_case_and_not_in_a_tag_cut_short() {
+        let date = |tag: &str, cut: usize| {
+            let mut block = [counted("sw"), 1_u32.to_le_bytes().to_vec(), counted("TITLE=take"), counted(tag)].concat();
+            block.truncate(block.len() - cut);
+            let mut tags = Tags::default();
+            read_tags(&block, &mut tags);
+            tags.into_list().into_iter().find(|(name, _)| name == "date").map(|(_, value)| value)
+        };
+        for tag in ["DATE=2026-12-17", "date=2026-12-17", "Date=2026-12-17"] {
+            assert_eq!(date(tag, 0).as_deref(), Some("2026-12-17"), "{tag}");
+        }
+        assert_eq!(date("DATE=2026-12-17", 3), None, "cut short");
+    }
 }

@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_session/src/file.rs
   - crates/domain/sw_capture/src/shown.rs
   - crates/domain/sw_sound/src/made.rs
-  - crates/domain/sw_sound/src/bext.rs
+  - crates/domain/sw_sound_reader/src/start.rs
   - crates/ui/sw_timeline_ui/src/onto.rs
   - crates/ui/sw_session_ui/src/open/placed.rs
   - crates/domain/sw_session/src/import.rs
@@ -31,7 +31,7 @@ at a time, or at the time the file says it was made. A new track stays a choice.
   (`sw_commands/src/onto.rs`, `sw_session/src/file.rs`, `sw_capture/src/shown.rs`).
 - Done: `session.tapes.file_time(path)` says when a file was made and from where: a Broadcast WAV `bext` chunk, a RIFF
   LIST INFO `ICRD`, a FLAC Vorbis comment `DATE`, else the file's modified time, which may be wrong
-  (`sw_sound/src/made.rs`, `sw_sound/src/bext.rs`).
+  (`sw_sound_reader/src/start.rs`, `sw_sound/src/made.rs`).
 - Done: `session.tapes.remove_file_run(run)` takes a file's run off the timeline, so a placed file can be placed again.
   Undo brings it back, so its bytes stay in the project file. Contract v33. Tests: `sw_commands_tests/tests/it/onto.rs`, `sw_sound/tests/it`.
 - Done: a file dragged over a sound lane shows its zones: the lane's body places it at the time under the pointer,

@@ -1,0 +1,22 @@
+[package]
+name = "sw_sound_import_testkit"
+description = "Sound files on a track of a store, taken in as the app takes them, for the tests of what reads a sound track back"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_capture = { workspace = true }
+sw_data = { workspace = true }
+sw_modules = { workspace = true }
+sw_readers = { workspace = true }
+sw_sound = { workspace = true }
+sw_sound_files = { workspace = true }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

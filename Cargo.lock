@@ -8819,6 +8819,7 @@ dependencies = [
  "sw_session_api",
  "sw_settings",
  "sw_sound",
+ "sw_sound_import_testkit",
  "sw_sound_testkit",
  "tempfile",
  "wire_weaver",
@@ -10590,6 +10591,7 @@ dependencies = [
  "sw_describe",
  "sw_items",
  "sw_sound_files",
+ "sw_sound_import_testkit",
  "sw_sound_testkit",
  "tempfile",
  "ww_api",
@@ -10651,6 +10653,19 @@ dependencies = [
  "exact_units",
  "logweaver_marks",
  "sw_devices",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_sound_import_testkit"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_capture",
+ "sw_data",
+ "sw_modules",
+ "sw_readers",
+ "sw_sound",
+ "sw_sound_files",
  "ww_si",
 ]
 
@@ -10830,6 +10845,7 @@ dependencies = [
  "sw_session_host",
  "sw_settings",
  "sw_sound",
+ "sw_sound_import_testkit",
  "sw_sound_testkit",
  "sw_uart",
  "sw_ui_testkit",

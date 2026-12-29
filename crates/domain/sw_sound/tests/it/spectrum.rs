@@ -3,7 +3,8 @@
 use super::{RATE, START, spectrogram::sine, wav};
 use eventfull_time::{Tick, TickSpan};
 use sw_capture::Captures;
-use sw_sound::{SpectrumSettings, spectrum, write};
+use sw_sound::{SpectrumSettings, spectrum};
+use sw_sound_import_testkit::take_in;
 use ww_si::Count;
 
 /// Past the samples it may read, a span is read in pieces: no more than allowed, the span whole, the tone at its bin.
@@ -12,11 +13,8 @@ fn a_span_past_the_samples_allowed_is_read_in_part_and_says_how_much() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = wav(dir.path(), "sine.wav", 2, &sine(RATE));
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
-    let mut capture = captures.begin(1).expect("a run");
-    let run = capture.id();
-    let mut file = sw_sound::open_path(&path).expect("the clip opens");
-    let track = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written").track;
-    capture.close().expect("the run closed");
+    let clip = take_in(&captures, 1, &path, ("sine.wav", START)).expect("the clip taken in");
+    let (run, track) = (clip.run, clip.track);
     let span = TickSpan::new(START, Tick(START.0 + 1_000_000_000)).expect("in order");
     let settings = |max| SpectrumSettings { samples_max: Count::new(max), ..SpectrumSettings::default() };
     let whole = spectrum(&captures, track, &[(run, span)], settings(u64::from(RATE))).expect("computed");

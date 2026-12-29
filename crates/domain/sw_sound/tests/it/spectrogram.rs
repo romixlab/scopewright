@@ -3,7 +3,8 @@
 use super::{RATE, START, wav};
 use eventfull_store::RunOptions;
 use sw_capture::Captures;
-use sw_sound::{EngineKind, SoundError, Spectrogram, SpectrogramSettings, SpectrogramThreads, write};
+use sw_sound::{EngineKind, SoundError, Spectrogram, SpectrogramSettings, SpectrogramThreads};
+use sw_sound_import_testkit::take_in;
 use ww_si::Count;
 
 /// The sine's period in samples: 12 kHz at [super::RATE].
@@ -59,11 +60,7 @@ fn a_sine_peaks_at_its_bin_over_batches() {
     let samples = RATE / 8;
     let path = wav(dir.path(), "sine.wav", 2, &sine(samples));
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let mut capture = captures.begin(1).expect("a run");
-    let input = capture.id();
-    let mut file = sw_sound::open_path(&path).expect("the clip opens");
-    let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
-    capture.close().expect("the run closed");
+    let clip = take_in(&captures, 1, &path, ("sine.wav", START)).expect("the clip taken in");
 
     let settings = SpectrogramSettings {
         engine: EngineKind::RustFft,
@@ -71,7 +68,7 @@ fn a_sine_peaks_at_its_bin_over_batches() {
     };
     let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
     let threads = SpectrogramThreads::new(2).expect("a pool of 2 threads");
-    let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
+    let begun = Spectrogram::begin(&captures, (clip.run, clip.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     let (run, track) = (spectrogram.run(), spectrogram.track());
     spectrogram.show().expect("shown");
@@ -103,11 +100,7 @@ fn a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = wav(dir.path(), "click.wav", 2, &sine(FFT / 4));
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let mut capture = captures.begin(1).expect("a run");
-    let input = capture.id();
-    let mut file = sw_sound::open_path(&path).expect("the clip opens");
-    let opened = write(&mut capture, &mut file, "click.wav", START).expect("the clip written");
-    capture.close().expect("the run closed");
+    let clip = take_in(&captures, 1, &path, ("click.wav", START)).expect("the clip taken in");
 
     let settings = SpectrogramSettings {
         engine: EngineKind::RustFft,
@@ -115,7 +108,7 @@ fn a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note() {
     };
     let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
     let threads = SpectrogramThreads::new(2).expect("a pool of 2 threads");
-    let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
+    let begun = Spectrogram::begin(&captures, (clip.run, clip.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
     spectrogram.show().expect("shown");
@@ -137,15 +130,11 @@ fn refused_settings_begin_no_run() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = wav(dir.path(), "sine.wav", 2, &sine(4096));
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let mut capture = captures.begin(1).expect("a run");
-    let input = capture.id();
-    let mut file = sw_sound::open_path(&path).expect("the clip opens");
-    let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
-    capture.close().expect("the run closed");
+    let clip = take_in(&captures, 1, &path, ("sine.wav", START)).expect("the clip taken in");
     let settings = SpectrogramSettings::stft(1000, 1000);
     let begun = Spectrogram::begin(
         &captures,
-        (input, opened.track),
+        (clip.run, clip.track),
         (settings, RunOptions::deterministic()),
         (None, SpectrogramThreads::caller()),
     );
@@ -173,18 +162,14 @@ fn sine_on(threads: usize) -> Vec<i16> {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = wav(dir.path(), "sine.wav", 2, &sine(RATE / 8));
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let mut capture = captures.begin(1).expect("a run");
-    let input = capture.id();
-    let mut file = sw_sound::open_path(&path).expect("the clip opens");
-    let opened = write(&mut capture, &mut file, "sine.wav", START).expect("the clip written");
-    capture.close().expect("the run closed");
+    let clip = take_in(&captures, 1, &path, ("sine.wav", START)).expect("the clip taken in");
     let settings = SpectrogramSettings {
         engine: EngineKind::RustFft,
         ..SpectrogramSettings::stft(FFT, FFT / 2)
     };
     let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
     let threads = SpectrogramThreads::new(threads).expect("a pool of that many threads");
-    let mut spectrogram = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads)).expect("begun");
+    let mut spectrogram = Spectrogram::begin(&captures, (clip.run, clip.track), (settings, options), (None, threads)).expect("begun");
     while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
     let (run, track) = (spectrogram.run(), spectrogram.track());
     spectrogram.finish().expect("closed");
@@ -212,11 +197,7 @@ fn stereo_peak(channel: u32) -> u32 {
         .wav_channels(&path, 2, &frames)
         .expect("the clip written");
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let mut capture = captures.begin(1).expect("a run");
-    let input = capture.id();
-    let mut file = sw_sound::open_path(&path).expect("the clip opens");
-    let opened = write(&mut capture, &mut file, "stereo.wav", START).expect("the clip written");
-    capture.close().expect("the run closed");
+    let clip = take_in(&captures, 1, &path, ("stereo.wav", START)).expect("the clip taken in");
     let settings = SpectrogramSettings {
         engine: EngineKind::RustFft,
         channel,
@@ -224,7 +205,7 @@ fn stereo_peak(channel: u32) -> u32 {
     };
     let options = RunOptions { nonce: 2, ..RunOptions::deterministic() };
     let threads = SpectrogramThreads::new(2).expect("a pool of 2 threads");
-    let begun = Spectrogram::begin(&captures, (input, opened.track), (settings, options), (None, threads));
+    let begun = Spectrogram::begin(&captures, (clip.run, clip.track), (settings, options), (None, threads));
     let mut spectrogram = begun.expect("begun");
     while !spectrogram.step(Count::new(4096)).expect("a batch").is_done() {}
     let (run, track) = (spectrogram.run(), spectrogram.track());
