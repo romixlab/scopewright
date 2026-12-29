@@ -114,13 +114,27 @@ impl core::error::Error for TrackError {
     }
 }
 
+/// What agents, scripts and analyses each added to a session.
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
+pub(crate) struct Used {
+    pub(crate) agents: Count<Byte, u64>,
+    pub(crate) scripts: Count<Byte, u64>,
+    pub(crate) analyses: Count<Byte, u64>,
+}
+
+impl core::fmt::Display for Used {
+    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
+        write!(f, "agents {}, scripts {}, analyses {}", mib(self.agents), mib(self.scripts), mib(self.analyses))
+    }
+}
+
 /// Scripts and agents added what they may to the session.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AddedFull {
     /// How much they may add.
     pub max: Count<Byte, u64>,
     /// What each of them holds of it.
-    pub(crate) used: crate::added::Used,
+    pub(crate) used: Used,
     /// The limit is a part of the RAM limit, as the session drops its oldest data.
     pub(crate) is_of_memory: bool,
 }

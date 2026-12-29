@@ -12,6 +12,8 @@ use crate::unsaved::Unsaved;
 use crate::who::{Doer, WhoTrack};
 use crate::why::{Stopped, Stops};
 use logweaver_marks::Text;
+use std::collections::BTreeSet;
+use std::sync::{Arc, Mutex};
 use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_api_types::{ActViewOwned, ActorId, RunId, SessionTime, TAPE_NAME_MAX, TapeId, TapeRun, TimeRange, TrackId, TrackRef};
 use sw_capture::{ActorDefOwned, Capture, CaptureError, Captures};
@@ -22,6 +24,9 @@ use ww_si::units::Byte;
 
 /// Most tapes a session holds at once: as many as `session.tapes.list` lists.
 pub const TAPES_MAX: usize = sw_session_api::TAPES_MAX;
+
+/// The names of the imports of files that write into a store now.
+pub(crate) type Running = Arc<Mutex<BTreeSet<String>>>;
 
 /// Which tape a new run joins.
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -65,7 +70,7 @@ pub struct Tapes {
     /// The id of the next tape, which also names it.
     pub(crate) next_tape: u32,
     /// Actors named in the store.
-    named: std::collections::BTreeSet<ActorId>,
+    named: BTreeSet<ActorId>,
     /// What changed since [Tapes::take_moved].
     pub(crate) moved: TapesMoved,
     /// The entries of comments, markers and edits no save has sealed yet.
@@ -83,7 +88,7 @@ pub struct Tapes {
     /// The tapes of the runs kept off the timeline, each with those alone ([crate::off]).
     pub(crate) off: Vec<Tape>,
     /// The imports that write into the store.
-    pub(crate) running: crate::import::Running,
+    pub(crate) running: Running,
 }
 
 impl core::fmt::Debug for Tapes {
@@ -107,7 +112,7 @@ impl Tapes {
             current: None,
             recording: None,
             next_tape: 1,
-            named: std::collections::BTreeSet::new(),
+            named: BTreeSet::new(),
             moved: TapesMoved::default(),
             unsaved: None,
             unwritten: false,
@@ -116,7 +121,7 @@ impl Tapes {
             clips: std::collections::BTreeMap::new(),
             added: crate::added::Added::default(),
             off: Vec::new(),
-            running: crate::import::Running::default(),
+            running: Running::default(),
         }
     }
 

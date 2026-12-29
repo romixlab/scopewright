@@ -12,11 +12,10 @@ use crate::items::{Editor, ItemError};
 use crate::off::refused;
 use crate::run::{Run, RunKind};
 use crate::tape_error::TapeError;
-use crate::tapes::{Joins, Tapes};
+use crate::tapes::{Joins, Running, Tapes};
 use eventfull_feed_store::StoreRecordings;
 use logweaver_marks::Text;
-use std::collections::BTreeSet;
-use std::sync::{Arc, Mutex, PoisonError};
+use std::sync::{Arc, PoisonError};
 use sw_api_types::eventfull_core::{CallOwned, ClockSpan, EntryRef, FactRef, RunRecordOwned, ShowPutsOwned, TypedItemOwned};
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId};
 use sw_capture::eventfull_store::{Aborted, PreparedPut, RunOptions, run_id};
@@ -26,9 +25,6 @@ use ww_api::prelude::MaxLen;
 
 /// What the name of every import of a file begins with, on the runs it writes.
 const IMPORT: &str = "scopewright.file.";
-
-/// The names of the imports that write into a store now.
-pub(crate) type Running = Arc<Mutex<BTreeSet<String>>>;
 
 /// What the next run of an import is written with.
 #[derive(Debug, Clone)]

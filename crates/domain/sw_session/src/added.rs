@@ -1,7 +1,7 @@
 //! How much scripts and agents add to a session (SCR-1): one budget for all of them, so that what they write never
 //! fills the disk, nor pushes a recording out of a store that drops its oldest data.
 
-use crate::tape_error::{AddedFull, mib};
+use crate::tape_error::{AddedFull, Used};
 use crate::tapes::Tapes;
 use std::collections::BTreeMap;
 use sw_api_types::RunId;
@@ -23,14 +23,6 @@ pub enum AddedBy {
     Analyses,
 }
 
-/// What each of [AddedBy] added.
-#[derive(Clone, Copy, Debug, Default, PartialEq, Eq)]
-pub(crate) struct Used {
-    agents: Count<Byte, u64>,
-    scripts: Count<Byte, u64>,
-    analyses: Count<Byte, u64>,
-}
-
 impl Used {
     /// All of it.
     fn sum(&self) -> Count<Byte, u64> {
@@ -44,12 +36,6 @@ impl Used {
             AddedBy::Scripts => &mut self.scripts,
             AddedBy::Analyses => &mut self.analyses,
         }
-    }
-}
-
-impl core::fmt::Display for Used {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        write!(f, "agents {}, scripts {}, analyses {}", mib(self.agents), mib(self.scripts), mib(self.analyses))
     }
 }
 
