@@ -10507,6 +10507,28 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_sound_reader"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_feed",
+ "eventfull_feed_api",
+ "eventfull_reader_module",
+ "eventfull_sound",
+ "eventfull_time",
+ "futures-lite",
+ "shrink_wrap",
+ "sw_items",
+ "sw_sound_files",
+ "sw_sound_testkit",
+ "symphonia-core",
+ "tempfile",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+ "ww_tape",
+]
+
+[[package]]
 name = "sw_sound_take"
 version = "0.37.0-beta.2"
 dependencies = [

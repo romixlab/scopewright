@@ -1,0 +1,47 @@
+[package]
+name = "sw_sound_reader"
+description = "The readers of sound files, WAV, FLAC, MP3, M4A and more, and of raw samples, as a module behind the reader contract"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+# The settings are wire types: their models go into the shape of the module
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[dependencies]
+eventfull_reader_module = { workspace = true }
+# the rate and channels of raw samples
+eventfull_sound = { workspace = true }
+# the clock of a recording, which runs at the rate of its file
+eventfull_time = { workspace = true, features = ["std", "shrink_wrap"] }
+# the settings as wire types
+shrink_wrap = { workspace = true, features = ["std"] }
+# what a file says of itself as an item (FILE-6), with its definition
+sw_items = { workspace = true, features = ["std"] }
+# all that is known of the formats
+sw_sound_files = { workspace = true }
+# what a sound file is read from
+symphonia-core = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+# rates, bytes, samples and times in types
+ww_si = { workspace = true, features = ["std", "counting", "dimensionless", "information", "time"] }
+# the definition of the track
+ww_tape = { workspace = true, features = ["std"] }
+
+[dev-dependencies]
+# a carrier in memory for the samples of a recording
+eventfull_feed = { workspace = true, features = ["fakes"] }
+eventfull_feed_api = { workspace = true, features = ["std"] }
+futures-lite = { workspace = true }
+# sounds of every format, made or by an encoder
+sw_sound_testkit = { workspace = true }
+tempfile = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

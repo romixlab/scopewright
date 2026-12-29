@@ -352,6 +352,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [FILE-20 Export as Arrow](features/file/FILE-20-arrow-export.md): Samples and events are written as an Arrow file with stored numbers, scale, unit, runs and gaps, for Polars and pandas.
 - 🧪 [FILE-21 Export from the command line](features/file/FILE-21-export-command.md): `scopewright export` writes a track of a project, from its file or open in the app, as a file or to a pipe.
 - 🧪 [FILE-22 More sound formats](features/file/FILE-22-more-sound-formats.md): MP3, M4A and MP4, AIFF, CAF, Wave64 and RF64 files open as WAV and FLAC files do, read in pure Rust.
+- 🚧 [FILE-23 Sound files as a module of readers](features/file/FILE-23-sound-reader-module.md): Sound files of every format, and raw samples, are read by a module behind the reader contract, as recordings.
 
 ## Data of a project (`DATA`)
 
