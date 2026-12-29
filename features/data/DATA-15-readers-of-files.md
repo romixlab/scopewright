@@ -8,6 +8,7 @@ code:
   - crates/domain/sw_import_csv/src
   - crates/ui/sw_import_ui/src/window/file
   - crates/domain/sw_data/src/import
+  - crates/product/sw_worker/src/import.rs
   - crates/domain/sw_imports/src
   - crates/domain/sw_commands/src/data_import.rs
   - crates/product/scopewright/src/data_import.rs
@@ -27,6 +28,9 @@ A reader never opens a file: it asks for bytes at an offset, in a process of its
 files and no network; elsewhere its memory and time are limited.
 
 - Done: what a reader offers and what a file holds, as types (`import/opened.rs`).
+- Done: the app's own readers run in the worker's program as a module, asked over the same link as a program of the person's.
+  The process is confined first, then the link opens over its two pipes. On the web the readers run in place.
+- Left: the recordings of a file, whose samples come over the feed of that link.
 - Done: who takes a file. The first bytes go before the extension, and where two fit the person chooses.
 - Done: bytes at an offset, progress, cancel and the limit of the disk. A reader that dies leaves nothing half.
 - Done: a program with the network gets a file only once the person chose it, and a look can be stopped.

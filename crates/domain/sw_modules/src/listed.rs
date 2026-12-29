@@ -40,6 +40,7 @@ pub struct Listed<M: ?Sized, I> {
     pub offers: Vec<I>,
     /// Its settings groups, which the offers name by id.
     pub groups: Vec<SettingsGroupOwned>,
+    shape: Arc<ShapeOwned>,
     start: Arc<Start<M>>,
 }
 
@@ -53,6 +54,7 @@ impl<M: ?Sized, I: Clone> Clone for Listed<M, I> {
             has_network: self.has_network,
             offers: self.offers.clone(),
             groups: self.groups.clone(),
+            shape: Arc::clone(&self.shape),
             start: Arc::clone(&self.start),
         }
     }
@@ -86,7 +88,7 @@ impl<M: ?Sized, I> Listed<M, I> {
     }
 
     fn new(shape: ShapeOwned, offers: Vec<I>, is_program: bool, start: Arc<Start<M>>) -> Self {
-        let ShapeOwned { module: id, label, version, groups, .. } = shape;
+        let ShapeOwned { module: id, label, version, groups, .. } = shape.clone();
         Self {
             id,
             label,
@@ -95,8 +97,14 @@ impl<M: ?Sized, I> Listed<M, I> {
             has_network: false,
             offers,
             groups,
+            shape: Arc::new(shape),
             start,
         }
+    }
+
+    /// All that it says of itself, which one that runs must say too.
+    pub fn shape(&self) -> &ShapeOwned {
+        &self.shape
     }
 
     /// Starts one, for one piece of work that the person did not ask for by hand.

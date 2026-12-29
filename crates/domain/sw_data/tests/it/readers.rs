@@ -5,6 +5,7 @@
 
 #![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 
+use crate::served::serve_module;
 use core::cell::Cell;
 use core::future::pending;
 use core::ops::ControlFlow;
@@ -20,20 +21,20 @@ use eventfull_table_api::{
     CellsOwned, ColumnOwned, ConditionOwned, ConditionValueOwned, JobErrorOwned, JobId, KindOwned, Role, Stored, ValuesOwned,
 };
 use eventfull_table_trial::{CountsSettings, Lie, LyingReaders, counts_file, faulty_readers};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::sync::atomic::{AtomicBool, AtomicU64, AtomicUsize, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::time::{Duration, Instant};
-use sw_data::import::message::{AnswerOwned, ReaderCallOwned, ReaderSaidOwned, RequestOwned, VERSION};
 use sw_data::import::{
     FIRST_ROWS_MAX, FileBytes, FileChange, ImportError, Imported, Importer, ModuleError, ModuleFault, Progress, ReadAs, ReaderId, Report,
-    Seen, SinkError, TableSink, serve, serve_module,
+    Seen, SinkError, TableSink,
 };
-use sw_link::frame;
 use sw_modules::{Listed, ReaderModule};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
-use ww_api::prelude::*;
+use wire_weaver::shrink_wrap::tail_bytes::TailBytes;
+use wire_weaver::shrink_wrap::{SerializeShrinkWrap, UVlq32};
+use ww_client_server::{Event, EventKind};
 use ww_si::units::Item;
 use ww_si::{Bytes, Index, Millis, Ppm};
 
@@ -59,16 +60,14 @@ fn program(like: &Module, make: impl Fn() -> Boxed + Send + Sync + 'static) -> R
 }
 
 /// The worker's side on a thread, with this module instead of the app's.
-fn worker(id: &'static str, make: fn() -> Boxed) -> Importer {
-    Importer::played_by(move |mut hears, mut says| {
-        serve_module(id, &*make(), &mut hears, &mut says).ok();
-    })
+fn worker(make: fn() -> Boxed) -> Importer {
+    Importer::played_by(move |hears, says| serve_module(Arc::from(make()), hears, says))
 }
 
 /// Each way a module of readers runs.
-fn ways(id: &'static str, like: &Module, make: fn() -> Boxed) -> [(&'static str, Importer, ReaderModule); 3] {
+fn ways(like: &Module, make: fn() -> Boxed) -> [(&'static str, Importer, ReaderModule); 3] {
     [
-        ("in the worker", worker(id, make), own(like, make)),
+        ("in the worker", worker(make), own(like, make)),
         ("in place", Importer::in_place(), own(like, make)),
         ("as a program", Importer::in_place(), program(like, make)),
     ]
@@ -318,7 +317,7 @@ fn fault_of(error: ImportError, label: &str) -> ModuleFault {
 
 #[test]
 fn a_file_is_offered_looked_at_and_taken_in_whichever_way_its_reader_runs() {
-    for (way, importer, module) in ways(TRIAL, &eventfull_table_trial::readers(), honest) {
+    for (way, importer, module) in ways(&eventfull_table_trial::readers(), honest) {
         let mut file = Memory::two_curves();
         let in_use = [module];
         let offered = importer.offers(&in_use, &file.head(), &unhurried).expect("a head");
@@ -413,7 +412,7 @@ fn a_reader_that_lies_ends_its_import_alone_and_lists_nothing() {
         (Lie::NotThere, || Box::new(LyingReaders::new(Lie::NotThere))),
     ];
     for (lie, make) in lying {
-        for (way, importer, module) in ways(TRIAL, &eventfull_table_trial::readers(), make) {
+        for (way, importer, module) in ways(&eventfull_table_trial::readers(), make) {
             let shelf = Shelf::default();
             let mut file = Memory::two_curves();
             let error = take((&importer, &module), &mut file, &[0, 1], &shelf, &go_on).expect_err("it lies");
@@ -430,7 +429,7 @@ fn a_reader_that_lies_ends_its_import_alone_and_lists_nothing() {
 #[test]
 fn a_faulty_reader_in_the_worker_is_named_whatever_it_does() {
     let module = own(&faulty_readers(), || Box::new(faulty_readers()));
-    let importer = worker(FAULTY, || Box::new(faulty_readers()));
+    let importer = worker(|| Box::new(faulty_readers()));
     let look = |importer: &Importer, reader: &str| {
         let mut file = Memory::two_curves();
         let error = importer.look(std::slice::from_ref(&module), &mut file, &faulty(reader)).expect_err("no reader");
@@ -810,7 +809,7 @@ fn a_file_that_changes_while_it_is_read_lists_nothing() {
     // long enough for several reads, however far a reader reads ahead
     let long: Vec<u16> = (0..60_000).collect();
     let file = || Memory::new(counts_file(&[("long", &long), ("short", &[7, 8, 9])], b""));
-    for (way, importer, module) in ways(TRIAL, &eventfull_table_trial::readers(), honest) {
+    for (way, importer, module) in ways(&eventfull_table_trial::readers(), honest) {
         let refused = |file: &mut Memory| {
             let shelf = Shelf::default();
             let error = take((&importer, &module), file, &[0, 1], &shelf, &go_on).expect_err("the file changed");
@@ -867,7 +866,7 @@ fn a_reader_that_finds_other_parts_than_were_seen_takes_nothing_in() {
 
 #[test]
 fn a_damaged_file_is_told_in_the_words_of_the_reader() {
-    for (way, importer, module) in ways(TRIAL, &eventfull_table_trial::readers(), honest) {
+    for (way, importer, module) in ways(&eventfull_table_trial::readers(), honest) {
         let mut file = Memory::two_curves();
         file.bytes.pop();
         let error = importer.look(&[module], &mut file, &counts()).expect_err("it is cut short");
@@ -1185,71 +1184,163 @@ fn a_head_that_is_none_is_refused() {
     }
 }
 
+/// The honest readers, whose process writes `bytes` past its link in the first call of a look.
+struct Spits {
+    honest: Module,
+    says: Mutex<io::PipeWriter>,
+    bytes: Vec<u8>,
+    /// It answers that call after it.
+    answers: bool,
+}
+
+impl Contract for Spits {
+    type Module<'a> = <Module as Contract>::Module<'a>;
+    type Feed<'a> = NoFeed;
+
+    fn module(&self) -> Self::Module<'_> {
+        Contract::module(&self.honest)
+    }
+
+    fn feed(&self) -> NoFeed {
+        NoFeed::default()
+    }
+
+    async fn recognise(&self, cx: &CallContext, head: FileHeadOwned) -> Called<RecognisedOwned> {
+        Contract::recognise(&self.honest, cx, head).await
+    }
+
+    async fn begin(&self, cx: &CallContext, request: ReadRequest) -> Called<JobId> {
+        // the link has answered all before, so nothing of it is mixed into this
+        self.says.lock().unwrap().write_all(&self.bytes).expect("the app reads");
+        if self.answers {
+            return Contract::begin(&self.honest, cx, request).await;
+        }
+        pending().await
+    }
+
+    async fn take(&self, cx: &CallContext, job: JobId) -> Called<StepOwned> {
+        Contract::take(&self.honest, cx, job).await
+    }
+
+    async fn give(&self, cx: &CallContext, job: JobId, bytes: Vec<u8>) -> Called<StepOwned> {
+        Contract::give(&self.honest, cx, job, bytes).await
+    }
+
+    async fn read(&self, cx: &CallContext, job: JobId, wanted: WantedOwned) -> Called<StepOwned> {
+        Contract::read(&self.honest, cx, job, wanted).await
+    }
+
+    async fn cancel(&self, cx: &CallContext, job: JobId) -> Result<(), Error> {
+        Contract::cancel(&self.honest, cx, job).await
+    }
+}
+
+/// What is wrong with a worker of the trial readers that `player` plays, in a look.
+fn fault_played(player: impl Fn(io::PipeReader, io::PipeWriter) + Send + Sync + 'static) -> ModuleFault {
+    let module = own(&eventfull_table_trial::readers(), honest);
+    let looked = Importer::played_by(player).look(&[module], &mut Memory::two_curves(), &counts());
+    fault_of(looked.expect_err("it says nonsense"), "Trial readers")
+}
+
+/// A worker of the trial readers that writes `bytes` past its link in the first call of a look, and then `answers` it or not.
+fn spitting(bytes: Vec<u8>, answers: bool) -> impl Fn(io::PipeReader, io::PipeWriter) + Send + Sync + 'static {
+    move |hears, says| {
+        let raw = Mutex::new(says.try_clone().expect("a second end"));
+        let spits = Spits {
+            honest: eventfull_table_trial::readers(),
+            says: raw,
+            bytes: bytes.clone(),
+            answers,
+        };
+        serve_module(Arc::new(spits), hears, says);
+    }
+}
+
+/// An answer without a byte in it to each call that may wait, of which the link takes the one that does.
+fn empty_answers() -> Vec<u8> {
+    let answer = |call| {
+        let event = Event {
+            seq: UVlq32(call),
+            result: Ok(EventKind::Value { data: TailBytes(&[]) }),
+        };
+        framed_message(event.to_ww_bytes(&mut [0; 16]).expect("an answer to send"))
+    };
+    (1..=127).flat_map(answer).collect()
+}
+
+/// `message` of a server as the link carries it.
+fn framed_message(message: &[u8]) -> Vec<u8> {
+    // the kind of what a server says, `Data2`
+    let mut frame = vec![2];
+    frame.extend(message);
+    framed(frame.len(), &frame)
+}
+
+/// A frame of the link that says it is of `len` bytes, with `bytes` in it.
+fn framed(len: usize, bytes: &[u8]) -> Vec<u8> {
+    let mut frame = u32::try_from(len).expect("a length").to_le_bytes().to_vec();
+    frame.extend(bytes);
+    frame
+}
+
 #[test]
 fn a_worker_that_says_nonsense_to_a_reader_is_ended() {
-    let says = |bytes: Vec<u8>| {
-        Importer::played_by(move |mut hears, mut says| {
-            frame::read(&mut hears).ok();
-            frame::write(&mut says, &bytes).ok();
+    let too_long = framed((4 << 20) + 2, &[0; 64]);
+    let wrong = [
+        ("no message", framed(3, &[0xff; 3])),
+        ("bytes of anything", vec![0xff; 64]),
+        ("too much", too_long.clone()),
+    ];
+    for (what, bytes) in wrong {
+        let fault = fault_played(move |mut hears, mut says| {
+            hears.read_exact(&mut [0]).expect("the app speaks first");
+            says.write_all(&bytes).ok();
             // it stays until the app ends it
             io::copy(&mut hears, &mut io::sink()).ok();
-        })
-    };
-    let answer = |answer: AnswerOwned| says(answer.to_ww_bytes_owned().expect("an answer to send"));
-    let cases = [
-        ("no message", says(vec![0xff; 2])),
-        ("more than a module may say", says(vec![0; (4 << 20) + 1])),
-        ("an answer of a text", answer(AnswerOwned::Ready)),
-        ("an answer to another call", answer(AnswerOwned::Reader { said: ReaderSaidOwned::Cancelled })),
+        });
+        assert!(matches!(fault, ModuleFault::Broke(_)), "{what} before the link: {fault:?}");
+    }
+    let wrong = [
+        ("bytes of anything", vec![0xff; 64]),
+        ("too much", too_long),
+        ("an answer that says nothing", empty_answers()),
     ];
-    let module = own(&eventfull_table_trial::readers(), honest);
-    for (what, importer) in cases {
-        let error = importer
-            .look(std::slice::from_ref(&module), &mut Memory::two_curves(), &counts())
-            .expect_err("it is none");
-        let fault = fault_of(error, "Trial readers");
-        assert!(matches!(fault, ModuleFault::Broke(_)), "{what}: {fault:?}");
+    for (what, bytes) in wrong {
+        let fault = fault_played(spitting(bytes, false));
+        assert!(matches!(fault, ModuleFault::Broke(_)), "{what} in a call: {fault:?}");
     }
-    let ends = Importer::played_by(|mut hears, mut says| {
-        frame::read(&mut hears).ok();
-        // a message of 100 bytes that breaks off after 3
-        says.write_all(&[100, 0, 0, 0, 1, 2, 3]).ok();
+    let fault = fault_played(|mut hears, mut says| {
+        hears.read_exact(&mut [0]).expect("the app speaks first");
+        // an answer that breaks off
+        says.write_all(b"WW").ok();
     });
-    let error = ends.look(&[module], &mut Memory::two_curves(), &counts()).expect_err("it ended");
-    assert!(matches!(fault_of(error, "Trial readers"), ModuleFault::Died(_)));
-}
-
-/// What the worker's side answers to `requests`.
-fn served(requests: &[RequestOwned]) -> Vec<AnswerOwned> {
-    let (mut input, mut output) = (Vec::new(), Vec::new());
-    for request in requests {
-        frame::write(&mut input, &request.to_ww_bytes_owned().unwrap()).unwrap();
-    }
-    serve(&mut input.as_slice(), &mut output).expect("the connection is good");
-    let mut output = output.as_slice();
-    let mut answers = Vec::new();
-    while let Some(answer) = frame::read(&mut output).unwrap() {
-        answers.push(AnswerOwned::from_ww_bytes_owned(&answer).unwrap());
-    }
-    answers
+    assert!(matches!(fault, ModuleFault::Died(_)), "{fault:?}");
+    // one that ends before it is asked anything
+    let fault = fault_played(|hears, says| drop((hears, says)));
+    assert!(matches!(fault, ModuleFault::Died(_)), "{fault:?}");
 }
 
 #[test]
-fn the_worker_serves_its_own_readers_and_no_other() {
-    let ask = |contract, module: &str| RequestOwned::Reader {
-        contract,
-        module: MaxLen::new(module.to_owned()).unwrap(),
-        call: ReaderCallOwned::Take { job: JobId(7) },
-    };
-    let own = ask(VERSION, sw_readers::MODULE);
-    let answers = served(&[own.clone(), own.clone()]);
-    assert_eq!(answers.len(), 2, "{answers:?}");
-    let no_job = AnswerOwned::Reader { said: ReaderSaidOwned::Refused { error: JobErrorOwned::NoJob } };
-    assert!(answers.iter().all(|answer| *answer == no_job), "{answers:?}");
-    for refused in [ask(VERSION + 1, sw_readers::MODULE), ask(VERSION, TRIAL)] {
-        let answers = served(&[refused, own.clone()]);
-        assert!(matches!(answers.as_slice(), [AnswerOwned::Refused { .. }]), "{answers:?}");
-    }
-    let answers = served(&[own, RequestOwned::End]);
-    assert!(matches!(answers.as_slice(), [_, AnswerOwned::Refused { .. }]), "{answers:?}");
+fn a_message_the_link_does_not_know_is_passed_over() {
+    // a later link may have more kinds of messages
+    let unknown = framed(3, &[0xff; 3]);
+    let in_use = [own(&eventfull_table_trial::readers(), honest)];
+    let answers = Importer::played_by(spitting(unknown.clone(), true));
+    answers.look(&in_use, &mut Memory::two_curves(), &counts()).expect("the call is answered");
+    // one that says nothing else is told as one that says nothing
+    let silent = Importer::played_by(spitting(unknown, false)).patience(SHORT);
+    let error = silent.look(&in_use, &mut Memory::two_curves(), &counts()).expect_err("no answer comes");
+    let fault = fault_of(error, "Trial readers");
+    assert!(matches!(fault, ModuleFault::Hangs { after } if after == SHORT), "{fault:?}");
+}
+
+#[test]
+fn a_worker_with_other_readers_gets_no_file() {
+    // a worker of another version of the app has readers that say something else of themselves
+    let module = own(&faulty_readers(), || Box::new(faulty_readers()));
+    let mut file = Memory::two_curves();
+    let error = worker(honest).look(&[module], &mut file, &faulty("idle")).expect_err("other readers");
+    assert!(error.to_string().contains("another version"), "{error}");
+    assert!(matches!(fault_of(error, "Faulty readers"), ModuleFault::Died(_)));
+    assert!(file.asked.is_empty(), "it got bytes of the file");
 }

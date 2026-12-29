@@ -135,6 +135,21 @@ pub(crate) mod killed {
             process_of(&self.0).is_some()
         }
 
+        /// What its process has open: each number, and what the system calls it.
+        pub(crate) fn open(&self) -> Vec<(u32, String)> {
+            let pid = process_of(&self.0).expect("the process runs");
+            let entries = std::fs::read_dir(format!("/proc/{pid}/fd")).expect("the process is of this user");
+            let mut open: Vec<_> = entries
+                .map(|entry| {
+                    let entry = entry.expect("an open file");
+                    let number = entry.file_name().to_str().and_then(|name| name.parse().ok()).expect("a number");
+                    (number, std::fs::read_link(entry.path()).expect("it stays open").to_string_lossy().into_owned())
+                })
+                .collect();
+            open.sort_unstable();
+            open
+        }
+
         /// Sees that its process is confined, where the system can do that, and kills it.
         pub(crate) fn kill(&self) {
             let pid = process_of(&self.0).expect("the process runs");

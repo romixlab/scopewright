@@ -1,8 +1,11 @@
 //! Waiting for a module without trusting it: whoever waits can stop, and a silence has an end (DATA-15).
 
+#[cfg(not(target_arch = "wasm32"))]
+use super::own::Own;
 use core::future::Future;
-use core::ops::ControlFlow;
+use core::ops::{ControlFlow, Deref};
 use core::task::{Context, Poll};
+use eventfull_reader_api::ReaderModuleDyn;
 use std::pin::pin;
 use std::sync::Arc;
 use std::task::{Wake, Waker};
@@ -24,8 +27,29 @@ pub(crate) type Go<'a> = &'a dyn Fn() -> ControlFlow<()>;
 /// The patience with a start that the person can stop: 49 days.
 pub(crate) const NO_LIMIT: Millis<u32> = Millis::new(u32::MAX);
 
-/// A module of readers that runs.
-pub(crate) type Started = Box<dyn eventfull_reader_api::ReaderModuleDyn>;
+/// A module of readers that [start] started.
+type Module = Box<dyn ReaderModuleDyn>;
+
+/// A module of readers that runs, for one piece of work. Dropped, it ends.
+pub(crate) enum Started {
+    /// The app's own in the worker's process.
+    #[cfg(not(target_arch = "wasm32"))]
+    Own(Box<Own>),
+    /// Any other: a program of the person's, or one in place.
+    Module(Module),
+}
+
+impl Deref for Started {
+    type Target = dyn ReaderModuleDyn;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Own(own) => &**own,
+            Self::Module(module) => &**module,
+        }
+    }
+}
 
 pub(crate) use clock::{Clock, Whole};
 
@@ -235,7 +259,7 @@ pub(crate) fn wait_for<T>(work: impl Future<Output = T>, patience: Millis<u32>, 
 ///
 /// [Ended], and inside why it did not start.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn start(module: &ReaderModule, by: StartedBy, patience: Millis<u32>, go: Go<'_>) -> Result<Result<Started, StartError>, Ended> {
+pub(crate) fn start(module: &ReaderModule, by: StartedBy, patience: Millis<u32>, go: Go<'_>) -> Result<Result<Module, StartError>, Ended> {
     use core::sync::atomic::{AtomicBool, Ordering};
     use std::sync::mpsc::sync_channel;
 
@@ -271,6 +295,6 @@ pub(crate) fn start(module: &ReaderModule, by: StartedBy, patience: Millis<u32>,
 ///
 /// Inside, why it did not start.
 #[cfg(target_arch = "wasm32")]
-pub(crate) fn start(module: &ReaderModule, by: StartedBy, _: Millis<u32>, _: Go<'_>) -> Result<Result<Started, StartError>, Ended> {
+pub(crate) fn start(module: &ReaderModule, by: StartedBy, _: Millis<u32>, _: Go<'_>) -> Result<Result<Module, StartError>, Ended> {
     Ok(module.start_for(by, Arc::new(|| false)))
 }

@@ -1,7 +1,5 @@
 //! Where an import is read: beside the app in a process of its own, or in place on the web.
 
-#[cfg(not(target_arch = "wasm32"))]
-use super::away::Away;
 use super::columns::columns_of;
 use super::convert::choices_in;
 #[cfg(any(target_arch = "wasm32", feature = "test-support"))]
@@ -9,28 +7,28 @@ use super::desk::Desk;
 use super::error::{ImportError, nonsense};
 use super::job::Import;
 #[cfg(not(target_arch = "wasm32"))]
-use super::lane::{Lane, Limits};
-use super::message::{AnswerOwned, RequestOwned, VERSION, size};
+use super::lane::Lane;
+use super::message::{AnswerOwned, RequestOwned, VERSION};
+#[cfg(not(target_arch = "wasm32"))]
+use super::module_error::process_error;
 use super::module_error::{ModuleFault, ended, module_error};
+#[cfg(not(target_arch = "wasm32"))]
+use super::own::Own;
+#[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
+use super::played::{Played, Player};
 use super::sink::TableSink;
 use super::talk::{Talk, check_preview};
 use super::wait::{Clock, Go, Started, start};
 use core::ops::ControlFlow;
 use eventfull_dataset::Columns;
-use eventfull_module_api::MESSAGE_MAX;
 use std::io::Read;
 #[cfg(not(target_arch = "wasm32"))]
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use sw_data_api::{CsvChoicesOwned, ImportPreviewOwned};
 use sw_import_csv::{Choices, SAMPLE_BYTES_MAX};
-use sw_link::frame::FRAME_MAX;
 use sw_modules::{ReaderModule, StartedBy};
 use ww_api::prelude::*;
 use ww_si::{Bytes, Millis};
-
-/// Plays the process of an import on a thread: it hears the app on the first pipe and answers on the second.
-#[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
-type Player = std::sync::Arc<dyn Fn(std::io::PipeReader, std::io::PipeWriter) + Send + Sync>;
 
 /// How long a look at a file may get no further: five minutes. A module that always answers in time could go on so for hours.
 /// A large file on a slow disk takes longer, but gets further all the time.
@@ -51,6 +49,10 @@ enum By {
 
 /// Reads tables out of files and texts, each in a process of its own. What that process can still reach differs by system:
 /// see [the module](super).
+///
+/// A process that says what nobody can read is faulty and ended at once. One exception: the link to the app's own readers passes
+/// over a whole message of a kind it does not know, as a later link may have more kinds. A process that says nothing else is
+/// ended as one that hangs, after its [patience](Self::patience).
 #[derive(Clone)]
 pub struct Importer {
     by: By,
@@ -108,7 +110,8 @@ impl Importer {
         Self::by(By::Here)
     }
 
-    /// With `player` on a thread instead of a process: [serve](super::serve), or one that misbehaves.
+    /// With `player` on a thread instead of a process: [serve](super::serve) for a text, a module of readers over the pipes for
+    /// a file, or one that misbehaves.
     #[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
     pub fn played_by(player: impl Fn(std::io::PipeReader, std::io::PipeWriter) + Send + Sync + 'static) -> Self {
         Self::by(By::Player(std::sync::Arc::new(player)))
@@ -156,39 +159,55 @@ impl Importer {
     ///
     /// Why it did not start, or that `go` stopped it.
     pub(crate) fn open(&self, module: &ReaderModule, patience: Millis<u32>, go: Go<'_>) -> Result<Started, ImportError> {
-        if !module.is_program {
-            match self.talk(size(MESSAGE_MAX))? {
-                #[cfg(not(target_arch = "wasm32"))]
-                Talk::Process(lane) => return Ok(Box::new(Away::new(&module.id, lane))),
-                #[cfg(any(target_arch = "wasm32", feature = "test-support"))]
-                Talk::Here(_) => {}
-            }
+        #[cfg(not(target_arch = "wasm32"))]
+        if !module.is_program
+            && let Some(own) = self.own(module, go)
+        {
+            return Ok(Started::Own(Box::new(own?)));
         }
         start(module, self.started_by, patience, go)
             .map_err(|error| ended(module, error))?
+            .map(Started::Module)
             .map_err(|error| module_error(module, ModuleFault::Start(error)))
     }
 
-    /// The reader of one import, whose answers have `answer_max` bytes at most.
-    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "nothing is sent on the web"))]
-    fn talk(&self, answer_max: Bytes<u64>) -> Result<Talk, ImportError> {
-        #[cfg(not(target_arch = "wasm32"))]
-        let limits = Limits { patience: self.patience, answer_max };
+    /// The app's own `module` in a process, with [patience](Self::patience) for its start; `None` where it runs in place.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn own(&self, module: &ReaderModule, go: Go<'_>) -> Option<Result<Own, ImportError>> {
+        let shape = module.shape();
+        let started = match &self.by {
+            By::Program(program) => match place(program.as_deref()) {
+                Ok(program) => Own::start(program, shape, self.patience, go),
+                Err(error) => return Some(Err(error)),
+            },
+            #[cfg(feature = "test-support")]
+            By::Here => return None,
+            #[cfg(feature = "test-support")]
+            By::Player(player) => match Played::start(player) {
+                Ok((played, from, to)) => {
+                    let pipes = || sw_process::on_runtime(to, from);
+                    Own::over((super::own::Process::Played(played), pipes), shape, self.patience, go)
+                }
+                Err(error) => return Some(Err(error)),
+            },
+        };
+        Some(match started {
+            Ok(own) => own.map_err(|error| process_error(module, error)),
+            Err(waited) => Err(ended(module, waited)),
+        })
+    }
+
+    /// The reader of one text.
+    fn talk(&self) -> Result<Talk, ImportError> {
         match &self.by {
             #[cfg(not(target_arch = "wasm32"))]
-            By::Program(program) => {
-                let nowhere = || ImportError::Start(std::io::Error::other("the app does not know where its own program is"));
-                Ok(Talk::Process(Lane::start(program.as_deref().ok_or_else(nowhere)?, limits)?))
-            }
+            By::Program(program) => Ok(Talk::Process(Lane::start(place(program.as_deref())?, self.patience)?)),
             #[cfg(any(target_arch = "wasm32", feature = "test-support"))]
             By::Here => Ok(Talk::Here(Desk::default())),
             #[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
             By::Player(player) => {
-                let (hears, to) = std::io::pipe().map_err(ImportError::Start)?;
-                let (from, says) = std::io::pipe().map_err(ImportError::Start)?;
-                let player = std::sync::Arc::clone(player);
-                std::thread::spawn(move || player(hears, says));
-                Ok(Talk::Process(Lane::over(None, (from, to), limits)?))
+                let (_, from, to) = Played::start(player)?;
+                Ok(Talk::Process(Lane::over(None, (from, to), self.patience)?))
             }
         }
     }
@@ -227,7 +246,7 @@ impl Importer {
             table_of(choices)?;
         }
         let looked_at = bytes.get(..SAMPLE_BYTES_MAX).unwrap_or(bytes);
-        let mut talk = self.talk(size(FRAME_MAX))?;
+        let mut talk = self.talk()?;
         talk.ask(RequestOwned::Preview {
             contract: VERSION,
             bytes: MaxLen::new_unchecked(looked_at.to_vec()),
@@ -256,10 +275,16 @@ impl Importer {
         sink: S,
     ) -> Result<Import<R, S>, ImportError> {
         let (read_as, columns) = table_of(&choices)?;
-        let mut talk = self.talk(size(FRAME_MAX))?;
+        let mut talk = self.talk()?;
         talk.ask(RequestOwned::Start { contract: VERSION, choices })?;
         Ok(Import::new(talk, (source, len), (read_as, columns), sink))
     }
+}
+
+/// Where the worker's program is.
+#[cfg(not(target_arch = "wasm32"))]
+fn place(program: Option<&Path>) -> Result<&Path, ImportError> {
+    program.ok_or_else(|| ImportError::Start(std::io::Error::other("the app does not know where its own program is")))
 }
 
 /// `choices` as the reader has them, and the columns of the table they make.

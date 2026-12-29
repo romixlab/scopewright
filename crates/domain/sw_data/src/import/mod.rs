@@ -15,7 +15,8 @@
 //!
 //! - [Importer::offers] says who may take a file, [Importer::look] what is in it, [Importer::read] takes parts of it in.
 //! - [FileBytes]: the file. Whoever reads it asks the app for bytes at an offset, and gets them from this file alone.
-//! - The app's own readers run in the worker's process too, a program runs in its own. Neither is told where the file is.
+//! - The app's own readers run in the worker's program, a program of the person's runs by itself. Both are asked over the
+//!   same link of modules, and neither is told where the file is.
 //! - What is taken in is what the person [saw](Seen): another version of the file, or other parts in it, are refused.
 //! - A module that ends, hangs, gives too much or breaks its contract ends that import with a [ModuleError].
 //!
@@ -23,8 +24,6 @@
 //! waits to write, and no queue grows: at most a piece of [message::PIECE_MAX] bytes and three blocks of cells are on
 //! their way. On the web there are no processes: the same reader runs in place there, behind the same types.
 
-#[cfg(not(target_arch = "wasm32"))]
-mod away;
 mod columns;
 mod convert;
 mod desk;
@@ -40,8 +39,11 @@ pub mod message;
 mod module_error;
 mod offers;
 mod opened;
+#[cfg(not(target_arch = "wasm32"))]
+mod own;
+#[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
+mod played;
 mod read;
-mod readers_desk;
 mod sink;
 mod talk;
 mod together;
@@ -55,10 +57,15 @@ pub use job::{Import, Imported, Progress, Step};
 pub(crate) use look::{unlike, without_unseen};
 pub use module_error::{ModuleError, ModuleFault};
 pub use opened::{FIRST_ROWS_MAX, FileVersion, Looked, Offered, ReadAs, ReaderId, ReaderOffer, Seen};
-#[cfg(feature = "test-support")]
-pub use readers_desk::serve_module;
+#[cfg(not(target_arch = "wasm32"))]
+pub use own::READERS_ARG;
 pub use sink::{SinkError, TableSink, put};
 pub use sw_import_csv::Report;
 
 /// The argument that starts the worker's program as the reader of an import.
 pub const IMPORT_ARG: &str = "import";
+
+/// What the process of an import takes where the app holds the limit (Windows and macOS): that of its reader and 64 MiB
+/// besides.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) const IMPORT_MEMORY_MAX: ww_si::Bytes<u64> = ww_si::Bytes::new(sw_link::MEMORY_MAX.get() + (64 << 20));

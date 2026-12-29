@@ -6,15 +6,17 @@
 #[path = "../../../../domain/sw_readers/tests/it/labspec/made.rs"]
 mod made;
 
-use crate::PROGRAM;
+use crate::{PROGRAM, misbehaving};
+#[cfg(target_os = "linux")]
+use core::cell::{Cell, RefCell};
 use core::ops::ControlFlow;
 use eventfull_dataset::{Columns, Values};
 use eventfull_reader_api::{FileHeadOwned, FileInfoOwned, ReaderModuleDyn, Sure};
 use eventfull_reader_module::module_api::GroupValueOwned;
-use eventfull_table_trial::faulty_readers;
 use made::{Made, settings};
 use std::io;
 use std::path::{Path, PathBuf};
+use std::process::{Command, Stdio};
 use sw_data::import::{FileBytes, ImportError, Importer, ModuleError, ModuleFault, ReadAs, ReaderId, Report, SinkError, TableSink};
 use sw_modules::{InUse, Listed, ReaderModule};
 use ww_si::{Bytes, Index, Millis};
@@ -180,11 +182,16 @@ fn bad_reader() -> PathBuf {
     examples.join(format!("sw_bad_reader{}", std::env::consts::EXE_SUFFIX))
 }
 
+/// The readers of [bad_reader].
+fn bad() -> ReaderModule {
+    let like = misbehaving::readers();
+    let shape = like.shape().expect("it describes itself");
+    Listed::own(shape, like.readers().readers, || -> Box<dyn ReaderModuleDyn> { Box::new(misbehaving::readers()) })
+}
+
 /// What becomes of a look with the faulty reader `reader` in the program at `program`.
 fn fault_in(program: &Path, reader: &str, patience: Option<Millis<u32>>) -> ModuleFault {
-    let like = faulty_readers();
-    let shape = like.shape().expect("it describes itself");
-    let module = Listed::own(shape, like.readers().readers, || -> Box<dyn ReaderModuleDyn> { Box::new(faulty_readers()) });
+    let module = bad();
     let read_as = with(&module.id, reader, Vec::new());
     let importer = Importer::new(program.to_path_buf());
     let importer = match patience {
@@ -211,10 +218,95 @@ fn a_program_whose_readers_misbehave_ends_with_the_look() {
     }
 }
 
+#[test]
+fn a_reader_reaches_no_file_and_no_network() {
+    let ModuleFault::Refuses(told) = fault_in(&bad_reader(), "peeks", None) else {
+        panic!("it says what it reached");
+    };
+    let told = told.to_string();
+    assert!(told.contains("file ") && told.contains("tcp ") && told.contains("udp "), "it did not look: {told}");
+    // where a system leaves something open, the app says so to the person
+    if sw_process::stays_open().is_empty() {
+        assert!(!told.contains("opened"), "{told}");
+    }
+}
+
+/// As for a text: without the number of the app's process it cannot give up its files and network.
+#[test]
+fn a_program_that_is_not_confined_serves_no_readers() {
+    let mut command = Command::new(PROGRAM);
+    let ran = command.arg(sw_data::import::READERS_ARG).stdin(Stdio::null()).output().expect("the program starts");
+    assert!(!ran.status.success());
+    assert!(ran.stdout.is_empty(), "it answers");
+    let told = String::from_utf8_lossy(&ran.stderr);
+    let refused = ["the app starts this program", "the process has files of the app"];
+    assert!(refused.iter().any(|why| told.contains(why)), "{told}");
+}
+
 #[cfg(target_os = "linux")]
 mod killed {
     use super::*;
     use crate::import::killed::Named;
+    use sw_data::import::Progress;
+
+    /// A look at a file with the reader that is stuck once it got a byte; `then` decides when it is.
+    fn look_stuck(program: &Named, then: &dyn Fn() -> ControlFlow<()>) -> ImportError {
+        let module = bad();
+        let read_as = with(&module.id, "stuck", Vec::new());
+        let go = |progress: Progress| {
+            if progress.read.get() > 0 {
+                then()
+            } else {
+                ControlFlow::Continue(())
+            }
+        };
+        let looked = Importer::new(program.0.clone()).look_until(&[module], &mut memory("a.bin", vec![0; 64]), &read_as, &go);
+        looked.expect_err("it never answers")
+    }
+
+    #[test]
+    fn a_reader_killed_in_the_middle_of_a_call_is_told_as_the_system_says_it() {
+        let program = Named::new(&bad_reader(), "readers_call");
+        let is_killed = Cell::new(false);
+        let error = look_stuck(&program, &|| {
+            if !is_killed.replace(true) {
+                program.kill();
+            }
+            ControlFlow::Continue(())
+        });
+        let told = error.to_string();
+        assert!(matches!(fault_of(error), ModuleFault::Died(_)), "{told}");
+        assert!(told.contains("was ended from outside"), "{told}");
+        assert!(!program.runs(), "it still runs");
+    }
+
+    #[test]
+    fn a_look_that_is_stopped_in_a_call_leaves_no_process() {
+        let program = Named::new(&bad_reader(), "readers_stopped");
+        let error = look_stuck(&program, &|| {
+            assert!(program.runs(), "it ended by itself");
+            ControlFlow::Break(())
+        });
+        assert!(matches!(error, ImportError::Cancelled), "{error:?}");
+        assert!(!program.runs(), "it still runs");
+    }
+
+    #[test]
+    fn a_program_that_serves_has_nothing_open_but_its_three_pipes() {
+        let program = Named::new(Path::new(PROGRAM), "readers_open");
+        let open = RefCell::new(Vec::new());
+        let mut file = Memory {
+            name: "a.ngs",
+            bytes: Made::full().bytes(),
+            // it waits for these bytes, so its link is up
+            at_first: Some(|| *open.borrow_mut() = program.open()),
+        };
+        taken(&program.0, &mut file, &labspec()).expect("a good file");
+        let open = open.into_inner();
+        let numbers: Vec<_> = open.iter().map(|(number, _)| *number).collect();
+        assert_eq!(numbers, [0, 1, 2], "{open:?}");
+        assert!(open.iter().all(|(_, what)| what.starts_with("pipe:")), "{open:?}");
+    }
 
     #[test]
     fn a_confined_reader_killed_in_the_middle_ends_its_import() {

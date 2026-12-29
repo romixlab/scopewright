@@ -12,7 +12,8 @@ use sw_script_rhai::Rhai;
 fn main() -> ExitCode {
     let served = match std::env::args_os().nth(1) {
         Some(arg) if arg == sw_script_process::SCRIPT_ARG => script(),
-        Some(arg) if arg == sw_data::import::IMPORT_ARG => import::run(),
+        Some(arg) if arg == sw_data::import::IMPORT_ARG => import::text(),
+        Some(arg) if arg == sw_data::import::READERS_ARG => import::readers(),
         _ => decoders(),
     };
     match served {
