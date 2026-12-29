@@ -52,7 +52,7 @@ enum By {
 ///
 /// A process that says what nobody can read is faulty and ended at once. One exception: the link to the app's own readers passes
 /// over a whole message of a kind it does not know, as a later link may have more kinds. A process that says nothing else is
-/// ended as one that hangs, after its [patience](Self::patience).
+/// ended as one that hangs, after its patience.
 #[derive(Clone)]
 pub struct Importer {
     by: By,
