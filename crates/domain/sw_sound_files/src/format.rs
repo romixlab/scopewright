@@ -8,13 +8,13 @@ use exact_units::Bytes;
 use std::io;
 
 /// Most bytes that tell a format.
-const MAGIC_LEN: Bytes<u32> = Bytes::new(16);
+pub(crate) const MAGIC_LEN: Bytes<u32> = Bytes::new(16);
 /// Most bytes at the start of a file searched for a WAV or FLAC file with something else before it.
 const SEARCH_MAX: Bytes<u64> = Bytes::new(1 << 20);
 /// Bytes searched at once.
 const SEARCH_LEN: Bytes<u32> = Bytes::new(64 << 10);
 /// Bytes that tell a WAV file: its mark, its length and its kind.
-const WAVE_LEN: usize = 12;
+pub(crate) const WAVE_LEN: usize = 12;
 /// What the files of one format begin with.
 const MAGICS: [([u8; 4], Format); 5] = [
     (*b"OggS", Format::Ogg),
@@ -83,7 +83,7 @@ pub(crate) fn format_of(input: &mut Input, extension: Option<&str>) -> io::Resul
 }
 
 /// WAV or FLAC, where `bytes` begin such a file.
-fn plain(bytes: &[u8]) -> Option<Own> {
+pub(crate) fn plain(bytes: &[u8]) -> Option<Own> {
     if bytes.starts_with(b"fLaC") {
         return Some(Own::Flac);
     }
@@ -92,7 +92,7 @@ fn plain(bytes: &[u8]) -> Option<Own> {
 }
 
 /// The format of a file that begins with `magic`; none for bytes of none.
-fn by_magic(magic: &[u8]) -> Option<Format> {
+pub(crate) fn by_magic(magic: &[u8]) -> Option<Format> {
     if let Some(own) = plain(magic) {
         return Some(Format::Own(own));
     }

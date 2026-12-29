@@ -2,12 +2,12 @@
 //! length, its container and codec, and its tags, as the application item of the run's record; and the text a sound
 //! track's lane shows of it.
 
+use crate::{Encoding, SoundFile};
 use eventfull_core::{RunRecordOwned, TypedItemOwned};
 use sw_items::ITEMS_CRATE;
 use sw_items::sound::{
     FORMAT_NAME_MAX, SOUND_SOURCE_PATH, SampleFormat, SoundSourceOwned, SoundTagOwned, TAG_NAME_MAX, TAG_VALUE_MAX, TAGS_MAX,
 };
-use sw_sound_files::{Encoding, SoundFile};
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};
 use ww_si::exact_units::format::{Digits, Format};
@@ -170,7 +170,7 @@ fn length(samples: Count<Sample, u64>, rate: Hz<u32>) -> Option<String> {
 }
 
 /// `text` cut to at most `N` bytes, at a character's boundary.
-pub(crate) fn cut<const N: usize>(text: &str) -> MaxLen<String, N> {
+pub fn cut<const N: usize>(text: &str) -> MaxLen<String, N> {
     let end = (0..=N.min(text.len())).rev().find(|&at| text.is_char_boundary(at)).unwrap_or(0);
     MaxLen::new(text.get(..end).unwrap_or_default().to_owned()).expect("cut to N bytes")
 }

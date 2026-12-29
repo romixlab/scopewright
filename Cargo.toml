@@ -117,7 +117,8 @@ eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", default-fea
 eventfull_curve = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_dataset_blocks = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_program_testkit = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
-# the block feed that the contract of readers mounts
+# the block feed that the contract of readers mounts, and a carrier of it in memory for tests
+eventfull_feed = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_feed_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_reader_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_reader_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }

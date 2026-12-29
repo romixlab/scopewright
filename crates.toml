@@ -167,7 +167,8 @@ sw_portwright_farm = { layer = "domain", wasm = true, desc = "Many Portwright do
 sw_can = { layer = "domain", wasm = true, desc = "CAN buses: frames on a track, send, periodic messages", deps = ["sw_devices", "sw_capture", "sw_describe", "sw_items"] }
 sw_spi = { layer = "domain", wasm = true, desc = "SPI buses: the frames a monitor saw, told as text", deps = ["sw_describe"] }
 sw_ogg = { layer = "domain", wasm = true, desc = "Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted", deps = ["sw_sound_testkit"] }
-sw_sound_files = { layer = "domain", wasm = true, desc = "Sound files opened from any source of bytes, whatever their format: one head, one kind of block, and what was left out", deps = ["sw_ogg", "sw_sound_testkit"] }
+sw_sound_files = { layer = "domain", wasm = true, desc = "Sound files opened from any source of bytes, whatever their format: one head, one kind of block, and what was left out", deps = ["sw_items", "sw_ogg", "sw_sound_testkit"] }
+sw_sound_reader = { layer = "domain", wasm = true, desc = "The readers of sound files, WAV, FLAC, MP3, M4A and more, and of raw samples, as a module behind the reader contract", deps = ["sw_items", "sw_sound_files", "sw_sound_testkit"] }
 sw_sound = { layer = "domain", wasm = true, desc = "Sound files of any format written onto a series track of a tape with what the file says of itself, and such a track read back as sound to play", deps = ["sw_capture", "sw_describe", "sw_items", "sw_sound_files", "sw_sound_testkit"] }
 sw_sound_take = { layer = "domain", wasm = true, desc = "A sound card's capture stream recorded onto a run of its own, on a thread of its own", deps = ["sw_devices"] }
 sw_data = { layer = "domain", wasm = true, desc = "What a project keeps beside its recordings: files, tables, scripts and settings by path, taken in, read, made, kept on this PC and taken out", deps = ["sw_api_types", "sw_data_api", "sw_import_csv", "sw_items", "sw_link", "sw_process", "sw_modules", "sw_readers"] }
@@ -332,6 +333,7 @@ eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", role = "dom
 eventfull_curve = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_dataset_blocks = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_program_testkit = { git = "https://github.com/vhrdtech/eventfull", role = "tests" }
+eventfull_feed = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_feed_api = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_reader_api = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }
 eventfull_reader_module = { git = "https://github.com/vhrdtech/eventfull", role = "domain" }

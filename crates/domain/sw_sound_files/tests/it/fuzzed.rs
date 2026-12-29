@@ -4,7 +4,8 @@ use core::num::{NonZeroU16, NonZeroU32};
 use eventfull_sound::SoundShape;
 use exact_units::Bytes;
 use std::io::Cursor;
-use sw_sound_files::{ByteOrder, Damage, Number, Opening, RawLayout, SampleValue, SoundFile, SoundFileError};
+use sw_sound_files::written::Written;
+use sw_sound_files::{ByteOrder, Damage, Number, Opening, RawLayout, SampleValue, SoundFile, SoundFileError, told};
 use sw_sound_testkit::asking::{Asking, Giver};
 use symphonia_core::io::MediaSource;
 
@@ -24,6 +25,10 @@ const BLOCK_LEN: Bytes<u64> = Bytes::new(500);
 pub fn check(data: &[u8]) -> Option<u64> {
     let shape = SoundShape { rate: NonZeroU32::MIN, channels: NonZeroU16::MIN };
     let layout = RawLayout { shape, number: Number::F64, order: ByteOrder::Little };
+    told(data, Bytes::new(data.len() as u64));
+    if let Some(at) = core::str::from_utf8(data).ok().and_then(Written::read) {
+        at.since_epoch();
+    }
     let raw = SoundFile::open_raw(Box::new(Cursor::new(data.to_vec())), layout).ok();
     raw.map(|mut file| read::<f32>(&mut file));
     let (source, giver) = Asking::in_blocks(data, BLOCK_LEN);
