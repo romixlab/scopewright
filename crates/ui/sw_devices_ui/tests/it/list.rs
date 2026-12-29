@@ -7,6 +7,7 @@ use std::sync::Arc;
 use sw_api::sw_devices_api::{OlderSide, SpokenLayer, SpokenVersion};
 use sw_devices::{FakeHub, FirmwareMismatch, MoveRefusal};
 use sw_fake_device::FakePortwright;
+use sw_panel_testkit::{shows, until};
 
 #[test]
 fn a_device_shows_what_it_is_and_where_it_stands() {
@@ -219,12 +220,18 @@ fn the_panel_snapshot() {
     let gone = plug(&hub, "0E3F");
     let mut h = panel(&session_on(hub.clone()));
     h.get_all_by_label("Connect").next().expect("the first device").click();
-    h.run_steps(4);
+    // the session works on threads of its own
+    until(&mut h, "the device to be connected", |h| shows(h, "portwright 0.1.0 (0a1b2c3)"));
     h.get_all_by_label("Move to hub").next().expect("the first device").click();
-    h.run_steps(4);
+    until(&mut h, "the move", |h| shows(h, "through the hub"));
     type_in(&mut h, "Label of 0A1B", "left bench", Key::Enter);
     hub.hold(&held, "ww monitor");
     hub.unplug(&gone);
+    until(&mut h, "every card", |h| {
+        ["left bench", "no protection declared", "held by ww monitor", "unplugged"]
+            .iter()
+            .all(|text| shows(h, text))
+    });
     read_again(&mut h);
     h.snapshot_options("devices", &sw_ui_testkit::snapshot_options());
 }
