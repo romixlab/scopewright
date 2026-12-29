@@ -5,8 +5,11 @@ status: wip
 summary: Any column plots against any other, linear or log, with a second axis and other tables underneath.
 code:
   - crates/ui/sw_data_ui/src/plot
+  - crates/domain/sw_plot_curves
 tests:
   - crates/ui/sw_data_ui/tests/it/plot.rs
+  - crates/ui/sw_data_ui/tests/it/beside.rs
+  - crates/domain/sw_plot_curves/tests/it/main.rs
 related: [DATA-4, DATA-10, FILE-15]
 ---
 
@@ -17,4 +20,13 @@ The model and its layout are DATA-3 of eventfull.
   the row under the pointer, the wheel by the timeline's preset. The plain wheel over an axis zooms that one.
 - Done: drawn on the chart core of vhrd_egui (`ve_chart`), so the keyboard reads the marks and a key pins their cards.
 - Done: a picture of the plot goes out through the export window, with the conditions and the recipe of its table (FILE-15).
+- Done: "Add a curve of another table" in the plot takes a column of any table of the project on the left or the right axis.
+  A table or a column in another unit is off and says why. The column across is proposed by unit, role and name, and can be
+  changed. The legend names the table and hides or removes the curve; a table deleted since is named as gone.
+- Done: a scale and a shift for each curve, for the looks alone: the legend, the card and the picture name them, the card has
+  the true value. "Same height" and "Stack" set them for all curves of an axis, "Reset" takes them off.
+- Done: the layout keeps the plot as a document of `sw_plot_curves`: a plot of eventfull has no room for curves of other
+  tables, scales and shifts.
+- The limits of a column whose curve is scaled or shifted are not drawn. A plot of a family, and one of a table outside the
+  project in front, takes no curves of other tables.
 - Left: the page opens it, once the project's store answers the commands of the area `data`.

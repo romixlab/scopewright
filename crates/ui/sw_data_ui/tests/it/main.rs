@@ -1,6 +1,7 @@
 //! The Data page, headless through `egui_kittest`, over the real command API behind its gate.
 
 mod bench;
+mod beside;
 mod drawn;
 mod edit;
 mod entry;

@@ -6,7 +6,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_core::{Actor, ActorId, ClockKey, ClockOrigin, PathEditOwned, ProducerOwned, Rate, RemovePathOwned, RunRecordOwned, Tick};
 use eventfull_dataset::{
-    Axis, CellBox, Column, ColumnKind, Columns, Conditions, NewGrid, NewTable, Parts, Quantity, RowIndex, TableWriter, Unit, Values,
+    Axis, CellBox, Column, ColumnKind, Columns, Conditions, NewGrid, NewTable, Parts, Quantity, Role, RowIndex, TableWriter, Unit, Values,
     write_grid,
 };
 use eventfull_store::{CloseAs, RunOptions, Store, StoreOptions};
@@ -26,11 +26,11 @@ use ww_si::Magnitude;
 use ww_tape::{ClockNum, EventsDef, ItemsOwned, Segment, TrackDefOwned, TrackKindOwned, TrackNum, TrackRepeat};
 use ww_version::{FullVersionOwned, VersionOwned};
 
-const GAIN: &str = "data/gain";
-const COLD: &str = "data/runs/cold";
+pub(crate) const GAIN: &str = "data/gain";
+pub(crate) const COLD: &str = "data/runs/cold";
 
 /// A project, and how often a window was told that another one is in front.
-struct Project {
+pub(crate) struct Project {
     store: Arc<Store>,
     moves: Arc<AtomicU64>,
     _root: tempfile::TempDir,
@@ -63,7 +63,7 @@ fn rows(from: u32, count: u32) -> Vec<Values> {
 }
 
 impl Project {
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let root = tempfile::tempdir().expect("scratch");
         let store = Store::open(&root.path().join("p.wwt"), StoreOptions::deterministic()).expect("a project");
         Self { store: Arc::new(store), moves: Arc::default(), _root: root }
@@ -76,7 +76,18 @@ impl Project {
 
     /// [Self::begin] at `path`.
     fn begin_at(&self, path: &str, second: &str, count: u32) -> TableWriter {
-        let columns = Columns::new(vec![Column::number("level", "V"), Column::number(second, "dB")]).expect("two columns");
+        self.begin_of(path, vec![Column::number("level", "V"), Column::number(second, "dB")], count)
+    }
+
+    /// [Self::begin_at] with the second column in `unit`, over a level that was set: the plot lays it across.
+    pub(crate) fn begin_over_level(&self, path: &str, (second, unit): (&str, &str), count: u32) -> TableWriter {
+        let level = Column::number("level", "V").role(Role::Independent);
+        self.begin_of(path, vec![level, Column::number(second, unit)], count)
+    }
+
+    /// A table of two `columns` at `path`, being written.
+    fn begin_of(&self, path: &str, columns: Vec<Column>, count: u32) -> TableWriter {
+        let columns = Columns::new(columns).expect("two columns");
         let new = NewTable {
             path: path.to_owned(),
             replace: true,
@@ -94,6 +105,11 @@ impl Project {
     /// The tile of the entry at `path`.
     fn tile(&self, path: &str) -> Harness<'static, EntryPanel> {
         self.tile_on(path, &Arc::new(Board::default().beside()))
+    }
+
+    /// The tile of the entry at `path`, whose layout kept `plot`.
+    pub(crate) fn tile_kept(&self, path: &str, plot: String) -> Harness<'static, EntryPanel> {
+        self.tile_as(path, &Arc::new(Board::default().beside()), |panel| panel.with_plot(plot))
     }
 
     /// The tile of the entry at `path` of this PC, which `find` finds, beside this project.
@@ -142,7 +158,7 @@ impl Project {
     }
 
     /// Has the tile `h` look again.
-    fn changed(&self, h: &mut Harness<'static, EntryPanel>) {
+    pub(crate) fn changed(&self, h: &mut Harness<'static, EntryPanel>) {
         self.moves.fetch_add(1, Ordering::Relaxed);
         h.run_steps(8);
     }
@@ -155,7 +171,11 @@ impl Project {
     }
 
     fn remove(&self) {
-        let gone = PathEditOwned::Remove(RemovePathOwned { path: GAIN.to_owned() });
+        self.remove_at(GAIN);
+    }
+
+    pub(crate) fn remove_at(&self, path: &str) {
+        let gone = PathEditOwned::Remove(RemovePathOwned { path: path.to_owned() });
         self.store.edit_paths(vec![gone]).expect("removed");
     }
 }

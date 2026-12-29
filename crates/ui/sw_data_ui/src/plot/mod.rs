@@ -3,9 +3,10 @@
 //! What is read ([PlotData](eventfull_dataset_view::PlotData)) goes through a [Reading]; a frame only lays it out anew,
 //! so a zoom moves what is there at once and the points between come when they are read.
 
+mod added;
 mod bars;
+mod beside;
 mod chart;
-mod convert;
 mod drawn;
 mod edit;
 mod fine;
@@ -20,7 +21,6 @@ mod shown;
 mod still;
 mod words;
 
-pub use convert::{plot_from_kept, plot_to_keep};
 pub use drawn::{Drawn, DrawnOn, drawing_has_keys};
 pub use pointed::{point_at_row, pointed_row};
 #[cfg(not(target_arch = "wasm32"))]
@@ -29,15 +29,17 @@ pub(crate) use still::StillPlot;
 use crate::open::OpenTable;
 use crate::picked::Picked;
 use crate::reading::{Reader, Reading};
+use beside::Beside;
 use chart::PlotChart;
 use drawn::Drawing;
 use edit::{AxisName, Change};
 use egui::{Ui, Vec2, vec2};
 use eventfull_dataset::{RowSet, TableState};
 use eventfull_dataset_view::{Area, PlotSpec};
+use eventfull_store::Store;
 use pins::Pins;
 use read::{Reads, Scene, Tables};
-use std::sync::Arc;
+use std::sync::{Arc, Weak};
 use std::time::Duration;
 use sw_api::sw_api_types::DataRefOwned;
 use ve_chart::{AxisSide, View};
@@ -67,6 +69,18 @@ fn chart_view() -> ChartView {
     let mut view = ChartView::new("plot").without_controls().zooms(&[AxisSide::Across]).on_drag(Drag::Pan);
     view.set_view(View::open());
     view
+}
+
+/// Draws the `named` curves of a legend: the first by `draw`, the rest under a fold.
+fn folded(ui: &mut Ui, named: usize, mut draw: impl FnMut(&mut Ui, std::ops::Range<usize>)) {
+    ui.horizontal_wrapped(|ui| draw(ui, 0..named.min(LEGEND)));
+    if named > LEGEND {
+        // spirit-level: allow(ui-more-count) the header of a fold that opens to every curve
+        let header = format!("{} more curves", named - LEGEND);
+        ve_basics::fold_rest(ui, "plot-legend", header, |ui| {
+            ui.horizontal_wrapped(|ui| draw(ui, LEGEND..named));
+        });
+    }
 }
 
 /// The rows a box held in one table.
@@ -111,6 +125,8 @@ pub struct PlotView {
     /// What the legend calls the table where others lie under it.
     own: String,
     overlays: Vec<Overlay>,
+    /// The curves of other tables, and how each curve is scaled and shifted.
+    beside: Beside,
     /// The table and those of the overlays that can be drawn so.
     tables: Arc<Tables>,
     /// The overlays that can't, in words.
@@ -145,6 +161,7 @@ impl PlotView {
             fault: None,
             own: String::new(),
             overlays: Vec::new(),
+            beside: Beside::new(reader.clone(), None),
             tables: Arc::new(tables),
             left_out: Vec::new(),
             reads: Reads::new(reader.clone()),
@@ -189,6 +206,33 @@ impl PlotView {
         }
     }
 
+    /// The tables of `project` can be drawn in it too. The same one again is looked at anew.
+    pub(crate) fn set_project(&mut self, project: Option<Weak<Store>>) {
+        self.beside.set_project(project);
+    }
+
+    /// The data of the project changed: the other tables are opened again.
+    pub(crate) fn look_again(&mut self) {
+        self.beside.others.look_again();
+    }
+
+    /// Shows the plot of the document `json`, that of [Self::kept]; one that can't be read is kept and named under the plot.
+    pub(crate) fn set_kept(&mut self, json: &str) {
+        if json.is_empty() {
+            return;
+        }
+        if let Some(mut spec) = self.beside.plan.read(json) {
+            edit::sane(&mut spec);
+            self.spec = Some(spec);
+        }
+        self.fit_tables();
+    }
+
+    /// The plot with all that a person chose, as a layout keeps it; empty for the one the table opens with.
+    pub(crate) fn kept(&self) -> &str {
+        self.beside.plan.kept()
+    }
+
     /// Shows `table` in the place of the one before, by the same spec and over the same overlays; the points drawn stay
     /// until its own are read. A range goes where a column it is of has another unit, and a plot that had nothing to
     /// show opens as a new one does.
@@ -218,7 +262,16 @@ impl PlotView {
             let full = is_full.then(|| format!("A plot has {} curves at most.", edit::CURVES_MAX));
             full.or_else(|| spec.check(self.table.source.columns()).err().map(|why| format!("{}.", words::said(&why))))
         });
-        let (tables, left_out) = Tables::new(self.table.clone(), &self.own, &self.overlays, spec);
+        let fits = spec.filter(|_| self.fault.is_none() && self.overlays.is_empty());
+        let laid = fits.and_then(|spec| self.beside.arrange(&self.table, spec));
+        let (tables, mut left_out) = match laid {
+            Some(tables) => (tables, Vec::new()),
+            None => Tables::new(self.table.clone(), &self.own, &self.overlays, spec),
+        };
+        if let Some(spec) = spec {
+            self.beside.plan.keep(spec, self.table.source.columns());
+        }
+        left_out.extend(self.beside.plan.left_out().iter().map(|why| sw_panels::shown(why)));
         self.left_out = left_out;
         if !tables.is_same(&self.tables) {
             self.tables = Arc::new(tables);
@@ -231,19 +284,28 @@ impl PlotView {
             return;
         };
         for change in changes {
-            edit::apply(&mut spec, change);
+            match change {
+                Change::Beside(edit) => self.beside.apply(edit, &mut spec),
+                change => edit::apply(&mut spec, change),
+            }
         }
-        self.set_spec(spec);
+        self.beside.plan.changed(&spec);
+        self.spec = Some(spec);
+        self.fit_tables();
         // spirit-level: allow(egui-repaint-every-frame) reached only when a menu or a hand changed the plot
         ui.ctx().request_repaint();
     }
 
     /// A frame of the plot in the room `ui` has; never waits.
     pub fn ui(&mut self, ui: &mut Ui) {
-        let Some(spec) = self.spec.clone() else {
+        let Some(mut spec) = self.spec.clone() else {
             ui.label(words::NOTHING);
             return;
         };
+        if self.beside.poll(&mut spec) {
+            self.spec = Some(spec.clone());
+            self.fit_tables();
+        }
         if let Some(fault) = self.fault.clone() {
             self.fault_ui(ui, &fault);
             return;
@@ -260,9 +322,12 @@ impl PlotView {
             let is_growing = self.table.source.state() == TableState::Growing;
             ui.label(if is_growing { words::NO_ROWS_YET } else { words::NO_ROWS });
         } else {
-            let notes = self.plot(ui, &spec, &mut changes);
+            let notes = self.plot(ui, (&spec, &self.beside.plan.laid_spec(&spec)), &mut changes);
             self.notes_ui(ui, notes);
         }
+        let asked = changes.len();
+        changes.retain(|change| *change != Change::Listing);
+        self.beside.others.list(changes.len() != asked);
         self.change(ui, changes);
     }
 
@@ -286,7 +351,7 @@ impl PlotView {
         let columns = self.table.source.columns();
         ui.horizontal_wrapped(|ui| {
             for axis in AxisName::ALL {
-                menu::axis(ui, spec, columns, axis, changes);
+                menu::axis(ui, spec, columns, axis, changes, &|ui, more, changes| self.more(ui, spec, more, changes));
             }
             let is_zoomed = AxisName::ALL.into_iter().any(|axis| axis.look(spec).range.is_some());
             let button = ui.add_enabled(is_zoomed, egui::Button::new("Fit all"));
@@ -296,7 +361,13 @@ impl PlotView {
                 changes.push(Change::FitAll);
             }
             fine::button(ui);
+            self.beside_buttons(ui, spec, changes);
         });
+        if !self.beside.plan.curves().is_empty() {
+            let named = spec.curves.len() + self.beside.plan.curves().added().len();
+            folded(ui, named, |ui, shown| self.beside_legend(ui, spec, shown, changes));
+            return;
+        }
         // the legend names the curves that are drawn, also while those chosen are not read
         let shown = self.reads.shown(&self.tables, spec);
         let (tables, drawn) = shown.as_ref().map_or((&self.tables, spec), |(tables, drawn)| (tables, drawn));
@@ -309,14 +380,7 @@ impl PlotView {
         if named < 2 {
             return;
         }
-        ui.horizontal_wrapped(|ui| self.legend(ui, &legend, 0..named.min(LEGEND), changes));
-        if named > LEGEND {
-            // spirit-level: allow(ui-more-count) the header of a fold that opens to every curve
-            let header = format!("{} more curves", named - LEGEND);
-            ve_basics::fold_rest(ui, "plot-legend", header, |ui| {
-                ui.horizontal_wrapped(|ui| self.legend(ui, &legend, LEGEND..named, changes));
-            });
-        }
+        folded(ui, named, |ui, shown| self.legend(ui, &legend, shown, changes));
     }
 
     /// The curves `shown` of the legend, the own table's first; a click opens the menu of the curve.
@@ -326,12 +390,19 @@ impl PlotView {
         for index in shown {
             // a spec that fits has a curve
             let (table, at) = (index / spec.curves.len().max(1), index % spec.curves.len().max(1));
+            // of a plot of several tables that was shown before
+            if !tables.draws(table, at) {
+                continue;
+            }
             let name = tables.curve_name(spec, table, at);
             ui.push_id(("plot-curve", index), |ui| {
                 ui.horizontal(|ui| {
-                    ve_chart_ui::swatch(ui, &chart::look(Index::new(index as u64)));
+                    ve_chart_ui::swatch(ui, &chart::look(Index::new(tables.look_of(spec.curves.len(), table, at))));
                     let button = ui.add_enabled_ui(!is_older, |ui| {
-                        ui.menu_button(name.as_str(), |ui| menu::curve(ui, spec, columns, at, changes)).response
+                        ui.menu_button(name.as_str(), |ui| {
+                            menu::curve(ui, spec, columns, at, changes, &|ui, more, changes| self.more(ui, spec, more, changes));
+                        })
+                        .response
                     });
                     let off = is_older.then_some("the plot still shows the curves before the last choice, which is not read.");
                     let does = "Opens how the curve is drawn, its axis, and Remove. It holds for every table drawn.";
@@ -347,8 +418,16 @@ impl PlotView {
         let before: Vec<_> = scene.tables.all().map(|table| (table.at.clone(), Picked::of(ui.ctx(), &table.at))).collect();
         self.picks.ask(move || {
             let rows = scene.plot.rows_in(&scene.tables.views(), &scene.spec, area).map_err(|why| words::said(&why))?;
-            let boxed = before.into_iter().zip(rows);
-            Ok(boxed.map(|((at, before), rows)| Boxed::new(at, Arc::new(rows), adds, before)).collect())
+            let mut boxed: Vec<(DataRefOwned, Picked, RowSet)> = Vec::new();
+            for ((at, before), rows) in before.into_iter().zip(rows) {
+                // two curves of one table share its rows
+                if let Some((.., all)) = boxed.iter_mut().find(|(its, ..)| *its == at) {
+                    rows.ranges().iter().for_each(|stretch| all.insert(stretch.clone()));
+                } else {
+                    boxed.push((at, before, rows));
+                }
+            }
+            Ok(boxed.into_iter().map(|(at, before, rows)| Boxed::new(at, Arc::new(rows), adds, before)).collect())
         });
     }
 

@@ -19,6 +19,8 @@ pub(super) struct Room {
     count: Count<Item, u32>,
     /// The curves of a table that are bars, a bit each.
     curves: u64,
+    /// Whether each curve is of one table alone, not of all.
+    is_once: bool,
     /// Where they are too narrow for that they share one place, this wide in points.
     narrow: Option<u16>,
 }
@@ -40,7 +42,9 @@ impl Room {
         let is_bars = |curve: &eventfull_dataset_view::CurveSpec| curve.drawn == Drawn::Bars;
         let curves = scene.spec.curves.iter().take(64).enumerate().filter(|(_, curve)| is_bars(curve));
         let curves = curves.fold(0_u64, |all, (at, _)| all | 1 << at);
-        let count = curves.count_ones().saturating_mul(u32::try_from(scene.tables.all().count()).unwrap_or(u32::MAX));
+        let is_once = scene.tables.laid.is_some();
+        let tables = if is_once { 1 } else { scene.tables.all().count() };
+        let count = curves.count_ones().saturating_mul(u32::try_from(tables).unwrap_or(u32::MAX));
         if count == 0 {
             return None;
         }
@@ -48,7 +52,7 @@ impl Room {
         let room = (across.px(1.0)? - across.px(0.0)?) * SHARE;
         // a whole number of points, so that a zoom seldom needs another chart
         let narrow = (room / f64::from(count) < OWN_MIN).then(|| room.clamp(1.0, 1000.0).round() as u16);
-        Some(Self { count: Count::new(count), curves, narrow })
+        Some(Self { count: Count::new(count), curves, is_once, narrow })
     }
 
     /// The bar of `curve` of `table`.
@@ -57,6 +61,7 @@ impl Room {
             return Bar { half: SHARE / 2.0, shift: 0.0 };
         }
         let below = 1_u64.checked_shl(u32::try_from(curve).unwrap_or(u32::MAX)).map_or(u64::MAX, |bit| bit - 1);
+        let table = if self.is_once { 0 } else { table };
         let before = f64::from((self.curves & below).count_ones()) + table as f64 * f64::from(self.curves.count_ones());
         let count = f64::from(self.count.get());
         let own = SHARE / count;

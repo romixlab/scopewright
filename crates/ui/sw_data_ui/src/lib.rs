@@ -47,7 +47,7 @@ pub use moment::RowTimes;
 pub use open::{DraggedColumn, FileSource, OpenFile, OpenGrid, OpenTable};
 pub use page::{DATA_INFO, DATA_TITLE, DataPanel, DataWidget, is_data};
 pub use picked::{PICKED_TABLES_MAX, Picked};
-pub use plot::{Drawn, DrawnOn, Overlay, PlotView, drawing_has_keys, plot_from_kept, plot_to_keep};
+pub use plot::{Drawn, DrawnOn, Overlay, PlotView, drawing_has_keys};
 pub use reading::{Reader, Reading};
 pub use reads::{Detail, DetailAsked, ReadDetail, ReadEntries, Reading as ReadingEntries, ReadingDetail};
 pub use recipe::RecipeWidget;

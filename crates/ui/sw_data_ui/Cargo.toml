@@ -48,6 +48,8 @@ sw_data = { workspace = true }
 sw_export_ui = { workspace = true }
 # the charts of the sciences a table has, and the document a tile saves (DATA-21)
 sw_chart_tables = { workspace = true }
+# the curves of other tables in a plot, and the plot a tile saves (DATA-5)
+sw_plot_curves = { workspace = true }
 # the tile as the commands charts.set and charts.tiles reach it
 sw_chart_board = { workspace = true }
 # the settings a project may set
