@@ -257,3 +257,23 @@ fn a_layout_of_one_table_still_opens_and_one_of_several_keeps_them() {
     assert_eq!(saved["more"], serde_json::json!(["data/scan 2", "data/scan 3"]));
     assert!(!saved.to_string().contains("combine"), "never the step");
 }
+
+/// Beside the Data page the tile has half a window: the names of its curves wrap there, and nothing widens the tile.
+#[test]
+fn the_tile_of_half_a_window_holds_its_plot_and_its_controls() {
+    const WIDE: f32 = 520.0;
+    for (paths, step) in [(&SCANS[..], COMBINE), (&SCANS[..1], "Fit bands")] {
+        let mut window = Window::on(own(), paths, |panel| panel);
+        window.h.set_size(egui::vec2(WIDE, 900.0));
+        window.click(step);
+        window.h.run_steps(FRAMES);
+        for node in window
+            .h
+            .query_all(egui_kittest::kittest::By::new().predicate(|node| node.label().is_some() || node.value().is_some()))
+        {
+            let rect = node.rect();
+            let what = node.accesskit_node().label().or_else(|| node.accesskit_node().value());
+            assert!(rect.right() <= WIDE, "{step}: {what:?} lies at {rect:?}");
+        }
+    }
+}

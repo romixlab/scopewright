@@ -1016,3 +1016,29 @@ fn another_table_takes_the_place_of_the_one_before_once_it_is_read() {
     end_reads(&mut h, &held);
     assert_eq!(spec(&h), single(), "2 to 6 V is not 2 to 6 mV");
 }
+
+/// The names of the curves go on in the next line, so the axes, the marks and the buttons stay in a narrow tile.
+#[test]
+fn a_plot_with_many_curves_stays_inside_a_narrow_tile() {
+    const WIDE: f32 = 460.0;
+    let names: Vec<String> = (1..=6).map(|scan| format!("counts of the scan {scan}")).collect();
+    let cells = |up: f64| (0..10).map(|row| f64::from(row) + up).collect::<Vec<_>>();
+    let mut columns = vec![("supply", "V", Role::Independent, cells(0.0))];
+    columns.extend(
+        names
+            .iter()
+            .zip([0.0, 1.0, 2.0, 3.0, 4.0, 5.0])
+            .map(|(name, up)| (name.as_str(), "A", Role::Measured, cells(up))),
+    );
+    let curves = names.iter().map(|name| curve(name, Side::Left, Drawn::Line)).collect();
+    let mut h = window(table("scans", numbers(columns)), Some(along("supply", curves)));
+    let tops = |h: &Harness<'_, PlotView>| -> Vec<f32> { names.iter().map(|name| h.get_by_label(name).rect().top()).collect() };
+    h.set_size(vec2(WIDE, 600.0));
+    h.run_steps(4);
+    for label in names.iter().map(String::as_str).chain(["Plot of scans", "Fine lines"]) {
+        let rect = h.get_by_label(label).rect();
+        assert!(rect.left() >= 0.0 && rect.right() <= WIDE, "{label} lies at {rect:?}");
+    }
+    let tops = tops(&h);
+    assert!(tops.first() < tops.last(), "the names take several lines");
+}

@@ -311,6 +311,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The curve names of a plot wrap in a narrow tile, so the plot and its axes need no sideways scroll (DATA-5).
 - A damaged or cut WAV or FLAC file opens with its good part; the notice says what is missing (FILE-22).
 - An RF64 file, a WAV past 4 GiB, opens instead of being refused (FILE-22).
 - A sound card's set-up changed and changed back at once keeps the last answer, not the first (REC-10).

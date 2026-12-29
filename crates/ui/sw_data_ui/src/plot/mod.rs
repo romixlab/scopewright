@@ -29,10 +29,11 @@ pub(crate) use still::StillPlot;
 use crate::open::OpenTable;
 use crate::picked::Picked;
 use crate::reading::{Reader, Reading};
+use crate::rows;
 use chart::PlotChart;
 use drawn::Drawing;
 use edit::{AxisName, Change};
-use egui::{Ui, Vec2, vec2};
+use egui::{TextWrapMode, Ui, Vec2, vec2};
 use eventfull_dataset::{RowSet, TableState};
 use eventfull_dataset_view::{Area, PlotSpec};
 use pins::Pins;
@@ -49,6 +50,8 @@ use ww_si::Index;
 const LOOK_AGAIN: Duration = Duration::from_millis(250);
 /// The curves a legend names before the rest goes under a fold.
 const LEGEND: usize = 8;
+/// The room of the line before the name of a curve, in points: a little more than it takes.
+const SWATCH: f32 = 20.0;
 
 /// Another table drawn under a plot's own.
 #[derive(Debug, Clone)]
@@ -327,8 +330,14 @@ impl PlotView {
             // a spec that fits has a curve
             let (table, at) = (index / spec.curves.len().max(1), index % spec.curves.len().max(1));
             let name = tables.curve_name(spec, table, at);
+            let spacing = ui.spacing();
+            let around = SWATCH + spacing.item_spacing.x + 2.0 * spacing.button_padding.x;
+            let width = around + rows::button_text(ui, &name);
+            rows::make_room(ui, width);
             ui.push_id(("plot-curve", index), |ui| {
                 ui.horizontal(|ui| {
+                    // a name longer than the tile is cut there, and its tip has all of it
+                    ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
                     ve_chart_ui::swatch(ui, &chart::look(Index::new(index as u64)));
                     let button = ui.add_enabled_ui(!is_older, |ui| {
                         ui.menu_button(name.as_str(), |ui| menu::curve(ui, spec, columns, at, changes)).response

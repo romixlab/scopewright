@@ -27,6 +27,7 @@ mod plot;
 mod reading;
 mod reads;
 mod row;
+mod rows;
 mod settings;
 mod steps_menu;
 mod table;

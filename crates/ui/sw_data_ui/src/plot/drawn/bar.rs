@@ -6,7 +6,8 @@ use super::place;
 use super::say;
 use super::state::{Drawing, Hold};
 use crate::plot::words::first_upper;
-use egui::{Button, DragValue, ScrollArea, Ui, WidgetInfo, WidgetType};
+use crate::rows;
+use egui::{Button, DragValue, ScrollArea, TextStyle, Ui, WidgetInfo, WidgetType};
 use std::ops::RangeInclusive;
 use ve_theme::Tip;
 
@@ -235,6 +236,12 @@ impl Drawing {
         let (unit, step) = self.scale_of(field, now);
         let none = if chosen.is_some() { "by itself" } else { "–" };
         let other = chosen.and_then(|(_, item)| item.get(if field == Field::From { Field::To } else { Field::From }));
+        let written = now.map_or_else(|| none.to_owned(), |now| format!("{}{unit}", say::exact(now)));
+        let spacing = ui.spacing();
+        let number = (rows::button_text(ui, &written) + 2.0 * spacing.button_padding.x).max(spacing.interact_size.x);
+        let label = rows::text_width(ui, field.name(), TextStyle::Body.resolve(ui.style()));
+        let width = label + spacing.item_spacing.x + number;
+        rows::make_room(ui, width);
         let mut value = now.unwrap_or(0.0);
         let drag = DragValue::new(&mut value)
             .speed(step)
