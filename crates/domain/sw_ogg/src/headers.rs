@@ -48,7 +48,7 @@ pub(crate) struct Reading {
     is_ogg: bool,
     /// The pages looked through: for the first sound, then for the headers behind its first.
     looked: Count<Item, u32>,
-    /// Where the page looked for now was looked for first.
+    /// Where the search for the next page began.
     before: Option<Bytes<u64>>,
     tags: Option<Tags>,
 }

@@ -54,6 +54,8 @@ mod input;
 mod meter;
 mod mp4;
 mod mpeg;
+mod opened;
+mod packet;
 mod pcm;
 mod sample;
 mod table;

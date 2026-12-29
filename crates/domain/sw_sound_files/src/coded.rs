@@ -2,12 +2,10 @@
 //! encoder added.
 
 use crate::error::SoundFileError;
-use crate::flac;
 use crate::head::Damage;
 use crate::input::{Input, Wanted};
-use crate::mpeg::Frames;
+use crate::packet::{Next, PacketSource, Place};
 use crate::sample::SampleValue;
-use crate::table::Table;
 use eventfull_sound::SoundShape;
 use exact_units::units::{Item, Sample};
 use exact_units::{Bytes, Count, Index};
@@ -26,49 +24,6 @@ use symphonia_core::units::{Duration, Timestamp};
 const PACKETS_PER_STEP_MAX: Count<Item, u32> = Count::new(8);
 /// Bytes of packets read ahead after which a step reads no more.
 const QUEUED_MAX: usize = 8 << 20;
-/// Most bytes of a packet of a table: far over any real one, the largest being one of Apple Lossless that did not shrink.
-pub(crate) const PACKET_MAX: Bytes<u32> = Bytes::new(1 << 20);
-
-/// What a file gives when asked for its next packet.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Next {
-    /// The bytes of a packet, and where its sound belongs.
-    Packet(Place),
-    /// Something without sound was passed; there may be more.
-    Passed,
-    /// The file is over.
-    End,
-}
-
-/// Where the sound of a packet belongs.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) struct Place {
-    /// Its first sample, counted from the first packet's.
-    pub(crate) first: Index<Sample, u64>,
-    /// How many it has.
-    pub(crate) samples: Count<Sample, u32>,
-}
-
-/// Where the packets of a file come from.
-pub(crate) enum Packets {
-    /// A table of the file lists them.
-    Listed(Table),
-    /// They follow each other, each with a header.
-    Framed(Frames),
-    /// They follow each other, each with a header that does not say its length and a checksum.
-    Checked(Box<flac::Frames>),
-}
-
-impl Packets {
-    fn next(&mut self, input: &mut Input, damage: &mut Damage, bytes: &mut Vec<u8>) -> io::Result<Next> {
-        match self {
-            Self::Listed(table) => table.next(input, damage, bytes),
-            Self::Framed(frames) => frames.next(input, damage, bytes),
-            Self::Checked(frames) => frames.next(input, damage, bytes),
-        }
-    }
-}
-
 /// The part of the decoded sound that is the file's own.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq)]
 pub(crate) struct Kept {
@@ -109,7 +64,7 @@ pub(crate) fn decoder(codec: Codec, config: &[u8]) -> Result<Box<dyn AudioDecode
 
 /// Sound in packets.
 pub(crate) struct Coded {
-    packets: Packets,
+    packets: Box<dyn PacketSource>,
     decoder: Box<dyn AudioDecoder>,
     shape: SoundShape,
     kept: Kept,
@@ -132,7 +87,7 @@ struct Step<'a, T> {
 
 impl Coded {
     /// The sound of `packets`, which `decoder` turns into samples of `shape`; of them those of `kept` are the file's.
-    pub(crate) fn new(packets: Packets, decoder: Box<dyn AudioDecoder>, shape: SoundShape, kept: Kept) -> Self {
+    pub(crate) fn new(packets: Box<dyn PacketSource>, decoder: Box<dyn AudioDecoder>, shape: SoundShape, kept: Kept) -> Self {
         Self {
             packets,
             decoder,
@@ -147,20 +102,12 @@ impl Coded {
     /// About how many samples a file of `len` holds: as many as its packets. None where neither a table nor the first packet
     /// says it.
     pub(crate) fn about(&self, len: Bytes<u64>) -> Option<Count<Sample, u64>> {
-        match &self.packets {
-            Packets::Listed(table) => Some(table.samples()),
-            Packets::Framed(frames) => Some(frames.about(len)),
-            Packets::Checked(_) => None,
-        }
+        self.packets.about(len)
     }
 
     /// Goes back to the first sample.
     pub(crate) fn rewind(&mut self) {
-        match &mut self.packets {
-            Packets::Listed(table) => table.seek(Index::new(0)),
-            Packets::Framed(frames) => frames.rewind(),
-            Packets::Checked(frames) => frames.rewind(),
-        }
+        self.packets.rewind();
         self.restart_at(Index::new(0));
     }
 
@@ -175,11 +122,12 @@ impl Coded {
     /// Goes to the packet that holds the sample `to`, or one before it, so the decoder has what that one builds on: false
     /// where the file does not say where its packets are.
     pub(crate) fn seek(&mut self, to: Index<Sample, u64>) -> bool {
-        let Packets::Listed(table) = &mut self.packets else { return false };
         let to = to.get().saturating_add(self.kept.skipped.get());
-        table.seek(Index::new(to));
-        self.restart_at(Index::new(to));
-        true
+        let is_there = self.packets.seek(Index::new(to));
+        if is_there {
+            self.restart_at(Index::new(to));
+        }
+        is_there
     }
 
     /// Reads on until the packets of a step are here, all of them before any is decoded: one that is lacking then costs

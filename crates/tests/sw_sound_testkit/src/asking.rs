@@ -116,7 +116,8 @@ impl Giver {
         wanted: impl Fn(&E) -> Option<(Bytes<u64>, Bytes<u32>)>,
         mut step: impl FnMut() -> Result<T, E>,
     ) -> Result<T, E> {
-        for _ in 0..ASKS_MAX.get() {
+        let mut asks = Count::<Item, u32>::new(0);
+        loop {
             let error = match step() {
                 Ok(done) => return Ok(done),
                 Err(error) => error,
@@ -127,8 +128,9 @@ impl Giver {
             assert!(len.get() > 0, "no bytes are wanted at {}", at.get());
             let end = at.get().saturating_add(u64::from(len.get())).min(state.len);
             state.give(at.get(), end);
+            asks += Count::new(1);
+            assert!(asks < ASKS_MAX, "the step asks for bytes without end");
         }
-        panic!("the step asks for bytes without end");
     }
 }
 

@@ -1,12 +1,12 @@
 //! A sound file open for reading, whatever its format, and one on its way open.
 
-use crate::coded::Coded;
 use crate::error::SoundFileError;
 use crate::format::{Format, format_of};
 use crate::head::{Damage, Encoding, Ends, Head};
 use crate::id3;
 use crate::input::Input;
 use crate::meter::{Meter, Metered};
+use crate::opened::{Body, Opened};
 use crate::pcm::{Pcm, RawLayout};
 use crate::sample::SampleValue;
 use crate::tags::Tags;
@@ -40,31 +40,6 @@ enum Reader {
     Own(Input, Body),
     /// Opus and Vorbis.
     Ogg(Box<Ogg>),
-}
-
-/// A sound a reader of this crate opened.
-pub(crate) struct Opened {
-    pub(crate) head: Head,
-    pub(crate) body: Body,
-    pub(crate) damage: Damage,
-}
-
-/// What gives the samples of a file, apart from its bytes.
-pub(crate) enum Body {
-    Pcm(Pcm),
-    Coded(Box<Coded>),
-}
-
-impl From<Pcm> for Body {
-    fn from(pcm: Pcm) -> Self {
-        Self::Pcm(pcm)
-    }
-}
-
-impl From<Coded> for Body {
-    fn from(coded: Coded) -> Self {
-        Self::Coded(Box::new(coded))
-    }
 }
 
 impl fmt::Debug for SoundFile {

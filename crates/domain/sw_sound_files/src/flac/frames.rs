@@ -1,9 +1,9 @@
 //! The frames of a FLAC file, found by their headers and checksums: no frame says how long it is.
 
 use super::head::{HEAD_MAX, Info};
-use crate::coded::{Next, Place};
 use crate::head::Damage;
 use crate::input::Input;
+use crate::packet::{Next, PacketSource, Place};
 use exact_units::units::{Item, Sample};
 use exact_units::{Bytes, Count, Index};
 use std::collections::VecDeque;
@@ -66,6 +66,39 @@ struct Part {
     crc: Crc16Ansi,
 }
 
+impl PacketSource for Frames {
+    fn rewind(&mut self) {
+        *self = Self::new(self.info, self.from);
+    }
+
+    // it reads one stretch after the other and keeps what it learned of each, so after an error it goes on
+    fn next(&mut self, input: &mut Input, damage: &mut Damage, bytes: &mut Vec<u8>) -> io::Result<Next> {
+        if let Some((place, held)) = self.held.take() {
+            *bytes = held;
+            return Ok(Next::Packet(place));
+        }
+        while self.looked < LOOKED_MAX {
+            if let Some(end) = self.end_of_part() {
+                if let Some(place) = self.take(end, bytes) {
+                    self.looked = Bytes::new(0);
+                    return Ok(self.give(place, damage, bytes));
+                }
+            } else if self.is_end {
+                damage.is_cut |= self.info.samples.is_some_and(|samples| self.reached.get() < samples.get());
+                return Ok(Next::End);
+            } else {
+                self.read(input)?;
+            }
+        }
+        self.looked = Bytes::new(0);
+        Ok(Next::Passed)
+    }
+
+    fn about(&self, _: Bytes<u64>) -> Option<Count<Sample, u64>> {
+        None
+    }
+}
+
 impl Frames {
     /// The frames of a file that says `info`, the first one at `from`.
     pub(super) fn new(info: Info, from: Bytes<u64>) -> Self {
@@ -86,35 +119,6 @@ impl Frames {
             held: None,
             looked: Bytes::new(0),
         }
-    }
-
-    /// Goes back to the first.
-    pub(crate) fn rewind(&mut self) {
-        *self = Self::new(self.info, self.from);
-    }
-
-    /// Reads the next frame into `bytes`, or passes what stands in its place. It reads one stretch after the other and keeps
-    /// what it learned of each, so after an error it goes on.
-    pub(crate) fn next(&mut self, input: &mut Input, damage: &mut Damage, bytes: &mut Vec<u8>) -> io::Result<Next> {
-        if let Some((place, held)) = self.held.take() {
-            *bytes = held;
-            return Ok(Next::Packet(place));
-        }
-        while self.looked < LOOKED_MAX {
-            if let Some(end) = self.end_of_part() {
-                if let Some(place) = self.take(end, bytes) {
-                    self.looked = Bytes::new(0);
-                    return Ok(self.give(place, damage, bytes));
-                }
-            } else if self.is_end {
-                damage.is_cut |= self.info.samples.is_some_and(|samples| self.reached.get() < samples.get());
-                return Ok(Next::End);
-            } else {
-                self.read(input)?;
-            }
-        }
-        self.looked = Bytes::new(0);
-        Ok(Next::Passed)
     }
 
     /// Gives the frame `bytes`, which belongs at `place`: after a word on the hole before it, where there is one.

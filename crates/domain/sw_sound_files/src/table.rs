@@ -1,8 +1,8 @@
 //! The packets of a file that lists them: where each is, and how many samples it holds.
 
-use crate::coded::{Next, PACKET_MAX, Place};
 use crate::head::Damage;
 use crate::input::Input;
+use crate::packet::{Next, PACKET_MAX, PacketSource, Place};
 use exact_units::units::{Item, Sample};
 use exact_units::{Bytes, Count, Index};
 use std::io;
@@ -48,9 +48,20 @@ impl Table {
             .iter()
             .any(|packet| packet.at.get().saturating_add(u64::from(packet.len.get())) > len.get())
     }
+}
 
-    /// Goes to the packet before the one that holds the sample `to`: a decoder of AAC needs it.
-    pub(crate) fn seek(&mut self, to: Index<Sample, u64>) {
+impl PacketSource for Table {
+    fn about(&self, _: Bytes<u64>) -> Option<Count<Sample, u64>> {
+        Some(self.samples())
+    }
+
+    fn rewind(&mut self) {
+        self.next = Index::new(0);
+        self.first = Index::new(0);
+    }
+
+    // to the packet before the one that holds the sample: a decoder of AAC needs it
+    fn seek(&mut self, to: Index<Sample, u64>) -> bool {
         let (mut index, mut first, mut before) = (0, 0u64, (0, 0));
         for packet in &self.packets {
             let end = first.saturating_add(u64::from(packet.samples.get()));
@@ -63,11 +74,11 @@ impl Table {
         }
         self.next = Index::new(before.0);
         self.first = Index::new(before.1);
+        true
     }
 
-    /// Reads the next packet into `bytes`. One that is too long, or not of this sound, is passed and counted; one the file
-    /// ends in ends the sound.
-    pub(crate) fn next(&mut self, input: &mut Input, damage: &mut Damage, bytes: &mut Vec<u8>) -> io::Result<Next> {
+    // one that is too long, or not of this sound, is passed and counted; one the file ends in ends the sound
+    fn next(&mut self, input: &mut Input, damage: &mut Damage, bytes: &mut Vec<u8>) -> io::Result<Next> {
         let Some(packet) = self.packets.get(self.next.get() as usize).copied() else {
             return Ok(Next::End);
         };
@@ -95,9 +106,9 @@ impl Table {
 #[cfg(test)]
 mod tests {
     use super::{Listed, Table};
-    use crate::coded::{Next, Place};
     use crate::head::Damage;
     use crate::input::Input;
+    use crate::packet::{Next, PacketSource as _, Place};
     use exact_units::{Bytes, Count, Index};
     use std::io::Cursor;
 

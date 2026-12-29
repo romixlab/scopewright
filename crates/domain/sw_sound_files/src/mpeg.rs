@@ -1,11 +1,12 @@
 //! MP3 files: frames that follow each other, each with a header, maybe after tags and before others.
 
-use crate::coded::{Codec, Coded, Kept, Next, Packets, Place, decoder};
+use crate::coded::{Codec, Coded, Kept, decoder};
 use crate::error::SoundFileError;
-use crate::file::Opened;
 use crate::head::{Damage, Encoding, Ends, Head};
 use crate::id3;
 use crate::input::{Input, be16, be32, field};
+use crate::opened::Opened;
+use crate::packet::{Next, PacketSource, Place};
 use crate::tags::Tags;
 use core::num::{NonZeroU16, NonZeroU32};
 use eventfull_sound::SoundShape;
@@ -198,22 +199,20 @@ pub(crate) struct Frames {
     is_lost: bool,
 }
 
-impl Frames {
-    /// About how many samples a file of `len` holds, were every frame as long as the last one read.
-    pub(crate) fn about(&self, len: Bytes<u64>) -> Count<Sample, u64> {
+impl PacketSource for Frames {
+    // were every frame as long as the last one read
+    fn about(&self, len: Bytes<u64>) -> Option<Count<Sample, u64>> {
         let frames = len.get().saturating_sub(self.from.get()) / u64::from(self.len.get().max(1));
-        Count::new(frames.saturating_mul(u64::from(self.kind.samples().get())))
+        Some(Count::new(frames.saturating_mul(u64::from(self.kind.samples().get()))))
     }
 
-    /// Goes back to the first.
-    pub(crate) fn rewind(&mut self) {
+    fn rewind(&mut self) {
         self.at = self.from;
         self.first = Index::new(0);
         self.is_lost = false;
     }
 
-    /// Reads the next frame into `bytes`, or passes what stands in its place.
-    pub(crate) fn next(&mut self, input: &mut Input, damage: &mut Damage, bytes: &mut Vec<u8>) -> io::Result<Next> {
+    fn next(&mut self, input: &mut Input, damage: &mut Damage, bytes: &mut Vec<u8>) -> io::Result<Next> {
         input.read(self.at, FRAME_MAX, bytes)?;
         if bytes.is_empty() || is_tail(bytes, 0) {
             return Ok(Next::End);
@@ -236,7 +235,9 @@ impl Frames {
         self.len = len;
         Ok(Next::Packet(place))
     }
+}
 
+impl Frames {
     /// Looks for a frame from here on, in at most [SEARCH_MAX]. What is passed stands for the frames of its length,
     /// so the sound after it keeps its time.
     fn search(&mut self, input: &mut Input, damage: &mut Damage, bytes: &mut Vec<u8>) -> io::Result<Next> {
@@ -358,7 +359,7 @@ pub(crate) fn open(input: &mut Input) -> Result<Opened, SoundFileError> {
         len,
         is_lost: false,
     };
-    let coded = Coded::new(Packets::Framed(frames), decoder(Codec::Mp3, &[])?, shape, kept);
+    let coded = Coded::new(Box::new(frames), decoder(Codec::Mp3, &[])?, shape, kept);
     let head = Head {
         container: "mp3",
         codec: "mp3",

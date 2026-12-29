@@ -5,12 +5,12 @@ mod head;
 
 pub(crate) use frames::Frames;
 
-use crate::coded::{Codec, Coded, Kept, Packets, decoder};
+use crate::coded::{Codec, Coded, Kept, decoder};
 use crate::error::SoundFileError;
-use crate::file::Opened;
 use crate::head::{Damage, Encoding, Ends, Head};
 use crate::input::{Input, le32};
 use crate::meter::STEP_MAX;
+use crate::opened::Opened;
 use crate::tags::Tags;
 use exact_units::units::Item;
 use exact_units::{Bytes, Count};
@@ -58,7 +58,7 @@ pub(crate) fn open(input: &mut Input, start: Bytes<u64>) -> Result<Opened, Sound
     let info = Info::of(&blocks.info).ok_or(SoundFileError::header(CONTAINER, "what it says of its sound makes no sense"))?;
     let from = first_frame(input, blocks.end, &info)?;
     let from = from.ok_or(SoundFileError::header(CONTAINER, "it has no frame of sound"))?;
-    let packets = Packets::Checked(Box::new(Frames::new(info, from)));
+    let packets = Box::new(Frames::new(info, from));
     let coded = Coded::new(packets, decoder(Codec::Flac, &blocks.info)?, info.shape, Kept::default());
     let head = Head {
         container: "flac",

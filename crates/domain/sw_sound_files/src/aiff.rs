@@ -1,9 +1,9 @@
 //! AIFF and AIFF-C files.
 
 use crate::error::SoundFileError;
-use crate::file::Opened;
 use crate::head::{Damage, Ends, Head};
 use crate::input::{Input, be16, be32, be64, field, known};
+use crate::opened::Opened;
 use crate::pcm::{ByteOrder, Number, Pcm, RawLayout};
 use crate::tags::{Tags, text};
 use core::num::{NonZeroU16, NonZeroU32};

@@ -2,9 +2,9 @@
 //! lengths of 64 bits.
 
 use crate::error::SoundFileError;
-use crate::file::Opened;
 use crate::head::{Damage, Encoding, Ends, Head};
 use crate::input::{Input, field, known, le16, le32, le64};
+use crate::opened::Opened;
 use crate::pcm::{ByteOrder, Number, Pcm, RawLayout};
 use crate::tags::{Tags, text};
 use core::num::{NonZeroU16, NonZeroU32};

@@ -1,11 +1,11 @@
 //! Core Audio files.
 
-use crate::coded::{Codec, Coded, Kept, Packets, decoder};
+use crate::coded::{Codec, Coded, Kept, decoder};
 use crate::config::{AAC_SAMPLES, of_aac, of_alac, of_stream};
 use crate::error::SoundFileError;
-use crate::file::{Body, Opened};
 use crate::head::{Damage, Encoding, Ends, Head};
 use crate::input::{Input, be32, be64, field};
+use crate::opened::{Body, Opened};
 use crate::pcm::{ByteOrder, Number, Pcm, RawLayout};
 use crate::table::{Listed, PACKETS_MAX, TABLE_MAX, Table};
 use crate::tags::{Tags, text};
@@ -223,7 +223,7 @@ fn open_coded(
         ends,
         tags,
     };
-    let coded = Coded::new(Packets::Listed(packets), decoder(codec, &config)?, shape, kept);
+    let coded = Coded::new(Box::new(packets), decoder(codec, &config)?, shape, kept);
     Ok(Opened {
         head,
         body: Body::from(coded),

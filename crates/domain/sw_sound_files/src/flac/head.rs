@@ -143,15 +143,15 @@ impl Fields<'_> {
     /// A number written as UTF-8 writes a character, but of up to 36 bits.
     fn number(&mut self) -> Option<u64> {
         let [first] = self.take::<1>()?;
-        let len = first.leading_ones();
-        if len == 0 {
+        let ones = first.leading_ones();
+        if ones == 0 {
             return Some(u64::from(first));
         }
-        if !(2..=7).contains(&len) {
+        if !(2..=7).contains(&ones) {
             return None;
         }
-        let mut number = u64::from(first & (0x7f >> len));
-        for _ in 1..len {
+        let mut number = u64::from(first & (0x7f >> ones));
+        for _ in 1..ones {
             number = number << 6 | u64::from(self.byte()? & 0x3f);
         }
         Some(number)

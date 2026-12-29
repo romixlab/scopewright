@@ -5,11 +5,11 @@ mod entry;
 mod packets;
 mod times;
 
-use crate::coded::{Coded, Kept, Packets, decoder};
+use crate::coded::{Coded, Kept, decoder};
 use crate::error::SoundFileError;
-use crate::file::Opened;
 use crate::head::{Damage, Ends, Head};
 use crate::input::{Input, be32, field, known};
+use crate::opened::Opened;
 use crate::table::Table;
 use crate::tags::{Tags, text};
 use boxes::{Found, boxes, child, read, read_child};
@@ -81,7 +81,7 @@ pub(crate) fn open(input: &mut Input) -> Result<Opened, SoundFileError> {
         ends,
         tags: tags.into_list(),
     };
-    let coded = Coded::new(Packets::Listed(packets), decoder(entry.codec, &entry.config)?, entry.shape, kept);
+    let coded = Coded::new(Box::new(packets), decoder(entry.codec, &entry.config)?, entry.shape, kept);
     Ok(Opened { head, body: coded.into(), damage })
 }
 

@@ -1,7 +1,7 @@
 //! Which format a file is of, told from its bytes.
 
-use crate::file::Opened;
 use crate::input::{Input, field, known};
+use crate::opened::Opened;
 use crate::wave::{W64_ID, Wave};
 use crate::{SoundFileError, aiff, caf, flac, id3, mp4, mpeg, wave};
 use exact_units::Bytes;
