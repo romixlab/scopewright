@@ -22,7 +22,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::{Bytes, Index, Ppm, Second};
 
 /// The settings group of the reader the app has never seen.
-const GROUP: &str = "test.lines";
+pub(super) const GROUP: &str = "test.lines";
 
 /// The window and what it wished for, the oldest first.
 struct State {
@@ -41,7 +41,7 @@ fn source(name: &str) -> ImportSource {
 }
 
 /// A reader of the app without settings.
-fn reader(name: &str, sure: Sure) -> ReaderOffer {
+pub(super) fn reader(name: &str, sure: Sure) -> ReaderOffer {
     ReaderOffer {
         id: id(name),
         info: ReaderInfoOwned {
@@ -61,12 +61,12 @@ fn reader(name: &str, sure: Sure) -> ReaderOffer {
     }
 }
 
-fn id(name: &str) -> ReaderId {
+pub(super) fn id(name: &str) -> ReaderId {
     ReaderId { module: "test.readers".to_owned(), reader: name.to_owned() }
 }
 
 /// A program with a settings group the app has no type of.
-fn program(name: &str) -> ReaderOffer {
+pub(super) fn program(name: &str) -> ReaderOffer {
     let initial = TrialSettingsOwned {
         separator: ",".to_owned(),
         digits: None,
@@ -88,11 +88,11 @@ fn program(name: &str) -> ReaderOffer {
 }
 
 /// `readers`, the first the best.
-fn offered(readers: Vec<ReaderOffer>) -> Offered {
+pub(super) fn offered(readers: Vec<ReaderOffer>) -> Offered {
     Offered { readers, best: Some(Index::new(0)) }
 }
 
-fn column(name: &str, unit: &str, role: ColumnRole) -> ColumnOwned {
+pub(super) fn column(name: &str, unit: &str, role: ColumnRole) -> ColumnOwned {
     ColumnOwned {
         name: name.to_owned(),
         unit: unit.to_owned(),
@@ -109,7 +109,7 @@ fn kelvin(value: f64) -> ConditionValueOwned {
     ConditionValueOwned::Number { value, unit: "K".to_owned() }
 }
 
-fn table(name: &str) -> PartOwned {
+pub(super) fn table(name: &str) -> PartOwned {
     PartOwned {
         name: name.to_owned(),
         conditions: vec![
@@ -157,7 +157,7 @@ fn grid(name: &str) -> PartOwned {
     }
 }
 
-fn looked(parts: Vec<PartOwned>) -> Looked {
+pub(super) fn looked(parts: Vec<PartOwned>) -> Looked {
     let first = parts.iter().map(|part| matches!(part.shape, PartShapeOwned::Table { .. }).then(first)).collect();
     Looked {
         found: FoundOwned { parts, notes: Vec::new(), left_out: Vec::new() },
@@ -274,7 +274,7 @@ fn taken(h: &mut Open) -> FileTakeIn {
 }
 
 /// The settings of [program] in `read_as`.
-fn settings(read_as: &ReadAs) -> TrialSettingsOwned {
+pub(super) fn settings(read_as: &ReadAs) -> TrialSettingsOwned {
     let [group] = read_as.settings.as_slice() else {
         panic!("one group: {read_as:?}");
     };
