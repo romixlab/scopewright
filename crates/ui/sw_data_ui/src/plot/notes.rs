@@ -62,9 +62,9 @@ impl PlotView {
         }
     }
 
-    /// Keeps room for `lines` notes from the next frame on.
+    /// Keeps room for `lines` notes from the next frame on; while the plot is pressed it keeps its own.
     fn notes_changed(&mut self, ui: &Ui, lines: usize) {
-        if self.notes != lines {
+        if self.notes != lines && !self.is_pressed {
             self.notes = lines;
             ui.ctx().request_repaint();
         }

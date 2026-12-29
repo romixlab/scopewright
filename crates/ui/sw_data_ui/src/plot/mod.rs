@@ -34,7 +34,7 @@ use beside::Beside;
 use chart::PlotChart;
 use drawn::Drawing;
 use edit::{AxisName, Change};
-use egui::{TextWrapMode, Ui, Vec2, vec2};
+use egui::{Rect, TextWrapMode, Ui, UiBuilder, Vec2, vec2};
 use eventfull_dataset::{RowSet, TableState};
 use eventfull_dataset_view::{Area, PlotSpec};
 use eventfull_store::Store;
@@ -150,6 +150,12 @@ pub struct PlotView {
     drawing: Option<Drawing>,
     /// How many lines the notes took in the last frame.
     notes: usize,
+    /// How high what stands over the plot was in the last frame, in points.
+    over: f32,
+    /// Where the plot with its labels lay in the last frame.
+    lies: Option<Rect>,
+    /// Whether a button is held that was pressed on the plot.
+    is_pressed: bool,
 }
 
 impl PlotView {
@@ -177,6 +183,9 @@ impl PlotView {
             marks: MARKS,
             drawing: None,
             notes: 0,
+            over: 0.0,
+            lies: None,
+            is_pressed: false,
         }
     }
 
@@ -319,8 +328,7 @@ impl PlotView {
             ui.ctx().request_repaint_after(LOOK_AGAIN);
         }
         let mut changes = Vec::new();
-        self.head(ui, &spec, &mut changes);
-        self.draw_bar(ui);
+        self.over_ui(ui, &spec, &mut changes);
         if self.tables.all().all(|table| table.source.row_count().get() == 0) {
             let is_growing = self.table.source.state() == TableState::Growing;
             ui.label(if is_growing { words::NO_ROWS_YET } else { words::NO_ROWS });
@@ -349,7 +357,37 @@ impl PlotView {
         }
     }
 
-    /// The buttons of the axes, the fit, and the legend.
+    /// What stands over the plot. What a person draws with comes first and the names of the curves last: a curve that is
+    /// added moves none of the buttons and fields over it. While the plot is pressed all of it keeps its height, so the
+    /// plot stays under the pointer; what has no room shows once the button is let go.
+    fn over_ui(&mut self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) {
+        let held = self.is_held(ui).then_some(self.over);
+        let room = ui.available_rect_before_wrap();
+        let mut child = ui.new_child(UiBuilder::new().id_salt("plot-over").max_rect(room));
+        if let Some(height) = held {
+            child.shrink_clip_rect(Rect::from_min_size(room.min, vec2(room.width(), height)));
+        }
+        self.draw_bar(&mut child);
+        self.head(&mut child, spec, changes);
+        self.names(&mut child, spec, changes);
+        let used = child.min_size();
+        self.over = held.unwrap_or(used.y);
+        ui.allocate_space(vec2(used.x, self.over));
+    }
+
+    /// Whether a button that was pressed on the plot is down, or let go in this frame: a drag still ends in it.
+    fn is_held(&mut self, ui: &Ui) -> bool {
+        let from = ui.input(|i| i.pointer.press_origin());
+        let is_pressed = from.zip(self.lies).is_some_and(|(from, lies)| lies.contains(from));
+        let was_pressed = std::mem::replace(&mut self.is_pressed, is_pressed);
+        if was_pressed && !is_pressed {
+            // the next frame gives what stands over the plot its room
+            ui.ctx().request_repaint();
+        }
+        was_pressed || is_pressed
+    }
+
+    /// The buttons of the axes, the fit, and those of the curves of other tables.
     fn head(&self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) {
         let columns = self.table.source.columns();
         ui.horizontal_wrapped(|ui| {
@@ -366,6 +404,10 @@ impl PlotView {
             fine::button(ui);
             self.beside_buttons(ui, spec, changes);
         });
+    }
+
+    /// The names of the curves, where there is more than one.
+    fn names(&self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) {
         if !self.beside.plan.curves().is_empty() {
             let named = spec.curves.len() + self.beside.plan.curves().added().len();
             folded(ui, named, |ui, shown| self.beside_legend(ui, spec, shown, changes));

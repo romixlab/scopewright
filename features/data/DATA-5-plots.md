@@ -30,4 +30,6 @@ The model and its layout are DATA-3 of eventfull.
 - The limits of a column whose curve is scaled or shifted are not drawn. A plot of a family, and one of a table outside the
   project in front, takes no curves of other tables.
 - Done: the names of the curves and the fields of what is drawn go on in the next line in a narrow tile.
+- Done: the names of the curves stand below the buttons, those that draw come first, and the plot keeps its place while it is
+  pressed: a curve that is added moves nothing under the pointer.
 - Left: the page opens it, once the project's store answers the commands of the area `data`.

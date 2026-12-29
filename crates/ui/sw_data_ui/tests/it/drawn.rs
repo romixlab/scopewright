@@ -9,7 +9,7 @@ use egui::{Event, Key, Modifiers, MouseWheelUnit, PointerButton, Pos2, Rect, Sha
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_dataset::{Column, Columns, Conditions, HeldTable, MemoryTable, Role as ColumnRole, Values};
-use eventfull_dataset_view::{Scale, ValueRange};
+use eventfull_dataset_view::{Across, CurveSpec, PlotSpec, Scale, Side, ValueRange};
 use eventfull_table_api::{DrawnBand, DrawnBandsOwned, DrawnPlacesOwned, DrawnRegionsOwned, Region};
 use sw_data_ui::{Drawn, DrawnOn, OpenTable, Picked, PlotView};
 use ww_si::Count;
@@ -608,4 +608,87 @@ fn drawn_regions_look_as_kept() {
     let on = rail(&h, 2.0);
     click(&mut h, on, PointerButton::Primary);
     h.snapshot_options("data_drawn_regions", &sw_ui_testkit::snapshot_options());
+}
+
+/// The table of [line] with `count` curves more, as a step finds one for each band.
+fn found(count: usize) -> OpenTable {
+    let mut heads = vec![Column::number("supply", "V").role(ColumnRole::Independent)];
+    heads.extend((0..=count).map(|at| Column::number(&named(at), "A").role(ColumnRole::Measured)));
+    let cells = (0..heads.len()).map(|_| Values::Numbers((0..10).map(f64::from).collect())).collect();
+    let held = HeldTable::new(Columns::new(heads).unwrap(), Conditions::default(), cells).unwrap();
+    table("line", MemoryTable::new(held))
+}
+
+/// The curve at `at` of [found]: three or four of them fill a line of the window.
+fn named(at: usize) -> String {
+    format!("the curve of the band number {at}")
+}
+
+/// Puts [found] and all its curves into the plot, as the view of a step does with a new result.
+fn give_found(h: &mut Window, count: usize) {
+    let curves = (0..=count).map(|at| CurveSpec {
+        column: named(at),
+        side: Side::Left,
+        drawn: eventfull_dataset_view::Drawn::Line,
+    });
+    let spec = PlotSpec {
+        across: Across::Column("supply".to_owned()),
+        curves: curves.collect(),
+        ..PlotSpec::default()
+    };
+    let plot = &mut h.state_mut().plot;
+    plot.set_table(found(count));
+    plot.set_spec(spec);
+}
+
+/// Where the names of the curves stand, the first and the last of [found].
+fn names(h: &Window, count: usize) -> [Rect; 2] {
+    [0, count].map(|at| h.get_by_role_and_label(Role::Button, &named(at)).rect())
+}
+
+#[test]
+fn a_curve_that_is_added_moves_nothing_a_person_draws_with() {
+    let mut h = window(band(4.0, 1.0, None), 8);
+    give_found(&mut h, 1);
+    h.run_steps(4);
+    let on = handle(&h, "Band 1: ");
+    click(&mut h, on, PointerButton::Primary);
+    let places = |h: &Window| {
+        let button = |label| h.get_by_role_and_label(Role::Button, label).rect();
+        let field = |label| h.get_by_role_and_label(Role::SpinButton, label).rect();
+        [
+            button("Add band"),
+            button("Remove all"),
+            field("Middle of the band"),
+            field("Width of the band"),
+        ]
+    };
+    let before = places(&h);
+    assert!(names(&h, 1)[0].top() > before[3].bottom(), "the names stand below the fields");
+    give_found(&mut h, 6);
+    h.run_steps(4);
+    let [first, last] = names(&h, 6);
+    assert!(last.top() > first.bottom(), "the names take another line");
+    assert_eq!(places(&h), before);
+}
+
+#[test]
+fn a_curve_that_comes_during_a_drag_moves_the_plot_only_once_it_is_let_go() {
+    let mut h = window(regions(&[(2.0, 4.0)]), 8);
+    give_found(&mut h, 1);
+    h.run_steps(4);
+    let before = area(&h);
+    let (from, by) = (handle(&h, "Region 1: "), per_one(&h).x * 3.0);
+    let to = from + vec2(by, 0.0);
+    pull(&mut h, from, to);
+    give_found(&mut h, 6);
+    h.run_steps(4);
+    let during = area(&h);
+    assert_eq!((during.top(), during.bottom()), (before.top(), before.bottom()));
+    mouse(&mut h, to, PointerButton::Primary, false);
+    near_ends(&h, &[(5.0, 7.0)]);
+    h.run_steps(4);
+    let [first, last] = names(&h, 6);
+    assert!(last.top() > first.bottom() && area(&h).top() > last.bottom(), "then the names get their room");
+    near_ends(&h, &[(5.0, 7.0)]);
 }

@@ -90,7 +90,7 @@ impl PlotView {
         }
     }
 
-    /// The row over the plot with the buttons and the fields. The axes are those of the last frame until
+    /// The rows over the plot with the buttons and the fields, before all that a new curve makes longer. The axes are those of the last frame until
     /// [Self::draw_hands] has new ones.
     pub(super) fn draw_bar(&mut self, ui: &mut Ui) {
         if let Some(drawing) = &mut self.drawing {

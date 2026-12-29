@@ -326,6 +326,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The buttons and fields that draw in a plot stay in place when a curve is added (DATA-5, DATA-18).
 - A fit of bands goes on when a band falls to height 0, instead of giving up (DATA-16).
 - The curve names of a plot wrap in a narrow tile, so its axes need no sideways scroll (DATA-5).
 - A damaged or cut WAV or FLAC file opens with its good part; the notice says what is missing (FILE-22).
