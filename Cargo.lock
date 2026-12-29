@@ -9999,6 +9999,8 @@ dependencies = [
  "sw_import_csv",
  "sw_import_labspec",
  "sw_sound_reader",
+ "sw_sound_testkit",
+ "tempfile",
  "wire_weaver",
  "ww_api",
  "ww_si",

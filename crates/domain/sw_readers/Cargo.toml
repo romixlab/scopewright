@@ -31,6 +31,8 @@ ww_si = { workspace = true, features = ["std", "counting", "dimensionless", "tim
 eventfull_table_host = { workspace = true }
 eventfull_table_testkit = { workspace = true }
 futures-lite = { workspace = true }
+sw_sound_testkit = { workspace = true }
+tempfile = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 
 [lints]
