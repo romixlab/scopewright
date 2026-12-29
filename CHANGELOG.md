@@ -336,6 +336,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A project opened from the command line no longer shows that keeping a tab on the empty one failed (PLAT-8).
 - Notices about a project's tab say "session 1", no longer "session session 1" (PLAT-8).
 - The summary of many tables gives no error for a ratio of bands fitted together: it was too small (DATA-20).
+- Notes in the summary of many tables say why a ratio has no error, also in its CSV (DATA-20).
 - A project that was closed on another PC opens with the last bytes of its recordings (PLAT-8).
 - A logout or an ended display server is not told as a crash; the next start says it plainly (PLAT-85).
 - A file dialog opens in the nearest folder left when its last is gone; a failed one is told (FILE-8).

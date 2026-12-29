@@ -68,8 +68,18 @@ fn trying_on(from: &Value, table: &str) -> Value {
     json!({"new": {"recipe": from, "table": at(table), "rows": "3 row"}})
 }
 
+/// A band at `place`, 40 high and 8 wide.
+pub(super) fn band(x: f64, place: f64) -> f64 {
+    40.0 / (1.0 + ((x - place) / 4.0).powi(2))
+}
+
 /// Puts a table with a band into the project of `bench` as an agent does: a text imported at `path`.
 pub(super) async fn put_table(bench: &Bench, path: &str) {
+    put_curve(bench, path, |x| band(x, 60.0)).await;
+}
+
+/// [put_table] with the bands `bands` on its floor.
+pub(super) async fn put_curve(bench: &Bench, path: &str, bands: impl Fn(f64) -> f64) {
     use sw_api::sw_data_api::{CellKindOwned, ColumnNameOwned, ColumnRoleOwned, DataCellOwned, NewColumnOwned, NewRowOwned};
     use sw_api::sw_data_api::{Data as _, NewCellsOwned, NewDatasetOwned, NewShapeOwned};
     use ww_api::prelude::MaxLen;
@@ -94,7 +104,7 @@ pub(super) async fn put_table(bench: &Bench, path: &str) {
     let row = |at: u32| {
         let x = f64::from(at);
         let noise = [0.02, -0.01, 0.0, 0.01, -0.02][at as usize % 5];
-        let y = 10.0 + x / 50.0 + 40.0 / (1.0 + ((x - 60.0) / 4.0).powi(2)) + noise;
+        let y = 10.0 + x / 50.0 + bands(x) + noise;
         NewRowOwned {
             cells: MaxLen::new(vec![DataCellOwned::Number(x), DataCellOwned::Number(y)]).expect("two"),
         }

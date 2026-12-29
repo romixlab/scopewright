@@ -21,6 +21,8 @@ pub(crate) const RATIOS_TO: &str = "Ratios to";
 /// Why the ratio of two bands of one step has no error.
 const ONE_FIT: &str = "Ratios of two bands that one step found have no error here: fitted together, their errors depend on each \
                        other. The step's own ratios have the right one.";
+/// Why the ratio of two bands of different steps has no error.
+const NO_OWN_ERROR: &str = "A ratio has no error where one of its two bands has none.";
 /// What is told where marks are counted.
 const SINGLE_MARKS: &str = "What a step marked is counted in each row. Each mark with its numbers stands in the result of its table; \
                             where the results are not kept, run the recipe on that table alone to see them.";
@@ -153,6 +155,13 @@ fn ratio_of_heights(a: &BandFound, b: &BandFound) -> Option<RecipeMeasure> {
 fn ratio_of_areas(a: &BandFound, b: &BandFound) -> Option<RecipeMeasure> {
     let both = a.units.up.factor_to(&b.units.up)? * a.units.across.factor_to(&b.units.across)?;
     ratio_of(a, b, (times(a.band.area, both), b.band.area))
+}
+
+/// Why a ratio of the bands `a` and `b` has no error; `None` where each has one, or where there is no ratio.
+fn why_no_error(a: &BandFound, b: &BandFound) -> Option<&'static str> {
+    let ratios = [ratio_of_heights(a, b), ratio_of_areas(a, b)];
+    let is_bare = ratios.iter().flatten().any(|ratio| ratio.error.is_none());
+    is_bare.then_some(if is_of_one_step(a, b) { ONE_FIT } else { NO_OWN_ERROR })
 }
 
 /// Whether `name` tells a band by its number: `Height of band 2 over band 1`.
@@ -289,6 +298,8 @@ impl Making<'_> {
         let groups = &self.matched.groups;
         let off = |group: &Group| (group.place - place).abs();
         let (mut over, mut has_bare, mut has_errors) = (None, false, false);
+        // each reason once in a row, however many of its ratios it is of
+        let mut reasons = vec![BTreeSet::new(); self.samples.len()];
         for group in groups {
             let same = groups.iter().filter(|other| other.of == group.of && off(other) <= self.matched.tolerance);
             let Some(to) = same.min_by(|a, b| off(a).total_cmp(&off(b))) else {
@@ -299,8 +310,10 @@ impl Making<'_> {
                 continue;
             }
             let bands = || group.bands.iter().zip(&to.bands).map(|(a, b)| a.as_ref().zip(b.as_ref()));
-            for (a, b) in bands().flatten() {
+            for (both, reasons) in bands().zip(&mut reasons) {
+                let Some((a, b)) = both else { continue };
                 *(if is_of_one_step(a, b) { &mut has_bare } else { &mut has_errors }) = true;
+                reasons.extend(why_no_error(a, b));
             }
             let heights: Vec<_> = bands().map(|both| both.and_then(|(a, b)| ratio_of_heights(a, b))).collect();
             let areas: Vec<_> = bands().map(|both| both.and_then(|(a, b)| ratio_of_areas(a, b))).collect();
@@ -308,9 +321,18 @@ impl Making<'_> {
             self.gathered.add_measures(&format!("{name}, height"), &Unit::none(), &heights);
             self.gathered.add_measures(&format!("{name}, area"), &Unit::none(), &areas);
         }
+        for (notes, reasons) in self.notes.iter_mut().zip(reasons) {
+            notes.extend(reasons.into_iter().map(str::to_owned));
+        }
         if over.is_none() {
             self.told.push(format!("No band lies at {} to take ratios to.", self.matched.told(place)));
         }
+        self.tell_ratios(has_bare, has_errors);
+        over
+    }
+
+    /// Tells what the errors of the ratios are: `has_bare` where one step found both bands, `has_errors` where two did.
+    fn tell_ratios(&mut self, has_bare: bool, has_errors: bool) {
         if has_bare {
             self.told.push(ONE_FIT.to_owned());
         }
@@ -318,7 +340,6 @@ impl Making<'_> {
             self.told
                 .push("The errors of ratios of bands of different steps take the two as independent of each other.".to_owned());
         }
-        over
     }
 
     /// Adds a column for each figure that a step found.
