@@ -11,9 +11,11 @@ code:
   - crates/domain/sw_imports/src
   - crates/domain/sw_commands/src/data_import.rs
   - crates/product/scopewright/src/data_import.rs
+  - crates/product/scopewright/src/data_import
 tests:
   - crates/domain/sw_readers/tests/it
   - crates/ui/sw_import_ui/tests/it/file_window.rs
+  - crates/ui/sw_import_ui/tests/it/many_window.rs
   - crates/domain/sw_data/tests/it
   - crates/product/sw_worker/tests/it/readers.rs
   - crates/domain/sw_imports/tests/it
@@ -34,3 +36,10 @@ files and no network; elsewhere its memory and time are limited.
 - Left: "Keep as it is" says that it is not built.
 - Done: the window for any reader: its settings as a form, the tables a file holds, what is left out, "Keep as it is".
 - Done: CSV as such a reader, with the same guesses, reasons and corrections.
+- Done: many files picked at once, or a folder dropped on the Data page, share one window: a list, the settings of each
+  reader once, and the preview of the file picked. A folder gives the files right in it that a reader knows; the window
+  names what was left out. One import takes at most 1000 files.
+- Done: a file that differs from the others, warns or fails is marked with the reason and stops no other. A stop keeps the
+  files read by then and says which.
+- Done: one step of undo takes the whole import back. Only where its list is larger than an entry of the store may be are
+  there more, and the notice says how many.

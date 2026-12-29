@@ -8,7 +8,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicU32, Ordering};
 use sw_data::import::{ImportError, Importer, Looked, SinkError};
-use sw_imports::{FILES_MAX, From, Imports, LeftOut, Many, NotBegun, Part, Several, SourceFile, TakeIn, Went};
+use sw_imports::{FILES_MAX, FileBytes as _, From, Given, Imports, LeftOut, Many, NotBegun, Part, Several, SourceFile, TakeIn, Went};
 use sw_session_api::JobStateOwned;
 use ww_si::units::Item;
 use ww_si::{Count, Index};
@@ -240,6 +240,15 @@ fn a_folder_gives_the_files_right_in_it_that_a_reader_knows() {
         ..LeftOut::default()
     };
     assert_eq!(*many.left_out(), left);
+}
+
+#[test]
+fn one_thing_given_is_a_file_or_a_folder() {
+    let session = Session::new();
+    let (imports, folder) = (imports(&session), folder(&session));
+    let given = |path: PathBuf| came(imports.pick_any(From::Disk(path))).unwrap_or_else(|error| panic!("open: {error}"));
+    assert!(matches!(given(folder.join("a.cnt")), Given::File(file) if file.file().name() == "a.cnt"));
+    assert!(matches!(given(folder), Given::Folder(many) if names(&many) == ["a.cnt", "b.cnt"]));
 }
 
 #[test]

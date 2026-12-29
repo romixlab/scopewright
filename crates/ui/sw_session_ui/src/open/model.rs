@@ -100,7 +100,7 @@ pub(crate) enum Done {
         /// What opened, or why it did not.
         result: Result<FileOpened, String>,
     },
-    /// The file for the project's data the person picked.
+    /// What the person picked for the project's data.
     Data(PickedData),
     /// The file is a saved bug report, which is no part of a session (PLAT-80).
     Report(PathBuf),
@@ -184,14 +184,14 @@ pub(crate) async fn pick_import(api: Caller, (picker, folders): (Arc<dyn Picker>
     Done::Picked { picked, left, placing }
 }
 
-/// Asks for a file of `kind` for the project's data.
+/// Asks for files of `kind` for the project's data.
 pub(crate) async fn pick_data(picker: Arc<dyn Picker>, kind: PickKind, folders: Folders) -> Done {
     let picked = picker.pick(kind, folders.of(kind)).await;
-    let Some(path) = picked.into_iter().next() else {
+    let Some(first) = picked.first() else {
         return Done::Cancelled;
     };
-    folders.picked(kind, &path);
-    Done::Data(PickedData { path, is_kept: kind == PickKind::File })
+    folders.picked(kind, first);
+    Done::Data(PickedData { files: picked, is_kept: kind == PickKind::File })
 }
 
 /// Moves the undated runs as `moved` says, then answers the files to import as `how` says.

@@ -218,12 +218,18 @@ impl Imports {
         offers: impl FnOnce(&Self, &SourceFile, Go<'_>) -> Result<Offered, ImportError> + Send + 'static,
     ) -> Running<Picked> {
         let imports = self.clone();
-        away(&self.host, self.person, move |go| {
-            let file = from.opened()?;
-            let offered = offers(&imports, &file, go)?;
-            let project = imports.host.store();
-            Ok(Picked { imports, file, offered, project })
-        })
+        away(&self.host, self.person, move |go| imports.open_now((from, offers), go))
+    }
+
+    /// As [Self::opened], on the thread that calls.
+    pub(crate) fn open_now(
+        &self,
+        (from, offers): (From, impl FnOnce(&Self, &SourceFile, Go<'_>) -> Result<Offered, ImportError>),
+        go: Go<'_>,
+    ) -> Result<Picked, ImportError> {
+        let file = from.opened()?;
+        let offered = offers(self, &file, go)?;
+        Ok(Picked { imports: self.clone(), file, offered, project: self.host.store() })
     }
 }
 

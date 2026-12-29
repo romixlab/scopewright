@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Pick many data files at once: one window sets their readers and takes them all in as one undo step (DATA-15).
+- Drop a folder on the Data page to import the files in it that a reader knows (DATA-15).
+- An import of many files marks each that differs or fails, and a stop keeps those already read (DATA-15).
+- Several dropped files can be imported together, up to 1000 instead of 64 (DATA-1, DATA-15).
+- The code page chosen for a LabSpec file is kept on this PC and proposed for the next (DATA-13).
 - LabSpec files find their code page by which letters make words, with the reason; in doubt they warn as before (DATA-13).
 - `fields` picks the columns of an answer of `capture.ask`, `bytes` limits its size, and `cursor` goes on (AI-36).
 - `capture.ask` answers `tones`: per step of time the strongest tone and the level in a few bands (AI-36).

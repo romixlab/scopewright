@@ -41,8 +41,8 @@ page picks it. A file opens in its viewer; the address of a link in a note is sh
 note from what is typed in. An entry is renamed, moved into a folder by a / in its name, given a note or removed, each undone
 in one step. A folder is there while an entry lies in it.
 
-A file dropped on the page opens its import window. Several wait on one card: keep them all as they are, look at each, or leave
-them out. Ctrl+V or Paste takes in a table or a text, a picture, or files copied in a file manager. What is larger than
+A file dropped on the page opens its import window, a folder the one for the files in it. Several files wait on one card: keep
+them all as they are, import them together, look at each, or leave them out. Ctrl+V or Paste takes in a table or a text, a picture, or files copied in a file manager. What is larger than
 `data.ask_above`, or leaves less than `data.keep_free`, is asked for with its size and what is left. A browser page takes in
 pasted text and picked files only. A project, a sound or a bug report dropped there opens as on any page.
 

@@ -106,6 +106,33 @@ fn several_files_are_looked_at_one_after_the_other_until_a_window_is_closed() {
 }
 
 #[test]
+fn several_files_are_taken_in_together() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let mut h = three_wait(dir.path());
+    press(&mut h, "Import together");
+    press(&mut h, "Add 3 files");
+    until(&mut h, "it is told", |h| is_there(h, "Took 3 tables of 3 files in"));
+    assert!(!is_there(&h, "wait to be taken in"));
+}
+
+#[test]
+fn a_dropped_folder_opens_one_window_for_the_files_in_it() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let folder = dir.path().join("runs");
+    std::fs::create_dir_all(folder.join("older")).expect("made");
+    write(&folder, "a.csv");
+    write(&folder, "b.csv");
+    write(&folder.join("older"), "c.csv");
+    std::fs::write(folder.join("photo.xyz"), [0, 159, 146, 150]).expect("written");
+    let mut h = page("1000000");
+    drop_on_page(&mut h, folder);
+    until(&mut h, "its files", |h| is_there(h, "Import 2 files") && is_on(h, "Add 2 files"));
+    assert!(is_there(&h, "1 file of the folder left out") && is_there(&h, "1 folder in the folder left out"));
+    press(&mut h, "Add 2 files");
+    until(&mut h, "it is told", |h| is_there(h, "Took 2 tables of runs in"));
+}
+
+#[test]
 fn a_file_that_is_gone_is_named_and_the_others_are_kept() {
     let dir = tempfile::tempdir().expect("a folder");
     let mut h = three_wait(dir.path());

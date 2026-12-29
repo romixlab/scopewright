@@ -81,17 +81,44 @@ impl Along<'_> {
     }
 }
 
+/// What the person gave as one thing, once it is open.
+pub enum Given {
+    /// A file.
+    File(Box<Picked>),
+    /// A folder, by the files in it that a reader knows.
+    Folder(Many),
+}
+
 impl Imports {
+    /// Opens one thing the person gave, and asks who may read it: a file as [Self::pick] does, a folder as
+    /// [Self::pick_many]. Which of the two it is is found on the thread, as a disk far away may answer late.
+    pub fn pick_any(&self, given: From) -> Running<Given> {
+        let imports = self.clone();
+        away(&self.host, self.person, move |go| {
+            #[cfg(not(target_arch = "wasm32"))]
+            if matches!(&given, From::Disk(path) if path.is_dir()) {
+                return Ok(Given::Folder(imports.many(vec![given], go)?));
+            }
+            Ok(Given::File(Box::new(imports.open_now((given, Self::offers), go)?)))
+        })
+    }
+
     /// Opens the files the person picked and asks who may read each. A folder gives the files right in it that a reader knows.
     /// One that cannot be opened is in the list with the reason. No program with the network is given a byte of them.
     pub fn pick_many(&self, picked: Vec<From>) -> Running<Many> {
         let imports = self.clone();
-        away(&self.host, self.person, move |go| {
-            let mut gathered = Gathered { files: Vec::new(), left: LeftOut::default() };
-            gathered.all(&imports, picked, go)?;
-            let project = imports.host.store();
-            let Gathered { files, left } = gathered;
-            Ok(Many { imports, files: files.into(), left, project })
+        away(&self.host, self.person, move |go| imports.many(picked, go))
+    }
+
+    fn many(&self, picked: Vec<From>, go: Go<'_>) -> Result<Many, ImportError> {
+        let mut gathered = Gathered { files: Vec::new(), left: LeftOut::default() };
+        gathered.all(self, picked, go)?;
+        let Gathered { files, left } = gathered;
+        Ok(Many {
+            imports: self.clone(),
+            files: files.into(),
+            left,
+            project: self.host.store(),
         })
     }
 

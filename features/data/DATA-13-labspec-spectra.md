@@ -7,6 +7,7 @@ code:
   - crates/domain/sw_import_labspec/src
   - crates/domain/sw_readers/src/labspec.rs
   - crates/product/sw_labspec_reader/src
+  - crates/product/scopewright/src/data_import/labspec.rs
 tests:
   - crates/domain/sw_import_labspec/tests/it
   - crates/domain/sw_readers/tests/it/labspec.rs
@@ -30,4 +31,5 @@ none, and later as a module.
 - Done: the file does not name the code page of its texts. Left at `Automatic`, the reader takes the one in which the letters
   of all texts and of the file's name make words, and a note says why, with an example. Where too few do, it stays at
   Windows-1252 and warns. A page the person picks holds, and the note says when the letters speak against it.
+- Done: the page the person picked last is kept on this PC and proposed for the next file, until they go back to `Automatic`.
 - Left: maps and series of spectra.

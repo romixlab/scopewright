@@ -136,6 +136,7 @@ impl Window {
     ) -> Self {
         let caller = commands.caller().promises(calls.clone());
         let mut tabs = tabs;
+        let choices = dialogs.choices.clone();
         tabs.set_similar_opens(settings.projects.similar_opens);
         let now = |commands: &Commands| {
             let commands = commands.clone();
@@ -154,7 +155,7 @@ impl Window {
             record: RecordTool::new(commands, caller.clone()),
             outside: DataOutside::default(),
             example_data: PutExampleData::new(caller.clone()),
-            data_imports: DataImports::default(),
+            data_imports: DataImports::new(choices),
             record_pressed: None,
             starts: Starts::new(caller.clone()),
             tiler: Tiler::new(caller.clone()),

@@ -43,6 +43,7 @@ process that has no files on Linux.
 - Done: the import runs in a process of its own, on Linux without files or network, and stops at the room the table has.
 - Done: the import window shows each guess with its reason; columns, names, units and conditions can be corrected.
 - Done: File, Import, Data file… opens the window; the table lands in the project. The import is a job with a stop.
+- Done: the dialog takes many files, which then share one window (DATA-15).
 - Done: `data.preview_import` and `data.import` read a text as a table, for agents and scripts too.
 - Done: an agent has at most 4 imports and previews at once, all who are no person 12. An import ends with its project.
 - Left: a file kept as it is, and a text made a track.

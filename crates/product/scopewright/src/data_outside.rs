@@ -1,7 +1,8 @@
 //! What comes into a project's data from outside the app (DATA-1): files dropped on the Data page and what the clipboard holds.
 //!
 //! One file goes to its import window at once ([crate::data_import]). Several wait on a card, where the person keeps them all as
-//! they are, looks at one after the other, or leaves them. A paste is a file too: a text, a picture as a PNG, or the files copied
+//! they are, takes tables of all in through one window, looks at one after the other, or leaves them. A folder is one thing: its
+//! window has the files in it. A paste is a file too: a text, a picture as a PNG, or the files copied
 //! in a file manager.
 
 mod clipboard;
@@ -138,7 +139,9 @@ impl DataOutside {
         let session = commands.focused();
         let pile = self.piles.iter().position(|pile| pile.session == session);
         if pile.is_none() && files.len() == 1 && !imports.is_open(session) {
-            let opened = files.pop().map_or(Ok(()), |path| imports.open(commands, PickedData { path, is_kept: false }));
+            let opened = files
+                .pop()
+                .map_or(Ok(()), |path| imports.open(commands, PickedData { files: vec![path], is_kept: false }));
             return opened.err().into_iter().collect();
         }
         let mut pile = match pile {
@@ -255,10 +258,11 @@ impl DataOutside {
                 Some(PileAnswer::Leave) => return,
                 Some(PileAnswer::Look) => pile.is_each = true,
                 Some(PileAnswer::KeepAll) => return self.keep_all(pile),
+                Some(PileAnswer::Together) => return self.together((commands, imports), pile, notices),
             }
             if pile.is_each
                 && let Some(path) = pile.next()
-                && let Err(why) = imports.open(commands, PickedData { path, is_kept: false })
+                && let Err(why) = imports.open(commands, PickedData { files: vec![path], is_kept: false })
             {
                 notices.push(Notice::new(Tone::Warn, why));
                 // the next one opens in the next frame
@@ -266,6 +270,16 @@ impl DataOutside {
             }
         }
         if !pile.files.is_empty() {
+            self.piles.push(pile);
+        }
+    }
+
+    /// Opens one window for every file of `pile`.
+    fn together(&mut self, (commands, imports): (&Commands, &mut DataImports), pile: Pile, notices: &mut Vec<Notice>) {
+        let files = pile.files.clone();
+        if let Err(why) = imports.open(commands, PickedData { files, is_kept: false }) {
+            notices.push(Notice::new(Tone::Warn, why));
+            // the card stays with all of them
             self.piles.push(pile);
         }
     }
@@ -285,6 +299,6 @@ fn opened(imports: &mut DataImports, commands: &Commands, opens: Opens) -> Vec<S
 }
 
 /// Says why the file `name` was not taken in.
-fn not_taken(name: &str, why: &str) -> String {
+pub(crate) fn not_taken(name: &str, why: &str) -> String {
     format!("{name} was not taken in: {why}")
 }

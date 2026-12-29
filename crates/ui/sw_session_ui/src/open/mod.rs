@@ -25,6 +25,7 @@
 //! session spills to disk before it is read.
 
 mod asks;
+mod choices;
 mod folders;
 mod import;
 mod model;
@@ -60,6 +61,7 @@ use ww_si::Index;
 use ww_si::units::Entry;
 
 pub use asks::{DONT_OPEN, KEEP_IN_RAM, SPILL_FIRST};
+pub use choices::ReaderChoices;
 pub use folders::Folders;
 pub use import::{DONT_IMPORT, EACH_FILE, IMPORT, NEW_TRACK, ONTO, START, TIME_FIELD};
 pub use model::opens;
@@ -104,12 +106,12 @@ pub enum PickKind {
     File,
 }
 
-/// A file picked for the project's data.
+/// What the person picked at once for the project's data.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct PickedData {
-    /// Where it is.
-    pub path: PathBuf,
-    /// The person wants it kept as it is; else the app looks for tables in it first.
+    /// Where the files are, at least one.
+    pub files: Vec<PathBuf>,
+    /// The person wants the one file kept as it is; else the app looks for tables in them first.
     pub is_kept: bool,
 }
 
@@ -128,7 +130,7 @@ pub fn actions() -> [Action; 6] {
         Action::new(IMPORT_DATA, "Data file…")
             .group("File/Import")
             .order(12)
-            .help("Import tables from a file (CSV, or what a reader takes) into the project's data: pick it in a dialog"),
+            .help("Import tables from one file or many (CSV, or what a reader takes) into the project's data: pick them in a dialog"),
         Action::new(IMPORT_CSV, "CSV…")
             .group("File/Import")
             .order(13)
@@ -206,6 +208,8 @@ pub struct Dialogs {
     pub picker: Option<Arc<dyn Picker>>,
     /// Where each kind's dialog opens, shared by the windows.
     pub folders: Folders,
+    /// What readers of data files start with, shared by the windows.
+    pub choices: ReaderChoices,
 }
 
 /// The opening of files: the dialogs, the drops, the commands that follow them and the reads they start.
@@ -230,7 +234,7 @@ pub struct Files {
     imported: Vec<RunId>,
     /// The bug reports picked or dropped since the last [Files::take_reports].
     reports: Vec<PathBuf>,
-    /// The files for the project's data picked since the last [Files::take_data].
+    /// What was picked for the project's data since the last [Files::take_data].
     data: Vec<PickedData>,
     notices: Vec<Notice>,
 }
@@ -238,7 +242,7 @@ pub struct Files {
 impl Files {
     /// The opening of the session of `api`, the command API behind its gate, asking through `dialogs`.
     pub fn new(api: Api, dialogs: Dialogs) -> Self {
-        let Dialogs { picker, folders } = dialogs;
+        let Dialogs { picker, folders, choices: _ } = dialogs;
         Self {
             feed: sw_panels::following(api.clone(), |what| matches!(what, ChangeKind::Jobs)),
             api,
@@ -290,7 +294,7 @@ impl Files {
         self.start("session.tapes.onto_tracks", model::pick_import(self.caller(), (picker, self.folders.clone())));
     }
 
-    /// Asks the person for a file for the project's data, which [Self::take_data] then gives.
+    /// Asks the person for files for the project's data, which [Self::take_data] then gives.
     pub fn ask_data(&mut self) {
         self.ask_for_data(PickKind::Data);
     }
@@ -438,7 +442,7 @@ impl Files {
         std::mem::take(&mut self.reports)
     }
 
-    /// The files picked for the project's data since the last call: the app asks what becomes of each (DATA-6).
+    /// What was picked for the project's data since the last call, one for each dialog: the app asks what becomes of it (DATA-6).
     pub fn take_data(&mut self) -> Vec<PickedData> {
         std::mem::take(&mut self.data)
     }
@@ -478,7 +482,7 @@ impl Files {
         match did {
             Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
             Done::Report(file) => self.reports.push(file),
-            Done::Data(file) => self.data.push(file),
+            Done::Data(picked) => self.data.push(picked),
             Done::Picked { picked, left, placing } => self.picked(picked, left, placing),
             Done::Anchored { result, how, files } => self.anchored(result, how, files),
             Done::Opened { file, how, origin, result } => match result {
