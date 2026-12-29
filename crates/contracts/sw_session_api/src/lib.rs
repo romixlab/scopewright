@@ -11,6 +11,7 @@ pub mod history;
 pub mod inputs;
 pub mod jobs;
 pub mod looks;
+mod newer;
 pub mod project;
 pub mod sources;
 pub mod tapes;
@@ -23,6 +24,7 @@ pub use history::*;
 pub use inputs::*;
 pub use jobs::*;
 pub use looks::*;
+pub use newer::*;
 pub use project::*;
 pub use sources::*;
 pub use tapes::*;
@@ -939,6 +941,13 @@ pub enum SessionError {
     NotALook,
     /// The track holds samples: a look shows events.
     NoItems,
+    /// The project file is damaged and does not open.
+    DamagedProject,
+    /// This project was saved by a newer Scopewright; update Scopewright to open it ({format}).
+    NewerProject {
+        /// What the file states of its format, and what this build reads.
+        format: NewerFormat,
+    },
 }
 ww_api::api_error!(SessionError);
 

@@ -67,6 +67,7 @@ mod marks;
 mod memory;
 mod moved;
 mod moves;
+mod newer;
 mod observed;
 mod ogg;
 mod old_scripts;

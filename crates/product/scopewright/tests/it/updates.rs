@@ -786,3 +786,28 @@ fn a_build_without_keys_never_checks_but_lists_and_switches() {
     w.releases.switch(&older);
     w.until("the switch", |v| v.installed.as_deref() == Some(older.as_str()));
 }
+
+#[test]
+fn a_refused_newer_project_offers_the_installed_release() {
+    let fake = Fake::new(managed("b", "c", UpdateState::Idle));
+    let session = TestSession::new("roman", [1; 16]);
+    let commands = session.commands().clone();
+    let mut h = app(&fake, session, ran_before(Some("b")), &Relaunch::new());
+    commands.refuse_newer();
+    h.run_steps(4);
+    let offered = h.query_all_by_label_contains("A newer Scopewright is installed").count();
+    assert!(offered > 0, "the restart is offered");
+}
+
+#[test]
+fn a_refused_newer_project_offers_the_check_for_updates() {
+    let fake = Fake::new(managed("c", "c", UpdateState::Idle));
+    let session = TestSession::new("roman", [1; 16]);
+    let commands = session.commands().clone();
+    let mut h = app(&fake, session, ran_before(Some("c")), &Relaunch::new());
+    commands.refuse_newer();
+    h.run_steps(4);
+    h.get_all_by_label("Check for updates").next().expect("the check is offered").click();
+    h.run_steps(4);
+    assert_eq!(fake.checks.load(Ordering::Relaxed), 1, "one check asked for");
+}

@@ -43,6 +43,17 @@ impl App {
             .tell(left.into_iter().map(|left| Notice::new(Tone::Warn, sw_script_ui::left_on_text(&left))));
     }
 
+    /// Offers the newer release after the person was refused a project of a newer build (PLAT-48). Call it once per
+    /// frame.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn offer_newer(&self) {
+        if self.session.commands().take_newer_refused()
+            && let Some(updates) = self.main.updates.as_ref()
+        {
+            self.main.shell.messages().push(updates.newer_project());
+        }
+    }
+
     /// Shows in the main window, which `ctx` draws, what scripts and agents tell the person, each with who says it: as a toast, and in
     /// the bottom bar's messages, which keep it. Call it once per frame.
     pub(super) fn tell_notices(&self, ctx: &Context) {

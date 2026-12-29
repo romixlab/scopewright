@@ -8147,6 +8147,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_audio_in",
  "eventfull_audio_record",
+ "eventfull_core",
  "eventfull_export_module",
  "eventfull_export_program",
  "eventfull_follow",
@@ -8232,6 +8233,8 @@ dependencies = [
  "ww_si",
  "ww_snapshots",
  "ww_tape",
+ "ww_tape_fs",
+ "ww_tape_mux",
  "ww_uart",
 ]
 

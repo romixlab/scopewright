@@ -41,6 +41,15 @@ impl Window {
         self.files.take_drops(ctx, |pos| drop_at(ctx, pos));
     }
 
+    /// Follows the action of a message that offers a newer release (PLAT-48).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn follow_update_offer(&mut self, ctx: &egui::Context, did: &BarOutput) {
+        let offered = self.updates.as_ref().zip(did.action.as_deref());
+        if let Some(Err(why)) = offered.map(|(updates, action)| updates.fire(ctx, action)) {
+            self.warn(why);
+        }
+    }
+
     /// Follows a click or a choice on the bottom bar.
     pub(super) fn follow_bar(&mut self, did: &BarOutput) {
         if let Some(clicked) = &did.clicked {

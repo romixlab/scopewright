@@ -13,6 +13,8 @@ mod updater;
 use std::sync::Arc;
 
 use sw_commands::Commands;
+use ve_dash::Message;
+use ve_theme::Tone;
 use ve_theme::topbar::BadgeExtra;
 use ve_update::{CrashNotice, Relaunch, Running, UpdateBadge};
 
@@ -22,6 +24,10 @@ pub use source::{LINUX_INSTALL, place};
 
 /// Why Restart asks first while a capture of any open session records.
 pub const RECORDING: &str = "A capture records: a restart now stops it.";
+/// The message action that restarts into the installed newer release, for a project of a newer build.
+const RESTART_FOR_PROJECT: &str = "updates.restart_for_project";
+/// The message action that checks for a newer release, for a project of a newer build.
+const CHECK_FOR_PROJECT: &str = "updates.check_for_project";
 /// The main window's updates over their source, and the restart they plan.
 pub struct Updates {
     source: Arc<dyn UpdateSource>,
@@ -93,6 +99,33 @@ impl Updates {
             None => badge,
         };
         badge.extra(ctx)
+    }
+
+    /// What follows the refusal of a project of a newer build: a restart where a newer release is installed, else a
+    /// check for one.
+    pub(crate) fn newer_project(&self) -> Message {
+        let view = self.source.view();
+        if view.newer().is_some() {
+            let text = "A newer Scopewright is installed: restart, then open the project again.";
+            return Message::new(Tone::Warn, text).action("Restart", RESTART_FOR_PROJECT).lasting();
+        }
+        if view.updates.as_ref().is_some_and(|updates| updates.check.is_ok()) {
+            let text = "Get the newer Scopewright to open the project.";
+            return Message::new(Tone::Warn, text).action("Check for updates", CHECK_FOR_PROJECT).lasting();
+        }
+        let text = "This build does not check for updates: install a newer Scopewright to open the project.";
+        Message::new(Tone::Warn, text).lasting()
+    }
+
+    /// Follows the message action `id`; why it was not done. Nothing for any other action.
+    pub(crate) fn fire(&self, ctx: &egui::Context, id: &str) -> Result<(), String> {
+        let done = match id {
+            RESTART_FOR_PROJECT if self.commands.any_records() => return Err(RECORDING.to_owned()),
+            RESTART_FOR_PROJECT => self.updater(ctx).restart(),
+            CHECK_FOR_PROJECT => self.updater(ctx).check(),
+            _ => return Ok(()),
+        };
+        done.map_err(|why| why.to_string())
     }
 
     /// Gives the source the `[updates]` settings when they changed.

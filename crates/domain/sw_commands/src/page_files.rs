@@ -301,7 +301,7 @@ fn refused(error: &CaptureError, limits: &memory::Limits) -> CallError<SessionEr
     if error.misses_reference() {
         return Error::unavailable("the project refers to another project file, which a page cannot open").into();
     }
-    project::open_error(error)
+    crate::open_refused::open_error(error)
 }
 
 /// The file name of `path`, with the extension of a project.

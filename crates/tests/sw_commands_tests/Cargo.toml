@@ -42,6 +42,8 @@ eventfull_module_api = { workspace = true, features = ["std"] }
 # a sound card that a test feeds
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
 eventfull_audio_record = { workspace = true }
+# a project as a newer build leaves it, written by the test (PLAT-8)
+eventfull_core = { workspace = true, features = ["std"] }
 # the types a run names without their definition (PLAT-77)
 eventfull_follow = { workspace = true }
 eventfull_query = { workspace = true }
@@ -132,6 +134,8 @@ ww_self = { workspace = true, features = ["std", "expr"] }
 ww_si = { workspace = true, features = ["std"] }
 ww_snapshots = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
+ww_tape_fs = { workspace = true }
+ww_tape_mux = { workspace = true }
 ww_uart = { workspace = true, features = ["std"] }
 
 [lints]
