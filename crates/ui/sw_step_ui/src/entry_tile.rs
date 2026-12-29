@@ -4,6 +4,41 @@ use egui::Ui;
 use sw_api::sw_api_types::{DataPathOwned, SessionId};
 use ve_theme::UiExt as _;
 use ve_widget::Widget;
+use ve_widget::context::Context;
+
+/// Tells the session in front in a window.
+type Session = Box<dyn Fn() -> SessionId + Send>;
+
+/// What a tile has of the window it lies in.
+pub(crate) struct InWindow<P> {
+    /// Its panel; `None` while it could not be made.
+    pub(crate) panel: Option<P>,
+    session: Option<Session>,
+    pub(crate) home: sw_panels::Home,
+}
+
+impl<P> Default for InWindow<P> {
+    fn default() -> Self {
+        Self { panel: None, session: None, home: sw_panels::Home::default() }
+    }
+}
+
+impl<P> InWindow<P> {
+    /// That of the window of `cx`, with the panel `made` there.
+    pub(crate) fn of(cx: &Context, made: impl FnOnce(&sw_panels::Home) -> Option<P>) -> Self {
+        let home = sw_panels::Home::of(cx);
+        Self {
+            panel: made(&home),
+            session: sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as Session),
+            home,
+        }
+    }
+
+    /// The session in front in the window.
+    pub(crate) fn session(&self) -> Option<SessionId> {
+        self.session.as_ref().map(|session| session())
+    }
+}
 
 /// A tile on entries of the project, whose panel may keep a result there.
 pub(crate) trait EntryTile: Widget + Sized {

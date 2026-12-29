@@ -1,6 +1,6 @@
 //! The panel that runs a recipe on many tables, in a tile (DATA-20).
 
-use crate::entry_tile::{self, EntryTile};
+use crate::entry_tile::{self, EntryTile, InWindow};
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::{DataPathOwned, SessionId};
@@ -22,9 +22,6 @@ inventory::submit!(WidgetKind {
     spawn: |_source| Box::new(SeriesWidget::default()),
 });
 
-/// Tells the session in front in a window.
-type Session = Box<dyn Fn() -> SessionId + Send>;
-
 /// A recipe to run on each of these tables of the project. The layout keeps their paths alone: nothing runs when it opens
 /// again.
 #[derive(Default, Serialize, Deserialize)]
@@ -32,12 +29,7 @@ type Session = Box<dyn Fn() -> SessionId + Send>;
 pub struct SeriesWidget {
     paths: Vec<String>,
     #[serde(skip)]
-    panel: Option<SeriesPanel>,
-    /// Tells the session in front in the tile's window.
-    #[serde(skip)]
-    session: Option<Session>,
-    #[serde(skip)]
-    home: sw_panels::Home,
+    window: InWindow<SeriesPanel>,
 }
 
 impl SeriesWidget {
@@ -48,12 +40,12 @@ impl SeriesWidget {
         Self { paths, ..Self::default() }
     }
 
-    fn made(&self, cx: &Context) -> Option<SeriesPanel> {
+    fn made(&self, cx: &Context, home: &sw_panels::Home) -> Option<SeriesPanel> {
         if self.paths.is_empty() {
             return None;
         }
         let paths = self.paths.iter().filter_map(|path| MaxLen::new(path.clone()).ok().map(DataPathOwned)).collect();
-        let api = sw_panels::api(cx, &self.home)?;
+        let api = sw_panels::api(cx, home)?;
         let commands = sw_panels::commands(cx)?;
         Some(SeriesPanel::new(api, move || commands.modules_in_use().steps, paths))
     }
@@ -70,24 +62,22 @@ impl EntryTile for SeriesWidget {
     }
 
     fn panel(&mut self) -> Option<&mut SeriesPanel> {
-        self.panel.as_mut()
+        self.window.panel.as_mut()
     }
 
     fn session(&self) -> Option<SessionId> {
-        self.session.as_ref().map(|session| session())
+        self.window.session()
     }
 }
 
 #[typetag::serde]
 impl Widget for SeriesWidget {
     fn init(&mut self, cx: &Context) {
-        self.home = sw_panels::Home::of(cx);
-        self.panel = self.made(cx);
-        self.session = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as Session);
+        self.window = InWindow::of(cx, |home| self.made(cx, home));
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
-        self.home.moved(ctx);
+        self.window.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {

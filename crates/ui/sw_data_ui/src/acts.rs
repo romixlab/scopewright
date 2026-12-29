@@ -362,10 +362,10 @@ impl Act {
             return off_to_open(entry);
         }
         if self == Self::Step {
-            return off_to_step(entry);
+            return off_to_run(entry, "A step runs on a table, and this entry is none");
         }
         if self == Self::EachRecipe {
-            return off_to_each(entry);
+            return off_to_run(entry, "A recipe runs on tables, and this entry is none");
         }
         if self == Self::Export {
             return off_to_export(entry).or(self.off());
@@ -481,21 +481,12 @@ const fn off_to_open(entry: &EntryInfoOwned) -> Option<&'static str> {
     }
 }
 
-/// Why no step runs on an entry of the project.
-const fn off_to_step(entry: &EntryInfoOwned) -> Option<&'static str> {
+/// Why nothing runs on an entry of the project: `no_table` where it is none.
+const fn off_to_run(entry: &EntryInfoOwned, no_table: &'static str) -> Option<&'static str> {
     match (&entry.kind, &entry.state) {
         (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
         (EntryKindOwned::Table { .. }, _) => None,
-        _ => Some("A step runs on a table, and this entry is none"),
-    }
-}
-
-/// Why no recipe runs on an entry of the project.
-const fn off_to_each(entry: &EntryInfoOwned) -> Option<&'static str> {
-    match (&entry.kind, &entry.state) {
-        (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
-        (EntryKindOwned::Table { .. }, _) => None,
-        _ => Some("A recipe runs on tables, and this entry is none"),
+        _ => Some(no_table),
     }
 }
 

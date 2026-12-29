@@ -1,6 +1,6 @@
 //! The panel of a recipe in a tile (DATA-20).
 
-use crate::entry_tile::{self, EntryTile};
+use crate::entry_tile::{self, EntryTile, InWindow};
 use crate::recipe_plot::RecipePlot;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
@@ -25,9 +25,6 @@ inventory::submit!(WidgetKind {
     spawn: |_source| Box::new(RecipeWidget::default()),
 });
 
-/// Tells the session in front in a window.
-type Session = Box<dyn Fn() -> SessionId + Send>;
-
 /// The recipe at a path of the project, or the one of the table there. The layout keeps the path alone: nothing runs when it
 /// opens again.
 #[derive(Default, Serialize, Deserialize)]
@@ -35,12 +32,7 @@ type Session = Box<dyn Fn() -> SessionId + Send>;
 pub struct RecipeWidget {
     path: Option<String>,
     #[serde(skip)]
-    panel: Option<RecipePanel>,
-    /// Tells the session in front in the tile's window.
-    #[serde(skip)]
-    session: Option<Session>,
-    #[serde(skip)]
-    home: sw_panels::Home,
+    window: InWindow<RecipePanel>,
 }
 
 impl RecipeWidget {
@@ -51,9 +43,9 @@ impl RecipeWidget {
     }
 
     /// Its panel at its path; `None` while it has none, or in a window without the app's commands.
-    fn made(&self, cx: &Context) -> Option<RecipePanel> {
+    fn made(&self, cx: &Context, home: &sw_panels::Home) -> Option<RecipePanel> {
         let path = DataPathOwned(MaxLen::new(self.path.clone()?).ok()?);
-        let api = sw_panels::api(cx, &self.home)?;
+        let api = sw_panels::api(cx, home)?;
         let commands = sw_panels::commands(cx)?;
         let reader = Reader::new(api.runtime().clone(), commands.tasks());
         let modules = move || commands.modules_in_use().steps;
@@ -85,24 +77,22 @@ impl EntryTile for RecipeWidget {
     }
 
     fn panel(&mut self) -> Option<&mut RecipePanel> {
-        self.panel.as_mut()
+        self.window.panel.as_mut()
     }
 
     fn session(&self) -> Option<SessionId> {
-        self.session.as_ref().map(|session| session())
+        self.window.session()
     }
 }
 
 #[typetag::serde]
 impl Widget for RecipeWidget {
     fn init(&mut self, cx: &Context) {
-        self.home = sw_panels::Home::of(cx);
-        self.panel = self.made(cx);
-        self.session = sw_panels::commands(cx).map(|commands| Box::new(move || commands.focused()) as Session);
+        self.window = InWindow::of(cx, |home| self.made(cx, home));
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
-        self.home.moved(ctx);
+        self.window.home.moved(ctx);
     }
 
     fn base_title(&self) -> &'static str {
