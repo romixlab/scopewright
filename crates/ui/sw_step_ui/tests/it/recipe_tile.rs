@@ -120,6 +120,26 @@ fn steps_are_tried_run_and_kept_and_what_they_found_stands_at_them() {
     assert!(store.path_value(RECIPE).is_some());
 }
 
+/// The refusal names the box beside the name, never the parameter of the command.
+#[test]
+fn a_name_in_use_is_refused_by_the_box_the_person_sees() {
+    let mut window = Window::new();
+    window.add(BASELINE);
+    for (button, replace) in [
+        ("Run and keep", "Replace the table there"),
+        ("Keep the recipe", "Replace the recipe there"),
+    ] {
+        window.click(button);
+        window.click(button);
+        assert!(window.has("Nothing is kept: the name is in use already."), "{button}");
+        assert!(window.has(&format!("Tick \"{replace}\"")), "{button}");
+        assert!(!window.has("`replace`"), "{button}");
+        window.click(replace);
+        window.click(button);
+        assert!(!window.has("Nothing is kept"), "{button}: the box does what it says");
+    }
+}
+
 #[test]
 fn a_step_moves_by_its_buttons_and_by_a_drag() {
     let mut window = Window::new();

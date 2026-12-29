@@ -131,6 +131,7 @@ fn a_result_is_kept_beside_the_table_and_says_how_it_was_made() {
 
     window.click("Keep");
     assert!(window.has("The result was not kept"), "its name is in use");
+    assert!(window.has("Tick \"Replace\""), "the box the person sees");
     window.click("Replace");
     window.click("Keep");
     assert!(window.has("Kept as data/curve baseline."));

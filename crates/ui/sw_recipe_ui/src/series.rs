@@ -255,7 +255,7 @@ impl Series {
                 Told::Kept(Box::new(kept))
             }
             Ok(_) => Told::Refused("the app did not tell of a summary that is kept.".to_owned()),
-            Err(refusal) => Told::Refused(refusal.why),
+            Err(refusal) => Told::Refused(refusal.beside(draw::SUMMARY.replace)),
         });
     }
 }

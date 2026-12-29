@@ -302,7 +302,7 @@ impl StepPanel {
     /// Takes the end of the run that keeps a result.
     fn keep_went_on(&mut self, ctx: &egui::Context) {
         let Some(ended) = self.keeping.poll(ctx) else { return };
-        let ended = ended.map_err(|refusal| refusal.why).and_then(kept_at);
+        let ended = ended.map_err(|refusal| refusal.beside(KEEP_AS.replace)).and_then(kept_at);
         if let Ok(path) = &ended {
             self.kept = Some(path.clone());
         }

@@ -13,7 +13,7 @@ use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// The row of the summary's name.
-const SUMMARY: TargetWords = TargetWords {
+pub(super) const SUMMARY: TargetWords = TargetWords {
     label: "Summary as",
     help: "The name of the table with a row for each table. A / makes a folder: series/summary",
     replace: "Replace what is there",

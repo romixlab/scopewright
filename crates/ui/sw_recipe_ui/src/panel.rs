@@ -319,7 +319,7 @@ impl RecipePanel {
             },
             Err(refusal) => {
                 let key = refusal.step.and_then(|step| began.get(usize::from(step)).copied());
-                Told::Refused(key, refusal.why)
+                Told::Refused(key, refusal.beside(draw::RESULT.replace))
             }
         });
     }
@@ -383,7 +383,7 @@ impl RecipePanel {
             }
             Some(Ok(Err(refusal))) => {
                 let key = refusal.step.and_then(|step| began.get(usize::from(step)).copied());
-                Some(Told::Refused(key, refusal.why))
+                Some(Told::Refused(key, refusal.beside(draw::RECIPE.replace)))
             }
             Some(Err(failed)) => Some(Told::Refused(None, failed.to_string())),
             None => Some(Told::Refused(None, "the app gave no answer".to_owned())),

@@ -11,13 +11,13 @@ use ve_theme::props::{hint, notice};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// The row of the result's name.
-const RESULT: TargetWords = TargetWords {
+pub(super) const RESULT: TargetWords = TargetWords {
     label: "Result as",
     help: "The name of the table that a run makes. A / makes a folder: fits/sample 1",
     replace: "Replace the table there",
 };
 /// The row of the recipe's name.
-const RECIPE: TargetWords = TargetWords {
+pub(super) const RECIPE: TargetWords = TargetWords {
     label: "Recipe as",
     help: "The name of the recipe in the project, to run it on other tables. A / makes a folder: recipes/fit",
     replace: "Replace the recipe there",

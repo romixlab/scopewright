@@ -79,6 +79,7 @@ fn a_recipe_runs_on_each_table_and_the_one_that_fails_is_told() {
 
     click(&mut h, "Run on each");
     assert!(has(&h, "Nothing is kept:"), "a name in use is not taken unasked");
+    assert!(has(&h, "Tick \"Replace what is there\""), "the box the person sees");
 }
 
 #[test]
