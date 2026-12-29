@@ -10,6 +10,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - `data.recipes.run_each` runs a recipe on many tables and makes one table with a row for each (DATA-20).
 - The summary of many tables has each band with its errors, ratios to one band, and notes (DATA-20).
+- `data.run_recipe_on_each` in a script runs a recipe on many tables and waits for the summary (DATA-20).
 - "Add a curve of another table" draws columns of other tables in a plot, with their legend (DATA-5).
 - Each curve of a plot takes a scale and a shift for looks; the card shows the true value (DATA-5).
 - "Same height", "Stack" and "Reset" scale or shift all curves of a plot at once (DATA-5).

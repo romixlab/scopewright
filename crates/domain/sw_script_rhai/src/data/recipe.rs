@@ -1,4 +1,4 @@
-//! A recipe that a script runs and waits for (DATA-20).
+//! Recipes that a script runs and waits for, on one table or on many (DATA-20).
 
 use super::{Fields, Kept, Open, entry, field, list, map, option, options, path_of, table_path, text};
 use crate::engine::{Failed, fail};
@@ -38,7 +38,52 @@ impl Kept {
             ("replace", option(&more, "replace", Value::Flag(false))),
             ("note", option(&more, "note", text(""))),
         ]);
-        let job = self.reach.call("data.recipes.run", vec![("new", new)], at)?;
+        let answer = self.waited("data.recipes.run", new, at)?;
+        let Some(Value::Map(kept)) = field(&answer, "Kept") else {
+            return Err(unknown(at));
+        };
+        Ok(list(field(kept, "paths")).iter().cloned().map(to_script).collect())
+    }
+
+    /// `data.run_recipe_on_each(recipe, tables, path, options)`: what it came to on every table, with the path of the summary.
+    /// A table that failed is no error: it is among them with its reason.
+    pub fn run_on_each(
+        &self,
+        (given, tables, path): (&Dynamic, &Dynamic, &Dynamic),
+        more: &Dynamic,
+        at: Position,
+    ) -> Result<Dynamic, Failed> {
+        let wrong = |why: String| fail(why, at);
+        let more = options(more, &["note", "replace", "results", "bands", "tolerance", "ratios_to"]).map_err(wrong)?;
+        let tables = tables
+            .read_lock::<Array>()
+            .ok_or_else(|| wrong("the tables are a list of their names".to_owned()))?;
+        let tables = tables.iter().map(|table| Ok(entry(&table_path(table)?))).collect::<Result<Vec<_>, String>>();
+        let results = match option(&more, "results", Value::Unit) {
+            Value::Text(folder) => Value::Text(path_of(&folder)),
+            none => none,
+        };
+        let matching = map([
+            ("bands", option(&more, "bands", Value::List(Vec::new()))),
+            ("tolerance", option(&more, "tolerance", Value::Unit)),
+            ("ratios_to", option(&more, "ratios_to", Value::Unit)),
+        ]);
+        let new = map([
+            ("recipe", recipe(given).map_err(wrong)?),
+            ("tables", Value::List(tables.map_err(wrong)?)),
+            ("path", Value::Text(table_path(path).map_err(wrong)?)),
+            ("results", results),
+            ("replace", option(&more, "replace", Value::Flag(false))),
+            ("note", option(&more, "note", text(""))),
+            ("matching", matching),
+        ]);
+        let answer = self.waited("data.recipes.run_each", new, at)?;
+        field(&answer, "Series").cloned().map(to_script).ok_or_else(|| unknown(at))
+    }
+
+    /// The answer of the recipe that `command` runs as `new` says, once it ended.
+    fn waited(&self, command: &str, new: Value, at: Position) -> Result<Fields, Failed> {
+        let job = self.reach.call(command, vec![("new", new)], at)?;
         let open = Open::Job(job.clone());
         // a stop comes back as an error: the job is still open then, and the end of the script stops it
         if let Err(error) = self.opens(open.clone(), at) {
@@ -47,10 +92,7 @@ impl Kept {
         }
         let answer = self.ended(&job, at)?;
         self.ends(&open);
-        let Some(Value::Map(kept)) = field(&answer, "Kept") else {
-            return Err(unknown(at));
-        };
-        Ok(list(field(kept, "paths")).iter().cloned().map(to_script).collect())
+        Ok(answer)
     }
 
     /// What the recipe that is the job `job` came to, once it ended.

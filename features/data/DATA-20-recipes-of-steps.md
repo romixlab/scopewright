@@ -42,6 +42,7 @@ related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 - Done: the heights and areas of the bands over those of one band, with the errors of both carried over as independent of each other.
 - Done: a limit has a column of its own. What failed or is in doubt stands in the column Notes, in the words of the step.
 - Done: the results of the tables are kept in a folder, or left out. The summary is stale as any result is, and names what it was made from.
+- Done: `data.run_recipe_on_each` in a script does the same and gives what each table came to.
 - Left: a step of one's own as a script, in the same menu.
 - Left: a recipe kept on this PC, for every project (DATA-8).
 - Left: a table over 64 MiB in memory.

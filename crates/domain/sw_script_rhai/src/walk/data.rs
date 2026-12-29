@@ -3,7 +3,7 @@
 
 use super::held::Held;
 use super::scan::Scan;
-use crate::data::{COLUMN, RUN_RECIPE, TABLE, TABLES};
+use crate::data::{COLUMN, RUN_ON_EACH, RUN_RECIPE, TABLE, TABLES};
 use rhai::Position;
 use sw_script::check::args::wrong_count;
 
@@ -19,7 +19,7 @@ struct Word {
     calls: &'static [&'static str],
 }
 
-const WORDS: [Word; 4] = [
+const WORDS: [Word; 5] = [
     Word {
         path: TABLE,
         takes: &["name", "columns"],
@@ -41,11 +41,17 @@ const WORDS: [Word; 4] = [
         // a stop of the script stops the recipe
         calls: &["data.recipes.run", "data.recipes.tried", "session.jobs.cancel"],
     },
+    Word {
+        path: RUN_ON_EACH,
+        takes: &["recipe", "tables", "path"],
+        more: 1,
+        calls: &["data.recipes.run_each", "data.recipes.tried", "session.jobs.cancel"],
+    },
 ];
 
 /// Whether the function `name` of a table, or of the area, does more than read.
 pub fn is_making(name: &str) -> bool {
-    [TABLE, RUN_RECIPE].iter().any(|path| path.rsplit('.').next() == Some(name)) || matches!(name, "row" | "plot")
+    [TABLE, RUN_RECIPE, RUN_ON_EACH].iter().any(|path| path.rsplit('.').next() == Some(name)) || matches!(name, "row" | "plot")
 }
 
 impl Scan<'_> {

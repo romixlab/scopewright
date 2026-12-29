@@ -312,6 +312,31 @@ fn a_recipe_is_waited_for_and_gives_what_it_made() {
 }
 
 #[test]
+fn a_recipe_on_many_tables_gives_what_each_came_to() {
+    let host = Arc::new(FakeHost::default());
+    let of = |table, went| map([("table", text(table)), ("went", went)]);
+    let failed = of("data/b", map([("Failed", map([("says_why", text("too few rows"))]))]));
+    let kept = map([("summary", text("data/all")), ("tables", list([failed]))]);
+    host.answer("data.recipes.tried", Ok(map([("Series", kept)])));
+    let script = r#"
+        let more = #{ results: "each", bands: [#{ name: "D", place: 1350.0 }], ratios_to: 1580.0 };
+        let made = data.run_recipe_on_each("usual", ["a", "data/b"], "all", more);
+        print(made.summary);
+        for one in made.tables { print(one.table + ": " + one.went.Failed.says_why); }
+    "#;
+    run(script, &host).expect("it runs");
+    assert_eq!(host.lines(), ["data/all", "data/b: too few rows"]);
+    let calls = sent(&host, "data.recipes.run_each");
+    let new = field(&calls[0], "new");
+    let project = |path: &str| map([("place", text("Project")), ("path", text(path))]);
+    assert_eq!(field(new, "tables"), &list([project("data/a"), project("data/b")]));
+    assert_eq!((field(new, "path"), field(new, "results")), (&text("data/all"), &text("data/each")));
+    let matching = field(new, "matching");
+    assert_eq!(field(matching, "bands"), &list([map([("name", text("D")), ("place", Value::Float(1350.0))])]));
+    assert_eq!((field(matching, "tolerance"), field(matching, "ratios_to")), (&Value::Unit, &Value::Float(1580.0)));
+}
+
+#[test]
 fn a_recipe_given_in_the_script_runs_too() {
     let host = Arc::new(FakeHost::default());
     host.answer("data.recipes.tried", Ok(map([("Kept", map([("paths", list([]))]))])));
@@ -345,6 +370,8 @@ fn a_wrong_use_says_what_is_taken() {
         (r#"data.table("a", ["x"]);"#, "the columns are a list of maps"),
         (r#"data.table("a", [#{ name: "x" }], #{ notes: "" });"#, "there is no option `notes`"),
         (r#"data.table(5, [#{ name: "x" }]);"#, "a table is named by a text"),
+        (r#"data.run_recipe_on_each("r", "a", "b");"#, "the tables are a list of their names"),
+        (r#"data.run_recipe_on_each("r", ["a"], "b", #{ band: 1 });"#, "there is no option `band`"),
     ] {
         let host = Arc::new(FakeHost::default());
         let fault = run(script, &host).expect_err(script);
@@ -363,6 +390,7 @@ fn the_functions_are_listed_as_the_commands_they_call() {
             vec!["data.append", "data.create", "data.finish"],
         ),
         (r#"data.run_recipe("r", "a", "b");"#, vec!["data.recipes.run", "session.jobs.cancel"]),
+        (r#"data.run_recipe_on_each("r", ["a"], "b");"#, vec!["data.recipes.run_each", "session.jobs.cancel"]),
         (r#"data.column("a", "x"); data.tables();"#, vec![]),
         (
             r#"data.table("a", [#{ name: "x" }]).plot();"#,
