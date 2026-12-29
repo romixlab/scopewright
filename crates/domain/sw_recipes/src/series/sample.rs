@@ -4,8 +4,9 @@ use super::marks::{MarksFound, figures_of_all};
 use crate::found::BandUnits;
 use crate::run::Ran;
 use eventfull_dataset::{Conditions, Unit};
+use std::collections::BTreeMap;
 use sw_data_api::RecipesErrorOwned;
-use sw_items::recipe::{RecipeAboutOwned, RecipeBandOwned, RecipeLevel, RecipeMeasure, RecipeStepDoneOwned};
+use sw_items::recipe::{RecipeAboutOwned, RecipeBandOwned, RecipeBandPair, RecipeLevel, RecipeMeasure, RecipeStepDoneOwned};
 use ww_si::units::Item;
 use ww_si::{Count, Index, Ppm};
 
@@ -27,6 +28,27 @@ pub(crate) struct BandFound {
     pub(crate) at: BandAt,
     pub(crate) units: BandUnits,
     pub(crate) band: RecipeBandOwned,
+}
+
+/// How the errors of two bands of a table correlate, -1 to 1; `None` where that is not known.
+#[derive(Debug, Clone, Copy, Default, PartialEq)]
+pub(crate) struct Correlations {
+    pub(crate) heights: Option<f64>,
+    pub(crate) areas: Option<f64>,
+}
+
+impl Correlations {
+    /// Those of bands that have nothing to do with each other.
+    pub(crate) const INDEPENDENT: Self = Self { heights: Some(0.0), areas: Some(0.0) };
+
+    /// Those that a step told of `pair`. A number that is no correlation says nothing.
+    fn told(pair: &RecipeBandPair) -> Self {
+        let right = |correlation: &f64| (-1.0..=1.0).contains(correlation);
+        Self {
+            heights: pair.height_correlation.filter(right),
+            areas: pair.area_correlation.filter(right),
+        }
+    }
 }
 
 /// What a number of a table is about.
@@ -75,6 +97,8 @@ pub(crate) struct Sample {
     /// What it was measured under; `None` where the table cannot be read.
     pub(crate) conditions: Option<Conditions>,
     pub(crate) bands: Vec<BandFound>,
+    /// How the errors of two bands of one step correlate, the one that comes first in it named first.
+    pub(crate) correlations: BTreeMap<[BandAt; 2], Correlations>,
     pub(crate) figures: Vec<FigureFound>,
     pub(crate) limits: Vec<LimitFound>,
     /// How many marks each step made that ran on it.
@@ -111,6 +135,11 @@ impl Sample {
         sample
     }
 
+    /// How the errors of the bands `a` and `b` of one step correlate, as far as the step said so.
+    pub(crate) fn correlations_of(&self, a: BandAt, b: BandAt) -> Correlations {
+        self.correlations.get(&[a.min(b), a.max(b)]).copied().unwrap_or_default()
+    }
+
     /// Adds a sentence of the app to its notes.
     pub(crate) fn says(&mut self, text: String) {
         self.notes.push(Note { by: String::new(), about: About::All, text });
@@ -125,6 +154,11 @@ impl Sample {
             band: found.clone(),
         });
         self.bands.extend(bands);
+        let pairs = done.band_pairs.iter().map(|pair| {
+            let [one, other] = [pair.one, pair.other].map(|band| BandAt { step, band });
+            ([one.min(other), one.max(other)], Correlations::told(pair))
+        });
+        self.correlations.extend(pairs);
         self.marks.push(MarksFound::of(done, marks));
         self.figures.extend(figures_of_all(done).map(|figure| FigureFound {
             step,
@@ -166,5 +200,25 @@ fn about(step: Index<Item, u16>, about: &RecipeAboutOwned) -> About {
         RecipeAboutOwned::Column { says_name } => About::Column(says_name.as_str().to_owned()),
         RecipeAboutOwned::Band(band) => About::Band(BandAt { step, band: *band }),
         RecipeAboutOwned::All | RecipeAboutOwned::Unknown(_) => About::All,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_number_that_is_no_correlation_says_nothing() {
+        let told = |heights: Option<f64>, areas: Option<f64>| {
+            Correlations::told(&RecipeBandPair {
+                one: Index::new(0),
+                other: Index::new(1),
+                area_correlation: areas,
+                height_correlation: heights,
+            })
+        };
+        assert_eq!(told(Some(-1.0), Some(1.0)), Correlations { heights: Some(-1.0), areas: Some(1.0) });
+        assert_eq!(told(Some(1.5), Some(f64::NAN)), Correlations::default());
+        assert_eq!(told(None, Some(0.25)), Correlations { heights: None, areas: Some(0.25) });
     }
 }

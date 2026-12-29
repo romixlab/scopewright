@@ -18,6 +18,8 @@ use ww_si::Count;
 const TABLES: [&str; 3] = ["data/series/a", "data/series/b", "data/series/c"];
 const SUMMARY: &str = "data/series/all";
 const EACH: &str = "data/each";
+/// The place of the second band of [overlapping].
+const BESIDE: f64 = BAND + 16.0;
 
 /// A curve with one band at `place`.
 fn curve(place: f64) -> HeldTable {
@@ -36,6 +38,17 @@ fn spiked(place: f64, spikes: &[usize]) -> HeldTable {
     for row in spikes {
         values[*row] += 500.0;
     }
+    let columns = Columns::new(vec![Column::number("x", "mm").role(Role::Independent), Column::number("y", "V")]).expect("columns");
+    HeldTable::new(columns, Conditions::default(), vec![Values::Numbers(across), Values::Numbers(values)]).expect("a table")
+}
+
+/// A curve with a band of 40 at [BAND] and one of 30 so near to it that each takes from the other.
+fn overlapping() -> HeldTable {
+    let across: Vec<f64> = (0..200).map(f64::from).collect();
+    let noise = [0.02, -0.01, 0.0, 0.01, -0.02].into_iter().cycle();
+    let band = |x: f64, height: f64, place: f64| height / (1.0 + ((x - place) / 4.0).powi(2));
+    let value = |(x, noise): (&f64, f64)| 10.0 + band(*x, 40.0, BAND) + band(*x, 30.0, BESIDE) + noise;
+    let values = across.iter().zip(noise).map(value).collect();
     let columns = Columns::new(vec![Column::number("x", "mm").role(Role::Independent), Column::number("y", "V")]).expect("columns");
     HeldTable::new(columns, Conditions::default(), vec![Values::Numbers(across), Values::Numbers(values)]).expect("a table")
 }
@@ -147,6 +160,40 @@ fn spikes_are_one_count_for_each_table_and_stay_in_its_result() {
     let made = sw_recipes::made(&store, &format!("{EACH}/a"), None).expect("a recipe made it");
     let heights: Vec<&str> = made.done[0].figures.iter().map(|figure| figure.says_name.as_str()).collect();
     assert_eq!(heights, ["Height of the spike at 40 mm", "Height of the spike at 60 mm"]);
+}
+
+/// The fit knows how the errors of its bands go together, and gives the ratio of two with its error. The summary takes the same
+/// ratio from the bands that are kept.
+#[test]
+fn the_error_of_a_ratio_is_that_of_the_fit() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = project(root.path());
+    put_table(&store, TABLES[0], &overlapping(), true);
+    let mut asked = new(&TABLES[..1], Some(EACH));
+    let bands = [("A", BAND), ("B", BESIDE)].map(|(name, place)| RecipeBandAskedOwned { name: len(name), place });
+    asked.matching.bands = MaxLen::new(Vec::from(bands)).expect("two");
+    asked.matching.tolerance = Some(5.0);
+    asked.matching.ratios_to = Some(BAND);
+    run_until(&store, asked, recipe(vec![step("fit", "")]), u32::MAX).expect("a summary");
+
+    let made = sw_recipes::made(&store, &format!("{EACH}/a"), None).expect("a recipe made it");
+    let fit = &made.done[0];
+    assert_eq!((fit.bands.len(), fit.band_pairs.len()), (2, 1), "the pair is kept with the bands: {fit:?}");
+    let one = |name: &str| numbers(&store, SUMMARY, name)[0];
+    for (what, number) in [("Area of band", "area"), ("Height of band", "height")] {
+        let figure = fit.figures.iter().find(|figure| figure.says_name.starts_with(what)).expect("the fit gives it");
+        let (ratio, error) = (one(&format!("B over A, {number}")), one(&format!("B over A, {number} error")));
+        let exact = figure.number.error.expect("it converged");
+        assert!((ratio - figure.number.value).abs() < 1e-9 * ratio, "{ratio} is not {figure:?}");
+        assert!((error - exact).abs() < 1e-6 * exact, "{error} is not {exact}");
+        let share = |band: &str| one(&format!("{band}, {number} error")) / one(&format!("{band}, {number}"));
+        let alone = ratio * share("A").hypot(share("B"));
+        assert!((error - alone).abs() > 1e-3 * error, "as if the bands were independent: {error}");
+    }
+    let names = names(&store, SUMMARY);
+    assert!(!names.iter().any(|name| name.contains("of band ")), "each ratio stands once: {names:?}");
+    let notes = texts(&store, "Notes");
+    assert!(!notes[0].as_deref().is_some_and(|note| note.contains("A ratio")), "each has its error: {notes:?}");
 }
 
 #[test]

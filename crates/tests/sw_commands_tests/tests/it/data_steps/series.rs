@@ -4,7 +4,7 @@ use super::modules::{WATCHED, watched};
 use super::recipes::{
     RECIPE, SAMPLES, agent, at, band, changed, described, job_of, let_after, note, of, put_curve, put_table, putting, recipe, step, usual,
 };
-use super::{bench_on, bench_with};
+use super::{OWN, bench_on, bench_with};
 use crate::Bench;
 use crate::data::use_asks;
 use crate::exports::start;
@@ -71,13 +71,12 @@ async fn a_recipe_runs_on_each_table_and_gives_one_summary() {
     }
 }
 
-/// Who reads the summary in another program finds there why a ratio has no error.
-#[tokio::test(start_paused = true)]
-async fn the_csv_of_a_summary_says_why_a_ratio_has_no_error() {
+/// The CSV of the summary of a table with two bands, A and B, that the last step of `recipe` fitted.
+async fn csv_of_two_bands(recipe: &Value) -> String {
     let bench = Bench::on_files();
     bench.commands.use_modules(InUse::own());
     put_curve(&bench, SAMPLES[0], |x| band(x, 40.0) + band(x, 80.0)).await;
-    let mut args = running(&json!({"Given": usual()}), &SAMPLES[..1]);
+    let mut args = running(&json!({"Given": recipe}), &SAMPLES[..1]);
     args["new"]["matching"] = json!({
         "bands": [{"name": "A", "place": 40.0}, {"name": "B", "place": 80.0}], "tolerance": 5.0, "ratios_to": 80.0,
     });
@@ -90,8 +89,30 @@ async fn the_csv_of_a_summary_says_why_a_ratio_has_no_error() {
     assert_eq!(bench.ended(job).await, JobStateOwned::Done);
     let csv = std::fs::read_to_string(bench.root.path().join("projects").join("all.csv")).expect("the file");
     assert!(csv.contains("A over B, area error"), "{csv}");
-    let row = csv.lines().find(|line| line.starts_with("one,") || line.starts_with("\"one\","));
-    assert!(row.is_some_and(|row| row.contains("fitted together")), "the row of the table says why: {csv}");
+    csv
+}
+
+/// The row of the table in `csv`.
+fn row_of(csv: &str) -> &str {
+    let is_its = |line: &&str| line.starts_with("one,") || line.starts_with("\"one\",");
+    csv.lines().find(is_its).expect("a row for the table")
+}
+
+/// Who reads the summary in another program finds there why a ratio has no error.
+#[tokio::test(start_paused = true)]
+async fn the_csv_of_a_summary_says_why_a_ratio_has_no_error() {
+    let mut fit = step(OWN, "fit");
+    // a fit that ends before it converged gives no errors
+    fit["settings"] = json!(json!({"tech.vhrd.scopewright-steps.fit": {"rounds_max": 1}}).to_string());
+    let csv = csv_of_two_bands(&recipe(&[step(OWN, "spikes"), step(OWN, "baseline"), fit])).await;
+    let why = "A ratio has no error where one of its two bands has none.";
+    assert!(row_of(&csv).contains(why), "the row of the table says why: {csv}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_csv_of_a_summary_has_the_errors_of_bands_fitted_together() {
+    let csv = csv_of_two_bands(&usual()).await;
+    assert!(!row_of(&csv).contains("has no error") && !row_of(&csv).contains("fitted together"), "{csv}");
 }
 
 #[tokio::test(start_paused = true)]
