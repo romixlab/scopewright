@@ -2,19 +2,23 @@
 
 use super::modules::{WATCHED, watched};
 use super::recipes::{
-    RECIPE, SAMPLES, agent, at, changed, described, job_of, let_after, note, of, put_table, putting, recipe, step, usual,
+    RECIPE, SAMPLES, agent, at, band, changed, described, job_of, let_after, note, of, put_curve, put_table, putting, recipe, step, usual,
 };
 use super::{bench_on, bench_with};
 use crate::Bench;
 use crate::data::use_asks;
+use crate::exports::start;
 use futures_lite::future::block_on;
 use serde_json::{Value, json};
 use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, OnceLock};
 use sw_api::Scopewright as _;
-use sw_session_api::{History as _, JobStateOwned, Jobs as _, Session as _};
+use sw_api::sw_api_types::DataPathOwned;
+use sw_modules::InUse;
+use sw_session_api::{ExportWhatOwned, History as _, JobStateOwned, Jobs as _, Session as _, TableExportOwned};
 use sw_session_host::HeldTasks;
 use sw_settings::DataAsk;
+use ww_api::prelude::MaxLen;
 
 const SUMMARY: &str = "data/all";
 const EACH: &str = "data/each";
@@ -65,6 +69,29 @@ async fn a_recipe_runs_on_each_table_and_gives_one_summary() {
         let made = agent(&bench, "made", json!({"at": at(path), "from": null})).await;
         assert_eq!(made["Err"]["Data"]["why"], json!({"Path": {"why": "NothingThere"}}), "{path}");
     }
+}
+
+/// Who reads the summary in another program finds there why a ratio has no error.
+#[tokio::test(start_paused = true)]
+async fn the_csv_of_a_summary_says_why_a_ratio_has_no_error() {
+    let bench = Bench::on_files();
+    bench.commands.use_modules(InUse::own());
+    put_curve(&bench, SAMPLES[0], |x| band(x, 40.0) + band(x, 80.0)).await;
+    let mut args = running(&json!({"Given": usual()}), &SAMPLES[..1]);
+    args["new"]["matching"] = json!({
+        "bands": [{"name": "A", "place": 40.0}, {"name": "B", "place": 80.0}], "tolerance": 5.0, "ratios_to": 80.0,
+    });
+    let job = job_of(&agent(&bench, "run_each", args).await);
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+
+    let path = DataPathOwned(MaxLen::new(SUMMARY.to_owned()).expect("short"));
+    let what = ExportWhatOwned::Table(TableExportOwned { path });
+    let job = start(&bench, &Bench::person(), &what, ("all.csv", &[])).await.expect("started");
+    assert_eq!(bench.ended(job).await, JobStateOwned::Done);
+    let csv = std::fs::read_to_string(bench.root.path().join("projects").join("all.csv")).expect("the file");
+    assert!(csv.contains("A over B, area error"), "{csv}");
+    let row = csv.lines().find(|line| line.starts_with("one,") || line.starts_with("\"one\","));
+    assert!(row.is_some_and(|row| row.contains("fitted together")), "the row of the table says why: {csv}");
 }
 
 #[tokio::test(start_paused = true)]

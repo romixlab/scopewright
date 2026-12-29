@@ -1,5 +1,6 @@
 //! The projects to open again (PLAT-8): `session.recent` lists those saved in the projects folder together with the
-//! spilled untitled ones left by an earlier quit or crash (PLAT-20), newest first, each marked which it is.
+//! spilled untitled ones left by an earlier quit or crash (PLAT-20), newest first, each marked which it is. The person also
+//! gets those they opened from elsewhere ([crate::opened_elsewhere]); an agent or a script is not told where these lie.
 //! `session.open_projects_folder` shows the projects folder in the system's file manager.
 #![cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "the browser keeps no project files (PLAT-6)"))]
 
@@ -14,11 +15,16 @@ use sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, RECENT_MAX, RecentKind,
 use ww_api::prelude::MaxLen;
 use ww_si::{Count, Secs};
 
-/// The recent projects of `folders` and the untitled ones in `untitled`, newest first, at most [RECENT_MAX].
-pub(crate) fn list(folders: &Folders, untitled: &[Recoverable]) -> Vec<RecentProjectOwned> {
+/// The recent projects of `folders`, those `opened` from elsewhere that are still there and the untitled ones in `untitled`,
+/// newest first, at most [RECENT_MAX].
+pub(crate) fn list(folders: &Folders, opened: &[PathBuf], untitled: &[Recoverable]) -> Vec<RecentProjectOwned> {
     let now = SystemTime::now();
+    let elsewhere = opened
+        .iter()
+        .filter_map(|path| Some((path.clone(), project_file::bytes(path), crate::recovery::written(path)?)));
     let saved = saved(&folders.projects())
         .into_iter()
+        .chain(elsewhere)
         .map(|(path, bytes, written)| (path, RecentKind::Saved, bytes, written));
     let left = untitled.iter().map(|found| {
         let written = now.checked_sub(std::time::Duration::from_secs(found.age.get())).unwrap_or(SystemTime::UNIX_EPOCH);
@@ -125,7 +131,12 @@ mod tests {
             bytes: Bytes::new(5),
             age: Secs::new(5 * 86_400),
         };
-        let listed = list(&folders, &[spill]);
+        let elsewhere = root.path().join("given.wwt");
+        File::create(&elsewhere)
+            .expect("a project")
+            .set_modified(SystemTime::now() - Duration::from_secs(3 * 86_400))
+            .expect("mtime");
+        let listed = list(&folders, &[elsewhere, root.path().join("gone.wwt")], &[spill]);
         let seen: Vec<_> = listed
             .iter()
             .map(|found| (found.path.0.as_str().rsplit('/').next().unwrap_or("").to_owned(), found.kind))
@@ -134,16 +145,17 @@ mod tests {
             seen,
             [
                 ("new.wwt".to_owned(), RecentKind::Saved),
+                ("given.wwt".to_owned(), RecentKind::Saved),
                 ("a-0".to_owned(), RecentKind::Untitled),
                 ("old.wwt".to_owned(), RecentKind::Saved),
             ],
-            "newest first, a text file left out"
+            "newest first, a text file and a project that is gone left out"
         );
     }
 
     #[test]
     fn no_projects_folder_lists_nothing() {
         let root = tempfile::tempdir().expect("a scratch root");
-        assert!(list(&Folders::under(root.path().to_owned()), &[]).is_empty(), "nothing saved, nothing left");
+        assert!(list(&Folders::under(root.path().to_owned()), &[], &[]).is_empty(), "nothing saved, nothing left");
     }
 }

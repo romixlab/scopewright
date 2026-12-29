@@ -641,7 +641,7 @@
       }
     },
     "session.recent": {
-      "description": "The projects to open again, newest first and at most [RECENT_MAX]: those saved in the projects folder and the spilled untitled ones of `session.untitled`, each marked which it is (PLAT-8, PLAT-20). Empty without a disk.",
+      "description": "The projects to open again, newest first and at most [RECENT_MAX]: those saved in the projects folder and the spilled untitled ones of `session.untitled`, each marked which it is (PLAT-8, PLAT-20). A person also gets those they opened from elsewhere. Empty without a disk.",
       "effects": [
         "read"
       ],
@@ -32959,7 +32959,7 @@
       "oneOf": [
         {
           "const": "Saved",
-          "description": "Saved under a name, in the projects folder."
+          "description": "Saved under a name, in the projects folder or where the person opened it from."
         },
         {
           "const": "Untitled",
@@ -32979,7 +32979,7 @@
       "properties": {
         "path": {
           "$ref": "#/$defs/ProjectPath",
-          "description": "Its path: a project file in the projects folder, or a folder under the untitled folder."
+          "description": "Its path: a project file, or a folder under the untitled folder."
         },
         "kind": {
           "$ref": "#/$defs/RecentKind",

@@ -137,6 +137,14 @@ fn a_ratio_of_bands_fitted_together_has_no_error() {
     near(&numbers(&made, "D over G, height error"), &[None, None, None]);
     near(&numbers(&made, "D over G, area"), &[Some(0.75), None, Some(2.0)]);
     near(&numbers(&made, "D over G, area error"), &[None, None, None]);
+    let notes = texts(&made, NOTES);
+    let says_why = |note: &Option<String>| note.as_deref().is_some_and(|note| note.matches("fitted together").count() == 1);
+    assert_eq!(
+        notes.iter().map(says_why).collect::<Vec<_>>(),
+        [true, false, true],
+        "once in each row with a ratio: {notes:?}"
+    );
+    assert_eq!(made.has_notes, [true, false, true]);
     assert!(made.told.iter().any(|told| told.contains("fitted together")), "{:?}", made.told);
     assert!(!made.told.iter().any(|told| told.contains("independent")), "{:?}", made.told);
 }
@@ -153,6 +161,7 @@ fn ratios_carry_the_errors_of_both_bands() {
         &numbers(&made, "D over G, area error"),
         &[Some(0.75 * 0.0125_f64.sqrt()), None, Some(2.0 * 0.02_f64.sqrt())],
     );
+    assert_eq!(texts(&made, NOTES), [None, None, None], "each ratio has its error");
     assert_eq!(made.table.conditions().get(RATIOS_TO), Some(&ConditionValue::Text("G".to_owned())));
     assert!(!names(&made).iter().any(|name| name.starts_with("G over")), "{:?}", names(&made));
 }
@@ -165,6 +174,8 @@ fn a_ratio_to_nothing_or_without_an_error_is_missing() {
     let made = made(&samples, &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));
     near(&numbers(&made, "D over G, height"), &[Some(0.5), None, None]);
     near(&numbers(&made, "D over G, height error"), &[None, None, None]);
+    let why = "A ratio has no error where one of its two bands has none.".to_owned();
+    assert_eq!(texts(&made, NOTES), [Some(why), None, None], "no ratio, nothing to explain");
 }
 
 #[test]

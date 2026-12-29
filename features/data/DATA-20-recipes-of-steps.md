@@ -49,7 +49,7 @@ related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, DATA-18, AI-41]
 - Done: `data.recipes.run_each` runs a recipe on up to 256 tables, each by itself, as one job. One that fails stops no other, and a stop keeps those that are done.
 - Done: it makes one table with a row for each: the name, the conditions that differ, and place, width, height and area of each band with their errors.
 - Done: bands are the same one in all tables by the place asked for, or by lying within a tolerance. A band a table lacks is a missing cell, never 0.
-- Done: the heights and areas of the bands over those of one band. Bands of different steps carry both errors over as independent; bands of one step give a ratio without an error.
+- Done: the heights and areas of the bands over those of one band. Bands of different steps carry both errors over as independent; bands of one step give a ratio without an error. The column Notes of the row says why, so an exported CSV does too.
 - Done: a limit has a column of its own. What failed or is in doubt stands in the column Notes beside the name, in the words of the step.
 - Done: what a step marked, such as the spikes it took out, is one count for each row. Each single one with its height stands in
   the result of its table, and the note of the summary says so.

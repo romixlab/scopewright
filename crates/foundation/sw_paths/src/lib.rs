@@ -143,6 +143,11 @@ impl Folders {
         self.root.join("library").join("agents.json")
     }
 
+    /// The projects the person opened from outside [Self::projects] (FILE-12): one file, in a folder only they open.
+    pub fn opened_projects(&self) -> PathBuf {
+        self.root.join("recent").join("opened.json")
+    }
+
     /// What the person always allows agents on this PC (AI-42): a folder only they open.
     pub fn allowed_agents(&self) -> PathBuf {
         self.root.join("allowed_agents")
@@ -183,6 +188,7 @@ mod tests {
         assert_eq!(folders.logs(), PathBuf::from("/data/scopewright/logs"), "the logs beside them");
         assert_eq!(folders.i2c_lists(), PathBuf::from("/data/scopewright/library/i2c"), "I2C lists in the library");
         assert_eq!(folders.sounds(), PathBuf::from("/data/scopewright/sounds"), "sound files of agents");
+        assert!(folders.opened_projects().starts_with(folders.root()), "where opened projects lie, under the root");
         assert_eq!(folders.script_output(), PathBuf::from("/data/scopewright/script_output"), "long output of scripts");
         assert_eq!(folders.trash(), &Trash::Folder(PathBuf::from("/data/scopewright/trash")), "a trash of its own");
         let folders = folders.with_trash(Trash::System);

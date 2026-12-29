@@ -146,6 +146,34 @@ async fn recent_lists_saved_and_untitled_projects_each_marked() {
     bench.served.session().open(&cx, untitled.path.clone()).await.expect("a recent project opens");
 }
 
+/// A project opened from outside the projects folder is recent for the person, also after a new start; an agent is not told
+/// where it lies.
+#[tokio::test(start_paused = true)]
+async fn a_project_opened_from_elsewhere_is_recent_for_the_person_alone() {
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    let given = elsewhere.path().join("given.wwt");
+    let cx = Bench::person();
+    let made = Bench::on_files();
+    cycle(&made).await;
+    made.served.session().project().save_as(&cx, at(&given)).await.expect("saved");
+    made.commands.quit();
+
+    let bench = Bench::on_files();
+    assert!(bench.served.session().recent(&cx).await.expect("readable").is_empty(), "nothing opened yet");
+    bench.served.session().open(&cx, at(&given)).await.expect("opened");
+    bench.commands.quit();
+    let Bench { root, .. } = bench;
+
+    let bench = Bench::on_files_again(root, [8; 16], WALL_ZERO, Limits::default());
+    let session = bench.served.session();
+    let listed = session.recent(&cx).await.expect("readable");
+    let [found] = listed.as_slice() else {
+        panic!("the one opened: {listed:?}")
+    };
+    assert_eq!((&found.path, found.kind), (&at(&given), RecentKind::Saved));
+    assert!(session.recent(&Bench::agent()).await.expect("readable").is_empty(), "not the agent's to know");
+}
+
 #[tokio::test(start_paused = true)]
 async fn without_a_disk_nothing_is_recent_and_no_folder_is_shown() {
     let bench = Bench::new();

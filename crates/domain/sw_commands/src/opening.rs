@@ -170,12 +170,23 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     }
     enter(process, cx, id)?;
     replace_empty(process, left, id);
+    note_opened((process, cx), &folders, &file);
     if let Some(session) = session {
         // Until here one laid out in its own window would leave the main one on the empty session.
         session.opening.store(false, Ordering::Release);
         crate::compare::opened(process, cx, &folders, &session)?;
     }
     Ok(id)
+}
+
+/// Has `session.recent` list the project `file` that the person of `cx` opened; what an agent or a script opens is not theirs.
+#[cfg(not(target_arch = "wasm32"))]
+fn note_opened((process, cx): (&Process, &CallContext), folders: &sw_paths::Folders, file: &std::path::Path) {
+    if process.is_person(connection(cx))
+        && let Err(error) = crate::opened_elsewhere::note(folders, file)
+    {
+        crate::marks::project_failed("noted as opened", &error);
+    }
 }
 
 /// The project file that `path` names for the caller of `cx`, who may read it.

@@ -5,6 +5,7 @@ status: done
 summary: The File menu saves through the system's dialog, shows the projects folder, and lists recent saved and autosaved projects to open.
 code:
   - crates/domain/sw_commands/src/recent.rs
+  - crates/domain/sw_commands/src/opened_elsewhere.rs
   - crates/ui/sw_session_ui/src/projects
   - crates/ui/sw_session_ui/src/open/native.rs
 tests:
@@ -21,3 +22,8 @@ projects and the autosaved untitled ones (PLAT-20 spills), each marked which it 
   `Picker::save` and the Save as… action (`sw_session_ui/src/projects/`, `open/native.rs`); the Recent submenu on
   vhrd_egui's dynamic menu entries (CHR-54, `Projects::menu`). Tests: `sw_commands_tests/tests/it/recover.rs`,
   `scopewright/tests/it/projects.rs`.
+- Done: a project the person opened from outside the projects folder, by the command line, a dialog or a drop, is listed too,
+  while its file is there. `recent/opened.json` in the app's data keeps the last 64 (`sw_commands/src/opened_elsewhere.rs`).
+  An agent or a script gets the projects folder and the untitled ones alone. Tests: in `opened_elsewhere.rs`,
+  `sw_commands_tests/tests/it/recover.rs`, `scopewright/tests/it/projects.rs`.
+- Left: a project saved outside the projects folder is listed only once it was opened from there.

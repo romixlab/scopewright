@@ -40,6 +40,7 @@ mod install;
 mod keep;
 #[cfg(unix)]
 mod lasso;
+mod last_run;
 mod layouts;
 mod link_chip;
 mod log;

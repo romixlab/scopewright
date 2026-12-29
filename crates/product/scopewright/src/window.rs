@@ -17,7 +17,7 @@ use sw_actors_ui::AgentsPanel;
 use sw_agent_ui::{StartAsk, is_agent};
 use sw_api::sw_api_types::SessionId;
 use sw_commands::Commands;
-use sw_session_ui::{Dialogs, Files, Keeper, Notice, PickKind, ProjectTabs, Projects, Recoverer};
+use sw_session_ui::{Dialogs, Files, Keeper, LastRun, Notice, PickKind, ProjectTabs, Projects, Recoverer};
 use ve_app::{Shell, ShellOutput, Side, Slots};
 use ve_dash::{Item, Message};
 
@@ -109,6 +109,8 @@ pub(crate) struct Window {
     starter: Starter,
     /// The spilled untitled projects left to recover (PLAT-20); the main window's alone.
     recoverer: Option<Recoverer>,
+    /// How the last run ended, until it is read (PLAT-85); told in the main window alone.
+    pub(crate) last_run: LastRun,
     /// The toasts of the sound inputs' takes (DEV-20); the main window's alone, so each shows once.
     inputs: Option<Inputs>,
     /// The films of the app (PLAT-82); the main window's alone.
@@ -161,6 +163,7 @@ impl Window {
             tiler: Tiler::new(caller.clone()),
             commands: commands.clone(),
             starter: Starter::new(commands, caller.clone()),
+            last_run: LastRun::new(caller.clone()),
             agents: AgentsWindow::new(AgentsPanel::new(caller, now(commands))),
             recoverer: None,
             inputs: None,
@@ -209,12 +212,14 @@ impl Window {
             recoverer.poll(ctx);
             recoverer.take_notices()
         });
+        self.last_run.poll(ctx);
         let notices = self
             .keeper
             .take_notices()
             .into_iter()
             .chain(self.files.take_notices())
-            .chain(self.projects.take_notices());
+            .chain(self.projects.take_notices())
+            .chain(self.last_run.take_notices());
         notices.chain(tabbed).chain(recovered).chain(self.tiler.poll()).collect()
     }
 
@@ -396,9 +401,7 @@ impl Window {
         self.toggle_record(ui.ctx());
         let record_open = self.is_record_open();
         let (storage, place) = (self.keeper.storage_item(), self.keeper.place_item());
-        let untitled = self.recoverer.as_ref().and_then(Recoverer::item);
         let keeper = &mut self.keeper;
-        let recoverer = &mut self.recoverer;
         let (panel, commands) = (&mut self.record, &self.commands);
         let recording = settings.values().record;
         let starter = &mut self.starter;
@@ -447,11 +450,7 @@ impl Window {
             Some((id, item)) => with_bottom_item(slots, Some(item), id, |ui| keeper.place_ui(ui)),
             None => slots,
         };
-        let slots = with_bottom_item(slots, untitled, sw_session_ui::UNTITLED, |ui| {
-            if let Some(recoverer) = recoverer.as_mut() {
-                recoverer.ui(ui);
-            }
-        });
+        let slots = with_earlier_runs(slots, &mut self.last_run, self.recoverer.as_mut());
         #[cfg(not(target_arch = "wasm32"))]
         let slots = match self.updates.as_ref() {
             Some(updates) => slots.badge(updates.badge(ui.ctx())),
@@ -473,6 +472,15 @@ fn with_bottom_item<'a>(slots: Slots<'a>, item: Option<Item>, id: &'static str, 
         Some(item) => slots.bottom_left(item).bottom_content(id, content),
         None => slots,
     }
+}
+
+/// `slots` with what earlier runs left to read and to open: how the last one ended, and the untitled projects.
+fn with_earlier_runs<'a>(slots: Slots<'a>, last_run: &'a mut LastRun, recoverer: Option<&'a mut Recoverer>) -> Slots<'a> {
+    let item = last_run.item();
+    let slots = with_bottom_item(slots, item, sw_session_ui::LAST_RUN, move |ui| last_run.ui(ui));
+    let Some(recoverer) = recoverer else { return slots };
+    let item = recoverer.item();
+    with_bottom_item(slots, item, sw_session_ui::UNTITLED, move |ui| recoverer.ui(ui))
 }
 
 /// Puts the window's drawing tools at the right of the bottom bar, on every page (PLAT-79), and beside them the parts of the

@@ -133,6 +133,34 @@ fn file_recent_lists_saved_and_untitled_projects_and_opens_one() {
     });
 }
 
+/// A project named on the command line lies anywhere: the next start lists it in File, Recent as any other.
+#[test]
+fn a_project_opened_from_the_command_line_is_recent_at_the_next_start() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let elsewhere = tempfile::tempdir().expect("another folder");
+    saved_and_untitled(root.path(), "bench");
+    let given = elsewhere.path().join("given.wwt");
+    std::fs::copy(root.path().join("projects/bench.wwt"), &given).expect("a project elsewhere");
+    let start = |record| TestSession::on_files("roman", record, root.path().to_owned(), Limits::default()).expect("an untitled project");
+
+    let session = start([6; 16]);
+    let mut h = app_on(session.clone());
+    h.state_mut().app_mut().open_file(given);
+    until(&mut h, "the project opens", |_| {
+        let open = block_on(session.served().session().list(&CallContext::local()));
+        open.is_ok_and(|open| open.iter().any(|project| project.name.as_str() == "given"))
+    });
+    drop(h);
+    session.commands().quit();
+
+    let mut h = app_on(start([7; 16]));
+    h.run_steps(4);
+    h.get_by_label("File").click();
+    h.run_steps(3);
+    h.get_by_label("Recent").click();
+    until(&mut h, "it is listed", |h| h.query_by_label("given").is_some());
+}
+
 /// File, Recent opens a project off the window's thread (PLAT-53): while the test holds the open's disk work, frames
 /// go on and the menus answer; once it runs, the project shows in a tab of its own.
 #[test]

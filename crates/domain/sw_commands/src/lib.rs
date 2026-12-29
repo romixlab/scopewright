@@ -78,6 +78,8 @@ mod notify;
 #[cfg(not(target_arch = "wasm32"))]
 mod onto;
 mod open_refused;
+#[cfg(not(target_arch = "wasm32"))]
+mod opened_elsewhere;
 mod opening;
 mod page_files;
 mod panel_lanes;
