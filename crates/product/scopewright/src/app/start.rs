@@ -16,6 +16,9 @@ use sw_scene_ui::pictures::Pictures;
 /// The text of the shipped start page as a script, one for all frames.
 static SHIPPED: LazyLock<Arc<str>> = LazyLock::new(|| sw_script_ui::START_PAGE.text.into());
 
+/// The words of the bottom bar's item for a run that the desktop ended.
+const DESKTOP_ENDED: &str = "The desktop ended the last run";
+
 /// Gives `commands` what lays tiles out, takes pictures and makes reports in the windows of `cc`.
 pub(super) fn give_desks(cc: &WindowCx<'_>, commands: &Commands) -> (Arrangements, Pictures, Reports) {
     let (arrangements, arranger) = Arrangements::new(&cc.egui_ctx);
@@ -112,6 +115,13 @@ impl super::App {
             shows.shipped = Some(SHIPPED.clone());
         }
         shows
+    }
+
+    /// Says that the desktop ended the last run (PLAT-85), in the words `text`: in the bottom bar's messages, and in an item of
+    /// the bar that stays until the person read it and offers to open the `projects` that were open, by their paths.
+    pub fn tell_desktop_ended(&mut self, text: &str, projects: Vec<String>) {
+        self.tell(text.to_owned());
+        self.main.last_run.tell((DESKTOP_ENDED, text), projects);
     }
 }
 

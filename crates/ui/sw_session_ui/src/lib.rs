@@ -8,6 +8,8 @@
 //!
 //! [`Recoverer`] offers back the spilled untitled projects left in the untitled folder by an earlier quit or crash
 //! (PLAT-20): a bar item lists them, each with Open and Discard.
+//!
+//! [`LastRun`] tells how the last run ended until the person read it, and offers to open what was open (PLAT-85).
 
 mod keep;
 mod notice;
@@ -33,7 +35,7 @@ pub use open::{
     PickKind, PickedData, Picker, Place, ReaderChoices, SPILL_FIRST, START, TIME_FIELD, UNDATED, actions as open_actions, opens,
 };
 pub use projects::{DOWNLOAD, NAME_CANCEL, NAME_FIELD, NAME_TITLE, OPEN_FOLDER, Projects, RECENT, actions as project_actions};
-pub use recover::{Recoverer, UNTITLED};
+pub use recover::{LAST_RUN, LastRun, Recoverer, UNTITLED};
 pub use saves::{NoDialog, Saves};
 pub use sw_panels::Api;
 pub use tabs::{BACK, KEEPS_ONE, NEW_PROJECT, OWN_WINDOW, ProjectTabs, RESET_DEMO, colour_of};

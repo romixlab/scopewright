@@ -41,7 +41,7 @@ pub(crate) fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + 
 }
 
 /// A project path at most [PROJECT_PATH_MAX] bytes, for `path`.
-fn path_of(path: &str) -> Result<ProjectPathOwned, String> {
+pub(super) fn path_of(path: &str) -> Result<ProjectPathOwned, String> {
     MaxLen::new(path.to_owned())
         .map(ProjectPathOwned)
         .map_err(|error| format!("a path is at most {PROJECT_PATH_MAX} bytes: {error}"))

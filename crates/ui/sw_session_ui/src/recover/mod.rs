@@ -3,7 +3,10 @@
 //! Discard; no pop-up over the work. `session.untitled` is read once at start and again after any Open or Discard,
 //! of this bar's own or elsewhere; `session.open` and `session.discard_untitled` are the commands sent.
 
+mod last_run;
 mod model;
+
+pub use last_run::{LAST_RUN, LastRun};
 
 use crate::notice::{Notice, Reads, What, poll_reads, send_command};
 use egui::Ui;

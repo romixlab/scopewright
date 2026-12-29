@@ -165,9 +165,13 @@ fn window(info: BuildInfo, layered: Layered, (data, file): (Data, Option<PathBuf
     let make = move |cx: &ve_native::WindowCx<'_>| -> Result<Box<dyn ve_native::WindowApp>, ve_native::AppError> {
         let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
         held.hold(app.session().commands().clone());
-        says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices.into_iter().chain(last_run));
+        says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices);
+        if let Some(projects) = last_run {
+            app.tell_desktop_ended(display::TOLD, projects);
+        }
         if let Some(file) = file {
-            app.open_file(file);
+            // absolute: Recent and the note of an ended desktop name it to later starts
+            app.open_file(std::path::absolute(&file).unwrap_or(file));
         }
         follow_updates(&mut app, &cx.egui_ctx, (&updates, launched.as_ref()), relaunch);
         Ok(Box::new(app))

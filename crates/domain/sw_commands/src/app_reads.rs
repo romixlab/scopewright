@@ -6,6 +6,7 @@ use crate::page_files::PageFiles;
 use crate::quitting::{self, Unfinished};
 use crate::updates::Updater;
 use crate::{Asked, Commands, PresetLeftOut, session};
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_actors::Actors;
@@ -180,6 +181,17 @@ impl Commands {
     pub fn quit(&self) {
         quitting::quit(&self.process);
         self.process.keeper.write_rest();
+    }
+
+    /// The files on disk of the open projects, the oldest session first: of an untitled one the file in the untitled folder,
+    /// once it has one. After [Self::quit] these are the ones the next start can open again (PLAT-85).
+    pub fn project_files(&self) -> Vec<PathBuf> {
+        let file = |session: Arc<crate::state::Session>| {
+            let open = locked(&session.project);
+            let project = open.as_ref()?;
+            project.saved_file().or(project.scratch()).map(Path::to_path_buf)
+        };
+        self.process.sessions().into_iter().filter_map(file).filter(|file| file.exists()).collect()
     }
 
     /// Whether the shown session records: the timeline follows its time while it does. Takes no lock of the session.

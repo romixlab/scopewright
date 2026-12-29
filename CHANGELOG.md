@@ -339,6 +339,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Notes in the summary of many tables say why a ratio has no error, also in its CSV (DATA-20).
 - A project that was closed on another PC opens with the last bytes of its recordings (PLAT-8).
 - A logout or an ended display server is not told as a crash; the next start says it plainly (PLAT-85).
+- What the next start says of an ended desktop stays until read, and offers to open what was open (PLAT-85).
 - A file dialog opens in the nearest folder left when its last is gone; a failed one is told (FILE-8).
 - A click into the search field of a recipe's table menu no longer closes the menu (DATA-20).
 - The buttons and fields that draw in a plot stay in place when a curve is added (DATA-5, DATA-18).

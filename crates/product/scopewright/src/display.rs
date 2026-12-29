@@ -2,10 +2,12 @@
 //!
 //! winit ends its event loop with a failure then, and a window that draws at that moment may panic in the graphics driver. Neither
 //! is a crash of the app: [outlived] tells them apart by the socket of the display server, and [end] closes the open projects.
-//! The app exits with [sw_launch::DESKTOP_ENDED], for which the launcher writes no crash note, and the next start says what was.
+//! The app exits with [sw_launch::DESKTOP_ENDED], for which the launcher writes no crash note, and the next start says what was
+//! and offers to open the projects that were open.
 
 use core::time::Duration;
 use std::ffi::OsString;
+use std::io::Read as _;
 use std::panic::{AssertUnwindSafe, catch_unwind, resume_unwind};
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::sync_channel;
@@ -19,10 +21,12 @@ const GOING: Duration = Duration::from_secs(1);
 const ASK_EVERY: Duration = Duration::from_millis(50);
 /// How long the open projects may take to close: far less than a logout waits.
 const CLOSING_MAX: Duration = Duration::from_secs(5);
-/// The file in the app's folder that tells the next start.
+/// The file in the app's folder that tells the next start, with the paths of the projects that were open.
 const NOTE: &str = "desktop-ended";
+/// Most bytes read of it: more than the longest paths of all the sessions open at once take.
+const NOTE_BYTES_MAX: u64 = 256 * 1024;
 /// What the next start says.
-const TOLD: &str = "The desktop ended its connection to the last run, as at a logout, so the app closed. What was open is kept";
+pub(crate) const TOLD: &str = "The desktop ended its connection to the last run, as at a logout, so the app closed. What was open is kept";
 
 /// Which file a socket is: its device, its number there, and when it was made, as a number is given again.
 type Made = (u64, u64, Option<SystemTime>);
@@ -130,42 +134,77 @@ impl Projects {
         let _first = self.0.set(commands);
     }
 
-    /// Closes them, as a stop by the system does. A thread of the window may hold one of them for good: it waits [CLOSING_MAX].
-    fn close(&self) {
-        let Some(commands) = self.0.get().cloned() else { return };
-        let (closed, wait) = sync_channel(1);
+    /// Closes them, as a stop by the system does, and gives their files. A thread of the window may hold one of them for good:
+    /// it waits [CLOSING_MAX], and gives the files known before the close then.
+    fn close(&self) -> Vec<PathBuf> {
+        let Some(commands) = self.0.get().cloned() else { return Vec::new() };
+        let (closed, wait) = sync_channel(2);
         let close = move || {
+            // nobody waits any more where one is late
+            let _late = closed.send(commands.project_files());
             commands.quit();
-            // nobody waits any more
-            let _late = closed.send(());
+            // an untitled project has its file only now
+            let _late = closed.send(commands.project_files());
         };
+        let mut files = Vec::new();
         if let Err(error) = std::thread::Builder::new().name("close".to_owned()).spawn(close) {
             tracing::error!("no thread to close the projects on: {error}");
-        } else if wait.recv_timeout(CLOSING_MAX).is_err() {
-            logweaver_marks::warn!("the projects did not close in time");
+            return files;
         }
+        let since = Instant::now();
+        for _before_and_after in 0..2 {
+            let Ok(found) = wait.recv_timeout(CLOSING_MAX.saturating_sub(since.elapsed())) else {
+                logweaver_marks::warn!("the projects did not close in time");
+                break;
+            };
+            files = found;
+        }
+        files
     }
 }
 
-/// Ends the app after its desktop: closes `projects`, and leaves the next start a note in `folder`.
+/// Ends the app after its desktop: closes `projects`, and leaves the next start a note of them in `folder`.
 pub(crate) fn end(projects: &Projects, folder: Option<&Path>) {
     logweaver_marks::warn!("the desktop ended the connection: the app closes");
-    projects.close();
+    let files = projects.close();
     if let Some(folder) = folder
-        && let Err(error) = std::fs::write(folder.join(NOTE), "")
+        && let Err(error) = write_note(folder, &files)
     {
         tracing::warn!("the next start will not say that the desktop ended: {error}");
     }
 }
 
-/// What to say of the last run, when the desktop ended under it; said once.
-pub(crate) fn told(folder: Option<&Path>) -> Option<String> {
-    std::fs::remove_file(folder?.join(NOTE)).ok().map(|()| TOLD.to_owned())
+/// Leaves the note in `folder` that the desktop ended while the projects `files` were open.
+fn write_note(folder: &Path, files: &[PathBuf]) -> std::io::Result<()> {
+    // a path that is no text opens by no command
+    let paths: Vec<&str> = files.iter().filter_map(|file| file.to_str()).collect();
+    std::fs::write(folder.join(NOTE), serde_json::to_string(&paths)?)
+}
+
+/// The paths of the projects that were open in the last run, when the desktop ended under it; told once.
+pub(crate) fn told(folder: Option<&Path>) -> Option<Vec<String>> {
+    let note = folder?.join(NOTE);
+    let paths = read_note(&note);
+    std::fs::remove_file(&note).ok()?;
+    Some(paths.unwrap_or_else(|error| {
+        tracing::warn!("which projects were open as the desktop ended is not known: {error}");
+        Vec::new()
+    }))
+}
+
+/// The paths in `note`; none in one of a release that wrote none.
+fn read_note(note: &Path) -> std::io::Result<Vec<String>> {
+    let mut text = String::new();
+    std::fs::File::open(note)?.take(NOTE_BYTES_MAX).read_to_string(&mut text)?;
+    if text.is_empty() {
+        return Ok(Vec::new());
+    }
+    Ok(serde_json::from_str(&text)?)
 }
 
 #[cfg(all(test, unix))]
 mod tests {
-    use super::{Display, Projects, end, outlived, socket, told};
+    use super::{Display, NOTE, Projects, TOLD, end, outlived, socket, told, write_note};
     use std::ffi::OsString;
     use std::os::unix::net::UnixListener;
     use std::panic::{AssertUnwindSafe, catch_unwind};
@@ -212,9 +251,40 @@ mod tests {
         let dir = tempfile::tempdir().expect("a folder");
         assert_eq!(told(Some(dir.path())), None);
         end(&Projects::default(), Some(dir.path()));
-        let said = told(Some(dir.path())).expect("it is told");
-        assert!(said.contains("The desktop ended its connection") && !said.contains("crash"), "{said}");
+        assert_eq!(told(Some(dir.path())), Some(Vec::new()), "it is told");
+        assert!(TOLD.contains("The desktop ended its connection") && !TOLD.contains("crash"), "{TOLD}");
         assert_eq!(told(Some(dir.path())), None, "once");
+    }
+
+    #[test]
+    fn the_next_start_knows_which_projects_were_open() {
+        let dir = tempfile::tempdir().expect("a folder");
+        let files = [PathBuf::from("/boards/pump.wwt"), PathBuf::from("/untitled/a-0.wwt")];
+        write_note(dir.path(), &files).expect("written");
+        let paths = files.map(|file| file.to_str().expect("text").to_owned());
+        assert_eq!(told(Some(dir.path())), Some(paths.to_vec()));
+        for old_or_broken in ["", "[\"/boards/pu"] {
+            std::fs::write(dir.path().join(NOTE), old_or_broken).expect("written");
+            assert_eq!(told(Some(dir.path())), Some(Vec::new()), "still told: {old_or_broken:?}");
+        }
+    }
+
+    #[test]
+    fn a_project_open_as_the_desktop_ends_is_named_to_the_next_start() {
+        use scopewright::session::Session;
+        use sw_api::Scopewright as _;
+        use sw_api::sw_session_api::{Project as _, ProjectPathOwned, Session as _};
+        let dir = tempfile::tempdir().expect("a folder");
+        let session = Session::on_files("roman", [1; 16], dir.path().to_owned(), sw_commands::Limits::default()).expect("a session");
+        let file = dir.path().join("pump.wwt").to_str().expect("text").to_owned();
+        let path = ProjectPathOwned(wire_weaver::prelude::MaxLen::new(file.clone()).expect("short"));
+        let saved = session.served();
+        let save = async { saved.session().project().save_as(&wire_weaver::CallContext::local(), path).await };
+        futures_lite::future::block_on(save).expect("saved");
+        let projects = Projects::default();
+        projects.hold(session.commands().clone());
+        end(&projects, Some(dir.path()));
+        assert_eq!(told(Some(dir.path())), Some(vec![file]));
     }
 
     #[test]
