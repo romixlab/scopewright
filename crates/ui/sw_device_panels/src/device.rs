@@ -69,6 +69,8 @@ pub struct DevicePanel<M> {
     live: Live<M>,
     /// The time of the window's clock at which what is read once is read again; `None` while it is.
     read_due: Option<Millis<u64>>,
+    /// A read of that is on its way: the next one waits for it, so no older value comes after a newer one.
+    is_reading: bool,
     /// The window's clock at the last frame.
     now: Millis<u64>,
     waiting: Vec<Waiting>,
@@ -99,6 +101,7 @@ impl<M: Model> DevicePanel<M> {
             follow: None,
             live: Live::default(),
             read_due: None,
+            is_reading: false,
             now: Millis::new(0),
             waiting: Vec::new(),
             apart: Vec::new(),
@@ -145,7 +148,10 @@ impl<M: Model> DevicePanel<M> {
             }
             Ok(Told::Read(changes)) => {
                 self.take_all(changes);
-                self.read_due = M::READ_EVERY.map(|every| window_time(ctx).saturating_add(widened(every)));
+                self.is_reading = false;
+                // One that fell due while this read was on its way still comes: this one may have asked a device that left.
+                let next = M::READ_EVERY.map(|every| window_time(ctx).saturating_add(widened(every)));
+                self.read_due = self.read_due.or(next);
             }
             Ok(Told::Given(Ok(()))) => {}
             Ok(Told::Given(Err(failed))) => self.questions.not_answered(failed.to_string()),
@@ -153,6 +159,7 @@ impl<M: Model> DevicePanel<M> {
             Err(why) => {
                 self.waiting.clear();
                 self.apart.clear();
+                self.is_reading = false;
                 self.last = Some(Err(why));
             }
         }
@@ -223,6 +230,9 @@ impl<M: Model> DevicePanel<M> {
 
     /// Reads what is read once again when it is due.
     fn read_when_due(&mut self, ctx: &Context) {
+        if self.is_reading {
+            return;
+        }
         let now = window_time(ctx);
         let (Some(due), Some(device)) = (self.read_due, &self.device) else {
             return;
@@ -234,7 +244,7 @@ impl<M: Model> DevicePanel<M> {
         let read = async move { Ok(Told::Read(live::read_again::<M>(&device).await)) };
         // With too many calls on their way it stays due.
         if self.feed.send(|| spawn(&self.api, "device.read", move |_| read)).is_ok() {
-            self.read_due = None;
+            (self.read_due, self.is_reading) = (None, true);
         }
     }
 
@@ -592,6 +602,17 @@ mod tests {
         device.waiting.push(Waiting { request: "meter.window", since: Millis::new(0) });
         device.refuse("meter.window", &"the time is infinite");
         assert!(device.is_waiting("meter.window"), "the one on its way is waited for");
+    }
+
+    #[test]
+    fn a_read_that_fell_due_during_another_is_not_forgotten() {
+        let (mut device, ctx) = (live(), Context::default());
+        // sent, and the device came back before the answer
+        (device.is_reading, device.read_due) = (true, Some(Millis::new(5)));
+        device.read_when_due(&ctx);
+        assert_eq!(device.read_due, Some(Millis::new(5)), "one at a time");
+        device.told(Ok(Told::Read(Vec::new())), &ctx);
+        assert_eq!((device.is_reading, device.read_due), (false, Some(Millis::new(5))));
     }
 
     #[test]
