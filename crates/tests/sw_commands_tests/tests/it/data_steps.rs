@@ -6,6 +6,7 @@ mod modules;
 mod places;
 mod reach;
 mod recipes;
+mod series;
 mod tries;
 
 use crate::Bench;

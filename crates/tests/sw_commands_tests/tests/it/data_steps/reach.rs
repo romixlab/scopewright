@@ -10,9 +10,10 @@ use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiLevelOwned, Effects};
 
 /// The commands whose name or arguments speak of a module, each with what it does with one. A new one belongs here only when it neither allows a module, nor adds one, nor takes the path of one: the person alone does
 /// that, in the Settings window.
-const ON_MODULES: [(&str, &str); 6] = [
+const ON_MODULES: [(&str, &str); 7] = [
     ("data.recipes.put", "keeps the names of steps in use"),
     ("data.recipes.run", "names steps in use"),
+    ("data.recipes.run_each", "names steps in use"),
     ("data.recipes.try_recipe", "names steps in use"),
     ("data.steps.settings", "names a step or a reader in use"),
     ("data.steps.try_step", "names a step in use"),
@@ -73,7 +74,11 @@ fn no_command_can_allow_a_module() {
         .filter(|(.., effects)| *effects != Effects::READ)
         .map(|(path, ..)| path.as_str())
         .collect();
-    assert_eq!(writes, ["data.recipes.put", "data.recipes.run"], "these write to the project's data alone");
+    assert_eq!(
+        writes,
+        ["data.recipes.put", "data.recipes.run", "data.recipes.run_each"],
+        "these write to the project's data alone"
+    );
 
     let lets_in = |path: &str| LETS_IN.iter().any(|word| path.contains(word));
     let letting: Vec<&str> = all.iter().map(|(path, ..)| path.as_str()).filter(|path| lets_in(path)).collect();

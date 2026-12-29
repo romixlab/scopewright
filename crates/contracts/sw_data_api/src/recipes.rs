@@ -7,6 +7,9 @@
 
 use crate::entry::NOTE_MAX;
 use crate::error::DataError;
+#[cfg(feature = "std")]
+use crate::series::RecipeSeriesKeptOwned;
+use crate::series::{NewRecipeSeries, RecipeSeriesKept};
 use crate::steps::{StepKind, StepsError, TRY_COLUMNS_MAX, TRY_ROWS_SHOWN_MAX, TRY_TABLES_MAX, TryRow};
 #[cfg(feature = "std")]
 use crate::steps::{StepsErrorOwned, TryRowOwned};
@@ -131,6 +134,8 @@ pub enum RecipeAnswer<'i> {
     Tried(RecipeTried<'i>),
     /// It ran, and its result is kept.
     Kept(RecipeKept<'i>),
+    /// It ran on many tables, and what it came to is kept.
+    Series(RecipeSeriesKept<'i>),
 }
 
 // spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
@@ -197,6 +202,11 @@ pub enum RecipesError<'i> {
     /// As many jobs or tries run as the session or this caller may have, or their results take all the memory there is for
     /// them: wait for one to end.
     Busy,
+    /// The recipe cannot run on these tables, or no such summary can be made. Nothing ran.
+    Series {
+        /// Why.
+        why: MaxLen<&'i str, RECIPE_WHY_MAX>,
+    },
 }
 ww_api::api_error!(RecipesError<'i>);
 #[cfg(feature = "std")]
@@ -210,6 +220,7 @@ impl core::fmt::Display for RecipesErrorOwned {
             Self::Data { why } => write!(f, "{why}"),
             Self::Step { step, why } => write!(f, "step {} of the recipe, 0 the first: {why}", step.get()),
             Self::NotKept { why } => write!(f, "the result was not kept: {}", **why),
+            Self::Series { why } => f.write_str(why.as_str()),
             _ => f.write_str(self.sentence()),
         }
     }
@@ -265,6 +276,12 @@ pub trait RecipesApi {
     /// `next` of the answer before.
     #[effect(read)]
     fn made(at: DataRef<'i>, from: Option<Index<Item, u32>>) -> Result<RecipeMade<'i>, RecipesError<'i>>;
+
+    /// Runs a recipe on many tables of the project, each by itself, and keeps one table with a row for each: its bands with
+    /// their errors, and what failed or is in doubt. One that fails stops no other, and a stop keeps those that are done.
+    /// With a program that has the network it counts as outbound too.
+    #[effect(job)]
+    fn run_each(new: NewRecipeSeries<'i>) -> Result<JobId, RecipesError<'i>>;
 }
 
 #[cfg(feature = "local")]

@@ -3,6 +3,7 @@
 mod again;
 mod chain;
 mod kept;
+mod series;
 mod stale;
 
 use core::ops::ControlFlow;

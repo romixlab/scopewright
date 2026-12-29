@@ -5,7 +5,7 @@
 
 use crate::actors::caller;
 use crate::data_import::InSession;
-use crate::data_shown::{self, KEEPING_A_RECIPE, RUNNING_A_RECIPE as RUNNING};
+use crate::data_shown::{self, KEEPING_A_RECIPE, RUNNING_A_RECIPE as RUNNING, RUNNING_ON_EACH};
 use crate::data_steps::{AT_ONCE_WAIT_MAX, Tried, not_begun, stands};
 use crate::data_tables::{self, TABLE_TASK};
 use crate::gate::BindingKey;
@@ -21,14 +21,14 @@ use sw_api_types::{ActorId, ActorInfoOwned, ActorKind, DataPathOwned, DataRefOwn
 use sw_capture::eventfull_store::Store;
 use sw_data::seen::Mark;
 use sw_data_api::{
-    DataError, NewRecipeRunOwned, NewRecipeTryOwned, PathError, RecipeAnswerOwned, RecipeFromOwned, RecipeMadeOwned, RecipesErrorOwned,
-    TRY_ROWS_SHOWN_MAX,
+    DataError, NewRecipeRunOwned, NewRecipeSeriesOwned, NewRecipeTryOwned, PathError, RecipeAnswerOwned, RecipeFromOwned, RecipeMadeOwned,
+    RecipesErrorOwned, TRY_ROWS_SHOWN_MAX,
 };
 use sw_data_jobs::{NewTry, Stands, caller_of};
 use sw_imports::ImportHost;
 use sw_items::recipe::RecipeOwned;
 use sw_modules::{InUse, StartedBy, Stopping};
-use sw_recipes::{Lies, NewResult, Ready, Runs};
+use sw_recipes::{Lies, NewResult, NewSeries, Ready, Runs, SeriesKept, SeriesRuns, series_paths};
 use sw_session_api::JobId;
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
@@ -56,7 +56,7 @@ const BROKE_OFF: &str = "the recipe broke off, which is a fault of the app or of
 
 /// Whether the command at `path` runs a recipe, and so may start a program with the data.
 pub(crate) fn is_one(path: &str) -> bool {
-    path == TRYING || path == RUNNING
+    path == TRYING || path == RUNNING || path == RUNNING_ON_EACH
 }
 
 /// To which modules with the network the recipe of the call at `path` with `args` gives data of `session`, as the name its
@@ -170,12 +170,12 @@ fn check_leave(process: &Process, key: &BindingKey, seen: Option<&Mark>, sends: 
 }
 
 /// A recipe that its caller may run.
-struct LetRun {
+struct LetRun<T> {
     session: Arc<Session>,
     me: ActorInfoOwned,
     ready: Ready,
-    /// The path of the table it runs on.
-    table: String,
+    /// What it runs on: the path of its table, or of each.
+    on: T,
     by: StartedBy,
 }
 
@@ -200,14 +200,14 @@ impl<'a> RecipesLevel<'a> {
         blocking(&*session.tasks, TABLE_TASK, move || work(&store)).await?.map_err(CallError::Api)
     }
 
-    /// The recipe `from` names, once the caller of `cx` may run it by the command `path` on `table`, its result in the place of
-    /// what was `seen`.
-    fn let_run(
+    /// The recipe `from` names, once the caller of `cx` may run it by the command `path` on what `on` gives, its result in the
+    /// place of what was `seen`.
+    fn let_run<T>(
         &self,
         cx: &CallContext,
         (path, seen): (&str, Option<&Mark>),
-        (from, table): (RecipeFromOwned, DataRefOwned),
-    ) -> Reply<LetRun> {
+        (from, on): (RecipeFromOwned, impl FnOnce() -> Result<T, RecipesErrorOwned>),
+    ) -> Reply<LetRun<T>> {
         let me = caller(&self.process.actors, cx)?;
         let session = self.process.session(cx)?;
         let store = Arc::clone(session.tapes().captures().store());
@@ -218,14 +218,14 @@ impl<'a> RecipesLevel<'a> {
         let key = BindingKey::of(cx, Access::Call, path).with_module(&sent_to);
         let is_let = check_leave(self.process, &key, seen, !sent_to.is_empty());
         let ready = ready.map_err(CallError::Api)?;
-        let table = in_project(table).map_err(CallError::Api)?;
+        let on = on().map_err(CallError::Api)?;
         is_let?;
         let by = if me.kind == ActorKind::Person {
             StartedBy::Person
         } else {
             StartedBy::Other
         };
-        Ok(LetRun { session, me, ready, table, by })
+        Ok(LetRun { session, me, ready, on, by })
     }
 
     /// The job of the command `command` for `caller`.
@@ -236,24 +236,49 @@ impl<'a> RecipesLevel<'a> {
     /// The work of what is `let_run` for `caller`: its steps, then `then` with what they came to.
     fn work(
         &self,
-        let_run: LetRun,
+        let_run: LetRun<String>,
         caller: Caller,
         then: impl FnOnce(&InProject, sw_recipes::Ran, &Stopping) -> Outcome + Send + 'static,
     ) -> impl FnOnce(&Stopping, Tell<'_>) -> Tried + Send + 'static {
-        let LetRun { session, ready, table, by, .. } = let_run;
+        let LetRun { session, ready, on: table, by, .. } = let_run;
         let memory = self.process.tries.memory();
-        let host = Arc::new(InSession::new(self.process, session));
-        let project = InProject { store: host.store(), host };
+        let project = InProject::new(self.process, session);
         move |stopping, tell| {
-            let (asked, own) = (Arc::clone(stopping), project.clone());
-            // a project that closed takes no result
-            let stopping: Stopping = Arc::new(move || asked() || !own.is_open());
+            let stopping = project.stopping(stopping);
             let room = Room::new(&memory, caller);
             let runs = Runs { store: &project.store, table: &table, by, room: &room };
             let ran = ready.run(&runs, &stopping, tell);
             Tried::Recipe(ran.and_then(|ran| {
                 tell(Done::bounded(1_000), KEEPING);
                 then(&project, ran, &stopping)
+            }))
+        }
+    }
+
+    /// The work of the run of `series` that is `let_run` for `caller`: its tables one after the other.
+    fn series_work(
+        &self,
+        let_run: LetRun<()>,
+        series: NewSeries,
+        caller: Caller,
+    ) -> impl FnOnce(&Stopping, Tell<'_>) -> Tried + Send + 'static {
+        let LetRun { session, ready, by, .. } = let_run;
+        let memory = self.process.tries.memory();
+        let project = InProject::new(self.process, session);
+        move |stopping, tell| {
+            let stopping = project.stopping(stopping);
+            let runs = SeriesRuns {
+                store: &project.store,
+                by,
+                memory: &memory,
+                caller,
+                may_keep: &|| project.is_open() && project.host.goes_on(caller.id),
+            };
+            let host = Arc::clone(&project.host);
+            let kept = series.run(&ready, &runs, &move || host.room(), &stopping, tell);
+            Tried::Recipe(kept.map(|SeriesKept { answer, paths }| {
+                paths.iter().for_each(|path| project.host.listed(path));
+                RecipeAnswerOwned::Series(answer)
             }))
         }
     }
@@ -267,6 +292,18 @@ struct InProject {
 }
 
 impl InProject {
+    /// The project that `session` has now.
+    fn new(process: &Arc<Process>, session: Arc<Session>) -> Self {
+        let host = Arc::new(InSession::new(process, session));
+        Self { store: host.store(), host }
+    }
+
+    /// What stops work that `asked` stops: a project that closed takes no result.
+    fn stopping(&self, asked: &Stopping) -> Stopping {
+        let (asked, own) = (Arc::clone(asked), self.clone());
+        Arc::new(move || asked() || !own.is_open())
+    }
+
     /// Whether the session still has it.
     fn is_open(&self) -> bool {
         Arc::ptr_eq(&self.host.store(), &self.store)
@@ -296,7 +333,7 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
     }
 
     async fn try_recipe(&self, cx: &CallContext, new: NewRecipeTryOwned) -> Reply<RecipeAnswerOwned> {
-        let let_run = self.let_run(cx, (TRYING, None), (new.recipe, new.table))?;
+        let let_run = self.let_run(cx, (TRYING, None), (new.recipe, || in_project(new.table)))?;
         let (process, session) = (self.process, Arc::clone(&let_run.session));
         let is_awaited = !let_run.ready.starts_a_program();
         let rows = usize::from(new.rows.get()).min(TRY_ROWS_SHOWN_MAX);
@@ -322,7 +359,7 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
         } else {
             None
         };
-        let let_run = self.let_run(cx, (RUNNING, seen.as_ref().map(Lies::mark)), (new.recipe, new.table))?;
+        let let_run = self.let_run(cx, (RUNNING, seen.as_ref().map(Lies::mark)), (new.recipe, || in_project(new.table)))?;
         let result = NewResult {
             path: new.path.0.into_inner(),
             replace: new.replace,
@@ -352,6 +389,42 @@ impl sw_data_api::Recipes for RecipesLevel<'_> {
         process
             .tries
             .begin_job(&session, &new, work)
+            .map_err(|error| not_begun(&error, RecipesErrorOwned::Busy))
+    }
+
+    async fn run_each(&self, cx: &CallContext, new: NewRecipeSeriesOwned) -> Reply<JobId> {
+        let (process, session) = (self.process, self.process.session(cx)?);
+        let tables = new.tables.into_inner().into_iter().map(in_project).collect::<Result<Vec<_>, _>>();
+        let tables = tables.map_err(CallError::Api)?;
+        let results = new.results.map(|folder| folder.0.into_inner());
+        let seen = if new.replace {
+            let paths = series_paths(new.path.0.as_str(), results.as_deref(), tables.iter().map(String::as_str));
+            data_shown::looked_at(process, cx, &session, move |store: &Store| Lies::all_at(store, paths))
+                .await
+                .map_err(of_data)?
+        } else {
+            None
+        };
+        let let_run = self.let_run(cx, (RUNNING_ON_EACH, seen.as_ref().map(Lies::mark)), (new.recipe, || Ok(())))?;
+        let series = NewSeries {
+            tables,
+            path: new.path.0.into_inner(),
+            results,
+            replace: new.replace,
+            seen,
+            note: new.note.into_inner(),
+            matching: new.matching,
+            maker: InSession::new(process, Arc::clone(&session)).maker(let_run.me.id),
+        };
+        // told now, not after the steps ran
+        let store = Arc::clone(session.tapes().captures().store());
+        series.check(&store, &let_run.ready).map_err(CallError::Api)?;
+        let caller = caller_of(&process.actors, &let_run.me);
+        let goes_on = |actor| process.actors.goes_on(actor);
+        let new = Self::new_try(RUNNING_ON_EACH, caller, &goes_on);
+        process
+            .tries
+            .begin_job(&session, &new, self.series_work(let_run, series, caller))
             .map_err(|error| not_begun(&error, RecipesErrorOwned::Busy))
     }
 

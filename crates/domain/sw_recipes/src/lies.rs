@@ -32,7 +32,7 @@ pub fn beside(store: &Store, path: &str) -> Vec<String> {
 /// What a result takes the place of, as it lay there at one moment.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Lies {
-    /// The path of each table and what lay there, the result's own first.
+    /// The path of each table and what lay there, those of the results first.
     each: Vec<(String, Mark)>,
     all: Mark,
 }
@@ -41,8 +41,14 @@ impl Lies {
     /// What lies at `path` of `store`, and [beside] it.
     #[must_use]
     pub fn at(store: &Store, path: &str) -> Self {
-        let mut paths = vec![path.to_owned()];
-        paths.extend(beside(store, path));
+        Self::all_at(store, vec![path.to_owned()])
+    }
+
+    /// What lies at each of `paths` of `store`, and [beside] each.
+    #[must_use]
+    pub fn all_at(store: &Store, mut paths: Vec<String>) -> Self {
+        let beside: Vec<String> = paths.iter().flat_map(|path| beside(store, path)).collect();
+        paths.extend(beside);
         let marked = |path: String| {
             let mark = Lying::at(store, &[&path]).mark;
             (path, mark)
