@@ -76,10 +76,10 @@ fn missing(gaps: &Gaps, damage: Damage, rate: u32) -> Option<String> {
 
 #[cfg(test)]
 mod tests {
-    use super::missing;
+    use super::{damage_sentences, missing};
     use crate::pour::Gaps;
     use sw_sound_files::Damage;
-    use ww_si::{Count, Index};
+    use ww_si::{Bytes, Count, Index};
 
     #[test]
     fn missing_parts_are_named_with_their_places() {
@@ -101,5 +101,25 @@ mod tests {
         (0..20).for_each(|_| gaps.add(Index::new(8000), Count::new(1)));
         let text = missing(&gaps, losses, 8000).expect("gaps");
         assert!(text.contains("1.000 s and later: 21 gaps, 35 samples"), "{text}");
+    }
+    /// A job's phase says each of these in a few words, so none of them may be lost on the way.
+    #[test]
+    fn each_sentence_is_known_in_few_words() {
+        let every = Damage {
+            skipped: Bytes::new(12),
+            losses: Count::new(2),
+            is_cut: true,
+            has_more: true,
+            has_picture: true,
+        };
+        let mut gaps = Gaps::default();
+        let mut said = damage_sentences(every);
+        said.extend(missing(&gaps, every, 8000));
+        gaps.add(Index::new(4000), Count::new(10));
+        said.extend(missing(&gaps, every, 8000));
+        assert_eq!(said.len(), 6, "each kind of damage: {said:?}");
+        for sentence in &said {
+            assert!(sw_sound_files::in_few_words(&[sentence]).is_some(), "not known: {sentence}");
+        }
     }
 }

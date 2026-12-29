@@ -55,8 +55,9 @@ pub fn header_made(path: &Path) -> Option<(Nanos<i64>, MadeSource)> {
         .or_else(|| flac_date(path).filter(is_date).map(|at| (at, MadeSource::FlacTag)))
 }
 
-/// The time the file at `path` was last modified.
-fn modified(path: &Path) -> Option<Nanos<i64>> {
+/// The time the file at `path` was last modified, UTC since the Unix epoch, which a copy sets anew. One before
+/// [DATED_FROM](sw_items::tape::DATED_FROM) counts as none (FILE-13). Nothing of the file is read.
+pub fn modified(path: &Path) -> Option<Nanos<i64>> {
     let since = std::fs::metadata(path).ok()?.modified().ok()?.duration_since(UNIX_EPOCH).ok()?;
     Some(Nanos::new(i64::try_from(since.as_nanos()).ok()?)).filter(is_date)
 }

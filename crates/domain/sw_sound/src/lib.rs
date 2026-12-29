@@ -69,7 +69,7 @@ pub use eventfull_spectrogram::{
 };
 pub use eventfull_symphonia::Reshape;
 pub use import::{FoundSound, Halted, ImportFault, NewRun, SoundImport, Written};
-pub use made::{MadeSource, header_made, made};
+pub use made::{MadeSource, header_made, made, modified};
 pub use mix::{LaneSound, LaneStream, Mix};
 pub use reach::{Reach, Reached};
 pub use shelf::{Patience, Trouble, Wait, endless_patience, patience_of_play};

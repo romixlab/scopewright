@@ -109,17 +109,22 @@ impl Damage {
             (self.has_picture, "its picture is left out"),
             (ends == Ends::Unknown, "an encoder's silence may surround it"),
         ];
-        let mut text = String::new();
-        for (_, part) in parts.iter().filter(|(is_so, _)| *is_so) {
-            let and = if text.is_empty() { "" } else { " and " };
-            if text.len() + and.len() + part.len() > TEXT_LEN_MAX {
-                break;
-            }
-            text.push_str(and);
-            text.push_str(part);
-        }
-        (!text.is_empty()).then_some(text)
+        joined(parts.into_iter().filter_map(|(is_so, part)| is_so.then_some(part)))
     }
+}
+
+/// `parts` in one text of at most [TEXT_LEN_MAX] bytes, so the first only; None without any.
+pub(crate) fn joined<'a>(parts: impl Iterator<Item = &'a str>) -> Option<String> {
+    let mut text = String::new();
+    for part in parts {
+        let and = if text.is_empty() { "" } else { " and " };
+        if text.len() + and.len() + part.len() > TEXT_LEN_MAX {
+            break;
+        }
+        text.push_str(and);
+        text.push_str(part);
+    }
+    (!text.is_empty()).then_some(text)
 }
 
 impl From<sw_ogg::Damage> for Damage {
