@@ -7,7 +7,8 @@
 //! Zero is not a time: a time before [DATED_FROM](sw_items::tape::DATED_FROM) is the zero of a clock nobody set, and says nothing of when the file
 //! was made, so it counts as no date.
 
-use crate::bext::{riff_times, written_time};
+use crate::bext::riff_times;
+use crate::written::written_time;
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
