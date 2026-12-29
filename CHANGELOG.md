@@ -317,6 +317,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The menus of tables use the height of the window, and "Add a curve of another table" has a search field (DATA-5).
 - The timeline stays at its first lane while further lanes come in (CAP-1).
 - The guide topic `sound` leads with the bursts, then tones, and names the Python package for the rest (AI-31).
 - `describe` names a command's errors only with `full` (AI-40).
@@ -326,6 +327,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A click into the search field of a recipe's table menu no longer closes the menu (DATA-20).
 - The buttons and fields that draw in a plot stay in place when a curve is added (DATA-5, DATA-18).
 - A fit of bands goes on when a band falls to height 0, instead of giving up (DATA-16).
 - The curve names of a plot wrap in a narrow tile, so its axes need no sideways scroll (DATA-5).

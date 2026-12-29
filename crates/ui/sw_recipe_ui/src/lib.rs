@@ -5,11 +5,13 @@
 //! - [steps_ui] and [StepName]: the steps of every module in use as a menu.
 //! - [RecipeWork]: a try or a run, asked and stopped; [Target]: the name its result gets.
 //! - [TableMenu]: the tables of the project, to take one into a step.
+//! - [TableFind] and [list_area]: a long list in a menu, for the menus of other crates too.
 //! - [measured], [said], [field_title] and [listed]: numbers with their errors, words of a module, long lists.
 //!
 //! All goes through the area `data.recipes` of the command API, as the person at the window.
 
 mod draft;
+mod find;
 mod found;
 mod inputs;
 mod list;
@@ -23,6 +25,7 @@ mod target;
 mod words;
 mod work;
 
+pub use find::{ListIn, TableFind, list_area};
 pub use list::listed;
 pub use menu::{StepName, module_ui, steps_ui};
 pub use panel::RecipePanel;

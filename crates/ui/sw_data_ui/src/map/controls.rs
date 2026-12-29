@@ -75,6 +75,8 @@ pub(crate) fn opens_to<R>(
     let chosen = Popup::menu(&button).show(|ui| {
         ScrollArea::vertical()
             .max_height(height_points)
+            // also for a list that came after the menu opened, which is as high as what it had
+            .min_scrolled_height(height_points)
             .show(ui, |ui| {
                 ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
                 menu(ui)

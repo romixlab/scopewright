@@ -7,12 +7,11 @@ use super::say;
 use super::state::{Drawing, Hold};
 use crate::plot::words::first_upper;
 use crate::rows;
-use egui::{Button, DragValue, ScrollArea, TextStyle, Ui, WidgetInfo, WidgetType};
+use egui::{Button, DragValue, TextStyle, Ui, WidgetInfo, WidgetType};
 use std::ops::RangeInclusive;
+use sw_recipe_ui::{ListIn, list_area};
 use ve_theme::Tip;
 
-/// The highest the list gets before it scrolls, in points.
-const LIST: f32 = 240.0;
 /// The narrowest a menu is, in points.
 const WIDTH: f32 = 220.0;
 
@@ -196,7 +195,7 @@ impl Drawing {
                 ui.label("Nothing is drawn yet.");
             }
             let height = ui.spacing().interact_size.y;
-            ScrollArea::vertical().max_height(LIST).show_rows(ui, height, self.value.len(), |ui, rows| {
+            list_area(ui, ListIn::Menu).show_rows(ui, height, self.value.len(), |ui, rows| {
                 for at in rows {
                     self.line(ui, at);
                 }

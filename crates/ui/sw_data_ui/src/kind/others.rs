@@ -51,25 +51,22 @@ pub(super) fn find(project: Option<&Weak<Store>>, path: &str) -> Result<Arc<dyn 
     stored(&store, path)
 }
 
-/// The lines of a menu for those of the tables that are free to take, the ones in the folder of `own` first: `line` draws one.
-pub(crate) fn lines<'l>(
-    ui: &mut Ui,
-    (tables, has_more): &'l Listing,
-    is_free: impl Fn(&str) -> bool,
-    own: &str,
-    mut line: impl FnMut(&mut Ui, &'l Listed),
-) {
+/// Those of the tables that are free to take, the ones in the folder of `own` first.
+pub(crate) fn free<'l>((tables, _): &'l Listing, is_free: impl Fn(&str) -> bool, own: &str) -> Vec<&'l Listed> {
     let folder = |path: &str| path.rsplit_once('/').map_or(String::new(), |(folder, _)| folder.to_owned());
     let beside = folder(own);
     let free = tables.iter().filter(|table| is_free(&table.path));
-    let (beside, others): (Vec<&Listed>, Vec<&Listed>) = free.partition(|table| folder(&table.path) == beside);
-    if beside.is_empty() && others.is_empty() {
+    let (mut found, others): (Vec<&Listed>, Vec<&Listed>) = free.partition(|table| folder(&table.path) == beside);
+    found.extend(others);
+    found
+}
+
+/// What a menu of the tables `free` of a listing says under them: there are none, or the project `has_more`.
+pub(crate) fn under(ui: &mut Ui, free: &[&Listed], has_more: bool) {
+    if free.is_empty() {
         hint(ui, "The project has no other table.");
     }
-    for table in beside.into_iter().chain(others) {
-        line(ui, table);
-    }
-    if *has_more {
+    if has_more {
         hint(ui, format!("These are of the first {LISTED_MAX} entries. Open the table and add this one there."));
     }
 }
@@ -77,13 +74,15 @@ pub(crate) fn lines<'l>(
 /// The entries of the menu for those of `tables` that are free to take; the one that was clicked.
 fn entries(ui: &mut Ui, tables: &Listing, is_free: impl Fn(&str) -> bool, own: &str) -> Option<String> {
     let mut chosen = None;
-    lines(ui, tables, is_free, own, |ui, Listed { path, .. }| {
+    let free = free(tables, is_free, own);
+    for Listed { path, .. } in &free {
         let name = shown_name(table_name(path));
         let entry = ui.add(Button::selectable(false, name.as_str()));
         if Tip::new(name.as_str()).text("Its columns join the menus of the inputs").show(entry).clicked() {
             chosen = Some(path.clone());
         }
-    });
+    }
+    under(ui, &free, tables.1);
     chosen
 }
 

@@ -82,6 +82,34 @@ fn a_curve_of_another_table_is_added_hidden_and_taken_out() {
     assert_eq!(h.state().plot(), "", "it is the plot that the table opens with");
 }
 
+/// The tables that stand in the menu now.
+fn listed(h: &Tile) -> usize {
+    let entries = h.query_all_by_label_contains("runs/t");
+    entries.filter(|node| node.accesskit_node().role() == Role::Button).count()
+}
+
+#[test]
+fn the_menu_of_many_tables_is_high_and_finds_one() {
+    let project = project();
+    for at in 0..32 {
+        let table = project.begin_over_level(&format!("data/runs/t{at:02}"), ("loss", "dB"), 3);
+        table.finish().expect("whole");
+    }
+    let mut h = project.tile_kept(GAIN, String::new());
+    press(&mut h, ADD);
+    press(&mut h, "On the left axis ⏵");
+    assert!(listed(&h) > 15, "{} of 32 lie in the window", listed(&h));
+    h.get_by_role_and_label(Role::TextInput, "Find a table").click();
+    h.run_steps(8);
+    h.event(egui::Event::Text("T17".to_owned()));
+    h.run_steps(8);
+    assert_eq!(listed(&h), 1, "a click into the field leaves the menu open");
+    press(&mut h, "runs/t17 ⏵");
+    press(&mut h, "loss (dB)");
+    assert!(has(&h, "runs/t17, loss"));
+    assert!(h.query_by_label("Find a table").is_none(), "the choice closes the menu");
+}
+
 #[test]
 fn a_table_in_another_unit_is_off_on_the_axis_and_goes_on_the_free_one() {
     let project = project();

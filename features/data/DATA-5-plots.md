@@ -32,4 +32,5 @@ The model and its layout are DATA-3 of eventfull.
 - Done: the names of the curves and the fields of what is drawn go on in the next line in a narrow tile.
 - Done: the names of the curves stand below the buttons, those that draw come first, and the plot keeps its place while it is
   pressed: a curve that is added moves nothing under the pointer.
+- Done: the menus of tables and columns are as high as the window has room for, and a field finds a table by its path.
 - Left: the page opens it, once the project's store answers the commands of the area `data`.

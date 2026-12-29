@@ -2,15 +2,14 @@
 
 use super::edit::{AxisName, CURVES_MAX, Change, other};
 use super::words;
-use egui::{Button, ScrollArea, Ui};
+use egui::{Button, Ui};
 use eventfull_dataset::{Column, Columns};
 use eventfull_dataset_view::{Across, Drawn, PlotSpec, Scale, Side};
+use sw_recipe_ui::{ListIn, list_area};
 use ve_theme::Tip;
 
 /// The narrowest a menu is, in points.
 pub(super) const WIDTH: f32 = 220.0;
-/// The highest the list of columns gets before it scrolls, in points.
-pub(super) const LIST: f32 = 240.0;
 /// The looks of a curve, with what a menu calls them.
 pub(super) const LOOKS: [(Drawn, &str); 4] = [
     (Drawn::Line, "Line"),
@@ -114,7 +113,7 @@ fn curves_of(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, side: Side, change
 fn columns_of(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, axis: AxisName, changes: &mut Vec<Change>) {
     let numbers: Vec<&Column> = columns.iter().filter(|column| column.is_number()).collect();
     let height = ui.spacing().interact_size.y;
-    ScrollArea::vertical().max_height(LIST).show_rows(ui, height, numbers.len(), |ui, shown| {
+    list_area(ui, ListIn::Menu).show_rows(ui, height, numbers.len(), |ui, shown| {
         for column in numbers.iter().skip(shown.start).take(shown.len()) {
             let stands = match axis.side() {
                 None => spec.across == Across::Column(column.name.clone()),
