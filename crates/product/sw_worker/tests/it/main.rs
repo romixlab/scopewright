@@ -1,6 +1,7 @@
 //! The worker's program, started as the app starts it.
 
 mod import;
+mod misbehaving;
 mod readers;
 mod scripts;
 

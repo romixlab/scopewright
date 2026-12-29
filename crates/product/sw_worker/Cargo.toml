@@ -10,6 +10,8 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# serves the readers of the app as a module
+eventfull_table_program = { workspace = true }
 sw_data = { workspace = true }
 sw_decode_api = { workspace = true }
 sw_decode_bq769x2 = { workspace = true }
@@ -18,6 +20,7 @@ sw_decode_usb_pd = { workspace = true }
 sw_items = { workspace = true }
 sw_link = { workspace = true }
 sw_process = { workspace = true }
+sw_readers = { workspace = true }
 sw_script_process = { workspace = true }
 sw_script_rhai = { workspace = true }
 
@@ -31,7 +34,6 @@ eventfull_table_trial = { workspace = true }
 shrink_wrap = { workspace = true, features = ["std"] }
 sw_data = { workspace = true, features = ["test-support"] }
 sw_modules = { workspace = true }
-sw_readers = { workspace = true }
 ww_uart = { workspace = true, features = ["std"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_script = { workspace = true, features = ["test-support"] }

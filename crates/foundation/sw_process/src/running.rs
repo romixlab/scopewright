@@ -241,6 +241,17 @@ impl Running {
         self.over()
     }
 
+    /// Waits for the program for as long as it runs, ends what it started and says why it is gone.
+    pub(crate) fn wait(mut self) -> End {
+        self.group.wait(&mut self.child);
+        self.over()
+    }
+
+    /// The program with those it started, for whoever ends them while another thread waits.
+    pub(crate) fn group(&self) -> Arc<Group> {
+        Arc::clone(&self.group)
+    }
+
     /// Ends what is left of it and says why it is gone.
     fn over(&mut self) -> End {
         let status = self.group.end(&mut self.child);

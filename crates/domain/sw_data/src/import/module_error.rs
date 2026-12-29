@@ -136,6 +136,15 @@ pub(crate) fn run_error(module: &ReaderModule, error: RunError) -> ImportError {
     module_error(module, fault)
 }
 
+/// The error of `module` for `error`, that of its process. One that did not start at all is no fault of the module.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn process_error(module: &ReaderModule, error: ImportError) -> ImportError {
+    match error {
+        ImportError::Start(error) => ImportError::Start(error),
+        error => module_error(module, of_process(error)),
+    }
+}
+
 /// What the end of the process of a module means for the module.
 fn of_process(error: ImportError) -> ModuleFault {
     match error {

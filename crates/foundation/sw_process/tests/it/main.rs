@@ -1,13 +1,15 @@
 //! A program started, limited, confined and ended, each way it can end.
 
+use core::future::poll_fn;
+use core::task::{Context, Waker};
 use std::io::Read as _;
 use std::path::Path;
-#[cfg(unix)]
-use sw_process::Running;
-use sw_process::{Death, start};
+use sw_process::{Death, Program, start};
 #[cfg(target_os = "linux")]
 use sw_process::{OpenPart, stays_open};
-use ww_si::Bytes;
+#[cfg(unix)]
+use sw_process::{Running, on_runtime};
+use ww_si::{Bytes, Millis};
 
 const PROGRAM: &str = env!("CARGO_BIN_EXE_sw_process_child");
 /// Where the host holds the limit: the program's own room and its start.
@@ -176,4 +178,95 @@ fn a_program_that_got_a_file_of_its_host_does_not_go_on() {
 fn a_program_that_is_not_there_does_not_start() {
     let missing = Path::new(PROGRAM).with_file_name("no_such_program");
     assert!(start(&missing, &[], MEMORY).is_err());
+}
+
+/// A program that waits for its input to close, and that input.
+fn waiting() -> (Program, sw_process::Input, sw_process::Output) {
+    let (running, input, output) = start(Path::new(PROGRAM), &["wait"], MEMORY).expect("it starts");
+    (Program::new(running).expect("a thread that waits"), input, output)
+}
+
+/// Why `program` is gone, asked as a link asks: without waiting, until it is woken.
+fn told(program: &Program) -> Death {
+    futures_lite::future::block_on(poll_fn(|cx| program.poll_end(cx))).death
+}
+
+#[test]
+fn a_program_that_ends_wakes_whoever_asked() {
+    let (program, input, _output) = waiting();
+    let mut cx = Context::from_waker(Waker::noop());
+    assert!(program.poll_end(&mut cx).is_pending(), "it waits for its input");
+    let mut input = Some(input);
+    let death = futures_lite::future::block_on(poll_fn(|cx| {
+        let end = program.poll_end(cx);
+        // it ends only after somebody asked, so that this must be woken
+        drop(input.take());
+        end
+    }));
+    assert_eq!(death.death, Death::Done);
+    assert_eq!(told(&program), Death::Done, "it is told once only");
+}
+
+#[test]
+fn a_kill_twice_and_after_the_end_is_the_same_as_one() {
+    let (program, _input, _output) = waiting();
+    program.kill();
+    program.kill();
+    let death = told(&program);
+    assert!(!matches!(death, Death::Done), "it still waited: {death:?}");
+    program.kill();
+    assert_eq!(told(&program), death);
+    // one that ended by itself keeps its own reason
+    let (program, input, _output) = waiting();
+    drop(input);
+    assert_eq!(told(&program), Death::Done);
+    program.kill();
+    assert_eq!(told(&program), Death::Done);
+}
+
+#[test]
+fn the_last_one_that_lets_go_ends_the_program() {
+    let (program, _input, mut output) = waiting();
+    let other = program.clone();
+    drop(program);
+    assert!(other.wait_end(Millis::new(0)).is_none(), "somebody still has it");
+    drop(other);
+    let mut said = Vec::new();
+    // its output closes with it, and the input is still open
+    output.read_to_end(&mut said).expect("it reads");
+    assert!(said.is_empty(), "{said:?}");
+}
+
+#[test]
+#[cfg(unix)]
+fn a_kill_takes_what_the_program_started() {
+    let (running, mut input, mut output) = shell("exec 3<&0; (echo there; read word <&3; echo lived) & read word");
+    let program = Program::new(running).expect("a thread that waits");
+    let mut there = [0; 6];
+    output.read_exact(&mut there).expect("the second one runs");
+    program.kill();
+    assert!(matches!(told(&program), Death::Killed(_)), "the shell waited for a word");
+    // nobody may be there to read it
+    std::io::Write::write_all(&mut input, b"go\n").ok();
+    let mut said = String::new();
+    output.read_to_string(&mut said).expect("it reads");
+    assert_eq!(said, "", "it was ended");
+}
+
+#[test]
+#[cfg(unix)]
+fn the_pipes_of_a_program_work_on_a_runtime() {
+    use tokio::io::{AsyncReadExt as _, AsyncWriteExt as _};
+    let (running, input, output) = shell("read word; echo \"$word back\"");
+    let program = Program::new(running).expect("a thread that waits");
+    let runtime = tokio::runtime::Builder::new_current_thread().enable_io().build().expect("a runtime");
+    let said = runtime.block_on(async {
+        let (mut input, mut output) = on_runtime(input, output).expect("they are pipes");
+        input.write_all(b"there\n").await.expect("it reads");
+        let mut said = String::new();
+        output.read_to_string(&mut said).await.expect("it writes text");
+        said
+    });
+    assert_eq!(said, "there back\n");
+    assert_eq!(told(&program), Death::Done);
 }
