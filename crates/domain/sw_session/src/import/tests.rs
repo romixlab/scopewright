@@ -128,6 +128,24 @@ fn a_rename_and_a_save_between_an_import_and_its_undo_stay() {
     assert_eq!(runs(&reopened(&mut tapes)), [run]);
 }
 
+/// Until 0.37 a file removed from the timeline had its run hidden for good. A project of then opens without it, and
+/// nothing brings it back.
+#[test]
+fn a_file_removed_by_an_older_version_stays_away() {
+    let mut tapes = tapes();
+    let gone = taken(&mut tapes, "a.wav", (at(10_000), 20_000));
+    let kept = taken(&mut tapes, "b.wav", (at(50_000), 20_000));
+    tapes.drop_run(gone).expect("dropped as it was then");
+    let mut again = reopened(&mut tapes);
+    again.take_back_left_over();
+    assert_eq!((runs(&again), again.is_off(gone)), (vec![kept], false));
+    again.undo(by()).expect("the import of the other file");
+    assert!(again.undo(by()).is_err(), "the import of a run that is gone is refused");
+    assert_eq!(runs(&again), []);
+    again.redo(by()).expect("done again");
+    assert_eq!(runs(&again), [kept]);
+}
+
 #[test]
 fn a_file_run_written_anew_takes_the_place_of_the_old_one() {
     let mut tapes = tapes();
