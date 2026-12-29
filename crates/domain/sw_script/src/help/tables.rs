@@ -18,7 +18,7 @@ struct Word {
 /// How a table is named.
 const TABLE: Takes = ("table", "a text", "Its name, `efficiency` for `data/efficiency`, or what `data.table` gave.", false);
 
-const MAKING: [Word; 2] = [
+const MAKING: [Word; 3] = [
     Word {
         path: "data.table",
         docs: "Makes a table of the project and gives it. `t.row(..)` adds a row, `t.rows(list)` many, `t.plot()` opens a plot, and \
@@ -48,6 +48,25 @@ const MAKING: [Word; 2] = [
         ],
         value: "a list of paths",
         example: "let made = data.run_recipe(\"smooth-and-fit\", \"efficiency\", \"efficiency-fit\");",
+    },
+    Word {
+        path: "data.run_recipe_on_each",
+        docs: "Runs a recipe on each of many tables, waits for its end, and makes one table with a row for each: its bands and \
+               figures with their errors. A table that fails has its row too, with the reason. A stop keeps what is done.",
+        takes: &[
+            ("recipe", "a text or a map", "Where the recipe is kept, or the recipe itself.", false),
+            ("tables", "a list of texts", "The tables, as `data.tables(folder)` gives them.", false),
+            ("path", "a text", "Where the summary goes.", false),
+            (
+                "options",
+                "a map",
+                "Any of `note`, `replace`, `results` (a folder for the result of each), `bands` (maps with a `name` and a `place`), \
+                 `tolerance` and `ratios_to` (the place of a band); places are plain numbers in the unit of the tables.",
+                true,
+            ),
+        ],
+        value: "a map: `summary`, `done`, `failed`, `not_reached`, `is_stopped`, and `tables` with what each came to",
+        example: "let all = data.run_recipe_on_each(\"smooth-and-fit\", data.tables(\"boards\"), \"boards-fit\");",
     },
 ];
 

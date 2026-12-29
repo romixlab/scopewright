@@ -1,6 +1,6 @@
 //! The steps of a recipe run one after the other on a table in memory.
 
-use crate::found::{self, Names, cut};
+use crate::found::{self, BandUnits, Names, cut};
 use crate::hand::{Hand, Sent};
 use crate::ready::{Ready, ReadyStep};
 use crate::{data, saved};
@@ -41,6 +41,8 @@ pub struct Ran {
     pub(crate) at: Option<String>,
     pub(crate) reads: Vec<RecipeReadOwned>,
     pub(crate) done: Vec<RecipeStepDoneOwned>,
+    /// The units of the bands of each step that is done.
+    pub(crate) units: Vec<Vec<BandUnits>>,
     pub(crate) table: HeldTable,
     pub(crate) beside: Vec<(String, HeldTable)>,
 }
@@ -75,13 +77,14 @@ impl Ready {
     /// # Errors
     ///
     /// The table cannot be read, or the first step that made nothing.
-    pub fn run(self, runs: &Runs<'_>, stopping: &Stopping, tell: Tell<'_>) -> Result<Ran, RecipesErrorOwned> {
+    pub fn run(&self, runs: &Runs<'_>, stopping: &Stopping, tell: Tell<'_>) -> Result<Ran, RecipesErrorOwned> {
         let (table, read) = self::read(runs, runs.table, stopping)?;
         let mut chain = Chain {
             runs,
             hand: Hand::new(table),
             references: Vec::new(),
             reads: vec![read],
+            units: Vec::new(),
         };
         let count = count_of(self.steps.len());
         let mut done = Vec::with_capacity(self.steps.len());
@@ -89,7 +92,8 @@ impl Ready {
             let tell_all = |own: Done, phase: &'static str| tell(share(at, count, own), phase);
             done.push(chain.step(step, stopping, &tell_all)?);
         }
-        let Hand { table, is_changed, mut beside } = chain.hand;
+        let Chain { hand, reads, units, .. } = chain;
+        let Hand { table, is_changed, mut beside } = hand;
         // where no step changed the table, its result is what they made, not a copy of it
         let table = if is_changed || beside.is_empty() {
             table
@@ -97,18 +101,19 @@ impl Ready {
             beside.remove(0).1
         };
         Ok(Ran {
-            recipe: self.recipe,
-            at: self.at,
-            reads: chain.reads,
+            recipe: self.recipe.clone(),
+            at: self.at.clone(),
+            reads,
             done,
+            units,
             table,
             beside,
         })
     }
 }
 
-/// How much of `count` steps is done where the one at `at` is so far.
-fn share(at: Index<Item, u32>, count: Count<Item, u32>, own: Done) -> Done {
+/// How much of `count` steps or tables is done where the one at `at` is so far.
+pub(crate) fn share(at: Index<Item, u32>, count: Count<Item, u32>, own: Done) -> Done {
     let all = at.get().saturating_mul(1_000).saturating_add(u32::from(own.get())) / count.get().max(1);
     Done::try_new(u16::try_from(all).unwrap_or(1_000)).unwrap_or(Done::bounded(1_000))
 }
@@ -119,6 +124,7 @@ struct Chain<'a> {
     hand: Hand,
     references: Vec<Reference>,
     reads: Vec<RecipeReadOwned>,
+    units: Vec<Vec<BandUnits>>,
 }
 
 impl Chain<'_> {
@@ -150,6 +156,7 @@ impl Chain<'_> {
         let more = more.map_err(|error| step.failed(StepsErrorOwned::Step { says_reason: said(&error.to_string()) }))?;
         self.runs.room.holds(self.held());
         let names = Names { sent: &sent, tables: &tables, made: &came };
+        self.units.push(found::band_units(&names, &made.findings));
         Ok(found::done((step.place, &step.chosen), &names, &made.findings, more))
     }
 

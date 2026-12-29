@@ -1,0 +1,264 @@
+//! Bands of several tables matched, and the summary of them, on numbers made up by hand.
+
+use super::sample::{About, BandAt, BandFound, FigureFound, LimitFound, Note, Sample};
+use super::series_paths;
+use super::summary::{NOTES, RATIOS_TO, Summary, TABLE, TOLERANCE, summary};
+use crate::found::BandUnits;
+use eventfull_dataset::{Condition, ConditionValue, Conditions, Role, TableSource as _, Unit, Values};
+use sw_data_api::{RecipeBandAskedOwned, RecipeMatchingOwned};
+use sw_items::recipe::{RecipeBandOwned, RecipeMeasure};
+use sw_step_tries::said;
+use ww_api::prelude::MaxLen;
+use ww_si::units::Item;
+use ww_si::{Index, Ppm};
+
+const STEP: Index<Item, u16> = Index::new(1);
+
+fn measure(value: f64, error: f64) -> RecipeMeasure {
+    RecipeMeasure { value, error: Some(error) }
+}
+
+/// The band `band` of [STEP] with its place, its height and its area, each with its error; it is 40 wide.
+fn band(band: u16, place: f64, height: (f64, f64), area: (f64, f64)) -> BandFound {
+    BandFound {
+        at: BandAt { step: STEP, band: Index::new(band) },
+        units: BandUnits { across: Unit::from("mm"), up: Unit::from("V") },
+        band: RecipeBandOwned {
+            says_name: said("Band"),
+            says_across: said("x"),
+            says_of: said("y"),
+            place: measure(place, 0.5),
+            width: measure(40.0, 1.0),
+            height: measure(height.0, height.1),
+            area: measure(area.0, area.1),
+        },
+    }
+}
+
+fn sample(table: &str, temperature: f64, bands: Vec<BandFound>) -> Sample {
+    let conditions = vec![
+        Condition::number("temperature", temperature, "K"),
+        Condition::text("laser", "green"),
+    ];
+    Sample {
+        table: format!("data/series/{table}"),
+        conditions: Some(Conditions::new(conditions).expect("two conditions")),
+        bands,
+        ..Sample::default()
+    }
+}
+
+/// Three tables: the second lacks the band at 1580, and the third has both a little off.
+fn three() -> Vec<Sample> {
+    vec![
+        sample(
+            "a",
+            300.0,
+            vec![
+                band(0, 1350.0, (30.0, 3.0), (300.0, 30.0)),
+                band(1, 1580.0, (60.0, 8.0), (400.0, 20.0)),
+            ],
+        ),
+        sample("b", 400.0, vec![band(0, 1352.0, (10.0, 1.0), (100.0, 10.0))]),
+        sample(
+            "c",
+            500.0,
+            vec![
+                band(0, 1349.0, (20.0, 2.0), (200.0, 20.0)),
+                band(1, 1583.0, (40.0, 4.0), (100.0, 10.0)),
+            ],
+        ),
+    ]
+}
+
+fn asked(bands: &[(&str, f64)], tolerance: Option<f64>, ratios_to: Option<f64>) -> RecipeMatchingOwned {
+    let bands = bands.iter().map(|(name, place)| RecipeBandAskedOwned { name: said(name), place: *place }).collect();
+    RecipeMatchingOwned { bands: MaxLen::new(bands).expect("few"), tolerance, ratios_to }
+}
+
+fn made(samples: &[Sample], how: &RecipeMatchingOwned) -> Summary {
+    summary(samples, how).expect("a summary")
+}
+
+fn names(made: &Summary) -> Vec<&str> {
+    made.table.columns().iter().map(|column| column.name.as_str()).collect()
+}
+
+/// The numbers of the column `name`, `None` where one is missing.
+fn numbers(made: &Summary, name: &str) -> Vec<Option<f64>> {
+    let at = made.table.columns().find(name).unwrap_or_else(|_| panic!("{name} is none of {:?}", names(made)));
+    let numbers = made.table.cells(at).expect("the cells").numbers().expect("numbers");
+    numbers.iter().map(|number| Some(*number).filter(|number| !number.is_nan())).collect()
+}
+
+fn texts(made: &Summary, name: &str) -> Vec<Option<String>> {
+    let at = made.table.columns().find(name).expect("the column");
+    let Values::Texts(texts) = made.table.cells(at).expect("the cells") else {
+        panic!("{name} has texts")
+    };
+    texts.iter().map(|text| text.as_deref().map(str::to_owned)).collect()
+}
+
+fn near(got: &[Option<f64>], want: &[Option<f64>]) {
+    let is_near = |(got, want): (&Option<f64>, &Option<f64>)| match (got, want) {
+        (Some(got), Some(want)) => (got - want).abs() < 1e-9,
+        (got, want) => got == want,
+    };
+    assert!(got.len() == want.len() && got.iter().zip(want).all(is_near), "{got:?} is not {want:?}");
+}
+
+#[test]
+fn a_band_that_a_table_lacks_is_missing_and_never_0() {
+    let made = made(&three(), &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), None));
+    near(&numbers(&made, "D, place"), &[Some(1350.0), Some(1352.0), Some(1349.0)]);
+    near(&numbers(&made, "G, height"), &[Some(60.0), None, Some(40.0)]);
+    near(&numbers(&made, "G, height error"), &[Some(8.0), None, Some(4.0)]);
+    near(&numbers(&made, "G, area"), &[Some(400.0), None, Some(100.0)]);
+    let columns = made.table.columns();
+    let error = columns.get(columns.find("G, area error").expect("the error")).expect("a column");
+    assert_eq!(error.role, Role::ErrorOf("G, area".to_owned()));
+    assert_eq!(error.unit, Unit::from("V·mm"));
+}
+
+#[test]
+fn ratios_carry_the_errors_of_both_bands() {
+    let made = made(&three(), &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));
+    // 30/60 with 3/30 = 0.1 and 8/60 = 0.1333: 0.5 * sqrt(0.01 + 0.017778) = 0.5 / 6
+    near(&numbers(&made, "D over G, height"), &[Some(0.5), None, Some(0.5)]);
+    near(&numbers(&made, "D over G, height error"), &[Some(0.5 / 6.0), None, Some(0.5 * 0.02_f64.sqrt())]);
+    // 300/400 with 0.1 and 0.05; 200/100 with 0.1 and 0.1
+    near(&numbers(&made, "D over G, area"), &[Some(0.75), None, Some(2.0)]);
+    near(
+        &numbers(&made, "D over G, area error"),
+        &[Some(0.75 * 0.0125_f64.sqrt()), None, Some(2.0 * 0.02_f64.sqrt())],
+    );
+    assert_eq!(made.table.conditions().get(RATIOS_TO), Some(&ConditionValue::Text("G".to_owned())));
+    assert!(!names(&made).iter().any(|name| name.starts_with("G over")), "{:?}", names(&made));
+}
+
+#[test]
+fn a_ratio_to_nothing_or_without_an_error_is_missing() {
+    let mut samples = three();
+    samples[0].bands[1].band.height = RecipeMeasure { value: 60.0, error: None };
+    samples[2].bands[1].band.height = measure(0.0, 1.0);
+    let made = made(&samples, &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));
+    near(&numbers(&made, "D over G, height"), &[Some(0.5), None, None]);
+    near(&numbers(&made, "D over G, height error"), &[None, None, None]);
+}
+
+#[test]
+fn bands_nobody_named_are_matched_by_place() {
+    let made = made(&three(), &asked(&[], None, None));
+    // half of the median width, 40 mm
+    let tolerance = ConditionValue::Number { value: 20.0, unit: Unit::from("mm") };
+    assert_eq!(made.table.conditions().get(TOLERANCE), Some(&tolerance));
+    // the means of 1350, 1352 and 1349, and of 1580 and 1583
+    near(&numbers(&made, "Band at 1350 mm, height"), &[Some(30.0), Some(10.0), Some(20.0)]);
+    near(&numbers(&made, "Band at 1582 mm, height"), &[Some(60.0), None, Some(40.0)]);
+}
+
+#[test]
+fn a_smaller_tolerance_keeps_bands_apart() {
+    let made = made(&three(), &asked(&[], Some(1.0), None));
+    let places = names(&made).into_iter().filter(|name| name.ends_with(", place")).count();
+    assert_eq!(places, 4, "{:?}", names(&made));
+    let heights = numbers(&made, "Band at 1352 mm, height");
+    near(&heights, &[None, Some(10.0), None]);
+}
+
+#[test]
+fn a_band_asked_for_that_none_has_keeps_its_columns_empty() {
+    let made = made(&three(), &asked(&[("2D", 2700.0), ("G", 1580.0)], Some(10.0), None));
+    near(&numbers(&made, "2D, height"), &[None, None, None]);
+    assert!(names(&made).iter().position(|name| *name == "2D, place") < names(&made).iter().position(|name| *name == "G, place"));
+    assert!(made.told.iter().any(|told| told.starts_with("3 bands at other places")), "{:?}", made.told);
+}
+
+#[test]
+fn only_conditions_that_differ_have_a_column() {
+    let mut samples = three();
+    samples[2].conditions = None;
+    let made = made(&samples, &asked(&[], None, None));
+    near(&numbers(&made, "temperature"), &[Some(300.0), Some(400.0), None]);
+    assert!(!names(&made).contains(&"laser"));
+    assert_eq!(made.table.conditions().get("laser"), Some(&ConditionValue::Text("green".to_owned())));
+}
+
+#[test]
+fn a_failed_table_has_its_row_with_the_reason() {
+    let mut samples = three();
+    samples[1] = Sample::failed("data/series/b", None, &sw_data_api::RecipesErrorOwned::TooLarge);
+    let made = made(&samples, &asked(&[], None, None));
+    assert_eq!(texts(&made, TABLE), ["a", "b", "c"].map(|name| Some(name.to_owned())));
+    let notes = texts(&made, NOTES);
+    assert_eq!(notes, [None, Some("Failed: the table is larger than a recipe takes.".to_owned()), None]);
+    assert_eq!(made.has_notes, [false, true, false]);
+}
+
+#[test]
+fn a_doubt_is_told_of_the_band_as_the_summary_calls_it() {
+    let mut samples = three();
+    let about = About::Band(BandAt { step: STEP, band: Index::new(1) });
+    samples[0].notes.push(Note {
+        by: "Fit".to_owned(),
+        about,
+        text: "It did not converge".to_owned(),
+    });
+    let made = made(&samples, &asked(&[("G", 1580.0)], Some(10.0), None));
+    assert_eq!(texts(&made, NOTES)[0].as_deref(), Some("Fit, G: It did not converge."));
+}
+
+#[test]
+fn a_limit_has_a_column_of_its_own_and_is_no_value() {
+    let mut samples = three();
+    samples[1].limits.push(LimitFound {
+        step: STEP,
+        name: "Height at 1580 mm".to_owned(),
+        about: About::All,
+        unit: Unit::from("V"),
+        at_most: 2.5,
+        confidence: Ppm::new(950_000),
+    });
+    let made = made(&samples, &asked(&[("G", 1580.0)], Some(10.0), None));
+    near(&numbers(&made, "Height at 1580 mm, at most (95 %)"), &[None, Some(2.5), None]);
+    near(&numbers(&made, "G, height"), &[Some(60.0), None, Some(40.0)]);
+}
+
+#[test]
+fn a_figure_that_names_bands_by_number_is_left_out_where_the_order_is_another() {
+    let mut samples = three();
+    // the only band of the second table is the one at 1580: its band 1 is band 2 of the first
+    samples[1].bands = vec![band(0, 1581.0, (10.0, 1.0), (100.0, 10.0))];
+    for (at, value) in [1.0, 2.0, 3.0].into_iter().enumerate() {
+        samples[at].figures.push(FigureFound {
+            step: STEP,
+            name: "Share of band 1".to_owned(),
+            about: About::All,
+            unit: Unit::none(),
+            number: measure(value, 0.1),
+        });
+    }
+    let made = made(&samples, &asked(&[], None, None));
+    near(&numbers(&made, "Share of band 1"), &[Some(1.0), None, Some(3.0)]);
+    assert!(texts(&made, NOTES)[1].as_deref().is_some_and(|note| note.contains("another order")));
+}
+
+#[test]
+fn places_in_another_unit_are_the_same_place() {
+    let mut samples = three();
+    let mut other = band(0, 1.350, (30.0, 3.0), (0.3, 0.03));
+    other.units.across = Unit::from("m");
+    other.band.width = measure(0.04, 0.001);
+    samples[1].bands = vec![other];
+    let made = made(&samples, &asked(&[("D", 1350.0)], Some(10.0), None));
+    near(&numbers(&made, "D, place"), &[Some(1350.0), Some(1350.0), Some(1349.0)]);
+    near(&numbers(&made, "D, area"), &[Some(300.0), Some(300.0), Some(200.0)]);
+}
+
+#[test]
+fn tables_of_one_name_get_a_number_in_the_folder_of_the_results() {
+    let tables = ["data/one/scan", "data/two/scan", "data/two/other"];
+    let paths = series_paths("data/all", Some("data/each"), tables);
+    assert_eq!(paths, ["data/all", "data/each/scan", "data/each/scan 2", "data/each/other"]);
+    assert_eq!(series_paths("data/all", None, tables), ["data/all"]);
+}

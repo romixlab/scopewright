@@ -26,6 +26,8 @@ pub const COLUMN: &str = "data.column";
 pub const TABLES: &str = "data.tables";
 /// Runs a recipe and waits for its result.
 pub const RUN_RECIPE: &str = "data.run_recipe";
+/// Runs a recipe on many tables and waits for the summary.
+pub const RUN_ON_EACH: &str = "data.run_recipe_on_each";
 /// Most arguments of one of them.
 const WORD_ARGS_MAX: usize = 4;
 /// Where tables lie.
@@ -316,6 +318,8 @@ impl Kept {
             ("tables", [under]) => self.tables(Some(under), at).map(Dynamic::from_array),
             ("run_recipe", [recipe, table, path]) => self.run_recipe((recipe, table, path), &none, at).map(Dynamic::from_array),
             ("run_recipe", [recipe, table, path, more]) => self.run_recipe((recipe, table, path), more, at).map(Dynamic::from_array),
+            ("run_recipe_on_each", [recipe, tables, path]) => self.run_on_each((recipe, tables, path), &none, at),
+            ("run_recipe_on_each", [recipe, tables, path, more]) => self.run_on_each((recipe, tables, path), more, at),
             _ => {
                 let takes = WORDS.iter().find(|(name, _)| *name == word).map_or("", |(_, takes)| takes);
                 Err(fail(format!("`{AREA}.{word}` takes {takes}, not {} arguments", given.len()), at))
@@ -325,11 +329,12 @@ impl Kept {
 }
 
 /// The functions of the area, and what each takes.
-const WORDS: [(&str, &str); 4] = [
+const WORDS: [(&str, &str); 5] = [
     ("table", "`(name, columns)` or `(name, columns, options)`"),
     ("column", "`(table, name)`"),
     ("tables", "`()` or `(folder)`"),
     ("run_recipe", "`(recipe, table, path)` or `(recipe, table, path, options)`"),
+    ("run_recipe_on_each", "`(recipe, tables, path)` or `(recipe, tables, path, options)`"),
 ];
 
 impl Table {

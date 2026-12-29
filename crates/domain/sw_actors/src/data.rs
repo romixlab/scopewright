@@ -73,7 +73,7 @@ enum Act {
 }
 
 /// Every command of `data` and what it does. A new one is ruled as doing everything until it stands here.
-const COMMANDS: [(&str, Act); 43] = [
+const COMMANDS: [(&str, Act); 44] = [
     ("list", Act::Plain),
     ("describe", Act::Plain),
     ("rows", Act::Plain),
@@ -115,6 +115,7 @@ const COMMANDS: [(&str, Act); 43] = [
     ("recipes.put", Act::Replaces),
     ("recipes.try_recipe", Act::Plain),
     ("recipes.run", Act::Replaces),
+    ("recipes.run_each", Act::Replaces),
     ("recipes.tried", Act::Plain),
     ("recipes.made", Act::Plain),
     // A person alone may call it: the gate refuses everyone else.
@@ -235,16 +236,27 @@ pub fn removes(entries: &[&str]) -> String {
 /// or changed. The call does not show those, so this names them.
 #[must_use]
 pub fn replaces_result(entry: &str, beside: &[&str]) -> String {
-    let shown: Vec<String> = beside.iter().take(BESIDE_SHOWN_MAX).map(|path| legible(path)).collect();
-    let more = match beside.len() - shown.len() {
+    let (entry, beside) = (legible(entry), first_of(beside));
+    format!("wants to replace {entry} and what was made with it, {beside}: you put in or changed at least one of them")
+}
+
+/// What a run of a recipe on many tables asks, to stand after the name of who asks: the places of `entries` are taken.
+#[must_use]
+pub fn replaces_each(entries: &[&str]) -> String {
+    format!("wants to replace {}: you put in or changed at least one of them", first_of(entries))
+}
+
+/// The first of `entries` by their names, and how many more there are.
+fn first_of(entries: &[&str]) -> String {
+    let shown: Vec<String> = entries.iter().take(BESIDE_SHOWN_MAX).map(|path| legible(path)).collect();
+    let more = match entries.len() - shown.len() {
         0 => String::new(),
         more => format!(" and {more} more"),
     };
-    let (entry, shown) = (legible(entry), shown.join(", "));
-    format!("wants to replace {entry} and what was made with it, {shown}{more}: you put in or changed at least one of them")
+    shown.join(", ") + &more
 }
 
-/// Most tables beside a result that a question names; it counts the others.
+/// Most tables of a run that a question names; it counts the others.
 const BESIDE_SHOWN_MAX: usize = 8;
 
 /// What a call that puts a file at `entry` asks, to stand after the name of who asks.

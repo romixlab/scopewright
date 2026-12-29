@@ -36,6 +36,14 @@ impl RecipePanel {
             }
             return;
         }
+        if self.series.is_some() {
+            self.lies_ui(ui);
+        }
+        let modules = self.in_use.as_ref().map_or(&[][..], |(_, modules)| modules);
+        if let Some(series) = &mut self.series {
+            series.ui(ui, modules);
+            return;
+        }
         ScrollArea::vertical().id_salt("recipe").auto_shrink([false; 2]).show(ui, |ui| {
             self.lies_ui(ui);
             self.newer_ui(ui);

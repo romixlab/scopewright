@@ -3,6 +3,7 @@
 The panel of a recipe: its steps in order, each on or off with its settings and findings, and the menu of the steps in use.
 
 - `RecipePanel`: the steps of a recipe, dragged, switched and set, then tried or run on a table of the project.
+- `SeriesPanel`: a recipe run on many tables of the project, and the bands that the summary of them has.
 - `steps_ui`, `module_ui` and `StepName`: the steps of every module in use as a menu.
 - `RecipeWork`, `Refusal` and `kept_at`: a try or a run that was asked for, how it is stopped, and where its result lies.
 - `TableMenu` and `add_table`: the tables of the project in a menu, to take one into a step.

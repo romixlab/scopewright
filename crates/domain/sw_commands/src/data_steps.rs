@@ -12,7 +12,8 @@ use std::sync::Arc;
 use sw_actors::Refusal;
 use sw_api_types::{ActorKind, Effects, SessionSpan};
 use sw_data_api::{
-    NewTryOwned, ReaderPageOwned, RecipesErrorOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned,
+    NewTryOwned, ReaderPageOwned, RecipeAnswerOwned, RecipesErrorOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned,
+    TryAnswerOwned,
 };
 use sw_data_jobs::{Came, NewTry, NotBegun, Stands, Tries, caller_of};
 use sw_jobs::Ended;
@@ -59,6 +60,8 @@ impl Came for Tried {
 
     fn ended(&self) -> Ended<'static> {
         match self {
+            // what was done before the stop is kept, and `data.recipes.tried` tells of it
+            Self::Recipe(Ok(RecipeAnswerOwned::Series(kept))) if kept.is_stopped => Ended::Cancelled,
             Self::Step(Ok(_)) | Self::Recipe(Ok(_)) => Ended::Done,
             Self::Step(Err(StepsErrorOwned::Stopped)) | Self::Recipe(Err(RecipesErrorOwned::Stopped)) => Ended::Cancelled,
             Self::Step(Err(_)) => Ended::Failed(FAILED),

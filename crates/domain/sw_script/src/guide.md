@@ -101,6 +101,8 @@ t.row(q("3.3 V"), pw0.meter.reading.current);  // or a list, or a map by names; 
 t.finish(); t.plot(); let made = data.run_recipe("smooth", t, "sweep-smooth", #{ replace: true });  // waits; the paths of the results
 ```
 
+`data.run_recipe_on_each("smooth", data.tables("sweeps"), "sweeps-all")` runs one on many tables and makes a row for each.
+
 ## Analyses
 
 An analysis reads one series and makes tracks. It has no commands and cannot wait.

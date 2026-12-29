@@ -6,6 +6,7 @@
 use crate::draft::Draft;
 use crate::menu::StepName;
 use crate::read::{self, Lies, Read};
+use crate::series::Series;
 use crate::tables::Tables;
 use crate::target::Target;
 use crate::work::{RecipeWork, Refusal, kept_at};
@@ -72,6 +73,8 @@ pub struct RecipePanel {
     told: Option<Told>,
     /// A result or a recipe kept that nobody took yet.
     kept: Option<DataPathOwned>,
+    /// The run on many tables, where that made the table there: it takes the place of the steps.
+    series: Option<Series>,
 }
 
 impl RecipePanel {
@@ -98,6 +101,7 @@ impl RecipePanel {
             saving: None,
             told: None,
             kept: None,
+            series: None,
         }
     }
 
@@ -108,7 +112,7 @@ impl RecipePanel {
 
     /// Where a result or a recipe was kept since the last call.
     pub fn take_kept(&mut self) -> Option<DataPathOwned> {
-        self.kept.take()
+        self.kept.take().or_else(|| self.series.as_mut().and_then(Series::take_kept))
     }
 
     /// Takes what came since the last frame; never waits.
@@ -154,6 +158,9 @@ impl RecipePanel {
         if before.is_none() {
             self.tables.chosen = runs_on(lies, &self.at.path);
             (self.result, self.recipe) = names(lies, &self.at.path);
+            if let Lies::Result(recipe, made) = lies {
+                self.series = Series::again(&self.api, &self.at.path, (recipe, made));
+            }
         }
         let is_as_before = before.as_ref().is_some_and(|before| before.recipe() == lies.recipe());
         let is_as_drafted = lies.recipe().is_some_and(|recipe| self.draft.recipe().ok().as_ref() == Some(recipe));

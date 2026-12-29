@@ -1,4 +1,4 @@
-//! What a tile on entries of the project does in a frame, the recipe's and the step's alike.
+//! What a tile on entries of the project does in a frame, those of a recipe and of a step alike.
 
 use egui::Ui;
 use sw_api::sw_api_types::{DataPathOwned, SessionId};

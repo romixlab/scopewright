@@ -20,8 +20,8 @@ use wire_weaver::CallContext;
 use wire_weaver::by_path::ByPath;
 use wire_weaver::call::Error;
 
-const RECIPE: &str = "data/recipes/usual";
-const SAMPLES: [&str; 3] = ["data/samples/one", "data/samples/two", "data/samples/three"];
+pub(super) const RECIPE: &str = "data/recipes/usual";
+pub(super) const SAMPLES: [&str; 3] = ["data/samples/one", "data/samples/two", "data/samples/three"];
 
 fn by_path(commands: Commands) -> Arc<dyn ByPath> {
     Arc::new(ScopewrightByPath::new(commands.served()).with_api(sw_commands::api()))
@@ -35,28 +35,28 @@ async fn recipes(bench: &Bench, cx: CallContext, name: &str, args: Value) -> Res
 }
 
 /// What the agent is answered.
-async fn agent(bench: &Bench, name: &str, args: Value) -> Value {
+pub(super) async fn agent(bench: &Bench, name: &str, args: Value) -> Value {
     recipes(bench, Bench::agent(), name, args).await.expect("it reaches the command")
 }
 
-fn at(path: &str) -> Value {
+pub(super) fn at(path: &str) -> Value {
     json!({"place": "Project", "path": path})
 }
 
-fn step(module: &str, id: &str) -> Value {
+pub(super) fn step(module: &str, id: &str) -> Value {
     json!({"module": module, "step": id, "says_version": "", "is_on": true, "settings": "", "inputs": []})
 }
 
-fn recipe(steps: &[Value]) -> Value {
+pub(super) fn recipe(steps: &[Value]) -> Value {
     json!({"note": "", "steps": steps})
 }
 
 /// Spikes, baseline and a fit of bands.
-fn usual() -> Value {
+pub(super) fn usual() -> Value {
     recipe(&[step(OWN, "spikes"), step(OWN, "baseline"), step(OWN, "fit")])
 }
 
-fn putting(recipe: &Value, replace: bool) -> Value {
+pub(super) fn putting(recipe: &Value, replace: bool) -> Value {
     json!({"path": RECIPE, "recipe": recipe, "replace": replace})
 }
 
@@ -69,7 +69,7 @@ fn trying_on(from: &Value, table: &str) -> Value {
 }
 
 /// Puts a table with a band into the project of `bench` as an agent does: a text imported at `path`.
-async fn put_table(bench: &Bench, path: &str) {
+pub(super) async fn put_table(bench: &Bench, path: &str) {
     use sw_api::sw_data_api::{CellKindOwned, ColumnNameOwned, ColumnRoleOwned, DataCellOwned, NewColumnOwned, NewRowOwned};
     use sw_api::sw_data_api::{Data as _, NewCellsOwned, NewDatasetOwned, NewShapeOwned};
     use ww_api::prelude::MaxLen;
@@ -107,11 +107,11 @@ async fn put_table(bench: &Bench, path: &str) {
 }
 
 /// The job that a run answers.
-fn job_of(answer: &Value) -> JobId {
+pub(super) fn job_of(answer: &Value) -> JobId {
     JobId(u32::try_from(number(&answer["Ok"])).expect("a job"))
 }
 
-fn of(job: JobId) -> Value {
+pub(super) fn of(job: JobId) -> Value {
     json!({"job": job.0})
 }
 
@@ -193,7 +193,7 @@ async fn a_result_whose_module_is_gone_stays_and_says_that_it_can_not_be_made_ag
 }
 
 /// What `data.describe` tells the person of the entry at `path`.
-async fn described(bench: &Bench, path: &str) -> EntryDetailOwned {
+pub(super) async fn described(bench: &Bench, path: &str) -> EntryDetailOwned {
     use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
     use sw_api::sw_data_api::Data as _;
     let path = DataPathOwned(ww_api::prelude::MaxLen::new(path.to_owned()).expect("short"));
@@ -381,7 +381,7 @@ async fn a_run_ends_with_its_project() {
 }
 
 /// What the agent's call of `name` came to that asks the person, who sees `meanwhile` happen and then says yes.
-async fn let_after(bench: &Bench, (name, args): (&'static str, Value), meanwhile: impl Future<Output = ()>) -> Value {
+pub(super) async fn let_after(bench: &Bench, (name, args): (&'static str, Value), meanwhile: impl Future<Output = ()>) -> Value {
     let root = by_path(bench.commands.clone());
     let call = tokio::spawn(async move { asked_of(&*root, Bench::agent(), ("recipes", name), args).await });
     assert_eq!(bench.pending().await.len(), 1, "{name}");
@@ -390,12 +390,12 @@ async fn let_after(bench: &Bench, (name, args): (&'static str, Value), meanwhile
     call.await.expect("no panic").expect("it reaches the command")
 }
 
-fn changed() -> Value {
+pub(super) fn changed() -> Value {
     json!({"Err": {"Data": {"why": {"Path": {"why": "Changed"}}}}})
 }
 
 /// The person says something else of the table at `path`, which makes a new version of it.
-async fn note(bench: &Bench, path: &str, text: &str) {
+pub(super) async fn note(bench: &Bench, path: &str, text: &str) {
     use sw_api::sw_data_api::{Data as _, EntryChangeOwned};
     use ww_api::prelude::MaxLen;
     let change = EntryChangeOwned {

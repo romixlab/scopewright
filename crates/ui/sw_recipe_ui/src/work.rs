@@ -4,7 +4,7 @@ use core::time::Duration;
 use egui::Ui;
 use sw_api::Caller;
 use sw_api::sw_api_types::DataPathOwned;
-use sw_api::sw_data_api::{NewRecipeRunOwned, NewRecipeTryOwned, RecipeAnswerOwned, RecipesErrorOwned};
+use sw_api::sw_data_api::{NewRecipeRunOwned, NewRecipeSeriesOwned, NewRecipeTryOwned, RecipeAnswerOwned, RecipesErrorOwned};
 use sw_api::sw_session_api::JobId;
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::Promise;
@@ -75,6 +75,14 @@ impl RecipeWork {
     pub fn run(&mut self, new: NewRecipeRunOwned) {
         self.begin("data.recipes.run", |api| async move {
             let begun = api.data().recipes().run(&api.cx(), new).await;
+            Ok(begun.map(working).map_err(|error| Refusal::of(&error)))
+        });
+    }
+
+    /// Runs the recipe on each of many tables and keeps a summary of them.
+    pub fn run_each(&mut self, new: NewRecipeSeriesOwned) {
+        self.begin("data.recipes.run_each", |api| async move {
+            let begun = api.data().recipes().run_each(&api.cx(), new).await;
             Ok(begun.map(working).map_err(|error| Refusal::of(&error)))
         });
     }

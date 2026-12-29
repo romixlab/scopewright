@@ -3,7 +3,7 @@
 //! [WORDS] says it all in one place, also why an action whose part is still missing is off.
 
 use crate::finder::Place;
-use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned};
+use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned, RECIPE_SERIES_MAX};
 use sw_api::sw_items::recipe::RECIPE_INPUTS_MAX;
 use sw_data::outside;
 use ve_theme::ActionButton;
@@ -42,6 +42,8 @@ pub(crate) enum Act {
     Open,
     /// A step on the entry.
     Step,
+    /// A recipe on each of the entries.
+    EachRecipe,
     /// The export window on the table.
     Export,
     /// The entry as a file outside the project.
@@ -84,10 +86,13 @@ const ONLY_FILES_LEAVE: &str = "Not built yet: in this version only a file leave
 /// Why no step runs on more tables than a result can name.
 const TOO_MANY: &str = "A step takes 16 tables at most here. Pick fewer";
 const _: () = assert!(RECIPE_INPUTS_MAX == 16, "the text above says how many");
+/// Why no recipe runs on more tables than one call takes.
+const TOO_MANY_FOR_EACH: &str = "A recipe runs on 256 tables at most in one go. Pick fewer";
+const _: () = assert!(RECIPE_SERIES_MAX == 256, "the text above says how many");
 
 /// The words of every action, in the order of [Act].
 // TODO(DATA-1): an action's `off` becomes `None` once its part is built.
-const WORDS: [Words; 24] = [
+const WORDS: [Words; 25] = [
     Words {
         act: Act::NewTable,
         label: "Table",
@@ -194,6 +199,13 @@ const WORDS: [Words; 24] = [
         off: None,
     },
     Words {
+        act: Act::EachRecipe,
+        label: "Run a recipe on each",
+        icon: ph::PLUS,
+        help: "Runs a recipe on each table picked, by itself, and makes one table with a row for each: its bands with their errors",
+        off: None,
+    },
+    Words {
         act: Act::Export,
         label: "Export…",
         icon: ph::PLUS,
@@ -280,11 +292,12 @@ impl Act {
     /// The starts of an empty project.
     pub(crate) const STARTS: [Self; 4] = [Self::Import, Self::KeepFile, Self::FromSelection, Self::Example];
     /// What the Inspector's place offers for the entry picked.
-    pub(crate) const ENTRY: [Self; 10] = [
+    pub(crate) const ENTRY: [Self; 11] = [
         Self::Open,
         Self::Rename,
         Self::Note,
         Self::Step,
+        Self::EachRecipe,
         Self::Export,
         Self::TakeOut,
         Self::OpenOutside,
@@ -322,13 +335,17 @@ impl Act {
         &WORDS[self as usize]
     }
 
-    /// Why it is off for `entries`, all those picked in `place`: several go into a step together, and nothing else takes them.
+    /// Why it is off for `entries`, all those picked in `place`: several go into a step together or have a
+    /// recipe run on each, and nothing else takes them.
     pub(crate) fn off_for_all(self, entries: &[&EntryInfoOwned], place: &Place) -> Option<&'static str> {
         match entries {
             [] => self.off_for(None, place),
             [entry] => self.off_for(Some(entry), place),
-            _ if self != Self::Step => Some("Several entries are picked, and this is done to one at a time: click one first"),
-            several if several.len() > RECIPE_INPUTS_MAX => Some(TOO_MANY),
+            _ if !matches!(self, Self::Step | Self::EachRecipe) => {
+                Some("Several entries are picked, and this is done to one at a time: click one first")
+            }
+            several if self == Self::Step && several.len() > RECIPE_INPUTS_MAX => Some(TOO_MANY),
+            several if several.len() > RECIPE_SERIES_MAX => Some(TOO_MANY_FOR_EACH),
             several => several.iter().find_map(|entry| self.off_for(Some(entry), place)),
         }
     }
@@ -346,6 +363,9 @@ impl Act {
         }
         if self == Self::Step {
             return off_to_step(entry);
+        }
+        if self == Self::EachRecipe {
+            return off_to_each(entry);
         }
         if self == Self::Export {
             return off_to_export(entry).or(self.off());
@@ -467,6 +487,15 @@ const fn off_to_step(entry: &EntryInfoOwned) -> Option<&'static str> {
         (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
         (EntryKindOwned::Table { .. }, _) => None,
         _ => Some("A step runs on a table, and this entry is none"),
+    }
+}
+
+/// Why no recipe runs on an entry of the project.
+const fn off_to_each(entry: &EntryInfoOwned) -> Option<&'static str> {
+    match (&entry.kind, &entry.state) {
+        (EntryKindOwned::Table { .. }, EntryStateOwned::Damaged { .. }) => Some("It is damaged and does not read"),
+        (EntryKindOwned::Table { .. }, _) => None,
+        _ => Some("A recipe runs on tables, and this entry is none"),
     }
 }
 

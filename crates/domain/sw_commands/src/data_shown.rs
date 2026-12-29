@@ -44,12 +44,14 @@ pub(crate) const CHANGING_A_SETTING: &str = "data.set_setting";
 pub(crate) const KEEPING_A_RECIPE: &str = "data.recipes.put";
 /// Runs one and keeps what it made.
 pub(crate) const RUNNING_A_RECIPE: &str = "data.recipes.run";
+/// Runs one on many tables and keeps a summary of them.
+pub(crate) const RUNNING_ON_EACH: &str = "data.recipes.run_each";
 /// Copies entries to this PC.
 pub(crate) const KEEPING_ON_PC: &str = "data.keep_on_pc";
 /// Copies entries of this PC, or of a place attached, into the project.
 pub(crate) const TAKING_FROM_PC: &str = "data.take_from_pc";
 /// Those that look for what let them run.
-const LOOKED_AT: [&str; 14] = [
+const LOOKED_AT: [&str; 15] = [
     KEEPING_ON_PC,
     TAKING_FROM_PC,
     KEEPING_EXPORTS,
@@ -64,6 +66,7 @@ const LOOKED_AT: [&str; 14] = [
     GOING_BACK,
     KEEPING_A_RECIPE,
     RUNNING_A_RECIPE,
+    RUNNING_ON_EACH,
 ];
 
 /// What the gate shows of a call on data, and what it leaves for its command.
@@ -235,9 +238,14 @@ fn place(process: &Process, to: &str, replace: bool) -> String {
 /// [says], which for a run of a recipe names the tables that go with the result in `store`.
 fn result_says(store: Option<&Store>, (reason, command): (DataReason, &str), args: &Value) -> String {
     let replaced = data_asks::taken(command, args).unwrap_or_default();
-    let all = store.map(|store| data_asks::with_beside(store, command, replaced)).unwrap_or_default();
+    let mut all = store.map(|store| data_asks::with_beside(store, command, replaced)).unwrap_or_default();
+    if command == "recipes.run_each" {
+        // it names every place that it may take, and most are empty
+        all.retain(|path| store.is_some_and(|store| store.path_value(path).is_some()));
+    }
     let all: Vec<&str> = all.iter().map(String::as_str).collect();
     match all.as_slice() {
+        [_, ..] if command == "recipes.run_each" => sw_actors::replaces_each(&all),
         [result, beside @ ..] if command == "recipes.run" && !beside.is_empty() => sw_actors::replaces_result(result, beside),
         _ => says(reason, command, args),
     }

@@ -21,6 +21,7 @@ related: [DATA-5, DATA-16, DATA-18, DATA-19, DATA-20]
 - Done: the result is kept in the project under a name, as that of a recipe of one step, with a progress and a stop.
 - The layout keeps the table and never the step: no program runs by itself after a restart.
 - Done: several tables picked on the Data page go into one tile. A step that does not take that many is off, with the reason.
+- Done: the same tables can have a recipe run on each instead (DATA-20).
 - Done: the tile lists the tables of each input. One is added from the project or taken out, and columns are proposed for each.
 - Done: a table that does not fit is named with its reason, and the others stay. A kept result names every table it read.
 - The layout keeps the tables. One of an older version, with one table, opens as before.

@@ -13,6 +13,7 @@ use std::path::{Path, PathBuf};
 use sw_actors::{DataCall, DataFrom, DataReason, DataRules, Rights};
 use sw_api_types::{ActorId, ActorKind, DataRoot, Effects};
 use sw_capture::eventfull_store::Store;
+use sw_data_api::RECIPE_SERIES_MAX;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_data_api::{DataError, DiskError};
 use sw_session_host::calls::connection;
@@ -147,7 +148,7 @@ fn makers(process: &Process, cx: &CallContext, (command, paths): (&str, &[String
 }
 
 /// The commands whose arguments decide how they are ruled.
-const NAMING: [&str; 16] = [
+const NAMING: [&str; 17] = [
     "create",
     "put_file",
     "set",
@@ -164,6 +165,7 @@ const NAMING: [&str; 16] = [
     "set_setting",
     "recipes.put",
     "recipes.run",
+    "recipes.run_each",
 ];
 
 /// Where an import with `args` reads. `data.import` holds that in `new`, `data.preview_import` beside its choices.
@@ -206,13 +208,25 @@ pub(crate) fn taken(command: &str, args: &Value) -> Option<Vec<String>> {
 }
 
 /// `paths` that `command` takes the place of, as [taken] tells them, and for a run of a recipe those of the tables that go with
-/// the result there: the call does not name them.
+/// each result there: the call does not name them.
 pub(crate) fn with_beside(store: &Store, command: &str, mut paths: Vec<String>) -> Vec<String> {
-    if command == "recipes.run" {
+    if matches!(command, "recipes.run" | "recipes.run_each") {
         let beside: Vec<String> = paths.iter().flat_map(|path| sw_recipes::beside(store, path)).collect();
         paths.extend(beside);
     }
     paths
+}
+
+/// The paths of the summary and of the results that a run of a recipe on many tables, `new`, makes; `None` where it does not
+/// say them, or names more tables than it may.
+fn of_series(new: &Value) -> Option<Vec<String>> {
+    let tables = new.get("tables")?.as_array().filter(|tables| tables.len() <= RECIPE_SERIES_MAX)?.iter();
+    let tables = tables.map(|table| table.get("path")?.as_str()).collect::<Option<Vec<_>>>()?;
+    let results = match new.get("results") {
+        None | Some(Value::Null) => None,
+        Some(folder) => Some(folder.as_str()?),
+    };
+    Some(sw_recipes::series_paths(new.get("path")?.as_str()?, results, tables))
 }
 
 /// The key of the setting that a call with `args` sets: [KEEPING_EXPORTS] gives settings and names no key.
@@ -225,6 +239,7 @@ fn setting(args: &Value) -> Option<String> {
 fn replaced(command: &str, args: &Value) -> Option<Vec<String>> {
     match command {
         "create" | "derive" | "import" | "recipes.run" => args.get("new").and_then(|new| where_told(new, "replace", || one(new))),
+        "recipes.run_each" => args.get("new").and_then(|new| where_told(new, "replace", || of_series(new))),
         // The last part puts the file in its place.
         "put_file" => {
             let part = args.get("part")?;
@@ -474,6 +489,14 @@ mod tests {
         }
         assert_eq!(taken("recipes.run", &new(true)), one);
         assert_eq!(taken("recipes.run", &new(false)), none);
+        let each = |replace| {
+            let tables = json!([{"place": "Project", "path": "data/a/scan"}, {"place": "Project", "path": "data/b/scan"}]);
+            json!({"new": {"tables": tables, "path": "data/gain", "results": "data/each", "replace": replace}})
+        };
+        let all = ["data/gain", "data/each/scan", "data/each/scan 2"].map(str::to_owned).to_vec();
+        assert_eq!(taken("recipes.run_each", &each(true)), Some(all));
+        assert_eq!(taken("recipes.run_each", &each(false)), none);
+        assert_eq!(taken("recipes.run_each", &new(true)), None, "it does not say its tables");
         let recipe = |replace| json!({"path": "data/gain", "recipe": {}, "replace": replace});
         assert_eq!(taken("recipes.put", &recipe(true)), one);
         assert_eq!(taken("recipes.put", &recipe(false)), none);

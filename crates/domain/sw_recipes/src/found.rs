@@ -1,7 +1,7 @@
 //! What a step found, as a result keeps it: places by the names of columns, and within a size.
 
 use crate::hand::Sent;
-use eventfull_dataset::Columns;
+use eventfull_dataset::{Column, Columns, Unit};
 use eventfull_step_api::{FigureOwned, FindingsOwned, LimitOwned};
 use eventfull_table_api::{BandOwned, ColumnAt, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place};
 use sw_items::recipe::{
@@ -16,7 +16,7 @@ use ww_si::{Bytes, Count, Index};
 /// Most bytes kept of a step, as an answer prints them: two of them fit in one.
 pub(crate) const STEP_BYTES_MAX: Bytes<u64> = Bytes::new(ITEMS_BYTES_MAX.get() / 5 * 2);
 /// The part of them that its settings may take, one of so many.
-const SETTINGS_PART: usize = 2;
+pub(crate) const SETTINGS_PART: usize = 2;
 /// The part of the rest that its notes may take, one of so many: whether it converged is among them.
 const NOTES_PART: usize = 2;
 /// The part of what those left that figures may take, then limits, then bands; marks have the last.
@@ -33,12 +33,16 @@ pub(crate) struct Names<'a> {
 }
 
 impl Names<'_> {
+    /// A column that went in.
+    fn column(&self, at: ColumnAt) -> Option<&Column> {
+        let table = usize::from(at.table);
+        let column = self.sent.get(table)?.columns.get(usize::from(at.column))?;
+        self.tables.get(table)?.get(*column).ok()
+    }
+
     /// The name of a column that went in.
     fn sent(&self, at: ColumnAt) -> String {
-        let table = usize::from(at.table);
-        let column = self.sent.get(table).and_then(|sent| sent.columns.get(usize::from(at.column)));
-        let column = column.zip(self.tables.get(table)).and_then(|(at, columns)| columns.get(*at).ok());
-        column.map_or_else(String::new, |column| column.name.clone())
+        self.column(at).map_or_else(String::new, |column| column.name.clone())
     }
 
     /// What a note or a figure is about: a column that came out goes by the name the step gave it.
@@ -53,6 +57,22 @@ impl Names<'_> {
             Place::All | Place::Table(_) | Place::Unknown(_) => RecipeAboutOwned::All,
         }
     }
+}
+
+/// The units of the numbers of a band. A later step may change those of the column, so they are taken as the step ran.
+#[derive(Debug, Clone, Default)]
+pub(crate) struct BandUnits {
+    /// Of its place and its width.
+    pub(crate) across: Unit,
+    /// Of its height.
+    pub(crate) up: Unit,
+}
+
+/// The units of the bands of `findings`, in their order.
+pub(crate) fn band_units(names: &Names<'_>, findings: &FindingsOwned) -> Vec<BandUnits> {
+    let unit = |at| names.column(at).map(|column| column.unit.clone()).unwrap_or_default();
+    let of = |band: &BandOwned| BandUnits { across: unit(band.across), up: unit(band.of) };
+    findings.bands.iter().map(of).collect()
 }
 
 /// What the step `chosen` at `place` of the recipe was and found; `more` are sentences of the app.

@@ -300,7 +300,9 @@ fn several_tables_are_picked_and_go_into_a_step_together() {
     assert!(is_off(&h.get_by_label("Remove")), "it is done to one at a time");
     click(&mut h, "Run a step");
     let all = ["data/scan 1", "data/scan 2", "data/scan 3"].map(path).to_vec();
-    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Step(all)));
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Step(all.clone())));
+    click(&mut h, "Run a recipe on each");
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::EachRecipe(all)));
 
     click_with(&mut h, "scan 2, 5 rows", egui::Modifiers::COMMAND);
     click(&mut h, "Run a step");
@@ -309,6 +311,7 @@ fn several_tables_are_picked_and_go_into_a_step_together() {
 
     click_with(&mut h, "photo.png, ", egui::Modifiers::COMMAND);
     assert!(is_off(&h.get_by_label("Run a step")), "a picture is no table");
+    assert!(is_off(&h.get_by_label("Run a recipe on each")), "for neither");
     click(&mut h, "scan 1, 5 rows");
     assert!(!is_off(&h.get_by_label("Remove")), "a plain click picks one");
 }
@@ -352,6 +355,7 @@ fn each_action_that_is_off_says_why() {
         ("In files", "the text inside files is not"),
         ("Open", "Pick an entry in the list first"),
         ("Run a step", "Pick an entry in the list first"),
+        ("Run a recipe on each", "Pick an entry in the list first"),
         ("Export…", "Pick an entry in the list first"),
         ("Take out", "Pick an entry in the list first"),
         ("Open outside", "Pick an entry in the list first"),

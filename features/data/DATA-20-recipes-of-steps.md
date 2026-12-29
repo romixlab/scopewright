@@ -2,20 +2,25 @@
 id: DATA-20
 title: Recipes of steps
 status: wip
-summary: Steps on a table in their order, kept in the project, tried and run on any table; a result knows its recipe.
+summary: Steps on a table in their order, kept in the project, tried and run on one table or many; a result knows its recipe.
 code:
   - crates/contracts/sw_data_api/src/recipes.rs
+  - crates/contracts/sw_data_api/src/series.rs
   - crates/contracts/sw_items/src/recipe.rs
   - crates/domain/sw_recipes
   - crates/domain/sw_commands/src/data_recipes.rs
   - crates/ui/sw_recipe_ui
   - crates/ui/sw_step_ui/src/recipe.rs
+  - crates/ui/sw_step_ui/src/series.rs
   - crates/domain/sw_script_rhai/src/data/recipe.rs
 tests:
   - crates/domain/sw_recipes/tests/it
   - crates/tests/sw_commands_tests/tests/it/data_steps/recipes.rs
+  - crates/tests/sw_commands_tests/tests/it/data_steps/series.rs
   - crates/ui/sw_recipe_ui/src
   - crates/ui/sw_step_ui/tests/it/recipe_tile.rs
+  - crates/ui/sw_step_ui/tests/it/series_tile.rs
+  - crates/ui/sw_data_ui/tests/it/page.rs
   - crates/domain/sw_script_rhai/tests/it/data.rs
 related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 ---
@@ -34,6 +39,17 @@ related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 - Done: a step takes further tables of the project beside the one on hand, as many as its input holds and 16 at most.
 - Left: the columns of a step cannot be chosen in the tile, only be left to the step.
 - Done: `data.run_recipe` in a script runs one and gives the paths of its results; a stop of the script stops it.
+- Done: `data.recipes.run_each` runs a recipe on up to 256 tables, each by itself, as one job. One that fails stops no other, and a stop keeps those that are done.
+- Done: it makes one table with a row for each: the name, the conditions that differ, and place, width, height and area of each band with their errors.
+- Done: bands are the same one in all tables by the place asked for, or by lying within a tolerance. A band a table lacks is a missing cell, never 0.
+- Done: the heights and areas of the bands over those of one band, with the errors of both carried over as independent of each other.
+- Done: a limit has a column of its own. What failed or is in doubt stands in the column Notes, in the words of the step.
+- Done: the results of the tables are kept in a folder, or left out. The summary is stale as any result is, and names what it was made from.
+- Done: `data.run_recipe_on_each` in a script does the same and gives what each table came to.
+- Done: "Run a recipe on each" on the Data page opens a tile over the tables picked: the recipe, the bands, the tolerance, the band for ratios and the names.
+- Done: the tile has one progress and a stop, and lists what became of each table, those that failed first.
+- Done: "Open its recipe" at a summary opens that run again with all it was asked for. The record leaves the list of tables out where it is too long.
+- Left: the errors of the ratios take the two bands as independent of each other, as no step gives how they go together.
 - Left: a step of one's own as a script, in the same menu.
 - Left: a recipe kept on this PC, for every project (DATA-8).
 - Left: a table over 64 MiB in memory.

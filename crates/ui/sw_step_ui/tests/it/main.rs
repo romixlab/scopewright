@@ -2,5 +2,6 @@
 
 mod bench;
 mod recipe_tile;
+mod series_tile;
 mod step;
 mod step_tile;

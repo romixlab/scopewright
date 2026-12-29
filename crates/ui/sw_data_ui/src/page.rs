@@ -414,6 +414,12 @@ impl DataPanel {
         true
     }
 
+    /// The paths of all that are picked, where `act` is on for them.
+    fn all_picked_for(&self, act: Act) -> Option<Vec<DataPathOwned>> {
+        let shown = self.picked_for(act).and(self.shown.as_ref())?;
+        Some(shown.picked(&self.picks).into_iter().map(|entry| entry.path.clone()).collect())
+    }
+
     /// What `act` asks of the window.
     fn wish_of(&self, act: Act) -> Option<DataWish> {
         match act {
@@ -423,10 +429,8 @@ impl DataPanel {
             Act::FromSelection => Some(DataWish::OnTimeline(TimelineWish::Selection)),
             Act::KeepFile => Some(DataWish::KeepFile),
             Act::Example => Some(DataWish::Example),
-            Act::Step => self.picked_for(act).and(self.shown.as_ref()).map(|shown| {
-                let tables = shown.picked(&self.picks);
-                DataWish::Step(tables.into_iter().map(|entry| entry.path.clone()).collect())
-            }),
+            Act::Step => self.all_picked_for(act).map(DataWish::Step),
+            Act::EachRecipe => self.all_picked_for(act).map(DataWish::EachRecipe),
             Act::Export => self.picked_for(act).map(|(entry, _)| DataWish::Export(entry.path)),
             Act::Open => self.picked_for(act).map(|(entry, place)| opens(entry, &place)),
             _ => {
