@@ -11,8 +11,8 @@ use ww_api::prelude::MaxLen;
 /// What a value of a later version is called in a refusal.
 const LATER: &str = "The plot was saved by a later version, which this one can't show.";
 
-/// The spec a kept plot describes, and the tables drawn under it, which [PlotView::set_overlays](crate::PlotView)
-/// takes once they are open; [PlotSpec::overlay] stays empty.
+/// The spec a kept plot describes, and the tables drawn under it, which the plot takes once they are
+/// open; [PlotSpec::overlay] stays empty.
 ///
 /// It says nothing of a table: whether the columns are there is checked when it is shown. The error is a sentence for
 /// the person.
@@ -58,7 +58,7 @@ pub fn plot_to_keep(spec: &PlotSpec, overlay: Vec<DataRefOwned>) -> Result<PlotO
 
 fn name_to_keep(name: &str) -> Result<ColumnNameOwned, String> {
     let kept = MaxLen::new(name.to_owned()).ok().map(ColumnNameOwned);
-    kept.ok_or_else(|| format!("The name of the column {} is too long to keep.", sw_panels::shown_name(name)))
+    kept.ok_or_else(|| format!("The name of the column {name:?} is too long to keep."))
 }
 
 fn curve_to_keep(curve: &CurveSpec) -> Result<PlotCurveOwned, String> {
