@@ -5,6 +5,13 @@ use std::io;
 use std::os::fd::OwnedFd as Handle;
 #[cfg(windows)]
 use std::os::windows::io::OwnedHandle as Handle;
+#[cfg(target_os = "linux")]
+use ww_si::Bytes;
+
+/// What a pipe holds, the most Linux gives a program without rights. In its usual 64 KiB a message of some MiB goes in many
+/// small steps, for each of which both programs wake.
+#[cfg(target_os = "linux")]
+const PIPE_ROOM: Bytes<u32> = Bytes::new(1 << 20);
 
 /// The end of a program's input on a runtime.
 #[cfg(unix)]
@@ -30,8 +37,23 @@ pub type AsyncOutput = tokio::fs::File;
 /// Outside a tokio runtime with its input and output on.
 #[cfg(unix)]
 pub fn on_runtime(input: impl Into<Handle>, output: impl Into<Handle>) -> io::Result<(AsyncInput, AsyncOutput)> {
-    Ok((AsyncInput::from_owned_fd(input.into())?, AsyncOutput::from_owned_fd(output.into())?))
+    let (input, output) = (input.into(), output.into());
+    for pipe in [&input, &output] {
+        widen(pipe);
+    }
+    Ok((AsyncInput::from_owned_fd(input)?, AsyncOutput::from_owned_fd(output)?))
 }
+
+/// Gives `pipe` room for [PIPE_ROOM]. A system that refuses it, as it does past what one person's pipes may hold, leaves the
+/// pipe as it was, which is slower and nothing else.
+#[cfg(target_os = "linux")]
+fn widen(pipe: &Handle) {
+    rustix::pipe::fcntl_setpipe_size(pipe, PIPE_ROOM.get() as usize).ok();
+}
+
+/// Only Linux lets a program say how much a pipe holds.
+#[cfg(all(unix, not(target_os = "linux")))]
+const fn widen(_: &Handle) {}
 
 /// The pipes `input` and `output`, those of [start](crate::start) or any others, for a tokio runtime.
 ///
