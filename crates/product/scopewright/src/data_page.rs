@@ -21,9 +21,9 @@ pub(crate) fn open_entry(shell: &mut Shell, path: &DataPathOwned) {
     open(shell, Box::new(EntryWidget::of(path)));
 }
 
-/// Opens the tile that runs a step on the table at `path` of the project beside the list: `step` where one was chosen.
-pub(crate) fn open_step(shell: &mut Shell, path: &DataPathOwned, step: Option<StepName>) {
-    let tile = StepWidget::of(path);
+/// Opens the tile that runs a step on the tables at `paths` of the project beside the list: `step` where one was chosen.
+pub(crate) fn open_step(shell: &mut Shell, paths: &[DataPathOwned], step: Option<StepName>) {
+    let tile = StepWidget::of(paths);
     open(
         shell,
         Box::new(match step {

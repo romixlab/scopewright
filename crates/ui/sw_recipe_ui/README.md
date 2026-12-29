@@ -5,6 +5,7 @@ The panel of a recipe: its steps in order, each on or off with its settings and 
 - `RecipePanel`: the steps of a recipe, dragged, switched and set, then tried or run on a table of the project.
 - `steps_ui`, `module_ui` and `StepName`: the steps of every module in use as a menu.
 - `RecipeWork`, `Refusal` and `kept_at`: a try or a run that was asked for, how it is stopped, and where its result lies.
+- `TableMenu` and `add_table`: the tables of the project in a menu, to take one into a step.
 - `Target` and `TargetWords`: the name a result gets.
 - `measured`, `said`, `field_title` and `listed`: numbers with their errors, words of a module, long lists.
 

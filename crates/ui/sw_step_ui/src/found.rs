@@ -3,7 +3,7 @@
 use super::run::Done;
 use core::fmt::Write as _;
 use egui::{Label, Ui};
-use eventfull_dataset::{Columns, TableSource};
+use eventfull_dataset::TableSource;
 use eventfull_step_api::{FigureOwned, FindingsOwned, LimitOwned};
 use eventfull_table_api::{BandOwned, ColumnAt, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place};
 use sw_recipe_ui::{listed, measured, said};
@@ -12,13 +12,14 @@ use ve_theme::{Tip, Tone, UiExt as _};
 
 /// The units the bands of a result are in, by the columns that went in.
 pub(super) struct Units<'a> {
-    pub(super) columns: &'a Columns,
+    pub(super) tables: &'a super::tables::Tables,
     pub(super) given: &'a [super::columns::Given],
 }
 
 impl Units<'_> {
     fn of(&self, at: ColumnAt) -> &str {
-        let column = super::columns::column_at(self.given, at).and_then(|at| self.columns.get(at).ok());
+        let found = super::columns::column_at(self.given, at);
+        let column = found.and_then(|(table, at)| self.tables.get(table)?.source.columns().get(at).ok());
         column.map_or("", |column| column.unit.symbol())
     }
 }

@@ -205,7 +205,7 @@ impl Window {
         let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
         let held = Arc::new(HeldTasks::new("sw-data-read", Arc::new(Threads)));
         let reader = Reader::new(runtime, held.clone());
-        let view = StepView::new(table, module, step).expect("the module has the step");
+        let view = StepView::new(vec![table], module, step).expect("the module has the step");
         let tile = Tile { view, reader, wishes: Vec::new() };
         let ui = |tile: &mut Tile, ui: &mut egui::Ui| tile.wishes.extend(tile.view.ui(ui, &tile.reader));
         let mut h = sw_ui_testkit::settled(vec2(1200.0, 1000.0), manual, ui, tile);
@@ -545,6 +545,7 @@ fn the_caller_is_asked_to_keep_and_to_close() {
         panic!("one to keep, then one to close: {wishes:?}");
     };
     assert_eq!((made.by.module.as_str(), made.by.entry.as_str()), ("org.example.steps", "take-two"));
+    assert_eq!(made.inputs[0].table, curve().at, "it says which table it read");
     assert_eq!(made.inputs[0].columns, [("shift".to_owned(), 0), ("counts".to_owned(), 1)]);
     assert_eq!(made.made.tables[0].name, "Less two");
     assert_eq!(made.settings, "", "nothing was set");
@@ -552,7 +553,8 @@ fn the_caller_is_asked_to_keep_and_to_close() {
 
 #[test]
 fn a_step_the_module_does_not_have_has_no_view() {
-    assert!(StepView::new(curve(), module(Plan::default()), 1).is_none());
+    assert!(StepView::new(vec![curve()], module(Plan::default()), 1).is_none());
+    assert!(StepView::new(Vec::new(), module(Plan::default()), 0).is_none(), "nor has one without a table");
 }
 
 #[test]

@@ -30,9 +30,9 @@ const GROWS: Millis<u32> = Millis::new(1_000);
 /// Tells the store of the project in front, and a number that moves when that is another one.
 pub struct InFront {
     /// Its store.
-    pub store: Box<dyn Fn() -> Arc<Store> + Send>,
+    pub store: Box<dyn Fn() -> Arc<Store> + Send + Sync>,
     /// How many times it was another one.
-    pub moves: Box<dyn Fn() -> u64 + Send>,
+    pub moves: Box<dyn Fn() -> u64 + Send + Sync>,
 }
 
 impl InFront {
@@ -164,7 +164,7 @@ fn look(store: &Arc<Store>, reads: &Arc<Reads>, (place, path): (&DataPlaceOwned,
 pub struct Followed {
     at: DataRefOwned,
     reader: Reader,
-    in_front: InFront,
+    in_front: Arc<InFront>,
     /// Finds the entry, where it is one of another place.
     elsewhere: Option<FindElsewhere>,
     /// What the parts of a file read last tell of the next.
@@ -177,8 +177,10 @@ pub struct Followed {
 }
 
 impl Followed {
-    /// What lies at `path` of the project that `in_front` tells, followed through `api` and read through `reader`.
-    pub fn new(api: Api, reader: Reader, in_front: InFront, path: DataPathOwned) -> Self {
+    /// What lies at `path` of the project that `in_front` tells, followed through `api` and read through `reader`. A tile of
+    /// several entries shares one `in_front`.
+    pub fn new(api: Api, reader: Reader, in_front: impl Into<Arc<InFront>>, path: DataPathOwned) -> Self {
+        let in_front = in_front.into();
         Self {
             at: DataRefOwned { place: DataPlaceOwned::Project, path },
             reader,

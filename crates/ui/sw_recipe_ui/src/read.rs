@@ -24,6 +24,12 @@ pub(crate) struct Read {
 /// Reads what lies `at` a path, and names the tables of the project.
 pub(crate) async fn read(api: Caller, at: DataRefOwned) -> Result<Read, Failed> {
     let lies = lies(&api, at).await?;
+    let (tables, has_more) = tables(&api).await?;
+    Ok(Read { lies, tables, has_more })
+}
+
+/// The tables of the project, and whether there are more than were read.
+pub(crate) async fn tables(api: &Caller) -> Result<(Vec<DataPathOwned>, bool), Failed> {
     let query = || EntryQueryOwned {
         place: DataPlaceOwned::Project,
         under: None,
@@ -43,7 +49,7 @@ pub(crate) async fn read(api: Caller, at: DataRefOwned) -> Result<Read, Failed> 
             break;
         }
     }
-    Ok(Read { lies, tables, has_more: after.is_some() })
+    Ok((tables, after.is_some()))
 }
 
 /// What lies at a path.

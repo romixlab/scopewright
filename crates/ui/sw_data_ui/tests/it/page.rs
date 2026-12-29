@@ -265,7 +265,7 @@ fn the_inspector_shows_the_entry_picked() {
     h.get_by_label("roman");
     h.get_by_label("stale");
     click(&mut h, "Run a step");
-    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Step(path("data/sweeps/efficiency"))));
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Step(vec![path("data/sweeps/efficiency")])));
     click(&mut h, "Export…");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Export(path("data/sweeps/efficiency"))));
     click(&mut h, "Open");
@@ -278,6 +278,39 @@ fn the_inspector_shows_the_entry_picked() {
     click(&mut h, "burn-in, program");
     click(&mut h, "Open");
     assert_eq!(h.state_mut().take_wish(), Some(DataWish::Script(Some(SCRIPT))));
+}
+
+/// A click on the line whose words hold `part`, with `modifiers` down.
+fn click_with(h: &mut Harness<'_, DataPanel>, part: &str, modifiers: egui::Modifiers) {
+    h.get_by_label_contains(part).click_modifiers(modifiers);
+    h.run_steps(6);
+}
+
+#[test]
+fn several_tables_are_picked_and_go_into_a_step_together() {
+    // in this order by name and by time
+    let table = |(name, size)| made::entry(name, made::table(5), size);
+    let tables = [("data/scan 1", 104), ("data/scan 2", 103), ("data/scan 3", 102)].map(table);
+    let picture = made::entry("files/photo.png", made::file("image/png"), 101);
+    let entries: Vec<_> = tables.into_iter().chain([picture]).collect();
+    let mut h = settled(PAGE, |api| DataPanel::reading(api, made::answers(entries, 0), made::details()));
+    click(&mut h, "scan 1, 5 rows");
+    click_with(&mut h, "scan 3, 5 rows", egui::Modifiers::SHIFT);
+    h.get_by_label("3 entries are picked");
+    assert!(is_off(&h.get_by_label("Remove")), "it is done to one at a time");
+    click(&mut h, "Run a step");
+    let all = ["data/scan 1", "data/scan 2", "data/scan 3"].map(path).to_vec();
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Step(all)));
+
+    click_with(&mut h, "scan 2, 5 rows", egui::Modifiers::COMMAND);
+    click(&mut h, "Run a step");
+    let two = ["data/scan 1", "data/scan 3"].map(path).to_vec();
+    assert_eq!(h.state_mut().take_wish(), Some(DataWish::Step(two)));
+
+    click_with(&mut h, "photo.png, ", egui::Modifiers::COMMAND);
+    assert!(is_off(&h.get_by_label("Run a step")), "a picture is no table");
+    click(&mut h, "scan 1, 5 rows");
+    assert!(!is_off(&h.get_by_label("Remove")), "a plain click picks one");
 }
 
 #[test]

@@ -35,6 +35,7 @@ sw_panels = { workspace = true }
 # the panel of a recipe, and what the view of a step shares with it
 sw_recipe_ui = { workspace = true }
 sw_step_run = { workspace = true }
+ve_basics = { workspace = true }
 ve_theme = { workspace = true, features = ["phosphor"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
@@ -49,7 +50,6 @@ sw_actors = { workspace = true }
 sw_commands = { workspace = true, features = ["test-support"] }
 sw_session_host = { workspace = true, features = ["test-support"] }
 sw_ui_testkit = { workspace = true }
-ve_basics = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_version = { workspace = true }
 

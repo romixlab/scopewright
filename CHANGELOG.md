@@ -93,6 +93,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The menu Steps at a table offers the steps of every module in use, under its name (DATA-17).
 - A result whose module is gone or another one says that it cannot be made again, and stays (DATA-20).
 - A step tells of what it did not find the most that can be there (DATA-17, DATA-20).
+- Ctrl or Shift with a click picks several entries on the Data page; "Run a step" takes them together (DATA-1, DATA-17).
+- A step runs on several tables, added and taken out in its tile, so scans of separate files combine (DATA-17).
 - "Run a step" at a table opens a tile that tries a step and keeps its result (DATA-17).
 - `data.recipes` keeps steps in their order, tries them and runs them on any table, as one undo step (DATA-20).
 - A table made by a recipe names it, the versions, settings and findings, and says when it is stale (DATA-20).

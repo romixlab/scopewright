@@ -1,25 +1,17 @@
 //! The controls of a step beside its plot.
 
-use super::columns::{Picks, refusal};
 use super::drawn::Setting;
 use super::found::{self, Units};
 use super::layers::Layers;
 use super::run::{About, Question, Runner};
 use super::{State, StepView, StepWish, Work};
 use egui::{Button, Label, ProgressBar, ScrollArea, Ui, WidgetInfo, WidgetType, vec2};
-use eventfull_dataset::{Column, ColumnIndex, Columns};
-use eventfull_step_api::{InputInfoOwned, NeedOwned};
-use std::sync::Arc;
 use sw_data_ui::{Drawn, PlotView};
 use sw_module_form::Refused;
-use sw_recipe_ui::{listed, said};
+use sw_recipe_ui::{TableMenu, listed, said};
 use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
-/// The narrowest a menu of columns is, in points.
-const MENU_WIDTH: f32 = 220.0;
-/// The highest a menu of columns gets before it scrolls, in points.
-const MENU_HEIGHT: f32 = 240.0;
 /// The height of the bar of a run, in points.
 const BAR: f32 = 6.0;
 /// What a result in view is while a newer one is not there.
@@ -27,9 +19,9 @@ const OLDER: &str = "The result in view is older: it was made before the last ch
 
 impl StepView {
     /// The controls. What the person asks of the caller.
-    pub(super) fn panel(&mut self, ui: &mut Ui, work: &mut Work) -> Option<StepWish> {
+    pub(super) fn panel(&mut self, ui: &mut Ui, work: &mut Work, menu: Option<&mut TableMenu>) -> Option<StepWish> {
         let wanted = self.question();
-        let wish = self.head(ui, &wanted, &work.runner);
+        let mut wish = self.head(ui, &wanted, &work.runner);
         let area = ScrollArea::vertical().id_salt("step-controls").auto_shrink([false; 2]);
         area.show(ui, |ui| {
             let about = ui.muted_label(said(&self.subject.info.about));
@@ -39,16 +31,15 @@ impl StepView {
                 found::notes(ui, &shown.done);
             }
             ui.separator();
-            self.inputs(ui, &mut work.plot);
+            if let Some(added) = self.inputs(ui, menu) {
+                wish = Some(added);
+            }
             self.settings_ui(ui);
             self.drawn_ui(ui, &mut work.plot);
             layers(ui, &self.layers, &mut work.plot);
             if let Some(shown) = &self.shown {
                 ui.separator();
-                let units = Units {
-                    columns: self.subject.table.source.columns(),
-                    given: &shown.question.given,
-                };
+                let units = Units { tables: &shown.subject.tables, given: &shown.question.given };
                 found::findings(ui, &shown.done, &units);
             }
         });
@@ -70,7 +61,8 @@ impl StepView {
                 State::Running => Some("the result of what is set is not there yet"),
                 State::Blocked(_) | State::Stopped | State::Failed => Some("there is no result of what is set"),
             };
-            let keep = ActionButton::new("Keep", "Keeps what the step made beside the table. The table stays as it is.").primary();
+            let keep =
+                ActionButton::new("Keep", "Keeps what the step made as a table of its own. Those that went in stay as they are.").primary();
             if ui.add(keep.disabled_because(off)).clicked() {
                 wish = self.made().map(|made| StepWish::Keep(Box::new(made)));
             }
@@ -106,7 +98,7 @@ impl StepView {
         };
         let line = ui.add(Label::new(text).wrap());
         Tip::new("The run")
-            .text("Each change runs the step on the whole table. It may end long before the most it can take.")
+            .text("Each change runs the step on the whole of its tables. It may end long before the most it can take.")
             .show(line);
         bar(ui, matches!(state, State::Running).then_some(done.unwrap_or(0.0)));
         self.run_buttons(ui, &state, runner);
@@ -115,6 +107,9 @@ impl StepView {
         }
         if is_older {
             notice(ui, Tone::Accent, OLDER);
+        }
+        if let Some(why) = &self.unread {
+            notice(ui, Tone::Crit, format!("The tables could not be read: {}", sw_panels::shown(why)));
         }
         if let Some(text) = self.fault_at(&About::Step) {
             notice(ui, Tone::Crit, text);
@@ -143,35 +138,9 @@ impl StepView {
     }
 
     /// The text of the last fault where it is about `about`. It stays until a run ends otherwise.
-    fn fault_at(&self, about: &About) -> Option<&str> {
+    pub(super) fn fault_at(&self, about: &About) -> Option<&str> {
         let (_, fault) = self.fault.as_ref()?;
         (fault.about == *about).then_some(fault.text.as_str())
-    }
-
-    /// The columns of each input.
-    fn inputs(&mut self, ui: &mut Ui, plot: &mut PlotView) {
-        let subject = Arc::clone(&self.subject);
-        let columns = subject.table.source.columns();
-        let mut is_changed = false;
-        for ((input, info), at) in (0u16..).zip(&subject.info.inputs).zip(0usize..) {
-            let fault = |about: About| self.fault_at(&about).map(str::to_owned);
-            let told: Vec<_> = (0u16..).zip(&info.needs).map(|(need, _)| fault(About::Need { input, need })).collect();
-            let whole = fault(About::Input(input));
-            let Some(picks) = self.choice.0.get_mut(at) else {
-                continue;
-            };
-            is_changed |= ui.push_id(("step-input", input), |ui| input_ui(ui, info, columns, picks, &told)).inner;
-            if let Some(text) = whole {
-                notice(ui, Tone::Crit, text);
-            }
-        }
-        // a result stays until the next one; the plot of the input alone follows at once
-        if is_changed
-            && self.shown.is_none()
-            && let Ok(given) = self.choice.given(&subject.info)
-        {
-            self.lay(plot, Layers::of_input(&subject.table, &subject.info, &given));
-        }
     }
 
     /// The settings that have a row, a refused one with the reason.
@@ -276,137 +245,6 @@ fn bar(ui: &mut Ui, done: Option<f32>) {
     Tip::new("Progress of the run")
         .text("How much is done of the most the step can take. It may end long before the bar is full.")
         .show(bar);
-}
-
-/// The needs of an input, with why a column was refused. Whether a column was chosen.
-fn input_ui(ui: &mut Ui, info: &InputInfoOwned, columns: &Columns, picks: &mut Picks, told: &[Option<String>]) -> bool {
-    let label = sw_panels::shown_name(&info.label);
-    let mut is_changed = false;
-    if info.tables_min == 0 {
-        let check = ui.check(&mut picks.is_used, label.as_str());
-        is_changed |= check.changed();
-        Tip::new(label.as_str())
-            .text("The step can do without it. Its columns come from this table too.")
-            .show(check);
-        if !picks.is_used {
-            return is_changed;
-        }
-    } else {
-        ui.strong(label);
-    }
-    for (at, need) in info.needs.iter().enumerate() {
-        let used: Vec<ColumnIndex> = picks.needs.iter().flatten().copied().collect();
-        if let Some(picked) = picks.needs.get_mut(at) {
-            is_changed |= ui.push_id(("step-need", at), |ui| need_ui(ui, need, columns, picked, &used)).inner;
-        }
-        if let Some(text) = told.get(at).and_then(Option::as_deref) {
-            notice(ui, Tone::Crit, text);
-        }
-    }
-    is_changed
-}
-
-/// The columns of a need, a menu each, and one more where the need takes it. Whether one was chosen.
-fn need_ui(ui: &mut Ui, need: &NeedOwned, columns: &Columns, picked: &mut Vec<ColumnIndex>, used: &[ColumnIndex]) -> bool {
-    let has_room = picked.len() < usize::from(need.columns_max);
-    let slots: Vec<usize> = (0..picked.len() + usize::from(has_room)).collect();
-    let mut chosen = None;
-    listed(ui, "columns", &slots, |ui, slot| {
-        let menu = Menu {
-            need,
-            columns,
-            used,
-            now: picked.get(*slot).copied(),
-            is_first: *slot == 0,
-        };
-        let can_go = picked.len() > usize::from(need.columns_min);
-        if let Some(choice) = ui.push_id(("step-column", *slot), |ui| menu.ui(ui, can_go)).inner {
-            chosen = Some((*slot, choice));
-        }
-    });
-    let Some((slot, choice)) = chosen else {
-        return false;
-    };
-    match choice {
-        Some(column) => match picked.get_mut(slot) {
-            Some(picked) => *picked = column,
-            None => picked.push(column),
-        },
-        None if slot < picked.len() => {
-            picked.remove(slot);
-        }
-        None => {}
-    }
-    true
-}
-
-/// The menu of one column of a need.
-struct Menu<'a> {
-    need: &'a NeedOwned,
-    columns: &'a Columns,
-    /// The columns the input has already.
-    used: &'a [ColumnIndex],
-    now: Option<ColumnIndex>,
-    is_first: bool,
-}
-
-impl Menu<'_> {
-    /// The button and its menu. The column chosen, or `Some(None)` where the need is to do without; `can_go` says whether it
-    /// may.
-    fn ui(&self, ui: &mut Ui, can_go: bool) -> Option<Option<ColumnIndex>> {
-        let need = sw_panels::shown_name(&self.need.label);
-        let now = self.now.and_then(|at| self.columns.get(at).ok()).map(Column::title);
-        let text = match &now {
-            Some(title) => format!("{need}: {}", sw_panels::shown_name(title)),
-            None if self.is_first => format!("{need}: none"),
-            None => format!("{need}: one more"),
-        };
-        let mut chosen = None;
-        let button = ui.menu_button(text, |ui| {
-            ui.set_min_width(MENU_WIDTH);
-            let off = if self.now.is_none() {
-                Some("no column is chosen here.")
-            } else {
-                (!can_go).then_some("the step needs it.")
-            };
-            let none = ui.add_enabled(off.is_none(), Button::new("None"));
-            if Tip::new("None").text("Leaves the column out.").off_because(off).show(none).clicked() {
-                chosen = Some(None);
-                ui.close();
-            }
-            ui.separator();
-            if let Some(column) = self.list(ui) {
-                chosen = Some(Some(column));
-                ui.close();
-            }
-        });
-        Tip::new(need)
-            .text("Opens the columns of the table. The step takes the one chosen for this.")
-            .show(button.response);
-        chosen
-    }
-
-    /// Every column of the table; the one that was clicked.
-    fn list(&self, ui: &mut Ui) -> Option<ColumnIndex> {
-        let places = self.columns.places();
-        let row = ui.spacing().interact_size.y;
-        let mut chosen = None;
-        ScrollArea::vertical().max_height(MENU_HEIGHT).show_rows(ui, row, places.len(), |ui, rows| {
-            for at in places.get(rows).unwrap_or_default() {
-                let Ok(column) = self.columns.get(*at) else {
-                    continue;
-                };
-                let is_now = self.now == Some(*at);
-                let off = refusal(column, self.need.kind, self.used.contains(at) && !is_now);
-                let title = sw_panels::shown_name(&column.title());
-                let button = ui.add_enabled(off.is_none(), Button::selectable(is_now, title.as_str()));
-                if Tip::new(title).text("Takes this column.").off_because(off).show(button).clicked() {
-                    chosen = Some(*at);
-                }
-            }
-        });
-        chosen
-    }
 }
 
 /// What the plot shows, each to show or to hide.

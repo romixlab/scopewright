@@ -22,6 +22,7 @@ mod moment;
 mod open;
 mod page;
 mod picked;
+mod picks;
 mod plot;
 mod reading;
 mod reads;

@@ -4,6 +4,7 @@
 
 use super::columns::{Given, given_at};
 use super::layers::{self, Layers};
+use super::tables::{TableId, Tables};
 use core::ops::ControlFlow;
 use eventfull_dataset::RowCount;
 use eventfull_module_api::GroupValueOwned;
@@ -11,7 +12,7 @@ use eventfull_step_api::{StepInfoOwned, StepModuleDyn};
 use eventfull_table_api::{JobErrorOwned, NoteOwned, Place};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
-use sw_data_ui::{OpenTable, Reader, Reading};
+use sw_data_ui::{Reader, Reading};
 use sw_modules::{StartedBy, StepModule, Stopping};
 use sw_step_run::{GoesIn, Made, Progress, RunError, StepError};
 
@@ -20,9 +21,9 @@ const UNKNOWN: u32 = u32::MAX;
 /// The whole of a work, in the millionths a module counts it in.
 const WHOLE: f32 = 1e6;
 
-/// The step and the table, the same for every run of a view.
+/// The step and its tables, the same for every run until a table comes, goes or is another one.
 pub(super) struct Subject {
-    pub(super) table: OpenTable,
+    pub(super) tables: Tables,
     pub(super) module: StepModule,
     pub(super) info: StepInfoOwned,
 }
@@ -32,8 +33,8 @@ pub(super) struct Subject {
 pub(super) struct Question {
     pub(super) given: Vec<Given>,
     pub(super) settings: Vec<GroupValueOwned>,
-    /// How many rows the table has: a table that grows is another question.
-    pub(super) rows: RowCount,
+    /// How many rows each table that goes in has: a table that grows is another question.
+    pub(super) rows: Vec<RowCount>,
 }
 
 impl Question {
@@ -48,10 +49,10 @@ impl Question {
 pub(super) enum About {
     /// A setting, by the id of its group and its field.
     Setting { group: String, field: String },
-    /// The column of a need of an input.
-    Need { input: u16, need: u16 },
-    /// An input.
-    Input(u16),
+    /// The column of a need of an input, in one of its tables.
+    Need { input: u16, table: TableId, need: u16 },
+    /// A table of an input.
+    Table { input: u16, table: TableId },
     /// The step as a whole.
     Step,
 }
@@ -86,8 +87,9 @@ pub(super) enum End {
     Stopped,
 }
 
-/// The end of a run and what it was asked.
+/// The end of a run, what it ran on and what it was asked.
 pub(super) struct Answer {
+    pub(super) subject: Arc<Subject>,
     pub(super) question: Arc<Question>,
     pub(super) end: End,
 }
@@ -122,6 +124,7 @@ impl Signs {
 
 /// The run asked for last.
 struct Newest {
+    subject: Arc<Subject>,
     question: Arc<Question>,
     signs: Arc<Signs>,
 }
@@ -148,10 +151,14 @@ impl Runner {
     pub(super) fn ask(&mut self, subject: Arc<Subject>, question: Question) {
         self.stop();
         let (question, signs) = (Arc::new(question), Arc::new(Signs::new()));
-        self.newest = Some(Newest { question: Arc::clone(&question), signs: Arc::clone(&signs) });
+        self.newest = Some(Newest {
+            subject: Arc::clone(&subject),
+            question: Arc::clone(&question),
+            signs: Arc::clone(&signs),
+        });
         self.reading.ask(move || {
             let end = work(&subject, &question, &signs);
-            Ok(Answer { question, end })
+            Ok(Answer { subject, question, end })
         });
     }
 
@@ -179,6 +186,7 @@ impl Runner {
             Ok(answer) => Some(answer),
             // the thread did not start, or the module broke down in it
             Err(why) => self.newest.as_ref().map(|newest| Answer {
+                subject: Arc::clone(&newest.subject),
                 question: Arc::clone(&newest.question),
                 end: End::Failed(Fault::of_step(&format!("The step broke down: {why}"))),
             }),
@@ -208,18 +216,21 @@ fn work(subject: &Subject, question: &Question, signs: &Arc<Signs>) -> End {
 
 /// What `module` makes, with the notes it had before it began.
 fn made(module: &dyn StepModuleDyn, subject: &Subject, question: &Question, signs: &Signs) -> Result<Done, StepError> {
-    let Subject { table, info, .. } = subject;
-    let goes_in = question.given.iter().map(|given| GoesIn {
-        input: given.input,
-        name: eventfull_table_api::name(&table.name()),
-        table: &*table.source,
-        columns: given.columns.clone(),
+    let Subject { tables, info, .. } = subject;
+    let goes_in = question.given.iter().map(|given| {
+        let table = tables.get(given.table).expect("a question names tables of its own subject");
+        GoesIn {
+            input: given.input,
+            name: eventfull_table_api::name(&table.name()),
+            table: &*table.source,
+            columns: given.columns.clone(),
+        }
     });
     let goes_in: Vec<_> = goes_in.collect();
     let forewarned = sw_step_run::plan(module, info, &goes_in, question.settings.clone())?.notes;
     let pace = |progress| signs.pace(progress);
     let made = sw_step_run::run(module, info, &goes_in, question.settings.clone(), &pace)?;
-    let layers = layers::laid(table, info, &question.given, &made)?;
+    let layers = layers::laid(tables, info, &question.given, &made)?;
     Ok(Done { made: Arc::new(made), forewarned, layers })
 }
 
@@ -243,8 +254,13 @@ fn fault(error: &StepError, question: &Question) -> Fault {
 /// What a place of a refusal is in the request of `question`.
 fn about(place: Place, question: &Question) -> About {
     let found = match place {
-        Place::Table(table) => question.given.get(usize::from(table)).map(|given| About::Input(given.input)),
-        Place::Column(at) => given_at(&question.given, at).map(|(input, _, need)| About::Need { input, need }),
+        Place::Table(table) => question
+            .given
+            .get(usize::from(table))
+            .map(|given| About::Table { input: given.input, table: given.table }),
+        Place::Column(at) => {
+            given_at(&question.given, at).map(|(given, _, need)| About::Need { input: given.input, table: given.table, need })
+        }
         Place::All | Place::Band(_) | Place::Unknown(_) => None,
     };
     found.unwrap_or(About::Step)
@@ -256,12 +272,15 @@ mod tests {
     use eventfull_dataset::ColumnIndex;
     use eventfull_table_api::ColumnAt;
 
+    const FIRST: TableId = TableId(0);
+    const SECOND: TableId = TableId(4);
+
     fn question() -> Question {
         let columns = [(1, 0), (3, 1)].map(|(column, need)| (ColumnIndex::new(column), need));
         Question {
-            given: vec![Given { input: 2, columns: columns.to_vec() }],
+            given: [FIRST, SECOND].map(|table| Given { input: 2, table, columns: columns.to_vec() }).to_vec(),
             settings: vec![GroupValueOwned { group: "g".into(), value: Vec::new() }],
-            rows: RowCount::new(5),
+            rows: vec![RowCount::new(5); 2],
         }
     }
 
@@ -271,17 +290,17 @@ mod tests {
 
     #[test]
     fn a_refusal_is_told_at_what_it_is_about() {
-        let place = Place::Column(ColumnAt { table: 0, column: 1 });
+        let place = Place::Column(ColumnAt { table: 1, column: 1 });
         let unfit = refused(JobErrorOwned::Unfit { place, reason: "It falls.".into() });
         assert_eq!(
             unfit,
             Fault {
-                about: About::Need { input: 2, need: 1 },
+                about: About::Need { input: 2, table: SECOND, need: 1 },
                 text: "It falls.".into()
             }
         );
         let unfit = refused(JobErrorOwned::Unfit { place: Place::Table(0), reason: "Too short.".into() });
-        assert_eq!(unfit.about, About::Input(2));
+        assert_eq!(unfit.about, About::Table { input: 2, table: FIRST });
         let unfit = refused(JobErrorOwned::Unfit { place: Place::Table(9), reason: "Too short.".into() });
         assert_eq!(unfit.about, About::Step, "a table that did not go in");
         let setting = refused(JobErrorOwned::Setting { group: "g".into(), field: "f".into(), reason: "No.".into() });
@@ -296,7 +315,7 @@ mod tests {
 
     #[test]
     fn only_new_rows_are_growth() {
-        let grown = Question { rows: RowCount::new(6), ..question() };
+        let grown = Question { rows: vec![RowCount::new(5), RowCount::new(6)], ..question() };
         assert!(grown.is_grown_from(&question()));
         assert!(!question().is_grown_from(&question()));
         assert!(!Question { given: Vec::new(), ..grown }.is_grown_from(&question()));

@@ -1,8 +1,10 @@
 //! The table of the layers while it is made: columns of numbers over one column across.
 
-use super::{Axes, Kind, Layer, Layers, numbers};
+use super::{Axes, Kind, Layer, Layers, Line, numbers};
+use crate::tables::{TableId, Tables};
+use core::ops::Range;
 use eventfull_dataset::{
-    Column, ColumnIndex, Columns, Conditions, DatasetError, HeldTable, NAME_BYTES_MAX, Role, TableSource, Unit, Values,
+    Column, ColumnIndex, Columns, Conditions, DatasetError, HeldTable, NAME_BYTES_MAX, Role, RowIndex, TableSource, Unit, Values,
 };
 use eventfull_dataset_view::Across;
 use std::collections::BTreeSet;
@@ -14,17 +16,20 @@ use ww_api::prelude::MaxLen;
 /// The room kept in a name for what tells it from another of the same name.
 const NAME_ROOM: usize = 8;
 
+/// What a column is, and the column that went in which it is about.
+pub(super) type About = (Kind, Option<(TableId, ColumnIndex)>);
+
 /// A column of the sheet.
 struct Held {
     kind: Kind,
     /// The column that went in which it is about.
-    of: Option<ColumnIndex>,
-    /// The table it came from, 0 the input, and its name there: an error column names another by them.
+    of: Option<(TableId, ColumnIndex)>,
+    /// The table it came from, 0 the first that went in, and its name there: an error column names another by them.
     origin: (usize, String),
     column: Column,
     /// From the first row on; the rows after its end are missing.
     cells: Vec<f64>,
-    /// Whether its rows are those of the input.
+    /// Whether its rows are those of a table that went in.
     is_beside: bool,
 }
 
@@ -34,16 +39,29 @@ impl Held {
     }
 }
 
+/// A table that went in.
+struct WentIn {
+    table: TableId,
+    /// Where its rows lie.
+    rows: Range<usize>,
+    /// What the names of its columns end with: its own name, for all but the first.
+    suffix: String,
+}
+
 /// The columns so far.
 pub(super) struct Sheet {
     across: Option<(Column, Vec<f64>)>,
-    /// The rows of the input, which come first.
+    /// The rows of the first table that went in, which come first.
     input_rows: usize,
+    /// The tables that went in.
+    inputs: Vec<WentIn>,
     rows: usize,
     held: Vec<Held>,
     names: BTreeSet<String>,
     /// The table whose columns are laid now.
     table: usize,
+    /// What the names of the columns laid now end with, that of their table.
+    suffix: String,
     conditions: Conditions,
 }
 
@@ -67,6 +85,13 @@ fn less<'a>(cells: &[f64], parts: impl Iterator<Item = &'a Held>) -> Vec<f64> {
     rest
 }
 
+/// `cells` from the row `from` on, missing before it.
+fn shifted(from: usize, cells: &[f64]) -> Vec<f64> {
+    let mut all = vec![f64::NAN; from];
+    all.extend_from_slice(cells);
+    all
+}
+
 /// Whether `a` and `b` have cells in the same rows and are nowhere further apart than `least`.
 fn is_same(a: &[f64], b: &[f64], least: f64) -> bool {
     let apart = || a.iter().zip(b).map(|(a, b)| a - b);
@@ -75,11 +100,22 @@ fn is_same(a: &[f64], b: &[f64], least: f64) -> bool {
 
 impl Sheet {
     /// The columns of `axes` as they went in, with their errors.
-    pub(super) fn new(source: &dyn TableSource, axes: &Axes) -> Result<Self, DatasetError> {
+    pub(super) fn new(tables: &Tables, axes: &Axes) -> Result<Self, DatasetError> {
+        let first = tables.get(axes.main.table).expect("the axes are of tables of the view");
+        let mut sheet = Self::of(&*first.source, &axes.main)?;
+        for line in &axes.further {
+            let table = tables.get(line.table).expect("the axes are of tables of the view");
+            sheet.further(table, line)?;
+        }
+        Ok(sheet)
+    }
+
+    /// The columns of the first table alone.
+    fn of(source: &dyn TableSource, line: &Line) -> Result<Self, DatasetError> {
         let columns = source.columns();
         // counted once: a table that grows has more rows at the next column
         let rows = source.all_rows();
-        let across = match axes.across {
+        let across = match line.across {
             Some(at) => Some((columns.get(at)?.clone(), numbers(source, at, rows.clone())?)),
             None => None,
         };
@@ -87,22 +123,54 @@ impl Sheet {
             names: across.iter().map(|(column, _)| column.name.clone()).collect(),
             input_rows: across.as_ref().map_or(0, |(_, cells)| cells.len()),
             rows: 0,
+            inputs: Vec::new(),
             across,
             held: Vec::new(),
             table: 0,
+            suffix: String::new(),
             conditions: source.conditions().clone(),
         };
-        for at in &axes.values {
-            let column = columns.get(*at)?;
-            sheet.put(Kind::Input, Some(*at), column, numbers(source, *at, rows.clone())?, true);
-            if let Some(at) = columns.error_of(&column.name) {
-                sheet.put(Kind::Input, None, columns.get(at)?, numbers(source, at, rows.clone())?, true);
-            }
-        }
+        sheet.went_in(source, line, (0, rows))?;
         let longest = sheet.held.iter().map(|held| held.cells.len()).max().unwrap_or(0);
         sheet.input_rows = sheet.input_rows.max(longest);
         sheet.rows = sheet.input_rows;
+        sheet.inputs.push(WentIn {
+            table: line.table,
+            rows: 0..sheet.input_rows,
+            suffix: String::new(),
+        });
         Ok(sheet)
+    }
+
+    /// Adds the rows of `table` along the axis of the first one, with its columns of `line` as they went in.
+    fn further(&mut self, table: &OpenTable, line: &Line) -> Result<(), DatasetError> {
+        let source = &*table.source;
+        let Some(at) = line.across else { return Ok(()) };
+        let rows = source.all_rows();
+        let places = numbers(source, at, rows.clone())?;
+        let Some(from) = self.append(&source.columns().get(at)?.unit, &places) else {
+            return Ok(());
+        };
+        self.next_table();
+        self.suffix = format!(", {}", table.name());
+        self.went_in(source, line, (from, rows))?;
+        let suffix = core::mem::take(&mut self.suffix);
+        self.inputs.push(WentIn { table: line.table, rows: from..self.rows, suffix });
+        Ok(())
+    }
+
+    /// Lays the columns of `line` in `rows` of `source`, with their errors, from the row `from` on.
+    fn went_in(&mut self, source: &dyn TableSource, line: &Line, (from, rows): (usize, Range<RowIndex>)) -> Result<(), DatasetError> {
+        let columns = source.columns();
+        let cells = |at: ColumnIndex| -> Result<Vec<f64>, DatasetError> { Ok(shifted(from, &numbers(source, at, rows.clone())?)) };
+        for at in &line.values {
+            let column = columns.get(*at)?;
+            self.put((Kind::Input, Some((line.table, *at))), column, cells(*at)?, true);
+            if let Some(at) = columns.error_of(&column.name) {
+                self.put((Kind::Input, None), columns.get(at)?, cells(at)?, true);
+            }
+        }
+        Ok(())
     }
 
     /// The next columns are those of another table.
@@ -110,19 +178,19 @@ impl Sheet {
         self.table += 1;
     }
 
-    /// The cells of the column across, those of the input first.
+    /// The column across, and the places of all rows.
     pub(super) fn across(&self) -> Option<(&Column, &[f64])> {
-        self.across.as_ref().map(|(column, cells)| (column, cells.get(..self.input_rows).unwrap_or(cells)))
+        self.across.as_ref().map(|(column, cells)| (column, cells.as_slice()))
     }
 
-    /// The column that went in as `at`, and its cells.
-    pub(super) fn input(&self, at: ColumnIndex) -> Option<(&Column, &[f64])> {
+    /// The column that went in as `at`, and its cells; a further table's are missing in the rows of those before it.
+    pub(super) fn input(&self, at: (TableId, ColumnIndex)) -> Option<(&Column, &[f64])> {
         let held = self.held.iter().find(|held| held.kind == Kind::Input && held.of == Some(at))?;
         Some((&held.column, &held.cells))
     }
 
-    fn put(&mut self, kind: Kind, of: Option<ColumnIndex>, column: &Column, cells: Vec<f64>, is_beside: bool) {
-        let named = format!("{}{}", kind.prefix(), column.name);
+    fn put(&mut self, (kind, of): About, column: &Column, cells: Vec<f64>, is_beside: bool) {
+        let named = format!("{}{}{}", kind.prefix(), column.name, self.suffix);
         let name = self.free_name(&named);
         self.names.insert(name.clone());
         let role = if matches!(column.role, Role::ErrorOf(_)) {
@@ -151,10 +219,20 @@ impl Sheet {
         numbered.find(|name| !self.names.contains(name)).unwrap_or_default()
     }
 
-    /// Lays `cells` beside the rows of the input.
-    pub(super) fn beside(&mut self, kind: Kind, of: Option<ColumnIndex>, column: &Column, cells: &[f64]) {
-        let cells = cells.get(..self.input_rows).unwrap_or(cells).to_vec();
-        self.put(kind, of, column, cells, true);
+    /// Lays `columns` beside the rows of `table`, which went in: each with its cells, and what it is of which column. Whether
+    /// the table is in the plot.
+    pub(super) fn beside<'a>(&mut self, table: TableId, columns: impl Iterator<Item = (About, &'a Column, &'a [f64])>) -> bool {
+        let Some(own) = self.inputs.iter().find(|own| own.table == table) else {
+            return false;
+        };
+        let rows = own.rows.clone();
+        self.suffix.clone_from(&own.suffix);
+        for (about, column, cells) in columns {
+            let cells = shifted(rows.start, cells.get(..rows.len()).unwrap_or(cells));
+            self.put(about, column, cells, true);
+        }
+        self.suffix.clear();
+        true
     }
 
     /// Adds rows at `places`, which are in `unit`. The first of them, or `None` where they do not go along the axis.
@@ -172,12 +250,12 @@ impl Sheet {
         self.joined(kind, column, Vec::new(), (from, cells));
     }
 
-    /// Lays `first` beside the rows of the input and `added` along the rows from its place on.
+    /// Lays `first` beside the rows from the first on and `added` along the rows from its place on.
     pub(super) fn joined(&mut self, kind: Kind, column: &Column, first: Vec<f64>, (from, added): (usize, &[f64])) {
         let mut all = first;
         all.resize(from, f64::NAN);
         all.extend_from_slice(added);
-        self.put(kind, None, column, all, false);
+        self.put((kind, None), column, all, false);
     }
 
     /// Adds what each input has left after what was taken away and what took its place; else what lies over it. Not where it
@@ -192,19 +270,19 @@ impl Sheet {
             .collect();
         for of in inputs {
             if let Some((column, cells)) = self.rest(of, least) {
-                self.put(Kind::Rest, of, &column, cells, true);
+                self.put((Kind::Rest, of), &column, cells, true);
             }
         }
     }
 
     /// The columns of `kind` beside the input that are about its column `of`, without those of errors.
-    fn about(&self, of: Option<ColumnIndex>, kind: Kind) -> impl Iterator<Item = &Held> {
+    fn about(&self, of: Option<(TableId, ColumnIndex)>, kind: Kind) -> impl Iterator<Item = &Held> {
         let beside = self.held.iter().filter(|held| held.is_beside && !held.is_error());
         beside.filter(move |held| held.of == of && held.kind == kind)
     }
 
     /// What the input `of` has left, see [Self::rests].
-    fn rest(&self, of: Option<ColumnIndex>, least: f64) -> Option<(Column, Vec<f64>)> {
+    fn rest(&self, of: Option<(TableId, ColumnIndex)>, least: f64) -> Option<(Column, Vec<f64>)> {
         let about = |kind: Kind| self.about(of, kind);
         let input = about(Kind::Input).next()?;
         let base = about(Kind::Result).next().or_else(|| about(Kind::Over).next())?;
@@ -244,7 +322,7 @@ impl Sheet {
         // rows that are none of the table's own must not be picked in it
         let at = if is_longer { beside(&table.at) } else { table.at.clone() };
         let table = OpenTable { at, source: Arc::new(held), limits };
-        Ok(Layers { table, across, all, apart })
+        Ok(Layers { table, across, all, apart, off: Vec::new() })
     }
 
     /// Makes each error column name the column it is of as that is called here. One of a column that is not here goes.

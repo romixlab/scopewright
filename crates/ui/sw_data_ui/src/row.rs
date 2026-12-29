@@ -2,6 +2,7 @@
 
 use crate::acts::Act;
 use crate::list::{Draw, Kind};
+use crate::picks::Way;
 use egui::{Align, Color32, FontId, Layout, Rect, Response, RichText, Sense, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
 use sw_api::sw_api_types::DataPathOwned;
 use ve_theme::icons::{IconImage, ph};
@@ -112,6 +113,7 @@ fn indent(tokens: &Tokens) -> f32 {
 /// A line that was clicked.
 pub(crate) struct Clicked {
     pub(crate) path: DataPathOwned,
+    pub(crate) way: Way,
     /// It was a double click: the entry opens.
     pub(crate) is_opened: bool,
 }
@@ -127,8 +129,8 @@ pub(crate) fn lines(ui: &mut Ui, lines: &[Line], draw: &Draw<'_>) -> Option<Clic
     for line in lines {
         let place = Rect::from_min_size(pos2(rect.left(), top), vec2(width, HEIGHT_POINTS));
         top += HEIGHT_POINTS;
-        let is_picked = draw.picked == Some(line.path.0.as_str());
-        if is_picked && draw.reveals {
+        let is_picked = draw.picks.has(line.path.0.as_str());
+        if draw.reveals && draw.picks.is_main(line.path.0.as_str()) {
             ui.scroll_to_rect(place, None);
         }
         if !place.intersects(in_view) {
@@ -136,7 +138,9 @@ pub(crate) fn lines(ui: &mut Ui, lines: &[Line], draw: &Draw<'_>) -> Option<Clic
         }
         let response = entry(ui, place, line, is_picked);
         if response.clicked() || response.double_clicked() {
-            clicked = Some(Clicked { path: line.path.clone(), is_opened: response.double_clicked() });
+            let way = Way::of(ui.input(|input| input.modifiers));
+            let is_opened = response.double_clicked() && way == Way::Alone;
+            clicked = Some(Clicked { path: line.path.clone(), way, is_opened });
         }
     }
     clicked
@@ -197,7 +201,10 @@ fn say(response: Response, line: &Line, is_picked: bool) -> Response {
     let words = line.marks.iter().map(|mark| mark.word);
     let named = [line.name.as_str(), line.fact.as_str()].into_iter().chain(words).collect::<Vec<_>>().join(", ");
     response.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, is_picked, &named));
-    let mut text = String::from("Click to see where it came from; double-click to open it.");
+    let mut text = String::from(
+        "Click to see where it came from; double-click to open it. Ctrl+click picks one more, Shift+click all up to it: \
+         Run a step takes several tables.",
+    );
     for mark in &line.marks {
         text.push_str(&format!("\n{}: {}.", mark.word, mark.about));
     }

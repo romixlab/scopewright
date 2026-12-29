@@ -1,8 +1,9 @@
 //! Bands and marks as points beside the curve they were found on.
 
 use super::sheet::Sheet;
-use super::{Axes, Kind};
+use super::{Axes, Kind, Line};
 use crate::columns::{Given, column_at};
+use crate::tables::TableId;
 use eventfull_dataset::{Column, ColumnIndex};
 use eventfull_table_api::{BandOwned, MarkAt, MarkOwned, Region};
 
@@ -30,7 +31,7 @@ impl Curve {
 }
 
 /// The curve of the input `at`, with its column.
-fn curve(sheet: &Sheet, at: ColumnIndex) -> Option<(Column, Curve)> {
+fn curve(sheet: &Sheet, at: (TableId, ColumnIndex)) -> Option<(Column, Curve)> {
     let (_, places) = sheet.across()?;
     let (column, values) = sheet.input(at)?;
     Some((column.clone(), Curve::new(places, values)))
@@ -39,18 +40,19 @@ fn curve(sheet: &Sheet, at: ColumnIndex) -> Option<(Column, Curve)> {
 /// Draws each of `bands` under the curve it is of: a line up to its top there, as long as its height, and one across at half
 /// the height, as long as its width.
 pub(super) fn bands(sheet: &mut Sheet, given: &[Given], axes: &Axes, bands: &[BandOwned]) {
-    for of in &axes.values {
-        let is_of = |band: &&BandOwned| column_at(given, band.across) == axes.across && column_at(given, band.of) == Some(*of);
+    let curves = axes.lines().flat_map(|line| line.values.iter().map(move |of| (line, (line.table, *of))));
+    for (line, of) in curves {
+        let is_of = |band: &&BandOwned| column_at(given, band.across) == line.axis() && column_at(given, band.of) == Some(of);
         let mut found = bands.iter().filter(is_of).peekable();
         if found.peek().is_none() {
             continue;
         }
-        let Some((column, curve)) = curve(sheet, *of) else {
+        let Some((column, curve)) = curve(sheet, of) else {
             continue;
         };
         let (mut places, mut values) = (Vec::new(), Vec::new());
         for band in found {
-            let (place, half) = (band.place.value, band.width.value / 2.0);
+            let (place, half) = (band.place.value * line.factor, band.width.value * line.factor / 2.0);
             let height = band.height.value;
             let top = curve.at(place).unwrap_or(height);
             let middle = top - height / 2.0;
@@ -61,20 +63,39 @@ pub(super) fn bands(sheet: &mut Sheet, given: &[Given], axes: &Axes, bands: &[Ba
     }
 }
 
-/// Draws `marks` on the first curve: a point at each place, and the rows of the curve inside each stretch.
+/// Draws `marks` on the first curve of the table they are along: a point at each place, and the rows of the curve inside each
+/// stretch.
 pub(super) fn marks(sheet: &mut Sheet, given: &[Given], axes: &Axes, marks: &[MarkOwned]) {
-    let along: Vec<_> = marks.iter().filter(|mark| column_at(given, mark.across) == axes.across).collect();
-    let Some((column, curve)) = axes.values.first().filter(|_| !along.is_empty()).and_then(|at| curve(sheet, *at)) else {
+    for line in axes.lines() {
+        let along = marks.iter().filter(|mark| column_at(given, mark.across) == line.axis());
+        let along: Vec<_> = along.filter_map(|mark| in_plot(mark.at, line.factor)).collect();
+        marks_of(sheet, line, &along);
+    }
+}
+
+/// `at` in the unit of the plot's axis, `factor` times its own; `None` for a kind this version does not know.
+fn in_plot(at: MarkAt, factor: f64) -> Option<MarkAt> {
+    match at {
+        MarkAt::Point(place) => Some(MarkAt::Point(place * factor)),
+        MarkAt::Region(Region { from, to }) => Some(MarkAt::Region(Region { from: from * factor, to: to * factor })),
+        MarkAt::Unknown(_) => None,
+    }
+}
+
+/// Draws the marks `along` a line on its first curve.
+fn marks_of(sheet: &mut Sheet, line: &Line, along: &[MarkAt]) {
+    let of = line.values.first().filter(|_| !along.is_empty()).map(|at| (line.table, *at));
+    let Some((of, (column, curve))) = of.and_then(|of| Some((of, curve(sheet, of)?))) else {
         return;
     };
-    let stretches = Stretches::new(along.iter().filter_map(|mark| match mark.at {
-        MarkAt::Region(region) => Some(region),
+    let stretches = Stretches::new(along.iter().filter_map(|at| match at {
+        MarkAt::Region(region) => Some(*region),
         MarkAt::Point(_) | MarkAt::Unknown(_) => None,
     }));
-    let inside = inside(sheet, axes, &stretches);
+    let inside = inside(sheet, of, &stretches);
     // the ends of a stretch are marked too: it may lie between two rows
-    let points = along.iter().flat_map(|mark| match mark.at {
-        MarkAt::Point(place) => [Some(place), None],
+    let points = along.iter().flat_map(|at| match at {
+        MarkAt::Point(place) => [Some(*place), None],
         MarkAt::Region(region) => [Some(region.from), Some(region.to)],
         MarkAt::Unknown(_) => [None, None],
     });
@@ -83,10 +104,9 @@ pub(super) fn marks(sheet: &mut Sheet, given: &[Given], axes: &Axes, marks: &[Ma
     add(sheet, Kind::Marks, &column, inside, (&places, &values));
 }
 
-/// The cells of the first curve in the rows inside `stretches`, missing in the others.
-fn inside(sheet: &Sheet, axes: &Axes, stretches: &Stretches) -> Vec<f64> {
-    let values = axes.values.first().and_then(|at| sheet.input(*at));
-    let (Some((_, places)), Some((_, values))) = (sheet.across(), values) else {
+/// The cells of the curve `of` in the rows inside `stretches`, missing in the others.
+fn inside(sheet: &Sheet, of: (TableId, ColumnIndex), stretches: &Stretches) -> Vec<f64> {
+    let (Some((_, places)), Some((_, values))) = (sheet.across(), sheet.input(of)) else {
         return Vec::new();
     };
     let cells = places.iter().zip(values);

@@ -3,6 +3,7 @@
 //! - [RecipePanel]: the steps in their order, each on or off, with its settings, its notes and what it found.
 //! - [steps_ui] and [StepName]: the steps of every module in use as a menu.
 //! - [RecipeWork]: a try or a run, asked and stopped; [Target]: the name its result gets.
+//! - [TableMenu]: the tables of the project, to take one into a step.
 //! - [measured], [said], [field_title] and [listed]: numbers with their errors, words of a module, long lists.
 //!
 //! All goes through the area `data.recipes` of the command API, as the person at the window.
@@ -22,6 +23,7 @@ mod work;
 pub use list::listed;
 pub use menu::{StepName, module_ui, steps_ui};
 pub use panel::RecipePanel;
+pub use tables::{TableMenu, add_table};
 pub use target::{Target, TargetWords};
 pub use words::{field_title, measured, said};
 pub use work::{RecipeWork, Refusal, kept_at};

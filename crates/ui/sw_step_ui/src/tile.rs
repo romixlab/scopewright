@@ -1,19 +1,21 @@
-//! A step on an entry of the project in a tile (DATA-17): the steps there are, then the view of the one chosen, and a name
+//! A step on tables of the project in a tile (DATA-17): the steps there are, then the view of the one chosen, and a name
 //! under which its result is kept.
 //!
-//! The layout keeps the entry and never the step: a step of a program starts by a person's click alone, not with the app.
+//! The layout keeps the tables and never the step: a step of a program starts by a person's click alone, not with the app.
 
-use super::keep;
-use super::{StepMade, StepView, StepWish};
+use super::opened::Entries;
+use super::tables::TABLES_MAX;
+use super::{StepMade, StepView, StepWish, columns, keep};
 use crate::entry_tile::{self, EntryTile};
 use egui::{Id, ScrollArea, Ui, WidgetText};
+use eventfull_step_api::StepInfoOwned;
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::{DataPathOwned, SessionId};
-use sw_data_ui::{Followed, InFront, Look, OpenTable, Opened, Reader, name_of};
+use sw_data_ui::{Followed, InFront, Reader};
 use sw_modules::StepModule;
 use sw_panels::{Api, WidgetKind};
-use sw_recipe_ui::{RecipeWork, StepName, Target, TargetWords, kept_at, module_ui};
-use ve_theme::props::{hint, notice};
+use sw_recipe_ui::{RecipeWork, StepName, TableMenu, Target, TargetWords, add_table, kept_at, module_ui};
+use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tone, UiExt as _};
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
@@ -36,7 +38,7 @@ const KEEP_AS: TargetWords = TargetWords {
 
 inventory::submit!(WidgetKind {
     kind: STEP,
-    about: "A step on a table of the project, such as a fit or a filter, with its settings and its result in one plot",
+    about: "A step on tables of the project, such as a fit or a filter, with its settings and its result in one plot",
     traits: &[],
     spawn: |_source| Box::new(StepWidget::default()),
 });
@@ -47,30 +49,23 @@ type Modules = Box<dyn Fn() -> Vec<StepModule> + Send>;
 /// Tells the session in front in a window.
 type Session = Box<dyn Fn() -> SessionId + Send>;
 
-/// What the tile shows.
-enum Shown {
-    Opening,
-    Gone,
-    /// A grid or a file, on which no step runs.
-    NoTable,
-    /// A table, and the step chosen for it.
-    Table(OpenTable, Option<Box<StepView>>),
-}
-
-/// A step on the entry at one path of the project in front.
+/// A step on tables of the project in front.
 pub struct StepPanel {
-    followed: Followed,
+    entries: Entries,
+    /// The tables of the project, to add one.
+    menu: TableMenu,
+    /// The step chosen, on the tables of `entries`.
+    view: Option<Box<StepView>>,
     reader: Reader,
     modules: Modules,
     /// The modules in the list, and when they were asked.
     listed: Option<(f64, Vec<StepModule>)>,
-    shown: Shown,
     target: Target,
     keeping: RecipeWork,
-    /// The step chosen before the tile opened, until the table is there.
+    /// The step chosen before the tile opened, until its tables are there.
     chosen: Option<StepName>,
-    /// That step was not in use when the tile opened.
-    is_gone: bool,
+    /// Why that step could not open.
+    unopened: Option<String>,
     /// Where the last result was kept, or why it was not.
     told: Option<Result<DataPathOwned, String>>,
     /// A result kept that nobody took yet.
@@ -78,24 +73,25 @@ pub struct StepPanel {
 }
 
 impl StepPanel {
-    /// Steps out of `modules` on the entry at `path` of the project that `in_front` tells. It is followed and its results are
+    /// Steps out of `modules` on the tables at `paths` of the project that `in_front` tells. They are followed and results are
     /// kept through `api`, and read through `reader`.
     pub fn new(
         api: Api,
         reader: Reader,
         in_front: InFront,
         modules: impl Fn() -> Vec<StepModule> + Send + 'static,
-        path: DataPathOwned,
+        paths: Vec<DataPathOwned>,
     ) -> Self {
         Self {
             keeping: RecipeWork::new(api.clone()),
             chosen: None,
-            is_gone: false,
-            followed: Followed::new(api, reader.clone(), in_front, path),
+            unopened: None,
+            menu: TableMenu::new(api.clone()),
+            entries: Entries::new(api, reader.clone(), in_front, paths),
+            view: None,
             reader,
             modules: Box::new(modules),
             listed: None,
-            shown: Shown::Opening,
             target: Target::default(),
             told: None,
             kept: None,
@@ -114,55 +110,64 @@ impl StepPanel {
         self.kept.take()
     }
 
+    /// Where the tables of the tile lie, the first one first.
+    pub fn paths(&self) -> impl Iterator<Item = &DataPathOwned> {
+        self.entries.paths()
+    }
+
     /// A frame of the tile in the room `ui` has; never waits.
     pub fn ui(&mut self, ui: &mut Ui) {
-        for look in self.followed.poll(ui.ctx()) {
-            self.take(look);
-        }
+        self.menu.poll(ui.ctx());
+        self.entries.poll(ui.ctx(), &mut self.view);
         self.open_chosen();
         self.keep_went_on(ui.ctx());
-        self.followed.failed_ui(ui);
-        match &self.shown {
-            Shown::Opening if self.followed.has_failed() => {}
-            Shown::Opening => drop(hint(ui, "Opening…")),
-            Shown::Gone => self.followed.gone_ui(ui),
-            Shown::NoTable => drop(hint(ui, "A step runs on a table, and this entry is none.")),
-            Shown::Table(_, None) => {
-                self.told_ui(ui);
-                if self.is_gone {
-                    notice(ui, Tone::Warn, "The step chosen is not in use any more. Choose one here.");
-                }
-                self.list_ui(ui);
-            }
-            Shown::Table(_, Some(_)) => self.view_ui(ui),
+        self.entries.failed_ui(ui);
+        if self.view.is_some() {
+            self.view_ui(ui);
+            return;
+        }
+        self.entries.left();
+        let is_open = self.entries.tables().is_some();
+        if !is_open && self.entries.count() == 1 {
+            self.entries.alone_ui(ui);
+            return;
+        }
+        self.told_ui(ui);
+        if let Some(why) = &self.unopened {
+            notice(ui, Tone::Warn, why.as_str());
+        }
+        self.entries.ui(ui);
+        self.add_ui(ui);
+        ui.separator();
+        self.list_ui(ui);
+    }
+
+    /// The menu that adds a table before a step is chosen.
+    fn add_ui(&mut self, ui: &mut Ui) {
+        let off = self.entries.off_to_add();
+        let paths: Vec<DataPathOwned> = self.entries.paths().cloned().collect();
+        let help = "Opens the tables of the project. A step that takes several gets the one chosen too.";
+        let chosen = add_table(ui, "Add a table", help, off, |ui| {
+            let off = |path: &DataPathOwned| paths.contains(path).then_some("it is here already.");
+            self.menu.ui(ui, "Adds this table for a step that takes several.", off)
+        });
+        if let Some(path) = chosen {
+            self.entries.add(path, None);
         }
     }
 
-    /// Shows what is new at the path. A program with the network is not run on another table than the one the person chose
-    /// it for.
-    fn take(&mut self, look: Look) {
-        self.shown = match (look, core::mem::replace(&mut self.shown, Shown::Opening)) {
-            (Look::Same, before) => before,
-            (Look::Gone, _) => Shown::Gone,
-            (Look::Other(Opened::Grid(_) | Opened::File(_)), _) => Shown::NoTable,
-            (Look::Other(Opened::Table(rows)), before) => {
-                let table = OpenTable::new(self.followed.at().clone(), rows);
-                let view = match before {
-                    Shown::Table(_, Some(view)) if !view.subject.module.has_network => view.moved_to(table.clone()),
-                    _ => None,
-                };
-                Shown::Table(table, view.map(Box::new))
-            }
-        };
-    }
-
-    /// The steps of the modules in use, each to choose.
+    /// The steps of the modules in use, each to choose where it takes as many tables as are here.
     fn list_ui(&mut self, ui: &mut Ui) {
         let now = ui.input(|input| input.time);
         if self.listed.as_ref().is_none_or(|(at, _)| now - at >= LIST_AGAIN) {
             self.listed = Some((now, (self.modules)()));
         }
         let Some((_, modules)) = &self.listed else { return };
+        let (count, is_open) = (self.entries.count(), self.entries.tables().is_some());
+        let off = |step: &StepInfoOwned| match columns::spread(step, count) {
+            Ok(_) => (!is_open).then(|| "a table is not open, as said above".to_owned()),
+            Err(why) => Some(why),
+        };
         let mut chosen = None;
         ScrollArea::vertical().id_salt("steps").auto_shrink([false; 2]).show(ui, |ui| {
             for module in modules {
@@ -171,7 +176,7 @@ impl StepPanel {
                     let label = sw_panels::shown_name(&step.label);
                     let about = sw_panels::shown(&step.about);
                     ui.horizontal_wrapped(|ui| {
-                        if ui.add(ActionButton::new(label, about.clone())).clicked() {
+                        if ui.add(ActionButton::new(label, about.clone()).disabled_because(off(step))).clicked() {
                             chosen = Some((module.clone(), at));
                         }
                         ui.muted_label(about);
@@ -184,35 +189,42 @@ impl StepPanel {
         }
     }
 
-    /// Opens the view of the step that was chosen before the tile was there.
+    /// Opens the view of the step that was chosen before the tables were there.
     fn open_chosen(&mut self) {
-        if !matches!(self.shown, Shown::Table(_, None)) {
+        if self.view.is_some() || self.entries.tables().is_none() {
             return;
         }
         let Some(name) = self.chosen.take() else { return };
         let modules = (self.modules)();
-        match name.among(&modules) {
-            Some((module, at)) => self.choose(module.clone(), at),
-            None => self.is_gone = true,
+        let Some((module, at)) = name.among(&modules) else {
+            self.unopened = Some("The step chosen is not in use any more. Choose one here.".to_owned());
+            return;
+        };
+        let spread = module.offers.get(at).map(|step| columns::spread(step, self.entries.count()));
+        match spread {
+            Some(Err(why)) => self.unopened = Some(format!("The step chosen does not open: {why}.")),
+            Some(Ok(_)) | None => self.choose(module.clone(), at),
         }
     }
 
     /// Opens the view of the step at `at` of `module`.
     fn choose(&mut self, module: StepModule, at: usize) {
-        let Shown::Table(table, view) = &mut self.shown else { return };
         let Some(step) = module.offers.get(at).map(|step| step.id.clone()) else {
             return;
         };
-        *view = StepView::new(table.clone(), module, at).map(Box::new);
-        (self.told, self.is_gone) = (None, false);
+        let Some(tables) = self.entries.tables() else { return };
+        self.view = StepView::new(tables, module, at).map(Box::new);
+        (self.told, self.unopened) = (None, None);
         self.target = self.free_name(&step);
     }
 
-    /// The name of the table with that of the `step` after it, and a number where that is in use.
+    /// The name of the first table with that of the `step` after it, and a number where that is in use.
     fn free_name(&self, step: &str) -> Target {
-        let store = self.followed.store();
-        let table = self.followed.at().path.0.as_str();
-        let first = format!("{table} {step}");
+        let Some(table) = self.entries.first() else {
+            return Target::default();
+        };
+        let store = table.store();
+        let first = format!("{} {step}", table.at().path.0.as_str());
         let numbered = (2..NAMES_MAX).map(|number| format!("{first} {number}"));
         let free = core::iter::once(first.clone()).chain(numbered).find(|path| store.path_value(path).is_none());
         Target::at(&free.unwrap_or(first), false)
@@ -222,14 +234,14 @@ impl StepPanel {
     fn view_ui(&mut self, ui: &mut Ui) {
         self.target_ui(ui);
         self.told_ui(ui);
-        let Shown::Table(_, slot) = &mut self.shown else { return };
-        let Some(view) = slot else { return };
-        match view.ui(ui, &self.reader) {
+        self.entries.awaited_ui(ui);
+        let Some(view) = &mut self.view else { return };
+        let wish = view.ui_among(ui, &self.reader, Some(&mut self.menu));
+        self.entries.follow(view);
+        match wish {
             Some(StepWish::Keep(made)) => self.keep(&made),
-            Some(StepWish::Close) => {
-                *slot = None;
-                self.listed = None;
-            }
+            Some(StepWish::Add { input, path }) => self.entries.add(path, Some(input)),
+            Some(StepWish::Close) => (self.view, self.listed) = (None, None),
             None => {}
         }
     }
@@ -259,10 +271,12 @@ impl StepPanel {
             self.told = Some(Err("another result is being kept. Wait for it to end.".to_owned()));
             return;
         }
-        match keep::recipe(made).and_then(|recipe| Ok((recipe, self.target.path()?))) {
+        let first = made.inputs.first().map(|input| &input.table).or(self.entries.first().map(Followed::at));
+        let Some(table) = first.cloned() else { return };
+        match keep::recipe(made, &table).and_then(|recipe| Ok((recipe, self.target.path()?))) {
             Ok((recipe, path)) => {
                 let target = (path, self.target.is_replacing);
-                self.keeping.run(keep::run_of(recipe, self.followed.at().clone(), target));
+                self.keeping.run(keep::run_of(recipe, table, target));
             }
             Err(why) => self.told = Some(Err(why)),
         }
@@ -279,11 +293,15 @@ impl StepPanel {
     }
 }
 
-/// A step on an entry in a tile. The layout keeps the entry's path, never the step.
+/// A step on tables in a tile. The layout keeps the paths of the tables, never the step.
 #[derive(Default, Serialize, Deserialize)]
 #[serde(default)]
 pub struct StepWidget {
+    /// The first table; the only one that a layout of an older version has.
     path: Option<String>,
+    /// The further tables.
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    more: Vec<String>,
     /// The step chosen with the click that opened the tile; a layout never has it.
     #[serde(skip)]
     chosen: Option<StepName>,
@@ -297,10 +315,19 @@ pub struct StepWidget {
 }
 
 impl StepWidget {
-    /// A tile for a step on the entry at `path`.
+    /// A tile for a step on the tables at `paths`.
     #[must_use]
-    pub fn of(path: &DataPathOwned) -> Self {
-        Self { path: Some(path.0.to_string()), ..Self::default() }
+    pub fn of(paths: &[DataPathOwned]) -> Self {
+        let mut tile = Self::default();
+        tile.take_paths(paths.iter());
+        tile
+    }
+
+    /// Notes the tables for the layout.
+    fn take_paths<'a>(&mut self, paths: impl Iterator<Item = &'a DataPathOwned>) {
+        let mut paths = paths.map(|path| path.0.to_string());
+        self.path = paths.next();
+        self.more = paths.collect();
     }
 
     /// The same tile, which opens with `step`, that a person just chose.
@@ -310,18 +337,25 @@ impl StepWidget {
     }
 
     fn made(&self, cx: &Context) -> Option<StepPanel> {
-        let path = DataPathOwned(MaxLen::new(self.path.clone()?).ok()?);
+        // the first one decides whether there is a tile; a further one that is no path is left out
+        let first = DataPathOwned(MaxLen::new(self.path.clone()?).ok()?);
+        let more = self
+            .more
+            .iter()
+            .take(TABLES_MAX)
+            .filter_map(|path| MaxLen::new(path.clone()).ok().map(DataPathOwned));
+        let paths = core::iter::once(first).chain(more).collect();
         let api = sw_panels::api(cx, &self.home)?;
         let commands = sw_panels::commands(cx)?;
         let reader = Reader::new(api.runtime().clone(), commands.tasks());
         let modules = move || commands.modules_in_use().steps;
-        Some(StepPanel::new(api, reader, InFront::of(cx)?, modules, path))
+        Some(StepPanel::new(api, reader, InFront::of(cx)?, modules, paths))
     }
 }
 
 impl EntryTile for StepWidget {
     type Panel = StepPanel;
-    const EMPTY: &'static str = "Pick a table on the Data page and click Run a step to open it here";
+    const EMPTY: &'static str = "Pick one table or more on the Data page and click Run a step to open it here";
     const DRAW: fn(&mut StepPanel, &mut Ui) = StepPanel::ui;
     const TAKE_KEPT: fn(&mut StepPanel) -> Option<DataPathOwned> = StepPanel::take_kept;
 
@@ -356,17 +390,21 @@ impl Widget for StepWidget {
     }
 
     fn widget_text(&self) -> WidgetText {
-        let of = |panel: &StepPanel| format!("{TITLE}: {}", name_of(panel.followed.at()));
+        let of = |panel: &StepPanel| format!("{TITLE}: {}", panel.entries.names());
         self.panel.as_ref().map_or_else(|| TITLE.to_owned(), of).into()
     }
 
     fn ui(&mut self, ui: &mut Ui, _cx: &Context, _id: Id) {
         entry_tile::ui(self, ui);
+        if let Some(panel) = self.panel.take() {
+            self.take_paths(panel.paths());
+            self.panel = Some(panel);
+        }
     }
 
     fn frame_spec(&self) -> FrameSpec {
         FrameSpec {
-            about: "A step on a table of the project: the steps there are, or one with its settings and its result.".to_owned(),
+            about: "A step on tables of the project: the steps there are, or one with its settings and its result.".to_owned(),
             ..FrameSpec::default()
         }
     }

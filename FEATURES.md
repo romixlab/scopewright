@@ -370,7 +370,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-14 Modules in one list](features/data/DATA-14-modules-one-list.md): Module programs of every contract stand in one list, and one dialog of the app allows them.
 - 🚧 [DATA-15 Readers of files](features/data/DATA-15-readers-of-files.md): A file is taken in by the reader that knows it, one of the app or a module, after a look at what it holds.
 - 🚧 [DATA-16 Steps on curves](features/data/DATA-16-steps-on-curves.md): Spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands as steps on a table.
-- 🚧 [DATA-17 View of a step](features/data/DATA-17-view-of-a-step.md): A step is tried on a table, with input, what it takes away, result and rest in one plot, following a slider.
+- 🚧 [DATA-17 View of a step](features/data/DATA-17-view-of-a-step.md): A step is tried on one table or several, with input, what it takes away, result and rest in one plot, following a slider.
 - ✅ [DATA-18 Bands and regions in a plot](features/data/DATA-18-bands-and-regions.md): Places, regions and bands are drawn on the axis across of a plot, moved, resized and removed, with undo.
 - 🚧 [DATA-19 Form of a module's settings](features/data/DATA-19-form-of-a-module.md): The settings of any module are a form made from the model it gives, for exports, readers and steps alike.
 - 🚧 [DATA-20 Recipes of steps](features/data/DATA-20-recipes-of-steps.md): Steps on a table in their order, kept in the project, tried and run on any table; a result knows its recipe.
