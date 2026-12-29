@@ -94,14 +94,13 @@ for block in 0..100 { capture.append_samples(hiss, source.next(loud), ()); }   /
 
 A program keeps results as a table of the project. Rows show on the Data page at once; the end of the script finishes it.
 `t.rows(list)` adds many at once, `t.plot("supply", ["current"])` names the columns, and `data.column(t, name)` reads one.
+`data.run_recipe_on_each("smooth", data.tables("sweeps"), "sweeps-all")` runs one on many tables and makes a row for each.
 
 ```rust
 let t = data.table("sweep", [#{ name: "supply", unit: "V" }, #{ name: "current", unit: "mA" }], #{ note: "at 25 °C" });
 t.row(q("3.3 V"), pw0.meter.reading.current);  // or a list, or a map by names; `()` is a missing cell
 t.finish(); t.plot(); let made = data.run_recipe("smooth", t, "sweep-smooth", #{ replace: true });  // waits; the paths of the results
 ```
-
-`data.run_recipe_on_each("smooth", data.tables("sweeps"), "sweeps-all")` runs one on many tables and makes a row for each.
 
 ## Analyses
 
@@ -180,9 +179,8 @@ fn summary(items, count) { [["Sentences", count], ["First", items[0].title]] }
 - `summary` may be left out. Its `items` are the first of the group, up to 256, and `count` is how many it has.
 - An item of a decoder has `title`, `ok`, `bytes`, and its values by name. A chunk of a UART has `data`, a transaction of
   an I2C bus `transfers`. An item of another type has the fields that its table shows, by the names of the columns.
-- `session.looks.choose(track, script)` shows a track by it, `session.looks.clear(track)` ends that.
-  **`session.looks.list()` tells whether it works, and its error.** A look that fails shows the plain fields until its
-  text changes. Look at the result with `picture.take`.
+- `session.looks.choose(track, script)` shows a track by it, `session.looks.clear(track)` ends that. See it with `picture.take`.
+  **`session.looks.list()` tells whether it works, and its error.** A failing look shows the plain fields until its text changes.
 
 ## Bytes
 
