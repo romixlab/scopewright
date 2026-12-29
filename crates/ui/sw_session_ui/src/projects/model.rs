@@ -91,13 +91,14 @@ pub(crate) fn save_to(api: Caller, file: String) -> impl Future<Output = Result<
 /// Opens the project at `path` in a session of its own.
 pub(crate) fn open(api: Caller, path: String) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
     async move {
-        let cx = api.cx();
-        let result = match path_of(&path) {
-            Ok(project) => api.session().open(&cx, project).await.map(drop).map_err(|e| e.to_string()),
-            Err(error) => Err(error),
-        };
+        let result = opened(&api, &path).await;
         Ok(Done::Opened { path, result })
     }
+}
+
+/// Opens the project at `path` in a session of its own; the error says why not.
+pub(crate) async fn opened(api: &Caller, path: &str) -> Result<(), String> {
+    api.session().open(&api.cx(), path_of(path)?).await.map(drop).map_err(|e| e.to_string())
 }
 
 /// Shows the projects folder in the system's file manager.

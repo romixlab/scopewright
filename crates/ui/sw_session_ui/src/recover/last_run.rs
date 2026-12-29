@@ -2,8 +2,8 @@
 //! the bar says meanwhile. A click opens what happened and the projects that were open, each with Open; Got it, or the last of
 //! them opened from here, takes the item away.
 
-use super::model::path_of;
 use crate::notice::{Notice, Reads, poll_reads, send_or_notice};
+use crate::projects::opened;
 use egui::Ui;
 use std::collections::BTreeSet;
 use std::future::Future;
@@ -173,7 +173,13 @@ impl LastRun {
     /// Opens the project at `path`.
     fn send(&mut self, path: &str) {
         let (what, path) = (format!("Open {}", name_of(path)), path.to_owned());
-        let call = move |api| open(api, path.clone());
+        let call = move |api: Caller| {
+            let path = path.clone();
+            async move {
+                let result = opened(&api, &path).await;
+                Ok(Done::Opened { path, result })
+            }
+        };
         send_or_notice(&mut self.feed, &self.api, "session.open", call, what, &mut self.notices);
     }
 
@@ -229,18 +235,6 @@ fn read(api: Caller) -> impl Future<Output = Result<Done, Failed>> + Send + 'sta
         let list = api.session().list(&cx).await?;
         let paths = list.iter().filter_map(|session| session.path.as_ref());
         Ok(Done::Read(paths.map(|path| path.0.as_str().to_owned()).collect()))
-    }
-}
-
-/// Opens the project at `path` in a session of its own.
-fn open(api: Caller, path: String) -> impl Future<Output = Result<Done, Failed>> + Send + 'static {
-    async move {
-        let cx = api.cx();
-        let result = match path_of(&path) {
-            Ok(named) => api.session().open(&cx, named).await.map(drop).map_err(|e| e.to_string()),
-            Err(error) => Err(error),
-        };
-        Ok(Done::Opened { path, result })
     }
 }
 

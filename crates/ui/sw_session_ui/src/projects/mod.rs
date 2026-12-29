@@ -15,6 +15,7 @@ use crate::notice::{Notice, Reads, poll_reads, send_or_notice};
 use crate::open::{NO_DIALOG, Picker};
 use crate::saves::Saves;
 use model::Done;
+pub(crate) use model::opened;
 use name::NameAsk;
 use std::future::Future;
 use std::sync::Arc;
