@@ -14,6 +14,7 @@ use std::sync::Arc;
 use sw_api_types::{SessionTime, TimeRange, TrackRef};
 use sw_can::{FrameDescriber, carrying_frames};
 use sw_capture::{Captures, SessionClock, Tick, TrackHints};
+use sw_data::import::Importer;
 use sw_describe::Describers;
 use sw_export::{ExportError, Modules, Opened, Origin, WriteError, offers, open};
 use sw_project_reader::{Project, Span, Values};
@@ -231,7 +232,7 @@ fn a_sound_of_24_bits_keeps_every_bit_in_32() {
     let samples: [i64; 5] = [0, 1, -1, 8_388_607, -8_388_608];
     Clip { rate: 48_000, bytes: 3 }.wav_channels(&path, 1, &samples).expect("the clip written");
     let captures = session();
-    let clip = take_in(&captures, 1, &path, ("deep.wav", Tick(0))).expect("the clip on a track");
+    let clip = take_in(&Importer::in_place(), &captures, 1, &path, ("deep.wav", Tick(0))).expect("the clip on a track");
     let (run, track) = (clip.run, clip.track);
     let what = asked(TrackRef { run, track }, None, &[]);
     let read = Read::of(open(&captures, &what, &origin(), &Describers::default()).expect("opened"));

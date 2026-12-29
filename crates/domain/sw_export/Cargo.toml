@@ -73,6 +73,8 @@ calamine = { workspace = true }
 eventfull_core = { workspace = true, features = ["std"] }
 sw_i2c = { workspace = true }
 # made projects, and the runs of one
+# its importer that reads a sound file in this process
+sw_data = { workspace = true, features = ["test-support"] }
 sw_py_testkit = { workspace = true }
 sw_sound_import_testkit = { workspace = true }
 sw_sound_testkit = { workspace = true }

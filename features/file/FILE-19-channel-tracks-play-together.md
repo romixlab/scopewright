@@ -20,7 +20,7 @@ code:
   - crates/ui/sw_timeline_ui/src/play/playing.rs
   - crates/ui/sw_timeline_ui/src/sounds.rs
 tests:
-  - crates/domain/sw_sound/tests/it
+  - crates/tests/sw_sound_import_testkit/tests/it
   - crates/domain/sw_video/tests/it/sound.rs
   - crates/ui/sw_timeline_ui/src/play/playing/tests.rs
   - crates/ui/sw_timeline_ui/tests/it/sounds.rs

@@ -13,7 +13,7 @@ code:
 tests:
   - crates/ui/sw_timeline_ui/tests/it/transport.rs
   - crates/product/scopewright/tests/it/transport.rs
-  - crates/domain/sw_sound/tests/it/lane.rs
+  - crates/tests/sw_sound_import_testkit/tests/it/lane.rs
 media:
   - crates/product/scopewright/tests/snapshots/record_panel.png
 related: [TL-376, TL-356, TL-5, TL-233, PLAT-21, PLAT-74]

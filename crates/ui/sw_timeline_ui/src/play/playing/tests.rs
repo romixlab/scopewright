@@ -8,6 +8,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::path::Path;
 use std::sync::Mutex;
 use sw_capture::{Captures, SessionClock};
+use sw_data::import::Importer;
 use sw_session_host::lock::locked;
 use sw_sound::{SoundShape, Wait};
 use sw_sound_import_testkit::take_in;
@@ -58,7 +59,7 @@ fn two_tracks(dir: &Path) -> Captures {
         Clip { rate: RATE, bytes: 2 }
             .wav(&path, &vec![value; seconds * RATE as usize])
             .expect("the clip written");
-        take_in(&captures, run, &path, (&name, Tick(0))).expect("the clip taken in");
+        take_in(&Importer::in_place(), &captures, run, &path, (&name, Tick(0))).expect("the clip taken in");
     }
     captures
 }

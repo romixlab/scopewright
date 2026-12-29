@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_jobs/src/heads.rs
   - crates/ui/sw_timeline_ui/src/head.rs
 tests:
-  - crates/domain/sw_sound/tests/it/spectrogram.rs
+  - crates/tests/sw_sound_import_testkit/tests/it/spectrogram.rs
   - crates/tests/sw_commands_tests/tests/it/spectrogram.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrogram.rs
 ---

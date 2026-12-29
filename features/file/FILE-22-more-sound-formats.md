@@ -12,7 +12,7 @@ code:
 tests:
   - crates/domain/sw_sound_files/tests/it
   - crates/domain/sw_ogg/tests/it/asking.rs
-  - crates/domain/sw_sound/tests/it/files.rs
+  - crates/tests/sw_sound_import_testkit/tests/it/files.rs
   - crates/tests/sw_commands_tests/tests/it/sound_files.rs
   - crates/tests/sw_sound_testkit/src/files.rs
   - crates/tests/sw_sound_testkit/src/asking.rs

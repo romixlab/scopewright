@@ -18,7 +18,7 @@ code:
   - crates/domain/sw_commands/src/memory.rs
   - crates/ui/sw_session_ui/src/open
 tests:
-  - crates/domain/sw_sound/tests/it
+  - crates/tests/sw_sound_import_testkit/tests/it
   - crates/domain/sw_ogg/tests/it
   - fuzz/fuzz_targets/ogg.rs
   - crates/tests/sw_commands_tests/tests/it/sound.rs
@@ -49,7 +49,7 @@ A WAV or FLAC file, or an Ogg file of Opus or Vorbis, opens as a run of tape 1, 
   (`sw_timeline_ui/src/play.rs`).
 - Done: the file's track lists through `capture.tracks`, so an agent gets a `TrackRef` for `find_bursts` and the
   like (`sw_sound/src/track.rs`, `sw_track_reads/src/lib.rs`).
-  Tests: `sw_sound/tests/it`, `sw_commands_tests/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
+  Tests: `sw_sound_import_testkit/tests/it`, `sw_commands_tests/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
 - Done: an opened file is read as a session job outside the tapes' lock, its progress in `session.jobs.list`;
   `session.jobs.cancel` stops it between blocks and drops its run (`sw_commands/src/reading.rs`).
 - Done: `session.tapes.open_file` takes `Spill`. A file whose samples take at least `session.import_spill_bytes`,

@@ -10,7 +10,7 @@ code:
   - crates/ui/sw_timeline_ui/src/play.rs
   - crates/ui/sw_timeline_ui/src/play/edge.rs
 tests:
-  - crates/domain/sw_sound/tests/it/take.rs
+  - crates/tests/sw_sound_import_testkit/tests/it/take.rs
   - crates/ui/sw_timeline_ui/tests/it/play_live.rs
 related: [TL-286, FILE-19, FILE-7, TL-279]
 ---

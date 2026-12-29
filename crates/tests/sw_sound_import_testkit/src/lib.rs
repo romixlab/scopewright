@@ -1,4 +1,4 @@
-//! Sound files on a track of a store, taken in as the app takes them (FILE-2): the app's own reader reads them, in place, and
+//! Sound files on a track of a store, taken in as the app takes them (FILE-2): the app's own reader reads them, by the importer a test gives, and
 //! their samples go on a run with a clock of its own, set where the file starts.
 
 use core::ops::ControlFlow;
@@ -82,29 +82,29 @@ fn read_as() -> ReadAs {
     }
 }
 
-fn looked(file: &mut OnDisk) -> Result<(Looked, FoundSound), Refused> {
-    let looked = Importer::in_place().look(&InUse::own().readers, file, &read_as())?;
+fn looked(importer: &Importer, file: &mut OnDisk) -> Result<(Looked, FoundSound), Refused> {
+    let looked = importer.look(&InUse::own().readers, file, &read_as())?;
     let sound = FoundSound::of(&looked.found)?;
     Ok((looked, sound))
 }
 
-/// What the app's reader finds in the sound file at `path`.
+/// What the app's reader, run by `importer`, finds in the sound file at `path`.
 ///
 /// # Errors
 ///
 /// The file does not open, or the reader does not take it.
-pub fn look(path: &Path) -> Result<FoundSound, Refused> {
-    Ok(looked(&mut OnDisk::open(path)?)?.1)
+pub fn look(importer: &Importer, path: &Path) -> Result<FoundSound, Refused> {
+    Ok(looked(importer, &mut OnDisk::open(path)?)?.1)
 }
 
-/// Takes the sound file at `path` in on a run of `captures` told by `nonce`, its first sample at `at`, and shows it on the
+/// Takes the sound file at `path` in by `importer` on a run of `captures` told by `nonce`, its first sample at `at`, and shows it on the
 /// track named after `name`.
 ///
 /// # Errors
 ///
 /// As [`look`], or its samples do not come or are not stored: nothing of it is there then.
-pub fn take_in(captures: &Captures, nonce: u64, path: &Path, (name, at): (&str, Tick)) -> Result<Taken, Refused> {
-    take_in_while(captures, nonce, path, (name, at), &|_| ControlFlow::Continue(()))
+pub fn take_in(importer: &Importer, captures: &Captures, nonce: u64, path: &Path, (name, at): (&str, Tick)) -> Result<Taken, Refused> {
+    take_in_while(importer, captures, nonce, path, (name, at), &|_| ControlFlow::Continue(()))
 }
 
 /// [`take_in`] while `go`, told the samples written so far, does not break.
@@ -113,6 +113,7 @@ pub fn take_in(captures: &Captures, nonce: u64, path: &Path, (name, at): (&str, 
 ///
 /// As [`take_in`], and when `go` broke.
 pub fn take_in_while(
+    importer: &Importer,
     captures: &Captures,
     nonce: u64,
     path: &Path,
@@ -120,7 +121,7 @@ pub fn take_in_while(
     go: &(dyn Fn(Count<Sample, u64>) -> ControlFlow<()> + Sync),
 ) -> Result<Taken, Refused> {
     let mut file = OnDisk::open(path)?;
-    let (looked, found) = looked(&mut file)?;
+    let (looked, found) = looked(importer, &mut file)?;
     let clock = captures.file_clock(nonce);
     let mut sound = SoundImport::new(captures.store().clone(), &format!("test.{nonce}"), || None);
     let new = NewRun {
@@ -134,7 +135,7 @@ pub fn take_in_while(
     let progress = sound.progress();
     let go = |_| go(progress());
     let recorded = Recorded { read_as: &read_as(), looked: &looked };
-    let rest = Importer::in_place().read_recordings(&InUse::own().readers, &mut file, recorded, &mut sound, &go)?;
+    let rest = importer.read_recordings(&InUse::own().readers, &mut file, recorded, &mut sound, &go)?;
     let written = *sound.written().first().ok_or("the reader gave no recording")?;
     captures.place_file(clock, at)?;
     captures.show(written.run)?;

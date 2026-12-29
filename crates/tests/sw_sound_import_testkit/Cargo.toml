@@ -18,5 +18,21 @@ sw_sound = { workspace = true }
 sw_sound_files = { workspace = true }
 ww_si = { workspace = true, features = ["std"] }
 
+[dev-dependencies]
+# a fake sound card, whose take is read as it records (TL-376)
+eventfull_audio_in = { workspace = true, features = ["fakes"] }
+eventfull_audio_record = { workspace = true }
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_sound = { workspace = true }
+eventfull_store = { workspace = true }
+eventfull_time = { workspace = true, features = ["std"] }
+# its importer that reads in this process: a test has no worker beside it
+sw_data = { workspace = true, features = ["test-support"] }
+sw_describe = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_sound_testkit = { workspace = true }
+tempfile = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+
 [lints]
 workspace = true

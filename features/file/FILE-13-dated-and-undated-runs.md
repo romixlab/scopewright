@@ -18,7 +18,7 @@ code:
   - crates/ui/sw_timeline_ui/src/notes.rs
   - crates/ui/sw_timeline_ui/src/folds.rs
 tests:
-  - crates/domain/sw_sound/tests/it
+  - crates/tests/sw_sound_import_testkit/tests/it
   - crates/tests/sw_commands_tests/tests/it/onto.rs
   - crates/tests/sw_commands_tests/tests/it/record.rs
   - crates/tests/sw_commands_tests/tests/it/moves.rs
@@ -39,7 +39,7 @@ Zero is not a time, so an undated run never lands decades away from dated ones.
   and in a modified time alike (`sw_items::tape::DATED_FROM`, `sw_sound/src/made.rs`,
   `sw_sound_reader/src/start.rs`).
   `session.tapes.file_time` answers none for such a file, `FileTime` refuses it with `Undated`, and a drop on a
-  lane shows "no date" (`sw_commands/src/onto.rs`, `sw_timeline_ui/src/onto.rs`). Tests: `sw_sound/tests/it`,
+  lane shows "no date" (`sw_commands/src/onto.rs`, `sw_timeline_ui/src/onto.rs`). Tests: `sw_sound_import_testkit/tests/it`,
   `sw_commands_tests/tests/it/onto.rs`. A device's run is dated by the host's clock, but not when that clock reads
   before 1981 (`sw_commands/src/session/mod.rs`; test: `sw_commands_tests/tests/it/record.rs`).
 - Done: each file run counts on a clock of its own, set on UTC by an offset where the file starts; a move puts a

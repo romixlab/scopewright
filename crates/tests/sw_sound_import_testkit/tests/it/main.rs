@@ -7,6 +7,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use sw_capture::Captures;
+use sw_data::import::Importer;
 use sw_items::sound::SampleFormat;
 use sw_sound::{FoundSound, MadeSource, SoundError, Stored, TrackSound};
 use sw_sound_import_testkit::{Taken, look, take_in, take_in_while};
@@ -46,7 +47,7 @@ fn saw(bits: u32) -> Vec<i64> {
 /// The clip at `path` taken in on a run of a store in memory; with the track's sound read back.
 fn written(path: &Path) -> (Taken, TrackSound) {
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let opened = take_in(&captures, 1, path, ("clip.wav", START)).expect("the clip taken in");
+    let opened = take_in(&Importer::in_place(), &captures, 1, path, ("clip.wav", START)).expect("the clip taken in");
     let sound = TrackSound::open(&captures, opened.run, opened.track).expect("the track reads as sound");
     (opened, sound)
 }
@@ -132,7 +133,7 @@ fn the_sound_under_a_tick_is_the_files_track_that_holds_it() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = wav(dir.path(), "16.wav", 2, &[0; 1920]);
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let opened = take_in(&captures, 1, &path, ("clip.wav", START)).expect("the clip taken in");
+    let opened = take_in(&Importer::in_place(), &captures, 1, &path, ("clip.wav", START)).expect("the clip taken in");
     let inside = TrackSound::at(&captures, Tick(START.0 + 5_000_000)).expect("a read").expect("the clip is there");
     assert_eq!(inside.track(), opened.track, "the clip's track");
     assert_eq!(inside.span(), opened.span, "its span");
@@ -149,7 +150,7 @@ fn made(path: &Path) -> Option<(Nanos<i64>, MadeSource)> {
 
 /// When the sound file at `path` says it was made by its own header.
 fn header_made(path: &Path) -> Option<(Nanos<i64>, MadeSource)> {
-    look(path).ok().as_ref().and_then(FoundSound::made)
+    look(&Importer::in_place(), path).ok().as_ref().and_then(FoundSound::made)
 }
 
 /// When the sound file at `path` says it was made by a `bext` chunk.
@@ -168,7 +169,7 @@ fn a_broadcast_wav_says_when_it_was_made() {
     assert_eq!(origination(&bwf).map(|t| t.get()), Some(1_797_513_900_000_000_000));
     assert_eq!(origination(&plain), None, "no bext chunk");
     assert_eq!(origination(&dir.path().join("absent.wav")), None);
-    look(&bwf).expect("a file with a bext chunk still reads as sound");
+    look(&Importer::in_place(), &bwf).expect("a file with a bext chunk still reads as sound");
 }
 
 /// Each sound file says when it was made and what says so: a `bext` before an `ICRD`, a FLAC `DATE` tag, else the
@@ -184,11 +185,11 @@ fn a_sound_file_says_when_it_was_made_and_what_says_so() {
     let info = dir.path().join("info.wav");
     clip.wav_created(&info, &[0; 64], "2026-12-17").expect("written");
     assert_eq!(secs(&info), Some((1_797_465_600, MadeSource::ListInfo)), "a date alone at midnight");
-    look(&info).expect("a file with a LIST chunk still reads as sound");
+    look(&Importer::in_place(), &info).expect("a file with a LIST chunk still reads as sound");
     let flac = dir.path().join("dated.flac");
     clip.flac_dated(&flac, &[0; 64], "2026-12-17T13:25:00").expect("written");
     assert_eq!(secs(&flac), Some((1_797_513_900, MadeSource::FlacTag)));
-    look(&flac).expect("a FLAC file with tags still reads as sound");
+    look(&Importer::in_place(), &flac).expect("a FLAC file with tags still reads as sound");
     let plain = wav(dir.path(), "plain.wav", 2, &[0; 64]);
     assert_eq!(secs(&plain).map(|(_, source)| source), Some(MadeSource::Modified));
     assert_eq!(header_made(&plain), None, "no header time");
@@ -257,7 +258,7 @@ fn a_clips_header_says_the_bytes_its_track_takes() {
     Clip { rate: RATE, bytes: 3 }.flac(&wide, &saw(24)).expect("the clip written");
     let wav = wav(dir.path(), "16.wav", 2, &samples);
     for (path, width) in [(&flac, 2), (&wide, 4), (&wav, 2)] {
-        let found = look(path).expect("the clip opens");
+        let found = look(&Importer::in_place(), path).expect("the clip opens");
         assert_eq!(found.samples().map(|n| n.get()), Some(u64::from(SAMPLES)), "{}", path.display());
         assert_eq!(
             found.bytes_as(found.stored()).map(|n| n.get()),
@@ -280,7 +281,7 @@ fn a_file_taken_in_tells_its_progress_and_stops_when_told() {
         told.lock().expect("one thread").push(written.get());
         ControlFlow::Continue(())
     };
-    let taken = take_in_while(&captures, 1, &path, ("clip.flac", START), &note).expect("the clip taken in");
+    let taken = take_in_while(&Importer::in_place(), &captures, 1, &path, ("clip.flac", START), &note).expect("the clip taken in");
     let told = told.into_inner().expect("one thread");
     assert!(told.is_sorted(), "it rises: {told:?}");
     assert!(told.len() > 1, "block by block: {told:?}");
@@ -295,7 +296,7 @@ fn a_file_taken_in_tells_its_progress_and_stops_when_told() {
             ControlFlow::Continue(())
         }
     };
-    let stopped = take_in_while(&captures, 2, &path, ("other.flac", START), &stop);
+    let stopped = take_in_while(&Importer::in_place(), &captures, 2, &path, ("other.flac", START), &stop);
     assert!(stopped.is_err(), "{stopped:?}");
     assert_eq!(captures.store().snapshot().expect("a snapshot").layers.len(), runs, "no track of it");
 }

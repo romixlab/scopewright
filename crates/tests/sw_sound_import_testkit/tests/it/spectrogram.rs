@@ -3,6 +3,7 @@
 use super::{RATE, START, wav};
 use eventfull_store::RunOptions;
 use sw_capture::Captures;
+use sw_data::import::Importer;
 use sw_sound::{EngineKind, SoundError, Spectrogram, SpectrogramSettings, SpectrogramThreads};
 use sw_sound_import_testkit::take_in;
 use ww_si::Count;
@@ -60,7 +61,7 @@ fn a_sine_peaks_at_its_bin_over_batches() {
     let samples = RATE / 8;
     let path = wav(dir.path(), "sine.wav", 2, &sine(samples));
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let clip = take_in(&captures, 1, &path, ("sine.wav", START)).expect("the clip taken in");
+    let clip = take_in(&Importer::in_place(), &captures, 1, &path, ("sine.wav", START)).expect("the clip taken in");
 
     let settings = SpectrogramSettings {
         engine: EngineKind::RustFft,
@@ -100,7 +101,7 @@ fn a_clip_shorter_than_one_frame_shows_an_empty_track_with_a_note() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = wav(dir.path(), "click.wav", 2, &sine(FFT / 4));
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let clip = take_in(&captures, 1, &path, ("click.wav", START)).expect("the clip taken in");
+    let clip = take_in(&Importer::in_place(), &captures, 1, &path, ("click.wav", START)).expect("the clip taken in");
 
     let settings = SpectrogramSettings {
         engine: EngineKind::RustFft,
@@ -130,7 +131,7 @@ fn refused_settings_begin_no_run() {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = wav(dir.path(), "sine.wav", 2, &sine(4096));
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let clip = take_in(&captures, 1, &path, ("sine.wav", START)).expect("the clip taken in");
+    let clip = take_in(&Importer::in_place(), &captures, 1, &path, ("sine.wav", START)).expect("the clip taken in");
     let settings = SpectrogramSettings::stft(1000, 1000);
     let begun = Spectrogram::begin(
         &captures,
@@ -162,7 +163,7 @@ fn sine_on(threads: usize) -> Vec<i16> {
     let dir = tempfile::tempdir().expect("a scratch folder");
     let path = wav(dir.path(), "sine.wav", 2, &sine(RATE / 8));
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let clip = take_in(&captures, 1, &path, ("sine.wav", START)).expect("the clip taken in");
+    let clip = take_in(&Importer::in_place(), &captures, 1, &path, ("sine.wav", START)).expect("the clip taken in");
     let settings = SpectrogramSettings {
         engine: EngineKind::RustFft,
         ..SpectrogramSettings::stft(FFT, FFT / 2)
@@ -197,7 +198,7 @@ fn stereo_peak(channel: u32) -> u32 {
         .wav_channels(&path, 2, &frames)
         .expect("the clip written");
     let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], sw_capture::Tick(0))).expect("a store in memory");
-    let clip = take_in(&captures, 1, &path, ("stereo.wav", START)).expect("the clip taken in");
+    let clip = take_in(&Importer::in_place(), &captures, 1, &path, ("stereo.wav", START)).expect("the clip taken in");
     let settings = SpectrogramSettings {
         engine: EngineKind::RustFft,
         channel,

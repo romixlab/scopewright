@@ -13,7 +13,7 @@ code:
 tests:
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
   - crates/ui/sw_timeline_ui/tests/it/warning.rs
-  - crates/domain/sw_sound/tests/it/spectrogram.rs
+  - crates/tests/sw_sound_import_testkit/tests/it/spectrogram.rs
   - crates/tests/sw_commands_tests/tests/it/spectrogram.rs
 ---
 

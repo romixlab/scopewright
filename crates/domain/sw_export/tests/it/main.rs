@@ -17,6 +17,7 @@ use core::ops::ControlFlow;
 use std::path::{Path, PathBuf};
 use sw_api_types::{SessionTime, TimeRange, TrackRef};
 use sw_capture::{Captures, Tick};
+use sw_data::import::Importer;
 use sw_describe::Describers;
 use sw_export::api::{ColumnOwned, DataOwned, Kind, Role, ShapeOwned, TrackOwned};
 use sw_export::{
@@ -106,7 +107,7 @@ impl Bench {
             .collect();
         Clip { rate: RATE, bytes: 2 }.wav_channels(&path, channels, &samples).expect("the clip written");
         let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
-        let clip = take_in(&captures, 1, &path, ("tones.wav", START)).expect("the clip on a track");
+        let clip = take_in(&Importer::in_place(), &captures, 1, &path, ("tones.wav", START)).expect("the clip on a track");
         let (run, track) = (clip.run, clip.track);
         Self { captures, track: TrackRef { run, track }, dir }
     }

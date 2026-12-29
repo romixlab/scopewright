@@ -9,6 +9,7 @@ use std::num::{NonZeroU16, NonZeroU32};
 use std::path::Path;
 use std::sync::Arc;
 use sw_capture::Captures;
+use sw_data::import::Importer;
 use sw_sound::{LaneSound, Spawn, TimelineMix, endless_patience};
 use sw_sound_import_testkit::take_in;
 use sw_sound_testkit::Clip;
@@ -34,7 +35,7 @@ fn lanes(dir: &Path, files: &[File<'_>]) -> Vec<LaneSound> {
         let clip = Clip { rate: file.rate, bytes: 2 };
         clip.wav_channels(&path, channels, &file.values.repeat(frames)).expect("the clip written");
         let at = Tick(START.0 + file.start_ms * MS);
-        take_in(&captures, run, &path, (file.name, at)).expect("the clip taken in");
+        take_in(&Importer::in_place(), &captures, run, &path, (file.name, at)).expect("the clip taken in");
     }
     LaneSound::all(&captures).expect("a read")
 }

@@ -15,7 +15,7 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/import_undo.rs
   - crates/tests/sw_commands_tests/tests/it/onto.rs
-  - crates/domain/sw_sound/tests/it
+  - crates/tests/sw_sound_import_testkit/tests/it
   - crates/product/scopewright/tests/it/onto.rs
 related: [FILE-10]
 ---
@@ -33,7 +33,7 @@ at a time, or at the time the file says it was made. A new track stays a choice.
   LIST INFO `ICRD`, a FLAC Vorbis comment `DATE`, else the file's modified time, which may be wrong
   (`sw_sound_reader/src/start.rs`, `sw_sound/src/made.rs`).
 - Done: `session.tapes.remove_file_run(run)` takes a file's run off the timeline, so a placed file can be placed again.
-  Undo brings it back, so its bytes stay in the project file. Contract v33. Tests: `sw_commands_tests/tests/it/onto.rs`, `sw_sound/tests/it`.
+  Undo brings it back, so its bytes stay in the project file. Contract v33. Tests: `sw_commands_tests/tests/it/onto.rs`, `sw_sound_import_testkit/tests/it`.
 - Done: a file dragged over a sound lane shows its zones: the lane's body places it at the time under the pointer,
   which a line names; at the lane's end Append, At file time (the time read, with its source and "may be wrong"
   for a modified time) and New track, each with a tooltip (`sw_timeline_ui/src/onto.rs`).

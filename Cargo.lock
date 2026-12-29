@@ -8806,6 +8806,7 @@ dependencies = [
  "sw_api_types",
  "sw_can",
  "sw_capture",
+ "sw_data",
  "sw_data_api",
  "sw_describe",
  "sw_i2c",
@@ -10591,9 +10592,6 @@ dependencies = [
  "sw_describe",
  "sw_items",
  "sw_sound_files",
- "sw_sound_import_testkit",
- "sw_sound_testkit",
- "tempfile",
  "ww_api",
  "ww_si",
  "ww_tape",
@@ -10615,6 +10613,30 @@ dependencies = [
  "symphonia-codec-aac",
  "symphonia-codec-alac",
  "symphonia-core",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_sound_import_testkit"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_audio_in",
+ "eventfull_audio_record",
+ "eventfull_core",
+ "eventfull_sound",
+ "eventfull_store",
+ "eventfull_time",
+ "sw_capture",
+ "sw_data",
+ "sw_describe",
+ "sw_items",
+ "sw_modules",
+ "sw_readers",
+ "sw_sound",
+ "sw_sound_files",
+ "sw_sound_testkit",
+ "tempfile",
  "ww_api",
  "ww_si",
 ]
@@ -10653,19 +10675,6 @@ dependencies = [
  "exact_units",
  "logweaver_marks",
  "sw_devices",
- "ww_si",
-]
-
-[[package]]
-name = "sw_sound_import_testkit"
-version = "0.37.0-beta.2"
-dependencies = [
- "sw_capture",
- "sw_data",
- "sw_modules",
- "sw_readers",
- "sw_sound",
- "sw_sound_files",
  "ww_si",
 ]
 

@@ -17,7 +17,7 @@ code:
 tests:
   - crates/ui/sw_timeline_ui/tests/it/spectrum.rs
   - crates/ui/sw_timeline_ui/tests/it/spectrum_chart.rs
-  - crates/domain/sw_sound/tests/it/spectrum.rs
+  - crates/tests/sw_sound_import_testkit/tests/it/spectrum.rs
 ---
 
 A widget beside the timeline that draws the level of any series of numbers in dB against frequency, on the chart core
@@ -45,4 +45,4 @@ A widget beside the timeline that draws the level of any series of numbers in dB
 - Done: the frequency under the pointer is marked on spectrogram lanes, and that of a lane on the spectrum; a selection
   on a spectrogram means the series it was computed from (`frequency.rs`).
 - Tests: `sw_timeline_ui/tests/it/spectrum_chart.rs` (a picture of each state), `sw_timeline_ui/tests/it/spectrum.rs` (the tone's peak, clearing, Hold; the snapshot `spectrum_of_span`),
-  `sw_sound/tests/it/spectrum.rs` (a span read in part).
+  `sw_sound_import_testkit/tests/it/spectrum.rs` (a span read in part).

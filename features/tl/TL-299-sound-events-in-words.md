@@ -7,7 +7,7 @@ related: [AI-20, DEV-20]
 code:
   - crates/domain/sw_sound/src/event.rs
 tests:
-  - crates/domain/sw_sound/tests/it/events.rs
+  - crates/tests/sw_sound_import_testkit/tests/it/events.rs
   - crates/ui/sw_timeline_ui/tests/it/sound_card.rs
 ---
 
