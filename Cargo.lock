@@ -9775,8 +9775,10 @@ version = "0.37.0-beta.2"
 dependencies = [
  "close_fds",
  "eventfull_module_host",
+ "futures-lite",
  "rustix 1.1.6",
  "tempfile",
+ "tokio",
  "ww_si",
 ]
 

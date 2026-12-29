@@ -61,6 +61,28 @@ impl Group {
         !matches!(child.try_wait(), Ok(None))
     }
 
+    /// Waits until the program has ended, and leaves its number its own. Only the one who holds the program may wait: nobody
+    /// else gives the number back.
+    #[cfg(unix)]
+    pub(crate) fn wait(&self, _child: &mut Child) {
+        use rustix::process::{WaitId, WaitIdOptions, waitid};
+        // not held while it waits, or nobody could end the program
+        let leader = *self.leader.lock().unwrap_or_else(PoisonError::into_inner);
+        if let Some(leader) = leader {
+            let look = WaitIdOptions::EXITED | WaitIdOptions::NOWAIT;
+            // an error says that there is nothing to wait for
+            rustix::io::retry_on_intr(|| waitid(WaitId::Pid(leader), look)).ok();
+        }
+    }
+
+    /// Waits until the program has ended.
+    #[cfg(windows)]
+    #[expect(clippy::unused_self, reason = "Unix alone needs it")]
+    pub(crate) fn wait(&self, child: &mut Child) {
+        // an error says that there is nothing to wait for
+        child.wait().ok();
+    }
+
     /// Ends all of the group and waits for its program, `child`. One that had ended keeps its own status.
     pub(crate) fn end(&self, child: &mut Child) -> io::Result<ExitStatus> {
         #[cfg(unix)]
@@ -84,13 +106,19 @@ impl Group {
         *self.leader.lock().unwrap_or_else(PoisonError::into_inner)
     }
 
-    /// Ends all of the group, unless its program was waited for.
-    #[cfg(target_os = "macos")]
+    /// Ends all of the group without waiting, unless its program was waited for.
+    #[cfg(unix)]
     pub(crate) fn kill(&self) {
         // held meanwhile, so that the number stays that of this program
         let leader = self.leader.lock().unwrap_or_else(PoisonError::into_inner);
         if let Some(leader) = *leader {
             rustix::process::kill_process_group(leader, rustix::process::Signal::KILL).ok();
         }
+    }
+
+    /// Ends all of the group without waiting: they end with their job.
+    #[cfg(windows)]
+    pub(crate) fn kill(&self) {
+        drop(self.job.lock().unwrap_or_else(PoisonError::into_inner).take());
     }
 }

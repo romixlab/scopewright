@@ -3,7 +3,9 @@
 Starts a program of ours over its standard input and output, limits its memory, confines it and ends it.
 
 Layer `foundation`. The host calls `start` and gets a `Running`: its input, its output and, at the end, why it ended.
-The program calls `confine` first and `Confined::limit_memory` once its threads are there. This crate knows neither
+A `Program` is made of a `Running` for a host that must never wait: a thread waits for its end and tells it, and a kill from
+any thread takes the program with all it started. `on_runtime` puts its pipes on a tokio runtime. Both are what the link to
+a module needs. The program calls `confine` first and `Confined::limit_memory` once its threads are there. This crate knows neither
 scripts nor messages. The walls are those of eventfull's module host, `eventfull_module_host`, on every system.
 
 | | Linux | Windows | macOS |
