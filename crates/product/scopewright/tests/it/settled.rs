@@ -18,6 +18,12 @@ pub struct TestSession {
 }
 
 impl TestSession {
+    /// `session`, whose background work runs on `tasks`. It reads files in place, for no worker lies beside a test.
+    fn settled(session: Session, tasks: Arc<SettledTasks>) -> Self {
+        session.commands().use_importer(sw_data::import::Importer::in_place());
+        Self { session, tasks }
+    }
+
     /// [Session::new] on settled tasks.
     pub fn new(name: &str, record: [u8; 16]) -> Self {
         Self::on_clock(name, record, Arc::new(SystemClock::new()))
@@ -27,7 +33,7 @@ impl TestSession {
     pub fn on_clock(name: &str, record: [u8; 16], clock: Arc<dyn Clock>) -> Self {
         let tasks = Arc::new(SettledTasks::new());
         let session = Session::running(name, record, (clock, tasks.clone()));
-        Self { session, tasks }
+        Self::settled(session, tasks)
     }
 
     /// [Session::on_files] on settled tasks.
@@ -39,7 +45,7 @@ impl TestSession {
     pub fn on_files_at(name: &str, record: [u8; 16], place: (PathBuf, Limits), clock: Arc<dyn Clock>) -> Result<Self, ProjectError> {
         let tasks = Arc::new(SettledTasks::new());
         let session = Session::on_files_running(name, record, place, (clock, tasks.clone()))?;
-        Ok(Self { session, tasks })
+        Ok(Self::settled(session, tasks))
     }
 
     /// [Session::on_files] whose work named `held` waits until the test runs it, such as a save; the rest is settled.
@@ -52,7 +58,7 @@ impl TestSession {
         let tasks = Arc::new(SettledTasks::new());
         let holding = Arc::new(HeldTasks::new(held, tasks.clone()));
         let session = Session::on_files_running(name, record, place, (Arc::new(SystemClock::new()), holding.clone()))?;
-        Ok((Self { session, tasks }, holding))
+        Ok((Self::settled(session, tasks), holding))
     }
 
     /// This session on a PC with no sound card, whichever PC the test runs on.

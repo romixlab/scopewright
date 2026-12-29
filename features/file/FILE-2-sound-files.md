@@ -4,7 +4,8 @@ title: Sound files
 status: done
 summary: A WAV, FLAC, Opus or Ogg Vorbis file opens as a run of tape 1 or its own tape, read in pure Rust.
 code:
-  - crates/domain/sw_sound/src/write.rs
+  - crates/domain/sw_sound/src/import
+  - crates/domain/sw_session/src/import.rs
   - crates/domain/sw_sound_files/src/file.rs
   - crates/domain/sw_ogg/src
   - crates/domain/sw_commands/src/sound.rs
@@ -24,18 +25,23 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/ogg.rs
   - crates/ui/sw_timeline_ui/tests/it/sound.rs
   - crates/tests/sw_commands_tests/tests/it/import.rs
+  - crates/tests/sw_commands_tests/tests/it/import_undo.rs
   - crates/product/scopewright/tests/it/import.rs
 related: [PLAT-8, AI-9, FILE-22]
 ---
 
 A WAV or FLAC file, or an Ogg file of Opus or Vorbis, opens as a run of tape 1, or of a tape of its own (PLAT-8), read in pure Rust: no FFmpeg, no C.
 
-- Done: `session.tapes.open_sound` reads the file (`sw_sound_files`, FILE-22) and writes its samples as the file
+- Done: `session.tapes.open_sound` reads the file by the app's reader (FILE-23) and writes its samples as the file
   stores them, 16-bit, 32-bit or float, on a series track of a new run, from the time given or now. The store
-  holds them, so a saved project keeps the sound and producers run on the track (`sw_sound/src/write.rs`,
+  holds them, so a saved project keeps the sound and producers run on the track (`sw_sound/src/import`,
   `sw_commands/src/sound.rs`). The file is written outside the tapes' lock; a recording goes on meanwhile
-  (`sw_session/src/file.rs`). An agent's path reaches as far as `agents.read_anywhere` lets it (AI-9).
+  (`sw_session/src/import.rs`). An agent's path reaches as far as `agents.read_anywhere` lets it (AI-9).
 - Done: such a track reads back as sound at its own rate, for the player (`sw_sound/src/track.rs`).
+- Done: one import is one entry of the history. The run is written withheld from the timeline and is shown with its tape and
+  what replaces it by one `ShowPuts`, so one undo takes all of it away and one redo brings it back. A read that is stopped,
+  fails or ends with the app leaves nothing: its run is taken back at once, or when the project is opened next.
+  Tests: `sw_commands_tests/tests/it/import_undo.rs`, `sw_session/src/import/tests.rs`.
 - Done: the closed run is put over its track, so its lane shows though no writer holds it; removing the tape
   withdraws the put (`sw_capture/src/shown.rs`).
 - Done: the track draws as a waveform lane. Space plays the sound under the cursor through the sound device, the

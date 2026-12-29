@@ -195,7 +195,11 @@ impl Tapes {
         let saved: BTreeSet<RunId> = tape_items(&state).iter().flat_map(|(_, tape)| runs_of(tape)).map(|run| run.run).collect();
         let runs = self.list().iter().flat_map(Tape::runs).map(Run::id);
         let unsaved: Vec<RunId> = runs.filter(|run| !saved.contains(run)).collect();
-        unsaved.into_iter().try_for_each(|run| self.drop_run(run))
+        unsaved.into_iter().try_for_each(|run| self.drop_run(run))?;
+        // an import taken back is no change to keep: a run whose undo a save holds stays for its redo
+        let off = self.off.iter().flat_map(Tape::runs).map(Run::id);
+        let off: Vec<RunId> = off.filter(|run| !saved.contains(run)).collect();
+        off.into_iter().try_for_each(|run| self.drop_off(run))
     }
 
     /// Why `track` does not record at `at`; `None` while it records, before it first did, and where this session does

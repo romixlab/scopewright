@@ -11,6 +11,8 @@ pub const MODULE: &str = "tech.vhrd.scopewright-readers";
 /// The id of the reader of a text with a table.
 pub const CSV: &str = "csv";
 
+pub use sw_sound_reader::{FILES as SOUND, RAW as SOUND_RAW};
+
 pub use csv::{
     CsvColumn, CsvColumnOwned, CsvDecimal, CsvEncoding, CsvKind, CsvLine, CsvQuote, CsvRole, CsvRoleOwned, CsvSeparator, CsvSettings,
     CsvSettingsOwned,

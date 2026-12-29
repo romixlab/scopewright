@@ -18,15 +18,10 @@ use ww_si::Nanos;
 
 const _: () = assert!(NAME_MAX == TAPE_NAME_MAX, "a stored tape's name holds every name the session gives");
 
-/// Puts `tape` as the project's item, its own when it has one, else a new one. Returns the item's id.
-pub(crate) fn put(captures: &Captures, tape: &Tape) -> Result<EntryRef, TapeError> {
-    put_payload(captures, tape.item(), payload(tape)?)
-}
-
-/// `tape` as the payload of its item.
-fn payload(tape: &Tape) -> Result<TypedItemOwned, TapeError> {
-    let runs: Vec<&Run> = tape.runs().iter().collect();
-    payload_of(Parts { id: tape.id(), name: tape.name(), gathers: tape.gathers() }, &runs)
+/// Puts `tape` as the project's item, its own when it has one, else a new one, which lists `runs`. Returns the item's id.
+pub(crate) fn put(captures: &Captures, tape: &Tape, runs: &[&Run]) -> Result<EntryRef, TapeError> {
+    let parts = Parts { id: tape.id(), name: tape.name(), gathers: tape.gathers() };
+    put_payload(captures, tape.item(), payload_of(parts, runs)?)
 }
 
 /// What a stored tape holds besides its runs.
@@ -47,17 +42,15 @@ pub(crate) fn payload_of(parts: Parts<'_>, runs: &[&Run]) -> Result<TypedItemOwn
 }
 
 /// The tapes the project stores, oldest first, each with the runs the project still holds. An item that does not
-/// decode, as one of a later revision, is left out.
-pub(crate) fn load(captures: &Captures) -> Result<Vec<Tape>, TapeError> {
+/// decode, as one of a later revision, is left out. The runs the project keeps off its timeline come apart, each on a tape
+/// like the one that lists it ([crate::off]).
+pub(crate) fn load(captures: &Captures) -> Result<(Vec<Tape>, Vec<Tape>), TapeError> {
     let state = captures.store().project().state();
     let found = tape_items(&state);
-    if found.len() > sw_session_api::TAPES_MAX {
-        return Err(TapeError::TooMany { max: sw_session_api::TAPES_MAX });
-    }
     // A tape of w1.3 has no id: it takes the next one no tape of w1.4 holds.
     let mut next = found.iter().filter_map(|(_, tape)| tape.id).max().unwrap_or(0);
     let mut taken = std::collections::BTreeSet::new();
-    let mut tapes = Vec::new();
+    let (mut tapes, mut off) = (Vec::new(), Vec::new());
     for (item, found) in found {
         let id = if let Some(id) = found.id.filter(|id| taken.insert(*id)) {
             id
@@ -67,21 +60,31 @@ pub(crate) fn load(captures: &Captures) -> Result<Vec<Tape>, TapeError> {
         };
         let listed = runs_of(&found);
         let mut tape = Tape::new(TapeId(id), found.name.clone(), found.gathers);
+        let mut away = Tape::new(TapeId(id), found.name.clone(), found.gathers);
         for run in listed {
             if let Some(mut run) = closed_run(captures, &state, &run)? {
                 (run.file, run.dated) = file_of(&found, run.id());
-                tape.push(run);
+                if sw_capture::is_taken_off(&state, run.id()) {
+                    // listed the newest first
+                    away.runs.insert(0, run);
+                } else {
+                    tape.push(run);
+                }
             }
         }
-        if tape.runs.is_empty() {
-            continue;
+        for (mut tape, tapes) in [(tape, &mut tapes), (away, &mut off)] {
+            if !tape.runs.is_empty() {
+                tape.item = Some(item);
+                tape.stored = true;
+                tapes.push(tape);
+            }
         }
-        tape.item = Some(item);
-        tape.stored = true;
-        tapes.push(tape);
+    }
+    if tapes.len() > sw_session_api::TAPES_MAX {
+        return Err(TapeError::TooMany { max: sw_session_api::TAPES_MAX });
     }
     tapes.sort_by_key(Tape::start);
-    Ok(tapes)
+    Ok((tapes, off))
 }
 
 /// The tapes the project's items hold, by item id.

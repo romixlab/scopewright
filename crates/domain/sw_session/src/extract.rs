@@ -4,6 +4,7 @@
 
 use crate::item::item as user_item;
 use crate::items::{ArgumentError, Editor, ItemError};
+use crate::off;
 use crate::run::Run;
 use crate::stored::{self, Parts};
 use crate::tape::Tape;
@@ -55,7 +56,7 @@ impl Tapes {
         let mut left = Vec::new();
         for tape in self.tapes.iter().filter(|tape| tape.runs.iter().any(|run| runs.contains(&run.id()))) {
             let item = tape.item().expect("every tape was put");
-            let stay: Vec<&Run> = tape.runs.iter().filter(|run| !runs.contains(&run.id())).collect();
+            let stay = off::listed(&tape.runs, off::of(&self.off, tape.id()), |run| !runs.contains(&run.id()));
             left.push(if stay.is_empty() {
                 ItemEditOwned::Delete(DeleteItem { id: item })
             } else {
@@ -89,7 +90,9 @@ impl Tapes {
             if !tracks.is_subset(&held.tracks) {
                 return Err(ItemError::Tape(TapeError::Unknown));
             }
-            if held.tracks != *tracks {
+            // the store's own tracks go with their run
+            let own = self.captures().store().own_tracks(*run).map_err(ItemError::Store)?;
+            if held.tracks.difference(&own).ne(tracks.difference(&own)) {
                 return Err(ItemError::Tape(TapeError::PartOfRun));
             }
         }
@@ -103,7 +106,8 @@ impl Tapes {
         let before = self.layout();
         let state = self.captures().store().project().state();
         let items = stored::tape_items(&state);
-        let (mut shells, mut pool, origin) = self.emptied();
+        let (mut shells, mut pool, mut origin) = self.emptied();
+        self.settle_off(&state, &mut shells, (&mut pool, &mut origin));
         let mut tapes = Vec::new();
         for (item, found) in &items {
             let mut tape = match shells.iter().position(|shell| shell.item() == Some(*item)) {
@@ -121,6 +125,9 @@ impl Tapes {
         }
         tapes.append(&mut shells);
         self.leave(&mut tapes, pool, &origin);
+        for tape in tapes.iter().filter(|tape| tape.runs.is_empty()) {
+            self.keep_shell(tape);
+        }
         tapes.retain(|tape| !tape.runs.is_empty());
         for tape in &mut tapes {
             tape.runs.sort_by_key(Run::start);

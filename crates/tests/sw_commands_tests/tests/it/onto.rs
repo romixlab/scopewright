@@ -14,14 +14,14 @@ use sw_sound_testkit::Clip;
 use ww_si::Nanos;
 
 /// The sound track of `run`.
-fn track_of(bench: &Bench, run: RunId) -> TrackRef {
+pub(crate) fn track_of(bench: &Bench, run: RunId) -> TrackRef {
     let captures = bench.commands.captures();
     let (track, _) = sw_sound::sound_track(captures.store(), run).expect("readable").expect("a sound track");
     TrackRef { run, track }
 }
 
 /// Places the sound `file` onto `track` from `start` and lets it be read.
-async fn onto(bench: &Bench, file: &str, track: TrackRef, start: OntoStart) -> TapeRun {
+pub(crate) async fn onto(bench: &Bench, file: &str, track: TrackRef, start: OntoStart) -> TapeRun {
     let reply = bench
         .served
         .session()
@@ -35,7 +35,7 @@ async fn onto(bench: &Bench, file: &str, track: TrackRef, start: OntoStart) -> T
 }
 
 /// The runs `track` shows, oldest first.
-fn layers(bench: &Bench, track: TrackId) -> Vec<RunId> {
+pub(crate) fn layers(bench: &Bench, track: TrackId) -> Vec<RunId> {
     let snap = bench.commands.captures().store().snapshot().expect("a snapshot");
     snap.layers(track).iter().map(|layer| layer.run).collect()
 }

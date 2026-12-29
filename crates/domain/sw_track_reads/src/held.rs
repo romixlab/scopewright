@@ -149,7 +149,9 @@ impl Held {
         let computed_from = self.inputs_of(run.id);
         let names = self.store.clock_names();
         let mut found: Vec<(u8, Found)> = Vec::with_capacity(described.tracks.len());
-        for def in described.tracks.values() {
+        // the numbers of a feed beside the track it filled, which the store reads for itself
+        let own: BTreeSet<TrackId> = described.own_tracks().collect();
+        for def in described.tracks.values().filter(|def| !own.contains(&track_def_id(def))) {
             let api = api_of(def, &described.bundles, &mut run.apis);
             let source = api.as_ref().and_then(|api| match DeviceSource::stored(def, Arc::clone(api)) {
                 Ok(source) => source,

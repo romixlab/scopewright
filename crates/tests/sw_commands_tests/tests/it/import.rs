@@ -141,5 +141,5 @@ async fn a_cancelled_read_drops_its_run() {
     assert_eq!(bench.ended(opened.job).await, JobStateOwned::Cancelled);
     assert!(session.tapes().list(&cx).await.expect("the tapes").is_empty(), "no tape for the file");
     let state = bench.commands.captures().store().project().state();
-    assert!(state.runs.get(&opened.run).is_some_and(|run| run.hidden), "its run is dropped");
+    assert!(state.runs.get(&opened.run).is_none_or(|run| run.hidden), "nothing of its run stays");
 }

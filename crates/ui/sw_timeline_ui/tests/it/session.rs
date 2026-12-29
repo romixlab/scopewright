@@ -43,6 +43,8 @@ impl TestSession {
     /// `commands`, whose background work runs on `tasks`, such as a testkit's bench.
     pub(crate) fn settled(commands: Commands, tasks: Arc<SettledTasks>) -> Self {
         commands.set_app_version(APP_VERSION);
+        // no worker lies beside a test
+        commands.use_importer(sw_data::import::Importer::in_place());
         Self { commands, tasks }
     }
 

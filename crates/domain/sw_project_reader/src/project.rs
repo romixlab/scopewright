@@ -355,7 +355,10 @@ fn on_no_tape(store: &Store, on_tapes: &BTreeSet<RunId>) -> Vec<Facts> {
         let is_open = store.is_run_open(id);
         let name = match store.described(id) {
             Ok(described) if is_backfill(&described) => return None,
-            Ok(described) => described.tracks.values().next().map(|def| def.label.clone()),
+            Ok(described) => {
+                let own: BTreeSet<_> = described.own_tracks().collect();
+                described.tracks.values().find(|def| !own.contains(&track_def_id(def))).map(|def| def.label.clone())
+            }
             // its tracks say why they do not read
             Err(_) => Some(UNREAD.to_owned()),
         };

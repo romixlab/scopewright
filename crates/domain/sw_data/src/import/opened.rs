@@ -70,7 +70,7 @@ pub struct FileVersion {
 }
 
 /// What a file holds, before anything of it is taken in.
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, PartialEq)]
 pub struct Looked {
     /// The parts, the notes, and what would be left out, as the reader says it.
     pub found: FoundOwned,

@@ -128,33 +128,6 @@ impl Tapes {
         })
     }
 
-    /// Begins the copy of file run `of` written anew (FILE-10), as [Self::begin_file] begins a file's run. It counts on
-    /// the clock of `of`, so it stands where `of` stands, a move during the writing included; a run of a file opened
-    /// before its run had a clock of its own gets one, its tick 0 at `at`.
-    ///
-    /// # Errors
-    ///
-    /// [TapeError::Unknown] for a run the session does not hold, else as [Self::begin_file].
-    pub fn begin_copy(&mut self, of: RunId, joins: &Joins, source: Option<TypedItemOwned>, at: SessionTime) -> Result<FileRun, TapeError> {
-        let (_, run) = self.run(of).ok_or(TapeError::Unknown)?;
-        let clock = run.place().clock;
-        if run.kind() != RunKind::File || !self.captures().is_file_clock(clock).map_err(|e| TapeError::Capture(e.into()))? {
-            return self.begin_file(joins, source, at);
-        }
-        self.room_for(joins)?;
-        let nonce = self.take_nonce();
-        let capture = self.captures().begin_file(nonce, clock, source).map_err(TapeError::Capture)?;
-        Ok(FileRun {
-            capture,
-            clock,
-            placed: false,
-            captures: self.captures().clone(),
-            file: None,
-            dated: None,
-            layer_of: None,
-        })
-    }
-
     /// Closes the run of a file, written over `span` of its own clock, shows it over its tracks, and adds it to the
     /// tape `joins` names as a run of kind [RunKind::File]. The current run stays current, and a recording goes on.
     ///
@@ -226,68 +199,6 @@ impl Tapes {
         }
         .map_err(TapeError::Capture)?;
         file_run(self.captures(), (id, clock), span)
-    }
-
-    /// Puts each copy of `copies`, a file run written anew over the span given of its own clock, in the place of the
-    /// run it names on its tape, and drops that run (FILE-10). A copy keeps the file's name of the run it replaces, and
-    /// shows as [Self::add_file] shows a run: over its own span on the track [FileRun::layer_of] names, else over every
-    /// track it holds. Returns the copies' places, in the order given.
-    ///
-    /// # Errors
-    ///
-    /// [TapeError::Unknown] for a run named that the session does not hold or that no file wrote, [TapeError::Moved]
-    /// when another project opened since [Self::begin_file]: no run is replaced then, and every copy is dropped.
-    /// [TapeError::Capture] when a copy does not close or cannot be shown, or the store does not drop a run.
-    pub fn replace_file_runs(&mut self, copies: Vec<(RunId, FileRun, TickSpan)>) -> Result<Vec<TapeRun>, TapeError> {
-        let refused = copies.iter().find_map(|(old, new, _)| match self.run(*old) {
-            _ if !Arc::ptr_eq(new.captures.store(), self.captures().store()) => Some(TapeError::Moved),
-            Some((_, held)) if held.kind() == RunKind::File => None,
-            _ => Some(TapeError::Unknown),
-        });
-        if let Some(refused) = refused {
-            for (_, new, _) in copies {
-                if let Err(error) = new.abort() {
-                    left(&error);
-                }
-            }
-            return Err(refused);
-        }
-        copies.into_iter().map(|(old, new, span)| self.replace_checked(old, new, span)).collect()
-    }
-
-    /// Puts `new`, written over `span` of its own clock, in the place of file run `old`, which the session holds, as
-    /// [Self::replace_file_runs] does.
-    fn replace_checked(&mut self, old: RunId, new: FileRun, span: TickSpan) -> Result<TapeRun, TapeError> {
-        let (at, nth) = self.locate(old).expect("checked by the caller");
-        let (_, held) = self.run(old).expect("checked by the caller");
-        let (file, dated) = (held.file.clone(), held.dated);
-        let FileRun { capture, clock, layer_of, .. } = new;
-        let id = capture.id();
-        capture.close().map_err(TapeError::Capture)?;
-        let mut copy = self.shown_file((id, clock), layer_of, span)?;
-        copy.file = file;
-        copy.dated = dated;
-        let tape = self.tapes.get_mut(at).expect("located");
-        let slot = tape.runs.get_mut(nth).expect("located");
-        let dropped = core::mem::replace(slot, copy);
-        tape.stored = false;
-        let placed = TapeRun { tape: tape.id(), run: id };
-        self.moved.tapes = true;
-        dropped.drop_from(self.captures(), "the run was written anew").map_err(TapeError::Capture)?;
-        Ok(placed)
-    }
-
-    /// Removes run `run` of a file from its tape and its lane (FILE-4); a tape left without runs goes with its item.
-    ///
-    /// # Errors
-    ///
-    /// [TapeError::Unknown] for a run the session does not hold or that no file wrote, [TapeError::Capture] when the
-    /// store does not drop it.
-    pub fn remove_file_run(&mut self, run: RunId) -> Result<(), TapeError> {
-        match self.run(run) {
-            Some((_, held)) if held.kind() == RunKind::File => self.drop_run(run),
-            _ => Err(TapeError::Unknown),
-        }
     }
 
     /// Moves file runs `runs` as one group, the earliest to start at `start` and the others keeping their distance to
@@ -446,49 +357,6 @@ mod tests {
         assert_eq!(tapes.captures().placement().shift(clock), None, "its clock's place taken back");
         let state = tapes.captures().store().project().state();
         assert!(state.runs.get(&id).is_some_and(|run| run.hidden), "the run is hidden");
-    }
-
-    #[test]
-    fn a_file_run_written_anew_takes_the_place_of_the_old_one() {
-        let mut tapes = tapes();
-        let mut run = tapes.begin_file(&Joins::Gathering, None, at(10)).expect("begun");
-        run.name(ww_api::prelude::MaxLen::new("a.wav".to_owned()).expect("short"));
-        let old = tapes.add_file(run, Joins::Gathering, own(20)).expect("added").run;
-        let run = tapes.begin_file(&Joins::Gathering, None, at(40)).expect("begun");
-        let next = tapes.add_file(run, Joins::Gathering, own(10)).expect("added").run;
-        let copy = tapes.begin_file(&Joins::Gathering, None, at(10)).expect("begun");
-        let placed = tapes.replace_file_runs(vec![(old, copy, own(20))]).expect("replaced");
-        let [placed] = placed.as_slice() else {
-            panic!("one copy placed: {placed:?}")
-        };
-        let placed = placed.run;
-        let tape = tapes.list().first().expect("one tape");
-        let runs: Vec<_> = tape.runs().iter().map(|run| (run.id(), run.start(), run.end(), run.file())).collect();
-        assert_eq!(
-            runs,
-            [(placed, at(10), Some(at(30)), Some("a.wav")), (next, at(40), Some(at(50)), None)],
-            "in its place"
-        );
-        let state = tapes.captures().store().project().state();
-        assert!(state.runs.get(&old).is_some_and(|run| run.hidden), "the old run is hidden");
-    }
-
-    #[test]
-    fn copies_of_file_runs_replace_all_or_none() {
-        let mut tapes = tapes();
-        let run = tapes.begin_file(&Joins::Gathering, None, at(10)).expect("begun");
-        let kept = tapes.add_file(run, Joins::Gathering, own(20)).expect("added").run;
-        let copies = [kept, RunId { record: [9; 16], nonce: 9 }]
-            .map(|old| (old, tapes.begin_file(&Joins::Gathering, None, at(10)).expect("begun"), own(20)));
-        let refused = tapes.replace_file_runs(copies.into());
-        assert!(
-            matches!(refused, Err(TapeError::Unknown)),
-            "a run the session does not hold is refused: {refused:?}"
-        );
-        let runs: Vec<_> = tapes.list().iter().flat_map(|tape| tape.runs().iter().map(crate::Run::id)).collect();
-        assert_eq!(runs, [kept], "the run held is kept");
-        let state = tapes.captures().store().project().state();
-        assert!(state.runs.get(&kept).is_some_and(|run| !run.hidden), "and shown");
     }
 
     #[test]

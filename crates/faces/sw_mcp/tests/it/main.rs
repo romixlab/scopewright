@@ -126,6 +126,8 @@ impl Bench {
         let clock = Arc::new(TokioClock { zero: Instant::now(), runtime: tokio::runtime::Handle::current() });
         let actors = Actors::new("roman", Settings::default(), clock.now()).expect("the person joins");
         let commands = make(Arc::new(actors), clock);
+        // no worker lies beside a test
+        commands.use_importer(sw_data::import::Importer::in_place());
         commands.use_scripts(Arc::new(Rhai), ScriptsSettings::default());
         let device = Arc::new(FakePortwright::new());
         commands.mount("pw0", device.clone()).expect("pw0 is a role");

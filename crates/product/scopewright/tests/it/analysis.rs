@@ -49,7 +49,7 @@ fn clicks(session: &Session, dir: &std::path::Path) -> TrackRef {
     assert_eq!(ended(session, opened.job), JobStateOwned::Done, "the clip is read");
     let run = opened.run;
     let described = session.commands().captures().store().described(run).expect("described");
-    let def = described.tracks.values().next().expect("a sound track");
+    let def = described.tracks.values().find(|def| sw_sound::is_sound(def)).expect("a sound track");
     TrackRef {
         run,
         track: sw_capture::eventfull_store::describe::track_def_id(def),

@@ -104,6 +104,8 @@ impl Bench {
         };
         actors.join(AGENT, &agent, clock.now()).expect("the agent joins");
         let commands = make(Arc::new(actors), clock);
+        // no worker lies beside a test
+        commands.use_importer(sw_data::import::Importer::in_place());
         commands.use_scripts(Arc::new(Rhai), settings);
         let mock = MockPortwright::start();
         commands.mount("pw0", mock.api()).expect("pw0 is a role");

@@ -8,6 +8,7 @@ mod names;
 mod on_pc;
 mod outside;
 mod readers;
+mod recordings;
 mod served;
 mod settings;
 mod tables;

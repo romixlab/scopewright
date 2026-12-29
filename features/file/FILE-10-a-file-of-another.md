@@ -4,7 +4,7 @@ title: A file of another sample type joins a track whole
 status: done
 summary: "A 32-bit file placed onto a 16-bit track hid the older run behind \"holds samples of another shape\"."
 code:
-  - crates/domain/sw_sound/src/write.rs
+  - crates/domain/sw_sound/src/import/copy.rs
   - crates/domain/sw_sound/src/widen.rs
   - crates/domain/sw_commands/src/reading.rs
   - crates/domain/sw_session/src/file.rs
@@ -18,10 +18,10 @@ Its spectrogram showed in pieces. Now the file and the track go to the narrowest
 and 32-bit integers to 32-bit integers, 16-bit integers and 32-bit floats to 32-bit floats, 32-bit integers and floats
 to 64-bit floats. No sample loses a bit.
 
-- Done: `sw_sound::Stored::holding` picks the type; `write_paced` widens a narrower file exactly, and `rewrite`
-  writes a track's earlier runs anew as the wider type (`sw_sound/src/write.rs`, `widen.rs`). The read job writes
-  the copies, then puts them in the places of the runs, each over its own span, together with the new run under
-  one lock (`sw_commands/src/reading.rs`, `sw_session/src/file.rs` `replace_file_runs`). Each analysis lane
+- Done: `sw_sound::Stored::holding` picks the type; the import widens a narrower file exactly, and a copy
+  writes a track's earlier runs anew as the wider type (`sw_sound/src/import`, `widen.rs`). The read job writes
+  the copies, then puts them in the places of the runs, each over its own span, together with the new run in
+  one entry of the history (`sw_commands/src/reading.rs`, `sw_session/src/import.rs`). Undo brings the earlier runs back. Each analysis lane
   computes its part over a copy anew. The bytes of a replaced run stay in the project file.
 - Done: `onto_tracks` says per track how the file widens it (`Widening`), and the import dialog shows it under the
   track before the import starts: "the track becomes 32-bit; its 2 earlier runs are rewritten (+4.0 MiB)"

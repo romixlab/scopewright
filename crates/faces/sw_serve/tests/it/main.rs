@@ -46,6 +46,8 @@ impl Bench {
         let clock = Arc::new(SystemClock::new());
         let actors = Actors::new("person", Settings::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [7; 16]);
+        // no worker lies beside a test
+        commands.use_importer(sw_data::import::Importer::in_place());
         let device = Arc::new(FakePortwright::new());
         commands.mount("pw0", device.clone()).expect("pw0 is a role");
         let folder = tempfile::tempdir().expect("a scratch folder");

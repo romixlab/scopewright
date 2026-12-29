@@ -56,15 +56,24 @@ fn open_sound(
     (at, spill): (Option<SessionTime>, Spill),
 ) -> Result<FileOpened, CallError<SessionError>> {
     let found = sound::find(process, cx, path)?;
+    let session = process.session(cx)?;
     let asks = found.bytes >= locked(&process.tape_settings).import_spill_bytes;
-    if spill == Spill::Ask && asks && memory::can_spill(&*process.session(cx)?) {
+    if spill == Spill::Ask && asks && memory::can_spill(&session) {
         return Ok(FileOpened::SpillAsked { bytes: found.bytes });
     }
     let start = match at {
         Some(at) => sound::Start::undated(at),
-        None => sound::made_or_now(process, cx, &found.file)?,
+        None => sound::made_or_now(process, cx, &found)?,
     };
-    sound::read(process, cx, found, (start, sound::Placing::Gathering, spill), "session.tapes.open_file").map(FileOpened::Sound)
+    let who = session.who(cx)?;
+    sound::read(
+        process,
+        (&session, who),
+        found,
+        (start, sound::Placing::Gathering, spill),
+        "session.tapes.open_file",
+    )
+    .map(FileOpened::Sound)
 }
 
 #[cfg(test)]

@@ -92,6 +92,8 @@ sw_devices_api = { workspace = true, features = ["std"] }
 sw_fake_device = { workspace = true }
 # the folders of a session on disk, for the band's Save of a project opened from its file (TL-242)
 sw_paths = { workspace = true }
+# a file is read in place: no worker lies beside a test
+sw_data = { workspace = true, features = ["test-support"] }
 sw_i2c = { workspace = true }
 # an events track a test writes and seals itself (TL-330)
 sw_items = { workspace = true }

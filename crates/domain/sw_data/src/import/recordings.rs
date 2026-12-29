@@ -141,6 +141,9 @@ fn pour<S: RecordingSink>(
 }
 
 /// The feed of `readers`, one for as long as they live.
+///
+/// That of the readers in place has no timer: where the app has threads, the one that waits looks at the stop by itself many
+/// times a second, also while the disk is stuck.
 fn link_to(readers: &OwnReaders) -> FeedLink<'_> {
     match readers {
         #[cfg(not(target_arch = "wasm32"))]

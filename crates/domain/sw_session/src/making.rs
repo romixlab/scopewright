@@ -6,6 +6,7 @@ use crate::items::{Editor, ItemError};
 #[cfg(doc)]
 use crate::made::Unfit;
 use crate::made::{MadeError, MadePayload, MadeRun, MadeSamples, MadeTrack, MadeTracks, NewMade};
+use crate::off;
 use crate::run::{Run, RunKind};
 use crate::stored::{self, Parts};
 use crate::tape_error::TapeError;
@@ -71,7 +72,7 @@ impl Tapes {
     /// Puts the item of the tape of `at`, which lists its runs, as an entry of `by`.
     fn list_made(&mut self, by: Editor<'_>, at: TapeRun) -> Result<EntryRef, ItemError> {
         let tape = self.tape(at.tape).expect("the run was placed on it");
-        let runs: Vec<&Run> = tape.runs().iter().collect();
+        let runs = off::listed(tape.runs(), off::of(&self.off, at.tape), |_| true);
         let parts = Parts { id: tape.id(), name: tape.name(), gathers: tape.gathers() };
         let payload = stored::payload_of(parts, &runs).map_err(ItemError::Tape)?;
         let mut item = tape.item();

@@ -24,6 +24,7 @@ mod extract;
 mod file;
 #[cfg(test)]
 mod fixtures;
+mod import;
 mod item;
 mod items;
 mod layout;
@@ -33,6 +34,7 @@ mod made_blocks;
 mod made_series;
 mod made_values;
 mod making;
+mod off;
 mod old_scripts;
 pub mod recipes;
 mod record;
@@ -62,6 +64,7 @@ pub use describe::ActDescriber;
 pub use extent::RunsExtent;
 pub use extract::Extracted;
 pub use file::{FileRun, Recorded};
+pub use import::{Arrived, FileImport, Import, ImportRun, Shown};
 pub use items::{
     ArgumentError, Child, Editor, EntryEdit, EntryShown, ItemError, MarkSpot, MarkerShown, Placed, TakeBackError, ThreadError, markers,
 };

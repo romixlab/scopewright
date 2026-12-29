@@ -38,6 +38,10 @@ eventfull_step_module = { workspace = true }
 eventfull_table_program = { workspace = true }
 
 [dev-dependencies]
+# an import that did not end, and the readers served over pipes as the worker serves them
+eventfull_feed_store = { workspace = true }
+eventfull_table_program = { workspace = true }
+sw_readers = { workspace = true }
 eventfull_module_api = { workspace = true, features = ["std"] }
 # a sound card that a test feeds
 eventfull_audio_in = { workspace = true, features = ["fakes"] }

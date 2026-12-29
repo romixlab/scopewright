@@ -422,6 +422,8 @@ pub(crate) fn opened(
         references_inside(&captures, &[places, &[project_file::files_dir(&saved.file)]].concat())?;
     }
     let tapes = Tapes::stored(captures, record).map_err(tape_error)?;
+    // what a crash in the middle of an import left
+    tapes.take_back_left_over();
     project.keep_in(saved, read_only)?;
     Ok((tapes, project))
 }

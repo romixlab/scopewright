@@ -54,7 +54,7 @@ pub struct TapesMoved {
 
 /// The tapes of one session, and the run being written.
 pub struct Tapes {
-    captures: Captures,
+    pub(crate) captures: Captures,
     /// Nonce of the next run: the session's own, so two sessions in one store never meet.
     next_nonce: u64,
     pub(crate) tapes: Vec<Tape>,
@@ -80,6 +80,10 @@ pub struct Tapes {
     pub(crate) clips: std::collections::BTreeMap<RunId, crate::tape::ClipRun>,
     /// What scripts and agents added to the session ([Self::count_added], SCR-1).
     pub(crate) added: crate::added::Added,
+    /// The tapes of the runs kept off the timeline, each with those alone ([crate::off]).
+    pub(crate) off: Vec<Tape>,
+    /// The imports that write into the store.
+    pub(crate) running: crate::import::Running,
 }
 
 impl core::fmt::Debug for Tapes {
@@ -111,6 +115,8 @@ impl Tapes {
             aside: Vec::new(),
             clips: std::collections::BTreeMap::new(),
             added: crate::added::Added::default(),
+            off: Vec::new(),
+            running: crate::import::Running::default(),
         }
     }
 
@@ -120,15 +126,16 @@ impl Tapes {
     ///
     /// [TapeError::TooMany] when the project stores more than [TAPES_MAX] tapes.
     pub fn stored(captures: Captures, record: [u8; 16]) -> Result<Self, TapeError> {
-        let tapes = crate::stored::load(&captures)?;
+        let (tapes, off) = crate::stored::load(&captures)?;
         // This session may have written runs of the project already, from the nonces after its record's.
         let used = captures.store().project().state().runs.keys().map(|run| run.nonce).max();
         let mut session = Self::new(captures, record);
         if let Some(used) = used.filter(|used| *used >= session.next_nonce) {
             session.next_nonce = used.wrapping_add(1);
         }
-        session.next_tape = tapes.iter().map(|tape| tape.id().0).max().unwrap_or(0).saturating_add(1);
+        session.next_tape = tapes.iter().chain(&off).map(|tape| tape.id().0).max().unwrap_or(0).saturating_add(1);
         session.tapes = tapes;
+        session.off = off;
         session.show_unshown();
         Ok(session)
     }
@@ -149,7 +156,7 @@ impl Tapes {
     ///
     /// [TapeError::TooMany] when the project stores more than [TAPES_MAX] tapes; the tapes before stay.
     pub fn reread(&mut self) -> Result<(), TapeError> {
-        self.tapes = crate::stored::load(&self.captures)?;
+        (self.tapes, self.off) = crate::stored::load(&self.captures)?;
         Ok(())
     }
 
@@ -165,17 +172,6 @@ impl Tapes {
         Ok(())
     }
 
-    /// Puts each tape changed as its item of the project.
-    pub(crate) fn put_tapes(&mut self) -> Result<(), TapeError> {
-        for tape in &mut self.tapes {
-            if !tape.stored {
-                tape.item = Some(crate::stored::put(&self.captures, tape)?);
-                tape.stored = true;
-            }
-        }
-        Ok(())
-    }
-
     /// Holds the tapes as unsaved whatever [Self::store] sealed, or lets go of that: a page has the file of a save
     /// written only later, or never.
     pub fn hold_unsaved(&mut self, held: bool) {
@@ -184,7 +180,7 @@ impl Tapes {
 
     /// Whether a tape changed, or a comment or marker was edited, since [Self::store], or [Self::hold_unsaved] holds.
     pub fn unstored(&self) -> bool {
-        self.unwritten || self.unsaved.is_some() || self.tapes.iter().any(|tape| !tape.stored)
+        self.unwritten || self.unsaved.is_some() || self.tapes.iter().any(|tape| !tape.stored) || self.off_unstored()
     }
 
     /// Closes every run still written, ending it at `now`; the next act opens a new bench run.
@@ -353,7 +349,10 @@ impl Tapes {
             self.moved.recording |= self.recording.take().is_some();
         }
         let item = removed.item();
-        for run in removed.runs {
+        // those kept off it go too, and with them the steps that would bring one back
+        let runs: Vec<Run> = removed.runs.into_iter().chain(self.take_off(tape)).collect();
+        self.take_back_shows(&runs.iter().map(Run::id).collect::<Vec<_>>());
+        for run in runs {
             run.drop_from(&self.captures, "the tape was removed").map_err(TapeError::Capture)?;
         }
         match item {
@@ -515,6 +514,10 @@ impl Tapes {
     /// Adds `run` to the tape at `at`, or to a new tape `joins` names when `None`, as [Self::room_for] found.
     pub(crate) fn add_run(&mut self, at: Option<usize>, joins: Joins, run: Run) -> TapeRun {
         let at = at.unwrap_or_else(|| {
+            if let Some(tape) = self.gathering_off(&joins) {
+                self.tapes.push(tape);
+                return self.tapes.len() - 1;
+            }
             let (name, gathers) = match joins {
                 Joins::Gathering => (None, true),
                 Joins::Own(name) => (name, false),
@@ -555,7 +558,8 @@ impl Tapes {
         }
         let emptied = tape.runs.is_empty().then(|| self.tapes.remove(at));
         dropped.drop_from(&self.captures, "the run was dropped").map_err(TapeError::Capture)?;
-        match emptied.and_then(|tape| tape.item()) {
+        // the runs kept off it still need its item
+        match emptied.filter(|tape| !self.keep_shell(tape)).and_then(|tape| tape.item()) {
             Some(item) => crate::item::delete(&self.captures, item).map_err(TapeError::Capture),
             None => Ok(()),
         }

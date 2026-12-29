@@ -11,7 +11,7 @@ pub const RUNS_MAX: usize = sw_items::tape::RUNS_MAX;
 
 /// A tape: its runs, oldest first, never none.
 pub struct Tape {
-    id: TapeId,
+    pub(crate) id: TapeId,
     pub(crate) name: MaxLen<String, TAPE_NAME_MAX>,
     pub(crate) runs: Vec<Run>,
     /// New runs join it.
@@ -37,6 +37,11 @@ impl Tape {
     /// A tape `id` named `name` without runs yet, not stored.
     pub(crate) fn new(id: TapeId, name: MaxLen<String, TAPE_NAME_MAX>, gathers: bool) -> Self {
         Self { id, name, runs: Vec::new(), gathers, item: None, stored: false }
+    }
+
+    /// The tape without its runs.
+    pub(crate) fn shell(&self) -> Self {
+        Self { runs: Vec::new(), name: self.name.clone(), ..*self }
     }
 
     /// Its id, which the project keeps.

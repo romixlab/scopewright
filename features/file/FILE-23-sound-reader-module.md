@@ -8,14 +8,24 @@ code:
   - crates/domain/sw_sound_files/src/told.rs
   - crates/domain/sw_sound_files/src/written.rs
   - crates/domain/sw_sound_files/src/source.rs
+  - crates/domain/sw_sound_files/src/said.rs
+  - crates/domain/sw_sound/src/import
+  - crates/domain/sw_data/src/import/recordings.rs
+  - crates/ui/sw_import_ui/src/window/file/sound.rs
 tests:
   - crates/domain/sw_sound_reader/tests/it
   - crates/domain/sw_sound_files/tests/it/fuzzed.rs
+  - crates/product/sw_worker/tests/it/sounds.rs
+  - crates/tests/sw_commands_tests/tests/it/import_undo.rs
+  - crates/product/scopewright/tests/it/data_import.rs
 related: [FILE-2, FILE-4, FILE-6, FILE-13, FILE-22, DATA-15]
 ---
 
-- Done: `sw_sound_reader::module` is a module with two readers, and `add` puts them into another module. The app does not
-  use it yet: sound files open as FILE-2 and FILE-22 say.
+- Done: `sw_sound_reader::module` is a module with two readers, and `add` puts them into the app's own module of readers.
+- Done: the app takes every sound file in through it: opened, dropped, imported, onto a track, by a script and by an agent.
+  The readers run in the worker's program, so the app's process parses no sound file from outside. On the web they run in
+  place, and a long file holds the page meanwhile.
+- Done: the samples come over a feed, straight into the run on the disk. The memory of the app does not grow with the file.
 - Done: the reader `sound` tells a file by its first bytes and says how: "The file begins as WAV files do: 48 kHz ·
   24-bit · 2 channels." An ending alone makes no sound. An MP4 file whose table of packets stands at its end is only
   perhaps a sound, for its first bytes may be those of a film without one.
@@ -33,4 +43,6 @@ related: [FILE-2, FILE-4, FILE-6, FILE-13, FILE-22, DATA-15]
 - Done: the reader asks for bytes in blocks of 256 KiB and keeps the last four. It starts no thread and never holds the
   whole file.
 - Not read: more than 2^32 samples, and samples past the length a file states. Both are said.
-- Next: the app's own writer and worker take what the module gives, and the import window shows it (DATA-15).
+- Done: a `.raw` or `.pcm` file picked as a data file shows the settings of `sound-raw` in the import window, with the
+  length, rate, channels and kind of number they lead to. "Add the sound" puts it on a track of the gathering tape.
+- Left: on the web the reader gives way after a bounded piece of work, so the page goes on drawing.

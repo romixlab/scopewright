@@ -405,7 +405,10 @@ pub fn follow_attached(captures: &Captures) -> Result<bool, CaptureError> {
             let Some(held) = theirs.runs.get(&run) else { continue };
             let put = state.puts.iter().filter(|(at, put)| at.run == run && put.from == Some(*project));
             let shown: Vec<TrackId> = put.flat_map(|(_, put)| put.tracks.iter().copied()).collect();
-            let missing: Vec<TrackId> = held.tracks.iter().filter(|track| !shown.contains(track)).copied().collect();
+            // the store shows none of its own
+            let own = attached.own_tracks(run)?;
+            let seen = |track: &&TrackId| shown.contains(track) || own.contains(track);
+            let missing: Vec<TrackId> = held.tracks.iter().filter(|track| !seen(track)).copied().collect();
             if !missing.is_empty() {
                 captures.store().put_from(*project, run, &missing, None, Aborted::Allow)?;
                 changed = true;

@@ -84,6 +84,12 @@ fn of_timeline(call: &CallOwned) -> &'static str {
         CallOwned::Withdraw(_) => "hide a run",
         CallOwned::Cut(_) => "cut a stretch",
         CallOwned::Keep(_) => "bring back a part of a cut",
+        CallOwned::ShowPuts(puts) => match (&puts.show[..], &puts.hide[..]) {
+            ([_, ..], []) => "add a file to the timeline",
+            // the runs of the lane were written anew for it
+            ([_, ..], [_, ..]) => "add a file to a lane",
+            ([], _) => "remove a file from the timeline",
+        },
         CallOwned::DeleteRun(_) => "remove a run",
         CallOwned::RestoreRun(_) => "bring back a run",
         CallOwned::PutMapSegment(_) | CallOwned::DropMapSegment(_) => "align two clocks",
@@ -187,9 +193,10 @@ fn of_item(item: &UserItemOwned) -> &'static str {
 
 #[cfg(test)]
 mod tests {
-    use super::{of_item, of_items, of_paths};
+    use super::{of_item, of_items, of_paths, of_timeline};
     use eventfull_core::{
-        DeleteItem, EntryRef, ItemEditOwned, PathEditOwned, ProjectId, ProjectRef, RemovePathOwned, TypedItemOwned, UserItemOwned,
+        CallOwned, DeleteItem, EntryRef, FactRef, ItemEditOwned, PathEditOwned, ProjectId, ProjectRef, RemovePathOwned, RunId,
+        ShowPutsOwned, TypedItemOwned, UserItemOwned,
     };
 
     fn removed(path: &str) -> PathEditOwned {
@@ -220,5 +227,21 @@ mod tests {
         let gone = || ItemEditOwned::Delete(DeleteItem { id });
         assert_eq!(of_items(&[gone()]), "remove a note");
         assert_eq!(of_items(&[gone(), gone()]), "remove 2 notes");
+    }
+    #[test]
+    fn a_file_that_came_or_went_is_named() {
+        let put = |ordinal| FactRef { run: RunId { record: [1; 16], nonce: 3 }, ordinal };
+        let puts = |show: &[u64], hide: &[u64]| {
+            let refs = |ordinals: &[u64]| ordinals.iter().map(|ordinal| put(*ordinal)).collect();
+            of_timeline(&CallOwned::ShowPuts(ShowPutsOwned {
+                show: refs(show),
+                hide: refs(hide),
+                items: vec![],
+                paths: vec![],
+            }))
+        };
+        assert_eq!(puts(&[1], &[]), "add a file to the timeline");
+        assert_eq!(puts(&[2, 3], &[1]), "add a file to a lane");
+        assert_eq!(puts(&[], &[1]), "remove a file from the timeline");
     }
 }

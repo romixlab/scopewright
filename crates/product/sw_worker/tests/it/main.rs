@@ -4,6 +4,7 @@ mod import;
 mod misbehaving;
 mod readers;
 mod scripts;
+mod sounds;
 
 use std::path::Path;
 use sw_link::{ANSWER_MAX, WorkOwned, Worker, WorkerError};

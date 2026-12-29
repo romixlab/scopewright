@@ -14,21 +14,22 @@ use crate::file::{Kind, kind};
 use crate::memory;
 use crate::process::Process;
 use crate::reading::Rewrite;
-use crate::sound::{self, Layer, Placing, Start};
+use crate::sound::{self, Found, Layer, Placing, Start};
 use crate::state::Session;
 use std::sync::Arc;
 use sw_api_types::{ActorId, LookupError, SessionTime, TAPE_NAME_MAX, TrackId, TrackRef};
+use sw_session::{ItemError, TapeError};
 use sw_session_api::{
-    FileOpened, FileTime, FileTimeSource, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, SampleType, SessionError, Spill, Widening,
+    ChangeKind, FileOpened, FileTime, FileTimeSource, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, SampleType, SessionError, Spill, Widening,
 };
 use sw_session_host::calls;
 use sw_session_host::lock::locked;
 use sw_settings::Bytes;
 use sw_sound::{MadeSource, SoundError, SoundRead as _, Stored, TrackSound};
 use wire_weaver::CallContext;
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
-use ww_si::Count;
+use ww_si::{Count, Nanos};
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
@@ -49,18 +50,18 @@ pub(crate) fn open(
     let session = process.session(cx)?;
     let mut found = sound::find(process, cx, path)?;
     let target = target(&session, track)?;
-    let channels = found.sound.head().shape.channels.get();
+    let channels = found.sound.shape().channels.get();
     if channels != target.channels {
         return Err(CallError::Api(SessionError::OtherChannels { track: target.channels, file: channels }));
     }
-    let (stored, rewrites) = widened(&session, (track.track, target.stored), Stored::of(found.sound.head().encoding))?;
+    let (stored, rewrites) = widened(&session, (track.track, target.stored), found.sound.stored())?;
     let rewritten = bytes_as(&rewrites, stored);
-    found.bytes = sw_sound::stored_bytes(&found.sound, stored).unwrap_or(found.bytes);
+    found.bytes = found.sound.bytes_as(stored).unwrap_or(found.bytes);
     let needed = Bytes::new(found.bytes.get().saturating_add(rewritten.get()));
     if spill == Spill::Ask && asks_to_spill(process, &session, needed) {
         return Ok(FileOpened::SpillAsked { bytes: needed });
     }
-    let at = target.start(start, &session, &found.file)?;
+    let at = target.start(start, &session, &found)?;
     let layer = Layer {
         tape: target.tape,
         track: track.track,
@@ -69,7 +70,8 @@ pub(crate) fn open(
         rewrites,
         rewritten,
     };
-    sound::read(process, cx, found, (at, Placing::Layer(layer), spill), COMMAND).map(FileOpened::Sound)
+    let who = session.who(cx)?;
+    sound::read(process, (&session, who), found, (at, Placing::Layer(layer), spill), COMMAND).map(FileOpened::Sound)
 }
 
 /// Whether `needed` bytes more in memory are enough to ask whether `session` goes to disk first.
@@ -80,8 +82,15 @@ fn asks_to_spill(process: &Process, session: &Session, needed: Bytes) -> bool {
 
 /// When the sound file at `path` says it was made, on the caller's session's clock; `None` when it holds no date.
 pub(crate) fn file_time(process: &Process, cx: &CallContext, path: &str) -> Reply<Option<FileTime>> {
-    let file = sound::sound_file(process, cx, path)?;
-    made(&*process.session(cx)?, &file)
+    let session = process.session(cx)?;
+    // a file that is no sound still has the time it was last modified
+    let (modified, said) = match sound::find(process, cx, path) {
+        Ok(found) => (found.modified, found.sound.made()),
+        Err(CallError::Api(SessionError::NotSound)) => (sw_sound::modified(&sound::sound_file(process, cx, path)?), None),
+        Err(error) => return Err(error),
+    };
+    let made = made_at(&session, modified, said)?;
+    Ok(made.map(|(at, source)| FileTime { at, source: told(source) }))
 }
 
 /// The sound tracks of the caller's session, oldest first, that the sound file at `path` can be placed onto, each
@@ -91,7 +100,7 @@ pub(crate) fn tracks(process: &Process, cx: &CallContext, path: &str) -> Reply<M
         return Err(CallError::Api(SessionError::NotOpenable));
     }
     let found = sound::find(process, cx, path)?;
-    let (channels, file) = (found.sound.head().shape.channels.get(), Stored::of(found.sound.head().encoding));
+    let (channels, file) = (found.sound.shape().channels.get(), found.sound.stored());
     let session = process.session(cx)?;
     let firsts: Vec<TrackRef> = {
         let tapes = session.tapes();
@@ -120,14 +129,19 @@ pub(crate) fn tracks(process: &Process, cx: &CallContext, path: &str) -> Reply<M
     Ok(MaxLen::new(listed.collect()).expect("taken to ONTO_TRACKS_MAX"))
 }
 
-/// Removes run `run` of a file from the caller's session, `actor`, and the parts of the analyses that read it; a result
+/// Removes run `run` of a file from the caller's session, `actor`, as one entry that an undo takes back, and the parts of the analyses that read it; a result
 /// that read one of those goes with it (TL-244).
 pub(crate) fn remove(process: &Process, (cx, actor): (&CallContext, ActorId), run: sw_api_types::RunId) -> Reply<()> {
     let session = process.session(cx)?;
-    session.change_tapes(|tapes| tapes.remove_file_run(run)).map_err(|error| match error {
-        sw_session::TapeError::Unknown => CallError::Api(SessionError::NotFileRun),
-        other => calls::tape_error(other),
+    let who = session.who(cx)?;
+    let removed = session.edit_as(&who, |tapes, by| tapes.remove_file_run(by, run)).map_err(|error| match error {
+        ItemError::Tape(TapeError::Unknown) => CallError::Api(SessionError::NotFileRun),
+        ItemError::Tape(other) => calls::tape_error(other),
+        other => CallError::from(Error::internal(other.to_string())),
     })?;
+    if let Some(entry) = removed {
+        session.note(ChangeKind::Entry(entry));
+    }
     sw_jobs::drop_of_runs(&*session, &[run]);
     sw_jobs::fill(&session, actor);
     Ok(())
@@ -146,7 +160,7 @@ fn rewrites(session: &Session, track: TrackId) -> Reply<Vec<Rewrite>> {
         let described = store.described(layer.run).map_err(|e| sound::refused(&SoundError::Store(e)))?;
         let source = described.run.as_ref().and_then(sw_sound::source_of);
         let source = source.map(|source| sw_sound::source_item(&source)).transpose();
-        let source = source.map_err(|e| wire_weaver::call::Error::internal(e.to_string()))?;
+        let source = source.map_err(|e| Error::internal(e.to_string()))?;
         Ok(Rewrite {
             run: layer.run,
             sound,
@@ -211,13 +225,13 @@ struct Target {
 }
 
 impl Target {
-    /// Where a file `file` placed onto it from `start` begins, on `session`'s clock, and what dates its run there.
-    fn start(&self, start: OntoStart, session: &Session, file: &std::path::Path) -> Reply<Start> {
+    /// Where the file `found` placed onto it from `start` begins, on `session`'s clock, and what dates its run there.
+    fn start(&self, start: OntoStart, session: &Session, found: &Found) -> Reply<Start> {
         match start {
             OntoStart::Append => Ok(Start::undated(self.end)),
             OntoStart::At(at) => Ok(Start::undated(at)),
             OntoStart::FileTime => {
-                let (at, source) = made_at(session, file)?.ok_or(CallError::Api(SessionError::Undated))?;
+                let (at, source) = made_at(session, found.modified, found.sound.made())?.ok_or(CallError::Api(SessionError::Undated))?;
                 Ok(Start { at, dated: Some(sound::file_date(source)) })
             }
             OntoStart::Unknown(_) => Err(calls::invalid(2, "a start of a later version")),
@@ -249,23 +263,25 @@ fn target(session: &Arc<Session>, track: TrackRef) -> Reply<Target> {
     })
 }
 
-/// When the file at `file`, which exists, says it was made, on `session`'s clock; `None` when it holds no date.
-fn made(session: &Session, file: &std::path::Path) -> Reply<Option<FileTime>> {
-    let Some((at, source)) = made_at(session, file)? else {
-        return Ok(None);
-    };
-    let source = match source {
+/// What says when a file was made, as the API names it.
+fn told(source: MadeSource) -> FileTimeSource {
+    match source {
         MadeSource::Bext => FileTimeSource::Bext,
         MadeSource::ListInfo => FileTimeSource::ListInfo,
         MadeSource::FlacTag => FileTimeSource::FlacTag,
         MadeSource::Modified => FileTimeSource::Modified,
-    };
-    Ok(Some(FileTime { at, source }))
+    }
 }
 
-/// When the file at `file` says it was made, on `session`'s clock, and what says so; `None` when it holds no date.
-fn made_at(session: &Session, file: &std::path::Path) -> Reply<Option<(SessionTime, MadeSource)>> {
-    let Some((utc, source)) = sw_sound::made(file) else {
+/// When a file was made, on `session`'s clock, and what says so: what it `said` itself, else the time it was last
+/// `modified`; `None` when it holds no date.
+fn made_at(
+    session: &Session,
+    modified: Option<Nanos<i64>>,
+    said: Option<(Nanos<i64>, MadeSource)>,
+) -> Reply<Option<(SessionTime, MadeSource)>> {
+    let made = said.or_else(|| modified.map(|at| (at, MadeSource::Modified)));
+    let Some((utc, source)) = made else {
         return Ok(None);
     };
     let at = sound::on_session(utc, session.clock.wall_zero()).ok_or(CallError::Api(SessionError::Io))?;

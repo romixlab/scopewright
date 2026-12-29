@@ -2,7 +2,7 @@
 //! follow the session's changes, and what a refused one answers.
 
 use crate::state::Session;
-use sw_api_types::{EntryRef, LookupError};
+use sw_api_types::{ActorId, ActorKind, EntryRef, LookupError};
 use sw_session::{ArgumentError, Doer, Editor, ItemError, Placed, TapeError, Tapes, ThreadError};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid, wrong_state};
@@ -25,6 +25,14 @@ impl Made for Placed {
     fn entry(&self) -> EntryRef {
         self.entry
     }
+}
+
+/// Who makes an edit.
+#[derive(Clone, Debug)]
+pub(crate) struct Who {
+    pub(crate) id: ActorId,
+    kind: ActorKind,
+    name: String,
 }
 
 /// Where an edit command takes its targets or items, its text and its tags: the argument a refusal names.
@@ -50,14 +58,31 @@ impl Session {
         edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>,
         refused: impl FnOnce(&ItemError) -> Option<E>,
     ) -> Result<T, CallError<E>> {
-        let me = self.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
-        let name = self.kept_name(me.id);
-        let doer = Doer { name: &name, kind: me.kind };
-        let by = Editor { actor: me.id, doer, now: self.clock.now() };
-        let made = self.change_tapes(|tapes| edit(tapes, by));
+        let who = self.who(cx)?;
+        let made = self.edit_as(&who, edit);
         let made = made.map_err(|error| refused(&error).map_or_else(|| answer(&error, args), CallError::Api))?;
         self.note(ChangeKind::Entry(made.entry()));
         Ok(made)
+    }
+
+    /// The caller of `cx`, whose edits may come after it left.
+    pub(crate) fn who(&self, cx: &CallContext) -> Result<Who, Error> {
+        let me = self.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        Ok(Who { id: me.id, kind: me.kind, name: self.kept_name(me.id) })
+    }
+
+    /// The actor `id`, one that may have left.
+    pub(crate) fn who_is(&self, id: ActorId) -> Who {
+        // one that left counts as a tool, as its acts do
+        let kind = self.actors.get(id).map_or(ActorKind::Tool, |info| info.kind);
+        Who { id, kind, name: self.kept_name(id) }
+    }
+
+    /// Runs `edit` as `who`. The entry it makes is not noted yet.
+    pub(crate) fn edit_as<T>(&self, who: &Who, edit: impl FnOnce(&mut Tapes, Editor<'_>) -> Result<T, ItemError>) -> Result<T, ItemError> {
+        let doer = Doer { name: &who.name, kind: who.kind };
+        let by = Editor { actor: who.id, doer, now: self.clock.now() };
+        self.change_tapes(|tapes| edit(tapes, by))
     }
 }
 

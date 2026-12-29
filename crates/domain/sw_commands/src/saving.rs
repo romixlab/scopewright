@@ -268,6 +268,8 @@ async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64
     let left = tapes.captures().clone();
     sw_jobs::adopt_unsaved(copied.captures(), left.store().take_unsaved(), memory_max);
     copied.go_on_from(&mut tapes);
+    // an import under way writes into the project that is left: what of it was copied belongs to nothing
+    copied.take_back_left_over();
     *tapes = copied;
     session.swapped(&tapes);
     drop(tapes);

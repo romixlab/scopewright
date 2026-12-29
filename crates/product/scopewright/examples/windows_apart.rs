@@ -198,6 +198,8 @@ fn start(cx: &WindowCx<'_>, folder: PathBuf, load: (usize, usize)) -> Result<Tol
     let calls = scopewright::session::promise_settings(&layered.settings().calls);
     let limits = sw_commands::Limits::default();
     let (session, calls, problem) = Session::for_this_user(Some(folder.clone()), limits, settings.threads, calls)?;
+    // no worker lies beside an example
+    session.commands().use_importer(sw_data::import::Importer::in_place());
     if let Some(problem) = problem {
         return Err(problem.into());
     }

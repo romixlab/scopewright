@@ -245,7 +245,13 @@ fn clip(session: &Session, folder: &Path) -> Result<TrackPair, Box<dyn Error>> {
         // the sound is read on a thread of its own
         let captures = session.commands().captures();
         if let Some(run) = captures.store().snapshot()?.closed.first().copied()
-            && let Some(track) = captures.store().described(run)?.tracks.values().next().map(track_def_id)
+            && let Some(track) = captures
+                .store()
+                .described(run)?
+                .tracks
+                .values()
+                .find(|def| sw_sound::is_sound(def))
+                .map(track_def_id)
         {
             let channel = |channel| SeriesChannel { run, track, channel };
             return Ok(TrackPair { x: channel(0), y: channel(1) });
@@ -398,6 +404,8 @@ fn start(cx: &WindowCx<'_>, folder: PathBuf, (what, is_apart): (What, bool)) -> 
     let calls = scopewright::session::promise_settings(&layered.settings().calls);
     let limits = sw_commands::Limits::default();
     let (session, calls, problem) = Session::for_this_user(Some(folder.clone()), limits, settings.threads, calls)?;
+    // no worker lies beside an example
+    session.commands().use_importer(sw_data::import::Importer::in_place());
     if let Some(problem) = problem {
         return Err(problem.into());
     }

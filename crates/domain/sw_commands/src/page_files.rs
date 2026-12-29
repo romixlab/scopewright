@@ -290,7 +290,10 @@ fn tapes(process: &Process, bytes: &[u8], record: [u8; 16]) -> Reply<Tapes> {
     let drops = limits.memory_full == MemoryFull::DropOldest;
     let captures = Captures::from_bytes(bytes, (limits.memory_max, drops), memory::app_session(record), clock);
     let captures = captures.map_err(|error| refused(&error, &limits))?;
-    Tapes::stored(memory::carrying(captures), record).map_err(project::tape_error)
+    let tapes = Tapes::stored(memory::carrying(captures), record).map_err(project::tape_error)?;
+    // what a crash in the middle of an import left
+    tapes.take_back_left_over();
+    Ok(tapes)
 }
 
 /// The answer to bytes that do not open as a project.

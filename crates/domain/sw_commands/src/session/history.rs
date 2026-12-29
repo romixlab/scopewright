@@ -5,11 +5,13 @@ use crate::edits::Args;
 use crate::following;
 use crate::lane_checks::Before;
 use crate::process::Process;
+use crate::state::Session;
 use crate::undo_next;
+use std::collections::BTreeSet;
 use std::sync::Arc;
-use sw_api_types::EntryRef;
 use sw_api_types::eventfull_core::UndoKinds;
-use sw_session::{Editor, ItemError, Tapes};
+use sw_api_types::{ActorId, EntryRef, RunId};
+use sw_session::{Editor, ItemError, RunKind, Tapes};
 use sw_session_api::{Change, ChangeKind, Revision, SessionError};
 use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
@@ -42,7 +44,9 @@ impl<'a> HistoryLevel<'a> {
         let session = self.process.session(cx)?;
         let me = self.process.actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))?;
         let before = Before::of(&session);
+        let held = runs(&session);
         let made = edit_in(&session, cx, Args::FIRST, edit)?;
+        follow_runs(&session, me.id, &held);
         let store = Arc::clone(session.tapes().captures().store());
         if !store.paths_changed_by(made).is_empty() {
             session.note(ChangeKind::Data);
@@ -54,6 +58,27 @@ impl<'a> HistoryLevel<'a> {
         self.process.looks.moved();
         Ok(())
     }
+}
+
+/// The runs of files on the tapes of `session`.
+fn runs(session: &Session) -> BTreeSet<RunId> {
+    let tapes = session.tapes();
+    let of_files = tapes.list().iter().flat_map(|tape| tape.runs()).filter(|run| run.kind() == RunKind::File);
+    of_files.map(sw_session::Run::id).collect()
+}
+
+/// Has the analyses of `session` follow the runs of files that an entry took off its tapes or brought back, which were `held` before:
+/// a file's import undone or done again (FILE-2). The new parts are jobs of `actor` (TL-244).
+fn follow_runs(session: &Arc<Session>, actor: ActorId, held: &BTreeSet<RunId>) {
+    let now = runs(session);
+    if now == *held {
+        return;
+    }
+    let gone: Vec<RunId> = held.difference(&now).copied().collect();
+    if !gone.is_empty() {
+        sw_jobs::drop_of_runs(&**session, &gone);
+    }
+    sw_jobs::fill(session, actor);
 }
 
 impl sw_session_api::history::History for HistoryLevel<'_> {

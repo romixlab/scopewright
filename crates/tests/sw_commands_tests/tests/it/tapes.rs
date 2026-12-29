@@ -50,9 +50,11 @@ async fn layout(bench: &Bench) -> Vec<(String, Vec<RunKind>)> {
 
 /// Every track of `run`.
 fn tracks_of(bench: &Bench, run: RunId) -> Vec<TrackRef> {
-    let state = bench.commands.captures().store().project().state();
+    let captures = bench.commands.captures();
+    let state = captures.store().project().state();
     let held = state.runs.get(&run).expect("a run of the store");
-    held.tracks.iter().map(|track| TrackRef { run, track: *track }).collect()
+    let own = captures.store().own_tracks(run).expect("described");
+    held.tracks.difference(&own).map(|track| TrackRef { run, track: *track }).collect()
 }
 
 #[tokio::test(start_paused = true)]

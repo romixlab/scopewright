@@ -53,6 +53,7 @@ mod held_levels;
 mod hub;
 mod i2c;
 mod import;
+mod import_undo;
 mod joining;
 mod kept_grants;
 mod lane_list;
@@ -182,8 +183,16 @@ impl Tasks for TokioTasks {
         Ok(())
     }
     fn blocking(&self, _name: &str, work: Box<dyn FnOnce() + Send>) -> std::io::Result<()> {
-        // run at once: the test decides the order
-        work();
+        // run at once: the test decides the order. On a thread, as in the app: a task of tokio that never yields gets
+        // nothing more from a pipe once its budget is used up
+        let test = tokio::runtime::Handle::current();
+        let run = move || {
+            let _clock = test.enter();
+            work();
+        };
+        if let Err(panic) = std::thread::spawn(run).join() {
+            std::panic::resume_unwind(panic);
+        }
         Ok(())
     }
 }
@@ -296,6 +305,8 @@ impl Bench {
         };
         actors.join(AGENT, &joining, clock.now()).expect("the agent joins");
         let commands = make(Arc::new(actors), clock, root.path());
+        // no worker lies beside a test
+        commands.use_importer(sw_data::import::Importer::in_place());
         commands.set_widget_kinds(["terminal".to_owned()]);
         // what is taken out goes to a drive with room, whatever that of the test has
         commands.use_drives(|_folder| Ok(1 << 40));

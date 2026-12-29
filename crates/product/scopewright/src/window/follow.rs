@@ -22,6 +22,9 @@ impl Window {
         }
         let notices = self.data_imports.ui(ctx, &self.commands);
         self.tell(notices);
+        for (name, opened) in self.data_imports.take_sounds() {
+            self.files.follow_read(ctx, self.shell.jobs(), name.into(), opened);
+        }
         let notices = self.outside.ui(ctx, &self.commands, &mut self.data_imports);
         self.tell(notices);
     }

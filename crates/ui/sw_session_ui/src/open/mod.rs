@@ -51,7 +51,7 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Caller;
 use sw_api::sw_api_types::{RunId, SessionTime, TrackRef};
-use sw_api::sw_session_api::{ChangeKind, FileOpened, JobId, JobInfoOwned, Spill};
+use sw_api::sw_session_api::{ChangeKind, FileOpened, JobId, JobInfoOwned, OpenedFile, Spill};
 use sw_panels::{Api, Changes, Failed, Started, shown, shown_name};
 use ve_basics::actions::Action;
 use ve_basics::calls::Feed;
@@ -567,6 +567,11 @@ impl Files {
             }
             FileOpened::Unknown(_) => self.notice(Tone::Good, format!("Opened {name}")),
         }
+    }
+
+    /// Follows the read `opened` of `file`, which the import window began, as one that File, Import began.
+    pub fn follow_read(&mut self, ctx: &egui::Context, jobs: &Jobs, file: PathBuf, opened: OpenedFile) {
+        self.opened(ctx, jobs, file, ((How::New(None), Origin::Import), FileOpened::Sound(opened)));
     }
 
     /// Files File, Import picked, each with the tracks it can go onto and its date or why those were not read, the

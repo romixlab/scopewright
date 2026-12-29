@@ -148,6 +148,7 @@ pub(crate) fn on_folder(folder: tempfile::TempDir) -> Bench {
     let commands = sw_commands::Commands::on_files(Arc::new(actors), clock, Arc::new(sw_session_host::Threads), folders, [7; 16], limits);
     let device = Arc::new(sw_fake_device::FakePortwright::new());
     let commands = commands.expect("an untitled project");
+    commands.use_importer(sw_data::import::Importer::in_place());
     commands.answer_disk_left(ww_si::Count::new(u64::MAX));
     Bench { commands, device, folder }
 }
