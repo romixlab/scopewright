@@ -5,7 +5,7 @@ use eventfull_dataset_view::{Across, CurveSpec, Drawn, PlotSpec, Side, ViewError
 
 /// The plot of a table of `columns` that nobody arranged yet.
 ///
-/// It is [PlotSpec::first], but for a table with [a sample in each row](has_samples): that is drawn over the names of the
+/// It is [PlotSpec::first], but for a table with a sample in each row: that is drawn over the names of the
 /// rows, a point each.
 ///
 /// # Errors

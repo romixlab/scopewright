@@ -24,7 +24,7 @@ related: [FILE-2, FILE-4, FILE-6, FILE-13, FILE-22, DATA-15]
 - Done: a file is one recording with one track of all channels, defined as a session defines it, on a clock at the rate
   of the file. It states its length, or about how long it is.
 - Done: a start with a zone is a moment in UTC. One without a zone is a date and a time of day, and no zone is guessed. A
-  day without a time is placed at midnight, with a note that doubts it.
+  day without a time is placed at midnight, and a note says that this is doubtful.
 - Done: what the file says of itself goes with the recording as `SoundSource` (FILE-6). Tags past 64 KiB are left out and
   named.
 - Done: a damaged part is a gap, so later sound keeps its time, and the places are named. A file cut short gives its good
