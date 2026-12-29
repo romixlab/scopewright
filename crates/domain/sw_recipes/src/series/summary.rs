@@ -18,6 +18,9 @@ pub(crate) const NOTES: &str = "Notes";
 pub(crate) const TOLERANCE: &str = "Band tolerance";
 /// The condition with the band that ratios are to.
 pub(crate) const RATIOS_TO: &str = "Ratios to";
+/// Why the ratio of two bands of one step has no error.
+const ONE_FIT: &str = "Ratios of two bands that one step found have no error here: fitted together, their errors depend on each \
+                       other. The step's own ratios have the right one.";
 /// Most conditions that get a column.
 const CONDITIONS_MAX: usize = 64;
 /// Most figures that get a column, and most limits.
@@ -114,6 +117,22 @@ fn times(number: RecipeMeasure, factor: f64) -> RecipeMeasure {
     }
 }
 
+/// Whether one step found both bands. It may have fitted them together, and no step tells how their errors go together.
+fn is_of_one_step(a: &BandFound, b: &BandFound) -> bool {
+    a.at.step == b.at.step
+}
+
+/// `number` without its error.
+const fn bare(number: RecipeMeasure) -> RecipeMeasure {
+    RecipeMeasure { value: number.value, error: None }
+}
+
+/// The ratio of two numbers of the bands `a` and `b`: without an error where [one step](is_of_one_step) found both.
+fn ratio_of(a: &BandFound, b: &BandFound, (of_a, of_b): (RecipeMeasure, RecipeMeasure)) -> Option<RecipeMeasure> {
+    let ratio = ratio(of_a, of_b)?;
+    Some(if is_of_one_step(a, b) { bare(ratio) } else { ratio })
+}
+
 /// `a` over `b` with the errors of both carried over, taken as independent of each other; `None` over 0.
 fn ratio(a: RecipeMeasure, b: RecipeMeasure) -> Option<RecipeMeasure> {
     let value = a.value / b.value;
@@ -123,12 +142,12 @@ fn ratio(a: RecipeMeasure, b: RecipeMeasure) -> Option<RecipeMeasure> {
 
 fn ratio_of_heights(a: &BandFound, b: &BandFound) -> Option<RecipeMeasure> {
     let up = a.units.up.factor_to(&b.units.up)?;
-    ratio(times(a.band.height, up), b.band.height)
+    ratio_of(a, b, (times(a.band.height, up), b.band.height))
 }
 
 fn ratio_of_areas(a: &BandFound, b: &BandFound) -> Option<RecipeMeasure> {
     let both = a.units.up.factor_to(&b.units.up)? * a.units.across.factor_to(&b.units.across)?;
-    ratio(times(a.band.area, both), b.band.area)
+    ratio_of(a, b, (times(a.band.area, both), b.band.area))
 }
 
 /// Whether `name` tells a band by its number: `Height of band 2 over band 1`.
@@ -264,7 +283,7 @@ impl Making<'_> {
         let place = how.ratios_to?;
         let groups = &self.matched.groups;
         let off = |group: &Group| (group.place - place).abs();
-        let mut over = None;
+        let (mut over, mut has_bare, mut has_errors) = (None, false, false);
         for group in groups {
             let same = groups.iter().filter(|other| other.of == group.of && off(other) <= self.matched.tolerance);
             let Some(to) = same.min_by(|a, b| off(a).total_cmp(&off(b))) else {
@@ -275,16 +294,25 @@ impl Making<'_> {
                 continue;
             }
             let bands = || group.bands.iter().zip(&to.bands).map(|(a, b)| a.as_ref().zip(b.as_ref()));
+            for (a, b) in bands().flatten() {
+                *(if is_of_one_step(a, b) { &mut has_bare } else { &mut has_errors }) = true;
+            }
             let heights: Vec<_> = bands().map(|both| both.and_then(|(a, b)| ratio_of_heights(a, b))).collect();
             let areas: Vec<_> = bands().map(|both| both.and_then(|(a, b)| ratio_of_areas(a, b))).collect();
             let name = format!("{} over {}", group.name, to.name);
             self.gathered.add_measures(&format!("{name}, height"), &Unit::none(), &heights);
             self.gathered.add_measures(&format!("{name}, area"), &Unit::none(), &areas);
         }
-        self.told.push(match &over {
-            Some(_) => "The errors of the ratios take the two bands as independent of each other.".to_owned(),
-            None => format!("No band lies at {} to take ratios to.", self.matched.told(place)),
-        });
+        if over.is_none() {
+            self.told.push(format!("No band lies at {} to take ratios to.", self.matched.told(place)));
+        }
+        if has_bare {
+            self.told.push(ONE_FIT.to_owned());
+        }
+        if has_errors {
+            self.told
+                .push("The errors of ratios of bands of different steps take the two as independent of each other.".to_owned());
+        }
         over
     }
 

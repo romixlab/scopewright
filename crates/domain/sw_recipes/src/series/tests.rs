@@ -120,9 +120,29 @@ fn a_band_that_a_table_lacks_is_missing_and_never_0() {
     assert_eq!(error.unit, Unit::from("V·mm"));
 }
 
+/// The tables of [three], the band at 1580 found by a step of its own.
+fn three_of_two_steps() -> Vec<Sample> {
+    let mut samples = three();
+    for found in samples.iter_mut().flat_map(|sample| sample.bands.iter_mut().skip(1)) {
+        found.at = BandAt { step: Index::new(2), band: Index::new(0) };
+    }
+    samples
+}
+
+#[test]
+fn a_ratio_of_bands_fitted_together_has_no_error() {
+    let made = made(&three(), &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));
+    near(&numbers(&made, "D over G, height"), &[Some(0.5), None, Some(0.5)]);
+    near(&numbers(&made, "D over G, height error"), &[None, None, None]);
+    near(&numbers(&made, "D over G, area"), &[Some(0.75), None, Some(2.0)]);
+    near(&numbers(&made, "D over G, area error"), &[None, None, None]);
+    assert!(made.told.iter().any(|told| told.contains("fitted together")), "{:?}", made.told);
+    assert!(!made.told.iter().any(|told| told.contains("independent")), "{:?}", made.told);
+}
+
 #[test]
 fn ratios_carry_the_errors_of_both_bands() {
-    let made = made(&three(), &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));
+    let made = made(&three_of_two_steps(), &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));
     // 30/60 with 3/30 = 0.1 and 8/60 = 0.1333: 0.5 * sqrt(0.01 + 0.017778) = 0.5 / 6
     near(&numbers(&made, "D over G, height"), &[Some(0.5), None, Some(0.5)]);
     near(&numbers(&made, "D over G, height error"), &[Some(0.5 / 6.0), None, Some(0.5 * 0.02_f64.sqrt())]);
@@ -138,7 +158,7 @@ fn ratios_carry_the_errors_of_both_bands() {
 
 #[test]
 fn a_ratio_to_nothing_or_without_an_error_is_missing() {
-    let mut samples = three();
+    let mut samples = three_of_two_steps();
     samples[0].bands[1].band.height = RecipeMeasure { value: 60.0, error: None };
     samples[2].bands[1].band.height = measure(0.0, 1.0);
     let made = made(&samples, &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));

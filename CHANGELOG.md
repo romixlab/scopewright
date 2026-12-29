@@ -330,6 +330,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The summary of many tables gives no error for a ratio of bands fitted together: it was too small (DATA-20).
 - A project that was closed on another PC opens with the last bytes of its recordings (PLAT-8).
 - A logout or an ended display server is not told as a crash; the next start says it plainly (PLAT-85).
 - A file dialog opens in the nearest folder left when its last is gone; a failed one is told (FILE-8).
