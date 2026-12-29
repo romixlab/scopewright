@@ -807,22 +807,29 @@ fn a_full_disk_and_a_table_that_cannot_end_list_no_table_of_the_file() {
 
 #[test]
 fn a_file_that_changes_while_it_is_read_lists_nothing() {
+    // long enough for several reads, however far a reader reads ahead
+    let long: Vec<u16> = (0..60_000).collect();
+    let file = || Memory::new(counts_file(&[("long", &long), ("short", &[7, 8, 9])], b""));
     for (way, importer, module) in ways(TRIAL, &eventfull_table_trial::readers(), honest) {
-        let take = |file: &mut Memory| {
+        let refused = |file: &mut Memory| {
             let shelf = Shelf::default();
             let error = take((&importer, &module), file, &[0, 1], &shelf, &go_on).expect_err("the file changed");
             assert!(shelf.listed().is_empty(), "{way}");
             error
         };
-        for reads in [0, 3, 6] {
-            let newer = take(&mut Memory { reads, ..Memory::two_curves() });
+        let mut whole = file();
+        take((&importer, &module), &mut whole, &[0, 1], &Shelf::default(), &go_on).expect("it is whole");
+        let all = whole.asked.len();
+        assert!(all > 2, "{way}: {all} reads");
+        for reads in [0, all / 2, all - 1] {
+            let newer = refused(&mut Memory { reads, ..file() });
             assert!(matches!(newer, ImportError::Source(_)), "{way}: {newer:?}");
-            let short = take(&mut Memory { reads, then: Then::Short, ..Memory::two_curves() });
+            let short = refused(&mut Memory { reads, then: Then::Short, ..file() });
             assert!(matches!(short, ImportError::Changed(FileChange::Short { .. })), "{way}: {short:?}");
         }
-        let at_the_end = take(&mut Memory { is_same: false, ..Memory::two_curves() });
+        let at_the_end = refused(&mut Memory { is_same: false, ..file() });
         assert!(matches!(at_the_end, ImportError::Source(_)), "{way}: {at_the_end:?}");
-        let looked = importer.look(std::slice::from_ref(&module), &mut Memory { is_same: false, ..Memory::two_curves() }, &counts());
+        let looked = importer.look(std::slice::from_ref(&module), &mut Memory { is_same: false, ..file() }, &counts());
         assert!(matches!(looked, Err(ImportError::Source(_))), "{way}: {looked:?}");
     }
 }
