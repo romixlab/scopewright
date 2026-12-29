@@ -18,19 +18,24 @@ use crate::sound::{Found, NOT_OPENED, Start};
 use crate::state::Session;
 use core::cell::Cell;
 use core::ops::ControlFlow;
+#[cfg(not(target_arch = "wasm32"))]
+use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_api_types::{LimitError, RunId, SessionTime, TAPE_NAME_MAX, TrackId};
-use sw_data::import::{ImportError, Importer, Recorded};
+use sw_data::import::{ImportError, Importer, Recorded, RestOwned};
+use sw_imports::SourceFile;
 use sw_items::tape::FILE_NAME_MAX;
 use sw_jobs::{Ended, Stop};
 use sw_modules::ReaderModule;
 use sw_session::{Arrived, FileImport, Import, ImportRun, ItemError, Joins, TapeError};
 use sw_session_api::{ChangeKind, JOBS_MAX, JobId, READ_BUT, SessionError};
 use sw_session_host::calls::tape_error;
+use sw_session_host::host::Tasks;
+#[cfg(not(target_arch = "wasm32"))]
 use sw_session_host::host::blocking;
 use sw_sound::{ImportFault, NewRun, SoundError, SoundImport, Stored, TrackSound, Written};
-use wire_weaver::call::CallError;
+use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::prefix::Milli;
 use ww_si::units::Ratio;
@@ -115,8 +120,8 @@ pub(crate) fn start(session: &Arc<Session>, who: Who, (plan, readers): (Plan, Re
             return;
         }
         let (reads, tasks) = (Arc::clone(&task), Arc::clone(&task.tasks));
-        let work = move || read(&reads, (plan, &readers), (&who, import, run), (job, &stop));
-        if let Err(error) = blocking(&*tasks, FILE_TASK, work).await {
+        let work = async move || read(&reads, (plan, &readers), (&who, import, run), (job, &stop)).await;
+        if let Err(error) = aside(&*tasks, work).await {
             marks::sound_failed(NOT_OPENED, &error);
             end(&task, job, Ended::Failed(&error.to_string()));
         }
@@ -144,15 +149,60 @@ async fn spilled(session: &Arc<Session>, (job, stop): (JobId, &Stop)) -> bool {
     true
 }
 
+/// Runs `work` where it may take as long as it needs: on a thread of its own.
+///
+/// # Errors
+///
+/// As [blocking].
+#[cfg(not(target_arch = "wasm32"))]
+async fn aside(tasks: &dyn Tasks, work: impl AsyncFnOnce() + Send + 'static) -> Result<(), Error> {
+    blocking(tasks, FILE_TASK, move || block_on(work())).await
+}
+
+/// Runs `work` in turns with the page, which has no other thread.
+///
+/// # Errors
+///
+/// When it ended without an answer.
+#[cfg(target_arch = "wasm32")]
+async fn aside(_: &dyn Tasks, work: impl AsyncFnOnce() + 'static) -> Result<(), Error> {
+    let (answer, answered) = futures_channel::oneshot::channel();
+    sw_session_host::page::spawn_turns(async move {
+        work().await;
+        // a session gone meanwhile wants no answer
+        answer.send(()).ok();
+    });
+    answered
+        .await
+        .map_err(|gone| Error::internal(format!("{FILE_TASK} ended without an answer: {gone}")))
+}
+
+/// Has the readers take the file that was `found` into `sound`; `go` stops it.
+async fn read_file(
+    readers: &Readers,
+    (source, recorded): (&mut SourceFile, Recorded<'_>),
+    sound: &mut SoundImport,
+    go: &dyn Fn() -> ControlFlow<()>,
+) -> Result<RestOwned, ImportError> {
+    let Readers { importer, in_use } = readers;
+    #[cfg(not(target_arch = "wasm32"))]
+    return importer.read_recordings(in_use, source, recorded, sound, &|_| go());
+    #[cfg(target_arch = "wasm32")]
+    {
+        let turns = sw_session_host::page::since_start();
+        importer.read_recordings_in_turns(in_use, source, recorded, sound, (&|_| go(), turns)).await
+    }
+}
+
 /// Runs the job of `who`: has the file and the copies of the runs it widens written, shows them, and computes the analyses of
 /// the lanes they lie on (TL-244).
-fn read(
+async fn read(
     session: &Arc<Session>,
     (plan, readers): (Plan, &Readers),
     (who, import, run): (&Who, FileImport, ImportRun),
     (job, stop): (JobId, &Stop),
 ) {
-    match taken(session, (plan, readers), (who, import, run), (job, stop)) {
+    match taken(session, (plan, readers), (who, import, run), (job, stop)).await {
         Ok(missing) => {
             sw_jobs::fill(session, who.id);
             tell_missing(session, job, missing.as_deref());
@@ -164,7 +214,7 @@ fn read(
 
 /// Takes the file of `plan` in and shows it as one entry of `who`; gives what of it is missing. Whatever ends it before
 /// that takes back what was written.
-fn taken(
+async fn taken(
     session: &Arc<Session>,
     (plan, readers): (Plan, &Readers),
     (who, mut import, run): (&Who, FileImport, ImportRun),
@@ -190,9 +240,7 @@ fn taken(
     }
     sound.expect(found.sound.clone(), new_run(run, (&name, stored)));
     let recorded = Recorded { read_as: &found.read_as, looked: &found.looked };
-    let read = readers
-        .importer
-        .read_recordings(&readers.in_use, &mut found.source, recorded, &mut sound, &|_| progress.pace());
+    let read = read_file(readers, (&mut found.source, recorded), &mut sound, &|| progress.pace()).await;
     let rest = read.map_err(|error| sound.fault().map_or(Halt::Read(error), Halt::Import))?;
     let mut arrived = sound
         .written()

@@ -202,6 +202,7 @@ impl Importer {
     /// # Errors
     ///
     /// Why it did not start, or that `go` stopped it.
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "a page has no process to start"))]
     pub(crate) fn open_own(&self, module: &ReaderModule, go: Go<'_>) -> Result<OwnReaders, ImportError> {
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(own) = self.own(module, go) {

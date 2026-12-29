@@ -28,6 +28,8 @@ pub mod mounts;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod new_file;
 pub mod nudge;
+#[cfg(target_arch = "wasm32")]
+pub mod page;
 pub mod project_settings;
 pub mod recorders;
 pub mod sessions;

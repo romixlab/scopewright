@@ -17,13 +17,18 @@ use core::sync::atomic::{AtomicBool, AtomicU64, Ordering};
 use core::task::{Context, Poll};
 use eventfull_feed::{EventRef, FeedSample, RunsError, WriteItems};
 use eventfull_feed_api::{Gap, HowOwned, Late, RunId};
-use eventfull_reader_api::{BeginError, FoundOwned, JobEnd, RecordingOwned, RecordingSink, RestOwned, WantedOwned, WantedRecordingOwned};
+use eventfull_reader_api::{
+    BeginError, FoundOwned, JobEnd, ReaderInfoOwned, RecordingOwned, RecordingSink, RestOwned, WantedOwned, WantedRecordingOwned,
+};
 use eventfull_table_host::{FeedLink, Opening, RowSink};
 use eventfull_time::Tick;
 use std::sync::Arc;
 use sw_import_csv::RowCount;
+use sw_modules::ReaderModule;
 use wire_weaver::CallContext;
-use ww_si::{Bytes, Millis};
+use ww_si::Bytes;
+#[cfg(not(target_arch = "wasm32"))]
+use ww_si::Millis;
 use ww_tape::{DescribeOwned, ItemNum, SeriesGrid, TrackNum};
 
 /// How long the writer of a job that was given up may take to let go of its run.
@@ -56,22 +61,13 @@ impl Importer {
     /// As [read](Self::read). [ImportError::Module] also for the reader of another module than the app's own.
     pub fn read_recordings<S: RecordingSink>(
         &self,
-        in_use: &[sw_modules::ReaderModule],
+        in_use: &[ReaderModule],
         file: &mut dyn FileBytes,
         recorded: Recorded<'_>,
         sink: &mut S,
         go: &dyn Fn(Progress) -> ControlFlow<()>,
     ) -> Result<RestOwned, ImportError> {
-        let (listed, info) = find(in_use, &recorded.read_as.reader)?;
-        if listed.is_program {
-            return Err(module_error(
-                listed,
-                ModuleFault::Asked("recordings are taken in by the readers of the app alone".to_owned()),
-            ));
-        }
-        if version(file) != recorded.looked.version {
-            return Err(ImportError::Changed(FileChange::SinceLook));
-        }
+        let (listed, info) = due(in_use, file, recorded)?;
         let (given, of) = (Cell::new(Bytes::new(0)), file.size());
         let told = || go(Progress { read: given.get().min(of), of, rows: RowCount::new(0) });
         let readers = self.open_own(listed, &told)?;
@@ -97,6 +93,27 @@ impl Importer {
     }
 }
 
+/// The reader that is to take `file` in as [seen](Recorded), and its module.
+///
+/// # Errors
+///
+/// It is not one of the app's own, or the file changed since the look.
+pub(super) fn due<'a>(
+    in_use: &'a [ReaderModule],
+    file: &dyn FileBytes,
+    recorded: Recorded<'_>,
+) -> Result<(&'a ReaderModule, &'a ReaderInfoOwned), ImportError> {
+    let (listed, info) = find(in_use, &recorded.read_as.reader)?;
+    if listed.is_program {
+        let why = "recordings are taken in by the readers of the app alone".to_owned();
+        return Err(module_error(listed, ModuleFault::Asked(why)));
+    }
+    if version(file) != recorded.looked.version {
+        return Err(ImportError::Changed(FileChange::SinceLook));
+    }
+    Ok((listed, info))
+}
+
 /// Reads every recording of what was `found` into `sink`. It takes as long as it gets further: `still` runs only while
 /// nothing does.
 fn pour<S: RecordingSink>(
@@ -108,7 +125,7 @@ fn pour<S: RecordingSink>(
 ) -> Result<RestOwned, ImportError> {
     let given = asked.given;
     let writes = Arc::new(Writes::default());
-    let mut told = Told { sink, writes: Arc::clone(&writes), is_over: false };
+    let mut told = Told::new(sink, Arc::clone(&writes));
     let (last, is_silent) = (Cell::new((Bytes::new(0), 0)), Cell::new(false));
     let goes = || {
         let now = (given.get(), writes.count.load(Ordering::Relaxed));
@@ -144,7 +161,7 @@ fn pour<S: RecordingSink>(
 ///
 /// That of the readers in place has no timer: where the app has threads, the one that waits looks at the stop by itself many
 /// times a second, also while the disk is stuck.
-fn link_to(readers: &OwnReaders) -> FeedLink<'_> {
+pub(super) fn link_to(readers: &OwnReaders) -> FeedLink<'_> {
     match readers {
         #[cfg(not(target_arch = "wasm32"))]
         OwnReaders::Program(own) => FeedLink::new(Arc::new(eventfull_module_host::TokioTimer::start()), move |request| async move {
@@ -155,7 +172,7 @@ fn link_to(readers: &OwnReaders) -> FeedLink<'_> {
 }
 
 /// Every track of every recording that was `found`, and no table.
-fn all_recordings(found: &FoundOwned) -> WantedOwned {
+pub(super) fn all_recordings(found: &FoundOwned) -> WantedOwned {
     let recordings = (0_u16..).zip(&found.recordings).map(|(recording, said)| WantedRecordingOwned {
         recording,
         tracks: said.tracks.iter().map(|track| track.def.number).collect(),
@@ -164,7 +181,7 @@ fn all_recordings(found: &FoundOwned) -> WantedOwned {
 }
 
 /// No table is asked for, so none comes.
-struct NoRows;
+pub(super) struct NoRows;
 
 impl RowSink for NoRows {
     fn block(&mut self, _: eventfull_table_api::BlockOwned) -> Result<(), eventfull_table_host::OwnError> {
@@ -174,7 +191,7 @@ impl RowSink for NoRows {
 
 /// What the writer of a recording does, as the one who waits sees it.
 #[derive(Default)]
-struct Writes {
+pub(super) struct Writes {
     /// The calls it had.
     count: AtomicU64,
     /// It is in one of them, or waits for the store.
@@ -182,14 +199,18 @@ struct Writes {
 }
 
 /// The app's sink, which sees whether its writers get further.
-struct Told<'s, S> {
+pub(super) struct Told<'s, S> {
     sink: &'s mut S,
     writes: Arc<Writes>,
     /// It was told how the job ended.
     is_over: bool,
 }
 
-impl<S: RecordingSink> Told<'_, S> {
+impl<'s, S: RecordingSink> Told<'s, S> {
+    pub(super) fn new(sink: &'s mut S, writes: Arc<Writes>) -> Self {
+        Self { sink, writes, is_over: false }
+    }
+
     /// Tells the sink of a job that was dropped, once its writer let go of the run.
     fn given_up(&mut self) {
         if core::mem::replace(&mut self.is_over, true) {
@@ -227,7 +248,7 @@ impl<S: RecordingSink> RecordingSink for Told<'_, S> {
 }
 
 /// A writer that tells when it works.
-struct Watched<W> {
+pub(super) struct Watched<W> {
     // dropped first: who waits for `writes` finds the run let go
     writer: W,
     writes: Arc<Writes>,

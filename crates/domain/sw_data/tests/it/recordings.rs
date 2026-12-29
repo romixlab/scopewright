@@ -2,7 +2,9 @@
 
 use core::cell::Cell;
 use core::ops::ControlFlow;
-use core::task::{Context, Poll};
+use core::pin::pin;
+use core::task::{Context, Poll, Waker};
+use core::time::Duration;
 use eventfull_feed::{EventRef, FeedSample, RunsError, WriteItems};
 use eventfull_feed_api::{Gap, HowOwned, Late, RunId};
 use eventfull_reader_api::{BeginError, JobEnd, RecordingOwned, RecordingSink};
@@ -247,4 +249,56 @@ fn a_worker_that_dies_or_is_silent_is_an_error_of_its_own() {
         assert_eq!(sink.values.load(Ordering::Relaxed), 0, "{way}: nothing came");
         assert_ne!(sink.is_whole, Some(true), "{way}");
     }
+}
+
+/// A page has one thread: it takes a sound in by many short turns, and what comes is the same.
+#[test]
+fn in_turns_the_same_comes_and_the_thread_is_free_in_between() {
+    let mut file = sound();
+    let looked = looked(&file);
+    let mut sink = Counts::default();
+    let recorded = Recorded { read_as: &read_as(), looked: &looked };
+    // each look at this clock is a millisecond later: a turn has a few steps
+    let clock = AtomicU64::new(0);
+    let now = move || Duration::from_millis(clock.fetch_add(1, Ordering::Relaxed));
+    let (importer, own) = (Importer::in_place(), InUse::own());
+    let turns = {
+        let go = |_| ControlFlow::Continue(());
+        let mut read = pin!(importer.read_recordings_in_turns(&own.readers, &mut file, recorded, &mut sink, (&go, now)));
+        let mut turns = 0;
+        loop {
+            turns += 1;
+            match read.as_mut().poll(&mut Context::from_waker(Waker::noop())) {
+                Poll::Pending => {}
+                Poll::Ready(ended) => break ended.map(|_| turns),
+            }
+        }
+    };
+    let turns = turns.expect("it is read");
+    assert!(turns > 10, "{turns} turns for 3 MB");
+    assert_eq!(sink.values.load(Ordering::Relaxed), u64::from(SAMPLES));
+    assert_eq!((sink.ends, sink.is_whole), (vec![HowOwned::Finished], Some(true)));
+}
+
+/// A person who stops it is heard between two turns, and the sink is told.
+#[test]
+fn a_stop_is_heard_between_two_turns() {
+    let mut file = sound();
+    let looked = looked(&file);
+    let mut sink = Counts::default();
+    let came = Arc::clone(&sink.values);
+    let recorded = Recorded { read_as: &read_as(), looked: &looked };
+    let (importer, own) = (Importer::in_place(), InUse::own());
+    let go = |_| {
+        if came.load(Ordering::Relaxed) > 0 {
+            ControlFlow::Break(())
+        } else {
+            ControlFlow::Continue(())
+        }
+    };
+    let read = importer.read_recordings_in_turns(&own.readers, &mut file, recorded, &mut sink, (&go, || Duration::ZERO));
+    let read = futures_lite::future::block_on(read);
+    assert!(matches!(read, Err(ImportError::Cancelled)), "{read:?}");
+    assert_eq!(sink.is_whole, Some(false));
+    assert!(came.load(Ordering::Relaxed) < u64::from(SAMPLES), "not all of it came");
 }

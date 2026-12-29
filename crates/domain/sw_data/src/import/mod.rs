@@ -31,6 +31,8 @@ mod error;
 mod file;
 mod first;
 mod importer;
+#[cfg(any(target_arch = "wasm32", feature = "test-support"))]
+mod in_turns;
 mod job;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane;
@@ -52,6 +54,7 @@ mod wait;
 
 pub use desk::serve;
 pub use error::{FileChange, ImportError};
+pub use eventfull_reader_api::RestOwned;
 pub use file::{FileBytes, file_info};
 pub use importer::{Importer, preview};
 pub use job::{Import, Imported, Progress, Step};
