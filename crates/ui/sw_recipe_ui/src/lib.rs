@@ -10,6 +10,7 @@
 
 mod draft;
 mod found;
+mod inputs;
 mod list;
 mod menu;
 mod panel;

@@ -1,11 +1,23 @@
 //! A recipe as a person changes it: its steps with their forms, in an order that a drag changes.
 
 use crate::menu::StepName;
-use sw_api::sw_items::recipe::{RECIPE_STEPS_MAX, RecipeOwned, RecipeStepDoneOwned, RecipeStepOwned};
+use sw_api::sw_api_types::DataPathOwned;
+use sw_api::sw_items::recipe::{
+    RECIPE_INPUTS_MAX, RECIPE_STEPS_MAX, RecipeInputOwned, RecipeOwned, RecipeStepDoneOwned, RecipeStepOwned, RecipeTableOwned,
+};
 use sw_module_form::{Groups, ModuleForm};
 use sw_modules::StepModule;
 use sw_recipes::Lack;
 use ww_api::prelude::MaxLen;
+use ww_si::units::Item;
+use ww_si::{Count, Index};
+
+/// An input of a step.
+pub(crate) struct Takes {
+    pub(crate) label: String,
+    /// The most tables it takes.
+    tables_max: Count<Item, u16>,
+}
 
 /// What is known of the module of a step.
 pub(crate) struct Offered {
@@ -19,6 +31,8 @@ pub(crate) struct Offered {
     pub(crate) has_network: bool,
     /// Its version; empty where it is not in use.
     pub(crate) version: String,
+    /// What goes into the step; empty where it is not in use.
+    pub(crate) takes: Vec<Takes>,
 }
 
 /// A step of the recipe.
@@ -34,6 +48,11 @@ pub(crate) struct Step {
     pub(crate) unset: Option<String>,
     /// What it found when it ran last.
     pub(crate) found: Option<Box<RecipeStepDoneOwned>>,
+}
+
+/// `table` for the input at `input`, with the columns that suit.
+fn input_of(input: u16, table: RecipeTableOwned) -> RecipeInputOwned {
+    RecipeInputOwned { input: Index::new(input), table, columns: MaxLen::default() }
 }
 
 /// What was set, as a recipe keeps it.
@@ -55,6 +74,7 @@ impl Step {
                 is_program: false,
                 has_network: false,
                 version: String::new(),
+                takes: Vec::new(),
             },
             kept,
             form: None,
@@ -79,9 +99,14 @@ impl Step {
                 is_program: false,
                 has_network: false,
                 version: String::new(),
+                takes: Vec::new(),
             };
             return;
         };
+        let takes = info.inputs.iter().map(|input| Takes {
+            label: input.label.clone(),
+            tables_max: Count::new(input.tables_max),
+        });
         self.offered = Offered {
             label: info.label.clone(),
             about: info.about.clone(),
@@ -89,6 +114,7 @@ impl Step {
             is_program: module.is_program,
             has_network: module.has_network,
             version: module.version.clone(),
+            takes: takes.collect(),
         };
         let mut form = ModuleForm::new(&module.groups, &info.settings);
         self.unset = match groups_of(&self.kept.settings) {
@@ -113,6 +139,72 @@ impl Step {
             }
             None => self.form.is_none(),
         }
+    }
+
+    /// The tables that go in: those named, or else the one on hand.
+    fn inputs(&self) -> Vec<RecipeInputOwned> {
+        if self.kept.inputs.is_empty() {
+            vec![input_of(0, RecipeTableOwned::OnHand)]
+        } else {
+            self.kept.inputs.to_vec()
+        }
+    }
+
+    /// Why the input at `at` takes no further table.
+    pub(crate) fn off_to_add(&self, at: usize) -> Option<String> {
+        let most = usize::from(self.offered.takes.get(at)?.tables_max.get());
+        let inputs = self.inputs();
+        let count = inputs.iter().filter(|input| usize::from(input.input.get()) == at).count();
+        if count >= most {
+            let tables = if most == 1 {
+                "one table".to_owned()
+            } else {
+                format!("{most} tables at most")
+            };
+            return Some(format!("it takes {tables}, and has that already."));
+        }
+        (inputs.len() >= RECIPE_INPUTS_MAX).then(|| format!("a step of a recipe takes {RECIPE_INPUTS_MAX} tables at most."))
+    }
+
+    /// Why the table at `path` can't go into the input at `at`.
+    pub(crate) fn off_to_take(&self, at: usize, path: &DataPathOwned) -> Option<&'static str> {
+        let is_it = |input: &RecipeInputOwned| {
+            usize::from(input.input.get()) == at && matches!(&input.table, RecipeTableOwned::At(other) if other.as_str() == path.0.as_str())
+        };
+        self.kept.inputs.iter().any(is_it).then_some("the step has it already.")
+    }
+
+    /// Lets the table at `path` go into the input at `at` beside what goes in now, with the columns that suit. Whether there
+    /// was room.
+    pub(crate) fn add_table(&mut self, at: usize, path: &DataPathOwned) -> bool {
+        let (Ok(at), Ok(path)) = (u16::try_from(at), MaxLen::new(path.0.as_str().to_owned())) else {
+            return false;
+        };
+        let mut inputs = self.inputs();
+        inputs.push(input_of(at, RecipeTableOwned::At(path)));
+        let Ok(inputs) = MaxLen::new(inputs) else {
+            return false;
+        };
+        self.kept.inputs = inputs;
+        true
+    }
+
+    /// Takes the table at `place` of those named out. Whether there was one.
+    pub(crate) fn take_out(&mut self, place: usize) -> bool {
+        let mut inputs = self.kept.inputs.to_vec();
+        if place >= inputs.len() {
+            return false;
+        }
+        inputs.remove(place);
+        // the table on hand alone, with the columns that suit, is what a step without names takes
+        if inputs == [input_of(0, RecipeTableOwned::OnHand)] {
+            inputs.clear();
+        }
+        let Ok(inputs) = MaxLen::new(inputs) else {
+            return false;
+        };
+        self.kept.inputs = inputs;
+        true
     }
 
     /// Takes what the form holds now.
