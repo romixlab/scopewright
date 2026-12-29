@@ -52,9 +52,12 @@ pub(crate) fn ui(ui: &mut Ui, editor: &mut Editor, inspector: &mut Inspector, pi
         .inner
 }
 
-/// The entries picked together, each with why no step takes it.
+/// The entries picked together, each with why neither a step nor a recipe takes it.
 fn several(ui: &mut Ui, of: Of<'_>) {
-    ui.section_header(format!("{} entries are picked", of.all.len()), "Run a step takes them together");
+    ui.section_header(
+        format!("{} entries are picked", of.all.len()),
+        "Run a step takes them together, Run a recipe on each one by one",
+    );
     sw_recipe_ui::listed(ui, "entries", of.all, |ui, entry| {
         ui.label(list::name(entry));
         if let Some(why) = Act::Step.off_for(Some(entry), of.place) {

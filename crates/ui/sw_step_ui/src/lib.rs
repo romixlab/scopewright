@@ -7,7 +7,7 @@
 //! - `drawn`: the settings a person draws in the plot.
 //! - `panel`, `inputs` and `found`: the controls beside the plot, the tables among them, and what the step found.
 //! - `tile`, `opened` and `keep`: the view in a tile over an entry of the project, and its result kept there.
-//! - `recipe`: the panel of a recipe in a tile; `entry_tile`: what both tiles do in a frame.
+//! - `recipe` and `series`: the panels of a recipe, on one table and on many, in a tile; `entry_tile`: what these tiles do in a frame.
 
 mod columns;
 mod drawn;
@@ -20,6 +20,7 @@ mod opened;
 mod panel;
 mod recipe;
 mod run;
+mod series;
 mod tables;
 mod tile;
 
@@ -33,6 +34,7 @@ use eventfull_table_api::{MadeByOwned, NoteOwned};
 use layers::Layers;
 pub use recipe::RecipeWidget;
 use run::{Done, End, Fault, Question, Runner, Subject};
+pub use series::SeriesWidget;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};

@@ -35,6 +35,8 @@ pub enum DataWish {
     Elsewhere(DataRefOwned),
     /// Open the view that runs a step on these tables of the project.
     Step(Vec<DataPathOwned>),
+    /// Open the view that runs a recipe on each of these tables of the project.
+    EachRecipe(Vec<DataPathOwned>),
     /// Open the tile of this table of the project and its export window.
     Export(DataPathOwned),
     /// Put the example data into the project.

@@ -218,6 +218,7 @@ impl Window {
             DataWish::Elsewhere(at) => crate::data_page::open_elsewhere(shell, &at),
             DataWish::Script(script) => crate::data_page::open_script(shell, script),
             DataWish::Step(paths) => crate::data_page::open_step(shell, &paths, None),
+            DataWish::EachRecipe(paths) => crate::data_page::open_series(shell, &paths),
             DataWish::StepOf(path, step) => crate::data_page::open_step(shell, &[path], Some(step)),
             DataWish::Recipe(path) => crate::data_page::open_recipe(shell, &path),
             DataWish::Import

@@ -4,7 +4,7 @@ use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_script_api::ScriptId;
 use sw_data_ui::{EntryWidget, StepName};
 use sw_script_ui::ScriptWidget;
-use sw_step_ui::{RecipeWidget, StepWidget};
+use sw_step_ui::{RecipeWidget, SeriesWidget, StepWidget};
 use ve_app::prelude::Widget;
 use ve_app::{At, Shell, Side};
 
@@ -36,6 +36,11 @@ pub(crate) fn open_step(shell: &mut Shell, paths: &[DataPathOwned], step: Option
 /// Opens the panel of the recipe at `path` of the project, or of the one for the table there, beside the list.
 pub(crate) fn open_recipe(shell: &mut Shell, path: &DataPathOwned) {
     open(shell, Box::new(RecipeWidget::of(path)));
+}
+
+/// Opens the panel that runs a recipe on each of the tables at `paths` of the project, beside the list.
+pub(crate) fn open_series(shell: &mut Shell, paths: &[DataPathOwned]) {
+    open(shell, Box::new(SeriesWidget::of(paths)));
 }
 
 /// Opens the tile of the entry `at` of this PC or of a place attached, beside the list.

@@ -1,6 +1,7 @@
 //! Recipes in the window (DATA-20): the panel of one, and what it shares with the view of a single step.
 //!
 //! - [RecipePanel]: the steps in their order, each on or off, with its settings, its notes and what it found.
+//! - [SeriesPanel]: a recipe on many tables, and the summary with a row for each.
 //! - [steps_ui] and [StepName]: the steps of every module in use as a menu.
 //! - [RecipeWork]: a try or a run, asked and stopped; [Target]: the name its result gets.
 //! - [TableMenu]: the tables of the project, to take one into a step.
@@ -15,6 +16,7 @@ mod list;
 mod menu;
 mod panel;
 mod read;
+mod series;
 mod step;
 mod tables;
 mod target;
@@ -24,6 +26,7 @@ mod work;
 pub use list::listed;
 pub use menu::{StepName, module_ui, steps_ui};
 pub use panel::RecipePanel;
+pub use series::SeriesPanel;
 pub use tables::{TableMenu, add_table};
 pub use target::{Target, TargetWords};
 pub use words::{field_title, measured, said};

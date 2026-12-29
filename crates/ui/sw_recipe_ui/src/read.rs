@@ -10,7 +10,7 @@ use sw_panels::Failed;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
-/// Most tables and grids read for the menu of the table a recipe runs on.
+/// Most entries read for a menu of tables or of recipes.
 const ENTRIES_MAX: usize = 2_000;
 
 /// What lies at a path of the project, and the tables a recipe can run on.
@@ -30,26 +30,52 @@ pub(crate) async fn read(api: Caller, at: DataRefOwned) -> Result<Read, Failed> 
 
 /// The tables of the project, and whether there are more than were read.
 pub(crate) async fn tables(api: &Caller) -> Result<(Vec<DataPathOwned>, bool), Failed> {
+    listed(api, KindFilter::Datasets, |kind| matches!(kind, EntryKindOwned::Table { .. })).await
+}
+
+/// The recipes of the project, and the one a person chose.
+pub(crate) struct ReadRecipes {
+    pub(crate) all: Vec<DataPathOwned>,
+    /// There are more recipes than were read.
+    pub(crate) has_more: bool,
+    /// The one asked for; `None` where none was, or no recipe lies there.
+    pub(crate) recipe: Option<RecipeOwned>,
+}
+
+/// Names the recipes of the project and reads the one `at` a path, where one is asked for.
+pub(crate) async fn recipes(api: Caller, at: Option<DataPathOwned>) -> Result<ReadRecipes, Failed> {
+    let (all, has_more) = listed(&api, KindFilter::Recipes, |kind| matches!(kind, EntryKindOwned::Recipe { .. })).await?;
+    let recipe = match at {
+        Some(path) => match lies(&api, DataRefOwned { place: DataPlaceOwned::Project, path }).await? {
+            Lies::Recipe(recipe) => Some(recipe),
+            Lies::Nothing | Lies::Table | Lies::Result(..) => None,
+        },
+        None => None,
+    };
+    Ok(ReadRecipes { all, has_more, recipe })
+}
+
+/// The entries of the project that `filter` finds and that `is_it` is true for, and whether there are more than were read.
+async fn listed(api: &Caller, filter: KindFilter, is_it: fn(&EntryKindOwned) -> bool) -> Result<(Vec<DataPathOwned>, bool), Failed> {
     let query = || EntryQueryOwned {
         place: DataPlaceOwned::Project,
         under: None,
-        kind: Some(KindFilter::Datasets),
+        kind: Some(filter),
         text: None,
         sort: EntrySort::Path,
     };
-    let (mut tables, mut count, mut after) = (Vec::new(), 0_usize, None);
+    let (mut found, mut count, mut after) = (Vec::new(), 0_usize, None);
     loop {
         let page = api.data().list(&api.cx(), query(), after).await?;
         let entries = page.entries.into_inner();
         count += entries.len();
-        let is_table = |kind: &EntryKindOwned| matches!(kind, EntryKindOwned::Table { .. });
-        tables.extend(entries.into_iter().filter(|entry| is_table(&entry.kind)).map(|entry| entry.path));
+        found.extend(entries.into_iter().filter(|entry| is_it(&entry.kind)).map(|entry| entry.path));
         after = page.next;
         if after.is_none() || count >= ENTRIES_MAX {
             break;
         }
     }
-    Ok((tables, after.is_some()))
+    Ok((found, after.is_some()))
 }
 
 /// What lies at a path.

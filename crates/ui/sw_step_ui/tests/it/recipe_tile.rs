@@ -13,15 +13,15 @@ use sw_recipe_ui::RecipePanel;
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 
 const RESULT: &str = "data/curve result";
-const RECIPE: &str = "data/curve steps";
+pub(crate) const RECIPE: &str = "data/curve steps";
 const SPIKES: &str = "Take spikes away";
-const BASELINE: &str = "Take the baseline away";
+pub(crate) const BASELINE: &str = "Take the baseline away";
 
-struct Window {
-    h: Harness<'static, RecipePanel>,
-    commands: Commands,
+pub(crate) struct Window {
+    pub(crate) h: Harness<'static, RecipePanel>,
+    pub(crate) commands: Commands,
     /// What the work of the session runs on.
-    tasks: Arc<SettledTasks>,
+    pub(crate) tasks: Arc<SettledTasks>,
     modules: Arc<Mutex<Vec<StepModule>>>,
 }
 
@@ -40,19 +40,19 @@ impl Window {
     }
 
     /// The panel on [CURVE], a table that no recipe made.
-    fn new() -> Self {
+    pub(crate) fn new() -> Self {
         let tasks = Arc::new(SettledTasks::new());
         let commands = commands(tasks.clone());
         put_curve(commands.captures().store(), 40);
         Self::on(commands, tasks, CURVE, vec![own()])
     }
 
-    fn click(&mut self, label: &str) {
+    pub(crate) fn click(&mut self, label: &str) {
         self.h.get_by_label(label).click();
         self.h.run_steps(FRAMES);
     }
 
-    fn add(&mut self, step: &str) {
+    pub(crate) fn add(&mut self, step: &str) {
         self.h.get_by_label_contains("Add a step").click();
         self.h.run_steps(FRAMES);
         self.click(step);
