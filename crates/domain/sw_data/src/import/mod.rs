@@ -44,6 +44,7 @@ mod own;
 #[cfg(all(not(target_arch = "wasm32"), feature = "test-support"))]
 mod played;
 mod read;
+mod recordings;
 mod sink;
 mod talk;
 mod together;
@@ -59,6 +60,7 @@ pub use module_error::{ModuleError, ModuleFault};
 pub use opened::{FIRST_ROWS_MAX, FileVersion, Looked, Offered, ReadAs, ReaderId, ReaderOffer, Seen};
 #[cfg(not(target_arch = "wasm32"))]
 pub use own::READERS_ARG;
+pub use recordings::Recorded;
 pub use sink::{SinkError, TableSink, put};
 pub use sw_import_csv::Report;
 

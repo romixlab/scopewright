@@ -51,6 +51,27 @@ impl Deref for Started {
     }
 }
 
+/// The app's own readers at work, where a feed is attached to them. Dropped, they end.
+pub(crate) enum OwnReaders {
+    /// In the worker's process.
+    #[cfg(not(target_arch = "wasm32"))]
+    Program(Box<Own>),
+    /// In this one.
+    Here(Box<eventfull_reader_module::Module>),
+}
+
+impl Deref for OwnReaders {
+    type Target = dyn ReaderModuleDyn;
+
+    fn deref(&self) -> &Self::Target {
+        match self {
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Program(own) => &**own,
+            Self::Here(module) => &**module,
+        }
+    }
+}
+
 pub(crate) use clock::{Clock, Whole};
 
 #[cfg(not(target_arch = "wasm32"))]

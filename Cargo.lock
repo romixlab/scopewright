@@ -8338,6 +8338,7 @@ dependencies = [
  "eventfull_core",
  "eventfull_dataset",
  "eventfull_dataset_blocks",
+ "eventfull_feed",
  "eventfull_feed_api",
  "eventfull_module",
  "eventfull_module_api",
@@ -8375,6 +8376,7 @@ dependencies = [
  "ww_self",
  "ww_si",
  "ww_stream",
+ "ww_tape",
  "ww_version",
 ]
 
@@ -9520,6 +9522,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_module_api",
  "eventfull_reader_api",
+ "eventfull_reader_module",
  "eventfull_step_api",
  "sw_readers",
  "sw_steps",
@@ -9983,6 +9986,7 @@ dependencies = [
  "shrink_wrap",
  "sw_import_csv",
  "sw_import_labspec",
+ "sw_sound_reader",
  "wire_weaver",
  "ww_api",
  "ww_si",

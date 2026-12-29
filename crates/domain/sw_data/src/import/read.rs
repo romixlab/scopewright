@@ -29,15 +29,15 @@ use ww_si::{Bytes, Index, Millis, Ppm};
 const LOOKS_MAX: usize = 64;
 
 /// The module at work on one file, and how it is waited for.
-struct Work<'a> {
-    listed: &'a ReaderModule,
-    info: &'a ReaderInfoOwned,
-    module: &'a dyn ReaderModuleDyn,
-    cx: &'a CallContext,
-    patience: Millis<u32>,
-    go: Go<'a>,
+pub(crate) struct Work<'a> {
+    pub(crate) listed: &'a ReaderModule,
+    pub(crate) info: &'a ReaderInfoOwned,
+    pub(crate) module: &'a dyn ReaderModuleDyn,
+    pub(crate) cx: &'a CallContext,
+    pub(crate) patience: Millis<u32>,
+    pub(crate) go: Go<'a>,
     /// The most the module said is done, of what it does now: finding the parts, or reading them.
-    done: &'a Cell<Option<Ppm<u32>>>,
+    pub(crate) done: &'a Cell<Option<Ppm<u32>>>,
 }
 
 impl<'a> Work<'a> {
@@ -49,7 +49,7 @@ impl<'a> Work<'a> {
     }
 
     /// Begins to read the file, until the module knows what it holds.
-    fn begin(&self, asked: &mut Asked<'_>, read_as: &ReadAs) -> Result<(Opening<'a>, FoundOwned), ImportError> {
+    pub(crate) fn begin(&self, asked: &mut Asked<'_>, read_as: &ReadAs) -> Result<(Opening<'a>, FoundOwned), ImportError> {
         let request = RequestOwned {
             reader: read_as.reader.reader.clone(),
             file: file_info(&*asked.file),
@@ -80,7 +80,7 @@ impl<'a> Work<'a> {
 }
 
 /// The reader `id` of the modules `in_use`.
-fn find<'a>(in_use: &'a [ReaderModule], id: &ReaderId) -> Result<(&'a ReaderModule, &'a ReaderInfoOwned), ImportError> {
+pub(crate) fn find<'a>(in_use: &'a [ReaderModule], id: &ReaderId) -> Result<(&'a ReaderModule, &'a ReaderInfoOwned), ImportError> {
     let listed = in_use.iter().find(|module| module.id == id.module);
     let reader = listed.and_then(|module| Some((module, module.offers.iter().find(|info| info.id == id.reader)?)));
     reader.ok_or_else(|| ImportError::Module(ModuleError { module: name(&id.module), fault: ModuleFault::Missing }))

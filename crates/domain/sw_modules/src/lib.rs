@@ -5,5 +5,5 @@
 mod in_use;
 mod listed;
 
-pub use in_use::{InUse, ReaderModule, StepModule};
+pub use in_use::{InUse, ReaderModule, StepModule, own_readers};
 pub use listed::{Listed, StartError, StartedBy, Stopping};

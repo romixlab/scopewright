@@ -18,7 +18,7 @@ use super::own::Own;
 use super::played::{Played, Player};
 use super::sink::TableSink;
 use super::talk::{Talk, check_preview};
-use super::wait::{Clock, Go, Started, start};
+use super::wait::{Clock, Go, OwnReaders, Started, start};
 use core::ops::ControlFlow;
 use eventfull_dataset::Columns;
 use std::io::Read;
@@ -195,6 +195,22 @@ impl Importer {
             Ok(own) => own.map_err(|error| process_error(module, error)),
             Err(waited) => Err(ended(module, waited)),
         })
+    }
+
+    /// Starts the app's own `module` so that a feed can be attached to it: in the worker's process, or in place.
+    ///
+    /// # Errors
+    ///
+    /// Why it did not start, or that `go` stopped it.
+    pub(crate) fn open_own(&self, module: &ReaderModule, go: Go<'_>) -> Result<OwnReaders, ImportError> {
+        #[cfg(not(target_arch = "wasm32"))]
+        if let Some(own) = self.own(module, go) {
+            return Ok(OwnReaders::Program(Box::new(own?)));
+        }
+        if go().is_break() {
+            return Err(ImportError::Cancelled);
+        }
+        Ok(OwnReaders::Here(Box::new(sw_modules::own_readers())))
     }
 
     /// The reader of one text.

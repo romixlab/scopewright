@@ -22,6 +22,11 @@ pub struct InUse {
     pub waiting: Count<Item, u32>,
 }
 
+/// The app's own module of readers, made in this process: where there is no worker, a feed is attached to it directly.
+pub fn own_readers() -> eventfull_reader_module::Module {
+    sw_readers::built_in()
+}
+
 impl InUse {
     /// The app's own modules alone.
     ///

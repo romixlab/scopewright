@@ -28,7 +28,12 @@ eventfull_time = { workspace = true, features = ["std"] }
 # steps on tables: their contract, the app's side of it, and tables as it sends them
 eventfull_dataset_blocks = { workspace = true }
 eventfull_module_api = { workspace = true, features = ["std"] }
-eventfull_reader_api = { workspace = true, features = ["local"] }
+# the recordings of a file on their way into a sink
+eventfull_feed = { workspace = true }
+eventfull_feed_api = { workspace = true, features = ["std"] }
+eventfull_reader_api = { workspace = true, features = ["local", "sink"] }
+# the app's own readers where they run in place
+eventfull_reader_module = { workspace = true }
 eventfull_table_api = { workspace = true, features = ["std"] }
 eventfull_table_host = { workspace = true }
 # what a person's yes was given for
@@ -48,6 +53,7 @@ wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
+ww_tape = { workspace = true, features = ["std"] }
 
 # a file taken out appears whole
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
@@ -70,7 +76,6 @@ eventfull_table_program = { workspace = true }
 wire_weaver_server = { workspace = true }
 ww_client_server = { workspace = true, features = ["std"] }
 ww_stream = { workspace = true }
-eventfull_reader_module = { workspace = true }
 sw_readers = { workspace = true }
 serde_json = { workspace = true }
 # the length of a reply as JSON

@@ -23,7 +23,7 @@ use std::path::Path;
 use std::sync::Arc;
 use sw_process::{AsyncInput, AsyncOutput, Program};
 use tokio::io::{AsyncRead, AsyncWrite, ReadBuf};
-use tokio::runtime::{Builder, Runtime};
+use tokio::runtime::{Builder, EnterGuard, Runtime};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_si::Millis;
@@ -347,12 +347,13 @@ impl Own {
     }
 
     /// The program, for the feed of its recordings: one link per started module.
-    #[cfg_attr(
-        not(test),
-        expect(dead_code, reason = "TODO(DATA-15): the import of recordings attaches its feed here")
-    )]
     pub(crate) fn program(&self) -> &ReaderProgram {
         &self.readers
+    }
+
+    /// Enters the runtime of the link: a feed and its time are attached and polled inside.
+    pub(crate) fn enter(&self) -> EnterGuard<'_> {
+        self.readers.threads.0.as_ref().expect("it is there until the drop").enter()
     }
 }
 
