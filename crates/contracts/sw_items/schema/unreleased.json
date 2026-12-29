@@ -3335,10 +3335,18 @@
         },
         "left_out": {
           "type": "string",
-          "description": "How many of all these are not kept here. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "description": "How many of all these and of the limits are not kept here. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
           "x-quantity": "fixed",
           "x-unit": "item",
           "x-storage": "u32"
+        },
+        "limits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeLimit"
+          },
+          "maxItems": 100,
+          "description": "What was looked for and did not show; empty up to `w1.19`."
         }
       },
       "required": [
@@ -3540,6 +3548,57 @@
       "additionalProperties": false,
       "description": "A number and how far it may be off.",
       "title": "RecipeMeasure"
+    },
+    "RecipeLimit": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "What it is. At most 255 bytes of UTF-8."
+        },
+        "says_unit": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its unit; empty for none. At most 255 bytes of UTF-8."
+        },
+        "about": {
+          "$ref": "#/$defs/RecipeAbout",
+          "description": "What it is about."
+        },
+        "at_most": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The number is at most this. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "confidence": {
+          "type": "string",
+          "description": "The chance that this is so. A quantity of Ratio, written as text with its unit: `5 ppm`, in whole ppm (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ppm.",
+          "x-quantity": "fixed",
+          "x-unit": "ppm",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "says_name",
+        "says_unit",
+        "about",
+        "at_most",
+        "confidence"
+      ],
+      "additionalProperties": false,
+      "description": "The greatest a number can be that was looked for and did not show. The number is not known: it is no figure of 0.",
+      "title": "RecipeLimit"
     },
     "RecipeBand": {
       "type": "object",
