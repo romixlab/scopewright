@@ -188,7 +188,9 @@ pub(super) fn take_out(api: &Api, picker: &dyn SavePicker, path: DataPathOwned) 
     let name = if sw_data::names::check(name).is_ok() { name } else { "file" };
     let asked = picker.save(name.into(), "All files".to_owned(), "*".to_owned());
     sw_panels::spawn(api, "data.take_out", move |caller| async move {
-        let Some(to) = asked.await else { return Ok(Done::Changed) };
+        let Some(to) = asked.await.map_err(Failed::new)? else {
+            return Ok(Done::Changed);
+        };
         let to = to
             .into_os_string()
             .into_string()

@@ -13,7 +13,7 @@ struct Hand(PathBuf);
 
 impl Picker for Hand {
     fn pick(&self) -> Picked {
-        Box::pin(core::future::ready(Some(self.0.clone())))
+        Box::pin(core::future::ready(Ok(Some(self.0.clone()))))
     }
 }
 

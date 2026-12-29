@@ -131,7 +131,7 @@ impl Window {
                 }
             }
             sw_timeline_ui::Start::OpenProject => self.files.ask_project(),
-            sw_timeline_ui::Start::ImportAudio => self.files.ask_audio(),
+            sw_timeline_ui::Start::ImportFile => self.files.ask_any(),
             sw_timeline_ui::Start::Demo => self.tabs.open_demo(),
             sw_timeline_ui::Start::Record => self.record_at(ctx, None),
             sw_timeline_ui::Start::Connect => return Some(Page::Devices),

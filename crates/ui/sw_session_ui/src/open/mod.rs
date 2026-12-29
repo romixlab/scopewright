@@ -1,7 +1,8 @@
 //! Opening a file: File, Open asks for a project; File, Import asks for a sound file (Audio…) or names the importer
 //! not built yet (CSV, pcap, a device's log). The Timeline page's own two buttons, and a file dropped on the window,
 //! open or import at once by the file's kind (FILE-3). File, Import, Data file… only asks which one: the app has the window
-//! that takes it into the project's data ([Files::take_data]).
+//! that takes it into the project's data ([Files::take_data]). The Timeline page's Import a file asks for all of these at once
+//! (module `any`).
 //!
 //! Every way that can run sends the command `session.tapes.open_file`, through the gate as the person at the window: it
 //! opens a project or reads a sound file by the path's extension, whatever dialog or drop it came from. A file
@@ -24,6 +25,7 @@
 //! take at least `session.import_spill_bytes`, opened into a session in RAM, first asks on the bar whether the
 //! session spills to disk before it is read.
 
+mod any;
 mod asks;
 mod choices;
 mod folders;
@@ -104,6 +106,8 @@ pub enum PickKind {
     Data,
     /// Any file, for the project to keep as it is.
     File,
+    /// Sound files, files with tables, or both.
+    Any,
 }
 
 /// What the person picked at once for the project's data.
@@ -169,9 +173,13 @@ pub const PICKED_MAX: usize = 64;
 
 /// What asks the person for a path: the system's file dialog, or a test's answer.
 pub trait Picker: Send + Sync {
-    /// Asks for files of `kind` in a dialog that opens in `from`, else where the system says: one project or data file, or any
-    /// number of sound files; none when the person closed the dialog without a pick.
-    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>>;
+    /// Asks for files of `kind` in a dialog that opens in `from`, else where the system says: one project or one file to keep, or any
+    /// number of the other kinds; none when the person closed the dialog without a pick.
+    ///
+    /// # Errors
+    ///
+    /// Why the dialog did not open, in words.
+    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>>;
 
     /// Asks for the file to save a project to in a save dialog that opens in `suggested`'s folder with its name
     /// filled in; the person may change both. `None` when the person closed the dialog without a pick.
@@ -480,9 +488,11 @@ impl Files {
     /// Takes what a piece of work `did`.
     fn did(&mut self, ctx: &egui::Context, jobs: &Jobs, did: Done) {
         match did {
-            Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
+            Done::Cancelled(None) | Done::Stopped { result: Ok(()), .. } => {}
+            Done::Cancelled(Some(why)) => self.notice(Tone::Crit, why),
             Done::Report(file) => self.reports.push(file),
             Done::Data(picked) => self.data.push(picked),
+            Done::Sorted(sorted) => self.sorted(sorted),
             Done::Picked { picked, left, placing } => self.picked(picked, left, placing),
             Done::Anchored { result, how, files } => self.anchored(result, how, files),
             Done::Opened { file, how, origin, result } => match result {

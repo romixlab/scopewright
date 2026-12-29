@@ -88,6 +88,7 @@ impl PlotView {
     pub(super) fn plot(&mut self, ui: &mut Ui, (own, spec): (&PlotSpec, &PlotSpec), changes: &mut Vec<Change>) -> Vec<String> {
         // the line that says what is pointed at, and the notes
         let room = self.room(ui, 1 + self.notes);
+        self.lies = Some(room);
         self.reads.update(&self.tables, spec, self.marks.x);
         let scene = match self.reads.scene(&self.tables, spec, size_of(self.marks)) {
             Ok(Some(scene)) => scene,

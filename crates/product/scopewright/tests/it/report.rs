@@ -248,8 +248,8 @@ fn every_report_the_person_wrote_in_is_kept() {
 struct Slow(Mutex<Option<Receiver<PathBuf>>>);
 
 impl Picker for Slow {
-    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
-        Box::pin(async { Vec::new() })
+    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
 
     fn save(&self, _suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {

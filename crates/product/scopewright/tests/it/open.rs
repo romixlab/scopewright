@@ -70,10 +70,10 @@ impl Answers {
 }
 
 impl Picker for Answers {
-    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
+    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
         self.1.lock().expect("not poisoned").push((kind, from));
         let paths = self.0.clone();
-        Box::pin(async move { paths })
+        Box::pin(async move { Ok(paths) })
     }
 
     fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
@@ -87,12 +87,25 @@ impl Picker for Answers {
 pub(crate) struct TakesSuggested;
 
 impl Picker for TakesSuggested {
-    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
-        Box::pin(async { Vec::new() })
+    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
 
     fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
         Box::pin(async move { Ok(Some(suggested)) })
+    }
+}
+
+/// A dialog that does not open.
+struct Stuck;
+
+impl Picker for Stuck {
+    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+        Box::pin(async { Err("The file dialog did not open".to_owned()) })
+    }
+
+    fn save(&self, _suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
+        Box::pin(async { Err("The file dialog did not open".to_owned()) })
     }
 }
 
@@ -235,10 +248,21 @@ fn ctrl_o_opens_a_file() {
     assert_eq!(picker.asked(), [PickKind::Project]);
 }
 
-/// The Timeline page's Import a file button is File, Import, Audio: it asks the picker for a sound file, which opens
-/// as a track.
+/// Each way to ask for a file says so when its dialog does not open.
 #[test]
-fn import_a_file_asks_for_audio_and_imports_a_wav() {
+fn a_dialog_that_does_not_open_is_told() {
+    for button in ["Open a project", "Import a file"] {
+        let mut h = app_on(TestSession::new("roman", [1; 16]));
+        h.state_mut().app_mut().use_picker(Arc::new(Stuck));
+        h.run_steps(2);
+        h.get_by_label(button).click();
+        until(&mut h, button, |h| h.query_by_label_contains("The file dialog did not open").is_some());
+    }
+}
+
+/// The Timeline page's Import a file button asks the picker for a file of any kind; a sound opens as a track.
+#[test]
+fn import_a_file_asks_for_any_and_imports_a_wav() {
     let dir = tempfile::tempdir().expect("a folder");
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
@@ -249,7 +273,7 @@ fn import_a_file_asks_for_audio_and_imports_a_wav() {
     assert!(!button.accesskit_node().is_disabled(), "the button imports a file now");
     button.click();
     until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened track.wav").is_some());
-    assert_eq!(picker.asked(), [PickKind::Audio], "the Import, Audio dialog asked for a sound file");
+    assert_eq!(picker.asked(), [PickKind::Any], "the dialog asked for a file of any kind");
     assert_eq!(starts(&session).len(), 1);
 }
 
@@ -281,6 +305,6 @@ fn a_dialog_opens_in_the_folder_of_its_kinds_last_pick() {
     until(&mut h, "the dialog asks", |_| picker.asked().len() == 1);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::O);
     until(&mut h, "Open asks", |_| picker.asked().len() == 2);
-    assert_eq!(picker.asked(), [PickKind::Audio, PickKind::Project]);
+    assert_eq!(picker.asked(), [PickKind::Any, PickKind::Project]);
     assert_eq!(picker.folders(), [Some(sounds), None], "after a restart; a project's dialog keeps its own folder");
 }

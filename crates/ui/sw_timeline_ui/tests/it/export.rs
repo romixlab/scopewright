@@ -22,9 +22,9 @@ const BUTTONS: [&str; 3] = ["Close", "Replace file", "Cancel export"];
 struct Answers(PathBuf);
 
 impl SavePicker for Answers {
-    fn save(&self, _suggested: PathBuf, _label: String, _extension: String) -> BoxFuture<'static, Option<PathBuf>> {
+    fn save(&self, _suggested: PathBuf, _label: String, _extension: String) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
         let path = self.0.clone();
-        Box::pin(async move { Some(path) })
+        Box::pin(async move { Ok(Some(path)) })
     }
 }
 

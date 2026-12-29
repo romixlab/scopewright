@@ -12,6 +12,8 @@
 
 pub mod carry;
 pub mod clock;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod dialog;
 pub mod notice;
 pub mod tile;
 

@@ -318,6 +318,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - The top bar shows the version alone; commit, channel and build type are on the card a click opens (PLAT-1).
+- "Import a file" on the empty timeline takes several files: sounds become tracks, tables project data (FILE-3).
+- The menus of tables are as high as the window allows; a plot's has a search field (DATA-5).
 - The timeline stays at its first lane while further lanes come in (CAP-1).
 - The guide topic `sound` leads with the bursts, then tones, and names the Python package for the rest (AI-31).
 - `describe` names a command's errors only with `full` (AI-40).
@@ -327,6 +329,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A logout or an ended display server is not told as a crash; the next start says it plainly (PLAT-85).
+- A file dialog opens in the nearest folder left when its last is gone; a failed one is told (FILE-8).
+- A click into the search field of a recipe's table menu no longer closes the menu (DATA-20).
+- The buttons and fields that draw in a plot stay in place when a curve is added (DATA-5, DATA-18).
 - A fit of bands goes on when a band falls to height 0, instead of giving up (DATA-16).
 - The curve names of a plot wrap in a narrow tile, so its axes need no sideways scroll (DATA-5).
 - A damaged or cut WAV or FLAC file opens with its good part; the notice says what is missing (FILE-22).

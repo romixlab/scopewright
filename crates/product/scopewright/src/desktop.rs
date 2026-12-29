@@ -3,6 +3,7 @@
 
 use crate::check_cli::CheckArgs;
 use crate::cli::{self, Command};
+use crate::display::{self, Display, Projects};
 use crate::{chart_cli, check_cli, config, export_cli, install, script_cli};
 use core::error::Error;
 use logweaver_marks::Text;
@@ -159,21 +160,31 @@ fn window(info: BuildInfo, layered: Layered, (data, file): (Data, Option<PathBuf
     let planned = relaunch.clone();
     let updates = scopewright::updates::UpdatesRead::of(&layered);
     // on Wayland each window has a thread of its own, so a slow or hidden one holds no other up (vhrd_egui PLT-25)
-    let ran = ve_native::run_windows(APP_ID, options, move |cx| {
+    let (shown_on, projects, folder) = (Display::of_process(), Projects::default(), data.folder.clone());
+    let (held, last_run) = (projects.clone(), display::told(folder.as_deref()));
+    let make = move |cx: &ve_native::WindowCx<'_>| -> Result<Box<dyn ve_native::WindowApp>, ve_native::AppError> {
         let mut app = App::new(cx, Some(guard), info, layered, data.folder)?;
-        says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices);
+        held.hold(app.session().commands().clone());
+        says_of_start(&mut app, &cx.egui_ctx, no_log.into_iter().chain(bad_launch), notices.into_iter().chain(last_run));
         if let Some(file) = file {
             app.open_file(file);
         }
         follow_updates(&mut app, &cx.egui_ctx, (&updates, launched.as_ref()), relaunch);
         Ok(Box::new(app))
-    });
+    };
+    let ran = display::outlived(shown_on.as_ref(), || ve_native::run_windows(APP_ID, options, make));
+    if ran.is_none() {
+        display::end(&projects, folder.as_deref());
+    }
     if let Ok(log) = log
         && let Err(error) = log.finish()
     {
         // The log cannot hold its own failure: the console gets it.
         tracing::error!("the log ended with an error: {error}");
     }
+    let Some(ran) = ran else {
+        return Ok(ExitCode::from(sw_launch::DESKTOP_ENDED));
+    };
     // the bar's Restart closed the window: the installed release starts in its place
     let code = planned.finish(&ve_update::PlacementStore::runtime()).unwrap_or_else(|error| {
         tracing::error!("the restart did not start the installed release: {error}");

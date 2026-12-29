@@ -82,6 +82,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-82 Films of what the app shows](features/plat/PLAT-82-film-the-screen.md): A person or an agent films a tile, a lane, the window or an area as an MP4 file, with data sound and voice.
 - ✅ [PLAT-83 Films drawn from recorded time](features/plat/PLAT-83-film-recorded-time.md): A stretch of a lane or of an XY view is drawn frame by frame off screen as an MP4 file, at any speed.
 - 🚧 [PLAT-84 Nightly channel](features/plat/PLAT-84-nightly-channel.md): The newest work as a third update channel, built and signed on GitHub with a key that counts for nightlies alone.
+- 🚧 [PLAT-85 An ended desktop is no crash](features/plat/PLAT-85-end-of-the-desktop.md): When the display server goes away, the app closes its projects and the next start says so, without a crash note.
 
 ## Agents and the command API (`AI`)
 

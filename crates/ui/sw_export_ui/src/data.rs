@@ -6,7 +6,7 @@ use crate::layers::Below;
 use crate::model::{self, Agreed, Asks, Loaded, Order, Started, TASK, taken};
 use crate::request::ExportSource;
 use crate::running::{Ended, Running};
-use crate::saving::{Last, file_name, picker, with_extension};
+use crate::saving::{self, Last, file_name, picker, with_extension};
 use crate::settings::{self, Given};
 use crate::{kinds, preview};
 use egui::{Context, Ui};
@@ -191,10 +191,7 @@ impl DataPart {
                 Err(error) => self.failed = Some(error.to_string()),
             }
         }
-        if let Some(Ok(Some(path))) = taken(&mut self.browsing) {
-            self.path = path.to_string_lossy().into_owned();
-            self.confirmed = Some(self.path.clone());
-        }
+        saving::browsed(&mut self.browsing, (&mut self.path, &mut self.confirmed, &mut self.failed));
         let open = self.follow(ctx, api);
         let waits = self.loading.is_some() || self.previewing.is_some() || self.browsing.is_some() || self.copying.is_some();
         if waits || self.keeping.is_some() || matches!(self.stage, Stage::Starting(_)) {
@@ -460,7 +457,7 @@ impl DataPart {
             // A path typed whole goes before the last folder.
             let suggested = PathBuf::from(folder).join(&self.path);
             let picked = picker.save(suggested, label, extension);
-            self.browsing = Some(sw_panels::spawn(api, TASK, move |_caller| sw_panels::answered(picked)));
+            self.browsing = Some(sw_panels::spawn(api, TASK, move |_caller| async move { picked.await.map_err(Failed::new) }));
         }
     }
 

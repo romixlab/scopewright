@@ -163,9 +163,9 @@ impl PageFiles for Files {
 pub(crate) struct Dialog(pub(crate) Arc<Files>);
 
 impl Picker for Dialog {
-    fn pick(&self, kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
+    fn pick(&self, kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
         if kind == PickKind::Audio {
-            return Box::pin(core::future::ready(Vec::new()));
+            return Box::pin(core::future::ready(Ok(Vec::new())));
         }
         let files = Arc::clone(&self.0);
         let answered = on_page(async move {
@@ -177,7 +177,7 @@ impl Picker for Dialog {
             files.held().picked.insert(path.clone(), picked);
             Some(path)
         });
-        Box::pin(async move { answered.await.flatten().into_iter().collect() })
+        Box::pin(async move { Ok(answered.await.flatten().into_iter().collect()) })
     }
 
     fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {

@@ -1,18 +1,19 @@
 //! The menus and the legend of what is beside the spec of a plot: curves of other tables, scales and shifts.
 
 use super::edit::{Change, other};
-use super::menu::{self, LIST, LOOKS, More, WIDTH, choice};
+use super::menu::{self, LOOKS, More, WIDTH, choice};
 use super::{PlotView, chart};
-use crate::kind::others::lines;
+use crate::kind::others::{free, under};
 use crate::rows;
 use egui::containers::menu::{MenuConfig, SubMenuButton};
-use egui::{DragValue, PopupCloseBehavior, ScrollArea, Ui};
+use egui::{DragValue, PopupCloseBehavior, Ui};
 use eventfull_dataset::{Column, Unit};
 use eventfull_dataset_view::{Across, PlotSpec, Side};
 use std::ops::{Range, RangeInclusive};
 use sw_chart_tables::Listed;
 use sw_panels::shown_name;
 use sw_plot_curves::{ADDED_MAX, Added, Axes, Edit, Level, Lift, Which, table_name, unit_of};
+use sw_recipe_ui::{ListIn, TableFind, list_area};
 use ve_theme::props::{hint, notice};
 use ve_theme::{ActionButton, Tip, Tone};
 use ww_si::Index;
@@ -27,6 +28,13 @@ const DRAG: f64 = 0.01;
 /// A menu `name` in a menu; one with a reason `off` is disabled and says it.
 fn sub(ui: &mut Ui, name: &str, off: Option<String>, does: &str, content: impl FnOnce(&mut Ui)) {
     let button = ui.add_enabled_ui(off.is_none(), |ui| ui.menu_button(name, content).response);
+    Tip::new(name).text(does).off_because(off).show(button.inner);
+}
+
+/// A menu of tables `name` in a menu, as [sub]. A click into its field leaves it open, one on a column closes all.
+fn tables_sub(ui: &mut Ui, name: &str, off: Option<String>, does: &str, content: impl FnOnce(&mut Ui)) {
+    let config = MenuConfig::new().close_behavior(PopupCloseBehavior::CloseOnClickOutside);
+    let button = ui.add_enabled_ui(off.is_none(), |ui| SubMenuButton::new(name).config(config).ui(ui, content).0);
     Tip::new(name).text(does).off_because(off).show(button.inner);
 }
 
@@ -54,7 +62,7 @@ impl PlotView {
             let menu = ui.menu_button(ADD, |ui| {
                 ui.set_min_width(WIDTH);
                 for (side, name) in [(Side::Left, "On the left axis"), (Side::Right, "On the right axis")] {
-                    sub(ui, name, None, "Opens the tables of the project.", |ui| self.tables_menu(ui, spec, side, changes));
+                    tables_sub(ui, name, None, "Opens the tables of the project.", |ui| self.tables_menu(ui, spec, side, changes));
                 }
             });
             menu.response
@@ -86,7 +94,7 @@ impl PlotView {
         match more {
             More::Table(side) => {
                 ui.separator();
-                sub(ui, ADD, self.add_off(), ABOUT, |ui| self.tables_menu(ui, spec, side, changes));
+                tables_sub(ui, ADD, self.add_off(), ABOUT, |ui| self.tables_menu(ui, spec, side, changes));
             }
             More::Curve(at) => {
                 let Some(name) = spec.curves.get(at).map(|curve| curve.column.clone()) else {
@@ -112,27 +120,30 @@ impl PlotView {
         };
         let axes = self.beside.plan.axes(self.table.source.columns(), spec);
         let own: &str = &self.table.at.path.0;
-        ScrollArea::vertical().max_height(LIST).show(ui, |ui| {
-            lines(
-                ui,
-                listing,
-                |path| path != own,
-                own,
-                |ui, table| {
-                    let off = axes.refuses_table(side, &table.columns);
-                    let name = shown_name(table_name(&table.path));
-                    sub(ui, &name, off, "Opens its columns.", |ui| {
-                        self.columns_menu(ui, (&axes, spec, side), table, changes)
-                    });
-                },
-            );
-        });
+        let tables = free(listing, |path| path != own, own);
+        if !tables.is_empty() {
+            let id = ui.id().with("find");
+            let mut find = ui.data(|data| data.get_temp::<TableFind>(id)).unwrap_or_default();
+            let line = |ui: &mut Ui, table: &&Listed| {
+                let off = axes.refuses_table(side, &table.columns);
+                let name = shown_name(table_name(&table.path));
+                let button = ui.add_enabled_ui(off.is_none(), |ui| {
+                    // a click on a column closes the menus
+                    let menu = SubMenuButton::new(name.as_str()).config(MenuConfig::new());
+                    menu.ui(ui, |ui| self.columns_menu(ui, (&axes, spec, side), table, changes)).0
+                });
+                Tip::new(name.as_str()).text("Opens its columns.").off_because(off).show(button.inner);
+            };
+            find.ui(ui, ListIn::SubMenu, &tables, |table| &table.path, line);
+            ui.data_mut(|data| data.insert_temp(id, find));
+        }
+        under(ui, &tables, listing.1);
     }
 
     /// The columns of `table`, for the axis at `side`.
     fn columns_menu(&self, ui: &mut Ui, (axes, spec, side): (&Axes, &PlotSpec, Side), table: &Listed, changes: &mut Vec<Change>) {
         ui.set_min_width(WIDTH);
-        ScrollArea::vertical().max_height(LIST).show(ui, |ui| {
+        list_area(ui, ListIn::SubMenu).show(ui, |ui| {
             for column in table.columns.iter().filter(|column| column.is_number()) {
                 let is_there = self.beside.plan.curves().has(&table.path, &column.name);
                 let there = is_there.then(|| "It is in the plot already.".to_owned());

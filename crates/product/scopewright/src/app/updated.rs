@@ -22,7 +22,10 @@ impl App {
     /// When the launcher's notes cannot be read.
     pub fn take_crash(&mut self, ctx: &egui::Context, launched: &ve_launch::Launched) -> Result<(), ve_launch::StateError> {
         let install = ve_launch::Install::new(&launched.root, sw_launch::LAUNCHER.program);
-        if let Some(notice) = ve_update::CrashNotice::take(&install, crate::names::DISPLAY_NAME)? {
+        let notice = ve_update::CrashNotice::take(&install, crate::names::DISPLAY_NAME)?;
+        // a launcher of a release before PLAT-85 notes the end of the desktop as a crash
+        let desktop_ended = ve_launch::crash::Ended::Code(sw_launch::DESKTOP_ENDED.into());
+        if let Some(notice) = notice.filter(|notice| notice.note().ended != desktop_ended) {
             self.show_crash(ctx, notice);
         }
         Ok(())
