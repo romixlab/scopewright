@@ -382,6 +382,11 @@ pub(crate) fn is_frame(bytes: &[u8]) -> bool {
     field(bytes, 0).and_then(frame_head).is_some()
 }
 
+/// Where the first frame in `bytes` stands that another of its kind follows, or the end of the file (`is_end`).
+pub(crate) fn first_frame(bytes: &[u8], is_end: bool) -> Option<usize> {
+    find(bytes, None, is_end).map(|(at, _)| at)
+}
+
 #[cfg(test)]
 #[expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 mod tests {

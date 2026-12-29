@@ -15,6 +15,9 @@ starts no thread and knows no track; `sw_sound` writes the samples onto one.
 | FLAC | FLAC |
 | Ogg | Opus and Vorbis, through `sw_ogg` |
 
+`told` says of which format a file looks by its first bytes, `source` keeps what a file says of itself, and `written`
+reads the times it writes in words.
+
 `SoundFile::open_raw` reads samples without a header as the caller lays them out.
 
 - The silence an encoder adds is cut where the file says how much it is. `missing` says so where it does not.

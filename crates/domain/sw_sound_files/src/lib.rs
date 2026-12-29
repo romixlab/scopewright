@@ -20,6 +20,9 @@
 //! [source] gives what a file says of itself as the item a run keeps (FILE-6), and [written] reads the times it writes in
 //! words.
 //!
+//! [told()] says of which format a file looks by its first bytes alone, stricter than opening does, for a caller that offers
+//! readers.
+//!
 //! Ogg is read by `sw_ogg`. The other containers are read here, because those of symphonia do not limit what they read at
 //! once, wait for bytes inside a read, fail on a file cut short and do not cut an encoder's silence; its decoders are used.
 //!
@@ -64,6 +67,7 @@ mod sample;
 pub mod source;
 mod table;
 mod tags;
+mod told;
 mod wave;
 pub mod written;
 
@@ -72,3 +76,4 @@ pub use file::{EXTENSIONS, Opening, SoundFile};
 pub use head::{Damage, Encoding, Ends, Head};
 pub use pcm::{ByteOrder, Number, RawLayout};
 pub use sample::SampleValue;
+pub use told::{Sign, Told, told};
