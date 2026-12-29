@@ -1,7 +1,7 @@
 //! Long work on the one thread of a page, in turns with its window (PLAT-6).
 
 use core::pin::pin;
-use core::task::{Context, Poll, Waker};
+use core::task::{Context, Waker};
 use core::time::Duration;
 use wasm_bindgen::JsValue;
 use wasm_bindgen_futures::JsFuture;

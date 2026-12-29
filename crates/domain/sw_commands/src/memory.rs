@@ -352,7 +352,6 @@ fn spills(session: &Session, captures: &Captures) -> bool {
 }
 
 /// Whether `session` can spill to disk now: its store lies in memory alone, and it has a disk.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn can_spill(session: &Session) -> bool {
     let captures = session.tapes().captures().clone();
     captures.held().is_some() && spills(session, &captures)

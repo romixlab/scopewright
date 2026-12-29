@@ -90,6 +90,9 @@ sw_session_host = { workspace = true }
 # the presets of the bursts lanes (TL-15), and the session settings (PLAT-8): when a file opened is offered a tape
 # of its own, how much a session keeps in RAM and when it moves to disk
 sw_settings = { workspace = true }
+# sound files taken in as tracks of the timeline (FILE-2)
+sw_sound = { workspace = true }
+sw_sound_files = { workspace = true }
 serde_json = { workspace = true }
 # what a call makes of the tiles, and what undoes it (PLAT-9)
 sw_tiling = { workspace = true }
@@ -141,10 +144,6 @@ ww_snapshots = { workspace = true }
 ww_tape = { workspace = true, features = ["std"] }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
-# what starts an export program confined, given by the app (FILE-15)
-# sound files opened as tapes (FILE-2); the browser opens no files by path
-sw_sound = { workspace = true }
-sw_sound_files = { workspace = true }
 # a project's folder of pieces goes to the system's trash once joined into one file (PLAT-54)
 trash = { workspace = true }
 # the space left on the disk of a project (REC-1)

@@ -10,8 +10,10 @@
 //! A file at least as large as the setting `session.new_tape_offer_bytes` that joins the gathering tape is offered a
 //! tape of its own. A session without a disk refuses a file whose samples do not fit its RAM limit, before reading.
 
+#[cfg(not(target_arch = "wasm32"))]
 mod by_path;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub(crate) use by_path::{file_date, find, folder_of, made_or_now, named_file, on_session, open, refused, sound_file};
 
 use crate::edits::Who;
@@ -49,6 +51,7 @@ pub(crate) struct Found {
     /// The file, open: what was looked at is what is read.
     pub(crate) source: SourceFile,
     /// When it was last modified, as UTC since the Unix epoch; none where that is no date (FILE-13).
+    #[cfg_attr(target_arch = "wasm32", expect(dead_code, reason = "a page places no file by its date"))]
     pub(crate) modified: Option<Nanos<i64>>,
     /// How its reader read it, and reads it again.
     pub(crate) read_as: ReadAs,
@@ -77,6 +80,10 @@ impl Start {
 }
 
 /// Where a sound file's run goes.
+#[cfg_attr(
+    target_arch = "wasm32",
+    expect(dead_code, reason = "a page takes each sound onto a track of its own")
+)]
 pub(crate) enum Placing {
     /// On the gathering tape, a track of its own.
     Gathering,

@@ -20,8 +20,8 @@ fn says(sound: &FoundSound) -> String {
         || "of a length the file does not say".to_owned(),
         |samples| {
             // a thousandth of a second is more than a person judges by
-            let seconds = samples.get() as f64 / f64::from(shape.rate.get());
-            format!("{} s", number((seconds * 1e3).round() / 1e3))
+            let thousandths = (samples.get() as f64 * 1e3 / f64::from(shape.rate.get())).round();
+            format!("{} s", number(thousandths / 1e3))
         },
     );
     let stored = match sound.stored() {

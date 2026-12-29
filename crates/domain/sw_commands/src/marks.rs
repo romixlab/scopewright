@@ -106,7 +106,6 @@ pub(crate) fn not_mounted(error: &MountError) {
 }
 
 /// A sound file did not open as a tape (FILE-2): `what` says which step failed, `error` why.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn sound_failed(what: &'static str, error: &dyn core::error::Error) {
     logweaver_marks::warn!(
         name: "sound.failed",
@@ -117,7 +116,6 @@ pub(crate) fn sound_failed(what: &'static str, error: &dyn core::error::Error) {
 }
 
 /// A sound file was read, but not all of it: what is `missing`.
-#[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn sound_incomplete(missing: &str) {
     logweaver_marks::warn!(
         name: "sound.incomplete",

@@ -8,9 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- One undo takes an imported sound file off the timeline with all that came with it; redo brings it back (FILE-2).
+- One undo takes an imported sound file and what came with it off the timeline; redo brings it back (FILE-2).
 - Undo brings back the recordings that a wider file replaced on its track (FILE-10).
-- A `.raw` or `.pcm` file picked as a data file goes on the timeline by its rate, channels and number format (FILE-23).
+- A `.raw` or `.pcm` file goes in through the data import, by its rate, channels and number format (FILE-23).
 - Bands, regions and places of a recipe's step are drawn in the plot of what the step gets (DATA-20).
 - `data.recipes.run_each` runs a recipe on many tables and makes one table with a row for each (DATA-20).
 - The summary of many tables has each band with its errors, ratios to one band, and notes (DATA-20).
@@ -321,6 +321,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- In a browser the window of a data file adds a sound too, and the page keeps drawing meanwhile (FILE-23).
 - Sound files are read in a process of their own without files or network, not in the app (FILE-23).
 - Removing a file from the timeline can be undone, so its bytes stay in the project file (FILE-4).
 - The summary of many tables counts spikes per row, and has the notes beside each table's name (DATA-20).
@@ -338,7 +339,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Fixed
 
 - The Firmware panel shows the new version after an update, also after a very short absence of the dongle (DEV-4).
-- An import that a crash cut off leaves no run behind: the next opening of the project takes it back (FILE-2).
+- An import that a crash cut off leaves nothing: the next opening of the project takes it back (FILE-2).
 - On the Data page, Rename or move scrolls to its form and puts the cursor in it (DATA-1).
 - A project opened from the command line no longer shows that keeping a tab on the empty one failed (PLAT-8).
 - Notices about a project's tab say "session 1", no longer "session session 1" (PLAT-8).

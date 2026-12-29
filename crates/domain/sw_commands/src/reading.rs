@@ -46,6 +46,9 @@ use ww_si::{Count, Fixed, Range};
 pub const TASK: &str = "sw-sound-read";
 /// The name of the thread that waits for the reader and the store.
 const FILE_TASK: &str = "sw-sound-file";
+/// How long a turn on a page writes what the store has queued.
+#[cfg(target_arch = "wasm32")]
+const WRITES_MAX: core::time::Duration = core::time::Duration::from_millis(4);
 /// The job's phase while the session spills to disk.
 const SPILLING: &str = "spilling";
 /// The job's phase while the file is read.
@@ -168,7 +171,13 @@ async fn aside(tasks: &dyn Tasks, work: impl AsyncFnOnce() + Send + 'static) -> 
 async fn aside(_: &dyn Tasks, work: impl AsyncFnOnce() + 'static) -> Result<(), Error> {
     let (answer, answered) = futures_channel::oneshot::channel();
     sw_session_host::page::spawn_turns(async move {
-        work().await;
+        let mut work = core::pin::pin!(work());
+        core::future::poll_fn(|cx| {
+            // the window writes only while it draws, and work that waits for room gives it nothing to draw
+            sw_capture::eventfull_store::write_queued(WRITES_MAX);
+            work.as_mut().poll(cx)
+        })
+        .await;
         // a session gone meanwhile wants no answer
         answer.send(()).ok();
     });
@@ -212,6 +221,20 @@ async fn read(
     }
 }
 
+/// What tells the bytes free on the disk that `session` writes to; a page has no disk.
+fn room_of(session: &Arc<Session>) -> impl Fn() -> Option<sw_settings::Bytes> + Send + Sync + 'static {
+    #[cfg(not(target_arch = "wasm32"))]
+    {
+        let disk = Arc::clone(session);
+        move || crate::disk::free(&disk)
+    }
+    #[cfg(target_arch = "wasm32")]
+    {
+        let _ = session;
+        || None
+    }
+}
+
 /// Takes the file of `plan` in and shows it as one entry of `who`; gives what of it is missing. Whatever ends it before
 /// that takes back what was written.
 async fn taken(
@@ -221,8 +244,7 @@ async fn taken(
     (job, stop): (JobId, &Stop),
 ) -> Result<Option<String>, Halt> {
     let Plan { mut found, name, file, layer, joins, start, stored, rewrites, .. } = plan;
-    let disk = Arc::clone(session);
-    let mut sound = SoundImport::new(Arc::clone(import.captures().store()), import.name(), move || crate::disk::free(&disk));
+    let mut sound = SoundImport::new(Arc::clone(import.captures().store()), import.name(), room_of(session));
     let of_file = found.sound.samples();
     let total = of_file.map(|file| rewrites.iter().fold(file, |sum, rewrite| sum + rewrite.sound.samples()));
     let progress = Progress {

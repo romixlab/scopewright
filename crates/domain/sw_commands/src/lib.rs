@@ -91,7 +91,6 @@ mod project;
 mod quitting;
 mod reaching;
 mod read_only;
-#[cfg(not(target_arch = "wasm32"))]
 mod reading;
 #[cfg(not(target_arch = "wasm32"))]
 mod recent;
@@ -113,7 +112,6 @@ mod settings;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 mod settled_tasks;
 mod similar;
-#[cfg(not(target_arch = "wasm32"))]
 mod sound;
 mod source_names;
 mod span;

@@ -44,6 +44,7 @@ code:
 - Elsewhere Save as asks for the file name in a window of the app, and each save is a download.
 - An agent's save as is always a download, and opens no dialog. Next to a file the page writes it is a copy.
 - The stores have no writer thread there: the app writes what is queued once per frame, within `STORE_WRITES_MAX`.
+- A sound file goes on the timeline from the window of a data file; the page reads it in turns with its window (FILE-23).
 - Functions that need the OS show as disabled with the reason: sound cards, local programs, agents, scripts, USB.
 - `just web` makes `target/web` with a manifest; `sw_web_cli` holds the app to `BROTLI_MAX`. `just test-web` opens it
   in headless Chromium and Firefox, once from a stand-in of a dongle's page with that page's exact policy.
