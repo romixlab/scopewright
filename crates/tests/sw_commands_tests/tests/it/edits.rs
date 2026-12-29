@@ -35,7 +35,7 @@ pub(crate) fn time(nanos: i64) -> TargetOwned {
 }
 
 /// `words` as a comment of `cx`. Its id.
-async fn comment(bench: &Bench, cx: &CallContext, words: &str) -> EntryRef {
+pub(crate) async fn comment(bench: &Bench, cx: &CallContext, words: &str) -> EntryRef {
     let tags = MaxLen::new(Vec::new()).expect("none");
     bench.served.session().threads().comment(cx, on(&[time(10)]), text(words), tags).await.expect("put")
 }

@@ -47,6 +47,7 @@ mod files;
 mod filter;
 mod finding;
 mod firmware;
+mod freeing;
 mod heat_map;
 mod held;
 mod held_levels;

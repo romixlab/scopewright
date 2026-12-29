@@ -3,7 +3,7 @@
 use crate::{ProjectPath, SESSION_NAME_MAX, SessionError, Storage};
 use ww_api::prelude::*;
 use ww_si::Count;
-use ww_si::units::Byte;
+use ww_si::units::{Byte, Entry};
 
 /// The caller's session's project and where its data lies.
 #[ww_trait(local = "Project")]
@@ -53,6 +53,61 @@ pub trait ProjectApi {
     /// untitled folder while it has none. An answer may be some seconds old. Unavailable without a disk.
     #[effect(read)]
     fn disk_left() -> Result<DiskLeft<'i>, SessionError>;
+
+    /// The files taken off the timeline whose bytes the project still holds (FILE-24): what `delete_off_timeline` would
+    /// free, and why it cannot now. Nothing changes. Unavailable without a disk.
+    #[effect(read)]
+    fn off_timeline() -> Result<OffTimeline<'i>, SessionError>;
+
+    /// Deletes the files that `off_timeline` lists for good and gives their space on the disk back (FILE-24): no undo or
+    /// redo brings one back. Saves the project first, then writes its file again without them, which needs as much free
+    /// space as the project takes. What the timeline shows stays as it is, and a crash leaves the project whole. Refused
+    /// for a project without a file or open read-only, while a recording, an import or another job runs, while a script
+    /// fills a track, and with too little room on the disk.
+    #[effect(destructive)]
+    fn delete_off_timeline() -> Result<Freed, SessionError>;
+}
+
+/// Most files [OffTimeline] names.
+pub const OFF_FILES_MAX: usize = 256;
+
+/// Longest reason why files off the timeline cannot be deleted now, in bytes.
+pub const OFF_WHY_MAX: usize = 64;
+
+/// The files taken off the timeline whose bytes the project still holds.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct OffTimeline<'i> {
+    /// The largest of them, that one first.
+    pub files: MaxLen<RefVec<'i, OffFile<'i>>, OFF_FILES_MAX>,
+    /// How many there are, those past `files` too.
+    pub count: Count<Entry, u32>,
+    /// The bytes all of them take: the project gets smaller by at least so much.
+    pub bytes: Count<Byte, u64>,
+    /// Why they cannot be deleted now; none when they can.
+    pub refused: Option<MaxLen<&'i str, OFF_WHY_MAX>>,
+}
+
+/// A file taken off the timeline.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct OffFile<'i> {
+    /// Its name; none where the project does not know it any more.
+    pub name: Option<MaxLen<&'i str, OFF_NAME_MAX>>,
+    /// The bytes it takes in the project.
+    pub bytes: Count<Byte, u64>,
+    /// An undo or a redo may still bring it back; false for one dropped for good.
+    pub comes_back: bool,
+}
+
+/// Longest name of a file off the timeline, in bytes; a longer one is cut.
+pub const OFF_NAME_MAX: usize = 256;
+
+/// What a deletion freed.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
+pub struct Freed {
+    /// The files deleted.
+    pub files: Count<Entry, u32>,
+    /// The bytes the project got smaller by on the disk.
+    pub bytes: Count<Byte, u64>,
 }
 
 /// Longest reason the space left on a disk is not known, in bytes.

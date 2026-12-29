@@ -4067,6 +4067,86 @@
         ]
       }
     },
+    "session.project.off_timeline": {
+      "description": "The files taken off the timeline whose bytes the project still holds (FILE-24): what `delete_off_timeline` would free, and why it cannot now. Nothing changes. Unavailable without a disk.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/OffTimeline"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.project.delete_off_timeline": {
+      "description": "Deletes the files that `off_timeline` lists for good and gives their space on the disk back (FILE-24): no undo or redo brings one back. Saves the project first, then writes its file again without them, which needs as much free space as the project takes. What the timeline shows stays as it is, and a crash leaves the project whole. Refused for a project without a file or open read-only, while a recording, an import or another job runs, while a script fills a track, and with too little room on the disk.",
+      "effects": [
+        "destructive"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Freed"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "session.exports.formats": {
       "description": "The formats files are written in, with the settings groups each uses.",
       "effects": [
@@ -26318,6 +26398,32 @@
       "description": "The frames of some CAN buses in one log, in order of time.",
       "title": "FramesExport"
     },
+    "Freed": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "string",
+          "description": "The files deleted. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+          "x-quantity": "fixed",
+          "x-unit": "entry",
+          "x-storage": "u32"
+        },
+        "bytes": {
+          "type": "string",
+          "description": "The bytes the project got smaller by on the disk. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        }
+      },
+      "required": [
+        "files",
+        "bytes"
+      ],
+      "additionalProperties": false,
+      "description": "What a deletion freed.",
+      "title": "Freed"
+    },
     "Grant": {
       "type": "object",
       "properties": {
@@ -30744,6 +30850,90 @@
       ],
       "description": "Why a yes is not kept on this PC.",
       "title": "NotKept"
+    },
+    "OffFile": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "Its name; none where the project does not know it any more."
+        },
+        "bytes": {
+          "type": "string",
+          "description": "The bytes it takes in the project. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "comes_back": {
+          "type": "boolean",
+          "description": "An undo or a redo may still bring it back; false for one dropped for good."
+        }
+      },
+      "required": [
+        "bytes",
+        "comes_back"
+      ],
+      "additionalProperties": false,
+      "description": "A file taken off the timeline.",
+      "title": "OffFile"
+    },
+    "OffTimeline": {
+      "type": "object",
+      "properties": {
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OffFile"
+          },
+          "maxItems": 256,
+          "description": "The largest of them, that one first."
+        },
+        "count": {
+          "type": "string",
+          "description": "How many there are, those past `files` too. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+          "x-quantity": "fixed",
+          "x-unit": "entry",
+          "x-storage": "u32"
+        },
+        "bytes": {
+          "type": "string",
+          "description": "The bytes all of them take: the project gets smaller by at least so much. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u64"
+        },
+        "refused": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64,
+              "description": "At most 64 bytes of UTF-8."
+            }
+          ],
+          "description": "Why they cannot be deleted now; none when they can."
+        }
+      },
+      "required": [
+        "files",
+        "count",
+        "bytes"
+      ],
+      "additionalProperties": false,
+      "description": "The files taken off the timeline whose bytes the project still holds.",
+      "title": "OffTimeline"
     },
     "OldItems": {
       "type": "object",

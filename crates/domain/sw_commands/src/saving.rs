@@ -68,36 +68,53 @@ enum To {
 /// on, keeping `layout` as its own where there is one. Answers once the job ends; a path the caller may not write is
 /// refused before the job starts. Refused too once the project `of` closed: its session holds another one then.
 pub(crate) async fn save(of: &Fixed, cx: &CallContext, (path, layout): (Option<&str>, Option<Layout>)) -> Reply<()> {
-    let (key, session) = of;
+    let (_, session) = of;
     let me = session.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let (command, to) = match path {
         None => (SAVE, To::Same),
         Some(path) => (SAVE_AS, To::New(file_for(session, cx, path)?)),
     };
-    let job = start(session, command, me.id)?;
-    // From here on no close begins, as a save runs.
+    run_alone(of, (command, me.id), move |task, job| async move {
+        run(&task, (to, layout.as_ref()), (job, me.id)).await
+    })
+    .await
+}
+
+/// Runs `work` on a task of its own as the job `command` of `actor`, while no other work of this kind and no spill runs on
+/// the session: a save, or the deletion of files ([crate::freeing]). Answers once it ends. Refused once the project `of`
+/// closed: its session holds another one then.
+pub(crate) async fn run_alone<T, W>(
+    (key, session): &Fixed,
+    (command, actor): (&str, ActorId),
+    work: impl FnOnce(Arc<Session>, JobId) -> W + Send + 'static,
+) -> Reply<T>
+where
+    T: Send + 'static,
+    W: Future<Output = Reply<T>> + Send + 'static,
+{
+    let job = start(session, command, actor)?;
+    // From here on no close begins, as the job runs.
     if session.key() != *key {
         session.work.jobs().end(job, Ended::Failed(PROJECT_CLOSED));
         session.note(ChangeKind::Jobs);
         return Err(denied(PROJECT_CLOSED).into());
     }
-    let actor = me.id;
     let (answer, answered) = futures_channel::oneshot::channel();
     let task = Arc::clone(session);
-    // one save runs at a time, so it is free here
+    // one runs at a time, so it is free here
     let claim = Claim::new(session, |session| &session.saving);
-    let work = Box::pin(async move {
-        let saved = match task.spilling.ended().await {
-            Ok(()) => run(&task, (to, layout.as_ref()), (job, actor)).await,
+    let whole = Box::pin(async move {
+        let done = match task.spilling.ended().await {
+            Ok(()) => work(Arc::clone(&task), job).await,
             Err(error) => Err(error),
         };
-        // before the job ends, which lets the next save start
+        // before the job ends, which lets the next one start
         drop(claim);
-        ended(&task, job, &saved);
-        // A caller gone meanwhile finds the save in the job.
-        answer.send(saved).ok();
+        ended(&task, job, &done);
+        // A caller gone meanwhile finds the end in the job.
+        answer.send(done).ok();
     });
-    if let Err(error) = session.tasks.spawn(TASK, work) {
+    if let Err(error) = session.tasks.spawn(TASK, whole) {
         session.work.jobs().end(job, Ended::Failed("no task started"));
         session.note(ChangeKind::Jobs);
         return Err(project::io("saved", &error));
@@ -113,15 +130,15 @@ fn file_for(session: &Session, cx: &CallContext, path: &str) -> Reply<PathBuf> {
     project::file_for(project.folders(), &session.actors, (cx, Access::Write), path)
 }
 
-/// Whether a save of `session` runs.
+/// Whether a save of `session` runs, or a deletion of files, which saves too.
 pub(crate) fn runs(session: &Session) -> bool {
-    session.work.jobs().list().any(|job| is_save(&job.path) && job.state == JobStateOwned::Running)
+    session.work.jobs().list().any(|job| runs_alone(&job.path) && job.state == JobStateOwned::Running)
 }
 
-/// Whether job `id` of `session` is a save that runs, which runs to its end.
+/// Whether job `id` of `session` is one that [runs] to its end.
 pub(crate) fn uncancellable(session: &Session, id: JobId) -> bool {
     let jobs = session.work.jobs();
-    jobs.get(id).is_some_and(|job| is_save(&job.path) && job.state == JobStateOwned::Running)
+    jobs.get(id).is_some_and(|job| runs_alone(&job.path) && job.state == JobStateOwned::Running)
 }
 
 /// The refusal of a call that waits for the save that runs.
@@ -129,14 +146,15 @@ pub(crate) fn busy() -> CallError<SessionError> {
     wrong_state("a save runs: wait for it to end")
 }
 
-fn is_save(path: &str) -> bool {
-    path == SAVE || path == SAVE_AS
+/// Whether the job of the command `path` runs alone: it moves the session's store or writes its file again.
+fn runs_alone(path: &str) -> bool {
+    [SAVE, SAVE_AS, crate::freeing::DELETE].contains(&path)
 }
 
 /// Starts the job of `command` for `actor`; refused while a save runs.
 fn start(session: &Session, command: &str, actor: sw_api_types::ActorId) -> Reply<JobId> {
     let mut jobs = session.work.jobs();
-    if jobs.list().any(|job| is_save(&job.path) && job.state == JobStateOwned::Running) {
+    if jobs.list().any(|job| runs_alone(&job.path) && job.state == JobStateOwned::Running) {
         return Err(busy());
     }
     let Ok((job, _)) = jobs.start(command, actor, STORING.0) else {
@@ -147,7 +165,7 @@ fn start(session: &Session, command: &str, actor: sw_api_types::ActorId) -> Repl
 }
 
 /// Ends `job` as `saved` says.
-fn ended(session: &Session, job: JobId, saved: &Reply<()>) {
+fn ended<T>(session: &Session, job: JobId, saved: &Reply<T>) {
     let text = saved.as_ref().err().map(ToString::to_string);
     let end = match &text {
         None => Ended::Done,
@@ -158,7 +176,7 @@ fn ended(session: &Session, job: JobId, saved: &Reply<()>) {
 }
 
 /// Notes that `job` is at `step`, and lets the task's other work go on.
-async fn step(session: &Session, job: JobId, (phase, done): (&str, u16)) {
+pub(crate) async fn step(session: &Session, job: JobId, (phase, done): (&str, u16)) {
     session.work.jobs().progress(job, Permille::new(done), phase);
     session.note(ChangeKind::Jobs);
     futures_lite::future::yield_now().await;
@@ -174,7 +192,7 @@ async fn run(session: &Arc<Session>, (to, layout): (To, Option<&Layout>), (job, 
 /// Saves the project to its file: the tapes stored, what their runs and their store hold sealed. The runs go on.
 /// A project kept as a folder of pieces is joined into one file once no recording runs; its finished unsaved results go
 /// along, and those still computed are computed again there, as jobs of `actor`.
-async fn same(session: &Arc<Session>, (job, actor): (JobId, ActorId), layout: Option<&Layout>) -> Reply<()> {
+pub(crate) async fn same(session: &Arc<Session>, (job, actor): (JobId, ActorId), layout: Option<&Layout>) -> Reply<()> {
     {
         let project = locked(&session.project);
         let project = project.as_ref().ok_or_else(|| Error::unavailable(NO_FILES))?;
