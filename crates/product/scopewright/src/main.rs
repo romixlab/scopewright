@@ -14,6 +14,8 @@ mod config;
 #[cfg(not(target_arch = "wasm32"))]
 mod desktop;
 #[cfg(not(target_arch = "wasm32"))]
+mod display;
+#[cfg(not(target_arch = "wasm32"))]
 mod export_cli;
 #[cfg(not(target_arch = "wasm32"))]
 mod install;
