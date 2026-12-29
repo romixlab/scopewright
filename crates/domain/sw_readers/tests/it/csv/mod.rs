@@ -8,10 +8,10 @@ use std::cell::RefCell;
 use std::ops::ControlFlow;
 
 use direct::{all_set, cells_of, columns_of, corpus, directly, guessed, info, read, same, same_refusal, sent, taken};
-use eventfull_reader_module::api::{FileHeadOwned, FileInfoOwned, HEAD_BYTES_MAX, RequestOwned, RestOwned, Sure};
+use eventfull_reader_module::api::{FileHeadOwned, FileInfoOwned, HEAD_BYTES_MAX, RequestOwned, RestOwned, Sure, WantedOwned};
 use eventfull_reader_module::module_api::misleads;
 use eventfull_reader_module::tables::{ColumnAt, JobErrorOwned, NoteLevel, NoteOwned, Place, Role as SentRole};
-use eventfull_table_host::{ByteSource, Opening, OwnError, Progress, recognise};
+use eventfull_table_host::{ByteSource, NoRecordings, Opening, OwnError, Progress, recognise};
 use futures_lite::future::block_on;
 use sw_import_csv::{
     Choices, ColumnChoice, DateForm, Dialect, Kind, LINE_BYTES_MAX, LineNumber, Reason, Role, Sample, Separator, Sureness, UtcOffset,
@@ -380,7 +380,8 @@ fn watched(bytes: &[u8], width: usize) -> (Vec<Vec<String>>, Vec<(u64, u32)>, Ve
             blocks.push(block);
             Ok::<(), OwnError>(())
         };
-        opening.read(&[0]).await?.run(&mut file, &mut sink, &pace).await
+        let wanted = WantedOwned { parts: vec![0], ..WantedOwned::default() };
+        opening.read(wanted).await?.run(&mut file, &mut sink, &mut NoRecordings, &pace).await
     })
     .expect("read");
     (cells_of(width, &blocks), file.asked, done.into_inner())

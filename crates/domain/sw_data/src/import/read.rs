@@ -16,7 +16,7 @@ use core::future::Future;
 use core::ops::ControlFlow;
 use eventfull_dataset::{Columns, Values};
 use eventfull_dataset_blocks::{columns, values};
-use eventfull_reader_api::{FoundOwned, PartOwned, PartShapeOwned, ReaderInfoOwned, ReaderModuleDyn, RequestOwned, RestOwned};
+use eventfull_reader_api::{FoundOwned, PartOwned, PartShapeOwned, ReaderInfoOwned, ReaderModuleDyn, RequestOwned, RestOwned, WantedOwned};
 use eventfull_table_api::{BlockOwned, name, sentence};
 use eventfull_table_host::{Event, Opening, Reading, RunError};
 use sw_import_csv::{CellCount, Report, RowCount};
@@ -237,7 +237,7 @@ fn take_in<S: TableSink>(
         return Err(module_error(work.listed, ModuleFault::OtherParts));
     }
     let mut taken = Taken::begin(work, chosen, sink)?;
-    let reading = work.wait(opening.read(&taken.rising()))?;
+    let reading = work.wait(opening.read(parts_alone(taken.rising())))?;
     let rest = taken.fill(work, reading, asked, taken_rows)?;
     asked.file.unchanged().map_err(ImportError::Source)?;
     if (work.go)().is_break() {
@@ -269,7 +269,7 @@ fn all_first_rows<'a>(
         if parts.is_empty() {
             break;
         }
-        let reading = work.wait(opening.read(&parts))?;
+        let reading = work.wait(opening.read(parts_alone(parts)))?;
         first_rows(work, reading, asked, firsts)?;
         if firsts.missing().is_empty() {
             break;
@@ -281,6 +281,11 @@ fn all_first_rows<'a>(
         opening = next;
     }
     Ok(())
+}
+
+/// These parts of a file, and no recording of it.
+fn parts_alone(parts: Vec<u16>) -> WantedOwned {
+    WantedOwned { parts, ..WantedOwned::default() }
 }
 
 /// Takes the first rows of parts until all have them, or one has far more.
