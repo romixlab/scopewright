@@ -35,6 +35,7 @@ use crate::record;
 use crate::record_panel::RecordTool;
 use crate::settings;
 use crate::starts::Starts;
+use crate::storage_page::StoragePage;
 use crate::tiler::Tiler;
 use crate::undo::UndoMenu;
 use sw_scene_ui::scene;
@@ -76,6 +77,8 @@ pub(crate) struct Window {
     demo_xy: Option<u64>,
     /// What the project in front sets for all who open it (DATA-11).
     project_settings: ProjectSettingsPage,
+    /// What the project in front keeps beside what its timeline shows (FILE-24).
+    storage_page: StoragePage,
     /// Undo and Redo of the project in front.
     undo: UndoMenu,
     /// The dialogs and drops that open a file (FILE-3).
@@ -151,6 +154,7 @@ impl Window {
             keeper: Keeper::new(caller.clone(), dialogs.picker.clone()).naming_scripts(running_scripts(commands)),
             projects: Projects::new(caller.clone(), dialogs.picker.clone()),
             project_settings: ProjectSettingsPage::new(commands, caller.clone()),
+            storage_page: StoragePage::new(caller.clone()),
             undo: UndoMenu::new(commands, caller.clone()),
             files: Files::new(caller.clone(), dialogs),
             tabs,
@@ -198,6 +202,7 @@ impl Window {
         self.projects.poll(ctx);
         self.poll_record(ctx);
         self.project_settings.poll(ctx);
+        self.storage_page.poll(ctx);
         if let Some(why) = self.undo.poll(ctx) {
             self.warn(why);
         }
@@ -405,7 +410,7 @@ impl Window {
         let (panel, commands) = (&mut self.record, &self.commands);
         let recording = settings.values().record;
         let starter = &mut self.starter;
-        let project_settings = &mut self.project_settings;
+        let (project_settings, storage_page) = (&mut self.project_settings, &mut self.storage_page);
         let pressed = Cell::new(false);
         let places = pages::places(|key| self.shell.is_page_empty(key));
         let timeline = sw_timeline_ui::app_bar(ui.ctx());
@@ -426,6 +431,7 @@ impl Window {
             .settings(|s| {
                 settings.shared().declare(&ctx, s);
                 project_settings.declare(s, settings.values());
+                storage_page.declare(s);
             })
             .palette_group(PAGES_GROUP, '@', pages::palette());
         // the first of the bar's left, on every page

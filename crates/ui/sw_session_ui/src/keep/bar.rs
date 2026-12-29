@@ -209,7 +209,7 @@ fn storage_hover(shown: &Shown, saves: Saves) -> String {
         (KeptOwned::Unknown(_), _) => "Where it lies is a kind this build does not know.".to_owned(),
     };
     let unsaved = if shown.info.unsaved { " It has changes not saved." } else { "" };
-    format!("{held} {place}{unsaved}")
+    format!("{held} {place}{unsaved} A click opens the page Storage of the Settings.")
 }
 
 /// What happens at the RAM limit, as a sentence of the readout's tooltip.

@@ -2,14 +2,16 @@
 id: FILE-24
 title: Give back the space of files taken off the timeline
 status: wip
-summary: A command says what files taken off the timeline still take, and another deletes them for good.
+summary: The Storage page and a command say what files taken off the timeline still take, and delete them for good.
 code:
   - crates/contracts/sw_session_api/src/project.rs
   - crates/domain/sw_commands/src/freeing.rs
   - crates/domain/sw_session/src/space.rs
   - crates/domain/sw_capture/src/remove.rs
+  - crates/product/scopewright/src/storage_page.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/freeing.rs
+  - crates/product/scopewright/tests/it/storage.rs
 related: [FILE-2, FILE-4, PLAT-8, DATA-11]
 ---
 
@@ -24,8 +26,10 @@ related: [FILE-2, FILE-4, PLAT-8, DATA-11]
 - Done: it is refused in words: a recording, an import or another job runs, a script fills a track, the project has no
   file or is open read-only, or the disk has too little room for the second copy.
 - Done: a crash at any step leaves the old project file or the new one, whole.
+- Done: the page "Storage" of the Settings window lists the files and deletes them after one question. File, Storage…, the
+  palette and a click on the size in the bottom bar open it.
 - Open: a project saved from RAM lies in small pieces, and the rewrite repeats all definitions in each. Beside much data
-  that stays, the first deletion frees less than told, or nothing; the answer says what was really freed.
+  that stays, the first deletion frees less than told, or nothing; the answer and the page say what was really freed.
 - Open: a project saved from RAM is refused until it is closed and opened again.
 - Open: while another undone track lies in the project, the deletion is refused, for the store would remove that one too.
 - Not on the web: a page has no project file to make smaller.

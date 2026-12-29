@@ -49,6 +49,7 @@ mod start_keeper;
 mod starts;
 #[cfg(unix)]
 mod stop;
+mod storage_page;
 mod tiler;
 mod undo;
 #[cfg(not(target_arch = "wasm32"))]

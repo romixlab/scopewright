@@ -80,6 +80,7 @@ mod sound_card;
 #[cfg(unix)]
 mod start_page;
 mod stop;
+mod storage;
 mod tabs;
 mod tiles;
 mod timeline_bar;
