@@ -7,6 +7,7 @@ use crate::reading::{Reader, Reading};
 use eventfull_dataset::{Columns, RowCount, TableState, Unit};
 use eventfull_dataset_view::{Across, Plot, PlotData, PlotSpec, Side, Size, Table, ValueRange, ViewError};
 use std::sync::Arc;
+use sw_plot_curves::Laid;
 
 /// The most tables drawn under a plot's own, as many as a kept plot has room for.
 const OVERLAYS_MAX: usize = sw_api::sw_data_api::OVERLAYS_MAX;
@@ -23,6 +24,8 @@ pub(super) struct Tables {
     overlays: Vec<Overlay>,
     /// What the tables are called where they are read: no two are the same.
     names: Vec<String>,
+    /// What each curve is, where a curve is of another table or away from its values.
+    pub(super) laid: Option<Laid>,
 }
 
 impl Tables {
@@ -42,9 +45,15 @@ impl Tables {
                 Some(why) => left_out.push(format!("{} is not drawn: {why}.", sw_panels::shown_name(&overlay.legend))),
             }
         }
-        let tables = std::iter::once(&own).chain(drawn.iter().map(|overlay| &overlay.table));
+        let tables = Self { own_legend: own_legend.to_owned(), ..Self::of(own, drawn, None) };
+        (tables, left_out)
+    }
+
+    /// `own` over `overlays`, which can be drawn beside it.
+    pub(super) fn of(own: OpenTable, overlays: Vec<Overlay>, laid: Option<Laid>) -> Self {
+        let tables = std::iter::once(&own).chain(overlays.iter().map(|overlay| &overlay.table));
         let names = tables.enumerate().map(|(place, table)| format!("{place}: {}", &*table.at.path.0)).collect();
-        (Self { own, own_legend: own_legend.to_owned(), overlays: drawn, names }, left_out)
+        Self { own, own_legend: String::new(), overlays, names, laid }
     }
 
     /// The tables, the own one first.
@@ -63,6 +72,7 @@ impl Tables {
             return None;
         }
         let legend = match at.checked_sub(1) {
+            None if self.laid.is_some() => return None,
             None => &self.own_legend,
             Some(under) => &self.overlays.get(under)?.legend,
         };
@@ -71,6 +81,9 @@ impl Tables {
 
     /// What the curve `curve` of the table `table` is called beside the others of `spec`.
     pub(super) fn curve_name(&self, spec: &PlotSpec, table: usize, curve: usize) -> String {
+        if let Some(laid) = self.laid.as_ref().and_then(|laid| laid.curves.get(curve)) {
+            return sw_panels::shown_name(&laid.lift.name(&laid.key, &laid.unit));
+        }
         let column = spec.curves.get(curve).map(|curve| sw_panels::shown_name(&curve.column)).unwrap_or_default();
         match self.legend(table) {
             None => column,
@@ -95,7 +108,9 @@ impl Tables {
 
     /// Whether these draw the same as `other`: each table the same one, called the same.
     pub(super) fn is_same(&self, other: &Self) -> bool {
-        is_one(&self.own, &other.own) && self.own_legend == other.own_legend && is_same(&self.overlays, &other.overlays)
+        self.is_laid_as(other).unwrap_or_else(|| {
+            is_one(&self.own, &other.own) && self.own_legend == other.own_legend && is_same(&self.overlays, &other.overlays)
+        })
     }
 
     /// Whether a table of these still grows.

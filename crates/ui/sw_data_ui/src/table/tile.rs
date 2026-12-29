@@ -129,10 +129,12 @@ impl TableTile {
         self.steps.as_mut().and_then(StepsMenu::take)
     }
 
-    /// The same tile, whose charts can take columns of the other tables of `project` too.
+    /// The same tile, whose plot and charts can take columns of the other tables of `project` too.
     #[must_use]
     pub fn of_project(self, project: &Arc<Store>) -> Self {
-        Self { project: Some(Arc::downgrade(project)), ..self }
+        let mut tile = Self { project: Some(Arc::downgrade(project)), ..self };
+        tile.plot.set_project(tile.project.clone());
+        tile
     }
 
     /// Shows `table` in the place of the one before: the plot keeps what it shows as far as the columns allow, the rows start
@@ -141,6 +143,7 @@ impl TableTile {
     /// `project` holds it, where one does.
     pub fn set_table(&mut self, reader: Reader, table: OpenTable, project: Option<&Arc<Store>>) {
         self.project = project.map(Arc::downgrade);
+        self.plot.set_project(self.project.clone());
         self.plot.set_table(table.clone());
         if let Some(kind) = &mut self.kind {
             kind.set_table(&reader, (table.clone(), self.project.clone()));
@@ -149,8 +152,9 @@ impl TableTile {
         (self.reader, self.table) = (reader, table);
     }
 
-    /// The data of the project changed: a chart that takes columns of other tables is made again.
+    /// The data of the project changed: a plot or a chart that takes columns of other tables is made again.
     pub(crate) fn look_again(&mut self) {
+        self.plot.look_again();
         if let Some(kind) = &mut self.kind {
             kind.look_again();
         }
@@ -169,6 +173,16 @@ impl TableTile {
     /// The plot.
     pub fn plot(&mut self) -> &mut PlotView {
         &mut self.plot
+    }
+
+    /// Shows the plot `json` that [Self::plot_kept] gave; that of the columns' roles where it is empty.
+    pub(crate) fn set_plot(&mut self, json: &str) {
+        self.plot.set_kept(json);
+    }
+
+    /// The plot to be saved with the tile; empty for the one a table opens with.
+    pub(crate) fn plot_kept(&self) -> &str {
+        self.plot.kept()
     }
 
     /// Shows the chart of the document `json` in the place of the plot; the plot where it is empty. One that cannot be read

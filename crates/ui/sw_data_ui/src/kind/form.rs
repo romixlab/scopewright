@@ -1,13 +1,13 @@
 //! The inputs of a kind of chart: a column for each role, and its settings.
 
-use super::others::Other;
-use super::{Fault, brief, typed};
+use super::{Fault, typed};
 use crate::map::opens;
 use egui::{Button, TextWrapMode, Ui};
 use eventfull_dataset::{Column, Columns};
 use serde_json::{Map, Value, json};
-use sw_chart_tables::{Field, FieldChoice, FieldUnit, TableChart, Takes, column_input, column_of, field_title, table_of};
+use sw_chart_tables::{Field, FieldChoice, FieldUnit, Other, TableChart, Takes, column_input, column_of, field_title, table_of};
 use sw_panels::{shown, shown_name};
+use sw_plot_curves::table_name;
 use ve_theme::props::{Group, notice};
 use ve_theme::{ActionButton, Tip, Tone};
 
@@ -263,7 +263,7 @@ fn none(ui: &mut Ui, field: &Field, is_it: bool) -> Option<Option<Value>> {
 
 /// The column `name` of the table at `path`, or of the chart's own: `drop of runs/cold`.
 fn of_table(name: &str, path: Option<&str>) -> String {
-    path.map_or_else(|| name.to_owned(), |path| format!("{name} of {}", brief(path)))
+    path.map_or_else(|| name.to_owned(), |path| format!("{name} of {}", table_name(path)))
 }
 
 /// What the column that `value` names is called.

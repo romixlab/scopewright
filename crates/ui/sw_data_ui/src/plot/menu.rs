@@ -8,16 +8,27 @@ use eventfull_dataset_view::{Across, Drawn, PlotSpec, Scale, Side};
 use ve_theme::Tip;
 
 /// The narrowest a menu is, in points.
-const WIDTH: f32 = 220.0;
+pub(super) const WIDTH: f32 = 220.0;
 /// The highest the list of columns gets before it scrolls, in points.
-const LIST: f32 = 240.0;
+pub(super) const LIST: f32 = 240.0;
 /// The looks of a curve, with what a menu calls them.
-const LOOKS: [(Drawn, &str); 4] = [
+pub(super) const LOOKS: [(Drawn, &str); 4] = [
     (Drawn::Line, "Line"),
     (Drawn::Points, "Points"),
     (Drawn::LineAndPoints, "Line and points"),
     (Drawn::Bars, "Bars"),
 ];
+
+/// What a menu has beside the spec: [PlotView::more](super::PlotView::more) draws it.
+pub(super) enum More {
+    /// The curves of other tables, for the axis at the side.
+    Table(Side),
+    /// The scale and the shift of the curve at the place.
+    Curve(usize),
+}
+
+/// Draws a [More] in a menu.
+pub(super) type MoreUi<'a> = &'a dyn Fn(&mut Ui, More, &mut Vec<Change>);
 
 /// Why `axis` does not take the column named `column`; `None` where it does.
 pub(super) fn refusal(spec: &PlotSpec, columns: &Columns, axis: AxisName, column: &str) -> Option<String> {
@@ -47,7 +58,7 @@ fn standing(spec: &PlotSpec, columns: &Columns, axis: AxisName) -> Option<String
 }
 
 /// The button of `axis`, which says what stands on it and opens its menu.
-pub(super) fn axis(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, axis: AxisName, changes: &mut Vec<Change>) {
+pub(super) fn axis(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, axis: AxisName, changes: &mut Vec<Change>, more: MoreUi<'_>) {
     let name = match axis {
         AxisName::Left => "Left",
         AxisName::Right => "Right",
@@ -57,7 +68,7 @@ pub(super) fn axis(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, axis: AxisNa
     let button = ui.menu_button(text, |ui| {
         ui.set_min_width(WIDTH);
         if let Some(side) = axis.side() {
-            curves_of(ui, spec, columns, side, changes);
+            curves_of(ui, spec, columns, side, changes, more);
         } else if choice(
             ui,
             spec.across == Across::Rows,
@@ -68,6 +79,9 @@ pub(super) fn axis(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, axis: AxisNa
             changes.push(Change::Across(Across::Rows));
         }
         columns_of(ui, spec, columns, axis, changes);
+        if let Some(side) = axis.side() {
+            more(ui, More::Table(side), changes);
+        }
         ui.separator();
         scale_of(ui, spec, axis, changes);
     });
@@ -77,18 +91,18 @@ pub(super) fn axis(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, axis: AxisNa
 }
 
 /// A line of a menu; whether it was clicked. One with a reason `off` is disabled and says it.
-fn choice(ui: &mut Ui, is_chosen: bool, name: &str, off: Option<String>, does: &str) -> bool {
+pub(super) fn choice(ui: &mut Ui, is_chosen: bool, name: &str, off: Option<String>, does: &str) -> bool {
     let line = ui.add_enabled(off.is_none(), Button::selectable(is_chosen, name));
     Tip::new(name).text(does).off_because(off).show(line).clicked()
 }
 
 /// A menu for each curve at `side`.
-fn curves_of(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, side: Side, changes: &mut Vec<Change>) {
+fn curves_of(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, side: Side, changes: &mut Vec<Change>, more: MoreUi<'_>) {
     let mut is_empty = true;
     for (at, curve) in spec.curves.iter().enumerate().filter(|(_, curve)| curve.side == side) {
         is_empty = false;
         ui.menu_button(format!("Curve {}", sw_panels::shown_name(&curve.column)), |ui| {
-            self::curve(ui, spec, columns, at, changes)
+            self::curve(ui, spec, columns, at, changes, more)
         });
     }
     if !is_empty {
@@ -147,7 +161,7 @@ fn scale_of(ui: &mut Ui, spec: &PlotSpec, axis: AxisName, changes: &mut Vec<Chan
 }
 
 /// The menu of the curve `at`.
-pub(super) fn curve(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, at: usize, changes: &mut Vec<Change>) {
+pub(super) fn curve(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, at: usize, changes: &mut Vec<Change>, more: MoreUi<'_>) {
     let Some(curve) = spec.curves.get(at) else {
         return;
     };
@@ -175,4 +189,5 @@ pub(super) fn curve(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, at: usize, 
     if choice(ui, false, "Remove", off, "Takes the curve out of the plot. The table keeps its column.") {
         changes.push(Change::Remove(at));
     }
+    more(ui, More::Curve(at), changes);
 }

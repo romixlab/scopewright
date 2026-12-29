@@ -50,7 +50,8 @@ struct Made {
     across: Across,
     curves: Vec<CurveSpec>,
     scales: [Scale; 3],
-    names: Vec<String>,
+    /// The name and the look of each curve of each table; `None` where the table does not have the curve.
+    names: Vec<Option<(String, Index<Item, u64>)>>,
     bars: Option<bars::Room>,
     has_each_row: bool,
 }
@@ -61,12 +62,17 @@ impl Made {
         let tables = scene.tables.all().count();
         let names = (0..tables).flat_map(|table| (0..spec.curves.len()).map(move |curve| (table, curve)));
         let shown = scene.plot.bottom.values.range;
+        let name = |(table, curve): (usize, usize)| {
+            let tables = scene.tables.as_ref();
+            let look = Index::new(tables.look_of(spec.curves.len(), table, curve));
+            tables.draws(table, curve).then(|| (tables.curve_name(spec, table, curve), look))
+        };
         Self {
             data: Arc::clone(&scene.data),
             across: spec.across.clone(),
             curves: spec.curves.clone(),
             scales: AxisName::ALL.map(|axis| axis.look(spec).scale),
-            names: names.map(|(table, curve)| scene.tables.curve_name(spec, table, curve)).collect(),
+            names: names.map(name).collect(),
             bars: bars::Room::of(scene),
             has_each_row: spec.across == Across::Rows && shown.hi - shown.lo <= EACH_ROW_MAX,
         }
@@ -223,10 +229,11 @@ impl PlotChart {
 /// The layers of one curve, from the lowest up; whether a layer has empty places between its rows.
 fn curve_layers(made: &Made, (table, read): (usize, &TableData), curve: usize) -> Vec<(Layer, bool)> {
     let index = table * made.curves.len() + curve;
-    let (Some(spec), Some(values), Some(name)) = (made.curves.get(curve), read.curves().get(curve), made.names.get(index)) else {
+    let (Some(spec), Some(values), Some(Some((name, at)))) = (made.curves.get(curve), read.curves().get(curve), made.names.get(index))
+    else {
         return Vec::new();
     };
-    let look = look(Index::new(index as u64));
+    let look = look(*at);
     let bar = made.bars.filter(|_| spec.drawn == Drawn::Bars).map(|room| room.of_curve(table, curve));
     let shift = made.first() + bar.map_or(0.0, |bar| bar.shift);
     let Some((series, is_line)) = series_of(read, values, shift) else {
@@ -238,7 +245,11 @@ fn curve_layers(made: &Made, (table, read): (usize, &TableData), curve: usize) -
         layers.push((if spec.side == Side::Right { layer.right() } else { layer }, is_apart));
     };
     let point = point_look(look, read.rows().len());
-    let line = if made.names.len() > 1 { look.marked() } else { look };
+    let line = if made.names.iter().flatten().count() > 1 {
+        look.marked()
+    } else {
+        look
+    };
     match spec.drawn {
         Drawn::Bars => match made.bars.and_then(|room| room.bins(bar?, read.rows(), values.numbers())) {
             Some(bins) => add(Mark::Bars { bins, grow: Grow::Up }, look, true),

@@ -22,11 +22,10 @@ pub(crate) struct StillPlot {
 impl StillPlot {
     /// `plot` as the window of `ctx` shows it, read again through `reader`.
     pub(crate) fn new(ctx: &egui::Context, plot: &PlotView, reader: Reader) -> Self {
-        let mut copy = PlotView::new(reader, plot.table.clone());
-        copy.set_overlays(plot.own.clone(), plot.overlays.clone());
-        if let Some(spec) = &plot.spec {
-            copy.set_spec(spec.clone());
-        }
+        let mut copy = PlotView::new(reader.clone(), plot.table.clone());
+        copy.beside = plot.beside.still(reader);
+        (copy.own, copy.overlays, copy.spec) = (plot.own.clone(), plot.overlays.clone(), plot.spec.clone());
+        copy.fit_tables();
         Self { plot: copy, has_fine_lines: fine::is_on(ctx), asked: None }
     }
 
@@ -63,6 +62,7 @@ impl StillPlot {
         let Some(spec) = plot.spec.clone() else {
             return Err(words::NOTHING.to_owned());
         };
+        let spec = plot.beside.plan.laid_spec(&spec);
         plot.reads.take();
         if let Some(why) = &plot.reads.failed {
             return Err(format!("The table can't be read: {why}."));
@@ -81,7 +81,8 @@ impl StillPlot {
             return Ok(false);
         };
         let area = plot.show(ui, room, &scene).marks.rect;
-        limits::lines(ui.painter(), area, &scene.plot, plot.table.source.columns(), &plot.table.limits);
+        let table = plot.limited(&scene);
+        limits::lines(ui.painter(), area, &scene.plot, table.source.columns(), &table.limits);
         let notes = plot.notes_of(&scene);
         for note in &notes {
             ui.label(note);
@@ -92,18 +93,23 @@ impl StillPlot {
     }
 }
 
-/// The names of the curves of `spec`, each beside its look; nothing for one curve, which its axis names.
+/// The names of the curves of `spec`, each beside its look, with its scale and its shift; nothing for one curve at its
+/// values, which its axis names.
 fn legend(ui: &mut Ui, tables: &Arc<Tables>, spec: &PlotSpec) {
     let curves = spec.curves.len();
-    let all = tables.all().count() * curves;
-    if all < 2 {
+    let all = 0..tables.all().count() * curves;
+    let drawn: Vec<_> = all
+        .map(|index| (index / curves, index % curves))
+        .filter(|(table, curve)| tables.draws(*table, *curve))
+        .collect();
+    if drawn.len() < 2 && tables.laid.is_none() {
         return;
     }
     ui.horizontal_wrapped(|ui| {
-        for index in 0..all {
+        for (table, curve) in drawn {
             ui.horizontal(|ui| {
-                ve_chart_ui::swatch(ui, &chart::look(Index::new(index as u64)));
-                ui.label(tables.curve_name(spec, index / curves, index % curves));
+                ve_chart_ui::swatch(ui, &chart::look(Index::new(tables.look_of(curves, table, curve))));
+                ui.label(tables.curve_name(spec, table, curve));
             });
         }
     });
@@ -116,6 +122,7 @@ mod tests {
     use egui::{RawInput, Rect, pos2, vec2};
     use eventfull_dataset::{Column, Columns, Conditions, HeldTable, MemoryTable, Values};
     use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
+    use sw_plot_curves::{Curves, Lift, Which, to_keep};
     use sw_session_host::{HeldTasks, Tasks};
     use ve_basics::calls::im_promise::{Manual, Runtime, Settings, Wake};
     use ww_api::prelude::MaxLen;
@@ -125,9 +132,25 @@ mod tests {
         still: StillPlot,
         manual: Manual,
         held: Arc<HeldTasks>,
+        /// What the last pass wrote.
+        texts: Vec<String>,
     }
 
     fn bench(source: MemoryTable) -> Bench {
+        bench_of(source, |_| ())
+    }
+
+    /// The texts of `shape` and of those in it.
+    fn texts_of(shape: &egui::Shape, texts: &mut Vec<String>) {
+        match shape {
+            egui::Shape::Text(text) => texts.push(text.galley.text().to_owned()),
+            egui::Shape::Vec(shapes) => shapes.iter().for_each(|shape| texts_of(shape, texts)),
+            _ => {}
+        }
+    }
+
+    /// The picture of the plot of `source` after `change`.
+    fn bench_of(source: MemoryTable, change: impl FnOnce(&mut PlotView)) -> Bench {
         let path = DataPathOwned(MaxLen::new("data/sweep".to_owned()).expect("a short path"));
         let at = DataRefOwned { place: DataPlaceOwned::Project, path };
         let held = Arc::new(HeldTasks::new("sw-data-read", Arc::new(sw_session_host::Threads)));
@@ -135,8 +158,15 @@ mod tests {
         let reader = Reader::new(runtime, Arc::clone(&held) as Arc<dyn Tasks>);
         let ctx = egui::Context::default();
         ve_theme::setup(&ctx);
-        let plot = PlotView::new(reader.clone(), OpenTable::new(at, Arc::new(source)));
-        Bench { still: StillPlot::new(&ctx, &plot, reader), ctx, manual, held }
+        let mut plot = PlotView::new(reader.clone(), OpenTable::new(at, Arc::new(source)));
+        change(&mut plot);
+        Bench {
+            still: StillPlot::new(&ctx, &plot, reader),
+            ctx,
+            manual,
+            held,
+            texts: Vec::new(),
+        }
     }
 
     impl Bench {
@@ -154,6 +184,8 @@ mod tests {
             let mut drawn = Ok(false);
             let mut output = self.ctx.run_ui(input, |ui| drawn = self.still.draw(ui));
             output.textures_delta.clear(); // no painter here
+            self.texts.clear();
+            output.shapes.iter().for_each(|clipped| texts_of(&clipped.shape, &mut self.texts));
             drawn
         }
     }
@@ -166,6 +198,20 @@ mod tests {
         let passes = (0..20).map(|_| bench.pass()).take_while(|drawn| *drawn == Ok(false)).count();
         assert!(passes < 20, "it is ready once the points of its width are read");
         assert!(bench.still.plot.marks.x > super::super::MARKS.x, "it is as wide as the picture");
+    }
+
+    #[test]
+    fn a_picture_names_the_scale_and_the_shift() {
+        let mut bench = bench_of(MemoryTable::sweep(), |plot| {
+            let spec = plot.spec().expect("the sweep has a plot").clone();
+            let mut curves = Curves::default();
+            curves.set_lift(&Which::Own(spec.curves[0].column.clone()), Lift::new(0.5, 200.0).expect("a scale"));
+            plot.set_kept(&to_keep(&spec, &curves).expect("a document"));
+        });
+        bench.still.begin().expect("the sweep has a plot");
+        let passes = (0..20).map(|_| bench.pass()).take_while(|drawn| *drawn == Ok(false)).count();
+        assert!(passes < 20, "it is ready");
+        assert!(bench.texts.iter().any(|text| text.contains("(x 0.5, + 200")), "{:?}", bench.texts);
     }
 
     #[test]

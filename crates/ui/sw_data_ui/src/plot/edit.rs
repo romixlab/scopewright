@@ -1,6 +1,7 @@
 //! What a person changes of a plot.
 
 use eventfull_dataset_view::{Across, AxisLook, CurveSpec, Drawn, PlotSpec, Scale, Side, ValueRange};
+use sw_plot_curves::Edit;
 
 /// The most curves of a plot, as many as a kept one has room for.
 pub(super) const CURVES_MAX: usize = sw_api::sw_data_api::CURVES_MAX;
@@ -87,6 +88,10 @@ pub(super) enum Change {
     Range(AxisName, Option<ValueRange>),
     /// Every axis fits what is drawn.
     FitAll,
+    /// What is beside the spec changes: [Beside::apply](super::beside::Beside::apply) does it.
+    Beside(Edit),
+    /// A menu of the tables of the project is open; the plot stays as it is.
+    Listing,
 }
 
 /// Makes `change` in `spec`. A curve that is not there changes nothing.
@@ -110,6 +115,7 @@ pub(super) fn apply(spec: &mut PlotSpec, change: Change) {
         }
         Change::Range(axis, range) => axis.look_mut(spec).range = range,
         Change::FitAll => fit_all(spec),
+        Change::Beside(_) | Change::Listing => {}
     }
     sane(spec);
 }

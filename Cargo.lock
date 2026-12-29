@@ -8348,6 +8348,7 @@ dependencies = [
  "sw_modules",
  "sw_panels",
  "sw_paths",
+ "sw_plot_curves",
  "sw_recipe_ui",
  "sw_session_host",
  "sw_settings",

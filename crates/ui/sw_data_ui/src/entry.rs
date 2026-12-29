@@ -83,6 +83,8 @@ pub struct EntryPanel {
     shown: Shown,
     /// The chart in the place of the plot of a table, as [TableTile::chart] has it.
     chart: String,
+    /// The plot of a table, as [TableTile::plot_kept] has it.
+    plot: String,
     /// The menu of the steps for a table; none where nothing runs on it.
     steps: Option<StepsMenu>,
     /// The tile as the commands `charts.set` and `charts.tiles` reach it, once it has a frame.
@@ -106,6 +108,7 @@ impl EntryPanel {
             reader,
             shown: Shown::Opening,
             chart: String::new(),
+            plot: String::new(),
             steps: None,
             tile: None,
         }
@@ -146,6 +149,17 @@ impl EntryPanel {
     #[must_use]
     pub fn with_chart(self, json: String) -> Self {
         Self { chart: json, ..self }
+    }
+
+    /// The same entry with the plot `json` that [Self::plot] gave.
+    #[must_use]
+    pub fn with_plot(self, json: String) -> Self {
+        Self { plot: json, ..self }
+    }
+
+    /// The plot of the table with its curves, axes, scales and shifts, to be saved; empty for the one it opens with.
+    pub fn plot(&self) -> &str {
+        &self.plot
     }
 
     /// The chart in the place of the plot, to be saved; empty while the plot shows.
@@ -259,6 +273,9 @@ impl EntryPanel {
                 if table.chart() != self.chart {
                     table.chart().clone_into(&mut self.chart);
                 }
+                if table.plot_kept() != self.plot {
+                    table.plot_kept().clone_into(&mut self.plot);
+                }
             }
             Shown::File(file, link) => file_ui(ui, file, link),
             Shown::Grid(maps, at) => grid_ui(ui, maps, at),
@@ -299,6 +316,7 @@ impl EntryPanel {
                         if let Some(steps) = &self.steps {
                             tile = Box::new(tile.with_steps(steps.clone()));
                         }
+                        tile.set_plot(&self.plot);
                         tile.set_chart(&self.chart);
                         tile
                     }
@@ -347,6 +365,9 @@ pub struct EntryWidget {
     path: Option<String>,
     /// The chart in the place of the plot of a table: a document, empty for the plot (DATA-21).
     chart: String,
+    /// The plot of a table with its curves, those of other tables too, its axes, scales and shifts: a document, empty for the
+    /// one it opens with (DATA-5).
+    plot: String,
     #[serde(skip)]
     panel: Option<EntryPanel>,
     /// The open charts of tables, which commands set.
@@ -379,10 +400,13 @@ impl EntryWidget {
         }
     }
 
-    /// Keeps the chart that the panel shows, for the layout.
+    /// Keeps the chart and the plot that the panel shows, for the layout.
     fn keep(&mut self) {
-        if let Some(panel) = self.panel.as_ref().filter(|panel| panel.chart() != self.chart) {
-            panel.chart().clone_into(&mut self.chart);
+        let Some(panel) = &self.panel else { return };
+        for (shown, kept) in [(panel.chart(), &mut self.chart), (panel.plot(), &mut self.plot)] {
+            if shown != kept.as_str() {
+                shown.clone_into(kept);
+            }
         }
     }
 
@@ -403,7 +427,9 @@ impl Widget for EntryWidget {
             let commands = sw_panels::commands(cx)?;
             let api = sw_panels::api(cx, &self.home)?;
             let reader = Reader::new(api.runtime().clone(), commands.tasks());
-            let panel = EntryPanel::new(api, reader, InFront::of(cx)?, path).with_chart(self.chart.clone());
+            let panel = EntryPanel::new(api, reader, InFront::of(cx)?, path)
+                .with_chart(self.chart.clone())
+                .with_plot(self.plot.clone());
             #[cfg(not(target_arch = "wasm32"))]
             let panel = panel.at_home(self.home.clone());
             Some(if self.place == Place::Project {

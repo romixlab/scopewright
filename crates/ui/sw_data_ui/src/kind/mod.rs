@@ -5,7 +5,7 @@
 
 mod form;
 mod menu;
-mod others;
+pub(crate) mod others;
 mod typed;
 mod values;
 
@@ -28,11 +28,6 @@ use ve_theme::{Tokens, Tone, UiExt as _};
 
 /// The share of the inputs before the person moves the split.
 const INPUTS_SHARE: f32 = 0.36;
-
-/// The path of a table without the folder that all of them lie in: `bench/iv` for `data/bench/iv`.
-fn brief(path: &str) -> &str {
-    path.strip_prefix("data/").unwrap_or(path)
-}
 
 /// What a chart tells the commands beside its document: what was read from it, or why there is no chart. Neither while it is
 /// being computed.

@@ -7,6 +7,7 @@ use super::pins::Pin;
 use super::read::Scene;
 use super::{PlotView, bars, fine, point_at_row, pointed_row, words};
 use crate::limits;
+use crate::open::OpenTable;
 use crate::picked::Picked;
 use egui::layers::ShapeIdx;
 use egui::{Painter, Pos2, Rect, Response, Sense, Shape, Stroke, Ui, UiBuilder, Vec2, vec2};
@@ -68,6 +69,9 @@ impl Dress for Plotted<'_> {
         if let Some(pin) = pin {
             card.value.clear();
             card.rows = pin.said_from(meant.curve);
+        } else if self.scene.tables.laid.is_some() {
+            // the chart knows where a point is drawn, which may not be its value
+            card.value.clear();
         }
         card.click = Some("A click picks the row, with the command key beside others".to_owned());
     }
@@ -79,7 +83,9 @@ impl Dress for Plotted<'_> {
 
 impl PlotView {
     /// The plot with its labels, and the line that says what is pointed at. Gives what else is to say.
-    pub(super) fn plot(&mut self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) -> Vec<String> {
+    ///
+    /// `own` is the spec a person changes, `spec` the same with the curves of other tables.
+    pub(super) fn plot(&mut self, ui: &mut Ui, (own, spec): (&PlotSpec, &PlotSpec), changes: &mut Vec<Change>) -> Vec<String> {
         // the line that says what is pointed at, and the notes
         let room = self.room(ui, 1 + self.notes);
         self.reads.update(&self.tables, spec, self.marks.x);
@@ -116,12 +122,13 @@ impl PlotView {
             self.pick_box(ui, &scene, within, boxed.adds);
         }
         let strips = Strips::new(ui, laid.marks.id, laid.room, area);
-        let dropped = strips.dropped(ui, (&self.table.at, self.table.source.columns()), spec, changes);
+        let dropped = strips.dropped(ui, (&self.table.at, self.table.source.columns()), own, changes);
         self.draw_hands(ui, &laid.marks, &scene);
         if let Some(under) = laid.under {
             laid.painter.set(under, self.drawn_under(ui, area));
         }
-        limits::lines(ui.painter(), area, &scene.plot, self.table.source.columns(), &self.table.limits);
+        let table = self.limited(&scene);
+        limits::lines(ui.painter(), area, &scene.plot, table.source.columns(), &table.limits);
         let picked = self.mark_picked(ui, &scene, &laid);
         let pointed = self.mark_pointed(ui, &scene, &laid);
         self.paint_handles(ui, area);
@@ -130,6 +137,15 @@ impl PlotView {
         let said = dropped.or(boxing).or(self.drawn_says()).or(pointed).or(picked);
         ui.label(said.unwrap_or_else(|| self.hint(ui)));
         self.notes_of(&scene)
+    }
+
+    /// The table whose limits lie over `scene`: those of curves that are scaled or shifted are left out.
+    pub(super) fn limited<'a>(&'a self, scene: &'a Scene) -> &'a OpenTable {
+        if scene.tables.laid.is_some() {
+            &scene.tables.own
+        } else {
+            &self.table
+        }
     }
 
     /// Takes the room of the plot in `ui`, all but the `lines` under it.
@@ -223,7 +239,8 @@ impl PlotView {
         let picks: Vec<_> = scene.tables.all().map(|table| Picked::of(ui.ctx(), &table.at)).collect();
         // counted once: a box over noise picks a stretch for each few rows
         if self.counted.0 != picks {
-            let stretches = picks.iter().flat_map(|picked| picked.rows());
+            let each = picks.iter().enumerate().filter(|(at, _)| scene.tables.is_first(*at));
+            let stretches = each.flat_map(|(_, picked)| picked.rows());
             let count = stretches.map(|rows| rows.end.get().saturating_sub(rows.start.get())).fold(0, u64::saturating_add);
             self.counted = (picks.clone(), count);
         }

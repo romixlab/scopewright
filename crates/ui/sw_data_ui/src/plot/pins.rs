@@ -7,6 +7,7 @@ use crate::reading::{Reader, Reading};
 use eventfull_dataset::{Cell, Column, ColumnIndex, Columns, DatasetError, Page, Role, RowIndex, RowSet, Unit};
 use eventfull_dataset_view::{Across, Place, PlotSpec};
 use std::sync::Arc;
+use sw_plot_curves::Lift;
 
 /// The most characters of the label of a row that are kept.
 const LABEL_CHARS_MAX: usize = 64;
@@ -20,6 +21,8 @@ struct Value {
     number: Option<f64>,
     /// How far it may be off, plus and minus.
     error: Option<f64>,
+    /// How its curve is drawn away from it.
+    lift: Lift,
 }
 
 impl Value {
@@ -36,7 +39,7 @@ impl Value {
             (Some(number), None) => words::amount(number, &self.unit),
             (Some(number), Some(error)) => format!("{} ± {}", words::amount(number, &self.unit), words::amount(error.abs(), &self.unit)),
         };
-        (sw_panels::shown_name(&self.column), value)
+        (sw_panels::shown_name(&self.lift.name(&self.column, &self.unit)), value)
     }
 }
 
@@ -50,15 +53,15 @@ pub(super) struct Pin {
     label: Option<String>,
     /// What lies across; `None` for the rows themselves.
     across: Option<Value>,
-    /// In the order of [PlotSpec::curves].
-    curves: Vec<Value>,
+    /// Those of its table, each with its place in [PlotSpec::curves], in that order.
+    curves: Vec<(usize, Value)>,
 }
 
 impl Pin {
     /// Its values with their units: `B7, frequency 8000 Hz, gain 6.02 dB`.
     pub(super) fn text(&self) -> String {
         let label = self.label.iter().cloned();
-        let values = self.across.iter().chain(&self.curves).map(Value::text);
+        let values = self.across.iter().chain(self.curves.iter().map(|(_, value)| value)).map(Value::text);
         label.chain(values).collect::<Vec<_>>().join(", ")
     }
 
@@ -69,8 +72,9 @@ impl Pin {
 
     /// The name and the value of what lies across, then of its curves from `first` on and round to it.
     pub(super) fn said_from(&self, first: usize) -> Vec<(String, String)> {
-        let (before, from) = self.curves.split_at(first.min(self.curves.len()));
-        self.across.iter().chain(from).chain(before).map(Value::said).collect()
+        let (before, from) = self.curves.split_at(self.curves.partition_point(|(curve, _)| *curve < first));
+        let curves = from.iter().chain(before).map(|(_, value)| value);
+        self.across.iter().chain(curves).map(Value::said).collect()
     }
 
     /// Where its points are in the plot of `scene`, each with its curve; none for a value without a place there.
@@ -83,18 +87,18 @@ impl Pin {
         let Some(x) = across.and_then(|value| plot.bottom.values.px(value)) else {
             return Vec::new();
         };
-        let of = |(at, (value, curve)): (usize, (&Value, &eventfull_dataset_view::CurveSpec))| {
-            let axis = plot.axis(curve.side)?;
+        let of = |(at, value): &(usize, Value)| {
+            let axis = plot.axis(scene.spec.curves.get(*at)?.side)?;
             let up = axis.values.px(placed(value, &axis.unit)?)?;
-            Some((at, Place { x, y: plot.size.height - up }))
+            Some((*at, Place { x, y: plot.size.height - up }))
         };
-        self.curves.iter().zip(&scene.spec.curves).enumerate().filter_map(of).collect()
+        self.curves.iter().filter_map(of).collect()
     }
 }
 
-/// `value` in `unit`.
+/// Where `value` is drawn on an axis in `unit`.
 fn placed(value: &Value, unit: &Unit) -> Option<f64> {
-    Some(value.number? * value.unit.factor_to(unit)?)
+    Some(value.lift.of(value.number?) * value.unit.factor_to(unit)?)
 }
 
 /// Which rows are asked for: those of a table each, and the columns by `spec`.
@@ -188,6 +192,7 @@ struct Source<'a> {
     column: &'a Column,
     /// With the factor into the unit of the column.
     error: Option<(ColumnIndex, f64)>,
+    lift: Lift,
 }
 
 impl Source<'_> {
@@ -198,6 +203,7 @@ impl Source<'_> {
             unit: self.column.unit.clone(),
             number: number(self.at),
             error: self.error.and_then(|(at, by)| Some(number(at)? * by)),
+            lift: self.lift,
         }
     }
 }
@@ -206,33 +212,35 @@ impl Source<'_> {
 struct Sources<'a> {
     label: Option<ColumnIndex>,
     across: Option<Source<'a>>,
-    curves: Vec<Source<'a>>,
+    /// Each with its place in [PlotSpec::curves].
+    curves: Vec<(usize, Source<'a>)>,
 }
 
 impl<'a> Sources<'a> {
-    fn new(columns: &'a Columns, spec: &PlotSpec) -> Result<Self, DatasetError> {
-        let source = |name: &str| {
+    /// What lies across, and each curve with its place, its column and its lift.
+    fn new<'n>(
+        columns: &'a Columns,
+        across: Option<&str>,
+        curves: impl Iterator<Item = (usize, &'n str, Lift)>,
+    ) -> Result<Self, DatasetError> {
+        let source = |name: &str, lift: Lift| {
             let at = columns.find_number(name)?;
             let column = columns.get(at)?;
             let error = columns.error_of(name);
             let error = error.and_then(|at| Some((at, columns.get(at).ok()?.unit.factor_to(&column.unit)?)));
-            Ok::<_, DatasetError>(Source { at, column, error })
-        };
-        let across = match &spec.across {
-            Across::Rows => None,
-            Across::Column(name) => Some(source(name)?),
+            Ok::<_, DatasetError>(Source { at, column, error, lift })
         };
         let mut labels = columns.places().into_iter().zip(columns.iter()).filter(|(_, column)| column.role == Role::Label);
         Ok(Self {
             label: labels.next().map(|(at, _)| at),
-            across,
-            curves: spec.curves.iter().map(|curve| source(&curve.column)).collect::<Result<_, _>>()?,
+            across: across.map(|name| source(name, Lift::NONE)).transpose()?,
+            curves: curves.map(|(at, name, lift)| Ok((at, source(name, lift)?))).collect::<Result<_, DatasetError>>()?,
         })
     }
 
     /// The columns to read, each once.
     fn places(&self) -> Vec<ColumnIndex> {
-        let numbers = self.across.iter().chain(&self.curves);
+        let numbers = self.across.iter().chain(self.curves.iter().map(|(_, source)| source));
         let numbers = numbers.flat_map(|source| [Some(source.at), source.error.map(|(at, _)| at)]);
         let mut places: Vec<ColumnIndex> = numbers.flatten().chain(self.label).collect();
         places.sort_unstable();
@@ -251,18 +259,32 @@ impl<'a> Sources<'a> {
             row,
             label,
             across: self.across.as_ref().map(|source| source.value(page, place)),
-            curves: self.curves.iter().map(|source| source.value(page, place)).collect(),
+            curves: self.curves.iter().map(|(at, source)| (*at, source.value(page, place))).collect(),
         }
     }
 }
 
-/// Adds the cells of `rows` of the table `at` to `pins`.
+/// Adds the cells of `rows` of the table `at` to `pins`: its own cells, wherever its curves are drawn.
 fn read(tables: &Tables, spec: &PlotSpec, at: usize, rows: &RowSet, pins: &mut Vec<Pin>) -> Result<(), DatasetError> {
     let Some(table) = tables.get(at) else {
         return Ok(());
     };
-    let sources = Sources::new(table.source.columns(), spec)?;
-    let page = table.source.picked(&sources.places(), rows)?;
+    let (source, sources) = if let Some(laid) = &tables.laid {
+        let Some(table) = laid.tables.get(at) else {
+            return Ok(());
+        };
+        let its = laid.curves.iter().enumerate().filter(|(_, curve)| curve.table == at);
+        let its = its.map(|(place, curve)| (place, curve.column.as_str(), curve.lift));
+        (&table.plain, Sources::new(table.plain.columns(), table.across.as_deref(), its)?)
+    } else {
+        let across = match &spec.across {
+            Across::Rows => None,
+            Across::Column(name) => Some(name.as_str()),
+        };
+        let curves = spec.curves.iter().enumerate().map(|(place, curve)| (place, curve.column.as_str(), Lift::NONE));
+        (&table.source, Sources::new(table.source.columns(), across, curves)?)
+    };
+    let page = source.picked(&sources.places(), rows)?;
     pins.extend(page.rows().iter().enumerate().map(|(place, row)| sources.pin(at, &page, (place, *row))));
     Ok(())
 }

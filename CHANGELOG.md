@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- "Add a curve of another table" draws columns of other tables in a plot; the legend hides or removes them (DATA-5).
+- Each curve of a plot takes a scale and a shift for looks; the card shows the true value (DATA-5).
+- "Same height", "Stack" and "Reset" scale or shift all curves of a plot at once (DATA-5).
+- A layout keeps the plot of a table: its curves, axes, scales and shifts (DATA-4, DATA-5).
 - `fields` picks the columns of an answer of `capture.ask`, `bytes` limits its size, and `cursor` goes on (AI-36).
 - `capture.ask` answers `tones`: per step of time the strongest tone and the level in a few bands (AI-36).
 - The update channel `nightly` offers builds of the newest work, started by hand, once a build carries its key (PLAT-84).
