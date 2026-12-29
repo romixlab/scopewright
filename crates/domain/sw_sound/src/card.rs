@@ -6,12 +6,12 @@
 //! card: the role it was under and which of its takes it is, its endpoint, device, USB id and driver, its gain stage
 //! and mute at the open, and the setup the person gave.
 
-use crate::source::cut;
 use eventfull_audio_in::{Container, EndpointOwned, Mode, SampleKind, SourceOwned};
 use eventfull_core::RunRecordOwned;
 use exact_units::Count;
 use exact_units::units::{Channel, Item};
 use sw_items::sound::{FORMAT_NAME_MAX, SampleFormat, SoundSourceOwned, SoundTagOwned, TAG_NAME_MAX, TAG_VALUE_MAX, TAGS_MAX};
+use sw_sound_files::source::cut;
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned;
 use ww_si::Hz;

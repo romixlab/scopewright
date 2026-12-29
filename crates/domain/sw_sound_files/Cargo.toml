@@ -10,9 +10,13 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# the record of a run, which keeps what a file says of itself (FILE-6)
+eventfull_core = { workspace = true, features = ["std"] }
 eventfull_sound = { workspace = true }
 # samples, bytes and places counted in types
 exact_units = { workspace = true, features = ["counting", "information"] }
+# what a file says of itself as an item (FILE-6)
+sw_items = { workspace = true, features = ["std"] }
 # Opus and Vorbis in Ogg files (FILE-2)
 sw_ogg = { workspace = true }
 # the packets of FLAC, MP3, AAC and Apple Lossless (FILE-22)
@@ -22,6 +26,9 @@ symphonia-codec-aac = { workspace = true }
 symphonia-codec-alac = { workspace = true }
 # what a sound file is read from, and the types the decoders take
 symphonia-core = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+# rates, lengths and the times a file writes, in types
+ww_si = { workspace = true, features = ["std", "counting", "information", "time"] }
 
 [dev-dependencies]
 # another reader of WAV and FLAC, which must give the same

@@ -44,7 +44,6 @@ mod made;
 mod mix;
 mod reach;
 mod shelf;
-mod source;
 mod spectrogram;
 mod spectrum;
 mod timeline;
@@ -52,7 +51,6 @@ mod tones;
 mod track;
 mod widen;
 mod write;
-mod written;
 
 pub use bext::origination;
 pub use card::{TakeName, card_of, card_source};
@@ -69,12 +67,12 @@ pub use made::{MadeSource, header_made, made};
 pub use mix::{LaneSound, LaneStream, Mix};
 pub use reach::{Reach, Reached};
 pub use shelf::{Patience, Trouble, Wait, endless_patience, patience_of_play};
-pub use source::{SourceText, facts_text, source, source_item, source_of, source_text};
 pub use spectrogram::{Read, Spectrogram, is_spectrogram};
 pub use spectrum::{
     FFT_MIN, SPECTRUM_CHANNELS_MAX, SPECTRUM_SAMPLES_MAX, Spectrum, SpectrumSettings, channel_name, channel_names, level, newest, spectrum,
 };
 pub use sw_sound_files::Encoding;
+pub use sw_sound_files::source::{SourceText, facts_text, source, source_item, source_of, source_text};
 pub use timeline::{Spawn, TimelineMix, TimelineSound, TimelineStream};
 pub use tones::{Figures, Frequency, HARMONIC_MAX, Power, TONES_MAX, Tone, ToneIs, Tones};
 pub use track::{TrackSound, TrackStream, sound_track, sound_tracks, sounding_tracks};

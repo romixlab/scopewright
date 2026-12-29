@@ -1,10 +1,10 @@
 //! The time a Broadcast WAV file says it was made: the origination date and time of its `bext` chunk (FILE-3); and
 //! the creation date of a WAV file's `LIST` `INFO` chunk, its `ICRD` (FILE-4).
 
-use crate::written::{parse, written_time};
 use std::fs::File;
 use std::io::{Read, Seek, SeekFrom};
 use std::path::Path;
+use sw_sound_files::written::{parse, written_time};
 use ww_si::Nanos;
 use ww_si::prefix::Nano;
 

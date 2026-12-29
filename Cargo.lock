@@ -10490,9 +10490,11 @@ dependencies = [
 name = "sw_sound_files"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_core",
  "eventfull_sound",
  "eventfull_symphonia",
  "exact_units",
+ "sw_items",
  "sw_ogg",
  "sw_sound_testkit",
  "symphonia-bundle-flac",
@@ -10500,6 +10502,8 @@ dependencies = [
  "symphonia-codec-aac",
  "symphonia-codec-alac",
  "symphonia-core",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
