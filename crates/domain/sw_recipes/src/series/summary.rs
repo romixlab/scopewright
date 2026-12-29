@@ -115,6 +115,14 @@ fn labels(samples: &[Sample]) -> Vec<String> {
     }
 }
 
+/// The one of `groups` nearest to `place` that is of the same kind as `group` and at most `tolerance` off, with where it is.
+fn nearest<'a>(groups: &'a [Group], group: &Group, (place, tolerance): (f64, f64)) -> Option<(usize, &'a Group)> {
+    let off = |group: &Group| (group.place - place).abs();
+    let same = groups.iter().enumerate();
+    let same = same.filter(|(_, other)| other.of == group.of && off(other) <= tolerance);
+    same.min_by(|(_, a), (_, b)| off(a).total_cmp(&off(b)))
+}
+
 /// Whether `name` tells a band by its number: `Height of band 2 over band 1`.
 fn names_a_band(name: &str) -> bool {
     let lower = name.to_lowercase();
@@ -247,14 +255,11 @@ impl Making<'_> {
     fn ratios(&mut self, how: &RecipeMatchingOwned) -> Option<String> {
         let place = how.ratios_to?;
         let groups = &self.matched.groups;
-        let off = |group: &Group| (group.place - place).abs();
         let (mut over, mut has_independent) = (None, false);
         // each reason once in a row, however many of its ratios it is of
         let mut reasons: Vec<BTreeSet<&'static str>> = vec![BTreeSet::new(); self.samples.len()];
         for (top, group) in groups.iter().enumerate() {
-            let same = groups.iter().enumerate();
-            let same = same.filter(|(_, other)| other.of == group.of && off(other) <= self.matched.tolerance);
-            let Some((bottom, to)) = same.min_by(|(_, a), (_, b)| off(a).total_cmp(&off(b))) else {
+            let Some((bottom, to)) = nearest(groups, group, (place, self.matched.tolerance)) else {
                 continue;
             };
             over.get_or_insert_with(|| to.name.clone());
@@ -263,9 +268,9 @@ impl Making<'_> {
             }
             let bands = group.bands.iter().zip(&to.bands).zip(self.samples);
             let pairs: Vec<Option<Pair<'_>>> = bands.map(|((a, b), sample)| Some(Pair::of(sample, a.as_ref()?, b.as_ref()?))).collect();
-            for (pair, reasons) in pairs.iter().zip(&mut reasons).filter_map(|(pair, reasons)| Some((pair.as_ref()?, reasons))) {
-                has_independent |= pair.is_of_two_steps();
-                reasons.extend(pair.why_no_error());
+            has_independent |= pairs.iter().flatten().any(Pair::is_of_two_steps);
+            for (pair, reasons) in pairs.iter().zip(&mut reasons) {
+                reasons.extend(pair.iter().flat_map(Pair::why_no_error));
             }
             let ratios = |of: Of| pairs.iter().map(|pair| pair.as_ref()?.ratio(of)).collect::<Vec<_>>();
             let name = format!("{} over {}", group.name, to.name);
