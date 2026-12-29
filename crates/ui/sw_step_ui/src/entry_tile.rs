@@ -1,11 +1,11 @@
-//! What a tile on one entry of the project does in a frame, the recipe's and the step's alike.
+//! What a tile on entries of the project does in a frame, the recipe's and the step's alike.
 
 use egui::Ui;
 use sw_api::sw_api_types::{DataPathOwned, SessionId};
 use ve_theme::UiExt as _;
 use ve_widget::Widget;
 
-/// A tile on one entry of the project, whose panel may keep a result there.
+/// A tile on entries of the project, whose panel may keep a result there.
 pub(crate) trait EntryTile: Widget + Sized {
     /// What it shows of its entry.
     type Panel;
@@ -37,6 +37,6 @@ pub(crate) fn ui<T: EntryTile>(tile: &mut T, ui: &mut Ui) {
     if let Some(path) = tile.panel().and_then(T::TAKE_KEPT)
         && let Some(session) = tile.session()
     {
-        crate::show_entry(ui.ctx(), session, path);
+        sw_data_ui::show_entry(ui.ctx(), session, path);
     }
 }

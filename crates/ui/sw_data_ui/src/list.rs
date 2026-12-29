@@ -2,6 +2,7 @@
 
 use crate::acts::Act;
 use crate::bar;
+use crate::picks::{Picks, Way};
 use crate::row::{self, Line, Mark};
 use crate::settings::{self, Said};
 use egui::{Color32, Ui};
@@ -260,15 +261,15 @@ pub(crate) fn arranged(entries: &[EntryInfoOwned], said: &Said, by: By) -> Vec<G
 /// What happened in the list.
 #[derive(Default)]
 pub(crate) struct Did {
-    /// The line clicked.
-    pub(crate) picked: Option<sw_api::sw_api_types::DataPathOwned>,
+    /// The line clicked, and how it picks.
+    pub(crate) picked: Option<(sw_api::sw_api_types::DataPathOwned, Way)>,
     pub(crate) act: Option<Act>,
 }
 
 /// What the groups are drawn by.
 pub(crate) struct Draw<'a> {
-    /// The path of the line picked.
-    pub(crate) picked: Option<&'a str>,
+    /// The lines picked.
+    pub(crate) picks: &'a Picks,
     /// The line picked is to be scrolled to.
     pub(crate) reveals: bool,
     /// What the project keeps in the way of an older version.
@@ -323,7 +324,7 @@ pub(crate) fn ui(ui: &mut Ui, groups: &[Group], folds: &mut Folds, draw: &Draw<'
         }
         if let Some(line) = row::lines(ui, &group.lines, draw) {
             did.act = did.act.or(line.is_opened.then_some(Act::Open));
-            did.picked = Some(line.path);
+            did.picked = Some((line.path, line.way));
         }
         if let (true, Some(kind)) = (group.lines.is_empty(), group.kind) {
             row::faint(ui, draw.says.unwrap_or_else(|| kind.hint()));

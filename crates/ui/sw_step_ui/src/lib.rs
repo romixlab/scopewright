@@ -1,26 +1,29 @@
-//! The view of a step (DATA-17): its settings as a form, and what it makes of a table in that table's plot.
+//! The view of a step (DATA-17): its settings as a form, and what it makes of a table in that table's plot. And the tiles on
+//! an entry of the project that run steps: one step, or a recipe of several (DATA-20).
 //!
-//! - `columns`: which columns go in, proposed by role and kind.
+//! - `tables` and `columns`: the tables that go in and which of their columns, proposed by role and kind.
 //! - `run`: the runs on a thread of their own, the newest in the place of the one before.
 //! - `layers`: what came out as columns beside those that went in, by their relation.
 //! - `drawn`: the settings a person draws in the plot.
-//! - `panel` and `found`: the controls beside the plot, and what the step found.
-//! - `tile` and `keep`: the view in a tile over an entry of the project, and its result kept there.
+//! - `panel`, `inputs` and `found`: the controls beside the plot, the tables among them, and what the step found.
+//! - `tile`, `opened` and `keep`: the view in a tile over an entry of the project, and its result kept there.
+//! - `recipe`: the panel of a recipe in a tile; `entry_tile`: what both tiles do in a frame.
 
 mod columns;
 mod drawn;
+mod entry_tile;
 mod found;
+mod inputs;
 mod keep;
 mod layers;
-mod menu;
+mod opened;
 mod panel;
+mod recipe;
 mod run;
+mod tables;
 mod tile;
 
-use crate::open::OpenTable;
-use crate::plot::{DrawnOn, PlotView};
-use crate::reading::Reader;
-use columns::Choice;
+use columns::{Choice, Given};
 use drawn::Setting;
 use egui::{Layout, Rect, Ui, UiBuilder, vec2};
 use eventfull_dataset::Column;
@@ -28,13 +31,17 @@ use eventfull_dataset_view::Across;
 use eventfull_module_api::GroupValueOwned;
 use eventfull_table_api::{MadeByOwned, NoteOwned};
 use layers::Layers;
-pub use menu::{StepsMenu, StepsWish};
+pub use recipe::RecipeWidget;
 use run::{Done, End, Fault, Question, Runner, Subject};
 use std::sync::Arc;
 use std::time::Duration;
+use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
+use sw_data_ui::{DrawnOn, OpenTable, PlotView, Reader, Reading};
 use sw_module_form::ModuleForm;
 use sw_modules::StepModule;
+use sw_recipe_ui::TableMenu;
 use sw_step_run::Made;
+use tables::Tables;
 pub use tile::{StepPanel, StepWidget};
 
 /// How often the progress of a run is looked at.
@@ -53,18 +60,25 @@ const HEIGHT: f32 = 480.0;
 pub enum StepWish {
     /// To keep what the step made.
     Keep(Box<StepMade>),
+    /// To open the table at a path of the project and to give it to the view with [StepView::take_in].
+    Add {
+        /// The input it is for, 0 the first of the step.
+        input: u16,
+        /// Where the table lies.
+        path: DataPathOwned,
+    },
     /// To close the view.
     Close,
 }
 
-/// What a step made of a table, and all it takes to make it again.
+/// What a step made of its tables, and all it takes to make it again.
 #[derive(Debug, Clone)]
 pub struct StepMade {
     /// The module, its version, the step and every setting.
     pub by: MadeByOwned,
     /// What the person set, a JSON object by group and field as the commands take it; empty for the module's own values.
     pub settings: String,
-    /// The columns that went in.
+    /// The tables and their columns that went in.
     pub inputs: Vec<StepInput>,
     /// The tables, bands, marks, figures and notes.
     pub made: Arc<Made>,
@@ -72,17 +86,20 @@ pub struct StepMade {
     pub forewarned: Vec<NoteOwned>,
 }
 
-/// The columns that went into one input of a step.
+/// A table that went into an input of a step.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct StepInput {
     /// The input, 0 the first of the step.
     pub input: u16,
+    /// Where the table lies.
+    pub table: DataRefOwned,
     /// The names of the columns, each with the need it was for.
     pub columns: Vec<(String, u16)>,
 }
 
-/// A result in view.
+/// A result in view, with the tables it is of.
 struct Shown {
+    subject: Arc<Subject>,
     question: Arc<Question>,
     done: Box<Done>,
 }
@@ -91,6 +108,8 @@ struct Shown {
 struct Work {
     plot: PlotView,
     runner: Runner,
+    /// The curves of several tables before there is a result, each with what was given of them.
+    inputs: Reading<(Vec<Given>, Layers)>,
 }
 
 /// Where the runs stand against what is set now.
@@ -104,9 +123,9 @@ enum State {
     Current,
 }
 
-/// A step tried on a table: its columns and settings, and what it makes of the table in the table's plot.
+/// A step tried on tables: their columns and its settings, and what it makes of them in one plot.
 ///
-/// Each change runs the step on the whole table, on a thread of its own. The newest one takes the place of a run that goes;
+/// Each change runs the step on whole tables, on a thread of its own. The newest one takes the place of a run that goes;
 /// the last result stays in view until the new one is there.
 pub struct StepView {
     subject: Arc<Subject>,
@@ -125,22 +144,30 @@ pub struct StepView {
     is_stopped: bool,
     shown: Option<Shown>,
     layers: Layers,
+    /// What is given of the tables whose curves are in view, or on their way, while there is no result.
+    laid: Option<Vec<Given>>,
+    /// Why the curves of the tables could not be read.
+    unread: Option<String>,
     /// Why the run of a question made nothing.
     fault: Option<(Arc<Question>, Fault)>,
 }
 
 impl StepView {
-    /// The view of the step at `step` among those of `module`, on `table`. `None` where the module has no such step.
-    pub fn new(table: OpenTable, module: StepModule, step: usize) -> Option<Self> {
+    /// The view of the step at `step` among those of `module`, on `tables`. `None` where the module has no such step, or
+    /// without a table.
+    pub fn new(tables: Vec<OpenTable>, module: StepModule, step: usize) -> Option<Self> {
         let info = module.offers.get(step)?.clone();
-        let choice = Choice::proposed(&info, table.source.columns());
+        let tables = Tables::new(tables);
+        let choice = Choice::proposed(&info, &tables);
         let drawn = Setting::all(&info);
         let form = ModuleForm::new(&module.groups, &info.settings);
         let form = drawn.iter().fold(form, |form, setting| form.drawn(&setting.group, &setting.field));
-        let layers = Layers::of_input(&table, &info, &choice.given(&info).unwrap_or_default());
+        let given = choice.so_far();
+        let layers = Layers::of_first(&tables, &info, &given)?;
+        let laid = (tables.all().len() == 1).then_some(given);
         Some(Self {
             settings: form.values(),
-            subject: Arc::new(Subject { table, module, info }),
+            subject: Arc::new(Subject { tables, module, info }),
             choice,
             form,
             drawn,
@@ -151,29 +178,76 @@ impl StepView {
             is_stopped: false,
             shown: None,
             layers,
+            laid,
+            unread: None,
             fault: None,
         })
     }
 
-    /// The same step with the same settings on `table`, its columns proposed anew.
-    fn moved_to(&self, table: OpenTable) -> Option<Self> {
+    /// Whether the module of the step may send what goes in over the network.
+    fn has_network(&self) -> bool {
+        self.subject.module.has_network
+    }
+
+    /// Whether an input has the table at `at`.
+    fn has(&self, at: &DataRefOwned) -> bool {
+        self.subject.tables.find(at).is_some_and(|id| self.choice.has(id))
+    }
+
+    /// Takes `table` into the input at `input`, its columns proposed.
+    pub fn take_in(&mut self, input: u16, table: OpenTable) {
+        let subject = Arc::clone(&self.subject);
+        let Some(info) = subject.info.inputs.get(usize::from(input)) else {
+            return;
+        };
+        let mut tables = subject.tables.clone();
+        let source = Arc::clone(&table.source);
+        let id = tables.find(&table.at).unwrap_or_else(|| tables.push(table));
+        self.choice.add(info, usize::from(input), (id, source.columns()));
+        self.take_tables(tables);
+    }
+
+    /// Puts `table` in the place of the one at its path, its columns proposed anew.
+    fn renew(&mut self, table: OpenTable) {
+        let mut tables = self.subject.tables.clone();
+        let source = Arc::clone(&table.source);
+        if let Some((old, new)) = tables.renew(table) {
+            self.choice.renew(&self.subject.info, old, (new, source.columns()));
+            self.take_tables(tables);
+        }
+    }
+
+    /// Notes `why` the table at `at` can't go into a run any more. It stays until it is taken out or comes back.
+    fn lose(&mut self, at: &DataRefOwned, why: &str) {
+        let mut tables = self.subject.tables.clone();
+        tables.lose(at, why);
+        self.take_tables(tables);
+    }
+
+    /// Goes on with those of `tables` that an input has. A result of other tables goes out of view.
+    fn take_tables(&mut self, mut tables: Tables) {
+        tables.retain(|id| self.choice.has(id));
         let Subject { module, info, .. } = &*self.subject;
-        let step = module.offers.iter().position(|offered| offered.id == info.id)?;
-        let mut moved = Self::new(table, module.clone(), step)?;
-        moved.form.set_own(self.form.own().clone());
-        moved.settings = moved.form.values();
-        Some(moved)
+        self.subject = Arc::new(Subject { tables, module: module.clone(), info: info.clone() });
+        (self.shown, self.fault, self.asked) = (None, None, None);
+        (self.laid, self.unread, self.is_stopped) = (None, None, false);
     }
 
     /// A frame of the view in the room `ui` has; never waits. It reads and runs on the threads of `reader`, that of the
     /// first frame for as long as it is open. What the person asks of the caller.
     pub fn ui(&mut self, ui: &mut Ui, reader: &Reader) -> Option<StepWish> {
+        self.ui_among(ui, reader, None)
+    }
+
+    /// [Self::ui] with the tables of the project to add, in `menu`.
+    fn ui_among(&mut self, ui: &mut Ui, reader: &Reader, menu: Option<&mut TableMenu>) -> Option<StepWish> {
         let mut work = self.work.take().unwrap_or_else(|| self.begun(reader));
         self.take(&mut work);
         let (beside, room) = halves(ui);
         let layout = Layout::top_down(egui::Align::Min);
         let builder = UiBuilder::new().id_salt("step-panel").max_rect(beside).layout(layout);
-        let wish = ui.scope_builder(builder, |ui| self.panel(ui, &mut work)).inner;
+        let wish = ui.scope_builder(builder, |ui| self.panel(ui, &mut work, menu)).inner;
+        self.lay_inputs(&mut work);
         let builder = UiBuilder::new().id_salt("step-plot").max_rect(room).layout(layout);
         ui.scope_builder(builder, |ui| self.plot(ui, &mut work.plot));
         self.follow(ui, &mut work.runner);
@@ -183,21 +257,54 @@ impl StepView {
 
     /// The plot of what goes in, before anything ran.
     fn begun(&self, reader: &Reader) -> Work {
-        let mut plot = PlotView::new(reader.clone(), self.subject.table.clone());
+        let mut plot = PlotView::new(reader.clone(), self.layers.table.clone());
         if !self.layers.all.is_empty() {
             plot.set_spec(self.layers.spec(None));
         }
-        Work { plot, runner: Runner::new(reader.clone()) }
+        Work {
+            plot,
+            runner: Runner::new(reader.clone()),
+            inputs: Reading::new(reader.clone()),
+        }
+    }
+
+    /// Puts the tables that go in into the plot while there is no result: one table as it is, several once their columns are
+    /// read.
+    fn lay_inputs(&mut self, work: &mut Work) {
+        let read = work.inputs.poll();
+        if self.shown.is_some() {
+            // the next tables without a result are laid anew
+            self.laid = None;
+            return;
+        }
+        match read {
+            Some(Ok((given, layers))) if self.laid.as_ref() == Some(&given) => self.lay(&mut work.plot, layers),
+            Some(Err(why)) => self.unread = Some(why),
+            Some(Ok(_)) | None => {}
+        }
+        let given = self.choice.so_far();
+        if self.laid.as_ref() == Some(&given) {
+            return;
+        }
+        self.unread = None;
+        self.laid = Some(given.clone());
+        let subject = Arc::clone(&self.subject);
+        if subject.tables.all().len() > 1 {
+            work.inputs.ask(move || match layers::inputs(&subject.tables, &subject.info, &given) {
+                Ok(layers) => Ok((given, layers)),
+                Err(error) => Err(error.to_string()),
+            });
+        } else if let Some(layers) = Layers::of_first(&subject.tables, &subject.info, &given) {
+            self.lay(&mut work.plot, layers);
+        }
     }
 
     /// What is asked by the columns and settings of now, or why nothing can be.
     fn question(&self) -> Result<Question, String> {
-        let given = self.choice.given(&self.subject.info)?;
-        Ok(Question {
-            given,
-            settings: self.settings.clone()?,
-            rows: self.subject.table.source.row_count(),
-        })
+        let Subject { tables, info, .. } = &*self.subject;
+        let given = self.choice.given(info, tables)?;
+        let rows = given.iter().map(|given| tables.rows(given.table)).collect();
+        Ok(Question { given, settings: self.settings.clone()?, rows })
     }
 
     fn state(&self, wanted: &Result<Question, String>, runner: &Runner) -> State {
@@ -229,6 +336,10 @@ impl StepView {
         let Some(answer) = work.runner.poll() else {
             return;
         };
+        if !Arc::ptr_eq(&answer.subject, &self.subject) {
+            // of tables that changed meanwhile
+            return;
+        }
         match answer.end {
             // a refusal of what was set before the person stopped says nothing of what is set now
             End::Stopped if self.is_stopped => self.fault = None,
@@ -241,7 +352,7 @@ impl StepView {
             End::Done(done) => {
                 self.fault = None;
                 self.lay(&mut work.plot, done.layers.clone());
-                self.shown = Some(Shown { question: answer.question, done });
+                self.shown = Some(Shown { subject: answer.subject, question: answer.question, done });
             }
         }
     }
@@ -277,12 +388,13 @@ impl StepView {
         ui.ctx().request_repaint_after(LOOK_AGAIN);
     }
 
-    /// The column that `setting` is drawn along, where one is chosen.
+    /// The column that `setting` is drawn along, where one is chosen: that of the first table of its input.
     fn across(&self, setting: &Setting) -> Option<&Column> {
         let (input, need) = setting.across;
         let picks = self.choice.0.get(usize::from(input)).filter(|picks| picks.is_used)?;
-        let at = picks.needs.get(usize::from(need))?.first()?;
-        self.subject.table.source.columns().get(*at).ok()
+        let picked = picks.tables.first()?;
+        let at = picked.needs.get(usize::from(need))?.first()?;
+        self.subject.tables.get(picked.table)?.source.columns().get(*at).ok()
     }
 
     /// The plot, with the handles of the drawn setting that is chosen.
@@ -303,19 +415,26 @@ impl StepView {
         let column = self.across(setting)?;
         let is_across = matches!(&plot.spec()?.across, Across::Column(name) if *name == column.name);
         let value = setting.read(self.form.value(&setting.group, &setting.field), column.unit.symbol());
-        let fits = is_across && value.unit() == column.unit.symbol();
+        // another table may have a column of the same name in another unit across the plot
+        let laid = self.layers.table.source.columns();
+        let is_in_unit = laid.find(&column.name).and_then(|at| laid.get(at)).is_ok_and(|laid| laid.unit == column.unit);
+        let fits = is_across && is_in_unit && value.unit() == column.unit.symbol();
         fits.then_some(DrawnOn { value, items_max: setting.items_max })
     }
 
     /// What is in view, for the caller to keep.
     fn made(&self) -> Option<StepMade> {
-        let Shown { question, done } = self.shown.as_ref()?;
-        let Subject { table, module, info } = &*self.subject;
-        let columns = table.source.columns();
-        let name = |at| columns.get(at).map(|column| column.name.clone()).unwrap_or_default();
-        let inputs = question.given.iter().map(|given| StepInput {
-            input: given.input,
-            columns: given.columns.iter().map(|(at, need)| (name(*at), *need)).collect(),
+        let Shown { subject, question, done } = self.shown.as_ref()?;
+        let Subject { tables, module, info } = &**subject;
+        let inputs = question.given.iter().filter_map(|given| {
+            let table = tables.get(given.table)?;
+            let columns = table.source.columns();
+            let name = |at| columns.get(at).map(|column| column.name.clone()).unwrap_or_default();
+            Some(StepInput {
+                input: given.input,
+                table: table.at.clone(),
+                columns: given.columns.iter().map(|(at, need)| (name(*at), *need)).collect(),
+            })
         });
         Some(StepMade {
             by: MadeByOwned {

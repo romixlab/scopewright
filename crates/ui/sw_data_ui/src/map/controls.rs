@@ -1,6 +1,7 @@
 //! The menus and the sliders over a map.
 
 use super::{Choices, Way, axis_of, words};
+use crate::rows;
 use egui::{Button, FontSelection, Popup, ScrollArea, Slider, TextWrapMode, Ui, WidgetInfo, WidgetType};
 use eventfull_dataset::{Axis, GridSource, Parts, PlaceIndex};
 use eventfull_dataset_view::{BlockShown, ColourFit, Fraction, HeldPlace, MapSpec, Scale, Shown};
@@ -98,13 +99,10 @@ fn place_slider(ui: &mut Ui, (name, about): (&str, &str), axis: &Axis, now: Plac
     let value = words::with_unit(&words::number(value), axis.unit());
     // a slider does not go to the next line by itself
     let font = FontSelection::Default.resolve(ui.style());
-    let colour = ui.visuals().text_color();
-    let written = |text: &str| ui.painter().layout_no_wrap(text.to_owned(), font.clone(), colour).size().x;
+    let written = |text: &str| rows::text_width(ui, text, font.clone());
     let spacing = ui.spacing();
     let width = spacing.slider_width + written(name) + written(&value) + 3.0 * spacing.item_spacing.x;
-    if ui.available_size_before_wrap().x < width {
-        ui.end_row();
-    }
+    rows::make_room(ui, width);
     let slider = Slider::new(&mut place, 0..=last).step_by(1.0).show_value(false).text(name);
     let slider = ui.add_enabled(last > 0, slider);
     let changed = slider.changed();

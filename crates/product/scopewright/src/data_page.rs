@@ -2,8 +2,9 @@
 
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
 use sw_api::sw_script_api::ScriptId;
-use sw_data_ui::{EntryWidget, RecipeWidget, StepName, StepWidget};
+use sw_data_ui::{EntryWidget, StepName};
 use sw_script_ui::ScriptWidget;
+use sw_step_ui::{RecipeWidget, StepWidget};
 use ve_app::prelude::Widget;
 use ve_app::{At, Shell, Side};
 
@@ -20,9 +21,9 @@ pub(crate) fn open_entry(shell: &mut Shell, path: &DataPathOwned) {
     open(shell, Box::new(EntryWidget::of(path)));
 }
 
-/// Opens the tile that runs a step on the table at `path` of the project beside the list: `step` where one was chosen.
-pub(crate) fn open_step(shell: &mut Shell, path: &DataPathOwned, step: Option<StepName>) {
-    let tile = StepWidget::of(path);
+/// Opens the tile that runs a step on the tables at `paths` of the project beside the list: `step` where one was chosen.
+pub(crate) fn open_step(shell: &mut Shell, paths: &[DataPathOwned], step: Option<StepName>) {
+    let tile = StepWidget::of(paths);
     open(
         shell,
         Box::new(match step {

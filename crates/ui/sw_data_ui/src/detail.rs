@@ -19,6 +19,8 @@ pub(crate) const PICK: &str = "Pick an entry to see where it came from";
 #[derive(Clone, Copy)]
 pub(crate) struct Of<'a> {
     pub(crate) entry: &'a EntryInfoOwned,
+    /// All that are picked with it, itself among them, as the list has them.
+    pub(crate) all: &'a [&'a EntryInfoOwned],
     /// The place that keeps it.
     pub(crate) place: &'a Place,
     /// What the settings say.
@@ -33,7 +35,12 @@ pub(crate) fn ui(ui: &mut Ui, editor: &mut Editor, inspector: &mut Inspector, pi
         .show(ui, |ui| {
             editor.ui(ui);
             match picked {
-                Some(of) => about(ui, of.entry, of.said),
+                Some(of) => {
+                    if of.all.len() > 1 {
+                        several(ui, of);
+                    }
+                    about(ui, of.entry, of.said);
+                }
                 None => drop(ui.muted_label(PICK)),
             }
             // before the headings, whose length changes with the entry: the buttons stay in sight and in one place
@@ -43,6 +50,17 @@ pub(crate) fn ui(ui: &mut Ui, editor: &mut Editor, inspector: &mut Inspector, pi
             clicked
         })
         .inner
+}
+
+/// The entries picked together, each with why no step takes it.
+fn several(ui: &mut Ui, of: Of<'_>) {
+    ui.section_header(format!("{} entries are picked", of.all.len()), "Run a step takes them together");
+    sw_recipe_ui::listed(ui, "entries", of.all, |ui, entry| {
+        ui.label(list::name(entry));
+        if let Some(why) = Act::Step.off_for(Some(entry), of.place) {
+            ui.muted_label(why);
+        }
+    });
 }
 
 /// What the list knows of `entry`; `said` is what the settings say.
@@ -68,9 +86,10 @@ fn about(ui: &mut Ui, entry: &EntryInfoOwned, said: &Said) {
 fn actions(ui: &mut Ui, picked: Option<Of<'_>>) -> Option<Act> {
     let mut clicked = None;
     let place = picked.map_or(&Place::Project, |of| of.place);
+    let all = picked.map_or(&[][..], |of| of.all);
     ui.horizontal_wrapped(|ui| {
         for act in Act::ENTRY {
-            let button = ActionButton::new(act.label(), act.help()).disabled_because(act.off_for(picked.map(|of| of.entry), place));
+            let button = ActionButton::new(act.label(), act.help()).disabled_because(act.off_for_all(all, place));
             if ui.add(button).clicked() {
                 clicked = Some(act);
             }

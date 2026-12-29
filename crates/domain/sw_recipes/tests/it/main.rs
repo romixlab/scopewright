@@ -61,11 +61,16 @@ fn len<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
 
 /// A curve over 200 rows: a band at [BAND] on a slope, and a spike at [SPIKE_ROW].
 fn sample() -> HeldTable {
+    scan_of(0)
+}
+
+/// The scan at `scan` of [sample]: the same curve with another noise.
+fn scan_of(scan: usize) -> HeldTable {
     let across: Vec<f64> = (0..200).map(f64::from).collect();
     let mut values: Vec<f64> = across.iter().map(|x| 10.0 + x / 50.0 + 40.0 / (1.0 + ((x - BAND) / 4.0).powi(2))).collect();
     // no curve of the steps is without noise
     for (at, value) in values.iter_mut().enumerate() {
-        *value += [0.02, -0.01, 0.0, 0.01, -0.02][at % 5];
+        *value += [0.02, -0.01, 0.0, 0.01, -0.02][(at + scan) % 5];
     }
     values[SPIKE_ROW] += 500.0;
     let mut x = Column::number("x", "mm");

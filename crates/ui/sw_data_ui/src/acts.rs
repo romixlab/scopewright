@@ -4,6 +4,7 @@
 
 use crate::finder::Place;
 use sw_api::sw_data_api::{EntryInfoOwned, EntryKindOwned, EntryStateOwned};
+use sw_api::sw_items::recipe::RECIPE_INPUTS_MAX;
 use sw_data::outside;
 use ve_theme::ActionButton;
 use ve_theme::icons::ph;
@@ -79,6 +80,10 @@ struct Words {
 const ONLY_LISTED: &str = "Not built yet: this version only lists such an entry";
 /// Why an entry that is no file stays in the project.
 const ONLY_FILES_LEAVE: &str = "Not built yet: in this version only a file leaves the project so";
+
+/// Why no step runs on more tables than a result can name.
+const TOO_MANY: &str = "A step takes 16 tables at most here. Pick fewer";
+const _: () = assert!(RECIPE_INPUTS_MAX == 16, "the text above says how many");
 
 /// The words of every action, in the order of [Act].
 // TODO(DATA-1): an action's `off` becomes `None` once its part is built.
@@ -185,7 +190,7 @@ const WORDS: [Words; 24] = [
         act: Act::Step,
         label: "Run a step",
         icon: ph::PLUS,
-        help: "Tries a step on the table, such as a fit or a filter, and keeps its result beside it",
+        help: "Tries a step on the tables picked, such as a fit, or one curve out of several scans, and keeps its result beside them",
         off: None,
     },
     Words {
@@ -315,6 +320,17 @@ impl Act {
     /// All that is said about it.
     const fn words(self) -> &'static Words {
         &WORDS[self as usize]
+    }
+
+    /// Why it is off for `entries`, all those picked in `place`: several go into a step together, and nothing else takes them.
+    pub(crate) fn off_for_all(self, entries: &[&EntryInfoOwned], place: &Place) -> Option<&'static str> {
+        match entries {
+            [] => self.off_for(None, place),
+            [entry] => self.off_for(Some(entry), place),
+            _ if self != Self::Step => Some("Several entries are picked, and this is done to one at a time: click one first"),
+            several if several.len() > RECIPE_INPUTS_MAX => Some(TOO_MANY),
+            several => several.iter().find_map(|entry| self.off_for(Some(entry), place)),
+        }
     }
 
     /// Why it is off for `entry`, the one picked in `place`; an action that needs none asks [Self::off].

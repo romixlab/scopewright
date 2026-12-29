@@ -118,7 +118,7 @@ impl RecipePanel {
             };
             let is_last = at + 1 >= steps;
             let of = At { panel, at, is_last, modules, fault };
-            let done = ui.push_id(("recipe-step", step.key), |ui| step::ui(ui, step, &of)).inner;
+            let done = ui.push_id(("recipe-step", step.key), |ui| step::ui(ui, step, &of, &mut self.tables.list)).inner;
             did = did.or(done);
         }
         match did {

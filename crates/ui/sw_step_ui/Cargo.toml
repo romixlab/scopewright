@@ -1,0 +1,57 @@
+[package]
+name = "sw_step_ui"
+description = "Steps on the tables of a project in tiles: one with its settings and its result in the plot, or a recipe of several"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+egui = { workspace = true }
+# the table a step runs on, what it makes, and how both are plotted
+eventfull_dataset = { workspace = true }
+eventfull_dataset_view = { workspace = true }
+# what a step says of itself, and what a person draws for it
+eventfull_module_api = { workspace = true, features = ["std"] }
+eventfull_step_api = { workspace = true, features = ["std"] }
+eventfull_table_api = { workspace = true, features = ["std"] }
+# the tiles among the app's widgets: their entries in the open-widget menu, their saved forms
+inventory = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+# the area data.recipes, called through the gate as an agent would
+sw_api = { workspace = true, features = ["local"] }
+# the plot of a table, and what lies at a path of the project
+sw_data_ui = { workspace = true }
+# the settings of a step, and the modules in use
+sw_module_form = { workspace = true }
+sw_modules = { workspace = true }
+sw_panels = { workspace = true }
+# the panel of a recipe, and what the view of a step shares with it
+sw_recipe_ui = { workspace = true }
+sw_step_run = { workspace = true }
+ve_basics = { workspace = true }
+ve_theme = { workspace = true, features = ["phosphor"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "time", "counting"] }
+
+[dev-dependencies]
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+eventfull_core = { workspace = true, features = ["std"] }
+eventfull_step_module = { workspace = true }
+eventfull_store = { workspace = true }
+futures-lite = { workspace = true }
+sw_actors = { workspace = true }
+sw_commands = { workspace = true, features = ["test-support"] }
+sw_session_host = { workspace = true, features = ["test-support"] }
+sw_ui_testkit = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_version = { workspace = true }
+
+[lints]
+workspace = true

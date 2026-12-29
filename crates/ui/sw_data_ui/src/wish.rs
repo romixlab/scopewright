@@ -33,8 +33,8 @@ pub enum DataWish {
     Entry(DataPathOwned),
     /// Open the tile of this entry of another place.
     Elsewhere(DataRefOwned),
-    /// Open the view that runs a step on this entry of the project.
-    Step(DataPathOwned),
+    /// Open the view that runs a step on these tables of the project.
+    Step(Vec<DataPathOwned>),
     /// Open the tile of this table of the project and its export window.
     Export(DataPathOwned),
     /// Put the example data into the project.

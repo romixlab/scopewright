@@ -1,10 +1,10 @@
 //! One step of the recipe as the panel shows it: the handle that moves it, its switch, its notes and its settings.
 
 use crate::draft::Step;
-use crate::found;
+use crate::tables::TableList;
 use crate::words::said;
+use crate::{found, inputs};
 use egui::{Frame, Id, Label, Response, Sense, Stroke, Ui, WidgetInfo, WidgetType};
-use sw_api::sw_items::recipe::{RecipeInputOwned, RecipeTableOwned};
 use sw_modules::StepModule;
 use ve_theme::icons::ph;
 use ve_theme::props::notice;
@@ -40,8 +40,8 @@ pub(crate) struct At<'a> {
     pub(crate) fault: Option<&'a str>,
 }
 
-/// Draws `step`; what a person did with it.
-pub(crate) fn ui(ui: &mut Ui, step: &mut Step, at: &At<'_>) -> Option<Did> {
+/// Draws `step`, which can take one of `tables` beside the one on hand; what a person did with it.
+pub(crate) fn ui(ui: &mut Ui, step: &mut Step, at: &At<'_>, tables: &mut TableList) -> Option<Did> {
     let name = format!("{}. {}", at.at + 1, sw_panels::shown_name(&step.offered.label));
     let mut did = None;
     let frame = Frame::group(ui.style());
@@ -55,7 +55,7 @@ pub(crate) fn ui(ui: &mut Ui, step: &mut Step, at: &At<'_>) -> Option<Did> {
         if let Some(found) = &step.found {
             found::notes(ui, found);
         }
-        let is_changed = inputs(ui, step, &name) | settings(ui, step, &name);
+        let is_changed = inputs::ui(ui, step, &name, tables) | settings(ui, step, &name);
         did = did.or(is_changed.then_some(Did::Changed));
         if let Some(found) = &step.found {
             found::findings(ui, found);
@@ -148,42 +148,6 @@ fn lack(ui: &mut Ui, step: &Step, modules: &[StepModule]) {
         ui.muted_label(format!("It may come out different: {text}."));
     } else {
         notice(ui, Tone::Warn, format!("It cannot be made again as it was: {text}."));
-    }
-}
-
-/// Which columns of which tables go in, where the recipe names them. Whether that changed.
-fn inputs(ui: &mut Ui, step: &mut Step, name: &str) -> bool {
-    if step.kept.inputs.is_empty() {
-        return false;
-    }
-    let mut is_changed = false;
-    ui.horizontal_wrapped(|ui| {
-        let text = step.kept.inputs.iter().map(input_text).collect::<Vec<_>>().join("; ");
-        let line = ui.label(format!("Takes {text}"));
-        Tip::new("The columns").text("What goes into the step, by name.").show(line);
-        let free = ActionButton::new(
-            format!("Let {name} choose"),
-            "Forgets the names: the table on hand goes in, with the columns that suit best by role and kind.",
-        );
-        if ui.add(free).clicked() {
-            step.kept.inputs = Default::default();
-            is_changed = true;
-        }
-    });
-    is_changed
-}
-
-fn input_text(input: &RecipeInputOwned) -> String {
-    let columns: Vec<String> = input.columns.iter().map(|column| sw_panels::shown_name(&column.name)).collect();
-    let columns = if columns.is_empty() {
-        "the columns that suit".to_owned()
-    } else {
-        columns.join(", ")
-    };
-    match &input.table {
-        RecipeTableOwned::OnHand => columns,
-        RecipeTableOwned::At(path) => format!("{columns} of {}", sw_panels::shown(path)),
-        RecipeTableOwned::Unknown(_) => format!("{columns} of a table that a newer version of the app knows"),
     }
 }
 

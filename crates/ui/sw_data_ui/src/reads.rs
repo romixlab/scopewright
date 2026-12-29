@@ -1,6 +1,7 @@
 //! What the page reads: the entries of a place, page after page, and one entry in full.
 
 use crate::finder::{Look, Place};
+use crate::picks::Picks;
 use crate::settings;
 use std::pin::Pin;
 use std::sync::Arc;
@@ -38,6 +39,13 @@ pub(crate) struct Shown {
     pub(crate) settings: settings::Said,
     /// What the project keeps in the way of an older version, and does not use.
     pub(crate) old: OldItems,
+}
+
+impl Shown {
+    /// The entries that `picks` has, in the order of the list.
+    pub(crate) fn picked(&self, picks: &Picks) -> Vec<&EntryInfoOwned> {
+        self.entries.iter().filter(|entry| picks.has(entry.path.0.as_str())).collect()
+    }
 }
 
 /// Every place there is.

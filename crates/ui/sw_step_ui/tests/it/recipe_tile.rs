@@ -1,8 +1,7 @@
 //! The panel of a recipe (DATA-20): its steps added, moved, switched and run, and one whose module is gone.
 
-use crate::bench::{PAGE, commands};
-use crate::step_tile::{CURVE, FRAMES, own, put_curve};
-use crate::tiles::at;
+use crate::bench::{PAGE, at, commands};
+use crate::step_tile::{CURVE, FRAMES, own, put_curve, put_scan};
 use egui::{Event, Modifiers, PointerButton, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -158,4 +157,32 @@ fn a_result_whose_module_is_gone_can_not_be_made_again_and_is_not_lost() {
     // the panel asks again which modules are in use
     window.h.run_steps(FRAMES * 4);
     assert!(window.is_there(&format!("1. {BASELINE}")), "a module that is back has its step again");
+}
+
+/// The first step takes further tables of the project beside the one the recipe runs on, and the result names each.
+#[test]
+fn a_step_of_a_recipe_takes_several_tables() {
+    let mut window = Window::new();
+    let store = window.commands.captures().store().clone();
+    for path in ["data/scan 2", "data/scan 3"] {
+        put_scan(&store, path, ("1/cm", 40));
+    }
+    // the panel reads the tables of the project again
+    let (Window { h, commands, tasks, .. }, modules) = (window, vec![own()]);
+    drop(h);
+    window = Window::on(commands, tasks, CURVE, modules);
+    window.add("Combine repeated scans");
+    for path in ["data/scan 2", "data/scan 3"] {
+        window.h.get_by_label_contains("Add a table to Scans of 1.").click();
+        window.h.run_steps(FRAMES);
+        window.click(path);
+    }
+    window.click("Run and keep");
+    assert!(window.has(&format!("The result is kept as {RESULT}.")));
+    let run = store.path_value(RESULT).expect("it is there").runs[0];
+    assert_eq!(store.run_record(run).expect("a record").inputs.len(), 3);
+
+    window.click("Take data/scan 2 out of 1. Combine repeated scans");
+    window.click("Take data/scan 3 out of 1. Combine repeated scans");
+    assert!(!window.has("Takes the columns that suit"), "the table on hand alone goes in again");
 }

@@ -5,6 +5,7 @@ use crate::edit::{Copy, Editor, Show};
 use crate::finder::{self, Look, Place};
 use crate::inspect::{AskedAgain, Inspector};
 use crate::list::{self, Group};
+use crate::picks::Picks;
 use crate::reads::{self, ListAsked, ReadDetail, ReadEntries, Shown};
 use crate::settings::Said;
 use crate::ways::{Came, Pasting};
@@ -108,8 +109,7 @@ pub struct DataPanel {
     places_feed: Feed<Vec<PlaceInfoOwned>, Failed, Changes>,
     groups: Vec<Group>,
     failed: Option<String>,
-    /// Transient: the line picked.
-    picked: Option<DataPathOwned>,
+    picks: Picks,
     /// The keyboard moved the pick: the list scrolls to it.
     reveals: bool,
     /// Transient: the entry picked by the app, not listed yet. The list scrolls to it once it is.
@@ -143,7 +143,7 @@ impl DataPanel {
             places: Vec::new(),
             groups: list::arranged(&[], &Said::default(), list::By::default()),
             failed: None,
-            picked: None,
+            picks: Picks::default(),
             reveals: false,
             awaited: None,
             wish: None,
@@ -155,9 +155,9 @@ impl DataPanel {
         self.shown.as_ref().map_or(0, |shown| shown.entries.len())
     }
 
-    /// The path of the entry picked in the list.
+    /// The path of the entry picked in the list; of several, the one the Inspector's place tells of.
     pub fn picked(&self) -> Option<&str> {
-        self.picked.as_ref().map(|path| path.0.as_str())
+        self.picks.main().map(|path| path.0.as_str())
     }
 
     /// What was asked of the app since the last call.
@@ -182,7 +182,7 @@ impl DataPanel {
             self.entries_max = LISTED_MAX;
             self.ask_again();
         }
-        self.picked = Some(path.clone());
+        self.picks.set(path.clone());
         self.awaited = Some(path);
         self.reveal_awaited();
     }
@@ -212,7 +212,8 @@ impl DataPanel {
             Some(Show::Entry(changed)) => self.show_entry(changed),
             Some(Show::Place(place)) => self.show_place(place),
             Some(Show::OnPc(path)) => {
-                (self.picked, self.awaited) = (Some(path.clone()), Some(path));
+                self.picks.set(path.clone());
+                self.awaited = Some(path);
                 self.show_place(Place::Pc);
             }
             None => {}
@@ -242,6 +243,7 @@ impl DataPanel {
         let picked = self.entry_picked().cloned();
         let (none, here) = (Said::default(), Place::default());
         let (said, place) = self.shown.as_ref().map_or((&none, &here), |shown| (&shown.settings, &shown.place));
+        let all: Vec<&EntryInfoOwned> = self.shown.as_ref().map(|shown| shown.picked(&self.picks)).unwrap_or_default();
         let asked = place.asked();
         self.inspector.poll(ui.ctx(), picked.as_ref().map(|entry| (entry, &asked)));
         act = act.or(within(ui, "data.inspector", parts.inspector, |ui| {
@@ -253,7 +255,7 @@ impl DataPanel {
                     ui,
                     &mut self.editor,
                     &mut self.inspector,
-                    picked.as_ref().map(|entry| detail::Of { entry, place, said }),
+                    picked.as_ref().map(|entry| detail::Of { entry, all: &all, place, said }),
                 )
             }
         }));
@@ -289,12 +291,13 @@ impl DataPanel {
 
     /// The entry picked and its place, where `act` is on for it.
     fn picked_for(&self, act: Act) -> Option<(EntryInfoOwned, Place)> {
-        let (entry, place) = (self.entry_picked()?, &self.shown.as_ref()?.place);
-        act.off_for(Some(entry), place).is_none().then(|| (entry.clone(), place.clone()))
+        let (entry, shown) = (self.entry_picked()?, self.shown.as_ref()?);
+        let off = act.off_for_all(&shown.picked(&self.picks), &shown.place);
+        off.is_none().then(|| (entry.clone(), shown.place.clone()))
     }
 
     fn entry_picked(&self) -> Option<&EntryInfoOwned> {
-        let (shown, picked) = (self.shown.as_ref()?, self.picked.as_ref()?);
+        let (shown, picked) = (self.shown.as_ref()?, self.picks.main()?);
         shown.entries.iter().find(|entry| entry.path == *picked)
     }
 
@@ -322,7 +325,7 @@ impl DataPanel {
         }
         let keyed = self.keys(ui, did.enters_list);
         let draw = list::Draw {
-            picked: self.picked.as_ref().map(|path| path.0.as_str()),
+            picks: &self.picks,
             reveals: std::mem::take(&mut self.reveals),
             old: self.shown.as_ref().map(|shown| shown.old).unwrap_or_default(),
             says: self.says(),
@@ -345,8 +348,8 @@ impl DataPanel {
             self.entries_max = self.entries_max.saturating_add(LISTED_MAX);
             self.ask_again();
         }
-        if let Some(path) = listed.picked {
-            self.picked = Some(path);
+        if let Some((path, way)) = listed.picked {
+            self.picks.click(way, path, &open_paths(&self.groups, &self.look));
             ui.memory_mut(|memory| memory.request_focus(keys_id()));
         }
         did.act.or(keyed).or(listed.act)
@@ -378,20 +381,9 @@ impl DataPanel {
             .into_iter()
             .find(|&key| ui.input(|input| input.key_pressed(key)))?;
         if key == Key::Enter {
-            return self.picked.is_some().then_some(Act::Open);
+            return self.picks.main().is_some().then_some(Act::Open);
         }
-        let folds = &self.look.folds;
-        let open = self.groups.iter().filter(|group| folds.is_open(group));
-        let paths: Vec<&DataPathOwned> = open.flat_map(|group| group.lines.iter().map(|line| &line.path)).collect();
-        let last = paths.len().checked_sub(1)?;
-        let at = self.picked.as_ref().and_then(|picked| paths.iter().position(|path| *path == picked));
-        let to = match (key, at) {
-            (Key::ArrowDown, Some(at)) => at.saturating_add(1).min(last),
-            (Key::ArrowUp, Some(at)) => at.saturating_sub(1),
-            (Key::End, _) => last,
-            _ => 0,
-        };
-        self.picked = paths.get(to).map(|path| (*path).clone());
+        self.picks.step(key, &open_paths(&self.groups, &self.look));
         self.reveals = true;
         None
     }
@@ -431,7 +423,10 @@ impl DataPanel {
             Act::FromSelection => Some(DataWish::OnTimeline(TimelineWish::Selection)),
             Act::KeepFile => Some(DataWish::KeepFile),
             Act::Example => Some(DataWish::Example),
-            Act::Step => self.picked_for(act).map(|(entry, _)| DataWish::Step(entry.path)),
+            Act::Step => self.picked_for(act).and(self.shown.as_ref()).map(|shown| {
+                let tables = shown.picked(&self.picks);
+                DataWish::Step(tables.into_iter().map(|entry| entry.path.clone()).collect())
+            }),
             Act::Export => self.picked_for(act).map(|(entry, _)| DataWish::Export(entry.path)),
             Act::Open => self.picked_for(act).map(|(entry, place)| opens(entry, &place)),
             _ => {
@@ -479,6 +474,12 @@ impl DataPanel {
             self.arrange();
         }
     }
+}
+
+/// The paths of the lines of `groups` that are not folded, from the top down.
+fn open_paths<'a>(groups: &'a [Group], look: &Look) -> Vec<&'a DataPathOwned> {
+    let open = groups.iter().filter(|group| look.folds.is_open(group));
+    open.flat_map(|group| group.lines.iter().map(|line| &line.path)).collect()
 }
 
 /// Where `entry` of `place` opens.

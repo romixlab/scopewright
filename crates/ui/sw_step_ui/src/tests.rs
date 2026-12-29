@@ -27,7 +27,7 @@ fn table() -> OpenTable {
 fn baseline() -> StepView {
     let module = InUse::own().steps.remove(0);
     let step = module.offers.iter().position(|step| step.id == "baseline").expect("the app has a baseline");
-    StepView::new(table(), module, step).expect("the step is there")
+    StepView::new(vec![table()], module, step).expect("the step is there")
 }
 
 fn reader() -> Reader {

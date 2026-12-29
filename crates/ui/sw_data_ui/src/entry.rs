@@ -13,7 +13,7 @@ use crate::map::MapView;
 use crate::moment::{Moments, RowTimes};
 use crate::open::{OpenGrid, OpenTable, name_of};
 use crate::reading::Reader;
-use crate::step::{StepsMenu, StepsWish};
+use crate::steps_menu::{StepsMenu, StepsWish};
 use crate::table::TableTile;
 use crate::viewers::FileView;
 use crate::wish::{self, DataWish, SessionInFront, TimelineWish};
