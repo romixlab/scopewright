@@ -12,7 +12,7 @@ Spectra from the `.ngs` files of LabSpec, the software of Raman spectrometers. I
 
 Layer `domain`. No description of the format is public; the crate docs say what is known of it. A version, a kind or a number of axes that no known file has is an error that says what the file has there. Maps, series of spectra and curves of more than 16383 points are among them.
 
-The file does not name the code page of its texts, so the caller chooses Windows-1252 or Windows-1251. `undecided` counts the bytes for which that matters.
+The file does not name the code page of its texts, so the caller chooses Windows-1252 or Windows-1251. `undecided` counts the bytes for which that matters. `letters` has the words the texts make in either page, and `Letters::page` the page they speak for, or none where they are too few.
 
 Files may come from anyone. Each length and count is checked against the bytes left before memory is taken for it. A file has at most 4 MiB, and 64 blocks behind its curve.
 

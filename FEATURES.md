@@ -366,7 +366,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-10 Limits, families and maps](features/data/DATA-10-limits-families-maps.md): A table is held to limits, compared with its family, and a grid shows as a map with cuts.
 - 🚧 [DATA-11 Settings of a project](features/data/DATA-11-project-settings.md): A project keeps settings of its own, which stand over those of the person and are marked.
 - 🚧 [DATA-12 What undo steps over](features/data/DATA-12-undo-steps-over.md): Undo and Redo name the change they are about, and step over the kinds of changes that the person chose.
-- 🚧 [DATA-13 Spectra of LabSpec](features/data/DATA-13-labspec-spectra.md): An .ngs file of LabSpec becomes a spectrum with its axes, laser, exposure and history. Nothing opens it yet.
+- 🚧 [DATA-13 Spectra of LabSpec](features/data/DATA-13-labspec-spectra.md): An .ngs file of LabSpec becomes a spectrum with its axes, laser, exposure and history. The import window opens it.
 - 🚧 [DATA-14 Modules in one list](features/data/DATA-14-modules-one-list.md): Module programs of every contract stand in one list, and one dialog of the app allows them.
 - 🚧 [DATA-15 Readers of files](features/data/DATA-15-readers-of-files.md): A file is taken in by the reader that knows it, one of the app or a module, after a look at what it holds.
 - 🚧 [DATA-16 Steps on curves](features/data/DATA-16-steps-on-curves.md): Spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands as steps on a table.

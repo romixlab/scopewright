@@ -19,8 +19,8 @@ use sw_api::sw_data_api::{ImportAsOwned, ImportFromOwned, NewImportOwned};
 use sw_data::names;
 use ww_api::prelude::MaxLen;
 
-/// Most files that wait on the card at once; more are refused, each by name.
-pub const DROPS_MAX: usize = 64;
+/// Most files that wait on the card at once, as many as one import of many files takes; more are refused, each by name.
+pub const DROPS_MAX: usize = 1000;
 
 /// What keeps the file called `name` as it is, under `files/` by its own name. It is read where it was opened, so nothing here
 /// says where that is.

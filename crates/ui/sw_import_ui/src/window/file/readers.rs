@@ -4,7 +4,7 @@ use super::words::{counted, length, sentence};
 use egui::{RadioButton, Ui};
 use eventfull_reader_api::Sure;
 use sw_data::import::{Offered, ReadAs, ReaderOffer};
-use sw_module_form::{ModuleForm, Refused};
+use sw_module_form::{Groups, ModuleForm, Refused};
 use ve_basics::fold_rest;
 use ve_theme::props::{hint, notice};
 use ve_theme::{Tip, Tone, UiExt as _};
@@ -33,8 +33,27 @@ impl Reader {
         self.offer.sure != Sure::No
     }
 
-    /// Its settings as a form, made from the model it gives.
-    fn open(&mut self) {
+    /// Its settings as a form, made from the model it gives, with what of `own` is of them.
+    fn open(&mut self, own: &Groups) {
+        if self.form.is_none() {
+            self.fill();
+            self.set_own(own);
+        }
+    }
+
+    /// Puts what of `own` is of its settings in their place. What it does not take, as one of another version may be, is
+    /// left out whole.
+    fn set_own(&mut self, own: &Groups) {
+        let Some(form) = &mut self.form else { return };
+        let settings = &self.offer.info.settings;
+        let own = own.iter().filter(|(group, _)| settings.contains(group));
+        form.set_own(own.map(|(group, values)| (group.clone(), values.clone())).collect());
+        if form.values().is_err() {
+            form.set_own(Groups::new());
+        }
+    }
+
+    fn fill(&mut self) {
         let offer = &self.offer;
         self.form.get_or_insert_with(|| {
             let mut groups = offer.groups.clone();
@@ -50,6 +69,8 @@ impl Reader {
 pub(super) struct Readers {
     all: Vec<Reader>,
     chosen: Option<usize>,
+    /// What the person set for such files before, by group and field.
+    own: Groups,
 }
 
 impl Readers {
@@ -57,7 +78,7 @@ impl Readers {
     /// person, whatever the offer says: a look gives it the file, and it can send that away.
     pub fn new(offered: Offered) -> Self {
         let all = offered.readers.into_iter().map(|offer| Reader { offer, form: None });
-        let mut readers = Self { all: all.collect(), chosen: None };
+        let mut readers = Self { all: all.collect(), chosen: None, own: Groups::new() };
         if let Some(best) = offered.best.and_then(|at| usize::try_from(at.get()).ok()) {
             let has_network = readers.all.get(best).is_some_and(|reader| reader.offer.has_network);
             if !has_network {
@@ -72,12 +93,28 @@ impl Readers {
         let Some(reader) = self.all.get_mut(at).filter(|reader| reader.takes()) else {
             return false;
         };
-        reader.open();
+        reader.open(&self.own);
         self.chosen.replace(at) != Some(at)
     }
 
     fn chosen(&self) -> Option<&Reader> {
         self.all.get(self.chosen?)
+    }
+
+    /// Starts each reader with what of `own` is of its settings, by group and field.
+    pub fn set_own(&mut self, own: &Groups) {
+        self.own = own.clone();
+        self.all.iter_mut().for_each(|reader| reader.set_own(own));
+    }
+
+    /// What the person set of the reader chosen: only what is not the reader's own.
+    pub fn own(&self) -> Option<&Groups> {
+        Some(self.chosen()?.form.as_ref()?.own())
+    }
+
+    /// The name of the reader chosen.
+    pub fn label(&self) -> Option<String> {
+        Some(sw_panels::shown_name(&self.chosen()?.offer.info.label))
     }
 
     /// Whether any may take the file.

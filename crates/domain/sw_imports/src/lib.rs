@@ -6,27 +6,37 @@
 //! - [import_file]: a file taken in as it is, for any caller.
 //! - [Imports] and [Picked]: a file the person picked, for any reader they allowed. A program with the network that reads a
 //!   file can send it away, so no one but the app's own windows gets an [Imports].
+//! - [Many]: many files or the files of a folder, looked at and taken in together, as one job and one step of undo.
 //! - [make]: other work that makes tables, as a job that is told, stopped and ended as an import is.
 //! - [ImportHost]: the session, as an import sees it.
 //!
 //! Who may call, and which path a caller may name, is checked before anything here is called.
 
+#[cfg(not(target_arch = "wasm32"))]
+mod folder;
 mod host;
 mod job;
 mod keep;
+mod listing;
+mod many;
 mod picked;
 mod running;
+mod several;
 mod source;
 mod text;
 mod told;
 
+#[cfg(not(target_arch = "wasm32"))]
+pub use folder::FOLDER_ENTRIES_MAX;
 pub use host::{ImportHost, NotBegun};
 pub use job::{GoOn, Making, make};
 pub use keep::{NewFile, import_file};
+pub use many::{FILES_MAX, Given, LeftOut, Many, ManyFile};
 pub use picked::{From, Imports, NotTaken, Part, Picked, TakeIn, csv_reader};
 pub use running::Running;
+pub use several::{Several, Went};
 pub use source::SourceFile;
 pub use sw_data::disk::Weighs;
-pub use sw_data::import::{FileBytes, ImportError, Looked};
+pub use sw_data::import::{FileBytes, ImportError, Looked, Seen};
 pub use text::{NewText, import_text, preview_text};
 pub use told::{RefusedSetting, data_error, job_error, refused_setting};

@@ -12,6 +12,11 @@
 //! [Spectrum::table] gives the curve as a table of two columns, the x axis set and the y axis measured, and
 //! [Spectrum::conditions] each [Field] that is filled in as a condition: `Laser = 532 nm`.
 //!
+//! # The code page
+//!
+//! The file does not name the [CodePage] of its texts. [Spectrum::letters] has what their letters make in either page, and
+//! [Letters::page] the page that speaks for.
+//!
 //! # The format
 //!
 //! All numbers are little-endian. A text is its length in one byte and its characters; a list is its length in a `u16`
@@ -29,6 +34,7 @@ mod cursor;
 mod dataset;
 mod error;
 mod history;
+mod letters;
 mod settings;
 mod spectrum;
 mod table;
@@ -37,6 +43,7 @@ pub use code_page::CodePage;
 pub use cursor::{LIST_LEN_MAX, ListItem, TEXT_MAX};
 pub use error::LabspecError;
 pub use history::{Date, Parameter, Step};
+pub use letters::{Letters, Word, Words};
 pub use settings::{Accumulations, Field, Quantity, Settings};
 pub use spectrum::{BLOCKS_MAX, Block, Curve, FILE_MAX, POINTS_MAX, Spectrum, Unknown, read};
 pub use table::{Cells, Table, TableColumn};

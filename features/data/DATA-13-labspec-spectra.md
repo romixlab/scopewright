@@ -2,11 +2,12 @@
 id: DATA-13
 title: Spectra of LabSpec
 status: wip
-summary: An .ngs file of LabSpec becomes a spectrum with its axes, laser, exposure and history. Nothing opens it yet.
+summary: An .ngs file of LabSpec becomes a spectrum with its axes, laser, exposure and history. The import window opens it.
 code:
   - crates/domain/sw_import_labspec/src
   - crates/domain/sw_readers/src/labspec.rs
   - crates/product/sw_labspec_reader/src
+  - crates/product/scopewright/src/data_import/labspec.rs
 tests:
   - crates/domain/sw_import_labspec/tests/it
   - crates/domain/sw_readers/tests/it/labspec.rs
@@ -27,5 +28,8 @@ none, and later as a module.
   are maps, series of spectra and curves of more than 16383 points.
 - Done: each length is checked against the bytes left before memory is taken. The fuzz target is `labspec`.
 - Done: the spectrum as a table of `eventfull_dataset`, each filled-in field a condition: `Laser = 532 nm`.
-- Left: the import job and window; the code
-  page of texts, which the file does not name, as a choice there.
+- Done: the file does not name the code page of its texts. Left at `Automatic`, the reader takes the one in which the letters
+  of all texts and of the file's name make words, and a note says why, with an example. Where too few do, it stays at
+  Windows-1252 and warns. A page the person picks holds, and the note says when the letters speak against it.
+- Done: the page the person picked last is kept on this PC and proposed for the next file, until they go back to `Automatic`.
+- Left: maps and series of spectra.

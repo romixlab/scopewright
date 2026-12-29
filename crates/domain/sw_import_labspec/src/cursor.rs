@@ -3,7 +3,7 @@
 use exact_units::{Bytes, Count};
 
 use crate::code_page::undecided;
-use crate::{CodePage, LabspecError};
+use crate::{CodePage, LabspecError, Letters};
 
 /// The most bytes a text has. The byte 255 would say that a longer length follows, which no known file has.
 pub const TEXT_MAX: Bytes<u64> = Bytes::new(254);
@@ -28,6 +28,8 @@ pub(crate) struct Cursor<'a> {
     page: CodePage,
     /// The bytes of the texts read that are another character in the other code page
     pub(crate) undecided: Bytes<u64>,
+    /// What the letters of the texts read make in either code page
+    pub(crate) letters: Letters,
 }
 
 /// What follows the block a [Cursor] is in.
@@ -35,7 +37,13 @@ pub(crate) struct Behind<'a>(&'a [u8]);
 
 impl<'a> Cursor<'a> {
     pub(crate) fn new(file: &'a [u8], page: CodePage) -> Self {
-        Self { rest: file, at: Bytes::new(0), page, undecided: Bytes::new(0) }
+        Self {
+            rest: file,
+            at: Bytes::new(0),
+            page,
+            undecided: Bytes::new(0),
+            letters: Letters::default(),
+        }
     }
 
     /// Where in the file the next byte stands.
@@ -120,6 +128,7 @@ impl<'a> Cursor<'a> {
         }
         let bytes = self.take(usize::from(len), what)?;
         self.undecided += undecided(bytes);
+        self.letters.text(bytes);
         Ok(self.page.text(bytes))
     }
 

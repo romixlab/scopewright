@@ -8,7 +8,10 @@ use core::fmt;
 use core::ops::ControlFlow;
 use eventfull_core::RunId;
 use eventfull_dataset::stored::NOTE_BYTES_MAX;
-use eventfull_dataset::{Columns, Conditions, NewTable, Page, RowCount, TableDraft, TableSource, Values, WholeTable, list_tables, scan};
+use eventfull_dataset::{
+    Column, ColumnKind, Columns, ConditionValue, Conditions, NewTable, Page, RowCount, TableDraft, TableSource, Values, WholeTable,
+    list_tables, scan,
+};
 use eventfull_reader_api::RestOwned;
 use eventfull_store::Store;
 use std::sync::Arc;
@@ -54,6 +57,8 @@ pub struct StoreSink {
     room: Option<Room>,
     seen: Option<Mark>,
     said: Vec<String>,
+    /// What listing it writes, at most.
+    listing: Bytes<u64>,
     now: Now,
 }
 
@@ -83,6 +88,7 @@ impl StoreSink {
             room: None,
             seen: None,
             said: Vec::new(),
+            listing: Bytes::new(0),
             now: Now::New,
         }
     }
@@ -103,6 +109,13 @@ impl StoreSink {
     /// Adds `line` to the note, as [rest](TableSink::rest) does what a module says: before the table is whole.
     pub fn say(&mut self, line: String) {
         self.said.push(line);
+    }
+
+    /// About how many bytes [listing](TableSink::list) it writes, once it is whole. One entry of the store holds only so many
+    /// ([ENTRY_BYTES_MAX](eventfull_store::project::ENTRY_BYTES_MAX)), so many tables may need several.
+    #[must_use]
+    pub const fn listing(&self) -> Bytes<u64> {
+        self.listing
     }
 
     /// The note with what was said of the table since, a line each, cut to the most a note holds.
@@ -130,6 +143,36 @@ fn push_line(note: &mut String, line: &str) {
     note.push_str(line);
 }
 
+/// What listing a table takes beside its texts: its run, its place and the head of the entry.
+const LISTING_HEAD: Bytes<u64> = Bytes::new(512);
+/// What a column or a condition takes beside its texts.
+const LISTING_ITEM: Bytes<u64> = Bytes::new(64);
+
+fn text(text: &str) -> Bytes<u64> {
+    Bytes::new(text.len() as u64)
+}
+
+/// About what listing a table of `columns` at `place` writes, without its note.
+fn listing(place: &Place, columns: &Columns) -> Bytes<u64> {
+    let column = |column: &Column| {
+        let choices: Vec<Bytes<u64>> = match &column.kind {
+            ColumnKind::Choice(choices) => choices.iter().map(|choice| text(choice).saturating_add(LISTING_ITEM)).collect(),
+            _ => Vec::new(),
+        };
+        choices.into_iter().fold(text(&column.title()), Bytes::saturating_add)
+    };
+    let conditions = place.conditions.iter().map(|condition| {
+        let value = match &condition.value {
+            ConditionValue::Text(value) => text(value),
+            ConditionValue::Number { .. } => LISTING_ITEM,
+        };
+        text(&condition.name).saturating_add(value)
+    });
+    let items = columns.iter().map(column).chain(conditions);
+    let head = LISTING_HEAD.saturating_add(text(&place.path));
+    items.fold(head, |all, item| all.saturating_add(LISTING_ITEM).saturating_add(item))
+}
+
 /// A call that comes before the one that has to be first.
 fn out_of_turn() -> SinkError {
     SinkError::Failed("the table was not begun, or is whole already".into())
@@ -153,6 +196,7 @@ impl TableSink for StoreSink {
             by: self.maker.by,
             record: self.maker.record.clone(),
         };
+        self.listing = listing(&self.place, columns);
         self.now = Now::Taking(TableDraft::begin(&self.store, new)?);
         Ok(())
     }
@@ -178,6 +222,7 @@ impl TableSink for StoreSink {
 
     fn whole(&mut self, _report: &Report) -> Result<(), SinkError> {
         let note = self.note();
+        self.listing = self.listing.saturating_add(text(&note));
         match core::mem::replace(&mut self.now, Now::New) {
             Now::Taking(draft) => {
                 self.now = Now::Whole(draft.whole(note)?);

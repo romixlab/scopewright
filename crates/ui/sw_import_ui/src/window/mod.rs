@@ -21,7 +21,7 @@ use ve_theme::{ActionButton, Answers, Tokens, Tone};
 use ww_api::prelude::MaxLen;
 use ww_si::Bytes;
 
-pub use file::{FileImportWindow, FileImportWish, FileTakeIn, PartTaken};
+pub use file::{FileImportWindow, FileImportWish, FileTakeIn, ManyImportWindow, ManyImportWish, ManyLeftOut, ManySource, PartTaken};
 
 /// What is to be taken in.
 #[derive(Debug, Clone, PartialEq, Eq)]

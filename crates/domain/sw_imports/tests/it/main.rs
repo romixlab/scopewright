@@ -3,6 +3,7 @@
 //! The reader is the trial one, run in place. The worker's process is tested in `sw_worker`, how a file is read in `sw_data`.
 
 mod host;
+mod many;
 
 use core::iter::once;
 use eventfull_dataset::{OpenDataset, TableSource as _};

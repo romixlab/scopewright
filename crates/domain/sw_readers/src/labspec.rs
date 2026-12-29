@@ -18,7 +18,7 @@ use eventfull_reader_module::tables::{
 };
 use eventfull_reader_module::{Desk, Group, Module, Reader, Result as ReadResult, Work, settings, too_large, unfit};
 use shrink_wrap::prelude::*;
-use sw_import_labspec::{CodePage, FILE_MAX, Spectrum, read};
+use sw_import_labspec::{CodePage, FILE_MAX, LabspecError, Letters, Spectrum, read};
 
 /// What every `.ngs` file begins with.
 const MAGIC: &[u8] = b"NGSNextGen";
@@ -42,14 +42,16 @@ pub struct LabspecSettings {
 }
 
 // spirit-level: allow(dead-pub) the module gives it by its group; a caller fills it from the model
-/// A Windows code page.
+/// The code page of the texts: found by their letters, or a Windows code page by its name.
 #[derive_shrink_wrap(owned, derive(Debug, Clone, Copy, PartialEq, Eq, Default), ww_repr = unib32)]
 pub enum TextCodePage {
     /// Windows-1252, Western European.
-    #[default]
     Windows1252,
     /// Windows-1251, Cyrillic.
     Windows1251,
+    /// The one in which the letters of the texts and of the file's name make words; Windows-1252 where too few do.
+    #[default]
+    Automatic,
 }
 
 impl Group for LabspecSettings {
@@ -59,7 +61,7 @@ impl Group for LabspecSettings {
 
     fn check(&self) -> core::result::Result<(), (&'static str, String)> {
         match self.code_page {
-            TextCodePage::Windows1251 | TextCodePage::Windows1252 => Ok(()),
+            TextCodePage::Automatic | TextCodePage::Windows1251 | TextCodePage::Windows1252 => Ok(()),
             TextCodePage::Unknown(_) => Err(("code_page", "This version does not know the choice.".to_owned())),
         }
     }
@@ -102,13 +104,9 @@ impl Reader for Labspec {
     fn read(&self, request: RequestOwned, mut desk: Desk) -> Work<ReadResult<RestOwned>> {
         Box::pin(async move {
             let chosen = settings::<LabspecSettings>(&request.settings)?.code_page;
-            let page = match chosen {
-                TextCodePage::Windows1251 => CodePage::Windows1251,
-                TextCodePage::Windows1252 | TextCodePage::Unknown(_) => CodePage::Windows1252,
-            };
             let file = desk.all(FILE_MAX.get()).await?;
-            let spectrum = read(&file, page).map_err(refused)?;
-            let found = found(&spectrum, page)?;
+            let (spectrum, texts) = opened(&file, &request.file.name, chosen).map_err(refused)?;
+            let found = found(&spectrum, &texts)?;
             if desk.choose(found).await.contains(&0) {
                 let cells = |values: Vec<f32>| CellsOwned { missing: Vec::new(), values: ValuesOwned::F32(values) };
                 desk.give(0, vec![cells(spectrum.x.values), cells(spectrum.y.values)]).await;
@@ -118,15 +116,37 @@ impl Reader for Labspec {
     }
 }
 
+/// How the texts of a file were read.
+struct Texts {
+    page: CodePage,
+    /// What their letters and those of the file's name speak for.
+    letters: Letters,
+}
+
+/// Reads `file`, called `name`, in the code page `chosen`, or in the one its letters speak for.
+fn opened(file: &[u8], name: &str, chosen: TextCodePage) -> Result<(Spectrum, Texts), LabspecError> {
+    let given = match chosen {
+        TextCodePage::Windows1251 => Some(CodePage::Windows1251),
+        TextCodePage::Windows1252 => Some(CodePage::Windows1252),
+        TextCodePage::Automatic | TextCodePage::Unknown(_) => None,
+    };
+    let first = given.unwrap_or_default();
+    let spectrum = read(file, first)?;
+    let letters = spectrum.letters.clone().with_name(name);
+    let page = given.or_else(|| letters.page()).unwrap_or_default();
+    let spectrum = if page == first { spectrum } else { read(file, page)? };
+    Ok((spectrum, Texts { page, letters }))
+}
+
 /// An error of the file, with the words of its cause.
 fn refused(error: impl Display) -> JobErrorOwned {
     unfit(Place::All, error.to_string())
 }
 
 /// What the file holds.
-fn found(spectrum: &Spectrum, page: CodePage) -> ReadResult<FoundOwned> {
+fn found(spectrum: &Spectrum, texts: &Texts) -> ReadResult<FoundOwned> {
     let (columns, conditions, blank) = table(spectrum)?;
-    let (notes, left_out) = notes::said(spectrum, page, blank);
+    let (notes, left_out) = notes::said(spectrum, texts, blank);
     let title = name(&spectrum.name);
     let title = if title.trim().is_empty() { NAMELESS.to_owned() } else { title };
     let rows = Some(spectrum.y.values.len() as u64);

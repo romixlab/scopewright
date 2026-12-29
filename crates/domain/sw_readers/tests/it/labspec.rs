@@ -12,6 +12,7 @@ use eventfull_table_testkit::{Sample, check_readers, read_all};
 use futures_lite::future::block_on;
 use made::{Cells, Made, UNKNOWN_BODY, settings, table};
 use sw_import_labspec::{CodePage, FILE_MAX, read};
+use sw_readers::{LabspecSettings, TextCodePage};
 use wire_weaver::CallContext;
 
 type Read = (FoundOwned, Vec<BlockOwned>, RestOwned);
@@ -25,7 +26,14 @@ fn info() -> ReaderInfoOwned {
 }
 
 fn taken(bytes: &[u8], cyrillic: bool) -> Result<Read, RunError> {
-    read_all(&module(), &info(), "a.ngs", bytes, settings(cyrillic))
+    read_all(&module(), &info(), "a.ngs", bytes, settings(Some(cyrillic)))
+}
+
+/// The file of the name `file`, its spectrum called `name`, read with the code page left to the reader.
+fn left_open(file: &str, name: &'static [u8]) -> FoundOwned {
+    let made = Made { name, ..Made::new(Vec::new()) };
+    let read = read_all(&module(), &info(), file, &made.bytes(), settings(None));
+    read.expect("a file that is read").0
 }
 
 fn whole(made: &Made) -> Read {
@@ -201,12 +209,50 @@ fn the_code_page_is_a_setting_and_the_note_counts_what_depends_on_it() {
     let mut made = Made::new(Vec::new());
     made.name = b"\xcf\xf0\xee\xe1\xe0 5\xb5";
     let file = made.bytes();
-    for (cyrillic, name) in [(true, "Проба 5µ"), (false, "Ïðîáà 5µ")] {
+    // the letters speak for the first, and against the second
+    for (cyrillic, name, level) in [(true, "Проба 5µ", NoteLevel::Told), (false, "Ïðîáà 5µ", NoteLevel::Doubtful)] {
         let (found, _, _) = taken(&file, cyrillic).expect("a file that is read");
         assert_eq!(found.parts[0].name, name);
         assert!(found.notes[0].text.contains("5 places"), "{}", found.notes[0].text);
-        assert_eq!(found.notes[0].level, NoteLevel::Doubtful);
+        assert_eq!(found.notes[0].level, level);
+        assert!(found.notes[0].text.contains("in Windows-1251, such as \"Проба\"."), "{}", found.notes[0].text);
     }
+}
+
+#[test]
+fn left_open_the_code_page_is_the_one_whose_letters_make_words() {
+    assert_eq!(LabspecSettings::default().code_page, TextCodePage::Automatic, "nobody has to choose first");
+    for (bytes, name, used, example) in [
+        (&b"\xc1\xe5\xe7-\xf2"[..], "Без-т", "Windows-1251", "Без"),
+        (b"Pr\xfcfung 3", "Prüfung 3", "Windows-1252", "Prüfung"),
+    ] {
+        let found = left_open("a.ngs", bytes);
+        assert_eq!(found.parts[0].name, name);
+        let note = &found.notes[0];
+        assert_eq!(note.level, NoteLevel::Told, "{}", note.text);
+        assert!(note.text.starts_with(&format!("The texts were read as {used}")), "{}", note.text);
+        assert!(note.text.ends_with(&format!("make words in {used}, such as \"{example}\".")), "{}", note.text);
+    }
+}
+
+#[test]
+fn letters_too_few_to_tell_stay_in_the_default_code_page_and_warn() {
+    let found = left_open("a.ngs", b"\xed\xec 5");
+    assert_eq!(found.parts[0].name, "íì 5");
+    let note = &found.notes[0];
+    assert_eq!(note.level, NoteLevel::Doubtful);
+    assert!(note.text.contains("read as Windows-1252") && note.text.contains("2 places"), "{}", note.text);
+    assert!(note.text.contains("Too few letters"), "{}", note.text);
+}
+
+#[test]
+fn the_name_of_the_file_tells_the_code_page_of_short_texts() {
+    let found = left_open("Проба.ngs", b"\xed\xec 5");
+    assert_eq!(found.parts[0].name, "нм 5");
+    assert_eq!(found.notes[0].level, NoteLevel::Told);
+    // of a file whose texts do not depend on it nothing is said to be told by its name
+    let found = left_open("Проба.ngs", b"plain");
+    assert!(!found.notes[0].text.contains("such as"), "{}", found.notes[0].text);
 }
 
 #[test]

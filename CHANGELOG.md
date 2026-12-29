@@ -8,10 +8,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- "Add a curve of another table" draws columns of other tables in a plot; the legend hides or removes them (DATA-5).
+- "Add a curve of another table" draws columns of other tables in a plot, with their legend (DATA-5).
 - Each curve of a plot takes a scale and a shift for looks; the card shows the true value (DATA-5).
 - "Same height", "Stack" and "Reset" scale or shift all curves of a plot at once (DATA-5).
 - A layout keeps the plot of a table: its curves, axes, scales and shifts (DATA-4, DATA-5).
+- Pick many data files at once: one window sets their readers and takes them all in as one undo step (DATA-15).
+- Drop a folder on the Data page to import the files in it that a reader knows (DATA-15).
+- An import of many files marks each that differs or fails, and a stop keeps those already read (DATA-15).
+- Several dropped files can be imported together, up to 1000 instead of 64 (DATA-1, DATA-15).
+- The code page chosen for a LabSpec file is kept on this PC and proposed for the next (DATA-13).
+- LabSpec files find their code page by which letters make words, with the reason; in doubt they warn as before (DATA-13).
 - `fields` picks the columns of an answer of `capture.ask`, `bytes` limits its size, and `cursor` goes on (AI-36).
 - `capture.ask` answers `tones`: per step of time the strongest tone and the level in a few bands (AI-36).
 - The update channel `nightly` offers builds of the newest work, started by hand, once a build carries its key (PLAT-84).

@@ -16,8 +16,10 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api_types::ActorId;
 use sw_data::disk::Weighs;
-use sw_data::import::{FileBytes, ImportError, Importer, Looked, Offered, ReadAs, ReaderId, Seen, SinkError, file_info};
-use sw_data::tables::Place;
+use sw_data::import::{
+    FileBytes, ImportError, Imported, Importer, Looked, Offered, ReadAs, ReaderId, Seen, SinkError, TableSink, file_info,
+};
+use sw_data::tables::{Place, StoreSink};
 use sw_data_api::{CsvChoicesOwned, DataError, ImportPreviewOwned, NewImportOwned};
 use sw_modules::{ReaderModule, StartedBy};
 use ww_si::units::Item;
@@ -47,8 +49,8 @@ fn check_page(file: &SourceFile) -> Result<(), ImportError> {
 /// alone: never hand it to a command, an agent or a script.
 #[derive(Clone)]
 pub struct Imports {
-    host: Arc<dyn ImportHost>,
-    person: ActorId,
+    pub(crate) host: Arc<dyn ImportHost>,
+    pub(crate) person: ActorId,
     importer: Importer,
     in_use: InUse,
 }
@@ -65,7 +67,7 @@ pub enum From {
 
 impl From {
     /// The size of the file, 0 where it cannot be read. It may wait for the disk.
-    fn size(&self) -> Bytes<u64> {
+    pub(crate) fn size(&self) -> Bytes<u64> {
         match self {
             #[cfg(not(target_arch = "wasm32"))]
             Self::Disk(path) => Bytes::new(std::fs::metadata(path).map_or(0, |meta| meta.len())),
@@ -74,14 +76,28 @@ impl From {
     }
 }
 
+impl From {
+    /// It, open.
+    pub(crate) fn opened(self) -> Result<SourceFile, ImportError> {
+        let file = match self {
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Disk(path) => SourceFile::open(&path).map_err(ImportError::Source)?,
+            Self::Held(file) => file,
+        };
+        #[cfg(target_arch = "wasm32")]
+        check_page(&file)?;
+        Ok(file)
+    }
+}
+
 /// A file that is open, with who may read it. A clone is the same open file.
 #[derive(Clone)]
 pub struct Picked {
-    imports: Imports,
-    file: SourceFile,
-    offered: Offered,
+    pub(crate) imports: Imports,
+    pub(crate) file: SourceFile,
+    pub(crate) offered: Offered,
     /// The project it was picked for.
-    project: Arc<eventfull_store::Store>,
+    pub(crate) project: Arc<eventfull_store::Store>,
 }
 
 /// A table of a file to take in.
@@ -186,7 +202,7 @@ impl Imports {
     }
 
     /// Who may read `file`, as its first bytes say.
-    fn offers(&self, file: &SourceFile, go: Go<'_>) -> Result<Offered, ImportError> {
+    pub(crate) fn offers(&self, file: &SourceFile, go: Go<'_>) -> Result<Offered, ImportError> {
         let most = u32::try_from(HEAD_BYTES_MAX).unwrap_or(u32::MAX);
         let head = FileHeadOwned {
             file: file_info(file),
@@ -202,18 +218,18 @@ impl Imports {
         offers: impl FnOnce(&Self, &SourceFile, Go<'_>) -> Result<Offered, ImportError> + Send + 'static,
     ) -> Running<Picked> {
         let imports = self.clone();
-        away(&self.host, self.person, move |go| {
-            let file = match from {
-                #[cfg(not(target_arch = "wasm32"))]
-                From::Disk(path) => SourceFile::open(&path).map_err(ImportError::Source)?,
-                From::Held(file) => file,
-            };
-            #[cfg(target_arch = "wasm32")]
-            check_page(&file)?;
-            let offered = offers(&imports, &file, go)?;
-            let project = imports.host.store();
-            Ok(Picked { imports, file, offered, project })
-        })
+        away(&self.host, self.person, move |go| imports.open_now((from, offers), go))
+    }
+
+    /// As [Self::opened], on the thread that calls.
+    pub(crate) fn open_now(
+        &self,
+        (from, offers): (From, impl FnOnce(&Self, &SourceFile, Go<'_>) -> Result<Offered, ImportError>),
+        go: Go<'_>,
+    ) -> Result<Picked, ImportError> {
+        let file = from.opened()?;
+        let offered = offers(self, &file, go)?;
+        Ok(Picked { imports: self.clone(), file, offered, project: self.host.store() })
     }
 }
 
@@ -253,12 +269,15 @@ impl Picked {
 
     /// Looks at it as `read_as` says.
     pub fn look(&self, read_as: ReadAs) -> Running<Looked> {
-        let (picked, mut file) = (self.clone(), self.file.clone());
+        let picked = self.clone();
         let Imports { host, person, .. } = &self.imports;
-        away(host, *person, move |go| {
-            let in_use = picked.readers(&read_as.reader)?;
-            picked.imports.importer.look_until(&in_use, &mut file, &read_as, go)
-        })
+        away(host, *person, move |go| picked.look_now(&read_as, go))
+    }
+
+    /// Looks at it here, on a thread of the caller, as long as `go` says so.
+    pub(crate) fn look_now(&self, read_as: &ReadAs, go: Go<'_>) -> Result<Looked, ImportError> {
+        let in_use = self.readers(&read_as.reader)?;
+        self.imports.importer.look_until(&in_use, &mut self.file.clone(), read_as, go)
     }
 
     /// How it reads as a text with a table, with `choices` or a guess. The app's own reader reads it.
@@ -304,25 +323,37 @@ impl Picked {
         let Imports { host, person, .. } = &self.imports;
         let (picked, person, told) = (self.clone(), *person, Told::new());
         let (_job, answer) = begin((host, &self.project), person, Arc::clone(&told), move |host, go| {
-            let TakeIn { seen, parts, note, is_replacing } = new;
-            let in_use = picked.readers(&seen.read_as.reader)?;
-            let places: Vec<_> = parts.iter().map(|part| part.part).collect();
-            // it asks for a sink for each part, in the order of `places`
-            let mut parts = parts.into_iter();
-            let sink = |_: &PartOwned| {
-                let part = parts.next().ok_or_else(|| SinkError::Failed("the reader gives a table nobody chose".into()))?;
-                let place = Place {
-                    path: part.path,
-                    conditions: conditions(&part.conditions)?,
-                    note: note.clone(),
-                    replace: is_replacing,
-                };
-                Ok(sink((host, &picked.project), person, picked.file.name(), place))
-            };
-            let mut file = picked.file.clone();
-            let imported = picked.imports.importer.read(&in_use, &mut file, &seen, &places, sink, go)?;
+            let imported = picked.read(new, host, |table: StoreSink| table, go)?;
             Ok(imported.into_iter().map(|table| table.kept.path).collect())
         })?;
         Ok(Running::import(told, answer))
+    }
+
+    /// Reads what `new` names of it into tables of its project, here on a thread of the caller, as long as `go` says so.
+    /// `into` makes what each is written to.
+    pub(crate) fn read<S: TableSink>(
+        &self,
+        new: TakeIn,
+        host: &Arc<dyn ImportHost>,
+        into: impl Fn(StoreSink) -> S,
+        go: Go<'_>,
+    ) -> Result<Vec<Imported<S::Kept>>, ImportError> {
+        let TakeIn { seen, parts, note, is_replacing } = new;
+        let in_use = self.readers(&seen.read_as.reader)?;
+        let places: Vec<_> = parts.iter().map(|part| part.part).collect();
+        // it asks for a sink for each part, in the order of `places`
+        let mut parts = parts.into_iter();
+        let table = |_: &PartOwned| {
+            let part = parts.next().ok_or_else(|| SinkError::Failed("the reader gives a table nobody chose".into()))?;
+            let place = Place {
+                path: part.path,
+                conditions: conditions(&part.conditions)?,
+                note: note.clone(),
+                replace: is_replacing,
+            };
+            Ok(into(sink((host, &self.project), self.imports.person, self.file.name(), place)))
+        };
+        let mut file = self.file.clone();
+        self.imports.importer.read(&in_use, &mut file, &seen, &places, table, go)
     }
 }

@@ -5,6 +5,9 @@
 //!
 //! [FileImportWindow] is the window of a file any reader may take in (DATA-15): which reader, its settings, and what the
 //! file holds. [FileImportWindow::is_for] says which of the two a file opens.
+//!
+//! [ManyImportWindow] is the window of many files at once: one list, the settings of each reader once, and the preview of the
+//! file picked.
 
 mod window;
 
@@ -13,4 +16,7 @@ use sw_api as _;
 use sw_import_csv as _;
 use sw_pcap as _;
 
-pub use window::{FileImportWindow, FileImportWish, FileTakeIn, ImportSource, ImportWindow, ImportWish, PartTaken};
+pub use window::{
+    FileImportWindow, FileImportWish, FileTakeIn, ImportSource, ImportWindow, ImportWish, ManyImportWindow, ManyImportWish, ManyLeftOut,
+    ManySource, PartTaken,
+};

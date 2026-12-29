@@ -110,6 +110,16 @@ fn the_storage_of_the_last_releases_opens_whole() {
     }
 }
 
+/// The code page a person chose for LabSpec files is one of this PC: it outlives the app (DATA-13).
+#[test]
+fn the_code_page_chosen_last_is_kept() {
+    let (_, mut fixture) = fixtures().next().expect("one");
+    let settings = "(labspec_code_page:Some(\"Windows1251\"))";
+    fixture.storage.insert(eframe::APP_KEY.to_owned(), settings.to_owned());
+    let read: Settings = eframe::get_value(&save(&mut start(fixture.storage)), eframe::APP_KEY).expect("the settings");
+    assert_eq!(read.labspec_code_page.as_deref(), Some("Windows1251"));
+}
+
 #[test]
 fn a_setting_that_does_not_read_costs_only_itself() {
     let (_, mut fixture) = fixtures().next().expect("one");

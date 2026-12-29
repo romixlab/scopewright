@@ -26,6 +26,8 @@ pub enum Weighed {
 pub enum PileAnswer {
     /// Keep each as it is, by its own name.
     KeepAll,
+    /// Take tables of all of them in, with the settings set once.
+    Together,
     /// Look at one after the other in the import window.
     Look,
     /// Take none of them in.
@@ -76,12 +78,17 @@ fn answers(ui: &mut Ui, weighed: &Weighed) -> Option<PileAnswer> {
         Weighed::Failed(_) => Some("Their sizes are not known. Look at each instead".to_owned()),
     };
     let keep = ActionButton::new("Keep all as they are", "Takes each in byte for byte, under files/ by its own name").primary();
+    let together = ActionButton::new(
+        "Import together",
+        "Opens one import window for all of them: the settings of a reader hold for all its files",
+    );
     let look = ActionButton::new("Look at each", "Opens one after the other in the import window, which finds tables in them");
     let leave = ActionButton::new("Leave them out", "Takes none of them in. The files stay where they are");
     ui.horizontal_wrapped(|ui| {
         let mut answer = None;
         for (button, means) in [
             (keep.disabled_because(off), PileAnswer::KeepAll),
+            (together, PileAnswer::Together),
             (look, PileAnswer::Look),
             (leave, PileAnswer::Leave),
         ] {

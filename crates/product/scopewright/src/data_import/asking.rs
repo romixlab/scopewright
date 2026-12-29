@@ -2,7 +2,9 @@
 
 use eframe::egui::Context;
 use sw_data_ui::{SizeAnswer, size_ui};
-use sw_imports::{FileBytes as _, Picked, Running, Weighs};
+use sw_imports::{FileBytes as _, Many, Picked, Running, Weighs};
+use ww_si::Index;
+use ww_si::units::Item;
 
 /// What the person wants taken in, whose size is being looked at.
 pub(super) struct Asking<T> {
@@ -41,10 +43,24 @@ impl<T> Asking<T> {
             stage: Stage::Weighing(picked.weigh()),
         }
     }
+}
 
+impl<T> Asking<Vec<(Index<Item, u32>, T)>> {
+    /// Looks at the size of those files of `many` that `new` names, all together.
+    pub(super) fn of_many(many: &Many, new: Vec<(Index<Item, u32>, T)>) -> Self {
+        let files: Vec<_> = new.iter().map(|(at, _)| *at).collect();
+        let name = match files.as_slice() {
+            [_] => "1 file".to_owned(),
+            files => format!("{} files", files.len()),
+        };
+        Self { new, name, stage: Stage::Weighing(many.weigh(&files)) }
+    }
+}
+
+impl<T> Asking<T> {
     /// A frame of the question `held`, if there is one, which goes once it is answered. The card is drawn where its project is
-    /// `shown`. Never waits.
-    pub(super) fn frame_of(held: &mut Option<Self>, (ctx, shown): (&Context, bool), picked: &Picked) -> Asked<T> {
+    /// `shown`; `let_fill` is called where the person gives the room that is kept free. Never waits.
+    pub(super) fn frame_of(held: &mut Option<Self>, (ctx, shown): (&Context, bool), let_fill: impl FnOnce()) -> Asked<T> {
         let Some(mut asking) = held.take() else { return Asked::No };
         if let Stage::Weighing(weighing) = &mut asking.stage {
             match weighing.poll() {
@@ -68,7 +84,7 @@ impl<T> Asking<T> {
             }
             Some((SizeAnswer::TakeIn, fills)) => {
                 if fills {
-                    picked.let_fill();
+                    let_fill();
                 }
                 Asked::TakeIn(asking.new)
             }

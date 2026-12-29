@@ -50,7 +50,7 @@ fn bits(blocks: &[BlockOwned]) -> Vec<(u16, Vec<u32>)> {
 fn given(module: &dyn ReaderModuleDyn, file: &[u8], cyrillic: bool) -> String {
     let built_in = sw_readers::built_in().readers().readers;
     let info = built_in.iter().find(|info| info.id == "labspec-ngs").expect("the reader");
-    match read_all(module, info, "a.ngs", file, settings(cyrillic)) {
+    match read_all(module, info, "a.ngs", file, settings(Some(cyrillic))) {
         Ok((found, blocks, rest)) => format!("{found:?}\n{:?}\n{rest:?}", bits(&blocks)),
         Err(error) => format!("refused: {error}"),
     }

@@ -53,7 +53,7 @@ use sw_api::sw_api_types::SessionId;
 use sw_panels::Opener;
 use sw_scene_ui::pictures::Pictures;
 use sw_scene_ui::scene::Teller;
-use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs, Saves};
+use sw_session_ui::{Dialogs, Folders, PickKind, Picker, ProjectTabs, ReaderChoices, Saves};
 use sw_settings::StartPlays;
 
 /// The longest one frame writes to the sessions' stores: a page has no thread for it, and a frame drawn at 60 Hz has
@@ -71,6 +71,8 @@ pub struct Settings {
     pub audio_folder: Option<PathBuf>,
     /// The folder File, Import last picked a file for a project's data from, where its dialog opens (FILE-8).
     pub data_folder: Option<PathBuf>,
+    /// The code page a LabSpec file was last taken in with, as its reader names it; none: the reader finds it (DATA-13).
+    pub labspec_code_page: Option<String>,
     /// The kept release that ran last, for "Updated to VERSION" after a restart into another (PLAT-48).
     pub last_release: Option<String>,
     /// The key of the main window's desk in front at the last save, which the next start goes on with (PLAT-8).
@@ -191,6 +193,7 @@ fn dialogs_of(settings: &Settings) -> Dialogs {
     Dialogs {
         picker: own_picker(),
         folders: Folders::new(settings.projects_folder.clone(), settings.audio_folder.clone(), settings.data_folder.clone()),
+        choices: ReaderChoices::new(settings.labspec_code_page.clone()),
     }
 }
 
@@ -562,6 +565,7 @@ impl WindowApp for App {
         settings.projects_folder = self.dialogs.folders.of(PickKind::Project);
         settings.audio_folder = self.dialogs.folders.of(PickKind::Audio);
         settings.data_folder = self.dialogs.folders.of(PickKind::Data);
+        settings.labspec_code_page = self.dialogs.choices.code_page();
         settings.desk = Some(self.main.desk_to_resume());
         self.settings.save(storage);
     }

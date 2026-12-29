@@ -3,6 +3,7 @@
 mod detail;
 mod holds;
 mod look;
+mod many;
 mod notes;
 mod parts_ui;
 mod readers;
@@ -20,6 +21,7 @@ use readers::{Readers, Refusal};
 use sw_api_types::DataRoot;
 use sw_data::import::{Looked, Offered, ReadAs, ReaderId, Seen};
 use sw_data_api::{ConditionSaysOwned, ImportAsOwned, NewImportOwned};
+use sw_module_form::Groups;
 use ve_theme::loading::RunningBar;
 use ve_theme::props::{PropertyRow, Segmented, hint, notice};
 use ve_theme::{ActionButton, Answers, Tip, Tokens, Tone};
@@ -30,6 +32,7 @@ use ww_si::exact_units::Rounding;
 use ww_si::exact_units::prefix::{Centi, One};
 
 pub use holds::PartTaken;
+pub use many::{ManyImportWindow, ManyImportWish, ManyLeftOut, ManySource};
 
 /// What the person wants of the app.
 #[derive(Debug, Clone, PartialEq)]
@@ -145,6 +148,19 @@ impl FileImportWindow {
         Self { becomes, ..self }
     }
 
+    /// The window with the settings `own` in the place of those of the readers, by group and field. What a reader does not take
+    /// is left out.
+    #[must_use]
+    pub fn with_settings(mut self, own: &Groups) -> Self {
+        self.readers.set_own(own);
+        self
+    }
+
+    /// What the person set of the reader chosen, by group and field: only what is not the reader's own.
+    pub fn settings(&self) -> Option<&Groups> {
+        self.readers.own()
+    }
+
     /// Whether this window is the one for a file with the readers `offered`, and not [ImportWindow](super::ImportWindow):
     /// that one is for a text that `csv`, the reader of the app itself, is the best for.
     pub fn is_for(offered: &Offered, csv: &ReaderId) -> bool {
@@ -229,20 +245,6 @@ impl FileImportWindow {
         Some(FileImportWish::StopImport)
     }
 
-    /// The conditions the person added, as a reader has them; the error is a sentence without its full stop.
-    fn added(&self) -> Result<Vec<ConditionOwned>, String> {
-        let conditions = self.target.conditions()?;
-        let added = conditions.iter().map(|condition| {
-            let value = match &condition.says {
-                ConditionSaysOwned::Number { value, unit } => ConditionValueOwned::Number { value: *value, unit: unit.as_str().to_owned() },
-                ConditionSaysOwned::Text(text) => ConditionValueOwned::Text(text.as_str().to_owned()),
-                ConditionSaysOwned::Unknown(_) => return Err("A condition has a value this version does not know".to_owned()),
-            };
-            Ok(ConditionOwned { name: condition.name.as_str().to_owned(), value })
-        });
-        added.collect()
-    }
-
     /// Why what the file holds can't be taken in as it stands.
     fn no_tables(&self) -> Option<String> {
         if let Some(why) = self.readers.problem() {
@@ -261,7 +263,7 @@ impl FileImportWindow {
         let Some(holds) = holds else {
             return Some("The file was not looked at with these settings".to_owned());
         };
-        holds.problem().or_else(|| match self.added() {
+        holds.problem().or_else(|| match added(&self.target) {
             Ok(added) => holds.clash(&added),
             Err(why) => Some(why),
         })
@@ -316,7 +318,7 @@ impl FileImportWindow {
         let holds = self.holds.as_ref().ok_or("The file was not looked at")?;
         Ok(FileImportWish::TakeIn(Box::new(FileTakeIn {
             seen: holds.looked.seen(read_as),
-            parts: holds.taken(&self.added()?)?,
+            parts: holds.taken(&added(&self.target)?)?,
             note: self.target.note(DataRoot::Data)?.as_str().to_owned(),
             is_replacing,
         })))
@@ -478,6 +480,20 @@ impl FileImportWindow {
         answers.button(close.key("Esc"), Button::Close);
         answers.button(ActionButton::new(label, about).primary().key("Enter").disabled_because(off), Button::TakeIn);
     }
+}
+
+/// The conditions the person added to `target`, as a reader has them; the error is a sentence without its full stop.
+fn added(target: &Target) -> Result<Vec<ConditionOwned>, String> {
+    let conditions = target.conditions()?;
+    let added = conditions.iter().map(|condition| {
+        let value = match &condition.says {
+            ConditionSaysOwned::Number { value, unit } => ConditionValueOwned::Number { value: *value, unit: unit.as_str().to_owned() },
+            ConditionSaysOwned::Text(text) => ConditionValueOwned::Text(text.as_str().to_owned()),
+            ConditionSaysOwned::Unknown(_) => return Err("A condition has a value this version does not know".to_owned()),
+        };
+        Ok(ConditionOwned { name: condition.name.as_str().to_owned(), value })
+    });
+    added.collect()
 }
 
 /// How far `what` is: a part of it where that is known, else that it runs.

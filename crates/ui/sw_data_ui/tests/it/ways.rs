@@ -98,6 +98,7 @@ fn several_files_are_asked_for_once() {
     h.get_by_label("photo 8.jpg");
     for (label, means) in [
         ("Keep all as they are", PileAnswer::KeepAll),
+        ("Import together", PileAnswer::Together),
         ("Look at each", PileAnswer::Look),
         ("Leave them out", PileAnswer::Leave),
     ] {
