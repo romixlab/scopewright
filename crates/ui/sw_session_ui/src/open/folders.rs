@@ -19,12 +19,14 @@ struct Last {
     audio: Option<PathBuf>,
     /// Where the last file for a project's data was imported from.
     data: Option<PathBuf>,
+    /// Where the last files of any kind were imported from; not saved.
+    any: Option<PathBuf>,
 }
 
 impl Folders {
     /// The folders as saved: of the last project, of the last sound file, and of the last file for a project's data.
     pub fn new(project: Option<PathBuf>, audio: Option<PathBuf>, data: Option<PathBuf>) -> Self {
-        Self(Arc::new(Mutex::new(Last { project, audio, data })))
+        Self(Arc::new(Mutex::new(Last { project, audio, data, any: None })))
     }
 
     /// The folder a dialog of `kind` opens in; `None` before the first pick of that kind.
@@ -34,6 +36,7 @@ impl Folders {
             PickKind::Project => last.project.clone(),
             PickKind::Audio => last.audio.clone(),
             PickKind::Data | PickKind::File => last.data.clone(),
+            PickKind::Any => last.any.as_ref().or(last.audio.as_ref()).or(last.data.as_ref()).cloned(),
         }
     }
 
@@ -47,6 +50,7 @@ impl Folders {
             PickKind::Project => &mut last.project,
             PickKind::Audio => &mut last.audio,
             PickKind::Data | PickKind::File => &mut last.data,
+            PickKind::Any => &mut last.any,
         };
         *slot = Some(folder.to_path_buf());
     }
@@ -66,6 +70,7 @@ mod tests {
         folders.picked(PickKind::Audio, Path::new("b.wav"));
         assert_eq!(folders.of(PickKind::Audio), Some(PathBuf::from("/sounds")), "a bare name names no folder");
         assert_eq!(folders.of(PickKind::Data), None);
+        assert_eq!(folders.of(PickKind::Any), Some(PathBuf::from("/sounds")), "without one of its own");
         assert_eq!(folders.of(PickKind::Project), Some(PathBuf::from("/saved")));
     }
 }

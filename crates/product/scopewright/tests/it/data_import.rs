@@ -183,3 +183,31 @@ fn a_file_picked_on_the_data_page_is_kept_as_it_is() {
     h.get_by_label("Add the file").click();
     until(&mut h, "it is told", |h| h.query_by_label_contains("Took run.csv in as files/run.csv").is_some());
 }
+
+/// Import a file on the empty timeline takes sounds and tables from one dialog, and each goes to the import that reads it.
+#[test]
+fn a_sound_and_tables_picked_on_the_empty_timeline_go_each_to_their_own_import() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let table = |name: &str| {
+        let file = dir.path().join(name);
+        std::fs::write(&file, b"level;gain\n1,5;2\n").expect("written");
+        file
+    };
+    let files = vec![table("a.csv"), crate::open::sound(dir.path(), "track.wav"), table("b.csv")];
+    let session = TestSession::new("roman", [1; 16]);
+    session.commands().use_importer(Importer::in_place());
+    let mut h = app_on(session.clone());
+    let picker = Arc::new(Answers::several(files));
+    h.state_mut().app_mut().use_picker(picker.clone());
+    h.run_steps(2);
+    h.get_by_label("Import a file").click();
+    let opened = |h: &Harness<'static, Settled>| h.query_by_label_contains("Opened track.wav").is_some();
+    until(&mut h, "the sound opens", opened);
+    assert_eq!(picker.asked(), [PickKind::Any]);
+    assert_eq!(crate::open::starts(&session).len(), 1, "the sound alone is a track");
+    until(&mut h, "the tables have one window", |h| h.query_by_label("Import 2 files").is_some());
+    until(&mut h, "both are looked at", |h| !is_off(h, "Add 2 files"));
+    h.get_by_label("Add 2 files").click();
+    until(&mut h, "it is told", |h| h.query_by_label_contains("Took 2 tables of 2 files in").is_some());
+    assert_eq!((rows(&session, "data/a"), rows(&session, "data/b")), (Some(1), Some(1)));
+}

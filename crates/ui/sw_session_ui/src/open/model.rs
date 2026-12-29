@@ -5,6 +5,7 @@
 //! `session.tapes.file_time` of each file, the session as [Placing] reads it, and `session.tapes.move_runs` of the
 //! undated runs the person anchors (FILE-13).
 
+use super::any::{Sorted, ends_in};
 use super::placing::{Moved, Placing};
 use super::{Folders, PICKED_MAX, PickKind, PickedData, Picker};
 use std::path::PathBuf;
@@ -102,6 +103,8 @@ pub(crate) enum Done {
     },
     /// What the person picked for the project's data.
     Data(PickedData),
+    /// Files of any kind that the person picked in one dialog.
+    Sorted(Sorted),
     /// The file is a saved bug report, which is no part of a session (PLAT-80).
     Report(PathBuf),
     /// The runs of the drop `offer` were removed to be placed again, or why not.
@@ -143,7 +146,7 @@ pub(crate) async fn open(api: Caller, pick: Pick, (how, spill): (How, Spill), or
 
 /// Whether `file` is a saved bug report by its name; no session reads a zip.
 pub(crate) fn is_report(file: &std::path::Path) -> bool {
-    file.extension().is_some_and(|extension| extension.eq_ignore_ascii_case("zip"))
+    ends_in(file, &["zip"])
 }
 
 /// The ending of a project.
@@ -156,17 +159,26 @@ pub(crate) const SOUNDS: [&str; 14] = [
 
 /// Whether a drop of `file` opens it, by its name: a project, a sound file or a bug report.
 pub fn opens(file: &std::path::Path) -> bool {
-    let is_opened = |extension: &std::ffi::OsStr| [PROJECT].iter().chain(&SOUNDS).any(|known| extension.eq_ignore_ascii_case(known));
-    is_report(file) || file.extension().is_some_and(is_opened)
+    is_report(file) || is_sound(file) || ends_in(file, &[PROJECT])
+}
+
+/// Whether `file` is a sound file by its name.
+pub(crate) fn is_sound(file: &std::path::Path) -> bool {
+    ends_in(file, &SOUNDS)
 }
 
 /// Asks for sound files to import, then reads the tracks each can go onto.
 pub(crate) async fn pick_import(api: Caller, (picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
-    let mut files = picker.pick(PickKind::Audio, folders.of(PickKind::Audio)).await;
+    let files = picker.pick(PickKind::Audio, folders.of(PickKind::Audio)).await;
     let Some(first) = files.first() else {
         return Done::Cancelled;
     };
     folders.picked(PickKind::Audio, first);
+    read_picked(&api, files).await
+}
+
+/// Reads the tracks each of the sounds `files` can go onto, and the session they go into.
+pub(crate) async fn read_picked(api: &Caller, mut files: Vec<PathBuf>) -> Done {
     let left = files.split_off(files.len().min(PICKED_MAX));
     let mut picked = Vec::with_capacity(files.len());
     for file in files {
@@ -180,7 +192,7 @@ pub(crate) async fn pick_import(api: Caller, (picker, folders): (Arc<dyn Picker>
         };
         picked.push(Listed { file, tracks, time });
     }
-    let placing = Placing::read(&api).await;
+    let placing = Placing::read(api).await;
     Done::Picked { picked, left, placing }
 }
 

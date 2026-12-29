@@ -235,10 +235,9 @@ fn ctrl_o_opens_a_file() {
     assert_eq!(picker.asked(), [PickKind::Project]);
 }
 
-/// The Timeline page's Import a file button is File, Import, Audio: it asks the picker for a sound file, which opens
-/// as a track.
+/// The Timeline page's Import a file button asks the picker for a file of any kind; a sound opens as a track.
 #[test]
-fn import_a_file_asks_for_audio_and_imports_a_wav() {
+fn import_a_file_asks_for_any_and_imports_a_wav() {
     let dir = tempfile::tempdir().expect("a folder");
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_on(session.clone());
@@ -249,7 +248,7 @@ fn import_a_file_asks_for_audio_and_imports_a_wav() {
     assert!(!button.accesskit_node().is_disabled(), "the button imports a file now");
     button.click();
     until(&mut h, "the file opens", |h| h.query_by_label_contains("Opened track.wav").is_some());
-    assert_eq!(picker.asked(), [PickKind::Audio], "the Import, Audio dialog asked for a sound file");
+    assert_eq!(picker.asked(), [PickKind::Any], "the dialog asked for a file of any kind");
     assert_eq!(starts(&session).len(), 1);
 }
 
@@ -281,6 +280,6 @@ fn a_dialog_opens_in_the_folder_of_its_kinds_last_pick() {
     until(&mut h, "the dialog asks", |_| picker.asked().len() == 1);
     h.key_press_modifiers(egui::Modifiers::COMMAND, egui::Key::O);
     until(&mut h, "Open asks", |_| picker.asked().len() == 2);
-    assert_eq!(picker.asked(), [PickKind::Audio, PickKind::Project]);
+    assert_eq!(picker.asked(), [PickKind::Any, PickKind::Project]);
     assert_eq!(picker.folders(), [Some(sounds), None], "after a restart; a project's dialog keeps its own folder");
 }

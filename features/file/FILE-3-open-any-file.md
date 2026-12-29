@@ -30,7 +30,10 @@ One command opens a file by its extension; the app opens a file from the Timelin
   the lanes, by its extension, whatever entry a path comes from.
   Tests: `scopewright/tests/it/open.rs`, `pages.rs`.
 - Done: File, Open (Ctrl+O), the Timeline page's Open a project button and the palette ask for a project only; File,
-  Import has Audio… (the Timeline page's Import a file button does the same), and CSV…, pcap… and Device log…, off
+  Import has Audio…, Data file…, and CSV…, pcap… and Device log…, off
   with the reason until their importer (FILE-1, NET-1) lands (`sw_session_ui/src/open`, native only: the web build
   has every entry off with the reason).
   Tests: `scopewright/tests/it/open.rs`, `pages.rs`, `sw_session_ui/src/open/native.rs`.
+- Done: the Timeline page's Import a file asks for files of any kind, several at once: sounds go where Audio… puts them,
+  tables to the import window of the project's data (`sw_session_ui/src/open/any.rs`).
+  Tests: `scopewright/tests/it/data_import.rs`.

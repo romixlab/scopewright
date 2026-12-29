@@ -46,8 +46,8 @@ pub enum Start {
     Connect,
     /// Ask for a project to open.
     OpenProject,
-    /// Ask for a file to import: a sound file.
-    ImportAudio,
+    /// Ask for files to import: sounds, tables, or both.
+    ImportFile,
     /// Open the demo as an untitled project, each scene a tape (PLAT-60).
     Demo,
 }
@@ -277,7 +277,8 @@ pub(crate) const ACTIONS: [(&str, &str, &str); 5] = [
     (
         IMPORT_FILE,
         "Import a file",
-        "Pick a sound file (WAV, FLAC, Ogg, Opus, MP3, M4A, AIFF, CAF, W64) to add as a track; File, Import has the other importers",
+        "Pick one file or many: a sound (WAV, FLAC, Ogg, Opus, MP3, M4A, AIFF, CAF, W64) becomes a track, a table (CSV and what a \
+         reader takes) goes into the project's data",
     ),
     (DEMO, "Try the demo", DEMO_HELP),
 ];
@@ -408,7 +409,7 @@ fn start_of(id: &str) -> Option<Start> {
         OPEN_DEVICE => Some(Start::OpenDevice),
         CONNECT => Some(Start::Connect),
         OPEN_PROJECT => Some(Start::OpenProject),
-        IMPORT_FILE => Some(Start::ImportAudio),
+        IMPORT_FILE => Some(Start::ImportFile),
         DEMO => Some(Start::Demo),
         _ => None,
     }

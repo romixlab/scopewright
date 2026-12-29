@@ -317,6 +317,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- "Import a file" on the empty timeline takes several files: sounds become tracks, tables go into the project's data (FILE-3).
 - The menus of tables use the height of the window, and "Add a curve of another table" has a search field (DATA-5).
 - The timeline stays at its first lane while further lanes come in (CAP-1).
 - The guide topic `sound` leads with the bursts, then tones, and names the Python package for the rest (AI-31).
