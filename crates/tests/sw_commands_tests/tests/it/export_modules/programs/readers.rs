@@ -49,7 +49,7 @@ mod program {
                     conditions: vec![],
                     shape: PartShapeOwned::Table { columns: vec![column], rows },
                 });
-                for part in desk.choose(found).await {
+                for part in desk.choose(found).await.parts {
                     let cells = CellsOwned { missing: vec![], values: ValuesOwned::U8(counts.clone()) };
                     desk.give(part, vec![cells]).await;
                 }

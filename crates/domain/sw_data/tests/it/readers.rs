@@ -492,7 +492,7 @@ impl Contract for Stalls {
     }
 
     fn feed(&self) -> NoFeed {
-        NoFeed
+        NoFeed::default()
     }
 
     async fn recognise(&self, cx: &CallContext, head: FileHeadOwned) -> Called<RecognisedOwned> {

@@ -105,7 +105,7 @@ impl Reader for Labspec {
             let file = desk.all(FILE_MAX.get()).await?;
             let (spectrum, texts) = opened(&file, &request.file.name, chosen).map_err(refused)?;
             let found = found(&spectrum, &texts)?;
-            if desk.choose(found).await.contains(&0) {
+            if desk.choose(found).await.parts.contains(&0) {
                 let cells = |values: Vec<f32>| CellsOwned { missing: Vec::new(), values: ValuesOwned::F32(values) };
                 desk.give(0, vec![cells(spectrum.x.values), cells(spectrum.y.values)]).await;
             }

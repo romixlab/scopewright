@@ -109,7 +109,7 @@ impl ReaderModule for Away {
     }
 
     fn feed(&self) -> NoFeed {
-        NoFeed
+        NoFeed::default()
     }
 
     async fn recognise(&self, _: &CallContext, head: FileHeadOwned) -> Called<RecognisedOwned> {
