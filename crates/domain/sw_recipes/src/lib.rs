@@ -3,6 +3,7 @@
 //! - [put] and [get]: a recipe at a path of the project, a value beside its tables.
 //! - [Ready]: a recipe checked against the modules in use, before anything starts for it.
 //! - [Ready::run]: its steps one after the other on a table in memory; [Ran] is what they came to.
+//! - [Ready::on_hand]: the table that a step after them gets, to draw on it.
 //! - [Ran::keep]: the result as new tables, listed together. Each holds in the record of its run what it was made by.
 //! - [NewSeries]: a recipe on many tables, each by itself, and one table with a row for each of them.
 //! - [Lies]: the tables a result takes the place of, as they lay there when that was let.

@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Bands, regions and places of a recipe's step are drawn in the plot of what the step gets (DATA-20).
 - `data.recipes.run_each` runs a recipe on many tables and makes one table with a row for each (DATA-20).
 - The summary of many tables has each band with its errors, ratios to one band, and notes (DATA-20).
 - Pick tables on the Data page and choose "Run a recipe on each": one progress, a stop, one summary (DATA-20).

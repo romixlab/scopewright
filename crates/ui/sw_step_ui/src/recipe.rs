@@ -1,10 +1,13 @@
 //! The panel of a recipe in a tile (DATA-20).
 
 use crate::entry_tile::{self, EntryTile};
+use crate::recipe_plot::RecipePlot;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::{DataPathOwned, SessionId};
-use sw_panels::WidgetKind;
+use sw_data_ui::{InFront, Reader};
+use sw_modules::StepModule;
+use sw_panels::{Api, WidgetKind};
 use sw_recipe_ui::RecipePanel;
 use ve_widget::context::Context;
 use ve_widget::{FrameSpec, Widget};
@@ -47,12 +50,28 @@ impl RecipeWidget {
         Self { path: Some(path.0.to_string()), ..Self::default() }
     }
 
+    /// Its panel at its path; `None` while it has none, or in a window without the app's commands.
     fn made(&self, cx: &Context) -> Option<RecipePanel> {
         let path = DataPathOwned(MaxLen::new(self.path.clone()?).ok()?);
         let api = sw_panels::api(cx, &self.home)?;
         let commands = sw_panels::commands(cx)?;
-        Some(RecipePanel::new(api, move || commands.modules_in_use().steps, path))
+        let reader = Reader::new(api.runtime().clone(), commands.tasks());
+        let modules = move || commands.modules_in_use().steps;
+        Some(recipe_panel(api, reader, InFront::of(cx)?, modules, path))
     }
+}
+
+/// The panel of the recipe at `path` of the project that `in_front` tells, with the steps that `modules` has in use. What a
+/// person draws for a step is drawn in a plot, whose tables are read through `reader`.
+pub fn recipe_panel(
+    api: Api,
+    reader: Reader,
+    in_front: InFront,
+    modules: impl Fn() -> Vec<StepModule> + Send + 'static,
+    path: DataPathOwned,
+) -> RecipePanel {
+    let drawn = RecipePlot::new(api.clone(), reader, in_front);
+    RecipePanel::new(api, modules, Box::new(drawn), path)
 }
 
 impl EntryTile for RecipeWidget {

@@ -1,9 +1,10 @@
 //! The panel of a recipe: what lies at its path, the draft a person changes, and what its tries and runs come to.
 //!
-//! Nothing runs by itself: neither when the panel opens nor when a table or a setting changes. So a program with the network
-//! gets columns only by a click.
+//! Nothing runs by itself: neither when the panel opens nor when a table or a setting changes. Only while a person has the
+//! plot of a step open do the steps before it run for it, and one of a program with the network by a click alone.
 
 use crate::draft::Draft;
+use crate::drawn::DrawnSettings;
 use crate::menu::StepName;
 use crate::read::{self, Lies, Read};
 use crate::series::Series;
@@ -53,6 +54,8 @@ pub struct RecipePanel {
     failed: Option<String>,
     lies: Option<Lies>,
     draft: Draft,
+    /// What draws the settings of a step that a person draws.
+    drawn: Box<dyn DrawnSettings>,
     /// The person changed the draft since it was read or kept.
     is_changed: bool,
     /// Another recipe lies there than the one the person changes.
@@ -78,8 +81,14 @@ pub struct RecipePanel {
 }
 
 impl RecipePanel {
-    /// The recipe at `path` of the project of `api`, with the steps that `modules` has in use.
-    pub fn new(api: Api, modules: impl Fn() -> Vec<StepModule> + Send + 'static, path: DataPathOwned) -> Self {
+    /// The recipe at `path` of the project of `api`, with the steps that `modules` has in use. What a person draws for a step
+    /// is drawn by `drawn`.
+    pub fn new(
+        api: Api,
+        modules: impl Fn() -> Vec<StepModule> + Send + 'static,
+        drawn: Box<dyn DrawnSettings>,
+        path: DataPathOwned,
+    ) -> Self {
         Self {
             feed: sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Data)),
             work: RecipeWork::new(api.clone()),
@@ -90,6 +99,7 @@ impl RecipePanel {
             failed: None,
             lies: None,
             draft: Draft::default(),
+            drawn,
             is_changed: false,
             is_newer: false,
             is_found_old: false,
@@ -185,6 +195,8 @@ impl RecipePanel {
 
     /// Takes the recipe that lies there in the place of the draft.
     fn read_again(&mut self) {
+        // the steps are numbered anew
+        self.drawn.close();
         let recipe = self.lies.as_ref().and_then(Lies::recipe);
         self.draft = recipe.map_or_else(Draft::default, |recipe| Draft::of(recipe, self.in_use()));
         (self.is_changed, self.is_newer, self.told) = (false, false, None);

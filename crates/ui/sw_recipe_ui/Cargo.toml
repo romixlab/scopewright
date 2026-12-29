@@ -11,6 +11,8 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
+# which settings of a step a person draws
+eventfull_step_api = { workspace = true, features = ["std"] }
 # a number with its error, and how long a sentence of a module may be
 eventfull_table_api = { workspace = true, features = ["std"] }
 serde_json = { workspace = true }

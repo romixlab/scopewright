@@ -1,10 +1,14 @@
 //! One step of the recipe as the panel shows it: the handle that moves it, its switch, its notes and its settings.
 
 use crate::draft::Step;
+use crate::drawn::{DrawnSettings, DrawnStep, drawn_of};
+use crate::menu::StepName;
 use crate::tables::TableList;
 use crate::words::said;
 use crate::{found, inputs};
 use egui::{Frame, Id, Label, Response, Sense, Stroke, Ui, WidgetInfo, WidgetType};
+use sw_api::sw_api_types::DataPathOwned;
+use sw_api::sw_items::recipe::RecipeStepOwned;
 use sw_modules::StepModule;
 use ve_theme::icons::ph;
 use ve_theme::props::notice;
@@ -38,10 +42,22 @@ pub(crate) struct At<'a> {
     pub(crate) modules: &'a [StepModule],
     /// Why the last try or run ended at it.
     pub(crate) fault: Option<&'a str>,
+    /// The table that the recipe runs on.
+    pub(crate) on: Option<&'a DataPathOwned>,
+    /// The steps before it, where its plot is open.
+    pub(crate) before: &'a [RecipeStepOwned],
 }
 
-/// Draws `step`, which can take one of `tables` beside the one on hand; what a person did with it.
-pub(crate) fn ui(ui: &mut Ui, step: &mut Step, at: &At<'_>, tables: &mut TableList) -> Option<Did> {
+/// What the steps of a recipe share.
+pub(crate) struct Shared<'a> {
+    /// The tables that a step can take beside the one on hand.
+    pub(crate) tables: &'a mut TableList,
+    /// What draws the settings that a person draws.
+    pub(crate) drawn: &'a mut dyn DrawnSettings,
+}
+
+/// Draws `step`; what a person did with it.
+pub(crate) fn ui(ui: &mut Ui, step: &mut Step, at: &At<'_>, shared: &mut Shared<'_>) -> Option<Did> {
     let name = format!("{}. {}", at.at + 1, sw_panels::shown_name(&step.offered.label));
     let mut did = None;
     let frame = Frame::group(ui.style());
@@ -55,7 +71,9 @@ pub(crate) fn ui(ui: &mut Ui, step: &mut Step, at: &At<'_>, tables: &mut TableLi
         if let Some(found) = &step.found {
             found::notes(ui, found);
         }
-        let is_changed = inputs::ui(ui, step, &name, tables) | settings(ui, step, &name);
+        let is_fed = inputs::ui(ui, step, &name, shared.tables);
+        let is_drawn = drawn(ui, step, (at, &name), shared.drawn);
+        let is_changed = settings(ui, step, &name) || is_drawn || is_fed;
         did = did.or(is_changed.then_some(Did::Changed));
         if let Some(found) = &step.found {
             found::findings(ui, found);
@@ -149,6 +167,35 @@ fn lack(ui: &mut Ui, step: &Step, modules: &[StepModule]) {
     } else {
         notice(ui, Tone::Warn, format!("It cannot be made again as it was: {text}."));
     }
+}
+
+/// The settings of `step` that a person draws, by `settings`; nothing where it has none. Whether one changed.
+fn drawn(ui: &mut Ui, step: &mut Step, (at, name): (&At<'_>, &str), settings: &mut dyn DrawnSettings) -> bool {
+    let id = StepName {
+        module: step.kept.module.as_str().to_owned(),
+        step: step.kept.step.as_str().to_owned(),
+    };
+    let info = id.among(at.modules).and_then(|(module, at)| module.offers.get(at));
+    let (Some(info), Some(form)) = (info, &mut step.form) else {
+        return false;
+    };
+    if drawn_of(info).next().is_none() {
+        return false;
+    }
+    let of = DrawnStep {
+        key: step.key,
+        name,
+        info,
+        inputs: &step.kept.inputs,
+        on: at.on,
+        before: at.before,
+        modules: at.modules,
+    };
+    let is_changed = settings.ui(ui, &of, form);
+    if is_changed {
+        step.take_settings();
+    }
+    is_changed
 }
 
 /// The settings of `step` under a fold; as they are kept where no module says what they mean. Whether one changed.

@@ -25,8 +25,7 @@ pub(super) struct Setting {
 impl Setting {
     /// Those of the step `info` whose shape this version knows. Another one stays a row of the form.
     pub(super) fn all(info: &StepInfoOwned) -> Vec<Self> {
-        let known = info.drawn.iter().filter(|drawn| !matches!(drawn.shape, DrawnAs::Unknown(_)));
-        let settings = known.map(|drawn| Self {
+        let settings = sw_recipe_ui::drawn_of(info).map(|drawn| Self {
             group: drawn.group.clone(),
             field: drawn.field.clone(),
             title: sw_recipe_ui::field_title(&drawn.field),

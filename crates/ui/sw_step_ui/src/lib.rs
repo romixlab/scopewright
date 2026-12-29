@@ -7,8 +7,10 @@
 //! - `drawn` and `drawings`: the settings a person draws in the plot, their values and their rows.
 //! - `panel`, `inputs` and `found`: the controls beside the plot, the tables among them, and what the step found.
 //! - `tile`, `opened` and `keep`: the view in a tile over an entry of the project, and its result kept there.
+//! - `recipe_plot` and `before`: the plot to draw on in a step of a recipe, and the runs of the steps before it.
 //! - `recipe` and `series`: the panels of a recipe, on one table and on many, in a tile; `entry_tile`: what these tiles do in a frame.
 
+mod before;
 mod columns;
 mod drawings;
 mod drawn;
@@ -20,6 +22,7 @@ mod layers;
 mod opened;
 mod panel;
 mod recipe;
+mod recipe_plot;
 mod run;
 mod series;
 mod tables;
@@ -32,7 +35,7 @@ use egui::{Layout, Rect, Ui, UiBuilder, vec2};
 use eventfull_module_api::GroupValueOwned;
 use eventfull_table_api::{MadeByOwned, NoteOwned};
 use layers::Layers;
-pub use recipe::RecipeWidget;
+pub use recipe::{RecipeWidget, recipe_panel};
 use run::{Done, End, Fault, Question, Runner, Subject};
 pub use series::SeriesWidget;
 use std::sync::Arc;

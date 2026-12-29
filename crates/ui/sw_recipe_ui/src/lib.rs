@@ -1,6 +1,7 @@
 //! Recipes in the window (DATA-20): the panel of one, and what it shares with the view of a single step.
 //!
 //! - [RecipePanel]: the steps in their order, each on or off, with its settings, its notes and what it found.
+//! - [DrawnSettings]: what draws the bands, regions and places of a step, which the crate with the plot gives the panel.
 //! - [SeriesPanel]: a recipe on many tables, and the summary with a row for each.
 //! - [steps_ui] and [StepName]: the steps of every module in use as a menu.
 //! - [RecipeWork]: a try or a run, asked and stopped; [Target]: the name its result gets.
@@ -10,6 +11,7 @@
 //! All goes through the area `data.recipes` of the command API, as the person at the window.
 
 mod draft;
+mod drawn;
 mod found;
 mod inputs;
 mod list;
@@ -23,6 +25,7 @@ mod target;
 mod words;
 mod work;
 
+pub use drawn::{DrawnSettings, DrawnStep, drawn_of};
 pub use list::listed;
 pub use menu::{StepName, module_ui, steps_ui};
 pub use panel::RecipePanel;

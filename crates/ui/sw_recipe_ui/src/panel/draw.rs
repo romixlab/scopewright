@@ -2,10 +2,10 @@
 
 use super::{RecipePanel, Told};
 use crate::read::Lies;
-use crate::step::{self, At, Did};
+use crate::step::{self, At, Did, Shared};
 use crate::target::TargetWords;
 use egui::{ScrollArea, TextEdit, Ui};
-use sw_api::sw_items::recipe::RECIPE_NOTE_MAX;
+use sw_api::sw_items::recipe::{RECIPE_NOTE_MAX, RecipeStepOwned};
 use ve_theme::icons::ph;
 use ve_theme::props::{hint, notice};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
@@ -116,6 +116,7 @@ impl RecipePanel {
         if self.is_found_old {
             ui.muted_label("What the steps found is from before the last change. Try them again.");
         }
+        let before = self.before_opened();
         let (panel, steps) = (ui.id().with("recipe-steps"), self.draft.steps.len());
         let modules = self.in_use.as_ref().map_or(&[][..], |(_, modules)| modules);
         let mut did = None;
@@ -125,8 +126,10 @@ impl RecipePanel {
                 _ => None,
             };
             let is_last = at + 1 >= steps;
-            let of = At { panel, at, is_last, modules, fault };
-            let done = ui.push_id(("recipe-step", step.key), |ui| step::ui(ui, step, &of, &mut self.tables.list)).inner;
+            let on = self.tables.chosen.as_ref();
+            let of = At { panel, at, is_last, modules, fault, on, before: &before };
+            let mut shared = Shared { tables: &mut self.tables.list, drawn: &mut *self.drawn };
+            let done = ui.push_id(("recipe-step", step.key), |ui| step::ui(ui, step, &of, &mut shared)).inner;
             did = did.or(done);
         }
         match did {
@@ -138,6 +141,18 @@ impl RecipePanel {
             Some(Did::Changed) => self.changed(),
             Some(Did::PutBefore { .. }) | None => {}
         }
+    }
+
+    /// The steps before the one whose plot is open, for that one. A plot whose step is gone closes.
+    fn before_opened(&mut self) -> Vec<RecipeStepOwned> {
+        let Some(key) = self.drawn.opened() else {
+            return Vec::new();
+        };
+        let Some(at) = self.draft.steps.iter().position(|step| step.key == key) else {
+            self.drawn.close();
+            return Vec::new();
+        };
+        self.draft.steps.iter().take(at).map(|step| step.kept.clone()).collect()
     }
 
     /// The menu that adds a step.

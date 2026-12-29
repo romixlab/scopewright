@@ -39,12 +39,12 @@ pub(super) struct Picked {
 }
 
 impl Picked {
-    fn new(input: &InputInfoOwned, table: TableId, columns: &Columns) -> Self {
+    pub(super) fn new(input: &InputInfoOwned, table: TableId, columns: &Columns) -> Self {
         Self { table, needs: proposed(&input.needs, columns) }
     }
 
     /// The columns in the order of the needs.
-    fn columns(&self) -> Vec<(ColumnIndex, u16)> {
+    pub(super) fn columns(&self) -> Vec<(ColumnIndex, u16)> {
         let needs = self.needs.iter().zip(0u16..);
         needs.flat_map(|(picked, need)| picked.iter().map(move |column| (*column, need))).collect()
     }

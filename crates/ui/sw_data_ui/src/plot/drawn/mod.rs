@@ -2,13 +2,14 @@
 //!
 //! The values stand apart from the drawing: [item] is one of them, [place] says where they lie and what a move makes of
 //! them, [history] is their undo, and [state] holds them for a plot. [hands] takes the pointer and the keyboard, [bar]
-//! has the buttons and the fields, and [paint] alone draws.
+//! has the buttons and the fields, which [fields] shows without a plot, and [paint] alone draws.
 //!
 //! Which gesture is whose: the handles lie along the upper edge of the area, and the height of the chosen band has one
 //! at its middle. A press on a handle is the handle's. Everywhere else, also on the lines and the shades, the plot has
 //! its pan, its box with Shift, its click on a row and its double-click, and the wheel zooms over a handle too.
 
 mod bar;
+mod fields;
 mod hands;
 mod history;
 mod item;
@@ -21,6 +22,7 @@ use super::PlotView;
 use super::read::Scene;
 use egui::{Rect, Response, Shape, Ui};
 use eventfull_table_api::{DrawnBandsOwned, DrawnPlacesOwned, DrawnRegionsOwned};
+pub use fields::DrawnFields;
 pub use hands::drawing_has_keys;
 pub(super) use state::Drawing;
 use ve_theme::Tokens;

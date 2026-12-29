@@ -2,7 +2,7 @@
 //! summary opened again.
 
 use crate::bench::at;
-use crate::recipe_tile::{self, BASELINE, RECIPE};
+use crate::recipe_tile::{self, BASELINE, RECIPE, TALL, panel_of};
 use crate::step_tile::{FRAMES, own, put_scan};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -12,8 +12,6 @@ use sw_commands::{Commands, SettledTasks};
 use sw_recipe_ui::{RecipePanel, SeriesPanel};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 
-/// Room for the whole panel, so that nothing has to be scrolled to.
-const TALL: egui::Vec2 = egui::vec2(1050.0, 1100.0);
 const SCANS: [&str; 3] = ["data/oven/scan 1", "data/oven/scan 2", "data/oven/scan 3"];
 const SUMMARY: &str = "data/oven/summary";
 
@@ -125,7 +123,7 @@ fn a_summary_is_run_again_as_it_was_asked_for() {
     drop(h);
 
     let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
-    let panel = RecipePanel::new(commands.caller().promises(runtime), || vec![own()], at(SUMMARY).path);
+    let panel = panel_of((&commands, &tasks), runtime, || vec![own()], SUMMARY);
     let mut h = sw_ui_testkit::settled_with(TALL, (manual, tasks), |panel: &mut RecipePanel, ui| panel.ui(ui), panel);
     ve_theme::setup(&h.ctx);
     h.run_steps(FRAMES);

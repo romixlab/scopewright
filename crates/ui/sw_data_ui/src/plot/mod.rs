@@ -21,7 +21,7 @@ mod shown;
 mod still;
 mod words;
 
-pub use drawn::{Drawn, DrawnOn, drawing_has_keys};
+pub use drawn::{Drawn, DrawnFields, DrawnOn, drawing_has_keys};
 pub use pointed::{point_at_row, pointed_row};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use still::StillPlot;

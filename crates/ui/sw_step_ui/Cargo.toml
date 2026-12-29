@@ -11,9 +11,12 @@ publish = false
 
 [dependencies]
 egui = { workspace = true }
+# which version of a table a step of a recipe reads
+eventfull_core = { workspace = true, features = ["std"] }
 # the table a step runs on, what it makes, and how both are plotted
 eventfull_dataset = { workspace = true }
 eventfull_dataset_view = { workspace = true }
+eventfull_store = { workspace = true }
 # what a step says of itself, and what a person draws for it
 eventfull_module_api = { workspace = true, features = ["std"] }
 eventfull_step_api = { workspace = true, features = ["std"] }
@@ -34,6 +37,8 @@ sw_modules = { workspace = true }
 sw_panels = { workspace = true }
 # the panel of a recipe, and what the view of a step shares with it
 sw_recipe_ui = { workspace = true }
+# the steps of a recipe before the one that is drawn on
+sw_recipes = { workspace = true }
 sw_step_run = { workspace = true }
 ve_basics = { workspace = true }
 ve_theme = { workspace = true, features = ["phosphor"] }
@@ -42,9 +47,7 @@ ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [dev-dependencies]
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
-eventfull_core = { workspace = true, features = ["std"] }
 eventfull_step_module = { workspace = true }
-eventfull_store = { workspace = true }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 sw_commands = { workspace = true, features = ["test-support"] }

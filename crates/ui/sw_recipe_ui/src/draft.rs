@@ -1,5 +1,6 @@
 //! A recipe as a person changes it: its steps with their forms, in an order that a drag changes.
 
+use crate::drawn::drawn_of;
 use crate::menu::StepName;
 use sw_api::sw_api_types::DataPathOwned;
 use sw_api::sw_items::recipe::{
@@ -116,7 +117,9 @@ impl Step {
             version: module.version.clone(),
             takes: takes.collect(),
         };
-        let mut form = ModuleForm::new(&module.groups, &info.settings);
+        let form = ModuleForm::new(&module.groups, &info.settings);
+        // a person draws these: a row of the form would show them as text
+        let mut form = drawn_of(info).fold(form, |form, drawn| form.drawn(&drawn.group, &drawn.field));
         self.unset = match groups_of(&self.kept.settings) {
             Ok(own) => {
                 form.set_own(own);
