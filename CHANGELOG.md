@@ -328,6 +328,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A file dialog opens in the nearest folder left when its last one is gone; one that does not open is told (FILE-8).
 - A click into the search field of a recipe's table menu no longer closes the menu (DATA-20).
 - The buttons and fields that draw in a plot stay in place when a curve is added (DATA-5, DATA-18).
 - A fit of bands goes on when a band falls to height 0, instead of giving up (DATA-16).

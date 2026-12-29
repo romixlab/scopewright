@@ -10,7 +10,7 @@ mod writing;
 use crate::button::Button;
 use crate::model::{TASK, taken};
 use crate::request::{PictureOf, PictureRequest, PictureView};
-use crate::saving::{Last, file_name, with_extension};
+use crate::saving::{self, Last, file_name, with_extension};
 use egui::{Color32, Context, Theme, Ui, Vec2};
 use egui_wgpu::RenderState;
 use eventfull_export_picture::{Drawing, ExportError, Offscreen, PictureError, PictureFact, PictureSize, Pixels, Readback, Readiness};
@@ -267,10 +267,7 @@ impl PicturePart {
     /// Takes the answers that came and does the next step; `false` once the file is written.
     pub(crate) fn poll(&mut self, ctx: &Context, state: Option<&RenderState>, shown: &Shown<'_>, view: &mut dyn DrawsPicture) -> bool {
         self.remember(ctx);
-        if let Some(Ok(Some(path))) = taken(&mut self.browsing) {
-            self.path = path.to_string_lossy().into_owned();
-            self.confirmed = Some(self.path.clone());
-        }
+        saving::browsed(&mut self.browsing, (&mut self.path, &mut self.confirmed, &mut self.failed));
         if self.browsing.is_some() || !matches!(self.stage, Stage::Choosing | Stage::Exists) {
             ctx.request_repaint();
         }

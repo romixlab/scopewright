@@ -62,6 +62,8 @@ futures-channel = { workspace = true }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
 sw_session_host = { workspace = true }
+# a folder that goes
+tempfile = { workspace = true }
 # a widget the tests submit
 typetag = { workspace = true }
 

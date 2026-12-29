@@ -17,8 +17,8 @@ const ABOUT: &str = "The S-parameters of a filter, an amplifier or an antenna, f
 /// Why a page of the browser reads none.
 const NO_FILES: &str = "The browser gives a page no path of a file. The app on this computer reads one.";
 
-/// The file the person picks; `None` when they closed the dialog without one.
-pub type Picked = Pin<Box<dyn Future<Output = Option<PathBuf>> + Send>>;
+/// The file the person picks; `None` when they closed the dialog without one. An error is why the dialog did not open.
+pub type Picked = Pin<Box<dyn Future<Output = Result<Option<PathBuf>, String>> + Send>>;
 
 /// What asks the person for the file of a network.
 pub trait Picker: Send + Sync {
@@ -39,7 +39,8 @@ impl Picker for Dialog {
         Box::pin(async move {
             let dialog = rfd::AsyncFileDialog::new().set_title("Open a Touchstone file");
             let dialog = dialog.add_filter("Touchstone files", extensions.as_slice()).add_filter("All files", &["*"]);
-            dialog.pick_file().await.map(|picked| picked.path().to_path_buf())
+            let picked = |_folder| async move { dialog.pick_file().await.map(|picked| picked.path().to_path_buf()) };
+            sw_panels::dialog::ask(None, picked).await
         })
     }
 }
@@ -92,7 +93,7 @@ impl Choice {
             return;
         };
         self.problem = None;
-        self.asked = Some(sw_panels::spawn(api, TASK, move |_caller| async move { Ok(picker.pick().await) }));
+        self.asked = Some(sw_panels::spawn(api, TASK, move |_caller| async move { picker.pick().await.map_err(Failed::new) }));
     }
 
     /// The path of the file that was picked since the last call.

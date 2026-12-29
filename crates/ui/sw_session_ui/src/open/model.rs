@@ -70,8 +70,8 @@ pub(crate) struct Listed {
 /// How a call of the opening ended.
 #[derive(Debug)]
 pub(crate) enum Done {
-    /// The person closed the dialog without a pick.
-    Cancelled,
+    /// The person closed the dialog without a pick, or why it did not open.
+    Cancelled(Option<String>),
     /// The files File, Import picked, and the session they go into, or why it was not read.
     Picked {
         /// The files read, up to `PICKED_MAX`.
@@ -128,20 +128,27 @@ pub(crate) enum Done {
 /// Gets the path, then opens it as `how` says, answering a large sound's question by `spill`, for `origin`.
 pub(crate) async fn open(api: Caller, pick: Pick, (how, spill): (How, Spill), origin: Origin) -> Done {
     let file = match pick {
-        Pick::Path(file) => file,
-        Pick::Ask(picker, kind, folders) => match picker.pick(kind, folders.of(kind)).await.into_iter().next() {
-            Some(file) => {
-                folders.picked(kind, &file);
-                file
-            }
-            None => return Done::Cancelled,
+        Pick::Path(file) => Some(file),
+        Pick::Ask(picker, kind, folders) => match ask(picker, kind, &folders).await {
+            Ok(files) => files.into_iter().next(),
+            Err(why) => return Done::Cancelled(why),
         },
     };
+    let Some(file) = file else { return Done::Cancelled(None) };
     if is_report(&file) {
         return Done::Report(file);
     }
     let result = send(&api, &file, (how, spill)).await;
     Done::Opened { file, how, origin, result }
+}
+
+/// The files of `kind` that `picker` gives, at least one, their folder kept for the next dialog; else why
+/// none did, `None` when the person closed the dialog.
+pub(crate) async fn ask(picker: Arc<dyn Picker>, kind: PickKind, folders: &Folders) -> Result<Vec<PathBuf>, Option<String>> {
+    let files = picker.pick(kind, folders.of(kind)).await.map_err(Some)?;
+    let first = files.first().ok_or(None)?;
+    folders.picked(kind, first);
+    Ok(files)
 }
 
 /// Whether `file` is a saved bug report by its name; no session reads a zip.
@@ -169,12 +176,10 @@ pub(crate) fn is_sound(file: &std::path::Path) -> bool {
 
 /// Asks for sound files to import, then reads the tracks each can go onto.
 pub(crate) async fn pick_import(api: Caller, (picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
-    let files = picker.pick(PickKind::Audio, folders.of(PickKind::Audio)).await;
-    let Some(first) = files.first() else {
-        return Done::Cancelled;
-    };
-    folders.picked(PickKind::Audio, first);
-    read_picked(&api, files).await
+    match ask(picker, PickKind::Audio, &folders).await {
+        Ok(files) => read_picked(&api, files).await,
+        Err(why) => Done::Cancelled(why),
+    }
 }
 
 /// Reads the tracks each of the sounds `files` can go onto, and the session they go into.
@@ -198,12 +203,10 @@ pub(crate) async fn read_picked(api: &Caller, mut files: Vec<PathBuf>) -> Done {
 
 /// Asks for files of `kind` for the project's data.
 pub(crate) async fn pick_data(picker: Arc<dyn Picker>, kind: PickKind, folders: Folders) -> Done {
-    let picked = picker.pick(kind, folders.of(kind)).await;
-    let Some(first) = picked.first() else {
-        return Done::Cancelled;
-    };
-    folders.picked(kind, first);
-    Done::Data(PickedData { files: picked, is_kept: kind == PickKind::File })
+    match ask(picker, kind, &folders).await {
+        Ok(files) => Done::Data(PickedData { files, is_kept: kind == PickKind::File }),
+        Err(why) => Done::Cancelled(why),
+    }
 }
 
 /// Moves the undated runs as `moved` says, then answers the files to import as `how` says.

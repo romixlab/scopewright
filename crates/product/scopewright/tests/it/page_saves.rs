@@ -49,8 +49,8 @@ impl Page {
 }
 
 impl Picker for Page {
-    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
-        Box::pin(async { Vec::new() })
+    fn pick(&self, _kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
+        Box::pin(async { Ok(Vec::new()) })
     }
 
     fn save(&self, suggested: PathBuf) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {

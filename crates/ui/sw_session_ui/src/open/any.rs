@@ -24,11 +24,10 @@ pub(crate) struct Sorted {
 
 /// Asks for files of any kind, then sorts them.
 async fn pick_any(api: Caller, (picker, folders): (Arc<dyn Picker>, Folders)) -> Done {
-    let files = picker.pick(PickKind::Any, folders.of(PickKind::Any)).await;
-    let Some(first) = files.first() else {
-        return Done::Cancelled;
+    let files = match model::ask(Arc::clone(&picker), PickKind::Any, &folders).await {
+        Ok(files) => files,
+        Err(why) => return Done::Cancelled(why),
     };
-    folders.picked(PickKind::Any, first);
     let (mut sounds, others): (Vec<_>, Vec<_>) = files.into_iter().partition(|file| model::is_sound(file));
     let (opened, data): (Vec<_>, Vec<_>) = others.into_iter().partition(|file| model::opens(file));
     let keep = |kind: PickKind, files: &[PathBuf]| files.first().map(|file| folders.picked(kind, file));

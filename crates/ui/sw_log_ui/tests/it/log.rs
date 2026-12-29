@@ -30,7 +30,7 @@ struct Picks(PathBuf);
 
 impl Picker for Picks {
     fn pick(&self) -> Picked {
-        Box::pin(std::future::ready(Some(self.0.clone())))
+        Box::pin(std::future::ready(Ok(Some(self.0.clone()))))
     }
 }
 

@@ -3,26 +3,30 @@
 use super::model::SOUNDS;
 use super::{PickKind, Picker};
 use std::path::{Path, PathBuf};
+use sw_panels::dialog;
 use wire_weaver::call::BoxFuture;
 
 /// The system's file dialog.
 pub struct Dialog;
 
 impl Picker for Dialog {
-    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>> {
+    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
         Box::pin(async move {
             let (title, filters) = spec(kind);
             let dialog = rfd::AsyncFileDialog::new().set_title(title);
             let dialog = filters.iter().fold(dialog, |dialog, (label, endings)| dialog.add_filter(*label, endings));
-            let dialog = match from {
-                Some(folder) => dialog.set_directory(folder),
-                None => dialog,
-            };
-            let picked = match kind {
-                PickKind::Project | PickKind::File => dialog.pick_file().await.into_iter().collect(),
-                PickKind::Audio | PickKind::Data | PickKind::Any => dialog.pick_files().await.unwrap_or_default(),
-            };
-            picked.iter().map(|handle| handle.path().to_path_buf()).collect()
+            let picked = dialog::ask(from, |folder| async move {
+                let dialog = match folder {
+                    Some(folder) => dialog.set_directory(folder),
+                    None => dialog,
+                };
+                let picked = match kind {
+                    PickKind::Project | PickKind::File => vec![dialog.pick_file().await?],
+                    PickKind::Audio | PickKind::Data | PickKind::Any => dialog.pick_files().await?,
+                };
+                Some(picked.iter().map(|handle| handle.path().to_path_buf()).collect())
+            });
+            Ok(picked.await?.unwrap_or_default())
         })
     }
 
@@ -42,18 +46,23 @@ fn save(
     (label, extension): (&'static str, &'static str),
 ) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
     let dialog = rfd::AsyncFileDialog::new().set_title(title).add_filter(label, &[extension]);
-    Box::pin(async move { Ok(picked(dialog, &suggested).await) })
+    Box::pin(async move { picked(dialog, &suggested).await })
 }
 
 /// The file the person picks in `dialog`, which opens on `suggested`.
-async fn picked(mut dialog: rfd::AsyncFileDialog, suggested: &Path) -> Option<PathBuf> {
-    if let Some(folder) = suggested.parent().filter(|folder| !folder.as_os_str().is_empty()) {
-        dialog = dialog.set_directory(folder);
-    }
+async fn picked(mut dialog: rfd::AsyncFileDialog, suggested: &Path) -> Result<Option<PathBuf>, String> {
     if let Some(name) = suggested.file_name().and_then(|name| name.to_str()) {
         dialog = dialog.set_file_name(name);
     }
-    dialog.save_file().await.map(|handle| handle.path().to_path_buf())
+    let folder = suggested.parent().map(Path::to_path_buf);
+    let picked = dialog::ask(folder, |folder| async move {
+        let dialog = match folder {
+            Some(folder) => dialog.set_directory(folder),
+            None => dialog,
+        };
+        dialog.save_file().await.map(|handle| handle.path().to_path_buf())
+    });
+    picked.await
 }
 
 /// The endings of files with tables that the app's own readers know.

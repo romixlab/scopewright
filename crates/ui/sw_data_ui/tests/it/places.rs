@@ -106,10 +106,10 @@ fn a_path_that_leads_nowhere_is_not_attached() {
 struct Answers(Option<PathBuf>);
 
 impl SavePicker for Answers {
-    fn save(&self, suggested: PathBuf, _label: String, _extension: String) -> BoxFuture<'static, Option<PathBuf>> {
+    fn save(&self, suggested: PathBuf, _label: String, _extension: String) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
         assert_eq!(suggested, Path::new("run.txt"));
         let answer = self.0.clone();
-        Box::pin(async move { answer })
+        Box::pin(async move { Ok(answer) })
     }
 }
 

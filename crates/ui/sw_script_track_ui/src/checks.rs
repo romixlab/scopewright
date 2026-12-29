@@ -293,7 +293,9 @@ impl Reports {
         let start = self.0.start(|| {
             let asked = picker.save(format!("{name}.html").into(), "Web page".to_owned(), "html".to_owned());
             sw_panels::spawn(api, "checks.report", |_caller| async move {
-                let Some(to) = asked.await else { return Ok(()) };
+                let Some(to) = asked.await.map_err(Failed::new)? else {
+                    return Ok(());
+                };
                 std::fs::write(&to, page).map_err(|error| Failed::new(format!("{}: {error}", to.display())))
             })
         });

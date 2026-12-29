@@ -89,7 +89,7 @@ impl PicturePart {
             let folder = Last::Folder.read(ui.ctx()).unwrap_or_default();
             let suggested = PathBuf::from(folder).join(&self.path);
             let picked = picker.save(suggested, self.format().label().to_owned(), self.format().extension().to_owned());
-            self.browsing = Some(sw_panels::spawn(api, TASK, move |_caller| sw_panels::answered(picked)));
+            self.browsing = Some(sw_panels::spawn(api, TASK, move |_caller| async move { picked.await.map_err(Failed::new) }));
         }
     }
 }

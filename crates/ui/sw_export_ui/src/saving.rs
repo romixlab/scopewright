@@ -1,9 +1,12 @@
 //! Where an export goes: the system's dialog that asks, a file name made of the export's title, and the folder of
 //! the last export and the format last chosen for each sort of track, kept in egui's memory for the next one (FILE-8).
 
+use crate::model::taken;
 use egui::{Context, Id};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
+use sw_panels::Failed;
+use ve_basics::calls::im_promise::Promise;
 use wire_weaver::call::BoxFuture;
 
 /// Longest file name made of a title, in characters.
@@ -15,7 +18,11 @@ const NAMELESS: &str = "export";
 pub trait SavePicker: Send + Sync {
     /// The path the person gave a file first called `suggested`, of the format `label` with files ending in
     /// `extension`; `None` when they gave none. The dialog itself asks before it answers a file already there.
-    fn save(&self, suggested: PathBuf, label: String, extension: String) -> BoxFuture<'static, Option<PathBuf>>;
+    ///
+    /// # Errors
+    ///
+    /// Why the dialog did not open, in words.
+    fn save(&self, suggested: PathBuf, label: String, extension: String) -> BoxFuture<'static, Result<Option<PathBuf>, String>>;
 }
 
 /// The picker of a window, kept in egui's memory.
@@ -42,17 +49,37 @@ struct System;
 
 #[cfg(not(target_arch = "wasm32"))]
 impl SavePicker for System {
-    fn save(&self, suggested: PathBuf, label: String, extension: String) -> BoxFuture<'static, Option<PathBuf>> {
+    fn save(&self, suggested: PathBuf, label: String, extension: String) -> BoxFuture<'static, Result<Option<PathBuf>, String>> {
         Box::pin(async move {
             let mut dialog = rfd::AsyncFileDialog::new().set_title("Export as").add_filter(label, &[extension]);
-            if let Some(folder) = suggested.parent().filter(|folder| folder.is_absolute()) {
-                dialog = dialog.set_directory(folder);
-            }
             if let Some(name) = suggested.file_name().and_then(|name| name.to_str()) {
                 dialog = dialog.set_file_name(name);
             }
-            dialog.save_file().await.map(|handle| handle.path().to_path_buf())
+            let folder = suggested.parent().map(Path::to_path_buf);
+            let picked = sw_panels::dialog::ask(folder, |folder| async move {
+                let dialog = match folder {
+                    Some(folder) => dialog.set_directory(folder),
+                    None => dialog,
+                };
+                dialog.save_file().await.map(|handle| handle.path().to_path_buf())
+            });
+            picked.await
         })
+    }
+}
+
+/// Puts the path that the dialog `browsing` answered into `path`, `confirmed` there; or says in `failed` why none opened.
+pub(crate) fn browsed(
+    browsing: &mut Option<Promise<Option<PathBuf>, Failed>>,
+    (path, confirmed, failed): (&mut String, &mut Option<String>, &mut Option<String>),
+) {
+    match taken(browsing) {
+        Some(Ok(Some(picked))) => {
+            *path = picked.to_string_lossy().into_owned();
+            *confirmed = Some(path.clone());
+        }
+        Some(Err(why)) => *failed = Some(why.to_string()),
+        Some(Ok(None)) | None => {}
     }
 }
 

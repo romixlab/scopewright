@@ -198,7 +198,7 @@ fn open_state(device: &DevicePanel<Log>, has_picker: bool) -> State {
 /// Asks for a file with `picker` and puts it in `opened` when it can read the log of the firmware that said `info`.
 #[cfg(not(target_arch = "wasm32"))]
 async fn open(picker: Arc<dyn Picker>, opened: Opened, info: DefmtInfoOwned) -> Result<String, Failed> {
-    let Some(path) = picker.pick().await else {
+    let Some(path) = picker.pick().await.map_err(Failed::new)? else {
         return Ok("No file was opened.".to_owned());
     };
     put(&opened, &info, Firmware::open(&path))

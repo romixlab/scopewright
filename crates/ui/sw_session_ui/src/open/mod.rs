@@ -175,7 +175,11 @@ pub const PICKED_MAX: usize = 64;
 pub trait Picker: Send + Sync {
     /// Asks for files of `kind` in a dialog that opens in `from`, else where the system says: one project or one file to keep, or any
     /// number of the other kinds; none when the person closed the dialog without a pick.
-    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Vec<PathBuf>>;
+    ///
+    /// # Errors
+    ///
+    /// Why the dialog did not open, in words.
+    fn pick(&self, kind: PickKind, from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>>;
 
     /// Asks for the file to save a project to in a save dialog that opens in `suggested`'s folder with its name
     /// filled in; the person may change both. `None` when the person closed the dialog without a pick.
@@ -484,7 +488,8 @@ impl Files {
     /// Takes what a piece of work `did`.
     fn did(&mut self, ctx: &egui::Context, jobs: &Jobs, did: Done) {
         match did {
-            Done::Cancelled | Done::Stopped { result: Ok(()), .. } => {}
+            Done::Cancelled(None) | Done::Stopped { result: Ok(()), .. } => {}
+            Done::Cancelled(Some(why)) => self.notice(Tone::Crit, why),
             Done::Report(file) => self.reports.push(file),
             Done::Data(picked) => self.data.push(picked),
             Done::Sorted(sorted) => self.sorted(sorted),

@@ -5,8 +5,8 @@ use std::path::PathBuf;
 use std::pin::Pin;
 use std::sync::Arc;
 
-/// The file the person picks; `None` when they closed the dialog without one.
-pub type Picked = Pin<Box<dyn Future<Output = Option<PathBuf>> + Send>>;
+/// The file the person picks; `None` when they closed the dialog without one. An error is why the dialog did not open.
+pub type Picked = Pin<Box<dyn Future<Output = Result<Option<PathBuf>, String>> + Send>>;
 
 /// What asks the person for the firmware file.
 pub trait Picker: Send + Sync {
@@ -24,7 +24,8 @@ impl Picker for Dialog {
         Box::pin(async {
             // no filter: a firmware file of cargo has no extension
             let dialog = rfd::AsyncFileDialog::new().set_title("Open the firmware file of this device");
-            dialog.pick_file().await.map(|picked| picked.path().to_path_buf())
+            let picked = |_folder| async move { dialog.pick_file().await.map(|picked| picked.path().to_path_buf()) };
+            sw_panels::dialog::ask(None, picked).await
         })
     }
 }

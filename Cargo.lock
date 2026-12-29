@@ -9501,6 +9501,7 @@ dependencies = [
  "sw_api",
  "sw_commands",
  "sw_session_host",
+ "tempfile",
  "typetag",
  "ve_basics",
  "ve_native",
