@@ -21,7 +21,7 @@ use sw_record_ui::{Ask, Help, Input, InputParts, LevelControl, RECORD, RecordPan
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ve_theme::Tone;
 use ww_si::Count;
-use ww_si::units::Byte;
+use ww_si::units::{Byte, Frame};
 
 /// The narrow panel of the States page, high enough for the inputs of the bench with one Set up open.
 const NARROW: egui::Vec2 = vec2(344.0, 480.0);
@@ -44,8 +44,12 @@ const FREE: Count<Byte, u64> = Count::new(120_000_000_000);
 /// 16 bits: a sample at full scale counts as clipped.
 const AT_16_BITS: Format = Format::int(48_000, 2, Container::bounded(16), 16).with_mask(0x3);
 
-/// The most blocks a recording gets before its level shows.
-const HEARD_BLOCKS_MAX: u64 = 60;
+/// The length of a recording of [SECOND_BLOCKS].
+const SECOND: Count<Frame, u64> = Count::new(48_000);
+
+/// The blocks a recording gets for its level. With those of [record_second] they stay below one and a half seconds, where
+/// a take next tells its length and size, so a picture shows the same ones however fast the PC is.
+const HEARD_BLOCKS: u64 = 40;
 
 /// The label that opens an input's Set up.
 const SET_UP: &str = "Set up";
@@ -136,17 +140,26 @@ fn hear(bench: &Bench, h: &mut Harness<'_, RecordPanel>) {
     });
 }
 
-/// Releases blocks of the recording that runs until its level shows: a take's levels come with its blocks. At most
-/// [HEARD_BLOCKS_MAX], so the length in a picture stays the same.
+/// Records one second of the card, and waits until the session tells all of it. A panel opened then reads the length and
+/// the size of that second at once; one opened earlier may show those of its half for up to a second.
+fn record_second(bench: &Bench) {
+    bench.record(vec![card()]);
+    bench.release(SECOND_BLOCKS);
+    bench.until("the second is recorded", |bench| bench.take().is_some_and(|take| take.length >= SECOND));
+}
+
+/// Releases [HEARD_BLOCKS] of the recording that runs, one a frame until its level shows: a take's levels come with its
+/// blocks.
 fn hear_recording(bench: &Bench, h: &mut Harness<'_, RecordPanel>) {
-    let released = Cell::new(0);
+    let left = Cell::new(HEARD_BLOCKS);
     until(bench, h, "the level of the recording", |h| {
-        if released.get() < HEARD_BLOCKS_MAX {
-            bench.release(2);
-            released.set(released.get() + 2);
+        if left.get() > 0 {
+            bench.release(1);
+            left.set(left.get() - 1);
         }
         shows(h, " dB")
     });
+    bench.release(left.get());
 }
 
 /// Clicks the first control under the card's name whose label holds `label`.
@@ -280,11 +293,11 @@ fn two_channels_get_a_track_each() {
 fn a_recording_without_a_loss_says_no_gaps() {
     let bench = Bench::on_disk_with(calm(), FREE);
     bench.set_card_format(AT_48K);
-    bench.record(vec![card()]);
-    bench.release(SECOND_BLOCKS);
+    record_second(&bench);
     let mut h = narrow(&bench, Vec::new());
     until_shown(&bench, &mut h, "no gaps");
     hear_recording(&bench, &mut h);
+    until_shown(&bench, &mut h, "0:01");
     assert!(!shows(&h, "lost at"), "nothing was lost");
     picture(&mut h, "state_recording");
 }
@@ -292,12 +305,14 @@ fn a_recording_without_a_loss_says_no_gaps() {
 #[test]
 fn a_gap_says_what_was_lost_and_shows_it_on_the_timeline() {
     let bench = session(calm().with_step(SECOND_BLOCKS / 2, FakeStep::Skip(480)));
-    bench.record(vec![card()]);
-    bench.release(SECOND_BLOCKS);
+    record_second(&bench);
     let mut h = narrow(&bench, Vec::new());
     until_shown(&bench, &mut h, "Gap: 10 ms lost at 0:00.");
     assert!(!shows(&h, "no gaps"), "there is one");
     hear_recording(&bench, &mut h);
+    until_shown(&bench, &mut h, "0:01");
+    // the half before the gap, which the gap closed; the rest waits in memory
+    until_shown(&bench, &mut h, " kB");
     picture(&mut h, "state_gap");
 
     let visible = || block_on(bench.api.view().get(&bench.api.cx())).expect("the view reads").visible;
@@ -311,8 +326,7 @@ fn a_gap_says_what_was_lost_and_shows_it_on_the_timeline() {
 #[test]
 fn an_unplugged_recording_waits_until_stop_waiting() {
     let bench = session(FakeEndpoint::umc202hd());
-    bench.record(vec![card()]);
-    bench.release(SECOND_BLOCKS);
+    record_second(&bench);
     let mut h = narrow(&bench, Vec::new());
     until_shown(&bench, &mut h, "no gaps");
     bench.sound.unplug(UMC202HD_ID).expect("the card is there");
@@ -417,12 +431,12 @@ fn the_set_up_of_a_ready_input_opens_with_its_details() {
 #[test]
 fn the_set_up_of_an_input_that_records_shows_what_is_off() {
     let bench = session(FakeEndpoint::umc202hd());
-    bench.record(vec![card()]);
-    bench.release(SECOND_BLOCKS);
+    record_second(&bench);
     let mut h = narrow(&bench, Vec::new());
     until_shown(&bench, &mut h, "no gaps");
     click_of_card(&bench, &mut h, SET_UP);
     until_shown(&bench, &mut h, DETAILS);
     hear_recording(&bench, &mut h);
+    until_shown(&bench, &mut h, "0:01");
     picture(&mut h, "state_set_up_recording");
 }
