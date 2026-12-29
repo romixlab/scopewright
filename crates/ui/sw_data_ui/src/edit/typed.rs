@@ -48,6 +48,9 @@ impl Default for TypedTable {
     }
 }
 
+/// The label of the field for its name.
+pub(super) const TABLE_NAME: &str = "Name of the table";
+
 /// A table as it is made: what `data.create` takes, and its rows.
 #[derive(Debug, PartialEq)]
 pub(super) struct Made {
@@ -58,7 +61,7 @@ pub(super) struct Made {
 impl TypedTable {
     /// Draws the fields; whether one was changed.
     pub(super) fn ui(&mut self, ui: &mut Ui) -> bool {
-        let mut is_changed = line(ui, "Name of the table", "A / makes a folder: sweeps/efficiency", &mut self.path);
+        let mut is_changed = line(ui, TABLE_NAME, "A / makes a folder: sweeps/efficiency", &mut self.path);
         ui.muted_label("Columns, each with its unit");
         let mut removed = None;
         for (at, column) in self.columns.iter_mut().enumerate() {

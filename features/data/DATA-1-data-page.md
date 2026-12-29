@@ -40,7 +40,8 @@ a double click or Enter opens a script beside the list; a table opens as its plo
 keeps the path: it takes in new rows, and shows what took the entry's place. Import takes a file in as a table (DATA-6), and the
 page picks it. A file opens in its viewer; the address of a link in a note is shown and never opened. New makes a table or a
 note from what is typed in. An entry is renamed, moved into a folder by a / in its name, given a note or removed, each undone
-in one step. A folder is there while an entry lies in it.
+in one step. The form for that comes into sight with the cursor in its first field, however far the details are scrolled. A
+folder is there while an entry lies in it.
 
 A file dropped on the page opens its import window, a folder the one for the files in it. Several files wait on one card: keep
 them all as they are, import them together, look at each, or leave them out. Ctrl+V or Paste takes in a table or a text, a picture, or files copied in a file manager. What is larger than
