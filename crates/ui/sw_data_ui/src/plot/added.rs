@@ -4,6 +4,7 @@ use super::edit::{Change, other};
 use super::menu::{self, LIST, LOOKS, More, WIDTH, choice};
 use super::{PlotView, chart};
 use crate::kind::others::lines;
+use crate::rows;
 use egui::containers::menu::{MenuConfig, SubMenuButton};
 use egui::{DragValue, PopupCloseBehavior, ScrollArea, Ui};
 use eventfull_dataset::{Column, Unit};
@@ -45,6 +46,9 @@ impl PlotView {
 
     /// The buttons for the curves of other tables, and those that lift all curves at once.
     pub(super) fn beside_buttons(&self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) {
+        // it lies in a part of its own, whose text would break into two lines
+        let width = rows::button_text(ui, ADD) + 2.0 * ui.spacing().button_padding.x;
+        rows::make_room(ui, width);
         let off = self.add_off();
         let button = ui.add_enabled_ui(off.is_none(), |ui| {
             let menu = ui.menu_button(ADD, |ui| {
