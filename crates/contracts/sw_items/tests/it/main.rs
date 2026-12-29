@@ -3,6 +3,8 @@
 //! `WW_API_SAVE=1` saves the snapshot of the crate's current version (`just api-save`, after a release's version
 //! bump), then checks.
 
+mod recipe;
+
 use wire_weaver_evolution::{Check, Outcome, SAVE_ENV, unreasoned_message};
 
 /// The crate's own directory.

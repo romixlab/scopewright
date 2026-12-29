@@ -320,6 +320,7 @@ fn fitted() -> RecipeResultOwned {
             marks: few(Vec::new()),
             left_out: Count::new(3),
             limits: few(vec![limit]),
+            band_pairs: few(Vec::new()),
         }]),
     }
 }

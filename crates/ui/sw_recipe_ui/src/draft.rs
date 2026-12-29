@@ -368,6 +368,7 @@ mod tests {
             marks: MaxLen::default(),
             left_out: Count::new(0),
             limits: MaxLen::default(),
+            band_pairs: MaxLen::default(),
         }
     }
 

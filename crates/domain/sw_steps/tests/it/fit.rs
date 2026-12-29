@@ -99,6 +99,21 @@ fn bands_come_with_errors_ratios_and_the_noise_in_words() {
     assert!(!notes.contains("failed") && !notes.contains("did not"), "{notes}");
 }
 
+/// Whoever takes a ratio of two bands later has its error from this.
+#[test]
+fn bands_fitted_together_say_how_their_errors_go_together() {
+    let (x, y) = bands();
+    let made = run_with("fit", &x, &y, &started()).expect("it runs");
+    let fit = direct(&x, &y, |settings| settings);
+    let [pair] = made.findings.band_pairs[..] else {
+        panic!("two bands are one pair: {:?}", made.findings.band_pairs)
+    };
+    assert_eq!((pair.one, pair.other), (0, 1));
+    assert!(pair.area_correlation.is_some() && pair.height_correlation.is_some(), "{pair:?}");
+    assert_eq!(pair.area_correlation, fit.area_correlation(0, 1));
+    assert_eq!(pair.height_correlation, fit.height_correlation(0, 1));
+}
+
 #[test]
 fn a_fit_finds_its_bands_by_itself() {
     let (x, y) = bands();
@@ -140,6 +155,7 @@ fn a_fit_that_does_not_converge_gives_no_errors_and_says_so() {
     assert_eq!(fit.outcome, Outcome::RoundsRanOut);
     same_bits(&numbers(&made, 0, 0), &fit.fitted);
     assert!(made.findings.bands.iter().all(|band| band.place.error.is_none() && band.area.error.is_none()));
+    assert!(made.findings.band_pairs.is_empty(), "nothing is known of errors that are not there");
     let notes = notes(&made);
     assert!(notes.starts_with("failed: The fit did not converge: after 1 round "), "{notes}");
     assert!(!notes.contains("The errors rest on"), "{notes}");

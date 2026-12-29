@@ -1,7 +1,7 @@
 //! How a table came to be that a recipe made, and whether it would come out the same now.
 
 use crate::data;
-use crate::found::{STEP_BYTES_MAX, cut};
+use crate::found::{STEP_BYTES_MAX, cut, put_pairs};
 use crate::run::rows_of;
 use crate::saved::{at, recipe_of, result_of, run_of};
 use eventfull_dataset::{OpenDataset, TableSource as _};
@@ -10,7 +10,7 @@ use serde_json::Value;
 use std::collections::BTreeSet;
 use sw_api_types::DataPathOwned;
 use sw_data_api::{DataError, RECIPE_READS_SHOWN_MAX, RecipeMadeOwned, RecipeReadShownOwned, RecipesErrorOwned};
-use sw_items::recipe::{RecipeOwned, RecipeReadOwned, RecipeResultOwned, RecipeStepOwned};
+use sw_items::recipe::{RecipeOwned, RecipeReadOwned, RecipeResultOwned, RecipeStepDoneOwned, RecipeStepOwned};
 use sw_step_tries::{AnswerRoom, ITEMS_BYTES_MAX, said};
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
@@ -39,10 +39,19 @@ pub fn made(store: &Store, path: &str, from: Option<Index<Item, u32>>) -> Result
     let stale = why_stale(store, path, &result).map(|why| said(&why));
     let count = result.done.len();
     let steps = result.done.into_inner().into_iter().skip(from);
-    let (done, left_out) = room.first(steps.map(|step| cut(step, &mut AnswerRoom::new(STEP_BYTES_MAX))));
+    let (done, left_out) = room.first(steps.map(answered));
     let next = (left_out.get() > 0).then(|| Index::new(u32::try_from(count).unwrap_or(u32::MAX) - left_out.get()));
     let recipe = result.at.map(path_of).transpose()?;
     Ok(RecipeMadeOwned { recipe, reads, stale, done, next })
+}
+
+/// `step` as an answer holds two of them.
+fn answered(mut step: RecipeStepDoneOwned) -> RecipeStepDoneOwned {
+    let mut room = AnswerRoom::new(STEP_BYTES_MAX);
+    let pairs = core::mem::take(&mut step.band_pairs).into_inner();
+    let mut step = cut(step, &mut room);
+    put_pairs(&mut step, pairs, &mut room);
+    step
 }
 
 fn path_of<const A: usize>(path: MaxLen<String, A>) -> Result<DataPathOwned, RecipesErrorOwned> {
