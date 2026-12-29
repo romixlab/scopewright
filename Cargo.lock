@@ -9896,6 +9896,7 @@ name = "sw_recipe_ui"
 version = "0.37.0-beta.2"
 dependencies = [
  "egui",
+ "eventfull_step_api",
  "eventfull_table_api",
  "serde_json",
  "sw_api",
@@ -10583,6 +10584,7 @@ dependencies = [
  "sw_modules",
  "sw_panels",
  "sw_recipe_ui",
+ "sw_recipes",
  "sw_session_host",
  "sw_step_run",
  "sw_ui_testkit",

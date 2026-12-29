@@ -1,8 +1,12 @@
 //! What goes from step to step, and what comes of it.
 
 use super::{RESULT, SAMPLE, SPIKE_ROW, group, input, keep, names, numbers, put_table, ran, recipe, sample, step, store, usual};
+use eventfull_dataset::{TableSource as _, Values};
+use std::sync::Arc;
 use sw_data_api::{RecipesErrorOwned, StepsErrorOwned};
 use sw_items::recipe::{RecipeAboutOwned, RecipeTableOwned};
+use sw_modules::{InUse, Stopping};
+use sw_recipes::Ready;
 
 #[test]
 fn each_step_runs_on_what_the_one_before_made() {
@@ -34,6 +38,29 @@ fn each_step_runs_on_what_the_one_before_made() {
     assert!((fit.bands[0].place.value - super::BAND).abs() < 0.5, "{:?}", fit.bands[0]);
     assert_eq!((fit.bands[0].says_across.as_str(), fit.bands[0].says_of.as_str()), ("x", "y"));
     assert!(made.done.iter().all(|done| !done.says_version.is_empty() && !done.says_settings.is_empty()));
+}
+
+/// The table that a step after them gets is the one they leave on hand, never a list that a step made beside it.
+#[test]
+fn the_table_on_hand_after_the_steps_is_what_the_next_one_gets() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    put_table(&store, SAMPLE, &sample(), false);
+    let ready = Ready::new(&InUse::own(), recipe(vec![step("spikes", "")]), None).expect("in use");
+    let going: Stopping = Arc::new(|| false);
+    let on_hand = ready.on_hand(&store, SAMPLE, &going).expect("it runs");
+    let at = on_hand.columns().find("y").expect("the column keeps its name");
+    let Ok(Values::Numbers(after)) = on_hand.cells(at) else {
+        panic!("y has numbers")
+    };
+    assert_eq!(after.len(), 200);
+    assert!(after[SPIKE_ROW].abs() < 100.0, "no spike: {}", after[SPIKE_ROW]);
+
+    let stopped: Stopping = Arc::new(|| true);
+    assert_eq!(ready.on_hand(&store, SAMPLE, &stopped).expect_err("told to stop"), RecipesErrorOwned::Stopped);
+    let fault = step("spikes", &group("spikes", r#"{"width": "1 row"}"#));
+    let gone = Ready::new(&InUse::own(), recipe(vec![fault]), None).expect("in use");
+    assert!(gone.on_hand(&store, "data/samples/none", &going).is_err(), "no such table");
 }
 
 #[test]

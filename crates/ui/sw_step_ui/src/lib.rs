@@ -4,12 +4,15 @@
 //! - `tables` and `columns`: the tables that go in and which of their columns, proposed by role and kind.
 //! - `run`: the runs on a thread of their own, the newest in the place of the one before.
 //! - `layers`: what came out as columns beside those that went in, by their relation.
-//! - `drawn`: the settings a person draws in the plot.
+//! - `drawn` and `drawings`: the settings a person draws in the plot, their values and their rows.
 //! - `panel`, `inputs` and `found`: the controls beside the plot, the tables among them, and what the step found.
 //! - `tile`, `opened` and `keep`: the view in a tile over an entry of the project, and its result kept there.
+//! - `recipe_plot` and `before`: the plot to draw on in a step of a recipe, and the runs of the steps before it.
 //! - `recipe` and `series`: the panels of a recipe, on one table and on many, in a tile; `entry_tile`: what these tiles do in a frame.
 
+mod before;
 mod columns;
+mod drawings;
 mod drawn;
 mod entry_tile;
 mod found;
@@ -19,26 +22,26 @@ mod layers;
 mod opened;
 mod panel;
 mod recipe;
+mod recipe_plot;
 mod run;
 mod series;
 mod tables;
 mod tile;
 
 use columns::{Choice, Given};
+use drawings::{Drawings, Ground};
 use drawn::Setting;
 use egui::{Layout, Rect, Ui, UiBuilder, vec2};
-use eventfull_dataset::Column;
-use eventfull_dataset_view::Across;
 use eventfull_module_api::GroupValueOwned;
 use eventfull_table_api::{MadeByOwned, NoteOwned};
 use layers::Layers;
-pub use recipe::RecipeWidget;
+pub use recipe::{RecipeWidget, recipe_panel};
 use run::{Done, End, Fault, Question, Runner, Subject};
 pub use series::SeriesWidget;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned};
-use sw_data_ui::{DrawnOn, OpenTable, PlotView, Reader, Reading};
+use sw_data_ui::{OpenTable, PlotView, Reader, Reading};
 use sw_module_form::ModuleForm;
 use sw_modules::StepModule;
 use sw_recipe_ui::TableMenu;
@@ -135,9 +138,7 @@ pub struct StepView {
     form: ModuleForm,
     /// What the form holds, as the module takes it.
     settings: Result<Vec<GroupValueOwned>, String>,
-    drawn: Vec<Setting>,
-    /// The drawn setting whose handles are in the plot.
-    drawing: usize,
+    drawings: Drawings,
     /// Whether a run may start while the pointer is down. On the web a run holds the page, so it waits for the drag's end.
     follows_drag: bool,
     work: Option<Work>,
@@ -161,9 +162,9 @@ impl StepView {
         let info = module.offers.get(step)?.clone();
         let tables = Tables::new(tables);
         let choice = Choice::proposed(&info, &tables);
-        let drawn = Setting::all(&info);
+        let drawings = Drawings::new(&info, Some(0));
         let form = ModuleForm::new(&module.groups, &info.settings);
-        let form = drawn.iter().fold(form, |form, setting| form.drawn(&setting.group, &setting.field));
+        let form = drawings.all.iter().fold(form, |form, setting| form.drawn(&setting.group, &setting.field));
         let given = choice.so_far();
         let layers = Layers::of_first(&tables, &info, &given)?;
         let laid = (tables.all().len() == 1).then_some(given);
@@ -172,8 +173,7 @@ impl StepView {
             subject: Arc::new(Subject { tables, module, info }),
             choice,
             form,
-            drawn,
-            drawing: 0,
+            drawings,
             follows_drag: !cfg!(target_arch = "wasm32"),
             work: None,
             asked: None,
@@ -390,38 +390,12 @@ impl StepView {
         ui.ctx().request_repaint_after(LOOK_AGAIN);
     }
 
-    /// The column that `setting` is drawn along, where one is chosen: that of the first table of its input.
-    fn across(&self, setting: &Setting) -> Option<&Column> {
-        let (input, need) = setting.across;
-        let picks = self.choice.0.get(usize::from(input)).filter(|picks| picks.is_used)?;
-        let picked = picks.tables.first()?;
-        let at = picked.needs.get(usize::from(need))?.first()?;
-        self.subject.tables.get(picked.table)?.source.columns().get(*at).ok()
-    }
-
     /// The plot, with the handles of the drawn setting that is chosen.
     fn plot(&mut self, ui: &mut Ui, plot: &mut PlotView) {
-        let setting = self.drawn.get(self.drawing);
-        let handles = setting.and_then(|setting| self.drawable(setting, plot));
-        plot.draw_on(handles);
-        plot.ui(ui);
-        let drawn = plot.drawn();
-        if let (Some(setting), Some(drawn)) = (setting, drawn) {
-            self.form.set(&setting.group, &setting.field, Some(drawn::to_value(&drawn)));
+        let ground = ground(&self.subject, &self.choice, &self.layers, &self.drawings.all);
+        if self.drawings.plot(ui, &mut self.form, &ground, plot) {
             self.settings = self.form.values();
         }
-    }
-
-    /// `setting` as the plot takes it; `None` where the plot has another axis across, or the setting another unit.
-    fn drawable(&self, setting: &Setting, plot: &PlotView) -> Option<DrawnOn> {
-        let column = self.across(setting)?;
-        let is_across = matches!(&plot.spec()?.across, Across::Column(name) if *name == column.name);
-        let value = setting.read(self.form.value(&setting.group, &setting.field), column.unit.symbol());
-        // another table may have a column of the same name in another unit across the plot
-        let laid = self.layers.table.source.columns();
-        let is_in_unit = laid.find(&column.name).and_then(|at| laid.get(at)).is_ok_and(|laid| laid.unit == column.unit);
-        let fits = is_across && is_in_unit && value.unit() == column.unit.symbol();
-        fits.then_some(DrawnOn { value, items_max: setting.items_max })
     }
 
     /// What is in view, for the caller to keep.
@@ -450,6 +424,22 @@ impl StepView {
             made: Arc::clone(&done.made),
             forewarned: done.forewarned.clone(),
         })
+    }
+}
+
+/// What `settings` are drawn on in the plot of `layers`: each along the column chosen of the first table of its input.
+fn ground<'a>(subject: &'a Subject, choice: &'a Choice, layers: &'a Layers, settings: &[Setting]) -> Ground<'a> {
+    let along = |setting: &Setting| {
+        let (input, need) = setting.across;
+        let picks = choice.0.get(usize::from(input)).filter(|picks| picks.is_used)?;
+        let picked = picks.tables.first()?;
+        let at = picked.needs.get(usize::from(need))?.first()?;
+        subject.tables.get(picked.table)?.source.columns().get(*at).ok()
+    };
+    Ground {
+        along: settings.iter().map(along).collect(),
+        laid: layers.table.source.columns(),
+        unchosen: "Choose the column across to draw it.",
     }
 }
 

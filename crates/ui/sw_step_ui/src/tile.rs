@@ -61,6 +61,8 @@ pub struct StepPanel {
     /// The modules in the list, and when they were asked.
     listed: Option<(f64, Vec<StepModule>)>,
     target: Target,
+    /// The table and the step that `target` is named after.
+    named: Option<(DataPathOwned, String)>,
     keeping: RecipeWork,
     /// The step chosen before the tile opened, until its tables are there.
     chosen: Option<StepName>,
@@ -93,6 +95,7 @@ impl StepPanel {
             modules: Box::new(modules),
             listed: None,
             target: Target::default(),
+            named: None,
             told: None,
             kept: None,
         }
@@ -215,19 +218,32 @@ impl StepPanel {
         let Some(tables) = self.entries.tables() else { return };
         self.view = StepView::new(tables, module, at).map(Box::new);
         (self.told, self.unopened) = (None, None);
-        self.target = self.free_name(&step);
+        self.target = Target::default();
+        self.named = self.entries.first().map(|table| (table.at().path.clone(), step));
+        self.name_result();
     }
 
-    /// The name of the first table with that of the `step` after it, and a number where that is in use.
-    fn free_name(&self, step: &str) -> Target {
-        let Some(table) = self.entries.first() else {
-            return Target::default();
+    /// Has the name of the result follow the first table, once that is another one.
+    fn follow_first(&mut self) {
+        let (Some(first), Some((path, _))) = (self.entries.first(), &mut self.named) else {
+            return;
+        };
+        if *path != first.at().path {
+            *path = first.at().path.clone();
+            self.name_result();
+        }
+    }
+
+    /// Offers a name for the result: that of the first table with the step after it, and a number where that is in use.
+    fn name_result(&mut self) {
+        let (Some(table), Some((_, step))) = (self.entries.first(), &self.named) else {
+            return;
         };
         let store = table.store();
         let first = format!("{} {step}", table.at().path.0.as_str());
         let numbered = (2..NAMES_MAX).map(|number| format!("{first} {number}"));
         let free = core::iter::once(first.clone()).chain(numbered).find(|path| store.path_value(path).is_none());
-        Target::at(&free.unwrap_or(first), false)
+        self.target.follow(&free.unwrap_or(first));
     }
 
     /// The view of the step chosen, under the name for its result.
@@ -238,6 +254,7 @@ impl StepPanel {
         let Some(view) = &mut self.view else { return };
         let wish = view.ui_among(ui, &self.reader, Some(&mut self.menu));
         self.entries.follow(view);
+        self.follow_first();
         match wish {
             Some(StepWish::Keep(made)) => self.keep(&made),
             Some(StepWish::Add { input, path }) => self.entries.add(path, Some(input)),
@@ -285,7 +302,7 @@ impl StepPanel {
     /// Takes the end of the run that keeps a result.
     fn keep_went_on(&mut self, ctx: &egui::Context) {
         let Some(ended) = self.keeping.poll(ctx) else { return };
-        let ended = ended.map_err(|refusal| refusal.why).and_then(kept_at);
+        let ended = ended.map_err(|refusal| refusal.beside(KEEP_AS.replace)).and_then(kept_at);
         if let Ok(path) = &ended {
             self.kept = Some(path.clone());
         }

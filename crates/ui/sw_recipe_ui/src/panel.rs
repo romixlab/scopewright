@@ -1,9 +1,10 @@
 //! The panel of a recipe: what lies at its path, the draft a person changes, and what its tries and runs come to.
 //!
-//! Nothing runs by itself: neither when the panel opens nor when a table or a setting changes. So a program with the network
-//! gets columns only by a click.
+//! Nothing runs by itself: neither when the panel opens nor when a table or a setting changes. Only while a person has the
+//! plot of a step open do the steps before it run for it, and one of a program with the network by a click alone.
 
 use crate::draft::Draft;
+use crate::drawn::DrawnSettings;
 use crate::menu::StepName;
 use crate::read::{self, Lies, Read};
 use crate::series::Series;
@@ -53,6 +54,8 @@ pub struct RecipePanel {
     failed: Option<String>,
     lies: Option<Lies>,
     draft: Draft,
+    /// What draws the settings of a step that a person draws.
+    drawn: Box<dyn DrawnSettings>,
     /// The person changed the draft since it was read or kept.
     is_changed: bool,
     /// Another recipe lies there than the one the person changes.
@@ -78,8 +81,14 @@ pub struct RecipePanel {
 }
 
 impl RecipePanel {
-    /// The recipe at `path` of the project of `api`, with the steps that `modules` has in use.
-    pub fn new(api: Api, modules: impl Fn() -> Vec<StepModule> + Send + 'static, path: DataPathOwned) -> Self {
+    /// The recipe at `path` of the project of `api`, with the steps that `modules` has in use. What a person draws for a step
+    /// is drawn by `drawn`.
+    pub fn new(
+        api: Api,
+        modules: impl Fn() -> Vec<StepModule> + Send + 'static,
+        drawn: Box<dyn DrawnSettings>,
+        path: DataPathOwned,
+    ) -> Self {
         Self {
             feed: sw_panels::following(api.clone(), |kind| matches!(kind, ChangeKind::Data)),
             work: RecipeWork::new(api.clone()),
@@ -90,6 +99,7 @@ impl RecipePanel {
             failed: None,
             lies: None,
             draft: Draft::default(),
+            drawn,
             is_changed: false,
             is_newer: false,
             is_found_old: false,
@@ -185,6 +195,8 @@ impl RecipePanel {
 
     /// Takes the recipe that lies there in the place of the draft.
     fn read_again(&mut self) {
+        // the steps are numbered anew
+        self.drawn.close();
         let recipe = self.lies.as_ref().and_then(Lies::recipe);
         self.draft = recipe.map_or_else(Draft::default, |recipe| Draft::of(recipe, self.in_use()));
         (self.is_changed, self.is_newer, self.told) = (false, false, None);
@@ -210,6 +222,13 @@ impl RecipePanel {
     fn outdated(&mut self) {
         self.is_found_old = self.draft.steps.iter().any(|step| step.found.is_some());
         self.told = None;
+    }
+
+    /// Has the name of the result follow the table that the recipe runs on.
+    fn name_result(&mut self) {
+        if let (Some(lies), Some(on)) = (&self.lies, &self.tables.chosen) {
+            self.result.follow(&result_of(lies, &self.at.path, on));
+        }
     }
 
     /// Adds the step `name` at the end.
@@ -312,7 +331,7 @@ impl RecipePanel {
             },
             Err(refusal) => {
                 let key = refusal.step.and_then(|step| began.get(usize::from(step)).copied());
-                Told::Refused(key, refusal.why)
+                Told::Refused(key, refusal.beside(draw::RESULT.replace))
             }
         });
     }
@@ -376,7 +395,7 @@ impl RecipePanel {
             }
             Some(Ok(Err(refusal))) => {
                 let key = refusal.step.and_then(|step| began.get(usize::from(step)).copied());
-                Some(Told::Refused(key, refusal.why))
+                Some(Told::Refused(key, refusal.beside(draw::RECIPE.replace)))
             }
             Some(Err(failed)) => Some(Told::Refused(None, failed.to_string())),
             None => Some(Told::Refused(None, "the app gave no answer".to_owned())),
@@ -402,6 +421,24 @@ fn names(lies: &Lies, path: &DataPathOwned) -> (Target, Target) {
         Lies::Result(..) => (Target::at(path, false), Target::at(&format!("{path} steps"), false)),
         Lies::Table => (Target::at(&format!("{path} result"), false), Target::at(&format!("{path} steps"), false)),
         Lies::Nothing => (Target::default(), Target::at(path, false)),
+    }
+}
+
+/// The path offered for the result of the recipe that `lies` at `path`, run on the table `on`. The result there keeps its path
+/// on the table it was made of; on another table, what its path has after that of its table stays.
+fn result_of(lies: &Lies, path: &DataPathOwned, on: &DataPathOwned) -> String {
+    let (path, table) = (path.0.as_str(), on.0.as_str());
+    let made_of = match lies {
+        Lies::Result(..) => runs_on(lies, on),
+        Lies::Nothing | Lies::Table | Lies::Recipe(_) => None,
+    };
+    let after = made_of.as_ref().and_then(|made_of| path.strip_prefix(made_of.0.as_str()));
+    if made_of.as_ref() == Some(on) {
+        return path.to_owned();
+    }
+    match after.filter(|after| after.starts_with([' ', '/', '_', '-', '.'])) {
+        Some(after) => format!("{table}{after}"),
+        None => format!("{table} result"),
     }
 }
 

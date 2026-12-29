@@ -131,6 +131,7 @@ fn a_result_is_kept_beside_the_table_and_says_how_it_was_made() {
 
     window.click("Keep");
     assert!(window.has("The result was not kept"), "its name is in use");
+    assert!(window.has("Tick \"Replace\""), "the box the person sees");
     window.click("Replace");
     window.click("Keep");
     assert!(window.has("Kept as data/curve baseline."));
@@ -222,6 +223,18 @@ fn a_table_is_added_from_the_project_and_taken_out() {
     assert!(!window.has("Done."), "two are left");
     let paths: Vec<_> = window.h.state().paths().cloned().collect();
     assert_eq!(paths, [SCANS[0].0, "data/late"].map(|path| at(path).path), "the layout keeps those that are left");
+}
+
+/// The result is named after the first table, also once the one that was first is out.
+#[test]
+fn the_name_of_a_result_follows_the_first_table() {
+    let paths = [SCANS[0], SCANS[1], SCANS[2], ("data/late", "1/cm")];
+    let mut window = Window::on(own(), &paths, |panel| panel);
+    window.click(COMBINE);
+    let name = |window: &Window| window.h.get_by_label("Keep as").value().unwrap_or_default();
+    assert_eq!(name(&window), "scan 1 combine");
+    window.click("Take scan 1 out of Scans");
+    assert_eq!(name(&window), "scan 2 combine");
 }
 
 /// One along another axis is named with the reason; the others stay in the plot and in the list.

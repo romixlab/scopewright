@@ -14,7 +14,7 @@ use ww_si::Count;
 use ww_si::units::Item;
 
 /// What lies at a path.
-enum Lies {
+pub(super) enum Lies {
     Opening,
     Gone,
     /// A grid or a file, on which no step runs.
@@ -22,16 +22,38 @@ enum Lies {
     Table(OpenTable),
 }
 
-/// A path of the tile.
-struct Entry {
-    followed: Followed,
-    lies: Lies,
+/// A path of the project, followed.
+pub(super) struct Entry {
+    pub(super) followed: Followed,
+    pub(super) lies: Lies,
     /// The input that takes the table once it is open, where a person added it in the view.
     input: Option<u16>,
 }
 
 impl Entry {
-    const fn table(&self) -> Option<&OpenTable> {
+    /// What `followed` follows, for the `input` of a view where one asked.
+    pub(super) const fn new(followed: Followed, input: Option<u16>) -> Self {
+        Self { followed, lies: Lies::Opening, input }
+    }
+
+    /// Takes what a look at the path found. Whether something else lies there than before.
+    fn take(&mut self, look: Look) -> bool {
+        self.lies = match look {
+            Look::Same => return false,
+            Look::Gone => Lies::Gone,
+            Look::Other(Opened::Grid(_) | Opened::File(_)) => Lies::NoTable,
+            Look::Other(Opened::Table(rows)) => Lies::Table(OpenTable::new(self.followed.at().clone(), rows)),
+        };
+        true
+    }
+
+    /// Takes what is new at the path; never waits. Whether something else lies there than before.
+    pub(super) fn poll(&mut self, ctx: &egui::Context) -> bool {
+        let looks = self.followed.poll(ctx);
+        looks.into_iter().fold(false, |is_other, look| self.take(look) || is_other)
+    }
+
+    pub(super) const fn table(&self) -> Option<&OpenTable> {
         match &self.lies {
             Lies::Table(table) => Some(table),
             Lies::Opening | Lies::Gone | Lies::NoTable => None,
@@ -39,7 +61,7 @@ impl Entry {
     }
 
     /// Why no step runs on it; `None` where one does.
-    fn off(&self) -> Option<&'static str> {
+    pub(super) fn off(&self) -> Option<&'static str> {
         match &self.lies {
             Lies::Table(_) => None,
             Lies::Opening if self.followed.has_failed() => Some("It could not be read."),
@@ -105,7 +127,7 @@ impl Entries {
             entry.input = input;
         } else if self.all.len() < TABLES_MAX {
             let followed = Followed::new(self.api.clone(), self.reader.clone(), Arc::clone(&self.in_front), path);
-            self.all.push(Entry { followed, lies: Lies::Opening, input });
+            self.all.push(Entry::new(followed, input));
         }
     }
 
@@ -115,13 +137,9 @@ impl Entries {
         let is_alone = self.all.len() == 1;
         for entry in &mut self.all {
             for look in entry.followed.poll(ctx) {
-                entry.lies = match look {
-                    Look::Same => continue,
-                    Look::Gone => Lies::Gone,
-                    Look::Other(Opened::Grid(_) | Opened::File(_)) => Lies::NoTable,
-                    Look::Other(Opened::Table(rows)) => Lies::Table(OpenTable::new(entry.followed.at().clone(), rows)),
-                };
-                tell(entry, view, is_alone);
+                if entry.take(look) {
+                    tell(entry, view, is_alone);
+                }
             }
             // a table that another input has already is open
             if let (Some(input), Some(table), Some(view)) = (entry.input, entry.table().cloned(), view.as_mut()) {

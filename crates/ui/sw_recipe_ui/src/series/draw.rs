@@ -13,7 +13,7 @@ use ve_theme::props::notice;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// The row of the summary's name.
-const SUMMARY: TargetWords = TargetWords {
+pub(super) const SUMMARY: TargetWords = TargetWords {
     label: "Summary as",
     help: "The name of the table with a row for each table. A / makes a folder: series/summary",
     replace: "Replace what is there",
@@ -76,7 +76,7 @@ impl Series {
             });
         });
         if let Some(out) = out {
-            self.tables.retain(|path| *path != out);
+            self.leave_out(&out);
         }
     }
 
@@ -225,6 +225,9 @@ impl Series {
                     .desired_width(NAME_WIDTH);
                 let off = (!self.is_keeping_each).then_some("the results are not kept");
                 let field = ui.add(edit).labelled_by(label.id);
+                if field.changed() {
+                    self.folder.typed();
+                }
                 Tip::new("The folder of the results")
                     .text("Each result lies there under the name of its table.")
                     .off_because(off)

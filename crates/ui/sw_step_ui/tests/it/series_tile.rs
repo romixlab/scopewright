@@ -2,7 +2,7 @@
 //! summary opened again.
 
 use crate::bench::at;
-use crate::recipe_tile::{self, BASELINE, RECIPE};
+use crate::recipe_tile::{self, BASELINE, RECIPE, TALL, panel_of};
 use crate::step_tile::{FRAMES, own, put_scan};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
@@ -12,8 +12,6 @@ use sw_commands::{Commands, SettledTasks};
 use sw_recipe_ui::{RecipePanel, SeriesPanel};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 
-/// Room for the whole panel, so that nothing has to be scrolled to.
-const TALL: egui::Vec2 = egui::vec2(1050.0, 1100.0);
 const SCANS: [&str; 3] = ["data/oven/scan 1", "data/oven/scan 2", "data/oven/scan 3"];
 const SUMMARY: &str = "data/oven/summary";
 
@@ -79,6 +77,7 @@ fn a_recipe_runs_on_each_table_and_the_one_that_fails_is_told() {
 
     click(&mut h, "Run on each");
     assert!(has(&h, "Nothing is kept:"), "a name in use is not taken unasked");
+    assert!(has(&h, "Tick \"Replace what is there\""), "the box the person sees");
 }
 
 #[test]
@@ -124,7 +123,7 @@ fn a_summary_is_run_again_as_it_was_asked_for() {
     drop(h);
 
     let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
-    let panel = RecipePanel::new(commands.caller().promises(runtime), || vec![own()], at(SUMMARY).path);
+    let panel = panel_of((&commands, &tasks), runtime, || vec![own()], SUMMARY);
     let mut h = sw_ui_testkit::settled_with(TALL, (manual, tasks), |panel: &mut RecipePanel, ui| panel.ui(ui), panel);
     ve_theme::setup(&h.ctx);
     h.run_steps(FRAMES);
@@ -134,4 +133,28 @@ fn a_summary_is_run_again_as_it_was_asked_for() {
     click(&mut h, "Run on each");
     assert!(has(&h, "3 tables done"));
     assert_eq!(h.state_mut().take_kept(), Some(at(SUMMARY).path));
+}
+
+/// With the table of another folder left out, the summary and the results go beside the tables that are left.
+#[test]
+fn the_names_of_a_series_follow_the_tables_that_are_left() {
+    let (commands, tasks) = project();
+    let store = commands.captures().store().clone();
+    put_scan(&store, "data/late", ("1/cm", 40));
+    let mut h = panel(&commands, &tasks, &["data/late", SCANS[0], SCANS[1]]);
+    let typed_in = |h: &Harness<'static, SeriesPanel>, label: &str| h.get_by_label(label).value().unwrap_or_default();
+    assert_eq!(typed_in(&h, "Summary as"), "summary");
+    click(&mut h, "Leave data/late out");
+    assert_eq!(typed_in(&h, "Summary as"), "oven/summary");
+    assert_eq!(typed_in(&h, "in the folder"), "oven/results");
+
+    let mut h = panel(&commands, &tasks, &["data/late", SCANS[0], SCANS[1]]);
+    h.get_by_label("Summary as").focus();
+    h.run_steps(2);
+    h.get_by_label("Summary as").type_text("mine");
+    h.run_steps(FRAMES);
+    let typed = typed_in(&h, "Summary as");
+    click(&mut h, "Leave data/late out");
+    assert_eq!(typed_in(&h, "Summary as"), typed, "a name typed stays");
+    assert_eq!(typed_in(&h, "in the folder"), "oven/results", "the other one follows");
 }

@@ -8,14 +8,18 @@ use egui_kittest::kittest::Queryable as _;
 use eventfull_dataset::{OpenDataset, TableSource as _};
 use std::sync::{Arc, Mutex};
 use sw_commands::{Commands, SettledTasks};
+use sw_data_ui::{InFront, Reader};
 use sw_modules::StepModule;
 use sw_recipe_ui::RecipePanel;
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 
-const RESULT: &str = "data/curve result";
+pub(crate) const RESULT: &str = "data/curve result";
 pub(crate) const RECIPE: &str = "data/curve steps";
 const SPIKES: &str = "Take spikes away";
 pub(crate) const BASELINE: &str = "Take the baseline away";
+
+/// Room for a step with its plot, and for all that stands below it.
+pub(crate) const TALL: egui::Vec2 = vec2(1050.0, 1100.0);
 
 pub(crate) struct Window {
     pub(crate) h: Harness<'static, RecipePanel>,
@@ -25,15 +29,36 @@ pub(crate) struct Window {
     modules: Arc<Mutex<Vec<StepModule>>>,
 }
 
+/// The panel of `path` in the project of `commands`, as its tile makes it.
+pub(crate) fn panel_of(
+    (commands, tasks): (&Commands, &Arc<SettledTasks>),
+    runtime: Runtime,
+    modules: impl Fn() -> Vec<StepModule> + Send + 'static,
+    path: &str,
+) -> RecipePanel {
+    let reader = Reader::new(runtime.clone(), tasks.clone());
+    let stores = commands.clone();
+    let in_front = InFront {
+        store: Box::new(move || Arc::clone(stores.captures().store())),
+        moves: Box::new(|| 0),
+    };
+    sw_step_ui::recipe_panel(commands.caller().promises(runtime), reader, in_front, modules, at(path).path)
+}
+
 impl Window {
     /// The panel of `path` in the project of `commands`, with the steps of `modules`.
     fn on(commands: Commands, tasks: Arc<SettledTasks>, path: &str, modules: Vec<StepModule>) -> Self {
+        Self::sized(PAGE, (commands, tasks), path, modules)
+    }
+
+    /// [Self::on] in a window of `size`.
+    fn sized(size: egui::Vec2, (commands, tasks): (Commands, Arc<SettledTasks>), path: &str, modules: Vec<StepModule>) -> Self {
         let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
         let modules = Arc::new(Mutex::new(modules));
         let in_use = Arc::clone(&modules);
         let in_use = move || in_use.lock().expect("one at a time").clone();
-        let panel = RecipePanel::new(commands.caller().promises(runtime), in_use, at(path).path);
-        let mut h = sw_ui_testkit::settled_with(PAGE, (manual, Arc::clone(&tasks)), |panel: &mut RecipePanel, ui| panel.ui(ui), panel);
+        let panel = panel_of((&commands, &tasks), runtime, in_use, path);
+        let mut h = sw_ui_testkit::settled_with(size, (manual, Arc::clone(&tasks)), |panel: &mut RecipePanel, ui| panel.ui(ui), panel);
         ve_theme::setup(&h.ctx);
         h.run_steps(FRAMES);
         Self { h, commands, tasks, modules }
@@ -47,6 +72,26 @@ impl Window {
         Self::on(commands, tasks, CURVE, vec![own()])
     }
 
+    /// [Self::new] in a window with room for the plot of a step.
+    pub(crate) fn tall() -> Self {
+        Self::tall_with(own())
+    }
+
+    /// [Self::tall] with the steps of `module`.
+    pub(crate) fn tall_with(module: StepModule) -> Self {
+        let tasks = Arc::new(SettledTasks::new());
+        let commands = commands(tasks.clone());
+        put_curve(commands.captures().store(), 40);
+        Self::sized(TALL, (commands, tasks), CURVE, vec![module])
+    }
+
+    /// [Self::again] in a window with room for the plot of a step.
+    pub(crate) fn again_tall(self, path: &str) -> Self {
+        let Self { h, commands, tasks, .. } = self;
+        drop(h);
+        Self::sized(TALL, (commands, tasks), path, vec![own()])
+    }
+
     pub(crate) fn click(&mut self, label: &str) {
         self.h.get_by_label(label).click();
         self.h.run_steps(FRAMES);
@@ -58,15 +103,34 @@ impl Window {
         self.click(step);
     }
 
-    fn has(&self, part: &str) -> bool {
+    pub(crate) fn has(&self, part: &str) -> bool {
         self.h.query_all_by_label_contains(part).next().is_some()
     }
 
-    fn is_there(&self, label: &str) -> bool {
+    /// The panel of `path` in the same project, opened anew: it reads what lies there now.
+    pub(crate) fn again(self, path: &str) -> Self {
+        let Self { h, commands, tasks, .. } = self;
+        drop(h);
+        Self::on(commands, tasks, path, vec![own()])
+    }
+
+    /// Has the recipe run on the table at `path`.
+    pub(crate) fn run_on(&mut self, path: &str) {
+        self.h.get_by_label_contains("Runs on: ").click();
+        self.h.run_steps(FRAMES);
+        self.click(path);
+    }
+
+    /// What stands in the field `label`.
+    fn typed_in(&self, label: &str) -> String {
+        self.h.get_by_label(label).value().unwrap_or_default()
+    }
+
+    pub(crate) fn is_there(&self, label: &str) -> bool {
         self.h.query_all_by_label(label).next().is_some()
     }
 
-    fn press(&mut self, pos: egui::Pos2, pressed: bool) {
+    pub(crate) fn press(&mut self, pos: egui::Pos2, pressed: bool) {
         self.h.event(Event::PointerButton {
             pos,
             button: PointerButton::Primary,
@@ -99,6 +163,26 @@ fn steps_are_tried_run_and_kept_and_what_they_found_stands_at_them() {
     window.click("Keep the recipe");
     assert!(window.has(&format!("The recipe is kept as {RECIPE}.")));
     assert!(store.path_value(RECIPE).is_some());
+}
+
+/// The refusal names the box beside the name, never the parameter of the command.
+#[test]
+fn a_name_in_use_is_refused_by_the_box_the_person_sees() {
+    let mut window = Window::new();
+    window.add(BASELINE);
+    for (button, replace) in [
+        ("Run and keep", "Replace the table there"),
+        ("Keep the recipe", "Replace the recipe there"),
+    ] {
+        window.click(button);
+        window.click(button);
+        assert!(window.has("Nothing is kept: the name is in use already."), "{button}");
+        assert!(window.has(&format!("Tick \"{replace}\"")), "{button}");
+        assert!(!window.has("`replace`"), "{button}");
+        window.click(replace);
+        window.click(button);
+        assert!(!window.has("Nothing is kept"), "{button}: the box does what it says");
+    }
 }
 
 #[test]
@@ -185,4 +269,36 @@ fn a_step_of_a_recipe_takes_several_tables() {
     window.click("Take data/scan 2 out of 1. Combine repeated scans");
     window.click("Take data/scan 3 out of 1. Combine repeated scans");
     assert!(!window.has("Takes the columns that suit"), "the table on hand alone goes in again");
+}
+
+/// The result of one table never takes the place of that of another: its name goes with the table.
+#[test]
+fn the_name_of_a_result_follows_the_table_and_one_typed_stays() {
+    const OTHER: &str = "data/scan 2";
+    let mut window = Window::new();
+    let store = window.commands.captures().store().clone();
+    put_scan(&store, OTHER, ("1/cm", 40));
+    window.add(BASELINE);
+    window.click("Run and keep");
+    let first = store.path_value(RESULT).expect("it is kept").runs;
+
+    window = window.again(RESULT);
+    assert_eq!(window.typed_in("Result as"), "curve result", "a result is made again under its own name");
+    window.click("Replace the table there");
+    window.run_on(OTHER);
+    assert_eq!(window.typed_in("Result as"), "scan 2 result");
+    window.click("Run and keep");
+    assert!(window.has("The result is kept as data/scan 2 result."));
+    assert_eq!(store.path_value(RESULT).expect("it is still there").runs, first, "that of the first table stays");
+
+    window.run_on(CURVE);
+    assert_eq!(window.typed_in("Result as"), "curve result");
+    window.h.get_by_label("Result as").focus();
+    window.h.run_steps(2);
+    window.h.get_by_label("Result as").type_text("mine");
+    window.h.run_steps(FRAMES);
+    let typed = window.typed_in("Result as");
+    assert!(typed.contains("mine"), "{typed}");
+    window.run_on(OTHER);
+    assert_eq!(window.typed_in("Result as"), typed);
 }

@@ -9,6 +9,7 @@ use eventfull_core::RunId;
 use eventfull_dataset::{ColumnIndex, Columns, DatasetError, HeldTable, OpenDataset, RowCount, TableSource, Values, scan};
 use eventfull_store::Store;
 use std::sync::Arc;
+use sw_api_types::ActorId;
 use sw_data::tables::data_error;
 use sw_data_api::{
     DataError, RecipeColumnMadeOwned, RecipeTableMadeOwned, RecipeTriedOwned, RecipesErrorOwned, StepsErrorOwned, TRY_ROWS_SHOWN_MAX,
@@ -17,7 +18,7 @@ use sw_data_api::{
 use sw_items::recipe::{RecipeInputOwned, RecipeOwned, RecipeReadOwned, RecipeStepDoneOwned, RecipeTableOwned};
 use sw_modules::{StartedBy, Stopping};
 use sw_step_run::{GoesIn, proposed};
-use sw_step_tries::{AnswerRoom, Done, ITEMS_BYTES_MAX, Over, Room, Tell, first_rows, kind_of, said, suits};
+use sw_step_tries::{AnswerRoom, Caller, Done, ITEMS_BYTES_MAX, Memory, Over, Room, Tell, first_rows, kind_of, said, suits};
 use ww_api::prelude::MaxLen;
 use ww_si::units::{Item, Row};
 use ww_si::{Bytes, Count, Index};
@@ -78,20 +79,7 @@ impl Ready {
     ///
     /// The table cannot be read, or the first step that made nothing.
     pub fn run(&self, runs: &Runs<'_>, stopping: &Stopping, tell: Tell<'_>) -> Result<Ran, RecipesErrorOwned> {
-        let (table, read) = self::read(runs, runs.table, stopping)?;
-        let mut chain = Chain {
-            runs,
-            hand: Hand::new(table),
-            references: Vec::new(),
-            reads: vec![read],
-            units: Vec::new(),
-        };
-        let count = count_of(self.steps.len());
-        let mut done = Vec::with_capacity(self.steps.len());
-        for (at, step) in (0..).map(Index::new).zip(&self.steps) {
-            let tell_all = |own: Done, phase: &'static str| tell(share(at, count, own), phase);
-            done.push(chain.step(step, stopping, &tell_all)?);
-        }
+        let (chain, done) = self.chained(runs, stopping, tell)?;
         let Chain { hand, reads, units, .. } = chain;
         let Hand { table, is_changed, mut beside } = hand;
         // where no step changed the table, its result is what they made, not a copy of it
@@ -109,6 +97,48 @@ impl Ready {
             table,
             beside,
         })
+    }
+
+    /// The table on hand after the steps ran on the table at `table` of `store`: what a step after them gets. Nothing is
+    /// kept. The steps run for the person at the window, until `stopping` says to stop.
+    ///
+    /// It takes as long as the steps do: call it on a thread of its own.
+    ///
+    /// # Errors
+    ///
+    /// The table cannot be read, or the first step that made nothing.
+    pub fn on_hand(&self, store: &Store, table: &str, stopping: &Stopping) -> Result<HeldTable, RecipesErrorOwned> {
+        let person = ActorId(0);
+        let caller = Caller { id: person, counts_to: person, is_person: true };
+        // nobody else counts to this memory, so the limit is that of one try
+        let room = Room::new(&Arc::new(Memory::default()), caller);
+        let runs = Runs { store, table, by: StartedBy::Person, room: &room };
+        let (chain, _) = self.chained(&runs, stopping, &|_, _| {})?;
+        Ok(chain.hand.table)
+    }
+
+    /// The steps after they ran, and what each found.
+    fn chained<'a>(
+        &self,
+        runs: &'a Runs<'a>,
+        stopping: &Stopping,
+        tell: Tell<'_>,
+    ) -> Result<(Chain<'a>, Vec<RecipeStepDoneOwned>), RecipesErrorOwned> {
+        let (table, read) = self::read(runs, runs.table, stopping)?;
+        let mut chain = Chain {
+            runs,
+            hand: Hand::new(table),
+            references: Vec::new(),
+            reads: vec![read],
+            units: Vec::new(),
+        };
+        let count = count_of(self.steps.len());
+        let mut done = Vec::with_capacity(self.steps.len());
+        for (at, step) in (0..).map(Index::new).zip(&self.steps) {
+            let tell_all = |own: Done, phase: &'static str| tell(share(at, count, own), phase);
+            done.push(chain.step(step, stopping, &tell_all)?);
+        }
+        Ok((chain, done))
     }
 }
 

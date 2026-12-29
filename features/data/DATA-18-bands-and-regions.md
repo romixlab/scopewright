@@ -8,11 +8,12 @@ code:
 tests:
   - crates/ui/sw_data_ui/src/plot/drawn
   - crates/ui/sw_data_ui/tests/it/drawn.rs
-related: [DATA-5, DATA-16, DATA-17]
+related: [DATA-5, DATA-16, DATA-17, DATA-20]
 ---
 
 - Handles in a rail along the upper edge of the area, and one for the height of the chosen band. Elsewhere the plot keeps
   pan, box, click and double-click, and the wheel zooms over a handle too.
 - Buttons, a list, fields with the unit of the axis, a context menu, the keyboard, and an undo apart from the project's.
 - What was drawn on an axis of another unit is not drawn, and the plot says why.
-- `PlotView::draw_on` and `PlotView::drawn` serve any setting that says it is drawn.
+- `PlotView::draw_on` and `PlotView::drawn` serve any setting that says it is drawn. `DrawnFields` has the same buttons and
+  fields where there is no plot.

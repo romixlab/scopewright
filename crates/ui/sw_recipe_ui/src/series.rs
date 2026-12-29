@@ -86,10 +86,16 @@ fn folder_of(tables: &[DataPathOwned]) -> String {
     first.filter(|_| is_shared).unwrap_or_else(|| DataRoot::Data.prefix().to_owned())
 }
 
+/// The paths offered for the summary of `tables` and for the folder of their results.
+fn names(tables: &[DataPathOwned]) -> (String, String) {
+    let folder = folder_of(tables);
+    (format!("{folder}summary"), format!("{folder}results"))
+}
+
 impl Series {
     /// A run on `tables` of the project of `api`.
     pub(crate) fn new(api: Api, tables: Vec<DataPathOwned>) -> Self {
-        let folder = folder_of(&tables);
+        let (summary, folder) = names(&tables);
         Self {
             feed: following(&api),
             work: RecipeWork::new(api.clone()),
@@ -100,9 +106,9 @@ impl Series {
             chosen: None,
             steps: Steps::Reading,
             tables,
-            summary: Target::at(&format!("{folder}summary"), false),
+            summary: Target::at(&summary, false),
             is_keeping_each: true,
-            folder: Target::at(&format!("{folder}results"), false),
+            folder: Target::at(&folder, false),
             matching: Matching::default(),
             told: None,
             kept: None,
@@ -114,10 +120,10 @@ impl Series {
     pub(crate) fn again(api: &Api, path: &DataPathOwned, (recipe, made): (&RecipeOwned, &RecipeMadeOwned)) -> Option<Self> {
         let again = Again::of(made.done.iter().next_back()?.says_settings.as_str())?;
         let mut series = Self::new(api.clone(), again.tables);
-        series.summary = Target::at(path.0.as_str(), false);
+        series.summary = Target::at(path.0.as_str(), false).chosen();
         series.is_keeping_each = again.results.is_some();
         if let Some(folder) = again.results {
-            series.folder = Target::at(&folder, false);
+            series.folder = Target::at(&folder, false).chosen();
         }
         series.matching = again.matching;
         series.chosen = Some(match &made.recipe {
@@ -125,6 +131,16 @@ impl Series {
             None => Chosen::Given(recipe.clone()),
         });
         Some(series)
+    }
+
+    /// Leaves the table at `path` out. The names offered follow the tables that are left.
+    fn leave_out(&mut self, path: &DataPathOwned) {
+        self.tables.retain(|table| table != path);
+        if !self.tables.is_empty() {
+            let (summary, folder) = names(&self.tables);
+            self.summary.follow(&summary);
+            self.folder.follow(&folder);
+        }
     }
 
     /// Where a summary was kept since the last call.
@@ -239,7 +255,7 @@ impl Series {
                 Told::Kept(Box::new(kept))
             }
             Ok(_) => Told::Refused("the app did not tell of a summary that is kept.".to_owned()),
-            Err(refusal) => Told::Refused(refusal.why),
+            Err(refusal) => Told::Refused(refusal.beside(draw::SUMMARY.replace)),
         });
     }
 }

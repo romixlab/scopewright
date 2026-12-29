@@ -4,7 +4,9 @@ use core::time::Duration;
 use egui::Ui;
 use sw_api::Caller;
 use sw_api::sw_api_types::DataPathOwned;
-use sw_api::sw_data_api::{NewRecipeRunOwned, NewRecipeSeriesOwned, NewRecipeTryOwned, RecipeAnswerOwned, RecipesErrorOwned};
+use sw_api::sw_data_api::{
+    DataError, NewRecipeRunOwned, NewRecipeSeriesOwned, NewRecipeTryOwned, PathError, RecipeAnswerOwned, RecipesErrorOwned,
+};
 use sw_api::sw_session_api::JobId;
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::Promise;
@@ -22,19 +24,36 @@ pub struct Refusal {
     pub step: Option<u16>,
     /// Why, in a sentence.
     pub why: String,
+    /// Something lies under the name already, and it was not to be replaced.
+    is_name_taken: bool,
 }
 
 impl Refusal {
     /// `why`, which is about no step.
     pub fn new(why: impl Into<String>) -> Self {
-        Self { step: None, why: why.into() }
+        Self { step: None, why: why.into(), is_name_taken: false }
     }
 
     pub(crate) fn of(error: &CallError<RecipesErrorOwned>) -> Self {
         match error {
-            CallError::Api(RecipesErrorOwned::Step { step, why }) => Self { step: Some(step.get()), why: why.to_string() },
+            CallError::Api(RecipesErrorOwned::Step { step, why }) => Self { step: Some(step.get()), ..Self::new(why.to_string()) },
+            CallError::Api(RecipesErrorOwned::Data { why: DataError::Path { why: PathError::Taken } }) => {
+                Self { is_name_taken: true, ..Self::new(error.to_string()) }
+            }
             other => Self::new(other.to_string()),
         }
+    }
+
+    /// Why, for the person at a window whose box `replace` lets a result take the place of what lies there.
+    #[must_use]
+    pub fn beside(self, replace: &str) -> String {
+        if self.is_name_taken {
+            return format!(
+                "the name is in use already. Tick \"{replace}\" to replace what is there, which stays as an older version, or \
+                 give another name."
+            );
+        }
+        self.why
     }
 }
 
@@ -191,4 +210,19 @@ pub fn kept_at(answer: RecipeAnswerOwned) -> Result<DataPathOwned, String> {
     };
     let first = kept.paths.into_inner().into_iter().next();
     first.ok_or_else(|| "the steps made no table to keep".to_owned())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn a_name_in_use_is_told_by_the_box_of_the_window() {
+        let taken = RecipesErrorOwned::Data { why: DataError::Path { why: PathError::Taken } };
+        let told = Refusal::of(&CallError::Api(taken)).beside("Replace the table there");
+        assert!(told.contains("Tick \"Replace the table there\""), "{told}");
+        assert!(!told.contains('`'), "no parameter of a command: {told}");
+        let gone = RecipesErrorOwned::Data { why: DataError::Path { why: PathError::NothingThere } };
+        assert!(Refusal::of(&CallError::Api(gone)).beside("Replace").contains("Nothing lies at that path"));
+    }
 }
