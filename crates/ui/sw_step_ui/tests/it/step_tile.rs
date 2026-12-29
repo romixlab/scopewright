@@ -72,9 +72,14 @@ impl Window {
 
     /// The tile over a table at each of `paths`, its axis in the unit beside it.
     fn on(module: StepModule, paths: &[(&str, &str)], made: impl FnOnce(StepPanel) -> StepPanel) -> Self {
+        Self::among(module, (paths, &[]), made)
+    }
+
+    /// The tile over a table at each of `paths`, in a project that has `others` too.
+    fn among(module: StepModule, (paths, others): (&[(&str, &str)], &[(&str, &str)]), made: impl FnOnce(StepPanel) -> StepPanel) -> Self {
         let tasks = Arc::new(SettledTasks::new());
         let commands = commands(tasks.clone());
-        for (path, unit) in paths {
+        for (path, unit) in paths.iter().chain(others) {
             put_scan(commands.captures().store(), path, (unit, 40));
         }
         let paths = paths.iter().map(|(path, _)| at(path).path).collect();
@@ -203,9 +208,7 @@ fn a_step_that_takes_fewer_tables_is_off() {
 
 #[test]
 fn a_table_is_added_from_the_project_and_taken_out() {
-    let mut window = Window::on(own(), &SCANS[..2], |panel| panel);
-    put_scan(&window.store(), "data/late", ("1/cm", 40));
-    window.moves.fetch_add(1, Ordering::Relaxed);
+    let mut window = Window::among(own(), (&SCANS[..2], &[("data/late", "1/cm")]), |panel| panel);
     window.click(COMBINE);
     assert!(!window.has("Done."), "two are too few");
     window.h.get_by_label_contains("Add a table to Scans").click();
