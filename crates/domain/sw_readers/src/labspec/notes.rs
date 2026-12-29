@@ -6,6 +6,8 @@ use eventfull_reader_module::api::{Extent, LeftOutOwned};
 use eventfull_reader_module::tables::{NoteLevel, NoteOwned, Place, SENTENCE_MAX, sentence};
 use sw_import_labspec::{Cells, CodePage, Date, Field, Spectrum, Step, Table, TableColumn};
 
+use super::Texts;
+
 /// The most steps of the history told, each a note.
 const STEPS_MAX: usize = 500;
 /// The most notes of further texts.
@@ -13,14 +15,14 @@ const TEXT_NOTES_MAX: usize = 200;
 /// The most things named as left out, one by one.
 const LEFT_OUT_NAMED_MAX: usize = 200;
 
-/// The notes of `spectrum` read in `page`, and what of its file is not given: `blank` fields and all else.
-pub(super) fn said(spectrum: &Spectrum, page: CodePage, blank: Vec<LeftOutOwned>) -> (Vec<NoteOwned>, Vec<LeftOutOwned>) {
-    let mut notes = vec![code_page(spectrum.undecided.get(), page)];
+/// The notes of `spectrum`, whose `texts` were read so, and what of its file is not given: `blank` fields and all else.
+pub(super) fn said(spectrum: &Spectrum, texts: &Texts, blank: Vec<LeftOutOwned>) -> (Vec<NoteOwned>, Vec<LeftOutOwned>) {
+    let mut notes = vec![code_page(spectrum.undecided.get(), texts)];
     history(&spectrum.history, &mut notes);
     let (further, mut left_out) = tables(&spectrum.tables);
-    let mut texts = units_of_texts(spectrum);
-    texts.extend(further);
-    more(texts, TEXT_NOTES_MAX, &mut notes, |count| {
+    let mut further_texts = units_of_texts(spectrum);
+    further_texts.extend(further);
+    more(further_texts, TEXT_NOTES_MAX, &mut notes, |count| {
         told(format!("{count} further texts of the file are not listed."))
     });
     let mut all = unknown(spectrum);
@@ -47,18 +49,34 @@ fn told(text: String) -> NoteOwned {
     NoteOwned { level: NoteLevel::Told, place: Place::All, text: sentence(&text) }
 }
 
-/// How many places of the texts would read otherwise in the other code page.
-fn code_page(undecided: u64, page: CodePage) -> NoteOwned {
-    let used = match page {
+const fn named(page: CodePage) -> &'static str {
+    match page {
         CodePage::Windows1251 => "Windows-1251",
         CodePage::Windows1252 => "Windows-1252",
+    }
+}
+
+/// How many places of the texts would read otherwise in the other code page, and what speaks for the one used.
+fn code_page(undecided: u64, texts: &Texts) -> NoteOwned {
+    let speaks_for = texts.letters.page();
+    let why = match speaks_for {
+        _ if undecided == 0 => String::new(),
+        None => " Too few letters of the texts and of the file's name make words to tell which it is.".to_owned(),
+        Some(page) => {
+            let example = texts.letters.words(page).example.as_deref().unwrap_or_default();
+            let but = if page == texts.page { "The" } else { "But the" };
+            let named = named(page);
+            format!(" {but} letters of the texts and of the file's name make words in {named}, such as \"{example}\".")
+        }
     };
+    let used = named(texts.page);
     let text = format!(
         "The texts were read as {used}, which the file does not name. {undecided} places of them would be other characters in \
-         the other code page."
+         the other code page.{why}"
     );
-    let level = if undecided == 0 { NoteLevel::Told } else { NoteLevel::Doubtful };
-    NoteOwned { level, place: Place::All, text }
+    let is_clear = undecided == 0 || speaks_for == Some(texts.page);
+    let level = if is_clear { NoteLevel::Told } else { NoteLevel::Doubtful };
+    NoteOwned { level, place: Place::All, text: sentence(&text) }
 }
 
 /// A note for each step of the history, with its time and settings.

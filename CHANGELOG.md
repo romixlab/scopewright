@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- LabSpec files find their code page by which letters make words, with the reason; in doubt they warn as before (DATA-13).
 - `fields` picks the columns of an answer of `capture.ask`, `bytes` limits its size, and `cursor` goes on (AI-36).
 - `capture.ask` answers `tones`: per step of time the strongest tone and the level in a few bands (AI-36).
 - The update channel `nightly` offers builds of the newest work, started by hand, once a build carries its key (PLAT-84).

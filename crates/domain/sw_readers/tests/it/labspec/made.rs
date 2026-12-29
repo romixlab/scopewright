@@ -159,11 +159,17 @@ struct Settings {
 enum Page {
     Windows1252,
     Windows1251,
+    Automatic,
 }
 
-/// The settings of a request, the texts read as Windows-1251 where `cyrillic`.
-pub fn settings(cyrillic: bool) -> Vec<GroupValueOwned> {
-    let code_page = if cyrillic { Page::Windows1251 } else { Page::Windows1252 };
+/// The settings of a request: the texts read as Windows-1251 where `cyrillic`, and the code page left to the reader where
+/// that is not said.
+pub fn settings(cyrillic: Option<bool>) -> Vec<GroupValueOwned> {
+    let code_page = match cyrillic {
+        Some(true) => Page::Windows1251,
+        Some(false) => Page::Windows1252,
+        None => Page::Automatic,
+    };
     let value = Settings { code_page }.to_ww_bytes_owned().expect("settings as bytes");
     vec![GroupValueOwned { group: "tech.vhrd.scopewright-readers.labspec".to_owned(), value }]
 }

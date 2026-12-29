@@ -15,6 +15,7 @@ pub fn check(file: &[u8]) -> Option<Spectrum> {
     assert_eq!(western.is_ok(), cyrillic.is_ok(), "the code page decides whether a file is read");
     let (western, cyrillic) = (western.ok()?, cyrillic.ok()?);
     assert_eq!(western.undecided, cyrillic.undecided, "the code page changes how many bytes depend on it");
+    assert_eq!(western.letters, cyrillic.letters, "the code page changes the words that tell it");
     if western.undecided.get() == 0 {
         // NaN is not itself, so the text of both is compared
         assert_eq!(

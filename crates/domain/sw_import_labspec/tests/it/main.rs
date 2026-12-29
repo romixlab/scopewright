@@ -173,4 +173,7 @@ fn the_code_page_decides_letters_and_is_counted() {
     assert_eq!((cyrillic.name.as_str(), cyrillic.undecided.get()), ("Проба 5µ", 5));
     assert_eq!(spectrum(&file).name, "Ïðîáà 5µ");
     assert_eq!(spectrum(&File::full()).undecided.get(), 0);
+    assert_eq!(cyrillic.letters.page(), Some(CodePage::Windows1251));
+    assert_eq!(spectrum(&file).letters, cyrillic.letters, "whichever it was read in");
+    assert_eq!(spectrum(&File::full()).letters.page(), None);
 }

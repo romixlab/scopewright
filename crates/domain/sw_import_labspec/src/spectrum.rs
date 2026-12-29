@@ -3,7 +3,7 @@
 use exact_units::Bytes;
 
 use crate::cursor::{Cursor, agrees, size};
-use crate::{CodePage, Field, LabspecError, Settings, Step, Table, history, settings};
+use crate::{CodePage, Field, LabspecError, Letters, Settings, Step, Table, history, settings};
 
 /// The largest file read. A curve takes 64 KiB at most; the rest is room for blocks nobody knows yet.
 pub const FILE_MAX: Bytes<u64> = Bytes::new(4 << 20);
@@ -79,6 +79,8 @@ pub struct Spectrum {
     pub unknown: Vec<Unknown>,
     /// The bytes of all texts that are another character in another [CodePage]. With none, the choice does not matter.
     pub undecided: Bytes<u64>,
+    /// The words of all texts in either [CodePage], which tell the page. They are the same whichever was read in.
+    pub letters: Letters,
 }
 
 impl Spectrum {
@@ -120,6 +122,7 @@ pub fn read(file: &[u8], page: CodePage) -> Result<Spectrum, LabspecError> {
         blocks,
         unknown,
         undecided: from.undecided,
+        letters: from.letters,
     })
 }
 

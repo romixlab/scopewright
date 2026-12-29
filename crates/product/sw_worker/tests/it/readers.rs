@@ -104,7 +104,7 @@ fn with(module: &str, reader: &str, settings: Vec<GroupValueOwned>) -> ReadAs {
 }
 
 fn labspec() -> ReadAs {
-    with(sw_readers::MODULE, "labspec-ngs", settings(false))
+    with(sw_readers::MODULE, "labspec-ngs", settings(Some(false)))
 }
 
 /// The cells of the first part of `file`, a good one, read by the program at `program`.
