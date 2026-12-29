@@ -169,6 +169,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_pcap`](crates/domain/sw_pcap) | domain | pcap and pcapng files read into a track of frames |
 | [`sw_pictures`](crates/domain/sw_pictures) | domain | Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes |
 | [`sw_places`](crates/domain/sw_places) | domain | The places of data outside a project: what this PC keeps for every project, the folders and projects attached, and copies to and from a project |
+| [`sw_plot_curves`](crates/domain/sw_plot_curves) | domain | The curves of other tables in a plot, the scale and the shift of each curve, and the plot as a layout keeps it |
 | [`sw_portwright`](crates/domain/sw_portwright) | domain | Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers |
 | [`sw_portwright_farm`](crates/domain/sw_portwright_farm) | domain | Many Portwright dongles at a glance: which there are, how each stands, and what one button did to several |
 | [`sw_portwright_update`](crates/domain/sw_portwright_update) | domain | Updates the firmware of a Portwright over USB with Portwright's own update code; empty on the web |

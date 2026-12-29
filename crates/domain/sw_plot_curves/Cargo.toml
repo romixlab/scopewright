@@ -1,0 +1,25 @@
+[package]
+name = "sw_plot_curves"
+description = "The curves of other tables in a plot, the scale and the shift of each curve, and the plot as a layout keeps it"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the tables that are laid into one plot
+eventfull_dataset = { workspace = true }
+# what a plot shows
+eventfull_dataset_view = { workspace = true }
+# a kept plot is a JSON document
+serde = { workspace = true }
+serde_json = { workspace = true }
+
+[dev-dependencies]
+eventfull_dataset = { workspace = true, features = ["fakes"] }
+
+[lints]
+workspace = true

@@ -7887,10 +7887,12 @@ dependencies = [
 name = "sw_chart_tables"
 version = "0.37.0-beta.2"
 dependencies = [
+ "eventfull_core",
  "eventfull_dataset",
  "eventfull_store",
  "serde_json",
  "ve_chart_doc",
+ "ww_si",
 ]
 
 [[package]]
@@ -9612,6 +9614,16 @@ dependencies = [
  "ww_api",
  "ww_si",
  "ww_version",
+]
+
+[[package]]
+name = "sw_plot_curves"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_dataset",
+ "eventfull_dataset_view",
+ "serde",
+ "serde_json",
 ]
 
 [[package]]
