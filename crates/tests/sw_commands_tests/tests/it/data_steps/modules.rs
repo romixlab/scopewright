@@ -150,6 +150,7 @@ fn findings() -> FindingsOwned {
             height: one,
             area: one,
         }],
+        band_pairs: vec![],
         marks: vec![MarkOwned { across: ACROSS, name: POSES.into(), at: MarkAt::Point(1.0) }],
         figures: vec![FigureOwned {
             name: POSES.into(),

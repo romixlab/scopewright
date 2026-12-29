@@ -49,7 +49,9 @@ related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, DATA-18, AI-41]
 - Done: `data.recipes.run_each` runs a recipe on up to 256 tables, each by itself, as one job. One that fails stops no other, and a stop keeps those that are done.
 - Done: it makes one table with a row for each: the name, the conditions that differ, and place, width, height and area of each band with their errors.
 - Done: bands are the same one in all tables by the place asked for, or by lying within a tolerance. A band a table lacks is a missing cell, never 0.
-- Done: the heights and areas of the bands over those of one band. Bands of different steps carry both errors over as independent; bands of one step give a ratio without an error. The column Notes of the row says why, so an exported CSV does too.
+- Done: the heights and areas of the bands over those of one band. Bands of different steps carry both errors over as independent. Bands of one fit have the error that the fit gives, from how their errors correlate. Where a step does not tell that, the ratio has no error, and the column Notes of the row says why, so an exported CSV does too.
+- Done: the result of a step keeps how the errors of every two of its bands correlate. A result stored before that opens and counts as unknown.
+- Done: each ratio stands once in the summary. The column of the step ("Area of band 2 over band 1") goes where that of the summary ("D over G, area") has the same numbers and lacks no error.
 - Done: a limit has a column of its own. What failed or is in doubt stands in the column Notes beside the name, in the words of the step.
 - Done: what a step marked, such as the spikes it took out, is one count for each row. Each single one with its height stands in
   the result of its table, and the note of the summary says so.
@@ -59,7 +61,6 @@ related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, DATA-18, AI-41]
 - Done: "Run a recipe on each" on the Data page opens a tile over the tables picked: the recipe, the bands, the tolerance, the band for ratios and the names.
 - Done: the tile has one progress and a stop, and lists what became of each table, those that failed first.
 - Done: "Open its recipe" at a summary opens that run again with all it was asked for. The record leaves the list of tables out where it is too long.
-- Left: the errors of the ratios of bands that one step fitted together: no step gives yet how their errors go together.
 - Left: a step of one's own as a script, in the same menu.
 - Left: a recipe kept on this PC, for every project (DATA-8).
 - Left: a table over 64 MiB in memory.

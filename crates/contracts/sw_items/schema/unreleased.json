@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "sw_items",
   "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the tapes of a project, the recipes of derived tracks, the I2C transactions the app sent, what a sound file said of itself.",
-  "wire": "w1.23",
+  "wire": "w1.24",
   "items": {
     "sw_items::act::Act": {
       "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
@@ -3335,10 +3335,26 @@
         },
         "left_out": {
           "type": "string",
-          "description": "How many of all these are not kept here. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "description": "How many of all these and of the limits are not kept here. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
           "x-quantity": "fixed",
           "x-unit": "item",
           "x-storage": "u32"
+        },
+        "limits": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeLimit"
+          },
+          "maxItems": 100,
+          "description": "What was looked for and did not show; empty up to `w1.19`."
+        },
+        "band_pairs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RecipeBandPair"
+          },
+          "maxItems": 4950,
+          "description": "How the errors of two of the bands go together, each pair once; empty up to `w1.23`. Of a pair that is not here it is not known, and an answer leaves out those it has no room for."
         }
       },
       "required": [
@@ -3541,6 +3557,57 @@
       "description": "A number and how far it may be off.",
       "title": "RecipeMeasure"
     },
+    "RecipeLimit": {
+      "type": "object",
+      "properties": {
+        "says_name": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "What it is. At most 255 bytes of UTF-8."
+        },
+        "says_unit": {
+          "type": "string",
+          "maxLength": 255,
+          "description": "Its unit; empty for none. At most 255 bytes of UTF-8."
+        },
+        "about": {
+          "$ref": "#/$defs/RecipeAbout",
+          "description": "What it is about."
+        },
+        "at_most": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The number is at most this. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "confidence": {
+          "type": "string",
+          "description": "The chance that this is so. A quantity of Ratio, written as text with its unit: `5 ppm`, in whole ppm (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ppm.",
+          "x-quantity": "fixed",
+          "x-unit": "ppm",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "says_name",
+        "says_unit",
+        "about",
+        "at_most",
+        "confidence"
+      ],
+      "additionalProperties": false,
+      "description": "The greatest a number can be that was looked for and did not show. The number is not known: it is no figure of 0.",
+      "title": "RecipeLimit"
+    },
     "RecipeBand": {
       "type": "object",
       "properties": {
@@ -3588,6 +3655,76 @@
       "additionalProperties": false,
       "description": "A band a step found.",
       "title": "RecipeBand"
+    },
+    "RecipeBandPair": {
+      "type": "object",
+      "properties": {
+        "one": {
+          "type": "string",
+          "description": "One of the bands, by its place among those of the step. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        },
+        "other": {
+          "type": "string",
+          "description": "The other, which comes after it. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 65535). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        },
+        "area_correlation": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "The correlation of their areas, -1 to 1; `None` where it is not known."
+        },
+        "height_correlation": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          ],
+          "description": "The correlation of their heights, -1 to 1; `None` where it is not known."
+        }
+      },
+      "required": [
+        "one",
+        "other"
+      ],
+      "additionalProperties": false,
+      "description": "How the errors of two bands that a step fitted together go together. A correlation times both errors is their covariance.",
+      "title": "RecipeBandPair"
     },
     "RecipeMark": {
       "type": "object",

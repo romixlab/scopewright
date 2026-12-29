@@ -336,8 +336,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - On the Data page, Rename or move scrolls to its form and puts the cursor in it (DATA-1).
 - A project opened from the command line no longer shows that keeping a tab on the empty one failed (PLAT-8).
 - Notices about a project's tab say "session 1", no longer "session session 1" (PLAT-8).
-- The summary of many tables gives no error for a ratio of bands fitted together: it was too small (DATA-20).
+- The summary of many tables gives a ratio of bands fitted together its right error: it was too small (DATA-20).
 - Notes in the summary of many tables say why a ratio has no error, also in its CSV (DATA-20).
+- The summary of many tables has each ratio once: the step's own column goes where it says no more (DATA-20).
 - A project that was closed on another PC opens with the last bytes of its recordings (PLAT-8).
 - A logout or an ended display server is not told as a crash; the next start says it plainly (PLAT-85).
 - What the next start says of an ended desktop stays until read, and offers to open what was open (PLAT-85).

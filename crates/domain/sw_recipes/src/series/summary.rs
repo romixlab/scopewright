@@ -2,6 +2,7 @@
 
 use super::columns::Gathered;
 use super::matched::{Group, Matched};
+use super::ratios::{ONE_FIT, Of, Pair, named, says_as_much, times};
 use super::sample::{About, BandFound, Sample};
 use eventfull_dataset::{Column, ColumnKind, Condition, ConditionValue, Conditions, DatasetError, HeldTable, NAME_BYTES_MAX, Role, Unit};
 use std::collections::BTreeSet;
@@ -18,11 +19,6 @@ pub(crate) const NOTES: &str = "Notes";
 pub(crate) const TOLERANCE: &str = "Band tolerance";
 /// The condition with the band that ratios are to.
 pub(crate) const RATIOS_TO: &str = "Ratios to";
-/// Why the ratio of two bands of one step has no error.
-const ONE_FIT: &str = "Ratios of two bands that one step found have no error here: fitted together, their errors depend on each \
-                       other. The step's own ratios have the right one.";
-/// Why the ratio of two bands of different steps has no error.
-const NO_OWN_ERROR: &str = "A ratio has no error where one of its two bands has none.";
 /// What is told where marks are counted.
 const SINGLE_MARKS: &str = "What a step marked is counted in each row. Each mark with its numbers stands in the result of its table; \
                             where the results are not kept, run the recipe on that table alone to see them.";
@@ -53,6 +49,8 @@ struct Making<'a> {
     samples: &'a [Sample],
     matched: Matched,
     gathered: Gathered,
+    /// Which groups have columns with their ratios, and over which group each.
+    over: Vec<(usize, usize)>,
     told: Vec<String>,
     /// The notes of each row beside those of its table.
     notes: Vec<Vec<String>>,
@@ -73,6 +71,7 @@ pub(crate) fn summary(samples: &[Sample], how: &RecipeMatchingOwned) -> Result<S
         samples,
         matched,
         gathered: Gathered::keeping(&[TABLE, NOTES]),
+        over: Vec::new(),
         told: Vec::new(),
         notes,
     };
@@ -114,54 +113,6 @@ fn labels(samples: &[Sample]) -> Vec<String> {
     } else {
         samples.iter().map(|sample| sample.table.clone()).collect()
     }
-}
-
-/// `number` times `factor`.
-fn times(number: RecipeMeasure, factor: f64) -> RecipeMeasure {
-    RecipeMeasure {
-        value: number.value * factor,
-        error: number.error.map(|error| (error * factor).abs()),
-    }
-}
-
-/// Whether one step found both bands. It may have fitted them together, and no step tells how their errors go together.
-fn is_of_one_step(a: &BandFound, b: &BandFound) -> bool {
-    a.at.step == b.at.step
-}
-
-/// `number` without its error.
-const fn bare(number: RecipeMeasure) -> RecipeMeasure {
-    RecipeMeasure { value: number.value, error: None }
-}
-
-/// The ratio of two numbers of the bands `a` and `b`: without an error where [one step](is_of_one_step) found both.
-fn ratio_of(a: &BandFound, b: &BandFound, (of_a, of_b): (RecipeMeasure, RecipeMeasure)) -> Option<RecipeMeasure> {
-    let ratio = ratio(of_a, of_b)?;
-    Some(if is_of_one_step(a, b) { bare(ratio) } else { ratio })
-}
-
-/// `a` over `b` with the errors of both carried over, taken as independent of each other; `None` over 0.
-fn ratio(a: RecipeMeasure, b: RecipeMeasure) -> Option<RecipeMeasure> {
-    let value = a.value / b.value;
-    let error = a.error.zip(b.error).map(|(of_a, of_b)| of_a.hypot(value * of_b) / b.value.abs());
-    value.is_finite().then_some(RecipeMeasure { value, error })
-}
-
-fn ratio_of_heights(a: &BandFound, b: &BandFound) -> Option<RecipeMeasure> {
-    let up = a.units.up.factor_to(&b.units.up)?;
-    ratio_of(a, b, (times(a.band.height, up), b.band.height))
-}
-
-fn ratio_of_areas(a: &BandFound, b: &BandFound) -> Option<RecipeMeasure> {
-    let both = a.units.up.factor_to(&b.units.up)? * a.units.across.factor_to(&b.units.across)?;
-    ratio_of(a, b, (times(a.band.area, both), b.band.area))
-}
-
-/// Why a ratio of the bands `a` and `b` has no error; `None` where each has one, or where there is no ratio.
-fn why_no_error(a: &BandFound, b: &BandFound) -> Option<&'static str> {
-    let ratios = [ratio_of_heights(a, b), ratio_of_areas(a, b)];
-    let is_bare = ratios.iter().flatten().any(|ratio| ratio.error.is_none());
-    is_bare.then_some(if is_of_one_step(a, b) { ONE_FIT } else { NO_OWN_ERROR })
 }
 
 /// Whether `name` tells a band by its number: `Height of band 2 over band 1`.
@@ -297,46 +248,49 @@ impl Making<'_> {
         let place = how.ratios_to?;
         let groups = &self.matched.groups;
         let off = |group: &Group| (group.place - place).abs();
-        let (mut over, mut has_bare, mut has_errors) = (None, false, false);
+        let (mut over, mut has_independent) = (None, false);
         // each reason once in a row, however many of its ratios it is of
-        let mut reasons = vec![BTreeSet::new(); self.samples.len()];
-        for group in groups {
-            let same = groups.iter().filter(|other| other.of == group.of && off(other) <= self.matched.tolerance);
-            let Some(to) = same.min_by(|a, b| off(a).total_cmp(&off(b))) else {
+        let mut reasons: Vec<BTreeSet<&'static str>> = vec![BTreeSet::new(); self.samples.len()];
+        for (top, group) in groups.iter().enumerate() {
+            let same = groups.iter().enumerate();
+            let same = same.filter(|(_, other)| other.of == group.of && off(other) <= self.matched.tolerance);
+            let Some((bottom, to)) = same.min_by(|(_, a), (_, b)| off(a).total_cmp(&off(b))) else {
                 continue;
             };
             over.get_or_insert_with(|| to.name.clone());
             if to.name == group.name {
                 continue;
             }
-            let bands = || group.bands.iter().zip(&to.bands).map(|(a, b)| a.as_ref().zip(b.as_ref()));
-            for (both, reasons) in bands().zip(&mut reasons) {
-                let Some((a, b)) = both else { continue };
-                *(if is_of_one_step(a, b) { &mut has_bare } else { &mut has_errors }) = true;
-                reasons.extend(why_no_error(a, b));
+            let bands = group.bands.iter().zip(&to.bands).zip(self.samples);
+            let pairs: Vec<Option<Pair<'_>>> = bands.map(|((a, b), sample)| Some(Pair::of(sample, a.as_ref()?, b.as_ref()?))).collect();
+            for (pair, reasons) in pairs.iter().zip(&mut reasons).filter_map(|(pair, reasons)| Some((pair.as_ref()?, reasons))) {
+                has_independent |= pair.is_of_two_steps();
+                reasons.extend(pair.why_no_error());
             }
-            let heights: Vec<_> = bands().map(|both| both.and_then(|(a, b)| ratio_of_heights(a, b))).collect();
-            let areas: Vec<_> = bands().map(|both| both.and_then(|(a, b)| ratio_of_areas(a, b))).collect();
+            let ratios = |of: Of| pairs.iter().map(|pair| pair.as_ref()?.ratio(of)).collect::<Vec<_>>();
             let name = format!("{} over {}", group.name, to.name);
-            self.gathered.add_measures(&format!("{name}, height"), &Unit::none(), &heights);
-            self.gathered.add_measures(&format!("{name}, area"), &Unit::none(), &areas);
+            self.gathered.add_measures(&format!("{name}, height"), &Unit::none(), &ratios(Of::Heights));
+            self.gathered.add_measures(&format!("{name}, area"), &Unit::none(), &ratios(Of::Areas));
+            self.over.push((top, bottom));
         }
+        let has_unknown = reasons.iter().any(|reasons| reasons.contains(&ONE_FIT));
         for (notes, reasons) in self.notes.iter_mut().zip(reasons) {
             notes.extend(reasons.into_iter().map(str::to_owned));
         }
         if over.is_none() {
             self.told.push(format!("No band lies at {} to take ratios to.", self.matched.told(place)));
         }
-        self.tell_ratios(has_bare, has_errors);
+        self.tell_ratios(has_unknown, has_independent);
         over
     }
 
-    /// Tells what the errors of the ratios are: `has_bare` where one step found both bands, `has_errors` where two did.
-    fn tell_ratios(&mut self, has_bare: bool, has_errors: bool) {
-        if has_bare {
+    /// Tells what the errors of the ratios are: `has_unknown` where one lacks because nobody said how those of its bands go
+    /// together, `has_independent` where two steps found the bands.
+    fn tell_ratios(&mut self, has_unknown: bool, has_independent: bool) {
+        if has_unknown {
             self.told.push(ONE_FIT.to_owned());
         }
-        if has_errors {
+        if has_independent {
             self.told
                 .push("The errors of ratios of bands of different steps take the two as independent of each other.".to_owned());
         }
@@ -371,7 +325,15 @@ impl Making<'_> {
                 ));
             }
         }
+        self.figure_columns(coming);
+    }
+
+    /// Adds a column for each figure among `coming`, but for ratios of bands that have a column of their own already.
+    fn figure_columns(&mut self, coming: Vec<Coming>) {
         for numbers in self.sorted(coming, "figures") {
+            if self.is_there_as_ratio(&numbers) {
+                continue;
+            }
             let name = self.name_of(&numbers);
             if numbers.cells.iter().flatten().any(|number| number.error.is_some()) {
                 self.gathered.add_measures(&name, &numbers.unit, &numbers.cells);
@@ -380,6 +342,32 @@ impl Making<'_> {
                 self.gathered.add_numbers(&name, &numbers.unit, Role::Measured, &cells);
             }
         }
+    }
+
+    /// Whether the columns of [ratios](Self::ratios) say all that `numbers` do: the same ratio in every table, with an error
+    /// wherever these have one.
+    fn is_there_as_ratio(&self, numbers: &Numbers) -> bool {
+        let Some(ratio) = named(&numbers.name).filter(|_| numbers.about == Told::All) else {
+            return false;
+        };
+        let mut cells = numbers.cells.iter().enumerate().filter_map(|(table, cell)| Some((table, (*cell)?)));
+        cells.all(|(table, cell)| {
+            let own = self.own_ratio(table, numbers.step, ratio);
+            own.is_some_and(|own| says_as_much(own, cell))
+        })
+    }
+
+    /// The ratio of the bands called `a` and `b` that `step` found in the table `table`, where the summary has a column with it.
+    fn own_ratio(&self, table: usize, step: Index<Item, u16>, (of, a, b): (Of, &str, &str)) -> Option<RecipeMeasure> {
+        let sample = self.samples.get(table)?;
+        let mut its = sample.bands.iter().filter(|found| found.at.step == step);
+        let a = its.clone().find(|found| found.band.says_name.as_str().eq_ignore_ascii_case(a))?;
+        let b = its.find(|found| found.band.says_name.as_str().eq_ignore_ascii_case(b))?;
+        // the group may have the band of a later step
+        let is_in =
+            |group: usize, found: &BandFound| self.matched.groups[group].bands[table].as_ref().is_some_and(|own| own.at == found.at);
+        let is_there = self.over.iter().any(|(top, bottom)| is_in(*top, a) && is_in(*bottom, b));
+        is_there.then(|| Pair::of(sample, a, b).ratio(of)).flatten()
     }
 
     /// Adds a column for each limit: the most a number can be is no value of it.

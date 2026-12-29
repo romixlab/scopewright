@@ -1,7 +1,7 @@
 //! Bands of several tables matched, and the summary of them, on numbers made up by hand.
 
 use super::marks::MarksFound;
-use super::sample::{About, BandAt, BandFound, FigureFound, LimitFound, Note, Sample};
+use super::sample::{About, BandAt, BandFound, Correlations, FigureFound, LimitFound, Note, Sample};
 use super::series_paths;
 use super::summary::{NOTES, RATIOS_TO, Summary, TABLE, TOLERANCE, summary};
 use crate::found::BandUnits;
@@ -130,8 +130,9 @@ fn three_of_two_steps() -> Vec<Sample> {
     samples
 }
 
+/// As in a result that an earlier version stored: it has no pairs of bands.
 #[test]
-fn a_ratio_of_bands_fitted_together_has_no_error() {
+fn a_ratio_of_bands_fitted_together_has_no_error_where_nothing_is_told_of_them() {
     let made = made(&three(), &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));
     near(&numbers(&made, "D over G, height"), &[Some(0.5), None, Some(0.5)]);
     near(&numbers(&made, "D over G, height error"), &[None, None, None]);
@@ -147,6 +148,115 @@ fn a_ratio_of_bands_fitted_together_has_no_error() {
     assert_eq!(made.has_notes, [true, false, true]);
     assert!(made.told.iter().any(|told| told.contains("fitted together")), "{:?}", made.told);
     assert!(!made.told.iter().any(|told| told.contains("independent")), "{:?}", made.told);
+}
+
+/// Tells how the errors of the first two bands of [STEP] correlate in `sample`.
+fn correlate(sample: &mut Sample, heights: Option<f64>, areas: Option<f64>) {
+    let pair = [0, 1].map(|band| BandAt { step: STEP, band: Index::new(band) });
+    sample.correlations.insert(pair, Correlations { heights, areas });
+}
+
+/// The error of `ratio` of two numbers with these shares of error that correlate so.
+fn error_of(ratio: f64, [a, b]: [f64; 2], correlation: f64) -> Option<f64> {
+    Some(ratio * (a * a + b * b - 2.0 * correlation * a * b).sqrt())
+}
+
+#[test]
+fn a_ratio_of_bands_fitted_together_has_the_error_that_their_correlation_gives() {
+    let mut samples = three();
+    correlate(&mut samples[0], Some(-0.5), Some(0.8));
+    correlate(&mut samples[2], Some(0.8), Some(-0.5));
+    let how = asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0));
+    let first = made(&samples, &how);
+    near(&numbers(&first, "D over G, height"), &[Some(0.5), None, Some(0.5)]);
+    let heights = [error_of(0.5, [0.1, 8.0 / 60.0], -0.5), None, error_of(0.5, [0.1, 0.1], 0.8)];
+    near(&numbers(&first, "D over G, height error"), &heights);
+    near(&numbers(&first, "D over G, area"), &[Some(0.75), None, Some(2.0)]);
+    let areas = [error_of(0.75, [0.1, 0.05], 0.8), None, error_of(2.0, [0.1, 0.1], -0.5)];
+    near(&numbers(&first, "D over G, area error"), &areas);
+    assert_eq!(texts(&first, NOTES), [None, None, None], "each ratio has its error");
+    assert!(
+        !first.told.iter().any(|told| told.contains("fitted together") || told.contains("independent")),
+        "{:?}",
+        first.told
+    );
+
+    // the same pair the other way round
+    let turned = made(&samples, &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1350.0)));
+    let heights = [error_of(2.0, [0.1, 8.0 / 60.0], -0.5), None, error_of(2.0, [0.1, 0.1], 0.8)];
+    near(&numbers(&turned, "G over D, height error"), &heights);
+}
+
+#[test]
+fn a_correlation_known_of_the_areas_alone_gives_no_error_to_the_heights() {
+    let mut samples = three();
+    correlate(&mut samples[0], None, Some(0.8));
+    let made = made(&samples[..1], &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));
+    near(&numbers(&made, "D over G, area error"), &[error_of(0.75, [0.1, 0.05], 0.8)]);
+    near(&numbers(&made, "D over G, height error"), &[None]);
+    assert!(texts(&made, NOTES)[0].as_deref().is_some_and(|note| note.contains("fitted together")));
+}
+
+/// The two numbers rise and fall as one, so their ratio is exact.
+#[test]
+fn an_error_that_rounding_would_take_below_0_is_0() {
+    let (a, b) = ((8.7, 1.566), (4.7, 0.846));
+    let share = [a.1 / a.0, b.1 / b.0];
+    assert!(error_of(a.0 / b.0, share, 1.0).is_some_and(f64::is_nan), "taken as it is written, there is no root");
+    let mut samples = vec![sample("a", 300.0, vec![band(0, 1350.0, a, a), band(1, 1580.0, b, b)])];
+    correlate(&mut samples[0], Some(1.0), Some(1.0));
+    let made = made(&samples, &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));
+    near(&numbers(&made, "D over G, height error"), &[Some(0.0)]);
+    near(&numbers(&made, "D over G, area error"), &[Some(0.0)]);
+    assert_eq!(texts(&made, NOTES), [None]);
+}
+
+/// [three], its bands named and with the ratio of their areas as the step itself gives it.
+fn three_with_ratios() -> Vec<Sample> {
+    let mut samples = three();
+    for sample in &mut samples {
+        for (found, name) in sample.bands.iter_mut().zip(["Band 1", "Band 2"]) {
+            found.band.says_name = said(name);
+        }
+    }
+    let ratio = |name: &str, number| FigureFound {
+        step: STEP,
+        name: name.to_owned(),
+        about: About::All,
+        unit: Unit::none(),
+        number,
+    };
+    samples[0].figures.push(ratio("Area of band 1 over band 2", measure(0.75, 0.2)));
+    samples[2].figures.push(ratio("Area of band 1 over band 2", measure(2.0, 0.4)));
+    samples[2].figures.push(ratio("Area of band 2 over band 1", measure(0.5, 0.1)));
+    samples
+}
+
+#[test]
+fn a_ratio_that_the_step_gives_too_stands_once() {
+    let mut samples = three_with_ratios();
+    correlate(&mut samples[0], Some(0.1), Some(0.1));
+    correlate(&mut samples[2], Some(0.1), Some(0.1));
+    let both = asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0));
+    let once = made(&samples, &both);
+    assert!(!names(&once).contains(&"Area of band 1 over band 2"), "{:?}", names(&once));
+    near(&numbers(&once, "D over G, area"), &[Some(0.75), None, Some(2.0)]);
+    // over the other band it is another number
+    near(&numbers(&once, "Area of band 2 over band 1"), &[None, None, Some(0.5)]);
+
+    // where nobody asks for ratios, those of the step are all there are
+    let none = made(&samples, &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), None));
+    near(&numbers(&none, "Area of band 1 over band 2"), &[Some(0.75), None, Some(2.0)]);
+}
+
+#[test]
+fn the_ratio_of_the_step_stays_where_it_alone_has_an_error() {
+    let mut samples = three_with_ratios();
+    correlate(&mut samples[0], Some(0.1), Some(0.1));
+    let made = made(&samples, &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));
+    near(&numbers(&made, "Area of band 1 over band 2 error"), &[Some(0.2), None, Some(0.4)]);
+    let areas = numbers(&made, "D over G, area error");
+    assert!(areas[0].is_some() && areas[2].is_none(), "{areas:?}");
 }
 
 #[test]

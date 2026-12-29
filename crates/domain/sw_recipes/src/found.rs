@@ -2,11 +2,11 @@
 
 use crate::hand::Sent;
 use eventfull_dataset::{Column, Columns, Unit};
-use eventfull_step_api::{FigureOwned, FindingsOwned, LimitOwned};
+use eventfull_step_api::{BandPair, FigureOwned, FindingsOwned, LimitOwned};
 use eventfull_table_api::{BandOwned, ColumnAt, MarkAt, MarkOwned, Measure, NoteLevel, NoteOwned, Place};
 use sw_items::recipe::{
-    RecipeAboutOwned, RecipeBandOwned, RecipeFigureOwned, RecipeLevel, RecipeLimitOwned, RecipeMarkOwned, RecipeMeasure, RecipeNoteOwned,
-    RecipeStepDoneOwned,
+    RECIPE_BAND_PAIRS_MAX, RecipeAboutOwned, RecipeBandOwned, RecipeBandPair, RecipeFigureOwned, RecipeLevel, RecipeLimitOwned,
+    RecipeMarkOwned, RecipeMeasure, RecipeNoteOwned, RecipeStepDoneOwned,
 };
 use sw_step_tries::{AnswerRoom, Chosen, ITEMS_BYTES_MAX, said};
 use ww_api::prelude::MaxLen;
@@ -107,8 +107,25 @@ pub(crate) fn done(
         marks: MaxLen::default(),
         left_out: Count::new(0),
         limits: MaxLen::default(),
+        band_pairs: MaxLen::default(),
     };
-    fitted(done, found, &mut room)
+    let mut done = fitted(done, found, &mut room);
+    let pairs = findings.band_pairs.iter().map(pair).collect();
+    done.band_pairs = MaxLen::new(of_bands(pairs, &done)).expect("at most as many were taken");
+    done
+}
+
+/// Those of `pairs` whose bands are both among those kept in `done`.
+fn of_bands(pairs: Vec<RecipeBandPair>, done: &RecipeStepDoneOwned) -> Vec<RecipeBandPair> {
+    let is_kept = |band: Index<Item, u16>| usize::from(band.get()) < done.bands.len();
+    let kept = pairs.into_iter().filter(|pair| is_kept(pair.one) && is_kept(pair.other));
+    kept.take(RECIPE_BAND_PAIRS_MAX).collect()
+}
+
+/// Gives `done` the first of `pairs` that `room` holds. An answer does so once all else has its room.
+pub(crate) fn put_pairs(done: &mut RecipeStepDoneOwned, pairs: Vec<RecipeBandPair>, room: &mut AnswerRoom) {
+    let (first, _no_room) = room.first(of_bands(pairs, done).into_iter());
+    done.band_pairs = first;
 }
 
 /// What a step found, as long as it is.
@@ -121,6 +138,7 @@ struct Found {
 }
 
 /// `done` with as much of what it holds as `room` takes, the rest counted. What was cut to that room before stays as it is.
+/// The pairs of its bands are not cut: whoever answers takes them out before and [puts them back](put_pairs) last.
 pub(crate) fn cut(mut done: RecipeStepDoneOwned, room: &mut AnswerRoom) -> RecipeStepDoneOwned {
     let found = Found {
         notes: core::mem::take(&mut done.notes).into_inner(),
@@ -204,6 +222,15 @@ fn band(names: &Names<'_>, band: &BandOwned) -> RecipeBandOwned {
         width: measure(band.width),
         height: measure(band.height),
         area: measure(band.area),
+    }
+}
+
+const fn pair(pair: &BandPair) -> RecipeBandPair {
+    RecipeBandPair {
+        one: Index::new(pair.one),
+        other: Index::new(pair.other),
+        area_correlation: pair.area_correlation,
+        height_correlation: pair.height_correlation,
     }
 }
 

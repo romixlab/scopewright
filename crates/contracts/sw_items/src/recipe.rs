@@ -40,6 +40,8 @@ pub const RECIPE_SETTINGS_MAX: usize = 32_768;
 pub const RECIPE_SENTENCE_MAX: usize = 1000;
 /// Most notes, figures, limits, bands or marks kept of a step, of each.
 pub const RECIPE_FOUND_MAX: usize = 100;
+/// Most pairs of bands kept of a step: every two of [RECIPE_FOUND_MAX] bands.
+pub const RECIPE_BAND_PAIRS_MAX: usize = 4950;
 
 /// Steps on a table, in the order they run.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq, Default))]
@@ -147,6 +149,11 @@ pub struct RecipeStepDone<'i> {
     #[since = "w1.20"]
     #[default = Default::default()]
     pub limits: MaxLen<RefVec<'i, RecipeLimit<'i>>, RECIPE_FOUND_MAX>,
+    /// How the errors of two of the bands go together, each pair once; empty up to `w1.23`. Of a pair that is not here it is
+    /// not known, and an answer leaves out those it has no room for.
+    #[since = "w1.24"]
+    #[default = Default::default()]
+    pub band_pairs: MaxLen<RefVec<'i, RecipeBandPair>, RECIPE_BAND_PAIRS_MAX>,
 }
 
 /// How a note is meant.
@@ -239,6 +246,19 @@ pub struct RecipeBand<'i> {
     pub height: RecipeMeasure,
     /// Its area.
     pub area: RecipeMeasure,
+}
+
+/// How the errors of two bands that a step fitted together go together. A correlation times both errors is their covariance.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq))]
+pub struct RecipeBandPair {
+    /// One of the bands, by its place among those of the step.
+    pub one: Index<Item, u16>,
+    /// The other, which comes after it.
+    pub other: Index<Item, u16>,
+    /// The correlation of their areas, -1 to 1; `None` where it is not known.
+    pub area_correlation: Option<f64>,
+    /// The correlation of their heights, -1 to 1; `None` where it is not known.
+    pub height_correlation: Option<f64>,
 }
 
 /// A place or a region a step marked.

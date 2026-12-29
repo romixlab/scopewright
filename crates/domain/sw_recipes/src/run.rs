@@ -1,6 +1,6 @@
 //! The steps of a recipe run one after the other on a table in memory.
 
-use crate::found::{self, BandUnits, Names, cut};
+use crate::found::{self, BandUnits, Names, cut, put_pairs};
 use crate::hand::{Hand, Sent};
 use crate::ready::{Ready, ReadyStep};
 use crate::{data, saved};
@@ -359,7 +359,9 @@ impl Ran {
         let mut own = room.part(2);
         let count = self.done.len();
         let mut done = Vec::with_capacity(count);
-        for (at, step) in self.done.into_iter().enumerate() {
+        let mut pairs = Vec::with_capacity(count);
+        for (at, mut step) in self.done.into_iter().enumerate() {
+            pairs.push(core::mem::take(&mut step.band_pairs).into_inner());
             let mut one = own.part(count - at);
             done.push(cut(step, &mut one));
             one.give_back(&mut own);
@@ -373,6 +375,9 @@ impl Ran {
             let mut one = room.part(shown - at);
             tables.push(self::shown(name, table, rows, &mut one).map_err(|error| data(data_error(&error)))?);
             one.give_back(&mut room);
+        }
+        for (step, pairs) in done.iter_mut().zip(pairs) {
+            put_pairs(step, pairs, &mut room);
         }
         Ok(RecipeTriedOwned {
             done: MaxLen::new(done).expect("a recipe has no more steps"),

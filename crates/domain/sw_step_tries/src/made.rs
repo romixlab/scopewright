@@ -33,7 +33,8 @@ const PARTS: u64 = 12;
 ///
 /// A table that cannot be read.
 pub(crate) fn answer(step: StepRefOwned, given: &Given, made: &Made, rows: usize) -> Result<TryResultOwned, DatasetError> {
-    let FindingsOwned { bands, marks, figures, limits, notes } = &made.findings;
+    // the answer of a try has no place for how the errors of two bands go together
+    let FindingsOwned { bands, band_pairs: _, marks, figures, limits, notes } = &made.findings;
     let share = |parts: u64| ITEMS_BYTES_MAX / PARTS * parts;
     let mut room = AnswerRoom::new(share(NOTES_PART));
     let (notes, notes_left) = room.first(notes.iter().map(note));

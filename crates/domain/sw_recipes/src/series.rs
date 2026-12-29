@@ -7,6 +7,7 @@
 mod columns;
 mod marks;
 mod matched;
+mod ratios;
 mod sample;
 mod summary;
 #[cfg(test)]
@@ -272,6 +273,7 @@ impl NewSeries {
             marks: MaxLen::default(),
             left_out: Count::new(0),
             limits: MaxLen::default(),
+            band_pairs: MaxLen::default(),
         });
         let mut reads = core::mem::take(&mut series.reads);
         for read in core::mem::take(&mut series.references) {
@@ -516,6 +518,7 @@ fn without_findings(done: &[RecipeStepDoneOwned]) -> Vec<RecipeStepDoneOwned> {
         marks: MaxLen::default(),
         left_out: Count::new(0),
         limits: MaxLen::default(),
+        band_pairs: MaxLen::default(),
     };
     done.iter().map(without).collect()
 }

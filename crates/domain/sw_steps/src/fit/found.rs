@@ -5,7 +5,8 @@ use crate::find::{left_out, noise as noise_of_curve};
 use crate::line::{ACROSS, VALUES};
 use crate::words::{digits, doubtful, figure, many, measure, told, with_unit};
 use eventfull_curve::{Bound, Caution, Estimate, Fit, Fitted, FittedBand, Found, NoiseUsed, Outcome, Role};
-use eventfull_step_module::api::{FigureOwned, FindingsOwned};
+use eventfull_step_module::api::{BandPair, FigureOwned, FindingsOwned};
+use eventfull_step_module::band_pairs;
 use eventfull_step_module::tables::{BandOwned, ColumnOwned, Measure, NoteLevel, NoteOwned, Place};
 
 /// The fewest rows a band is wide where it can be told from a spike.
@@ -37,12 +38,25 @@ pub(super) fn findings(fit: &Fit, own: &FitSettingsOwned, looked: &Looked, acros
     }
     figures.extend(ratios(fit, own));
     figures.extend(of_fit(fit, values));
+    let places: Vec<usize> = given.iter().map(|(_, at, _)| *at).collect();
     FindingsOwned {
+        band_pairs: pairs(fit, &places),
         bands: given.into_iter().map(|(_, _, band)| band).collect(),
         figures,
         notes,
         ..FindingsOwned::default()
     }
+}
+
+/// How the errors of every two of the bands that are given go together; `given` are their places in the fit.
+fn pairs(fit: &Fit, given: &[usize]) -> Vec<BandPair> {
+    // a band that is not given gets a place past those that are, and its pairs go
+    let mut past = given.len()..;
+    let place = |at: usize| given.iter().position(|given| *given == at).or_else(|| past.next());
+    let places: Vec<u16> = (0..fit.bands.len()).filter_map(place).filter_map(|place| u16::try_from(place).ok()).collect();
+    let mut pairs = band_pairs(fit, &places);
+    pairs.retain(|pair| usize::from(pair.other) < given.len());
+    pairs
 }
 
 fn measured(estimate: Estimate) -> Option<Measure> {
