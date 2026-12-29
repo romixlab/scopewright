@@ -23,6 +23,8 @@
 
 use crate::marks;
 use crate::memory;
+#[cfg(not(target_arch = "wasm32"))]
+use crate::open_refused::open_error;
 use crate::state::Session;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::Ordering;
@@ -594,19 +596,6 @@ pub(crate) fn moved(session: &Session) {
 pub(crate) fn io(what: &'static str, error: &dyn core::error::Error) -> CallError<SessionError> {
     marks::project_failed(what, error);
     CallError::Api(SessionError::Io)
-}
-
-/// The answer to a project file that does not open as a store.
-pub(crate) fn open_error(error: &CaptureError) -> CallError<SessionError> {
-    use sw_capture::eventfull_store::StoreError;
-    marks::project_failed("opened", error);
-    let CaptureError::Store(store) = error else {
-        return Error::internal(error.to_string()).into();
-    };
-    CallError::Api(match store {
-        StoreError::Io { .. } => SessionError::Io,
-        _ => SessionError::NotAProject,
-    })
 }
 
 /// The answer to a copy of the project that failed.

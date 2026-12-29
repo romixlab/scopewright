@@ -334,6 +334,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A file dialog opens in the nearest folder left when its last is gone; a failed one is told (FILE-8).
 - A click into the search field of a recipe's table menu no longer closes the menu (DATA-20).
 - The buttons and fields that draw in a plot stay in place when a curve is added (DATA-5, DATA-18).
+- A project of a newer Scopewright says so and offers the update, not "not a Scopewright project" (PLAT-8).
+- A damaged project says it is damaged, not that it is another file (PLAT-8).
 - A fit of bands goes on when a band falls to height 0, instead of giving up (DATA-16).
 - The curve names of a plot wrap in a narrow tile, so its axes need no sideways scroll (DATA-5).
 - A damaged or cut WAV or FLAC file opens with its good part; the notice says what is missing (FILE-22).

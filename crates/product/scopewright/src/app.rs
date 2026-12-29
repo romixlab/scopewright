@@ -543,6 +543,8 @@ impl WindowApp for App {
         self.lay_out_late(&ctx);
         self.close_asked(&ctx);
         self.tell_left_on();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.offer_newer();
         self.tell_notices(&ctx);
         self.ask_before_quit(&ctx);
         self.arrangements.answer(&self.main, &self.windows);

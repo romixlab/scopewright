@@ -156,7 +156,8 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     let references_in = project::references_in(process, &folders, cx)?;
     let me = process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
     let left = leaving(process, cx);
-    let (id, fresh) = session_for((process, cx), &folders, (&file, references_in.as_deref()))?;
+    let found = session_for((process, cx), &folders, (&file, references_in.as_deref()));
+    let (id, fresh) = found.inspect_err(|e| process.note_newer(me.kind, e))?;
     let session = process.with_sessions(|sessions| sessions.get(id).cloned());
     // Before the caller's focus moves: the first frame that shows the project has its results' jobs and its tiles.
     if let Some(session) = session.as_ref().filter(|_| fresh) {

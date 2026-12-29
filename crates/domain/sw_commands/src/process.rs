@@ -54,6 +54,8 @@ pub struct Process {
     pub(crate) charts: sw_session_host::at_once::AtOnce,
     /// The version of the app that exported files name.
     pub(crate) app_version: Mutex<String>,
+    /// A person asked for a project of a newer build since the window last looked: it offers the newer release.
+    pub(crate) newer_refused: std::sync::atomic::AtomicBool,
     sessions: Mutex<Sessions<Session>>,
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
@@ -182,6 +184,7 @@ impl Process {
             tries: Arc::default(),
             charts: sw_session_host::at_once::AtOnce::default(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
+            newer_refused: Default::default(),
             sessions: Mutex::new(Sessions::new(first.id, Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),

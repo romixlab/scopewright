@@ -19,6 +19,7 @@ code:
   - crates/foundation/sw_settings/src/session.rs
   - crates/domain/sw_commands/src/process.rs
   - crates/domain/sw_commands/src/opening.rs
+  - crates/domain/sw_commands/src/open_refused.rs
   - crates/domain/sw_commands/src/following.rs
   - crates/domain/sw_commands/src/read_only.rs
   - crates/domain/sw_commands/src/tabs.rs
@@ -142,6 +143,11 @@ time or by a marker (`sw_session`).
 - Done: a change feed follows its connection: once the connection moves, it goes on with the new session's
   changes (`sw_commands/src/following.rs`). A session opened, closed or saved under another name is
   `ChangeKind::Sessions`.
+- Done: a project of a newer Scopewright is refused as one, never as another file: `SessionError::NewerProject` holds
+  the wire or tape format it states and the one this build reads, a damaged one is `DamagedProject`
+  (`sw_commands/src/open_refused.rs`; test `sw_commands_tests/tests/it/newer.rs`). The window then offers Restart where
+  a newer release is installed, else a check for updates (`scopewright/src/updates`). The version that saved it is not
+  shown: the file states it only in records on the wire this build refuses.
 - Done: a project another process writes opens read-only (`SessionInfo::read_only`). The gate refuses every
   change of it and every act on hardware; the view still moves. Its store follows the file, and the session reads
   its tapes again and tells its feed what grew (`sw_commands/src/read_only.rs`, `sw_capture::Captures::open_read`).

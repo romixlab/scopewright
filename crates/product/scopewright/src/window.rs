@@ -327,6 +327,8 @@ impl Window {
         self.close_outlived();
         self.agents.show(ui.ctx(), self.shell.chrome().scope());
         self.follow_bar(&out.bottom);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.follow_update_offer(ui.ctx(), &out.bottom);
         let closes = self.follow_fired(ui.ctx(), &out.fired);
         self.take_drops(ui.ctx());
         let mut asked = self.follow_tabs(ui.ctx(), &out.documents);
