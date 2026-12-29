@@ -10,7 +10,7 @@ use eventfull_step_api::StepInfoOwned;
 use sw_data_ui::{Drawn, DrawnOn, PlotView};
 use sw_module_form::ModuleForm;
 use ve_theme::props::notice;
-use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
+use ve_theme::{ActionButton, Tip, Tone};
 
 /// What the settings of a step are drawn on.
 pub(super) struct Ground<'a> {
