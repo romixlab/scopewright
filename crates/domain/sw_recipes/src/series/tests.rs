@@ -1,6 +1,7 @@
 //! Bands of several tables matched, and the summary of them, on numbers made up by hand.
 
 use super::marks::MarksFound;
+use super::ratios::with_names;
 use super::sample::{About, BandAt, BandFound, Correlations, FigureFound, LimitFound, Note, Sample};
 use super::series_paths;
 use super::summary::{NOTES, RATIOS_TO, Summary, TABLE, TOLERANCE, summary};
@@ -219,44 +220,132 @@ fn three_with_ratios() -> Vec<Sample> {
             found.band.says_name = said(name);
         }
     }
-    let ratio = |name: &str, number| FigureFound {
+    let areas = |[a, b]: [f64; 2], ratio| RecipeMeasure { value: ratio, error: error_of(ratio, [a, b], 0.1) };
+    samples[0].figures.push(ratio("Area of band 1 over band 2", areas([0.1, 0.05], 0.75)));
+    samples[2].figures.push(ratio("Area of band 1 over band 2", areas([0.1, 0.1], 2.0)));
+    samples[2].figures.push(ratio("Area of band 2 over band 1", areas([0.1, 0.1], 0.5)));
+    samples
+}
+
+/// The figure `name` of [STEP], a number without a unit.
+fn ratio(name: &str, number: RecipeMeasure) -> FigureFound {
+    FigureFound {
         step: STEP,
         name: name.to_owned(),
         about: About::All,
         unit: Unit::none(),
         number,
-    };
-    samples[0].figures.push(ratio("Area of band 1 over band 2", measure(0.75, 0.2)));
-    samples[2].figures.push(ratio("Area of band 1 over band 2", measure(2.0, 0.4)));
-    samples[2].figures.push(ratio("Area of band 2 over band 1", measure(0.5, 0.1)));
-    samples
+    }
 }
 
-#[test]
-fn a_ratio_that_the_step_gives_too_stands_once() {
+/// [three_with_ratios] with the correlations that the errors of its ratios are of.
+fn three_correlated() -> Vec<Sample> {
     let mut samples = three_with_ratios();
     correlate(&mut samples[0], Some(0.1), Some(0.1));
     correlate(&mut samples[2], Some(0.1), Some(0.1));
-    let both = asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0));
-    let once = made(&samples, &both);
-    assert!(!names(&once).contains(&"Area of band 1 over band 2"), "{:?}", names(&once));
-    near(&numbers(&once, "D over G, area"), &[Some(0.75), None, Some(2.0)]);
-    // over the other band it is another number
-    near(&numbers(&once, "Area of band 2 over band 1"), &[None, None, Some(0.5)]);
+    samples
+}
 
-    // where nobody asks for ratios, those of the step are all there are
-    let none = made(&samples, &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), None));
-    near(&numbers(&none, "Area of band 1 over band 2"), &[Some(0.75), None, Some(2.0)]);
+/// The bands of [three] by the names D and G, with ratios to the one at `ratios_to`.
+fn d_and_g(ratios_to: Option<f64>) -> RecipeMatchingOwned {
+    asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), ratios_to)
+}
+
+/// The names of the columns with a figure of the step about areas.
+fn areas_of_the_step(made: &Summary) -> Vec<&str> {
+    names(made)
+        .into_iter()
+        .filter(|name| name.starts_with("Area of ") && !name.ends_with(" error"))
+        .collect()
+}
+
+#[test]
+fn a_ratio_that_the_step_gives_too_stands_once_either_way_round() {
+    let samples = three_correlated();
+    for (to, name, ratios) in [
+        (1580.0, "D over G, area", [0.75, 2.0]),
+        (1350.0, "G over D, area", [1.0 / 0.75, 0.5]),
+    ] {
+        let once = made(&samples, &d_and_g(Some(to)));
+        assert_eq!(areas_of_the_step(&once), [""; 0], "{name} says it");
+        near(&numbers(&once, name), &[Some(ratios[0]), None, Some(ratios[1])]);
+    }
+}
+
+#[test]
+fn a_figure_of_the_step_calls_the_bands_by_their_names() {
+    let samples = three_correlated();
+    let named = made(&samples, &d_and_g(None));
+    assert_eq!(areas_of_the_step(&named), ["Area of D over G", "Area of G over D"]);
+    near(&numbers(&named, "Area of D over G"), &[Some(0.75), None, Some(2.0)]);
+    // a band that was not asked for has no name
+    let one = made(&samples, &asked(&[("G", 1580.0)], Some(10.0), None));
+    assert_eq!(areas_of_the_step(&one), ["Area of band 1 over G", "Area of G over band 1"]);
+    let unnamed = made(&samples, &asked(&[], None, None));
+    assert_eq!(areas_of_the_step(&unnamed), ["Area of band 1 over band 2", "Area of band 2 over band 1"]);
+}
+
+#[test]
+fn a_ratio_of_other_bands_or_of_another_number_stays_though_it_is_equal() {
+    let mut samples = three_correlated();
+    let mut middle = band(2, 1450.0, (30.0, 3.0), (300.0, 30.0));
+    middle.band.says_name = said("Band 3");
+    samples[0].bands.push(middle);
+    // the areas of D and of the middle band are equal, and so are these to the ratio of the areas of D and G or its inverse
+    let equal = samples[0].figures[0].number;
+    let turned = RecipeMeasure { value: 1.0 / 0.75, error: error_of(1.0 / 0.75, [0.1, 0.05], 0.1) };
+    samples[0].figures = vec![
+        ratio("Area of band 3 over band 2", equal),
+        ratio("Area of band 2 over band 3", turned),
+        ratio("Height of band 2 over band 1", turned),
+        ratio("Width of band 2 over band 1", turned),
+    ];
+    let made = made(&samples[..1], &d_and_g(Some(1580.0)));
+    for name in [
+        "Area of band 3 over G",
+        "Area of G over band 3",
+        "Height of G over D",
+        "Width of G over D",
+    ] {
+        assert!(names(&made).contains(&name), "{name} is none of {:?}", names(&made));
+    }
+}
+
+#[test]
+fn a_ratio_of_the_step_with_another_error_stays() {
+    for (name, value) in [("Area of band 1 over band 2", 0.75), ("Area of band 2 over band 1", 1.0 / 0.75)] {
+        let mut samples = three_correlated();
+        samples[0].figures = vec![ratio(name, measure(value, 0.2))];
+        let made = made(&samples[..1], &d_and_g(Some(1580.0)));
+        assert_eq!(areas_of_the_step(&made).len(), 1, "{:?}", names(&made));
+    }
 }
 
 #[test]
 fn the_ratio_of_the_step_stays_where_it_alone_has_an_error() {
     let mut samples = three_with_ratios();
     correlate(&mut samples[0], Some(0.1), Some(0.1));
-    let made = made(&samples, &asked(&[("D", 1350.0), ("G", 1580.0)], Some(10.0), Some(1580.0)));
-    near(&numbers(&made, "Area of band 1 over band 2 error"), &[Some(0.2), None, Some(0.4)]);
+    let made = made(&samples, &d_and_g(Some(1580.0)));
+    let errors = [error_of(0.75, [0.1, 0.05], 0.1), None, error_of(2.0, [0.1, 0.1], 0.1)];
+    near(&numbers(&made, "Area of D over G error"), &errors);
+    near(&numbers(&made, "Area of G over D"), &[None, None, Some(0.5)]);
     let areas = numbers(&made, "D over G, area error");
     assert!(areas[0].is_some() && areas[2].is_none(), "{areas:?}");
+}
+
+#[test]
+fn only_a_band_told_by_its_number_gets_a_name() {
+    let named = |name: &str| with_names(name, |band| band.ends_with(" 1").then(|| "D".to_owned()));
+    for (name, want) in [
+        ("Band 1 over band 2 and band 1", "D over band 2 and D"),
+        ("Share of band 12", "Share of band 12"),
+        ("Sideband 1", "Sideband 1"),
+        ("Height in a band 1.5 mm wide", "Height in a band 1.5 mm wide"),
+        ("Größe von band 1, µ", "Größe von D, µ"),
+        ("Loss in the band", "Loss in the band"),
+    ] {
+        assert_eq!(named(name), want);
+    }
 }
 
 #[test]

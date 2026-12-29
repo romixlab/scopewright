@@ -346,6 +346,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The summary of many tables gives a ratio of bands fitted together its right error: it was too small (DATA-20).
 - Notes in the summary of many tables say why a ratio has no error, also in its CSV (DATA-20).
 - The summary of many tables has each ratio once: the step's own column goes where it says no more (DATA-20).
+- The summary of many tables leaves out a step's ratio given upside down; figures call bands by their names (DATA-20).
 - A project that was closed on another PC opens with the last bytes of its recordings (PLAT-8).
 - A logout or an ended display server is not told as a crash; the next start says it plainly (PLAT-85).
 - What the next start says of an ended desktop stays until read, and offers to open what was open (PLAT-85).
