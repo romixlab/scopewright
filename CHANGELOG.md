@@ -94,7 +94,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The menu Steps at a table offers the steps of every module in use, under its name (DATA-17).
 - A result whose module is gone or another one says that it cannot be made again, and stays (DATA-20).
 - A step tells of what it did not find the most that can be there (DATA-17, DATA-20).
-- Ctrl or Shift with a click picks several entries on the Data page; "Run a step" takes them together (DATA-1, DATA-17).
+- Ctrl+click or Shift+click picks several entries on the Data page; "Run a step" takes them all (DATA-1, DATA-17).
 - A step runs on several tables, added and taken out in its tile, so scans of separate files combine (DATA-17).
 - "Run a step" at a table opens a tile that tries a step and keeps its result (DATA-17).
 - `data.recipes` keeps steps in their order, tries them and runs them on any table, as one undo step (DATA-20).
@@ -311,7 +311,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
-- The curve names of a plot wrap in a narrow tile, so the plot and its axes need no sideways scroll (DATA-5).
+- The curve names of a plot wrap in a narrow tile, so its axes need no sideways scroll (DATA-5).
 - A damaged or cut WAV or FLAC file opens with its good part; the notice says what is missing (FILE-22).
 - An RF64 file, a WAV past 4 GiB, opens instead of being refused (FILE-22).
 - A sound card's set-up changed and changed back at once keeps the last answer, not the first (REC-10).
