@@ -15,12 +15,14 @@ publish = false
 inventory = { workspace = true }
 eframe = { workspace = true, features = [
     "wgpu",          # the rendering backend: eventfull draws on wgpu only
+    "clipboard",     # copy and paste reach other programs; without it they stay inside the app and nothing says so
     "default_fonts", # egui's built-in faces stay as the fallback behind the brand fonts
     "persistence",   # Settings survive restarts (eframe storage, app.ron)
     "wayland",
     "x11",
 ] }
-egui = { workspace = true }
+# its emoji and symbol fonts too, which `default_fonts` does not bring
+egui = { workspace = true, features = ["monochrome_emoji_fonts"] }
 serde = { workspace = true }
 # the frame's spans and the app's messages in its own log (PLAT-15)
 logweaver_marks = { workspace = true }
@@ -57,7 +59,7 @@ sw_script_ui = { workspace = true }
 sw_areas_ui = { workspace = true }
 # the parts of a bug report about the app, and its window (PLAT-80)
 sw_report = { workspace = true }
-ve_report = { workspace = true }
+vhrd_report = { workspace = true }
 ve_report_ui = { workspace = true }
 # the sessions a project window shows, and the caller each window calls as (PLAT-8)
 sw_api = { workspace = true, features = ["local"] }

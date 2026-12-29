@@ -114,7 +114,7 @@ impl Notices {
 
 /// The id of the notices of the window `ctx` draws, and of their area.
 fn id(ctx: &Context) -> Id {
-    Id::new("notices").with(ctx.viewport_id())
+    Id::unique("notices").with(ctx.viewport_id())
 }
 
 /// The notices of the window `ctx` draws.
@@ -372,7 +372,7 @@ mod tests {
     #[test]
     fn a_notice_leaves_the_keyboard_where_it_is() {
         let ctx = context();
-        let (field, mut text) = (Id::new("field"), String::new());
+        let (field, mut text) = (Id::unique("field"), String::new());
         for pass in 0..4 {
             frame(&ctx, f64::from(pass) / 10.0, |ui| {
                 let typed = ui.add(egui::TextEdit::singleline(&mut text).id(field));

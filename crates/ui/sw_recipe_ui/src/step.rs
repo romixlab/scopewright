@@ -6,7 +6,7 @@ use crate::menu::StepName;
 use crate::tables::TableList;
 use crate::words::said;
 use crate::{found, inputs};
-use egui::{Frame, Id, Label, Response, Sense, Stroke, Ui, WidgetInfo, WidgetType};
+use egui::{Frame, Id, Label, Response, Role, Sense, Stroke, Ui, WidgetInfo};
 use sw_api::sw_api_types::DataPathOwned;
 use sw_api::sw_items::recipe::RecipeStepOwned;
 use sw_modules::StepModule;
@@ -123,7 +123,7 @@ fn head(ui: &mut Ui, step: &mut Step, at: &At<'_>, name: &str) -> Option<Did> {
 fn handle(ui: &mut Ui, key: u64, panel: Id, name: &str) {
     let handle = ui.add(Label::new(ph::DOTS_SIX_VERTICAL).selectable(false).sense(Sense::drag()));
     let title = format!("Drag {name}");
-    handle.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, title.as_str()));
+    handle.widget_info(|| WidgetInfo::labeled(Role::Label, true, title.as_str()));
     handle.dnd_set_drag_payload(DraggedStep { panel, key });
     Tip::new(title.as_str())
         .text("Drag it onto another step to run it before or after that one.")

@@ -111,7 +111,7 @@ fn analyse_bursts_shows_a_span_per_click_under_the_sound_and_its_thresholds_and_
 
     let output = second.output.track;
     open_menu(&mut h, output);
-    choose(&mut h, "Presets ⏵");
+    choose(&mut h, "Presets");
     assert_eq!(ticked(&h, "Ice crackle"), Some(Toggled::False), "not its settings yet");
     choose(&mut h, "Ice crackle");
     let third = found(&mut h, &commands, second.job);
@@ -125,7 +125,7 @@ fn analyse_bursts_shows_a_span_per_click_under_the_sound_and_its_thresholds_and_
     assert_eq!(third.found.get(), 4, "the clicks again");
     let output = third.output.track;
     open_menu(&mut h, output);
-    choose(&mut h, "Presets ⏵");
+    choose(&mut h, "Presets");
     assert_eq!(ticked(&h, "Ice crackle"), Some(Toggled::True), "the preset that holds");
     h.key_press(egui::Key::Escape);
     h.run_steps(2);

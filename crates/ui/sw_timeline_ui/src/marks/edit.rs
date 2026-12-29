@@ -5,9 +5,7 @@ use super::aim::Aim;
 use super::calls::{Call, send};
 use super::pin::line;
 use super::{Places, along, look};
-use egui::{
-    Area, Context, Event, Id, Key, Modifiers, Order, Popup, Pos2, Rect, Sense, Stroke, TextEdit, Ui, WidgetInfo, WidgetType, pos2, vec2,
-};
+use egui::{Area, Context, Event, Id, Key, Modifiers, Order, Popup, Pos2, Rect, Role, Sense, Stroke, TextEdit, Ui, WidgetInfo, pos2, vec2};
 use eventfull_timeline::theme::Theme;
 use eventfull_view::{Orientation, ViewState, Viewport};
 use sw_api::sw_view_api::MARKER_NAME_MAX;
@@ -187,7 +185,7 @@ impl Editing {
         };
         let field = field_id(ui);
         // a layer of its own, so the lanes under it take no click and show no card
-        let area = Area::new(ui.id().with("sw-marker-editor"))
+        let area = Area::new(ui.scope_id().with("sw-marker-editor"))
             .order(Order::Foreground)
             .fixed_pos(at)
             .constrain_to(places.ruler.union(places.lanes));
@@ -219,7 +217,7 @@ fn start(calls: &mut Started<()>, api: Option<&Api>, call: Call) -> Result<(), S
 
 /// The id of the name's field of the timeline in `ui`.
 fn field_id(ui: &Ui) -> Id {
-    ui.id().with("sw-marker-name")
+    ui.scope_id().with("sw-marker-name")
 }
 
 /// How far along the ruler `at` shows, held to its ends; `None` when that does not read.
@@ -311,7 +309,7 @@ impl Strip {
         let is_on = self.kind == kind;
         let (rect, response) = ui.allocate_exact_size(vec2(KIND_PX, KIND_PX), Sense::click());
         let word = look::word(kind);
-        response.widget_info(|| WidgetInfo::selected(WidgetType::RadioButton, true, is_on, word));
+        response.widget_info(|| WidgetInfo::selected(Role::RadioButton, true, is_on, word));
         let (painter, corner) = (ui.painter(), theme.sizes.corner_px);
         if is_on {
             painter.rect_filled(rect, corner, theme.colors.wash);

@@ -14,7 +14,7 @@ const WIDTH_MIN: f32 = 480.0;
 
 /// Where a click waits for the timeline that shows the page, in egui's memory of its window.
 fn pick_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::start_pick")
+    egui::Id::unique("sw_timeline_ui::start_pick")
 }
 
 /// Leaves `pick` for the timeline that shows the page.
@@ -38,7 +38,7 @@ pub(crate) fn menu(ui: &mut Ui, area: egui::Rect) {
     let shows: StartShows = Across::of(ui.ctx()).show(ui.ctx(), |shows: &mut StartShows| shows.clone());
     // an id of its own: one that counts the widgets before it changes as the page's lanes come, and a click or the open
     // menu would be lost
-    let place = UiBuilder::new().id(ui.id().with(MENU)).max_rect(corner);
+    let place = UiBuilder::new().scope_id(ui.scope_id().with(MENU)).max_rect(corner);
     let mut ui = ui.new_child(place.layout(Layout::right_to_left(Align::BOTTOM)));
     let button = ui.menu_button(MENU, |ui| {
         for (pick, label, help) in ENTRIES {

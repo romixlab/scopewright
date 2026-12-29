@@ -51,7 +51,7 @@ fn drawn(h: &Tile) -> usize {
 /// The tile of `gain` with `loss` in its plot.
 fn with_loss(project: &Project) -> Tile {
     let mut h = project.tile_kept(GAIN, String::new());
-    for name in [ADD, "On the left axis ⏵", "runs/cold ⏵", "loss (dB)"] {
+    for name in [ADD, "On the left axis", "runs/cold", "loss (dB)"] {
         press(&mut h, name);
     }
     h
@@ -97,14 +97,14 @@ fn the_menu_of_many_tables_is_high_and_finds_one() {
     }
     let mut h = project.tile_kept(GAIN, String::new());
     press(&mut h, ADD);
-    press(&mut h, "On the left axis ⏵");
+    press(&mut h, "On the left axis");
     assert!(listed(&h) > 15, "{} of 32 lie in the window", listed(&h));
     h.get_by_role_and_label(Role::TextInput, "Find a table").click();
     h.run_steps(8);
     h.event(egui::Event::Text("T17".to_owned()));
     h.run_steps(8);
     assert_eq!(listed(&h), 1, "a click into the field leaves the menu open");
-    press(&mut h, "runs/t17 ⏵");
+    press(&mut h, "runs/t17");
     press(&mut h, "loss (dB)");
     assert!(has(&h, "runs/t17, loss"));
     assert!(h.query_by_label("Find a table").is_none(), "the choice closes the menu");
@@ -115,11 +115,11 @@ fn a_table_in_another_unit_is_off_on_the_axis_and_goes_on_the_free_one() {
     let project = project();
     let mut h = project.tile_kept(GAIN, String::new());
     press(&mut h, ADD);
-    press(&mut h, "On the left axis ⏵");
-    assert!(is_off(&h, "runs/load ⏵"), "it stays in sight");
-    assert!(!is_off(&h, "runs/cold ⏵"));
-    press(&mut h, "On the right axis ⏵");
-    press(&mut h, "runs/load ⏵");
+    press(&mut h, "On the left axis");
+    assert!(is_off(&h, "runs/load"), "it stays in sight");
+    assert!(!is_off(&h, "runs/cold"));
+    press(&mut h, "On the right axis");
+    press(&mut h, "runs/load");
     press(&mut h, "load (A)");
     assert!(has(&h, "runs/load, load"));
     assert_eq!(drawn(&h), 2);

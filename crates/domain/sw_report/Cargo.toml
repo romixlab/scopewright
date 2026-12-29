@@ -13,7 +13,7 @@ publish = false
 # what an area holds
 sw_api_types = { workspace = true, features = ["std"] }
 # the format of a report and its parts
-ve_report = { workspace = true }
+vhrd_report = { workspace = true }
 
 [dev-dependencies]
 # the lists and texts of a widget, up to their limits

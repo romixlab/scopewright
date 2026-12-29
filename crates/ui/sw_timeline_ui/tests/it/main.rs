@@ -351,7 +351,7 @@ fn draw(ui: &mut egui::Ui, s: &mut State) {
     let Some(side) = &mut s.side else {
         // A pane of the app has all of its room, whatever the panel draws in it.
         ui.set_min_size(ui.available_size());
-        s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
+        s.panel.ui(ui, &s.cx, egui::Id::unique("timeline"));
         return;
     };
     let (left, right) = ui.available_rect_before_wrap().split_left_right_at_fraction(0.5);
@@ -359,13 +359,13 @@ fn draw(ui: &mut egui::Ui, s: &mut State) {
     if s.page == Page::Whole {
         ui.scope_builder(egui::UiBuilder::new().id_salt("timeline").max_rect(left), |ui| {
             ui.set_min_size(ui.available_size());
-            s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
+            s.panel.ui(ui, &s.cx, egui::Id::unique("timeline"));
         });
     }
     ui.scope_builder(egui::UiBuilder::new().id_salt("side").max_rect(right), |ui| {
         let widget = side.widget();
         widget.logic(&s.cx);
-        widget.ui(ui, &s.cx, egui::Id::new("side"))
+        widget.ui(ui, &s.cx, egui::Id::unique("side"))
     });
 }
 

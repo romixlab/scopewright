@@ -9,9 +9,9 @@ use std::path::PathBuf;
 use sw_api::sw_report_api::{DraftId, DraftOutcome, ReportError};
 use sw_commands::ReportAnswer;
 use sw_session_ui::Notice;
-use ve_report::Report;
 use ve_report_ui::{Off, Outside, Request, Ways};
 use ve_theme::Tone;
+use vhrd_report::Report;
 
 use super::desk::Answered;
 use super::own::Own;
@@ -225,7 +225,11 @@ fn say(own: Option<&mut Own>, notices: &mut Vec<Notice>, (tone, text): (Tone, St
 
 /// Writes `report` to the new file `to`, under its own name in `folder`, or where the person says; the path it has.
 #[cfg(not(target_arch = "wasm32"))]
-fn write(report: ve_report::Packed, (to, folder): (Option<PathBuf>, Option<PathBuf>), with: &With<'_>) -> Promise<Option<PathBuf>, String> {
+fn write(
+    report: vhrd_report::Packed,
+    (to, folder): (Option<PathBuf>, Option<PathBuf>),
+    with: &With<'_>,
+) -> Promise<Option<PathBuf>, String> {
     let (commands, picker) = (with.commands.clone(), with.picker.clone());
     Promise::spawn(with.calls, "report.save", async move {
         let is_new = to.is_some();
@@ -243,7 +247,7 @@ fn write(report: ve_report::Packed, (to, folder): (Option<PathBuf>, Option<PathB
 
 /// Writes `report` to `path`, which must not be there when it `is_new`, its `folder` made first; the path again.
 #[cfg(not(target_arch = "wasm32"))]
-fn put(report: &ve_report::Packed, path: PathBuf, (is_new, folder): (bool, Option<PathBuf>)) -> Result<PathBuf, String> {
+fn put(report: &vhrd_report::Packed, path: PathBuf, (is_new, folder): (bool, Option<PathBuf>)) -> Result<PathBuf, String> {
     if is_new && path.exists() {
         return Err("there is a file of that name already".to_owned());
     }
@@ -259,7 +263,7 @@ fn put(report: &ve_report::Packed, path: PathBuf, (is_new, folder): (bool, Optio
 fn read(path: PathBuf, with: &With<'_>) -> Promise<Report, String> {
     let commands = with.commands.clone();
     Promise::spawn(with.calls, "report.open", async move {
-        let read = commands.blocking(TASK, move || ve_report::read_file(&path)).await;
+        let read = commands.blocking(TASK, move || vhrd_report::read_file(&path)).await;
         read.map_err(|error| error.to_string())?.map_err(|error| error.to_string())
     })
 }

@@ -52,7 +52,7 @@ impl VoiceQuestion {
     /// Draws the question over the top of the window `ctx` draws; the answer, given once.
     pub fn show(&mut self, ctx: &Context, ears: &Ears<'_>) -> Option<VoiceReply> {
         let t = Tokens::of(ctx, ctx.theme());
-        let area = Area::new(Id::new("sw_video_ui.ask")).order(Order::Foreground);
+        let area = Area::new(Id::unique("sw_video_ui.ask")).order(Order::Foreground);
         let area = area.anchor(Align2::CENTER_TOP, vec2(0.0, t.chrome.top_bar + t.space.l));
         let shown = area.show(ctx, |ui| {
             ui.set_width(t.chrome.toast_width);

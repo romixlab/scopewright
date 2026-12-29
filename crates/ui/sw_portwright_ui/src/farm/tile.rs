@@ -75,7 +75,7 @@ impl Tile<'_> {
     pub fn show(&self, ui: &mut Ui) -> Asked {
         let size = size(self.is_small);
         let (_, rect) = ui.allocate_space(size);
-        let id = ui.id().with(("tile", &self.dongle.key));
+        let id = ui.scope_id().with(("tile", &self.dongle.key));
         let response = ui.interact(rect, id, Sense::click());
         let look = self.look(ui);
         self.paint(ui, &look, rect, &response);
@@ -178,7 +178,7 @@ impl Tile<'_> {
     fn paint_current(&self, ui: &Ui, look: &Look, rect: Rect) {
         let reading = self.member.power().meter.reading.as_ref().filter(|_| *self.standing != Standing::Old);
         let current = Number::amps(reading.map(|reading| reading.current.to_f64()));
-        let current = current.written(ui, ui.id().with(("current", &self.dongle.key)));
+        let current = current.written(ui, ui.scope_id().with(("current", &self.dongle.key)));
         let y = rect.top() + 41.0;
         let digits = current.digits();
         ui.painter()
@@ -201,7 +201,7 @@ impl Tile<'_> {
             .size(place.size())
             .refused(refused.as_deref());
         // an id of its own, so the lane is the same one wherever its tile moves
-        let own = UiBuilder::new().id(ui.id().with("lane")).max_rect(place);
+        let own = UiBuilder::new().scope_id(ui.scope_id().with("lane")).max_rect(place);
         ui.scope_builder(own, |ui| lane.show(ui, self.lanes)).inner.response.double_clicked()
     }
 
@@ -226,7 +226,7 @@ impl Tile<'_> {
         let line = self.member.glance().console.line();
         let is_open = self.standing.is_answering();
         let sense = if is_open { Sense::click() } else { Sense::hover() };
-        let response = ui.interact(place, ui.id().with("console"), sense);
+        let response = ui.interact(place, ui.scope_id().with("console"), sense);
         let ground = if ui.visuals().dark_mode { c.bg } else { c.surface_raised };
         let edge = if response.has_focus() { c.focus } else { c.line };
         ui.painter().rect(place, 2.0, ground, Stroke::new(look.t.stroke.thin, edge), StrokeKind::Inside);
@@ -341,7 +341,7 @@ impl Tile<'_> {
         let why = self.member.holds_cycle(self.standing).filter(|_| !is_running);
         let is_ready = why.is_none() && request.is_none();
         let sense = if is_ready { Sense::click() } else { Sense::hover() };
-        let response = ui.interact(place, ui.id().with("cycle"), sense);
+        let response = ui.interact(place, ui.scope_id().with("cycle"), sense);
         let off = Number::secs(Some(f64::from(CYCLE_OFF.get()) / 1_000.0)).to_string();
         self.paint_cycle(ui, &response, (is_running, why.is_some()), &off);
         let name = format!("Cycle {}", self.dongle.name());

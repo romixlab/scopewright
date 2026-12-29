@@ -1,7 +1,7 @@
 //! The line of one pin.
 
 use crate::request::{Ask, Control, Set, request};
-use egui::{Align, Rect, RichText, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align, Rect, RichText, Role, Ui, WidgetInfo, vec2};
 use sw_device_panels::DevicePanel;
 use sw_gpio::bank::{Bank, Pin, PinIndex};
 use sw_lane_ui::PanelLane;
@@ -247,7 +247,7 @@ impl<'a> Row<'a> {
         };
         let shown = ui.add_sized(LEVEL, egui::Label::new(text));
         let said = format!("{} level {digit}", self.name);
-        shown.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &said));
+        shown.widget_info(|| WidgetInfo::labeled(Role::Label, true, &said));
         Tip::new(format!("{} level", self.name)).value(digit).text(about).show(shown);
     }
 

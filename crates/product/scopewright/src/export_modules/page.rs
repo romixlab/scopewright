@@ -34,7 +34,7 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
         ui.label("This window has no session, so it lists no programs.");
         return;
     };
-    let asked = ctx.data_mut(|data| data.get_temp_mut_or_default::<Asked>(egui::Id::new("scopewright::export_modules")).clone());
+    let asked = ctx.data_mut(|data| data.get_temp_mut_or_default::<Asked>(egui::Id::unique("scopewright::export_modules")).clone());
     let mut asking_now = asked.lock().unwrap_or_else(PoisonError::into_inner);
     let shown = commands.module_programs().programs();
     // A question is about these very files: other ones there now are asked about anew.

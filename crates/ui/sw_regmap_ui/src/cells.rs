@@ -1,7 +1,7 @@
 //! The bits of a register as cells, the highest first: each with its number, its value and its name.
 
 use egui::text::{LayoutJob, TextWrapping};
-use egui::{Align2, FontId, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align2, FontId, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, vec2};
 use sw_regmap::{Access, ChipField, ChipRegister};
 use ve_device::State;
 use ve_theme::{Tip, Tokens, number_font, shows_focus};
@@ -93,7 +93,7 @@ impl BitCells<'_> {
         }
         let name = name(bit);
         let is_set = self.is_set(bit);
-        response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, is_usable, is_set, &name));
+        response.widget_info(|| WidgetInfo::selected(Role::CheckBox, is_usable, is_set, &name));
         self.tip(bit, &name).show(response)
     }
 

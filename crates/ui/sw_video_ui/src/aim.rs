@@ -2,7 +2,7 @@
 //! what is in it.
 
 use egui::{Area, Context, CursorIcon, Id, Key, Modifiers, Order, Pos2, Rect, Response, Sense, Stroke, StrokeKind, Ui, ViewportId};
-use egui::{WidgetInfo, WidgetType};
+use egui::{Role, WidgetInfo};
 use std::collections::BTreeSet;
 use sw_api::sw_picture_api::Subject;
 use ve_picture::{Outline, Tool};
@@ -38,7 +38,7 @@ pub fn aim(ctx: &Context, targets: &[Target]) -> Option<Aimed> {
     if take_escape(ctx) {
         return Some(Aimed::Back);
     }
-    let id = Id::new("sw_video_ui.aim").with(ctx.viewport_id());
+    let id = Id::unique("sw_video_ui.aim").with(ctx.viewport_id());
     let screen = ctx.content_rect();
     let area = Area::new(id).order(Order::Middle).fixed_pos(screen.min).constrain(false).fade_in(false);
     let shown = area.show(ctx, |ui| over(ui, id, (screen, targets)));
@@ -51,7 +51,7 @@ fn over(ui: &mut Ui, id: Id, (screen, targets): (Rect, &[Target])) -> Option<Aim
     let layer = ui.allocate_rect(screen, Sense::click_and_drag()).on_hover_cursor(CursorIcon::Crosshair);
     let target = layer.hover_pos().and_then(|at| targets.iter().find(|target| target.hit.contains(at)));
     let name = target.map_or_else(|| "Pick what to film".to_owned(), |target| format!("Film {}", target.name));
-    layer.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, name.clone()));
+    layer.widget_info(|| WidgetInfo::labeled(Role::Unknown, true, name.clone()));
     let line = follow_line(ui, id, &layer);
     if layer.drag_stopped() {
         let window = ui.ctx().viewport_id();

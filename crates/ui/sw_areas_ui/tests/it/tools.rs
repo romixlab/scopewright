@@ -60,7 +60,7 @@ fn draw(ui: &mut Ui, s: &mut Window) {
     let field = ui.text_edit_singleline(&mut s.text);
     let [terminal, timeline] = ["terminal", "timeline"].map(|name| {
         let (rect, _) = ui.allocate_exact_size(vec2(100.0, 10.0), Sense::hover());
-        ui.interact(rect, Id::new(name), Sense::click())
+        ui.interact(rect, Id::unique(name), Sense::click())
     });
     KeyGrab::new(&[]).declare(&terminal);
     let button = egui::Button::new("All").min_size(ui.available_size());

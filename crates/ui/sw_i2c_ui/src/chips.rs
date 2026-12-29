@@ -12,7 +12,7 @@ use crate::editor::Registers;
 use crate::named::name;
 use crate::pick::{self, Pick};
 use crate::state::BusState;
-use egui::{Align, Button, Layout, RichText, TextEdit, Ui, WidgetType, vec2};
+use egui::{Align, Button, Layout, RichText, Role, TextEdit, Ui, vec2};
 use std::collections::BTreeMap;
 use sw_api::sw_library_api::NAME_MAX;
 use sw_i2c::ChipAddress;
@@ -198,7 +198,7 @@ impl Chips {
             .min_size(vec2(NAME_WIDTH, 0.0))
             .desired_width(NAME_WIDTH);
         let field = ui.add_enabled(why.is_none(), edit);
-        name(&field, WidgetType::TextEdit, &format!("Name of {address}"));
+        name(&field, Role::TextInput, &format!("Name of {address}"));
         let (is_changed, is_left) = (field.changed(), field.lost_focus());
         Tip::new("Name")
             .text("What this chip is on your board, such as main supply. Kept in the project.")
@@ -254,7 +254,7 @@ impl Chips {
             Ok(maps) => maps,
             Err(why) => {
                 let button = ui.add_enabled(false, Button::new("Check"));
-                name(&button, WidgetType::Button, &format!("Check {address}"));
+                name(&button, Role::Button, &format!("Check {address}"));
                 Tip::new("Check").off_because(Some(why)).show(button);
                 return None;
             }
@@ -273,7 +273,7 @@ impl Chips {
             } else {
                 format!("Check {address} for {}", map.chip)
             };
-            name(&button, WidgetType::Button, &named);
+            name(&button, Role::Button, &named);
             let tip = Tip::new(label).text(about_check(&map)).off_because(off.clone());
             if tip.show(button).clicked() {
                 asked = Some(Act::Check(map));
@@ -303,7 +303,7 @@ impl Chips {
             .min_size(vec2(ADDRESS_WIDTH, 0.0))
             .desired_width(ADDRESS_WIDTH);
         let field = ui.add(edit);
-        name(&field, WidgetType::TextEdit, "Address of a chip to add");
+        name(&field, Role::TextInput, "Address of a chip to add");
         let is_entered = field.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
         Tip::new("Address").text(format!("The chip's address, {RANGE}.")).show(field);
         let address = to_add(&self.typed, &addresses(bus));
@@ -374,7 +374,7 @@ fn to_pick(ui: &mut Ui, bus: &mut TileBus, address: ChipAddress) {
         ui.horizontal_wrapped(|ui| {
             let button = ui.button(RichText::new(address.to_string()).monospace());
             let label = format!("Chip {address}");
-            name(&button, WidgetType::Button, &label);
+            name(&button, Role::Button, &label);
             let about = "Picks the chip: its registers show, and the line for one transaction takes its address. Nothing is sent.";
             if Tip::new(label).text(about).show(button).clicked() {
                 bus.pick(Some(address));
@@ -400,7 +400,7 @@ fn remove_button(ui: &mut Ui, bus: &TileBus, address: ChipAddress) -> Option<Act
     // spirit-level: allow(ui-destructive-unconfirmed) Put the chip back below the list undoes it
     let button = ui.add_enabled(why.is_none(), Button::new("Remove"));
     let label = format!("Remove {address}");
-    name(&button, WidgetType::Button, &label);
+    name(&button, Role::Button, &label);
     let about = "Takes the chip's name and its choice of a map out of the project. It stays listed if it answered the scan.";
     let is_clicked = Tip::new(label).text(about).off_because(why).show(button).clicked();
     is_clicked.then_some(Act::Remove)

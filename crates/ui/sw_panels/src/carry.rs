@@ -81,7 +81,7 @@ pub fn take(ctx: &Context) -> Option<Load> {
 
 /// Where the wish of [give_keys] for `tile` is kept, in the window `ctx` draws.
 fn keys_id(ctx: &Context, tile: impl Hash + Debug) -> Id {
-    Id::new("hand-over-keys").with(ctx.viewport_id()).with(tile)
+    Id::unique("hand-over-keys").with(ctx.viewport_id()).with(tile)
 }
 
 /// Gives the keyboard to the tile `tile` of the window `ctx` draws, with its next frame: the person goes on typing

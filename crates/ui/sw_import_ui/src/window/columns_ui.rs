@@ -4,7 +4,7 @@ use super::Due;
 use super::columns::Role;
 use super::controls::{Field, cell, name, row_height};
 use super::read::{Correction, Part, Read};
-use egui::{ComboBox, Label, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, Label, RichText, ScrollArea, Ui, WidgetInfo};
 use sw_data_api::{CsvKind, DATA_NAME_MAX, UNIT_MAX};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
 
@@ -162,7 +162,7 @@ fn keep(ui: &mut Ui, place: usize, is_kept: bool) -> Option<Correction> {
     let mut value = is_kept;
     let label = format!("Keep column {place}");
     let check = ui.check(&mut value, "");
-    check.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, true, value, &label));
+    check.widget_info(|| WidgetInfo::selected(egui::Role::CheckBox, true, value, &label));
     Tip::new(label.as_str())
         .text("Whether the column goes into the table. One left out is skipped")
         .show(check);
@@ -185,7 +185,7 @@ fn kind(ui: &mut Ui, read: &Read, (at, now): (usize, CsvKind)) -> Option<Correct
         })
         .response;
     let label = format!("Kind of column {}", at.saturating_add(1));
-    name(&combo, WidgetType::ComboBox, &label);
+    name(&combo, egui::Role::ComboBox, &label);
     let about = read.about(Part::Kind(at), "What its cells are read as.");
     Tip::new(label).value(kind_label(now)).text(about).show(combo);
     picked
@@ -202,7 +202,7 @@ fn role(ui: &mut Ui, read: &Read, (at, now): (usize, Role)) -> Option<Correction
         .show_ui(ui, |ui| picked = roles(ui, read, (at, now)))
         .response;
     let label = format!("Role of column {}", at.saturating_add(1));
-    name(&combo, WidgetType::ComboBox, &label);
+    name(&combo, egui::Role::ComboBox, &label);
     let about = read.about(Part::Role(at), "What it is to the other columns.");
     Tip::new(label).value(shown).text(about).show(combo);
     picked.map(Correction::Role)

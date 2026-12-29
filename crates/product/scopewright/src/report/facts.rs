@@ -4,7 +4,7 @@ use eframe::egui_wgpu::RenderState;
 use std::time::{SystemTime, UNIX_EPOCH};
 use sw_report::{NameError, Names, Versions};
 use ve_basics::BuildInfo;
-use ve_report::{App, UtcSeconds};
+use vhrd_report::{App, UtcSeconds};
 
 use crate::names::APP_ID;
 

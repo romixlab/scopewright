@@ -190,7 +190,7 @@ fn a_channel_split_off_a_sound_takes_a_spectrogram_a_spectrum_and_an_xy_view() {
     settle(&mut h);
     let at = select(&mut h, right.track);
     right_click(&mut h, at);
-    choose(&mut h, "Analyse span ⏵");
+    choose(&mut h, "Analyse span");
     choose(&mut h, "Spectrum");
     widget_opened(&mut h, &commands, (SPECTRUM_VIEW, "Spectrum"), &WidgetSourceOwned::Track(right));
 

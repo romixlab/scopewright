@@ -23,7 +23,7 @@ ww_self = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 # without fonts a text field has no characters to select
-egui = { workspace = true, features = ["default_fonts"] }
+egui = { workspace = true, features = ["monochrome_emoji_fonts"] }
 egui_kittest = { workspace = true }
 sw_steps = { workspace = true }
 

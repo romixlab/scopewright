@@ -156,7 +156,7 @@ impl Pair {
         }
         ui.scope_builder(UiBuilder::new().id_salt("timeline").max_rect(left), |ui| {
             ui.set_min_size(ui.available_size());
-            self.panel.ui(ui, &self.cx, egui::Id::new("timeline"));
+            self.panel.ui(ui, &self.cx, egui::Id::unique("timeline"));
         });
         if !self.is_tile_first {
             self.tile(ui, right);
@@ -382,7 +382,7 @@ fn the_menu_of_a_lane_hands_it_over_whole() {
     at_rest(&mut h, |state| &state.panel);
     let head = h.state().panel.head_rect(bench.track(0)).expect("on screen");
     right_click(&mut h, head.center());
-    choose(&mut h, "Ask ⏵");
+    choose(&mut h, "Ask");
     gives(&mut h, &bench, "Claude");
 
     let lines = bench.prompt.lines();
@@ -407,7 +407,7 @@ fn ask_about_all(h: &mut Harness<'static, crate::State>, bench: &Bench, (start, 
     context.update(|shared| shared.selection = Selection::range_on(range, tracks)).expect("selected");
     h.run_steps(2);
     right_click(h, at(f32::midpoint(start, end)));
-    assert!(h.query_by_label("Analyse span ⏵").is_some(), "the menu of the selection is open");
+    assert!(h.query_by_label("Analyse span").is_some(), "the menu of the selection is open");
     gives(h, bench, "Send to Claude");
 }
 

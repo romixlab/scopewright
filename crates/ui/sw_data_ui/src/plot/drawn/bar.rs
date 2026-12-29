@@ -7,7 +7,7 @@ use super::say;
 use super::state::{Drawing, Hold};
 use crate::plot::words::first_upper;
 use crate::rows;
-use egui::{Button, DragValue, TextStyle, Ui, WidgetInfo, WidgetType};
+use egui::{Button, DragValue, Role, TextStyle, Ui, WidgetInfo};
 use std::ops::RangeInclusive;
 use sw_recipe_ui::{ListIn, list_area};
 use ve_theme::Tip;
@@ -255,7 +255,7 @@ impl Drawing {
             ui.horizontal(|ui| {
                 ui.label(field.name());
                 let response = ui.add_enabled(off.is_none(), drag);
-                response.widget_info(|| WidgetInfo::labeled(WidgetType::DragValue, response.enabled(), name.as_str()));
+                response.widget_info(|| WidgetInfo::labeled(Role::SpinButton, response.enabled(), name.as_str()));
                 let does = "Drag it, or click it and type a number. Enter takes it, Escape leaves it as it was.";
                 Tip::new(name.as_str()).text(does).off_because(off).show(response).dragged()
             })

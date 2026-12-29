@@ -67,6 +67,7 @@ fn wheel(h: &mut Tile, at: Pos2, by: f32) {
 fn turn(h: &mut Tile, at: Pos2, by: f32, modifiers: egui::Modifiers) {
     h.hover_at(at);
     h.event(egui::Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: egui::MouseWheelUnit::Point,
         delta: vec2(0.0, by),
         modifiers,

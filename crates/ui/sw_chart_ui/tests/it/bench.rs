@@ -180,7 +180,7 @@ impl Bench {
                 cx
             });
             window.tile.logic(cx);
-            window.tile.ui(ui, cx, egui::Id::new("tile"));
+            window.tile.ui(ui, cx, egui::Id::unique("tile"));
         };
         let mut h = sw_ui_testkit::settled_with(SIZE, (manual, Arc::clone(&self.tasks)), draw, Window { tile, cx: None });
         settle(&mut h);

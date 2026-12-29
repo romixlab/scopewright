@@ -18,9 +18,9 @@ use sw_report::{Names, Versions};
 use sw_session_ui::{PickKind, Picker};
 use ve_launch::ReleaseId;
 use ve_launch::crash::{CrashNote, Ended};
-use ve_report::{App, Body, Report, UtcSeconds, read_file};
 use ve_report_ui::PICTURE;
 use ve_update::{CrashNotice, REPORT, Relaunch};
+use vhrd_report::{App, Body, Report, UtcSeconds, read_file};
 use wire_weaver::call::{BoxFuture, CallError};
 use wire_weaver::{CallContext, ConnectionId};
 

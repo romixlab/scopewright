@@ -1,6 +1,6 @@
 //! The versions and the log lines.
 
-use ve_report::{Body, Field, Kind, Part};
+use vhrd_report::{Body, Field, Kind, Part};
 
 use crate::Names;
 

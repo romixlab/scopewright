@@ -64,7 +64,7 @@ struct Held {
 /// they were. Called each frame, after the timeline drew.
 pub(crate) fn dragged(ui: &Ui, commands: &Commands, drawn: &mut Drawn) {
     let ctx = ui.ctx();
-    let key = egui::Id::new(("sw-timeline-ask-drag", drawn.timeline.id()));
+    let key = egui::Id::unique(("sw-timeline-ask-drag", drawn.timeline.id()));
     let mut held = ctx.data(|data| data.get_temp::<Held>(key));
     ctx.data_mut(|data| data.remove::<Held>(key));
     if ctx.input(|input| input.pointer.primary_pressed()) {

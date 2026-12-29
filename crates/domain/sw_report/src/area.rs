@@ -3,8 +3,8 @@
 use sw_api_types::ww_si::Count;
 use sw_api_types::ww_si::units::Item;
 use sw_api_types::{Holds, WidgetContextOwned};
-use ve_report::limits::ROWS_MAX;
-use ve_report::{Body, Kind, Part};
+use vhrd_report::limits::ROWS_MAX;
+use vhrd_report::{Body, Kind, Part};
 
 use crate::Names;
 

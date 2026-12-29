@@ -3,7 +3,7 @@
 use crate::manage::WAITS;
 use crate::output;
 use crate::view::{ScriptAsk, ScriptView, written_out};
-use egui::{RichText, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{RichText, Role, ScrollArea, TextEdit, Ui, WidgetInfo};
 use sw_commands::Commands;
 use sw_script_api::{ScriptId, ScriptInfoOwned, ScriptRunOn, ScriptRunOwned, ScriptRunStateOwned, ScriptUse};
 use ve_theme::icons::ph;
@@ -184,7 +184,7 @@ fn run(ui: &mut Ui, view: &ScriptView, (waiting, as_start): (Option<&'static str
             ui.close();
         }
     });
-    menu.response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, "Other ways to run"));
+    menu.response.widget_info(|| WidgetInfo::labeled(Role::Button, true, "Other ways to run"));
     Tip::new("Other ways to run").show(menu.response);
 }
 
@@ -251,7 +251,7 @@ pub(crate) fn texts<R>(
             ScrollArea::both().id_salt("their text").auto_shrink([false; 2]).show(ui, |ui| {
                 let mut read_only = theirs.as_str();
                 let text = ui.add(TextEdit::multiline(&mut read_only).code_editor().desired_width(f32::INFINITY));
-                text.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, THEIR_TEXT));
+                text.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, THEIR_TEXT));
             });
         },
     );

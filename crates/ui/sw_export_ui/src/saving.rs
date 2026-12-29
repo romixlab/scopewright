@@ -31,13 +31,13 @@ struct Held(Arc<dyn SavePicker>);
 
 /// Makes the export windows `ctx` draws ask `picker` instead of the system's dialog.
 pub fn set_picker(ctx: &Context, picker: Arc<dyn SavePicker>) {
-    ctx.data_mut(|data| data.insert_temp(Id::new("sw_export_ui.picker"), Held(picker)));
+    ctx.data_mut(|data| data.insert_temp(Id::unique("sw_export_ui.picker"), Held(picker)));
 }
 
 /// What the export windows `ctx` draws ask, and other parts of the app that write a file; `None` on the web, which has no paths.
 #[cfg_attr(target_arch = "wasm32", expect(clippy::unnecessary_wraps, reason = "the web has no dialog"))]
 pub fn picker(ctx: &Context) -> Option<Arc<dyn SavePicker>> {
-    let held = ctx.data(|data| data.get_temp::<Held>(Id::new("sw_export_ui.picker"))).map(|held| held.0);
+    let held = ctx.data(|data| data.get_temp::<Held>(Id::unique("sw_export_ui.picker"))).map(|held| held.0);
     #[cfg(not(target_arch = "wasm32"))]
     let held = held.or_else(|| Some(Arc::new(System)));
     held
@@ -103,8 +103,8 @@ pub(crate) enum Last {
 impl Last {
     fn id(self) -> Id {
         match self {
-            Self::Folder => Id::new("sw_export_ui.folder"),
-            Self::Format(sort) => Id::new(("sw_export_ui.format", sort)),
+            Self::Folder => Id::unique("sw_export_ui.folder"),
+            Self::Format(sort) => Id::unique(("sw_export_ui.format", sort)),
         }
     }
 

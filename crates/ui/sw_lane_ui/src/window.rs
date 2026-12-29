@@ -33,7 +33,7 @@ struct Known(Weak<Held>);
 impl Slot {
     /// That of the window `ctx` draws: made with its first lane.
     pub(crate) fn of(ctx: &Context) -> Self {
-        let id = Id::new(("sw_lane_ui::window", ctx.viewport_id()));
+        let id = Id::unique(("sw_lane_ui::window", ctx.viewport_id()));
         let known = ctx.data(|data| data.get_temp::<Known>(id)).and_then(|known| known.0.upgrade());
         let held = known.unwrap_or_else(|| {
             let made = Arc::new(Held::default());

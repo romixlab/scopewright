@@ -161,7 +161,7 @@ fn about(looked: Option<Looked>, (title, scale): (&str, f32)) -> PictureAboutOwn
 /// `pixels` half as wide and high, each the mean of four; `None` once a side is a pixel.
 fn halved(pixels: &Pixels) -> Option<Pixels> {
     let image = pixels.image();
-    let [width, height] = image.size.map(|side| side / 2);
+    let [width, height] = image.resolution().map(|side| side / 2);
     let mut bytes = Vec::with_capacity(width * height * CHANNELS);
     for (y, x) in (0..height).flat_map(|y| (0..width).map(move |x| (y, x))) {
         let four = [(0, 0), (1, 0), (0, 1), (1, 1)].map(|(right, down)| image[(2 * x + right, 2 * y + down)].to_array());
@@ -192,7 +192,7 @@ mod tests {
         let pixels = Pixels::from_premultiplied([2, 2], four.concat()).expect("four pixels");
         let half = halved(&pixels).expect("a pixel is left");
         assert_eq!(half.size(), [1, 1]);
-        assert_eq!(half.image().pixels[0].to_array(), [50, 10, 2, 255]);
+        assert_eq!(half.image().pixels()[0].to_array(), [50, 10, 2, 255]);
         assert!(halved(&half).is_none(), "nothing smaller than a pixel");
     }
 }

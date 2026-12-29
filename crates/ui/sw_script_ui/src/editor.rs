@@ -10,7 +10,7 @@ use crate::view::{Fault, ScriptView};
 use crate::words::{Word, byte_of, index_of, path_before, place_of, words};
 use egui::text::{CCursor, CCursorRange, CharIndex, LayoutJob, TextFormat};
 use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Margin, Modifiers, Order, Pos2, Rect, Response};
-use egui::{RichText, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
+use egui::{RichText, Role, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::Arc;
 use sw_agent::TileId;
@@ -134,7 +134,7 @@ impl Editor {
         }
         // a text of another writer has other characters at the places of the list
         self.offers.take_if(|offers| offers.of != view.text());
-        let id = ui.id().with("script text");
+        let id = ui.scope_id().with("script text");
         let pick = self.keys(ui.ctx(), id);
         let look = Look::of(ui);
         let mut shown = None;
@@ -189,7 +189,7 @@ impl Editor {
             .layouter(&mut layouter)
             .show(ui);
         let response = output.response.response.clone();
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, TEXT));
+        response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, TEXT));
         if response.changed() {
             view.accept();
         }
@@ -419,8 +419,8 @@ fn numbers(ui: &Ui, view: &ScriptView, rows: &Rows, look: &Look) {
         };
         ui.painter().text(rect.left_top(), Align2::LEFT_TOP, sign, look.font.clone(), look.inks.plain);
         let left = Rect::from_min_max(rect.left_top(), pos2(rows.at.x, rect.bottom()));
-        let sign = ui.interact(left, ui.id().with(("line", line)), Sense::hover());
-        sign.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &says));
+        let sign = ui.interact(left, ui.scope_id().with(("line", line)), Sense::hover());
+        sign.widget_info(|| WidgetInfo::labeled(Role::Label, true, &says));
         Tip::new(says.as_str()).show(sign);
     }
 }

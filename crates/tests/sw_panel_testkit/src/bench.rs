@@ -129,7 +129,7 @@ impl Bench {
             ve_theme::setup(ui.ctx());
             // as the frame of a tile does it
             let scroll = opened.widget.frame_spec().scroll;
-            ScrollArea::new(scroll).show(ui, |ui| opened.widget.ui(ui, &opened.cx, Id::new("panel")));
+            ScrollArea::new(scroll).show(ui, |ui| opened.widget.ui(ui, &opened.cx, Id::unique("panel")));
         };
         let opened = Opened { widget, cx: Context::new(Box::new(())) };
         builder.with_size(size).build_ui_state(draw, opened)

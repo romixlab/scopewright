@@ -15,7 +15,7 @@ mod pin;
 
 pub(crate) use aim::Session;
 pub use edit::{MARKER_LEAVE, MARKER_NAME, MARKER_SET};
-use egui::{Pos2, Rect, Sense, Ui, WidgetInfo, WidgetType};
+use egui::{Pos2, Rect, Role, Sense, Ui, WidgetInfo};
 use eventfull_timeline::active;
 use eventfull_timeline::card::Card;
 use eventfull_timeline::theme::Theme;
@@ -334,8 +334,8 @@ impl Marks {
         let Some(first) = marks.first() else { return };
         let label = format!("{} {place}", group_label(&marks));
         // a click only: a drag that starts here stays the ruler's or the overview's
-        let response = ui.interact(rect, ui.id().with(("sw-marker", place, first.id)), Sense::click());
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+        let response = ui.interact(rect, ui.scope_id().with(("sw-marker", place, first.id)), Sense::click());
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
         menu::of_marks(&response, &marks, &self.left);
         if response.on_hover_ui(|ui| tooltip(ui, theme, &marks)).clicked() {
             lock(&self.left).go = Go::to(&marks);

@@ -80,7 +80,7 @@ fn analyse_span_opens_the_spectrum_of_the_selection() {
     commands.set_widget_kinds(sw_panels::widget_kinds().map(|known| known.kind.to_owned()));
     let at = select(&mut h, track);
     right_click(&mut h, at);
-    choose(&mut h, "Analyse span ⏵");
+    choose(&mut h, "Analyse span");
     choose(&mut h, "Spectrum");
     let input = sound(&commands, track);
     widget_opened(&mut h, &commands, (SPECTRUM_VIEW, "Spectrum"), &WidgetSourceOwned::Track(input));

@@ -6,7 +6,7 @@ use crate::label;
 use crate::level::Draw;
 use crate::request::{Ask, Opening};
 use crate::state::{Indices, Places};
-use egui::{Button, Popup, RichText, Ui, WidgetType};
+use egui::{Button, Popup, RichText, Role, Ui};
 use sw_panels::views_of;
 use sw_tree::walk::trait_of;
 use sw_tree::{Path, TraitRef, walk};
@@ -46,7 +46,7 @@ pub(crate) fn menu(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, level:
     let button = Tip::new("Dedicated views")
         .text(format!("{} has a dedicated view: open it in a tab of its own", name.name))
         .show(button);
-    label::name(&button, WidgetType::Button, &format!("Dedicated views of {}", label::named(path, draw.model)));
+    label::name(&button, Role::Button, &format!("Dedicated views of {}", label::named(path, draw.model)));
     let array = path.parent().filter(|_| item.is_array() && path.is_element());
     let valid = array.as_ref().and_then(|array| draw.places.indices(array)).map(<[u32]>::to_vec);
     Popup::menu(&button).show(|ui| {

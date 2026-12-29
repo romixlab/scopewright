@@ -82,7 +82,7 @@ impl Popped {
         let (xy, cx) = (&mut self.xy, &self.cx);
         let mut out = self.ctx.run_ui(input, |ui| {
             xy.logic(cx);
-            xy.ui(ui, cx, egui::Id::new("popped"));
+            xy.ui(ui, cx, egui::Id::unique("popped"));
         });
         out.textures_delta.clear();
         self.waits = out.viewport_output.get(&ViewportId::ROOT).map_or(Duration::MAX, |out| out.repaint_delay);

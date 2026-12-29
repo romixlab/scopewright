@@ -1,7 +1,7 @@
 //! The level of a microphone and the choice of one, for a voice outside a recording, such as that of a film (PLAT-82).
 
 use crate::meter;
-use egui::{ComboBox, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, Ui, WidgetInfo};
 use ve_theme::Tip;
 use ww_si::Percent;
 
@@ -19,7 +19,7 @@ const NO_CARD: &str = "No sound card";
 pub fn level_bar(ui: &mut Ui, level: Percent<u8>, name: &str) {
     let bar = meter::voice(ui, level);
     bar.widget_info(|| {
-        let mut info = WidgetInfo::labeled(WidgetType::ProgressIndicator, true, format!("Level of {name}"));
+        let mut info = WidgetInfo::labeled(egui::Role::ProgressIndicator, true, format!("Level of {name}"));
         info.value = Some(f64::from(level.get()));
         info
     });
@@ -42,7 +42,7 @@ pub fn card_choice(ui: &mut Ui, cards: &[(String, String)], picked: &mut Option<
     });
     let choice = choice.inner.response;
     choice.widget_info(|| {
-        let mut info = WidgetInfo::labeled(WidgetType::ComboBox, !cards.is_empty(), CARD);
+        let mut info = WidgetInfo::labeled(egui::Role::ComboBox, !cards.is_empty(), CARD);
         info.current_text_value = Some(shown.to_owned());
         info
     });

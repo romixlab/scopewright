@@ -137,7 +137,7 @@ fn the_agents_window_fits_its_content_within_the_screen() {
 
 /// Where the Agents window lies.
 fn agents_rect(h: &Window) -> egui::Rect {
-    let id = egui::Id::new("sw.agents_window");
+    let id = egui::Id::unique("sw.agents_window");
     h.ctx.memory(|m| m.area_rect(id)).expect("the Agents window is open")
 }
 

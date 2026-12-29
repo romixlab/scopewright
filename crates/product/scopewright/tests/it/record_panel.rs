@@ -58,6 +58,7 @@ fn record_and_stop_stay_in_place_while_the_inputs_scroll() {
 
     h.event(egui::Event::PointerMoved(first.center()));
     h.event(egui::Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: egui::MouseWheelUnit::Point,
         delta: egui::vec2(0.0, -400.0),
         modifiers: egui::Modifiers::NONE,

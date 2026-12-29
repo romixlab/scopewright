@@ -12,7 +12,7 @@ use crate::bus::TileBus;
 use crate::named::name;
 use crate::state::BusState;
 use cells::{Cell, Cells, number};
-use egui::{Button, Context, Label, Response, RichText, ScrollArea, TextEdit, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Button, Context, Label, Response, RichText, Role, ScrollArea, TextEdit, Ui, WidgetInfo, vec2};
 use reading::Reading;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -202,7 +202,7 @@ impl Grid {
     fn read_button(&mut self, ui: &mut Ui, bus: &mut TileBus, chip: ChipAddress) {
         if let Some(reading) = self.reading.take_if(|reading| reading.chip() == chip) {
             let stop = Tip::new("Stop").text("Ends the read. What was read so far stays.").show(ui.button("Stop"));
-            name(&stop, WidgetType::Button, "Stop reading the registers");
+            name(&stop, Role::Button, "Stop reading the registers");
             if stop.clicked() {
                 reading.stop(bus);
             } else {
@@ -214,7 +214,7 @@ impl Grid {
         let other = self.reading.as_ref().map(|other| format!("The chip at {} is read now", other.chip()));
         let why = bus.state().why_not().or(other).or_else(|| range.as_ref().err().cloned());
         let read = ui.add_enabled(why.is_none(), Button::new("Read"));
-        name(&read, WidgetType::Button, "Read the registers");
+        name(&read, Role::Button, "Read the registers");
         let read = Tip::new("Read")
             .text(
                 "Reads these registers from the chip once. A read can disturb a chip: some clear a flag or empty a queue \
@@ -288,7 +288,7 @@ impl Grid {
 pub(crate) fn field(ui: &mut Ui, text: &mut String, (called, about): (&str, &str), (wide, most): (f32, usize)) {
     let edit = TextEdit::singleline(text).char_limit(most).min_size(vec2(wide, 0.0)).desired_width(wide);
     let edit = ui.add(edit);
-    name(&edit, WidgetType::TextEdit, called);
+    name(&edit, Role::TextInput, called);
     Tip::new(called).text(about).show(edit);
 }
 
@@ -342,7 +342,7 @@ impl Look<'_> {
         let called = format!("Register 0x{address:02X}");
         let says = says(bytes, before.as_deref());
         shown.widget_info(|| {
-            let mut info = WidgetInfo::selected(WidgetType::Button, bytes.is_some(), is_picked, &called);
+            let mut info = WidgetInfo::selected(Role::Button, bytes.is_some(), is_picked, &called);
             info.current_text_value = Some(says.clone());
             info
         });
@@ -411,7 +411,7 @@ fn numbers(ui: &mut Ui, cells: &Cells) {
 pub(crate) fn fact(ui: &mut Ui, called: &str, about: &str, value: &str) {
     let shown = ui.add(Label::new(RichText::new(value).monospace()));
     shown.widget_info(|| {
-        let mut info = WidgetInfo::labeled(WidgetType::Other, true, called);
+        let mut info = WidgetInfo::labeled(Role::Unknown, true, called);
         info.current_text_value = Some(value.to_owned());
         info
     });

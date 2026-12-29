@@ -8,7 +8,7 @@ use crate::request::Ask;
 use crate::state::{Last, Op, Values};
 use crate::watching::LIVE_MAX;
 use crate::{label, method, outcome, property};
-use egui::{Button, Id, Ui, WidgetType};
+use egui::{Button, Id, Role, Ui};
 use exact_units::format::{Decimals, Field, SignPlace};
 use sw_tree::{Flow, Form, Path, RATE_WINDOW, Watch};
 use ve_dash::{Reading, Readout};
@@ -72,7 +72,7 @@ fn switch(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, about: &str, why: Optio
     if draw.lives.is_live(path) {
         let about = format!("Stop watching {named}; the device sends no more of it");
         let stop = Tip::new("Stop").text(about).show(ui.button("Stop"));
-        label::name(&stop, WidgetType::Button, &format!("Stop {named}"));
+        label::name(&stop, Role::Button, &format!("Stop {named}"));
         if stop.clicked() {
             draw.asks.push(Ask::Stop(path.clone()));
         }
@@ -83,7 +83,7 @@ fn switch(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, about: &str, why: Optio
     let why = blocked.or_else(|| full.then_some("As many streams as may be are watched; stop one first")).or(why);
     let start = ui.add_enabled(why.is_none(), Button::new("Watch"));
     let start = Tip::new("Watch").text(about).off_because(why).show(start);
-    label::name(&start, WidgetType::Button, &format!("Watch {named}"));
+    label::name(&start, Role::Button, &format!("Watch {named}"));
     start.clicked()
 }
 

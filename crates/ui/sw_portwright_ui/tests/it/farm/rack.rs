@@ -222,7 +222,7 @@ impl Rack {
             let ground = ui.visuals().panel_fill;
             ui.painter().rect_filled(ui.ctx().content_rect(), 0.0, ground);
             // as the frame of a tile does it
-            ScrollArea::vertical().show(ui, |ui| opened.widget.ui(ui, &opened.cx, Id::new("farm")));
+            ScrollArea::vertical().show(ui, |ui| opened.widget.ui(ui, &opened.cx, Id::unique("farm")));
         };
         let step = Second::from(FRAME).to_f64() as f32;
         let opened = Opened { widget: FarmWidget::default(), cx: Context::new(Box::new(())) };

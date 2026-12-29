@@ -39,7 +39,7 @@ impl EndQuestion {
     /// Asks over the window of `ctx` before `what` closes, such as "the project"; the answer once given. Esc and a click
     /// beside it keep everything open. Call it once per frame until it answers.
     pub fn modal(&self, ctx: &Context, what: &str) -> Option<EndAnswer> {
-        let shown = Modal::new(Id::new(("sw_agent_ui_end", what))).show(ctx, |ui| {
+        let shown = Modal::new(Id::unique(("sw_agent_ui_end", what))).show(ctx, |ui| {
             ui.set_width(WIDTH);
             ui.heading(format!("End the agents and close {what}?"));
             ui.add_space(Tokens::of_ui(ui).space.m);

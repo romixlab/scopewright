@@ -9,7 +9,7 @@ mod told;
 mod window;
 mod words;
 
-use egui::{Context, CornerRadius, Response, Sense, Ui, Vec2, WidgetInfo, WidgetType};
+use egui::{Context, CornerRadius, Response, Role, Sense, Ui, Vec2, WidgetInfo};
 use eventfull_gpu::NoWgpu;
 use eventfull_timeline::small::{Chosen, Extremes, LanePoint, LaneState, Offer, SIZE_DEFAULT, Scale, SmallLane, Span, SpanOffer};
 use eventfull_timeline::theme::{Theme, install_fonts};
@@ -160,7 +160,7 @@ impl<'a> PanelLane<'a> {
         let (_, response) = ui.allocate_exact_size(self.size, Sense::click());
         response.widget_info(|| WidgetInfo {
             current_text_value: Some(self.refused.unwrap_or(words::NOT_READ).to_owned()),
-            ..WidgetInfo::labeled(WidgetType::Other, ui.is_enabled(), self.name)
+            ..WidgetInfo::labeled(Role::Unknown, ui.is_enabled(), self.name)
         });
         Shown {
             response,

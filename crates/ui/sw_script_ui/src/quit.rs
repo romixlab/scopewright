@@ -118,7 +118,7 @@ impl StillOn {
     /// Tells it over the window of `ctx`; the answer once given. Esc and a click beside it keep the app open. Call it once
     /// per frame until it answers.
     fn modal(&self, ctx: &Context) -> Option<StillOnAnswer> {
-        let shown = Modal::new(Id::new("sw_script_ui_still_on")).show(ctx, |ui| {
+        let shown = Modal::new(Id::unique("sw_script_ui_still_on")).show(ctx, |ui| {
             ui.set_width(WIDTH);
             ui.heading(STILL_ON_TITLE);
             ui.add_space(Tokens::of_ui(ui).space.m);

@@ -4,7 +4,7 @@ use super::found::{self, Units};
 use super::layers::Layers;
 use super::run::{About, Question, Runner};
 use super::{State, StepView, StepWish, Work, ground};
-use egui::{Label, ProgressBar, ScrollArea, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Label, ProgressBar, Role, ScrollArea, Ui, WidgetInfo, vec2};
 use sw_data_ui::PlotView;
 use sw_module_form::Refused;
 use sw_recipe_ui::{TableMenu, listed, said};
@@ -173,7 +173,7 @@ fn bar(ui: &mut Ui, done: Option<f32>) {
         return;
     };
     let bar = ui.add(ProgressBar::new(done).desired_height(BAR));
-    bar.widget_info(|| WidgetInfo::labeled(WidgetType::ProgressIndicator, true, "Progress of the run"));
+    bar.widget_info(|| WidgetInfo::labeled(Role::ProgressIndicator, true, "Progress of the run"));
     Tip::new("Progress of the run")
         .text("How much is done of the most the step can take. It may end long before the bar is full.")
         .show(bar);

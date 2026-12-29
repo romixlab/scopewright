@@ -83,7 +83,7 @@ impl Keeper {
         };
         let (busy, failed, about) = (ask.waiting.is_some(), ask.failed.clone(), ask.about);
         let mut answer = None;
-        let modal = Modal::new(Id::new("sw_session_ui_close_ask")).show(ctx, |ui| {
+        let modal = Modal::new(Id::unique("sw_session_ui_close_ask")).show(ctx, |ui| {
             ui.set_width(WIDTH);
             ui.heading(ASK_TITLE);
             let space = Tokens::of_ui(ui).space;

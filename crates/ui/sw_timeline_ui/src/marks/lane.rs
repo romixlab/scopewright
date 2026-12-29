@@ -2,7 +2,7 @@
 //! hold, and a line at each marker's time over the lanes it is on.
 
 use super::{Go, Mark, Shared, glyph_rect, group_label, lock, look, menu, tooltip};
-use egui::{Align2, Painter, Rect, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align2, Painter, Rect, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, vec2};
 use eventfull_timeline::card::Card;
 use eventfull_timeline::cut;
 use eventfull_timeline::frame::{Frame, PixelGrid};
@@ -108,8 +108,8 @@ impl MarksLane {
             }
         };
         let kind = look::first_kind(marks.iter().copied());
-        let response = ui.interact(rect, ui.id().with(("sw-marker-chip", first.id)), Sense::click());
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, group_label(&marks)));
+        let response = ui.interact(rect, ui.scope_id().with(("sw-marker-chip", first.id)), Sense::click());
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, group_label(&marks)));
         let (painter, corner) = (ui.painter(), theme.sizes.corner_px);
         painter.rect_filled(rect, corner, theme.colors.raised);
         let edge = if response.hovered() {

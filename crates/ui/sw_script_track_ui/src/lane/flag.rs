@@ -8,7 +8,7 @@ use crate::menu::of_flag;
 use crate::play::when;
 use crate::stretch;
 use crate::{armed, when as runs_when};
-use egui::{Align2, Key, Modifiers, Painter, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align2, Key, Modifiers, Painter, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo, vec2};
 use eventfull_timeline::card::Card;
 use eventfull_timeline::cut;
 use eventfull_timeline::frame::Frame;
@@ -54,8 +54,8 @@ impl ScriptsLane {
         } else {
             (Sense::click(), format!("{} scripts", entries.len()))
         };
-        let response = ui.interact(face(spot), ui.id().with(("sw-script-flag", first.entry)), sense);
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, &label));
+        let response = ui.interact(face(spot), ui.scope_id().with(("sw-script-flag", first.entry)), sense);
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, &label));
         let mut shown = spot.clone();
         if let Some(there) = self.dragged(ui, (view, frame), (&response, spot, least), first) {
             let line = Stroke::new(theme.sizes.emphasis_px, theme.colors.accent);

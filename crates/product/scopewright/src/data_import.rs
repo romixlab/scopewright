@@ -373,7 +373,7 @@ impl Stage {
 
 /// Says that the file `name` is being opened: a disk far away may take long, or never answer. Whether the person cancels.
 fn opening_ui(ctx: &Context, name: &str) -> bool {
-    let window = egui::Window::new(format!("Opening {name}")).id(egui::Id::new("data_import_opening"));
+    let window = egui::Window::new(format!("Opening {name}")).id(egui::Id::unique("data_import_opening"));
     let shown = window.collapsible(false).resizable(false).show(ctx, |ui| {
         ui.horizontal(|ui| {
             ui.spinner();

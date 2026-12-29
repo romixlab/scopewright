@@ -22,7 +22,7 @@ const SOUND_PATH: &str = "samples";
 /// Where the input a card's Record asked for waits for its tile, in egui's memory of the frame: [tell_record] takes it
 /// in the same one.
 fn record_id() -> Id {
-    Id::new("sw_devices_ui::record")
+    Id::unique("sw_devices_ui::record")
 }
 
 /// The input a card's Record asked the Record panel for in a session, for the app, which may draw another window.

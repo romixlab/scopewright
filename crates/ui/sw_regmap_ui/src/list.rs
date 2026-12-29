@@ -3,8 +3,8 @@
 use crate::editor::{RegisterEditor, Shelf};
 use crate::words::{address, digits, short, unit};
 use egui::collapsing_header::paint_default_icon;
-use egui::{Align, Atom, Button, Id, Layout, Rect, Response, RichText, ScrollArea, TextEdit, Ui, UiBuilder, WidgetInfo};
-use egui::{WidgetType, pos2, vec2};
+use egui::{Align, Atom, Button, IdSalt, Layout, Rect, Response, RichText, ScrollArea, TextEdit, Ui, UiBuilder, WidgetInfo};
+use egui::{Role, pos2, vec2};
 use std::sync::Arc;
 use sw_regmap::{ChipMap, ChipRegister};
 use ve_device::Value;
@@ -93,7 +93,7 @@ impl RegisterEditor {
                 .min_size(vec2(FILTER_WIDTH, 0.0))
                 .desired_width(FILTER_WIDTH);
             let field = ui.add(edit);
-            field.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, "Filter of the registers"));
+            field.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, "Filter of the registers"));
             Tip::new("Filter")
                 .text("Shows only the registers with this in their name or address, those of folded groups too")
                 .show(field);
@@ -117,13 +117,13 @@ impl RegisterEditor {
         };
         let t = ui.tokens();
         let quiet = |text: &str| RichText::new(text).font(t.type_scale.small.font_id()).color(t.colors.text_muted);
-        let icon = Atom::custom(Id::new("the triangle"), vec2(FOLD_WIDTH, 0.0));
-        let end = Atom::custom(Id::new("the room at the end"), vec2(t.space.xs, 0.0));
+        let icon = Atom::custom(IdSalt::new("the triangle"), vec2(FOLD_WIDTH, 0.0));
+        let end = Atom::custom(IdSalt::new("the room at the end"), vec2(t.space.xs, 0.0));
         let head = Button::new((icon, quiet(&shelf.title), Atom::grow(), quiet(&count), end))
             .frame(false)
             .min_size(vec2(ui.available_width(), ui.spacing().interact_size.y));
         let head = ui.push_id(("group", &shelf.title), |ui| ui.add(head)).inner;
-        head.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, is_open, &shelf.title));
+        head.widget_info(|| WidgetInfo::selected(Role::DisclosureTriangle, true, is_open, &shelf.title));
         let at = pos2(head.rect.left() + FOLD_WIDTH / 2.0, head.rect.center().y);
         let icon = Rect::from_center_size(at, vec2(FOLD_WIDTH, FOLD_WIDTH));
         paint_default_icon(ui, if is_open { 1.0 } else { 0.0 }, &head.clone().with_new_rect(icon));
@@ -155,7 +155,7 @@ impl RegisterEditor {
         let raw = self.raw(register);
         let room = digits_room(digits(register, raw).as_deref().unwrap_or_default());
         let value_width = room + (room_of(unit(register), LETTER_WIDTH) + AROUND_UNIT).max(UNIT_WIDTH);
-        let kept = Atom::custom(Id::new("room of the value"), vec2(value_width, 0.0));
+        let kept = Atom::custom(IdSalt::new("room of the value"), vec2(value_width, 0.0));
         let name = Button::selectable(self.is_picked(register), (&*register.name, Atom::grow(), kept))
             .truncate()
             .min_size(size);

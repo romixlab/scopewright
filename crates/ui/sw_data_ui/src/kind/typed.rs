@@ -1,6 +1,6 @@
 //! Inputs as text: numbers with a unit, lists of them, names.
 
-use egui::{Id, Response, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{Id, Response, Role, TextEdit, Ui, WidgetInfo};
 use serde_json::{Value, json};
 use sw_chart_tables::Takes;
 use ve_theme::props::parse_number;
@@ -59,7 +59,7 @@ pub(super) fn field(ui: &mut Ui, id: Id, (name, empty): (&str, &str), (value, ta
     let edit = TextEdit::singleline(&mut text).id(id.with("text")).hint_text(empty).desired_width(f32::INFINITY);
     let response = ui.add(edit);
     response.widget_info(|| {
-        let mut info = WidgetInfo::labeled(WidgetType::TextEdit, response.enabled(), name);
+        let mut info = WidgetInfo::labeled(Role::TextInput, response.enabled(), name);
         info.current_text_value = Some(text.clone());
         info
     });

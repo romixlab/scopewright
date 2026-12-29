@@ -1,7 +1,7 @@
 //! The bar over the list and the tiles: New, Import, Paste, Keep a file, From selection.
 
 use crate::acts::Act;
-use egui::{Ui, WidgetInfo, WidgetType};
+use egui::{Role, Ui, WidgetInfo};
 use ve_theme::icons::ph;
 use ve_theme::{ActionButton, Tip};
 
@@ -31,7 +31,7 @@ fn new(ui: &mut Ui) -> Option<Act> {
         }
         picked
     });
-    menu.response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, NEW));
+    menu.response.widget_info(|| WidgetInfo::labeled(Role::Button, true, NEW));
     Tip::new(NEW).text("Makes a table, a note, a script or a folder").show(menu.response);
     menu.inner.flatten()
 }

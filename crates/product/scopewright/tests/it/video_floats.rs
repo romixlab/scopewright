@@ -54,7 +54,7 @@ impl Widget for Carded {
 
 /// Floats a card of `colour` at `at`.
 fn card(ctx: &egui::Context, at: Pos2, colour: Color32) {
-    let area = Area::new(Id::new(("card", colour))).order(Order::Foreground).fixed_pos(at).fade_in(false);
+    let area = Area::new(Id::unique(("card", colour))).order(Order::Foreground).fixed_pos(at).fade_in(false);
     area.show(ctx, |ui| {
         let (card, _) = ui.allocate_exact_size(CARD, Sense::hover());
         ui.painter().rect_filled(card, 0.0, colour);

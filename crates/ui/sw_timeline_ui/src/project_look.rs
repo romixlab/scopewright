@@ -6,7 +6,7 @@ use egui::{Context, Id};
 use sw_settings::TimelineSettings;
 
 fn id(ctx: &Context) -> Id {
-    Id::new(("sw_timeline_ui::project_look", ctx.viewport_id()))
+    Id::unique(("sw_timeline_ui::project_look", ctx.viewport_id()))
 }
 
 /// Has the timelines of this window drawn as `settings` say, those of the project in front; none leaves them to the app's. The

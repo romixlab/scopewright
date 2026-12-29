@@ -112,6 +112,7 @@ fn pick(h: &Harness<'_, impl Sized>, name: &str, rows: Range<u64>) {
 
 fn wheel(h: &mut Harness<'_, impl Sized>, delta: Vec2) {
     h.event(Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: egui::MouseWheelUnit::Point,
         delta,
         modifiers: Modifiers::NONE,

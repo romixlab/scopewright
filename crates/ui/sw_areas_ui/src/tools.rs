@@ -203,7 +203,7 @@ pub fn take(ctx: &Context, tool: WindowTool, has_timeline: bool) -> Result<(), &
         None => {}
     }
     if let Some(drawn) = tool.drawn() {
-        ve_picture::arm_tool(ctx, Arm::new(drawn, tool.hint()).by(Id::new(tool.action())).before(before));
+        ve_picture::arm_tool(ctx, Arm::new(drawn, tool.hint()).by(Id::unique(tool.action())).before(before));
     }
     Across::of(ctx).with(|tools: &mut Tools| {
         tools.pick(Picked { window: here, tool, fresh: true });

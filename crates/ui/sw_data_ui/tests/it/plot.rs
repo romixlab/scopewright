@@ -110,6 +110,7 @@ fn wheel<S>(h: &mut Harness<'_, S>, at: Pos2, delta: Vec2) {
 fn turn<S>(h: &mut Harness<'_, S>, at: Pos2, delta: Vec2, modifiers: Modifiers) {
     hover(h, at);
     h.event(Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: MouseWheelUnit::Point,
         delta,
         phase: TouchPhase::Move,
@@ -587,7 +588,7 @@ fn a_curve_changes_its_look_goes_to_the_other_side_and_leaves() {
     press(&mut h, "Remove");
     assert_eq!(spec(&h).curves, [curve("current", Side::Left, Drawn::Line)]);
     press(&mut h, "Left: current (A)");
-    press(&mut h, "Curve current ⏵");
+    press(&mut h, "Curve current");
     assert!(h.get_by_label("Remove").accesskit_node().is_disabled(), "the last one stays");
 }
 

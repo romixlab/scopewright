@@ -4,7 +4,7 @@
 use crate::analysis_calls::{Call, Done};
 use crate::names::lane_name;
 use crate::play::{How, Playback};
-use egui::{Response, Sense, Shape, Stroke, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Response, Role, Sense, Shape, Stroke, Ui, WidgetInfo, vec2};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
 use std::collections::{BTreeMap, BTreeSet};
 use sw_api::Caller;
@@ -211,7 +211,7 @@ impl SoundHead {
     fn button(&self, ui: &mut Ui, (letter, does, is_on): (&str, &str, bool)) -> Response {
         let text = egui::RichText::new(letter).small();
         let response = ui.add(egui::Button::new(text).small().selected(is_on));
-        response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, is_on, format!("{does} {}", self.name)));
+        response.widget_info(|| WidgetInfo::selected(Role::Button, true, is_on, format!("{does} {}", self.name)));
         response
     }
 
@@ -221,7 +221,7 @@ impl SoundHead {
         let Some((name, means)) = self.sign.words() else { return };
         self.sign.paint(ui, at);
         let response = Tip::new(name).text(means).show(response);
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, format!("{}: {name}", self.name)));
+        response.widget_info(|| WidgetInfo::labeled(Role::Label, true, format!("{}: {name}", self.name)));
     }
 }
 

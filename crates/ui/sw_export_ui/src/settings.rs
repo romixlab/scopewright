@@ -187,7 +187,7 @@ impl Form<'_> {
             (Layer::Program, &below.program),
             (Layer::Project, &self.project),
         ];
-        let id = Id::new(("sw_export_ui.setting", &group.id, &row.path));
+        let id = Id::unique(("sw_export_ui.setting", &group.id, &row.path));
         let edited = edit(ui, id, (group, fields, row), (&mut *self.own, &mut *self.drafts), &below);
         let edited = edited.ok_or("No layer gives a value the module reads")??;
         let said = edited.taken.map_err(|why| {

@@ -6,7 +6,7 @@ use crate::draft;
 use crate::line::OneLine;
 use crate::named;
 use crate::on_pc::OnPc;
-use egui::{Align, Button, Layout, RichText, TextEdit, Ui, WidgetType, vec2};
+use egui::{Align, Button, Layout, RichText, Role, TextEdit, Ui, vec2};
 use sw_api::sw_library_api::{I2cTransactionOwned, NAME_MAX};
 use sw_i2c::bench::{BusFile, TRANSACTIONS_MAX};
 use sw_regmap_ui::control_row;
@@ -45,7 +45,7 @@ pub(crate) fn undo_button(ui: &mut Ui, removed: Option<&Removed>, name: &str, wh
     let why = nothing.or(why);
     let about = removed.map_or_else(String::new, |removed| format!("Puts {} back where it stood", called(&removed.transaction)));
     let undo = ui.add_enabled(why.is_none(), Button::new("Undo remove"));
-    named::name(&undo, WidgetType::Button, name);
+    named::name(&undo, Role::Button, name);
     Tip::new("Undo remove").text(about).off_because(why).show(undo).clicked()
 }
 
@@ -72,7 +72,7 @@ pub(crate) fn no_room(len: usize, more: usize) -> Option<String> {
 pub(crate) fn load_button(ui: &mut Ui, transaction: &I2cTransactionOwned, name: &str) -> bool {
     let text = draft::short(transaction);
     let load = ui.add(Button::new(RichText::new(&text).monospace()).frame(false));
-    named::name(&load, WidgetType::Button, &format!("{name}: {text}"));
+    named::name(&load, Role::Button, &format!("{name}: {text}"));
     let about = format!("A click puts it into the line above: {}", draft::steps(transaction));
     Tip::new(called(transaction)).text(about).show(load).clicked()
 }
@@ -212,7 +212,7 @@ fn row(ui: &mut Ui, transaction: &I2cTransactionOwned, at: usize, held: &Result<
             .min_size(vec2(NAME_WIDTH, 0.0))
             .desired_width(NAME_WIDTH);
         let edit = ui.add(edit.id_salt(("i2c-saved-name", at)));
-        named::name(&edit, WidgetType::TextEdit, &format!("Name of saved {nth}"));
+        named::name(&edit, Role::TextInput, &format!("Name of saved {nth}"));
         let about = "What the transaction is called: WHO_AM_I";
         if Tip::new("Name").text(about).show(edit).changed() {
             asked = Some(Ask::Name(name));
@@ -228,7 +228,7 @@ fn row(ui: &mut Ui, transaction: &I2cTransactionOwned, at: usize, held: &Result<
             Err(why) => Some(format!("The line holds no transaction: {why}")),
         };
         let change = ui.add_enabled(why.is_none(), Button::new("Change"));
-        named::name(&change, WidgetType::Button, &format!("Change saved {nth}"));
+        named::name(&change, Role::Button, &format!("Change saved {nth}"));
         let about = "Puts the line above in its place; the name stays";
         if Tip::new("Change").text(about).off_because(why).show(change).clicked()
             && let Ok(held) = held
@@ -237,7 +237,7 @@ fn row(ui: &mut Ui, transaction: &I2cTransactionOwned, at: usize, held: &Result<
         }
         // spirit-level: allow(ui-destructive-unconfirmed) Undo remove below the list puts it back
         let remove = ui.button("Remove");
-        named::name(&remove, WidgetType::Button, &format!("Remove saved {nth}"));
+        named::name(&remove, Role::Button, &format!("Remove saved {nth}"));
         let about = "Takes it out of the list; Undo remove puts it back";
         if Tip::new("Remove").text(about).show(remove).clicked() {
             asked = Some(Ask::Remove);

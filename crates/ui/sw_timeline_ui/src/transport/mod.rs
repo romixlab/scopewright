@@ -331,7 +331,7 @@ struct Shared {
 
 /// Reads and changes the shared state of the viewport `ctx` draws.
 fn shared<R>(ctx: &egui::Context, f: impl FnOnce(&mut Shared) -> R) -> R {
-    let key = egui::Id::new("sw_timeline_ui::transport").with(ctx.viewport_id());
+    let key = egui::Id::unique("sw_timeline_ui::transport").with(ctx.viewport_id());
     ctx.data_mut(|d| f(d.get_temp_mut_or_default::<Shared>(key)))
 }
 

@@ -4,7 +4,7 @@ use super::super::controls::{Field, cell, row_height};
 use super::detail::table_of;
 use super::holds::{Change, Holds, off};
 use super::words::{counted, length, sentence};
-use egui::{Button, Checkbox, ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{Button, Checkbox, Role, ScrollArea, Ui, WidgetInfo};
 use eventfull_reader_api::{PartOwned, PartShapeOwned};
 use eventfull_table_api::NoteLevel;
 use std::collections::BTreeSet;
@@ -148,7 +148,7 @@ fn row(ui: &mut Ui, holds: &Holds, at: usize, change: &mut Option<Change>) {
         let mut is_taken = holds.is_taken(at);
         let check = ui.add_enabled(why_off.is_none(), Checkbox::new(&mut is_taken, ""));
         let label = format!("Take {place}");
-        check.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, check.enabled(), is_taken, &label));
+        check.widget_info(|| WidgetInfo::selected(Role::CheckBox, check.enabled(), is_taken, &label));
         if check.changed() {
             *change = Some(Change::Take(at, is_taken));
         }
@@ -163,7 +163,7 @@ fn row(ui: &mut Ui, holds: &Holds, at: usize, change: &mut Option<Change>) {
         let is_shown = holds.shown == at;
         let button = ui.add(Button::selectable(is_shown, text.as_str()).truncate());
         let label = format!("Show {place}: {text}");
-        button.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, is_shown, &label));
+        button.widget_info(|| WidgetInfo::selected(Role::Button, true, is_shown, &label));
         if button.clicked() {
             *change = Some(Change::Show(at));
         }

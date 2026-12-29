@@ -4,7 +4,7 @@ use egui::{Context, Id, Ui};
 use ve_theme::Tip;
 
 fn id() -> Id {
-    Id::new("sw-data-plot-no-fine-lines")
+    Id::unique("sw-data-plot-no-fine-lines")
 }
 
 /// Whether the fine lines are drawn: they are until a person turns them off.

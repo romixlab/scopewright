@@ -312,6 +312,7 @@ fn zoom_across(h: &mut Harness<'_, FamilyView>) {
     h.hover_at(strip);
     h.run_steps(4);
     h.event(Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: MouseWheelUnit::Point,
         delta: vec2(0.0, 120.0),
         phase: TouchPhase::Move,

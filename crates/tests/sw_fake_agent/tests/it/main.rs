@@ -130,7 +130,7 @@ impl Bench {
                 cx
             });
             widget.logic(cx);
-            widget.ui(ui, cx, egui::Id::new("tile"));
+            widget.ui(ui, cx, egui::Id::unique("tile"));
         };
         let mut h = sw_ui_testkit::settled(egui::vec2(760.0, 480.0), manual, ui, AgentWidget::default());
         ve_theme::setup(&h.ctx);

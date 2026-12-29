@@ -80,7 +80,7 @@ impl Bench {
             });
             widget.logic(cx);
             if shown.load(Ordering::Acquire) {
-                widget.ui(ui, cx, egui::Id::new("tab"));
+                widget.ui(ui, cx, egui::Id::unique("tab"));
             }
         };
         let widget = UartWidget::new(ROLE.to_owned(), PORT.to_owned());
