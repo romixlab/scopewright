@@ -116,7 +116,7 @@ pub(crate) fn send(api: Caller, command: Command) -> impl Future<Output = Result
         let cx = api.cx();
         let area = api.session();
         let result = match &command {
-            Command::Tab(id) => area.tab(&cx, *id).await.map(|()| Vec::new()).map_err(|e| e.to_string()),
+            Command::Tab(id) => keep_tab(&api, *id).await.map(|()| Vec::new()),
             Command::Attach(id) => area.attach(&cx, *id).await.map(|()| Vec::new()).map_err(|e| e.to_string()),
             Command::New => {
                 let name = MaxLen::<String, SESSION_NAME_MAX>::new(NEW_NAME.to_owned()).expect("the name is short");
@@ -136,6 +136,19 @@ pub(crate) fn send(api: Caller, command: Command) -> impl Future<Output = Result
             }
         };
         Ok(Done::Sent { command, result })
+    }
+}
+
+/// Keeps a tab of the caller on session `id`. One that closed since the read that showed it has none to keep: a project
+/// opened from an empty session takes its place, as the file of the command line does while the first read is under way.
+async fn keep_tab(api: &Caller, id: SessionId) -> Result<(), String> {
+    let cx = api.cx();
+    let Err(error) = api.session().tab(&cx, id).await else {
+        return Ok(());
+    };
+    match api.session().list(&cx).await {
+        Ok(open) if open.iter().all(|info| info.id != id) => Ok(()),
+        _ => Err(error.to_string()),
     }
 }
 
@@ -177,16 +190,16 @@ async fn open_own(api: &Caller, path: &str) -> Result<SessionId, String> {
 impl What for Command {
     fn what(&self) -> String {
         match self {
-            Self::Tab(id) => format!("Keeping a tab on session {id}"),
-            Self::Attach(id) => format!("Focusing session {id}"),
+            Self::Tab(id) => format!("Keeping a tab on {id}"),
+            Self::Attach(id) => format!("Focusing {id}"),
             Self::New => "A new project".to_owned(),
             Self::Demo => "The demo project".to_owned(),
-            Self::ResetDemo(id) => format!("Resetting the demo in session {id}"),
+            Self::ResetDemo(id) => format!("Resetting the demo in {id}"),
             Self::OpenOwn(path) => format!("Opening {path} in a window of its own"),
-            Self::Similar { opened } => format!("Comparing session {opened} with the open ones"),
+            Self::Similar { opened } => format!("Comparing {opened} with the open ones"),
             Self::Compare(ids) => format!("Comparing {} sessions on one timeline", ids.len()),
-            Self::Rename { session, name } => format!("Naming session {session} {name}"),
-            Self::SetColour { session, index } => format!("Giving session {session} colour {}", index.get()),
+            Self::Rename { session, name } => format!("Naming {session} {name}"),
+            Self::SetColour { session, index } => format!("Giving {session} colour {}", index.get()),
         }
     }
 }
