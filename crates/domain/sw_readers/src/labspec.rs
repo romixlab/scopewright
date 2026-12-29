@@ -153,7 +153,7 @@ fn found(spectrum: &Spectrum, texts: &Texts) -> ReadResult<FoundOwned> {
         conditions,
         shape: PartShapeOwned::Table { columns, rows },
     };
-    Ok(FoundOwned { parts: vec![part], notes, left_out })
+    Ok(FoundOwned { parts: vec![part], notes, left_out, ..FoundOwned::default() })
 }
 
 /// The columns and conditions of the spectrum's table, their texts fit to be shown, and the fields left out for having none.

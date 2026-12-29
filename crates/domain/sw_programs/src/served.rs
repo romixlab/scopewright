@@ -139,9 +139,14 @@ impl StepModule for Served<StepProgram> {
 
 impl ReaderModule for Served<ReaderProgram> {
     type Module<'a> = <ReaderProgram as ReaderModule>::Module<'a>;
+    type Feed<'a> = <ReaderProgram as ReaderModule>::Feed<'a>;
 
     fn module(&self) -> Self::Module<'_> {
         ReaderModule::module(self.program.program())
+    }
+
+    fn feed(&self) -> Self::Feed<'_> {
+        ReaderModule::feed(self.program.program())
     }
 
     async fn recognise(&self, cx: &CallContext, head: reader::FileHeadOwned) -> Answer<reader::RecognisedOwned> {
@@ -160,8 +165,8 @@ impl ReaderModule for Served<ReaderProgram> {
         self.asked(ReaderModule::give(self.program.program(), cx, job, bytes)).await
     }
 
-    async fn read(&self, cx: &CallContext, job: JobId, parts: Vec<u16>) -> Answer<reader::StepOwned> {
-        self.asked(ReaderModule::read(self.program.program(), cx, job, parts)).await
+    async fn read(&self, cx: &CallContext, job: JobId, wanted: reader::WantedOwned) -> Answer<reader::StepOwned> {
+        self.asked(ReaderModule::read(self.program.program(), cx, job, wanted)).await
     }
 
     async fn cancel(&self, cx: &CallContext, job: JobId) -> Result<(), Error> {

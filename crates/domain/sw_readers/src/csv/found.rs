@@ -23,7 +23,12 @@ pub(super) fn found(file_name: &str, plan: &Plan) -> FoundOwned {
     };
     let mut notes = notes_of_text(plan);
     notes.extend(notes_of_columns(plan));
-    FoundOwned { parts: vec![part], notes, left_out: left_out(plan) }
+    FoundOwned {
+        parts: vec![part],
+        notes,
+        left_out: left_out(plan),
+        ..FoundOwned::default()
+    }
 }
 
 /// A note on a guess; None for what was set, which has no reason.

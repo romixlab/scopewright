@@ -160,7 +160,7 @@ fn grid(name: &str) -> PartOwned {
 pub(super) fn looked(parts: Vec<PartOwned>) -> Looked {
     let first = parts.iter().map(|part| matches!(part.shape, PartShapeOwned::Table { .. }).then(first)).collect();
     Looked {
-        found: FoundOwned { parts, notes: Vec::new(), left_out: Vec::new() },
+        found: FoundOwned { parts, ..FoundOwned::default() },
         first,
         version: version("first"),
     }

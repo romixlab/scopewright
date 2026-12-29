@@ -5,7 +5,8 @@ use super::lane::Lane;
 use super::message::{AnswerOwned, ReaderCallOwned, ReaderSaidOwned, RequestOwned, VERSION};
 use core::future::poll_fn;
 use core::task::Poll;
-use eventfull_reader_api::{FileHeadOwned, ReaderModule, RecognisedOwned, RequestOwned as ReadRequestOwned, StepOwned};
+use eventfull_feed_api::NoFeed;
+use eventfull_reader_api::{FileHeadOwned, ReaderModule, RecognisedOwned, RequestOwned as ReadRequestOwned, StepOwned, WantedOwned};
 use eventfull_reader_module::Module;
 use eventfull_table_api::{JobErrorOwned, JobId};
 use std::sync::{Mutex, PoisonError};
@@ -101,9 +102,14 @@ fn hear(lane: &mut Lane) -> Result<Option<ReaderSaidOwned>, ImportError> {
 
 impl ReaderModule for Away {
     type Module<'a> = <Module as ReaderModule>::Module<'a>;
+    type Feed<'a> = NoFeed;
 
     fn module(&self) -> Self::Module<'_> {
         self.itself.module()
+    }
+
+    fn feed(&self) -> NoFeed {
+        NoFeed
     }
 
     async fn recognise(&self, _: &CallContext, head: FileHeadOwned) -> Called<RecognisedOwned> {
@@ -129,8 +135,11 @@ impl ReaderModule for Away {
         self.step(ReaderCallOwned::Give { job, bytes }).await
     }
 
-    async fn read(&self, _: &CallContext, job: JobId, parts: Vec<u16>) -> Called<StepOwned> {
-        let parts = MaxLen::new(parts).map_err(too_long)?;
+    async fn read(&self, _: &CallContext, job: JobId, wanted: WantedOwned) -> Called<StepOwned> {
+        if !wanted.recordings.is_empty() {
+            return Err(Error::internal("the lane to the worker carries no recordings").into());
+        }
+        let parts = MaxLen::new(wanted.parts).map_err(too_long)?;
         self.step(ReaderCallOwned::Read { job, parts }).await
     }
 

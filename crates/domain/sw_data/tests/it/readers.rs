@@ -9,9 +9,11 @@ use core::cell::Cell;
 use core::future::pending;
 use core::ops::ControlFlow;
 use eventfull_dataset::{Columns, Conditions, HeldTable, TableSource, Values};
+use eventfull_feed_api::NoFeed;
 use eventfull_reader_api::{
     ASK_BYTES_MAX, AxisOwned, AxisPlacesOwned, FileHeadOwned, FileInfoOwned, PartOwned, PartShapeOwned, QuantityOwned, ReaderInfoOwned,
     ReaderModule as Contract, ReaderModuleDyn, RecognisedOwned, RequestOwned as ReadRequest, RestOwned, SignatureOwned, StepOwned, Sure,
+    WantedOwned,
 };
 use eventfull_reader_module::{Desk, Module, Reader, Work, only, value};
 use eventfull_table_api::{
@@ -483,9 +485,14 @@ type Called<T> = Result<T, CallError<JobErrorOwned>>;
 
 impl Contract for Stalls {
     type Module<'a> = <Module as Contract>::Module<'a>;
+    type Feed<'a> = NoFeed;
 
     fn module(&self) -> Self::Module<'_> {
         Contract::module(&self.honest)
+    }
+
+    fn feed(&self) -> NoFeed {
+        NoFeed
     }
 
     async fn recognise(&self, cx: &CallContext, head: FileHeadOwned) -> Called<RecognisedOwned> {
@@ -508,9 +515,9 @@ impl Contract for Stalls {
         Contract::give(&self.honest, cx, job, bytes).await
     }
 
-    async fn read(&self, cx: &CallContext, job: JobId, parts: Vec<u16>) -> Called<StepOwned> {
+    async fn read(&self, cx: &CallContext, job: JobId, wanted: WantedOwned) -> Called<StepOwned> {
         self.stall(Call::Read).await;
-        Contract::read(&self.honest, cx, job, parts).await
+        Contract::read(&self.honest, cx, job, wanted).await
     }
 
     async fn cancel(&self, cx: &CallContext, job: JobId) -> Result<(), Error> {

@@ -15,7 +15,11 @@ pub(super) fn rest(report: &Report, plan: &Plan) -> RestOwned {
         text: format!("What is past the last column of {}.", count(long, "row", "rows")),
         at: None,
     });
-    RestOwned { notes, left_out: left_out.into_iter().collect() }
+    RestOwned {
+        notes,
+        left_out: left_out.into_iter().collect(),
+        ..RestOwned::default()
+    }
 }
 
 fn notes_of_cells(report: &Report, plan: &Plan) -> Vec<NoteOwned> {

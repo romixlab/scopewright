@@ -1,7 +1,7 @@
 //! The side of the process: a module of readers, called as the app asks (DATA-15).
 
 use super::message::{AnswerOwned, ReaderCallOwned, ReaderSaidOwned, RequestOwned, VERSION};
-use eventfull_reader_api::ReaderModuleDyn;
+use eventfull_reader_api::{ReaderModuleDyn, WantedOwned};
 use eventfull_table_api::JobErrorOwned;
 use futures_lite::future::block_on;
 use std::io::{BufWriter, Read, Write};
@@ -41,7 +41,10 @@ impl Readers<'_> {
             ReaderCallOwned::Begin { request } => block_on(module.begin(&cx, request)).map(|job| ReaderSaidOwned::Begun { job }),
             ReaderCallOwned::Take { job } => block_on(module.take(&cx, job)).map(stepped),
             ReaderCallOwned::Give { job, bytes } => block_on(module.give(&cx, job, bytes.into_inner())).map(stepped),
-            ReaderCallOwned::Read { job, parts } => block_on(module.read(&cx, job, parts.into_inner())).map(stepped),
+            ReaderCallOwned::Read { job, parts } => {
+                let wanted = WantedOwned { parts: parts.into_inner(), recordings: Vec::new() };
+                block_on(module.read(&cx, job, wanted)).map(stepped)
+            }
             ReaderCallOwned::Cancel { job } => match block_on(module.cancel(&cx, job)) {
                 Ok(()) => Ok(ReaderSaidOwned::Cancelled),
                 Err(error) => Err(CallError::from(error)),
