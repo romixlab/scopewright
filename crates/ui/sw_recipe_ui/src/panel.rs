@@ -212,6 +212,13 @@ impl RecipePanel {
         self.told = None;
     }
 
+    /// Has the name of the result follow the table that the recipe runs on.
+    fn name_result(&mut self) {
+        if let (Some(lies), Some(on)) = (&self.lies, &self.tables.chosen) {
+            self.result.follow(&result_of(lies, &self.at.path, on));
+        }
+    }
+
     /// Adds the step `name` at the end.
     fn add(&mut self, name: &StepName) {
         let modules = self.in_use.take();
@@ -402,6 +409,24 @@ fn names(lies: &Lies, path: &DataPathOwned) -> (Target, Target) {
         Lies::Result(..) => (Target::at(path, false), Target::at(&format!("{path} steps"), false)),
         Lies::Table => (Target::at(&format!("{path} result"), false), Target::at(&format!("{path} steps"), false)),
         Lies::Nothing => (Target::default(), Target::at(path, false)),
+    }
+}
+
+/// The path offered for the result of the recipe that `lies` at `path`, run on the table `on`. The result there keeps its path
+/// on the table it was made of; on another table, what its path has after that of its table stays.
+fn result_of(lies: &Lies, path: &DataPathOwned, on: &DataPathOwned) -> String {
+    let (path, table) = (path.0.as_str(), on.0.as_str());
+    let made_of = match lies {
+        Lies::Result(..) => runs_on(lies, on),
+        Lies::Nothing | Lies::Table | Lies::Recipe(_) => None,
+    };
+    let after = made_of.as_ref().and_then(|made_of| path.strip_prefix(made_of.0.as_str()));
+    if made_of.as_ref() == Some(on) {
+        return path.to_owned();
+    }
+    match after.filter(|after| after.starts_with([' ', '/', '_', '-', '.'])) {
+        Some(after) => format!("{table}{after}"),
+        None => format!("{table} result"),
     }
 }
 

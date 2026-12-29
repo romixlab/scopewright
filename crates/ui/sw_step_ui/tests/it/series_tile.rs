@@ -135,3 +135,27 @@ fn a_summary_is_run_again_as_it_was_asked_for() {
     assert!(has(&h, "3 tables done"));
     assert_eq!(h.state_mut().take_kept(), Some(at(SUMMARY).path));
 }
+
+/// With the table of another folder left out, the summary and the results go beside the tables that are left.
+#[test]
+fn the_names_of_a_series_follow_the_tables_that_are_left() {
+    let (commands, tasks) = project();
+    let store = commands.captures().store().clone();
+    put_scan(&store, "data/late", ("1/cm", 40));
+    let mut h = panel(&commands, &tasks, &["data/late", SCANS[0], SCANS[1]]);
+    let typed_in = |h: &Harness<'static, SeriesPanel>, label: &str| h.get_by_label(label).value().unwrap_or_default();
+    assert_eq!(typed_in(&h, "Summary as"), "summary");
+    click(&mut h, "Leave data/late out");
+    assert_eq!(typed_in(&h, "Summary as"), "oven/summary");
+    assert_eq!(typed_in(&h, "in the folder"), "oven/results");
+
+    let mut h = panel(&commands, &tasks, &["data/late", SCANS[0], SCANS[1]]);
+    h.get_by_label("Summary as").focus();
+    h.run_steps(2);
+    h.get_by_label("Summary as").type_text("mine");
+    h.run_steps(FRAMES);
+    let typed = typed_in(&h, "Summary as");
+    click(&mut h, "Leave data/late out");
+    assert_eq!(typed_in(&h, "Summary as"), typed, "a name typed stays");
+    assert_eq!(typed_in(&h, "in the folder"), "oven/results", "the other one follows");
+}

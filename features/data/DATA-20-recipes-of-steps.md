@@ -31,6 +31,7 @@ related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, AI-41]
 - Done: a result is stale once a table it read is another or longer, once its recipe does another thing, or once a table it read is stale itself.
 - Done: `data.recipes` has `get`, `put`, `try_recipe`, `run`, `tried` and `made`. A recipe with a program on the network counts as outbound.
 - Done: a result goes out with its recipe, its settings and its findings with their errors (FILE-15).
+- Done: the name offered for a result follows the table it runs on, that of a series the tables that are left. A typed one stays.
 - Left: the plot of a result draws the bands found; the file has them as Findings.
 - Done: a result that takes the place of an older one replaces the tables beside it from the same run. The question names them, and a yes holds for them as shown.
 - Done: a recipe opens in a tile. Its steps move by a drag or by buttons, are on or off, and have their settings as a form. Notes, doubts and what each found stand at the step.

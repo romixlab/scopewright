@@ -62,6 +62,25 @@ impl Window {
         self.h.query_all_by_label_contains(part).next().is_some()
     }
 
+    /// The panel of `path` in the same project, opened anew: it reads what lies there now.
+    pub(crate) fn again(self, path: &str) -> Self {
+        let Self { h, commands, tasks, .. } = self;
+        drop(h);
+        Self::on(commands, tasks, path, vec![own()])
+    }
+
+    /// Has the recipe run on the table at `path`.
+    fn run_on(&mut self, path: &str) {
+        self.h.get_by_label_contains("Runs on: ").click();
+        self.h.run_steps(FRAMES);
+        self.click(path);
+    }
+
+    /// What stands in the field `label`.
+    fn typed_in(&self, label: &str) -> String {
+        self.h.get_by_label(label).value().unwrap_or_default()
+    }
+
     fn is_there(&self, label: &str) -> bool {
         self.h.query_all_by_label(label).next().is_some()
     }
@@ -185,4 +204,36 @@ fn a_step_of_a_recipe_takes_several_tables() {
     window.click("Take data/scan 2 out of 1. Combine repeated scans");
     window.click("Take data/scan 3 out of 1. Combine repeated scans");
     assert!(!window.has("Takes the columns that suit"), "the table on hand alone goes in again");
+}
+
+/// The result of one table never takes the place of that of another: its name goes with the table.
+#[test]
+fn the_name_of_a_result_follows_the_table_and_one_typed_stays() {
+    const OTHER: &str = "data/scan 2";
+    let mut window = Window::new();
+    let store = window.commands.captures().store().clone();
+    put_scan(&store, OTHER, ("1/cm", 40));
+    window.add(BASELINE);
+    window.click("Run and keep");
+    let first = store.path_value(RESULT).expect("it is kept").runs;
+
+    window = window.again(RESULT);
+    assert_eq!(window.typed_in("Result as"), "curve result", "a result is made again under its own name");
+    window.click("Replace the table there");
+    window.run_on(OTHER);
+    assert_eq!(window.typed_in("Result as"), "scan 2 result");
+    window.click("Run and keep");
+    assert!(window.has("The result is kept as data/scan 2 result."));
+    assert_eq!(store.path_value(RESULT).expect("it is still there").runs, first, "that of the first table stays");
+
+    window.run_on(CURVE);
+    assert_eq!(window.typed_in("Result as"), "curve result");
+    window.h.get_by_label("Result as").focus();
+    window.h.run_steps(2);
+    window.h.get_by_label("Result as").type_text("mine");
+    window.h.run_steps(FRAMES);
+    let typed = window.typed_in("Result as");
+    assert!(typed.contains("mine"), "{typed}");
+    window.run_on(OTHER);
+    assert_eq!(window.typed_in("Result as"), typed);
 }

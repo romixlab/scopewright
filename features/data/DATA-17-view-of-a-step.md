@@ -19,6 +19,7 @@ related: [DATA-5, DATA-16, DATA-18, DATA-19, DATA-20]
 - Done: "Run a step" at a table of the project opens it in a tile. The tile lists the steps of every module in use.
 - Done: the menu Steps at an open table lists them too, under the name of each module, and opens the one chosen.
 - Done: the result is kept in the project under a name, as that of a recipe of one step, with a progress and a stop.
+- Done: the name offered for a result follows the first table. A typed one stays.
 - The layout keeps the table and never the step: no program runs by itself after a restart.
 - Done: several tables picked on the Data page go into one tile. A step that does not take that many is off, with the reason.
 - Done: the same tables can have a recipe run on each instead (DATA-20).

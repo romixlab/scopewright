@@ -165,6 +165,7 @@ impl RecipePanel {
     /// The table it runs on, the try and the run.
     fn run_ui(&mut self, ui: &mut Ui) {
         if self.tables.ui(ui) {
+            self.name_result();
             self.outdated();
         }
         if self.draft.sends() {
