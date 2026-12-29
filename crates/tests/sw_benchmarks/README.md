@@ -72,3 +72,23 @@ Rust against the script `start page` in the app's own process. Both write the sa
 commands, but its calls that move the view and open the XY view are answered at once, because no window draws them.
 
 No numbers are kept here yet.
+
+## Sound files
+
+```sh
+cargo build --release -p sw_worker -p sw_benchmarks
+target/release/sw_benchmarks sound take.wav take.flac
+```
+
+Each file is imported 5 times into an empty project on the disk, from the call to the end of the job. `before` read the file in the
+app's own process, `after` has the confined worker read it (FILE-23).
+
+10 minutes of stereo at 48 kHz with 16 bits, release profile, x86_64 build PC with 14 cores under other load (12 to 26), 29 Dec 2026, both
+ways in turns, 11 pairs of runs:
+
+| File | Before, shortest | After, shortest | After against before, median of the pairs | Most memory of the app, before | After |
+|---|---:|---:|---:|---:|---:|
+| WAV, 115 MB | 867 ms | 986 ms | 10 % longer | 137 MiB | 139 MiB |
+| FLAC, 47 MB | 1245 ms | 1003 ms | 14 % shorter | 129 MiB | 148 MiB |
+
+Single pairs lie between 9 % shorter and 32 % longer for the WAV, and between 23 % shorter and 31 % longer for the FLAC.
