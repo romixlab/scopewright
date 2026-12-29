@@ -488,20 +488,37 @@ impl Files {
     /// Takes what a piece of work `did`.
     fn did(&mut self, ctx: &egui::Context, jobs: &Jobs, did: Done) {
         match did {
-            Done::Cancelled(None) | Done::Stopped { result: Ok(()), .. } => {}
-            Done::Cancelled(Some(why)) => self.notice(Tone::Crit, why),
+            Done::Cancelled(why) => self.notices.extend(why.map(|why| Notice::new(Tone::Crit, why))),
             Done::Report(file) => self.reports.push(file),
             Done::Data(picked) => self.data.push(picked),
             Done::Sorted(sorted) => self.sorted(sorted),
             Done::Picked { picked, left, placing } => self.picked(picked, left, placing),
             Done::Anchored { result, how, files } => self.anchored(result, how, files),
-            Done::Opened { file, how, origin, result } => match result {
-                Ok(opened) => self.opened(ctx, jobs, file, ((how, origin), opened)),
-                Err(error) => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
-            },
+            Done::Opened { file, how, origin, result } => self.tried(ctx, jobs, file, ((how, origin), result)),
             Done::Removed { offer, result } => self.removed(offer, result),
             Done::Jobs(read) => self.jobs_read(read),
-            Done::Stopped { job, result: Err(error) } => self.notice(Tone::Crit, format!("Job {} was not cancelled: {error}", job.0)),
+            Done::Stopped { job, result } => self.stopped(job, result),
+        }
+    }
+
+    /// Takes the `file` that opened, or says why it did not.
+    fn tried(
+        &mut self,
+        ctx: &egui::Context,
+        jobs: &Jobs,
+        file: PathBuf,
+        ((how, origin), result): ((How, Origin), Result<FileOpened, String>),
+    ) {
+        match result {
+            Ok(opened) => self.opened(ctx, jobs, file, ((how, origin), opened)),
+            Err(error) => self.notice(Tone::Crit, format!("{} was not opened: {error}", name(&file))),
+        }
+    }
+
+    /// Says so where `job` was not cancelled.
+    fn stopped(&mut self, job: JobId, result: Result<(), String>) {
+        if let Err(error) = result {
+            self.notice(Tone::Crit, format!("Job {} was not cancelled: {error}", job.0));
         }
     }
 
