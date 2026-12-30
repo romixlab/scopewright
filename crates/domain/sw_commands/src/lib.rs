@@ -23,17 +23,29 @@ mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
 mod counting_updater;
+#[path = "../../sw_data_commands/src/area.rs"]
 mod data;
+#[path = "../../sw_data_commands/src/asks.rs"]
 mod data_asks;
+#[path = "../../sw_data_commands/src/derive.rs"]
 mod data_derive;
+#[path = "../../sw_data_commands/src/entries.rs"]
 mod data_entries;
+#[path = "../../sw_data_commands/src/files.rs"]
 mod data_files;
+#[path = "../../sw_data_commands/src/import.rs"]
 mod data_import;
+#[path = "../../sw_data_commands/src/places/mod.rs"]
 mod data_places;
+#[path = "../../sw_data_commands/src/recipes.rs"]
 mod data_recipes;
+#[path = "../../sw_data_commands/src/settings.rs"]
 mod data_settings;
+#[path = "../../sw_data_commands/src/shown.rs"]
 mod data_shown;
+#[path = "../../sw_data_commands/src/steps.rs"]
 mod data_steps;
+#[path = "../../sw_data_commands/src/tables.rs"]
 mod data_tables;
 mod demo;
 mod demo_data;

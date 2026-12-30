@@ -1,6 +1,7 @@
 //! The gate: every call through [Served](crate::Served) asks the actors first, and a device call that acts on
 //! hardware leaves what let it run for the act its device writes.
 
+#[path = "../../sw_calls/src/args.rs"]
 mod args;
 
 pub(crate) use args::Args;
