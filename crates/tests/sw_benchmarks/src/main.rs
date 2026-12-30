@@ -11,6 +11,7 @@ mod frames;
 mod sound;
 mod start_page;
 mod timed;
+mod window;
 
 use std::io;
 use std::process::ExitCode;

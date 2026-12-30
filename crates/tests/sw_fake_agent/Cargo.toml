@@ -25,7 +25,6 @@ sw_ui_testkit = { workspace = true }
 egui = { workspace = true }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 ve_basics = { workspace = true, features = ["test-support"] }
-ve_theme = { workspace = true }
 ve_widget = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_commands = { workspace = true }
