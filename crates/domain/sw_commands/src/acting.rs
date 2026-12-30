@@ -153,11 +153,7 @@ impl Acting {
         });
         let (session, project, binding) = match let_run {
             Ok(let_run) => let_run,
-            Err(denied) => {
-                // a path of another API has another name here, so its leave is not found: it says that the API changed
-                let changed = built_for.and_then(|built_for| built_for.check(self.inner.api_tag(), None).err());
-                return Box::pin(core::future::ready(Err(changed.map_or(denied, Error::from))));
-            }
+            Err(denied) => return Box::pin(core::future::ready(Err(denied))),
         };
         // The gate's principal is the project; a device is told who approved the call.
         let mut to_device = *cx;

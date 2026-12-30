@@ -3,14 +3,14 @@
 
 use core::fmt;
 use core::pin::Pin;
-use futures_lite::future::or;
+use futures_lite::future::{or, poll_once};
 use futures_lite::{StreamExt as _, stream};
 use std::sync::Arc;
 use sw_tree::slots::{DeviceSlots, Loaded, device_slots};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
-use wire_weaver::observe::Observation;
+use wire_weaver::observe::{Observation, Observed};
 use wire_weaver::slot::{BuiltFor, MountBackend};
 use wire_weaver::ww_api::mount::{ApiTag, MountPresenceOwned};
 use ww_self::ApiBundleOwned;
@@ -71,10 +71,10 @@ impl SlotModule {
             // the answer first: one that came is given, also when the module goes right after
             let answer = or(request_built_for(&*self.slot, cx, built_for, path, op), async { Err((&mut gone).await) }).await?;
             Ok(match answer {
-                PathAnswer::Stream { opened, items } => PathAnswer::Stream { opened, items: until(items, gone) },
-                PathAnswer::Positioned { opened, items } => PathAnswer::Positioned { opened, items: until(items, gone) },
+                PathAnswer::Stream { opened, items } => PathAnswer::Stream { opened, items: until(items, gone, |_| false) },
+                PathAnswer::Positioned { opened, items } => PathAnswer::Positioned { opened, items: until(items, gone, |_| false) },
                 PathAnswer::Observed(Observation { granted, refused, updates }) => {
-                    let updates = until(updates, gone);
+                    let updates = until(updates, gone, |update| matches!(update, Observed::Ended(_)));
                     PathAnswer::Observed(Observation { granted, refused, updates })
                 }
                 PathAnswer::Bytes(bytes) => PathAnswer::Bytes(bytes),
@@ -138,12 +138,17 @@ async fn left(mut changes: ItemStream<MountPresenceOwned>, loaded: Loaded) -> Er
     Error::unavailable(format!("the device closed with {loaded} in its slot"))
 }
 
-/// `items` until their end, or until `gone` tells why no more come: that is then the last item.
-fn until<T: Send + 'static>(items: ItemStream<T>, gone: Gone) -> ItemStream<T> {
-    let next = |open: Option<(ItemStream<T>, Gone)>| async move {
+/// `items` until their end, or until `gone` tells why no more come: that is then the last item, also in place of an error or
+/// an item that `ends` them, by which the slot itself tells that its module went.
+fn until<T: Send + 'static>(items: ItemStream<T>, gone: Gone, ends: fn(&T) -> bool) -> ItemStream<T> {
+    let next = move |open: Option<(ItemStream<T>, Gone)>| async move {
         let (mut items, mut gone) = open?;
         let item = or(async { Ok(items.next().await) }, async { Err((&mut gone).await) }).await;
         match item {
+            Ok(Some(item)) if item.as_ref().map_or(true, ends) => match poll_once(&mut gone).await {
+                Some(why) => Some((Err(why), None)),
+                None => Some((item, Some((items, gone)))),
+            },
             Ok(Some(item)) => Some((item, Some((items, gone)))),
             Ok(None) => None,
             Err(why) => Some((Err(why), None)),
