@@ -85,7 +85,6 @@ impl Tile<'_> {
             ..Asked::default()
         };
         self.describe(ui, &response);
-        response.on_hover_ui(|ui| self.tooltip(ui));
         // its place is taken above: a scope would take it again, by what is in it
         let mut inner = ui.new_child(UiBuilder::new().id_salt(id).max_rect(rect));
         if !self.is_small {
@@ -93,6 +92,8 @@ impl Tile<'_> {
             asked.opens_console = self.console(&mut inner, &look, rect);
         }
         asked.request = self.controls(&mut inner, rect);
+        // after its controls: egui shows one tooltip at a time, the first, and each control has its own
+        response.on_hover_ui(|ui| self.tooltip(ui));
         asked
     }
 
