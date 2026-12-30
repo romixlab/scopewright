@@ -199,6 +199,16 @@ impl Drop for Session {
     }
 }
 
+/// The view a session starts with: the person at this PC and the sounds that `tapes` chose.
+fn first_view(actors: &Actors, tapes: &Tapes) -> View {
+    let mut view = View::default();
+    if let Ok(person) = actors.me(sw_actors::Connection::LOCAL) {
+        view.set_person(person.id);
+    }
+    view.set_sounds(tapes.sounds_chosen());
+    view
+}
+
 impl Session {
     /// Session `id` named `name`, with `tapes` numbered by `record`, its project on disk in `project`.
     pub(crate) fn new(
@@ -220,11 +230,7 @@ impl Session {
             snapshots,
             scripts,
         } = common;
-        let mut view = View::default();
-        if let Ok(person) = actors.me(sw_actors::Connection::LOCAL) {
-            view.set_person(person.id);
-        }
-        view.set_sounds(tapes.sounds_chosen());
+        let view = first_view(&actors, &tapes);
         Self {
             id,
             feed: Feed::new(id, clock.clone(), record),

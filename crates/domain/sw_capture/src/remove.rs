@@ -87,11 +87,11 @@ impl Captures {
     pub fn run_bytes(&self, run: RunId) -> Result<Bytes<u64>, CaptureError> {
         let held = self.store().read_run(run)?;
         let described = self.store().described(run)?;
-        let mut bytes = 0_u64;
+        let mut all = Bytes::new(0_u64);
         for track in described.tracks.values().map(describe::track_def_id) {
-            bytes = bytes.saturating_add(held.track_bytes(track)?.disk.unwrap_or(0));
+            all = Bytes::new(all.get().saturating_add(held.track_bytes(track)?.disk.unwrap_or(0)));
         }
-        Ok(Bytes::new(bytes))
+        Ok(all)
     }
 
     /// The bytes that deleting `runs` would free at least; [Self::remove_runs] may free more. Nothing changes. It reads the

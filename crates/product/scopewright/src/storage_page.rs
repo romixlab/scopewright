@@ -15,7 +15,8 @@ use ve_basics::fold_rest;
 use ve_basics::trim::bytes_text;
 use ve_theme::settings::SettingsUi;
 use ve_theme::{ConfirmButton, Tip, Tone, UiExt as _};
-use ww_si::Millis;
+use ww_si::units::Entry;
+use ww_si::{Count, Millis};
 
 /// The key of the page in the Settings window.
 pub(crate) const PAGE: &str = "storage";
@@ -136,8 +137,7 @@ impl StoragePage {
             }
             return;
         };
-        let count = found.count.get();
-        let total = match count {
+        let total = match found.count.get() {
             0 => "No files lie there.".to_owned(),
             _ => total_text(found),
         };
@@ -159,7 +159,7 @@ impl StoragePage {
             )
             .question(format!(
                 "Delete {} for good? Their undo is lost: no undo or redo brings them back. The project is saved first.",
-                files_text(count)
+                files_text(found.count)
             ))
             .confirm("Delete for good", "Saves the project, then writes its file again without them")
             .disabled_because(why_off.clone())
@@ -233,7 +233,7 @@ fn row(ui: &mut Ui, file: &OffFileOwned) {
 
 /// What a deletion came to. The file written again may take as much as the files deleted did.
 fn deleted_text(freed: &FreedOwned) -> String {
-    let files = files_text(freed.files.get());
+    let files = files_text(freed.files);
     let came_to = match freed.bytes.get() {
         0 => format!("Deleted {files}: the project did not get smaller."),
         bytes => format!("Deleted {files}: the project is {} smaller.", bytes_text(bytes)),
@@ -246,7 +246,7 @@ fn deleted_text(freed: &FreedOwned) -> String {
 
 /// How many files `found` names, what they take, and what deleting them frees at least where that is known.
 fn total_text(found: &OffTimelineOwned) -> String {
-    let files = files_text(found.count.get());
+    let files = files_text(found.count);
     let take = bytes_text(found.bytes.get());
     match found.frees_min {
         Some(min) => format!("{files}, {take}. Deleting them frees at least {}.", bytes_text(min.get())),
@@ -254,19 +254,18 @@ fn total_text(found: &OffTimelineOwned) -> String {
     }
 }
 
-fn files_text(count: u32) -> String {
-    if count == 1 {
+fn files_text(count: Count<Entry, u32>) -> String {
+    if count.get() == 1 {
         "1 file".to_owned()
     } else {
-        format!("{count} files")
+        format!("{} files", count.get())
     }
 }
 
 #[cfg(test)]
 mod tests {
-    use super::{FreedOwned, deleted_text};
+    use super::{Count, FreedOwned, deleted_text};
     use ww_api::prelude::MaxLen;
-    use ww_si::Count;
 
     #[test]
     fn what_failed_after_the_deletion_is_no_failure_of_it() {
