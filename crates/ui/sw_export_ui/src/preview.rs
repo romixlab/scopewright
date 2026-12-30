@@ -61,6 +61,8 @@ fn body(ui: &mut Ui, preview: &ExportPreviewOwned) {
         ExportShown::Unknown(_) => {
             hint(ui, "This version cannot show the preview of this format.");
         }
+        // the samples are not shown, what the file will hold is
+        ExportShown::Nothing if !preview.says_file.is_empty() => says_file(ui, preview),
         ExportShown::Nothing => {
             hint(ui, "This format shows no preview: its module does not say what the file will hold.");
         }
