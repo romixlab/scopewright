@@ -263,33 +263,43 @@ async fn ends(shared: Arc<Shared>, mut asked: mpsc::Receiver<Asked>) {
     }
 }
 
+/// What `declared` says the device writes to `property` at `event`.
+fn declared_at(declared: &[DeclaredSafe], event: SafeEvent, property: &[u32]) -> OwnValue {
+    let its = |of: &&DeclaredSafe| of.event == event && is_at(&of.property, property);
+    match declared.iter().find(its).map(|of| &of.value) {
+        None => OwnValue::Nothing,
+        Some(Ok(value)) => OwnValue::Value(value.bytes.clone()),
+        Some(Err(why)) => OwnValue::NotKnown(why.why().to_owned()),
+    }
+}
+
+/// The innermost level above `property` that says what happens to it, by the path of an array's element, with its ids.
+fn level_above(root: &DynResource, property: &[u32]) -> Option<(Vec<u32>, DynResource)> {
+    (1..property.len()).rev().find_map(|len| {
+        let ids = property.get(..len)?;
+        let level = root.descend(ids).ok()?;
+        level.item()?.lifecycle(level.bundle())?;
+        Some((ids.to_vec(), level))
+    })
+}
+
 /// What the device behind `cmd` writes by itself to the property at `property`, ids from the root of its API; the error
 /// says why it writes nothing there.
 pub(super) fn own_values(cmd: &Commander, property: &[u32]) -> Result<OwnValues, String> {
     let root = DynResource::root(cmd.api().ok_or("it does not describe its API")?);
-    let above = |len: usize| root.descend(property.get(..len)?).ok();
-    // the innermost level that says what happens to it, by the path of an array's element
-    let found = (1..property.len()).rev().find_map(|len| {
-        let level = above(len)?;
-        level.item()?.lifecycle(level.bundle())?;
-        Some((property.get(..len)?.to_vec(), level))
-    });
-    let (level, resource) = found.ok_or("its API declares nothing for the case that a program is gone")?;
+    let (level, resource) = level_above(&root, property).ok_or("its API declares nothing for the case that a program is gone")?;
     if !resource.can_arm() {
         return Err(ARMS_NONE.to_owned());
     }
-    let declared = (level.len()..property.len()).rev().find_map(|len| declared_safe(&above(len)?).ok());
+    let declared = (level.len()..property.len())
+        .rev()
+        .find_map(|len| declared_safe(&root.descend(property.get(..len)?).ok()?).ok());
     let declared = declared.ok_or("what its API declares cannot be read")?;
-    let at = |event: SafeEvent| {
-        let its = |of: &&DeclaredSafe| of.event == event && is_at(&of.property, property);
-        match declared.iter().find(its).map(|of| &of.value) {
-            None => OwnValue::Nothing,
-            Some(Ok(value)) => OwnValue::Value(value.bytes.clone()),
-            Some(Err(why)) => OwnValue::NotKnown(why.why().to_owned()),
-        }
-    };
-    let (at_loss, at_close) = (at(SafeEvent::Lost), at(SafeEvent::Closed));
-    Ok(OwnValues { level, at_loss, at_close })
+    Ok(OwnValues {
+        level,
+        at_loss: declared_at(&declared, SafeEvent::Lost, property),
+        at_close: declared_at(&declared, SafeEvent::Closed, property),
+    })
 }
 
 /// Whether `path` leads to `property`, or to an element of it.

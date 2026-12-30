@@ -103,8 +103,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A device's card shows levels that a program arms through `ww_arming::Arming`: who has each and how it ended (DEV-38).
 - A device's card unfolds an armed level's safe values, and says when the firmware leaves out who has it (DEV-38).
 - A device's card marks outputs without a safe state declared, and firmware too old to say (DEV-38).
-- A person sets how long a device waits for a program, and whether a level keeps going without a program (DEV-38).
-- An agent sets how long a device waits for a program, as grants allow; keeping a level going is refused (DEV-38).
+- A person sets how long a device waits for a program, and whether a level goes on without one (DEV-38).
+- An agent sets how long a device waits for a program, as grants allow, not whether outputs stay on (DEV-38).
 - "Export…" in a table's tile and on the Data page writes the table to a file (DATA-4, FILE-15).
 - A table's plot or chart goes out as a picture with the conditions and the recipe (DATA-5, DATA-21, FILE-15).
 - `session.exports` writes a table of the project to CSV, Excel or JSON with its conditions (DATA-4, FILE-15).
@@ -334,9 +334,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Preview shares a sound card with other programs where the system offers it, instead of taking it from them (REC-23).
 - `session.inputs.list` tells per input whether it is listened to only when asked: `listens_when_asked` (REC-16).
 - WAV files whose sound is stored as A-law or µ-law open (FILE-22).
-- A device's wait for a program and what it does without one are each set alone, where its firmware can (DEV-38).
-- A device's card shows since when a program has a level armed, and how long ago the last one ended (DEV-38).
-- No ping in time, a lost program and a person who disarmed it show as three reasons on the card (DEV-38).
+- Newer firmware lets the wait for a program and what happens without one be set separately (DEV-38).
+- A device's card shows since when a level is armed, and how long ago the last arming ended (DEV-38).
+- The card tells apart a program without a ping in time, a lost one, and one a person disarmed (DEV-38).
 - A step before the safe values that failed or took too long asks for a look on the card (DEV-38).
 - Before a script switches anything on, its output names each safe value its device would not set by itself (SCR-10).
 

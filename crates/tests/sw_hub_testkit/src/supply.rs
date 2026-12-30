@@ -132,10 +132,10 @@ async fn run<Q: TimedRequests>(mut server: Server<'_, DeviceTx, FromLine, TokioC
     loop {
         let ready = server.wait().await;
         server.handle(ready, &mut supply).await;
-        let now_us = server.now().as_micros();
         let mut update = [0; UPDATE_LEN_MAX];
+        let now = server.now();
         // a host that is gone observes nothing
-        supply.poll_properties(&mut server.sink(), (), now_us, &mut update).await.ok();
+        supply.poll_properties(&mut server.sink(), (), now.as_micros(), &mut update).await.ok();
     }
 }
 
@@ -276,9 +276,8 @@ impl SupplyHub {
         let socket = self.socket_text();
         let hub = HubClient::config(|c| c.hub_api_at(socket.clone())).connect().await.expect("the hub answers");
         let armed = hub.armed().list(self.key.clone()).call().await.expect("the hub lists what is armed");
-        let [entry] = &armed[..] else {
-            panic!("{armed:?} instead of one level");
-        };
+        assert_eq!(armed.len(), 1, "one level is armed: {armed:?}");
+        let entry = armed.first().expect("counted above");
         hub.armed().disarm(self.key.clone(), entry.id).call().await.expect("the supply hears it");
     }
 
@@ -293,6 +292,7 @@ impl SupplyHub {
         match state {
             ArmState::Ended { end, .. } => Some(end.why),
             ArmState::Free | ArmState::Armed { .. } => None,
+            ArmState::Unknown(_) => unreachable!("the supply is built with this crate's own definition"),
         }
     }
 

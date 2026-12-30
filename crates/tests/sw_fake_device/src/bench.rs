@@ -217,19 +217,29 @@ impl BenchByPath {
     fn serve(&self, item: &str, op: PathOp, path: &[u32]) -> Result<Vec<u8>, Error> {
         let state = &self.served.0;
         match (item, op) {
+            (item, PathOp::Call(args)) => state.call(item, &args).unwrap_or_else(|| Err(not_done(&PathOp::Call(args), path))),
             ("last_action", PathOp::Read) => encode(&*state.last.borrow()),
             ("open_holds", PathOp::Read) => encode(&*state.holds.borrow()),
             ("levels", PathOp::Read) => encode(&*state.choices.borrow()),
-            ("set_level", PathOp::Call(args)) => encode(&state.set_level(decode_args(&args)?)),
-            ("set_time", PathOp::Call(args)) => encode(&state.set_time(decode_args(&args)?)),
-            ("stop_without_host", PathOp::Call(args)) => encode(&state.set_without_host(decode_args(&args)?, WithoutHost::Stop)),
-            ("keep_going_without_host", PathOp::Call(args)) => encode(&state.set_without_host(decode_args(&args)?, WithoutHost::KeepGoing)),
-            ("reset_levels", PathOp::Call(_)) => {
-                state.reset_levels();
-                Ok(Vec::new())
-            }
             (_, op) => Err(not_done(&op, path)),
         }
+    }
+}
+
+impl State {
+    /// Does the method `item` with `args`; `None` when it is none of the level.
+    fn call(&self, item: &str, args: &[u8]) -> Option<Result<Vec<u8>, Error>> {
+        Some(match item {
+            "set_level" => decode_args(args).and_then(|args| encode(&self.set_level(args))),
+            "set_time" => decode_args(args).and_then(|args| encode(&self.set_time(args))),
+            "stop_without_host" => decode_args(args).and_then(|level| encode(&self.set_without_host(level, WithoutHost::Stop))),
+            "keep_going_without_host" => decode_args(args).and_then(|level| encode(&self.set_without_host(level, WithoutHost::KeepGoing))),
+            "reset_levels" => {
+                self.reset_levels();
+                Ok(Vec::new())
+            }
+            _ => return None,
+        })
     }
 }
 
