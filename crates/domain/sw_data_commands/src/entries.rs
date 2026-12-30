@@ -3,10 +3,10 @@
 //! What they find is [sw_entries]'s. Here is who calls, on which project, its scripts, and a thread that may wait for the
 //! disk.
 
+use crate::filled::{TABLE_TASK, changed, writes_as};
 use crate::host::{DataHost, DataSession};
 use crate::places;
 use crate::shown::{self, GOING_BACK};
-use crate::tables::{TABLE_TASK, changed, writes_as};
 use std::sync::Arc;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, DataRoot, EntryRef};
 use sw_calls::caller;

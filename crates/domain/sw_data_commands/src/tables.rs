@@ -2,14 +2,14 @@
 //!
 //! What they do is [sw_data::tables]'s. Here is who calls, on which project, and a thread that may wait for the disk.
 
+use crate::filled::{Reply, TABLE_TASK, changed, connected, writes_as};
 use crate::host::{DataHost, DataSession};
 use crate::shown::{self, CREATING, CREATING_WHOLE};
 use crate::{files, places};
 use eventfull_dataset::OpenDataset;
-use std::sync::{Arc, Mutex};
-use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, SessionTime};
+use std::sync::Arc;
+use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, SessionTime};
 use sw_calls::caller;
-use sw_capture::Actor;
 use sw_capture::eventfull_store::Store;
 use sw_data::seen::Mark;
 use sw_data::tables::{Maker, Tables, WriterId};
@@ -18,7 +18,6 @@ use sw_data_api::{
 };
 use sw_data_jobs::JobSession;
 use sw_scripts::ScriptedSession;
-use sw_session::{Doer, Editor};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
 use sw_session_host::host::blocking;
@@ -28,63 +27,10 @@ use wire_weaver::call::CallError;
 use ww_si::units::Item;
 use ww_si::{Index, Nanos};
 
-/// The name of the work on tables, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
-pub(crate) const TABLE_TASK: &str = "sw-data-table";
-
-/// What a command on data answers.
-pub type Reply<T> = Result<T, CallError<DataError>>;
-
-/// The tables that callers fill in the project of a session.
-#[derive(Default)]
-pub struct Filled(Mutex<Option<Arc<Tables>>>);
-
-impl Filled {
-    /// Those of the store that `session` has now. Those of a store it had before end early.
-    fn of(&self, session: &impl DataSession) -> Arc<Tables> {
-        let (store, clock) = {
-            let tapes = session.tapes();
-            let captures = tapes.captures();
-            (Arc::clone(captures.store()), captures.session().key())
-        };
-        let mut held = locked(&self.0);
-        match held.as_ref().filter(|tables| tables.is_of(&store)) {
-            Some(tables) => Arc::clone(tables),
-            None => Arc::clone(held.insert(Arc::new(Tables::new(&store, clock)))),
-        }
-    }
-
-    /// Ends early what connections fill that are not `connected` any more.
-    fn keep(&self, session: &impl DataSession, connected: impl Fn(u64) -> bool) {
-        let Some(tables) = locked(&self.0).clone() else { return };
-        let gone = tables.take_gone(connected);
-        if gone.is_empty() {
-            return;
-        }
-        // each closes its run as it is dropped, which writes to the disk; without a thread it is closed here
-        if session.tasks().blocking(TABLE_TASK, Box::new(move || drop(gone))).is_ok() {
-            session.tell(ChangeKind::Data);
-        }
-    }
-}
-
-/// Whether a connection, by its number, is still there.
-pub(crate) fn connected<H: DataHost>(process: &H) -> impl Fn(u64) -> bool + use<H> {
-    let connected = process.actors().connections();
-    move |connection| connected.iter().any(|c| u64::from(c.0) == connection)
-}
-
 /// Ends early the tables and gives up the files that connections which left were filling.
 pub fn end_left(process: &impl DataHost, session: &impl DataSession) {
     session.filled().keep(session, connected(process));
     files::end_left(process, session);
-}
-
-/// Ends early every table that is filled in the project of `session`, which is copied to another file: a copy holds no
-/// table that somebody writes. Their rows stay.
-#[cfg(not(target_arch = "wasm32"))]
-pub fn end_all(session: &impl DataSession) {
-    let tables = locked(&session.filled().0).clone();
-    drop(tables.map(|tables| tables.take_gone(|_connection| false)));
 }
 
 /// The caller of `cx` as one that writes.
@@ -95,17 +41,6 @@ fn writer(process: &impl DataHost, cx: &CallContext) -> Reply<WriterId> {
     })
 }
 
-/// `actor`, which is a `kind`, as the project of `session` names who writes.
-pub(crate) fn writes_as(session: &impl DataSession, actor: ActorId, kind: ActorKind) -> Actor {
-    let name = session.kept_name(actor);
-    let editor = Editor {
-        actor,
-        doer: Doer { name: &name, kind },
-        now: session.clock().now(),
-    };
-    session.change_tapes(|tapes| tapes.writes_as(editor))
-}
-
 /// Runs `work` on the tables of `session` where it may wait for the disk.
 async fn on_disk<T: Send + 'static>(
     session: &Arc<impl DataSession>,
@@ -113,17 +48,6 @@ async fn on_disk<T: Send + 'static>(
 ) -> Reply<T> {
     let tables = session.filled().of(&**session);
     blocking(&**session.tasks(), TABLE_TASK, move || work(&tables)).await?.map_err(CallError::Api)
-}
-
-/// Counts what lies at `path` as an unsaved change, and tells who follows the project.
-pub(crate) fn changed(session: &impl DataSession, path: &str) {
-    session.change_tapes(|tapes| {
-        let made = tapes.captures().store().path_versions(path).pop();
-        if let Some(EntryRef::Project(entry)) = made.map(|version| version.by.at) {
-            tapes.note_unsaved(entry);
-        }
-    });
-    session.tell(ChangeKind::Data);
 }
 
 /// The caller of `cx` as the maker of a new entry of `session`.

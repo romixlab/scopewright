@@ -5,10 +5,10 @@
 //! files go, and a thread that may wait for the disk.
 
 use crate::asks::REMOVING;
+use crate::filled::{Reply, TABLE_TASK, changed, connected, writes_as};
 use crate::host::{DataHost, DataSession};
 use crate::places;
 use crate::shown::{self, SETTING};
-use crate::tables::{Reply, TABLE_TASK, changed, connected, writes_as};
 use std::sync::Arc;
 use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef};
 use sw_calls::caller;
@@ -160,14 +160,13 @@ pub(crate) use out::{Unfinished, open_outside, start, take_out};
 mod out {
     use super::{Reply, caller, store};
     use crate::asks::{self, TAKING_OUT};
+    use crate::goes::{Goes, taking};
     use crate::host::{DataHost, DataSession};
     use crate::shown;
     use core::ops::ControlFlow;
-    use std::path::{Path, PathBuf};
     use std::sync::Arc;
     use sw_api_types::{ActorKind, DataPlaceOwned, DataRefOwned, LimitError, OutcomeOwned, REASON_MAX};
     use sw_calls::Binding;
-    use sw_capture::eventfull_store::Store;
     use sw_data::disk::{NotOut, Taking};
     use sw_data::seen::Mark;
     use sw_data_api::{DataError, DiskError, PathError, TakeOutOwned};
@@ -257,20 +256,6 @@ mod out {
             Ok(if is_person { (taking, None) } else { (taking.fixed(), Some(mark)) })
         };
         blocking(&**session.tasks(), super::TABLE_TASK, look).await?.map_err(CallError::Api)
-    }
-
-    /// The files at `entries` of `from`, for their `places` with what lies there now. Never over a project: one that comes there
-    /// later stays too, as nothing is written over that was not there now.
-    pub(crate) fn taking(from: &Arc<Store>, (entries, places): (&[&str], Vec<PathBuf>), replace: bool) -> Result<Taking, DataError> {
-        let taking = Taking::new(from, entries, places, replace)?;
-        let is_project = |file: &Path| {
-            file.extension()
-                .is_some_and(|found| found.eq_ignore_ascii_case(sw_session_host::calls::PROJECT_EXTENSION))
-        };
-        if taking.goes_over(is_project) {
-            return Err(disk(DiskError::Refused));
-        }
-        Ok(taking)
     }
 
     /// What let the caller of `cx` write `what` with this mark, `None` for a person's, and these files of instructions. Refused
@@ -369,30 +354,4 @@ mod out {
         session.tell(ChangeKind::Jobs);
         Ok(job)
     }
-
-    /// Where the files of a call go.
-    #[derive(Debug)]
-    pub(crate) struct Goes {
-        /// The file or the folder it names.
-        pub(crate) to: PathBuf,
-        /// The file of each entry within that folder.
-        pub(crate) within: Vec<PathBuf>,
-        /// Those of all these that agents follow as instructions, as the gate showed them; none for a person.
-        pub(crate) instructions: Vec<String>,
-    }
-
-    impl Goes {
-        /// The place of each of `entries`.
-        pub(crate) fn places(self, entries: &[&str]) -> Result<Vec<PathBuf>, DataError> {
-            let is_folder = entries.len() > 1 || self.to.is_dir();
-            if is_folder && self.to.is_file() {
-                return Err(disk(DiskError::Exists));
-            }
-            let named = sw_data::disk::places(entries, &self.to, is_folder)?;
-            Ok(if is_folder { self.within } else { named })
-        }
-    }
 }
-
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) use out::{Goes, taking};

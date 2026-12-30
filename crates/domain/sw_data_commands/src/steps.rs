@@ -4,21 +4,18 @@
 //! person allowed. [sw_step_tries] lists, checks and runs; here are who may try, the job of a try and its place among the others.
 
 use crate::host::DataHost;
+use crate::tried::Tried;
 use std::sync::Arc;
 use sw_actors::Refusal;
 use sw_api_types::{ActorKind, Effects, SessionSpan};
 use sw_calls::caller;
 use sw_calls::{BindingKey, Leave};
 use sw_calls::{SENDS_NOW, carried};
-use sw_data_api::{
-    NewTryOwned, ReaderPageOwned, RecipeAnswerOwned, RecipesErrorOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned,
-    TryAnswerOwned,
-};
-use sw_data_jobs::{Came, NewTry, NotBegun, Stands, Tries, caller_of};
-use sw_jobs::Ended;
+use sw_data_api::{NewTryOwned, ReaderPageOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned};
+use sw_data_jobs::{NewTry, NotBegun, Stands, caller_of};
 use sw_modules::{InUse, StartedBy, Stopping};
 use sw_session_api::JobId;
-use sw_step_tries::{Outcome, Room, Tell, Work, broke_off};
+use sw_step_tries::{Room, Tell, Work, broke_off};
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
 use wire_weaver::call::{CallError, Error};
@@ -34,40 +31,6 @@ pub const TRYING: &str = "data.steps.try_step";
 const TASK: &str = "sw-try-step";
 /// How long the call of a short try waits for its answer; one that lasts longer is a job as any other.
 pub(crate) const AT_ONCE_WAIT_MAX: SessionSpan = SessionSpan::new(3_000_000_000);
-/// Why the job failed. A job's error is read as words of the app, so those of the module are in `data.steps.tried` alone.
-const FAILED: &str = "the step made nothing: `data.steps.tried` says why";
-
-/// What a try in a session comes to.
-#[derive(Clone)]
-pub enum Tried {
-    /// One of a step.
-    Step(Outcome),
-    /// One of a recipe, or a run that kept its result.
-    Recipe(crate::recipes::Outcome),
-    /// Its work panicked.
-    BrokeOff,
-}
-
-/// The tries of the process.
-pub type AllTries<S> = Tries<S, Tried>;
-
-impl Came for Tried {
-    fn broke_off() -> Self {
-        Self::BrokeOff
-    }
-
-    fn ended(&self) -> Ended<'static> {
-        match self {
-            // what was done before the stop is kept, and `data.recipes.tried` tells of it
-            Self::Recipe(Ok(RecipeAnswerOwned::Series(kept))) if kept.is_stopped => Ended::Cancelled,
-            Self::Step(Ok(_)) | Self::Recipe(Ok(_)) => Ended::Done,
-            Self::Step(Err(StepsErrorOwned::Stopped)) | Self::Recipe(Err(RecipesErrorOwned::Stopped)) => Ended::Cancelled,
-            Self::Step(Err(_)) => Ended::Failed(FAILED),
-            Self::Recipe(Err(_)) | Self::BrokeOff => Ended::Failed(crate::recipes::FAILED),
-        }
-    }
-}
-
 /// Where a try stands, as its command answers it.
 fn answer(stands: Stands<Tried>) -> Reply<TryAnswerOwned> {
     match stands {
@@ -161,8 +124,10 @@ impl<H: DataHost> sw_data_api::Steps for StepsLevel<'_, H> {
     }
 }
 
-/// The effects the call at `path` is judged by: those it has so far, `effects`, and outbound where it gives the data
-/// to a program that can open connections. `args` are its arguments as text, none where they are not known whole.
+/// The effects the call at `path` is judged by.
+///
+/// Those are the ones it has so far, `effects`, and outbound where it gives the data to a program that can open
+/// connections. `args` are its arguments as text, none where they are not known whole.
 pub fn judged<'a>(process: &impl DataHost, (effects, path): (Effects, &str), args: impl FnOnce() -> Option<&'a str>) -> Effects {
     if path == TRYING && sends(&process.modules_in_use(), args()) {
         effects.union(Effects::OUTBOUND)

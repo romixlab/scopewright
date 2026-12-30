@@ -3,7 +3,7 @@
 //! What each command counts as is [sw_actors::asks]'s to say. Here are the arguments it needs, read from the call.
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::files::Goes;
+use crate::goes::Goes;
 use crate::host::DataHost;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
@@ -394,8 +394,9 @@ fn may_write(_process: &impl DataHost, _out: &Out) -> Result<(), String> {
     Ok(())
 }
 
-/// The files that agents follow as instructions among those the call of [TAKING_OUT] with `args` writes, for a caller who is
-/// no person: the file it names, or in the folder it names each entry under its own name.
+/// The files that agents follow as instructions among those the call of [TAKING_OUT] with `args` writes.
+///
+/// They are for a caller who is no person: the file it names, or in the folder it names each entry under its own name.
 pub fn instructions(process: &impl DataHost, cx: &CallContext, args: &Args<'_>) -> Vec<String> {
     if process.is_person(connection(cx)) {
         return Vec::new();

@@ -1,8 +1,8 @@
 //! A browser keeps nothing for every project, and attaches nothing.
 
 use super::project;
+use crate::filled::Reply;
 use crate::host::DataHost;
-use crate::tables::Reply;
 use sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_data::files::Elsewhere;
 use sw_data_api::{

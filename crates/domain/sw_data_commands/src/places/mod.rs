@@ -14,7 +14,7 @@ mod web;
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use copies::{keep_on_pc, take_from_pc};
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use pc::{attach, cells, describe, detach, needed, places, read, remove_on_pc, rename_on_pc, rows};
+pub(crate) use pc::{attach, cells, describe, detach, places, read, remove_on_pc, rename_on_pc, rows};
 #[cfg(not(target_arch = "wasm32"))]
 pub use pc::{elsewhere, list};
 #[cfg(target_arch = "wasm32")]

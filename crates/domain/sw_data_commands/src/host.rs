@@ -1,7 +1,7 @@
 //! What the area needs of the app that serves it.
 
 use crate::Desk;
-use crate::tables::Filled;
+use crate::filled::Filled;
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};

@@ -6,9 +6,9 @@
 
 use crate::asks::KEEPING_EXPORTS;
 use crate::files::edited;
+use crate::filled::{Reply, TABLE_TASK, writes_as};
 use crate::host::{DataHost, DataSession};
 use crate::shown::{self, CHANGING_A_SETTING};
-use crate::tables::{Reply, TABLE_TASK, writes_as};
 use std::sync::Arc;
 use sw_api_types::EntryRef;
 use sw_calls::caller;

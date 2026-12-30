@@ -3,11 +3,13 @@
 //! [sw_recipes] keeps, checks and runs them. Here are who may, on which project, and the job of a run, which has its place
 //! among the tries of steps.
 
+use crate::filled::TABLE_TASK;
 use crate::host::{DataHost, DataSession};
 use crate::import::InSession;
 use crate::shown::{self, KEEPING_A_RECIPE, RUNNING_A_RECIPE as RUNNING, RUNNING_ON_EACH};
-use crate::steps::{AT_ONCE_WAIT_MAX, Tried, not_begun, stands};
-use crate::tables::{self, TABLE_TASK};
+use crate::steps::{AT_ONCE_WAIT_MAX, not_begun, stands};
+use crate::tables::{self};
+use crate::tried::{RecipeOutcome as Outcome, Tried};
 use core::ops::ControlFlow;
 use serde_json::Value;
 use std::borrow::Cow;
@@ -42,14 +44,9 @@ use ww_si::units::Item;
 
 /// What a command on recipes answers.
 type Reply<T> = Result<T, CallError<RecipesErrorOwned>>;
-/// What a try or a run comes to.
-pub type Outcome = Result<RecipeAnswerOwned, RecipesErrorOwned>;
-
 const TRYING: &str = "data.recipes.try_recipe";
 /// The name of the work of either, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 const TASK: &str = "sw-recipe";
-/// Why the job failed; the words of a module are in `data.recipes.tried` alone.
-pub(crate) const FAILED: &str = "the recipe made nothing: `data.recipes.tried` says why";
 /// What a run says of its work once its steps ran.
 const KEEPING: &str = "writing the result";
 const BROKE_OFF: &str = "the recipe broke off, which is a fault of the app or of a module";
@@ -59,8 +56,9 @@ pub fn is_one(path: &str) -> bool {
     path == TRYING || path == RUNNING || path == RUNNING_ON_EACH
 }
 
-/// To which modules with the network the recipe of the call at `path` with `args` gives data of `session`, as the name its
-/// leave has: empty for none, `None` for a call that runs no recipe. One that cannot be read may go to any.
+/// To which modules with the network the recipe of the call at `path` with `args` gives data of `session`.
+///
+/// It is the name its leave has: empty for none, `None` for a call that runs no recipe. One that cannot be read may go to any.
 pub fn sent_to<'a, H: DataHost>(
     process: &H,
     session: Option<&H::Session>,
@@ -327,7 +325,7 @@ impl<H: DataHost> sw_data_api::Recipes for RecipesLevel<'_, H> {
         };
         self.on_disk(cx, move |store| sw_recipes::put(store, (&at, replace, seen), &recipe, &modules, by))
             .await?;
-        crate::tables::changed(&*session, path.0.as_str());
+        crate::filled::changed(&*session, path.0.as_str());
         Ok(())
     }
 

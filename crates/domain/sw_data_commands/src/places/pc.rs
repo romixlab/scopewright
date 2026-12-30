@@ -1,9 +1,11 @@
 //! The places of this PC, and what is read there.
 
 use super::project;
+use crate::filled::{Reply, TABLE_TASK};
 use crate::host::DataHost;
 use crate::host::DataSession;
-use crate::tables::{Reply, TABLE_TASK, cells_at, rows_at};
+use crate::kept_on_pc::{needed, of};
+use crate::tables::{cells_at, rows_at};
 use std::path::PathBuf;
 use std::sync::Arc;
 use sw_actors::Access;
@@ -18,24 +20,11 @@ use sw_data_jobs::JobSession;
 use sw_places::{Found, Places};
 use sw_session_api::ChangeKind;
 use sw_session_host::host::blocking;
-use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
 use ww_si::{Index, Nanos};
-
-/// The places of this PC; `None` for sessions in memory, which have no folder.
-fn of(process: &impl DataHost) -> Option<Arc<Places>> {
-    let library = process.folders().map(|folders| folders.root().join("library"))?;
-    let mut places = locked(&process.desk().places);
-    Some(Arc::clone(places.get_or_insert_with(|| Arc::new(Places::new(library)))))
-}
-
-/// [of], or why there are none.
-pub(crate) fn needed(process: &impl DataHost) -> Result<Arc<Places>, Error> {
-    of(process).ok_or_else(|| Error::unavailable(sw_session_host::calls::NO_FILES))
-}
 
 /// The entry `at`, for the app itself to show. It waits for the disk.
 ///

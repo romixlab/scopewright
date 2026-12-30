@@ -264,7 +264,7 @@ async fn moved_to(session: &Session, job: JobId, to: &Path) -> Reply<()> {
 async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64) -> Reply<()> {
     let now = session.clock.now();
     let recipes = Recipes::of(session);
-    sw_data_commands::tables::end_all(session);
+    sw_data_commands::end_all(session);
     let captures = session.change_tapes(|tapes| closed(tapes, now, &recipes))?;
     step(session, job, SEALING).await;
     captures.seal().map_err(|e| project::io("sealed", &e))?;
@@ -278,7 +278,7 @@ async fn copied_tapes(session: &Session, job: JobId, to: &Path, app_session: u64
     if tapes.unstored() || tapes.recording().is_some() {
         // Written to during the copy: the copy misses it.
         drop(copy);
-        sw_data_commands::tables::end_all(session);
+        sw_data_commands::end_all(session);
         copy = copied_again(&mut tapes, (session.clock.now(), &recipes), to, app_session)?;
     }
     let mut copied = Tapes::stored(copy, session.record).map_err(project::tape_error)?;

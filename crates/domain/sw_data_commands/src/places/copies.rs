@@ -1,10 +1,10 @@
 //! Copies between the project and this PC, each a job.
 
-use super::pc::needed;
 use crate::files::{Unfinished, start};
+use crate::filled::{Reply, TABLE_TASK, changed, writes_as};
 use crate::host::{DataHost, DataSession};
+use crate::kept_on_pc::needed;
 use crate::shown::{self, KEEPING_ON_PC, TAKING_FROM_PC};
-use crate::tables::{Reply, TABLE_TASK, changed, writes_as};
 use core::ops::ControlFlow;
 use std::sync::Arc;
 use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataRefOwned};

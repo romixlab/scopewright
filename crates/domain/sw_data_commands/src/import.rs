@@ -5,9 +5,10 @@
 //! app's own reader alone: a program the person allowed gets a file only where they chose it in the window.
 
 use crate::host::{DataHost, DataSession};
+use crate::running::Taken;
 use crate::shown;
+use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, ActorKind};
 use sw_capture::eventfull_store::Store;
 use sw_data::disk::Weighs;
@@ -15,14 +16,13 @@ use sw_data::import::FileBytes as _;
 use sw_data::tables::Maker;
 use sw_data_api::{CsvChoicesOwned, DataError, ImportAsOwned, ImportFromOwned, ImportPreviewOwned, NewImportOwned};
 use sw_data_jobs::JobSession;
-use sw_data_jobs::{TRIES_MAX, TRIES_OF_ONE_MAX, TRIES_OF_OTHERS_MAX, caller_of};
+use sw_data_jobs::caller_of;
 use sw_imports::{FoundFile, ImportHost, NewFile, NewText, NotBegun, SourceFile};
 use sw_scripts::ScriptedSession;
 use sw_session_api::{ChangeKind, JobId, OpenedFile};
 use sw_session_host::Tasks;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
-use sw_step_tries::Caller;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
@@ -58,39 +58,6 @@ impl<H: DataHost> InSession<H> {
     }
 }
 
-/// The places of the imports, the previews and the tables of tracks that commands began: there are only so many at once. The
-/// shares are those of the tries of steps.
-#[derive(Default)]
-pub struct Places(Mutex<Vec<(u64, Caller)>>);
-
-/// A place in [Places], free again once this is dropped.
-struct Taken {
-    places: Arc<Places>,
-    number: u64,
-}
-
-impl Places {
-    /// A place for `caller`; `None` where its share, or that of all, is taken.
-    fn take(self: &Arc<Self>, caller: Caller) -> Option<Taken> {
-        let mut all = locked(&self.0);
-        let own = all.iter().filter(|(_, one)| one.shares_with(caller)).count();
-        let others = all.iter().filter(|(_, one)| !one.is_person).count();
-        let is_share_full = own >= TRIES_OF_ONE_MAX || others >= TRIES_OF_OTHERS_MAX;
-        if all.len() >= TRIES_MAX || (!caller.is_person && is_share_full) {
-            return None;
-        }
-        let number = all.iter().map(|(number, _)| *number).max().map_or(0, |last| last.saturating_add(1));
-        all.push((number, caller));
-        Some(Taken { places: Arc::clone(self), number })
-    }
-}
-
-impl Drop for Taken {
-    fn drop(&mut self) {
-        locked(&self.places.0).retain(|(number, _)| *number != self.number);
-    }
-}
-
 impl<H: DataHost> ImportHost for InSession<H> {
     fn work(&self) -> &sw_jobs::Work {
         self.session.work()
@@ -107,7 +74,7 @@ impl<H: DataHost> ImportHost for InSession<H> {
     fn maker(&self, actor: ActorId) -> Maker {
         // one that left counts as a tool, as its acts do
         let kind = self.process.actors().get(actor).map_or(ActorKind::Tool, |info| info.kind);
-        let by = crate::tables::writes_as(&*self.session, actor, kind);
+        let by = crate::filled::writes_as(&*self.session, actor, kind);
         Maker { by, record: sw_capture::run_record() }
     }
 
@@ -145,7 +112,7 @@ impl<H: DataHost> ImportHost for InSession<H> {
     }
 
     fn listed(&self, path: &str) {
-        crate::tables::changed(&*self.session, path);
+        crate::filled::changed(&*self.session, path);
     }
 
     fn note(&self, what: ChangeKind) {

@@ -4,8 +4,8 @@
 //! what changed in between runs on no yes.
 
 use crate::asks::{self, KEEPING_EXPORTS, OnData, REMOVING, TAKING_OUT};
+use crate::filled::{Reply, TABLE_TASK};
 use crate::host::{DataHost, DataSession};
-use crate::tables::{Reply, TABLE_TASK};
 use serde_json::Value;
 use std::sync::Arc;
 use sw_actors::DataReason;
@@ -172,7 +172,7 @@ fn taking_out(process: &impl DataHost, cx: &CallContext, store: &Arc<Store>, arg
     let (entries, (to, replace)) = wanted(args)?;
     // what is no file, or goes where none may, is refused as the command runs
     let places = asks::targets(process, cx, (to, &entries)).ok()?.places(&entries).ok()?;
-    let there = TakingOut::of(store, &entries, &crate::files::taking(store, (&entries, places), replace).ok()?);
+    let there = TakingOut::of(store, &entries, &crate::goes::taking(store, (&entries, places), replace).ok()?);
     let version = match (entries.len(), there.version.get()) {
         (1, version) => format!(", version {version}"),
         _ => String::new(),
@@ -190,7 +190,7 @@ fn keeping(process: &impl DataHost, store: &Arc<Store>, args: &Value, reason: Op
     let entries = args.get("paths")?.as_array()?.iter().map(Value::as_str).collect::<Option<Vec<_>>>()?;
     let replace = args.get("replace")?.as_bool()?;
     let asks = reason.map(|reason| sw_actors::question(reason, "keep_on_pc", &entries)).unwrap_or_default();
-    let places = crate::places::needed(process).ok()?;
+    let places = crate::kept_on_pc::needed(process).ok()?;
     let Ok(there) = sw_places::Keeping::new(&places, store, &entries, replace) else {
         return Some(Shown { mark: Vec::new(), says: asks });
     };

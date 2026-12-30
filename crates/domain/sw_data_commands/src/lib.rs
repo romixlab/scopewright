@@ -10,18 +10,28 @@ pub mod derive;
 mod desk;
 mod entries;
 mod files;
+mod filled;
+#[cfg(not(target_arch = "wasm32"))]
+mod goes;
 mod host;
 pub mod import;
+#[cfg(not(target_arch = "wasm32"))]
+mod kept_on_pc;
 mod marks;
 pub mod places;
 pub mod recipes;
+mod running;
 pub mod settings;
 pub mod shown;
 pub mod steps;
 pub mod tables;
+mod tried;
 
 pub use area::DataArea;
 pub use desk::Desk;
 #[cfg(not(target_arch = "wasm32"))]
 pub use desk::{Drives, Opener};
+pub use filled::Filled;
+#[cfg(not(target_arch = "wasm32"))]
+pub use filled::end_all;
 pub use host::{DataHost, DataSession};

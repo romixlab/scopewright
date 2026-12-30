@@ -1,7 +1,7 @@
 //! What the area keeps for the process: the tries that run, how files are read and opened, and the places of this PC.
 
-use crate::import::Places;
-use crate::steps::AllTries;
+use crate::running::Places;
+use crate::tried::AllTries;
 use std::sync::{Arc, Mutex};
 use sw_data::import::Importer;
 use sw_session_host::lock::locked;
