@@ -203,8 +203,8 @@ impl State {
         let cell = Arc::new(MountCell::new());
         cell.mount(backend);
         // The channel holds every entry there can be, and fails only once the follower is gone with its thread.
-        if !is_inner && self.arrivals.try_send(cell.presence_changes()).is_err() {
-            not_followed(role);
+        if self.arrivals.try_send(cell.presence_changes()).is_err() {
+            not_followed(name);
         }
         self.slots.push(Slot {
             name: name.to_owned(),
@@ -315,7 +315,7 @@ impl Devices {
         found
     }
 
-    /// The presences of each device as it comes, once: to the first caller after a device was mounted.
+    /// The presences of each device and of each slot of it as it comes, once: to the first caller after a device was mounted.
     pub fn arrivals(&self) -> Option<mpsc::Receiver<Presences>> {
         let mut state = self.lock();
         if state.slots.is_empty() { None } else { state.unfollowed.take() }
@@ -337,6 +337,14 @@ impl Devices {
         let state = self.lock();
         let devices = state.slots.iter().filter(|slot| !slot.is_inner());
         devices.map(|slot| (slot.role.clone(), slot.cell.clone())).collect()
+    }
+
+    /// The slots of the device under `role` by their names below it, `hub`, in the order of their indices.
+    pub fn slots_of(&self, role: &str) -> Vec<(String, Arc<MountCell>)> {
+        let state = self.lock();
+        let of_role = state.slots.iter().filter(|slot| slot.is_inner() && slot.role == role);
+        let named = of_role.filter_map(|slot| Some((slot.name.strip_prefix(role)?.strip_prefix('.')?, &slot.cell)));
+        named.map(|(name, cell)| (name.to_owned(), cell.clone())).collect()
     }
 
     /// The slot of a device at `at`: its entry's name, `<role>.<slot>`, and what is loaded in it. `None` for a device itself.
@@ -406,12 +414,13 @@ impl Devices {
     }
 }
 
-/// The session does not tell when the sources of the new `role` change: its follower did not start or is gone.
+/// The session does not tell when the sources of the new `role`, or slot of its device, change: its follower did not start or is gone.
 fn not_followed(role: &str) {
     logweaver_marks::warn!(name: "sources.role_not_followed", "a change of the sources of {role} is not told", role: str = role);
 }
 
 /// A slot of a device is not served: what is loaded in it cannot be reached.
+// spirit-level: allow(near-duplicate-fns) the name and the text of a mark are literals of its macro
 fn slot_not_mounted(name: &str, error: &MountError) {
     logweaver_marks::warn!(
         name: "devices.slot_not_mounted",

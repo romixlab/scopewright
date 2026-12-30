@@ -17,6 +17,8 @@ pub enum Stopped {
     MemoryFull,
     /// Its recorder did not start.
     NotStarted,
+    /// Another module was loaded in the slot of the device it came from.
+    AnotherModule,
 }
 
 impl Stopped {
@@ -26,6 +28,7 @@ impl Stopped {
             Self::Asked => "Recording was stopped.",
             Self::MemoryFull => "Recording stopped at the session's memory limit.",
             Self::NotStarted => "The recorder did not start.",
+            Self::AnotherModule => "Recording ended: another module was loaded in this slot of the device.",
         }
     }
 }

@@ -15,6 +15,7 @@ use sw_i2c::control::BusRequest;
 use sw_i2c::watch::TimedRegister;
 use sw_regmap::ChipMap;
 use sw_regmap::addresses::{ADDRESS_MAX, ADDRESS_MIN};
+use sw_session::Stopped;
 use sw_session_api::{ChangeKind, SessionError, WATCH_EVERY_MAX, WATCH_EVERY_MIN, WATCHES_MAX};
 use sw_session_host::calls::{invalid, wrong_state};
 use sw_session_host::lock::locked;
@@ -76,7 +77,7 @@ pub(crate) async fn watch<H: RecordHost>(
     };
     record(process, cx, of, (spec, Vec::new())).await.map_err(not_recorded)?;
     if !starting.began() {
-        stop_source(&**process, &*of.1, source);
+        stop_source(&**process, &*of.1, source, Stopped::Asked);
         return Err(wrong_state("the timer was stopped while it started"));
     }
     process.note(ChangeKind::Sources);
@@ -101,7 +102,7 @@ pub(crate) fn unwatch<H: RecordHost>(
         return Err(unknown(LookupError::UnknownSource));
     }
     // the recording first: a stream that ends by itself is waited for
-    stop_source(process, &*of.1, source.clone());
+    stop_source(process, &*of.1, source.clone(), Stopped::Asked);
     locked(timers).remove(is_this);
     process.note(ChangeKind::Sources);
     Ok(())

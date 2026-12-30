@@ -8,6 +8,10 @@ code:
   - crates/domain/sw_tree/src/device.rs
   - crates/domain/sw_devices/src/slots.rs
   - crates/domain/sw_session_host/src/mounts.rs
+  - crates/domain/sw_recording/src/sources/modules.rs
+  - crates/domain/sw_recording/src/sources/connection.rs
+  - crates/domain/sw_recording/src/record/reopen.rs
+  - crates/domain/sw_capture/src/device.rs
   - crates/domain/sw_commands/src/acting.rs
   - crates/domain/sw_commands/src/gate.rs
   - crates/domain/sw_script/src/api/mod.rs
@@ -18,6 +22,7 @@ tests:
   - crates/domain/sw_tree/tests/it/slots.rs
   - crates/domain/sw_devices/tests/it/slots.rs
   - crates/tests/sw_commands_tests/tests/it/slots.rs
+  - crates/tests/sw_commands_tests/tests/it/slot_sources.rs
   - crates/domain/sw_script_rhai/tests/it/effects.rs
   - crates/faces/sw_mcp/tests/it/slots.rs
   - crates/ui/sw_tree_ui/tests/it/slots.rs
@@ -39,10 +44,17 @@ one slot, `mounts!(ext)` an array of slots with names.
   slot (crate, version, hash) with the one the request was made for, right before they send it. A call or a write to a
   slot that finds no leave of the gate for the API there now is refused.
 
+- **Its streams are sources of the device**, named by the slot and the path in the module: `box0 hub.beats`. They are
+  recorded, plotted and read as the device's own (`sw_recording/src/sources/modules.rs`). A track names the module and its
+  version. The same module back in its slot, or its device back, goes on on its track. Another module or version ends the
+  recording with that reason and has tracks of its own.
+
 Limits, as what a device tells is not trusted (`sw_tree/src/slots.rs`):
 
 - 16 slots of a device, 31 bytes of a slot's name below the device, 8 levels deep, 1,024 levels.
 - "Slots not reached" in the view names up to 16 slots left out, each with the reason, and counts the rest.
+- The modules of a device list at most 64 streams, each with a path of at most 128 bytes. What is left out is counted
+  among the missing sources.
 - A view watches at most 16 streams, those of its slots included.
 
 What stays open:
@@ -52,5 +64,5 @@ What stays open:
 - A slot inside a loaded module is shown with why it is not reached: WireWeaver's permission check ends there.
 - A slot inside an element of an array has no name of its own and is not reached.
 - The names of an array of slots are read when the device connects: a new slot shows after a reconnect.
-- The streams of a module are watched in the view, but not recorded as tracks, so no lane plots them.
+- The lines of a port inside a module are not drawn from its line settings, as those of the device's own ports are.
 - Dedicated views and the levels a script holds are for the device's own API alone.

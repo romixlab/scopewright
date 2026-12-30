@@ -3,7 +3,7 @@
 //! [crate::record] starts the recordings.
 
 use crate::host::{RecordHost, RecordedSession};
-use sw_api_types::{SourceRefOwned, TimeRange};
+use sw_api_types::{SessionTime, SourceRefOwned, TimeRange};
 use sw_capture::DeviceSource;
 use sw_capture_api::{CaptureError, StoppedTapeOwned};
 use sw_jobs::Host as _;
@@ -21,13 +21,13 @@ pub fn stop<H: RecordHost>(
     cx: &CallContext,
     sources: Option<&[SourceRefOwned]>,
 ) -> Result<StoppedTapeOwned, CallError<CaptureError>> {
-    stop_in(process, &*process.session_of(cx)?, sources)
+    stop_in(process, &*process.session_of(cx)?, sources, Stopped::Asked)
 }
 
-/// Stops `source` in `session` as its wait for its device ended (REC-19), and the run with its last source.
-pub(crate) fn stop_source<H: RecordHost>(process: &H, session: &H::Session, source: SourceRefOwned) {
+/// Stops `source` in `session` because of `why`, as its wait for its device ended (REC-19), and the run with its last source.
+pub(crate) fn stop_source<H: RecordHost>(process: &H, session: &H::Session, source: SourceRefOwned, why: Stopped) {
     // refused when a stop came first: it is stopped then
-    stop_in(process, session, Some(&[source])).ok();
+    stop_in(process, session, Some(&[source]), why).ok();
 }
 
 /// [stop] in `session`.
@@ -35,10 +35,11 @@ fn stop_in<H: RecordHost>(
     process: &H,
     session: &H::Session,
     sources: Option<&[SourceRefOwned]>,
+    why: Stopped,
 ) -> Result<StoppedTapeOwned, CallError<CaptureError>> {
     let now = session.clock().now();
     let stopped = match sources {
-        Some(sources) => stop_some(session, sources, now),
+        Some(sources) => stop_some(session, sources, (now, why)),
         None => recorded(session),
     };
     if stopped.is_empty() && sources.is_some() {
@@ -78,9 +79,9 @@ fn stop_in<H: RecordHost>(
     ended.ok_or(CallError::Api(CaptureError::NotRecording))
 }
 
-/// Stops the streams and takes of `sources` at `now`; gives those stopped.
-fn stop_some<S: RecordedSession>(session: &S, sources: &[SourceRefOwned], now: sw_api_types::SessionTime) -> Vec<SourceRefOwned> {
-    let streams = session.change_tapes(|tapes| tapes.stop_streams((now, Stopped::Asked), |source| sources.contains(&source_ref(source))));
+/// Stops the streams and takes of `sources` at `at` because of a reason; gives those stopped.
+fn stop_some<S: RecordedSession>(session: &S, sources: &[SourceRefOwned], at: (SessionTime, Stopped)) -> Vec<SourceRefOwned> {
+    let streams = session.change_tapes(|tapes| tapes.stop_streams(at, |source| sources.contains(&source_ref(source))));
     let stopped = streams.iter().map(source_ref);
     #[cfg(not(target_arch = "wasm32"))]
     let stopped = {

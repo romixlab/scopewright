@@ -210,6 +210,7 @@ pub(crate) fn streaming<H: RecordHost>(process: &H, role: &str, mount: &Arc<Moun
         device: Arc::new(device),
         mount: mount.clone(),
         served: served.to_vec(),
+        module: None,
         api: sw_adc::tracks::api(),
         hash: sw_adc::tracks::hash(),
         streams,

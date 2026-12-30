@@ -17,7 +17,7 @@ mod sounds;
 use crate::host::{RecordHost, RecordedSession};
 use crate::lines;
 use crate::marks;
-use crate::sources::{Streaming, connect_closed, device_key, streaming};
+use crate::sources::{Module, Streaming, connect_closed, device_key, streaming};
 use crate::stop::source_ref;
 pub use crate::stop::{recorded, stop};
 use refused::Refused;
@@ -141,7 +141,7 @@ async fn opened_only<H: RecordHost>(
     }
     let records_some = picked.len() < asked;
     let mut claimed = claim(&**process, &**session, &mut picked, spec.sources.is_none()).map_err(CallError::Api)?;
-    let wanted: Vec<_> = picked.iter().map(Picked::source_ref).collect();
+    let wanted: Vec<_> = picked.iter().map(|picked| (picked.source_ref(), picked.device.entry())).collect();
     let (sounds, picked): (Vec<_>, Vec<_>) = picked.into_iter().partition(|picked| picked.device.sound.is_some());
     let sounds = open_sounds(process, sounds, refused);
     let mut clocks = clocks(&**session, cx, &picked).await;
@@ -152,9 +152,9 @@ async fn opened_only<H: RecordHost>(
     };
     locked(process.recorders()).let_go(session.id(), &refused.sources());
     claimed.started = true;
-    let begun = wanted.iter().filter(|source| !refused.has(source));
-    let roles: BTreeSet<String> = begun.map(|source| source.role.0.as_str().to_owned()).collect();
-    clocks.retain(|role, _| roles.contains(role));
+    let begun = wanted.iter().filter(|(source, _)| !refused.has(source));
+    let (roles, entries): (BTreeSet<String>, BTreeSet<&String>) = begun.map(|(source, of)| (source.role.0.to_string(), of)).unzip();
+    clocks.retain(|of, _| entries.contains(of));
     go_on_when_back(&**process, &roles);
     follow(&**process, cx, session, &clocks);
     Ok(Some(tape))
@@ -258,7 +258,7 @@ async fn open_all<H: RecordHost>(
 ) -> Vec<OpenStream> {
     let mut streams = Vec::with_capacity(picked.len());
     for picked in picked {
-        let clock = clocks.get(&picked.device.role);
+        let clock = clocks.get(&picked.device.entry());
         // taken first: what it answers holds for this connection
         let connection = picked.device.connection();
         let opener = Opener::new((process, session, claim), cx, picked.device, picked.stream, clock.cloned());
@@ -279,18 +279,19 @@ async fn open_all<H: RecordHost>(
     streams
 }
 
-/// The clocks of the devices of `picked` that tell their time, by role: they place stamped items and the head times
+/// The clocks of the devices and modules of `picked` that tell their time, by [Streaming::entry]: they place stamped items and the head times
 /// of counted streams. One that does not answer is logged: its items are placed at their arrival until it does.
 async fn clocks<S: RecordedSession>(session: &S, cx: &CallContext, picked: &[Picked<'_>]) -> BTreeMap<String, Arc<FollowedClock>> {
     let mut clocks = BTreeMap::new();
     for Picked { device, .. } in picked {
         let Some(path) = &device.clock else { continue };
-        if clocks.contains_key(&device.role) {
+        let entry = device.entry();
+        if clocks.contains_key(&entry) {
             continue;
         }
-        let clock = FollowedClock::new(&device.role, &device.device, path, session.clock());
+        let clock = FollowedClock::new(&entry, &device.device, path, session.clock());
         clock.read_anew(cx).await;
-        clocks.insert(device.role.clone(), Arc::new(clock));
+        clocks.insert(entry, Arc::new(clock));
     }
     clocks
 }
@@ -363,7 +364,12 @@ impl Picked<'_> {
             api: self.device.api.clone(),
             hash: self.device.hash.clone(),
             stream: self.stream.clone(),
-            extent: lines::extent(process.lines(), &self.device.role, &self.device.api, &self.stream.path),
+            // the lines a session keeps are those of the device's own ports
+            extent: match &self.device.module {
+                Some(_) => None,
+                None => lines::extent(process.lines(), &self.device.role, &self.device.api, &self.stream.path),
+            },
+            module: self.device.module.as_ref().map(Module::name),
             origin: crate::hub::origin(process, &self.device.role),
         }
     }
@@ -439,6 +445,7 @@ mod tests {
             device: Arc::new(MountCell::new()),
             mount: Arc::new(MountCell::new()),
             served: Vec::new(),
+            module: None,
             api: Arc::new(api),
             hash: Vec::new(),
             streams: vec![DeviceStream { name: name.to_owned(), ..crate::sources::samples() }],

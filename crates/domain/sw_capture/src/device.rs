@@ -20,6 +20,9 @@ use ww_tape_bundle::{LayoutError, NamePathError, StreamKind, key_in_bundle, stre
 /// The dimension of a device track that names the device's role.
 pub const DEVICE_DIMENSION: &str = "device";
 
+/// The dimension of a device track that names the module it is of, with its version: two modules never share a track.
+pub const MODULE_DIMENSION: &str = "module";
+
 /// What the items of a track are.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum TrackShape {
@@ -46,6 +49,8 @@ pub struct DeviceSource {
     pub stream: DeviceStream,
     /// Where each of its items ends, which the API does not tell: its track is then one of spans.
     pub extent: Option<Extent>,
+    /// The module of the device whose API `api` is, with its version: `cast 1.2.0`. `None` for the device's own API.
+    pub module: Option<String>,
     /// The device it comes from, as it was when the recording began; `None` where the bench does not know it.
     pub origin: Option<DeviceOrigin>,
 }
@@ -117,6 +122,11 @@ impl DeviceSource {
             api,
             stream,
             extent: None,
+            module: def
+                .dimensions
+                .iter()
+                .find(|dimension| dimension.name == MODULE_DIMENSION)
+                .map(|module| module.value.clone()),
             origin: None,
         }))
     }
@@ -196,7 +206,7 @@ impl DeviceSource {
 
     /// The definition of its track, number `number` of a run, on clock `clock` of the run, its API named by `hash`.
     pub(crate) fn def(&self, number: u32, clock: u32, hash: &[u8]) -> Result<TrackDefOwned, DeviceTrackError> {
-        let Self { role, api, stream, .. } = self;
+        let Self { role, api, stream, module, .. } = self;
         let keys: Vec<(usize, &[u8])> = stream.keys.iter().map(|key| (key.at, key.key.as_slice())).collect();
         let key = key_in_bundle(api, &stream.path, &keys).map_err(DeviceTrackError::Name)?;
         let (repeat, kind) = self.layout().map_err(DeviceTrackError::Layout)?;
@@ -207,7 +217,10 @@ impl DeviceSource {
             number: TrackNum::new(number),
             key,
             clock: ClockNum::new(clock),
-            dimensions: vec![DimensionOwned { name: DEVICE_DIMENSION.into(), value: role.clone() }],
+            dimensions: core::iter::once((DEVICE_DIMENSION, role))
+                .chain(module.as_ref().map(|module| (MODULE_DIMENSION, module)))
+                .map(|(name, value)| DimensionOwned { name: name.into(), value: value.clone() })
+                .collect(),
             items: ItemsOwned::WireWeaver {
                 api: krate.clone(),
                 bundle: hash.to_vec(),

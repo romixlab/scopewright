@@ -71,6 +71,7 @@ impl Runs {
             hash: described.hash.to_vec(),
             stream: stream(known.index),
             extent: None,
+            module: None,
             origin: None,
         };
         let (track, writer) = run.capture.add_device(&source)?;

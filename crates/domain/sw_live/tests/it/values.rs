@@ -114,6 +114,7 @@ fn the_track_is_defined_as_a_recording_defines_it() {
         hash,
         stream,
         extent: None,
+        module: None,
         origin: None,
     };
     let mut recording = live.captures().begin(1).expect("a run");

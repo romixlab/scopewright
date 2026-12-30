@@ -82,7 +82,7 @@ async fn listed(bench: &Bench, source: &SourceRefOwned) -> Option<InputInfoOwned
 }
 
 /// The readings of `asked` for `cx`.
-async fn follow(
+pub(crate) async fn follow(
     bench: &Bench,
     cx: &CallContext,
     asked: Vec<SourceRefOwned>,
@@ -96,7 +96,10 @@ async fn follow(
 }
 
 /// The first of `readings` that is as `wanted`.
-async fn until(readings: &mut ItemStream<SourceReadingOwned>, wanted: impl Fn(&SourceReadingOwned) -> bool) -> SourceReadingOwned {
+pub(crate) async fn until(
+    readings: &mut ItemStream<SourceReadingOwned>,
+    wanted: impl Fn(&SourceReadingOwned) -> bool,
+) -> SourceReadingOwned {
     for _ in 0..READINGS_MAX {
         let reading = readings.next().await.expect("the readings go on").expect("no error");
         if wanted(&reading) {

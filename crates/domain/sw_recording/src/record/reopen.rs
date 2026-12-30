@@ -13,7 +13,7 @@
 use crate::host::{RecordHost, RecordedSession as _};
 use crate::hub::{self, Hold};
 use crate::marks;
-use crate::sources::{Away, Streaming, away, device_key, stream_readings};
+use crate::sources::{Away, Streaming, away, device_key, module_mark, stream_readings};
 use crate::waiting::Lanes;
 use core::future::{pending, poll_fn};
 use core::task::{Context, Poll};
@@ -25,6 +25,7 @@ use sw_capture::Items;
 use sw_devices::{DeviceStream, Feed, Sent, StreamReadings};
 use sw_jobs::Ended;
 use sw_jobs::Host as _;
+use sw_session::Stopped;
 use sw_session_api::{ChangeKind, WhenBack};
 use sw_session_host::Clock;
 use sw_session_host::calls::connection as caller;
@@ -72,8 +73,10 @@ pub(super) struct Opener<H: RecordHost> {
     device: Arc<dyn ByPath>,
     /// The levels shown of the stream: while it records they come from the recording's items (REC-15).
     readings: Arc<StreamReadings>,
-    /// The hash of the API the device served when the stream was found.
+    /// The API the device served when the stream was found, or the module, as its [Link] tells it.
     served: Vec<u8>,
+    /// The stream is of a module in a slot of the device.
+    is_module: bool,
     /// Which device it was, and on which port.
     seat: Seat,
     /// Keeps the device for the role while it is away, and tells once the person bound the role to one; `None` for a
@@ -109,13 +112,17 @@ impl<H: RecordHost> Opener<H> {
             device: device.device.clone(),
             readings: stream_readings(&**process, device, stream),
             served: device.served.clone(),
+            is_module: device.module.is_some(),
             seat: Seat::of(&**process, &device.role),
             hold: hub::hold(&**process, &device.role),
             key: device_key(&**process, &device.role),
             stream: stream.clone(),
             clock,
             host: process.clock().clone(),
-            link: Arc::new(Mutex::new(Link::new(device.mount.clone()))),
+            link: Arc::new(Mutex::new(Link::new(
+                device.mount.clone(),
+                if device.module.is_some() { module_mark } else { api_hash },
+            ))),
         }
     }
 
@@ -142,7 +149,7 @@ impl<H: RecordHost> Opener<H> {
         poll_fn(|cx| locked(&self.link).poll_left(cx)).await;
         let process = self.process.upgrade()?;
         if process.inputs().when_back(&self.wanted(&process).0) == WhenBack::Wait {
-            self.end();
+            self.end(Stopped::Asked);
             return None;
         }
         let lanes = self.session.upgrade().map(|session| Lanes::of_stream(&*session, &self.source()));
@@ -153,7 +160,7 @@ impl<H: RecordHost> Opener<H> {
         drop(process);
         let stopped = async {
             wait.stopped().await;
-            self.end();
+            self.end(Stopped::Asked);
             None
         };
         let items = or(stopped, self.back()).await;
@@ -169,16 +176,16 @@ impl<H: RecordHost> Opener<H> {
         source_ref(&self.role, &self.stream)
     }
 
-    /// Stops the source, as work of its own: the recorder that polls this has a part in the stop. One stopped and
+    /// Stops the source because of `why`, as work of its own: the recorder that polls this has a part in the stop. One stopped and
     /// recorded again by then is left alone.
-    fn end(&self) {
+    fn end(&self, why: Stopped) {
         let Some(session) = self.session.upgrade() else { return };
         let (process, of, source, claim) = (self.process.clone(), self.session.clone(), self.source(), self.claim);
         let work = async move {
             if let (Some(process), Some(session)) = (process.upgrade(), of.upgrade())
                 && locked(process.recorders()).holds(claim, &source)
             {
-                crate::stop::stop_source(&*process, &*session, source);
+                crate::stop::stop_source(&*process, &*session, source, why);
             }
         };
         if let Err(error) = session.tasks().spawn(ENDER, Box::pin(work)) {
@@ -187,11 +194,17 @@ impl<H: RecordHost> Opener<H> {
         }
     }
 
-    /// The items once the device is back and opens the stream; `None` when it never will be, as the app closes.
+    /// The items once the device is back and opens the stream; `None` when it never will be, as the app closes, or as another
+    /// module is in the slot of its own: the recording of that one ended.
     async fn back(&self) -> Option<Items> {
         loop {
             let same_api = or(self.came(), self.bound()).await?;
-            if !same_api || !self.same_device()? {
+            let same_device = self.same_device()?;
+            if self.is_module && same_device && !same_api {
+                self.end(Stopped::AnotherModule);
+                return None;
+            }
+            if !same_api || !same_device {
                 another_device(&self.role, &self.stream.name);
                 continue;
             }
@@ -357,13 +370,25 @@ fn usb_port(location: &str) -> Option<&str> {
     location.strip_prefix(USB)?.split_whitespace().next()
 }
 
+/// Tells the API that a presence says is served from any other; `None` while there is none.
+type Served = fn(MountPresenceOwned) -> Option<Vec<u8>>;
+
+/// The hash of the API of a device.
+fn api_hash(presence: MountPresenceOwned) -> Option<Vec<u8>> {
+    match presence {
+        MountPresenceOwned::Up { hash, .. } => Some(hash.no_docs.hash),
+        MountPresenceOwned::Absent | MountPresenceOwned::Unknown(_) => None,
+    }
+}
+
 /// The way to a device, watched from the start of a recording on.
 struct Link {
     device: Arc<MountCell>,
     changes: ItemStream<MountPresenceOwned>,
     /// The connection the stream is asked for on; weak, so that an old one closes.
     connection: Option<Weak<dyn MountBackend>>,
-    /// The hash of the API the device serves now, `None` while it is away.
+    tells: Served,
+    /// The API the device serves now as `tells` gives it, `None` while it is away.
     served: Option<Vec<u8>>,
     /// The device's presence changed since that connection was taken.
     moved: bool,
@@ -372,11 +397,12 @@ struct Link {
 }
 
 impl Link {
-    fn new(device: Arc<MountCell>) -> Self {
+    fn new(device: Arc<MountCell>, tells: Served) -> Self {
         Self {
             changes: device.presence_changes(),
             connection: None,
             device,
+            tells,
             served: None,
             moved: false,
             over: false,
@@ -409,10 +435,7 @@ impl Link {
             };
             self.moved = true;
             self.over = change.is_none();
-            self.served = match change {
-                Some(Ok(MountPresenceOwned::Up { hash, .. })) => Some(hash.no_docs.hash),
-                _ => None,
-            };
+            self.served = change.and_then(Result::ok).and_then(self.tells);
         }
     }
 
