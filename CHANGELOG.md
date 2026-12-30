@@ -321,8 +321,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
-- The app is built on egui 0.38.1; texts are drawn a little differently and scrolling runs on with a flick (PLAT-1).
-- The first start after this update opens the main window at its default size and place; all else is kept (PLAT-81).
+- The app is built on egui 0.38.1: texts look slightly different, and a flick keeps the view scrolling (PLAT-1).
+- The first start after this update resets the main window's place, scroll positions, open headers and panel widths (PLAT-81).
 - In a browser the window of a data file adds a sound too, and the page keeps drawing meanwhile (FILE-23).
 - Sound files are read in a process of their own without files or network, not in the app (FILE-23).
 - Removing a file from the timeline can be undone, so its bytes stay in the project file (FILE-4).
