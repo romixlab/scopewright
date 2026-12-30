@@ -345,6 +345,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Changed
 
 - A step gets the columns named as it asks for them, also those it can do without (DATA-16).
+- A request built for another device or firmware is refused before the device sees it (DEV-5, DEV-40).
+- The device view reads the API anew when the firmware changed, and never repeats the refused write by itself (DEV-5).
+- A script reads a device's commands anew before its next call once the firmware changed (SCR-3).
+- A program built with an older wire_weaver is refused at a device, with a text to update it (SCR-3).
 - An unsaved project that is saved gets a file in one piece, which no longer repeats every definition (PLAT-8).
 - The app is built on egui 0.38.1: texts look slightly different, and a flick keeps scrolling (PLAT-1).
 - The first start after this update resets the main window's place, scroll positions, open headers and panel widths (PLAT-81).

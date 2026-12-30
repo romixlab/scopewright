@@ -86,6 +86,7 @@ impl Slots {
             let others = all.saturating_sub(view.panel.watched());
             view.panel.share(guard, others);
             view.panel.update(ctx);
+            view.renew();
         }
     }
 
@@ -115,6 +116,14 @@ impl SlotView {
             follow: Follow::spawn(api.runtime(), "tree.slot", open),
             standing: Standing::Reading,
             panel,
+        }
+    }
+
+    /// Asks the slot anew what is loaded when a request of its panel found another API there.
+    fn renew(&mut self) {
+        if self.panel.takes_renewal() {
+            self.standing = Standing::Reading;
+            self.follow.restart();
         }
     }
 

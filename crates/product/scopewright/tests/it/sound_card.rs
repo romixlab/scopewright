@@ -54,6 +54,7 @@ fn the_umc202hd_records_at_192_khz() {
     let name = MountNameOwned(MaxLen::new(ROLE.to_owned()).expect("short"));
     let index = block_on(served.devices_index_of(&cx, name)).expect("readable").expect("mounted");
     let slot = block_on(served.devices(&cx, index)).expect("mounted");
+    block_on(slot.api(&cx)).expect("readable").expect("the card has a model");
     let format = Some(AT_192K).to_ww_bytes_owned().expect("encodes");
     block_on(slot.write(&cx, &[FORMAT], format)).expect("the card takes 192 kHz");
 

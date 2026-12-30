@@ -12,6 +12,7 @@ use egui::{Color32, Context, Ui};
 use std::collections::BTreeMap;
 use std::future::Future;
 use std::sync::MutexGuard;
+use std::time::Duration;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_live::Feeder;
@@ -49,8 +50,8 @@ type Connected = (Device, String);
 enum Told {
     /// The device of the role, if one is connected, and the person's open questions.
     Reached(Option<Connected>, Result<Vec<ApprovalOwned>, Failed>),
-    /// The answer to a request, and what is read once, read again.
-    Answered(&'static str, Result<String, Failed>, Vec<Change>),
+    /// The answer to a request, and what is read once, read again; `None` when another device or firmware is there now.
+    Answered(&'static str, Result<String, Failed>, Option<Vec<Change>>),
     /// What is read once, read again.
     Read(Vec<Change>),
     /// Whether an answer to a question was given.
@@ -144,7 +145,10 @@ impl<M: Model> DevicePanel<M> {
             }
             Ok(Told::Answered(request, result, changes)) => {
                 self.answered(request, result);
-                self.take_all(changes);
+                match changes {
+                    Some(changes) => self.take_all(changes),
+                    None => self.changed(ctx),
+                }
             }
             Ok(Told::Read(changes)) => {
                 self.take_all(changes);
@@ -175,6 +179,17 @@ impl<M: Model> DevicePanel<M> {
         }
     }
 
+    /// Lets go of the device a request did not reach since another one, or other firmware, is there now, and looks for it
+    /// anew at once: its model is read before the next request. The refused request is not sent again.
+    fn changed(&mut self, ctx: &Context) {
+        if self.follow.take().is_some() {
+            self.fed.left();
+        }
+        (self.device, self.read_due) = (None, None);
+        self.live.link = Link::Reading;
+        self.feed.read_within(ctx, Duration::ZERO);
+    }
+
     /// The device of the role now: a new one is followed from the start, a known one goes on.
     fn reached(&mut self, connected: Option<Connected>, ctx: &Context) {
         let Some((device, kind)) = connected else {
@@ -185,7 +200,7 @@ impl<M: Model> DevicePanel<M> {
             (self.device, self.read_due) = (None, None);
             return;
         };
-        let known = self.device.as_ref().is_some_and(|known| known.api() == device.api());
+        let known = self.device.as_ref().is_some_and(|known| known.is_same_api(&device));
         if !known || self.follow.is_none() {
             if self.follow.is_some() {
                 self.fed.left();
@@ -282,7 +297,11 @@ impl<M: Model> DevicePanel<M> {
         let asked = make(device.clone());
         let call = async move {
             let result = asked.await;
-            Ok(Told::Answered(request, result, live::read_again::<M>(&device).await))
+            let changes = match result.is_ok() || device.is_current().await {
+                true => Some(live::read_again::<M>(&device).await),
+                false => None,
+            };
+            Ok(Told::Answered(request, result, changes))
         };
         match self.feed.send(|| spawn(&self.api, request, move |_| call)) {
             Ok(()) => self.waiting.push(Waiting { request, since: self.now }),
@@ -306,7 +325,7 @@ impl<M: Model> DevicePanel<M> {
         if self.is_waiting(request) {
             return;
         }
-        let call = async move { Ok(Told::Answered(request, asked.await, Vec::new())) };
+        let call = async move { Ok(Told::Answered(request, asked.await, Some(Vec::new()))) };
         match self.feed.send(|| spawn(&self.api, request, move |_| call)) {
             Ok(()) => {
                 self.waiting.push(Waiting { request, since: self.now });
@@ -613,6 +632,19 @@ mod tests {
         assert_eq!(device.read_due, Some(Millis::new(5)), "one at a time");
         device.told(Ok(Told::Read(Vec::new())), &ctx);
         assert_eq!((device.is_reading, device.read_due), (false, Some(Millis::new(5))));
+    }
+
+    #[test]
+    fn a_request_to_another_firmware_is_not_sent_again_and_the_device_is_looked_for() {
+        let (mut device, ctx) = (live(), Context::default());
+        device.waiting.push(Waiting { request: "meter.window", since: Millis::new(0) });
+        device.read_due = Some(Millis::new(5));
+        let refused = Err(Failed::new("the device or its firmware changed since this was read: read it again"));
+        device.told(Ok(Told::Answered("meter.window", refused, None)), &ctx);
+        assert!(!device.is_waiting("meter.window"), "it is not on its way a second time");
+        assert_eq!(device.live.link, Link::Reading, "the device is read anew");
+        assert_eq!(device.read_due, None, "nothing is read of the old one");
+        assert!(matches!(device.last(), Some(Err(why)) if why.contains("read it again")));
     }
 
     #[test]

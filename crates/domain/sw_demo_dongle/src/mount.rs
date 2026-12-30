@@ -15,7 +15,7 @@ use wire_weaver::call::{BoxFuture, Error, ItemStream, Source};
 use wire_weaver::prelude::SerializeShrinkWrapOwned;
 use wire_weaver::slot::MountBackend;
 use wire_weaver_client::{ClientConfig, DynClient};
-use ww_api::mount::MountPresenceOwned;
+use ww_api::mount::{ApiTag, MountPresenceOwned};
 use ww_self::{ApiBundleOwned, Delivery};
 use ww_si::units::Item;
 use ww_si::{Count, Millis, Second};
@@ -269,5 +269,9 @@ impl MountBackend for Dongle {
 
     fn presence_changes(&self) -> ItemStream<MountPresenceOwned> {
         self.client.cmd().presence_changes()
+    }
+
+    fn api_tag(&self) -> Option<ApiTag> {
+        self.client.cmd().api_tag()
     }
 }

@@ -14,7 +14,8 @@ use tokio::task::JoinHandle;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::PathAnswer;
 use wire_weaver::call::{CallError, Error, ErrorKind};
-use wire_weaver::ww_api::mount::MountNameOwned;
+use wire_weaver::slot::MountBackend;
+use wire_weaver::ww_api::mount::{ApiTag, MountNameOwned};
 use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
 
 /// The role the hub names the box by.
@@ -38,11 +39,20 @@ async fn index_of(bench: &Bench, entry: &str) -> Option<u32> {
     bench.served.devices_index_of(&Bench::person(), named).await.expect("readable")
 }
 
+/// The tag of the API of `backend`, which a request built from its model carries.
+fn tag_of(backend: &dyn MountBackend) -> Option<ApiTag> {
+    backend.api_tag()
+}
+
 /// Calls `name` of `module` in the slot `hub` with `cx`, on its own task.
 async fn calls(bench: &Bench, cx: CallContext, module: &FakeModule, name: &str) -> JoinHandle<Result<Vec<u8>, Error>> {
     let index = index_of(bench, "box0.hub").await.expect("the slot is served");
     let (served, path) = (bench.served.clone(), [module.id(name)]);
-    tokio::spawn(async move { served.devices(&cx, index).await?.call(&cx, &path, Vec::new()).await })
+    let tag = tag_of(module).expect("a module's API has a hash");
+    tokio::spawn(async move {
+        let slot = served.devices(&cx, index).await?.for_tag(tag);
+        slot.call(&cx, &path, Vec::new()).await
+    })
 }
 
 /// Why `call` was not let run.
@@ -62,7 +72,7 @@ async fn each_slot_is_served_beside_its_device() {
     device.ext()[1].mount(cast.clone());
     let cx = Bench::agent();
     let index = index_of(&bench, "box0.ext.right").await.expect("served");
-    let slot = bench.served.devices(&cx, index).await.expect("reached");
+    let slot = bench.served.devices(&cx, index).await.expect("reached").for_tag(tag_of(&*cast).expect("a hash"));
     let gain = 7_u16.to_ww_bytes_owned().expect("a number serializes");
     drop(slot.write(&cx, &[cast.id("gain")], gain.clone()).await.expect("an edit, not asked"));
     assert_eq!(slot.read(&cx, &[cast.id("gain")]).await.expect("read"), gain);
@@ -118,7 +128,7 @@ async fn a_stream_ends_with_why_when_its_module_goes() {
     device.hub().mount(cast.clone());
     let cx = Bench::person();
     let index = index_of(&bench, "box0.hub").await.expect("served");
-    let slot = bench.served.devices(&cx, index).await.expect("reached");
+    let slot = bench.served.devices(&cx, index).await.expect("reached").for_tag(tag_of(&*cast).expect("a hash"));
     let PathAnswer::Stream { mut items, .. } = slot.open(&cx, &[cast.id("beats")], Vec::new()).await.expect("it opens") else {
         panic!("`beats` is a plain stream")
     };
@@ -135,7 +145,7 @@ async fn the_slots_go_with_their_device() {
     device.hub().mount(cast.clone());
     let cx = Bench::person();
     let index = index_of(&bench, "box0.hub").await.expect("served");
-    let slot = bench.served.devices(&cx, index).await.expect("reached");
+    let slot = bench.served.devices(&cx, index).await.expect("reached").for_tag(tag_of(&*cast).expect("a hash"));
     slot.read(&cx, &[cast.id("gain")]).await.expect("read");
     bench.served.hub().disconnect(&cx, role(ROLE)).await.expect("connected");
     slot.read(&cx, &[cast.id("gain")]).await.expect_err("the device went");

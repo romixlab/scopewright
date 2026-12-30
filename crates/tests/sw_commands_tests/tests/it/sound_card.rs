@@ -24,6 +24,7 @@ use sw_session_api::{
     TakeSpread, Tapes as _,
 };
 use wire_weaver::call::CallError;
+use wire_weaver::slot::SlotView;
 use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen, SerializeShrinkWrapOwned as _};
 use ww_si::Count;
@@ -68,17 +69,24 @@ where
     bench.served.devices_index_of(&cx, name).await.expect("readable").expect("mounted")
 }
 
+/// The card in slot `index`, as a client that read its API reaches it.
+async fn card(bench: &Bench, index: u32) -> SlotView<'_> {
+    let slot = bench.served.devices(&Bench::person(), index).await.expect("mounted");
+    slot.api(&Bench::person()).await.expect("readable").expect("the card has a model");
+    slot
+}
+
 /// Sets the format a recording of the card in slot `index` takes, as a client does.
 async fn set_format(bench: &Bench, index: u32, format: Option<Format>) {
     let bytes = format.to_ww_bytes_owned().expect("encodes");
-    let slot = bench.served.devices(&Bench::person(), index).await.expect("mounted");
+    let slot = card(bench, index).await;
     let written = slot.write(&Bench::person(), &[FORMAT], bytes).await.expect("written through the gate");
     assert_eq!(written, wire_weaver::by_path::Written::Done);
 }
 
 /// The notices the card in slot `index` serves.
 async fn notices(bench: &Bench, index: u32) -> Vec<NoticeOwned> {
-    let slot = bench.served.devices(&Bench::person(), index).await.expect("mounted");
+    let slot = card(bench, index).await;
     let bytes = slot.call(&Bench::person(), &[NOTICES], Vec::new()).await.expect("answers");
     let answer = Result::<MaxLen<Vec<NoticeOwned>, NOTICES_MAX>, RefusalOwned>::from_ww_bytes_owned(&bytes);
     answer.expect("decodes").expect("the card answers").into_inner()
@@ -86,7 +94,7 @@ async fn notices(bench: &Bench, index: u32) -> Vec<NoticeOwned> {
 
 /// The take the card in slot `index` serves: the one that runs or the last one.
 async fn take(bench: &Bench, index: u32) -> Option<TakeOwned> {
-    let slot = bench.served.devices(&Bench::person(), index).await.expect("mounted");
+    let slot = card(bench, index).await;
     let bytes = slot.call(&Bench::person(), &[TAKE], Vec::new()).await.expect("answers");
     let answer = Result::<Option<TakeOwned>, RefusalOwned>::from_ww_bytes_owned(&bytes);
     answer.expect("decodes").expect("the card answers")

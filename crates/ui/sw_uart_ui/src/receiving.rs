@@ -1,7 +1,7 @@
 //! The port's received chunks, followed on the session's runtime and taken once per frame without blocking: their bytes
 //! go to the terminal, gaps are counted as lost.
 
-use crate::request::Rx;
+use crate::request::{Refusal, Rx};
 use egui::Context;
 use sw_panels::window_time;
 use sw_uart::port;
@@ -45,6 +45,8 @@ pub(crate) struct Receiving {
     flow: Flow,
     /// Why the stream stopped; none once it stayed open for [STEADY].
     trouble: Option<String>,
+    /// It did not open since the device has another API now.
+    is_changed: bool,
     /// When the stream opened last, on the window's clock.
     opened: Millis<u64>,
     received: Bytes<u64>,
@@ -59,6 +61,7 @@ impl Default for Receiving {
             follow: None,
             flow: Flow::Off,
             trouble: None,
+            is_changed: false,
             opened: Millis::new(0),
             received: Bytes::new(0),
             lost: Bytes::new(0),
@@ -134,7 +137,10 @@ impl Receiving {
                     Ok(())
                 }
                 Rx::Item(item) => self.take(item, terminal).map(|answer| answers.extend(answer)),
-                Rx::Refused(why) => Err(why),
+                Rx::Refused(Refusal { why, is_changed }) => {
+                    self.is_changed |= is_changed;
+                    Err(why)
+                }
             };
             if let Err(why) = taken {
                 self.stop(ctx, why);
@@ -148,6 +154,11 @@ impl Receiving {
         }
         self.forget_trouble(ctx);
         answers
+    }
+
+    /// Whether it did not open since the device has another API now, told once.
+    pub(crate) fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.is_changed)
     }
 
     /// Lets go of why the stream stopped before, once it stayed open for [STEADY]; asks `ctx` for the frame in which

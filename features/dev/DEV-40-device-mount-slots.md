@@ -42,7 +42,8 @@ one slot, `mounts!(ext)` an array of slots with names.
   the view keeps its folds, edits and streams.
 - **Nothing meant for one module goes to the next.** The view, the gate and a running script each compare the API in the
   slot (crate, version, hash) with the one the request was made for, right before they send it. A call or a write to a
-  slot that finds no leave of the gate for the API there now is refused.
+  slot that finds no leave of the gate for the API there now is refused. The request also names its API, by a tag of the
+  hash, and the slot refuses it when another API is there (`sw_devices/src/slots.rs`).
 
 - **Its streams are sources of the device**, named by the slot and the path in the module: `box0 hub.beats`. They are
   recorded, plotted and read as the device's own (`sw_recording/src/sources/modules.rs`). A track names the module and its
@@ -59,8 +60,8 @@ Limits, as what a device tells is not trusted (`sw_tree/src/slots.rs`):
 
 What stays open:
 
-- A value written right around a swap may land in the new module. A request does not name the API it is meant for, so one
-  already on the link when the device swaps the module reaches the new one. WireWeaver has to close this.
+- A device whose WireWeaver does not count what is loaded in its slots gets no name of the API with a request. A value
+  written to it right around a swap may still land in the new module.
 - A slot inside a loaded module is shown with why it is not reached: WireWeaver's permission check ends there.
 - A slot inside an element of an array has no name of its own and is not reached.
 - The names of an array of slots are read when the device connects: a new slot shows after a reconnect.

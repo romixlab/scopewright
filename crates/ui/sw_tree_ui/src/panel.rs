@@ -1,6 +1,11 @@
 //! The generic device view's panel: reaches the device of its role as the session's devices and roles change, draws
 //! its API's tree, and sends what the tree asks for; never blocks.
 
+mod in_slot;
+mod renewal;
+
+use self::in_slot::InSlot;
+use self::renewal::Renewal;
 use crate::dedicated::{self, Walked};
 use crate::due::Due;
 use crate::folding;
@@ -15,27 +20,15 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Caller;
 use sw_panels::{Api, Failed};
-use sw_tree::device::Target;
-use sw_tree::slots::{DeviceSlots, Loaded};
+use sw_tree::device::{TaggedApi, Target};
+use sw_tree::slots::DeviceSlots;
 use sw_tree::{Flow, Path, Reached, Watch};
 use ve_basics::calls::im_promise::{Failure, Follow, Spec};
 use ve_basics::calls::{Feed, Full};
 use ve_theme::{Tip, Tone, UiExt as _};
+use wire_weaver::ww_api::mount::ApiTag;
 use ww_self::ApiBundleOwned;
 use ww_si::Millis;
-
-/// Why a control of a module that left its slot does nothing.
-const GONE: &str = "The module it belongs to is no longer in its slot of the device.";
-
-/// What the panel of a slot of a device knows of it (DEV-40).
-struct InSlot {
-    /// The slot's name below the device: "hub", "ext.cast".
-    name: String,
-    /// The API loaded in it now or last: what the places belong to.
-    loaded: Option<Loaded>,
-    /// Why what was under way with the last API ended, until the person asks for something again.
-    ended: Option<String>,
-}
 
 /// The generic view of the device of one role, or the part of it on the API loaded in one of its slots.
 pub struct TreePanel {
@@ -49,7 +42,7 @@ pub struct TreePanel {
     feed: Feed<Done, Failed, Due>,
     reached: Option<Result<Reached, String>>,
     /// The API the device served when last connected: the places belong to it, kept while the device is away.
-    served: Option<String>,
+    served: Option<(String, Option<ApiTag>)>,
     places: Places,
     lives: Lives,
     /// The ticket of the last request sent; 0 is never one.
@@ -62,6 +55,8 @@ pub struct TreePanel {
     sent: bool,
     /// What the last action that failed came to, shown until the next one succeeds.
     failed: Option<String>,
+    /// Whether the API it shows is to be read anew.
+    renewal: Renewal,
     /// The caller of its own that asks the person's questions; it leaves with the view, withdrawing them.
     asking: Option<sw_panels::Asking>,
     /// Whether calls ask, and the policy.
@@ -90,15 +85,6 @@ impl TreePanel {
         Self::with(api, role, due)
     }
 
-    /// The part of the view on the slot `name` of the device, whose entry of the session's devices is `entry`; it asks as
-    /// `guard`, the device's, says.
-    pub(crate) fn of_slot(api: Api, (entry, name): (String, String), guard: &Guard) -> Self {
-        let mut panel = Self::with(api, entry, Due::Never);
-        panel.in_slot = Some(InSlot { name, loaded: None, ended: None });
-        panel.guard.cannot_ask = guard.cannot_ask.clone();
-        panel
-    }
-
     fn with(api: Api, role: String, due: Due) -> Self {
         Self {
             api,
@@ -115,6 +101,7 @@ impl TreePanel {
             walking: false,
             sent: false,
             failed: None,
+            renewal: Renewal::None,
             asking: None,
             guard: Guard {
                 cannot_ask: Some("it has no caller of its own that asks".to_owned()),
@@ -136,27 +123,21 @@ impl TreePanel {
         self.lives.len() + self.slots.watched()
     }
 
-    /// The API its places belong to, in a slot: the one loaded now or last.
-    pub(crate) fn loaded(&self) -> Option<&Loaded> {
-        self.in_slot.as_ref()?.loaded.as_ref()
-    }
-
-    /// Why what was under way in the slot ended, until the person asks for something again; else what failed last.
-    pub(crate) fn ended(&self) -> Option<&str> {
-        self.in_slot.as_ref()?.ended.as_deref().or(self.failed.as_deref())
-    }
-
     /// The model of the API it shows.
     pub(crate) fn model(&self) -> Option<Arc<ApiBundleOwned>> {
         match &self.reached {
-            Some(Ok(Reached::Up { model, .. })) => model.clone(),
+            Some(Ok(Reached::Up { model: Some(api), .. })) => Some(api.model.clone()),
             _ => None,
         }
     }
 
     /// What its requests are for: the device, or the one API its places belong to in the slot.
     fn target(&self) -> Target {
-        Target { role: self.role.clone(), loaded: self.loaded().cloned() }
+        let tag = match &self.reached {
+            Some(Ok(Reached::Up { model: Some(TaggedApi { tag, .. }), .. })) => *tag,
+            _ => None,
+        };
+        Target { role: self.role.clone(), loaded: self.loaded().cloned(), tag }
     }
 
     /// Takes what the parts of one view share: the policy, and how many streams the `others` watch.
@@ -195,6 +176,7 @@ impl TreePanel {
             self.lost();
         }
         self.lives.poll(ctx, &mut self.places);
+        self.renew(ctx);
         self.read_asked(ctx);
         self.slots.update(ctx, &self.guard, self.lives.len());
         if self.in_slot.is_none() {
@@ -208,6 +190,9 @@ impl TreePanel {
         self.update(ui.ctx());
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
+        }
+        if let Some(why) = self.renewal.told() {
+            ve_theme::props::notice(ui, Tone::Warn, why);
         }
         let Some((named, model)) = self.reached(ui) else { return };
         let walking = self.walking;
@@ -284,7 +269,7 @@ impl TreePanel {
                 ve_theme::props::notice(ui, Tone::Crit, "The device answers no introspection of its API.");
                 ve_theme::props::notice(ui, Tone::Crit, "Probably the device has introspect disabled?");
             }
-            Some(Ok(Reached::Up { api, model: Some(model) })) => return Some((api.clone(), model.clone())),
+            Some(Ok(Reached::Up { api, model: Some(model) })) => return Some((api.clone(), model.model.clone())),
         }
         None
     }
@@ -330,9 +315,13 @@ impl TreePanel {
         }
     }
 
-    /// Takes back what a slot says of its last module once the person asks the one there now for something.
+    /// Takes back what the view says of the last API, and a slot of its last module, once the person asks the one there now for something.
     fn goes_on(&mut self, ask: &Ask) {
-        if let (Ask::Request { .. } | Ask::Watch { .. } | Ask::Observe(_), Some(slot)) = (ask, &mut self.in_slot) {
+        if !matches!(ask, Ask::Request { .. } | Ask::Watch { .. } | Ask::Observe(_)) {
+            return;
+        }
+        self.renewal.goes_on();
+        if let Some(slot) = &mut self.in_slot {
             slot.ended = None;
         }
     }
@@ -498,9 +487,11 @@ impl TreePanel {
             // of an API whose places are forgotten: the path may be another array now
             Done::Indices { ticket, .. } if ticket <= self.forgotten => {}
             Done::Indices { path, result, .. } => {
+                let result = result.map_err(|refusal| self.why(refusal));
                 self.places.entry(&path).indices = Some(result.map_or_else(Indices::Failed, Indices::Known));
             }
             Done::Answer { path, ticket, answer } => {
+                let answer = answer.unwrap_or_else(|refusal| Answer::Failed(self.why(refusal)));
                 let place = self.places.entry(&path);
                 if let Some(last) = place.last.as_mut().filter(|last| last.ticket == ticket) {
                     last.answer = answer;
@@ -509,9 +500,9 @@ impl TreePanel {
             Done::Views(result) | Done::Connected(result) | Done::Given(result) => self.failed = result.err(),
             Done::Asked(Ok((open, policy))) => {
                 self.guard.policy = Some(policy);
-                if let Some(Ok(Reached::Up { model: Some(model), .. })) = &self.reached {
+                if let Some(Ok(Reached::Up { model: Some(api), .. })) = &self.reached {
                     let role = &self.role;
-                    let named = |path: &Path| path.named(model).ok().map(|named| format!("devices.{role}.{named}"));
+                    let named = |path: &Path| path.named(&api.model).ok().map(|named| format!("devices.{role}.{named}"));
                     question::place(&mut self.places, &open, named);
                 }
             }
@@ -527,13 +518,14 @@ impl TreePanel {
             Err(why) => (Err(why), DeviceSlots::default()),
         };
         match &reached {
-            Ok(Reached::Up { api, .. }) => {
-                if self.served.as_ref().is_some_and(|served| served != api) {
+            Ok(Reached::Up { api, model }) => {
+                let now = (api.clone(), model.as_ref().and_then(|api| api.tag));
+                if self.served.as_ref().is_some_and(|served| renewal::is_other(served, &now)) {
                     self.lives.clear(&mut self.places);
                     self.forget();
                     self.slots = Slots::default();
                 }
-                self.served = Some(api.clone());
+                self.served = Some(now);
                 self.slots.arrange((&self.api, &self.role), &self.guard, slots);
             }
             Ok(Reached::Absent) | Err(_) => {
@@ -549,44 +541,6 @@ impl TreePanel {
     fn forget(&mut self) {
         self.places.clear();
         self.forgotten = self.ticket;
-    }
-
-    /// The slot holds `loaded` with `model` now. The one it held before, back again, has its places as they were; for
-    /// another one the view forgets them, so nothing of the old one is ever sent to it.
-    pub(crate) fn load(&mut self, loaded: Loaded, model: Option<Arc<ApiBundleOwned>>) {
-        let before = self.loaded().cloned();
-        if let Some(before) = before.filter(|before| *before != loaded) {
-            if !self.places.is_gone() {
-                self.end(&format!("{before} was replaced by {loaded} in its slot"));
-            }
-            self.forget();
-        }
-        self.places.come_back();
-        self.reached = Some(Ok(Reached::Up { api: loaded.to_string(), model }));
-        if let Some(slot) = &mut self.in_slot {
-            slot.loaded = Some(loaded);
-        }
-    }
-
-    /// The slot holds nothing now, or cannot be followed: what is under way ends, and the tree stays with its controls off.
-    pub(crate) fn unload(&mut self) {
-        let Some(loaded) = self.loaded().filter(|_| !self.places.is_gone()) else {
-            return;
-        };
-        let why = format!("{loaded} is no longer in its slot of the device");
-        self.end(&why);
-        self.places.leave(GONE);
-    }
-
-    /// Ends what is under way in the slot for `why`: the streams, the open questions, and what waits. A call on its way
-    /// still tells by itself how it ended, while its place is there.
-    fn end(&mut self, why: &str) {
-        let is_under_way = self.lives.len() > 0 || self.places.is_waiting();
-        self.cancel_asked(Some(why));
-        self.lives.fail(&mut self.places, why);
-        if let Some(slot) = self.in_slot.as_mut().filter(|_| is_under_way) {
-            slot.ended = Some(format!("What was under way here ended: {why}"));
-        }
     }
 }
 

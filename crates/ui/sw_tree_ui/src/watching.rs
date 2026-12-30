@@ -1,7 +1,7 @@
 //! The streams and properties the view watches, followed on the session's runtime and taken once per frame without blocking: their
 //! items go to the watch of their place.
 
-use crate::request::Watched;
+use crate::request::{Refusal, Watched};
 use crate::state::{Answer, Last, Places};
 use std::time::Duration;
 use sw_tree::{Flow, Path, Watch};
@@ -32,6 +32,8 @@ pub(crate) struct Lives {
     live: Vec<Live>,
     /// How many streams the other parts of the view watch, the device's or its slots': they count against [LIVE_MAX].
     others: usize,
+    /// One did not open since the device has another API now.
+    is_changed: bool,
 }
 
 impl Lives {
@@ -101,6 +103,11 @@ impl Lives {
         }
     }
 
+    /// Whether one did not open since the device has another API now, told once.
+    pub(crate) fn take_changed(&mut self) -> bool {
+        std::mem::take(&mut self.is_changed)
+    }
+
     /// Takes the items that came since the last frame into the watches of `places`; more than a frame takes ask
     /// `ctx` for another. While any is watched, a frame comes at least every [RATE_EVERY] to keep the rates.
     pub(crate) fn poll(&mut self, ctx: &egui::Context, places: &mut Places) {
@@ -114,7 +121,7 @@ impl Lives {
             ctx.request_repaint_after(Duration::from_millis(u64::from(RATE_EVERY.get())));
         }
         self.live.retain_mut(|live| {
-            let kept = take(live, places);
+            let kept = take(live, places, &mut self.is_changed);
             if let Some(watch) = places.entry(&live.path).watch.as_mut() {
                 watch.mark(now);
             }
@@ -126,8 +133,9 @@ impl Lives {
     }
 }
 
-/// Takes what came on `live` into its place of `places`; false once the stream gives no more.
-fn take(live: &mut Live, places: &mut Places) -> bool {
+/// Takes what came on `live` into its place of `places`; false once the stream gives no more. Sets `is_changed` when it
+/// did not open since the device has another API now.
+fn take(live: &mut Live, places: &mut Places, is_changed: &mut bool) -> bool {
     let items = live.follow.take(ITEMS_PER_FRAME_MAX);
     let end = if live.follow.has_items() { None } else { live.follow.ended() };
     let skipped = live.follow.gap();
@@ -148,7 +156,8 @@ fn take(live: &mut Live, places: &mut Places) -> bool {
                 return false;
             }
             Watched::Missed(items) => watch.skip(items),
-            Watched::Refused(why) => {
+            Watched::Refused(Refusal { why, is_changed: changed }) => {
+                *is_changed |= changed;
                 watch.set(Flow::Failed(why.clone()));
                 answer(&mut place.last, live.ticket, Answer::Failed(why));
                 return false;

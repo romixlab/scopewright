@@ -16,6 +16,11 @@ code:
   - crates/ui/sw_tree_ui/src/watching.rs
   - crates/domain/sw_tree/src/hole.rs
   - crates/ui/sw_tree_ui/src/outcome.rs
+  - crates/ui/sw_tree_ui/src/panel/renewal.rs
+  - crates/domain/sw_tree/src/device.rs
+tests:
+  - crates/ui/sw_tree_ui/tests/it/requests.rs
+  - crates/tests/sw_commands_tests/tests/it/tags.rs
 ---
 
 - Open API on a device's card opens it as a tab of kind `device-api` through `layouts.open_widget`
@@ -29,3 +34,6 @@ code:
 - A part whose trait the device names without its definition, and that no embedded snapshot defines, is a hole
   (`sw_tree/src/hole.rs`). It closes only its own branch: the view, the sources and the agents' paths name the part, its
   trait and what helps, and serve the rest.
+- Every request names the API it was built for, by a tag of the API's hash. Once another device or other firmware is there,
+  the session refuses it before the gate asks and before the device sees it. The view then says so and reads the API anew.
+  It never repeats a write or a call by itself. An API without a hash has no tag and is served as it is.

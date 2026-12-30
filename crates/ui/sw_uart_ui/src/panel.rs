@@ -9,6 +9,7 @@ use crate::{bars, screen};
 use egui::{Context, Ui};
 use serde::{Deserialize, Serialize};
 use std::future::Future;
+use std::time::Duration;
 use sw_api::Caller;
 use sw_api::sw_session_api::ChangeKind;
 use sw_panels::{Api, Changes, Failed};
@@ -73,6 +74,8 @@ pub struct TerminalPanel {
     waiting: Option<Waiting>,
     /// What the last request came to: done, or why it failed.
     last: Option<Result<String, String>>,
+    /// The device has another API than the one the port was found in: it is reached anew in this frame.
+    is_changed: bool,
 }
 
 impl TerminalPanel {
@@ -97,6 +100,7 @@ impl TerminalPanel {
             send,
             waiting: None,
             last: None,
+            is_changed: false,
         }
     }
 
@@ -126,6 +130,9 @@ impl TerminalPanel {
             }
         }
         self.receive(ctx);
+        if std::mem::take(&mut self.is_changed) {
+            self.feed.read_within(ctx, Duration::ZERO);
+        }
         self.send_next();
     }
 
@@ -171,14 +178,14 @@ impl TerminalPanel {
         if self.feed.is_full() {
             return;
         }
-        let Some(Ok(Reach::Up(port, _))) = &self.reached else { return };
-        let (role, port) = (self.role.clone(), port.clone());
+        let Some(Ok(Reach::Up(at, _))) = &self.reached else { return };
+        let at = at.clone();
         let Some(piece) = self.outbox.take_next() else { return };
         let sent = match piece {
-            Piece::Keys(bytes) => self.request("uart.type", |api| request::answer(api, role, port, bytes)),
-            Piece::Line(bytes) => self.request("uart.send", |api| request::send(api, role, port, bytes)),
-            Piece::Configure(line) => self.request("uart.configure", |api| request::configure(api, role, port, line)),
-            Piece::Break => self.request("uart.break", |api| request::send_break(api, role, port)),
+            Piece::Keys(bytes) => self.request("uart.type", |api| request::answer(api, at, bytes)),
+            Piece::Line(bytes) => self.request("uart.send", |api| request::send(api, at, bytes)),
+            Piece::Configure(line) => self.request("uart.configure", |api| request::configure(api, at, line)),
+            Piece::Break => self.request("uart.break", |api| request::send_break(api, at)),
         };
         if let Err(full) = sent {
             self.outbox.failed(&full.to_string());
@@ -210,14 +217,17 @@ impl TerminalPanel {
     /// Opens the port's `rx` once it is reached, feeds the terminal what came on it and queues the terminal's answers
     /// to the device's queries for the port.
     fn receive(&mut self, ctx: &Context) {
-        let Some(Ok(Reach::Up(port, _))) = &self.reached else { return };
+        let Some(Ok(Reach::Up(at, _))) = &self.reached else { return };
         if self.receiving.wants_open(ctx) {
-            let (caller, role, port) = (sw_panels::caller(&self.api), self.role.clone(), port.clone());
-            let open = move || request::rx(caller.clone(), role.clone(), &port);
+            let (caller, at) = (sw_panels::caller(&self.api), at.clone());
+            let open = move || request::rx(caller.clone(), at.clone());
             self.receiving.open(Follow::spawn(self.api.runtime(), "uart.rx", open));
         }
         let answer = self.receiving.poll(ctx, &self.terminal);
         self.outbox.keys(answer);
+        if self.receiving.take_changed() {
+            self.changed();
+        }
     }
 
     /// Sends the request `make` makes, `name`, once.
@@ -241,8 +251,15 @@ impl TerminalPanel {
         self.reached = Some(reached);
     }
 
+    /// The device has another API now, as a request found out: the port is reached anew, and what waited for the old one is
+    /// dropped. Nothing is sent again.
+    fn changed(&mut self) {
+        self.loaded(Err("the device or its firmware changed, and it is read again".to_owned()));
+        self.is_changed = true;
+    }
+
     /// Takes in the port's answer to new settings of the line.
-    fn configured(&mut self, set: Result<UartConfig, String>) {
+    fn configured(&mut self, set: Result<UartConfig, Refusal>) {
         self.outbox.sent();
         let asked = self.waiting.take();
         self.last = Some(
@@ -266,10 +283,11 @@ impl TerminalPanel {
                 return;
             }
         };
+        let is_changed = done.is_changed();
         match done {
             Done::Loaded(reached) => self.loaded(reached),
             Done::Answered(Ok(())) => self.outbox.sent(),
-            Done::Answered(Err(why)) => self.outbox.failed(&why),
+            Done::Answered(Err(why)) => self.outbox.failed(&why.to_string()),
             Done::Configured(set) => self.configured(set),
             Done::Sent(sent) => {
                 self.outbox.sent();
@@ -285,6 +303,9 @@ impl TerminalPanel {
                 let length = break_length();
                 self.last = Some(sent.map(|()| format!("Sent a break of {length}")).map_err(|why| format!("No break: {why}")));
             }
+        }
+        if is_changed {
+            self.changed();
         }
     }
 }
