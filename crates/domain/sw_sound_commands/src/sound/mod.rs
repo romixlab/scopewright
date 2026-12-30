@@ -2,7 +2,7 @@
 //! of a tape of its own (FILE-2, PLAT-8).
 //!
 //! The app's own reader of sound files looks at the file and then reads it, both in the worker's process ([sw_data::import]):
-//! the app itself parses nothing of a file from outside. A job ([crate::reading]) writes the samples on a series track of
+//! the app itself parses nothing of a file from outside. A job writes the samples on a series track of
 //! the file's run, which then closes; the store holds the sound from then on, so a saved project keeps it without the file.
 //! A person's path is used as given. An agent's is looked up in the app's sounds folder, then in its projects folder
 //! ([folder_of]), and reaches any file the user can read while the setting `agents.read_anywhere` is on, else only
@@ -14,16 +14,16 @@
 mod by_path;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use by_path::{file_date, find, folder_of, made_or_now, named_file, on_session, open, refused, sound_file};
+pub(crate) use by_path::{file_date, find, made_or_now, on_session, refused, sound_file};
+#[cfg(not(target_arch = "wasm32"))]
+pub use by_path::{folder_of, named_file, open};
 
-use crate::edits::Who;
-use crate::memory::Room;
-use crate::process::Process;
-use crate::reading::{self, Plan, Readers, Rewrite};
-use crate::state::Session;
+use crate::reading::{self, Plan, Rewrite};
+use crate::{Room, SoundHost, SoundSession as _};
 use std::path::Path;
 use std::sync::Arc;
 use sw_api_types::{SessionTime, TAPE_NAME_MAX, TapeId, TrackId};
+use sw_calls::Who;
 use sw_data::import::{FileBytes as _, Looked, ReadAs};
 use sw_imports::SourceFile;
 use sw_items::tape::FileDate;
@@ -126,15 +126,15 @@ impl Found {
 /// # Errors
 ///
 /// Why nothing is read, in a sentence.
-pub(crate) fn take_in(
-    process: &Process,
-    (session, who): (&Arc<Session>, Who),
+pub fn take_in<H: SoundHost>(
+    process: &H,
+    (session, who): (&Arc<H::Session>, Who),
     (source, read_as, looked): (SourceFile, ReadAs, Looked),
 ) -> Result<OpenedFile, String> {
     let found = Found::of(source, read_as, looked, None).map_err(|error| error.to_string())?;
-    let is_large = found.bytes >= locked(&process.tape_settings).import_spill_bytes;
+    let is_large = found.bytes >= locked(process.tape_settings()).import_spill_bytes;
     let spill = if is_large { Spill::First } else { Spill::Later };
-    let start = Start::undated(session.clock.now());
+    let start = Start::undated(session.clock().now());
     read(process, (session, who), found, (start, Placing::Gathering, spill), WINDOW).map_err(|error| error.to_string())
 }
 
@@ -142,9 +142,9 @@ pub(crate) fn take_in(
 /// session spills to disk first when `spill` is [Spill::First], or when the file would not fit its RAM limit
 /// otherwise; a session without a disk refuses such a file. The file is written without the tapes' lock, which the
 /// app takes every frame.
-pub(crate) fn read(
-    process: &Process,
-    (session, who): (&Arc<Session>, Who),
+pub(crate) fn read<H: SoundHost>(
+    process: &H,
+    (session, who): (&Arc<H::Session>, Who),
     found: Found,
     (start, placing, spill): (Start, Placing, Spill),
     command: &'static str,
@@ -154,14 +154,14 @@ pub(crate) fn read(
         Placing::Gathering | Placing::OwnTape => Bytes::new(0),
     };
     let needed = Bytes::new(found.bytes.get().saturating_add(rewritten.get()));
-    let spill_first = match crate::memory::room_for(session, needed) {
+    let spill_first = match session.room_for(needed) {
         Room::Full(memory_max) => return Err(CallError::Api(SessionError::NoRoom { bytes: needed, memory_max })),
         Room::Spill => true,
-        Room::Fits => spill == Spill::First && crate::memory::can_spill(session),
+        Room::Fits => spill == Spill::First && session.can_spill(),
     };
     let named = Path::new(found.source.name());
     let file = name_of(named);
-    let large = found.source.size() >= locked(&process.tape_settings).new_tape_offer_bytes;
+    let large = found.source.size() >= locked(process.tape_settings()).new_tape_offer_bytes;
     let gathers = matches!(placing, Placing::Gathering);
     let own = found.sound.stored();
     let (name, joins, layer, (stored, rewrites)) = match placing {
@@ -182,11 +182,7 @@ pub(crate) fn read(
         spill_first,
         command,
     };
-    let readers = Readers {
-        importer: process.desk.importer(),
-        in_use: process.modules_in_use().readers,
-    };
-    let (job, run) = reading::start(session, who, (plan, readers))?;
+    let (job, run) = reading::start(session, who, (plan, process.readers()))?;
     Ok(OpenedFile { job, run, bytes, offer_own_tape: large && gathers })
 }
 

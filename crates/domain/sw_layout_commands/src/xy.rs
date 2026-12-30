@@ -2,8 +2,7 @@
 //! draw it. A view keeps its look itself, so that its project saves it; a command leaves what it wants with each view of the pair, which takes it
 //! before its next frame.
 
-use crate::Commands;
-use crate::process::Process;
+use crate::LayoutHost;
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::TrackPair;
 use sw_layouts_api::{LayoutError, XyGrid, XyModulation, XyScreen, XyTube};
@@ -39,7 +38,7 @@ impl XyWanted {
     }
 }
 
-/// An open XY view as the commands reach it: the view holds it for as long as it is open ([Commands::xy_view]).
+/// An open XY view as the commands reach it: the view holds it for as long as it is open ([XyViews::open]).
 #[derive(Debug)]
 pub struct XyViewLink {
     pair: TrackPair,
@@ -55,26 +54,25 @@ impl XyViewLink {
 
 /// The open XY views of the process.
 #[derive(Default)]
-pub(crate) struct XyViews {
+pub struct XyViews {
     open: Vec<Weak<XyViewLink>>,
     /// What is wanted of the views the layout holds and the window has not opened yet.
     early: Vec<(TrackPair, XyWanted)>,
 }
 
-impl Commands {
-    /// Makes a view of `pair` known to the commands for as long as it holds the link.
-    pub fn xy_view(&self, pair: TrackPair) -> Arc<XyViewLink> {
-        let mut views = locked(&self.process.xy_views);
-        let early = views.early.iter().position(|(of, _)| *of == pair).map(|at| views.early.remove(at).1);
+impl XyViews {
+    /// Makes a view of `pair` known for as long as it holds the link.
+    pub fn open(&mut self, pair: TrackPair) -> Arc<XyViewLink> {
+        let early = self.early.iter().position(|(of, _)| *of == pair).map(|at| self.early.remove(at).1);
         let link = Arc::new(XyViewLink { pair, wanted: Mutex::new(early.unwrap_or_default()) });
-        views.open.retain(|view| view.strong_count() > 0);
-        views.open.push(Arc::downgrade(&link));
+        self.open.retain(|view| view.strong_count() > 0);
+        self.open.push(Arc::downgrade(&link));
         link
     }
 }
 
 /// Draws the views of `pair` as `tube` does.
-pub(crate) fn set_tube(process: &Process, pair: TrackPair, tube: XyTube) -> Result<(), CallError<LayoutError>> {
+pub(crate) fn set_tube<H: LayoutHost>(process: &H, pair: TrackPair, tube: XyTube) -> Result<(), CallError<LayoutError>> {
     if matches!(tube, XyTube::Unknown(_)) {
         return Err(invalid(1, "a tube of a later version"));
     }
@@ -82,7 +80,12 @@ pub(crate) fn set_tube(process: &Process, pair: TrackPair, tube: XyTube) -> Resu
 }
 
 /// Draws `grid` under the path of the views of `pair`, `strength` strong.
-pub(crate) fn set_grid(process: &Process, pair: TrackPair, grid: XyGrid, strength: Percent<u8>) -> Result<(), CallError<LayoutError>> {
+pub(crate) fn set_grid<H: LayoutHost>(
+    process: &H,
+    pair: TrackPair,
+    grid: XyGrid,
+    strength: Percent<u8>,
+) -> Result<(), CallError<LayoutError>> {
     if matches!(grid, XyGrid::Unknown(_) | XyGrid::Constellation { modulation: XyModulation::Unknown(_) }) {
         return Err(invalid(1, "a grid of a later version"));
     }
@@ -94,7 +97,12 @@ pub(crate) fn set_grid(process: &Process, pair: TrackPair, grid: XyGrid, strengt
 }
 
 /// Draws the views of `pair` on `screen`, its glass `glass` strong.
-pub(crate) fn set_screen(process: &Process, pair: TrackPair, screen: XyScreen, glass: Percent<u8>) -> Result<(), CallError<LayoutError>> {
+pub(crate) fn set_screen<H: LayoutHost>(
+    process: &H,
+    pair: TrackPair,
+    screen: XyScreen,
+    glass: Percent<u8>,
+) -> Result<(), CallError<LayoutError>> {
     if matches!(screen, XyScreen::Unknown(_)) {
         return Err(invalid(1, "a screen of a later version"));
     }
@@ -106,16 +114,16 @@ pub(crate) fn set_screen(process: &Process, pair: TrackPair, screen: XyScreen, g
 }
 
 /// Shows the selection's outline on the views of `pair`, or hides it.
-pub(crate) fn set_selection(process: &Process, pair: TrackPair, shown: bool) -> Result<(), CallError<LayoutError>> {
+pub(crate) fn set_selection<H: LayoutHost>(process: &H, pair: TrackPair, shown: bool) -> Result<(), CallError<LayoutError>> {
     let selection = Some(shown);
     want(process, pair, XyWanted { selection, ..XyWanted::default() })
 }
 
 /// Leaves `wanted` with every open view of `pair`, or for the one the layout holds until the window opens it.
-fn want(process: &Process, pair: TrackPair, wanted: XyWanted) -> Result<(), CallError<LayoutError>> {
+fn want<H: LayoutHost>(process: &H, pair: TrackPair, wanted: XyWanted) -> Result<(), CallError<LayoutError>> {
     // Read first: the layout's lock ends before the views' is taken.
     let held = crate::layouts::xy_pairs(process);
-    let mut views = locked(&process.xy_views);
+    let mut views = locked(process.xy_views());
     let open = views.open.iter().filter_map(Weak::upgrade).filter(|view| view.pair == pair);
     let open: Vec<_> = open.collect();
     views.early.retain(|(of, _)| held.contains(of));

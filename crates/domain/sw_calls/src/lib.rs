@@ -9,4 +9,4 @@ mod who;
 
 pub use args::Args;
 pub use leaves::{BINDINGS_MAX, Binding, BindingKey, Bindings, Leave, Leaves, SENDS_NOW, carried};
-pub use who::{caller, is_a_person, is_person};
+pub use who::{Who, caller, is_a_person, is_person};

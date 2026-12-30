@@ -11,13 +11,12 @@
 //! reads it.
 
 use crate::file::{Kind, kind};
-use crate::memory;
-use crate::process::Process;
 use crate::reading::Rewrite;
 use crate::sound::{self, Found, Layer, Placing, Start};
-use crate::state::Session;
+use crate::{SoundHost, SoundSession};
 use std::sync::Arc;
 use sw_api_types::{ActorId, LookupError, SessionTime, TAPE_NAME_MAX, TrackId, TrackRef};
+use sw_jobs::Host as _;
 use sw_session::{ItemError, TapeError};
 use sw_session_api::{
     ChangeKind, FileOpened, FileTime, FileTimeSource, ONTO_TRACKS_MAX, OntoStart, OntoTrackOwned, SampleType, SessionError, Spill, Widening,
@@ -38,8 +37,8 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 const COMMAND: &str = "session.tapes.open_file_onto";
 
 /// Opens the sound file at `path` onto track `track`: see the module.
-pub(crate) fn open(
-    process: &Process,
+pub fn open<H: SoundHost>(
+    process: &H,
     cx: &CallContext,
     path: &str,
     (track, start, spill): (TrackRef, OntoStart, Spill),
@@ -50,20 +49,20 @@ pub(crate) fn open(
     let session = process.session(cx)?;
     let mut found = sound::find(process, cx, path)?;
     let target = target(&session, track)?;
-    let layer = layer(&session, (track.track, &target), &found)?;
+    let layer = layer(&*session, (track.track, &target), &found)?;
     found.bytes = found.sound.bytes_as(layer.stored).unwrap_or(found.bytes);
     let needed = Bytes::new(found.bytes.get().saturating_add(layer.rewritten.get()));
     if spill == Spill::Ask && asks_to_spill(process, &session, needed) {
         return Ok(FileOpened::SpillAsked { bytes: needed });
     }
-    let at = target.start(start, &session, &found)?;
+    let at = target.start(start, &*session, &found)?;
     let who = session.who(cx)?;
     sound::read(process, (&session, who), found, (at, Placing::Layer(layer), spill), COMMAND).map(FileOpened::Sound)
 }
 
 /// How the file `found` lies on track `track`, which `target` tells of, and which runs of it are written anew for that.
 /// Refused where their channels differ.
-fn layer(session: &Session, (track, target): (TrackId, &Target), found: &Found) -> Reply<Layer> {
+fn layer<S: SoundSession>(session: &S, (track, target): (TrackId, &Target), found: &Found) -> Reply<Layer> {
     let channels = found.sound.shape().channels.get();
     if channels != target.channels {
         return Err(CallError::Api(SessionError::OtherChannels { track: target.channels, file: channels }));
@@ -81,13 +80,13 @@ fn layer(session: &Session, (track, target): (TrackId, &Target), found: &Found) 
 }
 
 /// Whether `needed` bytes more in memory are enough to ask whether `session` goes to disk first.
-fn asks_to_spill(process: &Process, session: &Session, needed: Bytes) -> bool {
-    let is_large = needed >= locked(&process.tape_settings).import_spill_bytes;
-    is_large && memory::can_spill(session)
+fn asks_to_spill<H: SoundHost>(process: &H, session: &H::Session, needed: Bytes) -> bool {
+    let is_large = needed >= locked(process.tape_settings()).import_spill_bytes;
+    is_large && session.can_spill()
 }
 
 /// When the sound file at `path` says it was made, on the caller's session's clock; `None` when it holds no date.
-pub(crate) fn file_time(process: &Process, cx: &CallContext, path: &str) -> Reply<Option<FileTime>> {
+pub fn file_time<H: SoundHost>(process: &H, cx: &CallContext, path: &str) -> Reply<Option<FileTime>> {
     let session = process.session(cx)?;
     // a file that is no sound still has the time it was last modified
     let (modified, said) = match sound::find(process, cx, path) {
@@ -95,13 +94,13 @@ pub(crate) fn file_time(process: &Process, cx: &CallContext, path: &str) -> Repl
         Err(CallError::Api(SessionError::NotSound)) => (sw_sound::modified(&sound::sound_file(process, cx, path)?), None),
         Err(error) => return Err(error),
     };
-    let made = made_at(&session, modified, said)?;
+    let made = made_at(&*session, modified, said)?;
     Ok(made.map(|(at, source)| FileTime { at, source: told(source) }))
 }
 
 /// The sound tracks of the caller's session, oldest first, that the sound file at `path` can be placed onto, each
 /// with why `open` would refuse it there; at most [ONTO_TRACKS_MAX].
-pub(crate) fn tracks(process: &Process, cx: &CallContext, path: &str) -> Reply<MaxLen<Vec<OntoTrackOwned>, ONTO_TRACKS_MAX>> {
+pub fn tracks<H: SoundHost>(process: &H, cx: &CallContext, path: &str) -> Reply<MaxLen<Vec<OntoTrackOwned>, ONTO_TRACKS_MAX>> {
     if kind(path) != Some(Kind::Sound) {
         return Err(CallError::Api(SessionError::NotOpenable));
     }
@@ -129,7 +128,7 @@ pub(crate) fn tracks(process: &Process, cx: &CallContext, path: &str) -> Reply<M
     let listed = firsts.into_iter().take(ONTO_TRACKS_MAX).filter_map(|track| {
         let target = target(&session, track).ok()?;
         let refused = (target.channels != channels).then_some(SessionError::OtherChannels { track: target.channels, file: channels });
-        let widens = widening(&session, (track.track, target.stored), file).ok()?;
+        let widens = widening(&*session, (track.track, target.stored), file).ok()?;
         Some(OntoTrackOwned { track, name: target.file, end: target.end, refused, widens })
     });
     Ok(MaxLen::new(listed.collect()).expect("taken to ONTO_TRACKS_MAX"))
@@ -137,7 +136,7 @@ pub(crate) fn tracks(process: &Process, cx: &CallContext, path: &str) -> Reply<M
 
 /// Removes run `run` of a file from the caller's session, `actor`, as one entry that an undo takes back, and the parts of the analyses that read it; a result
 /// that read one of those goes with it (TL-244).
-pub(crate) fn remove(process: &Process, (cx, actor): (&CallContext, ActorId), run: sw_api_types::RunId) -> Reply<()> {
+pub fn remove<H: SoundHost>(process: &H, (cx, actor): (&CallContext, ActorId), run: sw_api_types::RunId) -> Reply<()> {
     let session = process.session(cx)?;
     let who = session.who(cx)?;
     let removed = session.edit_as(&who, |tapes, by| tapes.remove_file_run(by, run)).map_err(|error| match error {
@@ -155,7 +154,7 @@ pub(crate) fn remove(process: &Process, (cx, actor): (&CallContext, ActorId), ru
 
 /// The runs track `track` of `session` shows, oldest first, to write anew where a file placed onto it widens it
 /// (FILE-10).
-fn rewrites(session: &Session, track: TrackId) -> Reply<Vec<Rewrite>> {
+fn rewrites<S: SoundSession>(session: &S, track: TrackId) -> Reply<Vec<Rewrite>> {
     let tapes = session.tapes();
     let store = tapes.captures().store();
     let shown = store.snapshot().map_err(|e| sound::refused(&SoundError::Store(e)))?;
@@ -179,7 +178,7 @@ fn rewrites(session: &Session, track: TrackId) -> Reply<Vec<Rewrite>> {
 }
 
 /// How a file stored as `file` placed onto track `track`, stored as `stored`, widens it: `None` when it does not.
-fn widening(session: &Session, (track, stored): (TrackId, Stored), file: Stored) -> Reply<Option<Widening>> {
+fn widening<S: SoundSession>(session: &S, (track, stored): (TrackId, Stored), file: Stored) -> Reply<Option<Widening>> {
     let (to, rewrites) = widened(session, (track, stored), file)?;
     if to == stored {
         return Ok(None);
@@ -201,7 +200,7 @@ fn widening(session: &Session, (track, stored): (TrackId, Stored), file: Stored)
 /// How a file stored as `file` placed onto track `track`, stored as `stored`, stores its samples, and the runs the
 /// track shows to write anew that way: none where the file fits the track. The type holds every run's too, so a track
 /// whose runs differ still loses no bit (FILE-10).
-fn widened(session: &Session, (track, stored): (TrackId, Stored), file: Stored) -> Reply<(Stored, Vec<Rewrite>)> {
+fn widened<S: SoundSession>(session: &S, (track, stored): (TrackId, Stored), file: Stored) -> Reply<(Stored, Vec<Rewrite>)> {
     let to = file.holding(stored);
     if to == stored {
         return Ok((to, Vec::new()));
@@ -232,7 +231,7 @@ struct Target {
 
 impl Target {
     /// Where the file `found` placed onto it from `start` begins, on `session`'s clock, and what dates its run there.
-    fn start(&self, start: OntoStart, session: &Session, found: &Found) -> Reply<Start> {
+    fn start<S: SoundSession>(&self, start: OntoStart, session: &S, found: &Found) -> Reply<Start> {
         match start {
             OntoStart::Append => Ok(Start::undated(self.end)),
             OntoStart::At(at) => Ok(Start::undated(at)),
@@ -246,7 +245,7 @@ impl Target {
 }
 
 /// The sound track `track` of a file in `session`, its channels and where the last run on it ends.
-fn target(session: &Arc<Session>, track: TrackRef) -> Reply<Target> {
+fn target<S: SoundSession>(session: &Arc<S>, track: TrackRef) -> Reply<Target> {
     let tapes = session.tapes();
     let store = tapes.captures().store();
     let not_sound = || CallError::Api(SessionError::NotSound);
@@ -281,8 +280,8 @@ fn told(source: MadeSource) -> FileTimeSource {
 
 /// When a file was made, on `session`'s clock, and what says so: what it `said` itself, else the time it was last
 /// `modified`; `None` when it holds no date.
-fn made_at(
-    session: &Session,
+fn made_at<S: SoundSession>(
+    session: &S,
     modified: Option<Nanos<i64>>,
     said: Option<(Nanos<i64>, MadeSource)>,
 ) -> Reply<Option<(SessionTime, MadeSource)>> {
@@ -290,6 +289,6 @@ fn made_at(
     let Some((utc, source)) = made else {
         return Ok(None);
     };
-    let at = sound::on_session(utc, session.clock.wall_zero()).ok_or(CallError::Api(SessionError::Io))?;
+    let at = sound::on_session(utc, session.clock().wall_zero()).ok_or(CallError::Api(SessionError::Io))?;
     Ok(Some((at, source)))
 }

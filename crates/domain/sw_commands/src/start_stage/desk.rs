@@ -2,11 +2,11 @@
 
 use super::STAGE_TILES_MAX;
 use crate::Commands;
-use crate::places::Anchor;
 use crate::process::Process;
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::Connection;
 use sw_api_types::{SessionId, TileNumber, WidgetRefOwned};
+use sw_layout_commands::places::Anchor;
 use sw_layouts::tiles::{Goes, Node, TileWindow, Tiles, WindowNumber};
 use sw_layouts_api::{TileStepOwned, TilesError, WidgetPlace};
 use sw_session_host::lock::locked;
@@ -85,7 +85,7 @@ impl StageDesk {
     pub(super) fn follow(&self) {
         let Some(process) = self.process.upgrade() else { return };
         let commands = Commands { process, caller: Connection::LOCAL, project: None };
-        let open = crate::layouts::open_widgets(&commands.process);
+        let open = sw_layout_commands::layouts::open_widgets(&*commands.process);
         // the tiles go with the widgets below
         commands.take_closed();
         let reveals = commands.take_reveals();

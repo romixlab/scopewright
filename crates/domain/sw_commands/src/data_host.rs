@@ -1,8 +1,8 @@
 //! What `session.data` needs of the process (DATA-1), and what the app's own windows ask about the project's data.
 
+use crate::Commands;
 use crate::process::Process;
 use crate::state::Session;
-use crate::{Commands, sound};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -27,6 +27,7 @@ use sw_session_api::SessionError;
 use sw_session_api::{ChangeKind, OpenedFile};
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, ProjectSettings};
+use sw_sound_commands::sound;
 #[cfg(not(target_arch = "wasm32"))]
 use wire_weaver::CallContext;
 #[cfg(not(target_arch = "wasm32"))]

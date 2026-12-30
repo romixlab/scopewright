@@ -10,7 +10,6 @@
 //! A close ends the caller's session: the person's windows on it go to the focused one, an agent whose
 //! default it was names a project in each call from then on ([crate::working]). The only session gets a new untitled project in its place instead.
 
-use crate::layouts;
 use crate::memory;
 use crate::process::Process;
 use crate::project::{self, After, Project};
@@ -22,6 +21,7 @@ use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::SessionId;
 use sw_capture::SessionClock;
+use sw_layout_commands::layouts;
 use sw_session::Tapes;
 use sw_session_api::{ChangeKind, SESSION_NAME_MAX, SESSIONS_MAX, SessionError};
 use sw_session_host::calls::{connection, invalid, too_many};
@@ -166,7 +166,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         sw_data_commands::settings::follow(process, &**session);
         sw_scripts::opened(process, session);
         sw_jobs::recipes::resume((session, me.id));
-        crate::layouts::arrange_project(process, session);
+        sw_layout_commands::layouts::arrange_project(process, session);
     }
     enter(process, cx, id)?;
     replace_empty(process, left, id);

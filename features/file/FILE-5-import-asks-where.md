@@ -4,7 +4,7 @@ title: Import asks where
 status: done
 summary: File, Import asks where the picked file goes before it reads it, with the places a drop on a lane offers.
 code:
-  - crates/domain/sw_commands/src/onto.rs
+  - crates/domain/sw_sound_commands/src/onto.rs
   - crates/ui/sw_timeline_ui/src/glide.rs
   - crates/ui/sw_session_ui/src/open/reads.rs
   - crates/ui/sw_session_ui/src/open/native.rs
@@ -15,7 +15,7 @@ related: [FILE-4]
 ---
 
 - Done: `session.tapes.onto_tracks(path)` lists the tracks that hold files of the file's kind (sound tracks today),
-  each with its end and why it would refuse the file (`sw_commands/src/onto.rs`).
+  each with its end and why it would refuse the file (`sw_sound_commands/src/onto.rs`).
 - Done: a modal dialog (vhrd_egui's `ve_theme::Dialog`) asks Onto (each such track, or New track), Start (Append,
   At file time or At time, with a typed time) and Import or Don't import; Escape or a click outside imports
   nothing. A session without such a track imports at once (`sw_session_ui/src/open/import.rs`).
