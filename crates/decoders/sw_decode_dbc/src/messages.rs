@@ -36,6 +36,10 @@ impl Decoder for Messages {
     fn feed(&mut self, input: Input<'_>, out: &mut dyn Output) -> Result<(), NotAnItem> {
         let received = RxFrame::from_ww_bytes(input.item).ok().ok_or(NotAnItem)?;
         self.seen = self.seen.max(Some(input.span.end));
+        // a decoder has no clock: any frame tells the time, also one the file does not know
+        for lane in &mut self.lanes {
+            lane.expire(input.span.end, out);
+        }
         let frame = &received.frame;
         // a remote frame asks for the message and carries none of it
         if matches!(frame.kind, FrameKind::Remote { .. }) {
@@ -49,6 +53,8 @@ impl Decoder for Messages {
         let found: Vec<_> = message.picked(data).filter_map(|signal| Some((signal, signal.raw(data)?))).collect();
         self.put_message((frame.id, message), (&found, data.len()), input.span, out);
         for lane in self.lanes.iter_mut().filter(|lane| lane.id == frame.id) {
+            lane.wait_from(input.span.end);
+            // a frame with another page leaves the value as it is
             if let Some((signal, raw)) = found.iter().find(|(signal, _)| signal.name == lane.signal) {
                 lane.tell((signal, *raw), input.span.end, out);
             }
@@ -63,7 +69,11 @@ impl Decoder for Messages {
         }
     }
 
-    fn finish(&mut self, _out: &mut dyn Output) {}
+    fn finish(&mut self, out: &mut dyn Output) {
+        for lane in &mut self.lanes {
+            lane.give_up(out);
+        }
+    }
 }
 
 impl Messages {

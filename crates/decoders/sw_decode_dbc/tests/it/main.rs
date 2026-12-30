@@ -1,6 +1,7 @@
 //! The DBC decoder, fed as its host feeds it.
 
 mod lanes;
+mod timeouts;
 
 use sw_decode_api::{BadFile, DecodeFile, Decoded, Decoder, DecoderKind, Input, NotAnItem, Span};
 use sw_decode_dbc::{DBC, FRAMES, MESSAGES};
@@ -14,7 +15,23 @@ const FILE: &[u8] = include_bytes!("../../../../../fuzz/corpus/dbc/engine");
 
 /// The kind of [FILE] with `lanes`.
 fn kind(lanes: &[&str]) -> DecoderKind {
-    (DBC.make)(&DecodeFile { name: "engine.dbc", bytes: FILE, lanes }).expect("a good file")
+    kind_of(FILE, lanes)
+}
+
+/// The kind of the file `bytes` with `lanes`.
+fn kind_of(bytes: &[u8], lanes: &[&str]) -> DecoderKind {
+    (DBC.make)(&DecodeFile { name: "engine.dbc", bytes, lanes }).expect("a good file")
+}
+
+/// What was written to `port`, with its times.
+fn of<'a>(written: &'a [Decoded], port: &str) -> Vec<(i64, &'a [u8])> {
+    let of_port = written.iter().filter(|decoded| decoded.port == port);
+    of_port.map(|decoded| (decoded.span.start.get(), decoded.item.as_slice())).collect()
+}
+
+/// When `port` was written to, and whether that said its value is unknown.
+fn unknowns(written: &[Decoded], port: &str) -> Vec<(i64, bool)> {
+    of(written, port).iter().map(|(at, item)| (*at, item.is_empty())).collect()
 }
 
 /// Feeds `decoder` a frame of `id` with `data` at `at`.
@@ -75,6 +92,24 @@ fn a_short_frame_gives_the_signals_it_holds_and_says_so() {
     assert_eq!(messages[0].signals.len(), 2);
     let problem = messages[0].problem.clone();
     assert_eq!(problem, Some(CanProblem::Short { wanted: Bytes::new(8), got: Bytes::new(3) }));
+}
+
+#[test]
+fn a_message_longer_than_an_item_says_so_and_its_lanes_go_on() {
+    // one signal for each bit of the longest frame, with the longest names: more than 65,536 bytes
+    let names: Vec<_> = (0..512).map(|bit| format!("{bit:0>128}").replacen('0', "S", 1)).collect();
+    let line = |(bit, name): (usize, &String)| format!(" SG_ {name} : {bit}|1@1+ (1,0) [0|0] \"\" Dash\n");
+    let lines: String = names.iter().enumerate().map(line).collect();
+    let file = format!("BO_ 768 Big: 64 Ecu\n{lines}");
+    let lane = format!("Big.{}", names[0]);
+    let mut decoder = kind_of(file.as_bytes(), &[&lane]).make(&[]).expect("no parameters");
+    let mut written = Vec::new();
+    feed(&mut *decoder, (0x300, &[1; 64]), 0, &mut written);
+    let messages = messages(&written);
+    assert_eq!(messages.len(), 1);
+    assert_eq!((messages[0].name.as_str(), messages[0].problem.clone()), ("Big", Some(CanProblem::TooLong)));
+    assert_eq!(messages[0].signals.len(), 0, "all are left out, not some");
+    assert_eq!(unknowns(&written, &lane), [(10, false)]);
 }
 
 #[test]
