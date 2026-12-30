@@ -8,7 +8,11 @@ use wire_weaver::call::{ItemStream, item_stream};
 pub const FED_MAX: usize = 4_096;
 
 /// The number of items fed, with room for one more.
-pub(crate) fn room<T>(fed: &[T]) -> usize {
+///
+/// # Panics
+///
+/// When a test fed [FED_MAX] items already.
+pub fn room<T>(fed: &[T]) -> usize {
     assert!(fed.len() < FED_MAX, "a test feeds a stream at most {FED_MAX} items");
     fed.len()
 }

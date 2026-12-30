@@ -3,8 +3,7 @@
 //!
 //! That trait names no local form, so the fake answers its paths by hand, by the names in its own model.
 
-use crate::feed::room;
-use crate::meter::changes;
+use crate::{changes, room};
 use futures_lite::StreamExt as _;
 use std::sync::atomic::{AtomicUsize, Ordering};
 use std::sync::{Arc, OnceLock};
@@ -285,7 +284,7 @@ pub struct FakeCanBus {
     state: Arc<State>,
 }
 
-fake_device!(FakeCanBus, CanByPath, Served, api);
+crate::fake_device!(FakeCanBus, CanByPath, Served, api);
 
 impl FakeCanBus {
     /// Its buses, `can[0]` first.
