@@ -115,7 +115,6 @@ fn open(bench: &Bench, size: Vec2) -> Harness<'static, BusTile> {
     let pins = PanelApi::on(&bench.commands, runtime.clone());
     let tile = BusTile::new(bench.api.clone().promises(runtime), pins, ROLE, BUS).expect("a bus");
     let mut h = sw_ui_testkit::settled(size, manual, BusTile::ui, tile);
-    ve_theme::setup(&h.ctx);
     until(&mut h, "the bus and its file", |h| h.state().bus().file().is_some());
     h
 }

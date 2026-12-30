@@ -394,6 +394,8 @@ fn a_right_click_on_a_spectrogram_opens_its_menu_with_colour_maps_not_a_colour()
         assert!(h.get_by_label(entry).accesskit_node().is_disabled(), "{entry} is off");
     }
     let mute = h.get_by_label("Mute").rect().center();
+    // egui shows no tooltip within 0.1 s of a click: past it, not on its edge
+    h.run_steps(10);
     h.hover_at(mute);
     h.run_steps(40);
     h.get_by_label_contains("The lane holds no sound, so the timeline plays nothing of it");

@@ -271,7 +271,7 @@ mod tests {
     fn beside_run_stands_what_the_system_leaves_open() {
         for (open, is_shown) in [(None, false), (Some("the system does not close files to it"), true)] {
             let view = ScriptView::new(crate::view::tests::kept(1, "a"));
-            let harness = Harness::new_ui(move |ui| {
+            let harness = Harness::builder().with_context_setup(ve_theme::install_icon_font).build_ui(move |ui| {
                 strip(ui, &view, (false, &mut false), open);
             });
             assert_eq!(harness.query_by_label("not closed off").is_some(), is_shown);

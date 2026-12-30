@@ -270,8 +270,10 @@ fn panel_answered(bench: &Bench) -> (Harness<'static, RecordPanel>, Rc<Cell<bool
             calls.settle_with(&tasks);
         }
     };
-    let mut h = Harness::builder().with_size(crate::TALL).build_ui_state(frame, panel);
-    ve_theme::setup(&h.ctx);
+    let mut h = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(crate::TALL)
+        .build_ui_state(frame, panel);
     h.run_steps(2);
     until(&mut h, "the inputs are read", |h| h.query_by_label(RECORD).is_some());
     (h, answers)
@@ -319,7 +321,6 @@ fn panel_over(bench: &Bench, store: &Store) -> Harness<'static, RecordPanel> {
     let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
     let panel = RecordPanel::new(bench.api.clone().promises(runtime), Vec::new()).with_ticks(Box::new(store.clone()));
     let mut h = sw_ui_testkit::settled_with(crate::TALL, (manual, bench.tasks.clone()), RecordPanel::ui, panel);
-    ve_theme::setup(&h.ctx);
     h.run_steps(2);
     until(&mut h, "the inputs are read", |h| h.query_by_label(RECORD).is_some());
     h

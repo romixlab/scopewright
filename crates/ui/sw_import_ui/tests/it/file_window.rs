@@ -180,7 +180,11 @@ fn open_named(name: &str, offered: Offered) -> Open {
         window: FileImportWindow::new(source(name), offered),
         wishes: Vec::new(),
     };
-    let builder = Harness::builder().with_size(vec2(1000.0, 2200.0)).with_theme(Theme::Dark).wgpu();
+    let builder = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(vec2(1000.0, 2200.0))
+        .with_theme(Theme::Dark)
+        .wgpu();
     let mut h = builder.build_ui_state(
         |ui, state: &mut State| {
             let wish = state.window.ui(ui.ctx());
@@ -188,7 +192,6 @@ fn open_named(name: &str, offered: Offered) -> Open {
         },
         state,
     );
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }
@@ -216,7 +219,7 @@ fn click(h: &mut Open, label: &str) {
 
 /// Clicks the header that begins with `label`, and waits until it has opened.
 fn unfold(h: &mut Open, label: &str) {
-    h.get_by_role_and_label(Role::Button, label).click();
+    h.get_by_role_and_label(Role::DisclosureTriangle, label).click();
     h.run_steps(1);
     h.remove_cursor();
     h.run_steps(30);

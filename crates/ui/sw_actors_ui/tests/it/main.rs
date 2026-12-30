@@ -100,7 +100,6 @@ impl Bench {
         let commands = self.commands.clone();
         let panel = AgentsPanel::new(api, Arc::new(move || commands.now()));
         let mut h = sw_ui_testkit::settled(vec2(760.0, 900.0), manual, AgentsPanel::ui, panel);
-        ve_theme::setup(&h.ctx);
         h.run_steps(4);
         h
     }

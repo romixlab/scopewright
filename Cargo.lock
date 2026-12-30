@@ -11082,6 +11082,7 @@ dependencies = [
  "im_promise",
  "sw_commands",
  "sw_fake_device",
+ "ve_theme",
 ]
 
 [[package]]

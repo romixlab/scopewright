@@ -132,7 +132,6 @@ impl Bench {
         };
         let state = Written { composer, is_open: true };
         let mut h = sw_ui_testkit::settled_with(vec2(700.0, 500.0), (manual, self.tasks.clone()), ui, state);
-        ve_theme::setup(&h.ctx);
         h.run_steps(4);
         h
     }
@@ -147,7 +146,6 @@ impl Bench {
         };
         let state = Carded { card, stand, asked: None };
         let mut h = sw_ui_testkit::settled_with(vec2(320.0, 400.0), (manual, self.tasks.clone()), ui, state);
-        ve_theme::setup(&h.ctx);
         h.run_steps(4);
         h
     }

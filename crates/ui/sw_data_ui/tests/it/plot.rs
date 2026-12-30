@@ -77,7 +77,6 @@ fn held_window(table: OpenTable, spec: PlotSpec) -> (Harness<'static, PlotView>,
     let mut plot = PlotView::new(Reader::new(runtime, held.clone()), table);
     plot.set_spec(spec);
     let mut h = sw_ui_testkit::settled(vec2(900.0, 600.0), manual, |plot: &mut PlotView, ui| plot.ui(ui), plot);
-    ve_theme::setup(&h.ctx);
     end_reads(&mut h, &held);
     (h, held)
 }

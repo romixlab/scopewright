@@ -27,7 +27,7 @@ const WAITS: &str = "loop { sleep(q(\"1 h\")); }";
 fn open_when(h: &mut Harness<'static, Settled>, word: &str) {
     let flag = h.get_by_label(&format!("{NAME}, {word}")).rect().center();
     press(h, flag, PointerButton::Secondary);
-    click(h, &format!("{WHEN_MENU} \u{23f5}"));
+    click(h, WHEN_MENU);
 }
 
 fn says(h: &mut Harness<'static, Settled>, word: &str) {
@@ -107,7 +107,7 @@ fn a_lane_of_events_that_an_analysis_made_takes_no_check() {
         h.step();
     }
     press(&mut h, pos2(600.0, y), PointerButton::Secondary);
-    click(&mut h, &format!("{CHECK_MENU} \u{23f5}"));
+    click(&mut h, CHECK_MENU);
     let entry = h.get_by_label("Has so many edges");
     assert!(entry.accesskit_node().is_disabled());
     entry.hover();

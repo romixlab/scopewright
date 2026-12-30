@@ -51,7 +51,6 @@ fn window<S: 'static>(size: Vec2, make: impl FnOnce(App) -> S, ui: impl FnMut(&m
     let voices = Arc::new(FakeVoices::new(vec![card("sound:a", "Desk microphone"), card("sound:b", "Headset")]));
     let state = make(App { commands, calls, voices });
     let mut h = sw_ui_testkit::settled_with(size, (manual, tasks), ui, state);
-    ve_theme::setup(&h.ctx);
     h.run_steps(3);
     h
 }

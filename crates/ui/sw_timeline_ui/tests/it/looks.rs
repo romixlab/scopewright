@@ -20,7 +20,7 @@ use ww_api::prelude::MaxLen;
 /// Against a hang only: a look of one item answers well under a second.
 const WAIT: Duration = Duration::from_secs(10);
 /// The submenu, as the menu names it while it is folded.
-const LOOK: &str = "Look";
+const LOOK: &str = "Look ⏵";
 
 /// A lane of one text two seconds in, in a session with the looks `fix`, which shows it, and `wrong`, which fails at it.
 fn with_looks() -> (Bench, Harness<'static, State>, TrackId) {

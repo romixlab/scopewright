@@ -349,10 +349,13 @@ mod tests {
         let mut lanes = lanes_of(&bench);
         lanes.take(&reading(at(1), vec![steady(3.3, Volt::EXPR); 8], None));
         let draw = |ui: &mut Ui, lanes: &mut Lanes| {
-            ve_theme::setup(ui.ctx());
             lanes.show(ui, (&input(), "adc"), 0);
         };
-        let mut h = Harness::builder().with_size(vec2(344.0, 900.0)).wgpu().build_ui_state(draw, lanes);
+        let mut h = Harness::builder()
+            .with_context_setup(ve_theme::setup)
+            .with_size(vec2(344.0, 900.0))
+            .wgpu()
+            .build_ui_state(draw, lanes);
         h.run_steps(3);
         let shown = |h: &Harness<'_, Lanes>| {
             let has = |channel: &usize| h.query_by_label(&format!("Average of adc, channel {channel}")).is_some();

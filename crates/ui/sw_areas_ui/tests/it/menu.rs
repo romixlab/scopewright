@@ -54,8 +54,10 @@ fn window(offer: Offer) -> Harness<'static, Window> {
         ends: Vec::new(),
         text: String::new(),
     };
-    let mut h = Harness::builder().with_size(vec2(600.0, 400.0)).build_ui_state(draw, state);
-    ve_theme::setup(&h.ctx);
+    let mut h = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(vec2(600.0, 400.0))
+        .build_ui_state(draw, state);
     h.run_steps(2);
     h.get_by_role_and_label(egui::accesskit::Role::TextInput, FIELD).focus();
     h.run_steps(2);

@@ -121,7 +121,6 @@ impl Bench {
         window.windows.open(request, Box::new(Blank));
         let draw = |window: &mut Window, ui: &mut Ui| window.windows.show(ui.ctx(), (&window.api, &window.home));
         let h = sw_ui_testkit::settled_with(SIZE, (manual, tasks), draw, window);
-        ve_theme::setup(&h.ctx);
         let mut bench = Self { h, drawing, track, hum, _folder: folder };
         until(&mut bench.h, "the kinds", |h| choice(h, "Video").is_some());
         bench

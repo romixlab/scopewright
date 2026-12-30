@@ -59,7 +59,6 @@ impl Window {
         let in_use = move || in_use.lock().expect("one at a time").clone();
         let panel = panel_of((&commands, &tasks), runtime, in_use, path);
         let mut h = sw_ui_testkit::settled_with(size, (manual, Arc::clone(&tasks)), |panel: &mut RecipePanel, ui| panel.ui(ui), panel);
-        ve_theme::setup(&h.ctx);
         h.run_steps(FRAMES);
         Self { h, commands, tasks, modules }
     }

@@ -348,7 +348,9 @@ mod tests {
         let ctx = context();
         let has = |texts: &[String], text: &str| texts.iter().any(|shown| shown == text);
         frame(&ctx, 0.0, |ui| say(ui.ctx(), "greets", "3V3 dipped"));
-        let texts = frame(&ctx, 0.1, |ui| show(ui.ctx()));
+        // it is measured first, unseen
+        frame(&ctx, 0.1, |ui| show(ui.ctx()));
+        let texts = frame(&ctx, 0.15, |ui| show(ui.ctx()));
         assert!(has(&texts, "greets") && has(&texts, "3V3 dipped"), "{texts:?}");
 
         let mut texts = Vec::new();

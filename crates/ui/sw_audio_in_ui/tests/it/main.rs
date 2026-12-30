@@ -126,7 +126,6 @@ impl Bench {
         state: S,
     ) -> Harness<'static, S> {
         let h = sw_ui_testkit::settled_with(size, (manual, self.tasks.clone()), ui, state);
-        ve_theme::setup(&h.ctx);
         h
     }
 }

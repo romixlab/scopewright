@@ -35,7 +35,6 @@ fn panel(bench: &Bench, size: egui::Vec2) -> Harness<'static, RecordPanel> {
     let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
     let shown = RecordPanel::new(bench.api.clone().promises(runtime), Vec::new());
     let mut h = sw_ui_testkit::settled_with(size, (manual, bench.tasks.clone()), RecordPanel::ui, shown);
-    ve_theme::setup(&h.ctx);
     h.run_steps(2);
     until(&mut h, "the inputs are read", |h| h.query_by_label(RECORD).is_some());
     h

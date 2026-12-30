@@ -22,7 +22,6 @@ fn shown_in(cx: Context, manual: Manual) -> Harness<'static, AgentsWidget> {
     widget.init(&cx);
     let ui = move |widget: &mut AgentsWidget, ui: &mut egui::Ui| widget.ui(ui, &cx, egui::Id::unique("agents"));
     let mut h = sw_ui_testkit::settled(vec2(760.0, 900.0), manual, ui, widget);
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }

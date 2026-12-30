@@ -65,8 +65,10 @@ mod tests {
 
     fn choice(cards: Vec<(String, String)>) -> Harness<'static, Option<String>> {
         let draw = move |ui: &mut Ui, picked: &mut Option<String>| card_choice(ui, &cards, picked);
-        let mut h = Harness::builder().with_size(egui::vec2(300.0, 200.0)).build_ui_state(draw, None);
-        ve_theme::setup(&h.ctx);
+        let mut h = Harness::builder()
+            .with_context_setup(ve_theme::setup)
+            .with_size(egui::vec2(300.0, 200.0))
+            .build_ui_state(draw, None);
         h.run_steps(2);
         h
     }
@@ -89,8 +91,9 @@ mod tests {
 
     #[test]
     fn the_level_is_told_to_a_screen_reader() {
-        let mut h = Harness::builder().build_ui(|ui| level_bar(ui, Percent::new(50), "Headset"));
-        ve_theme::setup(&h.ctx);
+        let mut h = Harness::builder()
+            .with_context_setup(ve_theme::setup)
+            .build_ui(|ui| level_bar(ui, Percent::new(50), "Headset"));
         h.run_steps(2);
         let bar = h.get_by_label("Level of Headset");
         assert_eq!(bar.accesskit_node().numeric_value(), Some(50.0));

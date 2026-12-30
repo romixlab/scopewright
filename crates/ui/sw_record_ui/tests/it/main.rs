@@ -37,7 +37,6 @@ fn panel(bench: &Bench) -> Harness<'static, RecordPanel> {
     let api = bench.api.clone().promises(runtime);
     let panel = RecordPanel::new(api, Vec::new());
     let mut h = sw_ui_testkit::settled_with(TALL, (manual, bench.tasks.clone()), RecordPanel::ui, panel);
-    ve_theme::setup(&h.ctx);
     // the first frames were laid out without the theme: a click would miss
     h.run_steps(2);
     until(&mut h, "the inputs are read", |h| h.query_by_label(RECORD).is_some());

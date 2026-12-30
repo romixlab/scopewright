@@ -134,7 +134,6 @@ impl Bench {
         };
         let ui = |view: &mut View, ui: &mut egui::Ui| view.panel.ui(ui, &mut view.settings);
         let mut h = sw_ui_testkit::settled(vec2(900.0, 420.0), manual, ui, view);
-        ve_theme::setup(&h.ctx);
         h.run_steps(6);
         h
     }

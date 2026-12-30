@@ -28,7 +28,7 @@ use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 
 /// The submenu of a lane's menu, as its button says it.
-pub(crate) const MUTE_AND_SOLO: &str = "Mute and solo";
+pub(crate) const MUTE_AND_SOLO: &str = "Mute and solo ⏵";
 /// Samples the fake device takes at one callback: a tenth of a second.
 const CALLBACK_SAMPLES: usize = 800;
 /// Samples of a shorter callback: four of them fit into the time both files sound together.

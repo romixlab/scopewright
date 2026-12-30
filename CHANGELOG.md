@@ -340,8 +340,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
-- The equation of a power fit and powers of ten in the first frame of a chart show no box (DATA-5).
 - "Analyse › Bursts" and the like in tooltips and empty tiles show their sign instead of a box (TL-10).
+- The equation of a power fit and powers of ten in the first frame of a chart show no box (DATA-5).
 - A screen reader says what the list of hosts from the ssh settings is (AI-32).
 - The Firmware panel shows the new version after an update, also after a very short absence of the dongle (DEV-4).
 - An import that a crash cut off leaves nothing: the next opening of the project takes it back (FILE-2).

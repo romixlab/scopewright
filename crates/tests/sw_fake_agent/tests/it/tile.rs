@@ -36,7 +36,6 @@ fn restored_in(commands: &Commands, kept: &str) -> Harness<'static, AgentWidget>
         sw_panels::notice::show(ui.ctx());
     };
     let mut h = sw_ui_testkit::settled(egui::vec2(760.0, 480.0), manual, ui, widget);
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }
@@ -60,7 +59,6 @@ fn pair(bench: &Bench) -> Harness<'static, [AgentWidget; 2]> {
         });
     };
     let mut h = sw_ui_testkit::settled(egui::vec2(1400.0, 1000.0), manual, ui, Default::default());
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }

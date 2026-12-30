@@ -198,7 +198,8 @@ fn a_reader_whose_job_fails_stays_and_a_toast_and_its_light_say_why() {
 
     let light = h.state().panel.lane_light_rect(lane).expect("its light").center();
     h.hover_at(light);
-    h.run_steps(35);
+    // the card opens after egui's delay of 30 frames, measured first
+    h.run_steps(40);
     assert!(h.query_all_by_label_contains(why).count() > 1, "the light's card says why too");
     assert!(h.query_by_label(LABEL).is_some(), "still stale: the card offers it again");
 
