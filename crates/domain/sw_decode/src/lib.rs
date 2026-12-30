@@ -21,7 +21,7 @@ pub use pass::{DecodeError, Pass, Recipe, Stepped};
 pub use rate::{Arrived, Counts, Rate, arrived};
 pub use running::{Host, Place};
 pub use scripted::{Halt, Why, as_script, script_id, script_of};
-pub use sw_decode_api::{About, BadParams, DecoderKind, ItemType, MakeDecoder, Params, Port};
+pub use sw_decode_api::{About, BadFile, BadParams, DecodeFile, DecoderKind, FileDecoder, ItemType, MakeDecoder, Params, Port, Shape};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sw_link::WORKER_FILE;
 pub use sw_link::{ANSWER_MAX, EngineError};
@@ -48,6 +48,20 @@ pub fn decoder(id: &str) -> Option<Arc<DecoderKind>> {
         .map(|linked| linked.0)
         .find(|kind| kind.about.id == id)
         .map(|kind| Arc::new(kind.clone()))
+}
+
+/// A format of files decoders are made from, linked into the program: `inventory::submit!` it.
+#[derive(Debug)]
+pub struct LinkedFile(pub &'static FileDecoder);
+
+inventory::collect!(LinkedFile);
+
+/// What makes decoders from files with `extension`, in any case of letters; `None` when the app links none for them.
+pub fn file_decoder(extension: &str) -> Option<&'static FileDecoder> {
+    inventory::iter::<LinkedFile>
+        .into_iter()
+        .map(|linked| linked.0)
+        .find(|decoder| decoder.extension.eq_ignore_ascii_case(extension))
 }
 
 // The edges of the crate map; each `as _` goes once code names the crate.

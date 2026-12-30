@@ -51,7 +51,7 @@ impl MakeDecoder for Maker {
 
 /// The kind `script:NAME`, that marks each item with `mark`.
 fn made(name: &str, mark: &str) -> DecoderKind {
-    let port = |name: &str| Port { name: Cow::Owned(name.to_owned()), item: TEXT };
+    let port = |name: &str| Port { name: Cow::Owned(name.to_owned()), ..Port::linked("", TEXT) };
     let about = About {
         id: Cow::Owned(format!("script:{name}")),
         name: Cow::Owned(name.to_owned()),

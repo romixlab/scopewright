@@ -7,6 +7,8 @@ use alloc::string::String;
 use alloc::sync::Arc;
 use alloc::vec::Vec;
 use core::fmt;
+use ww_si::Count;
+use ww_si::units::Item;
 
 /// The type of the items of a track: the crate that defines it and its path there.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -24,6 +26,17 @@ impl ItemType {
     }
 }
 
+/// How the items of an output lie on its track.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
+pub enum Shape {
+    /// Each item has its own span: a message.
+    #[default]
+    Spans,
+    /// Each item is a value that holds until the next one: a signal. [Output::unknown_from](crate::Output::unknown_from)
+    /// ends it without a next one.
+    Held,
+}
+
 /// An input or an output of a decoder: one track.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Port {
@@ -31,12 +44,19 @@ pub struct Port {
     pub name: Cow<'static, str>,
     /// The type of its items.
     pub item: ItemType,
+    /// How its items lie on the track the host makes; it says nothing of an input.
+    pub shape: Shape,
 }
 
 impl Port {
     /// The port `name` of items of type `item`, its name fixed at build time.
     pub const fn linked(name: &'static str, item: ItemType) -> Self {
-        Self { name: Cow::Borrowed(name), item }
+        Self { name: Cow::Borrowed(name), item, shape: Shape::Spans }
+    }
+
+    /// The output `name` of values of type `item`, each held until the next.
+    pub const fn held(name: Cow<'static, str>, item: ItemType) -> Self {
+        Self { name, item, shape: Shape::Held }
     }
 }
 
@@ -174,3 +194,47 @@ impl fmt::Debug for DecoderKind {
         f.debug_struct("DecoderKind").field("about", &self.about).finish_non_exhaustive()
     }
 }
+
+/// A file of a project a decoder is made from, and what of it is shown.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct DecodeFile<'a> {
+    /// The file's name, which names the decoder: `engine.dbc`.
+    pub name: &'a str,
+    /// What the file holds.
+    pub bytes: &'a [u8],
+    /// The values that get a lane of their own, each as the file's format names one: `Engine.Speed`.
+    pub lanes: &'a [&'a str],
+}
+
+/// Makes decoders from files of one format, a `pub static` of the format's crate. The host finds it by the extension, so
+/// nothing between names the decoder's crate.
+#[derive(Debug, Clone, Copy)]
+pub struct FileDecoder {
+    /// The extension of its files, in small letters: `dbc`.
+    pub extension: &'static str,
+    /// Makes the kind that decodes with a file. Mistakes in the file cost what they stand in alone.
+    pub make: fn(&DecodeFile<'_>) -> Result<DecoderKind, BadFile>,
+}
+
+/// No decoder can be made from a file.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum BadFile {
+    /// Nothing in it could be read.
+    Nothing,
+    /// It has no value of this name.
+    NoLane(String),
+    /// More lanes are asked for than a decoder may have, this many.
+    TooManyLanes(Count<Item, u16>),
+}
+
+impl fmt::Display for BadFile {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Nothing => f.write_str("nothing in the file could be read"),
+            Self::NoLane(name) => write!(f, "the file has no {name}"),
+            Self::TooManyLanes(max) => write!(f, "a decoder shows at most {} values as lanes", max.get()),
+        }
+    }
+}
+
+impl core::error::Error for BadFile {}

@@ -9,7 +9,7 @@ use sw_clock::ClockFollower;
 use wire_weaver::observe::ObserveEnd;
 use wire_weaver::stream::Session;
 use ww_si::Nanos;
-use ww_tape::{TrackDefOwned, TrackRepeat};
+use ww_tape::TrackRepeat;
 
 const SECOND: i64 = 1_000_000_000;
 
@@ -55,7 +55,7 @@ impl Bench {
     fn of(repeat: TrackRepeat, items: Items, clock: Option<DeviceClock>) -> Self {
         let captures = Captures::in_memory(SessionClock::new([1; 16], Tick(0))).expect("a store in memory");
         let mut capture = captures.begin(1).expect("a run");
-        let def = TrackDefOwned { repeat, ..TEXT.def(1, capture.clock, &[]) };
+        let def = TEXT.def((1, capture.clock), repeat, &[]);
         let track = crate::describe::track_def_id(&def);
         let writer = capture.writer.add_events_track(&def).expect("a track");
         let now = Arc::new(AtomicI64::new(0));

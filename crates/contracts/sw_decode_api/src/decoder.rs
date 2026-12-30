@@ -44,6 +44,12 @@ pub trait Output {
     /// Writes `item`, shrink_wrap bytes of the output's item type, onto the track of the output `port`, one of
     /// [About::outputs](crate::About::outputs). Items of one output come in the order of their starts.
     fn put(&mut self, port: &str, span: Span, item: &[u8]);
+
+    /// Says that the value of the [held](crate::Shape::Held) output `port` is unknown from `at` on, up to its next item:
+    /// frames were lost, so it may have changed. It is put as an item without bytes, which no item type has.
+    fn unknown_from(&mut self, port: &str, at: Nanos<i64>) {
+        self.put(port, Span::at(at), &[]);
+    }
 }
 
 /// An item a decoder wrote.

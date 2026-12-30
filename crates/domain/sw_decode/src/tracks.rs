@@ -6,6 +6,7 @@ use sw_capture::eventfull_store::TrackSnapshot;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Captures, DEVICE_DIMENSION, RunId, TrackId};
 use sw_decode_api::{ItemType, Port};
+use sw_items::can::{CAN_BUS_DIMENSION, CAN_LABEL};
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
 use ww_si::Count;
 use ww_si::units::Item;
@@ -83,6 +84,8 @@ fn source_of(label: &str, dimensions: &[DimensionOwned]) -> Option<Source> {
     let role = value(DEVICE_DIMENSION)?;
     let path = if label == I2C_LABEL {
         value(BUS_DIMENSION)?
+    } else if label == CAN_LABEL {
+        value(CAN_BUS_DIMENSION)?
     } else {
         label.to_owned()
     };

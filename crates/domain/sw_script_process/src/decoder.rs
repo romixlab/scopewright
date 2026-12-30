@@ -42,7 +42,7 @@ pub(crate) fn kind(program: Option<PathBuf>, name: &str, text: &str, limits: &Li
         go,
     };
     drop(maker.start(&[])?);
-    let port = |name: &'static str, item: ItemType| Port { name: Cow::Borrowed(name), item };
+    let port = |name: &'static str, item: ItemType| Port::linked(name, item);
     let about = About {
         id: Cow::Owned(format!("script:{name}")),
         name: Cow::Owned(name.to_owned()),

@@ -41,6 +41,7 @@ use ww_si::Count;
 use ww_si::exact_units::{Bytes, Ratio64};
 use ww_si::units::Byte;
 use ww_tape::ClockNum;
+use ww_tape::TrackRepeat;
 use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 
 use carried::Carried;
@@ -561,9 +562,29 @@ impl Capture {
     ///
     /// [CaptureError::Store] when the store refuses the track, such as one of the same label and dimensions.
     pub fn add_events(&mut self, shape: &EventsTrack<'_>, hints: TrackHints) -> Result<(TrackId, EventsWriter), CaptureError> {
+        self.add_repeating(shape, TrackRepeat::Stream, hints)
+    }
+
+    /// Adds a track of `shape` whose items are values, each held until the next: written as instants, whatever
+    /// [EventsTrack::spans] says. [EventsWriter::gap_from] says where one is no longer known.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::add_events].
+    pub fn add_held(&mut self, shape: &EventsTrack<'_>, hints: TrackHints) -> Result<(TrackId, EventsWriter), CaptureError> {
+        self.add_repeating(&EventsTrack { spans: false, ..*shape }, TrackRepeat::STATE, hints)
+    }
+
+    /// Adds an events track of `shape` whose items repeat as `repeat` says.
+    fn add_repeating(
+        &mut self,
+        shape: &EventsTrack<'_>,
+        repeat: TrackRepeat,
+        hints: TrackHints,
+    ) -> Result<(TrackId, EventsWriter), CaptureError> {
         let carried = self.bundles.iter().find(|(krate, _)| *krate == shape.item_crate.make_owned());
         let bundle = carried.map_or(&[][..], |(_, hash)| hash.as_slice());
-        let def = shape.def(self.writer.next_track_number()?, self.clock, bundle);
+        let def = shape.def((self.writer.next_track_number()?, self.clock), repeat, bundle);
         let id = describe::track_def_id(&def);
         self.writer.hint(id, hints)?;
         let events = self.writer.add_events_track(&def)?;
