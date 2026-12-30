@@ -230,8 +230,8 @@ pub fn cut() -> Capture {
     }
 }
 
-/// Reads `file` cut after each of its bytes from the fourth on. `ends` has where each of its parts ends and whether it is a
-/// packet: the packets that are whole are read, and a cut within a part is told with where the part begins.
+/// Reads `file` cut after each of its bytes from the fourth on. `ends` has where each of its parts ends and whether it
+/// is a packet: the packets that are whole are read, and a cut within a part is told with where the part begins.
 pub fn cut_anywhere(file: &[u8], ends: &[(usize, bool)]) {
     for length in 4..=file.len() {
         let (packets, error) = read(file.get(..length).expect("bytes"));
