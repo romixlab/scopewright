@@ -21,6 +21,7 @@ sw_commands = { workspace = true, features = ["test-support"] }
 # the runtime a test settles by hand before each frame; this crate exists for tests and never ships
 # spirit-level: allow(C0015) a *_testkit crate, which test-crates exempts from the rest of the lint
 im_promise = { workspace = true, features = ["test-support"] }
+ve_theme = { workspace = true, features = ["fonts", "icons"] }
 
 [lints]
 workspace = true

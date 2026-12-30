@@ -2,7 +2,7 @@
 //! port can't take is shown disabled with the reason.
 
 use crate::panel::{Ask, SendSettings};
-use egui::{Button, ComboBox, Response, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{Button, ComboBox, Response, Role, TextEdit, Ui, WidgetInfo};
 use sw_uart::line;
 use sw_uart::send::{self, Encoding, LineEnding};
 use ve_theme::segments::{Segment, Segments};
@@ -31,7 +31,7 @@ const MODES: [Mode; 5] = [
 ];
 
 /// Names the control `response` `name` for screen readers and tests.
-fn name(response: &Response, kind: WidgetType, name: &str) {
+fn name(response: &Response, kind: Role, name: &str) {
     response.widget_info(|| WidgetInfo::labeled(kind, response.enabled(), name));
 }
 
@@ -73,7 +73,7 @@ fn combo(ui: &mut Ui, (caption, label): (&str, &str), selected: String, about: &
         .selected_text(selected)
         .show_ui(ui, options)
         .response;
-    name(&combo, WidgetType::ComboBox, label);
+    name(&combo, Role::ComboBox, label);
     // off, the row around it says why: one card
     if ui.is_enabled() {
         Tip::new(label).text(about).show(caption);
@@ -204,7 +204,7 @@ pub(crate) struct Send {
 pub(crate) fn send(ui: &mut Ui, (draft, settings): (&mut String, &mut SendSettings), bar: &Send, asks: &mut Vec<Ask>) {
     ui.horizontal(|ui| {
         let edit = ui.add(TextEdit::singleline(draft).desired_width(DRAFT_WIDTH).hint_text(hint(settings.encoding)));
-        name(&edit, WidgetType::TextEdit, "Text to send");
+        name(&edit, Role::TextInput, "Text to send");
         let entered = edit.lost_focus() && ui.input(|input| input.key_pressed(egui::Key::Enter));
         Tip::new("Text to send").key("Enter").text("What Send puts on the port").show(edit);
         written(ui, settings);

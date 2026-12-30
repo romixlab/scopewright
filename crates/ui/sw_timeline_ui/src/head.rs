@@ -3,7 +3,7 @@
 
 #[cfg(not(target_arch = "wasm32"))]
 use crate::sounds::{self, SoundHead};
-use egui::{ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{Role, ScrollArea, Ui, WidgetInfo};
 use eventfull_timeline::widget::LaneActionChosen;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_jobs::heads::{ChannelSwitch, Head};
@@ -74,6 +74,6 @@ fn channel_switch(switch: &ChannelSwitch, ui: &mut Ui) -> Option<String> {
     let response = Tip::new("Spectrogram channel")
         .text("The channel of the track this spectrogram shows. Click to pick another.")
         .show(button.response);
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, true, "Spectrogram channel"));
+    response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, true, "Spectrogram channel"));
     picked
 }

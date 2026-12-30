@@ -16,7 +16,7 @@ pub(crate) use words::number;
 use self::cut::{CutPlot, Line};
 use crate::open::OpenGrid;
 use crate::reading::{Reader, Reading};
-use egui::{Label, Pos2, Rect, Response, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType};
+use egui::{Label, Pos2, Rect, Response, Role, Sense, Stroke, Ui, UiBuilder, Vec2, WidgetInfo};
 use egui::{pos2, vec2};
 use eventfull_dataset::{Axis, GridSource, PlaceIndex};
 use eventfull_dataset_view::{BlockShown, CellPlaces, HeldPlace, Map, MapAxis, MapData, MapSpec};
@@ -409,8 +409,8 @@ impl MapView {
         let area = self.view.scene().panes().first()?.rect;
         let area = Rect::from_min_max(area.min.into(), area.max.into()).translate(origin);
         chart::colours_told(ui, (self.view.scene(), origin), &read.laid, read.spec.fit);
-        let cells = ui.interact(area, ui.id().with("map-cells"), Sense::hover());
-        cells.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, "Cells"));
+        let cells = ui.interact(area, ui.scope_id().with("map-cells"), Sense::hover());
+        cells.widget_info(|| WidgetInfo::labeled(Role::Unknown, true, "Cells"));
         if is_own && shown.has_moved {
             let part = |side| self.view.view().part(&read.chart, 0, side).and_then(|part| ValueRange::new(part.lo(), part.hi()));
             (spec.across_range, spec.up_range) = (part(AxisSide::Across), part(AxisSide::Up));

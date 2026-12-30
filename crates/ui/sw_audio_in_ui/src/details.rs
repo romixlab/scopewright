@@ -8,7 +8,7 @@ mod graph;
 use crate::look::{self, mono, toned};
 use crate::numbers;
 use crate::view::View;
-use egui::{Align, Button, CollapsingHeader, Grid, Layout, Popup, Response, RichText, Ui, WidgetType, vec2};
+use egui::{Align, Button, CollapsingHeader, Grid, Layout, Popup, Response, RichText, Role, Ui, vec2};
 use eventfull_audio_in::{ClockFitted, ClockOwned, ClockReadingOwned, CountersOwned, EndpointOwned, Mode, Period, TRUSTED_PPM};
 use exact_units::{Millis, Nanos, Rounding};
 use sw_audio_in::place::{Listed, Place};
@@ -327,7 +327,7 @@ fn block(ui: &mut Ui, view: &View, card: &Card, off: Option<&str>) -> Option<Act
         Period::Default | Period::Unknown(_) => (Block::Suggested, None),
     };
     let periods = &card.probe.periods;
-    let typing = ui.id().with(("record-own-block", view.role.as_str()));
+    let typing = ui.scope_id().with(("record-own-block", view.role.as_str()));
     let types = off.is_none() && ui.data(|data| data.get_temp(typing)).unwrap_or(false);
     let mut chosen = if types { Block::Own } else { kept };
     let changed = Segmented::new(&mut chosen)
@@ -562,6 +562,6 @@ fn entry(ui: &mut Ui, listed: &Place, other: &Listed) -> Response {
     };
     let button = Button::new(name.as_str()).shortcut_text(other.role.clone().unwrap_or_default());
     let response = ui.add_enabled(why.is_none(), button);
-    look::name(&response, WidgetType::Button, &name);
+    look::name(&response, Role::Button, &name);
     Tip::new(name).text(about).off_because(why).show(response)
 }

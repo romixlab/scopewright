@@ -9,7 +9,7 @@ const WIDTH_POINTS: f32 = 460.0;
 /// Draws the card `id`, called `title`, over the lower edge of the window, with `body` in it. What is under it stays in use.
 pub(super) fn show<R>(ctx: &Context, id: &'static str, title: String, body: impl FnOnce(&mut Ui) -> R) -> R {
     let tokens = Tokens::of(ctx, ctx.theme());
-    let area = Area::new(Id::new(id))
+    let area = Area::new(Id::unique(id))
         .order(Order::Foreground)
         .anchor(Align2::CENTER_BOTTOM, vec2(0.0, -2.0 * tokens.space.xl));
     let shown = area.show(ctx, |ui| {

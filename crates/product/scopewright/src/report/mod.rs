@@ -22,9 +22,9 @@ use sw_across::Across;
 use sw_api::sw_report_api::{DraftId, DraftOutcome, ReportError};
 use sw_commands::{AreaHold, Commands, ReportAnswer, ReportAsked, ReportDesk, ReportFilled};
 use sw_session_ui::{Notice, Picker};
-use ve_report::Report;
 use ve_report_ui::{Outside, Request, Way};
 use ve_theme::{ActionButton, Tokens, Tone};
+use vhrd_report::Report;
 
 use crate::names::{APP_ID, DISPLAY_NAME};
 use desk::{Answered, Ask, Inbox};

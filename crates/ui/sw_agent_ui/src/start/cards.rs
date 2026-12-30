@@ -4,8 +4,8 @@
 use crate::sign::Sign;
 use egui::text::{LayoutJob, TextWrapping};
 use egui::{
-    Color32, FontId, Galley, Layout, Pos2, Rect, Response, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, WidgetType,
-    pos2, vec2,
+    Color32, FontId, Galley, Layout, Pos2, Rect, Response, Role, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder, Vec2, WidgetInfo, pos2,
+    vec2,
 };
 use std::sync::Arc;
 use sw_agent::Preset;
@@ -124,7 +124,7 @@ impl Tile<'_> {
         let sense = if is_on { Sense::click() } else { Sense::hover() };
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), sense);
         let name = self.preset.name();
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, is_on, name));
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, is_on, name));
         if ui.is_rect_visible(rect) {
             let sign = Sign::of(self.preset, name);
             let hue = sign.color(&tokens);
@@ -183,7 +183,7 @@ fn get(ui: &mut Ui, inner: Rect, (name, page): (&str, &str), pc: Option<&str>) {
     let color = Tokens::of_ui(&corner).colors.text;
     let link = corner.link(egui::RichText::new("Get it").small().underline().color(color));
     let label = format!("How to install {name}");
-    link.widget_info(|| WidgetInfo::labeled(WidgetType::Link, true, label.as_str()));
+    link.widget_info(|| WidgetInfo::labeled(Role::Link, true, label.as_str()));
     let then = match pc {
         Some(pc) => format!("Install it on {pc}, then look again there"),
         None => "The panel looks again when you come back".to_owned(),
@@ -216,7 +216,7 @@ impl GoOn<'_> {
         let sense = if is_on { Sense::click() } else { Sense::hover() };
         let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), height), sense);
         let label = format!("Go on with {}", self.preset.name());
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, is_on, label.as_str()));
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, is_on, label.as_str()));
         if ui.is_rect_visible(rect) {
             let sign = Sign::of(self.preset, self.preset.name());
             let hue = sign.color(&tokens);

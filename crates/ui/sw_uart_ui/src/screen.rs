@@ -3,7 +3,7 @@
 //! Break ask for.
 
 use crate::receiving::{Flow, Receiving};
-use egui::{Label, RichText, Ui, WidgetInfo, WidgetType};
+use egui::{Label, RichText, Role, Ui, WidgetInfo};
 use std::collections::VecDeque;
 use ve_terminal::{NoLinks, SharedTerminal, TerminalView};
 use ve_theme::UiExt as _;
@@ -193,7 +193,7 @@ fn stopped(ui: &mut Ui, why: &str) {
     let text = format!("Receiving stopped: {why}");
     let ink = Tone::Crit.ink(&ui.tokens());
     let label = ui.add(Label::new(RichText::new(text.as_str()).color(ink)).truncate().show_tooltip_when_elided(false));
-    label.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, text.as_str()));
+    label.widget_info(|| WidgetInfo::labeled(Role::Label, true, text.as_str()));
     Tip::new("Receiving stopped")
         .text(why)
         .foot(Some("The receive stream is opened again and again until it stays open".to_owned()))

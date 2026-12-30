@@ -88,5 +88,5 @@ fn last_reading(drawn: &Drawn<'_>, key: &Key) -> Option<SessionTime> {
 
 /// Where the time of the last reading before Preview of the input `key` was turned on is kept.
 fn asked_at(key: &Key) -> Id {
-    Id::new(("record.preview", key.role.as_str(), key.path.as_str()))
+    Id::unique(("record.preview", key.role.as_str(), key.path.as_str()))
 }

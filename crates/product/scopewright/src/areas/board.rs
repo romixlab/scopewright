@@ -158,7 +158,7 @@ pub(crate) fn use_commands(ctx: &Context, commands: Commands) {
 /// Makes the window of `ctx` one of those that share the armed tool, and takes up what was drawn there. Called at the
 /// start of each window's frame.
 pub(crate) fn follow_drawing(ctx: &Context) {
-    let joined = Id::new("sw.areas.joined");
+    let joined = Id::unique("sw.areas.joined");
     if !ctx.data_mut(|data| core::mem::replace(data.get_temp_mut_or_default::<bool>(joined), true)) {
         let (across, here) = (Across::of(ctx), WindowId::of(ctx));
         let drawing = with_board(ctx, |board| board.drawing.clone());

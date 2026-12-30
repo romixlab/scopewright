@@ -6,7 +6,7 @@ use crate::calls::source;
 use crate::line::OneLine;
 use crate::named;
 use crate::saved::{Removed, load_button, missing, no_room, undo_button};
-use egui::{Button, Context, Ui, WidgetType};
+use egui::{Button, Context, Role, Ui};
 use sw_api::Caller;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_library_api::{I2cListOwned, I2cTransactionOwned};
@@ -77,7 +77,7 @@ impl OnPc {
                 }
                 // spirit-level: allow(ui-destructive-unconfirmed) Undo remove above the list puts it back
                 let remove = ui.add_enabled(why.is_none(), Button::new("Remove"));
-                named::name(&remove, WidgetType::Button, &format!("Remove {} from this PC", at + 1));
+                named::name(&remove, Role::Button, &format!("Remove {} from this PC", at + 1));
                 let about = "Takes it out of the list on this PC; Undo remove puts it back";
                 if Tip::new("Remove").text(about).off_because(why).show(remove).clicked() {
                     asked = Some(Ask::Remove(at));

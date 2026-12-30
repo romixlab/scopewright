@@ -71,7 +71,7 @@ impl Calls {
     }
 }
 
-/// A panel's harness of `size` on wgpu, drawing `state` with `ui` (such as `Panel::ui`) each frame; its promises run
+/// A panel's harness of `size` on wgpu with the app's theme and fonts from its first frame on, drawing `state` with `ui` (such as `Panel::ui`) each frame; its promises run
 /// on `manual`, moved to the frame's time and settled at the start of each frame, so what a call answers by then
 /// shows in that frame.
 pub fn settled<S: 'static>(size: Vec2, manual: Manual, mut ui: impl FnMut(&mut S, &mut Ui) + 'static, state: S) -> Harness<'static, S> {
@@ -80,7 +80,11 @@ pub fn settled<S: 'static>(size: Vec2, manual: Manual, mut ui: impl FnMut(&mut S
         calls.frame(frame_ui.ctx());
         ui(state, frame_ui);
     };
-    Harness::builder().with_size(size).wgpu().build_ui_state(frame, state)
+    Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(size)
+        .wgpu()
+        .build_ui_state(frame, state)
 }
 
 /// [settled], and at the end of each frame [Calls::settle_with] the session's work in `tasks`: a call or a piece of
@@ -97,7 +101,11 @@ pub fn settled_with<S: 'static>(
         ui(state, frame_ui);
         calls.settle_with(&tasks);
     };
-    Harness::builder().with_size(size).wgpu().build_ui_state(frame, state)
+    Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(size)
+        .wgpu()
+        .build_ui_state(frame, state)
 }
 
 /// Whether the last frame filled something under the control `label` with `color`, as a main button is with the

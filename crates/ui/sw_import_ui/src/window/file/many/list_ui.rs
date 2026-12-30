@@ -4,7 +4,7 @@ use super::super::super::controls::{cell, name, row_height};
 use super::super::words::{counted, length};
 use super::entry::Common;
 use super::{ManyImportWindow, ManyLeftOut};
-use egui::{Button, Checkbox, Label, ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{Button, Checkbox, Label, Role, ScrollArea, Ui, WidgetInfo};
 use ve_basics::fold_rest;
 use ve_theme::props::hint;
 use ve_theme::{ActionButton, Tip, Tokens, UiExt as _};
@@ -73,7 +73,7 @@ impl ManyImportWindow {
             let off = file.no_tick().map(str::to_owned);
             let check = ui.add_enabled(off.is_none(), Checkbox::new(&mut is_ticked, ""));
             let label = format!("Take the file {shown}");
-            check.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, check.enabled(), is_ticked, &label));
+            check.widget_info(|| WidgetInfo::selected(Role::CheckBox, check.enabled(), is_ticked, &label));
             let is_changed = check.changed();
             Tip::new(label).text("On, its tables are taken into the project").off_because(off).show(check);
             is_changed.then_some(is_ticked)
@@ -85,7 +85,7 @@ impl ManyImportWindow {
         cell(ui, NAME_WIDTH, |ui| {
             let button = ui.add(Button::selectable(is_shown, shown.as_str()).truncate());
             let label = format!("Show the file {shown}");
-            button.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, is_shown, &label));
+            button.widget_info(|| WidgetInfo::selected(Role::Button, true, is_shown, &label));
             if button.clicked() {
                 self.picked = at;
             }
@@ -147,7 +147,7 @@ pub(super) fn left_out_ui(ui: &mut Ui, left: &ManyLeftOut) {
             area.show_rows(ui, height, names.len(), |ui, seen| {
                 for one in names.iter().take(seen.end).skip(seen.start) {
                     let label = ui.add(Label::new(sw_panels::shown_name(one)).truncate());
-                    name(&label, WidgetType::Label, &sw_panels::shown_name(one));
+                    name(&label, Role::Label, &sw_panels::shown_name(one));
                 }
             });
         });

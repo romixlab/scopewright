@@ -27,7 +27,6 @@ pub(crate) fn connected(plugs: impl FnOnce(&FakeHub)) -> Harness<'static, Device
         panel.ui(ui);
     };
     let mut h = sw_ui_testkit::settled(vec2(760.0, 700.0), manual, ui, panel);
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     click(&mut h, "Connect");
     // the card finds the device, then follows it

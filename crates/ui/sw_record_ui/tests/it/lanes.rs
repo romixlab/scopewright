@@ -34,7 +34,6 @@ fn panel(bench: &Bench, width: f32) -> Harness<'static, Shown> {
     let (api, commands) = (bench.api.clone().promises(runtime.clone()), bench.commands.clone());
     let mut window = Some((api, runtime, render_state));
     let frame = move |ui: &mut egui::Ui, panel: &mut Shown| {
-        ve_theme::setup(ui.ctx());
         if let Some((api, runtime, render_state)) = window.take() {
             let cx = sw_panels::context(commands.clone(), runtime, (ui.ctx().clone(), Some(render_state)));
             let host = LaneHost::new(commands.clone(), Home::of(&cx), LaneLooks::default());
@@ -44,7 +43,10 @@ fn panel(bench: &Bench, width: f32) -> Harness<'static, Shown> {
         panel.as_mut().expect("made in the first frame").ui(ui);
         calls.settle_with(&tasks);
     };
-    let mut h = builder.with_size(egui::vec2(width, TALL.y)).build_ui_state(frame, None);
+    let mut h = builder
+        .with_context_setup(ve_theme::setup)
+        .with_size(egui::vec2(width, TALL.y))
+        .build_ui_state(frame, None);
     fed(&mut h, "the inputs are read", || {}, |h| h.query_by_label(RECORD).is_some());
     h.run_steps(2);
     h

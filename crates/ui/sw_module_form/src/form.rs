@@ -176,7 +176,7 @@ impl Set<'_> {
     fn row(&mut self, ui: &mut Ui, (group, fields, row): (&GroupForm, &Fields, &Row)) -> Result<(), String> {
         let below = [(Layer::Module, self.module)];
         let tip = about(fields, row, fields.in_force(&group.id, row, &below).as_ref());
-        let id = Id::new(("sw_module_form.setting", &group.id, &row.path));
+        let id = Id::unique(("sw_module_form.setting", &group.id, &row.path));
         let said = ui.horizontal_wrapped(|ui| {
             named(ui, row, tip.as_str());
             let edited = edit(ui, id, (group, fields, row), (&mut *self.own, &mut *self.drafts), &below);

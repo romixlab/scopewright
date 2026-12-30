@@ -159,7 +159,7 @@ impl TakeToasts {
         let mut asked = None;
         let mut closed = None;
         let offset = vec2(t.chrome.rail_width + t.space.l, -(t.chrome.bottom_bar + t.space.l));
-        let area = Area::new(Id::new("audio-input-toasts")).order(Order::Foreground);
+        let area = Area::new(Id::unique("audio-input-toasts")).order(Order::Foreground);
         area.anchor(Align2::LEFT_BOTTOM, offset).show(ctx, |ui| {
             ui.set_width(t.chrome.toast_width);
             ui.spacing_mut().item_spacing.y = t.chrome.toast_gap;

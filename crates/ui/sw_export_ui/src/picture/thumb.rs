@@ -78,7 +78,7 @@ impl Thumb {
         ui.allocate_ui_with_layout(room, Layout::left_to_right(Align::Center), |ui| {
             ui.set_min_size(room);
             if let Some(shown) = &self.shown {
-                let points = self.of.map_or(shown.size_vec2(), |(_, points, _)| points);
+                let points = self.of.map_or(shown.resolution_vec2(), |(_, points, _)| points);
                 let smaller = (room.x / points.x).min(room.y / points.y);
                 let image = egui::Image::new((shown.id(), points * smaller)).alt_text(format!("Preview of the {what}"));
                 let about = format!("The {what} as the file will show it, made smaller");

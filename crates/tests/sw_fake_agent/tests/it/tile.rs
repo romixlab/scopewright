@@ -32,11 +32,10 @@ fn restored_in(commands: &Commands, kept: &str) -> Harness<'static, AgentWidget>
             cx
         });
         widget.logic(cx);
-        widget.ui(ui, cx, egui::Id::new("tile"));
+        widget.ui(ui, cx, egui::Id::unique("tile"));
         sw_panels::notice::show(ui.ctx());
     };
     let mut h = sw_ui_testkit::settled(egui::vec2(760.0, 480.0), manual, ui, widget);
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }
@@ -55,12 +54,11 @@ fn pair(bench: &Bench) -> Harness<'static, [AgentWidget; 2]> {
         ui.columns(2, |columns| {
             for (at, (column, widget)) in columns.iter_mut().zip(widgets).enumerate() {
                 widget.logic(cx);
-                widget.ui(column, cx, egui::Id::new(("tile", at)));
+                widget.ui(column, cx, egui::Id::unique(("tile", at)));
             }
         });
     };
     let mut h = sw_ui_testkit::settled(egui::vec2(1400.0, 1000.0), manual, ui, Default::default());
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }

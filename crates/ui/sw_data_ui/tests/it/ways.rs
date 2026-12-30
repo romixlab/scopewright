@@ -29,7 +29,6 @@ fn card<T: 'static>(mut draw: impl FnMut(&egui::Context) -> Option<T> + 'static)
         }
     };
     let mut h = sw_ui_testkit::settled(crate::bench::PAGE, manual, ui, None);
-    ve_theme::setup(&h.ctx);
     h.run_steps(6);
     h
 }

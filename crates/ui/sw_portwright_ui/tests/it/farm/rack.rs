@@ -218,15 +218,19 @@ impl Rack {
                 opened.widget.init(&opened.cx);
             }
             calls.frame(ui.ctx());
-            ve_theme::setup(ui.ctx());
             let ground = ui.visuals().panel_fill;
             ui.painter().rect_filled(ui.ctx().content_rect(), 0.0, ground);
             // as the frame of a tile does it
-            ScrollArea::vertical().show(ui, |ui| opened.widget.ui(ui, &opened.cx, Id::new("farm")));
+            ScrollArea::vertical().show(ui, |ui| opened.widget.ui(ui, &opened.cx, Id::unique("farm")));
         };
         let step = Second::from(FRAME).to_f64() as f32;
         let opened = Opened { widget: FarmWidget::default(), cx: Context::new(Box::new(())) };
-        builder.with_size(size).with_theme(theme).with_step_dt(step).build_ui_state(frame, opened)
+        builder
+            .with_context_setup(ve_theme::setup)
+            .with_size(size)
+            .with_theme(theme)
+            .with_step_dt(step)
+            .build_ui_state(frame, opened)
     }
 
     /// [Self::open] once every dongle of the rack says that it is live.

@@ -64,16 +64,16 @@ allow-git = [
 [bans]
 multiple-versions = "warn"
 skip-tree = [
-    # eframe 0.36's window stack: winit 0.30 still takes the older calloop, rustix, smithay-client-toolkit, objc2 and
+    # eframe 0.38's window stack: winit 0.30 still takes the older calloop, rustix, smithay-client-toolkit, objc2 and
     # windows-sys that egui's own crates have moved past.
-    { crate = "winit@0.30.13", reason = "eframe 0.36 pins winit 0.30; goes with eframe's move to winit 0.31" },
+    { crate = "winit@0.30.13", reason = "eframe 0.38 pins winit 0.30; goes with eframe's move to winit 0.31" },
 ]
 skip = [
     { crate = "object@0.39.1", reason = "ar_archive_writer 0.5 (a build step of pest's stack guard) requires it; goes with its next release" },
-    { crate = "hashbrown@0.16.1", reason = "accesskit_consumer 0.35 and gpu-allocator 0.28 require it; goes with their next releases" },
-    # accesskit's platform adapters each pin their own accesskit_consumer: 0.36 on Linux, 0.38 on Windows and macOS
-    { crate = "accesskit_consumer@0.38.0", reason = "accesskit_windows and accesskit_macos require it; goes with accesskit_unix's next release" },
-    { crate = "accesskit_consumer@0.35.0", reason = "kittest 0.4 (egui_kittest, tests only) requires it; goes with kittest's next release" },
+    { crate = "hashbrown@0.16.1", reason = "gpu-allocator 0.28 requires it; goes with its next release" },
+    # the clipboard on Wayland, which egui-winit 0.38 reaches through wl-clipboard-rs, brings an older petgraph
+    { crate = "hashbrown@0.15.5", reason = "petgraph 0.8 (tree_magic_mini 3.2, wl-clipboard-rs) requires it; goes with petgraph's next release" },
+    { crate = "foldhash@0.1.5", reason = "hashbrown 0.15 through petgraph 0.8 requires it; goes with petgraph's next release" },
     # zbus 6 for the ALSA device reservation (eventfull_audio_alsa); accesskit_unix, pinned by egui, still takes zbus 5
     { crate = "zbus@5.19.1", reason = "accesskit_unix (AT-SPI through egui-winit) requires it; goes with accesskit's move to zbus 6" },
     { crate = "zbus_macros@5.19.1", reason = "zbus 5 through accesskit_unix requires it; goes with accesskit's move to zbus 6" },
@@ -84,7 +84,7 @@ skip = [
     { crate = "miniz_oxide@0.8.9", reason = "png 0.17 and 0.18 require it beside flat2's 0.9; goes with png's next release" },
     { crate = "base64@0.22.1", reason = "alacritty_terminal (AI-25, through ve_terminal) requires it beside ureq 3's 0.23 (the update check); goes with alacritty's move to 0.23" },
     # charts as PDF (AI-43): svg2pdf 0.13, its newest, embeds fonts with subsetter 0.2, which takes the older font crates
-    { crate = "skrifa@0.42.1", reason = "subsetter 0.2 (svg2pdf 0.13) requires it beside epaint 0.36's 0.44; goes with svg2pdf's next release" },
+    { crate = "skrifa@0.42.1", reason = "subsetter 0.2 (svg2pdf 0.13) requires it beside epaint 0.38's 0.49; goes with svg2pdf's next release" },
     { crate = "read-fonts@0.39.2", reason = "skrifa 0.42 and write-fonts 0.48 (svg2pdf 0.13) require it; goes with svg2pdf's next release" },
     { crate = "font-types@0.11.3", reason = "read-fonts 0.39 (svg2pdf 0.13) requires it; goes with svg2pdf's next release" },
     { crate = "roxmltree@0.20.0", reason = "usvg 0.45 (resvg, ve_theme's icons) requires it beside fontconfig-parser's 0.21; goes with resvg's next release" },

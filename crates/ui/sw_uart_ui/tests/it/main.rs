@@ -62,7 +62,6 @@ impl Bench {
         let api = self.api.clone().promises(runtime);
         let panel = TerminalPanel::new(api, ROLE.to_owned(), PORT.to_owned(), SendSettings::default());
         let mut h = sw_ui_testkit::settled(vec2(900.0, 220.0), manual, frame, panel);
-        ve_theme::setup(&h.ctx);
         h.run_steps(6);
         h
     }
@@ -80,12 +79,11 @@ impl Bench {
             });
             widget.logic(cx);
             if shown.load(Ordering::Acquire) {
-                widget.ui(ui, cx, egui::Id::new("tab"));
+                widget.ui(ui, cx, egui::Id::unique("tab"));
             }
         };
         let widget = UartWidget::new(ROLE.to_owned(), PORT.to_owned());
         let mut h = sw_ui_testkit::settled(vec2(900.0, 220.0), manual, ui, widget);
-        ve_theme::setup(&h.ctx);
         h.run_steps(6);
         h
     }

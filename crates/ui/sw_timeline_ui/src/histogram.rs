@@ -340,7 +340,7 @@ impl Widget for HistogramWidget {
             ve_theme::props::notice(
                 ui,
                 Tone::Crit,
-                "This histogram names no track: open it from an events lane's menu, Analyse ▸ Histogram.",
+                "This histogram names no track: open it from an events lane's menu, Analyse › Histogram.",
             );
             return;
         };

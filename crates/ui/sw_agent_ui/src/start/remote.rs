@@ -6,6 +6,9 @@ use sw_agent::{Preset, Remote};
 use ve_theme::segments::{Segment, Segments};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _, props};
 
+/// What the list of the hosts of the ssh settings is called.
+const HOSTS: &str = "Hosts of ssh";
+
 /// The name of `draft`: the typed one, or one made of what it starts and where.
 pub(super) fn named(draft: &Remote) -> Remote {
     let typed = draft.name.trim();
@@ -115,7 +118,9 @@ impl StartPage {
                 }
             })
         });
-        Tip::new("Hosts of ssh")
+        let id = choice.inner.response.id;
+        ui.ctx().accesskit_node_builder(id, |node| node.set_label(HOSTS));
+        Tip::new(HOSTS)
             .text("The hosts your ssh settings name; a click fills in one")
             .off_because(why)
             .show(choice.inner.response);

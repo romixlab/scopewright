@@ -50,7 +50,7 @@ impl Tile {
     /// It where it is now: one that moved is another ground, as an outline stays.
     pub fn ground(&self) -> Option<Ground> {
         let at = self.place?.rect.round_ui();
-        Some(Id::new((self.key, [at.min.x, at.min.y, at.max.x, at.max.y].map(f32::to_bits))))
+        Some(Id::unique((self.key, [at.min.x, at.min.y, at.max.x, at.max.y].map(f32::to_bits))))
     }
 
     /// The agent in it.
@@ -175,7 +175,7 @@ impl Scene {
 impl Shown {
     /// What the commands know it by. One drawn inside the main window has that one's `id` and a viewport of its own.
     fn teller(&self) -> sw_commands::Teller {
-        sw_commands::Teller(Id::new((self.id, self.viewport)).value())
+        sw_commands::Teller(Id::unique((self.id, self.viewport)).value())
     }
 }
 
@@ -312,7 +312,7 @@ pub fn tell(ctx: &Context, mut teller: Teller<'_>, (shell, page, pages): (&Shell
         session: teller.session,
         is_main: teller.is_main,
         inside: (teller.id != WindowId::at(ctx, teller.viewport)).then(|| ctx.cumulative_pass_nr()),
-        page: Id::new((teller.session, page)),
+        page: Id::unique((teller.session, page)),
         desks: DeskHere::all(shell),
         tiles: open.iter().map(|open| of_open(ctx, open, &named)).collect(),
     };
@@ -346,7 +346,7 @@ fn tell_noted(ctx: &Context, is_here: impl Fn(&AreaNoteOwned) -> bool) {
 /// Where the context of a window keeps which one drawn in `window` told last: a project's window may be drawn inside the
 /// main one.
 fn told_last(window: WindowId) -> Id {
-    Id::new(("sw.scene.told", window))
+    Id::unique(("sw.scene.told", window))
 }
 
 fn tell_shown(ctx: &Context, commands: &Commands, (shown, widgets): (Shown, &[&dyn Widget])) {
@@ -374,7 +374,7 @@ pub fn tell_tiles(ctx: &Context, commands: &Commands) {
         session: None,
         is_main: false,
         inside: None,
-        page: Id::new(("sw.tiles", WindowId::of(ctx))),
+        page: Id::unique(("sw.tiles", WindowId::of(ctx))),
         tiles: told.into_iter().map(|told| of_told(ctx, told, &named)).collect(),
         desks: Vec::new(),
         // they told of themselves as they were drawn
@@ -512,7 +512,7 @@ mod tests {
         let tiles = || own(&ctx).expect("the window told").tiles.len();
         assert_eq!(tiles(), 1, "no comment asks");
 
-        let cards = egui::Id::new("sw_areas_ui.comment.tiles");
+        let cards = egui::Id::unique("sw_areas_ui.comment.tiles");
         let asks: Arc<dyn Tiles> = ctx.data(|data| data.get_temp(cards)).expect("the cards of the window ask the app");
         let notes = [note(&widget, "decoders"), note(&widget, "devices"), note(&widget, "devices of old")];
         for note in &notes {

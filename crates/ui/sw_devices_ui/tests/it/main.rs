@@ -69,7 +69,6 @@ fn panel(commands: &Commands) -> Harness<'static, DevicesPanel> {
     let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
     let api: Api = commands.caller().promises(runtime);
     let mut h = sw_ui_testkit::settled(vec2(760.0, 520.0), manual, DevicesPanel::ui, DevicesPanel::new(api));
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }

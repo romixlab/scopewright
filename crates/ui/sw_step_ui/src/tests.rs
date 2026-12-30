@@ -78,8 +78,10 @@ fn a_page_that_a_run_holds_waits_for_the_end_of_a_drag() {
     let frame = move |ui: &mut Ui, view: &mut StepView| {
         view.ui(ui, &reader);
     };
-    let mut h = Harness::builder().with_size(vec2(900.0, 600.0)).build_ui_state(frame, view);
-    ve_theme::setup(&h.ctx);
+    let mut h = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(vec2(900.0, 600.0))
+        .build_ui_state(frame, view);
     h.run_steps(2);
     let first = h.state().asked.clone().expect("the first run was asked");
 

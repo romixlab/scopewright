@@ -166,6 +166,7 @@ fn a_click_a_key_and_a_scroll_pause_the_page() {
     h.run_steps(2);
     assert_eq!(paused(&h), Some(false), "Space plays it on, as the loop");
     h.event(Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: MouseWheelUnit::Point,
         delta: vec2(0.0, 20.0),
         phase: TouchPhase::Move,

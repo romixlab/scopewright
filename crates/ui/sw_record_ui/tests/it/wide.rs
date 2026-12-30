@@ -53,7 +53,6 @@ impl Window {
             ui.scope_builder(UiBuilder::new().max_rect(place), |ui| panel.ui(ui));
         };
         let mut h = sw_ui_testkit::settled_with(size, (manual, bench.tasks.clone()), ui, panel);
-        ve_theme::setup(&h.ctx);
         // the first frames were laid out without the theme: a click would miss
         h.run_steps(2);
         until(&mut h, "the inputs are read", |h| h.query_by_label(RECORD).is_some());

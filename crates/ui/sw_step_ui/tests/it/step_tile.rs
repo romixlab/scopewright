@@ -94,7 +94,6 @@ impl Window {
         let modules = move || vec![module.clone()];
         let panel = made(StepPanel::new(commands.caller().promises(runtime), reader, in_front, modules, paths));
         let mut h = sw_ui_testkit::settled_with(PAGE, (manual, tasks), |panel: &mut StepPanel, ui| panel.ui(ui), panel);
-        ve_theme::setup(&h.ctx);
         h.run_steps(FRAMES);
         Self { h, commands, moves }
     }

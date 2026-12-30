@@ -167,7 +167,7 @@ impl RowsView {
         let body = area.with_min_y((area.top() + head_points).min(area.bottom()));
         self.hands(ui, area, count, picked);
         self.scroll.wheel(ui, body, row_points);
-        self.scroll.bar(ui, ui.id().with("rows bar"), body.with_min_x(table.right()));
+        self.scroll.bar(ui, ui.scope_id().with("rows bar"), body.with_min_x(table.right()));
 
         let font = TextStyle::Monospace.resolve(ui.style());
         let digit_points = ui.fonts_mut(|fonts| fonts.glyph_width(&font, '0'));
@@ -236,7 +236,7 @@ impl RowsView {
         let shown = self.view.show(ui, &mut body, &mut cells, &mut self.heads.config);
         dragging.after(ui, table);
         let hovered = shown.hovered_row.map(|row| RowIndex::new(row.0));
-        point_at_row(ui.ctx(), ui.id().with("pointed"), &self.table.at, hovered);
+        point_at_row(ui.ctx(), ui.scope_id().with("pointed"), &self.table.at, hovered);
         self.heads.take_changes(&before);
         let held = ui.input(|i| i.modifiers);
         for event in shown.events {

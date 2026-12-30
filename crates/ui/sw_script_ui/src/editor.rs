@@ -10,7 +10,7 @@ use crate::view::{Fault, ScriptView};
 use crate::words::{Word, byte_of, index_of, path_before, place_of, words};
 use egui::text::{CCursor, CCursorRange, CharIndex, LayoutJob, TextFormat};
 use egui::{Align, Align2, Area, Color32, Context, FontId, Frame, Galley, Id, Key, Margin, Modifiers, Order, Pos2, Rect, Response};
-use egui::{RichText, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
+use egui::{RichText, Role, ScrollArea, Sense, Shape, Stroke, TextBuffer, TextEdit, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::Arc;
 use sw_agent::TileId;
@@ -134,7 +134,7 @@ impl Editor {
         }
         // a text of another writer has other characters at the places of the list
         self.offers.take_if(|offers| offers.of != view.text());
-        let id = ui.id().with("script text");
+        let id = ui.scope_id().with("script text");
         let pick = self.keys(ui.ctx(), id);
         let look = Look::of(ui);
         let mut shown = None;
@@ -189,7 +189,7 @@ impl Editor {
             .layouter(&mut layouter)
             .show(ui);
         let response = output.response.response.clone();
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, TEXT));
+        response.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, TEXT));
         if response.changed() {
             view.accept();
         }
@@ -419,8 +419,8 @@ fn numbers(ui: &Ui, view: &ScriptView, rows: &Rows, look: &Look) {
         };
         ui.painter().text(rect.left_top(), Align2::LEFT_TOP, sign, look.font.clone(), look.inks.plain);
         let left = Rect::from_min_max(rect.left_top(), pos2(rows.at.x, rect.bottom()));
-        let sign = ui.interact(left, ui.id().with(("line", line)), Sense::hover());
-        sign.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &says));
+        let sign = ui.interact(left, ui.scope_id().with(("line", line)), Sense::hover());
+        sign.widget_info(|| WidgetInfo::labeled(Role::Label, true, &says));
         Tip::new(says.as_str()).show(sign);
     }
 }
@@ -496,9 +496,30 @@ impl Coloured {
         if self.key != key || self.job.text != text {
             let mut spots: Vec<Spot> = faults.iter().filter_map(|fault| Spot::of(text, fault)).collect();
             spots.sort_by_key(|spot| spot.is_error);
-            *self = Self { key, job: job(text, &spots, look), spots };
+            *self = Self { key, job: job(text, look), spots };
         }
-        ui.fonts_mut(|fonts| fonts.layout_job(self.job.clone()))
+        let mut galley = ui.fonts_mut(|fonts| fonts.layout_job(self.job.clone()));
+        if !self.spots.is_empty() {
+            self.make_room(Arc::make_mut(&mut galley), look.message);
+        }
+        galley
+    }
+
+    /// Makes each row of `galley` taller by the height `message` for every message below it, its text at the top. A line
+    /// height of the text's format cannot: egui puts the text in the middle of it.
+    fn make_room(&self, galley: &mut Galley, message: f32) {
+        let mut down = 0.0;
+        galley.mesh_bounds = Rect::NOTHING;
+        for (line, placed) in (1..).zip(&mut galley.rows) {
+            placed.pos.y += down;
+            let room = self.spots.iter().filter(|spot| spot.line == line).count() as f32 * message;
+            if room > 0.0 {
+                Arc::make_mut(&mut placed.row).size.y += room;
+                down += room;
+            }
+            galley.mesh_bounds |= placed.visuals.mesh_bounds.translate(placed.pos.to_vec2());
+        }
+        galley.rect.max.y += down;
     }
 
     /// The lines under what is wrong. An underline of the text itself would stand below the messages, at the foot of
@@ -513,26 +534,12 @@ impl Coloured {
     }
 }
 
-/// The layout of `text`: a section for each piece of one colour and one height.
-fn job(text: &str, spots: &[Spot], look: &Look) -> LayoutJob {
-    let words = words(text);
-    let mut cuts: Vec<usize> = words.iter().map(|(range, _)| range.end).chain([0]).collect();
-    cuts.extend(spots.iter().flat_map(|spot| [spot.line.start, spot.line.end]));
-    cuts.sort_unstable();
-    cuts.dedup();
+/// The layout of `text`: a section for each piece of one colour.
+fn job(text: &str, look: &Look) -> LayoutJob {
     let mut job = LayoutJob::default();
     job.wrap.max_width = f32::INFINITY;
-    let mut left = words.iter().peekable();
-    for piece in cuts.windows(2) {
-        let &[from, to] = piece else { continue };
-        while left.next_if(|(range, _)| range.end <= from).is_some() {}
-        let word = left.peek().map_or(Word::Plain, |(_, word)| *word);
-        let mut format = TextFormat::simple(look.font.clone(), look.inks.of(word));
-        let below = spots.iter().filter(|spot| spot.line.contains(&from)).count();
-        format.line_height = Some(look.row + below as f32 * look.message);
-        // the text stands at the top of a line that is taller for its messages
-        format.valign = Align::TOP;
-        job.append(&text[from..to], 0.0, format);
+    for (range, word) in words(text) {
+        job.append(&text[range], 0.0, TextFormat::simple(look.font.clone(), look.inks.of(word)));
     }
     job
 }
@@ -542,16 +549,36 @@ mod tests {
     use super::*;
     use sw_script_api::TextPlace;
 
+    /// A name is missing in line 2.
+    fn no_name() -> Fault {
+        Fault {
+            at: Some(TextPlace { line: 2, column: 5 }),
+            message: "no name".to_owned(),
+            is_error: true,
+        }
+    }
+
+    #[test]
+    fn a_line_with_a_message_below_keeps_its_text_at_the_top() {
+        let mut h = egui_kittest::Harness::new_ui(|ui| {
+            let look = Look::of(ui);
+            let galley = Coloured::default().galley(ui, "let a = 1;\nlet if = 2;\nb", (&[no_name()], &look));
+            let [first, second, third] = galley.rows.as_slice() else {
+                panic!("three lines")
+            };
+            assert_eq!(second.glyphs[0].pos.y, first.glyphs[0].pos.y, "as high as in a line without a message");
+            assert_eq!(second.height(), first.height() + look.message, "the message has its room");
+            assert_eq!(third.min_y(), second.max_y(), "the next line stands below the message");
+            assert_eq!(galley.size().y, third.max_y());
+        });
+        h.run_steps(1);
+    }
+
     #[test]
     fn what_is_wrong_is_underlined_above_its_message() {
         let mut h = egui_kittest::Harness::new_ui(|ui| {
-            let fault = Fault {
-                at: Some(TextPlace { line: 2, column: 5 }),
-                message: "no name".to_owned(),
-                is_error: true,
-            };
             let (look, mut coloured) = (Look::of(ui), Coloured::default());
-            let galley = coloured.galley(ui, "let a = 1;\nlet if = 2;\nb", (&[fault], &look));
+            let galley = coloured.galley(ui, "let a = 1;\nlet if = 2;\nb", (&[no_name()], &look));
             let rows = Rows {
                 galley,
                 at: pos2(20.0, 10.0),

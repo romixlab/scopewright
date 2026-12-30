@@ -37,7 +37,7 @@ pub fn outline(ctx: &Context, filmed: &Filmed) {
         .is_some_and(|at| filmed.place.expand(NEAR).contains(at) && !filmed.place.contains(at));
     let is_lit = light(ctx, (filmed.clip, false), near);
     let width = if is_lit { t.stroke.thick } else { t.stroke.medium };
-    let area = Area::new(Id::new(("sw_video_ui.outline", filmed.clip.0)).with(ctx.viewport_id()));
+    let area = Area::new(Id::unique(("sw_video_ui.outline", filmed.clip.0)).with(ctx.viewport_id()));
     area.order(Order::Foreground)
         .interactable(false)
         .fixed_pos(Pos2::ZERO)

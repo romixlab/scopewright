@@ -408,8 +408,10 @@ pub(crate) mod tests {
                 *answer = Some(given);
             }
         };
-        let mut h = Harness::builder().with_size(egui::vec2(480.0, 640.0)).build_ui_state(draw, (report, None));
-        ve_theme::setup(&h.ctx);
+        let mut h = Harness::builder()
+            .with_context_setup(ve_theme::setup)
+            .with_size(egui::vec2(480.0, 640.0))
+            .build_ui_state(draw, (report, None));
         h.run();
         h
     }

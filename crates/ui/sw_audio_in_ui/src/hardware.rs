@@ -6,7 +6,7 @@
 
 use crate::look::{self, row};
 use crate::view::Form;
-use egui::{Checkbox, DragValue, TextEdit, Ui, WidgetType};
+use egui::{Checkbox, DragValue, Role, TextEdit, Ui};
 use eventfull_audio_in::{CHANNEL_NOTE_MAX, ChannelSetupOwned, Format, Gain, InputKind, SetupOwned};
 use sw_audio_in::{Act, Card};
 use ve_theme::segments::{Segment, Segments};
@@ -216,12 +216,12 @@ fn knob_level(ui: &mut Ui, title: &str, gain: &mut Option<Gain>, off: Option<&st
     row(ui, "Knob at", |ui| {
         let mut known = gain.is_some();
         let check = ui.add_enabled(off.is_none(), Checkbox::without_text(&mut known));
-        look::name(&check, WidgetType::Checkbox, &format!("{title}: knob known in dB"));
+        look::name(&check, Role::CheckBox, &format!("{title}: knob known in dB"));
         let tip = Tip::new("Knob known").text("Whether you know the knob's gain in decibels (dB). Else write its position in the note.");
         let check = tip.off_because(off).show(check);
         let mut level = gain.map_or(0.0, |gain| gain.get());
         let drag = ui.add_enabled(known && off.is_none(), DragValue::new(&mut level).suffix(" dB").speed(0.5));
-        look::name(&drag, WidgetType::DragValue, &format!("{title}: knob, dB"));
+        look::name(&drag, Role::SpinButton, &format!("{title}: knob, dB"));
         let why = off.or((!known).then_some("the gain is not known. Tick the box first."));
         let drag = Tip::new("Knob").text("The gain the knob stands at, in decibels (dB)").off_because(why).show(drag);
         *gain = if known { Gain::try_new(level).ok().or(*gain) } else { None };
@@ -240,7 +240,7 @@ fn note(ui: &mut Ui, title: &str, text: &mut String, off: Option<&str>) -> Edit 
             .char_limit(CHANNEL_NOTE_MAX)
             .hint_text(NOTE_HINT);
         let field = ui.add_enabled(off.is_none(), field);
-        look::name(&field, WidgetType::TextEdit, &format!("{title}: note"));
+        look::name(&field, Role::TextInput, &format!("{title}: note"));
         let about =
             format!("A note of your own, at most {CHANNEL_NOTE_MAX} bytes. The app cannot read the knob, so write where it stands.");
         let field = Tip::new("Note").text(about).off_because(off).show(field);

@@ -157,7 +157,7 @@ pub fn settings_entries(rate: &RateInfoOwned, running: bool) -> Vec<Offer> {
     entries.push(Offer {
         id: REMOVE.to_owned(),
         label: "Remove rate".to_owned(),
-        hover: "Stops counting and takes its lane off the timeline; Analyse ▸ Rate on the events counts them again".to_owned(),
+        hover: "Stops counting and takes its lane off the timeline; Analyse › Rate on the events counts them again".to_owned(),
         off: None,
         menu: Vec::new(),
         checked: None,

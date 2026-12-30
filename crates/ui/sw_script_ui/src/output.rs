@@ -2,7 +2,7 @@
 
 use crate::left;
 use crate::view::{LINES_MAX, ScriptAsk, ScriptView};
-use egui::{Label, ProgressBar, RichText, ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{Label, ProgressBar, RichText, Role, ScrollArea, Ui, WidgetInfo};
 use sw_describe::count;
 use sw_script_api::{OutputLineOwned, RunProgress, ScriptRunOwned, ScriptRunStateOwned};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
@@ -98,7 +98,7 @@ fn bar(ui: &mut Ui, progress: &RunProgress) {
     let part = if of == 0 { 0.0 } else { (done as f64 / of as f64).clamp(0.0, 1.0) };
     let says = format!("{done} of {of}");
     let bar = ui.add(ProgressBar::new(part as f32).text(says.as_str()));
-    bar.widget_info(|| WidgetInfo::labeled(WidgetType::ProgressIndicator, true, format!("Progress: {says}")));
+    bar.widget_info(|| WidgetInfo::labeled(Role::ProgressIndicator, true, format!("Progress: {says}")));
     Tip::new("Progress")
         .value(says.as_str())
         .text("How far the script says it is, by `progress(done, of)`")

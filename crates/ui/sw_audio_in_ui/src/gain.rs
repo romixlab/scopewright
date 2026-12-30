@@ -6,7 +6,7 @@
 
 use crate::look::{self, mono, row, toned};
 use crate::view::View;
-use egui::{Slider, Ui, WidgetType};
+use egui::{Role, Slider, Ui};
 use eventfull_audio_in::{Gain, VolumeOwned, VolumeRange};
 use exact_units::Index;
 use sw_audio_in::{Act, Card, words};
@@ -135,7 +135,7 @@ fn slider(ui: &mut Ui, now: Gain, range: VolumeRange, (draft, why): (&mut Draft,
         .custom_formatter(|level, _| with_sign(level))
         .suffix(" dB");
     let response = ui.add_enabled(why.is_none(), slider);
-    look::name(&response, WidgetType::Slider, "Gain");
+    look::name(&response, Role::Slider, "Gain");
     let place = if range.hardware {
         "The device's own gain"
     } else {

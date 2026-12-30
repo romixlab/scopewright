@@ -6,7 +6,7 @@ use self::scale::{Scale, Widths};
 use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
 use crate::verdict::{Channel, Heard, db, hold, is_off};
-use egui::{Align, Align2, Layout, Rect, Response, Sense, Stroke, Ui, WidgetInfo, WidgetType, pos2, vec2};
+use egui::{Align, Align2, Layout, Rect, Response, Role, Sense, Stroke, Ui, WidgetInfo, pos2, vec2};
 use sw_api::sw_session_api::{ChannelReadingOwned, InputScaleOwned, SourceInfoOwned, SourceTakesOwned, TAKE_CHANNELS_OFF_MAX};
 use sw_settings::RecordSettings;
 use ve_theme::props::Checkbox;
@@ -389,7 +389,7 @@ impl Row<'_> {
     fn describe_bar(&self, look: &Look, response: Response) {
         let name = self.name();
         response.widget_info(|| {
-            let mut info = WidgetInfo::labeled(WidgetType::ProgressIndicator, true, format!("Level of {name}"));
+            let mut info = WidgetInfo::labeled(Role::ProgressIndicator, true, format!("Level of {name}"));
             info.value = look.level.map(|level| f64::from(level.average));
             info
         });
@@ -401,7 +401,7 @@ impl Row<'_> {
             Some(_) => format!("{} {}", look.number, self.scale.unit()),
             None => look.number.clone(),
         };
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &shown));
+        response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &shown));
         Tip::new(self.name()).text(self.scale.number_tip()).foot(self.silence(look)).show(response);
     }
 

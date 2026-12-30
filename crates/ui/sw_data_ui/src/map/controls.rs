@@ -2,7 +2,7 @@
 
 use super::{Choices, Way, axis_of, words};
 use crate::rows;
-use egui::{Button, FontSelection, Popup, ScrollArea, Slider, TextWrapMode, Ui, WidgetInfo, WidgetType};
+use egui::{Button, FontSelection, Popup, Role, ScrollArea, Slider, TextWrapMode, Ui, WidgetInfo};
 use eventfull_dataset::{Axis, GridSource, Parts, PlaceIndex};
 use eventfull_dataset_view::{BlockShown, ColourFit, Fraction, HeldPlace, MapSpec, Scale, Shown};
 use eventfull_view::heatmap::ColourMap;
@@ -68,7 +68,7 @@ pub(crate) fn opens_to<R>(
     let button = Button::new(format!("{name}: {text}"));
     let button = ui.add_enabled(off.is_none(), button);
     button.widget_info(|| {
-        let mut info = WidgetInfo::labeled(WidgetType::Button, off.is_none(), name);
+        let mut info = WidgetInfo::labeled(Role::Button, off.is_none(), name);
         info.current_text_value = Some(text.to_owned());
         info
     });

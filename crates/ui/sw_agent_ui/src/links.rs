@@ -45,7 +45,7 @@ fn clicks<T>(ctx: &egui::Context, with: impl FnOnce(&mut Clicks) -> T) -> T {
 /// Runs `with` on the clicks kept in `ctx`.
 #[cfg(not(target_arch = "wasm32"))]
 fn on_shared<T>(ctx: &egui::Context, with: impl FnOnce(&mut Clicks) -> T) -> T {
-    let id = egui::Id::new("sw_agent_ui::link_clicks");
+    let id = egui::Id::unique("sw_agent_ui::link_clicks");
     let shared = ctx.data_mut(|data| data.get_temp_mut_or_default::<Arc<Mutex<Clicks>>>(id).clone());
     let mut clicks = shared.lock().unwrap_or_else(PoisonError::into_inner);
     with(&mut clicks)

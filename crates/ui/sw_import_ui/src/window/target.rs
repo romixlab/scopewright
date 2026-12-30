@@ -322,6 +322,6 @@ fn condition(ui: &mut Ui, (at, typed): (usize, &mut Typed)) -> (bool, bool) {
     Tip::new(kind).text(about).show(ui.muted_label(kind));
     let remove = ActionButton::new("Remove", format!("Takes condition {place} out of the list"));
     let remove = ui.add(remove);
-    super::controls::name(&remove, egui::WidgetType::Button, &format!("Remove condition {place}"));
+    super::controls::name(&remove, egui::Role::Button, &format!("Remove condition {place}"));
     (is_changed, remove.clicked())
 }

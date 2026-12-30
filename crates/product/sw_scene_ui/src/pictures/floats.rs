@@ -60,14 +60,14 @@ mod tests {
 
     fn float(name: &str, owner: Option<&str>) -> Float {
         Float {
-            layer: LayerId::new(Order::Foreground, Id::new(name)),
+            layer: LayerId::new(Order::Foreground, Id::unique(name)),
             rect: Rect::from_min_size(pos2(1.0, 1.0), vec2(5.0, 5.0)),
-            owner: owner.map(Id::new),
+            owner: owner.map(Id::unique),
         }
     }
 
     fn floats(seen: &[&str], private: &[&str]) -> Floats {
-        let ids = |names: &[&str]| names.iter().map(Id::new).collect();
+        let ids = |names: &[&str]| names.iter().map(Id::unique).collect();
         Floats {
             layers: vec![float("tile", None).layer],
             seen: ids(seen),
@@ -89,7 +89,7 @@ mod tests {
             float("tile", None),
         ];
         let floats = floats(&["seen"], &["private"]);
-        assert_eq!(owners(&floats, &all), [Some(Id::new("private")), None, None]);
+        assert_eq!(owners(&floats, &all), [Some(Id::unique("private")), None, None]);
     }
 
     #[test]
@@ -101,6 +101,6 @@ mod tests {
     fn a_tile_private_in_one_pass_is_so_in_all() {
         let mut joined = floats(&["tile a"], &[]);
         joined.join(&floats(&[], &["tile a"]));
-        assert_eq!(owners(&joined, &[float("a", Some("tile a"))]), [Some(Id::new("tile a"))]);
+        assert_eq!(owners(&joined, &[float("a", Some("tile a"))]), [Some(Id::unique("tile a"))]);
     }
 }

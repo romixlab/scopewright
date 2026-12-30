@@ -92,7 +92,7 @@ fn wave_ui(ui: &mut Ui, wave: &ExportWaveOwned) {
     let theme = Tokens::of_ui(ui);
     let name = wave.name.as_str();
     let (rect, response) = ui.allocate_exact_size(vec2(ui.available_width(), WAVE_HEIGHT), Sense::hover());
-    response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Image, true, format!("Waveform of {name}")));
+    response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Image, true, format!("Waveform of {name}")));
     let painter = ui.painter_at(rect);
     painter.rect_filled(rect, theme.radius.s, ui.visuals().extreme_bg_color);
     let step = rect.width() / wave.points.len().max(1) as f32;

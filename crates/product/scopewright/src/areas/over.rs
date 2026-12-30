@@ -87,7 +87,7 @@ fn was_pressed(ctx: &Context, wanted: Key) -> bool {
 /// Draws the drawing just made with its menu; what the person did with it.
 fn draw_picked(ctx: &Context, picked: &Picked) -> Option<(DrawingId, Did)> {
     let outline = &picked.spot.outline;
-    let mark = ve_picture::Mark::new(Id::new("sw.areas.picked"), outline, "Selection").lit(picked.has_menu);
+    let mark = ve_picture::Mark::new(Id::unique("sw.areas.picked"), outline, "Selection").lit(picked.has_menu);
     let chip = mark.show(ctx, |_, chip| {
         let tip = Tip::new("Your selection").text("A click opens its menu. Esc or a click beside it lets go of it");
         let chip = tip.show(chip.clone());
@@ -116,7 +116,7 @@ fn draw_mark(ctx: &Context, commands: &Commands, mark: &Mark) -> bool {
     let (session, target) = (mark.session, &mark.target);
     let name = format!("{}{}", sw_api::sw_view_api::LINK_PREFIX, mark.link.0);
     let is_lit = sw_timeline_ui::is_pointed(ctx, commands, (session, target));
-    let id = Id::new(("sw.areas.mark", session.0, mark.link.0));
+    let id = Id::unique(("sw.areas.mark", session.0, mark.link.0));
     let shown = ve_picture::Mark::new(id, &mark.spot.outline, &name).lit(is_lit).show(ctx, |_, chip| {
         if chip.hovered() {
             sw_timeline_ui::point_at(ctx, commands, (session, target));
@@ -134,7 +134,7 @@ fn draw_mark(ctx: &Context, commands: &Commands, mark: &Mark) -> bool {
 
 /// Draws the `outline` of the area that waits as `id`; whether the person stopped it.
 fn draw_wait(ctx: &Context, id: WaitId, outline: &Outline) -> bool {
-    let mark = ve_picture::Mark::new(Id::new(("sw.areas.wait", id)), outline, "Waits for an agent");
+    let mark = ve_picture::Mark::new(Id::unique(("sw.areas.wait", id)), outline, "Waits for an agent");
     let shown = mark.show(ctx, |_, chip| {
         let about = "The agent gets a link to this once its prompt is ready. You press Enter. A click opens its menu";
         entry_of(chip, ("Waits for an agent", about), ("Stop waiting", "No agent gets it. The agent's tile stays"))

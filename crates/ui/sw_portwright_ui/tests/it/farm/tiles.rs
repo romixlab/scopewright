@@ -7,7 +7,7 @@ use portwright_api::{Ampere, GuardTrip, PdSource, VbusState};
 use std::sync::Arc;
 use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
-use sw_panel_testkit::shows;
+use sw_panel_testkit::{shows, texts};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
@@ -89,6 +89,14 @@ fn trouble_has_its_word_and_holds_back_what_cannot_be_done() {
     rack.unplug(3);
     rack.until(&mut h, "the loss", |h| word(h, "pw3").starts_with("gone"));
     assert!(is_off(&h, "VBUS of pw3") && is_off(&h, "Cycle pw3") && is_off(&h, "Console of pw3"));
+    // what is off gives a reader of the screen no place: it stands at the right of its tile
+    let tile = h.get_by_role_and_label(Role::CheckBox, "pw3").rect();
+    point(&mut h, egui::pos2(tile.right() - 20.0, tile.top() + 134.0));
+    let shown = texts(&h);
+    assert!(
+        shown.iter().any(|text| text.starts_with("Off: ")),
+        "the control's own tooltip, not the tile's: {shown:?}"
+    );
     click(&mut h, "trouble");
     h.step();
     assert!(h.query_by_role_and_label(Role::CheckBox, "pw0").is_none(), "a live one is not shown");

@@ -333,7 +333,7 @@ pub(super) fn look(window: WindowId, layer: LayerId) -> Look {
 
 /// The name of the look of the film `clip`.
 pub(super) fn look_id(clip: sw_api::sw_picture_api::video::ClipId) -> Id {
-    Id::new(("sw.videos.look", clip.0))
+    Id::unique(("sw.videos.look", clip.0))
 }
 
 #[cfg(test)]

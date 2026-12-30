@@ -2,7 +2,7 @@
 
 use super::reads::METHOD;
 use super::{FamilyView, Member, Mode};
-use egui::{Button, ComboBox, ScrollArea, Ui, WidgetInfo, WidgetType};
+use egui::{Button, ComboBox, Role, ScrollArea, Ui, WidgetInfo};
 use eventfull_dataset::RowCount;
 use ve_theme::props::{Checkbox, Segmented, notice};
 use ve_theme::{ActionButton, Tip, Tone};
@@ -82,7 +82,7 @@ fn difference(view: &FamilyView, ui: &mut Ui, change: &mut Option<Change>) {
             let option = ui.add(Button::selectable(is_it, member.legend.as_str()));
             // The plot's legend has a button of the same text: a person who hears the names tells them apart.
             let heard = format!("Compare to {}", member.legend);
-            option.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, is_it, &heard));
+            option.widget_info(|| WidgetInfo::selected(Role::Button, true, is_it, &heard));
             if option.clicked() {
                 *change = Some(Change::Reference(at));
             }
@@ -120,7 +120,7 @@ fn choice(ui: &mut Ui, (label, about): (&str, &str), (selected, off): (&str, Opt
             .selected_text(selected)
             .show_ui(ui, options)
             .response;
-        list.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, list.enabled(), label));
+        list.widget_info(|| WidgetInfo::labeled(Role::ComboBox, list.enabled(), label));
         list
     });
     Tip::new(label).value(selected).text(about).off_because(off).show(list.inner);

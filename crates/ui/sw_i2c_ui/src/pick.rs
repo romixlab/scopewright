@@ -5,7 +5,7 @@
 use crate::bus::TileBus;
 use crate::chips::file_off;
 use crate::named::name;
-use egui::{Ui, WidgetType};
+use egui::{Role, Ui};
 use sw_api::sw_library_api::{RegmapInfoOwned, RegmapOrigin};
 use sw_i2c::ChipAddress;
 use ve_theme::props::notice;
@@ -167,7 +167,7 @@ fn button(ui: &mut Ui, map: &RegmapInfoOwned, chosen: Option<&str>) -> Option<Ch
     let button = ui.selectable_label(chosen == Some(id), format!("{} ({id})", map.chip.as_str()));
     // two maps can be of one chip
     let label = format!("Map {id}");
-    name(&button, WidgetType::SelectableLabel, &label);
+    name(&button, Role::Button, &label);
     let is_clicked = Tip::new(label).text(about(map)).show(button).clicked();
     is_clicked.then(|| Choice::Map(id.to_owned()))
 }

@@ -39,7 +39,7 @@ pub(crate) const TITLE: &str = "XY view";
 /// What a view without a pair says: why, and what to do.
 const NO_PAIR: &str = "This XY view names no pair of series: it was opened without one, or saved by an earlier version, \
                        which named the pair in a form no longer read. Remove it and open a new one from a series lane's \
-                       menu, Analyse ▸ XY with.";
+                       menu, Analyse › XY with.";
 
 inventory::submit!(WidgetKind {
     kind: XY_VIEW,

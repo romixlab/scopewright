@@ -151,7 +151,6 @@ fn a_real_table_goes_back_to_an_older_version() {
     let tasks = Arc::new(SettledTasks::new());
     let (api, manual) = api_on(tasks.clone());
     let mut h = sw_ui_testkit::settled_with(PAGE, (manual, tasks), DataPanel::ui, DataPanel::new(api.clone()));
-    ve_theme::setup(&h.ctx);
     put(&mut h, &api, &[1.0, 2.0]);
     put(&mut h, &api, &[7.0, 9.0, 8.0]);
     click(&mut h, "gain, 3 rows");

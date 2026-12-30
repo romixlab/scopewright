@@ -5,7 +5,7 @@
 //! - [`versions`], [`log`], [`context`], [`values`]: the parts, each switched on or off as it starts.
 //!
 //! Each part is text the window shows whole. None carries bytes of a type of the app's own: the person could not see
-//! what they say. Nothing here draws or sends: `ve_report` is the format and the sending, `ve_report_ui` the window.
+//! what they say. Nothing here draws or sends: `vhrd_report` is the format and the sending, `ve_report_ui` the window.
 
 mod area;
 mod names;

@@ -121,7 +121,7 @@ pub(crate) fn tell(ctx: &Context, tile: &Of<'_>, saved: impl Fn() -> Option<Valu
     let title = if known.is_some() { tile.title } else { tile.base_title };
     // the tile's own `Ui` is gone: an empty one in its place stands for it, and takes no pointer
     let builder = UiBuilder::new().layer_id(place.layer).max_rect(place.rect);
-    let ui = Ui::new(ctx.clone(), Id::new(("sw.context", place.root)), builder);
+    let ui = Ui::new(ctx.clone(), Id::unique(("sw.context", place.root)), builder);
     ve_picture::tell(&ui, place.rect, drawn_as(holds), |_area| {
         let source = saved().as_ref().and_then(source_of);
         Some(Told::new(kind, title).with_value(OfTile { place, source }))

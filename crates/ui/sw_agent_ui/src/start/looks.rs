@@ -90,14 +90,17 @@ fn asks() -> Look {
 
 /// Takes the picture `name` of `look`, `width` points wide in `theme`, into the `taken` ones.
 fn picture(taken: &mut SnapshotResults, name: &str, (width, theme): (f32, Theme), look: Look) {
-    let mut h = Harness::builder().with_size(vec2(width, 600.0)).wgpu().build_ui_state(
-        |ui, look: &mut Look| {
-            let now = Now { last: look.last.as_ref(), starts: &look.starts };
-            let _asked = look.page.panel(ui, &now, &mut look.is_open);
-        },
-        look,
-    );
-    ve_theme::setup(&h.ctx);
+    let mut h = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(vec2(width, 600.0))
+        .wgpu()
+        .build_ui_state(
+            |ui, look: &mut Look| {
+                let now = Now { last: look.last.as_ref(), starts: &look.starts };
+                let _asked = look.page.panel(ui, &now, &mut look.is_open);
+            },
+            look,
+        );
     h.ctx.set_theme(theme);
     h.run_steps(8);
     h.snapshot_options(name, &snapshot_options());

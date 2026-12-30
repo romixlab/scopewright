@@ -2,7 +2,7 @@
 //! that it may stay on.
 
 use crate::view::{Back, ScriptAsk, ScriptView};
-use egui::{RichText, Ui, WidgetInfo, WidgetType};
+use egui::{RichText, Role, Ui, WidgetInfo};
 use sw_script_api::{LeftOnOwned, ScriptRunOn, ScriptRunOwned};
 use ve_theme::{ActionButton, Tip, UiExt as _};
 
@@ -60,7 +60,7 @@ fn row(ui: &mut Ui, left: &LeftOnOwned) -> Option<ScriptAsk> {
 /// Draws `button`, which a screen reader calls by its `name` and what it is about. Whether it was clicked.
 fn named(ui: &mut Ui, button: ActionButton, (name, left, is_enabled): (&str, &LeftOnOwned, bool)) -> bool {
     let button = ui.add(button);
-    button.widget_info(|| WidgetInfo::labeled(WidgetType::Button, is_enabled, format!("{name} {}", left.path.as_str())));
+    button.widget_info(|| WidgetInfo::labeled(Role::Button, is_enabled, format!("{name} {}", left.path.as_str())));
     button.clicked()
 }
 

@@ -3,7 +3,7 @@
 
 use super::StartPage;
 use super::cards::{left_middle, words_of};
-use egui::{Rect, Sense, Ui, Vec2, WidgetInfo, WidgetType, vec2};
+use egui::{Rect, Role, Sense, Ui, Vec2, WidgetInfo, vec2};
 use ve_theme::icons::{IconImage, ph};
 use ve_theme::{Tip, Tokens, brand_font};
 
@@ -61,7 +61,7 @@ impl StartPage {
         let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
         let (rect, response) = ui.allocate_exact_size(size, Sense::click());
         let label = format!("Folder and PC: {folder} on {pc}");
-        response.widget_info(|| WidgetInfo::selected(WidgetType::Button, true, is_open, label.as_str()));
+        response.widget_info(|| WidgetInfo::selected(Role::Button, true, is_open, label.as_str()));
         if ui.is_rect_visible(rect) {
             let ground = if response.hovered() {
                 colors.hover

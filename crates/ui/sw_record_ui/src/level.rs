@@ -1,7 +1,7 @@
 //! The level of a microphone and the choice of one, for a voice outside a recording, such as that of a film (PLAT-82).
 
 use crate::meter;
-use egui::{ComboBox, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, Ui, WidgetInfo};
 use ve_theme::Tip;
 use ww_si::Percent;
 
@@ -19,7 +19,7 @@ const NO_CARD: &str = "No sound card";
 pub fn level_bar(ui: &mut Ui, level: Percent<u8>, name: &str) {
     let bar = meter::voice(ui, level);
     bar.widget_info(|| {
-        let mut info = WidgetInfo::labeled(WidgetType::ProgressIndicator, true, format!("Level of {name}"));
+        let mut info = WidgetInfo::labeled(egui::Role::ProgressIndicator, true, format!("Level of {name}"));
         info.value = Some(f64::from(level.get()));
         info
     });
@@ -42,7 +42,7 @@ pub fn card_choice(ui: &mut Ui, cards: &[(String, String)], picked: &mut Option<
     });
     let choice = choice.inner.response;
     choice.widget_info(|| {
-        let mut info = WidgetInfo::labeled(WidgetType::ComboBox, !cards.is_empty(), CARD);
+        let mut info = WidgetInfo::labeled(egui::Role::ComboBox, !cards.is_empty(), CARD);
         info.current_text_value = Some(shown.to_owned());
         info
     });
@@ -65,8 +65,10 @@ mod tests {
 
     fn choice(cards: Vec<(String, String)>) -> Harness<'static, Option<String>> {
         let draw = move |ui: &mut Ui, picked: &mut Option<String>| card_choice(ui, &cards, picked);
-        let mut h = Harness::builder().with_size(egui::vec2(300.0, 200.0)).build_ui_state(draw, None);
-        ve_theme::setup(&h.ctx);
+        let mut h = Harness::builder()
+            .with_context_setup(ve_theme::setup)
+            .with_size(egui::vec2(300.0, 200.0))
+            .build_ui_state(draw, None);
         h.run_steps(2);
         h
     }
@@ -89,8 +91,9 @@ mod tests {
 
     #[test]
     fn the_level_is_told_to_a_screen_reader() {
-        let mut h = Harness::builder().build_ui(|ui| level_bar(ui, Percent::new(50), "Headset"));
-        ve_theme::setup(&h.ctx);
+        let mut h = Harness::builder()
+            .with_context_setup(ve_theme::setup)
+            .build_ui(|ui| level_bar(ui, Percent::new(50), "Headset"));
         h.run_steps(2);
         let bar = h.get_by_label("Level of Headset");
         assert_eq!(bar.accesskit_node().numeric_value(), Some(50.0));

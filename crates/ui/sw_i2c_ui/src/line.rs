@@ -4,7 +4,7 @@
 use crate::bus::{Ticket, TileBus};
 use crate::draft::{self, Draft, Kind, Limits};
 use crate::named;
-use egui::{Align, Button, Layout, TextEdit, Ui, WidgetType, vec2};
+use egui::{Align, Button, Layout, Role, TextEdit, Ui, vec2};
 use sw_api::sw_library_api::I2cTransactionOwned;
 use sw_i2c::control::{BusAnswer, BusRequest};
 use sw_i2c::text::bytes_text;
@@ -162,7 +162,7 @@ impl OneLine {
             Some(Came::Failed(why)) => (why.clone(), colors.crit, "It did not get to the chip"),
         };
         let label = ui.colored_label(color, &text);
-        named::name(&label, WidgetType::Label, &format!("Answer: {text}"));
+        named::name(&label, Role::Label, &format!("Answer: {text}"));
         Tip::new("Answer").text(about).show(label);
     }
 }
@@ -171,7 +171,7 @@ impl OneLine {
 fn field(ui: &mut Ui, text: &mut String, (name, hint, about): (&str, &str, &str), width: f32, why: Option<&str>) {
     let edit = TextEdit::singleline(text).hint_text(hint).min_size(vec2(width, 0.0)).desired_width(width);
     let edit = ui.add_enabled(why.is_none(), edit);
-    named::name(&edit, WidgetType::TextEdit, &format!("{name} of the transaction"));
+    named::name(&edit, Role::TextInput, &format!("{name} of the transaction"));
     Tip::new(name).text(about).off_because(why).show(edit);
 }
 

@@ -269,7 +269,7 @@ pub fn take(ctx: &egui::Context) {
     let own = WindowId::of(ctx);
     let across = Across::of(ctx);
     let sent: Vec<Sent> = across.with(|Post(post)| post.extract_if(.., |sent| sent.window == own).collect());
-    let key = Id::new(("sw.pictures.taking", ctx.viewport_id()));
+    let key = Id::unique(("sw.pictures.taking", ctx.viewport_id()));
     let taking: Arc<Mutex<Vec<Taking>>> = ctx.data_mut(|data| data.get_temp_mut_or_default::<Arc<Mutex<Vec<Taking>>>>(key).clone());
     let Ok(mut taking) = taking.lock() else { return };
     if sent.is_empty() && taking.is_empty() {
@@ -314,7 +314,7 @@ impl Here<'_> {
                 return None;
             }
         };
-        let look = Id::new(("sw.picture", ticket));
+        let look = Id::unique(("sw.picture", ticket));
         look_at(self.ctx, look, aim.look());
         Some(Taking { sent, aim, ticket, look })
     }

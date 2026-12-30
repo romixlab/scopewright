@@ -3,7 +3,7 @@
 
 use crate::tile::{self, Choice};
 use crate::view::{OLD, ScriptAsk, ScriptView};
-use egui::{Key, TextEdit, Ui, WidgetInfo, WidgetType};
+use egui::{Key, Role, TextEdit, Ui, WidgetInfo};
 use sw_script_api::{SCRIPT_NAME_MAX, ScriptInfoOwned};
 use ve_theme::icons::ph;
 use ve_theme::{ActionButton, Tip};
@@ -90,7 +90,7 @@ fn menu(ui: &mut Ui, view: &ScriptView, (scripts, is_waiting): (&[ScriptInfoOwne
         }
         choice
     });
-    menu.response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, MENU));
+    menu.response.widget_info(|| WidgetInfo::labeled(Role::Button, true, MENU));
     Tip::new(name)
         .text("The script this tile shows. Click for another one of the project or a new one. A text not saved is kept.")
         .show(menu.response);
@@ -100,7 +100,7 @@ fn menu(ui: &mut Ui, view: &ScriptView, (scripts, is_waiting): (&[ScriptInfoOwne
 /// The field of the new `name`. Once the person is done: the name, or `None` when the old one stays.
 fn rename(ui: &mut Ui, name: &mut String, waiting: Option<&'static str>) -> Option<Option<String>> {
     let field = ui.add(TextEdit::singleline(name).char_limit(SCRIPT_NAME_MAX).desired_width(ui.spacing().text_edit_width));
-    field.widget_info(|| WidgetInfo::labeled(WidgetType::TextEdit, true, NAME));
+    field.widget_info(|| WidgetInfo::labeled(Role::TextInput, true, NAME));
     let is_entered = field.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
     Tip::new(NAME)
         .text("No other script of the project may have it. A / makes a folder: bench/sweep")

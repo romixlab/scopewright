@@ -117,7 +117,7 @@ impl RecipePanel {
             ui.muted_label("What the steps found is from before the last change. Try them again.");
         }
         let before = self.before_opened();
-        let (panel, steps) = (ui.id().with("recipe-steps"), self.draft.steps.len());
+        let (panel, steps) = (ui.scope_id().with("recipe-steps"), self.draft.steps.len());
         let modules = self.in_use.as_ref().map_or(&[][..], |(_, modules)| modules);
         let mut did = None;
         for (at, step) in self.draft.steps.iter_mut().enumerate() {

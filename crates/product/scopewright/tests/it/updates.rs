@@ -213,19 +213,23 @@ fn recording(session: &Session) {
 /// `session` records.
 fn bar(fake: &Arc<Fake>, session: &Session, relaunch: &Relaunch, size: egui::Vec2) -> Harness<'static, Updates> {
     let updates = Updates::new(fake.clone(), UpdatesRead::default(), relaunch.clone(), session.commands().clone());
-    let mut h = Harness::builder().with_size(size).with_theme(Theme::Dark).wgpu().build_ui_state(
-        |ui, u: &mut Updates| {
-            let bg = ve_theme::Tokens::of(ui.ctx(), Theme::Dark).colors.bg;
-            ui.painter().rect_filled(ui.ctx().viewport_rect(), 0.0, bg);
-            let brand = Brand::new("Scopewright", &INFO);
-            TopBar::new(&brand, &TopBarSettings::default())
-                .desktop(Desktop::Tiling)
-                .badge_extra(u.badge(ui.ctx()))
-                .show(ui);
-        },
-        updates.now_unix(NOW),
-    );
-    ve_theme::setup(&h.ctx);
+    let mut h = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(size)
+        .with_theme(Theme::Dark)
+        .wgpu()
+        .build_ui_state(
+            |ui, u: &mut Updates| {
+                let bg = ve_theme::Tokens::of(ui.ctx(), Theme::Dark).colors.bg;
+                ui.painter().rect_filled(ui.ctx().viewport_rect(), 0.0, bg);
+                let brand = Brand::new("Scopewright", &INFO);
+                TopBar::new(&brand, &TopBarSettings::default())
+                    .desktop(Desktop::Tiling)
+                    .badge_extra(u.badge(ui.ctx()))
+                    .show(ui);
+            },
+            updates.now_unix(NOW),
+        );
     // the part beside the badge takes its width in the frame after it was drawn
     h.run_steps(4);
     h

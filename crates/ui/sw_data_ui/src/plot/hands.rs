@@ -3,7 +3,7 @@
 use super::edit::{AxisName, Change};
 use super::menu;
 use crate::open::DraggedColumn;
-use egui::{DragAndDrop, Id, Rect, Response, Sense, Stroke, StrokeKind, Ui, WidgetInfo, WidgetType};
+use egui::{DragAndDrop, Id, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo};
 use eventfull_dataset::Columns;
 use eventfull_dataset_view::{Across, PlotSpec};
 use sw_api::sw_api_types::DataRefOwned;
@@ -22,7 +22,7 @@ impl Strips {
                 AxisName::Bottom => Rect::from_x_y_ranges(area.x_range(), area.bottom()..=room.bottom()),
             };
             let strip = ui.interact(rect, id.with(axis.title()), Sense::hover());
-            strip.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, axis.title()));
+            strip.widget_info(|| WidgetInfo::labeled(Role::Unknown, true, axis.title()));
             let does = "Drag to stretch it, turn the wheel to zoom, double-click to fit. A column's head can be dropped here.";
             (axis, Tip::new(axis.title()).text(does).show(strip))
         }))

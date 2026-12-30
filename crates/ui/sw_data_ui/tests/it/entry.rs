@@ -152,7 +152,6 @@ impl Project {
             panel.ui(ui);
         };
         let mut h = sw_ui_testkit::settled_with(PAGE, (manual, tasks), frame, panel);
-        ve_theme::setup(&h.ctx);
         h.run_steps(8);
         h
     }

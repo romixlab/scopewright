@@ -41,7 +41,6 @@ fn panel(bench: &Bench) -> Harness<'static, Tile> {
         if *is_shown { panel.ui(ui) } else { panel.poll(ui.ctx()) }
     };
     let mut h = sw_ui_testkit::settled_with(TALL, (manual, bench.tasks.clone()), app, (shown, true));
-    ve_theme::setup(&h.ctx);
     h.run_steps(2);
     seen(bench, &mut h, "the inputs are read", |h| h.query_by_label(RECORD).is_some());
     h

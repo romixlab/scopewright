@@ -98,7 +98,11 @@ fn sweep() -> ImportPreviewOwned {
 
 fn open_in(theme: Theme, source: ImportSource) -> Open {
     let state = State { window: ImportWindow::new(source), wishes: Vec::new() };
-    let builder = Harness::builder().with_size(vec2(1000.0, 1700.0)).with_theme(theme).wgpu();
+    let builder = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(vec2(1000.0, 1700.0))
+        .with_theme(theme)
+        .wgpu();
     let mut h = builder.build_ui_state(
         |ui, state: &mut State| {
             let wish = state.window.show(ui.ctx());
@@ -106,7 +110,6 @@ fn open_in(theme: Theme, source: ImportSource) -> Open {
         },
         state,
     );
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }

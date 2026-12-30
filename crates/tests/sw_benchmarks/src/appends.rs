@@ -123,7 +123,7 @@ fn window(commands: Commands) -> Harness<'static, Window> {
             }
             calls.settle();
             window.panel.logic(&window.cx);
-            window.panel.ui(ui, &window.cx, egui::Id::new("timeline"));
+            window.panel.ui(ui, &window.cx, egui::Id::unique("timeline"));
             calls.settle();
         },
         state,

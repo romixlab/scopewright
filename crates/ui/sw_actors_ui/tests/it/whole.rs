@@ -86,6 +86,7 @@ fn a_long_call_can_be_read_to_its_end_before_it_is_approved() {
     let down = egui::vec2(0.0, -10_000.0);
     h.step();
     h.event(egui::Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: egui::MouseWheelUnit::Point,
         delta: down,
         phase: egui::TouchPhase::Move,

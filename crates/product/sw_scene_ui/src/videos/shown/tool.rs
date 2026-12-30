@@ -56,7 +56,7 @@ pub fn tool(ui: &mut Ui) {
 }
 
 fn button_id(ctx: &Context) -> Id {
-    Id::new("sw.videos.button").with(ctx.viewport_id())
+    Id::unique("sw.videos.button").with(ctx.viewport_id())
 }
 
 /// Draws the films' part of the window `ctx` draws, after its tiles, and follows the film tool there. `commands` are those
@@ -277,7 +277,7 @@ fn running_of_person(commands: &Commands) -> Option<ClipId> {
 /// What a click in the window `ctx` draws films: the lanes of its project by their heads, and each of its tiles. What
 /// floats comes first.
 fn targets(ctx: &Context, commands: &Commands) -> Vec<Target> {
-    let (key, screen) = (Id::new("sw.videos.lanes").with(ctx.viewport_id()), ctx.content_rect());
+    let (key, screen) = (Id::unique("sw.videos.lanes").with(ctx.viewport_id()), ctx.content_rect());
     let own = commands.focused();
     // what was asked in the last frame; a lane of another project than the one the window calls for is not found there
     let timelines = looked(ctx, key).into_iter().filter(|timeline| timeline.project == own);

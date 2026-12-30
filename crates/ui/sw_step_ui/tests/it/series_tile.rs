@@ -34,7 +34,6 @@ fn panel(commands: &Commands, tasks: &Arc<SettledTasks>, paths: &[&str]) -> Harn
     let tables = paths.iter().map(|path| at(path).path).collect();
     let panel = SeriesPanel::new(commands.caller().promises(runtime), || vec![own()], tables);
     let mut h = sw_ui_testkit::settled_with(TALL, (manual, Arc::clone(tasks)), |panel: &mut SeriesPanel, ui| panel.ui(ui), panel);
-    ve_theme::setup(&h.ctx);
     h.run_steps(FRAMES);
     h
 }
@@ -125,7 +124,6 @@ fn a_summary_is_run_again_as_it_was_asked_for() {
     let (runtime, manual) = Runtime::manual(Wake::None, Settings::default());
     let panel = panel_of((&commands, &tasks), runtime, || vec![own()], SUMMARY);
     let mut h = sw_ui_testkit::settled_with(TALL, (manual, tasks), |panel: &mut RecipePanel, ui| panel.ui(ui), panel);
-    ve_theme::setup(&h.ctx);
     h.run_steps(FRAMES);
     assert!(has(&h, "Runs on 3 tables"), "a run on each, not the steps on one");
     assert!(has(&h, &format!("Recipe: {RECIPE}")));

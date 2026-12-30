@@ -52,7 +52,7 @@ impl ToolMenu {
     /// films the whole window, which is off for the reason `off`.
     pub fn show(&mut self, ctx: &Context, ears: &Ears<'_>, (beside, off): (Option<Rect>, Option<&str>)) -> bool {
         let t = Tokens::of(ctx, ctx.theme());
-        let area = Area::new(Id::new("sw_video_ui.menu").with(ctx.viewport_id()))
+        let area = Area::new(Id::unique("sw_video_ui.menu").with(ctx.viewport_id()))
             .order(Order::Foreground)
             .constrain(true);
         let area = match beside {

@@ -3,13 +3,12 @@
 use crate::view::Fault;
 use crate::words::{byte_of, index_of};
 use egui::text::CharRange;
-use std::ops::Range;
 use sw_script_api::TextPlace;
 
 /// Where a fault is in the text.
 pub(super) struct Spot {
-    /// The bytes of its line, with the end of the line.
-    pub(super) line: Range<usize>,
+    /// Its line, from 1.
+    pub(super) line: u32,
     /// The characters that are underlined.
     pub(super) under: CharRange,
     pub(super) is_error: bool,
@@ -24,7 +23,6 @@ impl Spot {
         let start = byte_of(text, first);
         let rest = &text[start..];
         let length = rest.find('\n').unwrap_or(rest.len());
-        let line = start..(start + length + 1).min(text.len());
         let letters = &rest[..length];
         let before = usize::try_from(at.column).ok()?.saturating_sub(1);
         let is_name = |c: &char| c.is_alphanumeric() || *c == '_';
@@ -36,7 +34,7 @@ impl Spot {
         } else {
             first + before..first + before + long
         };
-        Some(Self { line, under, is_error: fault.is_error })
+        Some(Self { line: at.line, under, is_error: fault.is_error })
     }
 }
 

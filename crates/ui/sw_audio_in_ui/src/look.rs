@@ -1,13 +1,13 @@
 //! What the parts share: rows of a name and its value, a label in a tone, names for screen readers and tests.
 
-use egui::{Response, RichText, Ui, WidgetInfo, WidgetType};
+use egui::{Response, RichText, Role, Ui, WidgetInfo};
 use ve_theme::{Tokens, Tone};
 
 /// Width of the names in a fold's rows, in points.
 pub(crate) const NAME_WIDTH: f32 = 92.0;
 
 /// Names the control `response` `name` for screen readers and tests.
-pub(crate) fn name(response: &Response, kind: WidgetType, name: &str) {
+pub(crate) fn name(response: &Response, kind: Role, name: &str) {
     response.widget_info(|| WidgetInfo::labeled(kind, response.enabled(), name));
 }
 

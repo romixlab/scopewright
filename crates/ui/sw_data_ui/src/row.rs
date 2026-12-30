@@ -3,7 +3,7 @@
 use crate::acts::Act;
 use crate::list::{Draw, Kind};
 use crate::picks::Way;
-use egui::{Align, Color32, FontId, Layout, Rect, Response, RichText, Sense, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
+use egui::{Align, Color32, FontId, Layout, Rect, Response, RichText, Role, Sense, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use sw_api::sw_api_types::DataPathOwned;
 use ve_theme::icons::{IconImage, ph};
 use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
@@ -81,7 +81,7 @@ pub(crate) fn head(ui: &mut Ui, head: &Head<'_>, plus: Option<(Act, ActionButton
         });
     });
     let named = format!("{}, {holds}", head.title);
-    response.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, head.is_open, &named));
+    response.widget_info(|| WidgetInfo::selected(Role::DisclosureTriangle, true, head.is_open, &named));
     let does = if head.is_open {
         "Click to fold it"
     } else {
@@ -149,7 +149,7 @@ pub(crate) fn lines(ui: &mut Ui, lines: &[Line], draw: &Draw<'_>) -> Option<Clic
 /// Draws `line` in `rect`: its sign, its name cut to the room, then its marks and its fact at the right.
 fn entry(ui: &Ui, rect: Rect, line: &Line, is_picked: bool) -> Response {
     let tokens = Tokens::of_ui(ui);
-    let response = ui.interact(rect, ui.id().with(line.path.0.as_str()), Sense::click());
+    let response = ui.interact(rect, ui.scope_id().with(line.path.0.as_str()), Sense::click());
     let fill = if is_picked {
         tokens.colors.selection
     } else if response.hovered() {
@@ -200,7 +200,7 @@ fn entry(ui: &Ui, rect: Rect, line: &Line, is_picked: bool) -> Response {
 fn say(response: Response, line: &Line, is_picked: bool) -> Response {
     let words = line.marks.iter().map(|mark| mark.word);
     let named = [line.name.as_str(), line.fact.as_str()].into_iter().chain(words).collect::<Vec<_>>().join(", ");
-    response.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, is_picked, &named));
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, is_picked, &named));
     let mut text = String::from(
         "Click to see where it came from; double-click to open it. Ctrl+click picks one more, Shift+click all up to it: \
          Run a step takes several tables.",

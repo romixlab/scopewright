@@ -3,7 +3,7 @@
 //! egui's own scroll area counts in points of 32 bits: at the end of 2 GiB of bytes, rows would jump by many at once.
 //! Here the place is the number of the first row in view.
 
-use egui::{EventFilter, Key, Modifiers, Rect, Response, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, WidgetType, pos2, vec2};
+use egui::{EventFilter, Key, Modifiers, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, UiBuilder, WidgetInfo, pos2, vec2};
 use ve_theme::{Tip, Tokens, shows_focus};
 use ww_si::units::{Char, Row};
 use ww_si::{Count, Index};
@@ -69,8 +69,8 @@ pub(super) fn asked_step(ui: &Ui, area: &Response) -> Option<Step> {
 /// The room of a view that takes keys, called `name` for a screen reader. Call it before what is drawn in `room`, so
 /// that this lies on top and gets its clicks.
 pub(super) fn key_area(ui: &Ui, room: Rect, name: &str) -> Response {
-    let area = ui.interact(room, ui.id().with("keys"), Sense::click());
-    area.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, name));
+    let area = ui.interact(room, ui.scope_id().with("keys"), Sense::click());
+    area.widget_info(|| WidgetInfo::labeled(Role::Unknown, true, name));
     if shows_focus(&area) {
         let t = Tokens::of_ui(ui);
         let ring = Stroke::new(t.stroke.thin, t.colors.focus);
@@ -221,8 +221,8 @@ impl Strip {
         if free <= 0.0 {
             return;
         }
-        let bar = ui.interact(track, ui.id().with("bar"), Sense::drag());
-        bar.widget_info(|| WidgetInfo::labeled(WidgetType::ScrollBar, true, "Place in the file"));
+        let bar = ui.interact(track, ui.scope_id().with("bar"), Sense::drag());
+        bar.widget_info(|| WidgetInfo::labeled(Role::ScrollBar, true, "Place in the file"));
         if let Some(pointer) = bar.interact_pointer_pos() {
             let part = ((pointer.y - track.top() - long / 2.0) / free).clamp(0.0, 1.0);
             self.top = Index::new(((f64::from(part) * last as f64).round() as u64).min(last));

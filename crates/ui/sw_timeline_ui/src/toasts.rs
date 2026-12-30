@@ -37,7 +37,7 @@ struct Toasts(Vec<Toast>);
 
 /// The id of the area of a window's toasts, and of the pass they were last drawn in.
 fn id(ctx: &Context) -> Id {
-    Id::new("not-computed-toasts").with(ctx.viewport_id())
+    Id::unique("not-computed-toasts").with(ctx.viewport_id())
 }
 
 /// Whether this pass of the window of `ctx` drew the toasts already, for another timeline.

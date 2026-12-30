@@ -7,7 +7,7 @@ use crate::level::Draw;
 use crate::outcome;
 use crate::request::Ask;
 use crate::state::{Last, Op};
-use egui::{Button, Id, Label, Ui, WidgetType};
+use egui::{Button, Id, Label, Role, Ui};
 use sw_tree::{Form, Path};
 use ve_theme::{Tip, UiExt as _};
 use ww_self::{ApiBundleOwned, ApiItemOwned, ArgumentOwned, TypeOwned};
@@ -84,7 +84,7 @@ pub(crate) fn method(
         .text(format!("Call {} on the device with these arguments; its answer shows after =", item.ident))
         .off_because(why)
         .show(call);
-    label::name(&call, WidgetType::Button, &format!("Call {named}"));
+    label::name(&call, Role::Button, &format!("Call {named}"));
     if call.clicked()
         && let Ok(form) = form
     {
