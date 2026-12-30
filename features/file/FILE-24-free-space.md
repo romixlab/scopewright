@@ -21,6 +21,9 @@ related: [FILE-2, FILE-4, PLAT-8, DATA-11]
 - Done: `session.project.delete_off_timeline` saves the project, deletes these files and writes the project file again
   without them. It answers how many files went and how much smaller the project is. An agent is asked, as for every
   command that loses data.
+- Done: the deletion takes the `list` that `off_timeline` answered. With another file off the timeline by then, also during
+  the save, nothing is deleted. The question about an agent names the files, their count and their size.
+- Done: what fails after the files are gone is told beside what was freed, as `untidied`.
 - Done: only files known to come from an import are deleted. A recording, a made track, a clip, a result of an analysis,
   a run named by a path and an import under way stay.
 - Done: it is refused in words: a recording, an import or another job runs, a script fills a track, the project has no

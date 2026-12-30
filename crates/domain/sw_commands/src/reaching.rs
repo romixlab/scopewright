@@ -23,8 +23,11 @@ const LOSING: [&str; 4] = [
     "session.discard_untitled",
     "updates.restart",
     sw_recording::firmware::UPDATING,
-    crate::freeing::DELETE,
+    FREEING,
 ];
+
+/// The command that deletes the files taken off the timeline.
+pub(crate) const FREEING: &str = "session.project.delete_off_timeline";
 
 /// The command that closes a project with nothing unsaved: it ends a recording that runs there.
 pub(crate) const CLOSING: &str = "session.project.close";

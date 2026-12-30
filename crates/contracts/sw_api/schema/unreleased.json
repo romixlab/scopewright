@@ -4108,15 +4108,21 @@
       }
     },
     "session.project.delete_off_timeline": {
-      "description": "Deletes the files that `off_timeline` lists for good and gives their space on the disk back (FILE-24): no undo or redo brings one back. Saves the project first, then writes its file again without them, which needs as much free space as the project takes. What the timeline shows stays as it is, and a crash leaves the project whole. Refused for a project without a file or open read-only, while a recording, an import or another job runs, while a script fills a track, and with too little room on the disk.",
+      "description": "Deletes the files that `off_timeline` lists for good and gives their space on the disk back (FILE-24): no undo or redo brings one back. Saves the project first, then writes its file again without them, which needs as much free space as the project takes. What the timeline shows stays as it is, and a crash leaves the project whole. Refused when the files are no longer those of `seen`, the `list` that `off_timeline` answered: look again then. Refused too for a project without a file or open read-only, while a recording, an import or another job runs, while a script fills a track, and with too little room on the disk.",
       "effects": [
         "destructive"
       ],
       "arguments": {
         "additionalProperties": false,
         "type": "object",
-        "properties": {},
-        "required": []
+        "properties": {
+          "seen": {
+            "$ref": "#/$defs/OffListId"
+          }
+        },
+        "required": [
+          "seen"
+        ]
       },
       "result": {
         "oneOf": [
@@ -26414,6 +26420,19 @@
           "x-quantity": "fixed",
           "x-unit": "B",
           "x-storage": "u64"
+        },
+        "untidied": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 256,
+              "description": "At most 256 bytes of UTF-8."
+            }
+          ],
+          "description": "What failed once the files were gone: the project may still list them until its next save. None when all went well."
         }
       },
       "required": [
@@ -30887,9 +30906,32 @@
       "description": "A file taken off the timeline.",
       "title": "OffFile"
     },
+    "OffListId": {
+      "anyOf": [
+        {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740992
+        },
+        {
+          "type": "string",
+          "pattern": "^-?[0-9]+$"
+        }
+      ],
+      "description": "Names one list of files off the timeline: another file, or one that an undo no longer brings back, gives another. Below 2^53, so that a client which reads numbers as floats sends back the same. An integer from 0 to 18446744073709551615: a number up to ±2^53, a decimal string beyond.",
+      "x-range": [
+        "0",
+        "18446744073709551615"
+      ],
+      "title": "OffListId"
+    },
     "OffTimeline": {
       "type": "object",
       "properties": {
+        "list": {
+          "$ref": "#/$defs/OffListId",
+          "description": "Names this list, those past `files` too, for the deletion of what it names."
+        },
         "files": {
           "type": "array",
           "items": {
@@ -30927,6 +30969,7 @@
         }
       },
       "required": [
+        "list",
         "files",
         "count",
         "bytes"

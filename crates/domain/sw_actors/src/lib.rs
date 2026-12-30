@@ -29,8 +29,8 @@ mod watch;
 pub use approvals::{Settled, Waiter};
 pub use call::{ArgsShown, Call, Rights};
 pub use data::{
-    DataCall, DataFrom, DataReason, DataRules, asks, is_decided, is_settled, makers, question, quoted, removes, replaces_each,
-    replaces_result, takes_in,
+    DataCall, DataFrom, DataReason, DataRules, asks, deletes_files, is_decided, is_settled, makers, question, quoted, removes,
+    replaces_each, replaces_result, takes_in,
 };
 pub use far::FarText;
 pub use kept::is_guarded;

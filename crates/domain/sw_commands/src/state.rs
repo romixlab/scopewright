@@ -134,6 +134,9 @@ pub struct Session {
     /// What the file system of its data last told of the space left (REC-1).
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) disk: Mutex<Option<crate::disk::Answered>>,
+    /// Whether the store closes as soon as files are deleted from it, for a test of what fails then ([crate::freeing]).
+    #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
+    pub(crate) closes_after_freeing: AtomicBool,
     /// The record of the session: see [record_of].
     pub(crate) record: [u8; 16],
     /// The name `session.new` gave it, shown while its project is untitled.
@@ -247,6 +250,8 @@ impl Session {
             spilling: crate::spilling::Moving::default(),
             #[cfg(not(target_arch = "wasm32"))]
             saving: crate::spilling::Moving::default(),
+            #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
+            closes_after_freeing: AtomicBool::new(false),
             #[cfg(not(target_arch = "wasm32"))]
             takes: sw_recording::sound_take::Takes::default(),
             #[cfg(not(target_arch = "wasm32"))]

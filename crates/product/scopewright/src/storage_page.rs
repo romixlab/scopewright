@@ -4,8 +4,9 @@
 //! The project is asked only while the page is drawn, and again when it changes. The deletion is the command
 //! `session.project.delete_off_timeline`, so an agent does the same; the button asks once and says what is lost.
 
+use core::time::Duration;
 use egui::{Context, Ui};
-use sw_api::sw_session_api::{ChangeKind, Freed, OffFileOwned, OffTimelineOwned, Project as _, Session as _};
+use sw_api::sw_session_api::{ChangeKind, FreedOwned, OffFileOwned, OffListId, OffTimelineOwned, Project as _, Session as _};
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::actions::Action;
 use ve_basics::calls::Feed;
@@ -55,7 +56,7 @@ pub(crate) struct StoragePage {
     found: Option<OffTimelineOwned>,
     /// Why the last read failed.
     unread: Option<String>,
-    deleting: Option<Promise<Freed, Failed>>,
+    deleting: Option<Promise<FreedOwned, Failed>>,
     /// What the last deletion came to.
     last: Option<Result<String, String>>,
 }
@@ -103,9 +104,11 @@ impl StoragePage {
         let answer = deleting.take();
         self.deleting = None;
         self.last = answer.map(|answer| match answer {
-            Ok(freed) => Ok(deleted_text(freed)),
+            Ok(freed) => Ok(deleted_text(&freed)),
             Err(error) => Err(format!("Not deleted: {error}")),
         });
+        // a refusal may say that the list is another one
+        self.reads.read_within(ctx, Duration::ZERO);
     }
 
     /// Declares the page on the Settings window.
@@ -148,31 +151,37 @@ impl StoragePage {
             (None, None) => None,
         };
         let asked = ui.horizontal_wrapped(|ui| {
-            ConfirmButton::new(PAGE, "Delete them for good…", "Takes the data of these files out of the project; it asks first")
-                .question(format!(
-                    "Delete {} for good? Their undo is lost: no undo or redo brings them back. The project is saved first.",
-                    files_text(count)
-                ))
-                .confirm("Delete for good", "Saves the project, then writes its file again without them")
-                .disabled_because(why_off.clone())
-                .show(ui)
+            // a question about one list goes when the list changes
+            ConfirmButton::new(
+                (PAGE, found.list),
+                "Delete them for good…",
+                "Takes the data of these files out of the project; it asks first",
+            )
+            .question(format!(
+                "Delete {} for good? Their undo is lost: no undo or redo brings them back. The project is saved first.",
+                files_text(count)
+            ))
+            .confirm("Delete for good", "Saves the project, then writes its file again without them")
+            .disabled_because(why_off.clone())
+            .show(ui)
         });
         if let Some(why) = why_off {
             ui.muted_label(format!("Off now: {why}."));
         }
         sw_panels::outcome(ui, self.last.as_ref());
+        let list = found.list;
         if asked.inner.confirmed {
-            self.delete();
+            self.delete(list);
         }
     }
 
-    /// Sends the deletion.
-    fn delete(&mut self) {
+    /// Sends the deletion of the files of the list `seen`.
+    fn delete(&mut self, seen: OffListId) {
         self.last = None;
         self.deleting = Some(sw_panels::run(
             &self.api,
             Spec::command("session.project.delete_off_timeline"),
-            |caller| async move { Ok(caller.session().project().delete_off_timeline(&caller.cx()).await?) },
+            move |caller| async move { Ok(caller.session().project().delete_off_timeline(&caller.cx(), seen).await?) },
         ));
     }
 }
@@ -223,11 +232,15 @@ fn row(ui: &mut Ui, file: &OffFileOwned) {
 }
 
 /// What a deletion came to. The file written again may take as much as the files deleted did.
-fn deleted_text(freed: Freed) -> String {
+fn deleted_text(freed: &FreedOwned) -> String {
     let files = files_text(freed.files.get());
-    match freed.bytes.get() {
+    let came_to = match freed.bytes.get() {
         0 => format!("Deleted {files}: the project did not get smaller."),
         bytes => format!("Deleted {files}: the project is {} smaller.", bytes_text(bytes)),
+    };
+    match &freed.untidied {
+        None => came_to,
+        Some(why) => format!("{came_to} The project could not be tidied after that: {}. Save it again.", why.as_str()),
     }
 }
 
@@ -236,5 +249,26 @@ fn files_text(count: u32) -> String {
         "1 file".to_owned()
     } else {
         format!("{count} files")
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{FreedOwned, deleted_text};
+    use ww_api::prelude::MaxLen;
+    use ww_si::Count;
+
+    #[test]
+    fn what_failed_after_the_deletion_is_no_failure_of_it() {
+        let freed = |bytes, why: Option<&str>| FreedOwned {
+            files: Count::new(2),
+            bytes: Count::new(bytes),
+            untidied: why.map(|why| MaxLen::new(why.to_owned()).expect("short")),
+        };
+        assert_eq!(deleted_text(&freed(0, None)), "Deleted 2 files: the project did not get smaller.");
+        assert_eq!(
+            deleted_text(&freed(3 << 20, Some("the disk is full"))),
+            "Deleted 2 files: the project is 3.0 MiB smaller. The project could not be tidied after that: the disk is full. Save it again."
+        );
     }
 }

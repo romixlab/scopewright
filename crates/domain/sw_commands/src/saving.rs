@@ -148,7 +148,7 @@ pub(crate) fn busy() -> CallError<SessionError> {
 
 /// Whether the job of the command `path` runs alone: it moves the session's store or writes its file again.
 fn runs_alone(path: &str) -> bool {
-    [SAVE, SAVE_AS, crate::freeing::DELETE].contains(&path)
+    [SAVE, SAVE_AS, crate::reaching::FREEING].contains(&path)
 }
 
 /// Starts the job of `command` for `actor`; refused while a save runs.

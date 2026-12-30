@@ -246,6 +246,20 @@ pub fn replaces_each(entries: &[&str]) -> String {
     format!("wants to replace {}: you put in or changed at least one of them", first_of(entries))
 }
 
+/// What a call asks that deletes `count` files taken off the timeline, which take `size`, to stand after the name of who
+/// asks; `names` are those known, the largest first.
+#[must_use]
+pub fn deletes_files((count, size): (usize, &str), names: &[&str]) -> String {
+    let files = if count == 1 { "1 file" } else { &format!("{count} files") };
+    let unnamed = match (count.saturating_sub(names.len()), names) {
+        (0, _) => String::new(),
+        (all, []) => format!("{all} without a name"),
+        (some, _) => format!(", {some} without a name"),
+    };
+    let names = if names.is_empty() { String::new() } else { first_of(names) };
+    format!("wants to delete {files} taken off the timeline for good ({size}): {names}{unnamed}. No undo brings them back")
+}
+
 /// The first of `entries` by their names, and how many more there are.
 fn first_of(entries: &[&str]) -> String {
     let shown: Vec<String> = entries.iter().take(BESIDE_SHOWN_MAX).map(|path| legible(path)).collect();
@@ -306,4 +320,19 @@ fn written_out(text: impl Iterator<Item = char>) -> String {
         }
     }
     out
+}
+
+#[cfg(test)]
+mod tests {
+    use super::deletes_files;
+
+    #[test]
+    fn a_deletion_names_the_files_and_counts_those_without_a_name() {
+        assert_eq!(
+            deletes_files((1, "2.0 MiB"), &["door.wav"]),
+            "wants to delete 1 file taken off the timeline for good (2.0 MiB): \"door.wav\". No undo brings them back"
+        );
+        assert!(deletes_files((3, "2.0 MiB"), &["a.wav", "b.wav"]).contains("(2.0 MiB): \"a.wav\", \"b.wav\", 1 without a name. "));
+        assert!(deletes_files((2, "2.0 MiB"), &[]).contains("(2.0 MiB): 2 without a name. "));
+    }
 }

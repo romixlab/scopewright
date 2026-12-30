@@ -79,13 +79,14 @@ impl Tapes {
     }
 
     /// Lets go of `runs`, which were deleted for good: no tape lists them any more, and the item of a tape that held nothing
-    /// else goes.
+    /// else goes. The session lets go of them also where the project cannot be written.
     ///
     /// # Errors
     ///
     /// [TapeError::Capture] or [TapeError::Encode] when an item cannot be put. A project opened again leaves out a run
     /// that is gone, so the items may be put later.
     pub fn forget_off(&mut self, runs: &[RunId]) -> Result<(), TapeError> {
+        let mut emptied = Vec::new();
         for off in &mut self.off {
             let held = off.runs.len();
             off.runs.retain(|run| !runs.contains(&run.id()));
@@ -95,11 +96,14 @@ impl Tapes {
             off.stored = false;
             if let Some(shown) = self.tapes.iter_mut().find(|tape| tape.id() == off.id()) {
                 shown.stored = false;
-            } else if let Some(item) = off.item().filter(|_| off.runs.is_empty()) {
-                crate::item::delete(&self.captures, item).map_err(TapeError::Capture)?;
+            } else if off.runs.is_empty() {
+                emptied.extend(off.item());
             }
         }
         self.off.retain(|tape| !tape.runs.is_empty());
+        for item in emptied {
+            crate::item::delete(&self.captures, item).map_err(TapeError::Capture)?;
+        }
         self.put_tapes()
     }
 }

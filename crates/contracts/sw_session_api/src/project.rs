@@ -62,10 +62,11 @@ pub trait ProjectApi {
     /// Deletes the files that `off_timeline` lists for good and gives their space on the disk back (FILE-24): no undo or
     /// redo brings one back. Saves the project first, then writes its file again without them, which needs as much free
     /// space as the project takes. What the timeline shows stays as it is, and a crash leaves the project whole. Refused
+    /// when the files are no longer those of `seen`, the `list` that `off_timeline` answered: look again then. Refused too
     /// for a project without a file or open read-only, while a recording, an import or another job runs, while a script
     /// fills a track, and with too little room on the disk.
     #[effect(destructive)]
-    fn delete_off_timeline() -> Result<Freed, SessionError>;
+    fn delete_off_timeline(seen: OffListId) -> Result<Freed<'i>, SessionError>;
 }
 
 /// Most files [OffTimeline] names.
@@ -74,9 +75,16 @@ pub const OFF_FILES_MAX: usize = 256;
 /// Longest reason why files off the timeline cannot be deleted now, in bytes.
 pub const OFF_WHY_MAX: usize = 64;
 
+/// Names one list of files off the timeline: another file, or one that an undo no longer brings back, gives another. Below
+/// 2^53, so that a client which reads numbers as floats sends back the same.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq, Hash))]
+pub struct OffListId(pub u64);
+
 /// The files taken off the timeline whose bytes the project still holds.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct OffTimeline<'i> {
+    /// Names this list, those past `files` too, for the deletion of what it names.
+    pub list: OffListId,
     /// The largest of them, that one first.
     pub files: MaxLen<RefVec<'i, OffFile<'i>>, OFF_FILES_MAX>,
     /// How many there are, those past `files` too.
@@ -101,13 +109,18 @@ pub struct OffFile<'i> {
 /// Longest name of a file off the timeline, in bytes; a longer one is cut.
 pub const OFF_NAME_MAX: usize = 256;
 
+/// Longest reason why the project could not be tidied after a deletion, in bytes; a longer one is cut.
+pub const FREED_WHY_MAX: usize = 256;
+
 /// What a deletion freed.
-#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq))]
-pub struct Freed {
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
+pub struct Freed<'i> {
     /// The files deleted.
     pub files: Count<Entry, u32>,
     /// The bytes the project got smaller by on the disk.
     pub bytes: Count<Byte, u64>,
+    /// What failed once the files were gone: the project may still list them until its next save. None when all went well.
+    pub untidied: Option<MaxLen<&'i str, FREED_WHY_MAX>>,
 }
 
 /// Longest reason the space left on a disk is not known, in bytes.
