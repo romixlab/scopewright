@@ -1,6 +1,15 @@
 # sw_net_ui
 
-Network panels: the packet list, the detail tree, flows.
+The Packets panel: a capture's packets by a filter, one of them as a tree and as bytes.
 
-Layer `ui`. Not written yet: the crate map (`crates.toml` at the root) reserves its name, its layer and its
-dependencies.
+Layer `ui`. The panel is a widget of the kind `packets`, opened on the frames track of a capture. It reads through the
+`net` commands, so an agent sees the same.
+
+| Module | Holds |
+|---|---|
+| `widget` | The panel in a tile: its kind, what a layout saves |
+| `panel` | What is asked and shown, a frame of the panel |
+| `model` | One read of the session: the packets asked for and the one selected |
+| `list` | The packets, a row each |
+| `tree` | The fields of the selected packet |
+| `bytes` | Its bytes, those of the selected field marked |
