@@ -1,6 +1,6 @@
 //! The spectrogram of a series track (TL-10): its settings, and what `session.analyses.list` lists of it.
 
-use crate::JobId;
+use crate::{FFT_MAX, FFT_MIN, JobId, SpectrumWindow};
 use sw_api_types::{TimeRange, TrackRef};
 use ww_api::prelude::*;
 use ww_si::Count;
@@ -8,26 +8,6 @@ use ww_si::units::Sample;
 
 /// Most spectrograms a session keeps: a part per run of each analysed lane (TL-244).
 pub const SPECTROGRAMS_MAX: usize = 64;
-/// Fewest points of a spectrogram's FFT.
-pub const FFT_MIN: Count<Sample, u32> = Count::new(64);
-/// Most points of a spectrogram's FFT.
-pub const FFT_MAX: Count<Sample, u32> = Count::new(8_388_608);
-
-/// The window each frame of a spectrogram is weighed by.
-#[derive_shrink_wrap(
-    borrowed,
-    owned(feature = "std"),
-    derive(Debug, Clone, Copy, PartialEq, Eq, Hash),
-    ww_repr = u4
-)]
-pub enum SpectrumWindow {
-    /// Every coefficient 1: the narrowest peaks, sidelobes at -13 dB.
-    Rectangular,
-    /// Hann: sidelobes at -31 dB.
-    Hann,
-    /// Four-term Blackman-Harris: wider peaks, sidelobes under -92 dB.
-    BlackmanHarris,
-}
 
 /// What computes a spectrogram's time steps.
 #[derive_shrink_wrap(

@@ -15,6 +15,7 @@ use crate::FilePathOwned;
 use crate::{FilePath, JobId, SessionError, SpectrumWindow};
 #[cfg(feature = "std")]
 use sw_api_types::DataPathOwned;
+pub use sw_api_types::ExportRefused;
 use sw_api_types::{DataPath, TimeRange, TrackId, TrackRef};
 pub use sw_items::export::EXPORT_SETTINGS_MAX;
 use ww_api::prelude::*;
@@ -422,59 +423,6 @@ pub struct ExportPreview<'i> {
     /// The settings of a layer that are not taken, as this version does not know them: the layer below counts.
     pub dropped: MaxLen<RefVec<'i, ExportUnfit<'i>>, EXPORT_DROPPED_MAX>,
 }
-
-/// Why an export was refused.
-#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = unib32, display)]
-pub enum ExportRefused {
-    /// No such format: `session.exports.formats` lists them.
-    UnknownFormat,
-    /// This version does not know what is to be exported.
-    UnknownKind,
-    /// The settings are no JSON object of settings groups, or one is too long.
-    Settings,
-    /// The format does not write this with these settings: `session.exports.preview` says why.
-    Unfit,
-    /// An FFT has a power of two of points, from {min} to {max}.
-    Fft {
-        /// The fewest.
-        min: Count<Sample, u32>,
-        /// The most.
-        max: Count<Sample, u32>,
-    },
-    /// The span holds too little of the series for a spectrum: {min} samples in a row at least.
-    TooShort {
-        /// The fewest samples.
-        min: Count<Sample, u32>,
-    },
-    /// The runs in the span have different sample rates, or one real samples and another complex: take a span of one.
-    MixedRates,
-    /// The series has no channel {channel}.
-    NoChannel {
-        /// The channel asked for, counted from 0.
-        channel: Index<Channel, u16>,
-    },
-    /// The text takes more than {max}: export it to a file.
-    TextTooLong {
-        /// The most.
-        max: Bytes<u32>,
-    },
-    /// The format does not hold what is exported: `session.exports.offers` lists what goes with what.
-    WrongFormat,
-    /// No track is named, or one is not of the kind this export takes.
-    WrongTrack,
-    /// The project has no table at this path: `data.list` lists its tables. A grid and a file are none.
-    NoTable,
-    /// The table does not read: `data.describe` tells more of it.
-    TableUnread,
-    /// The table has more than {max} columns.
-    TooWide {
-        /// The most.
-        max: Count<Entry, u32>,
-    },
-    /// No recipe of steps made this table, or its steps found no number.
-    NoFindings,
-}
-ww_api::api_error!(ExportRefused);
 
 /// The exports of the caller's session.
 #[ww_trait(local = "Exports")]

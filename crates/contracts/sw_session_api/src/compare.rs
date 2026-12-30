@@ -70,30 +70,3 @@ pub struct Comparison<'i> {
     /// The layout of its view, as `set_layout` kept it last.
     pub layout: ViewLayout<'i>,
 }
-
-/// Why a comparison could not be made or changed.
-#[derive_shrink_wrap(
-    borrowed,
-    owned(feature = "std"),
-    derive(Debug, Clone, Copy, PartialEq, Eq),
-    ww_repr = unib32,
-    display
-)]
-pub enum CompareError {
-    /// A comparison takes two projects or more, each once.
-    TooFew,
-    /// The session is no comparison.
-    NotComparison,
-    /// A comparison compares projects, not comparisons.
-    Nested,
-    /// Two of the projects count one clock: one is a copy of the other, or both were saved before sessions had clocks
-    /// of their own.
-    SharedClock,
-    /// A project has no marker among those named, or two markers are of one project.
-    NoMarker,
-    /// The tracks have fewer than two events each to pair, or are of one project.
-    NoFit,
-    /// The layout is no eventfull layout the app reads.
-    NotLayout,
-}
-ww_api::api_error!(CompareError);
