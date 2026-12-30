@@ -1612,6 +1612,7 @@ dependencies = [
  "exact_units",
  "libfuzzer-sys",
  "portwright_api",
+ "sw_can",
  "sw_dbc",
  "sw_decode_api",
  "sw_decode_bq769x2",
@@ -1951,6 +1952,7 @@ dependencies = [
  "sw_view_api",
  "wire_weaver",
  "ww_api",
+ "ww_can_bus",
  "ww_keyed",
 ]
 
@@ -1972,6 +1974,23 @@ dependencies = [
  "sw_view_api",
  "wire_weaver",
  "ww_api",
+]
+
+[[package]]
+name = "sw_can"
+version = "0.37.0-beta.2"
+dependencies = [
+ "inventory",
+ "serde",
+ "sw_capture",
+ "sw_describe",
+ "sw_devices",
+ "sw_items",
+ "toml",
+ "ww_api",
+ "ww_can_bus",
+ "ww_self",
+ "ww_si",
 ]
 
 [[package]]
@@ -2362,6 +2381,7 @@ dependencies = [
  "sw_script_api",
  "wire_weaver",
  "ww_api",
+ "ww_can_bus",
  "ww_si",
 ]
 
