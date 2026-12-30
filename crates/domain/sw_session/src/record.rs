@@ -183,7 +183,7 @@ fn withdraw(captures: &Captures, open: Option<FactRef>, track: TrackId) {
 }
 
 impl Tapes {
-    /// Drops every run no saved tape lists, such as a recording discarded: off its tape, off the timeline and hidden in
+    /// Drops every run no save took, such as a recording discarded: off its tape, off the timeline and hidden in
     /// the store. What it covered shows again, and no result over it shows; its bytes stay until the project is
     /// compacted. Call it once [Self::take_back] took back what moved runs between tapes.
     ///
@@ -193,12 +193,11 @@ impl Tapes {
     pub fn drop_unsaved_runs(&mut self) -> Result<(), TapeError> {
         let state = self.captures().store().project().state();
         let saved: BTreeSet<RunId> = tape_items(&state).iter().flat_map(|(_, tape)| runs_of(tape)).map(|run| run.run).collect();
-        let runs = self.list().iter().flat_map(Tape::runs).map(Run::id);
-        let unsaved: Vec<RunId> = runs.filter(|run| !saved.contains(run)).collect();
+        let is_unsaved = |run: &&Run| run.is_new || !saved.contains(&run.id());
+        let unsaved: Vec<RunId> = self.list().iter().flat_map(Tape::runs).filter(is_unsaved).map(Run::id).collect();
         unsaved.into_iter().try_for_each(|run| self.drop_run(run))?;
         // an import taken back is no change to keep: a run whose undo a save holds stays for its redo
-        let off = self.off.iter().flat_map(Tape::runs).map(Run::id);
-        let off: Vec<RunId> = off.filter(|run| !saved.contains(run)).collect();
+        let off: Vec<RunId> = self.off.iter().flat_map(Tape::runs).filter(is_unsaved).map(Run::id).collect();
         off.into_iter().try_for_each(|run| self.drop_off(run))
     }
 

@@ -5,8 +5,8 @@ use std::collections::BTreeSet;
 use sw_api::sw_api_types::{WidgetRefOwned, WidgetSourceOwned};
 use sw_api::sw_session_api::ChangeKind;
 use sw_api_types::{RunId, TrackRef};
-use sw_capture::Captures;
 use sw_capture::eventfull_store::Store;
+use sw_capture::{Captures, is_taken_off};
 use sw_panels::{Changes, Home};
 use ve_basics::calls::Trigger as _;
 use ve_theme::{Tip, Tone};
@@ -66,9 +66,9 @@ fn moves_tracks(what: &ChangeKind) -> bool {
     matches!(what, ChangeKind::Tapes | ChangeKind::Sources | ChangeKind::Jobs)
 }
 
-/// Whether `store` holds `run` and does not hide it.
+/// Whether `store` holds `run`, and neither hides it nor keeps it off the timeline after an undo.
 fn is_held(store: &Store, run: RunId) -> bool {
-    store.run_state(run).is_some_and(|state| !state.hidden)
+    store.run_state(run).is_some_and(|state| !state.hidden) && !is_taken_off(&store.project().state(), run)
 }
 
 /// Says in place of the content of `view`, which is of `kind` and bound to `source`, that its tracks are `missing`, and

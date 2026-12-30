@@ -1,26 +1,25 @@
-//! Tracks a caller makes and fills on the tapes (SCR-1), and the runs an undo took back.
+//! Tracks a caller makes and fills on the tapes (SCR-1), each run shown by an entry of its maker.
 
 use crate::added::AddedBy;
-use crate::item::item as user_item;
 use crate::items::{Editor, ItemError};
 #[cfg(doc)]
 use crate::made::Unfit;
 use crate::made::{MadeError, MadePayload, MadeRun, MadeSamples, MadeTrack, MadeTracks, NewMade};
 use crate::off;
 use crate::run::{Run, RunKind};
-use crate::stored::{self, Parts};
+use crate::stored;
 use crate::tape_error::TapeError;
 use crate::tapes::{Joins, Tapes, not_shown};
 use logweaver_marks::Text;
 use std::collections::BTreeSet;
-use sw_api_types::eventfull_core::{CallOwned, EditItemsOwned, ItemEditOwned};
-use sw_api_types::{ActorId, EntryRef, RunId, SessionTime, TapeRun, TrackRef};
-use sw_capture::{CaptureError, Captures};
+use sw_api_types::eventfull_core::{CallOwned, ShowPutsOwned};
+use sw_api_types::{ActorId, EntryRef, RunId, SessionTime, TapeRun, TrackId, TrackRef};
+use sw_capture::eventfull_store::{Aborted, PreparedPut};
 use ww_si::Count;
 use ww_si::units::{Byte, Item};
 
-/// Most runs an undo took back that a redo can bring again; the oldest are forgotten.
-const ASIDE_MAX: usize = 64;
+#[cfg(test)]
+mod tests;
 
 impl Tapes {
     /// Makes `tracks` on a new run of the tape `joins` names, as one entry of `by`: only that actor fills them. At most
@@ -43,7 +42,7 @@ impl Tapes {
         let mut capture = self.begin_run(None).map_err(ItemError::Tape)?;
         let made = MadeTracks::add(&mut capture, by.actor, tracks);
         let mut run = Run::written((capture, self.captures().clock().key()), RunKind::Bench, by.now);
-        let ids = match made {
+        let ids: Vec<TrackId> = match made {
             Ok(made) => {
                 let ids = made.tracks.iter().map(MadeTrack::id).collect();
                 run.made = Some(made);
@@ -56,9 +55,10 @@ impl Tapes {
                 return Err(ItemError::Tape(TapeError::Capture(error)));
             }
         };
+        run.is_new = true;
         let at = self.add_run(at, joins, run);
-        self.show_made(at.run);
-        match self.list_made(by, at) {
+        let shown = self.list_made(at).map_err(ItemError::Tape).and_then(|()| self.show_new(by, at.run, &ids));
+        match shown {
             Ok(entry) => Ok(MadeRun { at, tracks: ids, entry }),
             Err(error) => {
                 if let Err(left) = self.drop_run(at.run) {
@@ -69,23 +69,34 @@ impl Tapes {
         }
     }
 
-    /// Puts the item of the tape of `at`, which lists its runs, as an entry of `by`.
-    fn list_made(&mut self, by: Editor<'_>, at: TapeRun) -> Result<EntryRef, ItemError> {
-        let tape = self.tape(at.tape).expect("the run was placed on it");
-        let runs = off::listed(tape.runs(), off::of(&self.off, at.tape), |_| true);
-        let parts = Parts { id: tape.id(), name: tape.name(), gathers: tape.gathers() };
-        let payload = stored::payload_of(parts, &runs).map_err(ItemError::Tape)?;
-        let mut item = tape.item();
-        let entry = self.edit(by, |_, at| {
-            let id = item.or_else(|| at.item_id(0)).ok_or(ItemError::ItemIds)?;
-            item = Some(id);
-            Ok(CallOwned::EditItems(EditItemsOwned { edits: vec![ItemEditOwned::Put(user_item(id, payload))] }))
-        })?;
+    /// Has the project list the run of `at` at once, so that a crash leaves it on its tape: the app puts the item of the
+    /// tape. Where an actor's entry changed that item last, the next save puts it instead: that actor could not undo the
+    /// entry any more.
+    fn list_made(&mut self, at: TapeRun) -> Result<(), TapeError> {
+        let app = self.captures.actor().id;
+        let project = self.captures.store().project();
         let tape = self.tapes.iter_mut().find(|tape| tape.id() == at.tape).expect("the run was placed on it");
-        tape.item = item;
-        // The item is the tape as it is: a save that put it again would keep the actor from undoing the entry.
+        let changed = tape.item().and_then(|item| project.item_version(item));
+        if changed.and_then(|entry| project.actor_of(entry)).is_some_and(|actor| actor != app) {
+            return Ok(());
+        }
+        let runs = off::listed(&tape.runs, off::of(&self.off, tape.id()), |_| true);
+        tape.item = Some(stored::put(&self.captures, tape, &runs)?);
         tape.stored = true;
-        Ok(entry)
+        Ok(())
+    }
+
+    /// Shows `tracks`, all that `run` holds, as an entry of `by`. It touches no item, so a save leaves its undo as it is.
+    /// The tracks show over all of the timeline: their items lie where the caller says, and no other run but a clip holds
+    /// them, so they hide nothing.
+    fn show_new(&mut self, by: Editor<'_>, run: RunId, tracks: &[TrackId]) -> Result<EntryRef, ItemError> {
+        let put = PreparedPut { run, tracks: tracks.to_vec(), range: None, over: Vec::new() };
+        let captures = self.captures();
+        let put = captures.store().prepare_put(captures.actor(), put, Aborted::Refuse);
+        let show = vec![put.map_err(|error| ItemError::Tape(off::refused(error)))?];
+        self.edit(by, |_, _| {
+            Ok(CallOwned::ShowPuts(ShowPutsOwned { show, hide: Vec::new(), items: Vec::new(), paths: Vec::new() }))
+        })
     }
 
     /// The runs of made tracks still open.
@@ -206,28 +217,6 @@ impl Tapes {
         }
     }
 
-    /// Keeps `run`, which no tape's item lists any more, for a redo: closed, off the timeline and hidden in the store.
-    pub(crate) fn set_aside(&mut self, mut run: Run) {
-        if let Err(error) = hide(self.captures(), &mut run) {
-            not_shown(&error);
-        }
-        if self.aside.len() >= ASIDE_MAX {
-            self.aside.remove(0);
-        }
-        self.aside.push(run);
-    }
-
-    /// Takes back the run `run` an undo set aside, shown again in the store; `None` when there is none.
-    pub(crate) fn take_aside(&mut self, run: RunId) -> Option<Run> {
-        let at = self.aside.iter().position(|aside| aside.id() == run)?;
-        let run = self.aside.remove(at);
-        match self.captures().store().restore_run(run.id()) {
-            Ok(()) => self.show_made(run.id()),
-            Err(error) => not_shown(&error.into()),
-        }
-        Some(run)
-    }
-
     /// Shows the stored runs of made tracks nothing shows, as an app before 0.37 left them; a project open to read stays
     /// as it is.
     pub(crate) fn show_unshown(&self) {
@@ -243,20 +232,11 @@ impl Tapes {
 
     /// Shows run `run` of made tracks over all of the timeline: its items lie where the caller says, and no other run
     /// but a clip holds its tracks, so it hides nothing.
-    pub(crate) fn show_made(&self, run: RunId) {
+    fn show_made(&self, run: RunId) {
         if let Err(error) = self.captures().show(run) {
             not_shown(&error);
         }
     }
-}
-
-/// Closes `run` at its last item and hides it in the store.
-fn hide(captures: &Captures, run: &mut Run) -> Result<(), CaptureError> {
-    let end = run.reaches().unwrap_or(run.start());
-    run.close(end)?;
-    captures.unshow(run.id())?;
-    captures.store().delete_run(run.id())?;
-    Ok(())
 }
 
 /// A run of made tracks did not end as it should, because of `error`.

@@ -2,10 +2,11 @@
 //!
 //! Two sorts are files for sure. An undo or a removal keeps a run off the timeline ([crate::off]), and an entry may show it
 //! again. A run dropped for good is hidden in the store: an import cut off, a file on a tape removed, a file removed before
-//! 0.37. Of the hidden runs only those that a file reader wrote count. The tracks and clips an undo took back, the results
-//! of analyses and whatever else the store hides are left alone.
+//! 0.37. Of the hidden runs only those that a file reader wrote count. The made tracks and clips an undo took back, the
+//! results of analyses and whatever else the store hides are left alone.
 
 use crate::import::IMPORT;
+use crate::run::RunKind;
 use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use eventfull_feed_store::StoreRecordings;
@@ -38,7 +39,7 @@ impl Tapes {
             .off
             .iter()
             .flat_map(|tape| &tape.runs)
-            .filter(|run| goes(&run.id()) && is_taken_off(&state, run.id()));
+            .filter(|run| run.kind() == RunKind::File && goes(&run.id()) && is_taken_off(&state, run.id()));
         let kept = kept.map(|run| OffFile {
             run: run.id(),
             file: run.file().map(str::to_owned),
@@ -51,12 +52,8 @@ impl Tapes {
     /// The hidden runs of `state` whose bytes are there and that a file reader wrote.
     fn dropped(&self, state: &ProjectState) -> Vec<RunId> {
         let hidden = state.runs.iter().filter(|(_, run)| run.hidden && !run.removed).map(|(id, _)| *id);
-        hidden.filter(|run| !self.may_redo(*run) && self.is_of_file(*run)).collect()
-    }
-
-    /// Whether a redo of this session brings the hidden `run` back: a track made, or a clip.
-    fn may_redo(&self, run: RunId) -> bool {
-        self.aside.iter().any(|held| held.id() == run) || self.clips.contains_key(&run)
+        // a redo of this session may bring a clip back
+        hidden.filter(|run| !self.clips.contains_key(run) && self.is_of_file(*run)).collect()
     }
 
     /// Whether `run` was written from a file: an import marked it, or its record says what the sound file said of itself.

@@ -8,6 +8,7 @@ use eventfull_core::{
 use eventfull_store::Store;
 use std::collections::BTreeSet;
 use sw_data_api::WallTime;
+use sw_items::script::MADE_DIMENSION;
 use ww_si::Nanos;
 
 /// Most undos and reverts followed to the edit they lead to.
@@ -43,14 +44,31 @@ fn did(store: &Store, at: EntryRef) -> String {
             Some(CallOwned::Undo(undo)) => undo.of,
             Some(CallOwned::Redo(redo)) => redo.of,
             Some(CallOwned::Revert(revert)) => revert.of,
-            Some(call) if is_back => return format!("take back: {}", of_call(&call)),
-            Some(call) => return of_call(&call),
+            Some(call) if is_back => return format!("take back: {}", of_entry(store, &call)),
+            Some(call) => return of_entry(store, &call),
             None => break,
         };
         is_back = true;
         at = of;
     }
     "an earlier change".to_owned()
+}
+
+fn of_entry(store: &Store, call: &CallOwned) -> String {
+    match call {
+        CallOwned::ShowPuts(puts) if shows_made(store, puts) => "add tracks".to_owned(),
+        call => of_call(call),
+    }
+}
+
+/// Whether `puts` show tracks that a script or an agent made, not a file.
+fn shows_made(store: &Store, puts: &ShowPutsOwned) -> bool {
+    let described = puts.show.first().and_then(|put| store.described(put.run).ok());
+    described.is_some_and(|run| {
+        run.tracks
+            .values()
+            .any(|def| def.dimensions.iter().any(|dimension| dimension.name == MADE_DIMENSION))
+    })
 }
 
 fn of_call(call: &CallOwned) -> String {

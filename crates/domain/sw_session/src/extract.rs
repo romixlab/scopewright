@@ -100,8 +100,8 @@ impl Tapes {
     }
 
     /// Puts each run on the tape whose item lists it, after an entry that may have changed the items. A run no item
-    /// lists stays on its tape, except one of made tracks or a clip, which an undo took back (SCR-1). A tape left without
-    /// runs goes from the session.
+    /// lists stays on its tape, except a clip, which an undo took back (SCR-1). A tape left without runs goes
+    /// from the session.
     pub(crate) fn resync(&mut self) {
         let before = self.layout();
         let state = self.captures().store().project().state();
@@ -124,7 +124,7 @@ impl Tapes {
             shell.stored = false;
         }
         tapes.append(&mut shells);
-        self.leave(&mut tapes, pool, &origin);
+        Self::leave(&mut tapes, pool, &origin);
         for tape in tapes.iter().filter(|tape| tape.runs.is_empty()) {
             self.keep_shell(tape);
         }
@@ -139,13 +139,10 @@ impl Tapes {
         }
     }
 
-    /// Puts on `tape` the runs its item `found` lists: out of `pool`, or made tracks and clips an undo took back before.
+    /// Puts on `tape` the runs its item `found` lists: out of `pool`, or clips an undo took back before.
     fn fill(&mut self, tape: &mut Tape, found: &sw_items::tape::TapeOwned, pool: &mut BTreeMap<RunId, Run>) {
         for listed in stored::runs_of(found) {
             if let Some(run) = pool.remove(&listed.run) {
-                tape.runs.push(run);
-            } else if let Some(run) = self.take_aside(listed.run) {
-                tape.stored = false;
                 tape.runs.push(run);
             } else if let Some(run) = self.bring_back_clip(listed.run) {
                 tape.runs.push(run);
@@ -153,22 +150,16 @@ impl Tapes {
         }
     }
 
-    /// Leaves each run of `pool`, which no item lists, on its tape of `tapes`, the one it came from by `origin`. One of
-    /// made tracks goes aside.
+    /// Leaves each run of `pool`, which no item lists, on its tape of `tapes`, the one it came from by `origin`.
     ///
     /// # Panics
     ///
     /// When the tape a run came from is not in `tapes`.
-    fn leave(&mut self, tapes: &mut [Tape], pool: BTreeMap<RunId, Run>, origin: &BTreeMap<RunId, TapeId>) {
+    fn leave(tapes: &mut [Tape], pool: BTreeMap<RunId, Run>, origin: &BTreeMap<RunId, TapeId>) {
         for (id, run) in pool {
             let tape = tapes.iter_mut().find(|tape| Some(tape.id()) == origin.get(&id).copied());
             let tape = tape.expect("a run's tape is kept as a shell");
-            tape.stored = false;
-            if run.made().is_some() {
-                self.set_aside(run);
-            } else {
-                tape.push(run);
-            }
+            tape.push(run);
         }
     }
 

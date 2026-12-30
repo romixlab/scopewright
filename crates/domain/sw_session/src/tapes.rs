@@ -79,8 +79,6 @@ pub struct Tapes {
     unwritten: bool,
     /// Why each stretch this session recorded ended.
     pub(crate) stops: Stops,
-    /// The runs of made tracks an undo took back, closed, for a redo (SCR-1).
-    pub(crate) aside: Vec<Run>,
     /// The clips of this session, those an undo took off the tapes included (SCR-1).
     pub(crate) clips: std::collections::BTreeMap<RunId, crate::tape::ClipRun>,
     /// What scripts and agents added to the session ([Self::count_added], SCR-1).
@@ -117,7 +115,6 @@ impl Tapes {
             unsaved: None,
             unwritten: false,
             stops: Stops::default(),
-            aside: Vec::new(),
             clips: std::collections::BTreeMap::new(),
             added: crate::added::Added::default(),
             off: Vec::new(),
@@ -173,6 +170,9 @@ impl Tapes {
     /// [TapeError] when an item cannot be encoded or the project refuses it; the tapes put before it stay put.
     pub fn store(&mut self) -> Result<(), TapeError> {
         self.put_tapes()?;
+        for run in self.tapes.iter_mut().chain(&mut self.off).flat_map(|tape| &mut tape.runs) {
+            run.is_new = false;
+        }
         self.unsaved = None;
         Ok(())
     }
