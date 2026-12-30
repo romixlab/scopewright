@@ -114,6 +114,24 @@ impl State {
         Ok(())
     }
 
+    /// What counts for the level at `level` now: the time chosen, and what it does without a host.
+    fn choice(&self, level: &[PathId]) -> (Option<HoldTime>, WithoutHost) {
+        let choices = self.choices.borrow();
+        let of = choices.levels.iter().find(|choice| choice.level == level);
+        // of a level it lacks: the choice itself is refused then
+        of.map_or((None, WithoutHost::Stop), |choice| (choice.time, choice.without_host))
+    }
+
+    fn set_time(&self, (level, time): (Vec<PathId>, Option<HoldTime>)) -> Result<(), ChoiceError> {
+        let (_, without_host) = self.choice(&level);
+        self.set_level((level, time, without_host))
+    }
+
+    fn set_without_host(&self, level: Vec<PathId>, without_host: WithoutHost) -> Result<(), ChoiceError> {
+        let (time, _) = self.choice(&level);
+        self.set_level((level, time, without_host))
+    }
+
     fn reset_levels(&self) {
         self.choices.send_modify(|choices| {
             choices.stored = StoreState::Loaded;
@@ -203,6 +221,9 @@ impl BenchByPath {
             ("open_holds", PathOp::Read) => encode(&*state.holds.borrow()),
             ("levels", PathOp::Read) => encode(&*state.choices.borrow()),
             ("set_level", PathOp::Call(args)) => encode(&state.set_level(decode_args(&args)?)),
+            ("set_time", PathOp::Call(args)) => encode(&state.set_time(decode_args(&args)?)),
+            ("stop_without_host", PathOp::Call(args)) => encode(&state.set_without_host(decode_args(&args)?, WithoutHost::Stop)),
+            ("keep_going_without_host", PathOp::Call(args)) => encode(&state.set_without_host(decode_args(&args)?, WithoutHost::KeepGoing)),
             ("reset_levels", PathOp::Call(_)) => {
                 state.reset_levels();
                 Ok(Vec::new())
@@ -233,11 +254,21 @@ fake_device!(FakeBench, BenchByPath, Served, api);
 impl FakeBench {
     /// A bench whose firmware tells its last action alone: it leaves the optional groups of the trait out.
     pub fn without_groups() -> Self {
+        Self::leaving_out(|name| name != "last_action")
+    }
+
+    /// A bench with older firmware: `set_level` takes both parts of a choice at once, and no method takes one alone.
+    pub fn choosing_at_once() -> Self {
+        Self::leaving_out(|name| ["set_time", "stop_without_host", "keep_going_without_host"].contains(&name))
+    }
+
+    /// A bench whose firmware leaves out the items of its lifecycle level that `is_out` names.
+    fn leaving_out(is_out: impl Fn(&str) -> bool) -> Self {
         Self::with_model(|model| {
             let at = |model: &ApiBundleOwned| model.root.items.iter().position(|item| item.ident == "lifecycle");
             let at = at(model).expect("the bench has it");
             let level = model.root.items[at].get_as_level(model).expect("a trait");
-            let ids = level.items.iter().filter(|item| item.ident != "last_action").map(|item| item.id).collect();
+            let ids = level.items.iter().filter(|item| is_out(&item.ident)).map(|item| item.id).collect();
             if let ApiItemKindOwned::Trait { omitted, .. } = &mut model.root.items[at].kind {
                 *omitted = Some(ids);
             }

@@ -189,6 +189,20 @@ fn keep_going_asks_first_and_is_off_where_the_firmware_forbids_it() {
 }
 
 #[test]
+fn a_device_that_takes_both_parts_at_once_keeps_the_other_one() {
+    let bench = Arc::new(FakeBench::choosing_at_once());
+    let mut h = on_card(&bench);
+    type_in(&mut h, "Hold time of supply[1]", "1.5 s", Key::Enter);
+    h.run_steps(4);
+    assert_eq!(bench.chosen()[0], (Some(ms(1_500)), WithoutHost::Stop));
+
+    click_first(&mut h, "keep going");
+    assert_eq!(bench.chosen()[0].1, WithoutHost::Stop, "it waits for the answer");
+    click_first(&mut h, "Send it");
+    assert_eq!(bench.chosen()[0], (Some(ms(1_500)), WithoutHost::KeepGoing), "the time stays");
+}
+
+#[test]
 fn choices_that_cannot_be_read_are_reset_first() {
     let bench = Arc::new(FakeBench::new());
     bench.set_store(StoreState::Unreadable);

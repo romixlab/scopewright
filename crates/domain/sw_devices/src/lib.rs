@@ -47,8 +47,8 @@ pub use fake::FakeHub;
 pub use kept::{KEPT_INPUTS_MAX, KeptInput, KeptInputs, KeptInputsError};
 pub use levels::{ARMED_MAX, Holder, LevelNow, NotRead, PROTECTED_MAX, ProtectedLevel, SafeOutput, Way};
 pub use lifecycle::{
-    End, LAST_ACTION, LEVELS, LastWords, LevelChange, Lifecycle, OPEN_HOLDS, TimeTextError, Went, ago_words, choose, forget_choices,
-    last_words, level_name, lifecycle_item, time_from, time_in_force, time_text,
+    End, LAST_ACTION, LEVELS, LastWords, LevelChange, Lifecycle, OPEN_HOLDS, TimeTextError, Went, ago_words, choose, chooses_apart,
+    forget_choices, last_words, level_name, lifecycle_item, time_from, time_in_force, time_text,
 };
 pub use none::NoDevices;
 pub use page::{PageDevice, Spawn, UNKNOWN_PRODUCT};

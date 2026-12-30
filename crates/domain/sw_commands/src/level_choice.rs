@@ -1,4 +1,6 @@
-//! What a choice for a held level counts as: `set_level` of `ww_lifecycle::LifecycleInfo` (DEV-38).
+//! What a choice for an armed level counts as on a device that has `set_level` of `ww_lifecycle::LifecycleInfo` alone
+//! (DEV-38). Newer firmware has a method for each part of a choice, each with its own effects: nothing is judged there, and
+//! `set_level` counts as declared.
 //!
 //! The method declares `unprotect`, as it can let a level keep going without a host. A choice that stops the level is
 //! none of that: it stores a hold time within the limit of the API's author, so it counts as `persist` alone and
@@ -23,7 +25,7 @@ pub(crate) fn judged<'a>(effects: Effects, at: Option<(&ApiBundleOwned, &[u32])>
     if is_safe { without_unprotect(effects) } else { effects }
 }
 
-/// Whether `path` names the method [SET_LEVEL] in `model`.
+/// Whether `path` names the method [SET_LEVEL] in `model`, of a device without a method for each part of a choice.
 fn is_set_level(model: &ApiBundleOwned, path: &[u32]) -> bool {
     let (krate, name, method) = SET_LEVEL;
     let Some(chain) = model.item_chain(path) else { return false };
@@ -34,7 +36,8 @@ fn is_set_level(model: &ApiBundleOwned, path: &[u32]) -> bool {
         let level = level.get_as_level(model).ok()?;
         trait_of(level, model).ok()
     };
-    item.ident == method && is_of_trait().is_some_and(|of| of.krate == krate && of.name == name)
+    let is_of_trait = item.ident == method && is_of_trait().is_some_and(|of| of.krate == krate && of.name == name);
+    is_of_trait && path.split_last().is_some_and(|(_, level)| !sw_devices::chooses_apart(model, level))
 }
 
 /// Whether the arguments `args` say that the level stops without a host.

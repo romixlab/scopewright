@@ -1,5 +1,8 @@
-//! What a device's levels do without a program (DEV-38): the person alone lets one keep going; a hold time and a stop
-//! follow the grants, as any setting a device keeps.
+//! What a device's levels do without a program (DEV-38): the person alone lets one keep going; how long it waits for a ping
+//! and a stop follow the grants, as any setting a device keeps.
+//!
+//! Most tests choose through `set_level` on older firmware, where the app tells the two apart by the arguments; the last
+//! ones through the methods for one part, where the device's API does.
 
 use crate::Bench;
 use std::sync::Arc;
@@ -27,9 +30,14 @@ struct Levels {
 }
 
 impl Levels {
+    /// A device with older firmware, whose `set_level` takes both parts at once.
     fn new() -> Self {
+        Self::on(FakeBench::choosing_at_once())
+    }
+
+    fn on(device: FakeBench) -> Self {
         let bench = Bench::new();
-        let device = Arc::new(FakeBench::new());
+        let device = Arc::new(device);
         let index = bench.commands.mount("bench0", device.clone()).expect("bench0 is a role");
         Self { bench, device, index }
     }
@@ -49,6 +57,12 @@ impl Levels {
         let api = self.device.api().expect("the fake has a model");
         let [supply, _] = FakeBench::levels(&api);
         self.call(cx, "set_level", encode(&(supply, time, without_host)).expect("the arguments encode"))
+    }
+
+    /// Calls `name`, which takes a level alone, for `supply[1]` as `cx`.
+    fn choose_part(&self, cx: CallContext, name: &str) -> JoinHandle<Result<Vec<u8>, Error>> {
+        let [supply, _] = FakeBench::levels(&self.device.api().expect("the fake has a model"));
+        self.call(cx, name, encode(&supply).expect("the argument encodes"))
     }
 
     /// What counts for `supply[1]`.
@@ -149,4 +163,30 @@ async fn the_persons_panel_asks_about_keep_going_alone() {
     answered.expect("the person answers there");
     keeps.await.expect("the task ends").expect("it runs once answered");
     assert_eq!(levels.supply(), (None, WithoutHost::KeepGoing));
+}
+
+#[tokio::test(start_paused = true)]
+async fn each_part_has_its_own_effects_where_the_device_has_a_method_for_it() {
+    let levels = Levels::on(FakeBench::new());
+    levels.allow_agents_persist().await;
+    let [supply, _] = FakeBench::levels(&levels.device.api().expect("the fake has a model"));
+    let time = encode(&(supply, Some(HALF_SECOND))).expect("the arguments encode");
+    let done = levels.call(Bench::agent(), "set_time", time).await.expect("the task ends");
+    done.expect("a time runs unasked");
+    let done = levels.choose_part(Bench::agent(), "stop_without_host").await.expect("the task ends");
+    done.expect("so does a stop");
+    assert_eq!(levels.supply(), (Some(HALF_SECOND), WithoutHost::Stop));
+
+    let keeps = levels.choose_part(Bench::agent(), "keep_going_without_host").await.expect("the task ends");
+    assert_eq!(keeps.expect_err("refused").kind(), ErrorKind::Denied);
+    assert_eq!(levels.supply(), (Some(HALF_SECOND), WithoutHost::Stop), "nothing changed");
+}
+
+#[tokio::test(start_paused = true)]
+async fn set_level_counts_as_declared_where_the_device_has_a_method_for_each_part() {
+    let levels = Levels::on(FakeBench::new());
+    levels.allow_agents_persist().await;
+    let stops = levels.choose(Bench::agent(), Some(HALF_SECOND), WithoutHost::Stop).await.expect("the task ends");
+    assert_eq!(stops.expect_err("refused").kind(), ErrorKind::Denied);
+    assert_eq!(levels.supply(), (None, WithoutHost::Stop));
 }

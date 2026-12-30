@@ -5,6 +5,7 @@ use crate::levels::{ARM_STATE, ARMED_MAX, armed_mounts};
 use crate::protection::{lifecycle_path, protected_levels};
 use core::fmt;
 use std::collections::BTreeMap;
+use sw_tree::Path;
 use sw_tree::live::{Model, Plan};
 use sw_tree::typed::{Device, Value};
 use wire_weaver::call::{CallError, Error};
@@ -14,7 +15,7 @@ use ww_lifecycle::{
     ChoiceError, Event, HoldTime, LastActionOwned, LevelChoiceOwned, LevelChoicesOwned, OpenHoldOwned, Outcome, PathId, ValueCount,
     WithoutHost,
 };
-use ww_self::ApiBundleOwned;
+use ww_self::{ApiBundleOwned, ApiItemKindOwned};
 use ww_si::units::Item;
 use ww_si::{Count, Millis};
 
@@ -24,8 +25,12 @@ pub const LAST_ACTION: &str = "last_action";
 pub const OPEN_HOLDS: &str = "open_holds";
 /// The property with what counts for each level, which a device may leave out.
 pub const LEVELS: &str = "levels";
-/// The method that chooses for a level.
+/// The method that chooses both parts for a level at once.
 const SET_LEVEL: &str = "set_level";
+/// The methods that choose one part each, which older firmware lacks.
+const SET_TIME: &str = "set_time";
+const STOP_WITHOUT_HOST: &str = "stop_without_host";
+const KEEP_GOING_WITHOUT_HOST: &str = "keep_going_without_host";
 /// The method that forgets every choice.
 const RESET_LEVELS: &str = "reset_levels";
 
@@ -86,13 +91,33 @@ pub enum LevelChange {
     WithoutHost(WithoutHost),
 }
 
-/// Makes `change` to the level `level` of the device whose [Lifecycle] stands at `device`'s path. The device takes both
-/// parts of a choice at once, so the other one is read first: an agent or another program may have changed it.
+/// Whether the lifecycle level at `level` of `model`, by its ids, has a method for each part of a choice. A device with
+/// older firmware takes both parts at once.
+pub fn chooses_apart(model: &ApiBundleOwned, level: &[u32]) -> bool {
+    let chain = model.item_chain(level).unwrap_or_default();
+    let Some((item, _)) = chain.last() else { return false };
+    let ApiItemKindOwned::Trait { omitted, .. } = &item.kind else {
+        return false;
+    };
+    let Ok(items) = item.get_as_level(model).map(|level| &level.items) else {
+        return false;
+    };
+    let omitted = omitted.as_deref().unwrap_or_default();
+    let has = |name: &str| items.iter().any(|item| item.ident == name && !omitted.contains(&item.id));
+    [SET_TIME, STOP_WITHOUT_HOST, KEEP_GOING_WITHOUT_HOST].into_iter().all(has)
+}
+
+/// Makes `change` to the level `level` of the device whose [Lifecycle] stands at `device`'s path. A device that takes both
+/// parts of a choice at once gets the other one as it is now: an agent or another program may have changed it.
 ///
 /// # Errors
 ///
 /// [CallError::Api] with the device's reason when it refuses, the other variants when a call failed on its way.
 pub async fn choose(device: &Device, level: &[PathId], change: LevelChange) -> Result<(), CallError<ChoiceError>> {
+    let ids = Path::parse(device.path(), device.bundle()).map(|path| path.wire());
+    if ids.is_ok_and(|ids| chooses_apart(device.bundle(), &ids)) {
+        return choose_apart(device, level.to_vec(), change).await;
+    }
     let now: LevelChoicesOwned = device.read(&item(device, LEVELS)).await?;
     let of = now
         .levels
@@ -106,6 +131,16 @@ pub async fn choose(device: &Device, level: &[PathId], change: LevelChange) -> R
     device
         .ask::<_, (), ChoiceError>(&item(device, SET_LEVEL), &(level.to_vec(), time, without_host))
         .await
+}
+
+/// Makes `change` alone, through the method for it.
+async fn choose_apart(device: &Device, level: Vec<PathId>, change: LevelChange) -> Result<(), CallError<ChoiceError>> {
+    let name = match change {
+        LevelChange::Time(time) => return device.ask::<_, (), ChoiceError>(&item(device, SET_TIME), &(level, time)).await,
+        LevelChange::WithoutHost(WithoutHost::KeepGoing) => KEEP_GOING_WITHOUT_HOST,
+        LevelChange::WithoutHost(_) => STOP_WITHOUT_HOST,
+    };
+    device.ask::<_, (), ChoiceError>(&item(device, name), &level).await
 }
 
 /// Forgets what was chosen for every level of the device whose [Lifecycle] stands at `device`'s path.
