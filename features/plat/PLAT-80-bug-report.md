@@ -35,5 +35,6 @@ tests:
 - An agent changes its draft at most every 10 s, so that the person can read what is there.
 - An issue saves the file in the data folder's `reports` and shows the folder, then opens GitHub's page.
 - A saved report opens by File, Open, a drop on the window or `scopewright FILE`.
+- The file and its types are the crate `vhrd_report`. A report that an app with `ve_report` saved still opens.
 - Missing: the private send, which waits for its inbox.
 - The server's first instructions tell an agent to offer a filled-in report when the app itself misbehaves.

@@ -426,6 +426,21 @@ fn a_saved_report_is_shown_and_nothing_in_it_can_be_sent() {
     until(&mut h, "why not", |h| h.query_by_label_contains("broken.zip did not open as a report").is_some());
 }
 
+/// A report that an app saved while `ve_report` of vhrd_egui wrote the file.
+#[test]
+fn a_report_of_an_app_on_egui_0_36_opens() {
+    let folder = tempfile::tempdir().expect("a scratch folder");
+    let file = folder.path().join("report-0.36.zip");
+    std::fs::write(&file, include_bytes!("../fixtures/saved/report-0.36.zip")).expect("written");
+    let report = read_file(&file).expect("it reads");
+    assert!(text(part(&report, "words")).contains("The view is empty"));
+    assert!(text(part(&report, "log")).contains("~/bench.wwt"));
+    let mut h = app(&session());
+    h.state().app_mut().open_file(file);
+    until(&mut h, "the old report", |h| h.query_by_label_contains("From outside").is_some());
+    assert!(texts(&h).contains("The view is empty"));
+}
+
 #[test]
 fn a_crash_starts_a_report_with_its_note() {
     let mut h = app(&session());

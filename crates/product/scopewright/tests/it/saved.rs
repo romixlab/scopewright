@@ -134,3 +134,27 @@ fn a_setting_that_does_not_read_costs_only_itself() {
     assert!(told > 0, "the person is told");
     assert!(now.0.values().any(|text| text.contains("night")), "a newer version's setting is kept");
 }
+
+/// What a scopewright on egui 0.36 left when it quit: a tile in a window of its own, the panel on the right open and the
+/// light theme. All of it opens on the egui of this version.
+#[test]
+fn what_an_app_on_egui_0_36_saved_opens() {
+    let text = include_str!("../fixtures/saved/egui-0.36.json");
+    let storage: BTreeMap<String, String> = serde_json::from_str(text).expect("a map of keys to texts");
+    let memory: egui::Memory = eframe::get_value(&MemStorage(storage.clone().into_iter().collect()), "egui").expect("egui's memory reads");
+    assert_eq!(memory.options.theme_preference, egui::ThemePreference::Light);
+
+    let mut h = start(storage.clone());
+    h.ctx.memory_mut(|now| *now = memory);
+    h.run_steps(4);
+    assert_eq!(h.ctx.theme(), egui::Theme::Light);
+    let now = save(&mut h);
+    assert!(!now.0.contains_key(UNREAD), "something did not read");
+    let json = |text: &str| serde_json::from_str::<Value>(text).expect("JSON");
+    let mut old = json(&storage[DESKS]);
+    // a start is on a new empty session, and the timeline moves to it
+    let timeline = &mut old["desks"]["session 1"]["session"]["widgets"]["slots"][0]["widget"];
+    timeline.as_object_mut().expect("the timeline").remove("places");
+    holds(&json(&now.0[DESKS])["desks"], &old["desks"], "desks");
+    holds(&json(&now.0["ve_shell"]), &json(&storage["ve_shell"]), "the look");
+}
