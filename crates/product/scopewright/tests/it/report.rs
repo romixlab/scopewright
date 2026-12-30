@@ -21,24 +21,25 @@ use ve_launch::crash::{CrashNote, Ended};
 use ve_report_ui::PICTURE;
 use ve_update::{CrashNotice, REPORT, Relaunch};
 use vhrd_report::{App, Body, Report, UtcSeconds, read_file};
-use wire_weaver::call::{BoxFuture, CallError};
+use wire_weaver::call::{BoxFuture, CallError, ErrorKind};
 use wire_weaver::{CallContext, ConnectionId};
 
 use crate::keep::{texts, until, while_drawn};
 use crate::lasso::{App as Window, lasso};
 use crate::open::Answers;
+use crate::report_send::{CREATED, FakeInbox, RECEIPT};
 use crate::settled::TestSession;
 use crate::ui::{BUILD, app_on, rail_button};
 
 /// The buttons of the ways out.
 const ISSUE: &str = "Open a GitHub issue";
-const SAVE: &str = "Save as a file…";
-const SEND: &str = "Send privately";
+pub(crate) const SAVE: &str = "Save as a file…";
+pub(crate) const SEND: &str = "Send privately";
 const CLOSE: &str = "Close the report";
 /// The head of the window's text.
 const INTRO: &str = "These parts, and nothing else, are in the report.";
 /// Frames in which a change has been on the screen long enough to leave: at least two seconds.
-const LOOKED_AT: usize = 140;
+pub(crate) const LOOKED_AT: usize = 140;
 
 /// Frames after which an agent may change its draft again: at least ten seconds.
 const AGENT_WAITS: usize = 610;
@@ -68,22 +69,22 @@ fn facts() -> ReportFacts {
 }
 
 /// The app over `session` with the facts of a test.
-fn app(session: &TestSession) -> Window {
+pub(crate) fn app(session: &TestSession) -> Window {
     let h = app_on(session.clone());
     h.state().app_mut().use_report_facts(facts);
     h
 }
 
-fn session() -> TestSession {
+pub(crate) fn session() -> TestSession {
     TestSession::on_clock("roman", [1; 16], Arc::new(crate::agents::StillClock))
 }
 
-fn is_open(h: &Window) -> bool {
+pub(crate) fn is_open(h: &Window) -> bool {
     h.query_by_label_contains(INTRO).is_some()
 }
 
 /// Opens the report as the person does: Help, Report a bug.
-fn open(h: &mut Window) {
+pub(crate) fn open(h: &mut Window) {
     rail_button(h, "Help").click();
     h.run_steps(3);
     h.get_by_label_contains("Report a bug…").click();
@@ -91,12 +92,12 @@ fn open(h: &mut Window) {
 }
 
 /// The person closes the report.
-fn close(h: &mut Window) {
+pub(crate) fn close(h: &mut Window) {
     h.get_by_label(CLOSE).click();
     until(h, "the report closes", |h| !is_open(h));
 }
 
-fn write(h: &mut Window, field: &str, text: &str) {
+pub(crate) fn write(h: &mut Window, field: &str, text: &str) {
     h.get_by_role_and_label(Role::TextInput, field).focus();
     h.run_steps(2);
     h.get_by_role_and_label(Role::TextInput, field).type_text(text);
@@ -104,18 +105,18 @@ fn write(h: &mut Window, field: &str, text: &str) {
 }
 
 /// What the title says.
-fn title(h: &Window) -> Option<String> {
+pub(crate) fn title(h: &Window) -> Option<String> {
     h.get_by_role_and_label(Role::TextInput, "Title").accesskit_node().value()
 }
 
-fn press(h: &mut Window, button: &str) {
+pub(crate) fn press(h: &mut Window, button: &str) {
     h.get_by_label(button).scroll_to_me();
     h.run_steps(3);
     h.get_by_label(button).click();
     h.run_steps(3);
 }
 
-fn is_off(h: &Window, button: &str) -> bool {
+pub(crate) fn is_off(h: &Window, button: &str) -> bool {
     h.get_by_label(button).accesskit_node().is_disabled()
 }
 
@@ -129,11 +130,11 @@ fn addresses(h: &Window) -> Vec<String> {
     urls.collect()
 }
 
-fn part<'r>(report: &'r Report, id: &str) -> Option<&'r Body> {
+pub(crate) fn part<'r>(report: &'r Report, id: &str) -> Option<&'r Body> {
     report.parts.iter().find(|part| part.id == id).map(|part| &part.body)
 }
 
-fn text(body: Option<&Body>) -> String {
+pub(crate) fn text(body: Option<&Body>) -> String {
     match body {
         Some(Body::Text(text)) => text.clone(),
         Some(Body::Lines(lines)) => lines.join("\n"),
@@ -142,7 +143,7 @@ fn text(body: Option<&Body>) -> String {
 }
 
 /// Agent `claude-code#1` on its connection.
-fn agent(session: &TestSession) -> CallContext {
+pub(crate) fn agent(session: &TestSession) -> CallContext {
     let commands = session.commands();
     let joining = Joining {
         name: "claude-code",
@@ -166,15 +167,15 @@ fn draft(title: &str) -> ReportDraftOwned {
 }
 
 /// The agent's call to fill a report in.
-fn fill(h: &mut Window, session: &TestSession, agent: &CallContext, title: &str) -> Result<DraftId, CallError<ReportError>> {
+pub(crate) fn fill(h: &mut Window, session: &TestSession, agent: &CallContext, title: &str) -> Result<DraftId, CallError<ReportError>> {
     while_drawn(h, session.served().reports().draft(agent, draft(title)))
 }
 
-fn outcome(session: &TestSession, agent: &CallContext, id: DraftId) -> DraftOutcome {
+pub(crate) fn outcome(session: &TestSession, agent: &CallContext, id: DraftId) -> DraftOutcome {
     block_on(session.served().reports().outcome(agent, id)).expect("its own")
 }
 
-fn refusal<T>(answer: Result<T, CallError<ReportError>>) -> ReportError {
+pub(crate) fn refusal<T>(answer: Result<T, CallError<ReportError>>) -> ReportError {
     match answer {
         Err(CallError::Api(why)) => why,
         Err(other) => panic!("a refusal of the window, not {other}"),
@@ -192,7 +193,7 @@ fn the_person_reads_all_of_it_then_saves_it() {
     open(&mut h);
     assert!(h.query_by_label_contains("~/bench.wwt was not read on HOST").is_some(), "{}", texts(&h));
     assert!(!texts(&h).contains("bench-7"), "no name of this PC shows");
-    assert!(is_off(&h, SEND), "no inbox runs");
+    assert!(is_off(&h, SEND), "this app was given no inbox");
     write(&mut h, "Title", "The view is empty");
     h.run_steps(LOOKED_AT);
     assert!(!is_off(&h, SAVE), "all of it was on the screen");
@@ -359,8 +360,21 @@ fn an_agent_fills_it_in_and_the_person_alone_lets_it_leave() {
     crate::picture::picture(&mut h, "report_window_by_agent");
     assert!(addresses(&h).is_empty(), "no page opened by itself");
     assert_eq!(outcome(&session, &agent, id), DraftOutcome::Open);
-    let sent = while_drawn(&mut h, session.served().reports().send(&person));
-    assert_eq!(refusal(sent), ReportError::NoInbox);
+    let nowhere = while_drawn(&mut h, session.served().reports().send(&person));
+    assert_eq!(refusal(nowhere), ReportError::NoInbox, "this app was given no inbox");
+    let inbox = FakeInbox::new();
+    h.state().app_mut().use_report_inbox(inbox.address());
+    let by_agent = while_drawn(&mut h, session.served().reports().send(&agent)).expect_err("a person sends");
+    assert_eq!(by_agent.kind(), Some(ErrorKind::Denied));
+    inbox.answer(CREATED);
+    let sent = while_drawn(&mut h, session.served().reports().send(&person)).expect("the person's own command");
+    assert_eq!(sent.as_str(), RECEIPT);
+    let sent = vhrd_report::read(&inbox.taken()).expect("it reads back");
+    assert!(text(part(&sent, "words")).contains("Empty view"));
+    assert!(inbox.is_empty(), "the agent's call sent none");
+    assert_eq!(outcome(&session, &agent, id), DraftOutcome::Sent);
+    let again = while_drawn(&mut h, session.served().reports().send(&person));
+    assert_eq!(refusal(again), ReportError::SentAlready);
 
     while_drawn(&mut h, session.served().reports().save(&person, path(&file))).expect("the person's own command");
     let report = read_file(&file).expect("it reads back");

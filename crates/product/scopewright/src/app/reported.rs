@@ -16,6 +16,24 @@ impl App {
         self.reports.use_folder(folder, show);
     }
 
+    /// Lets a private report go to the inbox at `to` when the person sends it, such as a test's inbox on this machine.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub fn use_report_inbox(&mut self, to: vhrd_report::Address) {
+        self.reports.use_inbox(to);
+    }
+
+    /// Opens the ways out of a report: the `folder` for the files of issues, and the developers' inbox.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) fn let_reports_out(&mut self, folder: Option<PathBuf>) {
+        if let Some(folder) = folder {
+            self.use_report_folder(folder, sw_commands::show_folder);
+        }
+        match vhrd_report::Address::new(crate::report::INBOX) {
+            Ok(to) => self.use_report_inbox(to),
+            Err(why) => self.warn(format!("No report can be sent privately: {why}")),
+        }
+    }
+
     /// Opens `path` as a drop on the window does: a project, a sound file, or a saved bug report to look at.
     pub fn open_file(&mut self, path: PathBuf) {
         self.main.files.open(path, None);
