@@ -168,7 +168,7 @@ pub fn last_words(last: &LastActionOwned, since: Millis<u64>, model: &ApiBundleO
     };
     let end = End {
         went: Went::of(outcome),
-        why: Some(Why::Event(*event)),
+        why: Some(*event),
         who: who.clone(),
         failed: *failed,
     };
@@ -189,7 +189,7 @@ pub struct End {
     /// What the outputs of the level did.
     pub went: Went,
     /// Why; `None` for a reason of firmware newer than this app that says nothing more.
-    pub why: Option<Why>,
+    pub why: Option<Event>,
     /// The program that had the level; empty when none had, or it gave no name.
     pub who: String,
     /// How many safe values the device could not write.
@@ -207,15 +207,6 @@ pub enum Went {
     Kept,
     /// This app is too old to name it.
     Unknown,
-}
-
-/// Why the hold or the arming of a level ended.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Why {
-    /// The event the device names.
-    Event(Event),
-    /// The program left the outputs on, or a person chose that they stay without one: the device does not say which.
-    LeftOrChosen,
 }
 
 impl Went {
@@ -243,23 +234,10 @@ impl End {
     pub(crate) fn words(&self, subject: &str, age: Option<Millis<u64>>, beside: &str) -> LastWords {
         let begun = if self.went == Went::Acting { ", begun" } else { "" };
         let when = age.map(|age| format!("{begun} {}", ago_words(age))).unwrap_or_default();
-        let why = self.why.map(|why| format!(": {}", why.words(&self.who))).unwrap_or_default();
+        let why = self.why.map(|why| format!(": {}", event_words(&why, &self.who))).unwrap_or_default();
         let failed = self.failed.get().0;
         let text = format!("{subject} {}{when}{why}.{beside}{}", self.went.words(), unwritten_words(failed));
         LastWords { text, is_trouble: failed > 0 }
-    }
-}
-
-impl Why {
-    /// It in words, `who` having had the level.
-    fn words(self, who: &str) -> String {
-        match self {
-            Self::Event(event) => event_words(&event, who),
-            Self::LeftOrChosen => {
-                let who = if who.is_empty() { "the program that had it" } else { who };
-                format!("{who} left it so, or a person chose that it goes on without a program")
-            }
-        }
     }
 }
 
@@ -269,6 +247,8 @@ fn event_words(event: &Event, who: &str) -> String {
     match event {
         Event::Closed => format!("{who} ended its hold"),
         Event::Lost => format!("{who} was lost"),
+        Event::TimeOver => format!("{who} gave no sign of life in time"),
+        Event::Stopped => format!("somebody else ended it for {who}"),
         Event::Left => format!("{who} left it so"),
         Event::GoingDown => "the device was going down".to_owned(),
         Event::Start => "the device started".to_owned(),

@@ -80,6 +80,7 @@ impl Default for State {
             level,
             time_default: HoldTime::new(UNib32(time_default)),
             time_max: HoldTime::new(UNib32(time_max)),
+            time_min: None,
             keep_going_allowed,
             time: None,
             without_host: WithoutHost::Stop,
@@ -259,7 +260,7 @@ impl FakeBench {
         let time = HoldTime::new(UNib32(2_000));
         self.state
             .holds
-            .send_replace(vec![OpenHoldOwned { level: level.to_vec(), who: who.to_owned(), time }]);
+            .send_replace(vec![OpenHoldOwned { level: level.to_vec(), who: who.to_owned(), time, ago: None }]);
     }
 
     /// Whether its store can be read.

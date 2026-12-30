@@ -1,7 +1,7 @@
 //! The simulated bench supply of wire_weaver behind a hub: two channels, each a level a program can hold (SCR-10).
 
 use crate::Running;
-use bench_supply::BenchSupply;
+use bench_supply::{BenchSupply, ChannelHolds};
 pub use bench_supply_api::Voltage;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -29,7 +29,17 @@ pub enum SupplyKind {
 
 struct Server {
     supply: bench_supply::Server,
+    /// Who holds which channel; the supply has the same table.
+    holds: &'static ChannelHolds,
     kind: SupplyKind,
+}
+
+impl Server {
+    /// A supply that serves holds, as `kind` says. Its table is never freed, one for each supply of a test.
+    fn new(kind: SupplyKind) -> Self {
+        let holds: &'static ChannelHolds = Box::leak(Box::new(ChannelHolds::new()));
+        Self { supply: bench_supply::Server::with_holds(holds), holds, kind }
+    }
 }
 
 impl TestProcessEventsAsync for Server {
@@ -43,19 +53,16 @@ impl TestProcessEventsAsync for Server {
         out: &mut impl EventOut,
         medium: (),
     ) -> Result<&'a [u8], ShrinkWrapError> {
-        TestProcessEventsAsync::process_request_from(&mut self.supply, origin, bytes, scratch, out, medium).await
+        self.supply.process_request_from(origin, bytes, scratch, out, medium).await
     }
 
     fn holds(&self) -> Option<&'static dyn HoldTable> {
-        if self.kind == SupplyKind::Older {
-            return None;
-        }
-        TestProcessEventsAsync::holds(&self.supply)
+        if self.kind == SupplyKind::Older { None } else { Some(self.holds) }
     }
 
     fn levels(&mut self) -> Option<&mut dyn Levels> {
         match self.kind {
-            SupplyKind::Holds => TestProcessEventsAsync::levels(&mut self.supply),
+            SupplyKind::Holds => Some(&mut self.supply),
             SupplyKind::Older => None,
             SupplyKind::RefusesValues => Some(self),
         }
@@ -119,7 +126,7 @@ impl SupplyHub {
     pub fn start(name: &str, kind: SupplyKind) -> Self {
         let device = tests_common::start_device_async(
             name,
-            Server { supply: bench_supply::Server::new(), kind },
+            Server::new(kind),
             bench_supply_api::BENCH_SUPPLY_FULL_GID,
             bench_supply_api::BENCH_SUPPLY_WIRE_VERSION,
             tests_common::api!(bench_supply::api_impl),

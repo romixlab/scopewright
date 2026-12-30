@@ -4,7 +4,7 @@
 //!
 //! Nothing here can arm, ping or disarm a level, and the id of an arming is in nothing the device tells.
 
-use crate::lifecycle::{End, LastWords, Lifecycle, Went, Why, capital, level_name, time_text};
+use crate::lifecycle::{End, LastWords, Lifecycle, Went, capital, level_name, time_text};
 use core::fmt::Write as _;
 use sw_tree::Path;
 use sw_tree::typed::Device;
@@ -226,26 +226,19 @@ impl LevelNow<'_> {
 impl End {
     /// The end `end` of the arming of the program `by`.
     fn of_arming(by: &str, end: &EndRecord) -> Self {
-        let why = match end.why {
-            Ended::Closed => Some(Why::Event(Event::Closed)),
-            Ended::Lost => Some(Why::Event(Event::Lost)),
-            Ended::Left => Some(Why::LeftOrChosen),
-            Ended::GoingDown => Some(Why::Event(Event::GoingDown)),
-            Ended::Start => Some(Why::Event(Event::Start)),
-            _ => None,
-        };
-        let went = match (end.done, why) {
-            (_, None) => Went::Unknown,
-            (_, Some(Why::LeftOrChosen)) => Went::Kept,
-            (false, _) => Went::Acting,
-            (true, _) => Went::Safe,
+        let why = event_of(end.why);
+        let went = match (end.kept, why, end.done) {
+            (true, ..) => Went::Kept,
+            (false, None, _) => Went::Unknown,
+            (false, Some(_), false) => Went::Acting,
+            (false, Some(_), true) => Went::Safe,
         };
         Self { went, why, who: by.to_owned(), failed: end.failed }
     }
 
     /// Whether the device started and wrote every value it was to write then.
     fn is_plain_start(&self) -> bool {
-        self.why == Some(Why::Event(Event::Start)) && self.went == Went::Safe && self.failed.get().0 == 0
+        self.why == Some(Event::Start) && self.went == Went::Safe && self.failed.get().0 == 0
     }
 }
 
@@ -267,13 +260,13 @@ impl Lifecycle {
             return vec![unknown(level, Holder::NotTold)];
         }
         let states = self.armed.iter().filter_map(|(name, state)| {
-            let (holder, end) = told(state);
-            element(name, mount, model).map(|at| (at, holder, end))
+            let (holder, time, end) = told(state);
+            element(name, mount, model).map(|at| (at, holder, time, end))
         });
         let missing = not_read.missing.iter().filter(|(name, _)| !self.armed.contains_key(*name));
         let missing = missing.filter_map(|(name, why)| {
             let at = element(name, mount, model)?;
-            Some((at, Holder::Failed((*why).to_owned()), None))
+            Some((at, Holder::Failed((*why).to_owned()), None, None))
         });
         let mut found: Vec<_> = states.chain(missing).collect();
         if found.is_empty() {
@@ -281,10 +274,10 @@ impl Lifecycle {
             return vec![unknown(level, holder)];
         }
         found.sort_by_key(|(at, ..)| at.wire());
-        let named = found.into_iter().map(|(at, holder, end)| {
+        let named = found.into_iter().map(|(at, holder, time, end)| {
             let name = at.named(model).ok().filter(|name| !name.is_empty());
             let name = name.unwrap_or_else(|| level.name().to_owned());
-            LevelNow { name, holder, time: None, end, level: Some(level) }
+            LevelNow { name, holder, time, end, level: Some(level) }
         });
         named.collect()
     }
@@ -328,13 +321,27 @@ fn element(name: &str, mount: &Path, model: &ApiBundleOwned) -> Option<Path> {
     if at.ids() == mount.ids() { at.parent() } else { None }
 }
 
-/// What `state` says: who has the level, and how the last arming ended.
-fn told(state: &ArmState) -> (Holder, Option<End>) {
+/// The event that `why` is; `None` for one of firmware newer than this app.
+const fn event_of(why: Ended) -> Option<Event> {
+    match why {
+        Ended::Closed => Some(Event::Closed),
+        Ended::TimeOver => Some(Event::TimeOver),
+        Ended::Lost => Some(Event::Lost),
+        Ended::Stopped => Some(Event::Stopped),
+        Ended::Left => Some(Event::Left),
+        Ended::GoingDown => Some(Event::GoingDown),
+        Ended::Start => Some(Event::Start),
+        _ => None,
+    }
+}
+
+/// What `state` says: who has the level, how long the device waits for a ping, and how the last arming ended.
+fn told(state: &ArmState) -> (Holder, Option<HoldTime>, Option<End>) {
     match state {
-        ArmState::Free => (Holder::Nobody, None),
-        ArmState::Armed { by } => (Holder::Program(by.as_str().to_owned()), None),
-        ArmState::Ended { by, end } => (Holder::Nobody, Some(End::of_arming(by.as_str(), end))),
-        _ => (Holder::TooNew, None),
+        ArmState::Free => (Holder::Nobody, None, None),
+        ArmState::Armed { by, time, ago: _ } => (Holder::Program(by.as_str().to_owned()), Some(*time), None),
+        ArmState::Ended { by, ago: _, end } => (Holder::Nobody, None, Some(End::of_arming(by.as_str(), end))),
+        _ => (Holder::TooNew, None, None),
     }
 }
 
@@ -380,6 +387,7 @@ mod tests {
     use sw_fake_device::FakeBench;
     use wire_weaver::by_path::ByPath as _;
     use wire_weaver::shrink_wrap::{ArrayString, UNib32};
+    use ww_arming::Steps;
     use ww_lifecycle::ValueCount;
 
     fn by(who: &str) -> ArrayString<{ ww_arming::NAME_LEN_MAX }> {
@@ -388,21 +396,42 @@ mod tests {
 
     /// `motor` in the state `state`, in words.
     fn words(state: &ArmState) -> LastWords {
-        let (holder, end) = told(state);
-        LevelNow { name: "motor".to_owned(), holder, time: None, end, level: None }.words()
+        let (holder, time, end) = told(state);
+        LevelNow { name: "motor".to_owned(), holder, time, end, level: None }.words()
+    }
+
+    /// The level `who` had until `end`, a moment ago.
+    fn over(who: &str, end: EndRecord) -> ArmState {
+        ArmState::Ended { by: by(who), ago: HoldTime::new(UNib32(0)), end }
+    }
+
+    /// An end for `why`, all its values written once it is `done`.
+    fn record(why: Ended, done: bool) -> EndRecord {
+        EndRecord {
+            why,
+            done,
+            kept: why == Ended::Left,
+            steps: Steps::Fine,
+            failed: ValueCount::new(UNib32(0)),
+        }
+    }
+
+    /// The level that `who` has.
+    fn armed(who: &str) -> ArmState {
+        let (time, ago) = (HoldTime::new(UNib32(2_000)), HoldTime::new(UNib32(0)));
+        ArmState::Armed { by: by(who), time, ago }
     }
 
     /// The words of a level that `who` had until `why`.
     fn ended(who: &str, why: Ended, done: bool) -> LastWords {
-        let end = EndRecord { why, done, failed: ValueCount::new(UNib32(0)) };
-        words(&ArmState::Ended { by: by(who), end })
+        words(&over(who, record(why, done)))
     }
 
     #[test]
     fn a_state_reads_as_who_has_the_level() {
         assert_eq!(words(&ArmState::Free).text, "No program holds motor.");
-        assert_eq!(words(&ArmState::Armed { by: by("ramp") }).text, "motor is held by ramp");
-        assert_eq!(words(&ArmState::Armed { by: by("") }).text, "motor is held by a program without a name");
+        assert_eq!(words(&armed("ramp")).text, "motor is held by ramp, 2 s");
+        assert_eq!(words(&armed("")).text, "motor is held by a program without a name, 2 s");
     }
 
     #[test]
@@ -416,16 +445,27 @@ mod tests {
             "No program holds motor. It went to its safe state: the device was going down."
         );
         assert_eq!(ended("", Ended::Start, true).text, "No program holds motor.", "a start as declared");
+        for (why, words) in [
+            (Ended::TimeOver, "ramp gave no sign of life in time"),
+            (Ended::Stopped, "somebody else ended it for ramp"),
+        ] {
+            let told = format!("No program holds motor. It went to its safe state: {words}.");
+            assert_eq!(ended("ramp", why, true).text, told);
+        }
+    }
+
+    #[test]
+    fn outputs_that_stayed_on_are_never_called_safe() {
+        let kept = "No program holds motor. It kept its outputs as they were: ";
+        assert_eq!(ended("ramp", Ended::Left, true).text, format!("{kept}ramp left it so."));
+        let chosen = EndRecord { kept: true, ..record(Ended::TimeOver, true) };
+        assert_eq!(words(&over("ramp", chosen)).text, format!("{kept}ramp gave no sign of life in time."));
     }
 
     #[test]
     fn a_start_that_wrote_not_every_value_is_trouble() {
-        let end = EndRecord {
-            why: Ended::Start,
-            done: true,
-            failed: ValueCount::new(UNib32(1)),
-        };
-        let told = words(&ArmState::Ended { by: by(""), end });
+        let end = EndRecord { failed: ValueCount::new(UNib32(1)), ..record(Ended::Start, true) };
+        let told = words(&over("", end));
         assert!(told.is_trouble);
         assert_eq!(
             told.text,
@@ -465,6 +505,7 @@ mod tests {
             level: supply,
             who: "ramp".to_owned(),
             time: HoldTime::new(UNib32(2_000)),
+            ago: None,
         };
         let state = Lifecycle { holds: Some(vec![hold]), ..Lifecycle::default() };
         let now = state.levels_now(&levels, &model, &NotRead::default());
