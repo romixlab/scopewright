@@ -4,7 +4,6 @@
 //! nobody recorded is `missing`, never zero. The layout comes from the chunk heads alone, so a shape's counts are exact
 //! before a sample is read.
 
-mod grid;
 mod wave;
 
 pub(crate) use wave::waves;
@@ -15,12 +14,11 @@ use crate::{OpenError, Opened, Origin};
 use core::ops::{Range, RangeInclusive};
 use eventfull_export_arrow::RUN_FACT;
 use eventfull_export_host::api::{
-    ChannelOwned, DataOwned, FactOwned, LossOwned, Place, Ratio, ScalarOwned, Scale, ShapeOwned, Stored, TrackOwned, ValuesOwned,
+    ChannelOwned, DataOwned, FactOwned, FrameGrid, LossOwned, Place, Ratio, ScalarOwned, Scale, ShapeOwned, Stored, TrackOwned, ValuesOwned,
 };
 use eventfull_export_host::{Source, SourceError};
 use eventfull_store::StoreError;
 use eventfull_time::{Tick, TickSpan, Ticks};
-use grid::Grid;
 use sw_api_types::{RunId, TrackId};
 use sw_capture::Captures;
 use sw_exports_api::{ExportRefused, SeriesExportOwned};
@@ -39,7 +37,7 @@ const EVERYTHING: (Tick, Tick) = (Tick(i64::MIN / 2), Tick(i64::MAX / 2));
 /// The stored bits of the whole numbers that go out in three bytes.
 const I24_BITS: RangeInclusive<u8> = 17..=24;
 /// Ticks a second of the session's clock.
-const TICK_HZ: u64 = 1_000_000_000;
+const TICK_RATE: Ratio = Ratio { num: 1_000_000_000, den: 1 };
 
 /// All of `track` as the contract names it, read without its samples: what an offer asks each format of samples about.
 ///
@@ -265,23 +263,34 @@ fn laid(
     let head = *pieces.first().ok_or(OpenError::NotSeries)?;
     let first_run = runs.get(head.run).ok_or(OpenError::NotSeries)?;
     let period = first_run.samples.period();
-    let grid = Grid::of(period, span.map(|span| span.start().0), head.samples.start.0).ok_or(OpenError::NotSeries)?;
-    let end = grid.place(&mut pieces);
-    let frames = span.map_or(end, |span| end.max(grid.frames_before(span.end().0)));
+    let rate = Ratio64::new(TICK_RATE.num, TICK_RATE.den).and_then(|second| second.checked_div(period));
+    let (num, den) = rate.ok_or(OpenError::NotSeries)?.parts();
+    let rate = Ratio { num, den };
+    let grid = FrameGrid::through(TICK_RATE, rate, span.map(|span| span.start().0), head.samples.start.0).ok_or(OpenError::NotSeries)?;
+    let end = place(&grid, &mut pieces).ok_or(OpenError::NotSeries)?;
+    let before_end = span.map_or(Some(end), |span| grid.frames_before(span.end().0));
+    let frames = Count::new(before_end.ok_or(OpenError::NotSeries)?.max(end));
     let scaling = scaling(&runs, &pieces);
-    let rate = Ratio64::new(TICK_HZ, 1).and_then(|second| second.checked_div(period)).ok_or(OpenError::NotSeries)?;
-    let (num, den) = rate.parts();
     Ok(Layout {
         label,
-        start: span.map_or(grid.first, |span| span.start().0),
-        first: grid.first,
-        rate: Ratio { num, den },
+        start: span.map_or(grid.first(), |span| span.start().0),
+        first: grid.first(),
+        rate,
         runs,
         pieces,
         channels,
         scaling,
         span,
         frames,
+    })
+}
+
+/// Sets the frame of each of `pieces`, which are in time's order; the frames up to the end of the last. `None` where the
+/// numbers are too large.
+fn place(grid: &FrameGrid, pieces: &mut [Piece]) -> Option<u64> {
+    pieces.iter_mut().try_fold(0, |end, piece| {
+        piece.at = grid.place(piece.samples.start.0, end)?;
+        piece.at.checked_add(piece.samples.len)
     })
 }
 
