@@ -14,7 +14,7 @@ use std::io::{Cursor, Error, ErrorKind, Seek, SeekFrom, Write};
 use std::ops::ControlFlow;
 use sw_capture::Captures;
 use sw_describe::Describers;
-use sw_session_api::{
+use sw_exports_api::{
     EXPORT_FACTS_MAX, EXPORT_PREVIEW_ROWS_MAX, EXPORT_PREVIEW_TEXT_MAX, EXPORT_TEXT_MAX, ExportColumnOwned, ExportFactOwned,
     ExportPreviewOwned, ExportRefused, ExportRowOwned, ExportShown, ExportUnfitOwned, ExportWhatOwned,
 };

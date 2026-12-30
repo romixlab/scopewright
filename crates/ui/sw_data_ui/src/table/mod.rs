@@ -171,7 +171,7 @@ impl RowsView {
 
         let font = TextStyle::Monospace.resolve(ui.style());
         let digit_points = ui.fonts_mut(|fonts| fonts.glyph_width(&font, '0'));
-        let last_row = count.get().saturating_sub(1).to_string().len();
+        let last_row = count.get().to_string().len();
         let has_limits = !self.table.limits.is_empty();
         let pages = &self.pages;
         self.heads.fit(table.width(), |uid, info| {

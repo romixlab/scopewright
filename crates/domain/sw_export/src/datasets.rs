@@ -23,7 +23,7 @@ use made::Facts;
 use std::collections::HashMap;
 use sw_api_types::{DataPathOwned, DataRoot};
 use sw_capture::{Captures, Tick};
-use sw_session_api::{EXPORT_COLUMNS_MAX, ExportRefused};
+use sw_exports_api::{EXPORT_COLUMNS_MAX, ExportRefused};
 use ww_si::Count;
 use ww_tape::Element;
 

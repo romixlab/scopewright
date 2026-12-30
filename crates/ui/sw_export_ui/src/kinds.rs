@@ -2,7 +2,7 @@
 
 use crate::model::Loaded;
 use egui::Ui;
-use sw_api::sw_session_api::{ExportFormatOwned, ExportKind, ExportOfferOwned};
+use sw_api::sw_exports_api::{ExportFormatOwned, ExportKind, ExportOfferOwned};
 use ve_theme::Tip;
 use ve_theme::props::Segmented;
 

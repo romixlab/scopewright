@@ -3,7 +3,7 @@
 
 use crate::settings::{GroupForm, has_row};
 use egui::{Grid, RichText, ScrollArea, Sense, Stroke, Ui, vec2};
-use sw_api::sw_session_api::{ExportFactOwned, ExportFormatOwned, ExportPreviewOwned, ExportShown, ExportUnfitOwned, ExportWaveOwned};
+use sw_api::sw_exports_api::{ExportFactOwned, ExportFormatOwned, ExportPreviewOwned, ExportShown, ExportUnfitOwned, ExportWaveOwned};
 use ve_theme::props::{Facts, hint, notice};
 use ve_theme::{Tip, Tokens, Tone};
 

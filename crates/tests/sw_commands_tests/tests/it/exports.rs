@@ -8,10 +8,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::TapeRun;
-use sw_session_api::{
+use sw_exports_api::{
     EXPORT_FORMAT_ID_MAX, EXPORT_SETTINGS_MAX, ExportKind, ExportPreviewOwned, ExportRefused, ExportTargetOwned, ExportWhatOwned,
-    Exports as _, JobId, JobStateOwned, SeriesExportOwned, Session as _, SessionError, SpectrumExportOwned, SpectrumWindow,
+    Exports as _, SeriesExportOwned, SpectrumExportOwned,
 };
+use sw_session_api::{JobId, JobStateOwned, Session as _, SessionError, SpectrumWindow};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
@@ -239,7 +240,7 @@ async fn the_samples_a_script_made_are_exported_exactly() {
     let what = ExportWhatOwned::Series(SeriesExportOwned { track: made, span: None, channels: MaxLen::default() });
     let shown = bench.served.session().exports().preview(&Bench::agent(), what, id("csv"), settings("")).await;
     let shown = shown.expect("a preview");
-    let last = |row: &sw_session_api::ExportRowOwned| row.cells.last().cloned().flatten().map(|cell| cell.to_string());
+    let last = |row: &sw_exports_api::ExportRowOwned| row.cells.last().cloned().flatten().map(|cell| cell.to_string());
     let values: Vec<_> = shown.rows.iter().filter_map(last).collect();
     assert_eq!(values, ["1", "3.25", "2"], "{shown:?}");
 }

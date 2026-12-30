@@ -20,8 +20,9 @@ use sw_data_api::{
     DATA_REPLY_MAX, DataError, OldItems, ProjectSettingOwned, SETTINGS_PAGE_MAX, SettingError, SettingLayer, SettingPageOwned,
     SettingUseOwned,
 };
+use sw_exports_api::{EXPORT_SETTINGS_MAX, ExportRefused};
 use sw_scripts::ScriptsArea;
-use sw_session_api::{ChangeKind, EXPORT_SETTINGS_MAX, ExportRefused};
+use sw_session_api::ChangeKind;
 use sw_session_host::calls::cut;
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;

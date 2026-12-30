@@ -14,5 +14,5 @@ module is part of the app: CSV, TSV and XLSX. This crate holds what Scopewright 
 - `preview` and `text`: a look at an export before it is written, and its text for the clipboard.
 - `ready`: every file an export writes, before the first is written.
 
-A new kind of export is a variant of `sw_session_api::ExportWhat` and a source in a module of its own. It has an arm in
+A new kind of export is a variant of `sw_exports_api::ExportWhat` and a source in a module of its own. It has an arm in
 `open` and in `offers`; a kind of a table has the second one in `table_offers`.

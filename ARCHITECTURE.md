@@ -104,6 +104,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_data_api`](crates/contracts/sw_data_api) | contracts | Data commands: what a project keeps beside its recordings, tables, grids, files, scripts and settings, listed, read, made and taken out |
 | [`sw_decode_api`](crates/contracts/sw_decode_api) | contracts | The decoder contract: the tracks a decoder reads and writes, its parameters, and the messages between a decoder host and a worker |
 | [`sw_devices_api`](crates/contracts/sw_devices_api) | contracts | Hub commands: the devices found and where, roles bound to them, label, connect, identify, move; each device's own API is mounted at the root under its role |
+| [`sw_exports_api`](crates/contracts/sw_exports_api) | contracts | Export commands: the formats and their modules, what of a track or a table goes into which, a look at a file before, and its writing as a job |
 | [`sw_firmware_api`](crates/contracts/sw_firmware_api) | contracts | Firmware commands: the latest release for the devices, what each of them records or drives, and their update one after another |
 | [`sw_items`](crates/contracts/sw_items) | contracts | Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the I2C transactions the app sent |
 | [`sw_layouts_api`](crates/contracts/sw_layouts_api) | contracts | Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role |

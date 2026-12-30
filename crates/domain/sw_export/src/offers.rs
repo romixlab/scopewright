@@ -6,7 +6,7 @@ use eventfull_export_host::api::{DataOwned, ExportErrorOwned, ShapeKind, TrackOw
 use eventfull_export_host::{ExportError, Source, SourceError};
 use sw_api_types::{DataPathOwned, TrackId};
 use sw_capture::Captures;
-use sw_session_api::{EXPORT_OFFERS_MAX, ExportKind, ExportOfferOwned};
+use sw_exports_api::{EXPORT_OFFERS_MAX, ExportKind, ExportOfferOwned};
 use ww_api::prelude::MaxLen;
 
 /// Why a track has no spectrum.

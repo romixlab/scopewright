@@ -44,7 +44,7 @@ impl Heads {
     /// All of `columns`, in their order.
     pub(super) fn new(columns: &Columns) -> Self {
         let number = ColumnInfo::new(ROW_TITLE, Some(form::number_type()))
-            .description("The place of the row in the table, 0 the first.")
+            .description("The place of the row in the table, 1 the first.")
             .sortable(false);
         let uids = columns.places().into_iter().map(|at| ColumnUid(at.get()));
         let heads = uids.zip(columns).map(|(uid, column)| (uid, form::head(column)));

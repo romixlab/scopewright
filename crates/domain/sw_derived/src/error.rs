@@ -6,7 +6,7 @@ use sw_api_types::LookupError;
 use sw_data::import::{ImportError, SinkError};
 use sw_data_api::DataError;
 use sw_export::OpenError;
-use sw_session_api::ExportRefused;
+use sw_exports_api::ExportRefused;
 
 /// Why a table cannot be made as it was asked for.
 #[derive(Debug)]

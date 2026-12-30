@@ -7,10 +7,8 @@ use crate::sound::path;
 use crate::spectrogram::{SMALL, sound};
 use sw_api::Scopewright as _;
 use sw_api_types::{TrackId, TrackRef};
-use sw_session_api::{
-    Analyses as _, EXPORT_FORMAT_ID_MAX, ExportKind, ExportOfferOwned, ExportShown, ExportWhatOwned, Exports as _, JobStateOwned,
-    ResultLane, Session as _, SpectrogramExport,
-};
+use sw_exports_api::{EXPORT_FORMAT_ID_MAX, ExportKind, ExportOfferOwned, ExportShown, ExportWhatOwned, Exports as _, SpectrogramExport};
+use sw_session_api::{Analyses as _, JobStateOwned, ResultLane, Session as _};
 use ww_api::prelude::MaxLen;
 
 fn id(format: &str) -> MaxLen<String, EXPORT_FORMAT_ID_MAX> {

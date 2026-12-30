@@ -19,6 +19,7 @@ pub use sw_capture_api;
 pub use sw_charts_api;
 pub use sw_data_api;
 pub use sw_devices_api;
+pub use sw_exports_api;
 pub use sw_firmware_api;
 pub use sw_items;
 pub use sw_layouts_api;

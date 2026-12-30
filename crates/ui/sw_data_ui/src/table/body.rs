@@ -70,10 +70,10 @@ impl CellUi<Body<'_>> for Cells<'_> {
 }
 
 impl Cells<'_> {
-    /// The number of `row`, with a word where it is outside a limit.
+    /// The number of `row`, 1 the first, with a word where it is outside a limit.
     fn number(&self, row: RowIndex, is_picked: bool, cells: &mut RowCells<'_>) {
         let outside = self.checked.why_outside(row);
-        let number = row.get();
+        let number = row.get().saturating_add(1);
         // The word keeps its room in every row, so that the numbers stand under each other.
         let shown = if outside.is_some() {
             format!("{OUTSIDE} {number}")

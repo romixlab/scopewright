@@ -5,10 +5,10 @@ use crate::linked;
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
 use eventfull_view::ViewState;
 use std::sync::Arc;
-use sw_api::sw_session_api::{
+use sw_api::sw_exports_api::{
     ExportWhatOwned, FramesExportOwned, ItemsExport, LevelsExportOwned, SeriesExportOwned, SpectrogramExport, SpectrumExportOwned,
-    SpectrumWindow,
 };
+use sw_api::sw_session_api::SpectrumWindow;
 use sw_api_types::ww_si::Nanos;
 use sw_api_types::{RunId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::{Captures, Tick, TickSpan};

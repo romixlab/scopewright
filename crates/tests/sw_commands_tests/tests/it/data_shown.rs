@@ -14,7 +14,8 @@ use sw_api::sw_data_api::{
 };
 use sw_commands::Served;
 use sw_data::seen::Lying;
-use sw_session_api::{Exports as _, FilePathOwned, JobStateOwned, Project as _, Session as _};
+use sw_exports_api::Exports as _;
+use sw_session_api::{FilePathOwned, JobStateOwned, Project as _, Session as _};
 use sw_settings::project_keys::Base;
 use sw_settings::{DataAsk, Settings};
 use wire_weaver::call::ErrorKind;

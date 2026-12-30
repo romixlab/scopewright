@@ -10,7 +10,7 @@ use eventfull_export_host::api::{DataOwned, Level, LevelsOwned, ShapeOwned, Trac
 use eventfull_export_host::{Source, SourceError};
 use sw_api_types::TrackId;
 use sw_capture::{Captures, DEVICE_DIMENSION};
-use sw_session_api::LevelsExportOwned;
+use sw_exports_api::LevelsExportOwned;
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_gpio::IoPinEvent;
 use ww_tape::TrackDefOwned;

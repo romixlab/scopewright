@@ -7785,6 +7785,7 @@ dependencies = [
  "sw_charts_api",
  "sw_data_api",
  "sw_devices_api",
+ "sw_exports_api",
  "sw_firmware_api",
  "sw_items",
  "sw_layouts_api",
@@ -8246,6 +8247,7 @@ dependencies = [
  "sw_entries",
  "sw_export",
  "sw_export_programs",
+ "sw_exports_api",
  "sw_i2c",
  "sw_imports",
  "sw_items",
@@ -8348,6 +8350,7 @@ dependencies = [
  "sw_devices_api",
  "sw_dfu",
  "sw_export_programs",
+ "sw_exports_api",
  "sw_fake_device",
  "sw_firmware_api",
  "sw_hub_testkit",
@@ -8462,6 +8465,7 @@ name = "sw_data_api"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_api_types",
+ "sw_exports_api",
  "sw_items",
  "sw_layouts_api",
  "sw_script_api",
@@ -8672,6 +8676,7 @@ dependencies = [
  "sw_data_api",
  "sw_describe",
  "sw_export",
+ "sw_exports_api",
  "sw_imports",
  "sw_items",
  "sw_session_api",
@@ -8880,6 +8885,7 @@ dependencies = [
  "sw_data",
  "sw_data_api",
  "sw_describe",
+ "sw_exports_api",
  "sw_i2c",
  "sw_items",
  "sw_jobs",
@@ -8919,6 +8925,7 @@ dependencies = [
  "sw_data_api",
  "sw_describe",
  "sw_export",
+ "sw_exports_api",
  "sw_jobs",
  "sw_paths",
  "sw_programs",
@@ -8960,6 +8967,17 @@ dependencies = [
  "wire_weaver",
  "ww_api",
  "ww_self",
+]
+
+[[package]]
+name = "sw_exports_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "sw_items",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
@@ -10568,7 +10586,7 @@ name = "sw_session_api"
 version = "0.37.0-beta.2"
 dependencies = [
  "sw_api_types",
- "sw_items",
+ "sw_exports_api",
  "sw_script_api",
  "wire_weaver",
  "ww_api",

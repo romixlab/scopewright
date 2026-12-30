@@ -28,7 +28,7 @@ use eventfull_module_host::{Dropped, Grants, GroupModel, ModelError, ModuleFile,
 use futures_lite::future::{block_on, or};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
-use sw_session_api::{
+use sw_exports_api::{
     EXPORT_FORMATS_MAX, EXPORT_MODEL_MAX, EXPORT_MODULES_MAX, ExportFormatOwned, ExportModuleInfoOwned, ExportModuleState, ExportRefused,
 };
 use wire_weaver::CallContext;

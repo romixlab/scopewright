@@ -10,10 +10,10 @@ use sw_capture::{Captures, EventsTrack, SessionClock, Tick, TickSpan, TrackHints
 use sw_describe::Describers;
 use sw_export::api::{CellState, CellsOwned, DataOwned, LossKind, Role, ScalarOwned, ShapeOwned, TrackOwned, ValuesOwned};
 use sw_export::{Modules, offers, open, text};
+use sw_exports_api::{ExportKind, ExportWhatOwned, ItemsExport};
 use sw_i2c::CallDescriber;
 use sw_items::i2c::{I2C_CALL_PATH, I2C_LABEL, I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
 use sw_items::{ITEMS_VERSION, WIRE};
-use sw_session_api::{ExportKind, ExportWhatOwned, ItemsExport};
 use ww_api::prelude::{MaxLen, U11};
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_can_bus::{CanId, FrameKind, FrameOwned, RxFrameOwned};

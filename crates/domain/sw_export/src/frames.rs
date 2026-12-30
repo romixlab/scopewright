@@ -13,7 +13,7 @@ use eventfull_export_host::{Source, SourceError};
 use sw_api_types::TrackId;
 use sw_can::{BUS_DIMENSION, FRAME_CRATE, FRAME_PATH};
 use sw_capture::{Captures, Tick, TickSpan};
-use sw_session_api::FramesExportOwned;
+use sw_exports_api::FramesExportOwned;
 use ww_api::shrink_wrap::DeserializeShrinkWrapOwned as _;
 use ww_can_bus::{CanId, FrameKind, RxFrameOwned};
 use ww_si::Count;

@@ -14,8 +14,8 @@ use eventfull_store::describe::Described;
 use std::sync::Arc;
 use sw_capture::{Captures, END_ESTIMATED, RunId, Tick, TickSpan, TrackId};
 use sw_describe::Describers;
+use sw_exports_api::{ExportRefused, ItemsExport};
 use sw_reader::{FieldColumn, ItemColumns, ItemDecoder, PlacedItem};
-use sw_session_api::{ExportRefused, ItemsExport};
 use ww_tape::{Ends, EventsDef, TrackDefOwned, TrackKindOwned};
 
 /// Whether the end of an item was estimated.

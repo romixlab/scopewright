@@ -15,7 +15,7 @@ use eventfull_time::{Tick, TickSpan};
 use std::sync::Arc;
 use sw_api_types::{RunId, TrackId};
 use sw_capture::Captures;
-use sw_session_api::{ExportRefused, SpectrogramExport};
+use sw_exports_api::{ExportRefused, SpectrogramExport};
 use sw_sound::is_spectrogram;
 use ww_si::Count;
 use ww_tape::AxisCoordsOwned;
