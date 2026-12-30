@@ -1,6 +1,8 @@
 //! ICMP of IPv6 (RFC 4443); its items go to the track of [super::icmp].
 
+use super::icmp::Message;
 use crate::{Claim, Dissector, Field, Layer, Next, Stop, ValueKind};
+use sw_items::net::IpVersion;
 
 static MESSAGE_TYPE: Field = Field::new("icmpv6.type", "Type", ValueKind::Number);
 static CODE: Field = Field::new("icmpv6.code", "Code", ValueKind::Number);
@@ -16,7 +18,17 @@ pub(crate) static DISSECTOR: Dissector = Dissector {
     dissect,
 };
 
-// TODO(NET-3): read the header; until then its bytes are told as data
-fn dissect(_: &mut Layer<'_, '_>) -> Result<Next, Stop> {
-    Ok(Next::Done)
+/// An echo request and an echo reply.
+static MESSAGE: Message = Message {
+    version: IpVersion::V6,
+    echoes: [128, 129],
+    message_type: &MESSAGE_TYPE,
+    code: &CODE,
+    checksum: &CHECKSUM,
+    id: &ID,
+    sequence: &SEQUENCE,
+};
+
+fn dissect(layer: &mut Layer<'_, '_>) -> Result<Next, Stop> {
+    MESSAGE.read(layer)
 }
