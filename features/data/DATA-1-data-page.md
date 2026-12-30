@@ -39,7 +39,7 @@ A search looks through paths, column names, units, conditions and notes. A damag
 a double click or Enter opens a script beside the list; a table opens as its plot over its rows, a grid as its map. The tile
 keeps the path: it takes in new rows, and shows what took the entry's place. Import takes a file in as a table (DATA-6), and the
 page picks it. A file opens in its viewer; the address of a link in a note is shown and never opened. New makes a table or a
-note from what is typed in. An entry is renamed, moved into a folder by a / in its name, given a note or removed, each undone
+note from what is typed in; a table is saved whole, in one call. An entry is renamed, moved into a folder by a / in its name, given a note or removed, each undone
 in one step. The form for that comes into sight with the cursor in its first field, however far the details are scrolled. A
 folder is there while an entry lies in it.
 

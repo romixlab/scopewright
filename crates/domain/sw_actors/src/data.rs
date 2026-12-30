@@ -73,7 +73,7 @@ enum Act {
 }
 
 /// Every command of `data` and what it does. A new one is ruled as doing everything until it stands here.
-const COMMANDS: [(&str, Act); 44] = [
+const COMMANDS: [(&str, Act); 45] = [
     ("list", Act::Plain),
     ("describe", Act::Plain),
     ("rows", Act::Plain),
@@ -83,6 +83,7 @@ const COMMANDS: [(&str, Act); 44] = [
     // The search it reads from has asked.
     ("found_in_files", Act::Plain),
     ("create", Act::Replaces),
+    ("create_whole", Act::Replaces),
     ("append", Act::Plain),
     ("finish", Act::Plain),
     ("put_file", Act::Replaces),

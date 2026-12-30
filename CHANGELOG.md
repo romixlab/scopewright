@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `data.create_whole` makes a table or grid with all its cells in one call (DATA-4).
 - The device view shows each mount slot: empty, or the name, version and controls of its module (DEV-40).
 - A module that goes or changes updates only its part of the view; its calls end with a reason (DEV-40).
 - Commands, scripts and agents reach a loaded module as `devices.<role>.<slot>`, with the permissions of its device (DEV-40).
@@ -349,6 +350,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- New table saves in one call: closing the page no longer leaves a half-made table (DATA-1).
 - A table on the Data page counts its rows from 1, as plots and messages do (DATA-4).
 - Undo and redo go on after a save; Ctrl+Z did nothing until the project was opened again (SCR-8).
 - "Analyse › Bursts" and the like in tooltips and empty tiles show their sign instead of a box (TL-10).

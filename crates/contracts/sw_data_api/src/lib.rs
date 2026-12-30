@@ -196,6 +196,12 @@ pub trait DataApi {
 
     /// Recipes: steps on a table in their order, kept, tried and run (DATA-20).
     ww_impl!(recipes: RecipesApi);
+
+    /// Makes a table or a grid with all of `cells`, whole: what `create`, `append` and `finish` do, in one call that
+    /// its caller cannot leave half done. Where anything is refused, nothing is made and what lay at the path stays.
+    /// A grid takes all its cells.
+    #[effect(edit)]
+    fn create_whole(new: NewDataset<'i>, cells: NewCells<'i>) -> Result<(), DataError>;
 }
 
 /// `Data`, the area as an async trait that `sw_commands` implements.

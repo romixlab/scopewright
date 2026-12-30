@@ -34,6 +34,8 @@ pub(crate) const IMPORTING: &str = "data.import";
 pub(crate) const SETTING: &str = "data.set";
 /// Makes a table or a grid.
 pub(crate) const CREATING: &str = "data.create";
+/// Makes one with all its cells.
+pub(crate) const CREATING_WHOLE: &str = "data.create_whole";
 /// Makes a table from a span of a track.
 pub(crate) const DERIVING: &str = "data.derive";
 /// Puts an older version in the place of the one there.
@@ -51,7 +53,7 @@ pub(crate) const KEEPING_ON_PC: &str = "data.keep_on_pc";
 /// Copies entries of this PC, or of a place attached, into the project.
 pub(crate) const TAKING_FROM_PC: &str = "data.take_from_pc";
 /// Those that look for what let them run.
-const LOOKED_AT: [&str; 15] = [
+const LOOKED_AT: [&str; 16] = [
     KEEPING_ON_PC,
     TAKING_FROM_PC,
     KEEPING_EXPORTS,
@@ -62,6 +64,7 @@ const LOOKED_AT: [&str; 15] = [
     IMPORTING,
     SETTING,
     CREATING,
+    CREATING_WHOLE,
     DERIVING,
     GOING_BACK,
     KEEPING_A_RECIPE,

@@ -78,10 +78,16 @@ impl HeldGrid {
 
     /// Writes it at its path. Refused while cells are left out.
     pub(super) fn finish(&self, store: &Store) -> Result<(), DataError> {
+        self.check_full()?;
+        self.write(store, || ())
+    }
+
+    /// Refused while cells are left out.
+    pub(super) fn check_full(&self) -> Result<(), DataError> {
         if self.cells.len() < self.of {
             return Err(refused(TableError::NotNext { now: Index::new(self.len()) }));
         }
-        self.write(store, || ())
+        Ok(())
     }
 
     /// Writes it, and calls `on_box` as each box of its cells is asked for. It looks at its path before the first cells, and

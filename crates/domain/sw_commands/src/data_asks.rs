@@ -148,8 +148,9 @@ fn makers(process: &Process, cx: &CallContext, (command, paths): (&str, &[String
 }
 
 /// The commands whose arguments decide how they are ruled.
-const NAMING: [&str; 17] = [
+const NAMING: [&str; 18] = [
     "create",
+    "create_whole",
     "put_file",
     "set",
     "remove",
@@ -238,7 +239,9 @@ fn setting(args: &Value) -> Option<String> {
 /// [taken] of a command that takes a place only when it is told to `replace` what lies there.
 fn replaced(command: &str, args: &Value) -> Option<Vec<String>> {
     match command {
-        "create" | "derive" | "import" | "recipes.run" => args.get("new").and_then(|new| where_told(new, "replace", || one(new))),
+        "create" | "create_whole" | "derive" | "import" | "recipes.run" => {
+            args.get("new").and_then(|new| where_told(new, "replace", || one(new)))
+        }
         "recipes.run_each" => args.get("new").and_then(|new| where_told(new, "replace", || of_series(new))),
         // The last part puts the file in its place.
         "put_file" => {
@@ -483,7 +486,7 @@ mod tests {
         let none: Option<Vec<String>> = Some(Vec::new());
         let new = |replace| json!({"new": {"path": "data/gain", "replace": replace}});
         let part = |is_last| json!({"part": {"path": "data/gain", "replace": true, "is_last": is_last}});
-        for command in ["create", "derive", "import"] {
+        for command in ["create", "create_whole", "derive", "import"] {
             assert_eq!(taken(command, &new(true)), one, "{command}");
             assert_eq!(taken(command, &new(false)), none, "{command}");
         }

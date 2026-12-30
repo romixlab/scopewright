@@ -22,6 +22,7 @@ related: [DATA-5, FILE-15]
 - Done: rows are read as they are scrolled to, followed while the table grows, picked and copied.
 - Done: the rows picked are shared with the plot and the map of the table.
 - Done: `data.create`, `append` and `finish` make tables and grids in the project; `rows` and `cells` read them.
+- Done: `data.create_whole` makes one with all its cells in one call, or nothing at all.
 - A table is listed while it grows; a grid is listed once it is whole. One whose caller leaves ends early.
 - Done: a table of the project opens in a tile from the Data page (DATA-1).
 - Done: "Export…" in the tile and on the Data page opens the export window on the table: its data, its findings or a picture

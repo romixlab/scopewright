@@ -153,6 +153,35 @@ async fn a_table_made_is_an_unsaved_change() {
     assert!(session.current(&person).await.expect("the one session").unsaved);
 }
 
+#[tokio::test(start_paused = true)]
+async fn a_table_made_with_its_rows_is_whole_at_once() {
+    let bench = Bench::on_files();
+    let (data, agent) = (bench.served.data(), Bench::agent());
+    data.create_whole(&agent, gain(false), cells(&[1.0, 2.0])).await.expect("made");
+    assert_eq!(read(&bench, &Bench::person()).await.expect("readable"), (vec![1.0, 2.0], false));
+    let more = data.append(&agent, path(), None, cells(&[3.0])).await;
+    assert!(matches!(api_error(more), DataError::Table { why: TableError::Finished }));
+    assert!(bench.served.session().current(&agent).await.expect("the one session").unsaved);
+}
+
+#[tokio::test(start_paused = true)]
+async fn rows_refused_leave_nothing_new_and_what_lay_there_stays() {
+    let bench = Bench::on_files();
+    let (data, person) = (bench.served.data(), Bench::person());
+    // two cells in a table of one column
+    let row = NewRowOwned {
+        cells: few(vec![DataCellOwned::Number(1.0), DataCellOwned::Number(2.0)]),
+    };
+    let wrong = NewCellsOwned::Rows(few(vec![row]));
+    let made = data.create_whole(&person, gain(false), wrong.clone()).await;
+    assert!(matches!(api_error(made), DataError::Table { why: TableError::Cell { .. } }));
+    assert!(entries(&bench).await.is_empty(), "nothing is made");
+    data.create_whole(&person, gain(false), cells(&[5.0])).await.expect("the path is free");
+    let again = data.create_whole(&person, gain(true), wrong).await;
+    assert!(matches!(api_error(again), DataError::Table { why: TableError::Cell { .. } }));
+    assert_eq!(read(&bench, &person).await.expect("readable"), (vec![5.0], false));
+}
+
 /// The entries of the project, by path.
 async fn entries(bench: &Bench) -> Vec<EntryInfoOwned> {
     let query = EntryQueryOwned {
