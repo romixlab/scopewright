@@ -193,6 +193,7 @@ fn plug_card_at<const TAKES: usize>(bench: &Bench, format: Format) -> [Blocks; T
         let index = served.devices_index_of(&cx, name).await.expect("readable").expect("mounted");
         let format = Some(format).to_ww_bytes_owned().expect("encodes");
         let slot = served.devices(&cx, index).await.expect("mounted");
+        slot.api(&cx).await.expect("readable").expect("the card has a model");
         let written = slot.write(&cx, &[FORMAT], format).await.expect("the format is asked");
         assert_eq!(written, wire_weaver::by_path::Written::Done);
     });

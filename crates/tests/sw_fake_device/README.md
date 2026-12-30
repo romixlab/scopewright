@@ -16,6 +16,9 @@ Its two UARTs serve `ww_uart::Uart` as `uart[]`: each keeps its line settings (`
 `FakeUart::capabilities` leaves out, and keeps the bytes and breaks sent to it (`FakeUart::sent`, `FakeUart::breaks`).
 Its counted `rx` sends the chunks `FakeUart::receive` fed, with their positions, and resumes from a cursor.
 
+`Hashed` stands in front of a fake and gives its API a hash, as a real device's has. `Hashed::becomes` is other firmware from
+then on, and `Hashed::asked` lists the requests that reached the device.
+
 `FakeNumbers`, a second device, serves `numbered`, a counted stream that resumes from a cursor, and `written`, a
 sink that actuates and keeps the numbers it gets.
 

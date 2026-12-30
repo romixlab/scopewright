@@ -352,3 +352,35 @@ impl ApiServer {
         MountAnswer::Forwarded
     }
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wire_weaver::ww_version::{ApiHashOwned, ApiHashPairOwned};
+    use ww_api::mount::ApiTag;
+
+    /// The tag of an API whose hash has `byte` in each byte.
+    fn tag(byte: u8) -> Option<ApiTag> {
+        let hash = ApiHashOwned { hash: vec![byte; 8] };
+        ApiTag::of_owned(&ApiHashPairOwned { with_docs: hash.clone(), no_docs: hash })
+    }
+
+    fn refused(built_for: Option<ApiTag>, now: Option<ApiTag>) -> Refused {
+        Refused::Failed(Error::from(MountChanged::new(built_for, now)).into())
+    }
+
+    #[test]
+    fn a_program_that_names_no_api_is_told_to_update() {
+        let refused = refused(None, tag(1));
+        assert!(matches!(refused.error().kind(), ErrorKind::UserStr(NAMES_NO_API)));
+        assert!(NAMES_NO_API.contains("build it with a newer wire_weaver"), "{NAMES_NO_API}");
+    }
+
+    #[test]
+    fn a_program_that_names_another_api_is_told_that_it_changed() {
+        for now in [tag(2), None] {
+            let refused = refused(tag(1), now);
+            assert!(matches!(refused.error().kind(), ErrorKind::MountChanged));
+        }
+    }
+}
