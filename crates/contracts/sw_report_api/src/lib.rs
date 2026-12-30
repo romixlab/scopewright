@@ -91,6 +91,35 @@ pub enum DraftOutcome {
     Closed,
 }
 
+/// Why a report has no receipt. It stays in the window in each case.
+#[derive_shrink_wrap(
+    borrowed,
+    owned(feature = "std"),
+    derive(Debug, Clone, Copy, PartialEq, Eq),
+    ww_repr = unib32,
+    display
+)]
+pub enum SendError {
+    /// No connection to the inbox, so nothing was sent. Send it again later, or save it as a file.
+    Offline,
+    /// The inbox did not answer in time, or the connection broke. The report may have arrived. Send it again, or save it
+    /// as a file.
+    Unanswered,
+    /// The inbox is busy or not running. The report may have arrived all the same. Send it again later, or save it as
+    /// a file.
+    Unavailable,
+    /// The inbox takes no more reports now. Send it again later, or save it as a file.
+    Full,
+    /// The report is too large for the inbox. Switch a part off, or save it as a file.
+    TooLarge,
+    /// The inbox does not take the report. Save it as a file.
+    Refused,
+    /// The inbox took the report without a receipt, so nobody knows whether it was kept. Save it as a file.
+    NoReceipt,
+    /// This PC had no thread to send it with, so nothing was sent. Send it again, or save it as a file.
+    NotStarted,
+}
+
 /// Why a command on a report failed.
 #[derive_shrink_wrap(
     borrowed,
@@ -118,8 +147,16 @@ pub enum ReportError {
     NotWritten,
     /// The file is no report this version reads.
     NotAReport,
-    /// Not yet: a picture is not drawn, the report changed just now, or an agent changed its draft less than 10 s ago.
+    /// Not yet: a picture is not drawn, the report changed just now or is on its way, or an agent changed its draft less
+    /// than 10 s ago.
     NotNow,
+    /// {why}
+    NotSent {
+        /// Why.
+        why: SendError,
+    },
+    /// The open report was sent already. Close it and open a new one to send more.
+    SentAlready,
 }
 ww_api::api_error!(ReportError);
 
