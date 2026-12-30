@@ -8080,6 +8080,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_calls"
+version = "0.37.0-beta.2"
+
+[[package]]
 name = "sw_can"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -8582,6 +8586,10 @@ dependencies = [
  "ww_api",
  "ww_si",
 ]
+
+[[package]]
+name = "sw_data_commands"
+version = "0.37.0-beta.2"
 
 [[package]]
 name = "sw_data_jobs"

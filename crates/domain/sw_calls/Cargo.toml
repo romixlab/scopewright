@@ -1,0 +1,13 @@
+[package]
+name = "sw_calls"
+description = "What the gate and the commands behind it share about a call: its arguments as text, who makes it, and what let it run"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true
