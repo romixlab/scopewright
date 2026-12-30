@@ -7,7 +7,8 @@ use crate::sound::path;
 use eventfull_module_host::{AllowList, Grant, Grants, PersonsAct, Standing};
 use std::fs::File;
 use sw_api::Scopewright as _;
-use sw_session_api::{ExportShown, ExportTargetOwned, Exports as _, JobStateOwned, Session as _, SessionError};
+use sw_exports_api::{ExportShown, ExportTargetOwned, Exports as _};
+use sw_session_api::{JobStateOwned, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 

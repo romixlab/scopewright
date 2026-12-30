@@ -4,7 +4,7 @@ title: Exports
 status: done
 summary: What a view shows is written to a file of other programs, exactly, by command and from one window for every view.
 code:
-  - crates/contracts/sw_session_api/src/exports.rs
+  - crates/contracts/sw_exports_api/src
   - crates/contracts/sw_items/src/export.rs
   - crates/domain/sw_export/src
   - crates/domain/sw_export_programs/src/exports.rs

@@ -12,7 +12,7 @@ use crate::{kinds, preview};
 use egui::{Context, Ui};
 use std::path::PathBuf;
 use sw_api::sw_api_types::TimeRange;
-use sw_api::sw_session_api::{EXPORT_CHANNELS_MAX, ExportKind, ExportOfferOwned, ExportPreviewOwned, ExportTargetOwned, ExportWhatOwned};
+use sw_api::sw_exports_api::{EXPORT_CHANNELS_MAX, ExportKind, ExportOfferOwned, ExportPreviewOwned, ExportTargetOwned, ExportWhatOwned};
 use sw_api_types::ww_si::{exact_units::Index, units::Channel};
 use sw_module_form::{Drafts, Groups};
 use sw_panels::{Api, Failed, notice as notices};

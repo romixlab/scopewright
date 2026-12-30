@@ -11,11 +11,12 @@ use sw_api_types::{ActorKind, DataPathOwned, TrackId};
 use sw_data_api::DataError;
 use sw_export::api::ExportErrorOwned;
 use sw_export::{Chosen, ExportError, Layers, Modules, OpenError, Origin, StartedBy, Stopping, WriteError};
-use sw_session_api::{
-    ChangeKind, EXPORT_FILES_MAX, EXPORT_FORMAT_ID_MAX, EXPORT_FORMATS_MAX, EXPORT_GROUP_ID_MAX, EXPORT_MODEL_MAX, EXPORT_MODULES_MAX,
+use sw_exports_api::{
+    EXPORT_FILES_MAX, EXPORT_FORMAT_ID_MAX, EXPORT_FORMATS_MAX, EXPORT_GROUP_ID_MAX, EXPORT_MODEL_MAX, EXPORT_MODULES_MAX,
     EXPORT_OFFERS_MAX, EXPORT_SETTINGS_MAX, EXPORT_TEXT_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportModuleInfoOwned,
-    ExportOfferOwned, ExportPreviewOwned, ExportRefused, ExportTargetOwned, ExportWhatOwned, FilePathOwned, JobId, SessionError,
+    ExportOfferOwned, ExportPreviewOwned, ExportRefused, ExportTargetOwned, ExportWhatOwned,
 };
+use sw_session_api::{ChangeKind, FilePathOwned, JobId, SessionError};
 use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
@@ -91,7 +92,7 @@ impl<'a, H: ExportHost> ExportsLevel<'a, H> {
     }
 }
 
-impl<H: ExportHost> sw_session_api::exports::Exports for ExportsLevel<'_, H> {
+impl<H: ExportHost> sw_exports_api::Exports for ExportsLevel<'_, H> {
     async fn formats(&self, _cx: &CallContext) -> Reply<MaxLen<Vec<ExportFormatOwned>, EXPORT_FORMATS_MAX>> {
         Ok(self.in_use().formats())
     }
@@ -374,8 +375,9 @@ mod job {
     use sw_api_types::{ActorId, ActorKind, LimitError};
     use sw_capture::Captures;
     use sw_export::{Chosen, ExportError, Origin, Progress, StartFailed, StartedBy, WriteError, is_there};
+    use sw_exports_api::{EXPORT_FILES_MAX, ExportTargetOwned, ExportWhatOwned};
     use sw_jobs::{Ended, Stop};
-    use sw_session_api::{ChangeKind, EXPORT_FILES_MAX, ExportTargetOwned, ExportWhatOwned, FilePathOwned, JOBS_MAX, JobId, SessionError};
+    use sw_session_api::{ChangeKind, FilePathOwned, JOBS_MAX, JobId, SessionError};
     use sw_session_host::calls::{connection, invalid};
     use wire_weaver::CallContext;
     use wire_weaver::call::{CallError, Error};

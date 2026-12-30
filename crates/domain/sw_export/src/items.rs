@@ -18,8 +18,8 @@ use std::sync::Arc;
 use sw_api_types::{TrackId, TrackRef};
 use sw_capture::{Captures, END_ESTIMATED, RunId, TickSpan};
 use sw_describe::Describers;
+use sw_exports_api::{ExportRefused, ItemsExport};
 use sw_reader::{ColumnKind, END_FIELD, FieldCell, FieldColumn, ItemColumns, ItemDecoder, ItemValue, PlacedItem};
-use sw_session_api::{ExportRefused, ItemsExport};
 use ww_tape::{Ends, EventsDef, ItemsOwned, TrackDefOwned, TrackKindOwned};
 
 /// Half of the clock's range: no recording ends there, an item past it has not ended.

@@ -7,7 +7,7 @@ use sw_capture::{Capture, Captures, SessionClock, Tick, TickSpan, TrackHints};
 use sw_describe::Describers;
 use sw_export::api::{CanFramesOwned, DataOwned, ScalarOwned, ShapeOwned};
 use sw_export::{Opened, open, text};
-use sw_session_api::{ExportWhatOwned, FramesExportOwned};
+use sw_exports_api::{ExportWhatOwned, FramesExportOwned};
 use wire_weaver::shrink_wrap::UNib32;
 use ww_api::prelude::{MaxLen, U4, U11, U29};
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;

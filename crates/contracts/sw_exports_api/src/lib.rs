@@ -5,18 +5,18 @@
 //! define, and a field has four layers: the module's default, the program's (`exports.groups` of the settings), the
 //! project's, and the one a call gives, each before the one named earlier. A command carries a layer as a JSON object by
 //! group with the fields set: `{"eventfull.csv": {"separator": "Semicolon"}}`; empty text for none.
+//!
+//! [ExportsApi] is mounted in the `session` area (`sw_session_api`) and answers with its error, [SessionError].
+#![cfg_attr(not(feature = "std"), no_std)]
 
 mod preview;
 
 pub use preview::*;
 
+use sw_api_types::{DataPath, FilePath, JobId, SessionError, SpectrumWindow, TimeRange, TrackId, TrackRef};
 #[cfg(feature = "std")]
-use crate::FilePathOwned;
-use crate::{FilePath, JobId, SessionError, SpectrumWindow};
-#[cfg(feature = "std")]
-use sw_api_types::DataPathOwned;
-pub use sw_api_types::ExportRefused;
-use sw_api_types::{DataPath, TimeRange, TrackId, TrackRef};
+use sw_api_types::{DataPathOwned, FilePathOwned};
+pub use sw_api_types::{ExportRefused, FFT_MAX, FFT_MIN};
 pub use sw_items::export::EXPORT_SETTINGS_MAX;
 use ww_api::prelude::*;
 use ww_si::exact_units::Index;
@@ -504,5 +504,10 @@ pub trait ExportsApi {
     fn table_offers(path: DataPath<'i>) -> Result<MaxLen<RefVec<'i, ExportOffer<'i>>, EXPORT_OFFERS_MAX>, SessionError>;
 }
 
+/// `Exports`, the area as an async trait that `sw_export_programs` implements.
 #[cfg(feature = "local")]
-pub use crate::local::{Exports, ExportsDyn};
+mod local {
+    wire_weaver::ww_codegen!(crate::ExportsApi, local_trait = "Exports");
+}
+#[cfg(feature = "local")]
+pub use local::{Exports, ExportsDyn};

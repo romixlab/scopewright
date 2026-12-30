@@ -4,7 +4,7 @@ use crate::first::{bounded, first};
 use eventfull_export_host::api::FormatInfoOwned;
 use eventfull_module_api::{PermissionKindOwned, PermissionOwned, SettingsGroupOwned, ShapeOwned};
 use eventfull_module_host::{Grants, Standing};
-use sw_session_api::{ExportGroupOwned, ExportModuleInfoOwned, ExportModuleState, ExportPermissionKind, ExportPermissionOwned};
+use sw_exports_api::{ExportGroupOwned, ExportModuleInfoOwned, ExportModuleState, ExportPermissionKind, ExportPermissionOwned};
 use ww_api::prelude::MaxLen;
 
 /// Why a program the person never allowed is not used.

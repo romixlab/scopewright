@@ -2,7 +2,7 @@
 
 use crate::button::Button;
 use egui::Ui;
-use sw_api::sw_session_api::ExportTargetOwned;
+use sw_api::sw_exports_api::ExportTargetOwned;
 use ve_theme::props::notice;
 use ve_theme::{ActionButton, Answers, Tone};
 

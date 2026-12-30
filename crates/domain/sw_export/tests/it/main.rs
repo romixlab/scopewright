@@ -24,9 +24,8 @@ use sw_export::{
     Asked, Cell, Chosen, ExportError, Layers, Modules, OpenError, Opened, Origin, Rows, Source, SourceError, WriteError, open, preview,
     ready, text, text_format,
 };
-use sw_session_api::{
-    EXPORT_TEXT_MAX, ExportPreviewOwned, ExportRefused, ExportWhatOwned, FFT_MAX, FFT_MIN, SpectrumExportOwned, SpectrumWindow,
-};
+use sw_exports_api::{EXPORT_TEXT_MAX, ExportPreviewOwned, ExportRefused, ExportWhatOwned, SpectrumExportOwned};
+use sw_session_api::{FFT_MAX, FFT_MIN, SpectrumWindow};
 use sw_sound::{SpectrumSettings, WindowKind};
 use sw_sound_import_testkit::take_in;
 use sw_sound_testkit::Clip;

@@ -12,8 +12,8 @@ use sw_data_api::{DataError, DeriveWhatOwned, NewDerivedOwned, TableError};
 use sw_describe::Describers;
 use sw_export::api::{ColumnOwned, Kind};
 use sw_export::{OpenError, Opened, Origin};
+use sw_exports_api::ExportWhatOwned;
 use sw_items::derived_table::DerivedWhatOwned;
-use sw_session_api::ExportWhatOwned;
 
 /// A table to make from a track of a session.
 pub struct Asked {

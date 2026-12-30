@@ -4,8 +4,9 @@ use eventfull_time::Ticks;
 use sw_api_types::{DataPathOwned, SessionTime, TimeRange, TrackRef};
 use sw_capture::Captures;
 use sw_data_api::{DeriveWhatOwned, NewDerivedOwned};
+use sw_exports_api::{ExportWhatOwned, ItemsExport, SeriesExportOwned, SpectrumExportOwned};
 use sw_items::derived_table::{DerivedTableOwned, DerivedWhatOwned, DerivedWindow};
-use sw_session_api::{ExportWhatOwned, ItemsExport, SeriesExportOwned, SpectrumExportOwned, SpectrumWindow};
+use sw_session_api::SpectrumWindow;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 

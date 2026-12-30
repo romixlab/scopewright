@@ -4,7 +4,7 @@ use crate::Modules;
 use eventfull_module_api::GroupValueOwned;
 use eventfull_module_host::{Dropped, GroupModel, GroupTexts, Layer, LayerText, Source};
 use serde_json::Value as Json;
-use sw_session_api::{EXPORT_DEFAULTS_MAX, EXPORT_SETTINGS_MAX, ExportDefaultsOwned, ExportRefused};
+use sw_exports_api::{EXPORT_DEFAULTS_MAX, EXPORT_SETTINGS_MAX, ExportDefaultsOwned, ExportRefused};
 use sw_settings::ExportsSettings;
 use ww_api::prelude::MaxLen;
 use ww_json::Codec;

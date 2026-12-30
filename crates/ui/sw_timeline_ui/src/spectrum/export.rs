@@ -4,7 +4,8 @@
 
 use super::{compute::Read, compute::Shown, picture::Picture};
 use crate::exporting::{other_project, range, source, spans};
-use sw_api::sw_session_api::{ExportKind, ExportWhatOwned, SpectrumExportOwned, SpectrumWindow};
+use sw_api::sw_exports_api::{ExportKind, ExportWhatOwned, SpectrumExportOwned};
+use sw_api::sw_session_api::SpectrumWindow;
 use sw_capture::Captures;
 use sw_commands::Commands;
 use sw_export_ui::{ExportRequest, ExportWindows, FilmView, First};

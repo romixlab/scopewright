@@ -6,7 +6,6 @@
 
 pub mod analyses;
 mod compare;
-pub mod exports;
 pub mod history;
 pub mod inputs;
 pub mod jobs;
@@ -18,7 +17,6 @@ pub mod threads;
 
 pub use analyses::*;
 pub use compare::*;
-pub use exports::*;
 pub use history::*;
 pub use inputs::*;
 pub use jobs::*;
@@ -816,7 +814,7 @@ pub trait SessionApi {
     ww_impl!(project: ProjectApi);
 
     /// The session's data written to files of other programs.
-    ww_impl!(exports: ExportsApi);
+    ww_impl!(exports: sw_exports_api::ExportsApi);
 
     /// Which script shows the items of a track.
     ww_impl!(looks: LooksApi);

@@ -7,13 +7,14 @@ use std::sync::{Arc, MutexGuard};
 use sw_actors::Actors;
 use sw_data_api::DataError;
 use sw_describe::Describers;
+use sw_exports_api::{EXPORT_SETTINGS_MAX, ExportRefused};
 use sw_jobs::Jobs;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_paths::Folders;
 use sw_session::Tapes;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_api::SessionError;
-use sw_session_api::{ChangeKind, EXPORT_SETTINGS_MAX, ExportRefused, SessionInfoOwned};
+use sw_session_api::{ChangeKind, SessionInfoOwned};
 use sw_session_host::Tasks;
 use sw_settings::ExportsSettings;
 use wire_weaver::CallContext;
