@@ -116,6 +116,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_updates_api`](crates/contracts/sw_updates_api) | contracts | Update commands: the running and kept releases, check, download, pause, switch, follow and restart |
 | [`sw_view_api`](crates/contracts/sw_view_api) | contracts | The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent |
 | [`sw_client`](crates/foundation/sw_client) | foundation | Connects a program outside the app to its command API: finds the running app's window, says who the program is, shows the token of its tile |
+| [`sw_dbc`](crates/foundation/sw_dbc) | foundation | DBC files: the messages and signals of a CAN bus as data, read as far as a file goes, and a frame's bits turned into numbers with units |
 | [`sw_describe`](crates/foundation/sw_describe) | foundation | What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |

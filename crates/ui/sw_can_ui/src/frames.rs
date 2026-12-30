@@ -89,7 +89,11 @@ fn frame(came: &Came, name: &str) -> String {
 /// The row of an identifier, the bytes that changed underlined.
 fn identifier(ui: &Ui, row: &Row, name: &str) -> LayoutJob {
     let plain = TextFormat::simple(TextStyle::Monospace.resolve(ui.style()), ui.visuals().text_color());
-    let marked = TextFormat { underline: Stroke::new(1.0, plain.color), ..plain.clone() };
+    let line = ui.visuals().widgets.noninteractive.fg_stroke;
+    let marked = TextFormat {
+        underline: Stroke { color: plain.color, ..line },
+        ..plain.clone()
+    };
     let mut job = LayoutJob::default();
     let period = row.period.map_or_else(|| "-".to_owned(), |period| format!("{:.1} ms", period.as_secs_f64() * 1e3));
     job.append(&format!("{}{:>8}  {period:>10}  ", head(&row.last.frame), row.count.get()), 0.0, plain.clone());

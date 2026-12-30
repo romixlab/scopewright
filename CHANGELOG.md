@@ -8,7 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- `session.can.attach_dbc` turns a CAN bus's frames into the messages and signals of a DBC file, chosen ones as curves (CAN-6).
+- `session.can.attach_dbc` turns a bus's frames into the messages and signals of a DBC file, some as curves (CAN-6).
 - `session.can.dbc` lists the signals of a DBC file of the project and each line with a mistake (CAN-6).
 - `session.can.send` sends one CAN frame; one that no bus carries is refused with the reason (CAN-7).
 - A CAN panel shows a bus's frames as they came or per identifier, and sends a frame (CAN-5).

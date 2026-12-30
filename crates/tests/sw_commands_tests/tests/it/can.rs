@@ -253,9 +253,16 @@ async fn an_agent_asks_before_it_sends() {
 #[tokio::test(start_paused = true)]
 async fn an_error_on_the_bus_is_recorded() {
     let (bench, device) = on_bus();
-    let spec = RecordSpecOwned { sources: Some(sources("nb0", &["can[0].bus_errors"])), onto: RecordOntoOwned::Gathering };
+    let spec = RecordSpecOwned {
+        sources: Some(sources("nb0", &["can[0].bus_errors"])),
+        onto: RecordOntoOwned::Gathering,
+    };
     let tape = record(&bench, spec).await.expect("the errors record");
-    let error = BusError { kind: ProtocolError::Ack, phase: Phase::Arbitration, dir: Direction::Tx };
+    let error = BusError {
+        kind: ProtocolError::Ack,
+        phase: Phase::Arbitration,
+        dir: Direction::Tx,
+    };
     device.buses()[0].error(Second::milli(1_u16), error);
     let tracks = recorded(&bench, tape, 1).await;
     assert_eq!(BusError::from_ww_bytes_owned(&tracks[0][0].1).expect("an error"), error);
