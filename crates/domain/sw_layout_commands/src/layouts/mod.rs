@@ -15,11 +15,8 @@
 
 mod wire;
 
-use crate::panel_lanes;
-use crate::process::Process;
-use crate::state::Session;
 use crate::tiling::{self, TilesLevel};
-use crate::xy;
+use crate::{LayoutHost, LayoutSession as _, panel_lanes, xy};
 use std::sync::Arc;
 use sw_actors::Access;
 use sw_api_types::{
@@ -27,6 +24,7 @@ use sw_api_types::{
     WidgetSourceOwned,
 };
 use sw_devices::Wanted;
+use sw_jobs::Host as _;
 use sw_jobs::views::{self, NotShown};
 use sw_jobs::xy::XY_VIEW;
 use sw_layouts::tiles::{Goes, is_share};
@@ -36,7 +34,7 @@ use sw_layouts_api::{
     PANEL_LANES_MAX, PanelLaneLook, PanelLaneOwned, WidgetPlace, XyGrid, XyScreen, XyTube,
 };
 use sw_paths::Folders;
-use sw_recording::hub;
+use sw_recording::{RecordedSession as _, hub};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
 use sw_session_host::lock::locked;
@@ -98,36 +96,36 @@ fn shown(shows: Result<(), NotShown>) -> Reply<()> {
 pub const IMPORT_TASK: &str = "sw-layout-import";
 
 /// The saved layouts and where agents may read and write layout files.
-pub(crate) struct Files {
+pub struct Files {
     folders: Folders,
     shelf: Shelf,
 }
 
 impl Files {
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn new(folders: Folders) -> Self {
+    pub fn new(folders: Folders) -> Self {
         let shelf = Shelf::new(folders.saved_layouts());
         Self { folders, shelf }
     }
 
     /// The app's folders.
     #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) fn folders(&self) -> &Folders {
+    pub fn folders(&self) -> &Folders {
         &self.folders
     }
 }
 
-/// The `layouts` area, as [Commands](crate::Commands) serves it.
-pub struct LayoutsArea<'a> {
-    process: &'a Arc<Process>,
+/// The `layouts` area, as the app serves it.
+pub struct LayoutsArea<'a, H> {
+    process: &'a Arc<H>,
 }
 
-impl<'a> LayoutsArea<'a> {
+impl<'a, H: LayoutHost> LayoutsArea<'a, H> {
     /// Opens a widget of `kind` on the tracks `source` names in `session`, at the place given in the caller's window; refused for
     /// a view that draws nothing of them.
-    pub(crate) fn open_on(
+    pub fn open_on(
         &self,
-        (cx, session): (&CallContext, &Session),
+        (cx, session): (&CallContext, &H::Session),
         (kind, source): (MaxLen<String, WIDGET_KIND_MAX>, Option<WidgetSourceOwned>),
         (place, at, share): (Option<WidgetPlace>, Option<TileNumber>, Option<Percent<u8>>),
     ) -> Reply<WidgetRefOwned> {
@@ -146,9 +144,9 @@ impl<'a> LayoutsArea<'a> {
             let widget = current.open_widget(&kind, kept).map_err(|e| api(e, 0))?;
             let opened = WidgetRefOwned { kind, source, instance: widget.instance };
             // While the layout is held: who reads the widget from it finds its place.
-            crate::places::place(self.process, cx, &opened, (place, at, share))?;
+            crate::places::place(&**self.process, cx, &opened, (place, at, share))?;
             if shows_project_data(&opened) {
-                crate::places::settle(self.process, &opened, session.id);
+                crate::places::settle(&**self.process, &opened, session.id());
             }
             opened
         };
@@ -156,17 +154,17 @@ impl<'a> LayoutsArea<'a> {
         Ok(opened)
     }
 
-    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+    pub fn new(process: &'a Arc<H>) -> Self {
         Self { process }
     }
 
     fn current(&self) -> std::sync::MutexGuard<'_, Current> {
-        locked(&self.process.layout)
+        locked(self.process.layout())
     }
 
     /// The layout files, or why there are none.
     fn files(&self) -> Result<Arc<Files>, CallError<LayoutError>> {
-        locked(&self.process.files)
+        locked(self.process.layout_files())
             .clone()
             .ok_or_else(|| Error::unavailable("no folder for layout files").into())
     }
@@ -174,9 +172,9 @@ impl<'a> LayoutsArea<'a> {
     /// The path the caller may use to `access` `path`: a person's as given, an agent's as its reach allows. An agent
     /// or a script writes a layout file alone.
     fn confined(&self, (cx, access): (&CallContext, Access), files: &Files, (arg, path): (u8, &str)) -> Reply<std::path::PathBuf> {
-        let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        let me = self.process.actors().me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         std::fs::create_dir_all(files.folders.layouts()).map_err(|e| api(LayoutsError::Io(e), 0))?;
-        let reach = (self.process.actors.reach(), access);
+        let reach = (self.process.actors().reach(), access);
         let confined = sw_actors::confine_file(me.kind, reach, &files.folders.layouts(), (path, sw_layouts::EXTENSION));
         let file = confined.map_err(|refused| {
             if refused.is_name() {
@@ -191,7 +189,7 @@ impl<'a> LayoutsArea<'a> {
         if access == Access::Write {
             return Ok(file);
         }
-        crate::far_reads::given(&self.process, cx, path, file).ok_or(CallError::Api(LayoutError::PathRefused))
+        self.process.given(cx, path, file).ok_or(CallError::Api(LayoutError::PathRefused))
     }
 
     /// Notes that the layouts changed, and tells the view of each session the name of the current one.
@@ -205,13 +203,13 @@ impl<'a> LayoutsArea<'a> {
 
     /// The arranger, once the app gave one.
     fn arranger(&self) -> Option<Arc<dyn Arranger>> {
-        locked(&self.process.arranger).clone()
+        locked(self.process.arranger()).clone()
     }
 
     /// Takes the shell's arrangement into the current layout, waiting at most [ARRANGEMENT_WAIT_MAX].
     async fn take_arrangement(&self) -> Reply<()> {
         let Some(arranger) = self.arranger() else { return Ok(()) };
-        match waited(self.process, arranger.arrangement()).await {
+        match waited(&**self.process, arranger.arrangement()).await {
             Some(Some(shell)) => self.current().set_shell(shell),
             Some(None) => {}
             None => return Err(Error::unavailable(NOT_ARRANGED).into()),
@@ -239,9 +237,9 @@ impl<'a> LayoutsArea<'a> {
 }
 
 /// What `given` answers, `None` once [ARRANGEMENT_WAIT_MAX] passed on `process`'s clock without an answer.
-async fn waited(process: &Process, given: BoxFuture<'static, Option<Arrangement>>) -> Option<Option<Arrangement>> {
+async fn waited<H: LayoutHost>(process: &H, given: BoxFuture<'static, Option<Arrangement>>) -> Option<Option<Arrangement>> {
     let given = async { Some(given.await) };
-    let expired = process.clock.sleep_until(process.clock.now() + ARRANGEMENT_WAIT_MAX);
+    let expired = process.clock().sleep_until(process.clock().now() + ARRANGEMENT_WAIT_MAX);
     futures_lite::future::or(given, async {
         expired.await;
         None
@@ -254,14 +252,14 @@ async fn waited(process: &Process, given: BoxFuture<'static, Option<Arrangement>
 /// # Errors
 ///
 /// The window did not give its arrangement within [ARRANGEMENT_WAIT_MAX].
-pub(crate) async fn put_back(process: &Arc<Process>) -> Result<Option<PutBack>, Error> {
-    let arranger = locked(&process.arranger).clone();
+pub(crate) async fn put_back<H: LayoutHost>(process: &Arc<H>) -> Result<Option<PutBack>, Error> {
+    let arranger = locked(process.arranger()).clone();
     let Some(arranger) = arranger else { return Ok(None) };
-    let shell = waited(process, arranger.arrangement()).await;
+    let shell = waited(&**process, arranger.arrangement()).await;
     let Some(shell) = shell.ok_or_else(|| Error::unavailable(NOT_ARRANGED))? else {
         return Ok(None);
     };
-    let before = locked(&process.layout).clone();
+    let before = locked(process.layout()).clone();
     let roles = hub::named(&**process);
     // the process keeps it: it keeps no process
     let process = Arc::downgrade(process);
@@ -271,7 +269,7 @@ pub(crate) async fn put_back(process: &Arc<Process>) -> Result<Option<PutBack>, 
         if let Err(why) = wanted.and_then(|()| hub::rearrange(&process).map_err(|error| error.to_string())) {
             logweaver_marks::warn!(name: "layouts.roles_kept", "the roles of the layout before are not bound again: {why}", why: str = &why);
         }
-        *locked(&process.layout) = before.clone();
+        *locked(process.layout()) = before.clone();
         arranger.arrange(shell.clone());
         LayoutsArea::new(&process).changed();
     })))
@@ -280,22 +278,22 @@ pub(crate) async fn put_back(process: &Arc<Process>) -> Result<Option<PutBack>, 
 /// The layout for session `id`'s project to keep at a save: the arrangement of the window that shows it (PLAT-8).
 /// `None` without an arranger, while no window shows it, or once [ARRANGEMENT_WAIT_MAX] passed: the project then
 /// keeps the layout it had.
-pub(crate) async fn project_layout(process: &Process, id: SessionId) -> Option<Layout> {
-    let arranger = locked(&process.arranger).clone()?;
+pub async fn project_layout<H: LayoutHost>(process: &H, id: SessionId) -> Option<Layout> {
+    let arranger = locked(process.arranger()).clone()?;
     let shell = waited(process, arranger.project_arrangement(id)).await.flatten()?;
     Some(Layout { shell, ..Layout::default() })
 }
 
 /// Hands the layout `session`'s project kept to the window that will show it (PLAT-8). A layout this version
 /// does not read, or none, leaves the window as it is.
-pub(crate) fn arrange_project(process: &Process, session: &Session) {
-    let Some(arranger) = locked(&process.arranger).clone() else {
+pub fn arrange_project<H: LayoutHost>(process: &H, session: &H::Session) {
+    let Some(arranger) = locked(process.arranger()).clone() else {
         return;
     };
     // Read first: the tapes' lock ends before the shell is called.
     let layout = session.tapes().project_layout();
     match layout {
-        Ok(Some(layout)) if !layout.shell.is_null() => arranger.arrange_project(session.id, layout.shell),
+        Ok(Some(layout)) if !layout.shell.is_null() => arranger.arrange_project(session.id(), layout.shell),
         Ok(_) => {}
         Err(error) => {
             let why = error.to_string();
@@ -304,13 +302,13 @@ pub(crate) fn arrange_project(process: &Process, session: &Session) {
     }
 }
 
-impl sw_layouts_api::Layouts for LayoutsArea<'_> {
+impl<H: LayoutHost> sw_layouts_api::Layouts for LayoutsArea<'_, H> {
     type Tiles<'a>
-        = TilesLevel<'a>
+        = TilesLevel<'a, H>
     where
         Self: 'a;
 
-    fn tiles(&self) -> TilesLevel<'_> {
+    fn tiles(&self) -> TilesLevel<'_, H> {
         TilesLevel::new(self.process)
     }
 
@@ -333,7 +331,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
     async fn load(&self, cx: &CallContext, name: Name) -> Reply<()> {
         let name = layout_name(&name, 0)?;
         let layout = self.files()?.shelf.read(&name).map_err(|e| api(e, 0))?;
-        let me = self.process.actors.me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
+        let me = self.process.actors().me(connection(cx)).map_err(|e| Error::denied(e.to_string()))?;
         crate::tour::before_load(self.process, cx, me.id).await?;
         let wanted: Vec<Wanted> = layout.roles.iter().map(wanted).collect();
         hub::want(&**self.process, &wanted).map_err(roles_error)?;
@@ -384,7 +382,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         let files = self.files()?;
         let from = self.confined((cx, Access::Read), &files, (0, &path))?;
         let shelf = Arc::clone(&files);
-        let name = sw_session_host::host::blocking(&*self.process.tasks, IMPORT_TASK, move || shelf.shelf.import(&from))
+        let name = sw_session_host::host::blocking(&**self.process.tasks(), IMPORT_TASK, move || shelf.shelf.import(&from))
             .await?
             .map_err(|e| api(e, 0))?;
         self.process.note(ChangeKind::Layout);
@@ -400,20 +398,20 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         at: Option<TileNumber>,
         share: Option<Percent<u8>>,
     ) -> Reply<OpenedWidgetOwned> {
-        let is_approved = tiling::approved(self.process, cx, tiling::OPENING);
-        let who = tiling::who(self.process, cx)?;
+        let is_approved = tiling::approved(&**self.process, cx, tiling::OPENING);
+        let who = tiling::who(&**self.process, cx)?;
         if share.is_some_and(|share| !is_share(share)) {
             return Err(invalid(4, "a share is 5 to 95 percent"));
         }
         if let Some(at) = at {
             let goes = Goes { place: place.unwrap_or(WidgetPlace::Beside), at, share };
-            sw_tiling::anchored(&locked(&self.process.tiling), &who, &goes).map_err(CallError::Api)?;
-            check_asked(is_approved, sw_tiling::opening_asks(&locked(&self.process.tiling), &who, &goes))?;
+            sw_tiling::anchored(&locked(self.process.tiling()), &who, &goes).map_err(CallError::Api)?;
+            check_asked(is_approved, sw_tiling::opening_asks(&locked(self.process.tiling()), &who, &goes))?;
         }
-        let opened = self.open_on((cx, &*self.process.session(cx)?), (kind, source), (place, at, share))?;
+        let opened = self.open_on((cx, &*self.process.session_of(cx)?), (kind, source), (place, at, share))?;
         // the person's calls come from the app itself, which draws the tile once they are answered
         let tile = if who.is_agent() {
-            self.process.told().tile_of(&opened).await
+            tiling::told(&**self.process).tile_of(&opened).await
         } else {
             None
         };
@@ -424,7 +422,7 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
         if !self.current().layout().widgets.iter().filter_map(widget_ref).any(|open| open == widget) {
             return Err(CallError::Api(LayoutError::UnknownWidget));
         }
-        crate::places::reveal(self.process, cx, widget)?;
+        crate::places::reveal(&**self.process, cx, widget)?;
         self.process.note(ChangeKind::Layout);
         Ok(())
     }
@@ -436,38 +434,38 @@ impl sw_layouts_api::Layouts for LayoutsArea<'_> {
     }
 
     async fn close_widget(&self, cx: &CallContext, widget: WidgetRefOwned) -> Reply<()> {
-        let is_approved = tiling::approved(self.process, cx, tiling::CLOSING);
-        let who = tiling::who(self.process, cx)?;
-        check_asked(is_approved, sw_tiling::closing_asks(&locked(&self.process.tiling), &who, &widget))?;
+        let is_approved = tiling::approved(&**self.process, cx, tiling::CLOSING);
+        let who = tiling::who(&**self.process, cx)?;
+        check_asked(is_approved, sw_tiling::closing_asks(&locked(self.process.tiling()), &who, &widget))?;
         let kept = Widget {
             kind: widget.kind.as_str().to_owned(),
             source: widget.source.clone().map(|source| source_of(source, 0)).transpose()?,
             instance: widget.instance,
         };
         self.current().close_widget(&kept).map_err(|e| api(e, 0))?;
-        locked(&self.process.tiling).close(widget.clone());
-        crate::places::unsettle(self.process, &widget);
+        locked(self.process.tiling()).close(widget.clone());
+        crate::places::unsettle(&**self.process, &widget);
         self.process.note(ChangeKind::Layout);
         if who.is_agent() {
-            self.process.told().gone(&widget).await;
+            tiling::told(&**self.process).gone(&widget).await;
         }
         Ok(())
     }
 
     async fn set_xy_tube(&self, _cx: &CallContext, pair: TrackPair, tube: XyTube) -> Reply<()> {
-        xy::set_tube(self.process, pair, tube)
+        xy::set_tube(&**self.process, pair, tube)
     }
 
     async fn set_xy_grid(&self, _cx: &CallContext, pair: TrackPair, grid: XyGrid, strength: Percent<u8>) -> Reply<()> {
-        xy::set_grid(self.process, pair, grid, strength)
+        xy::set_grid(&**self.process, pair, grid, strength)
     }
 
     async fn set_xy_screen(&self, _cx: &CallContext, pair: TrackPair, screen: XyScreen, glass: Percent<u8>) -> Reply<()> {
-        xy::set_screen(self.process, pair, screen, glass)
+        xy::set_screen(&**self.process, pair, screen, glass)
     }
 
     async fn set_xy_selection(&self, _cx: &CallContext, pair: TrackPair, shown: bool) -> Reply<()> {
-        xy::set_selection(self.process, pair, shown)
+        xy::set_selection(&**self.process, pair, shown)
     }
 
     async fn panel_lanes(&self, cx: &CallContext) -> Reply<MaxLen<Vec<PanelLaneOwned>, PANEL_LANES_MAX>> {
@@ -496,8 +494,8 @@ fn check_asked(is_approved: bool, asks: bool) -> Result<(), Error> {
 }
 
 /// The pairs of the XY views the current layout holds.
-pub(crate) fn xy_pairs(process: &Process) -> Vec<TrackPair> {
-    let current = locked(&process.layout);
+pub(crate) fn xy_pairs<H: LayoutHost>(process: &H) -> Vec<TrackPair> {
+    let current = locked(process.layout());
     let views = current.layout().widgets.iter().filter(|widget| widget.kind == XY_VIEW);
     let pairs = views.filter_map(|view| match view.source {
         Some(Source::Pair { x, y }) => Some(TrackPair { x: series_channel(x), y: series_channel(y) }),
@@ -512,10 +510,10 @@ fn shows_project_data(widget: &WidgetRefOwned) -> bool {
 }
 
 /// The widgets of the current layout on tracks or data of the project `session` holds now.
-pub(crate) fn widgets_of(process: &Process, session: &Session) -> Vec<Widget> {
+pub fn widgets_of<H: LayoutHost>(process: &H, session: &H::Session) -> Vec<Widget> {
     let store = Arc::clone(session.tapes().captures().store());
     let holds = |run: RunId| store.described(run).is_ok();
-    let current = locked(&process.layout);
+    let current = locked(process.layout());
     let of_it = current.layout().widgets.iter().filter(|widget| {
         let Some(widget) = widget_ref(widget) else {
             return false;
@@ -523,7 +521,7 @@ pub(crate) fn widgets_of(process: &Process, session: &Session) -> Vec<Widget> {
         match &widget.source {
             Some(WidgetSourceOwned::Track(track)) => holds(track.run),
             Some(WidgetSourceOwned::Pair(pair)) => holds(pair.x.run),
-            Some(WidgetSourceOwned::Data(_)) => crate::places::home_of(process, &widget) == Some(session.id),
+            Some(WidgetSourceOwned::Data(_)) => crate::places::home_of(process, &widget) == Some(session.id()),
             _ => false,
         }
     });
@@ -531,8 +529,8 @@ pub(crate) fn widgets_of(process: &Process, session: &Session) -> Vec<Widget> {
 }
 
 /// Closes `widgets`, whose project closed: the app closed their tiles with it.
-pub(crate) fn close_widgets(process: &Process, widgets: &[Widget]) {
-    let mut current = locked(&process.layout);
+pub fn close_widgets<H: LayoutHost>(process: &H, widgets: &[Widget]) {
+    let mut current = locked(process.layout());
     // one the caller closed meanwhile is gone already
     let closed = widgets.iter().filter(|widget| current.close_widget(widget).is_ok()).count();
     drop(current);
@@ -545,6 +543,6 @@ pub(crate) fn close_widgets(process: &Process, widgets: &[Widget]) {
 }
 
 /// The widgets of the current layout.
-pub(crate) fn open_widgets(process: &Process) -> Vec<WidgetRefOwned> {
-    locked(&process.layout).layout().widgets.iter().filter_map(widget_ref).collect()
+pub fn open_widgets<H: LayoutHost>(process: &H) -> Vec<WidgetRefOwned> {
+    locked(process.layout()).layout().widgets.iter().filter_map(widget_ref).collect()
 }

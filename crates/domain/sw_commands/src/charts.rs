@@ -1,11 +1,11 @@
 //! What the `charts` area of [sw_charts] needs of the process (AI-43).
 
-use crate::layouts::LayoutsArea;
 use crate::process::Process;
 use std::sync::Arc;
 use sw_capture::eventfull_store::Store;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_charts::NamedFile;
+use sw_layout_commands::layouts::LayoutsArea;
 use sw_layouts_api::Layouts;
 use sw_session_host::at_once::AtOnce;
 use sw_session_host::host::Tasks;

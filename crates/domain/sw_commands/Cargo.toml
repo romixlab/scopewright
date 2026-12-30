@@ -19,6 +19,10 @@ test-support = ["sw_data_commands/test-support", "sw_tiling/test-support", "sw_e
 sw_calls = { workspace = true }
 # the data area (DATA-1)
 sw_data_commands = { workspace = true }
+# the layouts area (PLAT-9)
+sw_layout_commands = { workspace = true }
+# sound files taken into a session (FILE-2)
+sw_sound_commands = { workspace = true }
 # the settings of the export modules, by layer (FILE-15)
 eventfull_module_host = { workspace = true }
 # the questions over a project (AI-36)
@@ -91,7 +95,6 @@ sw_session_host = { workspace = true }
 sw_settings = { workspace = true }
 # sound files taken in as tracks of the timeline (FILE-2)
 sw_sound = { workspace = true }
-sw_sound_files = { workspace = true }
 serde_json = { workspace = true }
 # what a call makes of the tiles, and what undoes it (PLAT-9)
 sw_tiling = { workspace = true }

@@ -15,10 +15,7 @@ test-support = []
 
 [dependencies]
 eventfull_dataset = { workspace = true }
-eventfull_store = { workspace = true }
-exact_units = { workspace = true }
 logweaver_marks = { workspace = true }
-serde = { workspace = true }
 serde_json = { workspace = true }
 sw_actors = { workspace = true }
 sw_agent = { workspace = true }

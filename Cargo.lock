@@ -8367,6 +8367,7 @@ dependencies = [
  "sw_imports",
  "sw_items",
  "sw_jobs",
+ "sw_layout_commands",
  "sw_layouts",
  "sw_layouts_api",
  "sw_library",
@@ -8392,7 +8393,7 @@ dependencies = [
  "sw_session_host",
  "sw_settings",
  "sw_sound",
- "sw_sound_files",
+ "sw_sound_commands",
  "sw_tiling",
  "sw_track_reads",
  "sw_tree",
@@ -8597,10 +8598,7 @@ name = "sw_data_commands"
 version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_dataset",
- "eventfull_store",
- "exact_units",
  "logweaver_marks",
- "serde",
  "serde_json",
  "sw_actors",
  "sw_agent",
@@ -9545,6 +9543,36 @@ dependencies = [
  "serde_json",
  "tempfile",
  "ve_launch",
+]
+
+[[package]]
+name = "sw_layout_commands"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-lite",
+ "logweaver_marks",
+ "sw_actors",
+ "sw_agent",
+ "sw_api_types",
+ "sw_calls",
+ "sw_capture",
+ "sw_devices",
+ "sw_devices_api",
+ "sw_export_programs",
+ "sw_jobs",
+ "sw_layouts",
+ "sw_layouts_api",
+ "sw_looks",
+ "sw_paths",
+ "sw_recording",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_tiling",
+ "sw_view_api",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
@@ -10924,6 +10952,35 @@ dependencies = [
  "ww_api",
  "ww_si",
  "ww_tape",
+]
+
+[[package]]
+name = "sw_sound_commands"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-channel",
+ "futures-lite",
+ "logweaver_marks",
+ "sw_actors",
+ "sw_api_types",
+ "sw_calls",
+ "sw_capture",
+ "sw_data",
+ "sw_export_programs",
+ "sw_imports",
+ "sw_items",
+ "sw_jobs",
+ "sw_modules",
+ "sw_paths",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_settings",
+ "sw_sound",
+ "sw_sound_files",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]

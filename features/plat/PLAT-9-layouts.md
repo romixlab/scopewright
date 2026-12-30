@@ -4,13 +4,13 @@ title: Layouts
 status: wip
 summary: "Save and load the whole arrangement by name: windows with size and monitor, tabs, tiles, widget state."
 code:
-  - crates/domain/sw_commands/src/layouts.rs
+  - crates/domain/sw_layout_commands/src/layouts/mod.rs
   - crates/ui/sw_panels/src/opener.rs
   - crates/product/scopewright/src/arrange.rs
   - crates/contracts/sw_layouts_api/src/tiles.rs
   - crates/foundation/sw_layouts/src/tiles.rs
   - crates/domain/sw_tiling/src/lib.rs
-  - crates/domain/sw_commands/src/tiling/mod.rs
+  - crates/domain/sw_layout_commands/src/tiling/mod.rs
   - crates/product/scopewright/src/tiler.rs
   - crates/product/sw_scene_ui/src/scene.rs
   - crates/ui/sw_timeline_ui/src/seats.rs
@@ -30,10 +30,10 @@ Layouts are files. They name sources by role; pinning a role to one device is op
 files with their widgets, saved, loaded, exported and imported through the `layouts` commands.
 
 - Done: a layout keeps the roles a person named or pinned. A load takes them back; a pinned role waits for its
-  device (`sw_layouts::NamedRole`, `Roles::want` in `sw_devices`, `sw_commands/src/layouts.rs`). Tests:
+  device (`sw_layouts::NamedRole`, `Roles::want` in `sw_devices`, `sw_layout_commands/src/layouts/mod.rs`). Tests:
   `sw_commands_tests/tests/it/layouts.rs`, `sw_devices/tests/it/main.rs`.
 - Done: a save asks the shell's `Arranger` for its arrangement, waiting at most 2 s; a load hands the layout's
-  over (`sw_commands/src/layouts.rs`). Tests: `sw_commands_tests/tests/it/layouts.rs`.
+  over (`sw_layout_commands/src/layouts/mod.rs`). Tests: `sw_commands_tests/tests/it/layouts.rs`.
 - Done: the app keeps its layouts in its data folder, `layouts/` (`Session::on_files`). Test:
   `scopewright/tests/it/layouts.rs`.
 - Done: `layouts.widgets` lists the current layout's widgets; the app opens a tab for each one it gains, built

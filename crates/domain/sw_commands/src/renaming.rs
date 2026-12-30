@@ -60,7 +60,7 @@ async fn on_disk((process, of): (&Arc<Process>, &Fixed), cx: &CallContext, (name
         return Err(wrong_state("another session has this project open: close it first"));
     }
     let text = new.to_str().ok_or_else(|| Error::internal("the new path is not text"))?;
-    let layout = crate::layouts::project_layout(process, session.id).await;
+    let layout = sw_layout_commands::layouts::project_layout(&**process, session.id).await;
     crate::saving::save(of, cx, (Some(text), layout)).await?;
     project::discard(&old);
     Ok(())

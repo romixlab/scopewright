@@ -160,6 +160,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_import_labspec`](crates/domain/sw_import_labspec) | domain | Spectra from the .ngs files of LabSpec: the curve with its axes, the settings it was measured with and the steps it went through |
 | [`sw_imports`](crates/domain/sw_imports) | domain | The imports of a session: a file opened once, looked at by its readers and taken into the project's tables as a job |
 | [`sw_jobs`](crates/domain/sw_jobs) | domain | A session's jobs: long commands run in the background, their progress and limits, and the analyses of tracks run as jobs |
+| [`sw_layout_commands`](crates/domain/sw_layout_commands) | domain | The layouts area of the command API: saved layouts, the widgets and tiles of the windows, XY views and panel lanes, and what a tour of scripts changes of them |
 | [`sw_library`](crates/domain/sw_library) | domain | The library as the commands serve it: the decoders and register maps the app knows, the pictures of boards, and the I2C lists saved per bus |
 | [`sw_link`](crates/domain/sw_link) | domain | Connections between Scopewright processes over wire_weaver byte streams: decoder workers here or on another machine, later a session served elsewhere |
 | [`sw_links`](crates/domain/sw_links) | domain | The links of the sessions: what each leads to and whether it is there, what a caller means by one, and the hand-over of a stretch to an agent |
@@ -193,6 +194,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file |
 | [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills |
 | [`sw_sound`](crates/domain/sw_sound) | domain | Sound files of any format written onto a series track of a tape, and such a track read back as sound to play |
+| [`sw_sound_commands`](crates/domain/sw_sound_commands) | domain | Sound files taken into a session: found by path, read as a job onto a tape of their own or an earlier file's track, dated, and taken out again |
 | [`sw_sound_files`](crates/domain/sw_sound_files) | domain | Sound files opened from any source of bytes, whatever their format: one head, one kind of block, and what was left out |
 | [`sw_sound_reader`](crates/domain/sw_sound_reader) | domain | The readers of sound files, WAV, FLAC, MP3, M4A and more, and of raw samples, as a module behind the reader contract |
 | [`sw_sound_take`](crates/domain/sw_sound_take) | domain | A sound card's capture stream recorded onto a run of its own, on a thread of its own |

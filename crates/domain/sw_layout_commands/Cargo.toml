@@ -1,0 +1,39 @@
+[package]
+name = "sw_layout_commands"
+description = "The layouts area of the command API: saved layouts, the widgets and tiles of the windows, XY views and panel lanes, and what a tour of scripts changes of them"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+futures-lite = { workspace = true }
+logweaver_marks = { workspace = true }
+sw_actors = { workspace = true }
+sw_agent = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_calls = { workspace = true }
+sw_capture = { workspace = true }
+sw_devices = { workspace = true }
+sw_devices_api = { workspace = true, features = ["local"] }
+sw_export_programs = { workspace = true }
+sw_jobs = { workspace = true }
+sw_layouts = { workspace = true }
+sw_layouts_api = { workspace = true, features = ["local"] }
+sw_looks = { workspace = true }
+sw_paths = { workspace = true }
+sw_recording = { workspace = true }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true, features = ["local"] }
+sw_session_host = { workspace = true }
+sw_tiling = { workspace = true }
+sw_view_api = { workspace = true, features = ["local"] }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

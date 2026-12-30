@@ -357,17 +357,6 @@ pub(crate) fn can_spill(session: &Session) -> bool {
     captures.held().is_some() && spills(session, &captures)
 }
 
-/// Whether `bytes` more fit `session`'s store.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub(crate) enum Room {
-    /// They fit: in RAM below its limit, or on disk; in a store that drops, they fit its limit alone.
-    Fits,
-    /// They fit only once the session spills to disk.
-    Spill,
-    /// They do not fit its RAM limit, this many bytes, and it has no disk.
-    Full(Bytes),
-}
-
 /// Whether `bytes` more fit `session`'s store, with what it holds in RAM now, chunks not sealed yet included; a store
 /// that drops makes room by dropping its oldest pieces, so only `bytes` count there.
 pub(crate) fn room_for(session: &Session, bytes: Bytes) -> Room {
@@ -409,6 +398,8 @@ fn full(session: &Session, memory_max: Option<Bytes>) {
     sw_recording::sound_take::stop(session);
     session.note(ChangeKind::Storage);
 }
+
+pub(crate) use sw_sound_commands::Room;
 
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use crate::spilling::spill;

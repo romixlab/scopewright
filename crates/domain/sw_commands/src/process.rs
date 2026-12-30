@@ -6,7 +6,6 @@
 //! roles, sources, layouts, actors, grants, approvals) reaches every session's feed.
 
 use crate::gate::Bindings;
-use crate::layouts::{Arranger, Files};
 use crate::memory::Limits;
 use crate::state::{Common, Counts, Session};
 use std::sync::atomic::Ordering;
@@ -15,6 +14,7 @@ use sw_actors::{Actors, Connection, Moved};
 use sw_api_types::SessionId;
 use sw_describe::Describers;
 use sw_devices::HubPort;
+use sw_layout_commands::layouts::{Arranger, Files};
 use sw_layouts::Current;
 use sw_recording::hub::Bench;
 use sw_recording::lines::Lines;
@@ -123,9 +123,9 @@ pub struct Process {
     /// The window's tabs, one per session (PLAT-8).
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,
     /// The open XY views, which commands change the look of (TL-262).
-    pub(crate) xy_views: Mutex<crate::xy::XyViews>,
+    pub(crate) xy_views: Mutex<sw_layout_commands::xy::XyViews>,
     /// The small lanes of the open panels (TL-379).
-    pub(crate) panel_lanes: Mutex<crate::panel_lanes::PanelLanes>,
+    pub(crate) panel_lanes: Mutex<sw_layout_commands::panel_lanes::PanelLanes>,
     /// The open chart tiles, and what commands want of them (TL-375).
     pub(crate) chart_board: sw_chart_board::Board,
     /// The open charts of tables (DATA-21).
@@ -137,7 +137,7 @@ pub struct Process {
     /// The default project of each agent and script ([crate::working]).
     pub(crate) works: Mutex<crate::working::Works>,
     /// Where the widgets just opened go, and those to bring to the front (AI-28).
-    pub(crate) places: Mutex<crate::places::Places>,
+    pub(crate) places: Mutex<sw_layout_commands::places::Places>,
     /// What the app's windows tell of their tiles, and the agents' arrangements to undo (AI-28).
     pub(crate) tiling: Mutex<sw_tiling::Tiling>,
     /// The links given out in each session (AI-28).

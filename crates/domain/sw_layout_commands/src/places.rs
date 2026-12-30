@@ -1,14 +1,14 @@
 //! Where a widget opened by a command goes among the tiles, and which one comes to the front (AI-28).
 //!
 //! The layout says which widgets are open; the app's shell says where. So a place is asked for once: the app takes it
-//! with the widget ([Commands::take_placement]), and it is never saved here.
+//! with the widget ([Places::take_placement]), and it is never saved here.
 
-use crate::Commands;
-use crate::process::Process;
+use crate::LayoutHost;
 use std::collections::VecDeque;
 use sw_agent::TileId;
 use sw_api_types::{SessionId, TileNumber, WidgetRefOwned};
 use sw_layouts_api::{LAYOUT_WIDGETS_MAX, WidgetPlace};
+use sw_recording::RecordedSession as _;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -51,7 +51,7 @@ pub struct Reveal {
 
 /// What the app has not taken yet.
 #[derive(Default)]
-pub(crate) struct Places {
+pub struct Places {
     /// The widgets opened at a place, at most [LAYOUT_WIDGETS_MAX].
     opened: VecDeque<(WidgetRefOwned, Placement)>,
     /// The widgets to bring to the front, at most [REVEALS_MAX].
@@ -64,8 +64,8 @@ pub(crate) struct Places {
 }
 
 /// Notes that `widget`, just opened, shows data of the project `session`.
-pub(crate) fn settle(process: &Process, widget: &WidgetRefOwned, session: SessionId) {
-    let mut places = locked(&process.places);
+pub(crate) fn settle<H: LayoutHost>(process: &H, widget: &WidgetRefOwned, session: SessionId) {
+    let mut places = locked(process.places());
     places.homes.retain(|(settled, _)| settled != widget);
     if places.homes.len() >= LAYOUT_WIDGETS_MAX {
         places.homes.pop_front();
@@ -74,29 +74,29 @@ pub(crate) fn settle(process: &Process, widget: &WidgetRefOwned, session: Sessio
 }
 
 /// The project whose data `widget` shows; `None` for one on anything else, and for one a loaded layout brought.
-pub(crate) fn home_of(process: &Process, widget: &WidgetRefOwned) -> Option<SessionId> {
-    let places = locked(&process.places);
+pub fn home_of<H: LayoutHost>(process: &H, widget: &WidgetRefOwned) -> Option<SessionId> {
+    let places = locked(process.places());
     places.homes.iter().find(|(settled, _)| settled == widget).map(|(_, session)| *session)
 }
 
 /// Forgets the project of `widget`, which closed.
-pub(crate) fn unsettle(process: &Process, widget: &WidgetRefOwned) {
-    locked(&process.places).homes.retain(|(settled, _)| settled != widget);
+pub(crate) fn unsettle<H: LayoutHost>(process: &H, widget: &WidgetRefOwned) {
+    locked(process.places()).homes.retain(|(settled, _)| settled != widget);
 }
 
 /// What a caller asked for its widget: the side, the tile and the share, where it named them.
-pub(crate) type Asked = (Option<WidgetPlace>, Option<TileNumber>, Option<Percent<u8>>);
+pub type Asked = (Option<WidgetPlace>, Option<TileNumber>, Option<Percent<u8>>);
 
 /// Notes where `widget`, just opened by the caller of `cx`, goes: at the place asked for of the tile asked for, else
 /// beside the caller's own tile. A caller of no tile that names no place gets a tab, for which nothing is noted.
-pub(crate) fn place(process: &Process, cx: &CallContext, widget: &WidgetRefOwned, (place, at, share): Asked) -> Result<(), Error> {
+pub fn place<H: LayoutHost>(process: &H, cx: &CallContext, widget: &WidgetRefOwned, (place, at, share): Asked) -> Result<(), Error> {
     let own = || process.tile_of(connection(cx)).map(Anchor::Agent);
     let at = at.map(Anchor::Tile).or_else(own);
     let Some(place) = place.or_else(|| at.map(|_| WidgetPlace::Beside)) else {
         return Ok(());
     };
-    let session = process.session(cx)?.id;
-    let mut places = locked(&process.places);
+    let session = process.session_of(cx)?.id();
+    let mut places = locked(process.places());
     if places.opened.len() >= LAYOUT_WIDGETS_MAX {
         places.opened.pop_front();
     }
@@ -105,9 +105,9 @@ pub(crate) fn place(process: &Process, cx: &CallContext, widget: &WidgetRefOwned
 }
 
 /// Asks the app to bring `widget` to the front in the window of the project the caller of `cx` acts on.
-pub(crate) fn reveal(process: &Process, cx: &CallContext, widget: WidgetRefOwned) -> Result<(), Error> {
-    let session = process.session(cx)?.id;
-    let mut places = locked(&process.places);
+pub fn reveal<H: LayoutHost>(process: &H, cx: &CallContext, widget: WidgetRefOwned) -> Result<(), Error> {
+    let session = process.session_of(cx)?.id();
+    let mut places = locked(process.places());
     if places.reveals.len() >= REVEALS_MAX {
         places.reveals.pop_front();
     }
@@ -116,34 +116,27 @@ pub(crate) fn reveal(process: &Process, cx: &CallContext, widget: WidgetRefOwned
 }
 
 /// Asks the app to bring the timeline of `session` to the front.
-pub(crate) fn reveal_timeline(process: &Process, session: SessionId) {
-    let mut places = locked(&process.places);
+pub fn reveal_timeline<H: LayoutHost>(process: &H, session: SessionId) {
+    let mut places = locked(process.places());
     if !places.timelines.contains(&session) {
         places.timelines.push(session);
     }
 }
 
-impl Commands {
+impl Places {
     /// Takes the projects whose timeline is to come to the front.
-    pub fn take_timeline_reveals(&self) -> Vec<SessionId> {
-        core::mem::take(&mut locked(&self.process.places).timelines)
+    pub fn take_timelines(&mut self) -> Vec<SessionId> {
+        core::mem::take(&mut self.timelines)
     }
 
     /// Takes where `widget` opens; `None` for a tab as always.
-    pub fn take_placement(&self, widget: &WidgetRefOwned) -> Option<Placement> {
-        let mut places = locked(&self.process.places);
-        let at = places.opened.iter().position(|(opened, _)| opened == widget)?;
-        places.opened.remove(at).map(|(_, placement)| placement)
-    }
-
-    /// The project whose data `widget` shows (DATA-1); `None` for one on a track, a device or data of this PC, and for one
-    /// a loaded layout brought.
-    pub fn home_of(&self, widget: &WidgetRefOwned) -> Option<SessionId> {
-        home_of(&self.process, widget)
+    pub fn take_placement(&mut self, widget: &WidgetRefOwned) -> Option<Placement> {
+        let at = self.opened.iter().position(|(opened, _)| opened == widget)?;
+        self.opened.remove(at).map(|(_, placement)| placement)
     }
 
     /// Takes the widgets to bring to the front, in the order they were asked for.
-    pub fn take_reveals(&self) -> Vec<Reveal> {
-        locked(&self.process.places).reveals.drain(..).collect()
+    pub fn take_reveals(&mut self) -> Vec<Reveal> {
+        self.reveals.drain(..).collect()
     }
 }
