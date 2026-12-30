@@ -196,6 +196,30 @@ fn the_error_of_a_ratio_is_that_of_the_fit() {
     assert!(!notes[0].as_deref().is_some_and(|note| note.contains("A ratio")), "each has its error: {notes:?}");
 }
 
+/// The fit gives the ratio of B over A, the highest: the same as that of A over B, and in the names that were asked for.
+#[test]
+fn a_ratio_that_the_fit_gives_upside_down_stands_once() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = project(root.path());
+    put_table(&store, TABLES[0], &overlapping(), true);
+    for (ratios_to, there, gone) in [
+        (Some(BESIDE), "A over B, area", "Area of B over A"),
+        (None, "Area of B over A", "A over B, area"),
+    ] {
+        let mut asked = new(&TABLES[..1], None);
+        let bands = [("A", BAND), ("B", BESIDE)].map(|(name, place)| RecipeBandAskedOwned { name: len(name), place });
+        asked.matching.bands = MaxLen::new(Vec::from(bands)).expect("two");
+        asked.matching.tolerance = Some(5.0);
+        asked.matching.ratios_to = ratios_to;
+        run_until(&store, asked, recipe(vec![step("fit", "")]), u32::MAX).expect("a summary");
+        let names = names(&store, SUMMARY);
+        let has = |name: &str| names.iter().any(|own| own == name);
+        assert!(has(there) && !has(gone), "{names:?}");
+        assert!(!names.iter().any(|name| name.contains("band ")), "no band goes by its number: {names:?}");
+        store.undo().expect("one step");
+    }
+}
+
 #[test]
 fn all_of_it_is_one_step_of_undo() {
     let root = tempfile::tempdir().expect("scratch");

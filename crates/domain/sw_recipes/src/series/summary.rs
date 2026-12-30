@@ -2,8 +2,8 @@
 
 use super::columns::Gathered;
 use super::matched::{Group, Matched};
-use super::ratios::{ONE_FIT, Of, Pair, named, says_as_much, times};
-use super::sample::{About, BandFound, Sample};
+use super::ratios::{ONE_FIT, Of, Pair, inverse, named, says_as_much, times, with_names};
+use super::sample::{About, BandFound, FigureFound, Sample};
 use eventfull_dataset::{Column, ColumnKind, Condition, ConditionValue, Conditions, DatasetError, HeldTable, NAME_BYTES_MAX, Role, Unit};
 use std::collections::BTreeSet;
 use sw_data_api::RecipeMatchingOwned;
@@ -48,6 +48,8 @@ pub(crate) struct Summary {
 struct Making<'a> {
     samples: &'a [Sample],
     matched: Matched,
+    /// Whether the bands have names that were asked for, and not only their places.
+    has_names: bool,
     gathered: Gathered,
     /// Which groups have columns with their ratios, and over which group each.
     over: Vec<(usize, usize)>,
@@ -70,6 +72,7 @@ pub(crate) fn summary(samples: &[Sample], how: &RecipeMatchingOwned) -> Result<S
     let mut making = Making {
         samples,
         matched,
+        has_names: !how.bands.is_empty(),
         gathered: Gathered::keeping(&[TABLE, NOTES]),
         over: Vec::new(),
         told: Vec::new(),
@@ -148,6 +151,8 @@ struct Numbers {
     name: String,
     unit: Unit,
     cells: Vec<Option<RecipeMeasure>>,
+    /// Whether one of them says what no other column does.
+    says_more: bool,
 }
 
 /// What the numbers of a column are about.
@@ -166,6 +171,8 @@ struct Coming {
     name: String,
     unit: Unit,
     number: RecipeMeasure,
+    /// Whether no other column says it.
+    says_more: bool,
 }
 
 impl Making<'_> {
@@ -317,9 +324,10 @@ impl Making<'_> {
                     table,
                     step: figure.step,
                     about,
-                    name: figure.name.clone(),
+                    name: self.figure_name(table, figure),
                     unit: figure.unit.clone(),
                     number: figure.number,
+                    says_more: !self.is_there_as_ratio(table, figure),
                 });
             }
             for step in other {
@@ -335,10 +343,7 @@ impl Making<'_> {
 
     /// Adds a column for each figure among `coming`, but for ratios of bands that have a column of their own already.
     fn figure_columns(&mut self, coming: Vec<Coming>) {
-        for numbers in self.sorted(coming, "figures") {
-            if self.is_there_as_ratio(&numbers) {
-                continue;
-            }
+        for numbers in self.sorted(coming, "figures").into_iter().filter(|numbers| numbers.says_more) {
             let name = self.name_of(&numbers);
             if numbers.cells.iter().flatten().any(|number| number.error.is_some()) {
                 self.gathered.add_measures(&name, &numbers.unit, &numbers.cells);
@@ -349,30 +354,53 @@ impl Making<'_> {
         }
     }
 
-    /// Whether the columns of [ratios](Self::ratios) say all that `numbers` do: the same ratio in every table, with an error
-    /// wherever these have one.
-    fn is_there_as_ratio(&self, numbers: &Numbers) -> bool {
-        let Some(ratio) = named(&numbers.name).filter(|_| numbers.about == Told::All) else {
+    /// Whether a column of [ratios](Self::ratios) says all that `figure` of the table `table` does: the ratio of the same two bands,
+    /// this way round or the other, with the same error where the figure has one.
+    fn is_there_as_ratio(&self, table: usize, figure: &FigureFound) -> bool {
+        let Some((of, a, b)) = named(&figure.name).filter(|_| figure.about == About::All) else {
             return false;
         };
-        let mut cells = numbers.cells.iter().enumerate().filter_map(|(table, cell)| Some((table, (*cell)?)));
-        cells.all(|(table, cell)| {
-            let own = self.own_ratio(table, numbers.step, ratio);
-            own.is_some_and(|own| says_as_much(own, cell))
+        let bands = self.band_called(table, figure.step, a).zip(self.band_called(table, figure.step, b));
+        bands.is_some_and(|(a, b)| {
+            let own = self.own_ratio(table, of, (a, b));
+            let own = own.or_else(|| self.own_ratio(table, of, (b, a)).and_then(inverse));
+            own.is_some_and(|own| says_as_much(own, figure.number))
         })
     }
 
-    /// The ratio of the bands called `a` and `b` that `step` found in the table `table`, where the summary has a column with it.
-    fn own_ratio(&self, table: usize, step: Index<Item, u16>, (of, a, b): (Of, &str, &str)) -> Option<RecipeMeasure> {
-        let sample = self.samples.get(table)?;
-        let mut its = sample.bands.iter().filter(|found| found.at.step == step);
-        let a = its.clone().find(|found| found.band.says_name.as_str().eq_ignore_ascii_case(a))?;
-        let b = its.find(|found| found.band.says_name.as_str().eq_ignore_ascii_case(b))?;
+    /// The band that `step` calls `name` in the table `table`; `None` where it calls none so, or several.
+    fn band_called(&self, table: usize, step: Index<Item, u16>, name: &str) -> Option<&BandFound> {
+        let its = self.samples.get(table)?.bands.iter().filter(|found| found.at.step == step);
+        let mut called = its.filter(|found| found.band.says_name.as_str().eq_ignore_ascii_case(name));
+        called.next().filter(|_| called.next().is_none())
+    }
+
+    /// The ratio of `a` over `b` of the table `table`, where the summary has a column with it.
+    fn own_ratio(&self, table: usize, of: Of, (a, b): (&BandFound, &BandFound)) -> Option<RecipeMeasure> {
         // the group may have the band of a later step
         let is_in =
             |group: usize, found: &BandFound| self.matched.groups[group].bands[table].as_ref().is_some_and(|own| own.at == found.at);
         let is_there = self.over.iter().any(|(top, bottom)| is_in(*top, a) && is_in(*bottom, b));
-        is_there.then(|| Pair::of(sample, a, b).ratio(of)).flatten()
+        is_there.then(|| Pair::of(&self.samples[table], a, b).ratio(of)).flatten()
+    }
+
+    /// The name of `figure` of the table `table`, with the names that were asked for in place of the numbers of bands.
+    fn figure_name(&self, table: usize, figure: &FigureFound) -> String {
+        if !self.has_names {
+            return figure.name.clone();
+        }
+        with_names(&figure.name, |band| {
+            let at = self.band_called(table, figure.step, band)?.at;
+            let group = self.matched.group_of(table, at)?;
+            // two bands of an earlier step can be in one group: its name would not tell them apart
+            let mut others = self.samples[table]
+                .bands
+                .iter()
+                .map(|found| found.at)
+                .filter(|other| other.step == at.step && *other != at);
+            let is_alone = others.all(|other| self.matched.group_of(table, other) != Some(group));
+            is_alone.then(|| self.matched.groups[group].name.clone())
+        })
     }
 
     /// Adds a column for each limit: the most a number can be is no value of it.
@@ -389,6 +417,7 @@ impl Making<'_> {
                     name: format!("{}, at most ({} %)", limit.name, chance_of(limit.confidence)),
                     unit: limit.unit.clone(),
                     number: RecipeMeasure { value: limit.at_most, error: None },
+                    says_more: true,
                 });
             }
         }
@@ -449,7 +478,10 @@ impl Making<'_> {
             };
             if let Some(numbers) = all.iter_mut().find(is_its) {
                 match one.unit.factor_to(&numbers.unit) {
-                    Some(factor) => numbers.cells[one.table] = Some(times(one.number, factor)),
+                    Some(factor) => {
+                        numbers.cells[one.table] = Some(times(one.number, factor));
+                        numbers.says_more |= one.says_more;
+                    }
                     None => {
                         let (own, other) = (one.unit.symbol(), numbers.unit.symbol());
                         self.notes[one.table].push(format!("{} is in \"{own}\" and not in \"{other}\", so it is left out.", one.name));
@@ -464,6 +496,7 @@ impl Making<'_> {
                     name: one.name,
                     unit: one.unit,
                     cells,
+                    says_more: one.says_more,
                 });
             } else {
                 left_out += 1;

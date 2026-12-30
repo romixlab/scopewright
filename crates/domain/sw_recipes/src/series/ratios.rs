@@ -10,6 +10,10 @@ pub(super) const ONE_FIT: &str = "Ratios of two bands that were fitted together 
 const NO_OWN_ERROR: &str = "A ratio has no error where one of its two bands has none.";
 /// How far two numbers are from each other at most that are the same but for rounding, as a share of them.
 const SAME_SHARE_MAX: f64 = 1e-9;
+/// The same of two errors, as a share of them: a correlation near 1 takes digits from the error of a ratio.
+const SAME_ERROR_SHARE_MAX: f64 = 1e-6;
+/// What stands before the number of a band in the words of a step.
+const BAND: &str = "band ";
 
 /// `number` times `factor`.
 pub(super) fn times(number: RecipeMeasure, factor: f64) -> RecipeMeasure {
@@ -100,8 +104,46 @@ pub(super) fn named(name: &str) -> Option<(Of, &str, &str)> {
     Some((of, a, b))
 }
 
-/// Whether `own` is the number `other` but for rounding, and lacks no error that `other` has.
+/// `name` with what `called` gives for each band that it tells by its number, such as `band 2`. One that `called` has nothing
+/// for stays as it is.
+pub(super) fn with_names(name: &str, called: impl Fn(&str) -> Option<String>) -> String {
+    let mut text = String::new();
+    let mut rest = name;
+    while let Some((before, band, after)) = next_band(rest) {
+        text.push_str(before);
+        text.push_str(called(band).as_deref().unwrap_or(band));
+        rest = after;
+    }
+    text + rest
+}
+
+/// The first band that `text` tells by its number, with what stands before it and after it.
+fn next_band(text: &str) -> Option<(&str, &str, &str)> {
+    text.char_indices().find_map(|(at, _)| {
+        let (before, from) = text.split_at(at);
+        let number = from.get(BAND.len()..).filter(|_| from[..BAND.len()].eq_ignore_ascii_case(BAND))?;
+        let after = number.trim_start_matches(|c: char| c.is_ascii_digit());
+        let is_part = |c: char| c.is_alphanumeric() || c == '_';
+        // "band 1.5 mm wide" has a size, and "sideband 2" is another word
+        let is_size = after.strip_prefix(['.', ',']).is_some_and(|more| more.starts_with(|c: char| c.is_ascii_digit()));
+        let is_band = after.len() < number.len() && !before.ends_with(is_part) && !after.starts_with(is_part) && !is_size;
+        is_band.then(|| (before, &from[..from.len() - after.len()], after))
+    })
+}
+
+/// The ratio the other way round: 1 over it, with the same share of error. `None` for the ratio 0.
+pub(super) fn inverse(ratio: RecipeMeasure) -> Option<RecipeMeasure> {
+    let value = ratio.value.recip();
+    let error = ratio.error.map(|error| error * value * value);
+    value.is_finite().then_some(RecipeMeasure { value, error })
+}
+
+/// Whether `own` is the number `other` but for rounding, with the same error where `other` has one.
 pub(super) fn says_as_much(own: RecipeMeasure, other: RecipeMeasure) -> bool {
-    let is_same = (own.value - other.value).abs() <= SAME_SHARE_MAX * other.value.abs();
-    is_same && (own.error.is_some() || other.error.is_none())
+    let rounding = SAME_SHARE_MAX * other.value.abs();
+    let is_same_error = |error: f64| {
+        let is_near = |own: f64| (own - error).abs() <= rounding.max(SAME_ERROR_SHARE_MAX * error.abs());
+        own.error.is_some_and(is_near)
+    };
+    (own.value - other.value).abs() <= rounding && other.error.is_none_or(is_same_error)
 }
