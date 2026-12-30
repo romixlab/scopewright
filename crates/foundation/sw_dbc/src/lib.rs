@@ -25,7 +25,7 @@ mod signal_line;
 mod token;
 mod unit;
 
-pub use bits::{ByteOrder, Layout};
+pub use bits::{ByteOrder, Layout, SignalBits};
 pub use model::{Database, LABELS_MAX, Limits, MESSAGES_MAX, Message, Multiplex, NumberKind, Selection, Signal, lane_name};
 pub use problem::{Fault, LineNumber, PROBLEMS_MAX, Problem};
 pub use read::{FILE_MAX, parse};

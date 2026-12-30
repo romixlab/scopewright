@@ -1,7 +1,7 @@
 //! Where the bits of a signal lie in a frame, and how they are read.
 
 use ww_si::units::{Bit, Byte};
-use ww_si::{Count, Index};
+use ww_si::{Count, Index, Range};
 
 /// Bits of a byte.
 const BYTE: u16 = 8;
@@ -15,14 +15,17 @@ pub enum ByteOrder {
     Big,
 }
 
+/// The length of a signal: 1 to 64 bits.
+pub type SignalBits = Count<Bit, u16, Range<1, 64>>;
+
 /// The bits of a signal in a frame's data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub struct Layout {
     /// The first bit as the file counts: bit 0 is the lowest of byte 0, bit 8 the lowest of byte 1. It is the lowest
     /// bit of an Intel signal and the highest of a Motorola one.
     pub start: Index<Bit, u16>,
-    /// How many bits, 1 to 64.
-    pub length: Count<Bit, u16>,
+    /// How many bits.
+    pub length: SignalBits,
     /// The order of its bytes.
     pub order: ByteOrder,
 }

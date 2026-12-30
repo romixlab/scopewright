@@ -1,6 +1,6 @@
 //! Reads a DBC file statement by statement.
 
-use crate::model::{Database, LABELS_MAX, MESSAGES_MAX, Message};
+use crate::model::{Database, LABELS_MAX, MESSAGES_MAX, Message, Signal};
 use crate::problem::{Fault, LineNumber, PROBLEMS_MAX, Problem};
 use crate::signal_line;
 use crate::token::{Kind, Tokens, is_keyword};
@@ -148,14 +148,8 @@ impl Reader<'_> {
             return Err(Fault::Expected("a length of at most 64 bytes"));
         }
         let sender = self.tokens.word("the sender of a message").map(name_of).unwrap_or_default();
-        if self.database.messages.contains_key(&id) {
-            return Err(Fault::Twice(name));
-        }
-        if self.database.messages.len() >= MESSAGES_MAX {
-            return Err(Fault::TooMany("messages"));
-        }
         let message = Message {
-            name,
+            name: self.new_name(id, name)?,
             length: Bytes::new(length),
             // the name DBC files give a node that is not known
             sender: if sender == "Vector__XXX" { String::new() } else { sender },
@@ -166,6 +160,17 @@ impl Reader<'_> {
         self.database.messages.insert(id, message);
         self.current = Current::Message(id);
         Ok(())
+    }
+
+    /// `name` for the message `id`, unless the file has that one already or too many.
+    fn new_name(&self, id: CanId, name: String) -> Result<String, Fault> {
+        if self.database.messages.contains_key(&id) {
+            Err(Fault::Twice(name))
+        } else if self.database.messages.len() >= MESSAGES_MAX {
+            Err(Fault::TooMany("messages"))
+        } else {
+            Ok(name)
+        }
     }
 
     /// `SG_ EngineSpeed : 24|16@1+ (0.125,0) [0|8031.875] "rpm" Dash`
@@ -197,9 +202,7 @@ impl Reader<'_> {
             return Ok(());
         };
         let name = self.tokens.word("the name of a signal")?;
-        let message = self.database.messages.get_mut(&id_of(number)?).ok_or(Fault::UnknownMessage(number))?;
-        let signal = message.signals.iter_mut().find(|signal| signal.name == name);
-        let signal = signal.ok_or_else(|| Fault::UnknownSignal(name.to_string()))?;
+        let signal = signal_of(&mut self.database, number, name)?;
         while let Some(token) = self.tokens.peek()
             && token.kind != Kind::Mark(';')
         {
@@ -212,4 +215,11 @@ impl Reader<'_> {
         }
         Ok(())
     }
+}
+
+/// The signal `name` of the message that the file numbers `number`.
+fn signal_of<'d>(database: &'d mut Database, number: u32, name: &str) -> Result<&'d mut Signal, Fault> {
+    let message = database.messages.get_mut(&id_of(number)?).ok_or(Fault::UnknownMessage(number))?;
+    let signal = message.signals.iter_mut().find(|signal| signal.name == name);
+    signal.ok_or_else(|| Fault::UnknownSignal(name.to_string()))
 }

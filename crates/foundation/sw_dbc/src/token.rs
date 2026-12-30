@@ -87,7 +87,7 @@ impl<'t> Tokens<'t> {
             Some(token) if !(token.is_first && is_keyword(token.kind)) => {
                 self.next();
                 match token.kind {
-                    Kind::OpenText => Err(Fault::OpenText),
+                    Kind::OpenText => Err(Fault::Expected("the end of a text in quotes")),
                     kind => Ok(kind),
                 }
             }
@@ -95,14 +95,20 @@ impl<'t> Tokens<'t> {
         }
     }
 
-    /// Passes over `count` bytes, counting the lines in them.
-    fn pass(&mut self, count: usize) -> &'t str {
-        let (passed, rest) = self.rest.split_at_checked(count).unwrap_or((self.rest, ""));
+    /// Passes over everything before the first character that `ends` picks, counting the lines.
+    fn pass(&mut self, ends: impl FnMut(char) -> bool) -> &'t str {
+        let (passed, rest) = self.rest.split_at(self.rest.find(ends).unwrap_or(self.rest.len()));
         let lines = passed.bytes().filter(|byte| *byte == b'\n').count();
         self.line = self.line.saturating_add(u32::try_from(lines).unwrap_or(u32::MAX));
         self.is_first = lines > 0 || (self.is_first && passed.trim().is_empty());
         self.rest = rest;
         passed
+    }
+
+    /// Passes over one character.
+    fn pass_one(&mut self) {
+        let mut is_passed = false;
+        self.pass(|_| core::mem::replace(&mut is_passed, true));
     }
 }
 
@@ -110,32 +116,26 @@ impl<'t> Iterator for Tokens<'t> {
     type Item = Token<'t>;
 
     fn next(&mut self) -> Option<Token<'t>> {
-        let blank = self.rest.len() - self.rest.trim_start().len();
-        self.pass(blank);
+        self.pass(|c| !c.is_whitespace());
         let (line, is_first) = (self.line, self.is_first);
         let kind = match self.rest.chars().next()? {
             '"' => {
-                self.pass(1);
-                if let Some(end) = self.rest.find('"') {
-                    let text = self.pass(end);
-                    self.pass(1);
+                self.pass_one();
+                if self.rest.contains('"') {
+                    let text = self.pass(|c| c == '"');
+                    self.pass_one();
                     self.is_first = false;
                     Kind::Text(text)
                 } else {
-                    let end = self.rest.find('\n').unwrap_or(self.rest.len());
-                    self.pass(end);
+                    self.pass(|c| c == '\n');
                     Kind::OpenText
                 }
             }
             mark if MARKS.contains(&mark) => {
-                self.pass(1);
+                self.pass_one();
                 Kind::Mark(mark)
             }
-            _ => {
-                let ends = |c: char| c.is_whitespace() || c == '"' || MARKS.contains(&c);
-                let end = self.rest.find(ends).unwrap_or(self.rest.len());
-                Kind::Word(self.pass(end))
-            }
+            _ => Kind::Word(self.pass(|c| c.is_whitespace() || c == '"' || MARKS.contains(&c))),
         };
         Some(Token { kind, line, is_first })
     }

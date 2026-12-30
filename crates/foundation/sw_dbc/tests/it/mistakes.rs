@@ -24,7 +24,7 @@ fn each_mistake_is_told_with_its_line_and_the_rest_is_read() {
 #[test]
 fn an_open_text_is_told_and_costs_its_statement_alone() {
     let database = parse(b"BO_ 1 M: 8 X\n SG_ A : 0|8@1+ (1,0) [0|0] \"V X\nBO_ 2 N: 8 X\n");
-    assert_eq!(database.problems[0].fault, Fault::OpenText);
+    assert_eq!(database.problems[0].fault, Fault::Expected("the end of a text in quotes"));
     assert_eq!(database.messages.len(), 2);
 }
 

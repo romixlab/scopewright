@@ -1,6 +1,6 @@
 //! The line of a signal: `SG_ EngineSpeed : 24|16@1+ (0.125,0) [0|8031.875] "rpm" Dash`.
 
-use crate::bits::{ByteOrder, Layout};
+use crate::bits::{ByteOrder, Layout, SignalBits};
 use crate::model::{Limits, Multiplex, NumberKind, Selection, Signal};
 use crate::problem::Fault;
 use crate::read::name_of;
@@ -9,10 +9,7 @@ use alloc::borrow::ToOwned as _;
 use alloc::string::String;
 use alloc::vec::Vec;
 use sw_items::can::CAN_UNIT_MAX;
-use ww_si::{Count, Index};
-
-/// Most bits of a signal.
-const BITS_MAX: u16 = 64;
+use ww_si::Index;
 
 /// The signal after the word `SG_`.
 pub(crate) fn read(tokens: &mut Tokens<'_>) -> Result<Signal, Fault> {
@@ -20,11 +17,7 @@ pub(crate) fn read(tokens: &mut Tokens<'_>) -> Result<Signal, Fault> {
     let multiplex = multiplex(tokens)?;
     tokens.mark(':', "a colon")?;
     let (layout, number) = layout(tokens)?;
-    tokens.mark('(', "the factor and offset in brackets")?;
-    let factor = finite(tokens, "a factor")?;
-    tokens.mark(',', "a comma")?;
-    let offset = finite(tokens, "an offset")?;
-    tokens.mark(')', "a closing bracket")?;
+    let (factor, offset) = scale(tokens)?;
     let limits = limits(tokens)?;
     let unit = tokens.text()?.trim();
     Ok(Signal {
@@ -39,6 +32,16 @@ pub(crate) fn read(tokens: &mut Tokens<'_>) -> Result<Signal, Fault> {
         labels: Vec::new(),
         comment: String::new(),
     })
+}
+
+/// `(0.125,0)`: the factor and the offset.
+fn scale(tokens: &mut Tokens<'_>) -> Result<(f64, f64), Fault> {
+    tokens.mark('(', "the factor and offset in brackets")?;
+    let factor = finite(tokens, "a factor")?;
+    tokens.mark(',', "a comma")?;
+    let offset = finite(tokens, "an offset")?;
+    tokens.mark(')', "a closing bracket")?;
+    Ok((factor, offset))
 }
 
 /// A number that is neither endless nor none.
@@ -71,20 +74,22 @@ fn multiplex(tokens: &mut Tokens<'_>) -> Result<Multiplex, Fault> {
 fn layout(tokens: &mut Tokens<'_>) -> Result<(Layout, NumberKind), Fault> {
     let start = tokens.number("the first bit of a signal")?;
     tokens.mark('|', "a bar and the number of bits")?;
-    let length = tokens.number("the number of bits of a signal")?;
-    if !(1..=BITS_MAX).contains(&length) {
-        return Err(Fault::Expected("a number of bits from 1 to 64"));
-    }
+    let length = SignalBits::try_new(tokens.number("the number of bits of a signal")?).ok();
+    let length = length.ok_or(Fault::Expected("a number of bits from 1 to 64"))?;
     tokens.mark('@', "@ and the byte order")?;
-    let (order, number) = match tokens.word("the byte order and sign")? {
-        "1+" => (ByteOrder::Little, NumberKind::Unsigned),
-        "1-" => (ByteOrder::Little, NumberKind::Signed),
-        "0+" => (ByteOrder::Big, NumberKind::Unsigned),
-        "0-" => (ByteOrder::Big, NumberKind::Signed),
-        _ => return Err(Fault::Expected("0 or 1 with + or -")),
-    };
-    let layout = Layout { start: Index::new(start), length: Count::new(length), order };
+    let (order, number) = order_and_sign(tokens.word("the byte order and sign")?)?;
+    let layout = Layout { start: Index::new(start), length, order };
     Ok((layout, number))
+}
+
+fn order_and_sign(word: &str) -> Result<(ByteOrder, NumberKind), Fault> {
+    match word {
+        "1+" => Ok((ByteOrder::Little, NumberKind::Unsigned)),
+        "1-" => Ok((ByteOrder::Little, NumberKind::Signed)),
+        "0+" => Ok((ByteOrder::Big, NumberKind::Unsigned)),
+        "0-" => Ok((ByteOrder::Big, NumberKind::Signed)),
+        _ => Err(Fault::Expected("0 or 1 with + or -")),
+    }
 }
 
 /// `[0|8031.875]`; two equal limits stand for none.

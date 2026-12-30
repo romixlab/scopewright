@@ -37,8 +37,6 @@ impl core::error::Error for Problem {
 pub enum Fault {
     /// Something else should stand here.
     Expected(&'static str),
-    /// A text in quotes does not end.
-    OpenText,
     /// The identifier is no CAN identifier.
     Identifier(u32),
     /// The signal is not in a message.
@@ -63,7 +61,6 @@ impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::Expected(what) => write!(f, "{what} should stand here"),
-            Self::OpenText => f.write_str("a text in quotes does not end"),
             Self::Identifier(id) => write!(f, "{id} is no CAN identifier"),
             Self::NoMessage => f.write_str("the signal stands in no message"),
             Self::UnknownMessage(id) => write!(f, "the file has no message {id}"),
