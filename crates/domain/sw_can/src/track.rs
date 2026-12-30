@@ -6,9 +6,9 @@ use sw_capture::{Captures, EventsTrack};
 use ww_can_bus::{FULL_VERSION, SNAPSHOT_API_HASH, SNAPSHOT_BUNDLE, WIRE};
 
 /// The label of a bus's frame track, the first segment of its key.
-pub const FRAME_LABEL: &str = "CAN";
+pub const FRAME_LABEL: &str = sw_items::can::CAN_LABEL;
 /// The dimension that tells one bus's frame track from another's.
-pub const BUS_DIMENSION: &str = "bus";
+pub const BUS_DIMENSION: &str = sw_items::can::CAN_BUS_DIMENSION;
 
 /// The shape of the frame track of the bus `dimensions` name: a span per frame, from its start of frame to its end on
 /// the bus ([crate::wire]), its item an [ww_can_bus::RxFrameOwned] of the `ww_can_bus` version the app is built with.
