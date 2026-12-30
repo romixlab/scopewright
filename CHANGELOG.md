@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The module program "Raman spectra" names bands and gives D/G, tube diameters and the offset from silicon (DATA-22).
 - "Bands table" at Fit bands gives the bands with their errors as a table, for the next step (DATA-16).
 - `data.create_whole` makes a table or grid with all its cells in one call (DATA-4).
 - Recorded samples, real or complex, go out as SigMF: two files named once, with the gaps kept (FILE-25).
