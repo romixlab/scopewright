@@ -21,6 +21,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 use tokio::runtime::{Builder, Runtime};
 use tokio::sync::Notify;
+use tokio::task::AbortHandle;
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
 use wire_weaver_client::device_list::{DeviceList, DeviceWatch, ListedDevice};
@@ -113,6 +114,15 @@ impl WwHub {
                 Err(e) => Err(PortError::Hub(Error::internal(e))),
             }
         })
+    }
+}
+
+/// Ends a task that nobody waits for any more.
+struct EndsWithWaiter(AbortHandle);
+
+impl Drop for EndsWithWaiter {
+    fn drop(&mut self) {
+        self.0.abort();
     }
 }
 
@@ -233,13 +243,14 @@ impl HubPort for WwHub {
     fn arm(&self, key: &str, level: &[u32]) -> BoxFuture<'static, Result<ArmedLevel, ArmRefused>> {
         let client = locked(&self.inner.opened).client(key);
         let level = level.to_vec();
-        let taken = self.on_runtime(async move {
-            Ok(match client {
-                Some(client) => arm::take(client.cmd().clone(), level).await,
-                None => Err(ArmRefused::Refused("the device is not open".to_owned())),
-            })
-        });
-        Box::pin(async move { taken.await.unwrap_or_else(|e| Err(ArmRefused::Refused(e.to_string()))) })
+        let runtime = self.runtime.as_ref().expect("the runtime ends in drop alone").handle().clone();
+        Box::pin(async move {
+            let client = client.ok_or_else(|| ArmRefused::Refused("the device is not open".to_owned()))?;
+            let taking = runtime.spawn(async move { arm::take(client.cmd().clone(), level).await });
+            // a script that gives up leaves no request behind, which would keep the level from the next one
+            let _ends = EndsWithWaiter(taking.abort_handle());
+            taking.await.unwrap_or_else(|e| Err(ArmRefused::Refused(e.to_string())))
+        })
     }
 
     fn own_values(&self, key: &str, property: &[u32]) -> Result<OwnValues, String> {
@@ -432,5 +443,22 @@ fn route(route: wire_weaver_client::Route) -> Route {
     match route {
         wire_weaver_client::Route::Direct => Route::Direct,
         wire_weaver_client::Route::Hub => Route::Hub,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[tokio::test]
+    async fn a_task_nobody_waits_for_ends_and_lets_go_of_what_it_has() {
+        let (held, let_go) = tokio::sync::oneshot::channel::<()>();
+        let task = tokio::spawn(async move {
+            let _held = held;
+            core::future::pending::<()>().await;
+        });
+        drop(EndsWithWaiter(task.abort_handle()));
+        assert!(let_go.await.is_err(), "what the task had is dropped");
+        assert!(task.await.is_err_and(|e| e.is_cancelled()));
     }
 }
