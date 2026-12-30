@@ -9,6 +9,10 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+# the modules of the protocols are declared by the macro `layers!`
+[package.metadata.cargo-shear]
+ignored-paths = ["src/layers/*.rs"]
+
 [dependencies]
 # the ports of the tracks a layer writes
 sw_decode_api = { workspace = true }

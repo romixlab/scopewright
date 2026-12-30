@@ -97,6 +97,7 @@ impl<'b> Layer<'b, '_> {
     /// # Errors
     ///
     /// The layer has no more.
+    // spirit-level: allow(near-duplicate-fns) one call into uint for each width, so a dissector reads `layer.u16(..)`
     pub fn u8(&mut self, field: &'static Field) -> Result<u8, Stop> {
         self.uint(field, u8::from_be_bytes)
     }
@@ -106,6 +107,7 @@ impl<'b> Layer<'b, '_> {
     /// # Errors
     ///
     /// The layer has fewer.
+    // spirit-level: allow(near-duplicate-fns) one call into uint for each width, so a dissector reads `layer.u16(..)`
     pub fn u16(&mut self, field: &'static Field) -> Result<u16, Stop> {
         self.uint(field, u16::from_be_bytes)
     }
@@ -115,6 +117,7 @@ impl<'b> Layer<'b, '_> {
     /// # Errors
     ///
     /// The layer has fewer.
+    // spirit-level: allow(near-duplicate-fns) one call into uint for each width, so a dissector reads `layer.u16(..)`
     pub fn u32(&mut self, field: &'static Field) -> Result<u32, Stop> {
         self.uint(field, u32::from_be_bytes)
     }
