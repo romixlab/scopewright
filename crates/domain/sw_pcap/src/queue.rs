@@ -37,11 +37,14 @@ pub(crate) struct Queue {
     /// Bytes of the file it was given.
     given: Bytes<u64>,
     held: BTreeMap<(Nanos<i64>, FrameNumber), Vec<u8>>,
+    /// The first packets of the file while none of them has a time: they stand at the first one that has.
+    untimed: Vec<(FrameNumber, Vec<u8>)>,
+    /// Bytes of `held` and `untimed`.
     held_bytes: usize,
     /// Packets read so far.
     count: Count<Item, u64>,
-    /// The time of the packet read last, for one that has none.
-    before: Nanos<i64>,
+    /// The time of the packet read last, for one that has none; `None` before the first with a time.
+    before: Option<Nanos<i64>>,
     /// Where the packet given last stands.
     last: Option<Nanos<i64>>,
     late: Count<Item, u64>,
@@ -52,23 +55,20 @@ pub(crate) struct Queue {
 impl Queue {
     /// The packets of a file of `size`.
     pub(crate) fn new(size: Bytes<u64>) -> Self {
-        Self { size, before: Nanos::new(0), ..Self::default() }
+        Self { size, ..Self::default() }
     }
 
     /// The bytes of the file it needs before the next packet is due; none once [Self::take] may be called.
     pub(crate) fn lacks(&mut self) -> Option<Range<u64>> {
-        while !self.is_over && self.held.len() < HELD_MAX && self.held_bytes < HELD_BYTES_MAX {
+        while !self.is_over && self.held.len() + self.untimed.len() < HELD_MAX && self.held_bytes < HELD_BYTES_MAX {
             match self.reader.step() {
                 Ok(Step::Packet(packet)) => {
                     self.count = Count::new(self.count.get().saturating_add(1));
                     let Ok(number) = FrameNumber::try_new(self.count.get()) else {
                         continue;
                     };
-                    let at = packet.time.unwrap_or(self.before);
-                    self.before = at;
-                    let item = item(number, &packet);
-                    self.held_bytes += item.len();
-                    self.held.insert((at, number), item);
+                    let (time, item) = (packet.time, item(number, &packet));
+                    self.hold((time, number), item);
                 }
                 Ok(Step::Hungry) if self.given < self.size => {
                     let from = self.given.get();
@@ -82,7 +82,30 @@ impl Queue {
                 }
             }
         }
+        if self.held.is_empty() {
+            // no packet of the file has a time, or none as far as it may be held
+            self.time_untimed(Nanos::new(0));
+        }
         None
+    }
+
+    /// Holds the packet `item`, the file's `number`, which came at `time` where the file says it.
+    fn hold(&mut self, (time, number): (Option<Nanos<i64>>, FrameNumber), item: Vec<u8>) {
+        self.held_bytes += item.len();
+        let Some(at) = time.or(self.before) else {
+            self.untimed.push((number, item));
+            return;
+        };
+        self.time_untimed(at);
+        self.held.insert((at, number), item);
+    }
+
+    /// Puts the packets before the first one with a time at `at`, and those without a time after it.
+    fn time_untimed(&mut self, at: Nanos<i64>) {
+        self.before = Some(at);
+        for (number, item) in self.untimed.drain(..) {
+            self.held.insert((at, number), item);
+        }
     }
 
     /// Takes the bytes that [Self::lacks] named.
@@ -183,6 +206,37 @@ mod tests {
     #[test]
     fn packets_out_of_order_stand_at_their_times_and_keep_their_numbers() {
         assert_eq!(read(&file([5, 3, 4, 3].into_iter())), (vec![(3, 2), (3, 4), (4, 3), (5, 1)], 0));
+    }
+
+    /// A pcapng with a packet of one byte at each of `seconds`, a simple one where there is none.
+    fn file_ng(seconds: &[Option<u32>]) -> Vec<u8> {
+        let mut blocks: Vec<Vec<u32>> = vec![
+            vec![0x0a0d_0d0a, 28, 0x1a2b_3c4d, 0x0001_0000, u32::MAX, u32::MAX, 28],
+            // steps of 1 s: option 9 of one byte, 0
+            vec![1, 28, 0x0001_0000, 0, 0x0009_0001, 0, 28],
+        ];
+        blocks.extend(seconds.iter().map(|second| match second {
+            Some(second) => vec![6, 36, 0, 0, *second, 1, 1, 0, 36],
+            None => vec![3, 20, 1, 0, 20],
+        }));
+        blocks.iter().flatten().flat_map(|word| word.to_be_bytes()).collect()
+    }
+
+    #[test]
+    fn packets_without_a_time_stand_at_the_one_before_and_the_first_ones_at_the_first_time() {
+        let file = file_ng(&[None, None, Some(7), None, Some(9), None]);
+        assert_eq!(read(&file), (vec![(7, 1), (7, 2), (7, 3), (7, 4), (9, 5), (9, 6)], 0));
+        assert_eq!(read(&file_ng(&[None, None])), (vec![(0, 1), (0, 2)], 0), "no packet has a time");
+    }
+
+    #[test]
+    fn packets_without_a_time_are_held_only_as_far_as_others() {
+        let mut seconds = vec![None; HELD_MAX + 1];
+        seconds.push(Some(7));
+        let (read, late) = read(&file_ng(&seconds));
+        assert_eq!((read.len(), late), (HELD_MAX + 2, 0));
+        assert_eq!(read.last(), Some(&(7, HELD_MAX as u64 + 2)));
+        assert!(read.iter().rev().skip(1).all(|(at, _)| *at == 0), "they do not wait for the first time for ever");
     }
 
     #[test]
