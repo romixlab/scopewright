@@ -15,6 +15,7 @@ mod pictures;
 mod projects;
 mod questions;
 mod samples;
+mod slots;
 mod streams;
 mod unbuilt;
 mod updates;

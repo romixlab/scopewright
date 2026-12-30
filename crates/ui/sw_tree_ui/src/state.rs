@@ -163,6 +163,8 @@ impl Place {
 #[derive(Debug, Default)]
 pub(crate) struct Places {
     places: HashMap<Path, Place>,
+    /// Why nothing can be asked of any place now: the module they belong to left its slot.
+    gone: Option<&'static str>,
 }
 
 impl Places {
@@ -194,6 +196,32 @@ impl Places {
         self.places.clear();
     }
 
+    /// Asks nothing of any place from now on, for `why`; what the view kept of them stays.
+    pub(crate) fn leave(&mut self, why: &'static str) {
+        self.gone = Some(why);
+    }
+
+    /// What the places belong to is there again: they can be asked, and an array's indices not known yet are read anew.
+    pub(crate) fn come_back(&mut self) {
+        self.gone = None;
+        for place in self.places.values_mut() {
+            if !matches!(place.indices, Some(Indices::Known(_))) {
+                place.indices = None;
+            }
+        }
+    }
+
+    /// Whether a request of any place waits for its answer.
+    pub(crate) fn is_waiting(&self) -> bool {
+        let mut last = self.places.values().filter_map(|place| place.last.as_ref());
+        last.any(|last| matches!(last.answer, Answer::Waiting | Answer::Asking(_)))
+    }
+
+    /// Whether what the places belong to is gone.
+    pub(crate) fn is_gone(&self) -> bool {
+        self.gone.is_some()
+    }
+
     /// The valid indices of the array at `path`, once read.
     pub(crate) fn indices(&self, path: &Path) -> Option<&[u32]> {
         match self.get(path)?.indices.as_ref()? {
@@ -207,8 +235,12 @@ impl Places {
         self.places.iter().any(|(at, place)| at.is_inside(path) && place.is_used())
     }
 
-    /// Why no request can go to `path` now: an array index on its way is not read yet, or is not valid.
+    /// Why no request can go to `path` now: its module left the slot, or an array index on its way is not read yet or is
+    /// not valid.
     pub(crate) fn blocked(&self, path: &Path) -> Option<&'static str> {
+        if self.gone.is_some() {
+            return self.gone;
+        }
         let mut outer = Path::root();
         for piece in path.pieces() {
             if let Piece::Index(index) = piece {
@@ -248,6 +280,20 @@ mod tests {
         places.entry(&banks).indices = Some(Indices::Known(vec![0, 1]));
         assert_eq!(places.blocked(&enabled), None);
         assert_eq!(places.blocked(&Path::root().item(3)), None, "no array on its way");
+    }
+
+    #[test]
+    fn nothing_is_asked_of_a_module_that_left_its_slot() {
+        let mut places = Places::default();
+        let (gain, banks) = (Path::root().item(3), Path::root().item(1));
+        places.entry(&gain).last = Some(Last { op: Op::Read, answer: Answer::Waiting, ticket: 1 });
+        places.entry(&banks).indices = Some(Indices::Failed("gone".to_owned()));
+        places.leave("It is gone.");
+        assert_eq!(places.blocked(&gain), Some("It is gone."));
+        assert!(places.get(&gain).is_some_and(Place::is_used), "what it answered stays");
+        places.come_back();
+        assert_eq!(places.blocked(&gain), None);
+        assert_eq!(places.get(&banks).expect("kept").indices, None, "they are read anew");
     }
 
     #[test]

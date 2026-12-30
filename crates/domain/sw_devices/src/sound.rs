@@ -482,6 +482,10 @@ where
         self.shared.inner.hold(key, level)
     }
 
+    fn slot(&self, key: &str, path: &[u32]) -> BoxFuture<'static, Result<Arc<dyn MountBackend>, PortError>> {
+        self.shared.inner.slot(key, path)
+    }
+
     fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {
         self.shared.inner.discover()
     }

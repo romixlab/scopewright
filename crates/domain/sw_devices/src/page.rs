@@ -291,6 +291,14 @@ impl HubPort for PageDevice {
         Box::pin(core::future::ready(refused))
     }
 
+    fn slot(&self, key: &str, path: &[u32]) -> BoxFuture<'static, Result<Arc<dyn MountBackend>, PortError>> {
+        let path = path.to_vec();
+        self.run(key, |inner| async move {
+            let client = locked(&inner.state).client.clone();
+            client::slot(&*client.ok_or(PortError::NotOpen)?, &path).await
+        })
+    }
+
     fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {
         Box::pin(core::future::ready(Err(PortError::NoLan)))
     }

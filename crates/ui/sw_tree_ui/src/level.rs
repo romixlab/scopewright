@@ -5,6 +5,7 @@ use crate::effects;
 use crate::label::{self, Selector};
 use crate::question::{self, Guard};
 use crate::request::Ask;
+use crate::slot::{self, Slots};
 use crate::state::{Arrays, Indices, Places, Settings};
 use crate::watching::Lives;
 use crate::{dedicated, docs, folding, method, property, stream};
@@ -29,6 +30,10 @@ pub(crate) struct Draw<'a> {
     pub(crate) guard: &'a Guard,
     /// The id the folds of the view's traits are kept under.
     pub(crate) base: Id,
+    /// The slot of the device whose API this is, by its name there: "hub", "ext.cast". `None` for the device's own.
+    pub(crate) slot: Option<&'a str>,
+    /// The slots of the device; none for the API in a slot.
+    pub(crate) slots: &'a mut Slots,
 }
 
 /// Draws the items of `level`, reached at `at`.
@@ -38,7 +43,9 @@ pub(crate) fn level(draw: &mut Draw<'_>, ui: &mut Ui, level: &ApiLevelOwned, at:
             docs::above(ui, item, draw.model);
         }
         let path = at.item(item.id.0);
-        if item.is_array() {
+        if let ApiItemKindOwned::Mount { .. } = item.kind {
+            slot::mount(draw, ui, item, &path);
+        } else if item.is_array() {
             array(draw, ui, item, &path);
         } else {
             one(draw, ui, item, &path, None);
@@ -57,9 +64,9 @@ fn unknown(draw: &Draw<'_>, ui: &mut Ui, level: &ApiLevelOwned, at: &Path) {
     }
     let parts: Vec<(&str, &str)> = holes.iter().map(|(name, why)| (name.as_str(), why.as_str())).collect();
     let called = if *at == Path::root() {
-        "This device".to_owned()
+        draw.slot.unwrap_or("This device").to_owned()
     } else {
-        label::named(at, draw.model)
+        label::named(draw, at)
     };
     ui.push_id(folding::id(draw.base, at), |ui| sw_panels::unknown_parts(ui, &called, &parts));
 }
@@ -118,15 +125,11 @@ fn one(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, selec
                     .text("The view picks an element by its index; picking one by key is not offered.")
                     .show(keys);
             }
-            ApiItemKindOwned::Mount { .. } => {
-                Tip::new("Slot")
-                    .text("What it holds has an API of its own, read at run time: open that device's view to reach it.")
-                    .show(ui.muted_label("a slot for another API"));
-            }
-            ApiItemKindOwned::Trait { .. } => {}
+            // Drawn by `slot` and by `trait_item`.
+            ApiItemKindOwned::Mount { .. } | ApiItemKindOwned::Trait { .. } => {}
         }
     });
-    question::question(draw, ui, path, &label::named(path, draw.model));
+    question::question(draw, ui, path, &label::named(draw, path));
     stream::items(draw, ui, item, path, id);
 }
 
@@ -155,7 +158,7 @@ fn trait_item(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path
             label::label(draw, ui, item, path, selector);
             dedicated::menu(draw, ui, item, inner, path);
             if folding::has_traits(inner) {
-                fold_buttons(draw, ui, (&label::named(path, draw.model), path), None);
+                fold_buttons(draw, ui, (&label::named(draw, path), path), None);
             }
         })
         .body(|ui| level(draw, ui, inner, path));
@@ -172,10 +175,10 @@ enum Fold {
     OpenAll,
 }
 
-/// Expand all and collapse all of the trait `named` at `path`, the root for the whole tree, and everything below it;
-/// the root's header adds the `wand` that opens the dedicated views.
+/// Expand all and collapse all of the trait `named` at `path`, unnamed for the whole tree, and everything below it;
+/// the header of the view adds the `wand` that opens the dedicated views.
 pub(crate) fn fold_buttons(draw: &mut Draw<'_>, ui: &mut Ui, (named, path): (&str, &Path), wand: Option<Segment>) {
-    let root = *path == Path::root();
+    let root = named.is_empty();
     let below = if root {
         "the whole tree".to_owned()
     } else {
@@ -186,7 +189,7 @@ pub(crate) fn fold_buttons(draw: &mut Draw<'_>, ui: &mut Ui, (named, path): (&st
         let most = folding::FOLDED_MAX;
         Segment::picture(picture, name, format!("{about}; arrays show the elements already read, at most {most} traits"))
     };
-    let out = Segments::new(("tree.fold", path))
+    let out = Segments::new(("tree.fold", draw.base, path))
         .size(if root { SegmentSize::Medium } else { SegmentSize::Small })
         .actions([
             (Fold::Unfold, segment(picture::UNFOLD, "Expand all", format!("Unfold {below}"))),

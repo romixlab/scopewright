@@ -22,7 +22,7 @@ use sw_session::Tapes;
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
-use sw_session_host::mounts::Devices;
+use sw_session_host::mounts::{Devices, Seated};
 use sw_session_host::recorders::Recorders;
 use sw_session_host::{Clock, Tasks};
 use wire_weaver::CallContext;
@@ -132,8 +132,8 @@ impl RecordHost for Process {
         Self::note(self, what);
     }
 
-    fn mounted(self: &Arc<Self>, backend: Arc<dyn MountBackend>, role: &str, key: &str) -> Arc<dyn MountBackend> {
-        acting::around(backend, self, role, Some(key))
+    fn mounted(self: &Arc<Self>, backend: Arc<dyn MountBackend>, seated: Seated<'_>) -> Arc<dyn MountBackend> {
+        acting::around(backend, self, seated)
     }
 }
 

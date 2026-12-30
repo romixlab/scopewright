@@ -29,6 +29,7 @@ ww_si = { workspace = true, features = ["std"] }
 
 [dev-dependencies]
 eventfull_module_trial_api = { workspace = true }
+sw_fake_box = { workspace = true }
 sw_fake_device = { workspace = true }
 
 [lints]

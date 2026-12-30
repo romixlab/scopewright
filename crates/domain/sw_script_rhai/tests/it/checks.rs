@@ -93,6 +93,21 @@ pub fn on_arrays(text: &str) -> Checked {
     Rhai.check(text, ScriptUse::Program, &ARRAYS)
 }
 
+/// The commands of the app with Portwright as `pw0`, which has another one loaded in the slot `left` of its slots `ext`.
+static SLOTS: LazyLock<Table> = LazyLock::new(|| {
+    let mock = MockPortwright::start();
+    let model = mock.api().api().expect("the mock has a model");
+    let mut table = fake_table();
+    table.add("devices.pw0.", &[], &model);
+    table.add("devices.pw0.ext.left.", &[], &model);
+    table
+});
+
+/// What the check of the program `text` finds with a device that has an API loaded in a slot.
+pub fn on_slots(text: &str) -> Checked {
+    Rhai.check(text, ScriptUse::Program, &SLOTS)
+}
+
 /// The errors of the program `text`.
 fn errors(text: &str) -> Vec<String> {
     said(text, Severity::Error)

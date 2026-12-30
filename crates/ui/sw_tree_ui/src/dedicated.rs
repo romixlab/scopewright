@@ -42,11 +42,15 @@ pub(crate) fn menu(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, level:
         return;
     }
     let accent = ui.tokens().colors.accent;
-    let button = ui.button(RichText::new(ph::MAGIC_WAND).color(accent));
+    let why = draw
+        .slot
+        .map(|_| "A dedicated view opens on a device itself, not on what is loaded in a slot of it");
+    let button = ui.add_enabled(why.is_none(), Button::new(RichText::new(ph::MAGIC_WAND).color(accent)));
     let button = Tip::new("Dedicated views")
         .text(format!("{} has a dedicated view: open it in a tab of its own", name.name))
+        .off_because(why)
         .show(button);
-    label::name(&button, Role::Button, &format!("Dedicated views of {}", label::named(path, draw.model)));
+    label::name(&button, Role::Button, &format!("Dedicated views of {}", label::named(draw, path)));
     let array = path.parent().filter(|_| item.is_array() && path.is_element());
     let valid = array.as_ref().and_then(|array| draw.places.indices(array)).map(<[u32]>::to_vec);
     Popup::menu(&button).show(|ui| {

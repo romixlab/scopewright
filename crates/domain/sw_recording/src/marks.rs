@@ -94,6 +94,16 @@ pub(crate) fn sound_not_placed(role: &str, error: &dyn core::fmt::Display) {
     );
 }
 
+/// The slot `name` of a device is not served, because of `error`.
+pub(crate) fn slot_not_followed(name: &str, error: &sw_devices::PortError) {
+    logweaver_marks::warn!(
+        name: "devices.slot_not_followed",
+        "the slot {slot} of a device is not served: {error}",
+        slot: str = name,
+        error: str = Text::format(format_args!("{error}")).as_str()
+    );
+}
+
 /// The session does not tell when its sources change, because of `error`.
 pub(crate) fn sources_not_followed(error: &std::io::Error) {
     logweaver_marks::warn!(

@@ -6,7 +6,8 @@
 //! item by ids and indices, and as text by name (`bank[0].enabled`). A [Form] is what a person fills in for a call or
 //! a write; [value] shows an answer as JSON or in Rust's debug form. A [Watch] keeps a stream's latest items. [walk()]
 //! finds each place a trait with a dedicated view is reached. A [Hole] is a trait whose definition this app does not know: it
-//! closes its own branch and nothing else.
+//! closes its own branch and nothing else. [slots::device_slots] finds the mount slots, whose APIs the device loads at run
+//! time.
 //!
 //! A panel that knows its device's API crate asks by name and with the crate's types: a [typed::Device], whose values
 //! a [live::Model] holds.
@@ -16,6 +17,7 @@ pub mod form;
 pub mod hole;
 pub mod live;
 pub mod path;
+pub mod slots;
 pub mod typed;
 pub mod value;
 pub mod walk;

@@ -1,7 +1,7 @@
 //! The list of what a text can reach: nothing it does is left out.
 
 use crate::TRACK;
-use crate::checks::{on_arrays, on_bench};
+use crate::checks::{on_arrays, on_bench, on_slots};
 use std::time::{Duration, Instant};
 use sw_api_types::Effects;
 use sw_script::{Checked, Named, check, effects};
@@ -445,4 +445,18 @@ fn a_text_that_takes_too_many_steps_is_refused() {
     let found = on_bench(&text);
     assert!(from.elapsed() < CHECK_MAX, "it took {:?}", from.elapsed());
     assert!(is_refused(&found), "found {} calls and {} findings", found.calls.len(), found.findings.len());
+}
+
+/// The API loaded in a slot of a device is reached by its path, as the device's own (DEV-40).
+#[test]
+fn a_call_to_a_loaded_module_is_listed_under_its_slot() {
+    let texts = [
+        "pw0.ext.left.vio.level = q(\"1 V\");",
+        "let left = pw0.ext.left; left.vio.level = q(\"1 V\");",
+        "fn on(d) { d.ext.left.vio.level = q(\"1 V\"); } on(pw0);",
+    ];
+    for text in texts {
+        let found = on_slots(text);
+        assert_eq!(named(&found), [("devices.pw0.ext.left.vio.level", false)], "{text}: {found:?}");
+    }
 }

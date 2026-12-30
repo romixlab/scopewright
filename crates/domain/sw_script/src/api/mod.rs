@@ -17,15 +17,18 @@ use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, Written, item_at};
 use wire_weaver::call::{Error, ErrorKind, ItemStream, MessageKind, item_source};
 use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
 use wire_weaver::stream::Positioned;
+use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_json::JsonError;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, TypeOwned, ValueOwned};
-use ww_si::Count;
 use ww_si::units::Item;
+use ww_si::{Count, Index};
 
 /// The mount array at the root that holds the devices by role.
 const DEVICES: &str = "devices";
 /// Most valid indices of an array a script gets.
 const INDICES_MAX: usize = 4_096;
+/// What a call to a slot of a device answers once another API is loaded there, or none (DEV-40).
+const IS_GONE: &str = "is of a module that is no longer in its slot of the device: a script started again sees what is there now";
 /// What a script does with an array.
 const IS_ARRAY: &str = "is an array: take an element by its index";
 
@@ -159,14 +162,34 @@ impl Api {
         };
         let cx = self.caller.cx();
         for index in self.caller.devices_valid_indices(&cx).await?.iter() {
-            let role = self.caller.devices_key(&cx, index).await?;
-            let slot = self.caller.devices(&cx, index).await?;
-            if let Some(model) = slot.api(&cx).await? {
+            let entry = self.caller.devices_key(&cx, index).await?;
+            let name = entry.0.as_str();
+            // a slot of a device has its name after the device's role
+            let model = if name.contains('.') {
+                self.loaded(Index::new(index)).await?.map(|(hash, model)| {
+                    table.note_loaded(index, hash);
+                    model
+                })
+            } else {
+                self.caller.devices(&cx, index).await?.api(&cx).await?
+            };
+            if let Some(model) = model {
                 let ids = [devices.id.0, index, ww_self::mount::API];
-                table.add(&format!("{DEVICES}.{}.", role.0.as_str()), &ids, &model);
+                table.add(&format!("{DEVICES}.{name}."), &ids, &model);
             }
         }
         Ok(table)
+    }
+
+    /// The hash and the model of what is loaded in the slot at `index`; `None` for an empty one, and for one read while its
+    /// module changes: it has none of the commands of either.
+    async fn loaded(&self, index: Index<Item, u32>) -> Result<Option<(Vec<u8>, Arc<ApiBundleOwned>)>, Error> {
+        let cx = self.caller.cx();
+        let slot = self.caller.devices(&cx, index.get()).await?;
+        let before = hash_of(slot.presence(&cx).await?);
+        let model = slot.api(&cx).await?;
+        let now = hash_of(slot.presence(&cx).await?);
+        Ok(before.filter(|before| now.as_ref() == Some(before)).zip(model))
     }
 
     /// Does `call`, whose path `table` holds.
@@ -177,11 +200,29 @@ impl Api {
     pub async fn call(&self, table: &Table, call: &Call) -> Result<Value, CallFailed> {
         let Found { command, ids } = table.find(&call.path).ok_or_else(|| CallFailed::Unknown(call.path.clone()))?;
         let (op, answer) = plan(command, call)?;
+        self.is_still_loaded(table, &call.path, &ids).await?;
         let answered = self.root.request(&self.caller.cx(), &ids, op).await.map_err(CallFailed::Call)?;
         answer.read(&command.model, answered).map_err(|error| match error {
             CallFailed::Value(_) | CallFailed::Model(_) => CallFailed::Unread(Box::new(error)),
             error => error,
         })
+    }
+
+    /// Refuses the command at `path`, whose ids are `ids`, when it is of a slot of a device that has another API now than the
+    /// one `table` was read from: what was meant for one module never goes to the next.
+    async fn is_still_loaded(&self, table: &Table, path: &str, ids: &[u32]) -> Result<(), CallFailed> {
+        let slot = ids.get(1).copied().filter(|_| path.starts_with(DEVICES));
+        let Some((at, before)) = slot.and_then(|at| Some((at, table.loaded(at)?))) else {
+            return Ok(());
+        };
+        let cx = self.caller.cx();
+        let slot = self.caller.devices(&cx, at).await.map_err(CallFailed::Call)?;
+        let now = hash_of(slot.presence(&cx).await.map_err(CallFailed::Call)?);
+        if now.as_deref() == Some(before) {
+            Ok(())
+        } else {
+            Err(not_so(path, IS_GONE))
+        }
     }
 
     /// Opens the stream at `path`, which `table` holds.
@@ -193,6 +234,7 @@ impl Api {
         let Found { command, ids } = table.find(path).ok_or_else(|| CallFailed::Unknown(path.to_owned()))?;
         let model = &command.model;
         let Opening { args, ty, return_ty } = opening(command, path, args)?;
+        self.is_still_loaded(table, path, &ids).await?;
         let items = match self.root.request(&self.caller.cx(), &ids, PathOp::Open(args)).await.map_err(CallFailed::Call)? {
             PathAnswer::Stream { items, .. } => Source::Plain(items),
             PathAnswer::Positioned { items, .. } => Source::Positioned(items),
@@ -245,6 +287,14 @@ impl Items {
         let lost = core::mem::take(&mut self.lost);
         (lost > 0).then(|| Count::new(lost))
     }
+}
+
+/// The hash of the API loaded in a slot; `None` for an empty one.
+fn hash_of(presence: MountPresenceOwned) -> Option<Vec<u8>> {
+    let MountPresenceOwned::Up { hash, .. } = presence else {
+        return None;
+    };
+    Some(hash.no_docs.hash)
 }
 
 fn not_so(path: &str, what: &'static str) -> CallFailed {

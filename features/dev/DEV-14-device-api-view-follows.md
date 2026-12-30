@@ -20,4 +20,5 @@ ROLE, waiting" and opens the device by itself once it is connected.
   (`sw_recording/src/hub.rs`).
 - A device that goes ends its watches; its open places stay for its return, forgotten only for another API
   (`sw_tree_ui/src/panel.rs`).
+- The API in a mount slot of the device is followed on its own, without a change to the rest of the view (DEV-40).
 - Tests: `sw_commands_tests/tests/it/changes.rs`, `sw_tree_ui/tests/it/tree.rs`, `scopewright/tests/it/devices.rs`.

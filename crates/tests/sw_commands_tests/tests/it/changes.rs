@@ -59,7 +59,7 @@ impl Follower {
     }
 
     /// The next change, once it comes.
-    async fn next(&mut self) -> ChangeKind {
+    pub(crate) async fn next(&mut self) -> ChangeKind {
         let item = self.stream.next().await.expect("the session goes on").expect("an item");
         let Positioned::Item { pos, units, value, .. } = item else {
             panic!("a change: {item:?}")

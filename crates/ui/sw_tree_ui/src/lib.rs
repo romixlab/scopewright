@@ -7,11 +7,12 @@
 //!
 //! By concern: `level` draws the tree, `label` an item's label and an array's index, `effects` its effects' badges, `method` the call form,
 //! `editor` the editor of one value, `property` reads and writes, `stream` watches and sends, `outcome` what came
-//! back, `dedicated` the dedicated views, `header` the settings; `state` keeps what the view knows of each place,
-//! `request` and `watching` talk to the session.
+//! back, `slot` the APIs loaded in the device's slots, `dedicated` the dedicated views, `header` the settings; `state`
+//! keeps what the view knows of each place, `request` and `watching` talk to the session, `due` says when to read.
 
 mod dedicated;
 mod docs;
+mod due;
 mod editor;
 mod effects;
 mod folding;
@@ -24,6 +25,7 @@ mod panel;
 mod property;
 mod question;
 mod request;
+mod slot;
 mod state;
 mod stream;
 mod watching;

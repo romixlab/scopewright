@@ -8,6 +8,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- The device view shows each mount slot: empty, or the name, version and controls of its module (DEV-40).
+- A module that goes or changes updates only its part of the view; its calls end with a reason (DEV-40).
+- Commands, scripts and agents reach a loaded module as `devices.<role>.<slot>`, with the permissions of its device (DEV-40).
+- The streams of a loaded module are recorded and plotted; its tracks name the module and version (DEV-40).
 - The Settings page "Storage" lists files taken off the timeline and deletes them for good, after one question (FILE-24).
 - `session.project.off_timeline` tells what such files take; `session.project.delete_off_timeline` deletes them and makes the project smaller (FILE-24).
 - "Send privately" in the bug report window sends the report to the developers and shows a receipt number (PLAT-80).

@@ -15,6 +15,8 @@ struct Plugged {
     refused: Option<(MoveRefusal, String)>,
     /// What its firmware speaks differently from this app, while it does.
     mismatch: Option<FirmwareMismatch>,
+    /// What fills its mount slots, by their paths.
+    slots: Vec<(Vec<u32>, Arc<dyn MountBackend>)>,
 }
 
 /// What the [FakeHub] holds.
@@ -97,10 +99,21 @@ impl FakeHub {
         };
         let mut state = self.state();
         state.devices.retain(|plugged| plugged.found.key != key);
-        state.devices.push(Plugged { found, api, refused: None, mismatch: None });
+        state.devices.push(Plugged { found, api, refused: None, mismatch: None, slots: Vec::new() });
         drop(state);
         self.tell();
         key
+    }
+
+    /// Has `slot` in the mount slot at `path`, ids from the root of its API, of the device of `key`: what the slot holds is
+    /// what is loaded there.
+    pub fn fill_slot(&self, key: &str, path: &[u32], slot: Arc<dyn MountBackend>) {
+        for plugged in &mut self.state().devices {
+            if plugged.found.key == key {
+                plugged.slots.retain(|(at, _)| at != path);
+                plugged.slots.push((path.to_vec(), slot.clone()));
+            }
+        }
     }
 
     /// Unplugs the device of `key`: the hub lists it as gone.
@@ -287,6 +300,16 @@ impl HubPort for FakeHub {
         let moved = moved.and_then(|moved| moved);
         self.tell();
         Box::pin(async move { moved })
+    }
+
+    fn slot(&self, key: &str, path: &[u32]) -> BoxFuture<'static, Result<Arc<dyn MountBackend>, PortError>> {
+        let slot = self.with(key, |state, at| {
+            let slots = &state.devices[at].slots;
+            let slot = slots.iter().find(|(place, _)| place == path).map(|(_, slot)| slot.clone());
+            slot.ok_or_else(|| PortError::Hub(Error::unavailable("the fake's device has no such slot")))
+        });
+        let slot = slot.flatten();
+        Box::pin(async move { slot })
     }
 
     fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {

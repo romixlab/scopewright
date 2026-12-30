@@ -102,6 +102,8 @@ mod scripts;
 mod session;
 mod sessions;
 mod similar;
+mod slot_sources;
+mod slots;
 mod sound;
 mod sound_card;
 mod sound_files;

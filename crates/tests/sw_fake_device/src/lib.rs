@@ -265,7 +265,7 @@ pub use console::{CONSOLES, FakeConsole};
 pub use feed::FED_MAX;
 pub use i2c::{CHIPS_MAX, FakeI2c, I2CS, I2cLine, I2cStep, STEPS_MAX};
 use local::{Bank, FakePortwrightLocal, FakePortwrightLocalByPath};
-pub use meter::{FakeMeter, FakeMeterApi, FakeRail, Limits, RAILS, RailApi, Supply};
+pub use meter::{FakeMeter, FakeMeterApi, FakeRail, Limits, RAILS, RailApi, Supply, changes};
 pub use numbers::{FakeNumbers, FakeNumbersApi, NUMBERED_SESSION, SAMPLE_STEP, SAMPLE_T0, sample_time};
 pub use plug::FakePlug;
 pub use store::{FakeStore, StoreApi, StoreCalls};
@@ -604,7 +604,11 @@ pub fn leave_out(model: &mut ApiBundleOwned, item: &str) {
 }
 
 /// A fake's model, decoded from `bytes` once and cached in `once`, with its generics instantiated.
-fn cached_api(once: &'static OnceLock<Arc<ApiBundleOwned>>, bytes: &'static [u8]) -> Arc<ApiBundleOwned> {
+///
+/// # Panics
+///
+/// When `bytes` are no model: they are the fake's own.
+pub fn cached_api(once: &'static OnceLock<Arc<ApiBundleOwned>>, bytes: &'static [u8]) -> Arc<ApiBundleOwned> {
     once.get_or_init(|| {
         let mut bundle = ApiBundleOwned::from_ww_bytes_owned(bytes).expect("the fake's own bundle decodes");
         ww_self::generics::prepare(&mut bundle).expect("the fake's generics instantiate");

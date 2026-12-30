@@ -74,9 +74,9 @@ pub(crate) fn method(
     let model = draw.model;
     let values = draw.settings.values;
     let blocked = draw.places.blocked(path);
+    let named = label::named(draw, path);
     let place = draw.places.entry(path);
     let form = place.form.get_or_insert_with(|| Form::of_args(args, model).map_err(|error| error.to_string()));
-    let named = label::named(path, model);
     signature(ui, form, (args, return_ty), model, id, &named);
     let why = blocked.or_else(|| form.is_err().then_some("The arguments cannot be filled in"));
     let call = ui.add_enabled(why.is_none(), Button::new("Call"));

@@ -21,6 +21,7 @@ use sw_api_types::{SessionSpan, TapeId};
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_devices::SoundError;
 use sw_jobs::Host as _;
+use sw_session::Stopped;
 use sw_session_api::{ChangeKind, TakeOnto, WhenBack};
 use sw_session_host::Clock;
 use sw_session_host::host::blocking;
@@ -301,7 +302,7 @@ impl<H: RecordHost> Keeper<H> {
             return;
         };
         if self.held(&session) {
-            stop_source(&*process, &*session, sound_source(&self.card.role));
+            stop_source(&*process, &*session, sound_source(&self.card.role), Stopped::Asked);
         }
     }
 }

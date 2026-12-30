@@ -9,7 +9,8 @@ use sw_api::Caller;
 use sw_api::sw_actors_api::ApprovalFilter;
 use sw_api::sw_api_types::{AnswerOwned, ApprovalId, ApprovalOwned, PolicyOwned, RoleOwned, SourceRefOwned, WidgetSourceOwned};
 use sw_tree::Path;
-use sw_tree::device::{self, Reached};
+use sw_tree::device::{self, Held, Reached, Target};
+use sw_tree::slots::{DeviceSlots, device_slots};
 use wire_weaver::by_path::{PathAnswer, PathOp, Written};
 use wire_weaver::call::{Error, item_source};
 use wire_weaver::observe::{ObserveMode, ObserveProperty, Observed};
@@ -55,10 +56,14 @@ pub(crate) enum Ask {
 
 /// What a finished request gave.
 pub(crate) enum Done {
-    /// What the role's slot holds.
-    Reached(Result<Reached, String>),
-    /// The valid indices of the array at `path`.
-    Indices { path: Path, result: Result<Vec<u32>, String> },
+    /// The device under the role, and its slots.
+    Reached(Result<(Reached, DeviceSlots), String>),
+    /// The valid indices of the array at `path`, asked for by the request `ticket`.
+    Indices {
+        path: Path,
+        ticket: u64,
+        result: Result<Vec<u32>, String>,
+    },
     /// The answer to the request `ticket` at `path`.
     Answer { path: Path, ticket: u64, answer: Answer },
     /// Every view asked for opened, or why one did not.
@@ -104,21 +109,46 @@ pub(crate) fn set_policy(api: Caller, policy: PolicyOwned) -> Pending {
     Box::pin(async move { Done::Given(api.actors().set_policy(&api.cx(), policy).await.map_err(|error| error.to_string())) })
 }
 
-/// Reads what the slot of `role` holds.
+/// Reads which device is under `role`, and where its slots are.
 pub(crate) async fn reach(api: Caller, role: String) -> Done {
-    Done::Reached(device::reach(api, role).await.map_err(|error| error.to_string()))
+    let reached = match device::reach(api.clone(), role.clone()).await {
+        Ok(reached) => reached,
+        Err(error) => return Done::Reached(Err(error.to_string())),
+    };
+    let slots = match &reached {
+        Reached::Up { model: Some(model), .. } => {
+            let read = |path: Vec<u32>| {
+                let (api, role) = (api.clone(), role.clone());
+                async move {
+                    let answer = device::request(api, role, path, PathOp::Read).await.map_err(|error| error.to_string())?;
+                    answer.into_bytes().map_err(|error| error.to_string())
+                }
+            };
+            device_slots(model, read).await
+        }
+        Reached::Up { model: None, .. } | Reached::Absent => DeviceSlots::default(),
+    };
+    Done::Reached(Ok((reached, slots)))
+}
+
+/// Follows the slot of a device at `role`, `<role>.<slot>`; the last item says why it cannot be followed.
+pub(crate) fn slot(api: Caller, role: String) -> impl Stream<Item = Result<Held, String>> + Send + use<> {
+    stream::once_future(device::follow_slot(api, role)).flat_map(|followed| match followed {
+        Ok(changes) => changes.map(|change| change.map_err(|error| error.to_string())).boxed(),
+        Err(why) => stream::once(Err(why.to_string())).boxed(),
+    })
 }
 
 /// Reads the valid indices of the array at `path`.
-pub(crate) fn indices(api: Caller, role: String, path: Path) -> Pending {
+pub(crate) fn indices(api: Caller, to: Target, path: Path, ticket: u64) -> Pending {
     Box::pin(async move {
-        let result = device::indices(api, role, path.wire()).await.map_err(|error| error.to_string());
-        Done::Indices { path, result }
+        let result = device::indices(api, to, path.wire()).await.map_err(|error| error.to_string());
+        Done::Indices { path, ticket, result }
     })
 }
 
 /// Does `op` at `path` with `bytes`: the arguments, the value written or the item sent.
-pub(crate) fn request(api: Caller, role: String, path: Path, op: Op, bytes: Vec<u8>, ticket: u64) -> Pending {
+pub(crate) fn request(api: Caller, to: Target, path: Path, op: Op, bytes: Vec<u8>, ticket: u64) -> Pending {
     let writes = op == Op::Write;
     let op = match op {
         Op::Call => PathOp::Call(bytes),
@@ -127,7 +157,7 @@ pub(crate) fn request(api: Caller, role: String, path: Path, op: Op, bytes: Vec<
         Op::Send => PathOp::Sink(item_source(futures_lite::stream::once(bytes))),
     };
     Box::pin(async move {
-        let answer = device::request(api, role, path.wire(), op).await.map_err(|error| error.to_string());
+        let answer = device::request(api, to, path.wire(), op).await.map_err(|error| error.to_string());
         let answer = answer.and_then(|answer| answered(answer, writes).map_err(|error| error.to_string()));
         Done::Answer { path, ticket, answer: answer.unwrap_or_else(Answer::Failed) }
     })
@@ -157,9 +187,9 @@ pub(crate) enum Watched {
 }
 
 /// Opens the stream at `path` with the bytes of its arguments `args`, then gives its items.
-pub(crate) fn watch(api: Caller, role: String, path: &Path, args: Vec<u8>) -> impl Stream<Item = Watched> + Send + use<> {
+pub(crate) fn watch(api: Caller, to: Target, path: &Path, args: Vec<u8>) -> impl Stream<Item = Watched> + Send + use<> {
     let wire = path.wire();
-    let opened = async move { device::request(api, role, wire, PathOp::Open(args)).await };
+    let opened = async move { device::request(api, to, wire, PathOp::Open(args)).await };
     stream::once_future(opened).flat_map(|answer| match answer {
         Ok(PathAnswer::Stream { opened, items }) => stream::once(Watched::Opened(opened)).chain(items.map(Watched::Item)).boxed(),
         Ok(PathAnswer::Bytes(_) | PathAnswer::Observed(_)) => refused("the device answered a value, not a stream".to_owned()),
@@ -169,14 +199,14 @@ pub(crate) fn watch(api: Caller, role: String, path: &Path, args: Vec<u8>) -> im
 }
 
 /// Observes the property at `path`, then gives its value now and at each change.
-pub(crate) fn observe(api: Caller, role: String, path: &Path) -> impl Stream<Item = Watched> + Send + use<> {
+pub(crate) fn observe(api: Caller, to: Target, path: &Path) -> impl Stream<Item = Watched> + Send + use<> {
     let mut level = path.wire();
     let index = level.pop();
     let observed = async move {
         let index = index.ok_or_else(|| "the device's root is no property".to_owned())?;
         let mode = ObserveMode::OnChange { min: Micros::new(0) };
         let asked = vec![ObserveProperty { index, mode }];
-        let answer = device::observe(api, role, level, asked).await.map_err(|error| error.to_string())?;
+        let answer = device::observe(api, to, level, asked).await.map_err(|error| error.to_string())?;
         match answer.refused.first() {
             Some(refused) => Err(format!("the device does not let it be observed: {:?}", refused.reason)),
             None => Ok(answer.updates),

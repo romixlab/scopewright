@@ -12,6 +12,7 @@ pub use aside::{Aside, bound, is_final};
 pub(crate) use held::{Hold, hold, kept};
 
 use crate::host::RecordHost;
+use crate::marks;
 use held::Holds;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
@@ -19,7 +20,8 @@ use sw_actors::Bound;
 use sw_api_types::{DEVICE_KEY_MAX, DeviceKeyOwned, LimitError, LookupError, PRODUCT_MAX, ROLE_MAX, RoleBindingOwned, RoleOwned};
 use sw_capture::DeviceOrigin;
 use sw_devices::{
-    Binding, FirmwareMismatch, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, Sound, Sources, Wanted,
+    Binding, FirmwareMismatch, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Roles, RolesError, SlotModule, Sound, Sources,
+    Wanted, slots_of,
 };
 use sw_devices_api::{
     API_NAME_MAX, BACKEND_MAX, DEVICES_MAX, DeviceInfoOwned, DeviceRoute, DeviceSourcesOwned, DeviceState, FIRMWARE_MAX, HOLDER_MAX,
@@ -30,6 +32,7 @@ use sw_session_host::lock::locked;
 use sw_session_host::mounts::{MountError, Seating};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
+use wire_weaver::slot::MountBackend;
 use ww_api::prelude::MaxLen;
 
 /// What a hub command answers.
@@ -205,7 +208,7 @@ pub fn rearrange<H: RecordHost>(process: &Arc<H>) -> Result<(), MountError> {
 /// Views of a role read its slot on a change of the devices: one comes after each mount, also of a device the hub
 /// told of as open before it was.
 fn seat<H: RecordHost>(process: &Arc<H>, seating: &Seating) -> Result<(), MountError> {
-    let seated = process.devices().seat(seating, |role, key, backend| process.mounted(backend, role, key));
+    let seated = process.devices().seat(seating, |seated, backend| process.mounted(backend, seated));
     crate::sources::follow(process);
     if seated.as_ref().map_or(true, |changed| *changed) {
         process.note(ChangeKind::Devices);
@@ -226,11 +229,25 @@ fn answered<T, H: RecordHost>(process: &H, key: &str, answer: Result<T, PortErro
     answer.map_err(port_error)
 }
 
+/// Opens the device of `key` with its slots, for [seat] to mount.
+async fn take_up<H: RecordHost>(process: &H, port: &dyn HubPort, key: &str) -> Reply<()> {
+    aside::check(process, key)?;
+    let api = answered(process, key, port.open(key).await)?;
+    let mut slots: Vec<(String, Arc<dyn MountBackend>)> = Vec::new();
+    for place in slots_of(&*api, &CallContext::local()).await.places {
+        // the device works without a slot that cannot be followed
+        match port.slot(key, &place.path).await {
+            Ok(slot) => slots.push((place.name, Arc::new(SlotModule::new(slot)))),
+            Err(error) => marks::slot_not_followed(&place.name, &error),
+        }
+    }
+    process.devices().open(key, api, slots);
+    Ok(())
+}
+
 /// Opens the device of `key` and mounts it under its role.
 async fn open<H: RecordHost>(process: &Arc<H>, port: &dyn HubPort, key: &str) -> Reply<()> {
-    aside::check(&**process, key)?;
-    let api = answered(&**process, key, port.open(key).await)?;
-    process.devices().open(key, api);
+    take_up(&**process, port, key).await?;
     let seating = Seating::of(&locked(process.bench()).roles);
     Ok(seat(process, &seating).map_err(mount_error)?)
 }
@@ -294,9 +311,7 @@ impl<'a, H: RecordHost> HubArea<'a, H> {
     /// recording goes on only with an open device, and set as that one was.
     async fn replace(&self, port: &dyn HubPort, role: &str, missing: &str, device: &Found) -> Reply<()> {
         if device.presence == Presence::Present {
-            aside::check(&**self.process, &device.key)?;
-            let api = answered(&**self.process, &device.key, port.open(&device.key).await)?;
-            self.process.devices().open(&device.key, api);
+            take_up(&**self.process, port, &device.key).await?;
         }
         if device.key != missing {
             held::set_alike(self.process, port, role, (missing, &device.key)).await;

@@ -16,6 +16,18 @@ pub(crate) fn id(base: Id, path: &Path) -> Id {
     base.with(("device-api", path))
 }
 
+/// The id of the fold of the device's slot `name` in the view of `base`.
+pub(crate) fn slot(base: Id, name: &str) -> Id {
+    base.with(("device-slot", name))
+}
+
+/// Opens (`open`) or folds the header whose fold is kept under `id`.
+pub(crate) fn set(ctx: &Context, id: Id, open: bool) {
+    let mut state = CollapsingState::load_with_default_open(ctx, id, open);
+    state.set_open(open);
+    state.store(ctx);
+}
+
 /// What a walk reads and how far it may go.
 struct Walk<'a> {
     ctx: &'a Context,
@@ -42,9 +54,7 @@ impl Walk<'_> {
     fn set(&mut self, path: &Path) {
         let Some(left) = self.left.checked_sub(1) else { return };
         self.left = left;
-        let mut state = CollapsingState::load_with_default_open(self.ctx, id(self.base, path), self.open);
-        state.set_open(self.open);
-        state.store(self.ctx);
+        set(self.ctx, id(self.base, path), self.open);
     }
 
     fn level(&mut self, level: &ApiLevelOwned, at: &Path) {

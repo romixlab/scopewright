@@ -45,7 +45,7 @@ use ww_version::{FullVersion, FullVersionOwned, VersionOwned};
 
 use carried::Carried;
 pub use clocks::{Placement, RunPlace, SessionClock, WALL_CLOCK, is_estimated};
-pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, TrackShape, bundle_hash};
+pub use device::{DEVICE_DIMENSION, DeviceSource, DeviceTrackError, END_ESTIMATED, End, Extent, MODULE_DIMENSION, TrackShape, bundle_hash};
 pub use eventfull_core::{Actor, ActorDefOwned, ActorId, ActorKind, CallOwned, FactRef, RunId, StoreNote, TrackHints, TrackId};
 pub use eventfull_store;
 pub use eventfull_time::{Clock, ClockKey, Tick, TickSpan, Ticks};

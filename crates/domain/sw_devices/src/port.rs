@@ -222,6 +222,14 @@ pub trait HubPort: Send + Sync {
         Box::pin(core::future::ready(Err(HoldRefused::Unsupported)))
     }
 
+    /// The mount slot at `path`, ids from the root of its API, of the open device of `key`: it follows what is loaded there,
+    /// until it is dropped (DEV-40).
+    fn slot(&self, _key: &str, _path: &[u32]) -> BoxFuture<'static, Result<Arc<dyn MountBackend>, PortError>> {
+        Box::pin(core::future::ready(Err(PortError::Hub(wire_weaver::call::Error::unimplemented(
+            "this port reaches no slots of a device",
+        )))))
+    }
+
     /// Starts the search of the local network where [Sources::discover] says it waits; does nothing while it runs.
     /// The listing then holds the servers found there, and the followers hear of it.
     fn discover(&self) -> BoxFuture<'_, Result<(), PortError>>;

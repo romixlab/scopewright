@@ -1,18 +1,14 @@
 //! The inputs a device lists and does not have: it answered so when one was opened. The answer holds for that
 //! connection of the device alone, as the next may be of another firmware.
 
-use super::source_ref;
+use super::{Connection, source_ref};
 use crate::host::RecordHost;
-use std::sync::{Arc, Mutex, Weak};
+use std::sync::Mutex;
 use sw_api_types::SourceRefOwned;
 use sw_devices::DeviceStream;
 use sw_session_api::{ChangeKind, RecordBlock, SOURCES_MAX, SourceInfoOwned, SourceTakesOwned};
 use sw_session_host::lock::locked;
 use wire_weaver::call::{Error, ErrorKind};
-use wire_weaver::slot::MountBackend;
-
-/// The connection of a device; weak, so that an old one closes.
-pub(crate) type Connection = Weak<dyn MountBackend>;
 
 /// The inputs that are not on their devices, each with the connection that answered so. Past [SOURCES_MAX], what a
 /// session lists, the oldest is forgotten and asked again.
@@ -23,7 +19,7 @@ impl Lacking {
     /// Notes whether the device of `source` `has` it, as it answered on `connection`; whether that is news.
     fn note(&self, source: &SourceRefOwned, connection: &Connection, has: bool) -> bool {
         let mut lacking = locked(&self.0);
-        lacking.retain(|(_, connection)| connection.strong_count() > 0);
+        lacking.retain(|(_, connection)| connection.is_open());
         let known = lacking.iter().position(|(lacked, _)| lacked == source);
         let was = known.map(|at| lacking.remove(at));
         if has {
@@ -32,14 +28,14 @@ impl Lacking {
         if lacking.len() >= SOURCES_MAX {
             lacking.remove(0);
         }
-        lacking.push((source.clone(), Weak::clone(connection)));
-        was.is_none_or(|(_, before)| !Weak::ptr_eq(&before, connection))
+        lacking.push((source.clone(), connection.clone()));
+        was.is_none_or(|(_, before)| !before.is(connection))
     }
 
     /// Whether the device answered on `connection` that it does not have `source`.
     fn holds(&self, source: &SourceRefOwned, connection: &Connection) -> bool {
         let lacking = locked(&self.0);
-        lacking.iter().any(|(lacked, on)| lacked == source && Weak::ptr_eq(on, connection))
+        lacking.iter().any(|(lacked, on)| lacked == source && on.is(connection))
     }
 }
 
@@ -70,11 +66,4 @@ pub fn listed<H: RecordHost>(
         info.blocked = Some(RecordBlock::NotOnDevice);
     }
     info
-}
-
-impl super::Streaming {
-    /// The connection of the device now; `None` for one that left.
-    pub(crate) fn connection(&self) -> Option<Connection> {
-        self.mount.backend().map(|backend| Arc::downgrade(&backend))
-    }
 }

@@ -14,8 +14,13 @@ pub(crate) use closed::away_sound;
 pub use closed::closed_sound;
 pub(crate) use closed::{ClosedCard, Opening, closed_cards, connect_closed};
 
+mod connection;
 mod lacking;
 mod missing;
+mod modules;
+
+pub(crate) use connection::Connection;
+pub(crate) use modules::{Module, module_mark, slot_of_source};
 
 use lacking::Lacking;
 pub use lacking::listed;
@@ -49,21 +54,24 @@ use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error};
-use wire_weaver::slot::{MountBackend, MountCell};
+use wire_weaver::slot::{MountBackend as _, MountCell};
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_api::prelude::MaxLen;
 use ww_self::ApiBundleOwned;
 use ww_si::{Count, Micros, Nanos};
 
-/// A device under a role with its streams, or its converter with the channels. A role with both is there twice.
+/// A device under a role with its streams, its converter with the channels, or a module in a slot of it. A role with several
+/// is there several times.
 pub struct Streaming {
     pub role: String,
     /// What answers at the paths of `streams` and `clock`.
     pub device: Arc<dyn ByPath>,
     /// The slot of the device, which tells when it leaves and comes back.
     pub(crate) mount: Arc<MountCell>,
-    /// The hash of the API the device itself serves: for a converter another than `hash`.
+    /// The hash of the API the device itself serves: for a converter another than `hash`; for a module its [module_mark].
     pub(crate) served: Vec<u8>,
+    /// The module of the device these are the streams of; `None` for the device's own.
+    pub(crate) module: Option<Module>,
     pub(crate) api: Arc<ApiBundleOwned>,
     /// The hash of `api`; empty when the device tells none.
     pub(crate) hash: Vec<u8>,
@@ -72,6 +80,13 @@ pub struct Streaming {
     pub(crate) clock: Option<Vec<u32>>,
     /// The endpoint of a sound card's input: its one stream is [SOUND_SOURCE].
     pub sound: Option<Arc<dyn SoundInput>>,
+}
+
+impl Streaming {
+    /// The entry of the devices it is: the role, or for a module `<role>.<slot>`.
+    pub(crate) fn entry(&self) -> String {
+        self.module.as_ref().map_or_else(|| self.role.clone(), |module| module.entry(&self.role))
+    }
 }
 
 /// The one source of a sound card's input: its samples.
@@ -100,9 +115,17 @@ fn slot_of<H: RecordHost>(process: &H, role: &str) -> Option<Arc<MountCell>> {
     slots.find_map(|(mounted, device)| (mounted == role).then_some(device))
 }
 
+/// The device in the slot `device` of `role` as [own] gives it, and the modules loaded in its slots.
+async fn served_by<H: RecordHost>(process: &H, cx: &CallContext, role: String, device: Arc<MountCell>) -> Vec<Streaming> {
+    let modules = modules::streaming(process, cx, &role).await;
+    let mut all = own(process, cx, role, device).await;
+    all.extend(modules);
+    all
+}
+
 /// The device in the slot `device` of `role` with its streams, and its converter with the channels. Empty for a device
 /// that does not tell them, which is logged, and for an empty slot.
-async fn served_by<H: RecordHost>(process: &H, cx: &CallContext, role: String, device: Arc<MountCell>) -> Vec<Streaming> {
+async fn own<H: RecordHost>(process: &H, cx: &CallContext, role: String, device: Arc<MountCell>) -> Vec<Streaming> {
     let Some(hash) = api_hash(&device) else { return Vec::new() };
     let sound = sound_of(process, &role);
     let DeviceStreams { api, streams, left_out, gaps, clock } = match device_streams(&*device, cx).await {
@@ -124,7 +147,18 @@ async fn served_by<H: RecordHost>(process: &H, cx: &CallContext, role: String, d
     let (mount, served) = (device.clone(), hash.clone());
     let registers = crate::timers::streaming(process, &role, &mount, &served);
     let device = Arc::new(Filled::new(device, &streams));
-    let whole = Streaming { role, device, mount, served, api, hash, streams, clock, sound };
+    let whole = Streaming {
+        role,
+        device,
+        mount,
+        served,
+        module: None,
+        api,
+        hash,
+        streams,
+        clock,
+        sound,
+    };
     core::iter::once(whole).chain(channels).chain(registers).collect()
 }
 
@@ -156,6 +190,7 @@ async fn channels<H: RecordHost>(
         device: Arc::new(converter),
         mount,
         served: served.to_vec(),
+        module: None,
         api: sw_adc::tracks::api(),
         hash: sw_adc::tracks::hash(),
         clock,
@@ -270,9 +305,9 @@ pub(crate) fn stream_readings<H: RecordHost>(process: &H, device: &Streaming, st
     let connection = device.connection();
     let mut streams = locked(&process.inputs().streams);
     // what an earlier connection gave ends with it
-    streams.retain(|shared| shared.connection.strong_count() > 0);
+    streams.retain(|shared| shared.connection.is_open());
     let same = |shared: &&SharedStream| {
-        let here = connection.as_ref().is_some_and(|connection| Weak::ptr_eq(connection, &shared.connection));
+        let here = connection.as_ref().is_some_and(|connection| connection.is(&shared.connection));
         here && shared.source == source
     };
     if let Some(shared) = streams.iter().find(same) {
@@ -321,8 +356,7 @@ pub struct Inputs {
 /// The readings of a stream over one connection of its device.
 struct SharedStream {
     source: SourceRefOwned,
-    /// The connection in the role's slot; weak, so that an old one closes.
-    connection: Weak<dyn MountBackend>,
+    connection: Connection,
     readings: Arc<StreamReadings>,
 }
 

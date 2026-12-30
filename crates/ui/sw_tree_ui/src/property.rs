@@ -25,7 +25,7 @@ pub(crate) fn property(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, pa
         PropertyAccess::ReadWrite { .. } => (true, None),
         PropertyAccess::WriteOnly => (false, None),
     };
-    let named = label::named(path, model);
+    let named = label::named(draw, path);
     let unreadable = if readable { blocked } else { Some("The property is write-only") };
     read(draw, ui, item, path, unreadable);
     let observed = matches!(access, PropertyAccess::ReadOnly { observe: true } | PropertyAccess::ReadWrite { observe: true });
@@ -72,7 +72,7 @@ fn read(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, why:
         .text(format!("Read {} from the device; its value shows after =", item.ident))
         .off_because(why)
         .show(read);
-    label::name(&read, Role::Button, &format!("Read {}", label::named(path, draw.model)));
+    label::name(&read, Role::Button, &format!("Read {}", label::named(draw, path)));
     if read.clicked() {
         draw.asks.push(Ask::Request { path: path.clone(), op: Op::Read, bytes: Vec::new() });
     }

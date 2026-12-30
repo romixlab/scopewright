@@ -1,10 +1,14 @@
-//! What every open device is asked over its client, however it was reached: its firmware and to blink.
+//! What every open device is asked over its client, however it was reached: its firmware, to blink, and what its mount
+//! slots hold.
 
 use crate::mismatch;
 use crate::port::PortError;
 use logweaver_marks::Text;
 use std::sync::Arc;
 use wire_weaver::call::Error;
+use wire_weaver::prelude::UNib32;
+use wire_weaver::slot::MountBackend;
+use wire_weaver_client::ww_client_server::{PathKind, ResourceIndex};
 use wire_weaver_client::ww_si::{self, Secs};
 use wire_weaver_client::{ClientConfig, Commander, DynClient};
 use ww_board_info::BoardSummaryOwned;
@@ -59,6 +63,14 @@ pub(crate) async fn connect_with(config: ClientConfig) -> Result<DynClient, Refu
         };
         Refused { error, maybe_taken }
     })
+}
+
+/// The mount slot at `path` of the open `device`, followed until it is dropped; its API is learned when one is loaded.
+pub(crate) async fn slot(device: &DynClient, path: &[u32]) -> Result<Arc<dyn MountBackend>, PortError> {
+    let failed = |error: wire_weaver_client::Error| PortError::Hub(Error::unavailable(error));
+    let path: Vec<ResourceIndex> = path.iter().map(|id| ResourceIndex::new(UNib32(*id))).collect();
+    let slot = device.cmd().mount_slot(PathKind::absolute(&path)).map_err(failed)?;
+    Ok(Arc::new(slot.view().await.map_err(failed)?))
 }
 
 /// Closes `client`, once the device let go.

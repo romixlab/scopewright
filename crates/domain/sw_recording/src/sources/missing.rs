@@ -26,6 +26,7 @@ pub async fn missing<H: RecordHost>(process: &H, cx: &CallContext) -> Vec<Missin
         if sound_of(process, &role).is_some() {
             continue;
         }
+        all.extend(super::modules::missing(process, cx, &role).await);
         match device_streams(&*device, cx).await {
             Err(e) => all.push(unread(&role, None, &e)),
             Ok(found) if !found.gaps.is_empty() => {
@@ -46,7 +47,7 @@ pub async fn missing<H: RecordHost>(process: &H, cx: &CallContext) -> Vec<Missin
 }
 
 /// The device under `role`, or its part at `path`, whose streams were not read because of `error` and its causes.
-fn unread(role: &str, path: Option<&str>, error: &StreamsError) -> MissingSourcesOwned {
+pub(super) fn unread(role: &str, path: Option<&str>, error: &StreamsError) -> MissingSourcesOwned {
     let causes = core::iter::successors(error.source(), |&cause| cause.source());
     let why = causes.fold(error.to_string(), |why, cause| format!("{why}: {cause}"));
     let cause = match error {
@@ -56,7 +57,7 @@ fn unread(role: &str, path: Option<&str>, error: &StreamsError) -> MissingSource
     told(role, path, cause, &why)
 }
 
-fn told(role: &str, path: Option<&str>, cause: MissingCause, why: &str) -> MissingSourcesOwned {
+pub(super) fn told(role: &str, path: Option<&str>, cause: MissingCause, why: &str) -> MissingSourcesOwned {
     MissingSourcesOwned {
         role: RoleOwned(MaxLen::new(role.to_owned()).expect("a mounted role is valid")),
         path: path.map(|path| MaxLen::new(clipped(path, SOURCE_PATH_MAX)).expect("clipped to SOURCE_PATH_MAX")),

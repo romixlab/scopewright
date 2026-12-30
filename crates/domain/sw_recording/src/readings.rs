@@ -12,7 +12,9 @@ use self::listed::{closed_card, not_told, open_inputs, waiting_input, with_recor
 use self::recording::{Kept, Running, recording_of, running_in};
 use crate::host::{RecordHost, RecordedSession as _};
 use crate::hub::HubArea;
-use crate::sources::{WHEN_BACK_MAX, closed_cards, connect_closed, device_key, opened, readings_of, streaming_under};
+use crate::sources::{
+    Connection, WHEN_BACK_MAX, closed_cards, connect_closed, device_key, opened, readings_of, slot_of_source, streaming_under,
+};
 use core::task::Poll;
 use futures_lite::{StreamExt as _, stream};
 use std::sync::{Arc, Weak};
@@ -28,7 +30,6 @@ use sw_session_host::host::blocking;
 use sw_session_host::recorders::source_ref;
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ItemStream, item_stream};
-use wire_weaver::slot::MountBackend;
 use ww_api::prelude::MaxLen;
 use ww_si::{Millis, Nanos};
 
@@ -100,23 +101,30 @@ struct Input {
     readings: Arc<dyn InputReadings>,
     kept: Kept,
     /// The connection of its device.
-    connection: Option<Weak<dyn MountBackend>>,
+    connection: Option<Connection>,
 }
 
-/// The connection of the device under `role` now; `None` while there is none.
-fn connection<H: RecordHost>(process: &H, role: &str) -> Option<Weak<dyn MountBackend>> {
+/// The connection of the device of `source` now, or of the module it is in; `None` while there is none.
+fn connection<H: RecordHost>(process: &H, source: &SourceRefOwned) -> Option<Connection> {
+    if let Some(slot) = slot_of_source(process, source) {
+        return Connection::of_module(&slot);
+    }
     let slots = process.devices().mounted();
-    let (_, slot) = slots.iter().find(|(mounted, _)| mounted == role)?;
-    slot.backend().map(|backend| Arc::downgrade(&backend))
+    let (_, slot) = slots.iter().find(|(mounted, _)| mounted == source.role.0.as_str())?;
+    Connection::of_device(slot)
 }
 
 /// The input `source`; `None` while its device is away or does not answer.
 async fn input<H: RecordHost>(process: &Arc<H>, cx: &CallContext, source: &SourceRefOwned) -> Reply<Option<Input>> {
     // taken first: a device that is swapped meanwhile is looked for again
-    let connection = connection(&**process, source.role.0.as_str());
+    let connection = connection(&**process, source);
     let devices = streaming_under(&**process, cx, source.role.0.as_str()).await;
     if devices.is_empty() {
         bound_key(process, cx, source).await?;
+        return Ok(None);
+    }
+    // nothing is loaded in its slot now
+    if connection.is_none() && slot_of_source(&**process, source).is_some() {
         return Ok(None);
     }
     for device in &devices {
@@ -321,7 +329,7 @@ struct Follower<H> {
     /// Why it was not read last, so that this is logged once.
     not_read: Option<String>,
     /// The connection the readings come from.
-    connection: Option<Weak<dyn MountBackend>>,
+    connection: Option<Connection>,
     kept: Kept,
     /// The end of the last reading.
     told: SessionTime,
@@ -483,8 +491,8 @@ impl<H: RecordHost> Follower<H> {
         let Some(process) = self.process.upgrade() else {
             return false;
         };
-        let now = connection(&*process, self.source.role.0.as_str());
-        matches!((&self.connection, &now), (Some(read), Some(now)) if Weak::ptr_eq(read, now))
+        let now = connection(&*process, &self.source);
+        matches!((&self.connection, &now), (Some(read), Some(now)) if read.is(now))
     }
 
     /// The reading of an input whose device is away: at the time of the next one, or as soon as the device is back,
@@ -513,7 +521,7 @@ impl<H: RecordHost> Follower<H> {
         self.is_reopened = false;
         let process = self.process.upgrade()?;
         let now = process.clock().now();
-        let is_there = connection(&*process, self.source.role.0.as_str()).is_some();
+        let is_there = connection(&*process, &self.source).is_some();
         let reading = SourceReadingOwned {
             source: self.source.clone(),
             state: if is_there { InputState::Closed } else { InputState::Absent },

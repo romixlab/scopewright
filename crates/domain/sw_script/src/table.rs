@@ -141,6 +141,8 @@ pub struct Table {
     areas: BTreeMap<String, String>,
     /// The prefix of each model added, and whether some of its commands were left out.
     added: BTreeMap<String, bool>,
+    /// The hash of the API loaded in each slot of a device, by the slot's index in [DEVICES] (DEV-40).
+    loaded: BTreeMap<u32, Vec<u8>>,
 }
 
 /// Where a walk of a model is.
@@ -171,11 +173,28 @@ impl Table {
             if area.split_once('.').is_some_and(|(first, _)| first == DEVICES) {
                 self.areas.insert(DEVICES.to_owned(), DEVICES_ABOUT.to_owned());
             }
+            // the areas a slot of a device is in: `devices.box.ext` of `devices.box.ext.cast`
+            let inner = area.match_indices('.').skip(1).map(|(at, _)| &area[..at]);
+            for above in inner {
+                self.areas.entry(above.to_owned()).or_default();
+            }
             self.areas.insert(area.to_owned(), String::new());
         }
         let model = model.clone();
         self.level(&mut walk, &model.root, prefix, &steps);
         self.added.insert(prefix.to_owned(), walk.is_cut);
+    }
+
+    /// Notes that the commands of the slot of a device at `at` are those of the API with `hash`.
+    // spirit-level: allow(exact-units-plain-number) the index of the generated devices[] array, a plain u32 on the wire
+    pub(crate) fn note_loaded(&mut self, at: u32, hash: Vec<u8>) {
+        self.loaded.insert(at, hash);
+    }
+
+    /// The hash of the API whose commands this table has for the slot at `at`; `None` for a device itself.
+    // spirit-level: allow(exact-units-plain-number) the index of the generated devices[] array, a plain u32 on the wire
+    pub(crate) fn loaded(&self, at: u32) -> Option<&[u8]> {
+        self.loaded.get(&at).map(Vec::as_slice)
     }
 
     fn level(&mut self, walk: &mut Walk, level: &ApiLevelOwned, prefix: &str, steps: &[Step]) {

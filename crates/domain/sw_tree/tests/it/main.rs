@@ -3,6 +3,7 @@
 
 mod form;
 mod model;
+mod slots;
 
 use std::sync::Arc;
 use sw_fake_device::FakePortwright;

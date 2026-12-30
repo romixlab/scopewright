@@ -98,6 +98,7 @@ fn current() -> DeviceSource {
         hash: bundle_hash(&bytes),
         stream,
         extent: None,
+        module: None,
         origin: None,
     }
 }
