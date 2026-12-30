@@ -2,7 +2,7 @@
 //! the rest, shows the file as it will be, takes a span or runs from a list, and writes what it showed.
 
 use crate::demo::SNAPSHOTS;
-use crate::export::{SIZE, chosen, closed, is_off, pick, ready, until, written};
+use crate::export::{SIZE, answer_with, chosen, closed, is_off, pick, ready, until, written};
 use crate::session::TestSession;
 use crate::sound::{RATE, opened_in, person_at_held, read};
 use crate::spectrogram::{choose, choose_far, open_menu};
@@ -158,6 +158,32 @@ fn a_sound_starts_as_a_wav_and_shows_its_waveform() {
     let file = written(&mut h, &dir.path().join("tone.wav"));
     assert!(file.starts_with(b"RIFF") && file.windows(4).any(|bytes| bytes == b"data"), "a WAV");
     assert!(file.len() >= tone().len() * 2, "every sample of 16 bits: {} bytes", file.len());
+}
+
+/// SigMF (FILE-25): what the file will hold is told, both files are named in one question, and both are written.
+#[test]
+fn samples_go_out_as_sigmf_with_one_question_for_two_files() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, _commands, track) = tone_shown(dir.path());
+    open(&mut h, track);
+    pick(&mut h, "Raw IQ with SigMF");
+    until(&mut h, "the type of the samples", |h| h.query_by_label("ri16_le").is_some());
+    let (data, meta) = (dir.path().join("tone.sigmf-data"), dir.path().join("tone.sigmf-meta"));
+    answer_with(&h, &data);
+    until(&mut h, "the file's field", |h| ready(h, "Browse…"));
+    h.run_steps(3);
+    choose(&mut h, "Browse…");
+    h.run_steps(5);
+    until(&mut h, "an export that can start", |h| ready(h, "Export"));
+    choose(&mut h, "Export");
+    until(&mut h, "the question", |h| ready(h, "Write 2 files"));
+    assert!(!data.exists() && !meta.exists(), "nothing is written before the answer");
+    choose(&mut h, "Write 2 files");
+    until(&mut h, "both files", |_| data.exists() && meta.exists());
+    closed(&mut h);
+    let samples: Vec<u8> = tone().iter().flat_map(|sample| i16::try_from(*sample).expect("16 bits").to_le_bytes()).collect();
+    assert!(std::fs::read(&data).expect("the samples") == samples, "every sample");
+    assert!(std::fs::read_to_string(&meta).expect("the description").contains("ri16_le"));
 }
 
 #[test]

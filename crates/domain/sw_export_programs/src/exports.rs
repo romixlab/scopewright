@@ -239,10 +239,7 @@ impl<H: ExportHost> sw_exports_api::Exports for ExportsLevel<'_, H> {
             let session = self.process.session_of(cx)?;
             let chosen = self.format(&session, (&format, &settings));
             let named: Vec<&str> = files.iter().map(|target| target.path.0.as_str()).collect();
-            let resolved = chosen
-                .as_ref()
-                .ok()
-                .map(|format| job::files(&**self.process, cx, (&path.0, &named), format.extension()));
+            let resolved = chosen.as_ref().ok().map(|format| job::files(&**self.process, cx, (&path.0, &named), format));
             let instructions = resolved.as_ref().and_then(|to| to.as_ref().ok()).map(|to| to.instructions.as_slice());
             let is_let = self.let_run(cx, (EXPORTING, &format), &chosen, instructions.unwrap_or_default());
             let format = chosen?;
@@ -281,7 +278,7 @@ pub fn instructions<H: ExportHost>(process: &Arc<H>, cx: &CallContext, args: &st
     let Ok(format) = level.format(&session, (id, settings)) else {
         return Vec::new();
     };
-    job::files(&**process, cx, (path, &files), format.extension()).map_or_else(|_refused| Vec::new(), |to| to.instructions)
+    job::files(&**process, cx, (path, &files), &format).map_or_else(|_refused| Vec::new(), |to| to.instructions)
 }
 
 /// The browser writes no files by path.
@@ -474,11 +471,17 @@ mod job {
         pub(super) instructions: Vec<String>,
     }
 
-    /// The file `path` and the files `others` that an export with `extension` names for the caller of `cx`.
-    pub(super) fn files<H: ExportHost>(process: &H, cx: &CallContext, (path, others): (&str, &[&str]), extension: &str) -> Reply<Files> {
+    /// The file `path` and the files `others` that an export in `format` names for the caller of `cx`. The others may have the
+    /// extension of any file the format writes.
+    pub(super) fn files<H: ExportHost>(process: &H, cx: &CallContext, (path, others): (&str, &[&str]), format: &Chosen) -> Reply<Files> {
         let mut instructions = Vec::new();
         let is_person = process.actors().me(connection(cx)).is_ok_and(|me| me.kind == ActorKind::Person);
         let mut resolved = |argument: u8, named: &str| -> Reply<PathBuf> {
+            let extension = if argument == FILES {
+                format.extension_of(Path::new(named))
+            } else {
+                format.extension()
+            };
             let file = file(process, cx, argument, (named, extension))?;
             // a link of such a name counts too: an agent reads what it leads to
             let mut link = Path::new(named).to_owned();

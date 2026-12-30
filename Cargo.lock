@@ -2429,6 +2429,14 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_export_iq"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#022d3c45f7ad4a19db22aabe1784a9c927614aaf"
+dependencies = [
+ "eventfull_export_module",
+]
+
+[[package]]
 name = "eventfull_export_json"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#022d3c45f7ad4a19db22aabe1784a9c927614aaf"
@@ -8867,6 +8875,7 @@ dependencies = [
  "eventfull_export_arrow",
  "eventfull_export_can",
  "eventfull_export_host",
+ "eventfull_export_iq",
  "eventfull_export_json",
  "eventfull_export_module",
  "eventfull_export_npy",
@@ -8874,6 +8883,7 @@ dependencies = [
  "eventfull_export_text",
  "eventfull_export_vcd",
  "eventfull_export_xlsx",
+ "eventfull_feed_store",
  "eventfull_field",
  "eventfull_module_api",
  "eventfull_module_host",

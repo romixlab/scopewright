@@ -5,9 +5,10 @@ status: done
 summary: A numeric track is written to a file, exactly, as CSV, Excel or tab-separated text, and as sound or NPY.
 code:
   - crates/domain/sw_export/src/series.rs
+  - crates/domain/sw_export/src/series/channels.rs
 tests:
   - crates/domain/sw_export/tests/it/series.rs
-related: [FILE-15, FILE-8]
+related: [FILE-15, FILE-8, FILE-25]
 ---
 
 A column of time and one per channel, with every sample as it was recorded.

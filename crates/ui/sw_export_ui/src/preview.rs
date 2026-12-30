@@ -61,15 +61,22 @@ fn body(ui: &mut Ui, preview: &ExportPreviewOwned) {
         ExportShown::Unknown(_) => {
             hint(ui, "This version cannot show the preview of this format.");
         }
-        ExportShown::Nothing => {
-            hint(ui, "This format shows no preview: its module does not say what the file will hold.");
-        }
+        ExportShown::Nothing => unseen(ui, preview),
         ExportShown::HeldBack => {
             hint(
                 ui,
                 "No preview: the program of this format can open network connections, so it gets the data only once the export starts.",
             );
         }
+    }
+}
+
+/// A file whose data is not shown: what it will hold, where its format says so.
+fn unseen(ui: &mut Ui, preview: &ExportPreviewOwned) {
+    if preview.says_file.is_empty() {
+        hint(ui, "This format shows no preview: its module does not say what the file will hold.");
+    } else {
+        says_file(ui, preview);
     }
 }
 

@@ -9,6 +9,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - `data.create_whole` makes a table or grid with all its cells in one call (DATA-4).
+- Recorded samples, real or complex, go out as SigMF: two files named once, with the gaps kept (FILE-25).
+- Recorded samples go out as raw IQ in one file; what the file leaves out is told before (FILE-25).
 - The device view shows each mount slot: empty, or the name, version and controls of its module (DEV-40).
 - A module that goes or changes updates only its part of the view; its calls end with a reason (DEV-40).
 - Commands, scripts and agents reach a loaded module as `devices.<role>.<slot>`, with the permissions of its device (DEV-40).

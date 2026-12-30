@@ -21,6 +21,7 @@ mod offers;
 mod opened;
 mod origin;
 mod preview;
+mod raw;
 mod series;
 mod settings;
 mod spectrogram;
@@ -29,7 +30,7 @@ mod starts;
 mod table;
 
 pub use error::{OpenError, WriteError};
-pub use eventfull_export_host::{Cell, ExportError, Output, Progress, Rows, Source, SourceError, api, is_there};
+pub use eventfull_export_host::{BlockModule, Cell, ExportError, Output, Progress, Rows, Source, SourceError, api, is_there};
 pub use items::fields;
 pub use kinds::{check, open};
 pub use lane::reach;

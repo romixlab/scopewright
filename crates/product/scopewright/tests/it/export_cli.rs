@@ -112,6 +112,34 @@ fn a_range_counts_from_the_start_of_the_run() {
     assert!(ran.stdout.is_empty(), "{ran:?}");
 }
 
+/// The samples that the made project's track `ADC` holds, as a file of raw samples has them.
+fn stored_bytes() -> Vec<u8> {
+    let stored = (0..SAMPLES).map(number).chain([0; 100]).chain([1; 100]);
+    stored.flat_map(i16::to_le_bytes).collect()
+}
+
+/// FILE-25.
+#[test]
+fn samples_go_out_as_sigmf_and_alone() {
+    let home = made();
+    let ran = export(home.path(), &[PROJECT, "ADC", "--format", "sigmf", "-o", "adc.sigmf-data"]);
+    assert!(ran.status.success(), "{ran:?}");
+    assert!(fs::read(home.path().join("adc.sigmf-data")).expect("written") == stored_bytes(), "every sample");
+    let meta = fs::read_to_string(home.path().join("adc.sigmf-meta")).expect("the description beside it");
+    assert!(
+        meta.contains("ri16_le") && meta.contains(&format!("\"core:sample_start\": {FIRST_SAMPLES}")),
+        "{meta}"
+    );
+
+    let ran = export(home.path(), &[PROJECT, "ADC", "--format", "iq"]);
+    assert!(ran.status.success(), "{ran:?}");
+    assert!(ran.stdout == stored_bytes(), "every sample into the pipe");
+    assert!(told(&ran.stderr).contains("were not recorded and are left out"), "{}", told(&ran.stderr));
+
+    let ran = export(home.path(), &[PROJECT, "ADC", "--format", "sigmf"]);
+    assert!(!ran.status.success() && ran.stdout.is_empty(), "two files do not go into one pipe: {ran:?}");
+}
+
 /// When each event starts.
 fn starts(batches: &[RecordBatch]) -> Vec<Option<i64>> {
     let of = |batch: &RecordBatch| {
@@ -166,7 +194,7 @@ fn what_cannot_be_exported_says_why_and_writes_nothing() {
 /// Over the socket of a window: only there is a project open.
 #[cfg(unix)]
 mod in_the_app {
-    use super::{ALL_SAMPLES, batches, command, levels, made, told};
+    use super::{ALL_SAMPLES, batches, command, levels, made, stored_bytes, told};
     use crate::keep::until;
     use crate::settled::TestSession;
     use crate::ui::{Settled, app_on};
@@ -238,6 +266,12 @@ mod in_the_app {
         let ran = export(home.path(), &mut window, &part, &AnswerOwned::Once);
         assert!(ran.status.success(), "{ran:?}");
         assert_eq!(levels(&batches(ran.stdout)), [number(2), number(3), number(4)], "as from the file");
+
+        let sigmf = ["--project", "made", "ADC", "--format", "sigmf", "-o", "adc.sigmf-data"];
+        let ran = export(home.path(), &mut window, &sigmf, &AnswerOwned::Once);
+        assert!(ran.status.success(), "{ran:?}");
+        assert!(fs::read(home.path().join("adc.sigmf-data")).expect("written") == stored_bytes(), "every sample");
+        assert!(home.path().join("adc.sigmf-meta").is_file(), "its description beside it");
         assert_eq!(left(root.path()), 0, "the window's own files are gone");
     }
 

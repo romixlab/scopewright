@@ -232,6 +232,60 @@ async fn an_agent_exports_a_file_of_the_format_alone() {
     assert!(projects.join("notes.md").is_file());
 }
 
+/// SigMF is two files named once: a person is asked for the first name, an agent names both, and either gets both or none
+/// (FILE-25).
+#[tokio::test(start_paused = true)]
+async fn a_recording_goes_out_as_sigmf_in_two_files_named_once() {
+    let bench = Bench::on_files();
+    let made = crate::made::samples::three(&bench).await;
+    let what = ExportWhatOwned::Series(SeriesExportOwned { track: made, span: None, channels: MaxLen::default() });
+    let projects = bench.root.path().join("projects");
+    let session = bench.served.session();
+    let targets = session
+        .exports()
+        .targets(&Bench::person(), what.clone(), id("sigmf"), settings(""), path("take.sigmf-data"))
+        .await;
+    let targets = targets.expect("told");
+    let named: Vec<_> = targets.iter().map(|file| PathBuf::from(&*file.path.0)).collect();
+    assert_eq!(named, [projects.join("take.sigmf-data"), projects.join("take.sigmf-meta")]);
+
+    let samples: Vec<u8> = [1.0_f64, 3.25, 2.0].into_iter().flat_map(f64::to_le_bytes).collect();
+    let person = Bench::person();
+    let job = session
+        .exports()
+        .start(&person, what.clone(), id("sigmf"), settings(""), path("take.sigmf-data"), targets)
+        .await;
+    assert_eq!(bench.ended(job.expect("started")).await, JobStateOwned::Done);
+    assert_eq!(std::fs::read(&named[0]).expect("the samples"), samples);
+    let meta = std::fs::read(&named[1]).expect("the description");
+    let meta: serde_json::Value = serde_json::from_slice(&meta).expect("JSON");
+    assert_eq!(meta["global"]["core:datatype"], "rf64_le");
+
+    let agent = async |name: &str, files: &[&str]| {
+        let there = |file: &&str| ExportTargetOwned { path: path(file), exists: false };
+        let files = MaxLen::new(files.iter().map(there).collect()).expect("few files");
+        let (served, what, to) = (Arc::clone(&bench.served), what.clone(), path(name));
+        let call = tokio::spawn(async move {
+            let session = served.session();
+            session.exports().start(&Bench::agent(), what, id("sigmf"), settings(""), to, files).await
+        });
+        bench.approve_next().await;
+        let job = call.await.expect("the task ends").expect("begun");
+        bench.ended(job).await
+    };
+    let ended = agent("agent.sigmf-data", &["agent.sigmf-data", "agent.sigmf-meta"]).await;
+    assert_eq!(ended, JobStateOwned::Done);
+    assert_eq!(std::fs::read(projects.join("agent.sigmf-data")).expect("the samples"), samples);
+    assert!(projects.join("agent.sigmf-meta").is_file());
+
+    let ended = agent("half.sigmf-data", &["half.sigmf-data"]).await;
+    let JobStateOwned::Failed { error } = &ended else {
+        panic!("a file nobody agreed to: {ended:?}")
+    };
+    assert!(error.contains("half.sigmf-meta"), "{ended:?}");
+    assert!(!projects.join("half.sigmf-data").exists(), "no samples without their description");
+}
+
 /// A series a script made is exported as a recorded one: each sample a row, its value exact, its unit named (SCR-1).
 #[tokio::test(start_paused = true)]
 async fn the_samples_a_script_made_are_exported_exactly() {

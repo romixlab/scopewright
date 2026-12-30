@@ -5,8 +5,7 @@ use core::time::Duration;
 use eventfull_export_client::ExportProgram;
 use eventfull_module_host::{Ended, Grants, ModuleFile, Relay};
 use std::sync::{Arc, Mutex};
-use sw_export::api::ExportModuleDyn;
-use sw_export::{ExportError, Installed, Modules, Program, StartFailed, StartedBy, Starts, Stopping};
+use sw_export::{BlockModule, ExportError, Installed, Modules, Program, StartFailed, StartedBy, Starts, Stopping};
 use sw_paths::Folders;
 use sw_programs::{Candidate, ExportSide, Launch, Process, Running, Wanted, Work, told};
 use sw_session_host::lock::locked;
@@ -47,7 +46,7 @@ impl Starts for ForExports {
 struct Started(Running<ExportProgram>);
 
 impl Program for Started {
-    fn module(&self) -> &dyn ExportModuleDyn {
+    fn module(&self) -> &dyn BlockModule {
         self.0.program()
     }
 

@@ -187,7 +187,8 @@ async fn extension(agent: &mut Agent, wanted: &Wanted, told: &Told<'_>) -> Resul
     let id = |format: &Value| format["id"].as_str().unwrap_or_default().to_owned();
     let known = formats.iter().find(|format| id(format) == wanted.format);
     let extension = known.ok_or_else(|| wanted.no_format(formats.iter().map(id)))?["extension"].as_str();
-    Ok(extension.filter(|text| text.chars().all(char::is_alphanumeric)).unwrap_or("data").to_owned())
+    let is_plain = |text: &&str| text.chars().all(|c| c.is_alphanumeric() || c == '-');
+    Ok(extension.filter(is_plain).unwrap_or("data").to_owned())
 }
 
 /// `time` of the session's clock as the command API reads it: in seconds, since it takes the `s` of `ns` for the unit.
