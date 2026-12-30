@@ -52,7 +52,7 @@ impl core::fmt::Display for TcpFlags {
         let mut gap = "";
         for (_, name) in names.iter().filter(|(flag, _)| self.has(*flag)) {
             write!(f, "{gap}{name}")?;
-            gap = " ";
+            gap = ", ";
         }
         if gap.is_empty() { f.write_str("none") } else { Ok(()) }
     }

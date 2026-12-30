@@ -4,6 +4,7 @@ use crate::{Field, Segment, Sink, Value};
 use alloc::vec;
 use sw_items::net::{FrameNumber, IpAddress, Ipv4Address, Ipv6Address, MacAddress, StreamNumber, TroubleKind};
 use ww_api::prelude::SerializeShrinkWrap;
+use ww_si::Bytes;
 
 /// Most bytes of one header item: the longest, of a connection or a trouble, takes far fewer.
 const ITEM_BYTES_MAX: usize = 256;
@@ -29,6 +30,8 @@ pub struct Layer<'b, 's> {
     /// The frame as far as this layer may read.
     pub(crate) frame: &'b [u8],
     pub(crate) at: usize,
+    /// Where the layer ends in the frame as it was on the wire: past the end of `frame` where the capture cut it.
+    pub(crate) wire_end: usize,
     /// Whether the capture kept fewer bytes than the layer has: then a missing byte is [TroubleKind::Cut].
     pub(crate) is_cut: bool,
     pub(crate) number: FrameNumber,
@@ -57,6 +60,11 @@ impl<'b> Layer<'b, '_> {
     /// The bytes not read yet.
     pub fn rest(&self) -> &'b [u8] {
         self.frame.get(self.at..).unwrap_or_default()
+    }
+
+    /// How many bytes the layer has from here on, as the headers read so far say, those the capture cut included.
+    pub fn length_left(&self) -> Bytes<u32> {
+        Bytes::new(u32::try_from(self.wire_end.saturating_sub(self.at)).unwrap_or(u32::MAX))
     }
 
     /// Whether the capture kept fewer bytes than the layer has, so that a checksum over it says nothing.
@@ -210,7 +218,10 @@ impl<'b> Layer<'b, '_> {
             self.frame = self.frame.get(..end).unwrap_or_default();
             // whole up to its end, whatever the capture cut behind it
             self.is_cut = false;
-        } else if !self.is_cut {
+            self.wire_end = end;
+        } else if self.is_cut {
+            self.wire_end = self.wire_end.min(end);
+        } else {
             self.trouble(TroubleKind::Length, from);
         }
     }

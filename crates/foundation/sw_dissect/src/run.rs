@@ -30,6 +30,7 @@ pub fn dissect(frame: Input<'_>, sink: &mut dyn Sink) {
     let mut rest = Rest {
         frame: frame.data,
         at: 0,
+        wire_end: frame.data.len().max(frame.length.get() as usize),
         is_cut: frame.data.len() < frame.length.get() as usize,
     };
     let mut next = Next::Carries(Claim::Link(frame.link));
@@ -46,6 +47,7 @@ pub fn dissect(frame: Input<'_>, sink: &mut dyn Sink) {
         let mut reads = Layer {
             frame: rest.frame,
             at: rest.at,
+            wire_end: rest.wire_end,
             is_cut: rest.is_cut,
             number: frame.number,
             name: dissector.name,
@@ -53,7 +55,12 @@ pub fn dissect(frame: Input<'_>, sink: &mut dyn Sink) {
             sink: &mut *sink,
         };
         let read = (dissector.dissect)(&mut reads);
-        rest = Rest { frame: reads.frame, at: reads.at, is_cut: reads.is_cut };
+        rest = Rest {
+            frame: reads.frame,
+            at: reads.at,
+            wire_end: reads.wire_end,
+            is_cut: reads.is_cut,
+        };
         next = match read {
             Ok(next) => next,
             Err(stop) => {
@@ -73,6 +80,7 @@ pub fn dissect(frame: Input<'_>, sink: &mut dyn Sink) {
 struct Rest<'b> {
     frame: &'b [u8],
     at: usize,
+    wire_end: usize,
     is_cut: bool,
 }
 
