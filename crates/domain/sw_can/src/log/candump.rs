@@ -50,8 +50,9 @@ fn nanos(seconds: &str, fraction: &str) -> Option<Nanos<i64>> {
 
 /// The number `text` writes in digits alone, without a sign.
 fn decimal(text: &str) -> Option<i64> {
-    let is_digits = text.bytes().all(|byte| byte.is_ascii_digit());
-    is_digits.then(|| text.parse().ok()).flatten()
+    // a type without a sign takes no minus, but it takes a plus
+    let number: u64 = if text.starts_with('+') { None } else { text.parse().ok() }?;
+    i64::try_from(number).ok()
 }
 
 fn frame_of(word: &[u8]) -> Result<FrameOwned, LineFault> {
