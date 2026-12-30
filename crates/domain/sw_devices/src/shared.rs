@@ -16,6 +16,7 @@ pub use self::kept::{SHARED_BYTES_MAX, SHARED_ITEMS_MAX};
 use self::kept::{Kept, Piece, Place};
 use self::reader::Reader;
 use crate::lock::locked;
+use crate::slots::request_built_for;
 use crate::wakers::Wakers;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::task::{Context, Poll, Waker};
@@ -24,9 +25,9 @@ use sw_tree::slots::Loaded;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, item_at};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
-use wire_weaver::slot::MountBackend;
+use wire_weaver::slot::{BuiltFor, MountBackend, MountChanged};
 use wire_weaver::stream::{Cursor, Positioned};
-use wire_weaver::ww_api::mount::MountPresenceOwned;
+use wire_weaver::ww_api::mount::{ApiTag, MountPresenceOwned};
 use ww_self::ApiBundleOwned;
 
 /// A device whose streams all readers share; every other request goes to it as it is.
@@ -55,18 +56,39 @@ impl SharedStreams {
         item.is_some_and(|item| item.kind.as_stream_fn().is_some())
     }
 
-    /// A reader of the stream at `path` as `asked`: of the one that is open, else of a new one.
-    fn reader(&self, cx: &CallContext, path: &[u32], asked: Asked) -> Reader {
+    /// Does `op` at `path` for the API it was `built_for`, not compared where that is `None`; the open of a stream goes to
+    /// the one that is open.
+    fn ask<'a>(
+        &'a self,
+        cx: &'a CallContext,
+        built_for: Option<BuiltFor>,
+        path: &'a [u32],
+        op: PathOp,
+    ) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        let asked = match op {
+            PathOp::Open(arguments) if self.is_stream(path) => Asked::Open(arguments),
+            PathOp::Resume(from) if self.is_stream(path) => Asked::Resume(from),
+            op => return request_built_for(&*self.device, cx, built_for, path, op),
+        };
+        Box::pin(self.reader(cx, built_for, path, asked).answer())
+    }
+
+    /// A reader of the stream at `path` as `asked`: of the one that is open in the API it was `built_for`, else of a new
+    /// one, which the device refuses when it has another API.
+    fn reader(&self, cx: &CallContext, built_for: Option<BuiltFor>, path: &[u32], asked: Asked) -> Reader {
         let from = asked.from();
         let mut open = locked(&self.open);
         open.retain(|shared| shared.strong_count() > 0);
         let running: Vec<Arc<Shared>> = open.iter().filter_map(Weak::upgrade).collect();
         let loaded = Loaded::of(&self.device.presence());
         // one of the module that was in a slot before ends, and nobody joins it any more
-        let found = running.iter().find(|shared| shared.loaded == loaded && shared.serves(path, &asked)).cloned();
+        let found = running
+            .iter()
+            .find(|shared| shared.loaded == loaded && shared.is_of(built_for) && shared.serves(path, &asked))
+            .cloned();
         let (shared, from) = found.map_or_else(
             || {
-                let shared = Arc::new(Shared::opening((&self.device, loaded), cx, path, asked));
+                let shared = Arc::new(Shared::opening((&self.device, loaded, built_for), cx, path, asked));
                 open.push(Arc::downgrade(&shared));
                 (shared, None)
             },
@@ -85,12 +107,7 @@ impl ByPath for SharedStreams {
     }
 
     fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
-        let asked = match op {
-            PathOp::Open(arguments) if self.is_stream(path) => Asked::Open(arguments),
-            PathOp::Resume(from) if self.is_stream(path) => Asked::Resume(from),
-            op => return self.device.request(cx, path, op),
-        };
-        Box::pin(self.reader(cx, path, asked).answer())
+        self.ask(cx, None, path, op)
     }
 }
 
@@ -101,6 +118,20 @@ impl MountBackend for SharedStreams {
 
     fn presence_changes(&self) -> ItemStream<MountPresenceOwned> {
         self.device.presence_changes()
+    }
+
+    fn api_tag(&self) -> Option<ApiTag> {
+        self.device.api_tag()
+    }
+
+    fn request_for<'a>(
+        &'a self,
+        cx: &'a CallContext,
+        built_for: BuiltFor,
+        path: &'a [u32],
+        op: PathOp,
+    ) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        self.ask(cx, Some(built_for), path, op)
     }
 }
 
@@ -126,6 +157,8 @@ struct Shared {
     path: Vec<u32>,
     /// The module in the slot when it was opened; the same for as long as the backend is a device's own.
     loaded: Option<Loaded>,
+    /// The API it was opened in; `None` for one without a tag.
+    tag: Option<ApiTag>,
     /// What it was opened with; `None` for a resumed one, whose arguments only the device knows.
     arguments: Option<Vec<u8>>,
     state: Mutex<State>,
@@ -166,17 +199,28 @@ enum Opened {
 }
 
 impl Shared {
-    /// The stream at `path` of `device`, on its way as `asked`.
-    fn opening((device, loaded): (&Arc<dyn MountBackend>, Option<Loaded>), cx: &CallContext, path: &[u32], asked: Asked) -> Self {
+    /// The stream at `path` of `device`, on its way as `asked` in the API it was `built_for`.
+    fn opening(
+        (device, loaded, built_for): (&Arc<dyn MountBackend>, Option<Loaded>, Option<BuiltFor>),
+        cx: &CallContext,
+        path: &[u32],
+        asked: Asked,
+    ) -> Self {
+        let tag = match built_for {
+            Some(BuiltFor::Api(tag)) => Some(tag),
+            Some(BuiltFor::Untagged) => None,
+            Some(BuiltFor::Unsaid) | None => device.api_tag(),
+        };
         let (arguments, op) = match asked {
             Asked::Open(arguments) => (Some(arguments.clone()), PathOp::Open(arguments)),
             Asked::Resume(from) => (None, PathOp::Resume(from)),
         };
         let (device, cx, at) = (Arc::clone(device), *cx, path.to_vec());
-        let opening = Box::pin(async move { device.request(&cx, &at, op).await });
+        let opening = Box::pin(async move { request_built_for(&*device, &cx, built_for, &at, op).await });
         Self {
             path: path.to_vec(),
             loaded,
+            tag,
             arguments,
             state: Mutex::new(State {
                 source: Source::Opening(opening),
@@ -187,6 +231,15 @@ impl Shared {
             }),
             over: AtomicBool::new(false),
             wakers: Arc::default(),
+        }
+    }
+
+    /// Whether one who asks for the API `built_for` may read it: one who does not say which reads any.
+    fn is_of(&self, built_for: Option<BuiltFor>) -> bool {
+        match built_for {
+            Some(BuiltFor::Api(tag)) => self.tag == Some(tag),
+            Some(BuiltFor::Untagged) => self.tag.is_none(),
+            Some(BuiltFor::Unsaid) | None => true,
         }
     }
 
@@ -277,8 +330,12 @@ impl core::error::Error for SharedError {
     }
 }
 
-/// `error` for one more reader: of the same kind, with the same text and the common error it carries.
+/// `error` for one more reader: of the same kind, with the same text and the common error it carries. That the device has
+/// another API stays such a refusal, which a caller reads the model anew for.
 fn copy_of(error: &Arc<Error>) -> Error {
+    if let Some(changed) = MountChanged::of(error) {
+        return changed.clone().into();
+    }
     match error.common_call() {
         Some(common) => Error::common(common.clone()),
         None => Error::new(error.kind(), SharedError(Arc::clone(error))),

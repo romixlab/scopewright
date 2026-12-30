@@ -11,8 +11,8 @@ use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
 use wire_weaver::observe::Observation;
-use wire_weaver::slot::MountBackend;
-use wire_weaver::ww_api::mount::MountPresenceOwned;
+use wire_weaver::slot::{BuiltFor, MountBackend};
+use wire_weaver::ww_api::mount::{ApiTag, MountPresenceOwned};
 use ww_self::ApiBundleOwned;
 
 /// The slots of `device`, none for one that tells no API.
@@ -23,6 +23,21 @@ pub async fn slots_of(device: &dyn MountBackend, cx: &CallContext) -> DeviceSlot
         answer.and_then(PathAnswer::into_bytes).map_err(|error| error.to_string())
     };
     device_slots(&api, read).await
+}
+
+/// Asks `backend` for `op` at `path` in the API the request was `built_for`; `None` is a request of this process that names
+/// none, which is not compared.
+pub fn request_built_for<'a>(
+    backend: &'a dyn MountBackend,
+    cx: &'a CallContext,
+    built_for: Option<BuiltFor>,
+    path: &'a [u32],
+    op: PathOp,
+) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+    match built_for {
+        Some(built_for) => backend.request_for(cx, built_for, path, op),
+        None => backend.request(cx, path, op),
+    }
 }
 
 /// Resolves with the reason once a module is no longer the one in its slot.
@@ -38,6 +53,33 @@ impl SlotModule {
     /// The slot `slot`, whose requests go to the API loaded in it.
     pub fn new(slot: Arc<dyn MountBackend>) -> Self {
         Self { slot }
+    }
+
+    /// Does `op` at `path` for the API it was `built_for`, while the module of now is in the slot.
+    fn ask<'a>(
+        &'a self,
+        cx: &'a CallContext,
+        built_for: Option<BuiltFor>,
+        path: &'a [u32],
+        op: PathOp,
+    ) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        Box::pin(async move {
+            let Some(loaded) = Loaded::of(&self.slot.presence()) else {
+                return Err(Error::unavailable("nothing is loaded in this slot of the device"));
+            };
+            let mut gone: Gone = Box::pin(left(self.slot.presence_changes(), loaded));
+            // the answer first: one that came is given, also when the module goes right after
+            let answer = or(request_built_for(&*self.slot, cx, built_for, path, op), async { Err((&mut gone).await) }).await?;
+            Ok(match answer {
+                PathAnswer::Stream { opened, items } => PathAnswer::Stream { opened, items: until(items, gone) },
+                PathAnswer::Positioned { opened, items } => PathAnswer::Positioned { opened, items: until(items, gone) },
+                PathAnswer::Observed(Observation { granted, refused, updates }) => {
+                    let updates = until(updates, gone);
+                    PathAnswer::Observed(Observation { granted, refused, updates })
+                }
+                PathAnswer::Bytes(bytes) => PathAnswer::Bytes(bytes),
+            })
+        })
     }
 }
 
@@ -55,23 +97,7 @@ impl ByPath for SlotModule {
     }
 
     fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
-        Box::pin(async move {
-            let Some(loaded) = Loaded::of(&self.slot.presence()) else {
-                return Err(Error::unavailable("nothing is loaded in this slot of the device"));
-            };
-            let mut gone: Gone = Box::pin(left(self.slot.presence_changes(), loaded));
-            // the answer first: one that came is given, also when the module goes right after
-            let answer = or(self.slot.request(cx, path, op), async { Err((&mut gone).await) }).await?;
-            Ok(match answer {
-                PathAnswer::Stream { opened, items } => PathAnswer::Stream { opened, items: until(items, gone) },
-                PathAnswer::Positioned { opened, items } => PathAnswer::Positioned { opened, items: until(items, gone) },
-                PathAnswer::Observed(Observation { granted, refused, updates }) => {
-                    let updates = until(updates, gone);
-                    PathAnswer::Observed(Observation { granted, refused, updates })
-                }
-                PathAnswer::Bytes(bytes) => PathAnswer::Bytes(bytes),
-            })
-        })
+        self.ask(cx, None, path, op)
     }
 }
 
@@ -82,6 +108,20 @@ impl MountBackend for SlotModule {
 
     fn presence_changes(&self) -> ItemStream<MountPresenceOwned> {
         self.slot.presence_changes()
+    }
+
+    fn api_tag(&self) -> Option<ApiTag> {
+        self.slot.api_tag()
+    }
+
+    fn request_for<'a>(
+        &'a self,
+        cx: &'a CallContext,
+        built_for: BuiltFor,
+        path: &'a [u32],
+        op: PathOp,
+    ) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        self.ask(cx, Some(built_for), path, op)
     }
 }
 

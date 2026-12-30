@@ -12,8 +12,9 @@ use crate::working::{PROJECT_CLOSED, denied};
 use futures_lite::future::or;
 use std::sync::{Arc, Weak};
 use sw_actors::{ProjectKey, clipped};
+use sw_api::DeviceChanged;
 use sw_api_types::{OutcomeOwned, REASON_MAX, SessionTime, TimeRange};
-use sw_devices::{SOUND_KEY_PREFIX, SharedStreams};
+use sw_devices::{SOUND_KEY_PREFIX, SharedStreams, request_built_for};
 use sw_i2c::{Answered, BusCall};
 use sw_recording::lines::{configure_of, configured};
 use sw_recording::sources::sound_of;
@@ -23,8 +24,8 @@ use sw_session_host::lock::locked;
 use sw_session_host::mounts::Seated;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, Written, write_error};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
-use wire_weaver::slot::MountBackend;
-use wire_weaver::ww_api::mount::MountPresenceOwned;
+use wire_weaver::slot::{BuiltFor, MountBackend};
+use wire_weaver::ww_api::mount::{ApiTag, MountPresenceOwned};
 use wire_weaver::{CallContext, Principal};
 use ww_self::ApiBundleOwned;
 use ww_self::expr::to_expr;
@@ -77,8 +78,70 @@ impl ByPath for Acting {
     }
 
     fn request<'a>(&'a self, cx: &'a CallContext, path: &'a [u32], op: PathOp) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        self.act(cx, None, path, op)
+    }
+}
+
+/// What a call means for the lines, sound and buses of its role; nothing for a call to a slot, as those are the device's own.
+#[derive(Default)]
+struct Own {
+    /// The path of the UART port the call configures.
+    line: Option<Vec<u32>>,
+    /// It is a setting of a sound card.
+    sets_card: bool,
+    /// The call on an I2C bus, with its arguments.
+    i2c: Option<(BusCall, Vec<u8>)>,
+}
+
+/// The arguments of `op`, if it is a method's call.
+fn args_of(op: &PathOp) -> Option<Vec<u8>> {
+    if let PathOp::Call(args) = op.innermost() {
+        Some(args.clone())
+    } else {
+        None
+    }
+}
+
+impl MountBackend for Acting {
+    fn presence(&self) -> MountPresenceOwned {
+        self.inner.presence()
+    }
+
+    fn presence_changes(&self) -> ItemStream<MountPresenceOwned> {
+        self.inner.presence_changes()
+    }
+
+    fn api_tag(&self) -> Option<ApiTag> {
+        self.inner.api_tag()
+    }
+
+    fn request_for<'a>(
+        &'a self,
+        cx: &'a CallContext,
+        built_for: BuiltFor,
+        path: &'a [u32],
+        op: PathOp,
+    ) -> BoxFuture<'a, Result<PathAnswer, Error>> {
+        self.act(cx, Some(built_for), path, op)
+    }
+}
+
+impl Acting {
+    /// Whether it is a slot of the device and not the device itself.
+    fn is_slot(&self) -> bool {
+        self.name != self.role
+    }
+
+    /// Does `op` at `path` for the API it was `built_for`, not compared where that is `None`, and leaves its act.
+    fn act<'a>(
+        &'a self,
+        cx: &'a CallContext,
+        built_for: Option<BuiltFor>,
+        path: &'a [u32],
+        op: PathOp,
+    ) -> BoxFuture<'a, Result<PathAnswer, Error>> {
         let Some(process) = self.process.upgrade() else {
-            return self.inner.request(cx, path, op);
+            return request_built_for(&*self.inner, cx, built_for, path, op);
         };
         let api = self.inner.api();
         let text = device_path(&self.name, api.as_deref(), path);
@@ -90,13 +153,17 @@ impl ByPath for Acting {
         });
         let (session, project, binding) = match let_run {
             Ok(let_run) => let_run,
-            Err(denied) => return Box::pin(core::future::ready(Err(denied))),
+            Err(denied) => {
+                // a path of another API has another name here, so its leave is not found: it says that the API changed
+                let changed = built_for.and_then(|built_for| built_for.check(self.inner.api_tag(), None).err());
+                return Box::pin(core::future::ready(Err(changed.map_or(denied, Error::from))));
+            }
         };
         // The gate's principal is the project; a device is told who approved the call.
         let mut to_device = *cx;
         to_device.principal = binding.as_ref().and_then(|binding| binding.approver).map(|by| Principal(by.0));
         let binding = binding.filter(|binding| binding.acting);
-        let writes = matches!(op, PathOp::Write(_));
+        let writes = matches!(op.innermost(), PathOp::Write(_));
         let changes = changed_by(&op, api.as_deref(), path);
         let Own { line, sets_card, i2c } = self.own(&process, api.as_deref(), path, &op);
         Box::pin(async move {
@@ -106,7 +173,7 @@ impl ByPath for Acting {
                 session.ended(project).await;
                 Err(denied(PROJECT_CLOSED))
             };
-            let asks = self.sent(let_on.as_deref(), &to_device, path, op);
+            let asks = self.sent((let_on.as_deref(), built_for), &to_device, path, op);
             let answer = span
                 .in_future_with(or(asks, ends), |span, answer| {
                     marks::device_call_ended(span, answer.as_ref().err());
@@ -124,7 +191,7 @@ impl ByPath for Acting {
             if let Some(written) = changes.filter(|_| outcome == OutcomeOwned::Ok) {
                 changed(&process, cx, &text, written.as_ref());
             }
-            if let Some((call, args)) = i2c {
+            if let Some((call, args)) = i2c.filter(|_| !is_changed(&answer)) {
                 transcribe(&session, (&self.role, call), &args, &answer, (sent, answered));
             }
             let Some(binding) = binding else {
@@ -134,39 +201,6 @@ impl ByPath for Acting {
             answer
         })
     }
-}
-
-/// What a call means for the lines, sound and buses of its role; nothing for a call to a slot, as those are the device's own.
-#[derive(Default)]
-struct Own {
-    /// The path of the UART port the call configures.
-    line: Option<Vec<u32>>,
-    /// It is a setting of a sound card.
-    sets_card: bool,
-    /// The call on an I2C bus, with its arguments.
-    i2c: Option<(BusCall, Vec<u8>)>,
-}
-
-/// The arguments of `op`, if it is a method's call.
-fn args_of(op: &PathOp) -> Option<Vec<u8>> {
-    if let PathOp::Call(args) = op { Some(args.clone()) } else { None }
-}
-
-impl MountBackend for Acting {
-    fn presence(&self) -> MountPresenceOwned {
-        self.inner.presence()
-    }
-
-    fn presence_changes(&self) -> ItemStream<MountPresenceOwned> {
-        self.inner.presence_changes()
-    }
-}
-
-impl Acting {
-    /// Whether it is a slot of the device and not the device itself.
-    fn is_slot(&self) -> bool {
-        self.name != self.role
-    }
 
     /// What the call `op` at `path` of `api` means for its role.
     fn own(&self, process: &Process, api: Option<&ApiBundleOwned>, path: &[u32], op: &PathOp) -> Own {
@@ -175,18 +209,24 @@ impl Acting {
         }
         Own {
             line: configure_of(api, path),
-            sets_card: matches!(op, PathOp::Write(_)) && sound_of(process, &self.role).is_some(),
+            sets_card: matches!(op.innermost(), PathOp::Write(_)) && sound_of(process, &self.role).is_some(),
             i2c: api.and_then(|api| sw_i2c::bus_call(api, path)).zip(args_of(op)),
         }
     }
 
     /// The answer to `op`, which was let run on `let_on`: what was let run on one module never reaches the next one in the
-    /// slot.
-    async fn sent(&self, let_on: Option<&str>, cx: &CallContext, path: &[u32], op: PathOp) -> Result<PathAnswer, Error> {
+    /// slot, and what was `built_for` one API never another.
+    async fn sent(
+        &self,
+        (let_on, built_for): (Option<&str>, Option<BuiltFor>),
+        cx: &CallContext,
+        path: &[u32],
+        op: PathOp,
+    ) -> Result<PathAnswer, Error> {
         if self.let_on().as_deref() != let_on {
             return Err(denied(MODULE_MOVED));
         }
-        self.inner.request(cx, path, op).await
+        request_built_for(&*self.inner, cx, built_for, path, op).await
     }
 
     /// What a call reaches now, as the gate notes what it let one run on.
@@ -218,7 +258,9 @@ impl Acting {
         let leave = locked(&process.bindings).take(&BindingKey::of(cx, op.access(), path), reached, carried);
         let (binding, why) = match leave {
             // each call and write to a slot has its leave, under its name in the API it was for: this one names another's item
-            Leave::Unasked if self.is_slot() && matches!(op, PathOp::Call(_) | PathOp::Write(_)) => return Err(denied(MODULE_MOVED)),
+            Leave::Unasked if self.is_slot() && matches!(op.innermost(), PathOp::Call(_) | PathOp::Write(_)) => {
+                return Err(denied(MODULE_MOVED));
+            }
             Leave::Unasked => return Ok(None),
             Leave::Given(binding) if binding.left(project) => (binding, PROJECT_CLOSED),
             Leave::Given(binding) => return Ok(Some(binding)),
@@ -232,6 +274,11 @@ impl Acting {
     }
 }
 
+/// Whether the request was refused since the device has another API than the one it was built for: nothing went out.
+fn is_changed(answer: &Result<PathAnswer, Error>) -> bool {
+    answer.as_ref().is_err_and(DeviceChanged::is_in)
+}
+
 /// Tells the scripts that the caller of `cx` changed `path`: by a call, or by writing `written`.
 fn changed(process: &Process, cx: &CallContext, path: &str, written: Option<&sw_script::Value>) {
     if let Ok(me) = process.actors.me(connection(cx)) {
@@ -241,10 +288,10 @@ fn changed(process: &Process, cx: &CallContext, path: &str, written: Option<&sw_
 
 /// What `op` at `path` of `api` changes on a device: the value of a write, `Some(None)` for a call, `None` for the rest.
 fn changed_by(op: &PathOp, api: Option<&ApiBundleOwned>, path: &[u32]) -> Option<Option<sw_script::Value>> {
-    match op {
+    match op.innermost() {
         PathOp::Call(_) => Some(None),
         PathOp::Write(value) => sw_script::written_value(api?, path, value).map(Some),
-        PathOp::Read | PathOp::Open(_) | PathOp::Resume(_) | PathOp::Sink(_) | PathOp::Observe(_) => None,
+        PathOp::Read | PathOp::Open(_) | PathOp::Resume(_) | PathOp::Sink(_) | PathOp::Observe(_) | PathOp::InMount { .. } => None,
     }
 }
 
@@ -294,7 +341,7 @@ fn outcome(answer: &Result<PathAnswer, Error>, refused: Option<String>) -> Outco
     match (answer, refused) {
         (Ok(_), None) => OutcomeOwned::Ok,
         (Ok(_), Some(why)) => failed(&why),
-        (Err(e), _) => failed(&e.to_string()),
+        (Err(e), _) => failed(&DeviceChanged::words(e)),
     }
 }
 

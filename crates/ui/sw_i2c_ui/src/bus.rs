@@ -422,11 +422,11 @@ impl TileBus {
         self.is_changed = true;
         (self.facts.reached, self.line) = (Some(Err(refusal.text.clone())), None);
         let waiting = std::mem::take(&mut self.waiting);
-        self.answers.extend(waiting.into_iter().map(|(ticket, request)| Answered {
-            ticket,
-            request,
-            answer: Err(refusal.clone()),
-        }));
+        self.answers.extend(
+            waiting
+                .into_iter()
+                .map(|(ticket, request)| Answered { ticket, request, answer: Err(refusal.clone()) }),
+        );
     }
 
     /// Ends what was on its way: no call waits any more, so its answer was lost.

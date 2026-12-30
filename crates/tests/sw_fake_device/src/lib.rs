@@ -641,5 +641,6 @@ fn up() -> MountPresenceOwned {
         api: FullVersionOwned::new(env!("CARGO_PKG_NAME").to_owned(), api_version),
         hash: ApiHashPairOwned { no_docs: empty(), with_docs: empty() },
         wire: None,
+        load: None,
     }
 }

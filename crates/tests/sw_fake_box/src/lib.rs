@@ -212,6 +212,7 @@ fn up(krate: &str, major: u8) -> MountPresenceOwned {
         api: FullVersionOwned::new(krate.to_owned(), VersionOwned::new(major.into(), 0, 0)),
         hash: ApiHashPairOwned { no_docs: hash(), with_docs: hash() },
         wire: None,
+        load: None,
     }
 }
 

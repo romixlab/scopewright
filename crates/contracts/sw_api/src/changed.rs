@@ -23,6 +23,15 @@ impl DeviceChanged {
         }
     }
 
+    /// `error` in words: the plain sentence for such a refusal, its own text for any other.
+    #[must_use]
+    pub fn words(error: &Error) -> String {
+        match MountChanged::of(error).cloned() {
+            Some(cause) => Self { cause }.to_string(),
+            None => error.to_string(),
+        }
+    }
+
     /// Whether `error` is such a refusal, told or as the slot made it.
     #[must_use]
     pub fn is_in(error: &Error) -> bool {

@@ -181,12 +181,7 @@ pub(crate) fn at(model: &ApiBundleOwned, name: &str) -> Result<Vec<u32>, String>
 }
 
 /// Calls the method `name` of the card of `role` without arguments; what it gave.
-pub(crate) async fn answered<T: DeserializeShrinkWrapOwned>(
-    api: &Caller,
-    role: &str,
-    card: &TaggedApi,
-    name: &str,
-) -> Result<T, String> {
+pub(crate) async fn answered<T: DeserializeShrinkWrapOwned>(api: &Caller, role: &str, card: &TaggedApi, name: &str) -> Result<T, String> {
     answer(&request(api, role, card, name, PathOp::Call(Vec::new())).await?)
 }
 

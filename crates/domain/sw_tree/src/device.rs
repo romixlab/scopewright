@@ -227,12 +227,7 @@ fn told(answer: PathAnswer) -> PathAnswer {
 /// # Errors
 ///
 /// As [request]. A property the device does not let be observed is no error: it is in [Observation::refused].
-pub async fn observe(
-    api: Api,
-    to: Target,
-    level: Vec<u32>,
-    properties: Vec<ObserveProperty>,
-) -> Result<Observation, DeviceError> {
+pub async fn observe(api: Api, to: Target, level: Vec<u32>, properties: Vec<ObserveProperty>) -> Result<Observation, DeviceError> {
     let answer = request(api, to, level, PathOp::Observe(properties)).await?;
     Ok(answer.into_observation()?)
 }
