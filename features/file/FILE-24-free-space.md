@@ -31,10 +31,11 @@ related: [FILE-2, FILE-4, PLAT-8, DATA-11]
 - Done: only the files named are deleted. An undone track beside them keeps its data.
 - Done: `frees_min` tells how much the project gets smaller by at least. The rewrite also joins small pieces, so more may
   be freed.
-- Done: undo and redo step over the steps of a deleted file, and the tooltip of the Edit menu names them. The save before
-  the deletion ends the undo of older steps until the project is opened again, as a plain save does.
+- Done: undo and redo step over the steps of a deleted file, and the tooltip of the Edit menu names them. Older steps can
+  still be undone.
 - Done: a crash at any step leaves the old project file or the new one, whole.
 - Done: the page "Storage" of the Settings window lists the files and deletes them after one question. File, Storage…, the
   palette and a click on the size in the bottom bar open it.
 - Open: a project saved from RAM is refused until it is closed and opened again.
+- A picture of a deleted comment keeps its bytes, so that undo can bring the comment back whole.
 - Not on the web: a page has no project file to make smaller.

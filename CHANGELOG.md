@@ -345,6 +345,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Undo and redo go on after a save; Ctrl+Z did nothing until the project was opened again (SCR-8).
 - "Analyse › Bursts" and the like in tooltips and empty tiles show their sign instead of a box (TL-10).
 - The equation of a power fit and powers of ten in a chart show no box (DATA-5).
 - A screen reader says what the list of hosts from the ssh settings is (AI-32).

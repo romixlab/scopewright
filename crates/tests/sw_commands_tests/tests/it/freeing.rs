@@ -290,8 +290,8 @@ async fn a_file_on_a_removed_tape_is_deleted_too() {
     assert_eq!(project.delete().await.expect("deleted").files.get(), 3);
 }
 
-/// The steps of a deleted file can never be made again. A plain save ends the undo of what was before it until
-/// the project is opened again; from then on they are stepped over and named.
+/// The steps of a deleted file can never be made again. They are stepped over and named, and what was done before
+/// them can still be undone.
 #[tokio::test(start_paused = true)]
 async fn undo_and_redo_step_over_a_deleted_file() {
     let bench = Bench::on_files();
@@ -307,6 +307,8 @@ async fn undo_and_redo_step_over_a_deleted_file() {
     assert_ne!(undo.edit.did, "add a comment");
 
     delete_all(&bench).await;
+    let undo = next(&bench).undo.expect("the comment, made before the save of the deletion");
+    assert_eq!((undo.edit.did.as_str(), undo.over.len()), ("add a comment", 2), "{undo:?}");
     let bench = open_again(bench, &file).await;
     let undo = next(&bench).undo.expect("the comment");
     assert_eq!(undo.edit.did, "add a comment");
