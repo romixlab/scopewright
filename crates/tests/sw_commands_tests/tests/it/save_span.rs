@@ -16,7 +16,7 @@ use sw_api_types::{LookupError, RunId, SessionTime, TapeRun, TimeRange, TrackId,
 use sw_capture_api::{Capture as _, CaptureError, CaptureState, ItemViewOwned, SpanSpecOwned};
 use sw_commands::{Commands, Limits};
 use sw_fake_device::PortState;
-use sw_session_api::{History as _, KeptOwned, Project as _, Session as _, SessionError, SpillWhy, Tapes as _};
+use sw_session_api::{History as _, KeptOwned, Project as _, Session as _, SpillWhy, Tapes as _};
 use sw_session_host::Tasks;
 use sw_settings::MemoryFull;
 use wire_weaver::call::{BoxFuture, CallError};
@@ -396,9 +396,9 @@ async fn an_undo_takes_the_clip_away_and_a_redo_brings_it_back() {
     assert_eq!(items(&bench, copy(at, text)).await.len(), 3, "with its items");
 }
 
-/// A save cuts the project's piece, and eventfull undoes no entry before a cut.
+/// A clip made before a save is taken back after it.
 #[tokio::test(start_paused = true)]
-async fn a_save_keeps_the_clip_and_ends_its_undo() {
+async fn a_save_keeps_the_clip_and_its_undo() {
     let kept = tempfile::tempdir().expect("a folder that outlives the bench");
     let bench = Bench::on_files();
     let cx = Bench::person();
@@ -409,7 +409,10 @@ async fn a_save_keeps_the_clip_and_ends_its_undo() {
     let saved = tapes(&bench).await;
 
     session.project().save_as(&cx, project_at(&kept.path().join("second.wwt"))).await.expect("saved");
-    assert_eq!(refused(session.history().undo(&cx).await), Some(SessionError::NothingToUndo));
     assert_eq!(tapes(&bench).await, saved, "the clip is in the copy");
+    session.history().undo(&cx).await.expect("undone after the save");
+    assert_eq!(tapes(&bench).await.len(), saved.len() - 1, "the clip is gone");
+    session.history().redo(&cx).await.expect("redone");
+    assert_eq!(tapes(&bench).await, saved, "the clip is back");
     assert_eq!(items(&bench, copy(at, text)).await.len(), 3, "with its items");
 }

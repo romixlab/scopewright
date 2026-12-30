@@ -121,7 +121,6 @@ async fn the_project_keeps_the_tracks_muted_and_soloed() {
     let bench = Bench::on_files();
     let (session, view, person) = (bench.served.session(), bench.served.view(), Bench::person());
     let file = bench.root.path().join("choice.wwt");
-    // before the marker: a save under another name ends the undo of every entry before it (SCR-8)
     session.project().save_as(&person, crate::project::at(&file)).await.expect("saved");
     view.silence(&person, tracks(&[3])).await.expect("set");
     assert!(!session.current(&person).await.expect("readable").unsaved, "nothing to save");
