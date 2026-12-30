@@ -1,8 +1,8 @@
 //! The values a script declares as safe (SCR-9): read from its text, checked before its first call, and set by the app
 //! for each property the run wrote, however the run ends.
 //!
-//! The app sets them. For the case that the app or the PC dies it hands them to a device that can guard its outputs
-//! itself (SCR-10); on any other device nothing sets them then.
+//! The app sets them. When the app or the PC dies nobody does: a device that guards its outputs sets what its own API declares
+//! (SCR-10), and any other sets nothing.
 
 use crate::api::fits;
 use crate::check::{as_written, no_such};

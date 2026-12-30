@@ -62,7 +62,7 @@ pub use drafts::{Drafts, ScriptDraft};
 #[cfg(any(test, feature = "test-support"))]
 pub use fake::{FakeHost, FakeSamples, fake_table};
 pub use follow::Follow;
-pub use guard::{Guard, GuardEnd, GuardWrite, Guards, NotHeld, RefusedValue, Taken};
+pub use guard::{Guard, GuardEnd, GuardLost, Guards, NotArmed, OwnValue, OwnValues, Taken};
 pub use host::{Args, Call, Go, Host, HostError, Next, Op, StreamId};
 pub use language::{Checked, Fault, FaultKind, Language, Named, Noted};
 pub use limits::{Limits, Steps};

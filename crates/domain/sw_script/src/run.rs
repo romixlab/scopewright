@@ -178,8 +178,6 @@ pub(crate) struct Run {
     pub(crate) control: Control,
     pub(crate) shown: Mutex<Shown>,
     pub(crate) guarding: Guarding,
-    /// The ids of the properties whose safe values were handed to a device, by their paths.
-    pub(crate) guarded_paths: Mutex<BTreeMap<String, Vec<u32>>>,
     /// Apart from what is shown: nobody who looks at the run waits for the disk.
     file: Mutex<OutputFile>,
 }
@@ -302,7 +300,7 @@ pub struct Runs(pub(crate) Arc<Mutex<Kept>>);
 pub(crate) struct Kept {
     pub(crate) runs: BTreeMap<ScriptRunId, Arc<Run>>,
     last: u32,
-    /// The levels of the devices that runs hold.
+    /// The levels of the devices that runs armed.
     levels: Levels,
     /// The sessions no run starts in, as they close; one that two callers close is there twice.
     pub(crate) closing: Vec<SessionId>,
@@ -363,7 +361,6 @@ impl Runs {
                 file: Mutex::new(OutputFile::new(new.output_folder.clone(), id.0.to_string(), &new.limits)),
                 control,
                 guarding: Guarding::new(new.guards.take(), kept.levels.clone(), id.0.into()),
-                guarded_paths: Mutex::default(),
                 shown: Mutex::new(Shown {
                     started,
                     state: ScriptRunStateOwned::Computing,

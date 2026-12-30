@@ -7,7 +7,7 @@ use crate::beside::{self, Beside, Heard};
 use crate::port::{Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route};
 use crate::sound::SoundInput;
 #[cfg(not(target_arch = "wasm32"))]
-use crate::{port::HoldRefused, ww_hub::HeldLevel};
+use crate::{port::ArmRefused, ww_hub::ArmedLevel, ww_hub::OwnValues};
 use std::sync::{Arc, Mutex, MutexGuard, Weak};
 use wire_weaver::call::{BoxFuture, Error};
 use wire_weaver::slot::MountBackend;
@@ -209,8 +209,13 @@ impl HubPort for DemoPort {
 
     // the pretend device guards nothing: the port behind knows no such key and says so
     #[cfg(not(target_arch = "wasm32"))]
-    fn hold(&self, key: &str, level: &[u32]) -> BoxFuture<'static, Result<HeldLevel, HoldRefused>> {
-        self.shared.inner.hold(key, level)
+    fn arm(&self, key: &str, level: &[u32]) -> BoxFuture<'static, Result<ArmedLevel, ArmRefused>> {
+        self.shared.inner.arm(key, level)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn own_values(&self, key: &str, property: &[u32]) -> Result<OwnValues, String> {
+        self.shared.inner.own_values(key, property)
     }
 
     fn slot(&self, key: &str, path: &[u32]) -> BoxFuture<'static, Result<Arc<dyn MountBackend>, PortError>> {
