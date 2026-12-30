@@ -261,6 +261,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_live_testkit`](crates/tests/sw_live_testkit) | tests | A power meter's readings on a live track, pushed by a test with their times and gaps, for the tests of the small lanes |
 | [`sw_mock_portwright`](crates/tests/sw_mock_portwright) | tests | Portwright's own mock in the test's process, mounted as a device, with what the mock does not serve fed by the test |
 | [`sw_panel_testkit`](crates/tests/sw_panel_testkit) | tests | Portwright's mock in a session and a panel opened on it by its kind, for the tests of the device panels |
+| [`sw_program_testkit`](crates/tests/sw_program_testkit) | tests | An honest analysis as a program would hold it, with a setting, samples and items, for the tests of programs over tracks |
 | [`sw_py_testkit`](crates/tests/sw_py_testkit) | tests | Small made projects written to a folder, whole, damaged and unfinished, for the tests of what reads a project without the app |
 | [`sw_record_testkit`](crates/tests/sw_record_testkit) | tests | A session with a sound card, a power meter and a bus, all fakes a test feeds, for the tests of the inputs and the Record panel |
 | [`sw_sound_import_testkit`](crates/tests/sw_sound_import_testkit) | tests | Sound files on a track of a store, taken in as the app takes them, for the tests of what reads a sound track back |

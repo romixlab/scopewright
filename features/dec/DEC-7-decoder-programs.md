@@ -13,6 +13,7 @@ code:
   - crates/domain/sw_programs/src/takes.rs
 tests:
   - crates/domain/sw_programs/src/tests/judged.rs
+  - crates/tests/sw_commands_tests/tests/it/export_modules/tracks.rs
 related: [DATA-14, DEC-4, SCR-4, AI-1]
 ---
 

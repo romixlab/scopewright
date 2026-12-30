@@ -28,14 +28,24 @@ path = "tests/it/export_modules/programs/readers.rs"
 test = false
 doc = false
 
-# the program's alone; a browser starts no programs
+[[bin]]
+name = "sw_test_tracks"
+path = "tests/it/export_modules/programs/tracks.rs"
+test = false
+doc = false
+
+# the programs' alone; a browser starts no programs
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 eventfull_export_module = { workspace = true }
 eventfull_export_program = { workspace = true }
 eventfull_module_host = { workspace = true }
+eventfull_pipeline = { workspace = true }
+eventfull_pipeline_program = { workspace = true }
 eventfull_reader_module = { workspace = true }
 eventfull_step_module = { workspace = true }
 eventfull_table_program = { workspace = true }
+# the honest analysis of the program over tracks
+sw_program_testkit = { workspace = true }
 
 [dev-dependencies]
 # an import that did not end, and the readers served over pipes as the worker serves them

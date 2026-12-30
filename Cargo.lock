@@ -2892,6 +2892,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_pipeline_program"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#022d3c45f7ad4a19db22aabe1784a9c927614aaf"
+dependencies = [
+ "eventfull_feed",
+ "eventfull_feed_api",
+ "eventfull_module",
+ "eventfull_module_api",
+ "eventfull_module_kit",
+ "eventfull_pipeline",
+ "eventfull_pipeline_api",
+ "futures-lite",
+ "tokio",
+ "wire_weaver",
+ "wire_weaver_server",
+ "ww_client_server",
+ "ww_stream",
+]
+
+[[package]]
 name = "eventfull_player"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#022d3c45f7ad4a19db22aabe1784a9c927614aaf"
@@ -8388,6 +8408,8 @@ dependencies = [
  "eventfull_follow",
  "eventfull_module_api",
  "eventfull_module_host",
+ "eventfull_pipeline",
+ "eventfull_pipeline_program",
  "eventfull_query",
  "eventfull_reader_module",
  "eventfull_show_api",
@@ -8440,6 +8462,7 @@ dependencies = [
  "sw_modules",
  "sw_paths",
  "sw_picture_api",
+ "sw_program_testkit",
  "sw_questions",
  "sw_reader",
  "sw_readers",
@@ -10082,6 +10105,17 @@ dependencies = [
  "wire_weaver",
  "ww_self",
  "ww_si",
+ "ww_tape",
+]
+
+[[package]]
+name = "sw_program_testkit"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_pipeline",
+ "eventfull_time",
+ "shrink_wrap",
+ "ww_api",
  "ww_tape",
 ]
 
