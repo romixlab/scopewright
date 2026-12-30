@@ -47,6 +47,7 @@ mod fake_tiler;
 mod fake_videographer;
 mod far_reads;
 #[cfg(not(target_arch = "wasm32"))]
+#[path = "../../sw_sound_commands/src/file.rs"]
 mod file;
 mod firmware_host;
 mod following;
@@ -67,6 +68,7 @@ mod marks;
 mod memory;
 mod notify;
 #[cfg(not(target_arch = "wasm32"))]
+#[path = "../../sw_sound_commands/src/onto.rs"]
 mod onto;
 mod open_refused;
 #[cfg(not(target_arch = "wasm32"))]
@@ -83,6 +85,7 @@ mod project;
 mod quitting;
 mod reaching;
 mod read_only;
+#[path = "../../sw_sound_commands/src/reading.rs"]
 mod reading;
 #[cfg(not(target_arch = "wasm32"))]
 mod recent;
@@ -104,6 +107,7 @@ mod settings;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 mod settled_tasks;
 mod similar;
+#[path = "../../sw_sound_commands/src/sound/mod.rs"]
 mod sound;
 mod source_names;
 mod span;
