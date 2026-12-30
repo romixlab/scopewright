@@ -85,7 +85,7 @@ fn source_of(def: &TrackDefOwned) -> Option<Source> {
     };
     let path = if def.label == I2C_LABEL {
         value(BUS_DIMENSION)?
-    } else if label == CAN_LABEL {
+    } else if def.label == CAN_LABEL {
         value(CAN_BUS_DIMENSION)?
     } else {
         &def.label
