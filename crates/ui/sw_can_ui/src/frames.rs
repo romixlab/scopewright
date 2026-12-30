@@ -1,13 +1,23 @@
 //! The table of frames, as they came or a row per identifier (CAN-5). Only the rows in sight are laid out.
+//!
+//! - [by_id]: the rows by identifier, sorted by a click on a head;
+//! - [came]: the frames as they came, which follow the end until the person scrolls up;
+//! - [below]: what the fold of a row opens: the signals a DBC file names, and the data past the first bytes;
+//! - [folds], [columns], [filter]: the lines of rows that are open, the columns, and the fields of the filter.
 
-use egui::text::{LayoutJob, TextFormat};
-use egui::{ScrollArea, Stroke, TextStyle, Ui};
+mod below;
+mod by_id;
+mod came;
+mod columns;
+mod filter;
+mod folds;
+
+use egui::{ScrollArea, Ui};
 use serde::{Deserialize, Serialize};
-use sw_can::id_text;
-use sw_can::table::{Came, Entry, FrameTable, Row};
+use sw_can::table::FrameTable;
 use sw_dbc::Database;
 use ve_theme::{Tip, UiExt as _};
-use ww_can_bus::FrameOwned;
+use ww_si::Nanos;
 
 /// How the frames are shown; saved with the panel's tab.
 #[derive(Debug, Clone, Copy, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -17,6 +27,14 @@ pub enum Shown {
     ByIdentifier,
     /// A row per frame, the last at the end.
     AsTheyCame,
+}
+
+/// What the person set in the table; it lasts until the app closes.
+#[derive(Clone, Default)]
+struct View {
+    filter: filter::Fields,
+    by_id: by_id::ById,
+    came: came::AsCame,
 }
 
 /// Draws the choice of what is shown and the counts. True when the person clears the table.
@@ -37,80 +55,50 @@ pub(crate) fn bar(ui: &mut Ui, shown: &mut Shown, table: &FrameTable) -> bool {
         }
         if table.unlisted().get() > 0 {
             let more = ui.label(format!("{} without a row", table.unlisted().get()));
-            Tip::new("Without a row").text("Frames of identifiers past the most the table lists").show(more);
+            Tip::new("Without a row")
+                .text("Frames of identifiers past the most the table lists; they show as they came")
+                .show(more);
         }
         clear.clicked()
     })
     .inner
 }
 
-/// Draws the rows of `table` as `shown` says, each message by the name that `names` gives it.
+/// Draws the filter and the rows of `table` as `shown` says, each message by the name that `names` gives it.
 pub(crate) fn rows(ui: &mut Ui, shown: Shown, table: &FrameTable, names: Option<&Database>) {
-    let name = |frame: &FrameOwned| names.and_then(|names| names.messages.get(&frame.id)).map_or("", |message| message.name.as_str());
-    let height = ui.text_style_height(&TextStyle::Monospace);
-    match shown {
-        Shown::ByIdentifier => {
-            let rows: Vec<_> = table.rows().collect();
-            ScrollArea::vertical()
-                .id_salt("can.ids")
-                .auto_shrink(false)
-                .show_rows(ui, height, rows.len(), |ui, seen| {
-                    for (_, row) in rows.get(seen).unwrap_or_default() {
-                        ui.label(identifier(ui, row, name(&row.last.frame)));
-                    }
-                });
+    let id = ui.id().with("can.table");
+    // taken out while it is drawn, as the drawing needs the context too
+    let mut view = ui.data_mut(|data| core::mem::take(data.get_temp_mut_or_default::<View>(id)));
+    ui.horizontal_wrapped(|ui| {
+        let off = (shown == Shown::AsTheyCame).then_some("The filter chooses among the rows by identifier");
+        view.filter.ui(ui, off);
+        if shown == Shown::AsTheyCame {
+            view.came.strip(ui);
         }
-        Shown::AsTheyCame => {
-            let entries = table.recent();
-            let area = ScrollArea::vertical().id_salt("can.frames").auto_shrink(false).stick_to_bottom(true);
-            area.show_rows(ui, height, entries.len(), |ui, seen| {
-                for entry in table.recent().skip(seen.start).take(seen.len()) {
-                    ui.monospace(match entry {
-                        Entry::Frame(came) => frame(came, name(&came.frame)),
-                        Entry::Lost(count) => format!("{} frames lost here", count.get()),
-                    });
-                }
-            });
-        }
-    }
+    });
     if table.recent().len() == 0 {
+        view.came.follow();
         ui.muted_label("No frame came yet.");
+    } else {
+        // a narrow panel scrolls sideways, the heads with their columns
+        ScrollArea::horizontal().id_salt("can.across").auto_shrink(false).show(ui, |ui| match shown {
+            Shown::ByIdentifier => view.by_id.ui(ui, table, &view.filter.filter(), names),
+            Shown::AsTheyCame => view.came.ui(ui, table, names),
+        });
     }
+    ui.data_mut(|data| data.insert_temp(id, view));
 }
 
-fn frame(came: &Came, name: &str) -> String {
-    let at = came.at.map_or_else(
+/// A time of the device in seconds, to the microsecond.
+fn time_text(at: Option<Nanos<i64>>) -> String {
+    at.map_or_else(
         || "no time".to_owned(),
         |at| format!("{}.{:06}", at.get().div_euclid(1_000_000_000), at.get().rem_euclid(1_000_000_000) / 1_000),
-    );
-    format!("{at:>13}  {}{}{name}", head(&came.frame), hex(&came.frame.data))
+    )
 }
 
-/// The row of an identifier, the bytes that changed underlined.
-fn identifier(ui: &Ui, row: &Row, name: &str) -> LayoutJob {
-    let plain = TextFormat::simple(TextStyle::Monospace.resolve(ui.style()), ui.visuals().text_color());
-    let line = ui.visuals().widgets.noninteractive.fg_stroke;
-    let marked = TextFormat {
-        underline: Stroke { color: plain.color, ..line },
-        ..plain.clone()
-    };
-    let mut job = LayoutJob::default();
-    let period = row.period.map_or_else(|| "-".to_owned(), |period| format!("{:.1} ms", period.as_secs_f64() * 1e3));
-    job.append(&format!("{}{:>8}  {period:>10}  ", head(&row.last.frame), row.count.get()), 0.0, plain.clone());
-    for (at, byte) in row.last.frame.data.iter().enumerate() {
-        let format = if row.is_changed(at) { &marked } else { &plain };
-        job.append(&format!("{byte:02X}"), 0.0, format.clone());
-        job.append(" ", 0.0, plain.clone());
-    }
-    job.append(name, 0.0, plain);
-    job
-}
-
-/// The identifier and the length of `frame`, in columns.
-fn head(frame: &FrameOwned) -> String {
-    format!("{:<10}  {:>2}  ", id_text(frame.id), frame.data.len())
-}
-
+/// Bytes in hex, a space between two.
 fn hex(data: &[u8]) -> String {
-    data.iter().map(|byte| format!("{byte:02X} ")).collect()
+    let bytes: Vec<_> = data.iter().map(|byte| format!("{byte:02X}")).collect();
+    bytes.join(" ")
 }

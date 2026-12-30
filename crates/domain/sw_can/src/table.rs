@@ -204,9 +204,8 @@ impl FrameTable {
     /// The rows that `filter` lets through, in `order`; `name` gives the name of an identifier's message, empty for none.
     pub fn listed<'n>(&self, filter: &Filter, order: Order, name: impl Fn(CanId) -> &'n str) -> Vec<(CanId, &Row)> {
         let text = filter.text.trim().to_lowercase();
-        let has_text = |id: CanId| {
-            text.is_empty() || crate::id_text(id).to_lowercase().contains(&text) || name(id).to_lowercase().contains(&text)
-        };
+        let has_text =
+            |id: CanId| text.is_empty() || crate::id_text(id).to_lowercase().contains(&text) || name(id).to_lowercase().contains(&text);
         let rows = self.rows.iter().map(|(id, row)| (*id, row));
         let mut listed: Vec<_> = rows.filter(|(id, _)| filter.has_in_range(*id) && has_text(*id)).collect();
         // each sort is stable, so equal rows stand by their identifiers
