@@ -1,0 +1,25 @@
+[package]
+name = "sw_dissect"
+description = "Dissectors of network packets, written from the standards: one module per protocol behind one contract, for the layer tracks, the filter and the detail tree"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# the ports of the tracks a layer writes
+sw_decode_api = { workspace = true }
+sw_items = { workspace = true }
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["counting", "information"] }
+
+[dev-dependencies]
+sw_items = { workspace = true, features = ["std"] }
+# the definitions of the items the tracks hold
+ww_self = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

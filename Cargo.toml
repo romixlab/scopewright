@@ -408,6 +408,7 @@ sw_decode_dbc = { path = "crates/decoders/sw_decode_dbc" }
 sw_demo = { path = "crates/domain/sw_demo" }
 sw_demo_dongle = { path = "crates/domain/sw_demo_dongle" }
 sw_decode_ui = { path = "crates/ui/sw_decode_ui" }
+sw_decode_net = { path = "crates/decoders/sw_decode_net" }
 sw_decode_usb_pd = { path = "crates/decoders/sw_decode_usb_pd" }
 sw_audio_in = { path = "crates/domain/sw_audio_in" }
 sw_devices = { path = "crates/domain/sw_devices" }
@@ -469,6 +470,7 @@ sw_log_ui = { path = "crates/ui/sw_log_ui" }
 sw_mcp = { path = "crates/faces/sw_mcp" }
 sw_net = { path = "crates/domain/sw_net" }
 sw_net_ui = { path = "crates/ui/sw_net_ui" }
+sw_dissect = { path = "crates/foundation/sw_dissect", default-features = false }
 sw_describe = { path = "crates/foundation/sw_describe" }
 sw_describers = { path = "crates/domain/sw_describers" }
 sw_project_reader = { path = "crates/domain/sw_project_reader" }

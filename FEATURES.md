@@ -385,6 +385,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 ## Network (`NET`)
 
 - 🚧 [NET-1 Network packets](features/net/NET-1-network-packets.md): A network capture opens as packets on the timeline and in a table, decoded layer by layer, with a filter.
+- 🚧 [NET-3 Dissectors](features/net/NET-3-dissectors.md): Ethernet, VLAN, ARP, IPv4, IPv6, ICMP, TCP and UDP are read into fields and a track per layer.
+- 🚧 [NET-4 Connections](features/net/NET-4-connections.md): Each connection is a row on the timeline with its packets, bytes, start, end and state.
 - 📋 [NET-7 Packet lanes](features/net/NET-7-packet-lanes.md): The packets that pass a filter as a lane of their own, such as those of one connection.
 
 ## Scripting (`SCR`)
