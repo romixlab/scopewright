@@ -1,7 +1,5 @@
 //! The commands that reach past the project of the call, or lose what it holds: they ask the person whatever the policy allows.
 
-use crate::data_asks;
-use crate::data_shown::{IMPORTING, PUTTING, Weight};
 use crate::gate::{Args, BindingKey, Leave as Bound};
 use crate::process::Process;
 use crate::state::Session;
@@ -10,6 +8,8 @@ use crate::working::{PROJECT_CLOSED, denied};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::Effects;
+use sw_data_commands::asks as data_asks;
+use sw_data_commands::shown::{IMPORTING, PUTTING, Weight};
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -187,7 +187,7 @@ pub(crate) fn is_checked(path: &str) -> bool {
 /// extension that none of them has. `args` that are not known whole tell none, and the command then refuses them itself.
 pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Vec<String> {
     if path == data_asks::TAKING_OUT {
-        return data_asks::instructions(process, cx, args);
+        return data_asks::instructions(&**process, cx, args);
     }
     let args = (path == sw_export_programs::EXPORTING).then(|| args.whole()).flatten();
     args.map(|args| sw_export_programs::instructions(process, cx, args)).unwrap_or_default()

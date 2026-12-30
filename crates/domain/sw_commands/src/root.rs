@@ -4,7 +4,6 @@ use crate::Commands;
 use crate::actors::ActorsArea;
 use crate::areas::AreasArea;
 use crate::capture::CaptureArea;
-use crate::data::DataArea;
 use crate::layouts::LayoutsArea;
 use crate::reports::ReportsArea;
 use crate::session::SessionArea;
@@ -35,7 +34,7 @@ impl sw_api::Scopewright for Commands {
     type Picture<'a> = PictureArea<'a, crate::process::Process>;
     type Areas<'a> = AreasArea<'a>;
     type Reports<'a> = ReportsArea<'a>;
-    type Data<'a> = DataArea<'a>;
+    type Data<'a> = sw_data_commands::DataArea<'a, crate::process::Process>;
     type Charts<'a> = sw_charts::ChartsArea<crate::charts::ChartsHost>;
     type Firmware<'a> = FirmwareArea<'a, Self>;
 
@@ -87,8 +86,8 @@ impl sw_api::Scopewright for Commands {
         ReportsArea::new(&self.process)
     }
 
-    fn data(&self) -> DataArea<'_> {
-        DataArea::new(&self.process)
+    fn data(&self) -> Self::Data<'_> {
+        sw_data_commands::DataArea::new(&self.process)
     }
 
     fn charts(&self) -> Self::Charts<'_> {

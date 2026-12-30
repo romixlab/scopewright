@@ -56,7 +56,7 @@ impl Commands {
     /// made on [Self::tasks].
     pub fn elsewhere(&self) -> Arc<dyn Fn(&DataRefOwned) -> Result<Elsewhere, DataError> + Send + Sync> {
         let process = Arc::clone(&self.process);
-        Arc::new(move |at: &DataRefOwned| crate::data_places::elsewhere(&process, at))
+        Arc::new(move |at: &DataRefOwned| sw_data_commands::places::elsewhere(&*process, at))
     }
 
     /// The sessions' time now, on their clock.

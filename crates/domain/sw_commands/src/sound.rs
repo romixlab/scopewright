@@ -183,7 +183,7 @@ pub(crate) fn read(
         command,
     };
     let readers = Readers {
-        importer: locked(&process.importer).clone(),
+        importer: process.desk.importer(),
         in_use: process.modules_in_use().readers,
     };
     let (job, run) = reading::start(session, who, (plan, readers))?;

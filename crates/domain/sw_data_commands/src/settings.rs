@@ -4,15 +4,14 @@
 //! Where a value lies is [sw_data::settings]'. Which keys a project may set, and what they take, is
 //! [sw_settings::project_keys]'. Here is who calls, on which project, and that a change is in use at once.
 
-use crate::actors::caller;
-use crate::data_asks::KEEPING_EXPORTS;
-use crate::data_files::edited;
-use crate::data_shown::{self, CHANGING_A_SETTING};
-use crate::data_tables::{Reply, TABLE_TASK, writes_as};
-use crate::process::Process;
-use crate::state::Session;
+use crate::asks::KEEPING_EXPORTS;
+use crate::files::edited;
+use crate::filled::{Reply, TABLE_TASK, writes_as};
+use crate::host::{DataHost, DataSession};
+use crate::shown::{self, CHANGING_A_SETTING};
 use std::sync::Arc;
 use sw_api_types::EntryRef;
+use sw_calls::caller;
 use sw_capture::Actor;
 use sw_capture::eventfull_store::Store;
 use sw_data::settings;
@@ -20,7 +19,9 @@ use sw_data_api::{
     DATA_REPLY_MAX, DataError, OldItems, ProjectSettingOwned, SETTINGS_PAGE_MAX, SettingError, SettingLayer, SettingPageOwned,
     SettingUseOwned,
 };
+use sw_data_jobs::JobSession;
 use sw_exports_api::{EXPORT_SETTINGS_MAX, ExportRefused};
+use sw_scripts::ScriptedSession;
 use sw_scripts::ScriptsArea;
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::cut;
@@ -43,22 +44,22 @@ fn why(why: SettingError) -> CallError<DataError> {
 
 /// Reads the settings of the project of `session` again. Where they are new they are in use from now on, and who follows the
 /// session is told.
-pub(crate) fn follow(process: &Process, session: &Session) {
+pub fn follow(process: &impl DataHost, session: &impl DataSession) {
     let store = Arc::clone(session.tapes().captures().store());
     let value = |stored: settings::Stored| ProjectValue { key: stored.key, value: stored.value.unwrap_or_default() };
     let values = settings::values(&store).into_iter().map(value).collect();
-    if locked(&process.settings).use_project(session.id, values) {
+    if locked(process.settings()).use_project(session.id(), values) {
         // the analyses a lane offers and the format of an export are made of them
-        session.note(ChangeKind::Data);
-        session.note(ChangeKind::Jobs);
+        session.tell(ChangeKind::Data);
+        session.tell(ChangeKind::Jobs);
     }
 }
 
-pub(crate) fn list(process: &Process, cx: &CallContext, after: Option<&str>) -> Reply<SettingPageOwned> {
-    let session = process.session(cx)?;
-    let held = locked(&process.settings);
+pub(crate) fn list(process: &impl DataHost, cx: &CallContext, after: Option<&str>) -> Reply<SettingPageOwned> {
+    let session = process.session_of(cx)?;
+    let held = locked(process.settings());
     let mut rest = held
-        .values_of(session.id)
+        .values_of(session.id())
         .filter(|(value, _)| after.is_none_or(|after| value.key.as_str() > after))
         .map(|(value, became)| told(value, became))
         .peekable();
@@ -106,7 +107,7 @@ fn short<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     MaxLen::new(cut(text, MAX).to_owned()).expect("cut to MAX")
 }
 
-pub(crate) async fn set(process: &Process, cx: &CallContext, key: String, value: Option<String>) -> Reply<()> {
+pub(crate) async fn set(process: &impl DataHost, cx: &CallContext, key: String, value: Option<String>) -> Reply<()> {
     if let Some(value) = &value {
         project_keys::may_set(&key).map_err(|error| {
             why(match error {
@@ -117,12 +118,12 @@ pub(crate) async fn set(process: &Process, cx: &CallContext, key: String, value:
         project_keys::check_value(&key, value).map_err(|_wrong| why(SettingError::WrongValue))?;
         if key == EXPORT_GROUPS {
             exports_json(value)
-                .and_then(|json| sw_export::checked(&process.export_modules.modules(), json))
+                .and_then(|json| sw_export::checked(&process.export_modules().modules(), json))
                 .map_err(|_wrong| why(SettingError::WrongValue))?;
         }
     }
-    let session = process.session(cx)?;
-    let seen = data_shown::held(process, cx, &session, (CHANGING_A_SETTING, &settings::path_of(&key))).await?;
+    let session = process.session_of(cx)?;
+    let seen = shown::held(process, cx, &*session, (CHANGING_A_SETTING, &settings::path_of(&key))).await?;
     write(process, cx, move |store, by| match value {
         Some(value) => settings::put(store, by, (&key, seen), &value).map(Some),
         None => settings::remove(store, by, (&key, seen)),
@@ -132,15 +133,15 @@ pub(crate) async fn set(process: &Process, cx: &CallContext, key: String, value:
 
 /// Changes the settings of the caller's project by `edit`, and has the change in use at once.
 async fn write(
-    process: &Process,
+    process: &impl DataHost,
     cx: &CallContext,
     edit: impl FnOnce(&Store, Actor) -> Result<Option<EntryRef>, DataError> + Send + 'static,
 ) -> Reply<()> {
-    let session = process.session(cx)?;
-    let me = caller(&process.actors, cx)?;
-    let by = writes_as(&session, me.id, me.kind);
+    let session = process.session_of(cx)?;
+    let me = caller(process.actors(), cx)?;
+    let by = writes_as(&*session, me.id, me.kind);
     let store = Arc::clone(session.tapes().captures().store());
-    let made = blocking(&*session.tasks, TABLE_TASK, move || edit(&store, by)).await?.map_err(CallError::Api)?;
+    let made = blocking(&**session.tasks(), TABLE_TASK, move || edit(&store, by)).await?.map_err(CallError::Api)?;
     if let Some(made) = made {
         edited(process, &session, made).await;
     }
@@ -155,16 +156,16 @@ pub(crate) fn exports_json(value: &str) -> Result<MaxLen<String, EXPORT_SETTINGS
 }
 
 /// The export settings that the project of `session` brings with it and that are in use; empty for none.
-pub(crate) fn exports_of(process: &Process, session: &Session) -> Result<MaxLen<String, EXPORT_SETTINGS_MAX>, ExportRefused> {
-    let value = locked(&process.settings).used(session.id, EXPORT_GROUPS).map(str::to_owned);
+pub fn exports_of(process: &impl DataHost, session: &impl DataSession) -> Result<MaxLen<String, EXPORT_SETTINGS_MAX>, ExportRefused> {
+    let value = locked(process.settings()).used(session.id(), EXPORT_GROUPS).map(str::to_owned);
     value.map_or_else(|| Ok(MaxLen::default()), |value| exports_json(&value))
 }
 
 /// Keeps `groups`, export settings as JSON that the modules took, as the caller's project's own; empty takes them out.
-pub(crate) async fn keep_exports(process: &Process, cx: &CallContext, groups: &str) -> Reply<()> {
+pub async fn keep_exports(process: &impl DataHost, cx: &CallContext, groups: &str) -> Reply<()> {
     let value = if groups.is_empty() { None } else { Some(exports_toml(groups)?) };
-    let session = process.session(cx)?;
-    let seen = data_shown::held(process, cx, &session, (KEEPING_EXPORTS, &settings::path_of(EXPORT_GROUPS))).await?;
+    let session = process.session_of(cx)?;
+    let seen = shown::held(process, cx, &*session, (KEEPING_EXPORTS, &settings::path_of(EXPORT_GROUPS))).await?;
     write(process, cx, move |store, by| match value {
         Some(value) => settings::put(store, by, (EXPORT_GROUPS, seen), &value).map(Some),
         None if settings::is_set(store, EXPORT_GROUPS) => settings::remove(store, by, (EXPORT_GROUPS, seen)),
@@ -180,12 +181,12 @@ fn exports_toml(groups: &str) -> Reply<String> {
 
 /// What the project of `session` keeps in the way of an older version, and does not use; its scripts as they were last
 /// followed. Export settings count while the project has none of its own.
-pub(crate) fn old_items(process: &Process, session: &Session) -> OldItems {
-    let scripts = process.scripts.old_of(session.id);
+pub(crate) fn old_items(process: &impl DataHost, session: &impl DataSession) -> OldItems {
+    let scripts = process.scripting().old_of(session.id());
     OldItems { scripts, has_export_settings: has_old_exports(session) }
 }
 
-fn has_old_exports(session: &Session) -> bool {
+fn has_old_exports(session: &impl DataSession) -> bool {
     let tapes = session.tapes();
     let is_own = settings::is_set(tapes.captures().store(), EXPORT_GROUPS);
     !is_own && !tapes.old_export_settings().is_empty()
@@ -193,9 +194,9 @@ fn has_old_exports(session: &Session) -> bool {
 
 /// Brings in what the caller's project keeps in the way of an older version, by one entry, and answers what it was. The old
 /// items stay as they are.
-pub(crate) async fn bring_in_old(process: &Arc<Process>, cx: &CallContext) -> Reply<OldItems> {
-    let session = process.session(cx)?;
-    let has_export_settings = has_old_exports(&session);
+pub(crate) async fn bring_in_old(process: &Arc<impl DataHost>, cx: &CallContext) -> Reply<OldItems> {
+    let session = process.session_of(cx)?;
+    let has_export_settings = has_old_exports(&*session);
     let exports = if has_export_settings {
         let groups = session.tapes().old_export_settings();
         let edit = settings::putting(EXPORT_GROUPS, &exports_toml(&groups)?);
@@ -207,8 +208,8 @@ pub(crate) async fn bring_in_old(process: &Arc<Process>, cx: &CallContext) -> Re
     // another entry took a name in between
     let scripts = brought.map_err(|error| error.map_api(|_taken| DataError::Conflict))?;
     if has_export_settings || scripts.get() > 0 {
-        session.note(ChangeKind::Data);
-        follow(process, &session);
+        session.tell(ChangeKind::Data);
+        follow(&**process, &*session);
     }
     Ok(OldItems { scripts, has_export_settings })
 }

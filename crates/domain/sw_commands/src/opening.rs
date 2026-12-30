@@ -163,7 +163,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     if let Some(session) = session.as_ref().filter(|_| fresh) {
         session.opening.store(true, Ordering::Release);
         // the first: what follows is computed and shown by them
-        crate::data_settings::follow(process, session);
+        sw_data_commands::settings::follow(process, &**session);
         sw_scripts::opened(process, session);
         sw_jobs::recipes::resume((session, me.id));
         crate::layouts::arrange_project(process, session);

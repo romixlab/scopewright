@@ -3,32 +3,31 @@
 //! What each command counts as is [sw_actors::asks]'s to say. Here are the arguments it needs, read from the call.
 
 #[cfg(not(target_arch = "wasm32"))]
-use crate::data_files::Goes;
-use crate::gate::{self, Args};
-use crate::process::Process;
-#[cfg(not(target_arch = "wasm32"))]
-use crate::project;
+use crate::goes::Goes;
+use crate::host::DataHost;
 use serde_json::Value;
 use std::path::{Path, PathBuf};
 use sw_actors::{DataCall, DataFrom, DataReason, DataRules, Rights};
 use sw_api_types::{ActorId, ActorKind, DataRoot, Effects};
+use sw_calls::Args;
 use sw_capture::eventfull_store::Store;
 use sw_data_api::RECIPE_SERIES_MAX;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_data_api::{DataError, DiskError};
+use sw_scripts::ScriptedSession;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
 
 /// The command that writes entries to disk.
-pub(crate) const TAKING_OUT: &str = "data.take_out";
+pub const TAKING_OUT: &str = "data.take_out";
 
 /// The command that keeps export settings as the project's own: they lie at the path of one setting.
 pub(crate) const KEEPING_EXPORTS: &str = "session.exports.set_project_settings";
 
 /// How a call is ruled as one on data.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub(crate) enum OnData {
+pub enum OnData {
     /// As any other: it is none on data, a person's, or one the setting says nothing of.
     AsAny,
     /// It asks the person first.
@@ -39,7 +38,7 @@ pub(crate) enum OnData {
 
 impl OnData {
     /// What decides the call, where `by_itself` would.
-    pub(crate) fn rights(self, by_itself: Rights) -> Rights {
+    pub fn rights(self, by_itself: Rights) -> Rights {
         match (self, by_itself) {
             (Self::Asks(_), Rights::Policy) => Rights::Asks,
             (Self::Settled, Rights::Policy) => Rights::Settled(Effects::PERSIST),
@@ -67,16 +66,16 @@ fn command_of(path: &str) -> Option<&str> {
 /// # Errors
 ///
 /// Why it is refused, whatever the policy says: it takes data out to a file the caller may not write.
-pub(crate) fn ruled(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Result<OnData, String> {
+pub fn ruled(process: &impl DataHost, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Result<OnData, String> {
     let Some(command) = command_of(path) else {
         return Ok(OnData::AsAny);
     };
     // An unknown caller is refused by the actors.
-    let kind = process.actors.me(connection(cx)).map_or(ActorKind::Person, |me| me.kind);
+    let kind = process.actors().me(connection(cx)).map_or(ActorKind::Person, |me| me.kind);
     if kind == ActorKind::Person {
         return Ok(OnData::AsAny);
     }
-    let rules = *locked(&process.data_rules);
+    let rules = *locked(process.data_rules());
     let is_out = path == TAKING_OUT;
     let read = if is_out || rules != DataRules::default() {
         Read::of(process, cx, (command, args))
@@ -113,7 +112,7 @@ struct Read {
 impl Read {
     /// What `args` of the call `command` of the caller of `cx` say; what cannot be read counts as a person's entry and a file
     /// on disk.
-    fn of(process: &Process, cx: &CallContext, (command, args): (&str, &Args<'_>)) -> Self {
+    fn of(process: &impl DataHost, cx: &CallContext, (command, args): (&str, &Args<'_>)) -> Self {
         if !NAMING.contains(&command) {
             return Self::default();
         }
@@ -131,9 +130,9 @@ impl Read {
 
 /// The kinds of those who put or changed what lies at `paths` in the project of the caller of `cx`, a folder as all it holds;
 /// none for a path where nothing lies.
-fn makers(process: &Process, cx: &CallContext, (command, paths): (&str, &[String])) -> Vec<Option<ActorKind>> {
+fn makers(process: &impl DataHost, cx: &CallContext, (command, paths): (&str, &[String])) -> Vec<Option<ActorKind>> {
     // a folder of this PC does not say who put a file in: each counts as a person's
-    let Some(session) = process.session(cx).ok().filter(|_| command != "keep_on_pc") else {
+    let Some(session) = process.session_of(cx).ok().filter(|_| command != "keep_on_pc") else {
         return paths.iter().map(|_path| None).collect();
     };
     let store = std::sync::Arc::clone(session.tapes().captures().store());
@@ -143,7 +142,7 @@ fn makers(process: &Process, cx: &CallContext, (command, paths): (&str, &[String
     // an actor of another day may be anyone
     makers
         .into_iter()
-        .map(|by| (!gate::is_a_person(process, ActorId(by.0))).then_some(ActorKind::Agent))
+        .map(|by| (!sw_calls::is_a_person(process.actors(), ActorId(by.0))).then_some(ActorKind::Agent))
         .collect()
 }
 
@@ -290,9 +289,9 @@ pub(crate) struct Out {
 
 /// The file at `path` for a caller of `cx` who is no person, as a question names it: whole where it may be written.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn whole(process: &Process, path: &str) -> PathBuf {
-    let folders = locked(&process.folders).clone();
-    let file = folders.and_then(|folders| writable(&folders, process.actors.reach(), path).ok());
+pub(crate) fn whole(process: &impl DataHost, path: &str) -> PathBuf {
+    let folders = process.folders();
+    let file = folders.and_then(|folders| writable(&folders, process.actors().reach(), path).ok());
     file.unwrap_or_else(|| PathBuf::from(path))
 }
 
@@ -314,7 +313,7 @@ impl Out {
     }
 
     /// Those of its files that agents follow as instructions.
-    fn followed(self, process: &Process) -> Vec<String> {
+    fn followed(self, process: &impl DataHost) -> Vec<String> {
         let files = core::iter::once(self.to).chain(self.within);
         files.filter(|file| follows(process, Path::new(file))).collect()
     }
@@ -322,10 +321,10 @@ impl Out {
 
 /// Refuses `out` of a caller who is no person where it may not write one of its files.
 #[cfg(not(target_arch = "wasm32"))]
-fn may_write(process: &Process, out: &Out) -> Result<(), String> {
-    let folders = locked(&process.folders).clone().ok_or_else(|| project::NO_FILES.to_owned())?;
+fn may_write(process: &impl DataHost, out: &Out) -> Result<(), String> {
+    let folders = process.folders().ok_or_else(|| sw_session_host::calls::NO_FILES.to_owned())?;
     std::fs::create_dir_all(folders.projects()).map_err(|why| told(&sw_actors::PathRefused::Folder(why)))?;
-    let reach = process.actors.reach();
+    let reach = process.actors().reach();
     // Into a file nothing else goes, and what is no folder has no path below it.
     if writable(&folders, reach, &out.to)?.is_file() {
         return Ok(());
@@ -351,12 +350,14 @@ fn told(why: &sw_actors::PathRefused) -> String {
 fn writable(folders: &sw_paths::Folders, reach: sw_actors::Reach, path: &str) -> Result<PathBuf, String> {
     let (by, folder) = ((reach, sw_actors::Access::Write), folders.projects());
     let file = sw_actors::confine(ActorKind::Agent, by, &folder, path).map_err(|why| told(&why))?;
-    let is_theirs = project::is_the_persons(folders, &file).and_then(|is_theirs| Ok(is_theirs || is_the_apps(folders, &file)?));
+    let is_theirs = sw_export_programs::is_the_persons(folders, &file).and_then(|is_theirs| Ok(is_theirs || is_the_apps(folders, &file)?));
     if is_theirs.map_err(|why| told(&why))? {
         return Err("only a person writes there".to_owned());
     }
     sw_actors::confine_unhidden(ActorKind::Agent, by, &folder, path).map_err(|why| told(&why))?;
-    let is_project = file.extension().is_some_and(|found| found.eq_ignore_ascii_case(project::EXTENSION));
+    let is_project = file
+        .extension()
+        .is_some_and(|found| found.eq_ignore_ascii_case(sw_session_host::calls::PROJECT_EXTENSION));
     if is_project && file.exists() {
         return Err("a project's file is not written over".to_owned());
     }
@@ -389,13 +390,14 @@ fn is_the_apps(folders: &sw_paths::Folders, file: &Path) -> Result<bool, sw_acto
 
 /// The browser writes no files by path.
 #[cfg(target_arch = "wasm32")]
-fn may_write(_process: &Process, _out: &Out) -> Result<(), String> {
+fn may_write(_process: &impl DataHost, _out: &Out) -> Result<(), String> {
     Ok(())
 }
 
-/// The files that agents follow as instructions among those the call of [TAKING_OUT] with `args` writes, for a caller who is
-/// no person: the file it names, or in the folder it names each entry under its own name.
-pub(crate) fn instructions(process: &Process, cx: &CallContext, args: &Args<'_>) -> Vec<String> {
+/// The files that agents follow as instructions among those the call of [TAKING_OUT] with `args` writes.
+///
+/// They are for a caller who is no person: the file it names, or in the folder it names each entry under its own name.
+pub fn instructions(process: &impl DataHost, cx: &CallContext, args: &Args<'_>) -> Vec<String> {
     if process.is_person(connection(cx)) {
         return Vec::new();
     }
@@ -411,10 +413,10 @@ pub(crate) fn instructions(process: &Process, cx: &CallContext, args: &Args<'_>)
 ///
 /// The caller may not write one of the files.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn targets(process: &Process, cx: &CallContext, (to, entries): (&str, &[&str])) -> Result<Goes, DataError> {
+pub(crate) fn targets(process: &impl DataHost, cx: &CallContext, (to, entries): (&str, &[&str])) -> Result<Goes, DataError> {
     let refused = || DataError::Disk { why: DiskError::Refused };
     let out = Out::new(to.to_owned(), entries.iter().copied()).ok_or_else(refused)?;
-    let folders = locked(&process.folders).clone().ok_or_else(refused)?;
+    let folders = process.folders().ok_or_else(refused)?;
     if process.is_person(connection(cx)) {
         // a relative path never means the folder the app was started in
         let to = folders.projects().join(&out.to);
@@ -422,7 +424,7 @@ pub(crate) fn targets(process: &Process, cx: &CallContext, (to, entries): (&str,
         return Ok(Goes { to, within, instructions: Vec::new() });
     }
     may_write(process, &out).map_err(|_why| refused())?;
-    let reach = process.actors.reach();
+    let reach = process.actors().reach();
     let named = |file: &String| writable(&folders, reach, file).map_err(|_why| refused());
     let to = named(&out.to)?;
     // into a file nothing else goes
@@ -435,19 +437,19 @@ pub(crate) fn targets(process: &Process, cx: &CallContext, (to, entries): (&str,
 }
 
 /// Whether agents follow `file` as instructions by its name, or by that of what a link there leads to.
-fn follows(process: &Process, file: &Path) -> bool {
+fn follows(process: &impl DataHost, file: &Path) -> bool {
     sw_agent::is_instructions(file) || leads_to(process, file).is_some_and(|real| sw_agent::is_instructions(&real))
 }
 
 /// The file that `file`, a relative one in the projects folder, leads to; `None` while none is there.
 #[cfg(not(target_arch = "wasm32"))]
-fn leads_to(process: &Process, file: &Path) -> Option<PathBuf> {
-    let folder = locked(&process.folders).as_ref()?.projects();
+fn leads_to(process: &impl DataHost, file: &Path) -> Option<PathBuf> {
+    let folder = process.folders()?.projects();
     folder.join(file).canonicalize().ok()
 }
 
 #[cfg(target_arch = "wasm32")]
-fn leads_to(_process: &Process, _file: &Path) -> Option<PathBuf> {
+fn leads_to(_process: &impl DataHost, _file: &Path) -> Option<PathBuf> {
     None
 }
 
@@ -456,10 +458,14 @@ mod tests {
     use super::{KEEPING_EXPORTS, NAMING, Out, command_of, from, opened, taken};
     use serde_json::json;
     use sw_actors::DataFrom;
+    use ww_api::prelude::DeserializeShrinkWrapOwned;
+    use ww_self::ApiBundleOwned;
 
     #[test]
     fn every_command_of_data_is_decided_on() {
-        let api = crate::api();
+        let mut api = <ApiBundleOwned as DeserializeShrinkWrapOwned>::from_ww_bytes_owned(&sw_api::SCOPEWRIGHT_API_BUNDLE)
+            .expect("the bundle built into sw_api decodes");
+        ww_self::generics::prepare(&mut api).expect("the generics of the bundle instantiate");
         let area = api.root.items.iter().find(|item| item.ident.as_str() == "data").expect("the area data");
         let level = area.get_as_level(&api).expect("an area's level is in the bundle");
         assert!(!level.items.is_empty());

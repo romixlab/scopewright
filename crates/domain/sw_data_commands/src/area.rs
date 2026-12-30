@@ -3,8 +3,8 @@
 //! Tables, grids and scripts are listed, tables and grids made and read. No key is set, and a command whose part is missing
 //! is refused as not built.
 
-use crate::process::Process;
-use crate::{data_derive, data_entries, data_files, data_import, data_places, data_settings, data_tables};
+use crate::host::DataHost;
+use crate::{derive, entries, files, import, places, settings, tables};
 use std::sync::Arc;
 use sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, TileNumber};
 use sw_data_api::{
@@ -26,53 +26,54 @@ use ww_si::{Bytes, Index, Percent};
 type Reply<T> = Result<T, CallError<DataError>>;
 
 /// The area `data` of a caller.
-pub struct DataArea<'a> {
-    process: &'a Arc<Process>,
+pub struct DataArea<'a, H> {
+    process: &'a Arc<H>,
 }
 
-impl<'a> DataArea<'a> {
-    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+impl<'a, H: DataHost> DataArea<'a, H> {
+    /// The area over `process`, which serves it.
+    pub fn new(process: &'a Arc<H>) -> Self {
         Self { process }
     }
 }
 
-impl sw_data_api::Data for DataArea<'_> {
+impl<H: DataHost> sw_data_api::Data for DataArea<'_, H> {
     type Steps<'a>
-        = crate::data_steps::StepsLevel<'a>
+        = crate::steps::StepsLevel<'a, H>
     where
         Self: 'a;
 
-    fn steps(&self) -> crate::data_steps::StepsLevel<'_> {
-        crate::data_steps::StepsLevel::new(self.process)
+    fn steps(&self) -> crate::steps::StepsLevel<'_, H> {
+        crate::steps::StepsLevel::new(self.process)
     }
 
     type Recipes<'a>
-        = crate::data_recipes::RecipesLevel<'a>
+        = crate::recipes::RecipesLevel<'a, H>
     where
         Self: 'a;
 
-    fn recipes(&self) -> crate::data_recipes::RecipesLevel<'_> {
-        crate::data_recipes::RecipesLevel::new(self.process)
+    fn recipes(&self) -> crate::recipes::RecipesLevel<'_, H> {
+        crate::recipes::RecipesLevel::new(self.process)
     }
 
     async fn list(&self, cx: &CallContext, query: EntryQueryOwned, after: Option<DataPathOwned>) -> Reply<EntryPageOwned> {
-        data_entries::list(self.process, cx, query, after).await
+        entries::list(self.process, cx, query, after).await
     }
 
     async fn describe(&self, cx: &CallContext, at: DataRefOwned, from_column: Option<Index<Item, u32>>) -> Reply<EntryDetailOwned> {
-        data_entries::describe(self.process, cx, at, from_column).await
+        entries::describe(self.process, cx, at, from_column).await
     }
 
     async fn rows(&self, cx: &CallContext, query: RowQueryOwned) -> Reply<RowPageOwned> {
-        data_tables::rows(self.process, cx, query).await
+        tables::rows(&**self.process, cx, query).await
     }
 
     async fn cells(&self, cx: &CallContext, query: BoxQueryOwned) -> Reply<CellBoxOwned> {
-        data_tables::cells(self.process, cx, query).await
+        tables::cells(&**self.process, cx, query).await
     }
 
     async fn read_file(&self, cx: &CallContext, at: DataRefOwned, wanted: PartWanted) -> Reply<FilePartOwned> {
-        data_files::read(self.process, cx, at, wanted).await
+        files::read(&**self.process, cx, at, wanted).await
     }
 
     async fn search_files(
@@ -90,39 +91,39 @@ impl sw_data_api::Data for DataArea<'_> {
     }
 
     async fn create(&self, cx: &CallContext, new: NewDatasetOwned) -> Reply<()> {
-        data_tables::create(self.process, cx, new).await
+        tables::create(&**self.process, cx, new).await
     }
 
     async fn append(&self, cx: &CallContext, path: DataPathOwned, at: Option<Index<Item, u64>>, cells: NewCellsOwned) -> Reply<Added> {
-        data_tables::append(self.process, cx, path, at, cells).await
+        tables::append(&**self.process, cx, path, at, cells).await
     }
 
     async fn finish(&self, cx: &CallContext, path: DataPathOwned) -> Reply<()> {
-        data_tables::finish(self.process, cx, path).await
+        tables::finish(&**self.process, cx, path).await
     }
 
     async fn put_file(&self, cx: &CallContext, part: NewPartOwned) -> Reply<Bytes<u64>> {
-        data_files::put(self.process, cx, part).await
+        files::put(&**self.process, cx, part).await
     }
 
     async fn set(&self, cx: &CallContext, path: DataPathOwned, change: EntryChangeOwned) -> Reply<()> {
-        data_files::set(self.process, cx, path, change).await
+        files::set(&**self.process, cx, path, change).await
     }
 
     async fn remove(&self, cx: &CallContext, paths: MaxLen<Vec<DataPathOwned>, PATHS_MAX>) -> Reply<()> {
-        data_files::remove(self.process, cx, paths.into_inner()).await
+        files::remove(&**self.process, cx, paths.into_inner()).await
     }
 
     async fn derive(&self, cx: &CallContext, new: NewDerivedOwned) -> Reply<JobId> {
-        data_derive::derive(self.process, cx, new).await
+        derive::derive(self.process, cx, new).await
     }
 
     async fn preview_import(&self, cx: &CallContext, from: ImportFromOwned, choices: Option<CsvChoicesOwned>) -> Reply<ImportPreviewOwned> {
-        data_import::preview(self.process, cx, from, choices).await
+        import::preview(self.process, cx, from, choices).await
     }
 
     async fn import(&self, cx: &CallContext, new: NewImportOwned) -> Reply<JobId> {
-        data_import::import(self.process, cx, new).await
+        import::import(self.process, cx, new).await
     }
 
     async fn open(
@@ -149,43 +150,43 @@ impl sw_data_api::Data for DataArea<'_> {
     }
 
     async fn versions(&self, cx: &CallContext, path: DataPathOwned, before: Option<EntryRef>) -> Reply<VersionPageOwned> {
-        data_entries::versions(self.process, cx, path, before).await
+        entries::versions(&**self.process, cx, path, before).await
     }
 
     async fn go_back(&self, cx: &CallContext, path: DataPathOwned, version: EntryRef) -> Reply<()> {
-        data_entries::go_back(self.process, cx, path, version).await
+        entries::go_back(&**self.process, cx, path, version).await
     }
 
     async fn take_out(&self, cx: &CallContext, what: TakeOutOwned) -> Reply<JobId> {
-        data_files::take_out(self.process, cx, what).await
+        files::take_out(&**self.process, cx, what).await
     }
 
     async fn keep_on_pc(&self, cx: &CallContext, paths: MaxLen<Vec<DataPathOwned>, PATHS_MAX>, replace: bool) -> Reply<JobId> {
-        data_places::keep_on_pc(self.process, cx, paths.into_inner(), replace).await
+        places::keep_on_pc(&**self.process, cx, paths.into_inner(), replace).await
     }
 
     async fn take_from_pc(&self, cx: &CallContext, entries: MaxLen<Vec<DataRefOwned>, PATHS_MAX>, replace: bool) -> Reply<JobId> {
-        data_places::take_from_pc(self.process, cx, entries.into_inner(), replace).await
+        places::take_from_pc(self.process, cx, entries.into_inner(), replace).await
     }
 
     async fn bring_in_old(&self, cx: &CallContext) -> Reply<OldItems> {
-        data_settings::bring_in_old(self.process, cx).await
+        settings::bring_in_old(self.process, cx).await
     }
 
     async fn places(&self, cx: &CallContext) -> Reply<MaxLen<Vec<PlaceInfoOwned>, PLACES_MAX>> {
-        data_places::places(self.process, cx).await
+        places::places(&**self.process, cx).await
     }
 
     async fn attach(&self, cx: &CallContext, place: NewPlaceOwned) -> Reply<()> {
-        data_places::attach(self.process, cx, place).await
+        places::attach(&**self.process, cx, place).await
     }
 
     async fn detach(&self, cx: &CallContext, name: MaxLen<String, DATA_PLACE_NAME_MAX>) -> Reply<()> {
-        data_places::detach(self.process, cx, name.into_inner()).await
+        places::detach(&**self.process, cx, name.into_inner()).await
     }
 
     async fn settings(&self, cx: &CallContext, after: Option<MaxLen<String, SETTING_KEY_MAX>>) -> Reply<SettingPageOwned> {
-        data_settings::list(self.process, cx, after.as_deref().map(String::as_str))
+        settings::list(&**self.process, cx, after.as_deref().map(String::as_str))
     }
 
     async fn set_setting(
@@ -194,22 +195,22 @@ impl sw_data_api::Data for DataArea<'_> {
         key: MaxLen<String, SETTING_KEY_MAX>,
         value: Option<MaxLen<String, SETTING_VALUE_MAX>>,
     ) -> Reply<()> {
-        data_settings::set(self.process, cx, key.into_inner(), value.map(MaxLen::into_inner)).await
+        settings::set(&**self.process, cx, key.into_inner(), value.map(MaxLen::into_inner)).await
     }
 
     async fn open_outside(&self, cx: &CallContext, at: DataRefOwned) -> Reply<()> {
-        data_files::open_outside(&self.process, cx, at).await
+        files::open_outside(&**self.process, cx, at).await
     }
 
     async fn rename_on_pc(&self, cx: &CallContext, path: DataPathOwned, to: DataPathOwned) -> Reply<()> {
-        data_places::rename_on_pc(self.process, cx, path, to).await
+        places::rename_on_pc(&**self.process, cx, path, to).await
     }
 
     async fn remove_on_pc(&self, cx: &CallContext, paths: MaxLen<Vec<DataPathOwned>, PATHS_MAX>) -> Reply<()> {
-        data_places::remove_on_pc(self.process, cx, paths.into_inner()).await
+        places::remove_on_pc(&**self.process, cx, paths.into_inner()).await
     }
 
     async fn create_whole(&self, cx: &CallContext, new: NewDatasetOwned, cells: NewCellsOwned) -> Reply<()> {
-        data_tables::create_whole(self.process, cx, new, cells).await
+        tables::create_whole(&**self.process, cx, new, cells).await
     }
 }

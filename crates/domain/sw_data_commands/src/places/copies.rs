@@ -1,21 +1,22 @@
 //! Copies between the project and this PC, each a job.
 
-use super::pc::needed;
-use crate::actors::caller;
-use crate::data_files::{Unfinished, start};
-use crate::data_shown::{self, KEEPING_ON_PC, TAKING_FROM_PC};
-use crate::data_tables::{Reply, TABLE_TASK, changed, free, writes_as};
-use crate::process::Process;
-use crate::state::Session;
+use crate::files::{Unfinished, start};
+use crate::filled::{Reply, TABLE_TASK, changed, writes_as};
+use crate::host::{DataHost, DataSession};
+use crate::kept_on_pc::needed;
+use crate::shown::{self, KEEPING_ON_PC, TAKING_FROM_PC};
 use core::ops::ControlFlow;
 use std::sync::Arc;
 use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataRefOwned};
+use sw_calls::caller;
 use sw_data::seen::Each;
 use sw_data::tables::Maker;
 use sw_data_api::{DataError, PathError};
+use sw_data_jobs::JobSession;
 use sw_jobs::Stop;
 use sw_places::{Keeping, NotCopied, Room, TakenScript, TakingIn};
 use sw_script_api::ScriptsError;
+use sw_scripts::ScriptedSession;
 use sw_scripts::{Over, ScriptsArea, Taken};
 use sw_session_api::{ChangeKind, JobId};
 use sw_session_host::host::blocking;
@@ -30,7 +31,7 @@ const KEEPING: (&str, &str) = (KEEPING_ON_PC, "copying to this PC");
 const TAKING: (&str, &str) = (TAKING_FROM_PC, "copying into the project");
 
 /// Who writes in the project of `session`, and what a run of theirs says.
-fn maker(session: &Session, (actor, kind): (ActorId, ActorKind)) -> Maker {
+fn maker(session: &impl DataSession, (actor, kind): (ActorId, ActorKind)) -> Maker {
     Maker {
         by: writes_as(session, actor, kind),
         record: sw_capture::run_record(),
@@ -56,16 +57,16 @@ fn unfinished(not: NotCopied) -> Unfinished {
     }
 }
 
-pub(crate) async fn keep_on_pc(process: &Process, cx: &CallContext, paths: Vec<DataPathOwned>, replace: bool) -> Reply<JobId> {
-    let (session, me) = (process.session(cx)?, caller(&process.actors, cx)?);
+pub(crate) async fn keep_on_pc(process: &impl DataHost, cx: &CallContext, paths: Vec<DataPathOwned>, replace: bool) -> Reply<JobId> {
+    let (session, me) = (process.session_of(cx)?, caller(process.actors(), cx)?);
     let places = needed(process)?;
     // a person's drive may be smaller than what stays free of the project's
     let keep = if me.kind == ActorKind::Person {
         Bytes::new(0)
     } else {
-        locked(&process.settings).settings_of(session.id).data.keep_free
+        locked(process.settings()).settings_of(session.id()).data.keep_free
     };
-    let (drives, library) = (Arc::clone(&locked(&process.drives)), places.folder().to_owned());
+    let (drives, library) = (process.desk().drives(), places.folder().to_owned());
     let room = Room {
         keep,
         free: Arc::new(move || drives(&library).ok().map(Bytes::new)),
@@ -78,39 +79,44 @@ pub(crate) async fn keep_on_pc(process: &Process, cx: &CallContext, paths: Vec<D
         let paths: Vec<&str> = paths.iter().map(|path| path.0.as_str()).collect();
         Keeping::new(&places, &store, &paths, replace)
     };
-    let keeping = blocking(&*session.tasks, TABLE_TASK, look).await?.map_err(CallError::Api)?;
-    if me.kind != ActorKind::Person && data_shown::leave_of(process, cx, KEEPING_ON_PC, (Some(&keeping.mark()), &[])).is_none() {
-        return Err(data_shown::changed());
+    let keeping = blocking(&**session.tasks(), TABLE_TASK, look).await?.map_err(CallError::Api)?;
+    if me.kind != ActorKind::Person && shown::leave_of(process, cx, KEEPING_ON_PC, (Some(&keeping.mark()), &[])).is_none() {
+        return Err(shown::changed());
     }
-    let maker = maker(&session, (me.id, me.kind));
+    let maker = maker(&*session, (me.id, me.kind));
     let everywhere = process.sessions();
     let work = move |stop: &Stop, tell: &dyn Fn(Permille<u16>)| {
         let shift = |clock| placement.shift(clock).map(|shift| shift.0);
         let written = keeping.write((&maker, &room), &shift, &mut going(stop, tell)).map_err(unfinished);
         // also after a stop: what was copied before it stays
-        everywhere.iter().for_each(|session| session.note(ChangeKind::Data));
+        everywhere.iter().for_each(|session| session.tell(ChangeKind::Data));
         written
     };
     start(&session, KEEPING, (me.id, None), work)
 }
 
-pub(crate) async fn take_from_pc(process: &Arc<Process>, cx: &CallContext, entries: Vec<DataRefOwned>, replace: bool) -> Reply<JobId> {
-    let (session, me) = (process.session(cx)?, caller(&process.actors, cx)?);
-    let (taking, scripts) = looked_at(process, cx, &session, me.kind, (entries, replace)).await?;
+pub(crate) async fn take_from_pc(
+    process: &Arc<impl DataHost>,
+    cx: &CallContext,
+    entries: Vec<DataRefOwned>,
+    replace: bool,
+) -> Reply<JobId> {
+    let (session, me) = (process.session_of(cx)?, caller(process.actors(), cx)?);
+    let (taking, scripts) = looked_at(&**process, cx, &*session, me.kind, (entries, replace)).await?;
     if !scripts.is_empty() {
         let put = ScriptsArea::new(process).take_in(cx, &scripts, replace).await;
         put.map_err(|error| error.map_api(script_error))?;
     }
     let room = Room {
-        keep: locked(&process.settings).settings_of(session.id).data.keep_free,
+        keep: locked(process.settings()).settings_of(session.id()).data.keep_free,
         free: {
             let of = Arc::clone(&session);
-            Arc::new(move || free(&of))
+            Arc::new(move || of.free())
         },
     };
-    let (maker, of) = (maker(&session, (me.id, me.kind)), Arc::clone(&session));
+    let (maker, of) = (maker(&*session, (me.id, me.kind)), Arc::clone(&session));
     let work = move |stop: &Stop, tell: &dyn Fn(Permille<u16>)| {
-        let listed = |path: &str| changed(&of, path);
+        let listed = |path: &str| changed(&*of, path);
         taking.write((&maker, &room), &listed, &mut going(stop, tell)).map_err(unfinished)
     };
     start(&session, TAKING, (me.id, None), work)
@@ -119,16 +125,16 @@ pub(crate) async fn take_from_pc(process: &Arc<Process>, cx: &CallContext, entri
 /// The `entries` on their way into the project of `session`, and the scripts among them. For a caller who is no person they take,
 /// with `replace`, the place of what the call was let run on alone.
 async fn looked_at(
-    process: &Process,
+    process: &impl DataHost,
     cx: &CallContext,
-    session: &Session,
+    session: &impl DataSession,
     kind: ActorKind,
     (entries, replace): (Vec<DataRefOwned>, bool),
 ) -> Reply<(TakingIn, Vec<Taken>)> {
     let places = needed(process)?;
     let store = Arc::clone(session.tapes().captures().store());
     // one that names no entry takes no place
-    let is_held = takes_places(kind, &entries, replace) && data_shown::is_held(process);
+    let is_held = takes_places(kind, &entries, replace) && shown::is_held(process);
     let look = move || {
         let (taking, scripts) = TakingIn::new(&places, &store, &entries, replace)?;
         let paths: Vec<&str> = entries.iter().map(|entry| entry.path.0.as_str()).collect();
@@ -136,10 +142,10 @@ async fn looked_at(
         let seen = is_held.then(|| Each::at(&store, &paths));
         Ok((taking.held_to(seen.clone()), scripts, seen.map(|seen| seen.mark)))
     };
-    let (taking, scripts, seen) = blocking(&*session.tasks, TABLE_TASK, look).await?.map_err(CallError::Api)?;
-    let is_let = |seen| data_shown::leave_of(process, cx, TAKING_FROM_PC, (Some(seen), &[])).is_some();
+    let (taking, scripts, seen) = blocking(&**session.tasks(), TABLE_TASK, look).await?.map_err(CallError::Api)?;
+    let is_let = |seen| shown::leave_of(process, cx, TAKING_FROM_PC, (Some(seen), &[])).is_some();
     if !seen.as_ref().is_none_or(is_let) {
-        return Err(data_shown::changed());
+        return Err(shown::changed());
     }
     let taken = |script| taken(script, is_held);
     let scripts = scripts.into_iter().map(taken).collect::<Result<Vec<_>, _>>().map_err(CallError::Api)?;

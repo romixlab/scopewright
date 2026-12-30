@@ -9,7 +9,7 @@ use ww_si::Bytes;
 
 /// A call's arguments as JSON text, for an approval, an act and the rules that look at them. They are read at the first
 /// look alone: a call that appends a thousand items runs without them ever being written out.
-pub(crate) struct Args<'r> {
+pub struct Args<'r> {
     resource: &'r Resource<'r>,
     read: OnceCell<ArgsText>,
 }
@@ -23,7 +23,8 @@ struct ArgsText {
 }
 
 impl<'r> Args<'r> {
-    pub(super) fn of(resource: &'r Resource<'r>) -> Self {
+    /// The arguments of the call of `resource`, not read yet.
+    pub fn of(resource: &'r Resource<'r>) -> Self {
         Self { resource, read: OnceCell::new() }
     }
 
@@ -32,7 +33,7 @@ impl<'r> Args<'r> {
     }
 
     /// The start of their text for the act of a call that is `bound`; another leaves none, so it stays empty.
-    pub(super) fn kept(&self, bound: bool) -> String {
+    pub fn kept(&self, bound: bool) -> String {
         if bound {
             clipped(self.text(), ARGS_TEXT_MAX)
         } else {
@@ -41,19 +42,19 @@ impl<'r> Args<'r> {
     }
 
     /// Whether anybody looked at them yet.
-    #[cfg(test)]
-    pub(super) fn is_read(&self) -> bool {
+    #[cfg(any(test, feature = "test-support"))]
+    pub fn is_read(&self) -> bool {
         self.read.get().is_some()
     }
 
     /// Their text; `None` where it does not show them whole.
-    pub(crate) fn whole(&self) -> Option<&str> {
+    pub fn whole(&self) -> Option<&str> {
         let read = self.read();
         (read.hidden == Bytes::new(0)).then_some(read.text.as_str())
     }
 
     /// Their text, however long; `None` where they cannot be read.
-    pub(crate) fn full(&self) -> Option<Cow<'_, str>> {
+    pub fn full(&self) -> Option<Cow<'_, str>> {
         let long = || self.resource.payload_text(usize::MAX).ok().flatten().map(|shown| Cow::Owned(shown.text));
         self.whole().map(Cow::Borrowed).or_else(long)
     }
