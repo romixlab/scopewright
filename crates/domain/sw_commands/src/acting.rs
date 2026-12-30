@@ -106,7 +106,7 @@ impl ByPath for Acting {
                 session.ended(project).await;
                 Err(denied(PROJECT_CLOSED))
             };
-            let asks = self.sent(&let_on, &to_device, path, op);
+            let asks = self.sent(let_on.as_deref(), &to_device, path, op);
             let answer = span
                 .in_future_with(or(asks, ends), |span, answer| {
                     marks::device_call_ended(span, answer.as_ref().err());
@@ -182,8 +182,8 @@ impl Acting {
 
     /// The answer to `op`, which was let run on `let_on`: what was let run on one module never reaches the next one in the
     /// slot.
-    async fn sent(&self, let_on: &Option<String>, cx: &CallContext, path: &[u32], op: PathOp) -> Result<PathAnswer, Error> {
-        if self.let_on() != *let_on {
+    async fn sent(&self, let_on: Option<&str>, cx: &CallContext, path: &[u32], op: PathOp) -> Result<PathAnswer, Error> {
+        if self.let_on().as_deref() != let_on {
             return Err(denied(MODULE_MOVED));
         }
         self.inner.request(cx, path, op).await

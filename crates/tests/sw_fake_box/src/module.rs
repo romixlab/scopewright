@@ -200,6 +200,10 @@ impl FakeModule {
     }
 
     /// The id of its item `name`, which is the item's path.
+    ///
+    /// # Panics
+    ///
+    /// When it has no such item.
     pub fn id(&self, name: &str) -> u32 {
         id_of(&self.by_path.api().expect("the module has a model"), name)
     }

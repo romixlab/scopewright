@@ -113,7 +113,9 @@ pub(super) async fn streaming<H: RecordHost>(process: &H, cx: &CallContext, role
                 continue;
             }
         };
-        gaps.iter().for_each(|gap| marks::no_streams(&entry, &gap.why));
+        for gap in &gaps {
+            marks::no_streams(&entry, &gap.why);
+        }
         let left_out = left_out.get().saturating_add(properties.get());
         if left_out > 0 {
             marks::properties_left_out(&entry, Count::new(left_out));
