@@ -8367,6 +8367,7 @@ dependencies = [
  "sw_imports",
  "sw_items",
  "sw_jobs",
+ "sw_layout_commands",
  "sw_layouts",
  "sw_layouts_api",
  "sw_library",

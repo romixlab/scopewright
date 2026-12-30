@@ -7,12 +7,12 @@ use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::Actors;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_api_types::SessionId;
 use sw_calls::Who;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_paths::Folders;
 use sw_session::{Editor, ItemError, Tapes};
-#[cfg(not(target_arch = "wasm32"))]
-use sw_api_types::SessionId;
 use sw_session_api::{SessionError, SpillWhy};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_host::lock::locked;

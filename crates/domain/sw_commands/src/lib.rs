@@ -55,8 +55,7 @@ mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
 mod lane_checks;
-#[path = "../../sw_layout_commands/src/layouts/mod.rs"]
-mod layouts;
+mod layout_host;
 mod level_choice;
 mod library_host;
 mod link_host;
@@ -70,11 +69,7 @@ mod open_refused;
 mod opened_elsewhere;
 mod opening;
 mod page_files;
-#[path = "../../sw_layout_commands/src/panel_lanes.rs"]
-mod panel_lanes;
 mod pictures_host;
-#[path = "../../sw_layout_commands/src/places.rs"]
-mod places;
 mod process;
 mod program_starts;
 mod programs;
@@ -101,6 +96,7 @@ mod session;
 mod settings;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 mod settled_tasks;
+mod show_target;
 mod similar;
 mod sound_host;
 mod source_names;
@@ -114,17 +110,11 @@ mod storing;
 mod suggest;
 mod tabs;
 mod threads_area;
-#[path = "../../sw_layout_commands/src/tiling/mod.rs"]
-mod tiling;
-#[path = "../../sw_layout_commands/src/tour.rs"]
-mod tour;
 mod undo_next;
 mod updates;
 mod view;
 mod window;
 mod working;
-#[path = "../../sw_layout_commands/src/xy.rs"]
-mod xy;
 
 pub use actors::ActorsArea;
 pub use areas::AreasArea;
@@ -142,12 +132,9 @@ pub use fake_report_desk::FakeReportDesk;
 #[cfg(feature = "test-support")]
 pub use fake_videographer::FakeVideographer;
 pub use gate::{BINDINGS_MAX, Gate};
-pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use memory::Limits;
 pub use notify::NoticeOf;
 pub use page_files::{PageFile, PageFiles};
-pub use panel_lanes::{PanelLaneLink, PanelLaneTold};
-pub use places::{Anchor, Placement, REVEALS_MAX, Reveal};
 pub use programs::{Joined, Newcomer, ProgramError, Programs};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
@@ -169,6 +156,10 @@ pub use sw_capture::Tick;
 pub use sw_entries::EditTold;
 pub use sw_jobs::Ended;
 pub use sw_jobs::bursts::PresetLeftOut;
+pub use sw_layout_commands::layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK};
+pub use sw_layout_commands::panel_lanes::{PanelLaneLink, PanelLaneTold};
+pub use sw_layout_commands::places::{Anchor, Placement, REVEALS_MAX, Reveal};
+pub use sw_layout_commands::xy::{XyViewLink, XyWanted};
 pub use sw_library::LibraryArea;
 pub use sw_links::{Followed, HandOver, HandOverError, LinkCard};
 pub use sw_looks::{Listening, Wake};
@@ -199,7 +190,6 @@ pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use working::{CallProject, WorkingProject};
-pub use xy::{XyViewLink, XyWanted};
 
 use process::Process;
 use state::{Common, Session};

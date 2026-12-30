@@ -1,13 +1,11 @@
 //! What the scripts that play started change of the view and the tiles (SCR-13): the caption with its Next button, the hand of
 //! the person that takes the view from them, and the tiles, put back once play left the last stretch.
 
-use crate::Commands;
-use crate::layouts;
-use crate::process::Process;
-use crate::state::Session;
+use crate::{LayoutHost, LayoutSession, layouts};
 use core::future::poll_fn;
 use std::sync::Arc;
 use sw_api_types::{ActorId, EntryRef, SessionId};
+use sw_recording::RecordedSession as _;
 use sw_session::{Mover, WaitNumber};
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
@@ -27,26 +25,18 @@ const WAIT_OVER: &str = "the wait for Next ended: the project closed, or the cal
 const HELD_OFF: &str =
     "the person moved the view or a tile by hand: a script that play started moves neither until play starts the next one";
 
-impl Commands {
-    /// Whether a script that play started may move the view of the shown session now: a hand of the person on it is then told
-    /// with `view.take_over`.
-    pub fn is_toured(&self) -> bool {
-        self.shown().view().is_toured()
-    }
-}
-
 /// Takes that the run of `actor` entered the stretch `entry` of `session`.
-pub(crate) fn began(process: &Process, session: &Session, entry: EntryRef, _actor: ActorId) {
-    let now = process.clock.now();
-    locked(&process.tiling).enter(session.id, entry, now);
+pub fn began<H: LayoutHost>(process: &H, session: &H::Session, entry: EntryRef, _actor: ActorId) {
+    let now = process.clock().now();
+    locked(process.tiling()).enter(session.id(), entry, now);
 }
 
 /// Takes that play left the stretch `entry` of `session`.
-pub(crate) fn ended(process: &Process, session: &Session, entry: EntryRef) {
-    let now = process.clock.now();
+pub fn ended<H: LayoutHost>(process: &H, session: &H::Session, entry: EntryRef) {
+    let now = process.clock().now();
     let (back, tiler) = {
-        let mut tiling = locked(&process.tiling);
-        (tiling.leave(session.id, entry, now), tiling.tiler.clone())
+        let mut tiling = locked(process.tiling());
+        (tiling.leave(session.id(), entry, now), tiling.tiler.clone())
     };
     let orders = match back {
         None => return,
@@ -62,31 +52,31 @@ pub(crate) fn ended(process: &Process, session: &Session, entry: EntryRef) {
             let _refused = shown.await;
         }
     };
-    if let Err(error) = process.tasks.spawn(TASK, Box::pin(work)) {
+    if let Err(error) = process.tasks().spawn(TASK, Box::pin(work)) {
         let why = error.to_string();
         logweaver_marks::warn!(name: "tour.tiles", "nobody waits for the tiles a tour put back: {why}", why: str = &why);
     }
 }
 
 /// The caption of `session` now.
-pub(crate) fn caption(session: &Session) -> Option<CaptionOwned> {
+pub fn caption<S: LayoutSession>(session: &S) -> Option<CaptionOwned> {
     session.view().caption()
 }
 
 /// Sets the caption of `session` as `by`.
-pub(crate) fn say(session: &Session, by: Mover, text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
+pub fn say<S: LayoutSession>(session: &S, by: Mover, text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
     session.view().say(by, text).map_err(CallError::Api)?;
     session.note(ChangeKind::View);
     Ok(())
 }
 
 /// A wait for Next, over once it drops: its call was stopped, or ended.
-struct Waits<'a> {
-    session: &'a Session,
+struct Waits<'a, S: LayoutSession> {
+    session: &'a S,
     number: WaitNumber,
 }
 
-impl Drop for Waits<'_> {
+impl<S: LayoutSession> Drop for Waits<'_, S> {
     fn drop(&mut self) {
         let is_ended = self.session.view().end_wait(self.number);
         if is_ended {
@@ -96,8 +86,8 @@ impl Drop for Waits<'_> {
 }
 
 /// Shows `text` in `session` as `by`, and waits until the person pressed Next.
-pub(crate) async fn wait_next(session: &Session, by: Mover, text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
-    let (now, project) = (session.clock.now(), session.key());
+pub async fn wait_next<S: LayoutSession>(session: &S, by: Mover, text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
+    let (now, project) = (session.clock().now(), session.key());
     let number = session.view().wait(by, text, now).map_err(CallError::Api)?;
     let number = number.ok_or_else(|| Error::unavailable(WAITS_ALREADY))?;
     let waits = Waits { session, number };
@@ -115,8 +105,8 @@ pub(crate) async fn wait_next(session: &Session, by: Mover, text: MaxLen<String,
 }
 
 /// Presses Next in `session`; without a wait nothing happens.
-pub(crate) fn next(session: &Session) {
-    let now = session.clock.now();
+pub fn next<S: LayoutSession>(session: &S) {
+    let now = session.clock().now();
     let is_pressed = session.view().press_next(now);
     if is_pressed {
         session.note(ChangeKind::View);
@@ -124,7 +114,7 @@ pub(crate) fn next(session: &Session) {
 }
 
 /// The person moved the view of `session` by hand: the scripts that play started leave it to them.
-pub(crate) fn take_over(session: &Session) {
+pub fn take_over<S: LayoutSession>(session: &S) {
     let is_taken = session.view().take_over();
     if is_taken {
         session.publish_presence();
@@ -133,10 +123,10 @@ pub(crate) fn take_over(session: &Session) {
 }
 
 /// The person moved a tile of project `session` by hand.
-pub(crate) fn hand_on(process: &Process, session: SessionId) {
-    let session = process.with_sessions(|sessions| sessions.get(session).cloned());
+pub(crate) fn hand_on<H: LayoutHost>(process: &H, session: SessionId) {
+    let session = process.session_by_id(session);
     if let Some(session) = session {
-        take_over(&session);
+        take_over(&*session);
     }
 }
 
@@ -145,8 +135,8 @@ pub(crate) fn hand_on(process: &Process, session: SessionId) {
 /// # Errors
 ///
 /// The person's hand is on the view.
-pub(crate) async fn may_arrange(process: &Process, cx: &CallContext, actor: ActorId) -> Result<bool, Error> {
-    let session = process.session(cx)?;
+pub(crate) async fn may_arrange<H: LayoutHost>(process: &H, cx: &CallContext, actor: ActorId) -> Result<bool, Error> {
+    let session = process.session_of(cx)?;
     let (is_led, is_held_off) = {
         let view = session.view();
         (view.is_led(actor), view.is_held_off(actor))
@@ -155,17 +145,17 @@ pub(crate) async fn may_arrange(process: &Process, cx: &CallContext, actor: Acto
         return Err(Error::unavailable(HELD_OFF));
     }
     if is_led {
-        tiles_are_back(process, session.id).await;
+        tiles_are_back(process, session.id()).await;
     }
     Ok(is_led)
 }
 
 /// Waits until the tiles that a stretch of project `session` changed are back, or the time for it passed.
-async fn tiles_are_back(process: &Process, session: SessionId) {
+async fn tiles_are_back<H: LayoutHost>(process: &H, session: SessionId) {
     loop {
         let (until, news) = {
-            let mut tiling = locked(&process.tiling);
-            let Some(until) = tiling.goes_back(session, process.clock.now()) else {
+            let mut tiling = locked(process.tiling());
+            let Some(until) = tiling.goes_back(session, process.clock().now()) else {
                 return;
             };
             (until, tiling.news())
@@ -176,7 +166,7 @@ async fn tiles_are_back(process: &Process, session: SessionId) {
                 core::future::pending::<()>().await;
             }
         };
-        futures_lite::future::or(told, process.clock.sleep_until(until)).await;
+        futures_lite::future::or(told, process.clock().sleep_until(until)).await;
     }
 }
 
@@ -186,16 +176,16 @@ async fn tiles_are_back(process: &Process, session: SessionId) {
 /// # Errors
 ///
 /// The person's hand is on the view, or the window did not say in time how it is arranged.
-pub(crate) async fn before_load(process: &Arc<Process>, cx: &CallContext, actor: ActorId) -> Result<(), Error> {
-    let is_led = may_arrange(process, cx, actor).await?;
-    let session = process.session(cx)?.id;
-    let is_toured = is_led && locked(&process.tiling).is_toured(session);
+pub(crate) async fn before_load<H: LayoutHost>(process: &Arc<H>, cx: &CallContext, actor: ActorId) -> Result<(), Error> {
+    let is_led = may_arrange(&**process, cx, actor).await?;
+    let session = process.session_of(cx)?.id();
+    let is_toured = is_led && locked(process.tiling()).is_toured(session);
     if !is_toured {
         return Ok(());
     }
     if let Some(before) = layouts::put_back(process).await? {
-        let now = process.clock.now();
-        locked(&process.tiling).load_toured(session, before, now);
+        let now = process.clock().now();
+        locked(process.tiling()).load_toured(session, before, now);
     }
     Ok(())
 }

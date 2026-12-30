@@ -12,7 +12,6 @@ use crate::reaching::{self, Asks, CLOSING};
 use crate::read_only;
 use crate::sending;
 use crate::state::Session;
-use crate::tiling;
 use crate::working as works;
 use serde_json::Value;
 use std::sync::Arc;
@@ -20,6 +19,7 @@ use sw_actors::{ArgsShown as _, Call, Connection, Device, Named, ProjectKey, Rig
 use sw_api_types::{ActorId, ActorKind, Authority, Effects, OutcomeOwned, SessionTime};
 use sw_calls::is_a_person;
 use sw_data_commands as data;
+use sw_layout_commands::tiling;
 use sw_script_api::ScriptRunId;
 use sw_session_host::lock::locked;
 use sw_tree::slots::Loaded;
@@ -589,7 +589,7 @@ pub(crate) fn let_on(key: Option<&str>, slot: &MountPresenceOwned) -> Option<Str
 
 /// Whether the call of `resource` at `path` with `args` asks the person even where the policy allows it.
 fn asks(process: &Process, cx: &CallContext, (resource, path, args): (&Resource<'_>, &str, &Args<'_>)) -> Asks {
-    match tiling::is_checked(path) {
+    match sw_tiling::is_checked(path) {
         true if tiling::asks(process, cx, (path, &payload(resource, true))) => Asks::EachTime,
         true => Asks::No,
         false => reaching::asks(process, cx, (path, args)),

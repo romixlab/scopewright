@@ -12,7 +12,6 @@
 //! scenes then lie at the loop's times, so each is recorded while its script shows it, and the XY view opens in its stretch.
 //! A script writes them then ([crate::demo_fill]), which comes along too; without a language for scripts [write] does.
 
-use crate::layouts::LayoutsArea;
 use crate::opening;
 use crate::process::Process;
 use crate::state::Session;
@@ -22,6 +21,7 @@ use sw_api_types::{ActorId, ActorKind, RunId, SeriesChannel, SessionId, SessionT
 use sw_demo::{Take, TourPart, TourStretch, Written};
 use sw_items::project_script::{ScriptPurpose, StoredScriptOwned};
 use sw_items::script_entry::{EntryPasses, EntryRuns, EntryWays, ScriptEntryOwned};
+use sw_layout_commands::layouts::LayoutsArea;
 use sw_layouts_api::LayoutError;
 use sw_script::shipped::{self, Shipped};
 use sw_script::store::Name;

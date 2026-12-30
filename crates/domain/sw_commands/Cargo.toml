@@ -19,6 +19,8 @@ test-support = ["sw_data_commands/test-support", "sw_tiling/test-support", "sw_e
 sw_calls = { workspace = true }
 # the data area (DATA-1)
 sw_data_commands = { workspace = true }
+# the layouts area (PLAT-9)
+sw_layout_commands = { workspace = true }
 # sound files taken into a session (FILE-2)
 sw_sound_commands = { workspace = true }
 # the settings of the export modules, by layer (FILE-15)

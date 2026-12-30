@@ -4,12 +4,12 @@ use crate::Commands;
 use crate::actors::ActorsArea;
 use crate::areas::AreasArea;
 use crate::capture::CaptureArea;
-use crate::layouts::LayoutsArea;
 use crate::reports::ReportsArea;
 use crate::session::SessionArea;
 use crate::updates::UpdatesArea;
 use crate::view::ViewArea;
 use std::sync::Arc;
+use sw_layout_commands::layouts::LayoutsArea;
 use sw_library::LibraryArea;
 use sw_pictures::PictureArea;
 use sw_recording::firmware::FirmwareArea;
@@ -26,7 +26,7 @@ impl sw_api::Scopewright for Commands {
     type Capture<'a> = CaptureArea<'a>;
     type Hub<'a> = HubArea<'a, crate::process::Process>;
     type View<'a> = ViewArea<'a>;
-    type Layouts<'a> = LayoutsArea<'a>;
+    type Layouts<'a> = LayoutsArea<'a, crate::process::Process>;
     type Library<'a> = LibraryArea<'a, crate::process::Process>;
     type Actors<'a> = ActorsArea<'a>;
     type Updates<'a> = UpdatesArea<'a>;
@@ -54,7 +54,7 @@ impl sw_api::Scopewright for Commands {
         ViewArea::new(&self.process)
     }
 
-    fn layouts(&self) -> LayoutsArea<'_> {
+    fn layouts(&self) -> LayoutsArea<'_, crate::process::Process> {
         LayoutsArea::new(&self.process)
     }
 

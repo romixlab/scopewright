@@ -45,7 +45,7 @@ code:
   - crates/domain/sw_session/src/layout.rs
   - crates/product/scopewright/src/own_layout.rs
   - crates/product/scopewright/src/own_tabs.rs
-  - crates/domain/sw_commands/src/layouts.rs
+  - crates/domain/sw_layout_commands/src/layouts/mod.rs
   - crates/product/scopewright/src/app/opened.rs
   - crates/domain/sw_session/src/tape_tests.rs
   - crates/domain/sw_session/src/items/tests.rs
@@ -237,7 +237,7 @@ time or by a marker (`sw_session`).
   another project stays out. A layout saved by 0.35 or older is read in its form, with its splits
   (`arrange::of_this_version`).
 - Done: an opened project is laid out as it was saved, in the main window or its own; other projects' tiles stay. The
-  main window's only project opens its window's tiles there (`sw_commands/src/layouts.rs`,
+  main window's only project opens its window's tiles there (`sw_layout_commands/src/layouts/mod.rs`,
   `scopewright/src/app/opened.rs`). Tests: `sw_commands_tests/tests/it/layouts.rs`,
   `scopewright/tests/it/project_layout.rs` and `desks.rs`, on projects 0.35.0 wrote (`tests/fixtures/`).
 - Done: a project keeps its timeline's layout as a user item: the lanes' order, groups and sizes as the person left

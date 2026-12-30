@@ -1,4 +1,4 @@
-//! `layouts.panel_lanes`, `layouts.set_panel_lane` and `view.show_target` (TL-379): the small lanes of the open panels.
+//! `layouts.panel_lanes` and `layouts.set_panel_lane` (TL-379): the small lanes of the open panels.
 //!
 //! A panel holds a [PanelLaneLink] for each of its lanes and tells there what the lane shows. A command leaves the look it
 //! wants with the link, and the panel takes that before its next frame and keeps it with the layout.
@@ -7,26 +7,22 @@
 //! its own project only.
 //!
 //! A lane draws live values, which are not recorded. Whether its moment can be shown on the timeline is looked up in the
-//! runs of the project ([Commands::recorded_at]).
+//! runs of the project ([run_at]).
 
-use crate::Commands;
-use crate::process::Process;
-use crate::state::Session;
+use crate::{LayoutHost, LayoutSession};
 use core::num::NonZeroUsize;
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::{Connection, ProjectKey};
-use sw_api_types::{LookupError, RunId, SourceRefOwned, TargetOwned, TileNumber, TimeRange, TrackId, TrackRef};
+use sw_api_types::{RunId, TileNumber, TimeRange, TrackId};
 use sw_capture::eventfull_store::{HoleWhy, Refused, Store, StoreError, TimelineTrack, describe};
 use sw_capture::{Captures, Tick, TickSpan, Ticks};
 use sw_layouts_api::{LayoutError, PANEL_LANE_SPAN_MAX, PANEL_LANES_MAX, PanelLaneLook, PanelLaneOwned, PanelLaneScale};
-use sw_links::LinkHost as _;
-use sw_session::{Mover, View};
+use sw_recording::RecordedSession as _;
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::invalid;
 use sw_session_host::lock::locked;
-use sw_view_api::ViewError;
 use wire_weaver::CallContext;
-use wire_weaver::call::{CallError, Error};
+use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 
 /// One item is read to learn whether a stretch holds any.
@@ -85,7 +81,7 @@ impl PanelLaneLink {
 
 /// The small lanes of the open panels, in the order they opened.
 #[derive(Default)]
-pub(crate) struct PanelLanes {
+pub struct PanelLanes {
     open: Vec<OpenLane>,
 }
 
@@ -98,44 +94,44 @@ struct OpenLane {
     project: Option<ProjectKey>,
 }
 
-impl Commands {
-    /// Makes a small lane known to the commands for as long as its panel holds the link. The lane is of the project this
-    /// handle shows, now and later.
-    pub fn panel_lane(&self) -> Arc<PanelLaneLink> {
-        let mut lanes = locked(&self.process.panel_lanes);
+impl PanelLanes {
+    /// Makes a small lane known for as long as its panel holds the link: one of the window on `caller`, of `project` where the
+    /// panel stays on one.
+    pub fn open(&mut self, (caller, project): (Connection, Option<ProjectKey>)) -> Arc<PanelLaneLink> {
         let link = Arc::new(PanelLaneLink::default());
-        lanes.open.retain(|lane| lane.link.strong_count() > 0);
-        lanes.open.push(OpenLane {
-            link: Arc::downgrade(&link),
-            caller: self.caller,
-            project: self.project,
-        });
+        self.open.retain(|lane| lane.link.strong_count() > 0);
+        self.open.push(OpenLane { link: Arc::downgrade(&link), caller, project });
         link
-    }
-
-    /// Where the project this handle reads has `track` recorded at `at` of its session's time, a running recording
-    /// included; `None` where it has not: before the first value, in a gap, between two recordings, and where the project
-    /// does not read. A value holds until the next one.
-    pub fn recorded_at(&self, track: TrackId, at: Tick) -> Option<TrackRef> {
-        let session = self.shown();
-        let run = Shown::of(&session, track).and_then(|shown| shown.run_at(at)).ok().flatten()?;
-        // the runs of a compared project are none of this one
-        let is_own = session.tapes().run(run).is_some();
-        is_own.then_some(TrackRef { run, track })
     }
 }
 
+/// The run of the project in `session` whose value of `track` shows at `at` of its session's time, a running recording
+/// included; `None` where none has one: before the first value, in a gap and between two recordings.
+///
+/// # Errors
+///
+/// When the project does not read.
+pub fn run_at<S: LayoutSession>(session: &S, track: TrackId, at: Tick) -> Result<Option<RunId>, StoreError> {
+    Shown::of(session, track)?.run_at(at)
+}
+
+/// Whether a value of `track` of the project in `session` stands or holds anywhere in `range` of its session's time.
+///
+/// # Errors
+///
+/// When the project does not read.
+pub fn holds<S: LayoutSession>(session: &S, track: TrackId, range: TimeRange) -> Result<bool, StoreError> {
+    Shown::of(session, track)?.holds(range)
+}
+
 /// The lanes of the project of `session`, in the order they opened.
-fn open(process: &Arc<Process>, session: &Session) -> Vec<Arc<PanelLaneLink>> {
-    let lanes: Vec<_> = locked(&process.panel_lanes)
+fn open<H: LayoutHost>(process: &Arc<H>, session: &H::Session) -> Vec<Arc<PanelLaneLink>> {
+    let lanes: Vec<_> = locked(process.panel_lanes())
         .open
         .iter()
         .filter_map(|lane| Some((lane.link.upgrade()?, lane.caller, lane.project)))
         .collect();
-    let is_here = |caller, project| {
-        let panel = Commands { process: Arc::clone(process), caller, project };
-        panel.shown().id == session.id
-    };
+    let is_here = |caller, project| process.shown_on(caller, project).id() == session.id();
     lanes
         .into_iter()
         .filter(|(_, caller, project)| is_here(*caller, *project))
@@ -144,11 +140,11 @@ fn open(process: &Arc<Process>, session: &Session) -> Vec<Arc<PanelLaneLink>> {
 }
 
 /// What each drawn lane of the project the call of `cx` is for shows: by tile, those of a tile in the order they opened.
-pub(crate) fn list(
-    process: &Arc<Process>,
+pub(crate) fn list<H: LayoutHost>(
+    process: &Arc<H>,
     cx: &CallContext,
 ) -> Result<MaxLen<Vec<PanelLaneOwned>, PANEL_LANES_MAX>, CallError<LayoutError>> {
-    let session = process.session(cx)?;
+    let session = process.session_of(cx)?;
     let lanes = open(process, &session).into_iter();
     let mut told: Vec<_> = lanes.filter_map(|lane| locked(&lane.told).clone()).collect();
     // stable: the lanes of a tile keep their order
@@ -158,8 +154,8 @@ pub(crate) fn list(
 }
 
 /// Wants `look` of the lane `name` of the panel in `tile`, one of the project the call of `cx` is for.
-pub(crate) fn set(
-    process: &Arc<Process>,
+pub(crate) fn set<H: LayoutHost>(
+    process: &Arc<H>,
     cx: &CallContext,
     (tile, name): (TileNumber, &str),
     look: PanelLaneLook,
@@ -173,64 +169,12 @@ pub(crate) fn set(
     if look.span > PANEL_LANE_SPAN_MAX {
         return Err(CallError::Api(LayoutError::PanelLaneSpan));
     }
-    let session = process.session(cx)?;
+    let session = process.session_of(cx)?;
     let lane = open(process, &session).into_iter().find(|lane| lane.is(tile, name));
     let lane = lane.ok_or(CallError::Api(LayoutError::UnknownPanelLane))?;
     lane.want(look);
     process.note(ChangeKind::Layout);
     Ok(())
-}
-
-/// Selects and shows `target` of the caller's session, as `by`, as a click on a link to it does.
-///
-/// # Errors
-///
-/// [ViewError::NotRecorded] for a moment or a stretch of a track of the project that holds nothing then.
-pub(crate) fn show_target(process: &Process, cx: &CallContext, by: Mover, target: &TargetOwned) -> Result<(), CallError<ViewError>> {
-    let session = process.session(cx)?;
-    if let TargetOwned::Source(source) = target {
-        return show_source(process, cx, (&session, by), source);
-    }
-    if let TargetOwned::Range(range) | TargetOwned::Stretch { range, .. } = target
-        && range.end < range.start
-    {
-        return Err(invalid(0, "the range ends before it starts"));
-    }
-    if let TargetOwned::Stretch { track, range } = target
-        && is_known(&session, *track)
-    {
-        let holds = Shown::of(&session, track.track).and_then(|shown| shown.holds(*range));
-        if !holds.map_err(|error| Error::internal(error.to_string()))? {
-            return Err(CallError::Api(ViewError::NotRecorded));
-        }
-    }
-    sw_links::show_target(process, session.id, by, target)
-}
-
-/// Opens the view of the device of `source`, or brings the open one to the front, as `by`.
-fn show_source(
-    process: &Process,
-    cx: &CallContext,
-    (session, by): (&Session, Mover),
-    source: &SourceRefOwned,
-) -> Result<(), CallError<ViewError>> {
-    if !process.knows_role(source.role.0.as_str()) {
-        return Err(CallError::Api(ViewError::Lookup { lookup: LookupError::UnknownSource }));
-    }
-    // It moves what the person sees: the same leave as a selection, which stays as it is.
-    let may = |view: &mut View| view.select(by, view.get().selection.clone());
-    session.change_view(may).map_err(CallError::Api)?;
-    process.open_device(cx, source.role.clone())
-}
-
-/// Whether `track` is one of a run on the tapes of `session`. The look-up of the target says what another one lacks, and
-/// finds those of a compared project.
-fn is_known(session: &Session, track: TrackRef) -> bool {
-    let tapes = session.tapes();
-    let store = Arc::clone(tapes.captures().store());
-    let is_own = tapes.run(track.run).is_some();
-    drop(tapes);
-    is_own && store.described(track.run).is_ok_and(|run| run.track_by_id(track.track).is_some())
 }
 
 /// A track as the timeline of a project shows it: its recordings, the later over the earlier.
@@ -244,12 +188,12 @@ struct Shown {
 }
 
 impl Shown {
-    fn of(session: &Session, track: TrackId) -> Result<Self, StoreError> {
+    fn of<S: LayoutSession>(session: &S, track: TrackId) -> Result<Self, StoreError> {
         let captures: Captures = session.tapes().captures().clone();
         let store = Arc::clone(captures.store());
         let lane = store.timeline()?.track(track)?;
         let shift = lane.clock.and_then(|clock| captures.placement().shift(clock)).unwrap_or(Ticks(0));
-        let now = on_lane(Tick(session.clock.now().raw()), shift);
+        let now = on_lane(Tick(session.clock().now().raw()), shift);
         Ok(Self { store, lane, shift, now })
     }
 

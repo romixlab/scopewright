@@ -221,11 +221,11 @@ impl TrackHost for Process {
     }
 
     fn tour_began(&self, session: &Session, entry: EntryRef, actor: ActorId) {
-        crate::tour::began(self, session, entry, actor);
+        sw_layout_commands::tour::began(self, session, entry, actor);
     }
 
     fn tour_ended(&self, session: &Session, entry: EntryRef) {
-        crate::tour::ended(self, session, entry);
+        sw_layout_commands::tour::ended(self, session, entry);
     }
 
     fn cursor(&self, session: &Session) -> Option<SessionTime> {
@@ -266,7 +266,7 @@ impl Commands {
 
     /// The caption under the timeline of the shown session (SCR-13).
     pub fn caption_shown(&self) -> Option<CaptionOwned> {
-        crate::tour::caption(&self.shown())
+        sw_layout_commands::tour::caption(&*self.shown())
     }
 
     /// The programs of the shown session, by name, as of its last command, edit or opening.
