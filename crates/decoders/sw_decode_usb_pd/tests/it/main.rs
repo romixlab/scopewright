@@ -4,6 +4,7 @@ mod broken;
 mod corpus;
 mod fuzzed;
 mod lists;
+mod lockfile;
 mod parts;
 mod receipts;
 mod requests;
