@@ -186,13 +186,11 @@ impl Table {
     }
 
     /// Notes that the commands of the slot of a device at `at` are those of the API with `hash`.
-    // spirit-level: allow(exact-units-plain-number) the index of the generated devices[] array, a plain u32 on the wire
     pub(crate) fn note_loaded(&mut self, at: u32, hash: Vec<u8>) {
         self.loaded.insert(at, hash);
     }
 
     /// The hash of the API whose commands this table has for the slot at `at`; `None` for a device itself.
-    // spirit-level: allow(exact-units-plain-number) the index of the generated devices[] array, a plain u32 on the wire
     pub(crate) fn loaded(&self, at: u32) -> Option<&[u8]> {
         self.loaded.get(&at).map(Vec::as_slice)
     }

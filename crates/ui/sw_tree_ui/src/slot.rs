@@ -20,7 +20,6 @@ use ww_si::Count;
 use ww_si::units::Item;
 
 /// Most changes of one slot taken in a frame; the rest come in the next one.
-// spirit-level: allow(exact-units-plain-number) a bound on the turns of a loop over the changes that came
 const CHANGES_PER_FRAME_MAX: usize = 32;
 
 /// The slots of the device the view shows.
