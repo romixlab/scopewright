@@ -86,11 +86,16 @@ fn parts(band: &FittedBand, place: Place, across: &ColumnOwned) -> Vec<FigureOwn
     parts.into_iter().filter_map(part).collect()
 }
 
-/// The areas and the heights of the bands, each over those of the reference.
-fn ratios(fit: &Fit, own: &FitSettingsOwned) -> Vec<FigureOwned> {
+/// The place of the band that ratios and correlations are given over: the one asked for, else the highest. None without bands.
+pub(super) fn reference(fit: &Fit, own: &FitSettingsOwned) -> Option<usize> {
     let height = |band: &FittedBand| band.get(Role::Height).map_or(0.0, |height| height.value.abs());
     let highest = || (0..fit.bands.len()).max_by(|a, b| height(&fit.bands[*a]).total_cmp(&height(&fit.bands[*b])));
-    let Some(b) = own.reference.map(|band| usize::from(band.get()) - 1).or_else(highest) else {
+    own.reference.map(|band| usize::from(band.get()) - 1).or_else(highest)
+}
+
+/// The areas and the heights of the bands, each over those of the reference.
+fn ratios(fit: &Fit, own: &FitSettingsOwned) -> Vec<FigureOwned> {
+    let Some(b) = reference(fit, own) else {
         return Vec::new();
     };
     let mut ratios = Vec::new();
