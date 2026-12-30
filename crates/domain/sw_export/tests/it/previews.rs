@@ -4,7 +4,7 @@ use crate::{Bench, RATE, SAMPLES, chosen, frames, levels, on, previewed, write};
 use sw_capture::Captures;
 use sw_describe::Describers;
 use sw_export::{Chosen, open};
-use sw_session_api::{EXPORT_WAVE_POINTS_MAX, ExportPreviewOwned, ExportShown, ExportWhatOwned, SeriesExportOwned};
+use sw_exports_api::{EXPORT_WAVE_POINTS_MAX, ExportPreviewOwned, ExportShown, ExportWhatOwned, SeriesExportOwned};
 use ww_api::prelude::MaxLen;
 
 /// The file `format` writes of `what`.

@@ -3,7 +3,7 @@
 use crate::{OpenError, Opened, Origin, datasets, frames, items, levels, series, spectrogram, spectrum};
 use sw_capture::Captures;
 use sw_describe::Describers;
-use sw_session_api::{ExportRefused, ExportWhatOwned};
+use sw_exports_api::{ExportRefused, ExportWhatOwned};
 
 /// Whether `what` can be exported from `captures`, as far as that is known without reading the data: a quick check before
 /// a job starts.

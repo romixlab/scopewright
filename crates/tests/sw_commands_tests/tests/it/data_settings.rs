@@ -9,7 +9,8 @@ use sw_api::sw_data_api::{
 };
 use sw_capture::{Actor, ActorId};
 use sw_data::settings;
-use sw_session_api::{Exports as _, History as _, Project as _, ProjectPathOwned, Session as _};
+use sw_exports_api::Exports as _;
+use sw_session_api::{History as _, Project as _, ProjectPathOwned, Session as _};
 use wire_weaver::CallContext;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;

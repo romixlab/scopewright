@@ -2,7 +2,7 @@
 
 use egui::Vec2;
 use eventfull_export_picture::PictureFact;
-use sw_api::sw_session_api::{ExportKind, ExportWhatOwned, TableExportOwned};
+use sw_api::sw_exports_api::{ExportKind, ExportWhatOwned, TableExportOwned};
 use sw_api_types::{DataPathOwned, SessionTime, TimeRange, TrackId, TrackPair};
 
 /// What a view offers to export.

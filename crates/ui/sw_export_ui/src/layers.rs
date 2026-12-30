@@ -1,6 +1,6 @@
 //! The layers of settings under those of an export: what a project, the program and the modules say.
 
-use sw_api::sw_session_api::ExportDefaultsOwned;
+use sw_api::sw_exports_api::ExportDefaultsOwned;
 use sw_module_form::Groups;
 
 /// The layers under those of an export.

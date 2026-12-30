@@ -7,7 +7,7 @@ use sw_capture::{Captures, SeriesTrack, Tick, TickSpan, TrackHints};
 use sw_describe::Describers;
 use sw_export::api::{DataOwned, ShapeOwned, Stored, TrackOwned, ValuesOwned};
 use sw_export::{OpenError, Opened, open};
-use sw_session_api::{ExportRefused, ExportWhatOwned, SeriesExportOwned};
+use sw_exports_api::{ExportRefused, ExportWhatOwned, SeriesExportOwned};
 use ww_api::prelude::MaxLen;
 use ww_si::exact_units::Index;
 use ww_si::{Magnitude, Nanos};

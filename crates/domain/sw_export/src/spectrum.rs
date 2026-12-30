@@ -8,7 +8,8 @@ use eventfull_store::Store;
 use eventfull_time::{Tick, TickSpan};
 use sw_api_types::RunId;
 use sw_capture::Captures;
-use sw_session_api::{ExportRefused, FFT_MAX, FFT_MIN, SpectrumExportOwned, SpectrumWindow};
+use sw_exports_api::{ExportRefused, SpectrumExportOwned};
+use sw_session_api::{FFT_MAX, FFT_MIN, SpectrumWindow};
 use sw_sound::{SoundError, Spectrum, SpectrumSettings, WindowKind};
 
 /// All of the session's time. Half of the clock's range each way, so a shift between two clocks stays in it.

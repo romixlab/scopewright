@@ -11,7 +11,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api::sw_api_types::ww_si::Nanos;
 use sw_api::sw_api_types::{RunId, SessionTime, TimeRange, TrackId, TrackRef};
-use sw_api::sw_session_api::{
+use sw_api::sw_exports_api::{
     ExportKind, ExportRefused, ExportWhatOwned, FramesExportOwned, ItemsExport, LevelsExportOwned, SeriesExportOwned, SpectrogramExport,
 };
 use sw_capture::{Captures, SessionClock, Tick};
@@ -269,7 +269,7 @@ fn modules() -> Result<Modules, ExitError> {
 /// What `track` can be exported as.
 fn offers(modules: &Modules, captures: &Captures, track: TrackId) -> Vec<Offer> {
     let offers = sw_export::offers(modules, captures, track);
-    let offer = |offer: &sw_api::sw_session_api::ExportOfferOwned| Offer {
+    let offer = |offer: &sw_api::sw_exports_api::ExportOfferOwned| Offer {
         kind: match offer.kind {
             ExportKind::Series => Some(Kind::Series),
             ExportKind::Items => Some(Kind::Items),
@@ -301,7 +301,7 @@ pub(super) fn names(file: &Path) -> Result<Vec<String>, ExitError> {
 /// The formats, each with what it is called.
 pub(super) fn formats() -> Result<Vec<(String, String)>, ExitError> {
     let formats = modules()?.formats();
-    let format = |format: &sw_api::sw_session_api::ExportFormatOwned| {
+    let format = |format: &sw_api::sw_exports_api::ExportFormatOwned| {
         let id = super::wanted::short(&format.id).to_owned();
         (id, format.says_label.to_string())
     };

@@ -765,6 +765,45 @@
       "description": "Why a spot of a picture is blanked.",
       "title": "BlankedWhy"
     },
+    "CompareError": {
+      "oneOf": [
+        {
+          "const": "TooFew",
+          "description": "A comparison takes two projects or more, each once."
+        },
+        {
+          "const": "NotComparison",
+          "description": "The session is no comparison."
+        },
+        {
+          "const": "Nested",
+          "description": "A comparison compares projects, not comparisons."
+        },
+        {
+          "const": "SharedClock",
+          "description": "Two of the projects count one clock: one is a copy of the other, or both were saved before sessions had clocks of their own."
+        },
+        {
+          "const": "NoMarker",
+          "description": "A project has no marker among those named, or two markers are of one project."
+        },
+        {
+          "const": "NoFit",
+          "description": "The tracks have fewer than two events each to pair, or are of one project."
+        },
+        {
+          "const": "NotLayout",
+          "description": "The layout is no eventfull layout the app reads."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a comparison could not be made or changed.",
+      "title": "CompareError"
+    },
     "ContextCells": {
       "type": "object",
       "properties": {
@@ -1081,6 +1120,194 @@
       "description": "One entry, on a run's facts track or on the project track.",
       "title": "EntryRef"
     },
+    "ExportRefused": {
+      "oneOf": [
+        {
+          "const": "UnknownFormat",
+          "description": "No such format: `session.exports.formats` lists them."
+        },
+        {
+          "const": "UnknownKind",
+          "description": "This version does not know what is to be exported."
+        },
+        {
+          "const": "Settings",
+          "description": "The settings are no JSON object of settings groups, or one is too long."
+        },
+        {
+          "const": "Unfit",
+          "description": "The format does not write this with these settings: `session.exports.preview` says why."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Fft": {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": "string",
+                  "description": "The fewest. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+                  "x-quantity": "fixed",
+                  "x-unit": "sample",
+                  "x-storage": "u32"
+                },
+                "max": {
+                  "type": "string",
+                  "description": "The most. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+                  "x-quantity": "fixed",
+                  "x-unit": "sample",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "min",
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Fft"
+          ],
+          "additionalProperties": false,
+          "description": "An FFT has a power of two of points, from {min} to {max}."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "TooShort": {
+              "type": "object",
+              "properties": {
+                "min": {
+                  "type": "string",
+                  "description": "The fewest samples. A quantity of Sample, written as text with its unit: `5 sample`, in whole sample (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as sample.",
+                  "x-quantity": "fixed",
+                  "x-unit": "sample",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "min"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TooShort"
+          ],
+          "additionalProperties": false,
+          "description": "The span holds too little of the series for a spectrum: {min} samples in a row at least."
+        },
+        {
+          "const": "MixedRates",
+          "description": "The runs in the span have different sample rates, or one real samples and another complex: take a span of one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoChannel": {
+              "type": "object",
+              "properties": {
+                "channel": {
+                  "type": "string",
+                  "description": "The channel asked for, counted from 0. A position in a table, counted from 0, written as text with its unit: `1 channel` (from 0 to 65535). a plain number is taken in its unit",
+                  "x-quantity": "count",
+                  "x-unit": "channel"
+                }
+              },
+              "required": [
+                "channel"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoChannel"
+          ],
+          "additionalProperties": false,
+          "description": "The series has no channel {channel}."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "TextTooLong": {
+              "type": "object",
+              "properties": {
+                "max": {
+                  "type": "string",
+                  "description": "The most. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TextTooLong"
+          ],
+          "additionalProperties": false,
+          "description": "The text takes more than {max}: export it to a file."
+        },
+        {
+          "const": "WrongFormat",
+          "description": "The format does not hold what is exported: `session.exports.offers` lists what goes with what."
+        },
+        {
+          "const": "WrongTrack",
+          "description": "No track is named, or one is not of the kind this export takes."
+        },
+        {
+          "const": "NoTable",
+          "description": "The project has no table at this path: `data.list` lists its tables. A grid and a file are none."
+        },
+        {
+          "const": "TableUnread",
+          "description": "The table does not read: `data.describe` tells more of it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "TooWide": {
+              "type": "object",
+              "properties": {
+                "max": {
+                  "type": "string",
+                  "description": "The most. A quantity of Entry, written as text with its unit: `5 entry`, in whole entry (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as entry.",
+                  "x-quantity": "fixed",
+                  "x-unit": "entry",
+                  "x-storage": "u32"
+                }
+              },
+              "required": [
+                "max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "TooWide"
+          ],
+          "additionalProperties": false,
+          "description": "The table has more than {max} columns."
+        },
+        {
+          "const": "NoFindings",
+          "description": "No recipe of steps made this table, or its steps found no number."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why an export was refused.",
+      "title": "ExportRefused"
+    },
     "Face": {
       "oneOf": [
         {
@@ -1144,6 +1371,12 @@
       "additionalProperties": false,
       "description": "One entry of a run's facts track: its place among the run's [Entry] records in track order, from 0.",
       "title": "FactRef"
+    },
+    "FilePath": {
+      "type": "string",
+      "maxLength": 1024,
+      "description": "The path of a file to open into the session, such as a sound file; native only, the web build answers `Unsupported`. At most 1024 bytes of UTF-8.",
+      "title": "FilePath"
     },
     "Grant": {
       "type": "object",
@@ -1387,6 +1620,13 @@
       "additionalProperties": false,
       "description": "An item under a drawn area, or several drawn as one.",
       "title": "ItemSeen"
+    },
+    "JobId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "A job, numbered by the session.",
+      "title": "JobId"
     },
     "Keeps": {
       "oneOf": [
@@ -1667,6 +1907,95 @@
       ],
       "description": "A reference that names nothing.",
       "title": "LookupError"
+    },
+    "NewerFormat": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Wire": {
+              "type": "object",
+              "properties": {
+                "line": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Line of the wire the file states."
+                },
+                "revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Revision of the wire the file states."
+                },
+                "reads_line": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Line of the wire this build reads."
+                },
+                "reads_revision": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 4294967295,
+                  "description": "Revision of the wire this build reads."
+                }
+              },
+              "required": [
+                "line",
+                "revision",
+                "reads_line",
+                "reads_revision"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Wire"
+          ],
+          "additionalProperties": false,
+          "description": "the file holds types on wire w{line}.{revision}, this build reads w{reads_line}.{reads_revision}"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Tape": {
+              "type": "object",
+              "properties": {
+                "file": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "Tape format of the file."
+                },
+                "reads": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "Tape format this build reads."
+                }
+              },
+              "required": [
+                "file",
+                "reads"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Tape"
+          ],
+          "additionalProperties": false,
+          "description": "the file is of tape format {file}, this build reads {reads}"
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The format a project file of a newer Scopewright is written in, beside the one this build reads.",
+      "title": "NewerFormat"
     },
     "NotKept": {
       "oneOf": [
@@ -2173,6 +2502,333 @@
       "description": "The session's timeline, whose zero is known only at run time.",
       "title": "SessionClock"
     },
+    "SessionError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Lookup": {
+              "type": "object",
+              "properties": {
+                "lookup": {
+                  "$ref": "#/$defs/LookupError",
+                  "description": "What was not found."
+                }
+              },
+              "required": [
+                "lookup"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Lookup"
+          ],
+          "additionalProperties": false,
+          "description": "{lookup}"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Limit": {
+              "type": "object",
+              "properties": {
+                "limit": {
+                  "$ref": "#/$defs/LimitError",
+                  "description": "The limit passed."
+                }
+              },
+              "required": [
+                "limit"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Limit"
+          ],
+          "additionalProperties": false,
+          "description": "{limit}"
+        },
+        {
+          "const": "NotFound",
+          "description": "No file at that path."
+        },
+        {
+          "const": "Exists",
+          "description": "A file exists at that path."
+        },
+        {
+          "const": "Io",
+          "description": "The file could not be read or written."
+        },
+        {
+          "const": "NotAProject",
+          "description": "The file is not a Scopewright project."
+        },
+        {
+          "const": "PathRefused",
+          "description": "The path lies outside the folders the caller may use."
+        },
+        {
+          "const": "NothingToUndo",
+          "description": "Nothing to undo or redo."
+        },
+        {
+          "const": "UnknownDecoder",
+          "description": "No such decoder."
+        },
+        {
+          "const": "WrongParams",
+          "description": "The parameters do not match the decoder's parameters type."
+        },
+        {
+          "const": "UnknownJob",
+          "description": "No such job or attachment."
+        },
+        {
+          "const": "NotSound",
+          "description": "The file or track is no sound that can be read: WAV, RF64, W64, AIFF, CAF, FLAC, MP3, AAC-LC or Apple Lossless in MP4, Opus or Vorbis in Ogg, at most 2^32 samples, or a series of them."
+        },
+        {
+          "const": "Conflict",
+          "description": "The comment changed since it was read."
+        },
+        {
+          "const": "NotSeries",
+          "description": "The track is no series of numbers the analysis reads, or the channel is past its channels."
+        },
+        {
+          "const": "PartOfRun",
+          "description": "A run moves to another tape whole: name every track of it."
+        },
+        {
+          "const": "NotOpenable",
+          "description": "No such file opens: a project is `.wwt`, a sound `.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64` or `.rf64`."
+        },
+        {
+          "const": "NotEvents",
+          "description": "The track is no events track the analysis reads: a series, or a state track."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NoRoom": {
+              "type": "object",
+              "properties": {
+                "bytes": {
+                  "type": "string",
+                  "description": "Bytes the file's samples take. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                },
+                "memory_max": {
+                  "type": "string",
+                  "description": "Most bytes the session holds in RAM. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                }
+              },
+              "required": [
+                "bytes",
+                "memory_max"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NoRoom"
+          ],
+          "additionalProperties": false,
+          "description": "The file's samples take {bytes}, past the RAM limit session.memory_max of {memory_max}, with no disk to spill to."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Compare": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/CompareError",
+                  "description": "Why the comparison was refused."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Compare"
+          ],
+          "additionalProperties": false,
+          "description": "{why}"
+        },
+        {
+          "type": "object",
+          "properties": {
+            "OtherChannels": {
+              "type": "object",
+              "properties": {
+                "track": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Channels of the track."
+                },
+                "file": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 65535,
+                  "description": "Channels of the file."
+                }
+              },
+              "required": [
+                "track",
+                "file"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "OtherChannels"
+          ],
+          "additionalProperties": false,
+          "description": "The file holds {file} channels, the track {track}: a sound goes onto a track of as many channels."
+        },
+        {
+          "const": "NotFileRun",
+          "description": "No such run of a file in the session, the file is still read, or its run stands where it was made."
+        },
+        {
+          "const": "Undated",
+          "description": "The file holds no date, so it starts nowhere of its own: say where, at a time or after a track's end."
+        },
+        {
+          "const": "NoChannels",
+          "description": "The source has no channels to lay out on tracks."
+        },
+        {
+          "const": "NoChannelOn",
+          "description": "Every channel of the source is off: a recording needs one."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Export": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/ExportRefused",
+                  "description": "Why the export was refused."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Export"
+          ],
+          "additionalProperties": false,
+          "description": "{why}"
+        },
+        {
+          "const": "NoReading",
+          "description": "The source is no input: it has no level to read."
+        },
+        {
+          "const": "NoSuchFormat",
+          "description": "The input offers no such rate and bits; `session.inputs.list` tells its choices."
+        },
+        {
+          "const": "InUse",
+          "description": "Another program uses the input, and the caller did not ask to take it over."
+        },
+        {
+          "const": "Records",
+          "description": "The input records: stop it first."
+        },
+        {
+          "const": "NoField",
+          "description": "The events hold no number of that name, or several: `capture.fields` lists those a filter, a rate and a heat map take."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "ChangedSince": {
+              "type": "object",
+              "properties": {
+                "entry": {
+                  "$ref": "#/$defs/EntryRef",
+                  "description": "The later change, which `session.history.revert` takes."
+                }
+              },
+              "required": [
+                "entry"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "ChangedSince"
+          ],
+          "additionalProperties": false,
+          "description": "A later change of the same stands in the way, and nothing was changed: take that one back first."
+        },
+        {
+          "const": "UnknownScript",
+          "description": "The project has no script of that number: `scripts.list` names those it has."
+        },
+        {
+          "const": "NotALook",
+          "description": "The script shows no items: a look is a script made with `used_as` `Look`."
+        },
+        {
+          "const": "NoItems",
+          "description": "The track holds samples: a look shows events."
+        },
+        {
+          "const": "DamagedProject",
+          "description": "The project file is damaged and does not open."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NewerProject": {
+              "type": "object",
+              "properties": {
+                "format": {
+                  "$ref": "#/$defs/NewerFormat",
+                  "description": "What the file states of its format, and what this build reads."
+                }
+              },
+              "required": [
+                "format"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NewerProject"
+          ],
+          "additionalProperties": false,
+          "description": "This project was saved by a newer Scopewright; update Scopewright to open it ({format})."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why a session command failed.",
+      "title": "SessionError"
+    },
     "SessionId": {
       "type": "integer",
       "minimum": 0,
@@ -2362,6 +3018,29 @@
       "additionalProperties": false,
       "description": "A source: one thing a widget is bound to and the Sources tree lists, \"pw0 UART0\".  The role plus a path in that device's API. A tape's own source has the role of the tape (\"tape-2\").",
       "title": "SourceRef"
+    },
+    "SpectrumWindow": {
+      "oneOf": [
+        {
+          "const": "Rectangular",
+          "description": "Every coefficient 1: the narrowest peaks, sidelobes at -13 dB."
+        },
+        {
+          "const": "Hann",
+          "description": "Hann: sidelobes at -31 dB."
+        },
+        {
+          "const": "BlackmanHarris",
+          "description": "Four-term Blackman-Harris: wider peaks, sidelobes under -92 dB."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "The window each frame of a spectrogram is weighed by.",
+      "title": "SpectrumWindow"
     },
     "TapeId": {
       "type": "integer",

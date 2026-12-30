@@ -10,8 +10,8 @@ use eventfull_export_host::api::{ColumnOwned, DataOwned, Kind, Role, TrackOwned}
 use eventfull_export_host::{Cell, Rows, Source, SourceError};
 use sw_api_types::DataPathOwned;
 use sw_capture::Captures;
+use sw_exports_api::ExportRefused;
 use sw_items::recipe::{RecipeBandOwned, RecipeMeasure, RecipeResultOwned, RecipeStepDoneOwned};
-use sw_session_api::ExportRefused;
 
 /// Why a table has none.
 const NO_RECIPE: &str = "No recipe of steps made this table, so there are no bands and figures with it. Export its rows.";

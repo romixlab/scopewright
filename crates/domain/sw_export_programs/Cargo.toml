@@ -28,6 +28,7 @@ sw_paths = { workspace = true }
 # the programs of every contract: where they lie, which the person allowed, how one starts
 sw_programs = { workspace = true }
 sw_session = { workspace = true }
+sw_exports_api = { workspace = true, features = ["local"] }
 sw_session_api = { workspace = true, features = ["local"] }
 # the clock and the background work of the process
 sw_session_host = { workspace = true }

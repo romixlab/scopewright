@@ -10,7 +10,7 @@ pub(crate) use sw_module_form::GroupForm;
 use crate::layers::Below;
 use egui::{Id, Sense, Ui};
 use eventfull_module_api::{is_own_group, misleads};
-use sw_api::sw_session_api::{ExportFormatOwned, ExportPreviewOwned, ExportUnfitOwned};
+use sw_api::sw_exports_api::{ExportFormatOwned, ExportPreviewOwned, ExportUnfitOwned};
 use sw_module_form::{Drafts, Fields, Groups, Layer, Row, about, edit, get, named, set};
 use ve_theme::icons::ph;
 use ve_theme::props::{PropertyRow, hint, notice};

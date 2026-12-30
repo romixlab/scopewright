@@ -11,7 +11,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it
 ---
 
-Code: `sw_session_api`, `sw_commands/src/session/`.
+Code: `sw_session_api`, `sw_exports_api` (`session.exports`), `sw_commands/src/session/`.
 
 - Done: `session.jobs` (`list`, `one`, `cancel`), `session.history` (`undo`, `redo`, `revert`, `changes`).
 - Done: `session.project` (`save`, `save_as`, `suggest_path`, `spill`, `close`, `discard_and_close`, `storage`):

@@ -6,9 +6,8 @@ use crate::data_tables::fill;
 use crate::exports::{agent_exports, id, settings, start};
 use sw_api::Scopewright as _;
 use sw_api::sw_api_types::DataPathOwned;
-use sw_session_api::{
-    ExportKind, ExportRefused, ExportWhatOwned, Exports as _, JobStateOwned, Session as _, SessionError, TableExportOwned,
-};
+use sw_exports_api::{ExportKind, ExportRefused, ExportWhatOwned, Exports as _, TableExportOwned};
+use sw_session_api::{JobStateOwned, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_si::Count;

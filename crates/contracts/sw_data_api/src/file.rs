@@ -4,9 +4,10 @@ use crate::entry::{MEDIA_TYPE_MAX, PATHS_MAX};
 use sw_api_types::{DataPath, DataRef};
 #[cfg(feature = "std")]
 use sw_api_types::{DataPathOwned, DataRefOwned};
+use sw_exports_api::EXPORT_FORMAT_ID_MAX;
+use sw_session_api::FilePath;
 #[cfg(feature = "std")]
 use sw_session_api::FilePathOwned;
-use sw_session_api::{EXPORT_FORMAT_ID_MAX, FilePath};
 use ww_api::prelude::*;
 use ww_si::units::Line;
 use ww_si::{Bytes, Count, Index};

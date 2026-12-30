@@ -7,7 +7,7 @@ use sw_describe::Describers;
 use sw_export::api::Level::{self, High, Low, NotRecorded};
 use sw_export::api::{DataOwned, ShapeOwned};
 use sw_export::{Modules, offers, open, text};
-use sw_session_api::{ExportKind, ExportWhatOwned, LevelsExportOwned};
+use sw_exports_api::{ExportKind, ExportWhatOwned, LevelsExportOwned};
 use ww_api::prelude::MaxLen;
 use ww_api::shrink_wrap::SerializeShrinkWrapOwned as _;
 use ww_gpio::IoPinEvent::{self, FallingEdge, RisingEdge};

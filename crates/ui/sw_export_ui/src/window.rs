@@ -9,7 +9,7 @@ use crate::request::{ExportRequest, ExportSource, First};
 use crate::span::SpanPick;
 use egui::{Context, ScrollArea, Ui};
 use egui_wgpu::RenderState;
-use sw_api::sw_session_api::ExportKind;
+use sw_api::sw_exports_api::ExportKind;
 use sw_panels::Api;
 use ve_theme::props::{PropertyRow, Segmented, hint, notice};
 use ve_theme::{Answers, Dialog, DialogOutcome, Tokens, Tone};

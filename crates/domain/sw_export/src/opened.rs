@@ -7,7 +7,7 @@ use core::ops::Range;
 use eventfull_export_host::api::ShapeKind;
 use eventfull_export_host::{ExportError, Output, Source};
 use std::path::{Path, PathBuf};
-use sw_session_api::ExportRefused;
+use sw_exports_api::ExportRefused;
 
 /// Opens the runs of a lane, a source each: only a format that holds runs apart asks for them.
 type Runs = Box<dyn FnOnce() -> Result<Sources, OpenError>>;
