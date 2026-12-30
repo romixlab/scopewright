@@ -1,19 +1,29 @@
 //! Display filters: an expression over the fields of a packet, with the names people know from Wireshark.
 //!
-//! [Filter::parse] reads the text, [Filter::passes] tells whether a frame passes. A field that a packet does not have
-//! passes no comparison. A name several fields share, as `udp.port`, passes `==` where any of them is equal, and `!=` where
-//! none is.
+//! [Filter::parse] reads the text, [Filter::passes] tells whether a frame passes.
 //!
-//! This version reads one comparison of a number or a flag, or one name alone, which passes where the packet has it.
-// TODO(NET-5): and, or, not and parentheses; addresses, networks and bytes; sets, ranges and contains
+//! - A name alone passes where the packet has the layer or the field; a flag passes where it is set.
+//! - `==`, `!=`, `<`, `>`, `<=`, `>=`, or `eq`, `ne`, `lt`, `gt`, `le`, `ge`, compare a field with a value of its kind: a
+//!   number as `53` or `0x35`, a flag as `1` or `0`, an address, a network as `192.0.2.0/24`, bytes as `02:04`.
+//! - `in {80, 443, 8000..8010}` passes where the field is one of the values or in one of the ranges, ends included.
+//! - `contains 02:04` passes where the bytes of the field, or of a MAC address, have these in a row.
+//! - `and`, `or` and `not`, or `&&`, `||` and `!`, join tests. `not` binds most strongly, then `and`, then `or`;
+//!   parentheses group.
+//!
+//! A field that a packet does not have passes no comparison, not even `!=`; `not tcp.port == 80` does pass a packet without
+//! TCP. A name several fields share, as `udp.port`, passes `!=` where none of them is equal, and any other comparison where
+//! one of them passes it.
 
+mod check;
 mod parse;
+mod value;
 
 use crate::input;
-use core::cmp::Ordering;
-use sw_dissect::{Dissector, FRAME_KEPT, FRAME_LENGTH, FRAME_NUMBER, Field, Place, Sink, Value, dissect};
+use check::{Check, Found};
+use sw_dissect::{FRAME_KEPT, FRAME_LENGTH, FRAME_NUMBER, Sink as _, Value, dissect};
 use sw_items::net::Frame;
-use ww_si::Bytes;
+use ww_si::units::Item;
+use ww_si::{Bytes, Index};
 
 /// Why a text is no filter that runs.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -50,38 +60,31 @@ impl core::error::Error for FilterError {}
 pub struct Filter {
     /// What a packet has to be; none passes every packet.
     test: Option<Test>,
+    /// What the test asks of single names, all answered by one walk over a frame.
+    checks: Vec<Check>,
 }
 
-/// What a packet has to be.
+/// What a packet has to be. The parser limits how deep one lies in another.
 #[derive(Debug, Clone, PartialEq, Eq)]
 enum Test {
-    /// It has the layer or the field of this name; of a flag, one that is set.
-    Has(String),
-    /// Its field of this name compares so with a number.
-    Is(String, Compare, u64),
+    /// It passes this one of the filter's checks.
+    Passes(Index<Item, u16>),
+    /// It does not pass this.
+    Not(Box<Test>),
+    /// It passes each of these.
+    All(Vec<Test>),
+    /// It passes at least one of these.
+    Any(Vec<Test>),
 }
 
-/// How two numbers compare.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum Compare {
-    Equal,
-    Unequal,
-    Less,
-    Greater,
-    AtMost,
-    AtLeast,
-}
-
-impl Compare {
-    /// Whether numbers that stand as `order` to the number of the test pass.
-    fn takes(self, order: Ordering) -> bool {
+impl Test {
+    /// Whether the packet that `found` is of passes.
+    fn holds(&self, found: &Found<'_>) -> bool {
         match self {
-            Self::Equal => order.is_eq(),
-            Self::Unequal => order.is_ne(),
-            Self::Less => order.is_lt(),
-            Self::Greater => order.is_gt(),
-            Self::AtMost => order.is_le(),
-            Self::AtLeast => order.is_ge(),
+            Self::Passes(nth) => found.passes(*nth),
+            Self::Not(test) => !test.holds(found),
+            Self::All(tests) => tests.iter().all(|test| test.holds(found)),
+            Self::Any(tests) => tests.iter().any(|test| test.holds(found)),
         }
     }
 }
@@ -93,65 +96,22 @@ impl Filter {
     ///
     /// What is wrong with it, and where.
     pub fn parse(text: &str) -> Result<Self, FilterError> {
-        Ok(Self { test: parse::test(text)? })
+        parse::filter(text)
     }
 
     /// Whether `frame` passes.
     pub fn passes(&self, frame: &Frame<'_>) -> bool {
         let Some(test) = &self.test else { return true };
-        let name = match test {
-            Test::Has(name) | Test::Is(name, ..) => name,
-        };
-        let mut found = Found { name, has: name == "frame", values: Vec::new() };
+        let mut found = Found::new(&self.checks);
         let of_frame = [
             (&FRAME_NUMBER, frame.number.get()),
             (&FRAME_LENGTH, frame.length.get().into()),
             (&FRAME_KEPT, frame.data.len() as u64),
         ];
         for (field, value) in of_frame {
-            found.take(field, value);
+            found.field(field, 0..0, Value::Number(value));
         }
         dissect(input(frame), &mut found);
-        match test {
-            Test::Has(_) => found.has || found.values.iter().any(|value| *value != 0),
-            // a name of several fields is unequal where all of them are
-            Test::Is(_, Compare::Unequal, number) => !found.values.is_empty() && !found.values.contains(number),
-            Test::Is(_, compare, number) => found.values.iter().any(|value| compare.takes(value.cmp(number))),
-        }
-    }
-}
-
-/// What a packet has of the name a test asks for.
-struct Found<'n> {
-    name: &'n str,
-    /// The layer, or a field that is no flag.
-    has: bool,
-    /// The numbers of its fields; a flag is 1 or 0.
-    values: Vec<u64>,
-}
-
-impl Found<'_> {
-    fn take(&mut self, field: &Field, value: u64) {
-        if field.is_called(self.name) {
-            self.has = true;
-            self.values.push(value);
-        }
-    }
-}
-
-impl Sink for Found<'_> {
-    fn enter(&mut self, dissector: &'static Dissector, _: usize) {
-        self.has |= dissector.name == self.name;
-    }
-
-    fn field(&mut self, field: &'static Field, _: Place, value: Value<'_>) {
-        if !field.is_called(self.name) {
-            return;
-        }
-        match value {
-            Value::Number(number) => self.take(field, number),
-            Value::Flag(set) => self.values.push(set.into()),
-            _ => self.has = true,
-        }
+        test.holds(&found)
     }
 }
