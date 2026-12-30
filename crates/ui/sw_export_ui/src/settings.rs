@@ -166,6 +166,7 @@ impl Form<'_> {
             if let Some(last) = ui.ctx().read_response(over).filter(|_| !used) {
                 Tip::new(row.name.as_str()).off_because(Some(not_used(self.given.format))).show(last);
             }
+            // spirit-level: allow(U0005) the tooltip above says why it is off
             let value = ui.add_enabled_ui(used, |ui| self.value(ui, (group, fields), row));
             if !used {
                 ui.interact(value.response.rect, over, Sense::hover());
