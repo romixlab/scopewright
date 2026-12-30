@@ -13,6 +13,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.can.send` sends one CAN frame; one that no bus carries is refused with the reason (CAN-7).
 - A CAN panel shows a bus's frames as they came or per identifier, and sends a frame (CAN-5).
 - Errors on a CAN bus are recorded and read as text (CAN-9).
+- The module program "Raman spectra" names bands and gives D/G, tube diameters and the offset from silicon (DATA-22).
+- "Bands table" at Fit bands gives the bands with their errors as a table, for the next step (DATA-16).
 - `data.create_whole` makes a table or grid with all its cells in one call (DATA-4).
 - Recorded samples, real or complex, go out as SigMF: two files named once, with the gaps kept (FILE-25).
 - Recorded samples go out as raw IQ in one file; what the file leaves out is told before (FILE-25).
@@ -347,6 +349,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- A step gets the columns named as it asks for them, also those it can do without (DATA-16).
 - An unsaved project that is saved gets a file in one piece, which no longer repeats every definition (PLAT-8).
 - The app is built on egui 0.38.1: texts look slightly different, and a flick keeps scrolling (PLAT-1).
 - The first start after this update resets the main window's place, scroll positions, open headers and panel widths (PLAT-81).
@@ -367,6 +370,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An axis that a recipe's step turns into another quantity has its new name, not the old one (DATA-20).
 - Undo by an agent or script right after a project opens no longer says there is nothing (SCR-8).
 - Grids being filled in one project hold at most 256 MiB of memory together (DATA-4).
 - New table saves in one call: closing the page no longer leaves a half-made table (DATA-1).

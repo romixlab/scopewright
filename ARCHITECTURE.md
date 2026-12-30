@@ -130,6 +130,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_areas`](crates/domain/sw_areas) | domain | The areas a person drew around in a window: their pictures, who holds and who may see one, and what a comment on one keeps of it |
 | [`sw_attach`](crates/domain/sw_attach) | domain | Decoders attached to the sources of a session: attaching, detaching, how fast they decode, and their tracks as sources |
 | [`sw_audio_in`](crates/domain/sw_audio_in) | domain | A sound card's input as the Record panel sees it: its card and readings over the API, what the panel asks of it |
+| [`sw_calls`](crates/domain/sw_calls) | domain | What the gate and the commands behind it share about a call: its arguments as text, who makes it, and what let it run |
 | [`sw_can`](crates/domain/sw_can) | domain | CAN buses: frames on a track, send, periodic messages |
 | [`sw_capture`](crates/domain/sw_capture) | domain | A capture: the eventfull run, its tracks, and the writers that turn device streams and observed properties into items |
 | [`sw_chart_board`](crates/domain/sw_chart_board) | domain | The open chart tiles of the app: what each shows, and what a command wants it to show |
@@ -141,6 +142,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_commands`](crates/domain/sw_commands) | domain | Implements the command API: checks each call against the caller's policy, dispatches to the domain crates, logs edits per actor |
 | [`sw_compare`](crates/domain/sw_compare) | domain | The projects a comparison attaches: where each lies in time, how they line up, and what of theirs shows |
 | [`sw_data`](crates/domain/sw_data) | domain | What a project keeps beside its recordings: files, tables, scripts and settings by path, taken in, read, made, kept on this PC and taken out |
+| [`sw_data_commands`](crates/domain/sw_data_commands) | domain | The data area of the command API: the entries, tables, files, imports, steps, recipes, settings and places of a project, and which of its calls ask the person |
 | [`sw_data_jobs`](crates/domain/sw_data_jobs) | domain | Work on tables run as a job of a session, its answer kept for whoever began it, with a limit for each caller |
 | [`sw_decode`](crates/domain/sw_decode) | domain | The decoder host: the registry of decoders, attaching one to tracks, running it in the app, in a worker process or on another machine |
 | [`sw_demo`](crates/domain/sw_demo) | domain | The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own |
@@ -247,6 +249,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 | [`sw_labspec_reader`](crates/product/sw_labspec_reader) | product | The reader of LabSpec files as a module program: the same reader the app has, in a process of its own |
 | [`sw_launch`](crates/product/sw_launch) | product | The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one |
+| [`sw_raman`](crates/product/sw_raman) | product | Steps for Raman spectra as a module program: names of bands, the ratio D/G, tube diameters, a check against silicon, wavelength to shift |
 | [`sw_scene_ui`](crates/product/sw_scene_ui) | product | What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them |
 | [`sw_web`](crates/product/sw_web) | product | The web build's entry: starts the app in a browser page, on the device the page is about |
 | [`sw_web_cli`](crates/product/sw_web_cli) | product | Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network |

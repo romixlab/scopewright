@@ -1,0 +1,64 @@
+[package]
+name = "sw_data_commands"
+description = "The data area of the command API: the entries, tables, files, imports, steps, recipes, settings and places of a project, and which of its calls ask the person"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# the readers, openers and drives of a test in the place of the system
+test-support = []
+
+[dependencies]
+eventfull_dataset = { workspace = true }
+eventfull_store = { workspace = true }
+exact_units = { workspace = true }
+logweaver_marks = { workspace = true }
+serde = { workspace = true }
+serde_json = { workspace = true }
+sw_actors = { workspace = true }
+sw_agent = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_calls = { workspace = true }
+sw_capture = { workspace = true }
+sw_data = { workspace = true }
+sw_data_api = { workspace = true, features = ["local"] }
+sw_data_jobs = { workspace = true }
+sw_derived = { workspace = true }
+sw_describe = { workspace = true }
+sw_entries = { workspace = true }
+sw_export = { workspace = true }
+sw_export_programs = { workspace = true }
+sw_exports_api = { workspace = true }
+sw_imports = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_jobs = { workspace = true }
+sw_layouts_api = { workspace = true, features = ["local"] }
+sw_modules = { workspace = true }
+sw_paths = { workspace = true }
+sw_recipes = { workspace = true }
+sw_script_api = { workspace = true, features = ["local"] }
+sw_scripts = { workspace = true }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true, features = ["local"] }
+sw_session_host = { workspace = true }
+sw_settings = { workspace = true }
+sw_step_tries = { workspace = true }
+wire_weaver = { workspace = true, features = ["std", "json"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# what this PC keeps for every project, and what is attached (DATA-8)
+sw_places = { workspace = true }
+
+[dev-dependencies]
+sw_api = { workspace = true, features = ["local"] }
+ww_self = { workspace = true, features = ["std", "expr"] }
+
+[lints]
+workspace = true

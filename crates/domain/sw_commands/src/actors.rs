@@ -8,6 +8,7 @@ use sw_api_types::{
     ActViewOwned, ActorId, ActorInfoOwned, AnswerOwned, ApprovalId, ApprovalOwned, GrantId, GrantOwned, GrantSpecOwned, KeptGrantsOwned,
     PolicyOwned, TimeRange,
 };
+pub(crate) use sw_calls::caller;
 use sw_session_host::calls::connection;
 use sw_session_host::host::blocking;
 use wire_weaver::CallContext;
@@ -41,11 +42,6 @@ impl<'a> ActorsArea<'a> {
 fn first<T, const MAX: usize>(mut items: Vec<T>) -> MaxLen<Vec<T>, MAX> {
     items.truncate(MAX);
     MaxLen::new(items).expect("truncated to MAX")
-}
-
-/// The actor that calls, with what it is, as `actors` knows it.
-pub(crate) fn caller(actors: &Actors, cx: &CallContext) -> Result<ActorInfoOwned, Error> {
-    actors.me(connection(cx)).map_err(|error| Error::denied(error.to_string()))
 }
 
 impl sw_actors_api::Actors for ActorsArea<'_> {

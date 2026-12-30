@@ -12,9 +12,13 @@ publish = false
 [features]
 # SettledTasks, background work a UI test waits for each frame; and
 # CountingUpdater, an app's updater that counts what it is asked to do
-test-support = ["sw_tiling/test-support", "sw_export_programs/test-support", "sw_video/test-support"]
+test-support = ["sw_data_commands/test-support", "sw_tiling/test-support", "sw_export_programs/test-support", "sw_video/test-support"]
 
 [dependencies]
+# what the gate leaves for a call until its command runs
+sw_calls = { workspace = true }
+# the data area (DATA-1)
+sw_data_commands = { workspace = true }
 # the settings of the export modules, by layer (FILE-15)
 eventfull_module_host = { workspace = true }
 # the questions over a project (AI-36)
@@ -49,17 +53,11 @@ sw_decode = { workspace = true }
 sw_demo = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
 # the session's data written to files of other programs (FILE-15)
-sw_export = { workspace = true }
 sw_export_programs = { workspace = true }
 # decoders and analyses of programs over a track (DEC-7)
 sw_pipelines = { workspace = true }
-# steps of any module tried on a table (AI-41)
-sw_step_tries = { workspace = true }
 sw_imports = { workspace = true }
 sw_data_jobs = { workspace = true }
-sw_recipes = { workspace = true }
-# tables made from a span of a track (DATA-7)
-sw_derived = { workspace = true }
 # the entries of a project, listed (DATA-1)
 sw_entries = { workspace = true }
 # the decoders attached to the sources of a session (DEC-1)
@@ -87,8 +85,6 @@ sw_layouts_api = { workspace = true, features = ["local"] }
 # the library: decoders, register maps, boards and saved I2C lists (DEC-1, DEC-2)
 sw_library = { workspace = true }
 sw_paths = { workspace = true }
-# what this PC keeps for every project, and what is attached (DATA-8)
-sw_places = { workspace = true }
 sw_session = { workspace = true }
 sw_exports_api = { workspace = true }
 sw_session_api = { workspace = true, features = ["local"] }
@@ -122,7 +118,6 @@ sw_areas_api = { workspace = true, features = ["local"] }
 sw_data_api = { workspace = true, features = ["local"] }
 # the tables of a project (DATA-4)
 sw_data = { workspace = true }
-eventfull_dataset = { workspace = true }
 sw_report_api = { workspace = true, features = ["local"] }
 sw_updates_api = { workspace = true, features = ["local"] }
 # the scripts of a project and their runs (SCR-1)
@@ -161,6 +156,7 @@ fs4 = { workspace = true }
 web-time = { workspace = true }
 
 [dev-dependencies]
+sw_calls = { workspace = true, features = ["test-support"] }
 ww_json = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
 sw_devices = { workspace = true, features = ["test-support"] }

@@ -43,11 +43,8 @@ use ww_api::prelude::MaxLen;
 /// What a comparison's file stem ends with: [sw_session_api::COMPARE_EXTENSION] without `.wwt`.
 const COMPARE_STEM: &str = ".compare";
 
-/// The extension of a project file, put on a path that has none.
-pub const EXTENSION: &str = "wwt";
-
-/// Why a project file cannot be opened or saved in the browser.
-pub(crate) const NO_FILES: &str = "the session keeps no project file";
+pub(crate) use sw_session_host::calls::NO_FILES;
+pub use sw_session_host::calls::PROJECT_EXTENSION as EXTENSION;
 
 /// What a project command answers.
 pub(crate) type Reply<T> = Result<T, CallError<SessionError>>;
@@ -305,7 +302,7 @@ pub(crate) fn file_named(
     std::fs::create_dir_all(&folder).map_err(|e| io("made", &e))?;
     let refused = |why: sw_actors::PathRefused| not_named(&why, arg);
     let file = confined_file((me.kind, (actors.reach(), access)), &folder, (path, extension)).map_err(refused)?;
-    if me.kind != sw_api_types::ActorKind::Person && is_the_persons(folders, &file).map_err(refused)? {
+    if me.kind != sw_api_types::ActorKind::Person && sw_export_programs::is_the_persons(folders, &file).map_err(refused)? {
         return Err(CallError::Api(SessionError::PathRefused));
     }
     Ok(file)
@@ -326,12 +323,6 @@ pub(crate) fn confined_file(
         file = confined(named.to_str().expect("a path made of text and the extension is text"))?;
     }
     Ok(file)
-}
-
-/// Whether `file` is only for the person: among the projects without a name, or of the export programs.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn is_the_persons(folders: &Folders, file: &Path) -> Result<bool, sw_actors::PathRefused> {
-    Ok(sw_actors::lies_in(&folders.untitled(), file)? || sw_export_programs::closed(folders, file))
 }
 
 /// The answer to a path in argument `arg` that was refused, with the reason where its name is at fault.

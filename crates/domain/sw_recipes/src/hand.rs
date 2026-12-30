@@ -149,13 +149,17 @@ fn places(sent: &[Sent], made: &MadeTable) -> Vec<Option<ColumnIndex>> {
 }
 
 /// The name each column of `made` has on hand: that of the column whose place it takes, else its own, with a number where it
-/// is among `used` already.
+/// is among `used` already. An axis that is another quantity by now has its own name too: wavelengths are no `Shift`.
 fn names(hand: &HeldTable, taken: &[Option<ColumnIndex>], made: &MadeTable, mut used: Vec<String>) -> Vec<String> {
-    let old = |place: &Option<ColumnIndex>| place.and_then(|place| hand.columns().get(place).ok()).map(|column| column.name.clone());
-    used.extend(taken.iter().filter_map(old));
+    let old = |place: &Option<ColumnIndex>, new: &Column| {
+        let old = place.and_then(|place| hand.columns().get(place).ok())?;
+        let is_another = new.role == Role::Independent && new.unit.factor_to(&old.unit).is_none();
+        (!is_another).then(|| old.name.clone())
+    };
+    used.extend(taken.iter().zip(made.table.columns().iter()).filter_map(|(place, column)| old(place, column)));
     let mut names = Vec::new();
     for (column, place) in made.table.columns().iter().zip(taken) {
-        let name = old(place).unwrap_or_else(|| {
+        let name = old(place, column).unwrap_or_else(|| {
             let name = unused(&column.name, &used);
             used.push(name.clone());
             name
@@ -257,6 +261,18 @@ mod tests {
         let has: Vec<_> = hand.table.columns().iter().map(|column| (column.name.as_str(), &column.role)).collect();
         let of_y = Role::ErrorOf("y".into());
         assert_eq!(has, [("y", &Role::Measured), ("dy", &of_y), ("dy 2", &of_y)]);
+    }
+
+    #[test]
+    fn an_axis_of_another_quantity_has_its_own_name() {
+        let axis = |name: &str, unit: &str| Column::number(name, unit).role(Role::Independent);
+        for (unit, name) in [("V", "Wavelength"), ("nm", "Shift")] {
+            let mut hand = Hand::new(table(vec![axis("Shift", "mm"), Column::number("y", "V")]));
+            let made = made(vec![axis("Wavelength", unit)], vec![Relation::Replaces(at(0))]);
+            hand.take(&sent(&hand), vec![made]).expect("columns that stand together");
+            let names: Vec<&str> = hand.table.columns().iter().map(|column| column.name.as_str()).collect();
+            assert_eq!(names, [name, "y"], "an axis in {unit}");
+        }
     }
 
     #[test]

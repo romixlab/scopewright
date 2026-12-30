@@ -1,0 +1,159 @@
+//! `data.steps`: the steps and readers in use, and a step tried on a table given with the call (AI-41).
+//!
+//! It only reads. Nothing here allows, adds or looks for a module: [modules_in_use](DataHost::modules_in_use) has those the
+//! person allowed. [sw_step_tries] lists, checks and runs; here are who may try, the job of a try and its place among the others.
+
+use crate::host::DataHost;
+use crate::tried::Tried;
+use std::sync::Arc;
+use sw_actors::Refusal;
+use sw_api_types::{ActorKind, Effects, SessionSpan};
+use sw_calls::caller;
+use sw_calls::{BindingKey, Leave};
+use sw_calls::{SENDS_NOW, carried};
+use sw_data_api::{NewTryOwned, ReaderPageOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned, TryAnswerOwned};
+use sw_data_jobs::{NewTry, NotBegun, Stands, caller_of};
+use sw_modules::{InUse, StartedBy, Stopping};
+use sw_session_api::JobId;
+use sw_step_tries::{Room, Tell, Work, broke_off};
+use wire_weaver::CallContext;
+use wire_weaver::authorize::Access;
+use wire_weaver::call::{CallError, Error};
+use ww_si::Index;
+use ww_si::units::Item;
+
+/// What a command on steps answers.
+type Reply<T> = Result<T, CallError<StepsErrorOwned>>;
+
+/// The command that runs a step, the only one here that starts a program.
+pub const TRYING: &str = "data.steps.try_step";
+/// The name of a try's work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
+const TASK: &str = "sw-try-step";
+/// How long the call of a short try waits for its answer; one that lasts longer is a job as any other.
+pub(crate) const AT_ONCE_WAIT_MAX: SessionSpan = SessionSpan::new(3_000_000_000);
+/// Where a try stands, as its command answers it.
+fn answer(stands: Stands<Tried>) -> Reply<TryAnswerOwned> {
+    match stands {
+        Stands::Working(job, done) => Ok(TryAnswerOwned::Working { job, done }),
+        Stands::Came(Tried::Step(outcome)) => outcome.map(TryAnswerOwned::Made).map_err(CallError::Api),
+        Stands::Came(Tried::BrokeOff) => broke_off().map(TryAnswerOwned::Made).map_err(CallError::Api),
+        // `data.recipes.tried` answers that one
+        Stands::Came(Tried::Recipe(_)) => Err(CallError::Api(StepsErrorOwned::UnknownTry)),
+    }
+}
+
+/// Why a try did not begin; `busy` is how the area says that too much runs.
+pub(crate) fn not_begun<E>(error: &NotBegun, busy: E) -> CallError<E> {
+    match error {
+        NotBegun::Busy => CallError::Api(busy),
+        NotBegun::Stopped => Error::denied(Refusal::Stopped.to_string()).into(),
+        NotBegun::Thread(_) => Error::unavailable(error.to_string()).into(),
+    }
+}
+
+/// Where the try or run `job` of the caller of `cx` stands; `unknown` is how the area says that they have none.
+pub(crate) fn stands<H: DataHost, E>(process: &H, cx: &CallContext, job: JobId, unknown: E) -> Result<Stands<Tried>, CallError<E>> {
+    let me = caller(process.actors(), cx)?;
+    let session = process.session_of(cx)?;
+    process.desk().tries.answer(&session, job, &me).ok_or(CallError::Api(unknown))
+}
+
+/// The area `data.steps` of a caller.
+pub struct StepsLevel<'a, H> {
+    process: &'a Arc<H>,
+}
+
+impl<'a, H: DataHost> StepsLevel<'a, H> {
+    pub(crate) fn new(process: &'a Arc<H>) -> Self {
+        Self { process }
+    }
+}
+
+impl<H: DataHost> sw_data_api::Steps for StepsLevel<'_, H> {
+    async fn list(&self, _cx: &CallContext, from: Option<Index<Item, u32>>) -> Reply<StepPageOwned> {
+        Ok(sw_step_tries::steps(&self.process.modules_in_use(), from))
+    }
+
+    async fn readers(&self, _cx: &CallContext, from: Option<Index<Item, u32>>) -> Reply<ReaderPageOwned> {
+        Ok(sw_step_tries::readers(&self.process.modules_in_use(), from))
+    }
+
+    async fn settings(&self, _cx: &CallContext, of: StepRefOwned, from: Option<Index<Item, u32>>) -> Reply<StepSettingPageOwned> {
+        sw_step_tries::settings(&self.process.modules_in_use(), &of, from).map_err(CallError::Api)
+    }
+
+    async fn try_step(&self, cx: &CallContext, new: NewTryOwned) -> Reply<TryAnswerOwned> {
+        let me = caller(self.process.actors(), cx)?;
+        let session = self.process.session_of(cx)?;
+        let by = if me.kind == ActorKind::Person {
+            StartedBy::Person
+        } else {
+            StartedBy::Other
+        };
+        let key = BindingKey::of(cx, Access::Call, TRYING).with_module(new.step.module.as_str());
+        let work = Work::new(&self.process.modules_in_use(), new, by).map_err(CallError::Api);
+        let sends = work.as_ref().is_ok_and(|work| work.module().has_network);
+        // taken for every call, so that no later one finds the leave of one that went no further
+        let is_judged_so = is_let(&**self.process, &key, sends);
+        let work = work?;
+        if sends && !is_judged_so {
+            return Err(Error::denied(SENDS_NOW.to_owned()).into());
+        }
+        let process = self.process;
+        let caller = caller_of(process.actors(), &me);
+        let new = NewTry {
+            command: TRYING,
+            task: TASK,
+            caller,
+            goes_on: &|actor| process.actors().goes_on(actor),
+        };
+        let memory = process.desk().tries.memory();
+        let is_short = work.is_short();
+        let run = move |stopping: &Stopping, tell: Tell<'_>| Tried::Step(work.run(&Room::new(&memory, caller), stopping, tell));
+        let stands = if is_short {
+            let late = process.clock().sleep_until(process.clock().now() + AT_ONCE_WAIT_MAX);
+            process.desk().tries.begin_short(&session, &new, late, run).await
+        } else {
+            process.desk().tries.begin(&session, &new, run)
+        };
+        answer(stands.map_err(|error| not_begun(&error, StepsErrorOwned::Busy))?)
+    }
+
+    async fn tried(&self, cx: &CallContext, job: JobId) -> Reply<TryAnswerOwned> {
+        answer(stands(&**self.process, cx, job, StepsErrorOwned::UnknownTry)?)
+    }
+}
+
+/// The effects the call at `path` is judged by.
+///
+/// Those are the ones it has so far, `effects`, and outbound where it gives the data to a program that can open
+/// connections. `args` are its arguments as text, none where they are not known whole.
+pub fn judged<'a>(process: &impl DataHost, (effects, path): (Effects, &str), args: impl FnOnce() -> Option<&'a str>) -> Effects {
+    if path == TRYING && sends(&process.modules_in_use(), args()) {
+        effects.union(Effects::OUTBOUND)
+    } else {
+        effects
+    }
+}
+
+/// Whether the gate let the try of `key` run as one that `sends` its data away, or as one that does not: the modules in
+/// use may have changed since. One past no gate has no leave.
+fn is_let(process: &impl DataHost, key: &BindingKey, sends: bool) -> bool {
+    let left = process.leaves().take(key, None, carried(sends));
+    matches!(left, Leave::Given(_))
+}
+
+/// Whether a try with `args` may run a step of a program with the network. One that does not say its module may run any.
+fn sends(modules: &InUse, args: Option<&str>) -> bool {
+    let named = args.and_then(named);
+    let mut modules = modules.steps.iter().filter(|module| module.has_network);
+    modules.any(|module| named.as_ref().is_none_or(|named| module.id == *named))
+}
+
+/// The module that the arguments `args` of a try name.
+pub fn named(args: &str) -> Option<String> {
+    let args: serde_json::Value = serde_json::from_str(args).ok()?;
+    let module = args.get("new")?.get("step")?.get("module")?.as_str()?;
+    // the command takes no longer one
+    (module.len() <= sw_data_api::STEP_ID_MAX).then(|| module.to_owned())
+}

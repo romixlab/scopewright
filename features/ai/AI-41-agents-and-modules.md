@@ -5,7 +5,7 @@ status: wip
 summary: An agent lists readers and steps and runs those in use. It can never allow a module.
 code:
   - crates/contracts/sw_data_api/src/steps.rs
-  - crates/domain/sw_commands/src/data_steps.rs
+  - crates/domain/sw_data_commands/src/steps.rs
   - crates/domain/sw_step_tries/src
   - crates/domain/sw_step_run/src/run.rs
   - crates/contracts/sw_api/guide/steps.md

@@ -16,6 +16,7 @@ The steps on curves that come with the app, each behind the step contract. A cur
 | `resample` | Reads the curve at even places or at those of another curve | A table with the new rows, and what was lost between them |
 | `find` | Lists the bands that stand out of the noise | Bands with place, height, width, and an estimated area |
 | `fit` | Fits bands and a baseline together | The fitted curves, the rest, and bands with errors, areas, and ratios to one of them |
+| `fit`, with "Bands table" on | The same | A table with a row for each band as well: place, width, height, and area with errors, and how height and area correlate with those of the reference band |
 | `known` | Asks for one band of a known place and width | Its height with an error, or the greatest height that can hide there |
 
 ## What holds for every step

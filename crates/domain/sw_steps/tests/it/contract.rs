@@ -78,6 +78,7 @@ fn the_steps_keep_the_contract_with_their_other_choices() {
             shape: BandShape::PseudoVoigt,
             moves_most: Some(50.0),
             width_most: Some(300.0),
+            bands_table: true,
             ..FitSettingsOwned::default()
         }),
         bytes(&KnownSettingsOwned { left_out: region(1600.0, 1900.0), noise: Some(5.0), ..known() }),

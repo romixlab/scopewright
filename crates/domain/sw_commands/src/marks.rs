@@ -2,11 +2,11 @@
 //!
 //! A call's arguments are never logged: they can hold data of the person's. The path, the outcome and the time are.
 
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use sw_session_host::logged::path_refused;
 pub(crate) use sw_session_host::logged::project_failed;
 
 use logweaver_marks::{ArgKind, AsyncSpan, Callsite, Field, Span, Text, kind};
-#[cfg(not(target_arch = "wasm32"))]
-use sw_actors::PathRefused;
 use sw_actors::{Ruling, head};
 use sw_session::TapeError;
 use sw_session_host::mounts::MountError;
@@ -138,26 +138,6 @@ pub(crate) fn demo_failed(what: &str, error: &dyn core::error::Error) {
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn export_failed(why: &str) {
     logweaver_marks::warn!(name: "export.failed", "an export wrote no file: {why}", why: str = head(why, PATH_HEAD_MAX));
-}
-
-/// A file to take into a project's data did not open, because of `error`.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn import_failed(error: &std::io::Error) {
-    logweaver_marks::warn!(
-        name: "import.failed",
-        "a file to import did not open: {error}",
-        error: str = Text::format(format_args!("{error}")).as_str()
-    );
-}
-
-/// An agent's or a tool's path of a project or a sound file was refused, because of `refused`.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn path_refused(refused: &PathRefused) {
-    logweaver_marks::info!(
-        name: "project.path_refused",
-        "a file path was refused: {refused}",
-        refused: str = Text::format(format_args!("{refused}")).as_str()
-    );
 }
 
 /// The scratch folder of an untitled project stays, because of `error`.
