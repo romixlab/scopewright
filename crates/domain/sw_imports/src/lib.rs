@@ -26,6 +26,7 @@ mod source;
 mod text;
 mod told;
 
+#[cfg(not(target_arch = "wasm32"))]
 pub use folder::FOLDER_ENTRIES_MAX;
 pub use host::{FoundFile, ImportHost, NotBegun};
 pub use job::{GoOn, Making, make};
@@ -37,7 +38,6 @@ pub use several::{Several, Went};
 pub use source::SourceFile;
 pub use sw_data::disk::Weighs;
 pub use sw_data::import::{FileBytes, ImportError, Looked, Seen};
-#[cfg(not(target_arch = "wasm32"))]
 pub use sw_readers::PACKETS_EXTENSIONS;
 pub use text::{NewText, import_text, preview_text};
 pub use told::{RefusedSetting, data_error, job_error, refused_setting};
