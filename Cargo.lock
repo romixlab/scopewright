@@ -7966,6 +7966,7 @@ dependencies = [
  "sw_settings",
  "sw_timeline_ui",
  "tempfile",
+ "ve_theme",
  "ve_widget",
  "wire_weaver",
  "ww_api",

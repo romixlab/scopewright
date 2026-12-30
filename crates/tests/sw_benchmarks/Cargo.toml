@@ -38,6 +38,8 @@ sw_session_host = { workspace = true }
 sw_settings = { workspace = true }
 sw_timeline_ui = { workspace = true }
 tempfile = { workspace = true }
+# the app's fonts: its icons have no glyph in egui's own
+ve_theme = { workspace = true, features = ["fonts", "icons"] }
 ve_widget = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }

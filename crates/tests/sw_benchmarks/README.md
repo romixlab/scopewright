@@ -73,6 +73,24 @@ commands, but its calls that move the view and open the XY view are answered at 
 
 No numbers are kept here yet.
 
+## A frame of the timeline
+
+```sh
+target/release/sw_benchmarks frames
+```
+
+A window of 1600 x 900 points with the timeline of the demo project, opened 5 times without a screen: the time to its first painted
+frame, then 300 frames of play and 60 that are also painted. The painting is by a software renderer, so compare it only with itself.
+
+Release profile, x86_64 build PC with 14 cores under other load (about 4), 30 Dec 2026, 5 runs of each version in turns, the middle
+one of their medians:
+
+| The demo's timeline | egui 0.36.2 | egui 0.38.1 |
+|---|---:|---:|
+| its first frame, painted | 90.5 ms | 87.5 ms |
+| a frame while it plays, not painted | 3.97 ms | 4.13 ms |
+| the same, painted | 24.2 ms | 18.6 ms |
+
 ## Sound files
 
 ```sh
