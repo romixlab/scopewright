@@ -186,14 +186,7 @@ pub(crate) async fn resolve(root: &Root, cx: &CallContext, text: &str) -> Result
         let item = walk.item(&place)?;
         match &item.kind {
             ApiItemKindOwned::Mount { .. } => {
-                let entry = match place.within {
-                    Within::App => role(&walk, &item)?,
-                    Within::Device => slot(&walk, &item)?,
-                    Within::Slot => {
-                        let what = "a slot in a loaded module, which the app does not reach";
-                        return Err(LookupError::NotCommand { path: walk.walked(), what }.into());
-                    }
-                };
+                let entry = entry(&walk, &place, &item)?;
                 let devices = ids.first().copied().unwrap_or(item.id.0);
                 (place, ids) = mounted(root, cx, devices, &entry).await?;
                 walk.at += entry.segments;
@@ -244,6 +237,18 @@ struct Mounted {
     /// How many segments name it, from the mount the walk is at.
     segments: usize,
     within: Within,
+}
+
+/// The entry of the devices that `mount`, an item of `place`, leads to.
+fn entry(walk: &Walk<'_>, place: &Place, mount: &ApiItemOwned) -> Result<Mounted, LookupError> {
+    match place.within {
+        Within::App => role(walk, mount),
+        Within::Device => slot(walk, mount),
+        Within::Slot => {
+            let what = "a slot in a loaded module, which the app does not reach";
+            Err(LookupError::NotCommand { path: walk.walked(), what })
+        }
+    }
 }
 
 /// The device whose role follows the mount the walk is at.
@@ -473,6 +478,17 @@ async fn entries(root: &Root, cx: &CallContext, prefix: &str) -> Result<Vec<Entr
     Ok(entries)
 }
 
+/// What a device entry holds, by its `presence`, in words.
+fn held(presence: &MountPresenceOwned, is_slot: bool) -> String {
+    match presence {
+        MountPresenceOwned::Up { api, .. } => {
+            format!("{} {}.{}.{}", api.crate_id, api.version.major.0, api.version.minor.0, api.version.patch.0)
+        }
+        _ if is_slot => String::from("nothing loaded"),
+        _ => String::from("nothing connected"),
+    }
+}
+
 /// The devices by role, each with its commands from its own model.
 async fn devices(root: &Root, cx: &CallContext, out: &mut Vec<Entry>) -> Result<(), FaceError> {
     let served = root.inner();
@@ -483,13 +499,7 @@ async fn devices(root: &Root, cx: &CallContext, out: &mut Vec<Entry>) -> Result<
         // a slot of a device has its name after the device's role
         let is_slot = role.0.as_str().contains('.');
         let slot = served.devices(cx, index).await.map_err(FaceError::Call)?;
-        let summary = match slot.presence(cx).await.map_err(FaceError::Call)? {
-            MountPresenceOwned::Up { api, .. } => {
-                format!("{} {}.{}.{}", api.crate_id, api.version.major.0, api.version.minor.0, api.version.patch.0)
-            }
-            _ if is_slot => String::from("nothing loaded"),
-            _ => String::from("nothing connected"),
-        };
+        let summary = held(&slot.presence(cx).await.map_err(FaceError::Call)?, is_slot);
         out.push(Entry {
             path: prefix.clone(),
             kind: if is_slot { "slot" } else { "device" },

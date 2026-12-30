@@ -22,7 +22,3 @@ sink that actuates and keeps the numbers it gets.
 `FakeBench`, a fourth, serves `ww_lifecycle::LifecycleInfo` beside a supply and a motor a program can hold. A test sets
 what it did last and who holds a level (`FakeBench::acts`, `FakeBench::is_held`); it takes and refuses choices as the
 device side of the trait does. `FakeBench::without_groups` is firmware that tells its last action alone.
-
-`FakeBox`, a fifth, has mount slots: `hub`, and `ext` with the two of `EXT_NAMES`. A test loads a `FakeModule` there, in its
-first version (`FakeModule::cast`) or its second (`FakeModule::tone`), takes it out, and hands `FakeBox::slots` to the
-hub in memory.

@@ -304,9 +304,7 @@ impl TreePanel {
 
     fn ask(&mut self, ask: Ask, model: &ApiBundleOwned) {
         let to = self.target();
-        if let (Ask::Request { .. } | Ask::Watch { .. } | Ask::Observe(_), Some(slot)) = (&ask, &mut self.in_slot) {
-            slot.ended = None;
-        }
+        self.goes_on(&ask);
         match ask {
             Ask::Indices(path) => {
                 let ticket = self.next_ticket();
@@ -329,6 +327,13 @@ impl TreePanel {
             Ask::Answer { .. } | Ask::Policy(_) => self.give(ask),
             // The frame folds: it has the context the folds are kept in.
             Ask::Fold { .. } => {}
+        }
+    }
+
+    /// Takes back what a slot says of its last module once the person asks the one there now for something.
+    fn goes_on(&mut self, ask: &Ask) {
+        if let (Ask::Request { .. } | Ask::Watch { .. } | Ask::Observe(_), Some(slot)) = (ask, &mut self.in_slot) {
+            slot.ended = None;
         }
     }
 

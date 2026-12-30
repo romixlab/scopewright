@@ -96,15 +96,9 @@ impl ByPath for Acting {
         let mut to_device = *cx;
         to_device.principal = binding.as_ref().and_then(|binding| binding.approver).map(|by| Principal(by.0));
         let binding = binding.filter(|binding| binding.acting);
-        let line = configure_of(api.as_deref(), path).filter(|_| !self.is_slot());
         let writes = matches!(op, PathOp::Write(_));
-        let sets_card = writes && !self.is_slot() && sound_of(&*process, &self.role).is_some();
         let changes = changed_by(&op, api.as_deref(), path);
-        let i2c = api
-            .as_deref()
-            .filter(|_| !self.is_slot())
-            .and_then(|api| sw_i2c::bus_call(api, path))
-            .zip(args_of(&op));
+        let Own { line, sets_card, i2c } = self.own(&process, api.as_deref(), path, &op);
         Box::pin(async move {
             let sent = process.clock.now();
             let span = marks::device_call(&text);
@@ -112,13 +106,7 @@ impl ByPath for Acting {
                 session.ended(project).await;
                 Err(denied(PROJECT_CLOSED))
             };
-            let asks = async {
-                // what was let run on one module never reaches the next one in the slot
-                if self.let_on() != let_on {
-                    return Err(denied(MODULE_MOVED));
-                }
-                self.inner.request(&to_device, path, op).await
-            };
+            let asks = self.sent(&let_on, &to_device, path, op);
             let answer = span
                 .in_future_with(or(asks, ends), |span, answer| {
                     marks::device_call_ended(span, answer.as_ref().err());
@@ -148,6 +136,17 @@ impl ByPath for Acting {
     }
 }
 
+/// What a call means for the lines, sound and buses of its role; nothing for a call to a slot, as those are the device's own.
+#[derive(Default)]
+struct Own {
+    /// The path of the UART port the call configures.
+    line: Option<Vec<u32>>,
+    /// It is a setting of a sound card.
+    sets_card: bool,
+    /// The call on an I2C bus, with its arguments.
+    i2c: Option<(BusCall, Vec<u8>)>,
+}
+
 /// The arguments of `op`, if it is a method's call.
 fn args_of(op: &PathOp) -> Option<Vec<u8>> {
     if let PathOp::Call(args) = op { Some(args.clone()) } else { None }
@@ -167,6 +166,27 @@ impl Acting {
     /// Whether it is a slot of the device and not the device itself.
     fn is_slot(&self) -> bool {
         self.name != self.role
+    }
+
+    /// What the call `op` at `path` of `api` means for its role.
+    fn own(&self, process: &Process, api: Option<&ApiBundleOwned>, path: &[u32], op: &PathOp) -> Own {
+        if self.is_slot() {
+            return Own::default();
+        }
+        Own {
+            line: configure_of(api, path),
+            sets_card: matches!(op, PathOp::Write(_)) && sound_of(process, &self.role).is_some(),
+            i2c: api.and_then(|api| sw_i2c::bus_call(api, path)).zip(args_of(op)),
+        }
+    }
+
+    /// The answer to `op`, which was let run on `let_on`: what was let run on one module never reaches the next one in the
+    /// slot.
+    async fn sent(&self, let_on: &Option<String>, cx: &CallContext, path: &[u32], op: PathOp) -> Result<PathAnswer, Error> {
+        if self.let_on() != *let_on {
+            return Err(denied(MODULE_MOVED));
+        }
+        self.inner.request(cx, path, op).await
     }
 
     /// What a call reaches now, as the gate notes what it let one run on.

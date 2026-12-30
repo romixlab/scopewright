@@ -3,7 +3,7 @@
 use futures_lite::StreamExt as _;
 use futures_lite::future::block_on;
 use sw_devices::SlotModule;
-use sw_fake_device::{FakeBox, FakeModule};
+use sw_fake_box::{FakeBox, FakeModule};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};
 use wire_weaver::call::{Error, ErrorKind, ItemStream};

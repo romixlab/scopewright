@@ -1,7 +1,8 @@
 //! The mount slots of a device found in its API, with what is left out named (DEV-40).
 
 use futures_lite::future::block_on;
-use sw_fake_device::{FakeBox, FakePortwright};
+use sw_fake_box::FakeBox;
+use sw_fake_device::FakePortwright;
 use sw_tree::slots::{DeviceSlots, LEFT_OUT_MAX, SLOT_NAME_MAX, SLOTS_MAX, device_slots};
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp};

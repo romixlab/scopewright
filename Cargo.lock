@@ -8351,6 +8351,7 @@ dependencies = [
  "sw_dfu",
  "sw_export_programs",
  "sw_exports_api",
+ "sw_fake_box",
  "sw_fake_device",
  "sw_firmware_api",
  "sw_hub_testkit",
@@ -8750,6 +8751,7 @@ dependencies = [
  "serde_json",
  "sw_api",
  "sw_devices",
+ "sw_fake_box",
  "sw_fake_device",
  "sw_hub_testkit",
  "sw_settings",
@@ -9003,6 +9005,19 @@ dependencies = [
  "ve_pty",
  "ve_terminal",
  "ve_widget",
+]
+
+[[package]]
+name = "sw_fake_box"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-lite",
+ "tokio",
+ "wire_weaver",
+ "ww_api",
+ "ww_keyed",
+ "ww_self",
+ "ww_si",
 ]
 
 [[package]]
@@ -9567,6 +9582,7 @@ dependencies = [
  "sw_commands",
  "sw_data",
  "sw_devices",
+ "sw_fake_box",
  "sw_fake_device",
  "sw_layouts",
  "sw_paths",
@@ -10999,6 +11015,7 @@ dependencies = [
  "eventfull_module_trial_api",
  "futures-lite",
  "sw_api",
+ "sw_fake_box",
  "sw_fake_device",
  "wire_weaver",
  "ww_board_info",
@@ -11024,6 +11041,7 @@ dependencies = [
  "sw_api",
  "sw_commands",
  "sw_devices",
+ "sw_fake_box",
  "sw_fake_device",
  "sw_panels",
  "sw_session_host",

@@ -20,8 +20,8 @@ use wire_weaver::stream::Positioned;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use ww_json::JsonError;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, TypeOwned, ValueOwned};
-use ww_si::Count;
 use ww_si::units::Item;
+use ww_si::{Count, Index};
 
 /// The mount array at the root that holds the devices by role.
 const DEVICES: &str = "devices";
@@ -162,26 +162,34 @@ impl Api {
         };
         let cx = self.caller.cx();
         for index in self.caller.devices_valid_indices(&cx).await?.iter() {
-            let role = self.caller.devices_key(&cx, index).await?;
-            let slot = self.caller.devices(&cx, index).await?;
-            let is_slot = role.0.as_str().contains('.');
-            let loaded = if is_slot { hash_of(slot.presence(&cx).await?) } else { None };
-            // a slot read while its module changes has none of the commands of either
-            if is_slot && loaded.is_none() {
-                continue;
-            }
-            if let Some(model) = slot.api(&cx).await? {
-                if let Some(hash) = loaded {
-                    if hash_of(slot.presence(&cx).await?).as_ref() != Some(&hash) {
-                        continue;
-                    }
+            let entry = self.caller.devices_key(&cx, index).await?;
+            let name = entry.0.as_str();
+            // a slot of a device has its name after the device's role
+            let model = if name.contains('.') {
+                self.loaded(Index::new(index)).await?.map(|(hash, model)| {
                     table.note_loaded(index, hash);
-                }
+                    model
+                })
+            } else {
+                self.caller.devices(&cx, index).await?.api(&cx).await?
+            };
+            if let Some(model) = model {
                 let ids = [devices.id.0, index, ww_self::mount::API];
-                table.add(&format!("{DEVICES}.{}.", role.0.as_str()), &ids, &model);
+                table.add(&format!("{DEVICES}.{name}."), &ids, &model);
             }
         }
         Ok(table)
+    }
+
+    /// The hash and the model of what is loaded in the slot at `index`; `None` for an empty one, and for one read while its
+    /// module changes: it has none of the commands of either.
+    async fn loaded(&self, index: Index<Item, u32>) -> Result<Option<(Vec<u8>, Arc<ApiBundleOwned>)>, Error> {
+        let cx = self.caller.cx();
+        let slot = self.caller.devices(&cx, index.get()).await?;
+        let before = hash_of(slot.presence(&cx).await?);
+        let model = slot.api(&cx).await?;
+        let now = hash_of(slot.presence(&cx).await?);
+        Ok(before.filter(|before| now.as_ref() == Some(before)).zip(model))
     }
 
     /// Does `call`, whose path `table` holds.

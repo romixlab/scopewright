@@ -5,7 +5,7 @@ use crate::{Bench, View, click, disabled, type_in};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::sync::Arc;
-use sw_fake_device::{FakeBox, FakeModule};
+use sw_fake_box::{FakeBox, FakeModule};
 
 /// The role the fake hub names the box by.
 const BOX: &str = "box0";

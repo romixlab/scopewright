@@ -30,6 +30,7 @@ use sw_session_host::lock::locked;
 use sw_tree::slots::Loaded;
 use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
 use wire_weaver::call::Error;
+use wire_weaver::slot::MountBackend as _;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use wire_weaver::{CallContext, Principal};
 use ww_api::prelude::MaxLen;
@@ -204,6 +205,43 @@ pub(crate) struct Asked {
     pub(crate) start: SessionTime,
 }
 
+/// What a call reaches.
+struct Reached {
+    /// The role of the device, `None` for an app command.
+    role: Option<String>,
+    /// The hub's key of that device; `None` for one not from the hub.
+    device: Option<String>,
+    /// What it is let run on: the device's key, for a slot as [let_on] names it.
+    let_on: Option<String>,
+    path: String,
+    /// It is in a slot of the device.
+    is_slot: bool,
+}
+
+impl Reached {
+    fn of(process: &Process, resource: &Resource<'_>) -> Self {
+        let at = resource.mount.and_then(device_index);
+        let (role, device) = at.and_then(|at| seat(process, at)).unzip();
+        let device = device.flatten();
+        match at.and_then(|at| process.devices.inner_at(at)) {
+            Some((name, loaded)) => Self {
+                let_on: let_on(device.as_deref(), &loaded.presence()),
+                path: path_of(resource, Some(&name)),
+                role,
+                device,
+                is_slot: true,
+            },
+            None => Self {
+                let_on: device.clone(),
+                path: path_of(resource, role.as_deref()),
+                role,
+                device,
+                is_slot: false,
+            },
+        }
+    }
+}
+
 impl Asked {
     /// The call of `resource` with `args` and the session it is for.
     ///
@@ -216,11 +254,7 @@ impl Asked {
         cx: &CallContext,
         (resource, args): (&Resource<'_>, &Args<'_>),
     ) -> Result<(Self, Option<Arc<Session>>), Error> {
-        let at = resource.mount.and_then(device_index);
-        let (role, device) = at.and_then(|at| seat(process, at)).unzip();
-        let device = device.flatten();
-        let slot = at.and_then(|at| process.devices.inner_at(at));
-        let path = path_of(resource, slot.as_ref().map(|(name, _)| name).or(role.as_ref()).map(String::as_str));
+        let Reached { role, device, let_on, path, is_slot } = Reached::of(process, resource);
         let is_free = role.is_none() && (resource.access == Access::Introspect || FREE.contains(&path.as_str()));
         // Whatever the call reads of its project from here on, up to the command, is of this one.
         let (project, session) = project_of(process, cx, is_free)?.unzip();
@@ -239,17 +273,14 @@ impl Asked {
         };
         let on_data = data_asks::ruled(process, cx, (&path, args)).map_err(Error::denied)?;
         let shown = Shown::of(process, cx, (&path, args), (on_data, &instructions));
-        let finds_leave = is_bound(on_device.then_some(declared), &path, &instructions) || (slot.is_some() && is_for_module(resource));
+        let finds_leave = is_bound(on_device.then_some(declared), &path, &instructions) || (is_slot && is_for_module(resource));
         let bound = shown.is_bound(&path, finds_leave);
         let mut payload = payload(resource, role.is_some());
         payload.extend_from_slice(&shown.mark);
         let asked = Asked {
             project,
             name: session.as_ref().map(|session| session.info().name.to_string()).unwrap_or_default(),
-            let_on: match &slot {
-                Some((_, loaded)) => let_on(device.as_deref(), &loaded.presence()),
-                None => device.clone(),
-            },
+            let_on,
             device,
             rights: on_data.rights(by_itself),
             once: asks == Asks::Once,

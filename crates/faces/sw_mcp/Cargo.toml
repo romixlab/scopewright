@@ -54,6 +54,7 @@ sw_layouts = { workspace = true }
 sw_data = { workspace = true, features = ["test-support"] }
 # the folders of a session on files, which an export needs
 sw_paths = { workspace = true }
+sw_fake_box = { workspace = true }
 sw_fake_device = { workspace = true }
 # the recordings whose answers are measured (AI-36)
 sw_sound_testkit = { workspace = true }

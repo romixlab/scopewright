@@ -7,7 +7,7 @@ use sw_api::Scopewright as _;
 use sw_api::sw_devices_api::Hub as _;
 use sw_api_types::RoleOwned;
 use sw_devices::FakeHub;
-use sw_fake_device::{FakeBox, FakeModule};
+use sw_fake_box::{FakeBox, FakeModule};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
 

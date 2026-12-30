@@ -9,7 +9,7 @@ use sw_actors_api::{Actors as _, ActorsError};
 use sw_api::Scopewright as _;
 use sw_api_types::AnswerOwned;
 use sw_devices_api::Hub as _;
-use sw_fake_device::{FakeBox, FakeModule};
+use sw_fake_box::{FakeBox, FakeModule};
 use tokio::task::JoinHandle;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::PathAnswer;
@@ -18,10 +18,10 @@ use wire_weaver::ww_api::mount::MountNameOwned;
 use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
 
 /// The role the hub names the box by.
-const ROLE: &str = "box0";
+pub(crate) const ROLE: &str = "box0";
 
 /// The bench with a box connected under [ROLE], its slots empty.
-async fn boxed() -> (Bench, Arc<FakeBox>) {
+pub(crate) async fn boxed() -> (Bench, Arc<FakeBox>) {
     let bench = Bench::new();
     let device = Arc::new(FakeBox::new());
     let key = bench.hub.plug("box", "B1", device.clone());
@@ -64,7 +64,7 @@ async fn each_slot_is_served_beside_its_device() {
     let index = index_of(&bench, "box0.ext.right").await.expect("served");
     let slot = bench.served.devices(&cx, index).await.expect("reached");
     let gain = 7_u16.to_ww_bytes_owned().expect("a number serializes");
-    slot.write(&cx, &[cast.id("gain")], gain.clone()).await.expect("an edit, not asked");
+    drop(slot.write(&cx, &[cast.id("gain")], gain.clone()).await.expect("an edit, not asked"));
     assert_eq!(slot.read(&cx, &[cast.id("gain")]).await.expect("read"), gain);
     assert_eq!(cast.value(), 7);
 }

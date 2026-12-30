@@ -13,6 +13,8 @@ use wire_weaver::ww_api::mount::{MountNameOwned, MountPresenceOwned};
 use wire_weaver::ww_api::prelude::MaxLen;
 use wire_weaver::{CallContext, ValidIndicesOwned};
 use ww_self::ApiBundleOwned;
+use ww_si::Index;
+use ww_si::units::Item;
 
 /// The command API the view calls: the session's root behind its gate, on the connection of the view's window.
 pub type Api = sw_api::Caller;
@@ -142,18 +144,18 @@ pub async fn follow_slot(api: Api, role: String) -> Result<ItemStream<Held>, Dev
     let changes = api.devices(&cx, index).await?.presence_changes(&cx).await?;
     let tell = move |change: Result<MountPresenceOwned, Error>| {
         let api = api.clone();
-        async move { held(&api, index, &change?).await }
+        async move { held(&api, Index::new(index), &change?).await }
     };
     Ok(changes.then(tell).boxed())
 }
 
 /// What the slot at `index` holds once it told `presence`.
-async fn held(api: &Api, index: u32, presence: &MountPresenceOwned) -> Result<Held, Error> {
+async fn held(api: &Api, index: Index<Item, u32>, presence: &MountPresenceOwned) -> Result<Held, Error> {
     let Some(loaded) = Loaded::of(presence) else {
         return Ok(Held::Empty);
     };
     let cx = api.cx();
-    let slot = api.devices(&cx, index).await?;
+    let slot = api.devices(&cx, index.get()).await?;
     let model = slot.api(&cx).await?;
     // changed since: the model may be of another API, and the next change tells of it
     let is_same = Loaded::of(&slot.presence(&cx).await?).as_ref() == Some(&loaded);

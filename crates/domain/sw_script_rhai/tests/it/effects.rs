@@ -452,7 +452,7 @@ fn a_text_that_takes_too_many_steps_is_refused() {
 fn a_call_to_a_loaded_module_is_listed_under_its_slot() {
     let texts = [
         "pw0.ext.left.vio.level = q(\"1 V\");",
-        "let module = pw0.ext.left; module.vio.level = q(\"1 V\");",
+        "let left = pw0.ext.left; left.vio.level = q(\"1 V\");",
         "fn on(d) { d.ext.left.vio.level = q(\"1 V\"); } on(pw0);",
     ];
     for text in texts {

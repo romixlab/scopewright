@@ -225,7 +225,7 @@ pub trait HubPort: Send + Sync {
     /// The mount slot at `path`, ids from the root of its API, of the open device of `key`: it follows what is loaded there,
     /// until it is dropped (DEV-40).
     fn slot(&self, _key: &str, _path: &[u32]) -> BoxFuture<'static, Result<Arc<dyn MountBackend>, PortError>> {
-        Box::pin(core::future::ready(Err(PortError::Hub(Error::unimplemented(
+        Box::pin(core::future::ready(Err(PortError::Hub(wire_weaver::call::Error::unimplemented(
             "this port reaches no slots of a device",
         )))))
     }
