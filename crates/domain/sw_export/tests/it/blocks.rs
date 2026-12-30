@@ -304,3 +304,14 @@ fn the_preview_says_what_the_files_will_hold() {
         assert_eq!((fact("Samples"), fact("Size")), (Some("3"), Some("12")), "{id}: {shown:?}");
     }
 }
+
+#[test]
+fn a_span_that_ends_at_a_sample_leaves_it_out_where_a_period_is_no_whole_tick() {
+    let captures = session();
+    // 62500 / 3 ns a sample: the ticks are 0, 20833, 41666 and 62500.
+    let shape = shape(1, Element::I16, 48_000, Magnitude::ONE);
+    let track = record::<i16>(&captures, &shape, &[(0, &[1, 2, 3, 4])]);
+    let (data, losses) = raw(&captures, &asked(track, Some((20_000, 62_500)), &[]));
+    assert_eq!(data, bytes(&[2, 3]));
+    assert!(!losses.contains("not recorded"), "no frame is missing: {losses}");
+}

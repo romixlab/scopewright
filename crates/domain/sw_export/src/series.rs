@@ -288,8 +288,7 @@ fn laid(
     let rate = Ratio { num, den };
     let grid = FrameGrid::through(TICK_RATE, rate, span.map(|span| span.start().0), head.samples.start.0).ok_or(OpenError::NotSeries)?;
     let end = place(&grid, &mut pieces).ok_or(OpenError::NotSeries)?;
-    let before_end = span.map_or(Some(end), |span| grid.frames_before(span.end().0));
-    let frames = Count::new(before_end.ok_or(OpenError::NotSeries)?.max(end));
+    let frames = Count::new(span.map_or(end, |span| end.max(frames_before(period, grid.first(), span.end().0).get())));
     let scaling = scaling(&runs, &pieces);
     Ok(Layout {
         label,
@@ -303,6 +302,18 @@ fn laid(
         span,
         frames,
     })
+}
+
+/// How many frames, a `period` apart and frame 0 at `first`, stand before `tick` for sure. The place of frame 0 is rounded
+/// down, so a frame less than one tick before `tick` may stand after it, and is not counted.
+fn frames_before(period: Ratio64, first: i64, tick: i64) -> Count<Frame, u64> {
+    let (num, den) = period.parts();
+    let last = i128::from(tick) - 1 - i128::from(first);
+    if last < 0 {
+        return Count::new(0);
+    }
+    let before = (last * i128::from(den)).checked_div_euclid(i128::from(num));
+    Count::new(before.map_or(0, |before| u64::try_from(before + 1).unwrap_or(u64::MAX)))
 }
 
 /// Sets the frame of each of `pieces`, which are in time's order; the frames up to the end of the last. `None` where the
