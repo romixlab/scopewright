@@ -245,15 +245,18 @@ pub(super) const fn does(work: Work) -> &'static str {
         Work::Export => "Writes export formats",
         Work::Read => "Reads files",
         Work::Step => "Works on tables",
+        Work::Pipeline => "Decodes and analyses tracks",
     }
 }
 
 /// What a program is given for `work`.
+// spirit-level: allow(near-duplicate-fns) two tables of other words, one phrase per kind of work each
 pub(super) const fn gets(work: Work) -> &'static str {
     match work {
         Work::Export => "it gets the data you export with it",
         Work::Read => "it gets what is in a file you open, also to tell whether it knows the file",
         Work::Step => "it gets the tables it is run on",
+        Work::Pipeline => "it gets the tracks it is started on, and no other",
     }
 }
 

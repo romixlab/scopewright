@@ -1,23 +1,24 @@
-//! An allowed program as a module of steps or of readers, as the app's own ones are used.
+//! An allowed program as a module of steps, of readers or of pipelines, as the app's own ones are used.
 
 use crate::start::{Host, Running, StartFailed, Wanted, not_started};
 use crate::work::Offers;
 use crate::{Work, told};
 use eventfull_module_host::{Ended, Grants, ModuleFile};
+use eventfull_pipeline_client::PipelineProgram;
 use eventfull_reader_api::{self as reader, ReaderModule, ReaderModuleDyn};
 use eventfull_step_api::{self as step, StepModule, StepModuleDyn};
 use eventfull_table_api::{BlockOwned, JobErrorOwned, JobId};
 use eventfull_table_client::{ReaderProgram, StepProgram};
 use futures_lite::future::or;
 use std::sync::Arc;
-use sw_modules::{InUse, Listed, StartError, StartedBy, Stopping};
+use sw_modules::{InUse, Listed, StartError, StartedBy, StartedPipeline, Stopping};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ErrorKind};
 
 /// What a call says that was given up.
 const STOPPED: &str = "it was stopped";
 
-/// A program the person allowed for steps or readers.
+/// A program the person allowed for steps, readers or pipelines.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Usable {
     pub(crate) file: ModuleFile,
@@ -53,6 +54,16 @@ impl Usable {
                 };
                 let listed = Listed::program_for(shape, steps.clone(), start).with_network(self.has_network);
                 modules.steps.push(listed);
+            }
+            Offers::Pipelines(pipelines) => {
+                let start = move |by: StartedBy, stopping: Stopping| -> Result<Box<StartedPipeline>, StartError> {
+                    let wanted = Wanted { file: &file, known: &known, work: Work::Pipeline };
+                    let running = host.start(wanted, (by, stopping), PipelineProgram::start);
+                    let (program, held) = running.map_err(|e| failed(&file, e))?.split();
+                    Ok(Box::new(StartedPipeline { program, held: Box::new(held) }))
+                };
+                let listed = Listed::program_for(shape, pipelines.clone(), start).with_network(self.has_network);
+                modules.pipelines.push(listed);
             }
         }
     }

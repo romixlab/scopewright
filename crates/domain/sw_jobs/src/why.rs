@@ -39,6 +39,12 @@ pub fn without_result(known: &Known, jobs: &[JobInfoOwned]) -> Vec<(TrackId, Job
         .flat_map(|s| core::iter::once(&s.output).chain(s.more.iter()).map(move |output| (s, *output)));
     let scripted = tracks.map(|(s, output)| (s.job, output));
     let results = results.chain(scripted);
+    // and each of a program's
+    let tracks = known
+        .programmed
+        .iter()
+        .flat_map(|p| core::iter::once(&p.output).chain(p.more.iter()).map(move |output| (p.job, *output)));
+    let results = results.chain(tracks);
     let told = results.filter_map(|(job, output)| {
         let job = jobs.iter().find(|j| Some(j.id) == job)?;
         let why = match &job.state {

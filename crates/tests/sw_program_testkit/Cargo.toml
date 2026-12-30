@@ -1,0 +1,25 @@
+[package]
+name = "sw_program_testkit"
+description = "An honest analysis as a program would hold it, with a setting, samples and items, for the tests of programs over tracks"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[package.metadata.wire_weaver]
+wire = "w0.0"
+
+[dependencies]
+eventfull_pipeline = { workspace = true }
+eventfull_time = { workspace = true, features = ["std"] }
+# the settings group and the items as wire types
+shrink_wrap = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "counting"] }
+ww_tape = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

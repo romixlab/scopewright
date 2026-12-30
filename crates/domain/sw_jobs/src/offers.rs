@@ -11,6 +11,7 @@
 
 use crate::analysis::{Kind, lane, runs_over};
 use crate::offer::{ANALYSE, Offer};
+use crate::program::ProgramSource;
 use crate::{bursts, rate};
 use sw_api_types::{RunId, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::Store;
@@ -18,8 +19,8 @@ use sw_capture::{Captures, Tick};
 use sw_producers::series::Series;
 use sw_script_api::ScriptInfoOwned;
 use sw_session_api::{
-    AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, JobId, OperatorInfoOwned, RateInfoOwned, ResultLane,
-    ScriptedInfoOwned, SpectrogramInfo,
+    AnalysisPresetOwned, BurstsInfo, FilterInfoOwned, HeatMapInfoOwned, JobId, OperatorInfoOwned, ProgrammedInfoOwned, RateInfoOwned,
+    ResultLane, ScriptedInfoOwned, SpectrogramInfo,
 };
 
 /// The submenu of a selection's analyses (TL-255).
@@ -54,6 +55,10 @@ pub struct Known {
     pub scripted: Vec<ScriptedInfoOwned>,
     /// The project's analysis scripts, in the order a menu lists them.
     pub analysis_scripts: Vec<ScriptInfoOwned>,
+    /// The session's results of programs.
+    pub programmed: Vec<ProgrammedInfoOwned>,
+    /// The decoders and analyses of the programs allowed on this PC, in the order a menu lists them.
+    pub programs: Vec<ProgramSource>,
     /// The jobs that run.
     pub running: Vec<JobId>,
     /// The run a recording writes now.
@@ -69,15 +74,20 @@ pub fn of(captures: &Captures, track: TrackId, (known, selection): (&Known, Opti
     entries.extend(crate::respan::offers(captures, track, (known, selection)));
     entries.extend(analyse_entries(captures, track));
     entries.extend(crate::scripted::analyse_entries(store, track, &known.analysis_scripts));
+    entries.extend(crate::programmed::analyse_entries(store, track, &known.programs));
     entries.extend(crate::operator::operator_entries(store, track, &known.operators));
     entries
 }
 
 /// The Analyse span entries of a selection's menu over `span` (TL-255): per track of `named`, with the name its
-/// submenu takes, the spectrogram, bursts or rate its lane offers, each over the selected span alone. The entries of
+/// submenu takes, the spectrogram, bursts, rate or one of `programs` its lane offers, each over the selected span alone. The entries of
 /// one track sit in Analyse span itself. One whose span holds no run of its track is off. `wall_zero` is the UTC of
 /// session time 0 where the ruler reads dates.
-pub fn span_offers(captures: &Captures, (span, wall_zero): (TimeRange, Option<Tick>), named: &[(TrackId, String)]) -> Vec<Offer> {
+pub fn span_offers(
+    captures: &Captures,
+    (span, wall_zero): (TimeRange, Option<Tick>),
+    (named, programs): (&[(TrackId, String)], &[ProgramSource]),
+) -> Vec<Offer> {
     let over = crate::words::span_words(span, wall_zero);
     let mut entries = Vec::new();
     for (track, name) in named {
@@ -86,7 +96,8 @@ pub fn span_offers(captures: &Captures, (span, wall_zero): (TimeRange, Option<Ti
             menu.push(name.clone());
         }
         let covered = covers(captures, *track, span);
-        let applies = analyse_entries(captures, *track).into_iter().filter(|entry| entry.off.is_none());
+        let of_programs = crate::programmed::analyse_entries(captures.store(), *track, programs);
+        let applies = analyse_entries(captures, *track).into_iter().chain(of_programs).filter(|entry| entry.off.is_none());
         let analyses = applies.filter_map(|entry| span_entry(entry, &over, *track));
         entries.extend(analyses.map(|entry| Offer {
             menu: menu.clone(),
@@ -126,6 +137,7 @@ fn span_entry(entry: Offer, over: &str, track: TrackId) -> Option<Offer> {
         }
         bursts::BURSTS => "bursts",
         rate::RATE => "rate",
+        id if crate::programmed::is_entry(id) => "result of the program",
         _ => return None,
     };
     Some(Offer {
@@ -184,11 +196,25 @@ fn own_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
         entries.push(compute_entry(compute, (store, found.input.track), &parts));
         return entries;
     }
+    many_entries(known, store, track)
+}
+
+/// The entries of the lane of `track` that a script or a program made, each of which makes several: Compute and Remove. None
+/// for another lane.
+fn many_entries(known: &Known, store: &Store, track: TrackId) -> Vec<Offer> {
     let of_script = |found: &&ScriptedInfoOwned| found.output.track == track || found.more.iter().any(|more| more.track == track);
     if let Some(found) = known.scripted.iter().find(of_script) {
         let parts = parts(known.scripted.iter().map(|s| (s.input, s.lane)), (found.input.track, found.lane));
         let mut entries = crate::scripted::settings_entries();
         let compute = (crate::scripted::COMPUTE, &crate::scripted::KIND);
+        entries.push(compute_entry(compute, (store, found.input.track), &parts));
+        return entries;
+    }
+    let of_program = |found: &&ProgrammedInfoOwned| found.output.track == track || found.more.iter().any(|more| more.track == track);
+    if let Some(found) = known.programmed.iter().find(of_program) {
+        let parts = parts(known.programmed.iter().map(|p| (p.input, p.lane)), (found.input.track, found.lane));
+        let mut entries = crate::programmed::settings_entries();
+        let compute = (crate::programmed::COMPUTE, &crate::programmed::KIND);
         entries.push(compute_entry(compute, (store, found.input.track), &parts));
         return entries;
     }

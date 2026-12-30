@@ -35,7 +35,7 @@ use crate::analysis_calls::{
 use crate::names::{lane_name, lane_name_in};
 use crate::place::session_span;
 use crate::spans::{respan_command, span_command, told};
-use crate::{bursts, operators, rate, scripted};
+use crate::{bursts, operators, programmed, rate, scripted};
 use eventfull_timeline::widget::{LaneActionChosen, LaneActions, LaneInput, SelectionActions, UnsavedChosen};
 use eventfull_view::status::LaneState;
 use std::sync::{Arc, Mutex, PoisonError, Weak};
@@ -54,6 +54,7 @@ use sw_capture::eventfull_store::{LaneTrack, Store};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_jobs::NoResult;
+use sw_jobs::program::ProgramSource;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Promise, Spec};
@@ -135,7 +136,9 @@ impl Analyses {
         let (known, selection) = (Arc::clone(&self.known), Arc::clone(&self.selection));
         Box::new(move |lane| {
             let selection = *selection.lock().unwrap_or_else(PoisonError::into_inner);
-            let known = known.lock().unwrap_or_else(PoisonError::into_inner);
+            let mut known = known.lock().unwrap_or_else(PoisonError::into_inner);
+            // the person may have allowed one since; a click goes by those the menu showed
+            known.programs = commands.track_programs();
             let captures = commands.captures();
             let holds = if sw_chart_tracks::holds_samples(captures.store(), lane.track) {
                 LaneInput::Samples
@@ -158,7 +161,7 @@ impl Analyses {
             let wall_zero = crate::folds::Folds::of(&commands).wall_zero();
             let tracks = selection.tracks().map_or_else(|| store.all_layers().into_keys().collect(), <[TrackId]>::to_vec);
             let named: Vec<(TrackId, String)> = tracks.into_iter().map(|track| (track, lane_name(&captures, track))).collect();
-            let analyses = sw_jobs::offers::span_offers(&captures, (span, wall_zero), &named).into_iter();
+            let analyses = sw_jobs::offers::span_offers(&captures, (span, wall_zero), (&named, &commands.track_programs())).into_iter();
             let tables = crate::to_table::offers(&captures, span, &named);
             analyses.map(crate::lane_entries::plain).chain(tables).collect()
         })
@@ -169,14 +172,14 @@ impl Analyses {
     pub(crate) fn choose_span(&mut self, commands: &Commands, (id, range): (&str, TickSpan), store: &Store) {
         match crate::to_table::chosen(commands, self.caller(), (id, session_span(range))) {
             Some((track, call)) => self.send_or_say(Some(track.into()), call),
-            None => self.analyse_span(id, range, store),
+            None => self.analyse_span(id, range, (store, &commands.track_programs())),
         }
     }
 
     /// Runs Analyse span entry `id` of the selection's menu over `range`, the selection's, of `store` (TL-255).
-    fn analyse_span(&mut self, id: &str, range: TickSpan, store: &Store) {
+    fn analyse_span(&mut self, id: &str, range: TickSpan, (store, programs): (&Store, &[ProgramSource])) {
         let on = sw_jobs::offers::span_chosen(id).map(|(track, _)| track.into());
-        self.send_or_say(on, span_command(self.caller(), (id, range), store));
+        self.send_or_say(on, span_command(self.caller(), (id, range), (store, programs)));
     }
 
     /// Knows the analyses of the session `commands` shows from its first frame on: the reads of [Self::poll] answer
@@ -207,7 +210,11 @@ impl Analyses {
             };
             match done {
                 Done::Read { known, failed } => {
-                    *self.known.lock().unwrap_or_else(PoisonError::into_inner) = known;
+                    let mut held = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+                    // no command tells the programs: a menu reads them as it opens
+                    let programs = std::mem::take(&mut held.programs);
+                    *held = Known { programs, ..known };
+                    drop(held);
                     self.tell_new(ctx, &failed);
                     self.jobs_failed = Some(failed);
                     self.warning.unread = None;
@@ -350,6 +357,7 @@ impl Analyses {
         let follows = known.filters.iter().map(|f| f.output).chain(known.heat_maps.iter().map(|h| h.output));
         let follows = follows.chain(known.operators.iter().map(|o| o.output));
         let follows = follows.chain(known.scripted.iter().map(|s| s.output));
+        let follows = follows.chain(known.programmed.iter().map(|p| p.output));
         let mut outputs = bursts.chain(rates).chain(follows).chain(known.spectrograms.iter().map(|s| s.output));
         let output = outputs.find(|output| output.run == run)?;
         let what = "Keep the unsaved track".to_owned();
@@ -378,6 +386,9 @@ impl Analyses {
         if let Some(found) = known.scripted.iter().find(|s| s.output.run == run) {
             return Some(removed(api, Analysis::Script, (found.input, found.lane)));
         }
+        if let Some(found) = known.programmed.iter().find(|p| p.output.run == run) {
+            return Some(removed(api, Analysis::Program, (found.input, found.lane)));
+        }
         let found = known.spectrograms.iter().find(|s| s.output.run == run)?;
         spectrogram_removed(api, (found.input, found.lane))
     }
@@ -398,7 +409,11 @@ impl Analyses {
         }
         let begun = begin_spectrogram(api.clone(), store, track, id)
             .or_else(|| spectrum_view(api.clone(), store, (track, id)))
-            .or_else(|| begin_on_track(api.clone(), store, (track, id)));
+            .or_else(|| begin_on_track(api.clone(), store, (track, id)))
+            .or_else(|| {
+                let known = self.known.lock().unwrap_or_else(PoisonError::into_inner);
+                programmed::start(api.clone(), (store, &known.programs), (track, id))
+            });
         if begun.is_some() {
             return begun;
         }
@@ -445,8 +460,8 @@ fn begin_on_track(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> O
     }
 }
 
-/// The command of entry `id` of the lane of `track`'s filter, heat map, operator or script, whose menus hold only Compute and
-/// Remove; `None` for another entry's id, or a track of no such result.
+/// The command of entry `id` of the lane of `track`'s filter, heat map, operator, script or program, whose menus hold only
+/// Compute and Remove; `None` for another entry's id, or a track of no such result.
 fn compute_or_remove_result(api: Caller, id: &str, known: &Known, track: TrackId) -> Option<(String, Call)> {
     if id.starts_with(sw_jobs::filter::PREFIX) {
         let found = known.filters.iter().find(|f| f.output.track == track)?;
@@ -461,14 +476,7 @@ fn compute_or_remove_result(api: Caller, id: &str, known: &Known, track: TrackId
     if id.starts_with(sw_jobs::operator::PREFIX) {
         return operators::command(api, known.operators.iter().find(|o| o.output.track == track)?, id);
     }
-    if [sw_jobs::scripted::COMPUTE, sw_jobs::scripted::REMOVE].contains(&id) {
-        let found = known
-            .scripted
-            .iter()
-            .find(|s| s.output.track == track || s.more.iter().any(|more| more.track == track))?;
-        return scripted::command(api, found, id);
-    }
-    None
+    scripted::command(api.clone(), &known.scripted, (track, id)).or_else(|| programmed::command(api, &known.programmed, (track, id)))
 }
 
 /// The call that begins Analyse ▸ Spectrogram of `track`, a lane beside those it has (TL-249); `None` for another
@@ -548,6 +556,7 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
         heat_maps,
         operators,
         scripted,
+        programmed,
     } = AnalysesByKind::of(list);
     let presets = session.analyses().presets(&cx).await?.into_inner();
     let jobs = session.jobs().list(&cx).await?.into_inner();
@@ -568,6 +577,8 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
         operators,
         scripted,
         analysis_scripts,
+        programmed,
+        programs: Vec::new(),
         running,
         recording,
     };

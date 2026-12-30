@@ -1,5 +1,6 @@
 //! An analysis script as its session gives it, and what the session's list keeps of a part of its lane (SCR-4).
 
+use crate::analysis::several::Several;
 use std::sync::Arc;
 use sw_api_types::TrackRef;
 use sw_script::Language;
@@ -59,6 +60,16 @@ pub(crate) struct Scripted {
 impl PartialEq for Scripted {
     fn eq(&self, other: &Self) -> bool {
         self.settings == other.settings
+    }
+}
+
+impl Several for Scripted {
+    fn more(&self) -> &[TrackRef] {
+        &self.more
+    }
+
+    fn set_more(&mut self, more: Vec<TrackRef>) {
+        self.more = more;
     }
 }
 

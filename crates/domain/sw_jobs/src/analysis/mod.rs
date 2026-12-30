@@ -27,6 +27,7 @@ pub(crate) mod lane;
 mod leave;
 pub(crate) mod replace;
 mod run;
+pub(crate) mod several;
 pub(crate) mod span;
 pub(crate) mod whole;
 
@@ -463,6 +464,27 @@ pub(crate) fn discard(captures: &Captures, run: RunId) {
             error: str = logweaver_marks::Text::format(format_args!("{error}")).as_str()
         );
     }
+}
+
+/// Starts `work`, the whole of a job of `kind` and `actor`: the session hears when it ended. Where no task starts, `refused`
+/// ends the job.
+pub(crate) fn spawn<H: Host, S>(
+    kind: &Kind<S>,
+    (session, actor): (&Arc<H>, ActorId),
+    work: impl Future<Output = ()> + Send + 'static,
+    refused: impl FnOnce(),
+) {
+    let host = Arc::clone(session);
+    let work = Box::pin(async move {
+        work.await;
+        H::job_ended(&host, actor);
+    });
+    if let Err(error) = session.spawn(kind.task, work) {
+        failed(kind, &error);
+        refused();
+        return;
+    }
+    session.note(ChangeKind::Jobs);
 }
 
 /// An analysis of `kind` did not begin, run or close because of `error`.

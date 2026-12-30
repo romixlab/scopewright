@@ -8,7 +8,7 @@
 //! [sw_script::analysis::MADE_MAX] values, so a track lies on no more grids than that.
 
 use core::ops::ControlFlow;
-use eventfull_core::{ClockSpan, InputReadOwned, ProducerOwned, RunRecordOwned, TrackIdentityOwned, TrackReadOwned};
+use eventfull_core::ClockSpan;
 use eventfull_time::Clock;
 use sw_api_types::{RunId, SessionTime, TrackId, TrackRef};
 use sw_capture::eventfull_store::describe::{derived_dimensions, track_def_id};
@@ -27,11 +27,12 @@ use ww_si::{Count, Nanos, Permille};
 use ww_tape::summary::{SeriesStats, SeriesSummarySpec};
 use ww_tape::{
     ClockNum, DimensionOwned, Element, ElementDesc, Ends, EventsDef, GridDefOwned, ItemsOwned, Magnitude, TrackDefOwned, TrackKey,
-    TrackKindOwned, TrackNum, TrackRepeat, TypeRefOwned, TypedItemOwned,
+    TrackKindOwned, TrackNum, TrackRepeat, TypeRefOwned,
 };
 
 use super::PRODUCER;
 use crate::analysis::discard;
+use crate::record::{result_record, this_crate};
 
 /// The key of the identity of a script's tracks: its dimensions are the input's, the lane and the place in the script.
 const TRACK_KEY: u64 = 0x5c21_97a5;
@@ -173,7 +174,9 @@ pub(super) fn write(target: &Target<'_>, options: RunOptions, made: Vec<MadeTrac
     let input = described.track_by_id(target.input.track).ok_or(Unwritten::NoInput)?;
     let clock = described.clocks.get(&input.clock.get()).ok_or(Unwritten::NoInput)?;
     let place = target.captures.place_of(target.input.run).ok().flatten().ok_or(Unwritten::NoInput)?;
-    let writer = store.begin_run(&record(target, input)?, options)?;
+    let settings = target.settings.to_ww_bytes_owned()?;
+    let record = result_record(PRODUCER, (target.input.run, input, target.range), settings).ok_or(Unwritten::NoInput)?;
+    let writer = store.begin_run(&record, options)?;
     let run = writer.id();
     let mut on = Writing {
         writer,
@@ -418,45 +421,6 @@ fn grids(points: &[(i64, f64)], period: Nanos<i64>) -> Vec<core::ops::Range<usiz
 /// The unit of symbol `symbol` as a track names it: by the symbol itself, which a script gives and no bundle defines.
 fn unit_of(symbol: &str) -> TypeRefOwned {
     TypeRefOwned { path: symbol.to_owned(), ..this_crate() }
-}
-
-/// A type of this crate, whose definition no file holds.
-fn this_crate() -> TypeRefOwned {
-    let version = [
-        env!("CARGO_PKG_VERSION_MAJOR"),
-        env!("CARGO_PKG_VERSION_MINOR"),
-        env!("CARGO_PKG_VERSION_PATCH"),
-    ];
-    TypeRefOwned {
-        bundle: Vec::new(),
-        krate: eventfull_follow::crate_version(env!("CARGO_PKG_NAME"), version),
-        path: "Settings".to_owned(),
-        wire: None,
-    }
-}
-
-/// The record of a result's run: what it read and with which settings.
-fn record(target: &Target<'_>, input: &TrackDefOwned) -> Result<RunRecordOwned, Unwritten> {
-    let ty = this_crate();
-    let dimensions = input.dimensions.iter().map(|d| (d.name.clone(), d.value.clone()));
-    let identity = TrackIdentityOwned::new(input.key.0, dimensions).ok_or(Unwritten::NoInput)?;
-    Ok(RunRecordOwned {
-        producer: ProducerOwned {
-            id: PRODUCER.to_owned(),
-            version: ty.krate.clone(),
-            git_sha: String::new(),
-        },
-        settings: Some(TypedItemOwned { ty, value: target.settings.to_ww_bytes_owned()? }),
-        inputs: vec![InputReadOwned {
-            run: target.input.run,
-            tracks: vec![TrackReadOwned { identity, range: target.range }],
-            last_close: None,
-        }],
-        covers: None,
-        application: None,
-        aliases: Vec::new(),
-        covers_parts: Vec::new(),
-    })
 }
 
 /// The tracks of a script's run `run` of `store`, in the script's order, and how many values and items they hold;

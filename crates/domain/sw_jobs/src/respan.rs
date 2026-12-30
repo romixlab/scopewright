@@ -5,7 +5,7 @@
 //! `session.analyses.set_span` runs them; [refused] says why it would not.
 
 use crate::analysis::span::shown_covers;
-use crate::analysis::{lane, runs_over};
+use crate::analysis::{lane, runs_over, several};
 use crate::links::{Link, links};
 use crate::offer::Offer;
 use crate::offers::Known;
@@ -168,5 +168,6 @@ pub fn set<H: Host>(session: (&Arc<H>, ActorId), on: (TrackId, Option<TimeRange>
         .or_else(|| lane::respan(&crate::filter::KIND, session, on, crate::follow::part::<eventfull_filter::Producer, H>))
         .or_else(|| lane::respan(&crate::heat_map::KIND, session, on, crate::follow::part::<eventfull_histogram::Producer, H>))
         .or_else(|| lane::respan(&crate::operator::KIND, session, on, crate::operator::part))
-        .or_else(|| crate::scripted::respan(session, on))
+        .or_else(|| several::respan(&crate::scripted::KIND, session, on, crate::scripted::part))
+        .or_else(|| several::respan(&crate::programmed::KIND, session, on, crate::programmed::part_later))
 }

@@ -8,7 +8,7 @@ use sw_session_api::SessionError;
 use wire_weaver::call::CallError;
 
 /// The names of the analyses' tasks that end by themselves once their result is complete; over a run still recorded that
-/// is once it ends (TL-300). An operator's is not one, nor a script's: its lane begins by itself on each recording.
+/// is once it ends (TL-300). An operator's is not one, nor a script's or a program's: its lane begins by itself on each recording.
 #[cfg(not(target_arch = "wasm32"))]
 pub const TASKS: [&str; 5] = [
     crate::spectrogram::TASK,
@@ -28,6 +28,7 @@ pub fn drop_of_runs<H: Host>(host: &H, runs: &[sw_api_types::RunId]) {
     crate::heat_map::drop_of_runs(host, runs);
     crate::operator::drop_of_runs(host, runs);
     crate::analysis::drop_of_runs(&crate::scripted::KIND, host, runs);
+    crate::analysis::drop_of_runs(&crate::programmed::KIND, host, runs);
 }
 
 /// Lets go of the results in `captures`, a store the session left: call it once the session counts another store
@@ -42,6 +43,7 @@ pub fn leave<H: Host>(host: &H, captures: &sw_capture::Captures) {
     leave(&crate::heat_map::KIND, host, captures);
     leave(&crate::operator::KIND, host, captures);
     crate::analysis::whole::leave(&crate::scripted::KIND, host);
+    crate::analysis::whole::leave(&crate::programmed::KIND, host);
 }
 
 /// Brings the lanes of every analysis up to the runs on them, as jobs of `actor` (TL-244): a run placed on a lane later
@@ -57,6 +59,7 @@ pub fn fill<H: Host>(session: &Arc<H>, actor: ActorId) {
     lane::fill(&crate::heat_map::KIND, (session, actor), crate::follow::part::<eventfull_histogram::Producer, H>);
     crate::operator::fill((session, actor));
     crate::scripted::fill((session, actor));
+    crate::programmed::fill((session, actor));
 }
 
 /// Lets result `result` of an opened project have `input` as its input, as its recipe names it (TL-330).
@@ -69,6 +72,7 @@ pub(crate) fn found_over<H: Host>(host: &H, runs: (RunId, RunId)) {
     replace::found_over(&crate::heat_map::KIND, host, runs);
     replace::found_over(&crate::operator::KIND, host, runs);
     replace::found_over(&crate::scripted::KIND, host, runs);
+    replace::found_over(&crate::programmed::KIND, host, runs);
 }
 
 /// Leaves the results written to `runs`, of one analysis, as they are, their new ones refused with `error`: whether
@@ -84,4 +88,5 @@ pub(crate) fn left<H: Host>(session: (&Arc<H>, ActorId), runs: &[RunId], error: 
         .or_else(|| replace::left(&crate::heat_map::KIND, session, |entry| runs.contains(&entry.output.run), error))
         .or_else(|| replace::left(&crate::operator::KIND, session, |entry| runs.contains(&entry.output.run), error))
         .or_else(|| replace::left(&crate::scripted::KIND, session, |entry| runs.contains(&entry.output.run), error))
+        .or_else(|| replace::left(&crate::programmed::KIND, session, |entry| runs.contains(&entry.output.run), error))
 }

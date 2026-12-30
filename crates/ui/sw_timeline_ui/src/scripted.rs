@@ -20,9 +20,15 @@ pub(crate) fn start(api: Caller, store: &Store, (track, id): (TrackId, &str)) ->
     Some((what.clone(), Box::pin(started(api, (input, None), settings.into(), what))))
 }
 
-/// The command of entry `id` of a lane of `found`, said in words, as a call to send.
-pub(crate) fn command(api: Caller, found: &ScriptedInfoOwned, id: &str) -> Option<(String, Call)> {
+/// The command of entry `id` of the lane of `track`, a track of one of `results`, said in words, as a call to send; `None` for
+/// another entry's id, or a track of no such result.
+pub(crate) fn command(api: Caller, results: &[ScriptedInfoOwned], (track, id): (TrackId, &str)) -> Option<(String, Call)> {
     let ids = [sw_jobs::scripted::COMPUTE, sw_jobs::scripted::REMOVE];
+    if !ids.contains(&id) {
+        return None;
+    }
+    let of_track = |found: &&ScriptedInfoOwned| found.output.track == track || found.more.iter().any(|more| more.track == track);
+    let found = results.iter().find(of_track)?;
     let on = (found.input, found.lane, found.settings.clone().into());
     compute_or_remove(api, (Analysis::Script, ids), on, id)
 }

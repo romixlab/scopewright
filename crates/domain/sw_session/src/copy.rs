@@ -11,7 +11,7 @@ use ww_si::units::Byte;
 use ww_si::{Count, Magnitude};
 use ww_tape::samples::Scalar;
 use ww_tape::series::is_gap;
-use ww_tape::{Sample, TrackDefOwned, TrackNum, TrackRepeat};
+use ww_tape::{ClockNum, Sample, TrackDefOwned, TrackNum, TrackRepeat};
 
 /// Most bytes of samples a copy holds before it writes them.
 const PENDING_MAX: usize = 1 << 16;
@@ -204,6 +204,15 @@ impl CopyWriter {
     /// [TrackCopy::is_copied] tells is not copied.
     pub fn new(capture: &mut Capture, copy: &TrackCopy) -> Result<Self, CaptureError> {
         let (writer, clock) = capture.writer();
+        Self::on(writer, clock, copy)
+    }
+
+    /// As [Self::new], into the run of `writer`, whose times are those of `clock` there.
+    ///
+    /// # Errors
+    ///
+    /// As [Self::new].
+    pub fn on(writer: &mut StoreWriter, clock: ClockNum, copy: &TrackCopy) -> Result<Self, CaptureError> {
         let number = writer.next_track_number()?;
         if !copy.is_copied() {
             return Err(StoreError::Refused(Refused::WrongKind { number }).into());

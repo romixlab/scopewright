@@ -93,7 +93,7 @@ async fn an_agent_and_a_script_name_a_file_of_the_programs_format_alone() {
 }
 
 /// The one approval that waits, once there is one, before `call` ends.
-async fn asked<T>(bench: &Bench, call: &tokio::task::JoinHandle<T>) -> ApprovalOwned {
+pub(super) async fn asked<T>(bench: &Bench, call: &tokio::task::JoinHandle<T>) -> ApprovalOwned {
     let begun = Instant::now();
     loop {
         let filter = ApprovalFilter { actor: None, pending: true };
@@ -117,7 +117,7 @@ async fn asked_for(bench: &Bench, by: Connection, what: &ExportWhatOwned, to: &s
 /// An export that was asked for.
 type Started = tokio::task::JoinHandle<Result<JobId, CallError<SessionError>>>;
 
-async fn answer(bench: &Bench, approval: &ApprovalOwned, answer: AnswerOwned) {
+pub(super) async fn answer(bench: &Bench, approval: &ApprovalOwned, answer: AnswerOwned) {
     let answered = bench.served.actors().answer(&Bench::person(), approval.id, answer).await;
     answered.expect("it waits for an answer");
 }

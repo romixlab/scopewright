@@ -2,6 +2,7 @@
 
 use crate::analysis::replace::{AnyResults, Listed};
 use crate::jobs::Jobs;
+use crate::program::{ProgramSource, Programmed};
 use crate::script::{NoScript, Scripted, Source};
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api_types::{ActorId, RunId};
@@ -61,6 +62,9 @@ pub trait Host: Send + Sync + 'static {
     /// [NoScript] where the project has no such analysis script, or this app no language.
     fn script(&self, script: ScriptId) -> Result<Source, NoScript>;
 
+    /// The decoders and analyses of the programs a person allowed on this PC (DEC-7), in the order a menu lists them.
+    fn programs(&self) -> Vec<ProgramSource>;
+
     /// Ends `long` after this call: how long an analysis script waits at least between two calls over a run still
     /// recorded (SCR-4).
     fn pause(&self, long: Nanos<i64>) -> BoxFuture<'static, ()>;
@@ -91,6 +95,8 @@ pub struct Work {
     pub(crate) operators: Mutex<crate::analysis::Results<sw_session_api::OperatorSettingsOwned>>,
     /// The results of analysis scripts (SCR-4).
     pub(crate) scripted: Mutex<crate::analysis::Results<Scripted>>,
+    /// The results of programs (DEC-7).
+    pub(crate) programmed: Mutex<crate::analysis::Results<Programmed>>,
 }
 
 impl Work {
@@ -121,6 +127,7 @@ impl Work {
         what(&mut *locked(&self.heat_maps));
         what(&mut *locked(&self.operators));
         what(&mut *locked(&self.scripted));
+        what(&mut *locked(&self.programmed));
     }
 }
 

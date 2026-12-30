@@ -85,6 +85,8 @@ mod play;
 mod play_web;
 #[cfg(not(target_arch = "wasm32"))]
 mod portrait;
+#[cfg(not(target_arch = "wasm32"))]
+mod programmed;
 mod project_look;
 mod puck;
 #[cfg(not(target_arch = "wasm32"))]

@@ -26,7 +26,7 @@ const READERS: &str = "tech.vhrd.test-readers";
 const RUNNING_MAX: usize = 8;
 const RUNNING_OF_OTHERS_MAX: usize = 4;
 /// What the person grants where a test is not about it.
-const GRANTS: Grants = Grants {
+pub(super) const GRANTS: Grants = Grants {
     memory: None,
     temporary_files: None,
     gpu: false,
@@ -51,7 +51,7 @@ fn row(bench: &Bench, id: &str) -> ProgramRow {
 }
 
 /// The person allows the module `id` all it does, with `grants`.
-fn allow(bench: &Bench, id: &str, grants: Grants) {
+pub(super) fn allow(bench: &Bench, id: &str, grants: Grants) {
     bench.commands.module_programs().allow(PersonsAct::by_the_person(), row(bench, id), grants);
 }
 

@@ -58,6 +58,8 @@ pub(crate) struct Common {
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// The scripts of the sessions, what runs them, and their runs (SCR-1).
     pub(crate) scripts: Arc<sw_scripts::Scripting>,
+    /// The modules in use, the programs of this PC among them (FILE-15, DEC-7).
+    pub(crate) export_modules: Arc<sw_export_programs::ExportModules>,
 }
 
 impl Common {
@@ -74,6 +76,7 @@ impl Common {
             settings: Arc::default(),
             snapshots: Arc::default(),
             scripts: Arc::default(),
+            export_modules: sw_export_programs::ExportModules::new(),
         }
     }
 }
@@ -107,6 +110,8 @@ pub struct Session {
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// The scripts of the process's sessions and what runs them: an analysis may be one (SCR-4).
     scripts: Arc<sw_scripts::Scripting>,
+    /// The modules in use: an analysis may be a program of them (DEC-7).
+    export_modules: Arc<sw_export_programs::ExportModules>,
     /// What its decoder scripts came to when they were compiled last (DEC-6).
     pub(crate) decoders: sw_library::Details,
     /// The questions over its project being answered (AI-36).
@@ -229,6 +234,7 @@ impl Session {
             settings,
             snapshots,
             scripts,
+            export_modules,
         } = common;
         let view = first_view(&actors, &tapes);
         Self {
@@ -244,6 +250,7 @@ impl Session {
             settings,
             snapshots,
             scripts,
+            export_modules,
             decoders: sw_library::Details::default(),
             questions: sw_session_host::at_once::AtOnce::default(),
             filled: crate::data_tables::Filled::default(),
@@ -607,6 +614,10 @@ impl Host for Session {
             waits: found.info.waits,
             language,
         })
+    }
+
+    fn programs(&self) -> Vec<sw_jobs::program::ProgramSource> {
+        sw_pipelines::sources(self.export_modules.programs().in_use())
     }
 
     fn pause(&self, long: Nanos<i64>) -> wire_weaver::call::BoxFuture<'static, ()> {

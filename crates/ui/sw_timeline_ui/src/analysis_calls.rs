@@ -140,6 +140,8 @@ pub(crate) enum Analysis {
     Operator,
     /// An analysis script of the project (SCR-4).
     Script,
+    /// A decoder or an analysis of a program on this PC (DEC-7).
+    Program,
     /// The spectrogram of a series (TL-10).
     Spectrogram,
 }
@@ -160,6 +162,7 @@ impl Analysis {
             Self::HeatMap => "heat map",
             Self::Operator => "operator track",
             Self::Script => "script track",
+            Self::Program => "program track",
             Self::Spectrogram => "spectrogram",
         }
     }
@@ -173,6 +176,7 @@ impl Analysis {
             Self::HeatMap => AnalysisKind::HeatMap,
             Self::Operator => AnalysisKind::Operator,
             Self::Script => AnalysisKind::Script,
+            Self::Program => AnalysisKind::Program,
             Self::Spectrogram => AnalysisKind::Spectrogram,
         }
     }

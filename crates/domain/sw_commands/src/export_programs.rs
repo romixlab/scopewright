@@ -29,6 +29,11 @@ impl Commands {
         self.process.modules_in_use()
     }
 
+    /// The decoders and analyses of the programs the person allowed, for the menus of the lanes (DEC-7).
+    pub fn track_programs(&self) -> Vec<sw_jobs::program::ProgramSource> {
+        sw_pipelines::sources(self.modules_in_use())
+    }
+
     /// Puts `modules` in the place of those in use, for a test.
     #[cfg(feature = "test-support")]
     pub fn use_modules(&self, modules: InUse) {

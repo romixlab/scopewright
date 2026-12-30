@@ -19,6 +19,8 @@ eventfull_core = { workspace = true, features = ["std"] }
 eventfull_follow = { workspace = true }
 # the fields of an events track that read as numbers (TL-263)
 eventfull_field = { workspace = true }
+# the list of numbers a store keeps beside each track of a program (DEC-7)
+eventfull_feed_store = { workspace = true }
 # The events of a track whose field passes a filter (TL-263)
 eventfull_filter = { workspace = true }
 # The events of a track counted per bin of a field and per window: CAN frames per ID (TL-264)

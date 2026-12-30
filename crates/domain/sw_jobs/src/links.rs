@@ -32,8 +32,15 @@ pub(crate) fn links(known: &Known) -> Vec<Link> {
         .iter()
         .flat_map(|s| core::iter::once(&s.output).chain(s.more.iter()).map(move |output| (s, *output)));
     let scripted = tracks.map(|(s, output)| (s.input, s.span, output, s.job)).map(link("script"));
+    // so is each of a program's
+    let tracks = known
+        .programmed
+        .iter()
+        .flat_map(|p| core::iter::once(&p.output).chain(p.more.iter()).map(move |output| (p, *output)));
+    let programmed = tracks.map(|(p, output)| (p.input, p.span, output, p.job)).map(link("program"));
     let events = rates.chain(filters).chain(heat_maps);
-    spectrograms.chain(bursts).chain(events).chain(operators).chain(scripted).collect()
+    let links = spectrograms.chain(bursts).chain(events).chain(operators);
+    links.chain(scripted).chain(programmed).collect()
 }
 
 /// The result lanes of `known` whose job runs while `store` does not show what it writes: the result before still

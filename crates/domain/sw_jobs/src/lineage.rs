@@ -7,6 +7,7 @@ use crate::heads;
 use crate::kinds;
 use crate::links::{Link, links};
 use crate::offers::Known;
+use crate::programmed;
 use crate::recipes::Recipes;
 use crate::scripted;
 use crate::work::{Host, Reply};
@@ -83,11 +84,19 @@ fn steps_to(
     Some((link.input.run, steps, jobs))
 }
 
-/// The settings of `recipe` without what changes while they stay the same: which text of its script ran last.
+/// The settings of `recipe` without what changes while they stay the same: which text of its script or version of its
+/// program ran last.
 fn settings_of(recipe: &DerivedOwned) -> Vec<u8> {
     let settings = recipe.settings.as_slice();
-    let of_script = (recipe.producer.as_str() == scripted::KIND.producer).then(|| scripted::without_revision(settings));
-    of_script.flatten().unwrap_or_else(|| settings.to_vec())
+    let producer = recipe.producer.as_str();
+    let without = if producer == scripted::KIND.producer {
+        scripted::without_revision(settings)
+    } else if producer == programmed::KIND.producer {
+        programmed::without_version(settings)
+    } else {
+        None
+    };
+    without.unwrap_or_else(|| settings.to_vec())
 }
 
 /// `name`, cut to what a check keeps.
@@ -153,8 +162,13 @@ fn all(known: &Known) -> Vec<(Named, TrackId)> {
         let tracks = core::iter::once(&s.output).chain(s.more.iter());
         tracks.map(|output| ((s.input, AnalysisKind::Script, s.lane), output.track))
     });
+    let programmed = known.programmed.iter().flat_map(|p| {
+        let tracks = core::iter::once(&p.output).chain(p.more.iter());
+        tracks.map(|output| ((p.input, AnalysisKind::Program, p.lane), output.track))
+    });
     let events = rates.chain(filters).chain(heat_maps);
-    spectrograms.chain(bursts).chain(events).chain(operators).chain(scripted).collect()
+    let lanes = spectrograms.chain(bursts).chain(events).chain(operators);
+    lanes.chain(scripted).chain(programmed).collect()
 }
 
 /// The tracks that the lane `lane` of an analysis of `kind` over `track` shows.

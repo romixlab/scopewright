@@ -70,6 +70,8 @@ pub struct WorkRow {
     pub is_asked: bool,
     /// Whether the person allowed this program or another version of it, and was never asked about this.
     pub is_new: bool,
+    /// What each of its pipelines takes and gives, a sentence for each; empty for other work.
+    pub takes: Vec<String>,
     /// Why the program cannot be used for it, whatever the person allows.
     pub refusal: Option<String>,
 }
@@ -118,9 +120,14 @@ impl ProgramRow {
         is_allowed && self.usable().contains(&work) && !self.not_asked().contains(&work)
     }
 
+    /// Whether it serves pipelines and waits for the person, as [Self::waits].
+    pub(crate) fn waits_with_pipelines(&self) -> bool {
+        self.usable().contains(&Work::Pipeline) && !self.is_in_use(Work::Pipeline)
+    }
+
     /// Whether it serves steps or readers and waits for the person: it is new, changed or lacks a permission.
     pub(crate) fn waits(&self) -> bool {
-        let is_waiting = |work: &Work| *work != Work::Export && !self.is_in_use(*work);
+        let is_waiting = |work: &Work| matches!(work, Work::Read | Work::Step) && !self.is_in_use(*work);
         self.usable().iter().any(is_waiting)
     }
 }
@@ -221,9 +228,10 @@ fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
         work: *work,
         is_asked: one.file.as_ref().is_ok_and(|file| agreed.is_asked(file, *work)),
         is_new: one.file.as_ref().is_ok_and(|file| agreed.is_new(file, *work)),
+        takes: offers.as_ref().map(Offers::takes).unwrap_or_default(),
         refusal: match work {
             Work::Export => exports.cloned(),
-            Work::Read | Work::Step => offers.as_ref().err().cloned(),
+            Work::Read | Work::Step | Work::Pipeline => offers.as_ref().err().cloned(),
         },
     };
     let works: Vec<WorkRow> = one.offers.iter().map(work).collect();

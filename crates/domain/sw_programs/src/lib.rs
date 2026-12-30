@@ -31,6 +31,8 @@ mod seen;
 mod served;
 #[cfg(not(target_arch = "wasm32"))]
 mod start;
+#[cfg(not(target_arch = "wasm32"))]
+mod takes;
 #[cfg(all(test, not(target_arch = "wasm32")))]
 mod tests;
 mod words;
@@ -85,7 +87,7 @@ impl Programs {
         })
     }
 
-    /// The modules of steps and readers in use now: the app's own, then the programs the person allowed for them.
+    /// The modules in use now: the app's own, then the programs the person allowed for them. Export modules are not among them.
     pub fn in_use(&self) -> InUse {
         #[cfg(feature = "test-support")]
         if let Some(instead) = locked(&self.instead).as_ref() {
