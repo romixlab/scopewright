@@ -16077,6 +16077,57 @@
         ]
       }
     },
+    "data.create_whole": {
+      "description": "Makes a table or a grid with all of `cells`, whole: what `create`, `append` and `finish` do, in one call that its caller cannot leave half done. Where anything is refused, nothing is made and what lay at the path stays. A grid takes all its cells.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "new": {
+            "$ref": "#/$defs/NewDataset"
+          },
+          "cells": {
+            "$ref": "#/$defs/NewCells"
+          }
+        },
+        "required": [
+          "new",
+          "cells"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/DataError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "charts.kinds": {
       "description": "The kinds of charts and the question each answers.",
       "effects": [
@@ -40351,6 +40402,45 @@
         {
           "const": "Empty",
           "description": "The box or the row range asked for has nothing in it."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "GridsFull": {
+              "type": "object",
+              "properties": {
+                "max": {
+                  "type": "string",
+                  "description": "The most that all of them hold. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                },
+                "own": {
+                  "type": "string",
+                  "description": "What those of the caller hold. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u64"
+                },
+                "most_by": {
+                  "$ref": "#/$defs/ActorId",
+                  "description": "Whose hold the most."
+                }
+              },
+              "required": [
+                "max",
+                "own",
+                "most_by"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "GridsFull"
+          ],
+          "additionalProperties": false,
+          "description": "The grids being filled in the project would hold more than {max:?}: finish a grid you fill first, yours hold {own:?}; {most_by:?} holds the most."
         },
         {
           "type": "string",
