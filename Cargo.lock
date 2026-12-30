@@ -10927,6 +10927,35 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_sound_commands"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-channel",
+ "futures-lite",
+ "logweaver_marks",
+ "sw_actors",
+ "sw_api_types",
+ "sw_calls",
+ "sw_capture",
+ "sw_data",
+ "sw_export_programs",
+ "sw_imports",
+ "sw_items",
+ "sw_jobs",
+ "sw_modules",
+ "sw_paths",
+ "sw_session",
+ "sw_session_api",
+ "sw_session_host",
+ "sw_settings",
+ "sw_sound",
+ "sw_sound_files",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_sound_files"
 version = "0.37.0-beta.2"
 dependencies = [
