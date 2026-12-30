@@ -1,0 +1,25 @@
+[package]
+name = "sw_decode_net"
+description = "Network packets: the headers of each layer, the connections and what is wrong, decoded from captured frames"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+sw_decode_api = { workspace = true }
+sw_dissect = { workspace = true }
+sw_items = { workspace = true }
+# the bytes of the items, in and out
+ww_api = { workspace = true }
+ww_si = { workspace = true, features = ["counting", "information", "time"] }
+
+[dev-dependencies]
+# the owned form of the items and their text
+sw_items = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

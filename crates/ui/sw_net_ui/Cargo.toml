@@ -1,6 +1,6 @@
 [package]
 name = "sw_net_ui"
-description = "Network panels: the packet list, the detail tree, flows"
+description = "The Packets panel: a capture's packets by a filter, one of them as a tree and as bytes"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -10,8 +10,32 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_api = { workspace = true }
+egui = { workspace = true }
+# the panel as a widget of the app's tiles: its kind for layouts, its saved form
+inventory = { workspace = true }
+serde = { workspace = true }
+typetag = { workspace = true }
+ve_widget = { workspace = true }
+sw_panels = { workspace = true }
+# the packets through the command API, as an agent reads them
+sw_api = { workspace = true, features = ["local"] }
+sw_net_api = { workspace = true, features = ["std"] }
+# the filter checked while it is typed
 sw_net = { workspace = true }
+# the panel's requests, run from its frames
+ve_basics = { workspace = true }
+ve_theme = { workspace = true }
+# bounded texts of the commands' arguments, and counts with their units
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "counting"] }
+
+[dev-dependencies]
+futures-lite = { workspace = true }
+sw_data = { workspace = true, features = ["test-support"] }
+sw_panel_testkit = { workspace = true }
+egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
+tempfile = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

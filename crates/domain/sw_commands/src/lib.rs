@@ -63,6 +63,7 @@ mod live;
 mod made;
 mod marks;
 mod memory;
+mod net;
 mod notify;
 mod open_refused;
 #[cfg(not(target_arch = "wasm32"))]

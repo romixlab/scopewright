@@ -13,6 +13,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.can.send` sends one CAN frame; one that no bus carries is refused with the reason (CAN-7).
 - A CAN panel shows a bus's frames as they came or per identifier, and sends a frame (CAN-5).
 - Errors on a CAN bus are recorded and read as text (CAN-9).
+- A pcap or pcapng file opens as packets on the timeline: File, Import, a drop, or `session.tapes.open_file` (NET-2).
+- Ethernet, IPv4 and UDP headers are decoded onto tracks of their own; damaged packets say what is wrong (NET-3).
+- Each UDP connection has a row on the timeline with its packets and bytes (NET-4).
+- `net.packets` lists packets by a filter such as `udp.port == 53`; `net.packet` gives one in full (NET-5).
+- The Packets panel shows the packets of a capture, and one of them as a tree and as bytes (NET-6).
 - The module program "Raman spectra" names bands and gives D/G, tube diameters and the offset from silicon (DATA-22).
 - "Bands table" at Fit bands gives the bands with their errors as a table, for the next step (DATA-16).
 - `data.create_whole` makes a table or grid with all its cells in one call (DATA-4).

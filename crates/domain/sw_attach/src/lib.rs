@@ -10,6 +10,6 @@ mod logged;
 mod scripted;
 mod unready;
 
-pub use attached::{Asked, At, Decoded, Decoders, attach, detach, rate, sources};
+pub use attached::{Asked, At, Decoded, Decoders, attach, attach_to_file, detach, rate, sources};
 pub use host::{SessionHost, Texts};
 pub use unready::{Unready, of_text};

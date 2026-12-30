@@ -18,6 +18,10 @@ ww_api = { workspace = true, features = ["std"] }
 eventfull_view = { workspace = true }
 # the runs an import writes, marked until one entry shows them (FILE-2)
 eventfull_feed_store = { workspace = true }
+# the items of a file, as its reader gives them (NET-2)
+eventfull_feed = { workspace = true }
+eventfull_feed_api = { workspace = true, features = ["std"] }
+eventfull_reader_api = { workspace = true, features = ["local", "sink"] }
 sw_capture = { workspace = true }
 # what a comparison attaches, and where it lies (PLAT-32)
 sw_compare = { workspace = true }

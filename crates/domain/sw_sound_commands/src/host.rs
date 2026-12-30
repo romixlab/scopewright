@@ -74,6 +74,18 @@ pub trait SoundSession: Host {
     fn free(&self) -> Option<Bytes>;
 }
 
+/// The items of a file that a decoder is to read.
+#[cfg(not(target_arch = "wasm32"))]
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Undecoded {
+    /// The id of the decoder.
+    pub decoder: &'static str,
+    /// The label of the tracks it reads.
+    pub label: &'static str,
+    /// The file that those tracks name.
+    pub file: String,
+}
+
 /// What the commands on sound files need of the app that serves them.
 ///
 /// The gate of the app decided on a call before it comes here.
@@ -107,6 +119,11 @@ pub trait SoundHost: Send + Sync + 'static {
     /// one its person was shown; `None` where that is another.
     #[cfg(not(target_arch = "wasm32"))]
     fn given(&self, cx: &CallContext, path: &str, file: PathBuf) -> Option<PathBuf>;
+
+    /// Has the decoder `decoder` read the items that the tracks `label` of `file` hold, for `who`, once it is awaited; else
+    /// why not.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn decoded(&self, session: &Arc<Self::Session>, who: &Who, of: Undecoded) -> BoxFuture<'static, Result<(), String>>;
 
     /// Opens the project at `path` for the caller of `cx`, as `session.open` does.
     ///

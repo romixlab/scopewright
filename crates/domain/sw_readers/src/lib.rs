@@ -11,6 +11,7 @@ pub const MODULE: &str = "tech.vhrd.scopewright-readers";
 /// The id of the reader of a text with a table.
 pub const CSV: &str = "csv";
 
+pub use sw_pcap::{EXTENSIONS as PACKETS_EXTENSIONS, PACKETS};
 pub use sw_sound_reader::{FILES as SOUND, RAW as SOUND_RAW};
 
 pub use csv::{
@@ -21,7 +22,7 @@ pub use labspec::{LabspecSettings, TextCodePage};
 
 /// The app's own readers.
 pub fn built_in() -> Module {
-    sw_sound_reader::add(labspec::add(csv::add(empty(MODULE, "Files"))))
+    sw_pcap::add(sw_sound_reader::add(labspec::add(csv::add(empty(MODULE, "Files")))))
 }
 
 /// The reader of LabSpec files alone, for a program of its own. Its id is that of its settings group, which is the same as in

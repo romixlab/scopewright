@@ -384,6 +384,9 @@ pub enum FileOpened {
         /// Bytes its samples take in the store.
         bytes: Count<Byte, u64>,
     },
+    /// A file of items, such as a capture of network packets, by one of the endings `open_file` names: the job that reads
+    /// it into the session. Its items are decoded once they are read (NET-2).
+    Items(OpenedFile),
 }
 
 /// Whether a session in RAM spills to disk before a large file is read into it (FILE-2).
@@ -421,6 +424,8 @@ pub enum FileTimeSource {
     FlacTag,
     /// The time the file was last modified.
     Modified,
+    /// The times its packets have (NET-2).
+    Packets,
 }
 
 /// When a sound file says it was made, on the session's clock, and what says so (FILE-4).

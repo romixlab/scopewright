@@ -15,6 +15,8 @@
 //! (SCR-12). A [script_entry] ties a script to a place of the timeline (SCR-13), its child [check_source] says what
 //! makes the lane of an analysis that a check reads, and a [sound_choice] says which sound tracks are muted and soloed
 //! (FILE-19). What a signal file makes of the frames of a CAN bus is a [can] message or a signal's value (CAN-6).
+//! (FILE-19). The frames of a network capture, the headers in them and the connections they make up are in [net]
+//! (NET-1).
 //!
 //! Every type here is stored on tapes, so the crate is on a stable wire line ([WIRE], `w1.0` or later) and changes
 //! only as wire_weaver's evolution rules allow (its docs, `evolution/versions.md`). It names no type of a crate on
@@ -39,6 +41,7 @@ mod i2c_text;
 #[cfg(feature = "std")]
 mod item;
 pub mod layout;
+pub mod net;
 pub mod pd;
 pub mod project_script;
 pub mod project_setting;

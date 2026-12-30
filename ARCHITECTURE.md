@@ -109,6 +109,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_items`](crates/contracts/sw_items) | contracts | Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the I2C transactions the app sent |
 | [`sw_layouts_api`](crates/contracts/sw_layouts_api) | contracts | Layout commands and the layout file: windows, tabs, tiles and widget state, sources named by role |
 | [`sw_library_api`](crates/contracts/sw_library_api) | contracts | Library commands: decoders, register maps, DBC files and command lists the app knows |
+| [`sw_net_api`](crates/contracts/sw_net_api) | contracts | Network commands: the packets of a capture by a display filter, one packet in full, and the fields a filter names |
 | [`sw_picture_api`](crates/contracts/sw_picture_api) | contracts | Picture commands: the tiles on screen, and pictures of a lane, a tile, a window and an area the person drew, each told in text; films of what the app shows and of recorded time |
 | [`sw_report_api`](crates/contracts/sw_report_api) | contracts | Report commands: a bug report about the app, filled in for the person and sent by the person alone |
 | [`sw_script_api`](crates/contracts/sw_script_api) | contracts | Script commands: the scripts of a project, their check, their runs and what a run printed |
@@ -118,6 +119,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_client`](crates/foundation/sw_client) | foundation | Connects a program outside the app to its command API: finds the running app's window, says who the program is, shows the token of its tile |
 | [`sw_dbc`](crates/foundation/sw_dbc) | foundation | DBC files: the messages and signals of a CAN bus as data, read as far as a file goes, and a frame's bits turned into numbers with units |
 | [`sw_describe`](crates/foundation/sw_describe) | foundation | What a person and an agent read of an item: its line, label, class, rows and fields, told once per item type |
+| [`sw_dissect`](crates/foundation/sw_dissect) | foundation | Dissectors of network packets, written from the standards: one module per protocol behind one contract, for the layer tracks, the filter and the detail tree |
 | [`sw_layouts`](crates/foundation/sw_layouts) | foundation | Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses |
 | [`sw_paths`](crates/foundation/sw_paths) | foundation | Config, data and cache folders per release channel |
 | [`sw_pcb`](crates/foundation/sw_pcb) | foundation | Pictures of circuit boards: a board snapshot from KiCad and the small file that names its parts, pins and nets, read into one picture in millimetres |
@@ -169,7 +171,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_log`](crates/domain/sw_log) | domain | Device logs as a text track, defmt frames decoded with the firmware's table |
 | [`sw_looks`](crates/domain/sw_looks) | domain | The looks of the open projects at work: scripts that show the items of tracks, each on a thread of its own, their answers kept |
 | [`sw_modules`](crates/domain/sw_modules) | domain | The modules in use, of every contract: what each offers, and how one is started, the app's own or a program |
-| [`sw_net`](crates/domain/sw_net) | domain | Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters |
+| [`sw_net`](crates/domain/sw_net) | domain | Network traffic: the packets of a capture page by page, display filters over their fields, one packet as a tree, and how its items are told |
 | [`sw_ogg`](crates/domain/sw_ogg) | domain | Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted |
 | [`sw_pcap`](crates/domain/sw_pcap) | domain | pcap and pcapng files read into a track of frames |
 | [`sw_pictures`](crates/domain/sw_pictures) | domain | Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes |
@@ -210,6 +212,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_video`](crates/domain/sw_video) | domain | Films of the app and of recorded time: the clips and who may see one, their files, the sound that was heard, the voice, single frames and sheets |
 | [`sw_decode_bq769x2`](crates/decoders/sw_decode_bq769x2) | decoders | Texas Instruments BQ769x2 battery monitors: direct commands and subcommands decoded from I2C transactions |
 | [`sw_decode_dbc`](crates/decoders/sw_decode_dbc) | decoders | CAN signals decoded from frames with a DBC file |
+| [`sw_decode_net`](crates/decoders/sw_decode_net) | decoders | Network packets: the headers of each layer, the connections and what is wrong, decoded from captured frames |
 | [`sw_decode_usb_pd`](crates/decoders/sw_decode_usb_pd) | decoders | USB Power Delivery: messages and their data objects decoded from raw frames |
 | [`sw_across`](crates/ui/sw_across) | ui | What all OS windows of the app show alike: one value per type, the windows that show it, and one clock |
 | [`sw_actors_ui`](crates/ui/sw_actors_ui) | ui | The Agents panel: connected agents, their commands, pending approvals, grants and the stop button |
@@ -230,7 +233,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_lane_ui`](crates/ui/sw_lane_ui) | ui | Small lanes in a panel: a device's value over the last seconds, drawn as the timeline draws it, with its menu and its click |
 | [`sw_log_ui`](crates/ui/sw_log_ui) | ui | The device log view: lines with level and source, filters, jump to the timeline |
 | [`sw_module_form`](crates/ui/sw_module_form) | ui | The settings of a module as a form, made from the model the module gives: a module the app has never seen gets the same rows as one of its own |
-| [`sw_net_ui`](crates/ui/sw_net_ui) | ui | Network panels: the packet list, the detail tree, flows |
+| [`sw_net_ui`](crates/ui/sw_net_ui) | ui | The Packets panel: a capture's packets by a filter, one of them as a tree and as bytes |
 | [`sw_panels`](crates/ui/sw_panels) | ui | What every panel shares: the session's commands, and the window a widget is in |
 | [`sw_pcb_ui`](crates/ui/sw_pcb_ui) | ui | A board's picture as a panel draws it: its parts with outline, line work and pins, each pin in the colour of what it carries |
 | [`sw_plot_curves`](crates/ui/sw_plot_curves) | ui | The curves of other tables in a plot, the scale and the shift of each curve, and the plot as a layout keeps it |

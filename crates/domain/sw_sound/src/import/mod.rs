@@ -10,4 +10,5 @@ mod writer;
 
 pub use fault::{Halted, ImportFault};
 pub use found::FoundSound;
+pub use room::may_write;
 pub use run::{NewRun, SoundImport, Written};

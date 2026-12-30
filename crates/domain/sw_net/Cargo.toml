@@ -1,6 +1,6 @@
 [package]
 name = "sw_net"
-description = "Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters"
+description = "Network traffic: the packets of a capture page by page, display filters over their fields, one packet as a tree, and how its items are told"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
@@ -10,9 +10,21 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# the describers of its items register themselves
+inventory = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
-sw_decode = { workspace = true }
-sw_items = { workspace = true }
+sw_capture_api = { workspace = true, features = ["std"] }
+sw_describe = { workspace = true }
+sw_dissect = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_net_api = { workspace = true, features = ["std"] }
+sw_reader = { workspace = true }
+sw_session_host = { workspace = true }
+sw_track_reads = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

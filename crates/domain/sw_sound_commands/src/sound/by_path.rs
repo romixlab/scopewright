@@ -122,7 +122,7 @@ pub fn named_file<H: SoundHost>(process: &H, cx: &CallContext, folder: impl FnOn
 
 /// The answer to a sound file that its reader did not look at to its end: it is no sound, it is not there to read, or the
 /// reader itself is at fault.
-fn not_read(error: &ImportError) -> CallError<SessionError> {
+pub(crate) fn not_read(error: &ImportError) -> CallError<SessionError> {
     marks::sound_failed(NOT_OPENED, error);
     match error {
         ImportError::Module(module) if matches!(module.fault, ModuleFault::Refuses(_)) => CallError::Api(SessionError::NotSound),

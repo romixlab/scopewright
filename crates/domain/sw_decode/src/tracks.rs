@@ -1,15 +1,17 @@
 //! Which tracks of a run a decoder reads, and what its own are called.
 
 use crate::pass::DecodeError;
-use eventfull_core::{DimensionOwned, ItemsOwned};
+use eventfull_core::ItemsOwned;
 use sw_capture::eventfull_store::TrackSnapshot;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Captures, DEVICE_DIMENSION, RunId, TrackId};
 use sw_decode_api::{ItemType, Port};
 use sw_items::can::{CAN_BUS_DIMENSION, CAN_LABEL};
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
+use sw_items::tape::FILE_DIMENSION;
 use ww_si::Count;
 use ww_si::units::Item;
+use ww_tape::TrackDefOwned;
 
 /// The dimension of a decoder's tracks that names the attachment: `decoder-1`.
 pub const DECODER_DIMENSION: &str = "decoder";
@@ -17,7 +19,7 @@ pub const DECODER_DIMENSION: &str = "decoder";
 /// The dimension of a decoder's tracks that names the output: `messages`.
 pub const OUTPUT_DIMENSION: &str = "output";
 
-/// A source a decoder reads: a stream or a bus of the device under a role.
+/// A source a decoder reads: a stream or a bus of the device under a role, or a track read from a file ([file_source]).
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Source {
     /// The role: `pw0`.
@@ -36,10 +38,7 @@ pub fn find_inputs(captures: &Captures, run: RunId, (ports, sources): (&[Port], 
     let described = captures.store().described(run)?;
     let mut found = Vec::new();
     for (port, source) in ports.iter().zip(sources) {
-        let def = described
-            .tracks
-            .values()
-            .find(|def| source_of(&def.label, &def.dimensions).as_ref() == Some(source));
+        let def = described.tracks.values().find(|def| source_of(def).as_ref() == Some(source));
         let Some(def) = def else { return Ok(None) };
         if !may_hold(&def.items, &port.item) {
             return Err(DecodeError::WrongItems { port: port.name.clone().into_owned() });
@@ -55,13 +54,7 @@ pub fn find_inputs(captures: &Captures, run: RunId, (ports, sources): (&[Port], 
 ///
 /// [DecodeError::Store] when the run does not read.
 pub fn sources_of(captures: &Captures, run: RunId) -> Result<Vec<Source>, DecodeError> {
-    Ok(captures
-        .store()
-        .described(run)?
-        .tracks
-        .values()
-        .filter_map(|def| source_of(&def.label, &def.dimensions))
-        .collect())
+    Ok(captures.store().described(run)?.tracks.values().filter_map(source_of).collect())
 }
 
 /// How many items `tracks` of `run` hold while the run is still written; `None` once it closed, and changes no more.
@@ -77,19 +70,34 @@ pub fn items_held(captures: &Captures, run: RunId, tracks: &[TrackId]) -> Result
     Ok(Some(Count::new(held.fold(0_u64, u64::saturating_add))))
 }
 
-/// The source of a track, by the device, the stream or the bus its `label` and `dimensions` name; `None` for one of no
-/// device.
-fn source_of(label: &str, dimensions: &[DimensionOwned]) -> Option<Source> {
-    let value = |name: &str| dimensions.iter().find(|dimension| dimension.name == name).map(|dimension| dimension.value.clone());
-    let role = value(DEVICE_DIMENSION)?;
-    let path = if label == I2C_LABEL {
+/// The role of the sources that are tracks read from files.
+pub const FILE_ROLE: &str = "file";
+/// Longest path of a source, as the commands take it.
+const PATH_MAX: usize = 128;
+
+/// The source of a track: by the device, the stream or the bus that `def` names, or by the file it was read from; `None`
+/// for one of neither, and for the sound of a file.
+fn source_of(def: &TrackDefOwned) -> Option<Source> {
+    let value = |name: &str| def.dimensions.iter().find(|dimension| dimension.name == name).map(|dimension| &dimension.value);
+    let Some(role) = value(DEVICE_DIMENSION) else {
+        let is_sound = matches!(def.items, ItemsOwned::Numbers { .. });
+        return value(FILE_DIMENSION).filter(|_| !is_sound).map(|file| file_source(&def.label, file));
+    };
+    let path = if def.label == I2C_LABEL {
         value(BUS_DIMENSION)?
     } else if label == CAN_LABEL {
         value(CAN_BUS_DIMENSION)?
     } else {
-        label.to_owned()
+        &def.label
     };
-    Some(Source { role, path })
+    Some(Source { role: role.clone(), path: path.clone() })
+}
+
+/// The source that is the track `label` read from `file`: `Packets[dump.pcap]`, the name cut where it is too long.
+pub fn file_source(label: &str, file: &str) -> Source {
+    let room = PATH_MAX.saturating_sub(label.len() + 2);
+    let file = file.get(..file.floor_char_boundary(room)).unwrap_or(file);
+    Source { role: FILE_ROLE.to_owned(), path: format!("{label}[{file}]") }
 }
 
 /// Whether `items` may be of type `wanted`: a track that names no type may hold it, and the decoder tells.

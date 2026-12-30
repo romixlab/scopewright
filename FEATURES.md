@@ -390,7 +390,13 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## Network (`NET`)
 
-- 📋 [NET-1 Network packets](features/net/NET-1-network-packets.md): Pcap and pcapng import, dissectors written from the specifications, flows, a display filter. `later`
+- 🚧 [NET-1 Network packets](features/net/NET-1-network-packets.md): A network capture opens as packets on the timeline and in a table, decoded layer by layer, with a filter.
+- 🚧 [NET-2 Capture files](features/net/NET-2-capture-files.md): A pcap or pcapng file opens with its packets at the times the file gives them.
+- 🚧 [NET-3 Dissectors](features/net/NET-3-dissectors.md): Ethernet, VLAN, ARP, IPv4, IPv6, ICMP, TCP and UDP are read into fields and a track per layer.
+- 🚧 [NET-4 Connections](features/net/NET-4-connections.md): Each connection is a row on the timeline with its packets, bytes, start, end and state.
+- 🚧 [NET-5 Packet filter](features/net/NET-5-packet-filter.md): A filter such as tcp.port == 443 picks packets, by the field names people know.
+- 🚧 [NET-6 Packets panel](features/net/NET-6-packets-panel.md): The packets of a capture as a table by a filter, with one packet as a tree and as bytes.
+- 📋 [NET-7 Packet lanes](features/net/NET-7-packet-lanes.md): The packets that pass a filter as a lane of their own, such as those of one connection.
 
 ## Scripting (`SCR`)
 

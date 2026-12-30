@@ -18,6 +18,8 @@ use sw_session_api::{SessionError, SpillWhy};
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks};
 use sw_settings::{Bytes, SessionSettings};
+#[cfg(not(target_arch = "wasm32"))]
+use sw_sound_commands::Undecoded;
 use sw_sound_commands::{Readers, Room, SoundHost, SoundSession};
 #[cfg(not(target_arch = "wasm32"))]
 use wire_weaver::CallContext;
@@ -93,6 +95,24 @@ impl SoundHost for Process {
     #[cfg(not(target_arch = "wasm32"))]
     fn given(&self, cx: &CallContext, path: &str, file: PathBuf) -> Option<PathBuf> {
         crate::far_reads::given(self, cx, path, file)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn decoded(&self, session: &Arc<Session>, who: &Who, of: Undecoded) -> BoxFuture<'static, Result<(), String>> {
+        let (decoders, texts) = (Arc::clone(&self.decoders), Arc::clone(&self.scripts));
+        let (session, id) = (Arc::clone(session), who.id);
+        Box::pin(async move {
+            let texts: Arc<dyn sw_attach::Texts> = texts;
+            let key = session.key();
+            let at = sw_attach::At {
+                session: &crate::session::host_of(&session),
+                id: session.id,
+                texts: &texts,
+                closed: &|| (session.key() != key).then_some(crate::working::PROJECT_CLOSED),
+            };
+            let attached = sw_attach::attach_to_file(&decoders, at, (id, of.decoder), (of.label, &of.file)).await;
+            attached.map(|_| ()).map_err(|why| why.to_string())
+        })
     }
 
     #[cfg(not(target_arch = "wasm32"))]

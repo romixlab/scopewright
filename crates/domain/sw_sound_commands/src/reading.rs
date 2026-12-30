@@ -50,9 +50,9 @@ const FILE_TASK: &str = "sw-sound-file";
 #[cfg(target_arch = "wasm32")]
 const WRITES_MAX: core::time::Duration = core::time::Duration::from_millis(4);
 /// The job's phase while the session spills to disk.
-const SPILLING: &str = "spilling";
+pub(crate) const SPILLING: &str = "spilling";
 /// The job's phase while the file is read.
-const READING: &str = "reading";
+pub(crate) const READING: &str = "reading";
 
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
@@ -139,7 +139,7 @@ pub(crate) fn start<S: SoundSession>(session: &Arc<S>, who: Who, (plan, readers)
 }
 
 /// Spills `session` to disk before the job's samples go in, unless the job was cancelled; whether the read goes on.
-async fn spilled<S: SoundSession>(session: &Arc<S>, (job, stop): (JobId, &Stop)) -> bool {
+pub(crate) async fn spilled<S: SoundSession>(session: &Arc<S>, (job, stop): (JobId, &Stop)) -> bool {
     if stop.asked() {
         return true;
     }
@@ -158,7 +158,7 @@ async fn spilled<S: SoundSession>(session: &Arc<S>, (job, stop): (JobId, &Stop))
 ///
 /// As [blocking].
 #[cfg(not(target_arch = "wasm32"))]
-async fn aside(tasks: &dyn Tasks, work: impl AsyncFnOnce() + Send + 'static) -> Result<(), Error> {
+pub(crate) async fn aside(tasks: &dyn Tasks, work: impl AsyncFnOnce() + Send + 'static) -> Result<(), Error> {
     blocking(tasks, FILE_TASK, move || block_on(work())).await
 }
 
@@ -168,7 +168,7 @@ async fn aside(tasks: &dyn Tasks, work: impl AsyncFnOnce() + Send + 'static) -> 
 ///
 /// When it ended without an answer.
 #[cfg(target_arch = "wasm32")]
-async fn aside(_: &dyn Tasks, work: impl AsyncFnOnce() + 'static) -> Result<(), Error> {
+pub(crate) async fn aside(_: &dyn Tasks, work: impl AsyncFnOnce() + 'static) -> Result<(), Error> {
     let (answer, answered) = futures_channel::oneshot::channel();
     sw_session_host::page::spawn_turns(async move {
         let mut work = core::pin::pin!(work());
@@ -222,7 +222,7 @@ async fn read<S: SoundSession>(
 }
 
 /// What tells the bytes free on the disk that `session` writes to; a page has no disk.
-fn room_of<S: SoundSession>(session: &Arc<S>) -> impl Fn() -> Option<sw_settings::Bytes> + Send + Sync + 'static {
+pub(crate) fn room_of<S: SoundSession>(session: &Arc<S>) -> impl Fn() -> Option<sw_settings::Bytes> + Send + Sync + 'static {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let disk = Arc::clone(session);
@@ -296,7 +296,7 @@ fn new_run(run: ImportRun, (name, stored): (&str, Stored)) -> NewRun {
 fn arrived((written, is_layer): (&Written, bool)) -> Arrived {
     Arrived {
         run: written.run,
-        track: written.track,
+        tracks: vec![written.track],
         span: written.span,
         layer: is_layer,
     }
@@ -330,7 +330,7 @@ impl<S: SoundSession, W: Fn() -> Count<Sample, u64>> Progress<'_, S, W> {
 }
 
 /// Why a job stopped before its end.
-enum Halt {
+pub(crate) enum Halt {
     /// A run was not begun.
     Tape(TapeError),
     /// The project does not take the import.
@@ -339,11 +339,14 @@ enum Halt {
     Import(ImportFault),
     /// The file was not read, or its reading was stopped.
     Read(ImportError),
+    /// The file holds nothing that can be shown, for this reason.
+    #[cfg(not(target_arch = "wasm32"))]
+    Empty(&'static str),
 }
 
 impl Halt {
     /// Ends job `job` of `session`: cancelled where it was stopped, else failed.
-    fn end<S: SoundSession>(self, session: &S, job: JobId) {
+    pub(crate) fn end<S: SoundSession>(self, session: &S, job: JobId) {
         let error: &dyn core::error::Error = match &self {
             Self::Import(ImportFault::Sound(SoundError::Stopped)) | Self::Read(ImportError::Cancelled) => {
                 return end(session, job, Ended::Cancelled);
@@ -352,6 +355,8 @@ impl Halt {
             Self::Read(error) => error,
             Self::Tape(error) => error,
             Self::Item(error) => error,
+            #[cfg(not(target_arch = "wasm32"))]
+            Self::Empty(why) => return end(session, job, Ended::Failed(why)),
         };
         marks::sound_failed(NOT_OPENED, error);
         end(session, job, Ended::Failed(&error.to_string()));
@@ -359,10 +364,10 @@ impl Halt {
 }
 
 /// How much of a job is done, in thousandths: 0 to 1000.
-type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
+pub(crate) type Done = Fixed<Ratio, Milli, u16, Range<0, 1000>>;
 
-/// How much of `total` samples `written` is, in thousandths; none while the file does not say its length.
-fn permille(written: Count<Sample, u64>, total: Option<Count<Sample, u64>>) -> Done {
+/// How much of `total` `written` is, in thousandths; none while the file does not say its length.
+pub(crate) fn permille<U>(written: Count<U, u64>, total: Option<Count<U, u64>>) -> Done {
     let Some(total) = total.filter(|total| total.get() > 0) else {
         return Done::bounded(0);
     };
@@ -371,13 +376,13 @@ fn permille(written: Count<Sample, u64>, total: Option<Count<Sample, u64>>) -> D
 }
 
 /// Notes that job `job` got `done` of its work, in `phase`.
-fn progress<S: SoundSession>(session: &S, job: JobId, done: Done, phase: &str) {
+pub(crate) fn progress<S: SoundSession>(session: &S, job: JobId, done: Done, phase: &str) {
     session.work().jobs().progress(job, done.unbounded(), phase);
     session.note(ChangeKind::Jobs);
 }
 
 /// Says in the phase of `job` what of its file, read to its end, is `missing`; nothing for a whole file.
-fn tell_missing<S: SoundSession>(session: &S, job: JobId, missing: Option<&str>) {
+pub(crate) fn tell_missing<S: SoundSession>(session: &S, job: JobId, missing: Option<&str>) {
     if let Some(missing) = missing {
         marks::sound_incomplete(missing);
         progress(session, job, Done::bounded(1000), &format!("{READ_BUT}{missing}"));
@@ -385,7 +390,7 @@ fn tell_missing<S: SoundSession>(session: &S, job: JobId, missing: Option<&str>)
 }
 
 /// Ends job `job` as `ended`.
-fn end<S: SoundSession>(session: &S, job: JobId, ended: Ended<'_>) {
+pub(crate) fn end<S: SoundSession>(session: &S, job: JobId, ended: Ended<'_>) {
     session.work().jobs().end(job, ended);
     session.note(ChangeKind::Jobs);
 }

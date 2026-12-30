@@ -96,6 +96,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/chart-tiles.md"),
     },
     Topic {
+        name: "network",
+        about: "open a pcap or pcapng capture, filter its packets, read one packet in full, list its connections",
+        text: include_str!("../guide/network.md"),
+    },
+    Topic {
         name: "data",
         about: "keep results as a table of the project with units, add rows, read tables page by page",
         text: include_str!("../guide/data.md"),

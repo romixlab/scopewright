@@ -60,12 +60,12 @@ impl core::fmt::Debug for FileImport {
 }
 
 /// A run of an import, written whole.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Arrived {
     /// The run.
     pub run: RunId,
-    /// The track that holds what was read.
-    pub track: TrackId,
+    /// The tracks that hold what was read.
+    pub tracks: Vec<TrackId>,
     /// Where that lies on the run's clock.
     pub span: TickSpan,
     /// Whether it shows over its own span alone, a layer over the runs before it (FILE-4), rather than over its whole
@@ -299,7 +299,7 @@ impl Tapes {
         for (arrived, clock) in arrived {
             let put = PreparedPut {
                 run: arrived.run,
-                tracks: vec![arrived.track],
+                tracks: arrived.tracks.clone(),
                 range: arrived.layer.then_some(ClockSpan { clock, span: arrived.span }),
                 over: made.clone(),
             };

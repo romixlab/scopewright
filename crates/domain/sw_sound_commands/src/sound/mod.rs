@@ -14,7 +14,7 @@
 mod by_path;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use by_path::{file_date, find, made_or_now, on_session, refused, sound_file};
+pub(crate) use by_path::{file_date, find, made_or_now, not_read, on_session, refused, sound_file};
 #[cfg(not(target_arch = "wasm32"))]
 pub use by_path::{folder_of, named_file, open};
 
@@ -188,7 +188,7 @@ pub(crate) fn read<H: SoundHost>(
 
 /// The file's name cut to `N` bytes: the name of its track, of its own tape (`TAPE_NAME_MAX`) and of its run's file
 /// (`sw_items::tape::FILE_NAME_MAX`, FILE-4).
-fn name_of<const N: usize>(file: &Path) -> MaxLen<String, N> {
+pub(crate) fn name_of<const N: usize>(file: &Path) -> MaxLen<String, N> {
     let name = file.file_name().map_or_else(|| "sound".into(), |name| name.to_string_lossy());
     MaxLen::new(cut(&name, N).to_owned()).expect("cut to N bytes")
 }

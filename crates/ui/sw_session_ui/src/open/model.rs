@@ -159,14 +159,17 @@ pub(crate) fn is_report(file: &std::path::Path) -> bool {
 /// The ending of a project.
 const PROJECT: &str = "wwt";
 
+/// The endings of the captures of network packets a session opens (NET-2).
+pub(crate) const PACKETS: [&str; 3] = ["pcap", "pcapng", "cap"];
+
 /// The endings of the sound files a session opens (FILE-2, FILE-22).
 pub(crate) const SOUNDS: [&str; 14] = [
     "wav", "flac", "ogg", "oga", "opus", "mp3", "m4a", "mp4", "aif", "aiff", "aifc", "caf", "w64", "rf64",
 ];
 
-/// Whether a drop of `file` opens it, by its name: a project, a sound file or a bug report.
+/// Whether a drop of `file` opens it, by its name: a project, a sound file, a capture of packets or a bug report.
 pub fn opens(file: &std::path::Path) -> bool {
-    is_report(file) || is_sound(file) || ends_in(file, &[PROJECT])
+    is_report(file) || is_sound(file) || ends_in(file, &PACKETS) || ends_in(file, &[PROJECT])
 }
 
 /// Whether `file` is a sound file by its name.

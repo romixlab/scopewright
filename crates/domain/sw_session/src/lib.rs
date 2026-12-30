@@ -38,6 +38,7 @@ mod off;
 mod old_scripts;
 pub mod recipes;
 mod record;
+mod recorded_items;
 mod run;
 pub mod scripts;
 mod sounds;
@@ -75,6 +76,7 @@ pub use made::{
 };
 pub use made_blocks::{BusSpans, Levels, PlainElement, PlainSeries, SampleValues};
 pub use made_values::{Unmade, new_made, payloads, plain_series};
+pub use recorded_items::{ItemsImport, ItemsWriter, is_no_items};
 pub use run::{DeviceTrack, Run, RunKind};
 pub use sounds::SoundsChosen;
 pub use space::OffFile;
