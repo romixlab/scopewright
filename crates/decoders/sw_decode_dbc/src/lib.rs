@@ -2,7 +2,12 @@
 //!
 //! [DBC] makes a decoder from a file of the project. Every frame that a message of the file describes becomes one item
 //! with all its signals on the output `messages`. Each signal chosen as a lane has an output of its own, `Engine.Speed`,
-//! whose value holds until it changes; frames lost from the bus leave it unknown until the next one.
+//! whose value holds until it changes. It is unknown until the next one when frames were lost, when a float is no number,
+//! and from three cycles after the last frame of a message whose cycle the file tells. A message without a cycle holds
+//! its values.
+//!
+//! A decoder has no clock, so the end of a wait is found at the next frame of any identifier, or at the end of the
+//! input. The item that says so carries the time the wait ran out, which then lies in the past.
 
 #![no_std]
 
