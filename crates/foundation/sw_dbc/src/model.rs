@@ -15,6 +15,8 @@ use ww_si::{Bytes, Count, Millis};
 pub const MESSAGES_MAX: usize = 20_000;
 /// Most named values of a signal.
 pub const LABELS_MAX: usize = 4_096;
+/// Most ranges of a selector's values that pick one signal.
+pub const RANGES_MAX: usize = 1_024;
 /// Most selectors one above the other: a file that nests deeper, or in a circle, picks nothing there.
 const SELECTORS_MAX: usize = 8;
 
@@ -56,9 +58,9 @@ pub struct Message {
     pub sender: String,
     /// Its signals, in the file's order.
     pub signals: Vec<Signal>,
-    /// The time from one frame to the next, where the file tells it.
+    /// The time from one frame to the next, where the file tells one: its `GenMsgCycleTime`. A file's 0 is none.
     pub cycle: Option<Millis<u32>>,
-    /// What the file says about it; empty for nothing.
+    /// What the file says about it, over several lines or on one; empty for nothing.
     pub comment: String,
 }
 
@@ -149,7 +151,7 @@ pub struct Signal {
     pub multiplex: Multiplex,
     /// The names of raw numbers, in the file's order.
     pub labels: Vec<(i64, String)>,
-    /// What the file says about it; empty for nothing.
+    /// What the file says about it, over several lines or on one; empty for nothing.
     pub comment: String,
 }
 

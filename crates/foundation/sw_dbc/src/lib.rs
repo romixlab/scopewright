@@ -18,15 +18,18 @@
 extern crate alloc;
 
 mod bits;
+mod details;
+mod identifier;
 mod model;
 mod problem;
 mod read;
 mod signal_line;
+mod text;
 mod token;
 mod unit;
 
 pub use bits::{ByteOrder, Layout, SignalBits};
-pub use model::{Database, LABELS_MAX, Limits, MESSAGES_MAX, Message, Multiplex, NumberKind, Selection, Signal, lane_name};
+pub use model::{Database, LABELS_MAX, Limits, MESSAGES_MAX, Message, Multiplex, NumberKind, RANGES_MAX, Selection, Signal, lane_name};
 pub use problem::{Fault, LineNumber, PROBLEMS_MAX, Problem};
 pub use read::{FILE_MAX, parse};
 pub use unit::{KnownUnit, known_unit};

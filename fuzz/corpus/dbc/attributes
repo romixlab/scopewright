@@ -1,0 +1,36 @@
+VERSION ""
+
+CM_ "A bench with a pump.";
+CM_ BU_ Ecu "The unit that sends.";
+CM_ BO_ 256 "Sent while the engine runs.
+BO_ 9 is no message here.
+It stops with it.";
+CM_ SG_ 256 State "Costs 5 € at 20 °C.";
+
+BO_ 256 Engine: 8 Ecu
+ SG_ State : 0|8@1+ (1,0) [0|0] "" Dash
+ SG_ Level : 8|8@1- (1,0) [0|0] "" Dash
+
+BO_ 257 Lamp: 8 Ecu
+ SG_ State : 0|8@1+ (1,0) [0|0] "" Dash
+
+BO_ 2147483906 Horn: 8 Ecu
+
+BO_ 3221225472 VECTOR__INDEPENDENT_SIG_MSG: 0 Vector__XXX
+ SG_ Orphan : 0|8@1+ (1,0) [0|0] "" Vector__XXX
+
+BA_DEF_ BO_ "GenMsgCycleTime" INT 0 65535;
+BA_DEF_ "BusType" STRING ;
+BA_DEF_DEF_ "GenMsgCycleTime" 100;
+BA_DEF_DEF_ "BusType" "CAN";
+BA_ "BusType" "CAN FD";
+BA_ "GenMsgCycleTime" BO_ 257 0;
+BA_ "GenMsgCycleTime" BO_ 2147483906 20.0;
+BA_ "GenSigStartValue" SG_ 256 State 0;
+
+CM_ SG_ 3221225472 Orphan "In no message.";
+VAL_ 256 State OnOff ;
+VAL_ 257 State OnOff ;
+VAL_ 256 Level -1 "Low" 0 "Fine" ;
+VAL_ 3221225472 Orphan 0 "Off" ;
+VAL_TABLE_ OnOff 1 "On" 0 "Off" ;

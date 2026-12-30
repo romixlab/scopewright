@@ -1,9 +1,10 @@
 //! What of a file could not be read, and where.
 
 use alloc::string::String;
+use alloc::vec::Vec;
 use core::fmt;
-use ww_si::IndexFrom1;
-use ww_si::units::Line;
+use ww_si::units::{Item, Line};
+use ww_si::{Count, IndexFrom1};
 
 /// The number of a line, 1 the first.
 pub type LineNumber = IndexFrom1<Line, u32>;
@@ -32,6 +33,38 @@ impl core::error::Error for Problem {
     }
 }
 
+/// The problems of a file, as they are found.
+#[derive(Debug, Default)]
+pub(crate) struct Problems {
+    /// The first [PROBLEMS_MAX].
+    pub(crate) kept: Vec<Problem>,
+    /// How many more there are.
+    pub(crate) more: Count<Item, u32>,
+}
+
+impl Problems {
+    /// Notes `fault` in `line`.
+    pub(crate) fn tell(&mut self, line: u32, fault: Fault) {
+        let Ok(line) = LineNumber::try_new(line) else { return };
+        if self.kept.len() < PROBLEMS_MAX {
+            self.kept.push(Problem { line, fault });
+        } else {
+            self.more = self.more.saturating_add(Count::new(1));
+        }
+    }
+
+    /// These and `others`, in the order of the lines.
+    pub(crate) fn with(mut self, others: Self) -> Self {
+        self.kept.extend(others.kept);
+        self.kept.sort_by_key(|problem| problem.line.get());
+        let over = self.kept.len().saturating_sub(PROBLEMS_MAX);
+        self.kept.truncate(PROBLEMS_MAX);
+        let over = Count::new(u32::try_from(over).unwrap_or(u32::MAX));
+        self.more = self.more.saturating_add(others.more).saturating_add(over);
+        self
+    }
+}
+
 /// What is wrong with a statement.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum Fault {
@@ -51,8 +84,12 @@ pub enum Fault {
     Layout(String),
     /// There are more of these than a file may have.
     TooMany(&'static str),
-    /// The statement changes how signals are read, which is not supported yet.
-    Unsupported(String),
+    /// The signal is said to be a float and has another length than one; it stays a whole number.
+    FloatLength(String),
+    /// The message has no selector of this name.
+    UnknownSelector(String),
+    /// The file has no table of values of this name.
+    UnknownTable(String),
     /// The file is longer than a file may be; its end is left out.
     TooLong,
 }
@@ -68,7 +105,9 @@ impl fmt::Display for Fault {
             Self::Twice(name) => write!(f, "{name} is there twice; the first is kept"),
             Self::Layout(name) => write!(f, "{name} does not fit into its message"),
             Self::TooMany(what) => write!(f, "too many {what}; this one is left out"),
-            Self::Unsupported(keyword) => write!(f, "{keyword} is not supported yet"),
+            Self::FloatLength(name) => write!(f, "{name} has not the length of a float; it stays a whole number"),
+            Self::UnknownSelector(name) => write!(f, "the message has no selector {name}"),
+            Self::UnknownTable(name) => write!(f, "the file has no table of values {name}"),
             Self::TooLong => f.write_str("the file is too long; its end is left out"),
         }
     }

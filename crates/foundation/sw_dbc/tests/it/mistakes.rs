@@ -12,8 +12,9 @@ fn each_mistake_is_told_with_its_line_and_the_rest_is_read() {
             "line 2: a closing bracket should stand here",
             "line 3: Late does not fit into its message",
             "line 5: 5000 is no CAN identifier",
-            "line 7: SIG_VALTYPE_ is not supported yet",
+            "line 7: Fine has not the length of a float; it stays a whole number",
             "line 8: the file has no message 7",
+            "line 9: the end of a text in quotes should stand here",
         ]
     );
     let (_, _, fine) = database.find("Engine.Fine").expect("the good signal of a message with bad ones");

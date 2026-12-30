@@ -1,6 +1,6 @@
 //! Any bytes as a DBC file, for the fuzz target `dbc` and the replay of its corpus.
 
-use sw_dbc::{Database, LABELS_MAX, MESSAGES_MAX, PROBLEMS_MAX, parse};
+use sw_dbc::{Database, LABELS_MAX, MESSAGES_MAX, PROBLEMS_MAX, RANGES_MAX, parse};
 use sw_items::can::CAN_SIGNALS_MAX;
 
 /// Reads `file`, then every signal of every message out of frames with nothing and with everything set.
@@ -19,6 +19,8 @@ pub fn read(file: &[u8]) -> Database {
             assert!(message.picked(data).count() <= message.signals.len(), "a signal picked twice");
             for signal in &message.signals {
                 assert!(signal.labels.len() <= LABELS_MAX, "too many labels of {}", signal.name);
+                let ranges = signal.multiplex.by.as_ref().map_or(0, |by| by.values.len());
+                assert!(ranges <= RANGES_MAX, "too many ranges of {}", signal.name);
                 let raw = signal.raw(data).expect("a signal lies in its message");
                 let _told = (signal.value(raw), signal.label(raw), signal.is_outside(0.0));
             }
