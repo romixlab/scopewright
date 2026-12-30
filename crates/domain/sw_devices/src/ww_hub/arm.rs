@@ -89,8 +89,9 @@ struct Shared {
 }
 
 impl Shared {
-    fn lose(&self, error: &Error) {
-        locked(&self.lost).get_or_insert_with(|| lost(error));
+    /// Notes that `armed` was lost to `error`.
+    fn lose(&self, armed: &Armed, error: &Error) {
+        locked(&self.lost).get_or_insert_with(|| lost(error, armed.keeps_going()));
     }
 }
 
@@ -117,16 +118,18 @@ fn reason(error: &Error) -> String {
     }
 }
 
-fn lost(error: &Error) -> ArmLost {
-    let is_safe = match error {
-        Error::ArmingLost(lost) => match lost.why() {
-            ArmingLoss::Ended(end) => !end.kept && end.failed.get().0 == 0,
-            // the device counts by itself, so its time is over too
-            ArmingLoss::Silent { .. } => true,
-            _ => false,
-        },
+/// Whether the device set its safe values, as far as is known, on a level that keeps its outputs without a program or not.
+fn is_set(why: &ArmingLoss, keeps_going: bool) -> bool {
+    match why {
+        ArmingLoss::Ended(end) => !end.kept && end.failed.get().0 == 0,
+        // the device counts by itself, so its time is over too: what it does then a person may have chosen
+        ArmingLoss::Silent { .. } => !keeps_going,
         _ => false,
-    };
+    }
+}
+
+fn lost(error: &Error, keeps_going: bool) -> ArmLost {
+    let is_safe = matches!(error, Error::ArmingLost(lost) if is_set(lost.why(), keeps_going));
     ArmLost { why: reason(error), is_safe }
 }
 
@@ -307,12 +310,10 @@ impl LevelArming {
     pub fn ping(&self) {
         let shared = self.shared.clone();
         self.runtime.spawn(async move {
-            let alive = match &*shared.armed.read().await {
-                Some(armed) => armed.alive().await,
-                None => Ok(()),
-            };
-            if let Err(e) = alive {
-                shared.lose(&e);
+            if let Some(armed) = &*shared.armed.read().await
+                && let Err(e) = armed.alive().await
+            {
+                shared.lose(armed, &e);
             }
         });
     }
@@ -325,9 +326,10 @@ impl LevelArming {
     pub fn check(&self) -> Result<(), ArmLost> {
         // one that ends now says nothing new
         if let Ok(armed) = self.shared.armed.try_read()
-            && let Some(Err(e)) = armed.as_ref().map(Armed::check)
+            && let Some(armed) = armed.as_ref()
+            && let Err(e) = armed.check()
         {
-            self.shared.lose(&e);
+            self.shared.lose(armed, &e);
         }
         locked(&self.shared.lost).clone().map_or(Ok(()), Err)
     }
@@ -341,5 +343,37 @@ impl LevelArming {
             sent?;
             answered.await.unwrap_or_else(|_gone| Err("the arming ended".to_owned()))
         })
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use wire_weaver::ww_api::prelude::UNib32;
+    use wire_weaver_client::ww_arming::{EndRecord, Ended, Steps};
+    use ww_lifecycle::ValueCount;
+    use ww_si::Millis;
+
+    #[test]
+    fn a_silent_device_is_safe_only_where_its_outputs_do_not_go_on() {
+        let silent = ArmingLoss::Silent { time: Millis::new(2_000) };
+        assert!(is_set(&silent, false));
+        assert!(!is_set(&silent, true), "a person let the outputs go on without a program");
+    }
+
+    #[test]
+    fn an_end_with_outputs_kept_or_a_value_not_written_is_not_safe() {
+        let end = |kept, failed| {
+            ArmingLoss::Ended(EndRecord {
+                why: Ended::TimeOver,
+                done: true,
+                kept,
+                steps: Steps::Fine,
+                failed: ValueCount::new(UNib32(failed)),
+            })
+        };
+        assert!(is_set(&end(false, 0), false));
+        assert!(!is_set(&end(true, 0), false));
+        assert!(!is_set(&end(false, 1), false));
     }
 }
