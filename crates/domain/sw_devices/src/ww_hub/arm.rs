@@ -8,9 +8,12 @@ use core::time::Duration;
 use std::sync::{Arc, Mutex};
 use tokio::runtime::Handle;
 use tokio::sync::{RwLock, mpsc, oneshot};
+use tokio::time::{Instant, sleep};
 use wire_weaver::by_path::ByPath as _;
 use wire_weaver::call::BoxFuture;
 pub use wire_weaver_client::ww_arming::End as ArmEnd;
+use wire_weaver_client::ww_client_server::ErrorKindOwned;
+use wire_weaver_client::ww_error::RawCommonErrorOwned;
 use wire_weaver_client::{Armed, ArmingLoss, Commander, DeclaredSafe, DynResource, Error, declared_safe};
 use ww_self::{ApiItemKindOwned, HoldDecl, SafeEvent};
 
@@ -20,6 +23,12 @@ const WHO: &str = "Scopewright";
 const ASKED_MAX: usize = 4;
 /// Why a level without the calls that arm it is not armed.
 const ARMS_NONE: &str = "its firmware lets no program arm them";
+/// What a device says has a level that is still on its way to the safe values of the arming before.
+const SAFE_STATE: &str = "the way to its safe state";
+/// How long a level is waited for that is on this way, or that the device still takes for armed by this app after a loss.
+const FREES_MAX: Duration = Duration::from_secs(5);
+/// How long between two looks whether it is free.
+const FREES_EVERY: Duration = Duration::from_millis(20);
 /// Most levels inside each other whose values are looked at, for an API whose traits hold each other.
 const DEPTH_MAX: usize = 16;
 
@@ -174,13 +183,50 @@ fn not_known(level: &DynResource, depth: usize) -> Option<String> {
     })
 }
 
+/// Whether `error` says that the device arms nothing there: its API has the calls, its firmware does not serve them.
+fn is_unsupported(error: &Error) -> bool {
+    if let Error::RemoteError(e) = error
+        && matches!(e.kind, ErrorKindOwned::OperationNotSupported | ErrorKindOwned::Unimplemented)
+    {
+        return true;
+    }
+    // a server without a table of armed levels; one that has it refuses an arming in no other way than as in use
+    matches!(error, Error::OlderProtocol { .. }) || matches!(error.common(), Some(RawCommonErrorOwned::Refused { .. }))
+}
+
+fn refused(error: &Error) -> ArmRefused {
+    if is_unsupported(error) {
+        ArmRefused::Unguarded(ARMS_NONE.to_owned())
+    } else {
+        ArmRefused::Refused(error.to_string())
+    }
+}
+
+/// Whether `error` says that the level is about to be free: the arming before is this app's, or it ends.
+fn is_ending(error: &Error) -> bool {
+    let is_in_use = matches!(error.common(), Some(RawCommonErrorOwned::InUse { .. }));
+    let told = error.to_string();
+    is_in_use && (told.contains(SAFE_STATE) || told.contains(WHO))
+}
+
+/// Arms `level`, once an arming before it has ended.
+async fn arm(cmd: &Commander, level: &DynResource) -> Result<Armed, ArmRefused> {
+    let since = Instant::now();
+    loop {
+        let armed = level.prepare_arm(cmd, WHO).map_err(|e| refused(&e))?.send().await;
+        match armed {
+            Err(e) if is_ending(&e) && since.elapsed() < FREES_MAX => sleep(FREES_EVERY).await,
+            armed => return armed.map_err(|e| refused(&e)),
+        }
+    }
+}
+
 /// Arms the level at `level` of the device behind `cmd`. Runs on the port's runtime.
 pub(super) async fn take(cmd: Commander, level: Vec<u32>) -> Result<ArmedLevel, ArmRefused> {
     let level = armable(&cmd, &level)?;
     let terms = terms(&level);
-    let refused = |e: Error| ArmRefused::Refused(e.to_string());
     let not_known = not_known(&level, DEPTH_MAX);
-    let armed = level.prepare_arm(&cmd, WHO).map_err(refused)?.send().await.map_err(refused)?;
+    let armed = arm(&cmd, &level).await?;
     let keeps_going = armed.keeps_going().then(|| "a person set it to keep them without a program".to_owned());
     if let Some(why) = &keeps_going
         && terms.is_none_or(|terms| !terms.required)
