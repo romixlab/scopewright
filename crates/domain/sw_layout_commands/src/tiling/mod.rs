@@ -1,7 +1,7 @@
 //! `layouts.tiles`: where the tiles of the app's windows are, and to arrange them (PLAT-9, AI-28).
 //!
 //! Each window tells its tiles as they change ([tell]), and the app sets a desk, a project's page, as
-//! it is ordered to ([Tiler]). What an arrangement does, whom it takes a tile from and what undoes it is decided by
+//! it is ordered to ([sw_tiling::Tiler]). What an arrangement does, whom it takes a tile from and what undoes it is decided by
 //! [sw_tiling]; here are the calls and what the person approved.
 
 mod level;

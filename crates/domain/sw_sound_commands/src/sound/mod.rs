@@ -2,7 +2,7 @@
 //! of a tape of its own (FILE-2, PLAT-8).
 //!
 //! The app's own reader of sound files looks at the file and then reads it, both in the worker's process ([sw_data::import]):
-//! the app itself parses nothing of a file from outside. A job ([crate::reading]) writes the samples on a series track of
+//! the app itself parses nothing of a file from outside. A job writes the samples on a series track of
 //! the file's run, which then closes; the store holds the sound from then on, so a saved project keeps it without the file.
 //! A person's path is used as given. An agent's is looked up in the app's sounds folder, then in its projects folder
 //! ([folder_of]), and reaches any file the user can read while the setting `agents.read_anywhere` is on, else only

@@ -8394,7 +8394,6 @@ dependencies = [
  "sw_settings",
  "sw_sound",
  "sw_sound_commands",
- "sw_sound_files",
  "sw_tiling",
  "sw_track_reads",
  "sw_tree",
@@ -8599,10 +8598,7 @@ name = "sw_data_commands"
 version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_dataset",
- "eventfull_store",
- "exact_units",
  "logweaver_marks",
- "serde",
  "serde_json",
  "sw_actors",
  "sw_agent",

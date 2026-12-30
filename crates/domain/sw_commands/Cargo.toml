@@ -95,7 +95,6 @@ sw_session_host = { workspace = true }
 sw_settings = { workspace = true }
 # sound files taken in as tracks of the timeline (FILE-2)
 sw_sound = { workspace = true }
-sw_sound_files = { workspace = true }
 serde_json = { workspace = true }
 # what a call makes of the tiles, and what undoes it (PLAT-9)
 sw_tiling = { workspace = true }
