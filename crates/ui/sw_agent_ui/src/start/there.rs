@@ -21,14 +21,16 @@ fn panel(pc: Option<&str>, there: Option<Look>) -> Harness<'static, Panel> {
     let mut page = StartPage { is_known: true, there, ..StartPage::default() };
     page.known.hosts = ["build", "lab", "desk", "scope-pi", "attic", "garage"].map(str::to_owned).into();
     page.picks.pc = pc.map(|host| Pc { host: host.to_owned(), folder: String::new() });
-    let mut h = Harness::builder().with_size(egui::vec2(320.0, 900.0)).build_ui_state(
-        |ui, panel: &mut Panel| {
-            let asked = panel.page.panel(ui, &Now::default(), &mut false);
-            panel.asked = asked.or(panel.asked);
-        },
-        Panel { page, asked: None },
-    );
-    ve_theme::setup(&h.ctx);
+    let mut h = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(egui::vec2(320.0, 900.0))
+        .build_ui_state(
+            |ui, panel: &mut Panel| {
+                let asked = panel.page.panel(ui, &Now::default(), &mut false);
+                panel.asked = asked.or(panel.asked);
+            },
+            Panel { page, asked: None },
+        );
     h.run_steps(4);
     h
 }
@@ -97,10 +99,13 @@ fn every_card_is_on_while_the_app_looks_and_when_ssh_would_ask() {
 #[test]
 fn a_program_that_pc_lacks_is_off_with_the_way_to_get_it() {
     let found = FarPrograms::new(vec![Preset::Claude, Preset::Gemini]);
-    let h = panel(Some("build"), Some(Look::Has(found)));
+    let mut h = panel(Some("build"), Some(Look::Has(found)));
     assert_eq!(off(&h), ["Codex"]);
-    assert!(h.query_by_label("How to install Codex").is_some());
     assert!(h.query_by_label("How to install Claude").is_none());
+    h.ctx.all_styles_mut(|style| style.interaction.tooltip_delay = 0.0);
+    h.get_by_label("How to install Codex").hover();
+    h.run_steps(8);
+    assert!(says(&h, "in your browser. Install it on build"), "the link's own tooltip, not the card's");
 }
 
 #[test]
@@ -123,4 +128,16 @@ fn a_host_that_looks_like_an_option_starts_nothing_and_says_why() {
     assert_eq!(off(&h), NAMES);
     assert!(says(&h, "starts with none of"));
     assert!(h.get_by_label("Look again there").accesskit_node().is_disabled());
+}
+
+#[test]
+fn a_reader_of_the_screen_hears_what_the_list_of_hosts_is() {
+    let mut h = Harness::builder().with_context_setup(ve_theme::setup).build_ui_state(
+        |ui, page: &mut StartPage| {
+            page.far_ui(ui);
+        },
+        StartPage { is_known: true, ..StartPage::default() },
+    );
+    h.run_steps(2);
+    assert_eq!(h.get_by_label("Hosts of ssh").accesskit_node().role(), egui::accesskit::Role::ComboBox);
 }
