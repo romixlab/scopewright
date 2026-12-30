@@ -7,6 +7,8 @@
 //! feature lands.
 
 mod analyses;
+mod can;
+mod dbc;
 mod history;
 mod jobs;
 mod looks;
@@ -193,6 +195,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn inputs(&self) -> sw_recording::readings::InputsLevel<'_, Process> {
         sw_recording::readings::InputsLevel::new(self.process)
+    }
+
+    type Can<'a>
+        = can::CanLevel<'a>
+    where
+        Self: 'a;
+
+    fn can(&self) -> can::CanLevel<'_> {
+        can::CanLevel::new(self.process)
     }
 
     type Threads<'a>

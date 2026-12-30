@@ -327,9 +327,14 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## CAN bus (`CAN`)
 
-- 📋 [CAN-1 CAN](features/can/CAN-1-can.md): CAN frames show on the timeline, can be sent, and decode through DBC files. `later`
+- 🚧 [CAN-1 CAN](features/can/CAN-1-can.md): CAN frames show on the timeline and in a table, can be sent, and decode through DBC files.
 - ✅ [CAN-2 CAN frame track](features/can/CAN-2-can-frame-track.md): CAN frames as an events track with ID, flags and payload; the domain half of CAN-1.
 - ✅ [CAN-3 Export a CAN log](features/can/CAN-3-can-log-export.md): CAN tracks are written as a log other CAN programs open and replay, as candump, ASC or pcapng.
+- 🚧 [CAN-5 The CAN panel](features/can/CAN-5-can-panel.md): A bus has a panel with its frames as they came, or one row per identifier with count, period and last data.
+- 🚧 [CAN-6 Signals by a DBC file](features/can/CAN-6-dbc-signals.md): A DBC file of the project turns the frames of a bus into messages and signals, chosen ones as curves and lanes.
+- 🚧 [CAN-7 Send CAN frames](features/can/CAN-7-can-send.md): A frame is sent once or again and again, from the panel, a script or an agent.
+- 🚧 [CAN-8 CAN logs read back](features/can/CAN-8-can-log-import.md): Logs of other programs come in as frame tracks, a bus each. The formats are candump, Vector ASC and pcapng.
+- 🚧 [CAN-9 Bus errors and gaps](features/can/CAN-9-can-bus-health.md): Errors of a bus, its state and frames that were lost show on the timeline as such, never as silence.
 
 ## Files (`FILE`)
 

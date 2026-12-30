@@ -2,6 +2,7 @@
 
 inventory::submit!(sw_decode::Linked(&sw_decode_bq769x2::DECODER));
 inventory::submit!(sw_decode::Linked(&sw_decode_usb_pd::DECODER));
+inventory::submit!(sw_decode::LinkedFile(&sw_decode_dbc::DBC));
 
 #[cfg(test)]
 mod tests {

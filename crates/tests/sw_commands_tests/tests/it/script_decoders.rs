@@ -180,7 +180,7 @@ impl Language for Tags {
                 });
             }
         };
-        let port = |name: &'static str, item: ItemType| Cow::Owned(vec![Port { name: Cow::Borrowed(name), item }]);
+        let port = |name: &'static str, item: ItemType| Cow::Owned(vec![Port::linked(name, item)]);
         let about = About {
             id: Cow::Borrowed("tags"),
             name: Cow::Owned(name.to_owned()),

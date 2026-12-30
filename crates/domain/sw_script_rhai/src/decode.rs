@@ -241,7 +241,7 @@ pub fn kind(name: &str, text: &str, limits: &Limits, go: GoOn) -> Result<Decoder
     // read here once, so that a wrong text is told before anything is decoded
     let script = Script::new(text, limits, &go)?;
     let item = items::item_type(script.reads);
-    let port = |name: &'static str, item: ItemType| Port { name: Cow::Borrowed(name), item };
+    let port = |name: &'static str, item: ItemType| Port::linked(name, item);
     let about = About {
         id: Cow::Owned(format!("script:{name}")),
         name: Cow::Owned(name.to_owned()),

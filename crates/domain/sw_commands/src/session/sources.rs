@@ -6,7 +6,7 @@ use crate::state::Session;
 use crate::working::{PROJECT_CLOSED, within};
 use std::sync::Arc;
 use sw_api_types::{LimitError, SourceRefOwned};
-use sw_attach::{Asked, At, SessionHost, Texts};
+use sw_attach::{Asked, At, Decoded, SessionHost, Texts};
 use sw_recording::sources::{SOUND_SOURCE, keep_within, listed, sound_of, streaming};
 use sw_session_api::{
     Attached, AttachmentId, ChangeKind, DecodeRate, DecoderParamsOwned, MISSING_MAX, MissingSourcesOwned, SOURCES_MAX, SessionError,
@@ -33,6 +33,31 @@ impl<'a> SourcesLevel<'a> {
 /// `session` as the decoders attached in it see it.
 pub(crate) fn host_of(session: &Arc<Session>) -> Arc<dyn SessionHost> {
     Arc::clone(session) as Arc<dyn SessionHost>
+}
+
+/// Attaches `decoder`, with its parameters, to `inputs` in the project of the caller of `cx`.
+pub(super) async fn attach_in(
+    process: &Arc<Process>,
+    cx: &CallContext,
+    (decoder, params): (Decoded, Option<DecoderParamsOwned>),
+    inputs: Vec<SourceRefOwned>,
+) -> Reply<Attached> {
+    let actor = SessionArea::new(process).me(cx)?;
+    let devices = streaming(&**process, cx).await;
+    let live = devices
+        .iter()
+        .flat_map(|device| device.streams.iter().map(|stream| source_ref(&device.role, stream)));
+    let asked = Asked { decoder, inputs, params, live: live.collect() };
+    let of = process.fixed(cx)?;
+    let (key, session) = &of;
+    let texts: Arc<dyn Texts> = process.scripts.clone();
+    let at = At {
+        session: &host_of(session),
+        id: session.id,
+        texts: &texts,
+        closed: &|| (session.key() != *key).then_some(PROJECT_CLOSED),
+    };
+    within(&of, sw_attach::attach(&process.decoders, at, (actor, asked))).await
 }
 
 /// The name of the work that reads which sources the tapes hold.
@@ -99,27 +124,7 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
         inputs: MaxLen<Vec<SourceRefOwned>, 8>,
         params: DecoderParamsOwned,
     ) -> Reply<Attached> {
-        let actor = self.area.me(cx)?;
-        let devices = streaming(&**self.area.process, cx).await;
-        let live = devices
-            .iter()
-            .flat_map(|device| device.streams.iter().map(|stream| source_ref(&device.role, stream)));
-        let asked = Asked {
-            decoder,
-            inputs: inputs.into_inner(),
-            params,
-            live: live.collect(),
-        };
-        let of = self.area.process.fixed(cx)?;
-        let (key, session) = &of;
-        let texts: Arc<dyn Texts> = self.area.process.scripts.clone();
-        let at = At {
-            session: &host_of(session),
-            id: session.id,
-            texts: &texts,
-            closed: &|| (session.key() != *key).then_some(PROJECT_CLOSED),
-        };
-        within(&of, sw_attach::attach(&self.area.process.decoders, at, (actor, asked))).await
+        attach_in(self.area.process, cx, (Decoded::Named(decoder), Some(params)), inputs.into_inner()).await
     }
 
     async fn decoder_rate(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<DecodeRate> {

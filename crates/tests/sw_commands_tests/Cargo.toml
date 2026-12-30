@@ -88,6 +88,8 @@ sw_commands = { workspace = true, features = ["test-support"] }
 sw_data = { workspace = true, features = ["test-support"] }
 sw_decode = { workspace = true }
 sw_decode_api = { workspace = true }
+# the signals of a DBC file, linked as the app links them (CAN-6)
+sw_decode_dbc = { workspace = true }
 sw_demo = { workspace = true }
 # the demo's pretend dongle, as the app gives it
 sw_demo_dongle = { workspace = true }
@@ -100,6 +102,8 @@ sw_fake_device = { workspace = true }
 sw_firmware_api = { workspace = true, features = ["local"] }
 sw_hub_testkit = { workspace = true }
 sw_i2c = { workspace = true }
+# a CAN frame as a test feeds and reads it
+ww_can_bus = { workspace = true, features = ["std"] }
 sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
 sw_layouts = { workspace = true }

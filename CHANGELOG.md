@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `session.can.attach_dbc` turns a bus's frames into the messages and signals of a DBC file, some as curves (CAN-6).
+- `session.can.dbc` lists the signals of a DBC file of the project and each line with a mistake (CAN-6).
+- `session.can.send` sends one CAN frame; one that no bus carries is refused with the reason (CAN-7).
+- A CAN panel shows a bus's frames as they came or per identifier, and sends a frame (CAN-5).
+- Errors on a CAN bus are recorded and read as text (CAN-9).
 - The module program "Raman spectra" names bands and gives D/G, tube diameters and the offset from silicon (DATA-22).
 - "Bands table" at Fit bands gives the bands with their errors as a table, for the next step (DATA-16).
 - `data.create_whole` makes a table or grid with all its cells in one call (DATA-4).

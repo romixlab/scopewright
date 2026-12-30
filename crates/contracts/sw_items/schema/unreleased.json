@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "title": "sw_items",
   "description": "Item types on tracks that no ww_stdlib crate owns: power readings, USB Power Delivery messages, register accesses, decoded fields, acts on the Who track, the tapes of a project, the recipes of derived tracks, the I2C transactions the app sent, what a sound file said of itself.",
-  "wire": "w1.24",
+  "wire": "w1.25",
   "items": {
     "sw_items::act::Act": {
       "description": "One act on hardware: a span item of a tape's Who track, from the call's start to its answer. One track per actor, labelled Who, with the dimension actor.",
@@ -144,6 +144,30 @@
       "description": "The sound tracks of a project that are muted and soloed. A user item of the project without anchors, one per project.",
       "value": {
         "$ref": "#/$defs/SoundChoice"
+      }
+    },
+    "sw_items::can::CanMessage": {
+      "description": "A frame that a message of a signal file describes, decoded: a span item over its frame.",
+      "value": {
+        "$ref": "#/$defs/CanMessage"
+      }
+    },
+    "sw_items::can::SignalQuantity": {
+      "description": "The value of a CAN signal whose unit is known, held until the next.",
+      "value": {
+        "$ref": "#/$defs/SignalQuantity"
+      }
+    },
+    "sw_items::can::SignalNumber": {
+      "description": "The value of a CAN signal without a known unit, held until the next.",
+      "value": {
+        "$ref": "#/$defs/SignalNumber"
+      }
+    },
+    "sw_items::can::SignalState": {
+      "description": "The state a CAN signal with named values is in, held until the next.",
+      "value": {
+        "$ref": "#/$defs/SignalState"
       }
     }
   },
@@ -4399,6 +4423,313 @@
       "additionalProperties": false,
       "description": "A track of a sound choice. Since w1.22.",
       "title": "ChosenTrack"
+    },
+    "CanId": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Standard": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2047
+            }
+          },
+          "required": [
+            "Standard"
+          ],
+          "additionalProperties": false,
+          "description": "An 11-bit identifier."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Extended": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 536870911
+            }
+          },
+          "required": [
+            "Extended"
+          ],
+          "additionalProperties": false,
+          "description": "A 29-bit identifier."
+        }
+      ],
+      "description": "A CAN identifier, ww_can_bus::CanId.",
+      "title": "CanId"
+    },
+    "CanMessage": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CanId",
+          "description": "The frame's identifier."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The message's name in the file. At most 128 bytes of UTF-8."
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CanSignal"
+          },
+          "maxItems": 512,
+          "description": "The signals the frame carries, in the file's order. At most 512."
+        },
+        "problem": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/CanProblem"
+            }
+          ],
+          "description": "Why signals are missing; null when the frame is as the file describes it."
+        }
+      },
+      "required": [
+        "id",
+        "name",
+        "signals"
+      ],
+      "additionalProperties": false,
+      "description": "A frame that a message of the file describes, decoded. Since w1.25.",
+      "title": "CanMessage"
+    },
+    "CanProblem": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Short": {
+              "type": "object",
+              "properties": {
+                "wanted": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "The length the file gives, in bytes."
+                },
+                "got": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 255,
+                  "description": "The length of the frame, in bytes."
+                }
+              },
+              "required": [
+                "wanted",
+                "got"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Short"
+          ],
+          "additionalProperties": false,
+          "description": "The frame is shorter than the message: the signals past its end are left out."
+        },
+        {
+          "const": "TooLong",
+          "description": "The signals together are longer than an item may be: all are left out."
+        }
+      ],
+      "description": "Why a message lacks signals the file gives it. Since w1.25.",
+      "title": "CanProblem"
+    },
+    "CanSignal": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its name in the file. At most 128 bytes of UTF-8."
+        },
+        "raw": {
+          "$ref": "#/$defs/RawNumber",
+          "description": "Its number as the bus carried it."
+        },
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The number times the file's factor, plus its offset. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The unit of the value, as the file writes it; empty for none. At most 32 bytes of UTF-8."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128
+            }
+          ],
+          "description": "The name the file gives the raw number. At most 128 bytes of UTF-8."
+        },
+        "outside": {
+          "type": "boolean",
+          "description": "Whether the value lies outside the limits of the file."
+        }
+      },
+      "required": [
+        "name",
+        "raw",
+        "value",
+        "unit",
+        "outside"
+      ],
+      "additionalProperties": false,
+      "description": "One signal of a message. Since w1.25.",
+      "title": "CanSignal"
+    },
+    "RawNumber": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Unsigned": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 18446744073709551615
+            }
+          },
+          "required": [
+            "Unsigned"
+          ],
+          "additionalProperties": false,
+          "description": "An unsigned whole number."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Signed": {
+              "type": "integer",
+              "minimum": -9223372036854775808,
+              "maximum": 9223372036854775807
+            }
+          },
+          "required": [
+            "Signed"
+          ],
+          "additionalProperties": false,
+          "description": "A signed whole number."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Float": {
+              "anyOf": [
+                {
+                  "type": "number"
+                },
+                {
+                  "enum": [
+                    "NaN",
+                    "inf",
+                    "-inf"
+                  ]
+                }
+              ],
+              "description": "The number. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+            }
+          },
+          "required": [
+            "Float"
+          ],
+          "additionalProperties": false,
+          "description": "An IEEE 754 number of 32 or 64 bits."
+        }
+      ],
+      "description": "The number of a signal before factor and offset. Since w1.25.",
+      "title": "RawNumber"
+    },
+    "SignalQuantity": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "description": "The scaled value with its unit, ww_si::AnyQuantity: its prefix, its number and its unit."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "The value of a signal whose unit is known. Since w1.25.",
+      "title": "SignalQuantity"
+    },
+    "SignalNumber": {
+      "type": "object",
+      "properties": {
+        "value": {
+          "anyOf": [
+            {
+              "type": "number"
+            },
+            {
+              "enum": [
+                "NaN",
+                "inf",
+                "-inf"
+              ]
+            }
+          ],
+          "description": "The scaled value. A f64: a number, or \"NaN\", \"inf\", \"-inf\" as a string."
+        }
+      },
+      "required": [
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "The value of a signal without a known unit. Since w1.25.",
+      "title": "SignalNumber"
+    },
+    "SignalState": {
+      "type": "object",
+      "properties": {
+        "raw": {
+          "$ref": "#/$defs/RawNumber",
+          "description": "Its number as the bus carried it."
+        },
+        "label": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 128
+            }
+          ],
+          "description": "The name of the state; null for a number the file does not name. At most 128 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "raw"
+      ],
+      "additionalProperties": false,
+      "description": "The state a signal with named values is in. Since w1.25.",
+      "title": "SignalState"
     }
   }
 }

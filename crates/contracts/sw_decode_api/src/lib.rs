@@ -15,7 +15,7 @@ mod decoder;
 mod kind;
 
 pub use decoder::{Decoded, Decoder, Input, NotAnItem, Output, Span, Taken};
-pub use kind::{About, BadParams, DecoderKind, ItemType, MakeDecoder, Params, Port, no_params};
+pub use kind::{About, BadFile, BadParams, DecodeFile, DecoderKind, FileDecoder, ItemType, MakeDecoder, Params, Port, Shape, no_params};
 
 /// The contract's version: raised with every change of its schema snapshot (`schema/v{VERSION}.json`).
 pub const VERSION: u32 = 1;

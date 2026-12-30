@@ -1612,6 +1612,8 @@ dependencies = [
  "exact_units",
  "libfuzzer-sys",
  "portwright_api",
+ "sw_can",
+ "sw_dbc",
  "sw_decode_api",
  "sw_decode_bq769x2",
  "sw_decode_usb_pd",
@@ -1950,6 +1952,7 @@ dependencies = [
  "sw_view_api",
  "wire_weaver",
  "ww_api",
+ "ww_can_bus",
  "ww_keyed",
 ]
 
@@ -1971,6 +1974,23 @@ dependencies = [
  "sw_view_api",
  "wire_weaver",
  "ww_api",
+]
+
+[[package]]
+name = "sw_can"
+version = "0.37.0-beta.2"
+dependencies = [
+ "inventory",
+ "serde",
+ "sw_capture",
+ "sw_describe",
+ "sw_devices",
+ "sw_items",
+ "toml",
+ "ww_api",
+ "ww_can_bus",
+ "ww_self",
+ "ww_si",
 ]
 
 [[package]]
@@ -2036,6 +2056,16 @@ dependencies = [
  "sw_session_api",
  "wire_weaver",
  "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_dbc"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_items",
+ "ww_can_bus",
+ "ww_numeric",
  "ww_si",
 ]
 
@@ -2160,6 +2190,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_core",
  "ww_api",
+ "ww_can_bus",
  "ww_i2c",
  "ww_self",
  "ww_si",
@@ -2350,6 +2381,7 @@ dependencies = [
  "sw_script_api",
  "wire_weaver",
  "ww_api",
+ "ww_can_bus",
  "ww_si",
 ]
 

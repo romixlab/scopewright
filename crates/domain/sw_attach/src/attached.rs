@@ -32,7 +32,7 @@ const ATTACHMENTS_MAX: usize = 32;
 pub struct Decoders {
     /// What runs the decoders the app links.
     host: Arc<Host>,
-    /// What runs the scripts: in the app, and with no limit to an answer, since a script ends by itself at its steps or
+    /// What runs the scripts and the decoders made from files: in the app, and with no limit to an answer, since a script ends by itself at its steps or
     /// when it is asked to. One slow on a busy PC is not taken for one that hangs.
     scripts: Arc<Host>,
     /// Those attached, of every open session.
@@ -70,11 +70,30 @@ struct Entry {
     ended: oneshot::Receiver<Result<(), String>>,
 }
 
-/// What `session.sources.attach_decoder` asks for.
+/// The decoder to attach.
+pub enum Decoded {
+    /// One the app links or a script of the project, by its id.
+    Named(MaxLen<String, 64>),
+    /// One made from a file of the project; it has no parameters and runs in the app, as no worker process has it.
+    Made(Arc<DecoderKind>),
+}
+
+impl Decoded {
+    /// Its id, for one that is looked up by it.
+    fn id(&self) -> Option<&str> {
+        match self {
+            Self::Named(id) => Some(id.as_str()),
+            Self::Made(_) => None,
+        }
+    }
+}
+
+/// What `session.sources.attach_decoder` and `session.can.attach_dbc` ask for.
 pub struct Asked {
-    pub decoder: MaxLen<String, 64>,
+    pub decoder: Decoded,
     pub inputs: Vec<SourceRefOwned>,
-    pub params: DecoderParamsOwned,
+    /// Its parameters; one that is [Decoded::Made] takes none.
+    pub params: Option<DecoderParamsOwned>,
     /// The sources connected now.
     pub live: Vec<SourceRefOwned>,
 }
@@ -100,9 +119,12 @@ async fn kind_of(session: &dyn SessionHost, asked: &Asked, (script, halt): (Opti
         let (script, halt) = (Arc::clone(script), halt.clone());
         Arc::new(blocking(&**session.tasks(), TASK, move || script.load(&halt)).await?.map_err(unready)?)
     } else {
-        sw_decode::decoder(&asked.decoder).ok_or(CallError::Api(SessionError::UnknownDecoder))?
+        match &asked.decoder {
+            Decoded::Named(id) => sw_decode::decoder(id).ok_or(CallError::Api(SessionError::UnknownDecoder))?,
+            Decoded::Made(kind) => Arc::clone(kind),
+        }
     };
-    if kind.params().hash != asked.params.type_hash {
+    if asked.params.as_ref().is_some_and(|params| kind.params().hash != params.type_hash) {
         return Err(CallError::Api(SessionError::WrongParams));
     }
     if asked.inputs.len() != kind.about.inputs.len() {
@@ -129,14 +151,15 @@ async fn try_out(decoders: &Decoders, session: &dyn SessionHost, recipe: Recipe)
 /// The decoder is unknown, its parameters or inputs do not fit, the app has no room for one more, or the project closed.
 pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (ActorId, Asked)) -> Reply<Attached> {
     let session = at.session;
-    let script = Script::of(at.texts, at.id, &asked.decoder).map(Arc::new);
+    let script = asked.decoder.id().and_then(|id| Script::of(at.texts, at.id, id)).map(Arc::new);
     let halt = Halt::default();
     let kind = kind_of(&**session, &asked, (script.as_ref(), &halt)).await?;
     let id = AttachmentId(decoders.last.fetch_add(1, Ordering::Relaxed).wrapping_add(1));
+    let runs_in_app = script.is_some() || matches!(asked.decoder, Decoded::Made(_));
     let recipe = Recipe {
         kind: Arc::clone(&kind),
-        params: asked.params.bytes.into_inner(),
-        host: Arc::clone(if script.is_some() { &decoders.scripts } else { &decoders.host }),
+        params: asked.params.map(|params| params.bytes.into_inner()).unwrap_or_default(),
+        host: Arc::clone(if runs_in_app { &decoders.scripts } else { &decoders.host }),
         name: role(id),
     };
     try_out(decoders, &**session, recipe.clone()).await?;

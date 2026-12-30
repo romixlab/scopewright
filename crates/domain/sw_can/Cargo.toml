@@ -10,12 +10,19 @@ license.workspace = true
 publish = false
 
 [dependencies]
+# the describers of decoded messages and bus errors, registered by themselves
+inventory = { workspace = true }
+# the bus's file in a project
+serde = { workspace = true }
+toml = { workspace = true, features = ["parse"] }
 sw_capture = { workspace = true }
 sw_describe = { workspace = true }
 sw_devices = { workspace = true }
-sw_items = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
 # the frames: their identifiers, kinds and data, decoded from a track's items
 ww_can_bus = { workspace = true, features = ["std"] }
+# where a bus lies in its device's API
+ww_self = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
 # counts and times with their units
 ww_si = { workspace = true, features = ["std"] }

@@ -23,6 +23,8 @@ sw_adc = { workspace = true }
 # what a device drives is asked through the command API (DEV-4)
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
+# the frames sent on a CAN bus (CAN-7)
+sw_can = { workspace = true }
 sw_capture = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
 sw_devices = { workspace = true }
@@ -49,6 +51,7 @@ sw_tree = { workspace = true }
 sw_uart = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 ww_api = { workspace = true, features = ["std"] }
+ww_can_bus = { workspace = true, features = ["std"] }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 ww_uart = { workspace = true, features = ["std"] }

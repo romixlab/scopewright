@@ -4,15 +4,37 @@ use crate::pass::{DecodeError, Recipe};
 use crate::tracks::{DECODER_DIMENSION, OUTPUT_DIMENSION};
 use sw_capture::eventfull_store::EventsWriter;
 use sw_capture::{Capture, Captures, EventsTrack, FactRef, RunId, Tick, TickSpan, TrackHints, TrackId};
+use sw_decode_api::Shape;
 use sw_link::{EngineError, PutOwned};
 
 /// The run a pass writes, shown while it does.
 pub(crate) struct Outputs {
     capture: Capture,
     /// By the decoder's list.
-    writers: Vec<(TrackId, EventsWriter)>,
+    writers: Vec<Writer>,
     /// The put that shows it from its first item on, once it has one.
     shown: Option<Shown>,
+}
+
+/// One output's track.
+struct Writer {
+    track: TrackId,
+    events: EventsWriter,
+    shape: Shape,
+}
+
+impl Writer {
+    /// Writes an item, or that a held value is unknown from `start` on: an item without bytes says so.
+    fn write(&mut self, (start, end): (Tick, Tick), item: &[u8]) -> Result<(), DecodeError> {
+        match self.shape {
+            Shape::Spans => self.events.push(start, end, 0, item)?,
+            Shape::Held if item.is_empty() => {
+                self.events.gap_from(start)?;
+            }
+            Shape::Held => self.events.push(start, start, 0, item)?,
+        }
+        Ok(())
+    }
 }
 
 /// Where a run shows.
@@ -37,7 +59,11 @@ impl Outputs {
                 item_wire: sw_items::WIRE,
                 spans: true,
             };
-            writers.push(capture.add_events(&shape, TrackHints::default())?);
+            let (track, events) = match output.shape {
+                Shape::Spans => capture.add_events(&shape, TrackHints::default())?,
+                Shape::Held => capture.add_held(&shape, TrackHints::default())?,
+            };
+            writers.push(Writer { track, events, shape: output.shape });
         }
         Ok(Self { capture, writers, shown: None })
     }
@@ -52,11 +78,11 @@ impl Outputs {
             let start = Tick(put.start.get());
             // a decoder may say an end before its start
             let end = start.max(Tick(put.end.get()));
-            let (_, writer) = self
+            let writer = self
                 .writers
                 .get_mut(usize::from(put.port))
                 .ok_or(EngineError::UnknownOutput("a port it lacks".to_owned()))?;
-            writer.push(start, end, 0, &put.item)?;
+            writer.write((start, end), &put.item)?;
             if let Some(shown) = &mut self.shown {
                 shown.last = shown.last.max(end);
             } else {
@@ -84,6 +110,6 @@ impl Outputs {
     }
 
     fn tracks(&self) -> Vec<TrackId> {
-        self.writers.iter().map(|(track, _)| *track).collect()
+        self.writers.iter().map(|writer| writer.track).collect()
     }
 }

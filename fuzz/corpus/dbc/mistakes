@@ -1,0 +1,9 @@
+BO_ 256 Engine: 8 Ecu
+ SG_ Speed : 0|16@1+ (0.25,0 [0|16000] "rpm" Dash
+ SG_ Late : 60|8@1+ (1,0) [0|0] "" Dash
+ SG_ Fine : 0|8@1+ (1,0) [0|0] "°C" Dash
+BO_ 5000 Wide: 8 Ecu
+ SG_ Lost : 0|8@1+ (1,0) [0|0] "" Dash
+SIG_VALTYPE_ 256 Fine : 1;
+VAL_ 7 Fine 0 "None" ;
+CM_ "open

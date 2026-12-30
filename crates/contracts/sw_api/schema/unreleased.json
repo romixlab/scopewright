@@ -4918,6 +4918,325 @@
         ]
       }
     },
+    "session.can.send": {
+      "description": "Sends `frame` once on the CAN bus `bus`, such as `can[0]`. The answer says that the device took it into its queue, not that another node acknowledged it. Refused for a frame that the bus cannot carry: more than 8 bytes that is no CAN FD frame, a remote frame with bytes, a length CAN FD does not have.",
+      "effects": [
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "bus": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "frame": {
+            "$ref": "#/$defs/Frame"
+          }
+        },
+        "required": [
+          "bus",
+          "frame"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.can.send_every": {
+      "description": "Sends `frame` on `bus` at once and then again every `every`, from [CAN_EVERY_MIN] to [CAN_EVERY_MAX], at most [CAN_TIMERS_MAX] on one bus. The app keeps the time, so the time between two frames varies by some milliseconds. It ends with `stop_sending`, and by itself when its caller leaves (a script's run ends, an agent disconnects, the app quits), its project closes or its device goes; it never starts again by itself.",
+      "effects": [
+        "outbound"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "bus": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "frame": {
+            "$ref": "#/$defs/Frame"
+          },
+          "every": {
+            "type": "string",
+            "description": "A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+            "x-quantity": "fixed",
+            "x-unit": "ms",
+            "x-storage": "u32"
+          }
+        },
+        "required": [
+          "bus",
+          "frame",
+          "every"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/CanTimerId"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.can.stop_sending": {
+      "description": "Stops the frame on the timer `timer`, whoever started it. Refused with [SessionError::UnknownJob] for one that ended.",
+      "effects": [
+        "edit"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "timer": {
+            "$ref": "#/$defs/CanTimerId"
+          }
+        },
+        "required": [
+          "timer"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.can.sending": {
+      "description": "The frames on a timer in the caller's project, the oldest first.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/CanTimer"
+                },
+                "maxItems": 128
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.can.dbc": {
+      "description": "What the DBC file `file` of the project says, its signals from the one numbered `from` on. `data.put_file` puts a file into the project; the usual place is `files/can/`.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "file": {
+            "$ref": "#/$defs/DataPath"
+          },
+          "from": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+                "x-quantity": "count",
+                "x-unit": "item"
+              }
+            ]
+          }
+        },
+        "required": [
+          "file"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/DbcPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "session.can.attach_dbc": {
+      "description": "Decodes the frames of the source `frames`, such as `can[0].rx`, with the DBC file `file` of the project: an item per frame with all its signals, and a lane for each of `lanes`, named as `dbc` tells them. It is a decoder like those of `session.sources.attach_decoder` and is detached with `session.sources.detach_decoder`. Later changes of the file do not reach it.",
+      "effects": [
+        "edit",
+        "job"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "frames": {
+            "$ref": "#/$defs/SourceRef"
+          },
+          "file": {
+            "$ref": "#/$defs/DataPath"
+          },
+          "lanes": {
+            "type": "array",
+            "items": {
+              "type": "string",
+              "maxLength": 257,
+              "description": "At most 257 bytes of UTF-8."
+            },
+            "maxItems": 64
+          }
+        },
+        "required": [
+          "frames",
+          "file"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/Attached"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/SessionError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "capture.record": {
       "description": "Starts recording: a new run on the gathering tape, or on a tape of its own. While a run records, the sources join it, each on a track of its own; those it records already are left as they are. A source that does not open is left out and named in the answer; it is an error when none does.",
       "effects": [
@@ -19356,6 +19675,101 @@
       ],
       "title": "CallListId"
     },
+    "CanId": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Standard": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 2047
+            }
+          },
+          "required": [
+            "Standard"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Extended": {
+              "type": "integer",
+              "minimum": 0,
+              "maximum": 536870911
+            }
+          },
+          "required": [
+            "Extended"
+          ],
+          "additionalProperties": false
+        }
+      ],
+      "description": "An 11-bit (standard) or 29-bit (extended) CAN identifier.",
+      "title": "CanId"
+    },
+    "CanTimer": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CanTimerId",
+          "description": "Its number, for `stop_sending`."
+        },
+        "bus": {
+          "$ref": "#/$defs/SourceRef",
+          "description": "The bus it is sent on."
+        },
+        "frame": {
+          "$ref": "#/$defs/Frame",
+          "description": "What is sent."
+        },
+        "every": {
+          "type": "string",
+          "description": "The time between two sends. A quantity of Second, written as text with its unit: `5 ms`, in whole ms (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as ms. Clock text is accepted: `H:MM:SS`, `H:MM:SS.fff` (any number of decimals) or `MM:SS`, such as `3:31:15` or `3:31:15.250`.",
+          "x-quantity": "fixed",
+          "x-unit": "ms",
+          "x-storage": "u32"
+        },
+        "by": {
+          "$ref": "#/$defs/ActorId",
+          "description": "Who started it."
+        },
+        "sent": {
+          "type": "string",
+          "description": "How often the device took it. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        },
+        "missed": {
+          "type": "string",
+          "description": "How often it was not sent: the device's queue was full, or the time was over before the last send ended. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u64"
+        }
+      },
+      "required": [
+        "id",
+        "bus",
+        "frame",
+        "every",
+        "by",
+        "sent",
+        "missed"
+      ],
+      "additionalProperties": false,
+      "description": "A frame sent on a timer.",
+      "title": "CanTimer"
+    },
+    "CanTimerId": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 4294967295,
+      "description": "The number of a frame on a timer, never given twice while the app runs.",
+      "title": "CanTimerId"
+    },
     "Caption": {
       "type": "object",
       "properties": {
@@ -22275,6 +22689,119 @@
       "additionalProperties": false,
       "description": "A row as a read answers it.",
       "title": "DataRow"
+    },
+    "DbcFault": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "type": "string",
+          "description": "Its line. A number counted from 1, never 0, written as text with its unit: `1 line` (from 1 to 4294967295). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "line"
+        },
+        "why": {
+          "type": "string",
+          "maxLength": 256,
+          "description": "What is wrong, in words. At most 256 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "line",
+        "why"
+      ],
+      "additionalProperties": false,
+      "description": "A mistake in a DBC file.",
+      "title": "DbcFault"
+    },
+    "DbcPage": {
+      "type": "object",
+      "properties": {
+        "messages": {
+          "type": "string",
+          "description": "How many messages the file has, those without signals too. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "signals": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DbcSignal"
+          },
+          "maxItems": 100,
+          "description": "The signals of this page, by the identifier of their message."
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          ],
+          "description": "The number of the first signal of the next page; `None` after the last."
+        },
+        "faults": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/DbcFault"
+          },
+          "maxItems": 20,
+          "description": "The first mistakes of the file. What they stand in is left out, the rest of the file holds."
+        },
+        "faulty": {
+          "type": "string",
+          "description": "How many mistakes there are. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "messages",
+        "signals",
+        "faults",
+        "faulty"
+      ],
+      "additionalProperties": false,
+      "description": "A part of what a DBC file says.",
+      "title": "DbcPage"
+    },
+    "DbcSignal": {
+      "type": "object",
+      "properties": {
+        "message": {
+          "$ref": "#/$defs/CanId",
+          "description": "The identifier of its message."
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 257,
+          "description": "Its name with that of its message, `Engine.Speed`: what `attach_dbc` takes as a lane. At most 257 bytes of UTF-8."
+        },
+        "unit": {
+          "type": "string",
+          "maxLength": 32,
+          "description": "The unit as the file writes it; empty for none. At most 32 bytes of UTF-8."
+        },
+        "has_names": {
+          "type": "boolean",
+          "description": "Whether the file names its values, so its lane shows states instead of a curve."
+        }
+      },
+      "required": [
+        "message",
+        "name",
+        "unit",
+        "has_names"
+      ],
+      "additionalProperties": false,
+      "description": "A signal as a DBC file describes it.",
+      "title": "DbcSignal"
     },
     "Decision": {
       "oneOf": [
@@ -26454,6 +26981,130 @@
       "additionalProperties": false,
       "description": "One page of what a search inside files found.",
       "title": "FoundPage"
+    },
+    "Frame": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/CanId"
+        },
+        "kind": {
+          "$ref": "#/$defs/FrameKind"
+        },
+        "data": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{2})*$",
+              "maxLength": 128
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "maxItems": 64
+            }
+          ],
+          "description": "0-8 bytes for a classic frame, empty for a remote frame, 0-8, 12, 16, 20, 24, 32, 48 or 64 bytes for an FD frame (a device pads other lengths up to the next one with zeroes). At most 64 bytes: a hex string of at most 128 digits, or a list of at most 64 numbers 0 to 255."
+        }
+      },
+      "required": [
+        "id",
+        "kind",
+        "data"
+      ],
+      "additionalProperties": false,
+      "description": "A CAN frame: classic data, remote or CAN FD.",
+      "title": "Frame"
+    },
+    "FrameKind": {
+      "oneOf": [
+        {
+          "const": "Data",
+          "description": "Classic CAN data frame."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Remote": {
+              "type": "object",
+              "properties": {
+                "len": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 15
+                }
+              },
+              "required": [
+                "len"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Remote"
+          ],
+          "additionalProperties": false,
+          "description": "Classic CAN remote frame (RTR), asking for `len` bytes (its DLC, 0-8)."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "Fd": {
+              "type": "object",
+              "properties": {
+                "brs": {
+                  "type": "boolean",
+                  "description": "Bit rate switch: the data phase runs at the data bit rate."
+                },
+                "esi": {
+                  "type": "boolean",
+                  "description": "Error state indicator: the sender was error passive."
+                }
+              },
+              "required": [
+                "brs",
+                "esi"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Fd"
+          ],
+          "additionalProperties": false,
+          "description": "CAN FD frame."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "DataLongDlc": {
+              "type": "object",
+              "properties": {
+                "dlc": {
+                  "type": "integer",
+                  "minimum": 0,
+                  "maximum": 15
+                }
+              },
+              "required": [
+                "dlc"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "DataLongDlc"
+          ],
+          "additionalProperties": false,
+          "description": "Classic CAN data frame with 8 data bytes and a DLC of 9-15 on the wire (ISO 11898-1 allows them; SocketCAN `CAN_CTRLMODE_CC_LEN8_DLC`). For bus debuggers; nodes send [FrameKind::Data]."
+        }
+      ],
+      "description": "Kind of a [Frame].",
+      "title": "FrameKind"
     },
     "FramesExport": {
       "type": "object",
