@@ -363,6 +363,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- An axis that a recipe's step turns into another quantity has its new name, not the old one (DATA-20).
 - Undo by an agent or script right after a project opens no longer says there is nothing (SCR-8).
 - Grids being filled in one project hold at most 256 MiB of memory together (DATA-4).
 - New table saves in one call: closing the page no longer leaves a half-made table (DATA-1).
