@@ -33,7 +33,7 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str, (start, own_
 pub(crate) fn find(process: &Process, cx: &CallContext, path: &str) -> Reply<Found> {
     let file = sound_file(process, cx, path)?;
     let mut source = SourceFile::open(&file).map_err(|error| not_read(&ImportError::Source(error)))?;
-    let importer = locked(&process.importer).clone();
+    let importer = process.desk.importer();
     // the app's own reader of sound files has no settings
     let read_as = ReadAs { reader: sw_imports::sound_reader(), settings: Vec::new() };
     let looked = importer.look(&process.modules_in_use().readers, &mut source, &read_as);
@@ -83,7 +83,7 @@ pub(crate) fn folder_of(folders: &Folders, reach: sw_actors::Reach, path: &str) 
     if found(&sounds).is_some() {
         return sounds;
     }
-    let is_open_to_agents = |file: PathBuf| !crate::project::is_the_persons(folders, &file).unwrap_or(true);
+    let is_open_to_agents = |file: PathBuf| !sw_export_programs::is_the_persons(folders, &file).unwrap_or(true);
     if found(&projects).is_some_and(is_open_to_agents) {
         projects
     } else {

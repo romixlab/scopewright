@@ -50,7 +50,7 @@ impl<'a> HistoryLevel<'a> {
         let store = Arc::clone(session.tapes().captures().store());
         if !store.paths_changed_by(made).is_empty() {
             session.note(ChangeKind::Data);
-            crate::data_settings::follow(self.process, &session);
+            sw_data_commands::settings::follow(&**self.process, &*session);
         }
         sw_scripts::project_changed(&**self.process, &session, me.id).await;
         before.settle(self.process, &session, (me.id, connection(cx), is_redo));

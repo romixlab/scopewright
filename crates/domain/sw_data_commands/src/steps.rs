@@ -1,16 +1,15 @@
 //! `data.steps`: the steps and readers in use, and a step tried on a table given with the call (AI-41).
 //!
-//! It only reads. Nothing here allows, adds or looks for a module: [modules_in_use](Process::modules_in_use) has those the
+//! It only reads. Nothing here allows, adds or looks for a module: [modules_in_use](DataHost::modules_in_use) has those the
 //! person allowed. [sw_step_tries] lists, checks and runs; here are who may try, the job of a try and its place among the others.
 
-use crate::actors::caller;
-use crate::gate::{BindingKey, Leave};
-use crate::process::Process;
-use crate::sending::{SENDS_NOW, carried};
-use crate::state::Session;
+use crate::host::DataHost;
 use std::sync::Arc;
 use sw_actors::Refusal;
 use sw_api_types::{ActorKind, Effects, SessionSpan};
+use sw_calls::caller;
+use sw_calls::{BindingKey, Leave};
+use sw_calls::{SENDS_NOW, carried};
 use sw_data_api::{
     NewTryOwned, ReaderPageOwned, RecipeAnswerOwned, RecipesErrorOwned, StepPageOwned, StepRefOwned, StepSettingPageOwned, StepsErrorOwned,
     TryAnswerOwned,
@@ -19,7 +18,6 @@ use sw_data_jobs::{Came, NewTry, NotBegun, Stands, Tries, caller_of};
 use sw_jobs::Ended;
 use sw_modules::{InUse, StartedBy, Stopping};
 use sw_session_api::JobId;
-use sw_session_host::lock::locked;
 use sw_step_tries::{Outcome, Room, Tell, Work, broke_off};
 use wire_weaver::CallContext;
 use wire_weaver::authorize::Access;
@@ -31,7 +29,7 @@ use ww_si::units::Item;
 type Reply<T> = Result<T, CallError<StepsErrorOwned>>;
 
 /// The command that runs a step, the only one here that starts a program.
-pub(crate) const TRYING: &str = "data.steps.try_step";
+pub const TRYING: &str = "data.steps.try_step";
 /// The name of a try's work, run through [Tasks::blocking](sw_session_host::Tasks::blocking).
 const TASK: &str = "sw-try-step";
 /// How long the call of a short try waits for its answer; one that lasts longer is a job as any other.
@@ -41,17 +39,17 @@ const FAILED: &str = "the step made nothing: `data.steps.tried` says why";
 
 /// What a try in a session comes to.
 #[derive(Clone)]
-pub(crate) enum Tried {
+pub enum Tried {
     /// One of a step.
     Step(Outcome),
     /// One of a recipe, or a run that kept its result.
-    Recipe(crate::data_recipes::Outcome),
+    Recipe(crate::recipes::Outcome),
     /// Its work panicked.
     BrokeOff,
 }
 
 /// The tries of the process.
-pub(crate) type AllTries = Tries<Session, Tried>;
+pub type AllTries<S> = Tries<S, Tried>;
 
 impl Came for Tried {
     fn broke_off() -> Self {
@@ -65,7 +63,7 @@ impl Came for Tried {
             Self::Step(Ok(_)) | Self::Recipe(Ok(_)) => Ended::Done,
             Self::Step(Err(StepsErrorOwned::Stopped)) | Self::Recipe(Err(RecipesErrorOwned::Stopped)) => Ended::Cancelled,
             Self::Step(Err(_)) => Ended::Failed(FAILED),
-            Self::Recipe(Err(_)) | Self::BrokeOff => Ended::Failed(crate::data_recipes::FAILED),
+            Self::Recipe(Err(_)) | Self::BrokeOff => Ended::Failed(crate::recipes::FAILED),
         }
     }
 }
@@ -91,24 +89,24 @@ pub(crate) fn not_begun<E>(error: &NotBegun, busy: E) -> CallError<E> {
 }
 
 /// Where the try or run `job` of the caller of `cx` stands; `unknown` is how the area says that they have none.
-pub(crate) fn stands<E>(process: &Process, cx: &CallContext, job: JobId, unknown: E) -> Result<Stands<Tried>, CallError<E>> {
-    let me = caller(&process.actors, cx)?;
-    let session = process.session(cx)?;
-    process.tries.answer(&session, job, &me).ok_or(CallError::Api(unknown))
+pub(crate) fn stands<H: DataHost, E>(process: &H, cx: &CallContext, job: JobId, unknown: E) -> Result<Stands<Tried>, CallError<E>> {
+    let me = caller(process.actors(), cx)?;
+    let session = process.session_of(cx)?;
+    process.desk().tries.answer(&session, job, &me).ok_or(CallError::Api(unknown))
 }
 
 /// The area `data.steps` of a caller.
-pub struct StepsLevel<'a> {
-    process: &'a Arc<Process>,
+pub struct StepsLevel<'a, H> {
+    process: &'a Arc<H>,
 }
 
-impl<'a> StepsLevel<'a> {
-    pub(crate) fn new(process: &'a Arc<Process>) -> Self {
+impl<'a, H: DataHost> StepsLevel<'a, H> {
+    pub(crate) fn new(process: &'a Arc<H>) -> Self {
         Self { process }
     }
 }
 
-impl sw_data_api::Steps for StepsLevel<'_> {
+impl<H: DataHost> sw_data_api::Steps for StepsLevel<'_, H> {
     async fn list(&self, _cx: &CallContext, from: Option<Index<Item, u32>>) -> Reply<StepPageOwned> {
         Ok(sw_step_tries::steps(&self.process.modules_in_use(), from))
     }
@@ -122,8 +120,8 @@ impl sw_data_api::Steps for StepsLevel<'_> {
     }
 
     async fn try_step(&self, cx: &CallContext, new: NewTryOwned) -> Reply<TryAnswerOwned> {
-        let me = caller(&self.process.actors, cx)?;
-        let session = self.process.session(cx)?;
+        let me = caller(self.process.actors(), cx)?;
+        let session = self.process.session_of(cx)?;
         let by = if me.kind == ActorKind::Person {
             StartedBy::Person
         } else {
@@ -133,39 +131,39 @@ impl sw_data_api::Steps for StepsLevel<'_> {
         let work = Work::new(&self.process.modules_in_use(), new, by).map_err(CallError::Api);
         let sends = work.as_ref().is_ok_and(|work| work.module().has_network);
         // taken for every call, so that no later one finds the leave of one that went no further
-        let is_judged_so = is_let(self.process, &key, sends);
+        let is_judged_so = is_let(&**self.process, &key, sends);
         let work = work?;
         if sends && !is_judged_so {
             return Err(Error::denied(SENDS_NOW.to_owned()).into());
         }
         let process = self.process;
-        let caller = caller_of(&process.actors, &me);
+        let caller = caller_of(process.actors(), &me);
         let new = NewTry {
             command: TRYING,
             task: TASK,
             caller,
-            goes_on: &|actor| process.actors.goes_on(actor),
+            goes_on: &|actor| process.actors().goes_on(actor),
         };
-        let memory = process.tries.memory();
+        let memory = process.desk().tries.memory();
         let is_short = work.is_short();
         let run = move |stopping: &Stopping, tell: Tell<'_>| Tried::Step(work.run(&Room::new(&memory, caller), stopping, tell));
         let stands = if is_short {
-            let late = process.clock.sleep_until(process.clock.now() + AT_ONCE_WAIT_MAX);
-            process.tries.begin_short(&session, &new, late, run).await
+            let late = process.clock().sleep_until(process.clock().now() + AT_ONCE_WAIT_MAX);
+            process.desk().tries.begin_short(&session, &new, late, run).await
         } else {
-            process.tries.begin(&session, &new, run)
+            process.desk().tries.begin(&session, &new, run)
         };
         answer(stands.map_err(|error| not_begun(&error, StepsErrorOwned::Busy))?)
     }
 
     async fn tried(&self, cx: &CallContext, job: JobId) -> Reply<TryAnswerOwned> {
-        answer(stands(self.process, cx, job, StepsErrorOwned::UnknownTry)?)
+        answer(stands(&**self.process, cx, job, StepsErrorOwned::UnknownTry)?)
     }
 }
 
 /// The effects the call at `path` is judged by: those it has so far, `effects`, and outbound where it gives the data
 /// to a program that can open connections. `args` are its arguments as text, none where they are not known whole.
-pub(crate) fn judged<'a>(process: &Process, (effects, path): (Effects, &str), args: impl FnOnce() -> Option<&'a str>) -> Effects {
+pub fn judged<'a>(process: &impl DataHost, (effects, path): (Effects, &str), args: impl FnOnce() -> Option<&'a str>) -> Effects {
     if path == TRYING && sends(&process.modules_in_use(), args()) {
         effects.union(Effects::OUTBOUND)
     } else {
@@ -175,8 +173,8 @@ pub(crate) fn judged<'a>(process: &Process, (effects, path): (Effects, &str), ar
 
 /// Whether the gate let the try of `key` run as one that `sends` its data away, or as one that does not: the modules in
 /// use may have changed since. One past no gate has no leave.
-fn is_let(process: &Process, key: &BindingKey, sends: bool) -> bool {
-    let left = locked(&process.bindings).take(key, None, carried(sends));
+fn is_let(process: &impl DataHost, key: &BindingKey, sends: bool) -> bool {
+    let left = process.leaves().take(key, None, carried(sends));
     matches!(left, Leave::Given(_))
 }
 
@@ -188,7 +186,7 @@ fn sends(modules: &InUse, args: Option<&str>) -> bool {
 }
 
 /// The module that the arguments `args` of a try name.
-pub(crate) fn named(args: &str) -> Option<String> {
+pub fn named(args: &str) -> Option<String> {
     let args: serde_json::Value = serde_json::from_str(args).ok()?;
     let module = args.get("new")?.get("step")?.get("module")?.as_str()?;
     // the command takes no longer one

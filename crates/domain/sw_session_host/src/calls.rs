@@ -8,6 +8,12 @@ use wire_weaver::call::{CallError, CommonCall, Error};
 use ww_api::prelude::MaxLen;
 use ww_api::ww_error::{CommonErrorOwned, DetailOwned};
 
+/// The extension of a project file, put on a path that has none.
+pub const PROJECT_EXTENSION: &str = "wwt";
+
+/// Why a project file cannot be opened or saved in the browser.
+pub const NO_FILES: &str = "the session keeps no project file";
+
 /// The connection a call came on, as the actors know it.
 pub fn connection(cx: &CallContext) -> sw_actors::Connection {
     sw_actors::Connection(cx.connection.0)

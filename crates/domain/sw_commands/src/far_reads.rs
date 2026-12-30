@@ -164,7 +164,7 @@ mod on_disk {
         if let Some(extension) = extension {
             let named = (named, extension);
             let file = project::confined_file((ActorKind::Agent, reach), &folders.projects(), named).ok()?;
-            let is_closed = project::is_the_persons(folders, &file).unwrap_or(false);
+            let is_closed = sw_export_programs::is_the_persons(folders, &file).unwrap_or(false);
             return (!is_closed).then_some(file);
         }
         let folder = match path {

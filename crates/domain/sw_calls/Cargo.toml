@@ -9,5 +9,18 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+[features]
+# Args::is_read, for the tests of a gate
+test-support = []
+
+[dependencies]
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_data = { workspace = true }
+sw_session_host = { workspace = true }
+wire_weaver = { workspace = true, features = ["std", "json"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
 [lints]
 workspace = true
