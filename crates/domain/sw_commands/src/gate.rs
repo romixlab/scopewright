@@ -27,8 +27,10 @@ use sw_api_types::{
 use sw_data::seen::Mark;
 use sw_script_api::ScriptRunId;
 use sw_session_host::lock::locked;
+use sw_tree::slots::Loaded;
 use wire_weaver::authorize::{Access, Authorize, Denied, Mounted, Pending, Resource, Verdict};
 use wire_weaver::call::Error;
+use wire_weaver::ww_api::mount::MountPresenceOwned;
 use wire_weaver::{CallContext, Principal};
 use ww_api::prelude::MaxLen;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned};
@@ -169,6 +171,8 @@ pub(crate) struct Asked {
     role: Option<String>,
     /// The hub's key of that device; `None` for one not from the hub.
     device: Option<String>,
+    /// What it is let run on: the device's key, for a slot as [let_on] names it.
+    let_on: Option<String>,
     path: String,
     /// Its arguments as an act shows them; empty for a call that leaves none.
     args: String,
@@ -212,8 +216,11 @@ impl Asked {
         cx: &CallContext,
         (resource, args): (&Resource<'_>, &Args<'_>),
     ) -> Result<(Self, Option<Arc<Session>>), Error> {
-        let (role, device) = resource.mount.and_then(device_index).and_then(|at| seat(process, at)).unzip();
-        let path = path_of(resource, role.as_deref());
+        let at = resource.mount.and_then(device_index);
+        let (role, device) = at.and_then(|at| seat(process, at)).unzip();
+        let device = device.flatten();
+        let slot = at.and_then(|at| process.devices.inner_at(at));
+        let path = path_of(resource, slot.as_ref().map(|(name, _)| name).or(role.as_ref()).map(String::as_str));
         let is_free = role.is_none() && (resource.access == Access::Introspect || FREE.contains(&path.as_str()));
         // Whatever the call reads of its project from here on, up to the command, is of this one.
         let (project, session) = project_of(process, cx, is_free)?.unzip();
@@ -232,13 +239,18 @@ impl Asked {
         };
         let on_data = data_asks::ruled(process, cx, (&path, args)).map_err(Error::denied)?;
         let shown = Shown::of(process, cx, (&path, args), (on_data, &instructions));
-        let bound = shown.is_bound(&path, is_bound(on_device.then_some(declared), &path, &instructions));
+        let finds_leave = is_bound(on_device.then_some(declared), &path, &instructions) || (slot.is_some() && is_for_module(resource));
+        let bound = shown.is_bound(&path, finds_leave);
         let mut payload = payload(resource, role.is_some());
         payload.extend_from_slice(&shown.mark);
         let asked = Asked {
             project,
             name: session.as_ref().map(|session| session.info().name.to_string()).unwrap_or_default(),
-            device: device.flatten(),
+            let_on: match &slot {
+                Some((_, loaded)) => let_on(device.as_deref(), &loaded.presence()),
+                None => device.clone(),
+            },
+            device,
             rights: on_data.rights(by_itself),
             once: asks == Asks::Once,
             args: args.kept(bound),
@@ -309,7 +321,7 @@ impl Asked {
             args: self.args,
             effects: self.effects,
             acting: self.acting,
-            device: self.device,
+            device: self.let_on,
             payload: self.payload,
             project: self.project,
             instructions: self.instructions,
@@ -331,7 +343,7 @@ impl Asked {
             args: self.args,
             effects: self.effects,
             acting: true,
-            device: self.device,
+            device: self.let_on,
             payload: self.payload,
             project: self.project,
             instructions: self.instructions,
@@ -354,7 +366,7 @@ pub(crate) struct Binding {
     pub(crate) effects: Effects,
     /// The call acts on hardware: it gets an act.
     pub(crate) acting: bool,
-    /// The hub's key of the device it was let run on.
+    /// What it was let run on: the device's key, for a slot as [let_on] names it.
     device: Option<String>,
     /// The bytes it was let carry.
     payload: Vec<u8>,
@@ -499,6 +511,12 @@ fn is_bound(on_device: Option<Effects>, path: &str, instructions: &[String]) -> 
     on_device.is_some_and(|declared| declared != Effects::READ) || reaching::is_checked(path) || !instructions.is_empty()
 }
 
+/// Whether the call of `resource` to a slot of a device is for the one API it was made for, whatever it declares: a call or a
+/// write. [crate::acting] refuses one that finds no leave, as the next API may have another item at its path (DEV-40).
+fn is_for_module(resource: &Resource<'_>) -> bool {
+    matches!(resource.access, Access::Call | Access::Write) && !sink_item(resource)
+}
+
 /// The project the call of `cx` is for; `None` for a call that `is_free` to have none and names none.
 ///
 /// # Errors
@@ -531,8 +549,8 @@ fn device_item<'r>(resource: &Resource<'r>) -> Option<(&'r ApiBundleOwned, &'r [
     Some((mount.api?, resource.path?.get(mount.api_path.len()..)?))
 }
 
-/// The dotted path of a call on the device under `role`, at `path` in its API `api`: `devices.pw0.plug.vbus_cycle`;
-/// item ids stand in for names the model doesn't have.
+/// The dotted path of a call on the device under `role`, or on a slot of it, `<role>.<slot>`, at `path` in its API `api`:
+/// `devices.pw0.plug.vbus_cycle`; item ids stand in for names the model doesn't have.
 pub(crate) fn device_path(role: &str, api: Option<&ApiBundleOwned>, path: &[u32]) -> String {
     let mut text = format!("devices.{role}");
     match api.and_then(|api| api.item_chain(path)) {
@@ -683,6 +701,13 @@ pub(crate) fn seat(process: &Process, at: u32) -> Option<(String, Option<String>
     let (role, mounted) = process.devices.seat_of(at)?;
     let key = mounted.unwrap_or_else(|| process.actors.device_of(&role));
     Some((role, key))
+}
+
+/// What a call to a slot of the device of `key` is let run on: the device with the API that `slot` says is loaded there, so
+/// that a call for one module never runs on the next (DEV-40).
+pub(crate) fn let_on(key: Option<&str>, slot: &MountPresenceOwned) -> Option<String> {
+    let loaded = Loaded::of(slot).map_or_else(|| "nothing".to_owned(), |loaded| loaded.mark());
+    Some(format!("{} {loaded}", key.unwrap_or_default()))
 }
 
 /// Whether the call of `resource` at `path` with `args` asks the person even where the policy allows it.

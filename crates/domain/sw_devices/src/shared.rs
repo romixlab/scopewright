@@ -20,6 +20,7 @@ use crate::wakers::Wakers;
 use core::sync::atomic::{AtomicBool, Ordering};
 use core::task::{Context, Poll, Waker};
 use std::sync::{Arc, Mutex, Weak};
+use sw_tree::slots::Loaded;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, item_at};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
@@ -60,10 +61,12 @@ impl SharedStreams {
         let mut open = locked(&self.open);
         open.retain(|shared| shared.strong_count() > 0);
         let running: Vec<Arc<Shared>> = open.iter().filter_map(Weak::upgrade).collect();
-        let found = running.iter().find(|shared| shared.serves(path, &asked)).cloned();
+        let loaded = Loaded::of(&self.device.presence());
+        // one of the module that was in a slot before ends, and nobody joins it any more
+        let found = running.iter().find(|shared| shared.loaded == loaded && shared.serves(path, &asked)).cloned();
         let (shared, from) = found.map_or_else(
             || {
-                let shared = Arc::new(Shared::opening(&self.device, cx, path, asked));
+                let shared = Arc::new(Shared::opening((&self.device, loaded), cx, path, asked));
                 open.push(Arc::downgrade(&shared));
                 (shared, None)
             },
@@ -121,6 +124,8 @@ impl Asked {
 /// One open stream of the device.
 struct Shared {
     path: Vec<u32>,
+    /// The module in the slot when it was opened; the same for as long as the backend is a device's own.
+    loaded: Option<Loaded>,
     /// What it was opened with; `None` for a resumed one, whose arguments only the device knows.
     arguments: Option<Vec<u8>>,
     state: Mutex<State>,
@@ -162,7 +167,7 @@ enum Opened {
 
 impl Shared {
     /// The stream at `path` of `device`, on its way as `asked`.
-    fn opening(device: &Arc<dyn MountBackend>, cx: &CallContext, path: &[u32], asked: Asked) -> Self {
+    fn opening((device, loaded): (&Arc<dyn MountBackend>, Option<Loaded>), cx: &CallContext, path: &[u32], asked: Asked) -> Self {
         let (arguments, op) = match asked {
             Asked::Open(arguments) => (Some(arguments.clone()), PathOp::Open(arguments)),
             Asked::Resume(from) => (None, PathOp::Resume(from)),
@@ -171,6 +176,7 @@ impl Shared {
         let opening = Box::pin(async move { device.request(&cx, &at, op).await });
         Self {
             path: path.to_vec(),
+            loaded,
             arguments,
             state: Mutex::new(State {
                 source: Source::Opening(opening),

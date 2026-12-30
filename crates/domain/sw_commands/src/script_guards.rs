@@ -21,7 +21,9 @@ impl Guards for DeviceGuards {
             return Box::pin(core::future::ready(Err(NotHeld::Refused("the app ends".to_owned()))));
         };
         let port = locked(&app.hub).clone();
-        let key = ids.get(1).and_then(|at| crate::gate::seat(&app, *at)).and_then(|(_, key)| key);
+        // a level is held by its path in the device's own API, which a slot's is not (DEV-40)
+        let device = ids.get(1).filter(|at| app.devices.inner_at(**at).is_none());
+        let key = device.and_then(|at| crate::gate::seat(&app, *at)).and_then(|(_, key)| key);
         let (Some(port), Some(key), Some((before, level))) = (port, key, ids.split_at_checked(DEVICE_IDS)) else {
             // no device of the hub: nothing to hold it by
             return Box::pin(core::future::ready(Err(NotHeld::Unsupported)));

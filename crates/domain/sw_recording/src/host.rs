@@ -13,7 +13,7 @@ use sw_api_types::SessionId;
 use sw_devices::HubPort;
 use sw_session::Tapes;
 use sw_session_api::ChangeKind;
-use sw_session_host::mounts::Devices;
+use sw_session_host::mounts::{Devices, Seated};
 use sw_session_host::recorders::Recorders;
 use sw_session_host::{Clock, Tasks};
 use wire_weaver::CallContext;
@@ -116,6 +116,6 @@ pub trait RecordHost: Send + Sync + 'static {
     /// Notes that `what` changed, in the feed of every session.
     fn note(&self, what: ChangeKind);
 
-    /// `backend`, the device of `key`, as the app mounts it under `role`: its calls leave their acts.
-    fn mounted(self: &Arc<Self>, backend: Arc<dyn MountBackend>, role: &str, key: &str) -> Arc<dyn MountBackend>;
+    /// `backend`, a device or a slot of one, as the app mounts it as `seated`: its calls leave their acts.
+    fn mounted(self: &Arc<Self>, backend: Arc<dyn MountBackend>, seated: Seated<'_>) -> Arc<dyn MountBackend>;
 }

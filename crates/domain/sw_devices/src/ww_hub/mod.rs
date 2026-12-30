@@ -242,6 +242,12 @@ impl HubPort for WwHub {
         Box::pin(async move { taken.await.unwrap_or_else(|e| Err(HoldRefused::Refused(e.to_string()))) })
     }
 
+    fn slot(&self, key: &str, path: &[u32]) -> BoxFuture<'static, Result<Arc<dyn MountBackend>, PortError>> {
+        let client = locked(&self.inner.opened).client(key);
+        let path = path.to_vec();
+        self.on_runtime(async move { client::slot(&*client.ok_or(PortError::NotOpen)?, &path).await })
+    }
+
     fn discover(&self) -> BoxFuture<'_, Result<(), PortError>> {
         let inner = self.inner.clone();
         self.on_runtime(async move { inner.discover() })

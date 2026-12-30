@@ -6,6 +6,8 @@
 //!   in memory. A [SoundPort] adds the sound cards of this PC to any of them, or says why it lists none.
 //! - [DemoPort]: any of them with the demo's pretend device beside, while a demo runs.
 //! - [SharedStreams]: a device whose streams are opened once for all who read them.
+//! - [slots_of]: the mount slots of an open device; [SlotModule]: one as the session mounts it, the API loaded in it
+//!   known only at run time (DEV-40).
 //! - [device_streams]: the streams an open device serves, found by walking its API.
 //! - [device_time]: the time of a device that serves a clock.
 //! - [protection()]: what a device's API says of its outputs without a host; [Lifecycle]: what it did last to protect
@@ -31,6 +33,7 @@ mod protection;
 mod readings;
 mod roles;
 mod shared;
+mod slots;
 mod sound;
 mod streams;
 mod wakers;
@@ -54,6 +57,7 @@ pub use protection::{Protection, lifecycle_path, protected_levels, protection};
 pub use readings::{InputReadings, ReadingClock, ReadingsError, Sent, StreamItem, StreamReadings, StreamTap, Told};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
 pub use shared::{SHARED_BYTES_MAX, SHARED_ITEMS_MAX, SharedStreams};
+pub use slots::{SlotModule, slots_of};
 pub use sound::{
     DefaultRate, SOUND_ENDPOINTS_MAX, SOUND_KEY_PREFIX, SessionNow, SoundError, SoundInput, SoundOpened, SoundPort, SoundStream, VoiceCard,
     VoiceOpened, VoiceSource, sharing,

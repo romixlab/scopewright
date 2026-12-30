@@ -47,6 +47,10 @@ pub(crate) enum LookupError {
     UnknownRole(String),
     /// The device under the role has no model the face could read.
     NoModel(String),
+    /// A slot of a device that the app does not serve.
+    UnknownSlot(String),
+    /// Nothing is loaded in a slot of a device.
+    EmptySlot(String),
 }
 
 impl core::fmt::Display for LookupError {
@@ -58,6 +62,8 @@ impl core::fmt::Display for LookupError {
             Self::NotCommand { path, what } => write!(f, "`{path}` is {what}"),
             Self::UnknownRole(role) => write!(f, "no device has the role `{role}`: `list` with prefix `devices` names them"),
             Self::NoModel(role) => write!(f, "the device `{role}` has no model yet: is it connected?"),
+            Self::UnknownSlot(slot) => write!(f, "no device has a slot `{slot}` here: `list` with prefix `devices` names them"),
+            Self::EmptySlot(slot) => write!(f, "nothing is loaded in the slot `{slot}` of the device"),
         }
     }
 }
@@ -99,6 +105,16 @@ pub(crate) fn item_effects(item: &ApiItemOwned) -> Effects {
 struct Place {
     model: Arc<ApiBundleOwned>,
     chain: Vec<u32>,
+    within: Within,
+}
+
+/// Whose model a walk is in.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum Within {
+    App,
+    Device,
+    /// The API loaded in a slot of a device (DEV-40).
+    Slot,
 }
 
 impl Place {
@@ -164,14 +180,23 @@ impl Walk<'_> {
 pub(crate) async fn resolve(root: &Root, cx: &CallContext, text: &str) -> Result<Target, FaceError> {
     let segments = path::parse(text).map_err(LookupError::Path)?;
     let mut walk = Walk { text, segments, at: 0 };
-    let mut place = Place { model: root_model(root)?, chain: Vec::new() };
+    let mut place = Place { model: root_model(root)?, chain: Vec::new(), within: Within::App };
     let mut ids = Vec::new();
     while walk.at < walk.segments.len() {
         let item = walk.item(&place)?;
         match &item.kind {
             ApiItemKindOwned::Mount { .. } => {
-                place = device(root, cx, &walk, &item, &mut ids).await?;
-                walk.at += 2;
+                let entry = match place.within {
+                    Within::App => role(&walk, &item)?,
+                    Within::Device => slot(&walk, &item)?,
+                    Within::Slot => {
+                        let what = "a slot in a loaded module, which the app does not reach";
+                        return Err(LookupError::NotCommand { path: walk.walked(), what }.into());
+                    }
+                };
+                let devices = ids.first().copied().unwrap_or(item.id.0);
+                (place, ids) = mounted(root, cx, devices, &entry).await?;
+                walk.at += entry.segments;
             }
             ApiItemKindOwned::Trait { .. } => {
                 if let Some(named) = area(&walk, &item, &mut ids)? {
@@ -212,37 +237,66 @@ fn area(walk: &Walk<'_>, item: &ApiItemOwned, ids: &mut Vec<u32>) -> Result<Opti
     Err(LookupError::NotCommand { path: walk.walked(), what })
 }
 
-/// The place of the device whose role follows the mount the walk is at.
-async fn device(root: &Root, cx: &CallContext, walk: &Walk<'_>, mount: &ApiItemOwned, ids: &mut Vec<u32>) -> Result<Place, FaceError> {
+/// An entry of the devices that a path names.
+struct Mounted {
+    /// The role, or for a slot of its device `<role>.<slot>`.
+    name: String,
+    /// How many segments name it, from the mount the walk is at.
+    segments: usize,
+    within: Within,
+}
+
+/// The device whose role follows the mount the walk is at.
+fn role(walk: &Walk<'_>, mount: &ApiItemOwned) -> Result<Mounted, LookupError> {
+    if mount.ident != DEVICES {
+        let what = "a mount the face does not reach";
+        return Err(LookupError::NotCommand { path: mount.ident.clone(), what });
+    }
     let Some(role) = walk.segments.get(walk.at + 1).filter(|role| role.index.is_none()) else {
         let what = "the devices by role: `devices.<role>.<command>`";
-        return Err(LookupError::NotCommand { path: walk.walked(), what }.into());
+        return Err(LookupError::NotCommand { path: walk.walked(), what });
     };
     if walk.at + 2 == walk.segments.len() {
         let what = "a device: list it to see its commands";
-        return Err(LookupError::NotCommand { path: walk.text.to_owned(), what }.into());
+        return Err(LookupError::NotCommand { path: walk.text.to_owned(), what });
     }
-    mounted(root, cx, mount, role.name, ids).await
+    Ok(Mounted { name: role.name.to_owned(), segments: 2, within: Within::Device })
 }
 
-/// The model of the device under `role`, and its ids pushed onto `ids`: the mount array's, the role's index, the
-/// slot's `api`.
-async fn mounted(root: &Root, cx: &CallContext, array: &ApiItemOwned, role: &str, ids: &mut Vec<u32>) -> Result<Place, FaceError> {
-    if array.ident != DEVICES {
-        let what = "a mount the face does not reach";
-        return Err(LookupError::NotCommand { path: array.ident.clone(), what }.into());
+/// The slot of a device the walk is at, by its own name or, in an array of slots, by the one that follows.
+fn slot(walk: &Walk<'_>, mount: &ApiItemOwned) -> Result<Mounted, LookupError> {
+    let segments = if mount.is_array() { 2 } else { 1 };
+    let refused = |what| Err(LookupError::NotCommand { path: walk.walked(), what });
+    let Some(named) = walk.segments.get(1..walk.at + segments) else {
+        return refused("an array of slots: name one, `<slots>.<slot>.<command>`");
+    };
+    if named.iter().any(|segment| segment.index.is_some()) {
+        return refused("a slot inside an array, which the app does not reach");
     }
+    if walk.at + segments == walk.segments.len() {
+        return refused("a slot of a device: list it to see its commands");
+    }
+    Ok(Mounted { name: text_of(named), segments, within: Within::Slot })
+}
+
+/// The model of `entry` and its ids: the array's `devices`, the entry's index, the slot's `api`.
+async fn mounted(root: &Root, cx: &CallContext, devices: u32, entry: &Mounted) -> Result<(Place, Vec<u32>), FaceError> {
     let served = root.inner();
-    let name = MaxLen::new(role.to_owned()).expect("a segment's name is at most SEGMENT_NAME_MAX bytes, a mount name's bound");
+    let (unknown, empty): (fn(String) -> LookupError, fn(String) -> LookupError) = match entry.within {
+        Within::Slot => (LookupError::UnknownSlot, LookupError::EmptySlot),
+        Within::App | Within::Device => (LookupError::UnknownRole, LookupError::NoModel),
+    };
+    // a name longer than a mount name is none of them
+    let name = MaxLen::new(entry.name.clone()).map_err(|_long| unknown(entry.name.clone()))?;
     let index = served
         .devices_index_of(cx, MountNameOwned(name))
         .await
         .map_err(FaceError::Call)?
-        .ok_or_else(|| LookupError::UnknownRole(role.to_owned()))?;
+        .ok_or_else(|| unknown(entry.name.clone()))?;
     let slot = served.devices(cx, index).await.map_err(FaceError::Call)?;
-    let model = slot.api(cx).await.map_err(FaceError::Call)?.ok_or_else(|| LookupError::NoModel(role.to_owned()))?;
-    ids.extend([array.id.0, index, ww_self::mount::API]);
-    Ok(Place { model, chain: Vec::new() })
+    let model = slot.api(cx).await.map_err(FaceError::Call)?.ok_or_else(|| empty(entry.name.clone()))?;
+    let place = Place { model, chain: Vec::new(), within: entry.within };
+    Ok((place, vec![devices, index, ww_self::mount::API]))
 }
 
 /// The API's own model, which the root answers.
@@ -426,16 +480,19 @@ async fn devices(root: &Root, cx: &CallContext, out: &mut Vec<Entry>) -> Result<
     for index in indices.iter() {
         let role = served.devices_key(cx, index).await.map_err(FaceError::Call)?;
         let prefix = format!("{DEVICES}.{}", role.0.as_str());
+        // a slot of a device has its name after the device's role
+        let is_slot = role.0.as_str().contains('.');
         let slot = served.devices(cx, index).await.map_err(FaceError::Call)?;
         let summary = match slot.presence(cx).await.map_err(FaceError::Call)? {
             MountPresenceOwned::Up { api, .. } => {
                 format!("{} {}.{}.{}", api.crate_id, api.version.major.0, api.version.minor.0, api.version.patch.0)
             }
+            _ if is_slot => String::from("nothing loaded"),
             _ => String::from("nothing connected"),
         };
         out.push(Entry {
             path: prefix.clone(),
-            kind: "device",
+            kind: if is_slot { "slot" } else { "device" },
             effects: Effects::READ,
             summary,
             not_built: None,

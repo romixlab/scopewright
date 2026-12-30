@@ -79,7 +79,7 @@ impl LinkHost for Process {
     }
 
     fn knows_role(&self, role: &str) -> bool {
-        let is_mounted = self.devices.index_of(role).is_some();
+        let is_mounted = self.devices.index_of(role).is_some_and(|at| self.devices.inner_at(at).is_none());
         is_mounted || sw_recording::hub::named(self).iter().any(|named| named.role == role)
     }
 

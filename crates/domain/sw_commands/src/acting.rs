@@ -3,8 +3,8 @@
 //! `configure` its line (UART-2). A setting written to a sound card tells that the sources changed: its format says
 //! how many channels it records (TL-296).
 
-use crate::gate::{Binding, BindingKey, Leave, device_path};
-use crate::held::DEVICE_MOVED;
+use crate::gate::{Binding, BindingKey, Leave, device_path, let_on};
+use crate::held::{DEVICE_MOVED, MODULE_MOVED};
 use crate::marks;
 use crate::process::Process;
 use crate::state::Session;
@@ -20,6 +20,7 @@ use sw_recording::sources::sound_of;
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
+use sw_session_host::mounts::Seated;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, Written, write_error};
 use wire_weaver::call::{BoxFuture, Error, ItemStream};
 use wire_weaver::slot::MountBackend;
@@ -29,24 +30,42 @@ use ww_self::ApiBundleOwned;
 use ww_self::expr::to_expr;
 use ww_si::Nanos;
 
-/// A device mounted under a role; requests go to `inner`.
+/// A device mounted under a role, or a slot of it (DEV-40); requests go to `inner`.
 struct Acting {
     inner: Arc<dyn MountBackend>,
     /// The process; a device outliving it forwards its requests without acts.
     process: Weak<Process>,
+    /// The entry of `devices`: the role, or `<role>.<slot>`.
+    name: String,
     role: String,
     /// The hub's key of the device; `None` for one not from the hub.
     key: Option<String>,
 }
 
+/// `backend`, which came from the hub, as the process mounts it as `seated`: a slot of a device keeps no lines, tracks or
+/// sound of the role, as those are the device's own.
+pub(crate) fn around(backend: Arc<dyn MountBackend>, process: &Arc<Process>, seated: Seated<'_>) -> Arc<dyn MountBackend> {
+    if !seated.is_slot() {
+        return device(backend, process, seated.role, Some(seated.key));
+    }
+    Arc::new(Acting {
+        inner: Arc::new(SharedStreams::new(backend)),
+        process: Arc::downgrade(process),
+        name: seated.name.to_owned(),
+        role: seated.role.to_owned(),
+        key: Some(seated.key.to_owned()),
+    })
+}
+
 /// `backend`, the device of `key` when it came from the hub, as the process mounts it under `role`: each of its streams
 /// is opened once for all who read it (DEV-37). A sound card shares its samples itself.
-pub(crate) fn around(backend: Arc<dyn MountBackend>, process: &Arc<Process>, role: &str, key: Option<&str>) -> Arc<dyn MountBackend> {
+pub(crate) fn device(backend: Arc<dyn MountBackend>, process: &Arc<Process>, role: &str, key: Option<&str>) -> Arc<dyn MountBackend> {
     let is_card = key.is_some_and(|key| key.starts_with(SOUND_KEY_PREFIX));
     let inner = if is_card { backend } else { Arc::new(SharedStreams::new(backend)) };
     Arc::new(Acting {
         inner,
         process: Arc::downgrade(process),
+        name: role.to_owned(),
         role: role.to_owned(),
         key: key.map(str::to_owned),
     })
@@ -62,10 +81,11 @@ impl ByPath for Acting {
             return self.inner.request(cx, path, op);
         };
         let api = self.inner.api();
-        let text = device_path(&self.role, api.as_deref(), path);
+        let text = device_path(&self.name, api.as_deref(), path);
+        let let_on = self.let_on();
         let let_run = process.session(cx).and_then(|session| {
             let project = session.key();
-            let binding = self.leave(&process, (&session, project), cx, &op, &text)?;
+            let binding = self.leave((&process, let_on.as_deref()), (&session, project), cx, &op, &text)?;
             Ok((session, project, binding))
         });
         let (session, project, binding) = match let_run {
@@ -76,11 +96,15 @@ impl ByPath for Acting {
         let mut to_device = *cx;
         to_device.principal = binding.as_ref().and_then(|binding| binding.approver).map(|by| Principal(by.0));
         let binding = binding.filter(|binding| binding.acting);
-        let line = configure_of(api.as_deref(), path);
+        let line = configure_of(api.as_deref(), path).filter(|_| !self.is_slot());
         let writes = matches!(op, PathOp::Write(_));
-        let sets_card = writes && sound_of(&*process, &self.role).is_some();
+        let sets_card = writes && !self.is_slot() && sound_of(&*process, &self.role).is_some();
         let changes = changed_by(&op, api.as_deref(), path);
-        let i2c = api.as_deref().and_then(|api| sw_i2c::bus_call(api, path)).zip(args_of(&op));
+        let i2c = api
+            .as_deref()
+            .filter(|_| !self.is_slot())
+            .and_then(|api| sw_i2c::bus_call(api, path))
+            .zip(args_of(&op));
         Box::pin(async move {
             let sent = process.clock.now();
             let span = marks::device_call(&text);
@@ -88,8 +112,15 @@ impl ByPath for Acting {
                 session.ended(project).await;
                 Err(denied(PROJECT_CLOSED))
             };
+            let asks = async {
+                // what was let run on one module never reaches the next one in the slot
+                if self.let_on() != let_on {
+                    return Err(denied(MODULE_MOVED));
+                }
+                self.inner.request(&to_device, path, op).await
+            };
             let answer = span
-                .in_future_with(or(self.inner.request(&to_device, path, op), ends), |span, answer| {
+                .in_future_with(or(asks, ends), |span, answer| {
                     marks::device_call_ended(span, answer.as_ref().err());
                 })
                 .await;
@@ -133,6 +164,20 @@ impl MountBackend for Acting {
 }
 
 impl Acting {
+    /// Whether it is a slot of the device and not the device itself.
+    fn is_slot(&self) -> bool {
+        self.name != self.role
+    }
+
+    /// What a call reaches now, as the gate notes what it let one run on.
+    fn let_on(&self) -> Option<String> {
+        if self.is_slot() {
+            let_on(self.key.as_deref(), &self.inner.presence())
+        } else {
+            self.key.clone()
+        }
+    }
+
     /// What let the call `op` at `path` run; `None` for a call the gate leaves nothing for.
     ///
     /// # Errors
@@ -141,19 +186,23 @@ impl Acting {
     /// that acts on hardware leaves its act here.
     fn leave(
         &self,
-        process: &Process,
+        (process, reached): (&Process, Option<&str>),
         (session, project): (&Session, ProjectKey),
         cx: &CallContext,
         op: &PathOp,
         path: &str,
     ) -> Result<Option<Binding>, Error> {
         let carried = op.payload().map_or(&[][..], |(_, bytes)| bytes);
-        // `inner` is the device of `key` for good: what is compared here is what the call reaches.
-        let leave = locked(&process.bindings).take(&BindingKey::of(cx, op.access(), path), self.key.as_deref(), carried);
+        // `inner` is the device of `key` for good, and `reached` adds what is loaded in a slot: what is compared here is what
+        // the call reaches.
+        let leave = locked(&process.bindings).take(&BindingKey::of(cx, op.access(), path), reached, carried);
         let (binding, why) = match leave {
+            // each call and write to a slot has its leave, under its name in the API it was for: this one names another's item
+            Leave::Unasked if self.is_slot() && matches!(op, PathOp::Call(_) | PathOp::Write(_)) => return Err(denied(MODULE_MOVED)),
             Leave::Unasked => return Ok(None),
             Leave::Given(binding) if binding.left(project) => (binding, PROJECT_CLOSED),
             Leave::Given(binding) => return Ok(Some(binding)),
+            Leave::Other(binding) if self.is_slot() => (binding, MODULE_MOVED),
             Leave::Other(binding) => (binding, DEVICE_MOVED),
         };
         if binding.acting {

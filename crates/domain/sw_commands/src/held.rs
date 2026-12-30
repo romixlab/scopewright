@@ -14,6 +14,9 @@ use wire_weaver::authorize::{Denied, Verdict};
 /// Why a call ends whose role got another device before it ran.
 pub(crate) const DEVICE_MOVED: &str = "the role has another device now than the one this call was for; call again for this one";
 
+/// Why a call ends whose slot got another API before it ran.
+pub(crate) const MODULE_MOVED: &str = "the slot has another module now than the one this call was for; call again for this one";
+
 /// A call the actors hold for a person's answer.
 pub(crate) struct Held {
     pub(crate) actor: ActorId,
