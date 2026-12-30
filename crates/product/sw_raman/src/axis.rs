@@ -71,7 +71,9 @@ impl Step for Axis {
             let mut axis = axis.unwrap_or_default();
             let said = match own.offset {
                 Some(offset) => {
-                    axis.iter_mut().for_each(|place| *place -= offset);
+                    for place in &mut axis {
+                        *place -= offset;
+                    }
                     note(
                         NoteLevel::Told,
                         format!(

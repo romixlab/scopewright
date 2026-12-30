@@ -317,7 +317,7 @@ mod tests {
     #[test]
     fn a_diameter_comes_back_from_its_place() {
         for relation in &PUBLISHED {
-            let d = (relation.range[0] + relation.range[1]) / 2.0;
+            let d = f64::midpoint(relation.range[0], relation.range[1]);
             let found = relation.holds(at(place(relation, d))).expect("it holds there");
             assert!((found.value - d).abs() < 1e-9, "{relation:?}");
         }
@@ -339,7 +339,7 @@ mod tests {
     #[test]
     fn the_error_is_the_slope_of_the_relation() {
         for relation in &PUBLISHED {
-            let middle = place(relation, (relation.range[0] + relation.range[1]) / 2.0);
+            let middle = place(relation, f64::midpoint(relation.range[0], relation.range[1]));
             let d = |place: f64| relation.diameter(at(place)).expect("a tube").value;
             let slope = (d(middle - 1e-3) - d(middle + 1e-3)) / 2e-3;
             let error = relation.diameter(at(middle)).and_then(|tube| tube.error).expect("an error");

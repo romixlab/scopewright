@@ -139,13 +139,13 @@ mod tests {
 
     #[test]
     fn a_column_named_as_a_need_goes_to_it_also_where_it_is_not_required() {
-        let error = |name: &str, of: &str| Column::number(name, "").role(Role::ErrorOf(of.into()));
+        let error = |name: &str, unit: &str, of: &str| Column::number(name, unit).role(Role::ErrorOf(of.into()));
         let columns = columns(vec![
             Column::number("Shift", "1/cm").role(Role::Independent),
-            error("Place error", "Shift"),
+            error("Place error", "1/cm", "Shift"),
             Column::number("Width", "1/cm"),
             Column::number("height", ""),
-            error("Height error", "height"),
+            error("Height error", "", "height"),
             Column::number("Height correlation", ""),
             Column::label("Area"),
         ]);
