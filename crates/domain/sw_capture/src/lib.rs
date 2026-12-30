@@ -490,7 +490,8 @@ impl Captures {
 fn kept_options(actor: Actor) -> StoreOptions {
     let mut options = StoreOptions::new(ProjectOptions::new(actor, PRODUCER));
     // A piece's summaries are read once it is cut: cut as a store that drops does, not at an eighth of the bound.
-    options.project.cut.bytes = Bytes::new(MEMORY_PIECE_BYTES_MAX);
+    // Small pieces serve memory alone: a spilled project is one piece in its file, as one opened on disk.
+    options.project.memory_cut_bytes = Some(Bytes::new(MEMORY_PIECE_BYTES_MAX));
     options
 }
 

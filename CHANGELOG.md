@@ -335,6 +335,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- An unsaved project that is saved gets a file in one piece, which no longer repeats every definition (PLAT-8).
 - The app is built on egui 0.38.1: texts look slightly different, and a flick keeps scrolling (PLAT-1).
 - The first start after this update resets the main window's place, scroll positions, open headers and panel widths (PLAT-81).
 - In a browser the window of a data file adds a sound too, and the page keeps drawing meanwhile (FILE-23).
