@@ -37,8 +37,8 @@ fn a_program_is_used_for_what_the_person_was_asked_about_alone() {
     let one = [found(root.path(), "one", &shape(MODULE, &Work::ALL))];
     let mut list = AllowList::default();
     let [row] = judged(&one, &list).try_into().expect("one row");
-    assert_eq!((row.usable(), row.not_asked()), (Work::ALL.to_vec(), vec![Work::Read, Work::Step]));
-    assert!(row.waits());
+    assert_eq!((row.usable(), row.not_asked()), (Work::ALL.to_vec(), vec![Work::Read, Work::Step, Work::Pipeline]));
+    assert!(row.waits() && row.waits_with_pipelines());
     assert!(Work::ALL.into_iter().all(|work| !row.is_in_use(work)), "a new one is not used");
 
     allow(&mut list, &one[0], &[Work::Export]);
@@ -211,11 +211,15 @@ fn what_no_allowed_version_did_is_new() {
     allow(&mut list, &first, &[Work::Export, Work::Read]);
     let [row] = judged(&next, &list).try_into().expect("one row");
     assert!(matches!(row.listed, Some(Standing::Changed { .. })), "{:?}", row.listed);
-    assert_eq!(new(&row), [Work::Step]);
+    assert_eq!(new(&row), [Work::Step, Work::Pipeline]);
 
     allow(&mut list, &next[0], &[Work::Export]);
     let [row] = judged(&next, &list).try_into().expect("one row");
-    assert_eq!(new(&row), [Work::Read, Work::Step], "of these very files the person was asked about exports alone");
+    assert_eq!(
+        new(&row),
+        [Work::Read, Work::Step, Work::Pipeline],
+        "of these very files the person was asked about exports alone"
+    );
 }
 
 #[test]
@@ -262,4 +266,19 @@ fn a_row_is_as_in_the_list_until_the_list_says_something_else_of_it() {
             assert_eq!(row.is_as_in(&Agreed::of(list.clone())), at == now, "shown {at}, now {now}");
         }
     }
+}
+
+#[test]
+fn a_program_of_pipelines_says_what_it_reads_and_waits_apart_from_steps() {
+    let root = tempfile::tempdir().expect("a scratch folder");
+    let one = [found(root.path(), "one", &shape(MODULE, &[Work::Pipeline]))];
+    let mut list = AllowList::default();
+    let [row] = judged(&one, &list).try_into().expect("one row");
+    assert!(row.waits_with_pipelines() && !row.waits(), "no step and no reader waits");
+    let [work] = row.works.try_into().expect("one work");
+    assert_eq!(work.takes, ["“Level” reads Input (samples) and gives Level"]);
+
+    allow(&mut list, &one[0], &[Work::Pipeline]);
+    let [row] = judged(&one, &list).try_into().expect("one row");
+    assert!(row.is_in_use(Work::Pipeline) && !row.waits_with_pipelines());
 }

@@ -122,6 +122,12 @@ eventfull_program_testkit = { git = "https://github.com/vhrdtech/eventfull", def
 eventfull_feed = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_feed_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_feed_store = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# Pipelines, which make tracks of tracks (DEC-7): the contract, the author's kit, a program of it, and the host that runs a job
+eventfull_pipeline = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_pipeline_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_pipeline_client = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_pipeline_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_pipeline_program = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_reader_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_reader_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_step_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }

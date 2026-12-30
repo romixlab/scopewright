@@ -4,6 +4,7 @@ use crate::Work;
 use crate::judge::One;
 use eventfull_module_api::{SettingsGroupOwned, ShapeOwned};
 use eventfull_module_host::{AllowList, Found, Grants, ModuleFile, PersonsAct, Place, read_module};
+use eventfull_pipeline::{Info, NoSettings, Pipeline, Tracks, samples_of};
 use eventfull_reader_module::api::{FileHeadOwned, ReaderInfoOwned, RequestOwned as ReadRequest, RestOwned, Sure};
 use eventfull_step_module::api::{FindingsOwned, InputInfoOwned, PlanOwned, RequestOwned, RoleNeeded, StepInfoOwned};
 use eventfull_step_module::{Step, need};
@@ -84,6 +85,24 @@ impl eventfull_reader_module::Reader for Counts {
     }
 }
 
+/// A pipeline that is only listed.
+struct Level;
+
+impl Pipeline for Level {
+    type Settings = NoSettings;
+
+    fn info() -> Info {
+        Info::new("level", "Level", "Never run.")
+            .menu("Made")
+            .takes_samples("in", "Input", samples_of(vec![], 1))
+            .gives_samples("level", "Level")
+    }
+
+    fn start(_settings: NoSettings, _tracks: &Tracks) -> eventfull_pipeline::Result<Self> {
+        Ok(Self)
+    }
+}
+
 /// What the module `id` that does all of `works` says about itself.
 pub(crate) fn shape(id: &str, works: &[Work]) -> ShapeOwned {
     let one = |work: &Work| {
@@ -91,6 +110,7 @@ pub(crate) fn shape(id: &str, works: &[Work]) -> ShapeOwned {
             Work::Export => eventfull_export_module::Module::new(id, "Made", "1.0.0", "MIT").shape(),
             Work::Read => eventfull_reader_module::Module::new(id, "Made", "1.0.0", "MIT").reader(Counts).shape(),
             Work::Step => eventfull_step_module::Module::new(id, "Made", "1.0.0", "MIT").step(Keep).shape(),
+            Work::Pipeline => eventfull_pipeline::Module::new(id, "Made", "1.0.0", "MIT").pipeline::<Level>().shape(),
         };
         said.expect("a module describes itself")
     };

@@ -161,7 +161,13 @@ impl Before {
 /// What the steps of `question` make, or why nothing, in a sentence. `None` where they were told to stop. It takes as long as
 /// the steps do.
 fn made(store: &Store, question: &Question, modules: Vec<StepModule>, stopping: &Stopping) -> Option<Result<HeldTable, String>> {
-    let in_use = InUse { steps: modules, readers: Vec::new(), waiting: Count::new(0) };
+    let in_use = InUse {
+        steps: modules,
+        readers: Vec::new(),
+        pipelines: Vec::new(),
+        waiting: Count::new(0),
+        waiting_pipelines: Count::new(0),
+    };
     let ready = Ready::new(&in_use, question.before.clone(), None);
     match ready.and_then(|ready| ready.on_hand(store, question.on.0.as_str(), stopping)) {
         Ok(table) => Some(Ok(table)),

@@ -1,6 +1,6 @@
 //! The modules in use: the app's own, then the programs the person allowed.
 
-use crate::Listed;
+use crate::{Listed, PipelineModule};
 use eventfull_reader_api::{ReaderInfoOwned, ReaderModuleDyn};
 use eventfull_step_api::{StepInfoOwned, StepModuleDyn};
 use ww_si::Count;
@@ -11,15 +11,19 @@ pub type StepModule = Listed<dyn StepModuleDyn, StepInfoOwned>;
 /// A module of readers in use.
 pub type ReaderModule = Listed<dyn ReaderModuleDyn, ReaderInfoOwned>;
 
-/// The modules of steps and readers in use.
+/// The modules of steps, readers and pipelines in use.
 #[derive(Clone)]
 pub struct InUse {
     /// Those of steps, the app's own first.
     pub steps: Vec<StepModule>,
     /// Those of readers, the app's own first.
     pub readers: Vec<ReaderModule>,
+    /// Those of pipelines, all of them programs.
+    pub pipelines: Vec<PipelineModule>,
     /// The programs of steps or readers that wait for the person to allow them.
     pub waiting: Count<Item, u32>,
+    /// The programs of pipelines that do.
+    pub waiting_pipelines: Count<Item, u32>,
 }
 
 /// The app's own module of readers, made in this process: where there is no worker, a feed is attached to it directly.
@@ -46,7 +50,9 @@ impl InUse {
         Self {
             steps: vec![steps],
             readers: vec![readers],
+            pipelines: Vec::new(),
             waiting: Count::new(0),
+            waiting_pipelines: Count::new(0),
         }
     }
 }

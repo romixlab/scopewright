@@ -16,3 +16,4 @@ keep and grant nothing by (`src/agreed.rs`):
 | none | exports |
 | `usb ffff:0001 refused` | reading files |
 | `usb ffff:0002 refused` | working on tables |
+| `usb ffff:0003 refused` | working on tracks |

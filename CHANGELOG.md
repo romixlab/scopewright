@@ -8,6 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Programs that decode or analyse tracks are listed in Settings with what they read, give and ask for (DEC-7).
 - The device view shows each mount slot: empty, or the name, version and controls of its module (DEV-40).
 - A module that goes or changes updates only its part of the view; its calls end with a reason (DEV-40).
 - Commands, scripts and agents reach a loaded module as `devices.<role>.<slot>`, with the permissions of its device (DEV-40).

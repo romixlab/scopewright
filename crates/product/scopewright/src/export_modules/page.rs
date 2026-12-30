@@ -152,6 +152,9 @@ fn program(ui: &mut egui::Ui, row: &ProgramRow) -> Option<Act> {
     for work in &row.works {
         let why = work.refusal.as_deref().filter(|_| row.refusal.is_none());
         what(ui, work.work, why, is_allowed && row.not_asked().contains(&work.work));
+        for takes in &work.takes {
+            ui.muted_label(takes);
+        }
     }
     let taken = match standing {
         Standing::Allowed(grants) => allowed(ui, file, grants),

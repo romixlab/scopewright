@@ -19,6 +19,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
+use sw_modules::InUse;
 use sw_paths::Folders;
 use sw_session_host::lock::locked;
 use ww_si::units::Item;
@@ -81,7 +82,7 @@ pub(crate) struct Kept {
     shown: Mutex<ProgramList>,
     /// Why the last change of the person was not made, or not whole, until they do something else.
     failed: Mutex<Option<String>>,
-    /// Those in use for steps or readers.
+    /// Those in use for steps, readers or pipelines.
     usable: Mutex<Vec<Usable>>,
     /// Whether a look or a change runs. One at a time: each reads every program whole.
     busy: AtomicBool,
@@ -173,7 +174,7 @@ fn connects(file: &ModuleFile, grants: &Grants) -> bool {
     stays_open(&confinement).iter().any(is_network)
 }
 
-/// What is in use of the program of `one` for steps or readers, which stands as `row` says.
+/// What is in use of the program of `one` for steps, readers or pipelines, which stands as `row` says.
 fn usable(one: &One, row: &ProgramRow) -> Vec<Usable> {
     let Ok((file, Standing::Allowed(grants))) = &row.module else {
         return Vec::new();
@@ -273,6 +274,11 @@ impl Busy {
     }
 }
 
+/// How many of `rows` are as `which` says.
+fn count(rows: &[ProgramRow], which: impl Fn(&ProgramRow) -> bool) -> Count<Item, u32> {
+    Count::new(u32::try_from(rows.iter().filter(|row| which(row)).count()).unwrap_or(u32::MAX))
+}
+
 /// What the person has to know of `void`, the modules whose entries allow nothing.
 fn void_notice<'a>(void: impl Iterator<Item = &'a str>) -> Option<String> {
     let modules = void.collect::<Vec<_>>().join(", ");
@@ -310,11 +316,13 @@ impl Programs {
         for program in &now {
             program.add_to(&mut in_use, host);
         }
-        in_use.waiting = Count::<Item, u32>::new(u32::try_from(rows.iter().filter(|row| row.waits()).count()).unwrap_or(u32::MAX));
-        let was_waiting = core::mem::replace(&mut *locked(&self.in_use), in_use.clone()).waiting;
+        in_use.waiting = count(&rows, ProgramRow::waits);
+        in_use.waiting_pipelines = count(&rows, ProgramRow::waits_with_pipelines);
+        let waiting = |modules: &InUse| (modules.waiting, modules.waiting_pipelines);
+        let was_waiting = waiting(&core::mem::replace(&mut *locked(&self.in_use), in_use.clone()));
         let before = core::mem::replace(&mut *locked(&self.kept.usable), now.clone());
         *locked(&self.kept.shown) = ProgramList { programs: rows.into(), notice, is_looking: false };
-        is_export_changed || before != now || was_waiting != in_use.waiting
+        is_export_changed || before != now || was_waiting != waiting(&in_use)
     }
 
     /// The rows of `found` as `agreed` says, and whether what is listed of exports changed: their side has taken its part.

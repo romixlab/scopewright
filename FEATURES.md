@@ -319,6 +319,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 📋 [DEC-4 Decoders in other languages](features/dec/DEC-4-decoders-in-other-languages.md): A decoder written in another language runs as a wasm component in a sandbox, or as a worker process speaking `sw_decode_api` over wire_weaver. `later`
 - 🚧 [DEC-5 USB PD messages](features/dec/DEC-5-usb-pd-messages.md): The USB PD log of a device decoded into messages with their offers, requests and receipts, as a track.
 - 🚧 [DEC-6 Decoders as scripts](features/dec/DEC-6-decoders-as-scripts.md): A decoder written in Rhai, for trying out a protocol, attaches to tracks like a Rust one and shows its decode rate.
+- 🚧 [DEC-7 Decoders and analyses as programs](features/dec/DEC-7-decoder-programs.md): A program in the folder of modules takes tracks and settings and gives tracks, as a built-in decoder or analysis does.
 
 ## Device log (`LOG`)
 

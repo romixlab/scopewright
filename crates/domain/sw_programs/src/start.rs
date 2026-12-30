@@ -76,7 +76,19 @@ pub struct Running<P> {
     _host: Arc<Host>,
 }
 
+/// What a program holds while it runs: its place among those that run at once, and the runtime of its link.
+pub(crate) struct Held {
+    _room: Room,
+    _host: Arc<Host>,
+}
+
 impl<P> Running<P> {
+    /// The program, and what it holds: for a job that ends the program itself. Drop the second after the first.
+    pub(crate) fn split(self) -> (P, Held) {
+        let Self { program, stopped: _, _room: room, _host: host } = self;
+        (program, Held { _room: room, _host: host })
+    }
+
     /// The program, through its contract's client.
     pub const fn program(&self) -> &P {
         &self.program

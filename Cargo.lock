@@ -2818,6 +2818,59 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_pipeline"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#022d3c45f7ad4a19db22aabe1784a9c927614aaf"
+dependencies = [
+ "eventfull_core",
+ "eventfull_feed",
+ "eventfull_feed_api",
+ "eventfull_look",
+ "eventfull_module_api",
+ "eventfull_module_kit",
+ "eventfull_pipeline_api",
+ "eventfull_table_api",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "ww_self",
+ "ww_tape",
+]
+
+[[package]]
+name = "eventfull_pipeline_api"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#022d3c45f7ad4a19db22aabe1784a9c927614aaf"
+dependencies = [
+ "eventfull_core",
+ "eventfull_feed_api",
+ "eventfull_look",
+ "eventfull_module_api",
+ "eventfull_table_api",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_api",
+ "ww_tape",
+ "ww_version",
+]
+
+[[package]]
+name = "eventfull_pipeline_client"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#022d3c45f7ad4a19db22aabe1784a9c927614aaf"
+dependencies = [
+ "eventfull_feed_api",
+ "eventfull_module_api",
+ "eventfull_module_client",
+ "eventfull_module_host",
+ "eventfull_pipeline_api",
+ "wire_weaver",
+ "wire_weaver_client",
+]
+
+[[package]]
 name = "eventfull_player"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#022d3c45f7ad4a19db22aabe1784a9c927614aaf"
@@ -9641,6 +9694,8 @@ name = "sw_modules"
 version = "0.37.0-beta.2"
 dependencies = [
  "eventfull_module_api",
+ "eventfull_pipeline_api",
+ "eventfull_pipeline_client",
  "eventfull_reader_api",
  "eventfull_reader_module",
  "eventfull_step_api",
@@ -9988,6 +10043,9 @@ dependencies = [
  "eventfull_export_module",
  "eventfull_module_api",
  "eventfull_module_host",
+ "eventfull_pipeline",
+ "eventfull_pipeline_api",
+ "eventfull_pipeline_client",
  "eventfull_reader_api",
  "eventfull_reader_module",
  "eventfull_step_api",
