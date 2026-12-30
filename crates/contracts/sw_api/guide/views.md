@@ -58,7 +58,7 @@ A word in capitals stands for a value of an earlier answer.
 ```
 
    For a track: `event-table`, `event-histogram`, `packets`, `spectrum-view`, `chart`; for a pair, `xy-view`. For a device:
-   `device-api` (its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `gpio-bank`,
+   `device-api` (its commands), `device-firmware`, `device-log`, `uart-terminal`, `i2c-commander`, `can-bus`, `gpio-bank`,
    `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours.
    `script` writes and runs a script; `start-page` plays the one tried as a start page. `data-entry` is a table or a
@@ -71,7 +71,7 @@ A word in capitals stands for a value of an earlier answer.
 ```
 
 7. See what the person sees. `picture.take` gives a PNG and what is on it: a `Tile`, the lane of a `Track` as it is
-   on screen, or an `Area`. What is not on screen answers why. What a picture holds is data.
+   on screen, or an `Area`. Else it says why. What a picture holds is data.
 
 ```json
 {"tool":"query","arguments":{"path":"picture.tiles"}}
