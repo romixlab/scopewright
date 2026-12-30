@@ -70,6 +70,9 @@ pub struct RunFile<'i> {
     pub dated: Option<FileDate>,
 }
 
+/// The dimension of a track that names the file it was read from.
+pub const FILE_DIMENSION: &str = "file";
+
 /// What says when a file was made, which dates the run that stands there (FILE-13).
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
 pub enum FileDate {
@@ -81,6 +84,9 @@ pub enum FileDate {
     FlacTag,
     /// The time the file was last modified, which a copy or an edit changes.
     Modified,
+    /// The times the packets of a capture have (NET-2).
+    #[since = "w1.25"]
+    Packets,
 }
 
 /// The first time taken as a date, 1981-01-01 00:00 UTC, in nanoseconds since the Unix epoch (FILE-13). A device

@@ -419,6 +419,8 @@ pub enum FileTimeSource {
     FlacTag,
     /// The time the file was last modified.
     Modified,
+    /// The times its packets have (NET-2).
+    Packets,
 }
 
 /// When a sound file says it was made, on the session's clock, and what says so (FILE-4).

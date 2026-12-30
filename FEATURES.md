@@ -384,7 +384,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 ## Network (`NET`)
 
-- 📋 [NET-1 Network packets](features/net/NET-1-network-packets.md): Pcap and pcapng import, dissectors written from the specifications, flows, a display filter. `later`
+- 🚧 [NET-1 Network packets](features/net/NET-1-network-packets.md): A network capture opens as packets on the timeline and in a table, decoded layer by layer, with a filter.
+- 📋 [NET-7 Packet lanes](features/net/NET-7-packet-lanes.md): The packets that pass a filter as a lane of their own, such as those of one connection.
 
 ## Scripting (`SCR`)
 

@@ -20,6 +20,7 @@ pub(crate) fn source(source: FileTimeSource) -> (&'static str, &'static str) {
         FileTimeSource::ListInfo => ("its LIST INFO creation date", " A date without a time is midnight."),
         FileTimeSource::FlacTag => ("its FLAC DATE tag", " A date without a time is midnight."),
         FileTimeSource::Modified => ("the time it was last modified", " It may be wrong: a copy or an edit of the file changes it."),
+        FileTimeSource::Packets => ("the times of its packets", NONE),
         FileTimeSource::Unknown(_) => ("a source this app does not know", NONE),
     }
 }
