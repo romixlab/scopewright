@@ -107,6 +107,14 @@ impl ItemDecoder {
         source.value_type().map_or_else(Self::untyped, |ty| Self::typed(&source.api, ty.clone()))
     }
 
+    /// The type of the items, where a describer tells them.
+    pub fn kind(&self) -> Option<sw_describe::ItemKind> {
+        match &self.of {
+            ItemType::Told(describer) => Some(describer.kind()),
+            ItemType::Device { .. } | ItemType::Numbers(_) | ItemType::Untyped => None,
+        }
+    }
+
     /// How many channels [ItemValue::channel] reads: 0 for a type without numbers, for pairs and for a grid, 1 for a
     /// value of a device, which may still be no number.
     pub fn channels(&self) -> Count<Channel, u16> {

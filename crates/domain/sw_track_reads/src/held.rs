@@ -247,6 +247,13 @@ pub struct Placed {
     pub(super) written: Option<Range<Tick>>,
 }
 
+impl Placed {
+    /// The type of its items, where a describer tells them.
+    pub fn kind(&self) -> Option<sw_describe::ItemKind> {
+        self.found.decoder.kind()
+    }
+}
+
 #[cfg(any(test, feature = "test-support"))]
 impl Placed {
     /// A track of a run of a test, its items told as bytes.

@@ -91,6 +91,11 @@ impl sw_api::Scopewright for Commands {
         DataArea::new(&self.process)
     }
 
+    type Net<'a> = crate::net::NetArea<'a>;
+    fn net(&self) -> Self::Net<'_> {
+        crate::net::NetArea::new(&self.process)
+    }
+
     fn charts(&self) -> Self::Charts<'_> {
         sw_charts::ChartsArea::new(crate::charts::ChartsHost(std::sync::Arc::clone(&self.process)))
     }

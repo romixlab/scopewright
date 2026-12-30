@@ -388,6 +388,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [NET-2 Capture files](features/net/NET-2-capture-files.md): A pcap or pcapng file opens with its packets at the times the file gives them.
 - 🚧 [NET-3 Dissectors](features/net/NET-3-dissectors.md): Ethernet, VLAN, ARP, IPv4, IPv6, ICMP, TCP and UDP are read into fields and a track per layer.
 - 🚧 [NET-4 Connections](features/net/NET-4-connections.md): Each connection is a row on the timeline with its packets, bytes, start, end and state.
+- 🚧 [NET-5 Packet filter](features/net/NET-5-packet-filter.md): A filter such as tcp.port == 443 picks packets, by the field names people know.
 - 📋 [NET-7 Packet lanes](features/net/NET-7-packet-lanes.md): The packets that pass a filter as a lane of their own, such as those of one connection.
 
 ## Scripting (`SCR`)

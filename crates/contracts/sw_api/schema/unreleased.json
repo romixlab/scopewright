@@ -3162,7 +3162,7 @@
       }
     },
     "session.tapes.open_file": {
-      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
+      "description": "Opens the file at `path` by its extension: a project (`.wwt`) in a new session the caller is bound to, as `open` does; a sound file (`.wav`, `.flac`, `.ogg`, `.oga`, `.opus`, `.mp3`, `.m4a`, `.mp4`, `.aif`, `.aiff`, `.aifc`, `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast WAV's `bext` origination), else now. A capture of network packets (`.pcap`, `.pcapng`, `.cap`) goes onto the gathering tape, its packets where their own times are, and is decoded (NET-2). Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the projects folder (AI-9).",
       "effects": [
         "edit"
       ],
@@ -16477,6 +16477,211 @@
         ]
       }
     },
+    "net.packets": {
+      "description": "The packets of the frames track `track` that pass `filter`, a line each, after the packet `after`. The filter is an expression over the fields that `fields` lists, such as `udp.port == 53`; an empty one passes every packet. One page looks at so many packets at most, so a page may hold few or none and still have a `next`.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "track": {
+            "$ref": "#/$defs/TrackRef"
+          },
+          "filter": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "At most 1024 bytes of UTF-8."
+          },
+          "after": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "$ref": "#/$defs/ItemPlace"
+              }
+            ]
+          },
+          "limit": {
+            "type": "integer",
+            "minimum": 0,
+            "maximum": 65535
+          }
+        },
+        "required": [
+          "track",
+          "filter",
+          "limit"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/PacketPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/NetError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "net.packet": {
+      "description": "One packet in full: its layers and their fields as a tree, each with its place in the bytes, and the bytes.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "packet": {
+            "$ref": "#/$defs/ItemPlace"
+          }
+        },
+        "required": [
+          "packet"
+        ]
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/PacketDetail"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/NetError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "net.check_filter": {
+      "description": "Whether `filter` is one that `packets` takes; else what is wrong with it and where.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "filter": {
+            "type": "string",
+            "maxLength": 1024,
+            "description": "At most 1024 bytes of UTF-8."
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "maxItems": 0
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/NetError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
+    "net.fields": {
+      "description": "The fields a filter can name, layer by layer.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {},
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "type": "array",
+                "items": {
+                  "$ref": "#/$defs/PacketField"
+                },
+                "maxItems": 1024
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/NetError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "firmware.status": {
       "description": "The latest release and how far each device of the last update is. Read it again while an update runs.",
       "effects": [
@@ -25848,6 +26053,19 @@
           "description": "Nothing was read: the file's samples take at least the setting `session.import_spill_bytes`, and the session lies in RAM with a disk to spill to. Ask the person, then open it again with `Spill::First` or `Spill::Later`."
         },
         {
+          "type": "object",
+          "properties": {
+            "Items": {
+              "$ref": "#/$defs/OpenedFile"
+            }
+          },
+          "required": [
+            "Items"
+          ],
+          "additionalProperties": false,
+          "description": "A file of items, such as a capture of network packets, by one of the endings `open_file` names: the job that reads it into the session. Its items are decoded once they are read (NET-2)."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -25947,6 +26165,10 @@
         {
           "const": "Modified",
           "description": "The time the file was last modified."
+        },
+        {
+          "const": "Packets",
+          "description": "The times its packets have (NET-2)."
         },
         {
           "type": "string",
@@ -30034,6 +30256,108 @@
       "description": "Why a move of a device failed. The device stays where it was, except after [MoveError::Lost].",
       "title": "MoveError"
     },
+    "NetError": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "Lookup": {
+              "type": "object",
+              "properties": {
+                "lookup": {
+                  "$ref": "#/$defs/LookupError",
+                  "description": "What was not found."
+                }
+              },
+              "required": [
+                "lookup"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Lookup"
+          ],
+          "additionalProperties": false,
+          "description": "The track, or the packet on it, is not there."
+        },
+        {
+          "const": "NotPackets",
+          "description": "The track holds no captured frames."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "BadFilter": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "description": "Where in its text, in bytes from the first. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u32"
+                },
+                "why": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "Why, in a sentence. At most 128 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "at",
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "BadFilter"
+          ],
+          "additionalProperties": false,
+          "description": "The filter is none."
+        },
+        {
+          "type": "object",
+          "properties": {
+            "NotYet": {
+              "type": "object",
+              "properties": {
+                "at": {
+                  "type": "string",
+                  "description": "Where in its text, in bytes from the first. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+                  "x-quantity": "fixed",
+                  "x-unit": "B",
+                  "x-storage": "u32"
+                },
+                "what": {
+                  "type": "string",
+                  "maxLength": 128,
+                  "description": "Which part. At most 128 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "at",
+                "what"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "NotYet"
+          ],
+          "additionalProperties": false,
+          "description": "The filter is right, but this version cannot run a part of it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why no packets were read.",
+      "title": "NetError"
+    },
     "NewAxis": {
       "type": "object",
       "properties": {
@@ -31611,6 +31935,323 @@
       "additionalProperties": false,
       "description": "A page of a run's output.",
       "title": "OutputPage"
+    },
+    "PacketDetail": {
+      "type": "object",
+      "properties": {
+        "line": {
+          "$ref": "#/$defs/PacketLine",
+          "description": "Its line."
+        },
+        "rows": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PacketRow"
+          },
+          "maxItems": 512,
+          "description": "Its tree, each row before those within it."
+        },
+        "is_whole": {
+          "type": "boolean",
+          "description": "Whether the rows are all there are."
+        },
+        "bytes": {
+          "anyOf": [
+            {
+              "type": "string",
+              "pattern": "^([0-9a-fA-F]{2})*$",
+              "maxLength": 32768
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": "integer",
+                "minimum": 0,
+                "maximum": 255
+              },
+              "maxItems": 16384
+            }
+          ],
+          "description": "Its bytes as captured, cut to [PACKET_BYTES_MAX]. At most 16384 bytes: a hex string of at most 32768 digits, or a list of at most 16384 numbers 0 to 255."
+        },
+        "kept": {
+          "type": "string",
+          "description": "How many bytes the capture kept of it. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "line",
+        "rows",
+        "is_whole",
+        "bytes",
+        "kept"
+      ],
+      "additionalProperties": false,
+      "description": "One packet in full.",
+      "title": "PacketDetail"
+    },
+    "PacketField": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "Its name, as people know it from Wireshark: `tcp.srcport`. At most 64 bytes of UTF-8."
+        },
+        "shared": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "A name it shares with other fields, such as `tcp.port` for either port; empty where it has none. At most 64 bytes of UTF-8."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What a person reads: `Source port`. At most 128 bytes of UTF-8."
+        },
+        "kind": {
+          "$ref": "#/$defs/PacketFieldKind",
+          "description": "What its value is."
+        }
+      },
+      "required": [
+        "name",
+        "shared",
+        "label",
+        "kind"
+      ],
+      "additionalProperties": false,
+      "description": "A field a filter can name.",
+      "title": "PacketField"
+    },
+    "PacketFieldKind": {
+      "oneOf": [
+        {
+          "const": "Number",
+          "description": "A whole number, as `53` or `0x35`."
+        },
+        {
+          "const": "Flag",
+          "description": "A yes or no, as `1` or `0`; named alone, it passes where it is a yes."
+        },
+        {
+          "const": "Mac",
+          "description": "A MAC address, as `02:00:5e:10:00:01`."
+        },
+        {
+          "const": "Ipv4",
+          "description": "An IPv4 address, as `192.0.2.1`, or a network, as `192.0.2.0/24`."
+        },
+        {
+          "const": "Ipv6",
+          "description": "An IPv6 address, as `2001:db8::1`, or a network, as `2001:db8::/32`."
+        },
+        {
+          "const": "Bytes",
+          "description": "Bytes, as `de:ad`."
+        },
+        {
+          "const": "Group",
+          "description": "A group of fields, which passes where the packet has it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What the value of a field is, which decides what a filter compares it with.",
+      "title": "PacketFieldKind"
+    },
+    "PacketLine": {
+      "type": "object",
+      "properties": {
+        "packet": {
+          "$ref": "#/$defs/ItemPlace",
+          "description": "The packet, for `packet`."
+        },
+        "number": {
+          "type": "string",
+          "description": "Its number in the capture, from 1. A number counted from 1, never 0, written as text with its unit: `1 item` (from 1 to 18446744073709551615). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        },
+        "at": {
+          "type": "string",
+          "description": "When it came. A position in SessionZero, written as text with its symbol (`25 s`); also accepted in s, converted exactly (`298.15 s`). A plain number is not accepted.",
+          "x-quantity": "point",
+          "x-origin": "SessionZero",
+          "x-unit": "s"
+        },
+        "source": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Who sent it: the address of the innermost layer that has one; empty where none was read. At most 128 bytes of UTF-8."
+        },
+        "destination": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Whom it is for, as `source`. At most 128 bytes of UTF-8."
+        },
+        "protocol": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "The innermost layer that was read, such as `UDP`. At most 128 bytes of UTF-8."
+        },
+        "length": {
+          "type": "string",
+          "description": "How long it was on the wire. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u32"
+        },
+        "info": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What it says in a few words. At most 128 bytes of UTF-8."
+        },
+        "is_damaged": {
+          "type": "boolean",
+          "description": "Something in it is wrong or missing; its tree says what."
+        }
+      },
+      "required": [
+        "packet",
+        "number",
+        "at",
+        "source",
+        "destination",
+        "protocol",
+        "length",
+        "info",
+        "is_damaged"
+      ],
+      "additionalProperties": false,
+      "description": "A packet as a line of a table.",
+      "title": "PacketLine"
+    },
+    "PacketPage": {
+      "type": "object",
+      "properties": {
+        "packets": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PacketLine"
+          },
+          "maxItems": 200,
+          "description": "The packets, in the order of time."
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/ItemPlace"
+            }
+          ],
+          "description": "The last packet looked at, from which the next page goes on; `None` once the track is at its end."
+        },
+        "looked_at": {
+          "type": "string",
+          "description": "How many packets this page looked at. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "packets",
+        "looked_at"
+      ],
+      "additionalProperties": false,
+      "description": "One page of packets.",
+      "title": "PacketPage"
+    },
+    "PacketRow": {
+      "type": "object",
+      "properties": {
+        "kind": {
+          "$ref": "#/$defs/PacketRowKind",
+          "description": "What it is."
+        },
+        "depth": {
+          "type": "string",
+          "description": "How deep it lies, 0 for a layer. A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 255). a plain number is taken in its unit",
+          "x-quantity": "count",
+          "x-unit": "item"
+        },
+        "name": {
+          "type": "string",
+          "maxLength": 64,
+          "description": "The name of the layer or the field in a filter; empty for a row that has none. At most 64 bytes of UTF-8."
+        },
+        "label": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "What a person reads: `Source port`. At most 128 bytes of UTF-8."
+        },
+        "value": {
+          "type": "string",
+          "maxLength": 128,
+          "description": "Its value as text; empty for a layer. A long one is cut, its bytes are in the packet. At most 128 bytes of UTF-8."
+        },
+        "at": {
+          "type": "string",
+          "description": "Where it begins in the packet, from the first byte. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u32"
+        },
+        "length": {
+          "type": "string",
+          "description": "How many bytes it takes; 0 for a trouble. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "x-quantity": "fixed",
+          "x-unit": "B",
+          "x-storage": "u32"
+        }
+      },
+      "required": [
+        "kind",
+        "depth",
+        "name",
+        "label",
+        "value",
+        "at",
+        "length"
+      ],
+      "additionalProperties": false,
+      "description": "A row of a packet's tree.",
+      "title": "PacketRow"
+    },
+    "PacketRowKind": {
+      "oneOf": [
+        {
+          "const": "Layer",
+          "description": "A layer; the fields of it follow, one deeper."
+        },
+        {
+          "const": "Field",
+          "description": "A field, whose name a filter takes."
+        },
+        {
+          "const": "Trouble",
+          "description": "Something wrong with the packet."
+        },
+        {
+          "const": "Data",
+          "description": "Bytes that no layer read."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What a row of a packet's tree is.",
+      "title": "PacketRowKind"
     },
     "PanelLane": {
       "type": "object",

@@ -1,0 +1,63 @@
+//! Lines, trees and filters over frames made of bytes.
+
+mod filter;
+
+use sw_items::net::{Frame, FrameNumber, LinkType};
+use sw_net::{Line, fields, tree};
+use sw_net_api::PacketRowKind;
+use ww_api::prelude::{MaxLen, RefVec};
+use ww_si::Bytes;
+
+/// A datagram of 4 bytes from 192.0.2.1:5000 to 192.0.2.2:53.
+const DATAGRAM: [u8; 46] = [
+    2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1, 8, 0, 0x45, 0, 0, 32, 0, 0, 0x40, 0, 64, 17, 0, 0, 192, 0, 2, 1, 192, 0, 2, 2, 0x13, 0x88, 0, 53,
+    0, 12, 0, 0, b'p', b'i', b'n', b'g',
+];
+
+/// The frame of `data`, as long on the wire as [DATAGRAM].
+fn frame(data: &[u8]) -> Frame<'_> {
+    Frame {
+        number: FrameNumber::try_new(3).expect("from 1"),
+        link: LinkType::ETHERNET,
+        interface: 0,
+        timed: true,
+        length: Bytes::new(DATAGRAM.len() as u32),
+        data: MaxLen::new(RefVec::new_bytes(data)).expect("a short frame"),
+    }
+}
+
+#[test]
+fn a_tree_has_each_field_at_its_bytes() {
+    let tree = tree(&frame(&DATAGRAM));
+    let layers = tree.rows.iter().filter(|row| row.kind == PacketRowKind::Layer);
+    let layers: Vec<_> = layers.map(|row| (row.name.as_str().to_owned(), row.at.get(), row.length.get())).collect();
+    let expected = [("frame", 0, 46), ("eth", 0, 14), ("ip", 14, 20), ("udp", 34, 8)];
+    assert_eq!(layers, expected.map(|(name, at, length)| (name.to_owned(), at, length)));
+    let port = tree.rows.iter().find(|row| row.name.as_str() == "udp.dstport").expect("a port");
+    assert_eq!((port.depth.get(), port.value.as_str(), port.at.get(), port.length.get()), (1, "53", 36, 2));
+    let flag = tree.rows.iter().find(|row| row.name.as_str() == "ip.flags.df").expect("a flag");
+    assert_eq!((flag.depth.get(), flag.value.as_str()), (2, "yes"));
+    assert_eq!(tree.rows.last().map(|row| (row.kind, row.at.get())), Some((PacketRowKind::Data, 42)));
+}
+
+#[test]
+fn a_cut_frame_shows_what_was_read_and_what_is_missing() {
+    let cut = frame(&DATAGRAM[..36]);
+    let line = Line::of(&cut);
+    assert_eq!((line.source.as_str(), line.protocol.as_str(), line.is_damaged), ("192.0.2.1", "UDP", true));
+    let tree = tree(&cut);
+    assert!(tree.rows.iter().any(|row| row.name.as_str() == "udp.srcport"), "the field before the cut");
+    assert!(tree.rows.iter().any(|row| row.kind == PacketRowKind::Trouble), "{:?}", tree.rows);
+}
+
+#[test]
+fn the_fields_fit_their_answer_whole() {
+    let all = fields();
+    assert_eq!(all.len(), sw_dissect::fields().count());
+    let named = all.iter().zip(sw_dissect::fields());
+    assert!(
+        named
+            .into_iter()
+            .all(|(told, field)| told.name.as_str() == field.name && told.label.as_str() == field.label)
+    );
+}

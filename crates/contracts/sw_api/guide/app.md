@@ -23,6 +23,8 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
   numbers side by side come from `capture.ask`, topic `questions`.
 - Files: a project, or sound files (WAV, FLAC, Ogg, Opus, MP3, M4A, AIFF, CAF, W64) placed on the timeline by their date or by hand, also several on one lane.
   Topic `sound`; `session.tapes.open_file`, `session.tapes.move_runs`; projects are under `session.project`.
+- Network captures (pcap, pcapng): packets by a filter, one packet as a tree, headers and connections as tracks. Topic
+  `network`; `net`.
 - Export: samples, items, frames, levels and spectra to files (WAV, FLAC, NumPy, CSV, raw IQ and more), as a job. Topic `sound`;
   `session.exports`.
 - Sound: inputs with their level, rate and bits, under `session.inputs`; recorded and played in time with the rest.

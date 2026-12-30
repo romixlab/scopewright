@@ -51,6 +51,17 @@ pub trait Describe: Send + Sync {
         None
     }
 
+    /// Whether a lane draws its items in rows by what [Self::row_of] says: the connections of a capture, a row each. False,
+    /// by default: items that overlap are packed into the fewest rows.
+    fn has_rows(&self) -> bool {
+        false
+    }
+
+    /// The name of the row the item of `payload` lies in; `None` for one without, which share a row.
+    fn row_of(&self, _payload: &[u8]) -> Option<String> {
+        None
+    }
+
     /// What the field `name` of its items measures, in plain words: the tooltip over a table's column. `None`, by
     /// default, leaves the field its name alone.
     fn about(&self, _name: &str) -> Option<&str> {

@@ -83,6 +83,14 @@ impl Decoder for Described {
         kind.inspect(|kind| out.push_str(kind)).is_some()
     }
 
+    fn keyed(&self) -> bool {
+        self.0.has_rows()
+    }
+
+    fn key(&self, payload: &[u8], _flags: u32, out: &mut String) -> bool {
+        self.0.row_of(payload).inspect(|row| out.push_str(row)).is_some()
+    }
+
     fn cells(&self, payload: &[u8], flags: u32, out: &mut Cells) -> bool {
         let Some(told) = self.0.describe(payload, flags, 0) else {
             return false;
@@ -156,6 +164,14 @@ mod tests {
             told.text("name", format!("byte {byte}"));
             Some(told)
         }
+
+        fn has_rows(&self) -> bool {
+            true
+        }
+
+        fn row_of(&self, payload: &[u8]) -> Option<String> {
+            matches!(payload, [_]).then(|| "ones".to_owned())
+        }
     }
 
     #[test]
@@ -198,6 +214,16 @@ mod tests {
         assert!(decoder.item_kind(&[3], 0, &mut kind));
         assert_eq!(kind, "odd");
         assert!(!decoder.item_kind(&[2], 0, &mut String::new()), "one that names none");
+    }
+
+    #[test]
+    fn its_items_lie_in_the_rows_its_describer_names() {
+        let decoder = Described(Arc::new(Bytes));
+        let mut row = String::new();
+        assert!(decoder.keyed());
+        assert!(decoder.key(&[3], 0, &mut row));
+        assert_eq!(row, "ones");
+        assert!(!decoder.key(&[], 0, &mut String::new()), "one that is no item has none");
     }
 
     #[test]

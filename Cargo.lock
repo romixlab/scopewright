@@ -7894,6 +7894,7 @@ dependencies = [
  "sw_items",
  "sw_layouts_api",
  "sw_library_api",
+ "sw_net_api",
  "sw_picture_api",
  "sw_report_api",
  "sw_script_api",
@@ -8363,6 +8364,8 @@ dependencies = [
  "sw_live",
  "sw_looks",
  "sw_modules",
+ "sw_net",
+ "sw_net_api",
  "sw_paths",
  "sw_picture_api",
  "sw_pictures",
@@ -8451,6 +8454,7 @@ dependencies = [
  "sw_data",
  "sw_decode",
  "sw_decode_api",
+ "sw_decode_net",
  "sw_demo",
  "sw_demo_dongle",
  "sw_devices",
@@ -8470,6 +8474,7 @@ dependencies = [
  "sw_library_api",
  "sw_mock_portwright",
  "sw_modules",
+ "sw_net_api",
  "sw_paths",
  "sw_picture_api",
  "sw_program_testkit",
@@ -8823,6 +8828,7 @@ dependencies = [
  "sw_gpio",
  "sw_i2c",
  "sw_jobs",
+ "sw_net",
  "sw_portwright",
  "sw_script",
  "sw_session",
@@ -9789,9 +9795,31 @@ dependencies = [
 name = "sw_net"
 version = "0.37.0-beta.2"
 dependencies = [
+ "inventory",
+ "sw_api_types",
  "sw_capture",
- "sw_decode",
+ "sw_capture_api",
+ "sw_describe",
+ "sw_dissect",
  "sw_items",
+ "sw_net_api",
+ "sw_reader",
+ "sw_session_host",
+ "sw_track_reads",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_net_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "sw_capture_api",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]

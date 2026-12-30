@@ -78,6 +78,7 @@ mod live;
 mod made;
 mod marks;
 mod memory;
+mod net;
 mod notify;
 #[cfg(not(target_arch = "wasm32"))]
 mod onto;
