@@ -55,6 +55,7 @@ mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
 mod lane_checks;
+#[path = "../../sw_layout_commands/src/layouts/mod.rs"]
 mod layouts;
 mod level_choice;
 mod library_host;
@@ -69,8 +70,10 @@ mod open_refused;
 mod opened_elsewhere;
 mod opening;
 mod page_files;
+#[path = "../../sw_layout_commands/src/panel_lanes.rs"]
 mod panel_lanes;
 mod pictures_host;
+#[path = "../../sw_layout_commands/src/places.rs"]
 mod places;
 mod process;
 mod program_starts;
@@ -111,13 +114,16 @@ mod storing;
 mod suggest;
 mod tabs;
 mod threads_area;
+#[path = "../../sw_layout_commands/src/tiling/mod.rs"]
 mod tiling;
+#[path = "../../sw_layout_commands/src/tour.rs"]
 mod tour;
 mod undo_next;
 mod updates;
 mod view;
 mod window;
 mod working;
+#[path = "../../sw_layout_commands/src/xy.rs"]
 mod xy;
 
 pub use actors::ActorsArea;
