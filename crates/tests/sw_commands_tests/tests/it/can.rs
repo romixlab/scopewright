@@ -17,7 +17,7 @@ use sw_items::can::{CanMessageOwned, SignalQuantityOwned, SignalStateOwned};
 use sw_session_api::{Can as _, Session as _, SessionError};
 use wire_weaver::call::CallError;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
-use ww_can_bus::{CanId, FrameKind, FrameOwned};
+use ww_can_bus::{BusError, CanId, Direction, FrameKind, FrameOwned, Phase, ProtocolError};
 use ww_si::{Count, Millis, Second};
 
 inventory::submit!(sw_decode::LinkedFile(&sw_decode_dbc::DBC));
@@ -233,4 +233,30 @@ async fn a_periodic_frame_says_that_this_build_sends_none() {
     assert!(asked.is_err(), "{asked:?}");
     assert!(session.can().sending(&Bench::person()).await.expect("listed").is_empty());
     assert!(device.buses()[0].sent().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_asks_before_it_sends() {
+    let (bench, device) = on_bus();
+    let served = bench.served.clone();
+    let call = tokio::spawn(async move {
+        let session = served.session();
+        session.can().send(&Bench::agent(), of_nb0("can[0]"), frame(1, &[7])).await
+    });
+    assert_eq!(bench.pending().await[0].path.as_str(), "session.can.send");
+    assert!(device.buses()[0].sent().is_empty(), "nothing goes out before the answer");
+    bench.approve_next().await;
+    call.await.expect("the task ends").expect("the person said yes");
+    assert_eq!(device.buses()[0].sent().len(), 1);
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_error_on_the_bus_is_recorded() {
+    let (bench, device) = on_bus();
+    let spec = RecordSpecOwned { sources: Some(sources("nb0", &["can[0].bus_errors"])), onto: RecordOntoOwned::Gathering };
+    let tape = record(&bench, spec).await.expect("the errors record");
+    let error = BusError { kind: ProtocolError::Ack, phase: Phase::Arbitration, dir: Direction::Tx };
+    device.buses()[0].error(Second::milli(1_u16), error);
+    let tracks = recorded(&bench, tape, 1).await;
+    assert_eq!(BusError::from_ww_bytes_owned(&tracks[0][0].1).expect("an error"), error);
 }
