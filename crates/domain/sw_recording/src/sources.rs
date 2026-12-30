@@ -351,6 +351,8 @@ pub struct Inputs {
     lacking: Lacking,
     /// The registers read on a timer (I2C-6).
     pub(crate) registers: crate::timers::Registers,
+    /// The CAN frames sent on a timer (CAN-7).
+    pub(crate) can_timers: crate::can_timers::CanTimers,
 }
 
 /// The readings of a stream over one connection of its device.
