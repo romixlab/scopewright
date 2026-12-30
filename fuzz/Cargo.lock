@@ -699,6 +699,23 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_module_kit"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#69f862455483db311fa5acb1dbd1723b884f12e9"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_table_api",
+ "eventfull_time",
+ "exact_units",
+ "futures-lite",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_self",
+ "ww_tape",
+ "ww_version",
+]
+
+[[package]]
 name = "eventfull_reader_api"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#69f862455483db311fa5acb1dbd1723b884f12e9"
@@ -711,10 +728,29 @@ dependencies = [
  "eventfull_time",
  "exact_units",
  "shrink_wrap",
+ "wire_weaver",
  "ww_api",
  "ww_self",
  "ww_tape",
  "ww_version",
+]
+
+[[package]]
+name = "eventfull_reader_module"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#69f862455483db311fa5acb1dbd1723b884f12e9"
+dependencies = [
+ "eventfull_feed",
+ "eventfull_feed_api",
+ "eventfull_module_api",
+ "eventfull_module_kit",
+ "eventfull_reader_api",
+ "eventfull_table_api",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_tape",
 ]
 
 [[package]]
@@ -1615,12 +1651,14 @@ dependencies = [
  "sw_decode_api",
  "sw_decode_bq769x2",
  "sw_decode_usb_pd",
+ "sw_dissect",
  "sw_import_csv",
  "sw_import_labspec",
  "sw_items",
  "sw_link",
  "sw_log",
  "sw_ogg",
+ "sw_pcap",
  "sw_pcb",
  "sw_regmap",
  "sw_script_process",
@@ -1942,6 +1980,7 @@ dependencies = [
  "sw_items",
  "sw_layouts_api",
  "sw_library_api",
+ "sw_net_api",
  "sw_picture_api",
  "sw_report_api",
  "sw_script_api",
@@ -2114,6 +2153,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_dissect"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_decode_api",
+ "sw_items",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_exports_api"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -2217,6 +2266,17 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_net_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "sw_capture_api",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_ogg"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -2232,6 +2292,18 @@ name = "sw_paths"
 version = "0.37.0-beta.2"
 dependencies = [
  "rustix",
+]
+
+[[package]]
+name = "sw_pcap"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_reader_module",
+ "eventfull_time",
+ "sw_items",
+ "ww_api",
+ "ww_si",
+ "ww_tape",
 ]
 
 [[package]]

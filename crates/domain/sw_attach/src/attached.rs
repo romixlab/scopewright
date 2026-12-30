@@ -175,6 +175,38 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
     begin((decoders, &at), following, first.or(Err(too_many(JOBS_MAX)))?)
 }
 
+/// Attaches the decoder `id`, with its initial parameters, to the track `label` read from `file` in the session of `at`,
+/// for `actor`. One attached to that already reads each later file of the same name as well: `None` then.
+///
+/// # Errors
+///
+/// As [attach].
+pub async fn attach_to_file(
+    decoders: &Arc<Decoders>,
+    at: At<'_>,
+    (actor, id): (ActorId, &str),
+    (label, file): (&str, &str),
+) -> Reply<Option<Attached>> {
+    let of = sw_decode::file_source(label, file);
+    let is_same = |entry: &Entry| is_of(entry, at.session) && entry.shared.kind().about.id == id && entry.sources == [of.clone()];
+    if locked(&decoders.attached).iter().any(is_same) {
+        return Ok(None);
+    }
+    let kind = sw_decode::decoder(id).ok_or(CallError::Api(SessionError::UnknownDecoder))?;
+    let input = info(&of, label, SourceKind::Tape).ok_or_else(|| invalid(1, "the file has no name that a source can have"))?;
+    let params = kind.params();
+    let asked = Asked {
+        decoder: MaxLen::new(id.to_owned()).map_err(|_| CallError::Api(SessionError::UnknownDecoder))?,
+        inputs: vec![input.source],
+        params: DecoderParamsOwned {
+            type_hash: params.hash,
+            bytes: MaxLen::new(params.initial).map_err(|_| CallError::Api(SessionError::WrongParams))?,
+        },
+        live: Vec::new(),
+    };
+    attach(decoders, at, (actor, asked)).await.map(Some)
+}
+
 impl Decoders {
     /// Forgets the attachments of sessions that ended; whether one more may be made.
     fn has_room(&self) -> bool {

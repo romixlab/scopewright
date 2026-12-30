@@ -50,7 +50,7 @@ fn written(import: &FileImport, run: ImportRun, (file, len): (&str, i64)) -> Arr
     writer.hint(track, TrackHints::default()).expect("placed");
     drop(writer.add_series_track(&def, Tick(0), None, SeriesChain::Own).expect("a track"));
     writer.close(CloseAs::Closed).expect("closed");
-    Arrived { run: run.run, track, span: own(len), layer: false }
+    Arrived { run: run.run, tracks: vec![track], span: own(len), layer: false }
 }
 
 /// Takes the file `file` in from `start`, `len` ns long.
@@ -161,15 +161,16 @@ fn a_file_run_written_anew_takes_the_place_of_the_old_one() {
 
     let (mut import, run) = tapes.begin_import(&Joins::Gathering, None, at(60_000)).expect("begun");
     let copy = tapes.import_copy(&mut import, old, (None, at(10_000))).expect("a copy");
-    let copy = written(&import, copy, ("a.wav", 20_000));
+    let copy_run = copy.run;
+    let copies = [written(&import, copy, ("a.wav", 20_000))];
     let new = written(&import, run, ("c.wav", 10_000));
     assert_eq!(runs(&tapes), [old, next], "nothing is replaced before the end");
-    let brought = Import { copies: &[copy], ..Import::default() };
+    let brought = Import { copies: &copies, ..Import::default() };
     let placed = tapes.finish_import(by(), import, (new, Joins::Gathering, brought)).expect("replaced").run.run;
 
     let tape = tapes.list().first().expect("one tape");
     let told: Vec<_> = tape.runs().iter().map(|run| (run.id(), run.start(), run.end(), run.file(), run.dated())).collect();
-    let copied = (copy.run, at(10_000), Some(at(30_000)), Some("a.wav"), Some(FileDate::Modified));
+    let copied = (copy_run, at(10_000), Some(at(30_000)), Some("a.wav"), Some(FileDate::Modified));
     let kept = (next, at(40_000), Some(at(50_000)), Some("b.wav"), None);
     assert_eq!(told, [copied, kept, (placed, at(60_000), Some(at(70_000)), None, None)], "in its place");
     assert!(is_taken_off(&state(&tapes), old), "the old run is off the timeline");
@@ -180,7 +181,7 @@ fn a_file_run_written_anew_takes_the_place_of_the_old_one() {
     assert_eq!(held, Some((at(10_000), Some("a.wav"), Some(FileDate::Modified))));
     let mut again = reopened(&mut tapes);
     again.redo(by()).expect("done again");
-    assert_eq!(runs(&again), [copy.run, next, placed]);
+    assert_eq!(runs(&again), [copy_run, next, placed]);
 }
 
 #[test]

@@ -21,6 +21,8 @@ const FILE_BYTES_MAX: f64 = 1_073_741_824.0;
 
 /// Why a page asks for no sound file.
 const NO_SOUND: &str = "The web build imports no sound files: the desktop app does";
+/// Why a page asks for no network capture.
+const NO_PACKETS: &str = "The web build imports no network captures: the desktop app does";
 
 /// The person's files the page holds.
 #[derive(Default)]
@@ -164,7 +166,7 @@ pub(crate) struct Dialog(pub(crate) Arc<Files>);
 
 impl Picker for Dialog {
     fn pick(&self, kind: PickKind, _from: Option<PathBuf>) -> BoxFuture<'static, Result<Vec<PathBuf>, String>> {
-        if kind == PickKind::Audio {
+        if matches!(kind, PickKind::Audio | PickKind::Packets) {
             return Box::pin(core::future::ready(Ok(Vec::new())));
         }
         let files = Arc::clone(&self.0);
@@ -200,7 +202,11 @@ impl Picker for Dialog {
     }
 
     fn blocked(&self, kind: PickKind) -> Option<&'static str> {
-        (kind == PickKind::Audio).then_some(NO_SOUND)
+        match kind {
+            PickKind::Audio => Some(NO_SOUND),
+            PickKind::Packets => Some(NO_PACKETS),
+            _ => None,
+        }
     }
 }
 

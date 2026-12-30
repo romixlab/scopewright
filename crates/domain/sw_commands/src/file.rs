@@ -4,8 +4,9 @@
 //! ([sw_sound_files::EXTENSIONS]) joins the gathering tape, as `session.tapes.open_sound` does, from the
 //! time asked, else the time its own header says it was made, else now. A sound whose samples take at least
 //! `session.import_spill_bytes`, opened into a session in RAM with a disk, is read only once the caller says whether the
-//! session spills first (FILE-2). Any other extension is refused, and the refusal says what opens.
+//! session spills first (FILE-2). A file of items, such as a capture of packets, goes the way of [items_file]. Any other extension is refused, and the refusal says what opens.
 
+use crate::items_file::{self, ItemsFile};
 use crate::process::Process;
 use crate::{memory, opening, sound};
 use std::path::Path;
@@ -22,6 +23,8 @@ pub(crate) enum Kind {
     Project,
     /// A sound file.
     Sound,
+    /// A file of items.
+    Items(ItemsFile),
 }
 
 /// What the file at `path` is by its extension, in any case; `None` for one nothing opens.
@@ -30,7 +33,7 @@ pub(crate) fn kind(path: &str) -> Option<Kind> {
     match extension.as_str() {
         "wwt" => Some(Kind::Project),
         sound if sw_sound_files::EXTENSIONS.contains(&sound) => Some(Kind::Sound),
-        _ => None,
+        items => ItemsFile::of(items).map(Kind::Items),
     }
 }
 
@@ -44,6 +47,7 @@ pub(crate) fn open(
     match kind(path) {
         Some(Kind::Project) => opening::open(process, cx, path).map(FileOpened::Project),
         Some(Kind::Sound) => open_sound(process, cx, path, (at, spill)),
+        Some(Kind::Items(kind)) => items_file::open(process, cx, (path, kind), (at, spill)),
         None => Err(CallError::Api(SessionError::NotOpenable)),
     }
 }
@@ -78,7 +82,7 @@ fn open_sound(
 
 #[cfg(test)]
 mod tests {
-    use super::{Kind, kind};
+    use super::{ItemsFile, Kind, kind};
 
     #[test]
     fn an_extension_picks_what_opens_in_any_case() {
@@ -89,6 +93,7 @@ mod tests {
         for ogg in ["note.ogg", "note.oga", "note.Opus"] {
             assert_eq!(kind(ogg), Some(Kind::Sound), "{ogg}");
         }
+        assert_eq!(kind("dump.PCAPNG"), Some(Kind::Items(ItemsFile::Packets)));
         assert_eq!(kind("notes.txt"), None);
         assert_eq!(kind("wav"), None);
     }

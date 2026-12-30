@@ -54,7 +54,7 @@ mod wait;
 
 pub use desk::serve;
 pub use error::{FileChange, ImportError};
-pub use eventfull_reader_api::RestOwned;
+pub use eventfull_reader_api::{RecordingOwned, RestOwned, StartOwned};
 pub use file::{FileBytes, file_info};
 pub use importer::{Importer, preview};
 pub use job::{Import, Imported, Progress, Step};

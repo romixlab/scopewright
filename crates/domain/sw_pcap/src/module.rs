@@ -1,0 +1,210 @@
+//! The reader of captures behind the contract a reader module has: the worker runs it, so a damaged file ends no session.
+//!
+//! A capture is one recording with one track of [Frame](sw_items::net::Frame)s, in the order of their times. It starts at its
+//! first packet and counts nanoseconds from there.
+
+use crate::queue::{Due, Queue};
+use crate::{EXTENSIONS, PcapError, Reader};
+use eventfull_reader_module::api::{
+    FileHeadOwned, FoundClockOwned, FoundOwned, FoundTrackOwned, LeftOutOwned, ReaderInfoOwned, RecordingOwned, RequestOwned, RestOwned,
+    SignatureOwned, StartOwned, Sure,
+};
+use eventfull_reader_module::tables::{NoteLevel, NoteOwned, Place, name, sentence};
+use eventfull_reader_module::{BundleOwned, Desk, EventItems, Module, Reader as FileReader, Result as ReadResult, Work, unfit};
+use eventfull_time::{ClockDefOwned, ClockKey, ClockOrigin, Rate, Tick};
+use sw_items::definitions::{SOURCE_API_HASH, SOURCE_BUNDLE};
+use sw_items::net::{FRAME_PATH, FRAMES_LABEL};
+use sw_items::tape::{FILE_DIMENSION, is_date};
+use sw_items::{ITEMS_VERSION, WIRE};
+use ww_si::{Bytes, Nanos, Ppm};
+use ww_tape::{
+    ClockNum, DimensionOwned, Ends, EventsDef, ItemsOwned, Magnitude, MagnitudeOf, Segment, TrackDefOwned, TrackKindOwned, TrackNum,
+    TrackRepeat, TypeRefOwned, track_key,
+};
+
+/// The id of the reader.
+pub const PACKETS: &str = "packets";
+
+/// The track of the frames.
+const FRAMES: TrackNum = TrackNum::new(1);
+/// The clock of the capture.
+const CLOCK: ClockNum = ClockNum::new(1);
+/// The root of the keys of a session's tracks, as `sw_capture` has it: the track gets the key it has in a session.
+const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
+/// Bytes of frames that are written at once.
+const PIECE: usize = 256 << 10;
+/// What a file begins with: a section of pcapng, or the magic of pcap in either byte order and resolution.
+const SIGNATURES: [[u8; 4]; 5] = [
+    [0x0a, 0x0d, 0x0d, 0x0a],
+    [0xa1, 0xb2, 0xc3, 0xd4],
+    [0xd4, 0xc3, 0xb2, 0xa1],
+    [0xa1, 0xb2, 0x3c, 0x4d],
+    [0x4d, 0x3c, 0xb2, 0xa1],
+];
+
+/// `module` with the reader of captures.
+pub fn add(module: Module) -> Module {
+    module.reader(Packets)
+}
+
+/// Reads captures.
+struct Packets;
+
+impl FileReader for Packets {
+    fn info(&self) -> ReaderInfoOwned {
+        ReaderInfoOwned {
+            id: PACKETS.to_owned(),
+            label: "Network capture".to_owned(),
+            about: "Reads the packets of pcap and pcapng files, of any link type, all interfaces on one track.".to_owned(),
+            extensions: EXTENSIONS.iter().map(|extension| (*extension).to_owned()).collect(),
+            signatures: SIGNATURES.map(|bytes| SignatureOwned { at: 0, bytes: bytes.to_vec() }).to_vec(),
+            settings: vec![],
+        }
+    }
+
+    fn recognise(&self, file: &FileHeadOwned) -> Option<(Sure, String)> {
+        let first = SIGNATURES.iter().position(|signature| file.head.starts_with(signature))?;
+        let format = if first == 0 { "pcapng" } else { "pcap" };
+        Some((Sure::Sure, format!("The file begins as {format} files do.")))
+    }
+
+    fn read(&self, request: RequestOwned, mut desk: Desk) -> Work<ReadResult<RestOwned>> {
+        Box::pin(async move {
+            let mut queue = Queue::new(Bytes::new(desk.size()));
+            while let Some(part) = queue.lacks() {
+                queue.feed(&desk.bytes(part.start, part.end - part.start).await?);
+            }
+            let Some(start) = queue.next_at() else {
+                let why = queue.error().map_or_else(|| "The capture holds no packets.".to_owned(), |error| told(&error));
+                return Err(unfit(Place::All, why));
+            };
+            let wanted = desk.choose(found(&request.file.name, (start, queue.reader()))).await;
+            match wanted.recordings.first() {
+                Some(recording) => write(desk.open(recording).await?, (queue, start)).await,
+                None => Ok(RestOwned::default()),
+            }
+        })
+    }
+}
+
+/// Writes the packets of `queue`, the first of which stands at `start`, on `out`.
+async fn write(mut out: eventfull_reader_module::Recording<'_>, (mut queue, start): (Queue, Nanos<i64>)) -> ReadResult<RestOwned> {
+    let mut piece = EventItems::default();
+    loop {
+        while let Some(part) = queue.lacks() {
+            queue.feed(&out.bytes(part.start, part.end - part.start).await?);
+        }
+        let due = queue.take();
+        let is_last = due.is_none();
+        if let Some(due) = due {
+            put(&mut piece, &due, start);
+        }
+        if piece.payload.len() >= PIECE || is_last {
+            out.item_columns(FRAMES, core::mem::take(&mut piece)).await?;
+            out.rest(Some(done(&queue))).await;
+        }
+        if is_last {
+            break;
+        }
+    }
+    out.finish().await?;
+    Ok(rest(&queue))
+}
+
+/// Adds the packet `due` to `piece`, on a clock whose 0 is at `start`.
+fn put(piece: &mut EventItems, due: &Due, start: Nanos<i64>) {
+    let tick = due.at.get().saturating_sub(start.get());
+    piece.starts.push(tick);
+    piece.ends.push(tick);
+    piece.flags.push(0);
+    piece.lengths.push(u32::try_from(due.item.len()).expect("a frame is cut to far less"));
+    piece.payload.extend_from_slice(&due.item);
+}
+
+/// How much of the file of `queue` is read.
+fn done(queue: &Queue) -> Ppm<u32> {
+    let (read, size) = queue.read();
+    let done = u128::from(read.get()) * 1_000_000 / u128::from(size.get().max(1));
+    Ppm::new(u32::try_from(done).unwrap_or(1_000_000).min(1_000_000))
+}
+
+/// What only the reading of the whole file showed.
+fn rest(queue: &Queue) -> RestOwned {
+    let late = queue.late().get();
+    let late = (late > 0).then(|| NoteOwned {
+        level: NoteLevel::Doubtful,
+        place: Place::All,
+        text: format!("{late} packets lie far behind later ones in the file, and stand later than they came."),
+    });
+    let cut = queue.error().map(|error| LeftOutOwned { text: told(&error), at: None });
+    RestOwned {
+        notes: late.into_iter().collect(),
+        left_out: cut.into_iter().collect(),
+        ..RestOwned::default()
+    }
+}
+
+/// `error` as a sentence.
+fn told(error: &PcapError) -> String {
+    let text = error.to_string();
+    let mut letters = text.chars();
+    let first: String = letters.next().map(|first| first.to_uppercase().collect()).unwrap_or_default();
+    sentence(&format!("{first}{}.", letters.as_str()))
+}
+
+/// What the capture called `file_name` holds, whose first packet stands at `start`, as far as `reader` got.
+fn found(file_name: &str, (start, reader): (Nanos<i64>, &Reader)) -> FoundOwned {
+    let file_name = name(file_name);
+    // a capture of a board that has no calendar counts from 1970
+    let start = is_date(&start).then(|| StartOwned::Utc { at: Tick(start.get()), known_to: resolution(reader) });
+    let recording = RecordingOwned {
+        name: file_name.clone(),
+        conditions: vec![],
+        start,
+        about: None,
+        clocks: vec![FoundClockOwned { number: CLOCK, clock: clock() }],
+        bundles: vec![BundleOwned { hash: SOURCE_API_HASH.to_vec(), bytes: SOURCE_BUNDLE.to_vec() }],
+        tracks: vec![FoundTrackOwned { def: track(file_name), amount: None }],
+    };
+    FoundOwned { recordings: vec![recording], ..FoundOwned::default() }
+}
+
+/// How exactly the file says its times: those of its first interface.
+fn resolution(reader: &Reader) -> Nanos<u64> {
+    let steps = reader.interfaces().first().map_or(1, |interface| interface.clock.steps_per_second);
+    Nanos::new((1_000_000_000 / steps.max(1)).max(1))
+}
+
+/// A clock that counts nanoseconds from the first packet.
+fn clock() -> ClockDefOwned {
+    const PER_SECOND: u64 = 1_000_000_000;
+    ClockDefOwned {
+        key: ClockKey(1),
+        origin: ClockOrigin::RunStart,
+        rate: Rate::new(Magnitude::new(PER_SECOND, 1, 0, 0, 0)),
+        resolution: MagnitudeOf::new(Magnitude::new(1, PER_SECOND, 0, 0, 0)),
+        label: "nanoseconds".to_owned(),
+    }
+}
+
+/// The frames track of the capture called `file_name`, as a session has it.
+fn track(file_name: String) -> TrackDefOwned {
+    TrackDefOwned {
+        number: FRAMES,
+        key: track_key(TRACK_KEY_ROOT, &[Segment::Name(FRAMES_LABEL), Segment::Name(&file_name)]),
+        clock: CLOCK,
+        dimensions: vec![DimensionOwned { name: FILE_DIMENSION.to_owned(), value: file_name }],
+        items: ItemsOwned::ShrinkWrap(TypeRefOwned {
+            bundle: SOURCE_API_HASH.to_vec(),
+            krate: ITEMS_VERSION.make_owned(),
+            path: FRAME_PATH.to_owned(),
+            wire: Some(WIRE),
+        }),
+        label: FRAMES_LABEL.to_owned(),
+        repeat: TrackRepeat::Stream,
+        kind: TrackKindOwned::Events(EventsDef { ends: Ends::Instants, flags: false }),
+        owner: [0; 32],
+        relations: vec![],
+        defined_twice: false,
+    }
+}

@@ -143,6 +143,15 @@ pub fn sound_reader() -> ReaderId {
     }
 }
 
+/// The app's own reader of captures of network packets (NET-2).
+#[must_use]
+pub fn packets_reader() -> ReaderId {
+    ReaderId {
+        module: sw_readers::MODULE.to_owned(),
+        reader: sw_readers::PACKETS.to_owned(),
+    }
+}
+
 /// The app's own reader of sound files without a header, whose settings say what they hold (FILE-23).
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn raw_sound_reader() -> ReaderId {

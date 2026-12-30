@@ -10,8 +10,14 @@ license.workspace = true
 publish = false
 
 [dependencies]
-sw_capture = { workspace = true }
-sw_items = { workspace = true }
+# the contract of a reader of files
+eventfull_reader_module = { workspace = true }
+eventfull_time = { workspace = true, features = ["std", "shrink_wrap"] }
+sw_items = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std", "counting", "dimensionless", "information", "time"] }
+# the definition of the track
+ww_tape = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

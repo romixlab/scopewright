@@ -386,7 +386,7 @@ impl Window {
             (sw_session_ui::IMPORT_AUDIO, self.files.blocked(PickKind::Audio)),
             (sw_session_ui::IMPORT_DATA, self.files.blocked(PickKind::Data)),
             (sw_session_ui::IMPORT_CSV, Some(sw_session_ui::NO_CSV)),
-            (sw_session_ui::IMPORT_PCAP, Some(sw_session_ui::NO_PCAP)),
+            (sw_session_ui::IMPORT_PCAP, self.files.blocked(PickKind::Packets)),
             (sw_session_ui::IMPORT_LOG, Some(sw_session_ui::NO_LOG)),
         ] {
             let may = why.map(std::borrow::Cow::Borrowed).map_or(Ok(()), Err);

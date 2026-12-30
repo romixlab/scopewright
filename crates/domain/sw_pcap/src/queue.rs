@@ -1,0 +1,197 @@
+//! The packets of a file in the order of their times.
+
+use crate::packet::Packet;
+use crate::{PcapError, Reader, Step};
+use core::ops::Range;
+use std::collections::BTreeMap;
+use sw_items::net::{FRAME_BYTES_MAX, Frame, FrameNumber};
+use ww_api::prelude::{MaxLen, RefVec, SerializeShrinkWrap as _};
+use ww_si::units::Item;
+use ww_si::{Bytes, Count, Nanos};
+
+/// Most packets held back to be put in the order of their times. A capture of several interfaces mixes them within a few.
+const HELD_MAX: usize = 65_536;
+/// Most bytes of them.
+const HELD_BYTES_MAX: usize = 16 << 20;
+/// Bytes of the file that are asked for at once.
+const PART: u64 = 256 << 10;
+/// Most bytes of a frame's item beside those of the packet.
+const ITEM_HEAD_MAX: usize = 64;
+
+/// A packet whose turn it is.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Due {
+    /// Where it stands: never before the one that came last.
+    pub(crate) at: Nanos<i64>,
+    /// It as an item of the frames track.
+    pub(crate) item: Vec<u8>,
+}
+
+/// Reads the packets of a file and gives them in the order of their times.
+///
+/// Whoever has the file brings the bytes that [Self::lacks] names, until it lacks none, then takes one packet.
+#[derive(Debug, Default)]
+pub(crate) struct Queue {
+    reader: Reader,
+    size: Bytes<u64>,
+    /// Bytes of the file it was given.
+    given: Bytes<u64>,
+    held: BTreeMap<(Nanos<i64>, FrameNumber), Vec<u8>>,
+    held_bytes: usize,
+    /// Packets read so far.
+    count: Count<Item, u64>,
+    /// The time of the packet read last, for one that has none.
+    before: Nanos<i64>,
+    /// Where the packet given last stands.
+    last: Option<Nanos<i64>>,
+    late: Count<Item, u64>,
+    error: Option<PcapError>,
+    is_over: bool,
+}
+
+impl Queue {
+    /// The packets of a file of `size`.
+    pub(crate) fn new(size: Bytes<u64>) -> Self {
+        Self { size, before: Nanos::new(0), ..Self::default() }
+    }
+
+    /// The bytes of the file it needs before the next packet is due; none once [Self::take] may be called.
+    pub(crate) fn lacks(&mut self) -> Option<Range<u64>> {
+        while !self.is_over && self.held.len() < HELD_MAX && self.held_bytes < HELD_BYTES_MAX {
+            match self.reader.step() {
+                Ok(Step::Packet(packet)) => {
+                    self.count = Count::new(self.count.get().saturating_add(1));
+                    let Ok(number) = FrameNumber::try_new(self.count.get()) else {
+                        continue;
+                    };
+                    let at = packet.time.unwrap_or(self.before);
+                    self.before = at;
+                    let item = item(number, &packet);
+                    self.held_bytes += item.len();
+                    self.held.insert((at, number), item);
+                }
+                Ok(Step::Hungry) if self.given < self.size => {
+                    let from = self.given.get();
+                    return Some(from..self.size.get().min(from.saturating_add(PART)));
+                }
+                Ok(Step::Hungry) => self.reader.end(),
+                Ok(Step::End) => self.is_over = true,
+                Err(error) => {
+                    self.error = Some(error);
+                    self.is_over = true;
+                }
+            }
+        }
+        None
+    }
+
+    /// Takes the bytes that [Self::lacks] named.
+    pub(crate) fn feed(&mut self, bytes: &[u8]) {
+        self.given = Bytes::new(self.given.get().saturating_add(bytes.len() as u64));
+        self.reader.feed(bytes);
+    }
+
+    /// When the next packet stands; `None` after the last.
+    pub(crate) fn next_at(&self) -> Option<Nanos<i64>> {
+        self.held.first_key_value().map(|((at, _), _)| *at)
+    }
+
+    /// The next packet; `None` after the last.
+    pub(crate) fn take(&mut self) -> Option<Due> {
+        let ((at, _), item) = self.held.pop_first()?;
+        self.held_bytes -= item.len();
+        let last = self.last.unwrap_or(at);
+        if at < last {
+            self.late = Count::new(self.late.get().saturating_add(1));
+        }
+        let at = at.max(last);
+        self.last = Some(at);
+        Some(Due { at, item })
+    }
+
+    /// The packets that stand later than their time, as they lie too far behind others in the file.
+    pub(crate) fn late(&self) -> Count<Item, u64> {
+        self.late
+    }
+
+    /// Why the file did not read to its end, once it did not.
+    pub(crate) fn error(&self) -> Option<PcapError> {
+        self.error
+    }
+
+    /// The reader, for what it knows of the file.
+    pub(crate) fn reader(&self) -> &Reader {
+        &self.reader
+    }
+
+    /// How much of the file it read, and the file's size.
+    pub(crate) fn read(&self) -> (Bytes<u64>, Bytes<u64>) {
+        (self.reader.position(), self.size)
+    }
+}
+
+/// `packet`, the file's `number`, as an item of the frames track.
+fn item(number: FrameNumber, packet: &Packet<'_>) -> Vec<u8> {
+    let data = packet.data.get(..FRAME_BYTES_MAX).unwrap_or(packet.data);
+    let frame = Frame {
+        number,
+        link: packet.link,
+        interface: packet.interface,
+        timed: packet.time.is_some(),
+        length: packet.length,
+        data: MaxLen::new(RefVec::new_bytes(data)).expect("cut to FRAME_BYTES_MAX"),
+    };
+    let mut buffer = vec![0; data.len() + ITEM_HEAD_MAX];
+    let written = frame.to_ww_bytes(&mut buffer).expect("a frame takes few bytes beside its data").len();
+    buffer.truncate(written);
+    buffer
+}
+
+#[cfg(test)]
+mod tests {
+    use super::{HELD_MAX, Queue};
+    use sw_items::net::FrameOwned;
+    use ww_api::prelude::DeserializeShrinkWrapOwned as _;
+    use ww_si::Bytes;
+
+    /// A pcap with a packet of one byte at each of `seconds`.
+    fn file(seconds: impl Iterator<Item = u32>) -> Vec<u8> {
+        let mut file: Vec<u8> = [0xa1b2_c3d4_u32, 0x0002_0004, 0, 0, 65_535, 1].iter().flat_map(|word| word.to_be_bytes()).collect();
+        for second in seconds {
+            file.extend([second, 0, 1, 1].iter().flat_map(|word: &u32| word.to_be_bytes()));
+            file.push(0);
+        }
+        file
+    }
+
+    /// The second each packet stands at and its number, and how many stand late.
+    fn read(file: &[u8]) -> (Vec<(i64, u64)>, u64) {
+        let mut queue = Queue::new(Bytes::new(file.len() as u64));
+        let mut read = Vec::new();
+        loop {
+            while let Some(part) = queue.lacks() {
+                queue.feed(file.get(part.start as usize..part.end as usize).expect("within the file"));
+            }
+            let Some(due) = queue.take() else { break };
+            let frame = FrameOwned::from_ww_bytes_owned(&due.item).expect("a frame");
+            read.push((due.at.get() / 1_000_000_000, frame.number.get()));
+        }
+        assert_eq!(queue.error(), None);
+        (read, queue.late().get())
+    }
+
+    #[test]
+    fn packets_out_of_order_stand_at_their_times_and_keep_their_numbers() {
+        assert_eq!(read(&file([5, 3, 4, 3].into_iter())), (vec![(3, 2), (3, 4), (4, 3), (5, 1)], 0));
+    }
+
+    #[test]
+    fn a_packet_far_behind_stands_late_and_is_counted() {
+        let many = u32::try_from(HELD_MAX).expect("fits") + 10;
+        let (read, late) = read(&file((100..100 + many).chain([50])));
+        assert_eq!(late, 1);
+        assert_eq!(read.len(), HELD_MAX + 11);
+        assert!(read.is_sorted_by_key(|(at, _)| *at), "in order");
+        assert!(read.contains(&(110, u64::from(many) + 1)), "right after the packets given before it was read");
+    }
+}

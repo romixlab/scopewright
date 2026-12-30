@@ -61,7 +61,7 @@ pub use eventfull_spectrogram::{
     Threads as SpectrogramThreads, ThreadsError as SpectrogramThreadsError, WindowKind,
 };
 pub use eventfull_symphonia::Reshape;
-pub use import::{FoundSound, Halted, ImportFault, NewRun, SoundImport, Written};
+pub use import::{FoundSound, Halted, ImportFault, NewRun, SoundImport, Written, may_write};
 pub use made::{MadeSource, modified};
 pub use mix::{LaneSound, LaneStream, Mix};
 pub use reach::{Reach, Reached};

@@ -14,7 +14,7 @@
 mod by_path;
 
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) use by_path::{file_date, find, folder_of, made_or_now, named_file, on_session, open, refused, sound_file};
+pub(crate) use by_path::{file_date, find, folder_of, made_or_now, named_file, not_read, on_session, open, refused, sound_file};
 
 use crate::edits::Who;
 use crate::memory::Room;
@@ -192,7 +192,7 @@ pub(crate) fn read(
 
 /// The file's name cut to `N` bytes: the name of its track, of its own tape (`TAPE_NAME_MAX`) and of its run's file
 /// (`sw_items::tape::FILE_NAME_MAX`, FILE-4).
-fn name_of<const N: usize>(file: &Path) -> MaxLen<String, N> {
+pub(crate) fn name_of<const N: usize>(file: &Path) -> MaxLen<String, N> {
     let name = file.file_name().map_or_else(|| "sound".into(), |name| name.to_string_lossy());
     MaxLen::new(cut(&name, N).to_owned()).expect("cut to N bytes")
 }

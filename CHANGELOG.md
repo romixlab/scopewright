@@ -10,6 +10,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - Ethernet, IPv4 and UDP headers are decoded onto tracks of their own; damaged packets say what is wrong (NET-3).
 - Each UDP connection has a row on the timeline with its packets and bytes (NET-4).
+- A pcap or pcapng file opens as packets on the timeline: File, Import, pcap…, a drop, or `session.tapes.open_file` (NET-2).
 - `data.create_whole` makes a table or grid with all its cells in one call (DATA-4).
 - Recorded samples, real or complex, go out as SigMF: two files named once, with the gaps kept (FILE-25).
 - Recorded samples go out as raw IQ in one file; what the file leaves out is told before (FILE-25).

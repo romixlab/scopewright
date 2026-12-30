@@ -8,7 +8,8 @@ const ASK_AFTER: Bytes<u64> = Bytes::new(64 << 20);
 
 /// Says before each write whether there is room, by `free`, the bytes the disk has: `None` where nobody knows. It asks
 /// seldom, as a write comes every few milliseconds.
-pub(super) fn may_write(free: impl Fn() -> Option<Bytes<u64>> + Send + Sync + 'static) -> impl Fn(Bytes<u64>) -> bool + Send + Sync {
+#[must_use]
+pub fn may_write(free: impl Fn() -> Option<Bytes<u64>> + Send + Sync + 'static) -> impl Fn(Bytes<u64>) -> bool + Send + Sync {
     // what may be written before the disk is asked again
     let left = Mutex::new(0_u64);
     move |bytes| {

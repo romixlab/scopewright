@@ -34,6 +34,8 @@ fn the_readers_of_the_app_keep_the_contract() {
         sample(sw_readers::CSV, "wide.txt", &wide),
         sample(sw_readers::CSV, "one", b"5\n"),
         sample("labspec-ngs", "a.ngs", spectrum),
+        sample(sw_readers::PACKETS, "a.pcap", include_bytes!("../../../../../fuzz/corpus/pcap/micros_little")),
+        sample(sw_readers::PACKETS, "a.pcapng", include_bytes!("../../../../../fuzz/corpus/pcap/sections")),
         sample(sw_readers::SOUND, "a.wav", &wav),
         sample(sw_readers::SOUND, "a.flac", &flac),
         sample(sw_readers::SOUND_RAW, "a.raw", &raw),

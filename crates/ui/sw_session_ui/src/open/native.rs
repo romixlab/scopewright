@@ -1,6 +1,6 @@
 //! The system's file dialog.
 
-use super::model::SOUNDS;
+use super::model::{PACKETS, SOUNDS};
 use super::{PickKind, Picker};
 use std::path::{Path, PathBuf};
 use sw_panels::dialog;
@@ -21,7 +21,7 @@ impl Picker for Dialog {
                     None => dialog,
                 };
                 let picked = match kind {
-                    PickKind::Project | PickKind::File => vec![dialog.pick_file().await?],
+                    PickKind::Project | PickKind::File | PickKind::Packets => vec![dialog.pick_file().await?],
                     PickKind::Audio | PickKind::Data | PickKind::Any => dialog.pick_files().await?,
                 };
                 Some(picked.iter().map(|handle| handle.path().to_path_buf()).collect())
@@ -77,15 +77,17 @@ type Filter = (&'static str, Vec<&'static str>);
 fn spec(kind: PickKind) -> (&'static str, Vec<Filter>) {
     let sounds = || ("Sound files", SOUNDS.to_vec());
     let tables = || ("Tables", TABLES.to_vec());
+    let packets = || ("Network captures", PACKETS.to_vec());
     let all = || (ALL.0, ALL.1.to_vec());
     match kind {
         PickKind::Project => ("Open a project or a bug report", vec![("Projects and reports", vec!["wwt", "zip"])]),
         PickKind::Audio => ("Import an audio file", vec![sounds()]),
+        PickKind::Packets => ("Import a network capture", vec![packets(), all()]),
         PickKind::Data => ("Import data files", vec![tables(), all()]),
         PickKind::File => ("Keep a file in the project", vec![all()]),
         PickKind::Any => {
-            let both = ("Sound files and tables", [&SOUNDS[..], &TABLES[..]].concat());
-            ("Import files", vec![both, sounds(), tables(), all()])
+            let every = ("Sound files, tables and captures", [&SOUNDS[..], &TABLES[..], &PACKETS[..]].concat());
+            ("Import files", vec![every, sounds(), tables(), packets(), all()])
         }
     }
 }
@@ -102,10 +104,19 @@ mod tests {
     }
 
     #[test]
-    fn import_a_file_shows_both_kinds_first_and_can_show_all() {
+    fn import_a_file_shows_every_kind_first_and_can_show_all() {
         let filters = spec(PickKind::Any).1;
         let labels: Vec<_> = filters.iter().map(|(label, _)| *label).collect();
-        assert_eq!(labels, ["Sound files and tables", "Sound files", "Tables", "All files"]);
-        assert!(["wav", "csv", "ngs"].iter().all(|ending| filters[0].1.contains(ending)));
+        assert_eq!(
+            labels,
+            [
+                "Sound files, tables and captures",
+                "Sound files",
+                "Tables",
+                "Network captures",
+                "All files"
+            ]
+        );
+        assert!(["wav", "csv", "ngs", "pcapng"].iter().all(|ending| filters[0].1.contains(ending)));
     }
 }

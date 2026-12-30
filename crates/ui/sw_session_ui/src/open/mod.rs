@@ -1,6 +1,6 @@
-//! Opening a file: File, Open asks for a project; File, Import asks for a sound file (Audio…) or names the importer
-//! not built yet (CSV, pcap, a device's log). The Timeline page's own two buttons, and a file dropped on the window,
-//! open or import at once by the file's kind (FILE-3). File, Import, Data file… only asks which one: the app has the window
+//! Opening a file: File, Open asks for a project; File, Import asks for a sound file (Audio…), for a network
+//! capture (pcap…), or names the importer not built yet (CSV, a device's log). The Timeline page's own two buttons, and
+//! a file dropped on the window, open or import at once by the file's kind (FILE-3). File, Import, Data file… only asks which one: the app has the window
 //! that takes it into the project's data ([Files::take_data]). The Timeline page's Import a file asks for all of these at once
 //! (module `any`).
 //!
@@ -81,7 +81,7 @@ pub const IMPORT_AUDIO: &str = "session.import_audio";
 pub const IMPORT_DATA: &str = "data.import_file";
 /// The File, Import menu's CSV…: not built yet.
 pub const IMPORT_CSV: &str = "session.import_csv";
-/// The File, Import menu's pcap…: not built yet.
+/// The File, Import menu's pcap…: a network capture (NET-2), asked for in a dialog.
 pub const IMPORT_PCAP: &str = "session.import_pcap";
 /// The File, Import menu's device log…: not built yet.
 pub const IMPORT_LOG: &str = "session.import_log";
@@ -90,8 +90,6 @@ pub const IMPORT_LOG: &str = "session.import_log";
 pub const NO_DIALOG: &str = "This build has no dialog that asks for a file";
 /// Why Import, CSV… cannot run: FILE-1 is not built yet.
 pub const NO_CSV: &str = "FILE-1 csv-import is not built yet: no CSV importer for CAN or I2C captures";
-/// Why Import, pcap… cannot run: NET-1 is not built yet.
-pub const NO_PCAP: &str = "NET-1 pcap-import is not built yet: no network capture importer";
 /// Why Import, device log… cannot run: not built yet.
 pub const NO_LOG: &str = "Not built yet: no importer for a device's own saved log";
 
@@ -102,6 +100,8 @@ pub enum PickKind {
     Project,
     /// A sound file.
     Audio,
+    /// A network capture.
+    Packets,
     /// A file with tables, of any format.
     Data,
     /// Any file, for the project to keep as it is.
@@ -142,7 +142,7 @@ pub fn actions() -> [Action; 6] {
         Action::new(IMPORT_PCAP, "pcap…")
             .group("File/Import")
             .order(14)
-            .help("Import a network capture (pcap, pcapng)"),
+            .help("Import a network capture (pcap, pcapng) with its packets on the timeline: pick it in a dialog"),
         Action::new(IMPORT_LOG, "Device log…")
             .group("File/Import")
             .order(15)
@@ -286,6 +286,7 @@ impl Files {
             OPEN => self.ask_project(),
             IMPORT_AUDIO => self.ask_audio(),
             IMPORT_DATA => self.ask_data(),
+            IMPORT_PCAP => self.ask(PickKind::Packets),
             _ => return false,
         }
         true
@@ -548,7 +549,7 @@ impl Files {
         let name = name(&file);
         match opened {
             FileOpened::Project(_) => self.notice(Tone::Good, format!("Opened the project {name}")),
-            FileOpened::Sound(opened) => {
+            FileOpened::Sound(opened) | FileOpened::Items(opened) => {
                 if let Some(current) = self.offer.as_mut().filter(|current| Some(current.key()) == origin.drop_key()) {
                     current.push(file.clone(), opened.run, opened.job);
                 }

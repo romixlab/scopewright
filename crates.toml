@@ -176,7 +176,7 @@ sw_sound_take = { layer = "domain", wasm = true, desc = "A sound card's capture 
 sw_data = { layer = "domain", wasm = true, desc = "What a project keeps beside its recordings: files, tables, scripts and settings by path, taken in, read, made, kept on this PC and taken out", deps = ["sw_api_types", "sw_data_api", "sw_import_csv", "sw_items", "sw_link", "sw_process", "sw_modules"] }
 sw_import_csv = { layer = "domain", wasm = true, desc = "Tables and captures from CSV files: what a file looks like is guessed with a reason, shown and corrected, then read in columns", deps = ["sw_capture", "sw_items"] }
 sw_import_labspec = { layer = "domain", wasm = true, desc = "Spectra from the .ngs files of LabSpec: the curve with its axes, the settings it was measured with and the steps it went through", deps = [] }
-sw_readers = { layer = "domain", wasm = true, desc = "The readers of files that come with the app: CSV, LabSpec .ngs and sound, each behind the reader contract", deps = ["sw_import_csv", "sw_import_labspec", "sw_sound_reader", "sw_sound_testkit"] }
+sw_readers = { layer = "domain", wasm = true, desc = "The readers of files that come with the app: CSV, LabSpec .ngs, sound and network captures, each behind the reader contract", deps = ["sw_import_csv", "sw_import_labspec", "sw_pcap", "sw_sound_reader", "sw_sound_testkit"] }
 sw_steps = { layer = "domain", wasm = true, desc = "The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract", deps = ["sw_step_run"] }
 sw_step_run = { layer = "domain", wasm = true, desc = "A step of any module run on tables in memory, with its progress, a stop and a limit of memory", deps = [] }
 sw_imports = { layer = "domain", wasm = true, desc = "The imports of a session: a file opened once, looked at by its readers and taken into the project's tables as a job", deps = ["sw_api_types", "sw_data", "sw_data_api", "sw_import_csv", "sw_items", "sw_jobs", "sw_modules", "sw_readers", "sw_session_api", "sw_session_host"] }
@@ -189,7 +189,7 @@ sw_pipelines = { layer = "domain", wasm = true, desc = "A decoder or an analysis
 sw_step_tries = { layer = "domain", wasm = true, desc = "A step tried on a table given with a call: the steps there are, the checks of what was given, the run and its answer", deps = ["sw_api_types", "sw_data_api", "sw_modules", "sw_step_run", "sw_tree"] }
 sw_modules = { layer = "domain", wasm = true, desc = "The modules in use, of every contract: what each offers, and how one is started, the app's own or a program", deps = ["sw_readers", "sw_steps"] }
 sw_programs = { layer = "domain", wasm = true, desc = "The module programs of this PC for every contract: the folders they lie in, which of them the person allowed and what for, the start and end of one", deps = ["sw_actors", "sw_api_types", "sw_modules", "sw_paths", "sw_session_host"] }
-sw_pcap = { layer = "domain", wasm = true, desc = "pcap and pcapng files read into a track of frames", deps = ["sw_capture", "sw_items"] }
+sw_pcap = { layer = "domain", wasm = true, desc = "pcap and pcapng files read into a track of frames", deps = ["sw_items"] }
 sw_net = { layer = "domain", wasm = true, desc = "Network traffic over dissected layers: flows by their 5-tuple, reassembly, display filters", deps = ["sw_capture", "sw_decode", "sw_items"] }
 
 # --- decoders

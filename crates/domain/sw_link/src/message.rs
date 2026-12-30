@@ -9,7 +9,7 @@ pub const DECODER_MAX: usize = 64;
 /// Longest serialized parameters of a decoder.
 pub const PARAMS_MAX: usize = 4_096;
 /// Longest item, in bytes.
-pub const ITEM_MAX: usize = 65_536;
+pub const ITEM_MAX: usize = 98_304;
 /// Most work of one request.
 pub const BATCH_MAX: usize = 256;
 /// Most items a decoder may write for one request; a script puts at most 10,000 for one item of its input.

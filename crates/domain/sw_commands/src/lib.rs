@@ -66,6 +66,8 @@ mod freeing;
 mod gate;
 mod held;
 #[cfg(not(target_arch = "wasm32"))]
+mod items_file;
+#[cfg(not(target_arch = "wasm32"))]
 mod joining;
 mod lane_checks;
 mod layouts;
