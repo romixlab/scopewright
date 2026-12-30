@@ -354,6 +354,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - New table saves in one call: closing the page no longer leaves a half-made table (DATA-1).
 - A table on the Data page counts its rows from 1, as plots and messages do (DATA-4).
 - Undo and redo go on after a save; Ctrl+Z did nothing until the project was opened again (SCR-8).
+- Tracks made by a script or agent can be undone and redone after a save and a reopening (SCR-8).
 - "Analyse › Bursts" and the like in tooltips and empty tiles show their sign instead of a box (TL-10).
 - The equation of a power fit and powers of ten in a chart show no box (DATA-5).
 - A screen reader says what the list of hosts from the ssh settings is (AI-32).

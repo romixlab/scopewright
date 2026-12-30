@@ -97,6 +97,9 @@ pub struct Run {
     pub(crate) made: Option<MadeTracks>,
     /// Where the items of a closed run of made tracks end; the inner `None` for one without items.
     pub(crate) reach: Option<Option<SessionTime>>,
+    /// It holds tracks a caller made since the last save. The project may list it already, for a crash; changes discarded
+    /// drop it all the same.
+    pub(crate) is_new: bool,
 }
 
 impl core::fmt::Debug for Run {
@@ -132,6 +135,7 @@ impl Run {
             dated: None,
             made: None,
             reach: None,
+            is_new: false,
         }
     }
 
@@ -159,6 +163,7 @@ impl Run {
             dated: None,
             made: None,
             reach: None,
+            is_new: false,
         }
     }
 

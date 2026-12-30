@@ -8,6 +8,10 @@ use ww_api::prelude::*;
 /// The path of the item's type in [ITEMS_CRATE](crate::ITEMS_CRATE).
 pub const SCRIPT_ITEM_PATH: &str = "script::ScriptItem";
 
+/// The dimension that only the tracks a script or an agent made have: the nonce of their run, which tells the tracks of
+/// two calls apart.
+pub const MADE_DIMENSION: &str = "made";
+
 /// Longest title of an item, in bytes.
 pub const TITLE_MAX: usize = 128;
 /// Most named values of an item.

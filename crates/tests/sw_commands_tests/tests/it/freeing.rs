@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime};
-use sw_capture::{eventfull_store, project_file};
+use sw_capture::{eventfull_store, is_taken_off, project_file};
 use sw_capture_api::TrackKind;
 use sw_commands::{Commands, Limits, NextSteps};
 use sw_items::tape::TAPE_PATH;
@@ -381,12 +381,13 @@ async fn an_undone_track_stays() {
     session.history().undo(&Bench::agent()).await.expect("the agent's own entry");
     assert_eq!(project.off().await.count.get(), 2, "the files alone");
     assert_eq!(project.delete().await.expect("deleted").files.get(), 2);
-    let run = |bench: &Bench| bench.commands.captures().store().project().state().runs[&made.run].clone();
-    assert!(run(&project.bench).hidden && !run(&project.bench).removed, "it keeps its bytes");
+    let state = project.bench.commands.captures().store().project().state();
+    assert!(is_taken_off(&state, made.run) && !state.runs[&made.run].removed, "it keeps its bytes");
     let Project { bench, file, .. } = project;
     let bench = open_again(bench, &file).await;
-    let captures = bench.commands.captures();
-    captures.store().restore_run(made.run).expect("it can be shown again");
+    bench.agent_to_front().await;
+    bench.served.session().history().redo(&Bench::agent()).await.expect("it can be shown again");
+    assert!(!is_taken_off(&bench.commands.captures().store().project().state(), made.run));
     assert_eq!(digest(&bench), before);
 }
 

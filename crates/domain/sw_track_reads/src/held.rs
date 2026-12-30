@@ -10,7 +10,7 @@ use std::sync::Arc;
 use sw_api_types::{LookupError, RoleOwned, RunId, SourceRefOwned, TapeId, TrackId, TrackRef};
 use sw_capture::eventfull_store::describe::{is_grid, track_def_id};
 use sw_capture::eventfull_store::{RunSnapshot, Store, StoreError, Tracks};
-use sw_capture::{ClockKey, DEVICE_DIMENSION, DeviceSource, Placement, StoreNote, Tick, Ticks, TrackShape};
+use sw_capture::{ClockKey, DEVICE_DIMENSION, DeviceSource, Placement, StoreNote, Tick, Ticks, TrackShape, is_taken_off};
 use sw_capture_api::{COMPUTED_FROM_MAX, TrackInfoOwned, TrackKind};
 use sw_describe::Describers;
 use sw_items::act::WHO_LABEL;
@@ -114,7 +114,8 @@ impl Held {
         let unsaved = store.unsaved_runs().into_iter().filter_map(|id| Some((id, store.run_state(id)?)));
         let mut others: BTreeMap<RunId, _> = kept.runs.iter().map(|(id, run)| (*id, run.clone())).collect();
         others.extend(unsaved);
-        let others = others.into_iter().filter(|(id, run)| !run.hidden && !run.removed && !on_tapes.contains(id));
+        let is_there = |id: &RunId| !on_tapes.contains(id) && !is_taken_off(&kept, *id);
+        let others = others.into_iter().filter(|(id, run)| !run.hidden && !run.removed && is_there(id));
         runs.extend(others.map(|(id, _)| HeldRun::on_no_tape(id, written.contains_key(&id))));
         let shown = store.all_layers().into_iter();
         let shown = shown.map(|(track, layers)| (track, layers.iter().map(|layer| layer.run).collect())).collect();

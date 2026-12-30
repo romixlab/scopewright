@@ -1,6 +1,6 @@
 //! Tracks a caller makes and fills (SCR-1): a run of its own per call, its items told by the caller in order of time.
-//! The run is listed on its tape by an entry of the caller, so an undo takes it back: [Tapes::resync] then sets the
-//! run aside, closed and hidden, and a redo takes it out again.
+//! An entry of the caller shows the run, so an undo takes it back: [Tapes::resync] then keeps the run off the timeline,
+//! closed ([crate::off]), and a redo shows it again, after a save and in a project opened again too (SCR-8).
 
 use crate::made_blocks::{BusSpans, PlainElement, PlainSeries, SampleValues};
 use crate::made_series;
@@ -10,7 +10,7 @@ use sw_api_types::{ActorId, EntryRef, RunId, SessionTime, TapeRun, TrackId};
 use sw_capture::eventfull_store::{EventsWriter, SeriesWriter, StoreError};
 use sw_capture::{Capture, CaptureError, Captures, EventsTrack, Tick, TrackHints, TrackShape};
 use sw_capture_api::BusRate;
-use sw_items::script::SCRIPT_ITEM_PATH;
+use sw_items::script::{MADE_DIMENSION, SCRIPT_ITEM_PATH};
 use sw_items::{ITEMS_VERSION, WIRE};
 use ww_si::exact_units::{Ratio64, Rounding};
 use ww_si::units::{Byte, Item, Sample};
@@ -22,8 +22,6 @@ pub(crate) const ITEM_HEAD_BYTES: u64 = 24;
 const INDEX_DIMENSION: &str = "index";
 /// The dimension that tells how the items of a track lie in time, for a project opened again.
 const KIND_DIMENSION: &str = "kind";
-/// The dimension that tells the tracks of two calls apart: the nonce of their run.
-const MADE_DIMENSION: &str = "made";
 
 /// The shapes of made tracks, by the name their definition keeps. An app before 0.37 kept a series of events too, told
 /// from one of samples by its definition.

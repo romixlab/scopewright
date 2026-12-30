@@ -293,7 +293,8 @@ fn chosen(ui: &mut egui::Ui, shown: Result<(Chosen, egui::Rect), String>, card: 
 fn holds_none(store: &Store) -> Result<bool, StoreError> {
     let now = store.snapshot()?;
     let shown = store.project().state();
-    let closed = shown.runs.values().any(|run| !run.hidden && !run.removed && !run.tracks.is_empty());
+    let mut held = shown.runs.iter().filter(|(_, run)| !run.hidden && !run.removed && !run.tracks.is_empty());
+    let closed = held.any(|(id, _)| !sw_capture::is_taken_off(&shown, *id));
     Ok(now.layers.is_empty() && !closed && now.runs.values().all(|run| run.tracks.is_empty()))
 }
 

@@ -1,5 +1,6 @@
-//! The runs kept off the timeline (FILE-2): those whose import an undo took back, those a wider file replaced, and the
-//! files a person removed. Their puts are withheld, so the entry that shows them again finds them as they were.
+//! The runs kept off the timeline (FILE-2): those whose import an undo took back, those a wider file replaced, the
+//! files a person removed, and the made tracks an undo took back (SCR-8). Their puts are withheld, so the entry that
+//! shows them again finds them as they were.
 //!
 //! Each waits on a tape of [Tapes]' own list beside the tapes shown, with the id, the name and the item of the tape it was
 //! on. The item of a tape goes on listing them, so an undo or a redo finds them after the project was opened again too.
@@ -7,7 +8,7 @@
 use crate::run::Run;
 use crate::tape::{RUNS_MAX, Tape};
 use crate::tape_error::TapeError;
-use crate::tapes::{Joins, Tapes};
+use crate::tapes::{Joins, Tapes, not_shown};
 use std::collections::BTreeMap;
 use sw_api_types::eventfull_core::{CallOwned, ProjectRef, ProjectState, Revert};
 use sw_api_types::{EntryRef, RunId, TapeId};
@@ -76,9 +77,11 @@ impl Tapes {
         }
         let gone: Vec<RunId> = pool.keys().filter(|run| is_taken_off(state, **run)).copied().collect();
         for id in gone {
-            let shell = shells.iter().find(|shell| Some(shell.id()) == origin.get(&id).copied());
-            if let Some((shell, run)) = shell.map(Tape::shell).zip(pool.remove(&id)) {
-                self.put_off(shell, run);
+            let shell = shells.iter_mut().find(|shell| Some(shell.id()) == origin.get(&id).copied());
+            if let Some((shell, mut run)) = shell.zip(pool.remove(&id)) {
+                // the item lists where the run ends
+                shell.stored &= !end_filled(&mut run);
+                self.put_off(shell.shell(), run);
             }
         }
         self.off.retain(|tape| !tape.runs.is_empty());
@@ -130,17 +133,25 @@ impl Tapes {
         at.map_or_else(Vec::new, |at| self.off.remove(at).runs)
     }
 
-    /// Hides run `run`, which is kept off the timeline, in the store for good.
+    /// Hides run `run`, which is kept off the timeline, in the store for good. The item of a tape that held nothing else
+    /// goes.
     pub(crate) fn drop_off(&mut self, run: RunId) -> Result<(), TapeError> {
+        let mut emptied = None;
         for tape in &mut self.off {
             if let Some(at) = tape.runs.iter().position(|held| held.id() == run) {
                 tape.stored = false;
                 let dropped = tape.runs.remove(at);
                 dropped.drop_from(&self.captures, "the run was dropped").map_err(TapeError::Capture)?;
+                if tape.runs.is_empty() && !self.tapes.iter().any(|shown| shown.id() == tape.id()) {
+                    emptied = tape.item();
+                }
             }
         }
         self.off.retain(|tape| !tape.runs.is_empty());
-        Ok(())
+        match emptied {
+            Some(item) => crate::item::delete(&self.captures, item).map_err(TapeError::Capture),
+            None => Ok(()),
+        }
     }
 
     /// Takes back, as the app, every entry in force that shows or hides nothing but runs of `runs`, the newest first. The
@@ -183,6 +194,19 @@ impl Tapes {
             Ok(_) => Vec::new(),
         }
     }
+}
+
+/// Ends `run` at its last item where a caller still fills it: nothing more goes on tracks that were taken back. Whether it
+/// did.
+fn end_filled(run: &mut Run) -> bool {
+    if !run.is_filled() {
+        return false;
+    }
+    let end = run.reaches().unwrap_or(run.start());
+    if let Err(error) = run.close(end) {
+        not_shown(&error);
+    }
+    true
 }
 
 /// The store's refusal as a tape's.
