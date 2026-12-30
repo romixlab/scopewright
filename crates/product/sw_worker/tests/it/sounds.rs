@@ -96,11 +96,11 @@ fn a_sound_comes_through_the_program_as_one_step_of_the_history() {
     assert_eq!(runs(&app), 1);
 }
 
-/// The most memory of this process since [`count_anew`].
+/// What the system tells of this process's memory: what it holds now, `VmRSS:`, or the most since [`count_anew`], `VmHWM:`.
 #[cfg(target_os = "linux")]
-fn most_held() -> Bytes<u64> {
+fn memory(what: &str) -> Bytes<u64> {
     let status = std::fs::read_to_string("/proc/self/status").expect("the system tells it");
-    let line = status.lines().find_map(|line| line.strip_prefix("VmHWM:")).expect("a line of it");
+    let line = status.lines().find_map(|line| line.strip_prefix(what)).expect("a line of it");
     let held: u64 = line.trim().trim_end_matches("kB").trim().parse().expect("a number");
     Bytes::new(held * 1024)
 }
@@ -111,7 +111,8 @@ fn count_anew() {
 }
 
 /// A file three times as long takes no more memory of the app: its samples go from the program to the disk. Both files are
-/// larger than what the store keeps of a run in memory, 64 MiB of its samples.
+/// larger than what the store keeps of a run in memory, 64 MiB of its samples. What the process held before counts for neither:
+/// the allocator keeps some of the first one's memory for the second.
 #[cfg(target_os = "linux")]
 #[test]
 fn the_memory_of_the_app_does_not_grow_with_the_file() {
@@ -121,8 +122,9 @@ fn the_memory_of_the_app_does_not_grow_with_the_file() {
         let file = root.path().join("long.wav");
         wav(&file, blocks);
         count_anew();
+        let before = memory("VmRSS:").get();
         assert_eq!(taken(&app, &file), JobStateOwned::Done);
-        most_held().get() >> 20
+        memory("VmHWM:").get().saturating_sub(before) >> 20
     });
     let [short, long] = held;
     assert!(long < short + 48, "{long} MiB for 384 MiB of sound, {short} MiB for 128 MiB");
