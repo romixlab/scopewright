@@ -231,8 +231,9 @@ impl RunHost {
 
     /// What the app does once the script is over: the declared safe values first, then `at_end` for the rest.
     pub(crate) fn clean_up(&self, at_end: AtEnd) {
-        // a hold lost by now is known before anything is written
+        // an arming lost by now is known before anything is written
         self.tend();
+        self.after_loss();
         self.make_safe();
         if at_end == AtEnd::PutBack {
             self.put_back();
@@ -246,14 +247,11 @@ impl RunHost {
     /// it could not. One that has it is neither put back nor listed as left on.
     fn make_safe(&self) {
         let safe = locked(&self.run.shown).safe.written();
-        let end = self.end().raw();
-        // where a hold was lost the device set its outputs itself: nothing is written over that
-        let safe: Vec<_> = safe.into_iter().filter(|safe| !self.is_lost(&safe.path)).collect();
-        for (safe, left) in safe.iter().zip((1..=i64::try_from(safe.len()).unwrap_or(i64::MAX)).rev()) {
-            // each has its share of the time left: one that never answers does not keep the others from going out
-            let now = self.time.now().raw();
-            let share = end.saturating_sub(now).max(0) / left;
-            self.run.control.puts_back_until(SessionTime::new(Nanos::new(now.saturating_add(share))));
+        let end = self.end();
+        // what the device set itself as an arming was lost stays so
+        let safe: Vec<_> = safe.into_iter().filter(|safe| self.writes_at_end(&safe.path)).collect();
+        for (safe, left) in safe.iter().zip((1..=safe.len()).rev()) {
+            self.gives_share(end, left);
             self.show(ScriptRunStateOwned::Ending);
             match self.set_safe(safe) {
                 Ok(_) => {
@@ -265,6 +263,16 @@ impl RunHost {
                 }
             }
         }
+    }
+
+    /// Gives the next of `left` steps its share of the time until `end`: one that never answers does not keep the others from
+    /// going out.
+    // spirit-level: allow(exact-units-plain-number) a divisor counted down from the length of a list, used for nothing else
+    pub(crate) fn gives_share(&self, end: SessionTime, left: usize) {
+        let now = self.time.now().raw();
+        let left = i64::try_from(left).unwrap_or(i64::MAX).max(1);
+        let share = end.raw().saturating_sub(now).max(0) / left;
+        self.run.control.puts_back_until(SessionTime::new(Nanos::new(now.saturating_add(share))));
     }
 
     /// Writes one declared value. The gate asks nobody for one that only takes back what the run did: off, or the value

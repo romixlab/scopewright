@@ -1,37 +1,49 @@
-//! The port to a device's own protection (SCR-10): a level of its API that a program holds, and what the device does
-//! there once the program gives no more signs of life.
+//! The port to a device's own protection (SCR-10): a level of its API that a program arms, and what the device does there
+//! once the program pings no more.
 //!
-//! The device decides: it may know no such protection, and refuse a hold or a value. A level is held once for all runs
-//! that use it.
+//! The device decides: it may let nobody arm it, and refuse. It writes only what its own API declares; the closing values of
+//! a script are the app's to write. A level is armed once for all runs that use it.
 
 use crate::lock::locked;
 use core::fmt;
 use core::time::Duration;
-use std::collections::BTreeMap;
-use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use wire_weaver::call::BoxFuture;
 
-/// A write the device does by itself: the ids of the property from the root of the app's API, and the bytes of the value.
+/// What a device writes to a property by itself.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct GuardWrite {
-    /// The ids.
-    pub ids: Vec<u32>,
-    /// The value as it goes over the wire.
-    pub value: Vec<u8>,
+pub enum OwnValue {
+    /// Nothing.
+    Nothing,
+    /// This value, as it goes over the wire.
+    Value(Vec<u8>),
+    /// A value that only the device knows, and why.
+    NotKnown(String),
 }
 
-/// A write the device does not keep, and why.
+/// What the API of a device declares for a property below a level that a program arms.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub struct RefusedValue {
-    /// Its place in the list that was handed over; `None` for one the answer had no room to name.
-    // spirit-level: allow(exact-units-plain-number) a place in the Vec of the writes, used for nothing else
-    pub index: Option<usize>,
-    /// The device's reason.
+pub struct OwnValues {
+    /// The level whose end sets it, ids from the root of the app's API.
+    pub level: Vec<u32>,
+    /// What the device writes when the program is lost.
+    pub at_loss: OwnValue,
+    /// What it writes when the program is done.
+    pub at_close: OwnValue,
+}
+
+/// The end of an arming that the app did not ask for.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct GuardLost {
+    /// Why it ended.
     pub why: String,
+    /// The device sets its safe values by itself, as far as is known.
+    pub is_safe: bool,
 }
 
-/// How a hold ends.
+/// How an arming ends.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum GuardEnd {
     /// The program is done: the device writes what its API declares for that.
@@ -42,77 +54,72 @@ pub enum GuardEnd {
     Leave,
 }
 
-/// Why a level is not held.
+/// Why a level is not armed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum NotHeld {
-    /// The device knows no hold there: its firmware is older, or it is reached in a way that has none.
-    Unsupported,
+pub enum NotArmed {
+    /// The device guards nothing there, and why: its firmware lets no program arm the level, a person set it to go on
+    /// without a host, or it is reached in a way that arms nothing.
+    Unguarded(String),
     /// It is refused, such as while another program has the level.
     Refused(String),
 }
 
-/// A level that was taken.
+/// A level that was armed.
 pub struct Taken {
-    /// The hold.
+    /// The arming.
     pub guard: Arc<dyn Guard>,
-    /// What the device writes by itself when the hold ends as [GuardEnd::Closed].
-    pub at_close: Vec<GuardWrite>,
+    /// Why nobody may count on the device to set the outputs, although the level is armed; `None` when it does.
+    pub not_guarded: Option<String>,
     /// Why the device would refuse [GuardEnd::Leave]; `None` when a person may choose it.
     pub no_leave: Option<String>,
 }
 
-/// Takes levels of the devices.
+/// Arms levels of the devices.
 pub trait Guards: Send + Sync {
-    /// Takes the level at `ids`, counted from the root of the app's API, for as long as the device's own API says.
-    fn take(&self, ids: &[u32]) -> BoxFuture<'static, Result<Taken, NotHeld>>;
+    /// Arms the level at `ids`, counted from the root of the app's API, for as long as the device's own API says.
+    fn take(&self, ids: &[u32]) -> BoxFuture<'static, Result<Taken, NotArmed>>;
+
+    /// What the device sets the property at `ids` to by itself, as its API declares it. Asks the device nothing.
+    ///
+    /// # Errors
+    ///
+    /// Why the device sets nothing there: no program can arm a level above it.
+    fn own_values(&self, ids: &[u32]) -> Result<OwnValues, String>;
 }
 
-/// One hold. Dropped before its end, it ends as [GuardEnd::Lost].
+/// One arming. Dropped before its end, it ends as [GuardEnd::Lost].
 pub trait Guard: Send + Sync {
-    /// How often the device wants a sign of life.
+    /// How often the device wants a ping.
     fn every(&self) -> Duration;
 
-    /// Gives a sign of life, without waiting for its answer.
-    fn sign(&self);
+    /// Pings the device, without waiting for its answer.
+    fn ping(&self);
 
-    /// Whether the level is still held, as far as is known.
+    /// Whether the level is still armed, as far as is known.
     ///
     /// # Errors
     ///
     /// When it was lost, and why.
-    fn check(&self) -> Result<(), String>;
+    fn check(&self) -> Result<(), GuardLost>;
 
-    /// Replaces the values the device writes, in this order, once the signs of life stop. Lists go out in the order of
-    /// the calls, also when an answer is not waited for. The answer names the writes the device does not keep.
-    fn values(&self, writes: Vec<GuardWrite>) -> BoxFuture<'static, Result<Vec<RefusedValue>, String>>;
-
-    /// Ends the hold, after the values handed over before. It ends also when the answer is not waited for; a lost hold
-    /// stays lost for [Self::check].
+    /// Ends the arming. It ends also when the answer is not waited for; a lost one stays lost for [Self::check].
     fn end(&self, how: GuardEnd) -> BoxFuture<'static, Result<(), String>>;
 }
 
-/// A value of a run on its way to the device, with the number of the write it belongs to: a later write has a higher one.
-#[derive(Debug, Clone)]
-struct Handed {
-    at: u64,
-    write: GuardWrite,
-}
-
-/// A level that runs hold.
+/// A level that runs armed.
 pub(crate) struct Level {
     /// Its ids from the root of the app's API.
     pub(crate) ids: Vec<u32>,
     /// Its path as a script writes it.
     pub(crate) name: String,
-    /// What the device does when the hold ends as closed.
-    pub(crate) at_close: Vec<GuardWrite>,
+    /// Why nobody may count on the device there.
+    pub(crate) not_guarded: Option<String>,
     guard: Arc<dyn Guard>,
     no_leave: Option<String>,
-    /// The values each run handed over.
-    members: Mutex<BTreeMap<u64, Vec<Handed>>>,
+    /// The runs that use it.
+    members: Mutex<BTreeSet<u64>>,
     /// A run could not set one of its values: the device has to.
     has_failed: AtomicBool,
-    writes: Arc<AtomicU64>,
 }
 
 impl fmt::Debug for Level {
@@ -121,37 +128,16 @@ impl fmt::Debug for Level {
     }
 }
 
-/// The place of the values a run could not set, beside those of the runs: the runs count from 1.
-const UNSET: u64 = 0;
-
-/// Whether a run still uses the level.
-fn is_used(members: &BTreeMap<u64, Vec<Handed>>) -> bool {
-    members.keys().any(|run| *run != UNSET)
-}
-
-/// `members`' values as the device writes them: the last written first, each property once.
-fn merged(members: &BTreeMap<u64, Vec<Handed>>) -> Vec<GuardWrite> {
-    let mut all: Vec<&Handed> = members.values().flatten().collect();
-    all.sort_by_key(|handed| core::cmp::Reverse(handed.at));
-    let mut writes: Vec<GuardWrite> = Vec::new();
-    for Handed { write, .. } in all {
-        if !writes.iter().any(|known| known.ids == write.ids) {
-            writes.push(write.clone());
-        }
-    }
-    writes
-}
-
 impl Level {
     pub(crate) fn every(&self) -> Duration {
         self.guard.every()
     }
 
-    pub(crate) fn sign(&self) {
-        self.guard.sign();
+    pub(crate) fn ping(&self) {
+        self.guard.ping();
     }
 
-    pub(crate) fn check(&self) -> Result<(), String> {
+    pub(crate) fn check(&self) -> Result<(), GuardLost> {
         self.guard.check()
     }
 
@@ -160,73 +146,31 @@ impl Level {
         ids.len() > self.ids.len() && ids.starts_with(&self.ids)
     }
 
-    /// Hands over `values` as those of `run`, the last written first; `is_new` says that the first is about to be written.
-    /// Refused, the device keeps what it had of this run.
+    /// `run` ended; `has_failed` says that a value of it could not be set. The last run ends the arming. Whether it did.
     ///
     /// # Errors
     ///
-    /// The refused write and the reason, or why nothing was handed over.
-    pub(crate) async fn hand(&self, run: u64, values: Vec<GuardWrite>, is_new: bool) -> Result<(), (Option<GuardWrite>, String)> {
-        let (before, sent, answer) = {
-            let mut members = locked(&self.members);
-            let before = members.get(&run).cloned().unwrap_or_default();
-            let count = values.len();
-            let next = self.writes.fetch_add(u64::try_from(count).unwrap_or(u64::MAX), Ordering::Relaxed);
-            let values = values.into_iter().enumerate().map(|(place, write)| {
-                let known = before.iter().find(|known| known.write.ids == write.ids).map(|known| known.at);
-                let fresh = next + u64::try_from(count - place).unwrap_or(0);
-                let at = known.filter(|_| !(is_new && place == 0)).unwrap_or(fresh);
-                Handed { at, write }
-            });
-            members.insert(run, values.collect());
-            let sent = merged(&members);
-            // sent while the list cannot change, so the device gets the lists in this order
-            (before, sent.clone(), self.guard.values(sent))
-        };
-        let refused = match answer.await {
-            Ok(refused) => refused,
-            Err(why) => return Err((None, why)),
-        };
-        let Some(first) = refused.into_iter().next() else { return Ok(()) };
-        let restored = {
-            let mut members = locked(&self.members);
-            members.insert(run, before);
-            self.guard.values(merged(&members))
-        };
-        // these the device kept once
-        restored.await.ok();
-        Err((first.index.and_then(|index| sent.into_iter().nth(index)), first.why))
-    }
-
-    /// `run` ended; `has_failed` says that a value of it could not be set. The last run ends the hold. Whether it did.
-    ///
-    /// # Errors
-    ///
-    /// Why the end did not reach the device, which then takes the hold for lost.
+    /// Why the end did not reach the device, which then takes the app for lost.
     pub(crate) async fn leaves(&self, run: u64, has_failed: bool) -> Result<bool, String> {
         if has_failed {
             self.has_failed.store(true, Ordering::Release);
         }
-        let (is_last, answer) = {
+        let answer = {
             let mut members = locked(&self.members);
-            // values that could not be set stay with the device
-            let kept = members.remove(&run).filter(|_| has_failed);
-            if let Some(kept) = kept {
-                members.entry(UNSET).or_default().extend(kept);
+            members.remove(&run);
+            if !members.is_empty() {
+                return Ok(false);
             }
-            if !is_used(&members) {
-                let how = if self.has_failed.load(Ordering::Acquire) {
-                    GuardEnd::Lost
-                } else {
-                    GuardEnd::Closed
-                };
-                (true, self.guard.end(how))
+            // a value that could not be set is the device's to set
+            let how = if self.has_failed.load(Ordering::Acquire) {
+                GuardEnd::Lost
             } else {
-                let writes = self.guard.values(merged(&members));
-                (false, Box::pin(async move { writes.await.map(|_kept_before| ()) }) as BoxFuture<'static, _>)
-            }
+                GuardEnd::Closed
+            };
+            // sent while no run can join
+            self.guard.end(how)
         };
-        answer.await.map(|()| is_last)
+        answer.await.map(|()| true)
     }
 
     /// Why a person cannot let the outputs of this level go on without a host, for `run`; `None` when they can.
@@ -234,74 +178,72 @@ impl Level {
         if let Some(why) = &self.no_leave {
             return Some(format!("the device refuses it for `{}`: {why}", self.name));
         }
-        let is_shared = locked(&self.members).keys().any(|other| ![UNSET, run].contains(other));
-        is_shared.then(|| format!("another script holds `{}` too", self.name))
+        let is_shared = locked(&self.members).iter().any(|other| *other != run);
+        is_shared.then(|| format!("another script armed `{}` too", self.name))
     }
 
-    /// Ends the hold with the outputs as they are.
+    /// Ends the arming with the outputs as they are.
     pub(crate) async fn leave(&self) -> Result<(), String> {
         let answer = self.guard.end(GuardEnd::Leave);
         answer.await
     }
 
-    /// Lets the lost hold go, so that the level can be used again.
+    /// Lets the lost arming go, so that the level can be used again.
     pub(crate) fn drop_lost(&self) {
         // the device ended it already: its answer says nothing new
         drop(self.guard.end(GuardEnd::Lost));
     }
 }
 
-/// The levels held now, for all runs of the app.
+/// The levels armed now, for all runs of the app.
 #[derive(Default, Clone)]
 pub(crate) struct Levels {
-    held: Arc<Mutex<Vec<Weak<Level>>>>,
-    writes: Arc<AtomicU64>,
+    armed: Arc<Mutex<Vec<Weak<Level>>>>,
 }
 
 impl Levels {
-    /// The level at `ids` for `run`: the one held already, else a new hold from `guards`.
+    /// The level at `ids` for `run`: the one armed already, else `guards` arms it.
     ///
     /// # Errors
     ///
-    /// Why it is not held.
-    pub(crate) async fn take(&self, guards: &dyn Guards, (ids, name): (&[u32], String), run: u64) -> Result<Arc<Level>, NotHeld> {
+    /// Why it is not armed.
+    pub(crate) async fn take(&self, guards: &dyn Guards, (ids, name): (&[u32], String), run: u64) -> Result<Arc<Level>, NotArmed> {
         if let Some(level) = self.join(ids, run) {
             return Ok(level);
         }
         match guards.take(ids).await {
-            Ok(Taken { guard, at_close, no_leave }) => {
+            Ok(Taken { guard, not_guarded, no_leave }) => {
                 let level = Arc::new(Level {
                     ids: ids.to_vec(),
                     name,
-                    at_close,
+                    not_guarded,
                     guard,
                     no_leave,
-                    members: Mutex::new(BTreeMap::from([(run, Vec::new())])),
+                    members: Mutex::new(BTreeSet::from([run])),
                     has_failed: AtomicBool::new(false),
-                    writes: self.writes.clone(),
                 });
-                let mut held = locked(&self.held);
-                held.retain(|level| level.strong_count() > 0);
-                held.push(Arc::downgrade(&level));
+                let mut armed = locked(&self.armed);
+                armed.retain(|level| level.strong_count() > 0);
+                armed.push(Arc::downgrade(&level));
                 Ok(level)
             }
-            // another run took it at the same time
+            // another run armed it at the same time
             Err(error) => self.join(ids, run).ok_or(error),
         }
     }
 
-    /// The level at `ids` when it is held and other runs still use it, now with `run` among them.
+    /// The level at `ids` when it is armed and other runs still use it, now with `run` among them.
     fn join(&self, ids: &[u32], run: u64) -> Option<Arc<Level>> {
-        let held: Vec<_> = locked(&self.held).iter().filter_map(Weak::upgrade).collect();
-        held.into_iter().find(|level| {
+        let armed: Vec<_> = locked(&self.armed).iter().filter_map(Weak::upgrade).collect();
+        armed.into_iter().find(|level| {
             if level.ids != ids || level.check().is_err() {
                 return false;
             }
             let mut members = locked(&level.members);
             // one without a run ends now
-            let is_open = is_used(&members);
+            let is_open = !members.is_empty();
             if is_open {
-                members.entry(run).or_default();
+                members.insert(run);
             }
             is_open
         })
@@ -312,15 +254,14 @@ impl Levels {
 pub(crate) mod tests {
     use super::*;
     use futures_lite::future::block_on;
+    use std::sync::atomic::AtomicU64;
 
-    /// A device that notes what it is told, and refuses the values of one property.
+    /// A device that notes what it is told.
     #[derive(Default)]
     pub(crate) struct Fake {
-        pub(crate) lists: Mutex<Vec<Vec<GuardWrite>>>,
         pub(crate) ends: Mutex<Vec<GuardEnd>>,
-        pub(crate) lost: Mutex<Option<String>>,
-        pub(crate) refuses: Option<u32>,
-        pub(crate) signs: AtomicU64,
+        pub(crate) lost: Mutex<Option<GuardLost>>,
+        pub(crate) pings: AtomicU64,
     }
 
     impl Guard for Arc<Fake> {
@@ -328,19 +269,12 @@ pub(crate) mod tests {
             Duration::from_millis(500)
         }
 
-        fn sign(&self) {
-            self.signs.fetch_add(1, Ordering::Relaxed);
+        fn ping(&self) {
+            self.pings.fetch_add(1, Ordering::Relaxed);
         }
 
-        fn check(&self) -> Result<(), String> {
+        fn check(&self) -> Result<(), GuardLost> {
             locked(&self.lost).clone().map_or(Ok(()), Err)
-        }
-
-        fn values(&self, writes: Vec<GuardWrite>) -> BoxFuture<'static, Result<Vec<RefusedValue>, String>> {
-            let refused = writes.iter().position(|write| write.ids.last().copied() == self.refuses);
-            locked(&self.lists).push(writes);
-            let refused = refused.map(|index| RefusedValue { index: Some(index), why: "too high".to_owned() });
-            Box::pin(core::future::ready(Ok(refused.into_iter().collect())))
         }
 
         fn end(&self, how: GuardEnd) -> BoxFuture<'static, Result<(), String>> {
@@ -350,56 +284,32 @@ pub(crate) mod tests {
     }
 
     impl Guards for Arc<Fake> {
-        fn take(&self, _ids: &[u32]) -> BoxFuture<'static, Result<Taken, NotHeld>> {
-            let taken = Taken {
-                guard: Arc::new(self.clone()),
-                at_close: Vec::new(),
-                no_leave: None,
-            };
+        fn take(&self, _ids: &[u32]) -> BoxFuture<'static, Result<Taken, NotArmed>> {
+            let taken = Taken { guard: Arc::new(self.clone()), not_guarded: None, no_leave: None };
             Box::pin(core::future::ready(Ok(taken)))
+        }
+
+        fn own_values(&self, _ids: &[u32]) -> Result<OwnValues, String> {
+            Err("it declares nothing".to_owned())
         }
     }
 
-    fn write(id: u32) -> GuardWrite {
-        GuardWrite { ids: vec![9, 0, id], value: vec![0] }
-    }
-
-    fn last(fake: &Fake) -> Vec<u32> {
-        let lists = locked(&fake.lists);
-        lists.last().expect("a list").iter().map(|write| write.ids[2]).collect()
-    }
-
     fn take(levels: &Levels, fake: &Arc<Fake>, run: u64) -> Arc<Level> {
-        block_on(levels.take(fake, (&[9, 0], "pw0.channel[0]".to_owned()), run)).expect("held")
+        block_on(levels.take(fake, (&[9, 0], "pw0.channel[0]".to_owned()), run)).expect("armed")
     }
 
     #[test]
-    fn two_runs_share_a_hold_and_the_last_written_goes_first() {
+    fn two_runs_share_an_arming_and_the_last_one_ends_it() {
         let (levels, fake) = (Levels::default(), Arc::new(Fake::default()));
         let first = take(&levels, &fake, 1);
         let second = take(&levels, &fake, 2);
-        assert!(Arc::ptr_eq(&first, &second), "one hold");
-        block_on(first.hand(1, vec![write(3)], true)).expect("kept");
-        block_on(second.hand(2, vec![write(4)], true)).expect("kept");
-        assert_eq!(last(&fake), [4, 3]);
-        block_on(first.hand(1, vec![write(5), write(3)], true)).expect("kept");
-        assert_eq!(last(&fake), [5, 4, 3], "`3` was not written again");
+        assert!(Arc::ptr_eq(&first, &second), "one arming");
         assert!(second.no_leave(2).is_some_and(|why| why.contains("another script")));
         assert_eq!(block_on(first.leaves(1, false)), Ok(false), "the other goes on");
-        assert_eq!(last(&fake), [4]);
+        assert!(locked(&fake.ends).is_empty(), "it is armed still");
         assert_eq!(second.no_leave(2), None);
         assert_eq!(block_on(second.leaves(2, false)), Ok(true));
         assert_eq!(*locked(&fake.ends), [GuardEnd::Closed]);
-    }
-
-    #[test]
-    fn a_refused_value_leaves_those_before() {
-        let fake = Arc::new(Fake { refuses: Some(7), ..Fake::default() });
-        let level = take(&Levels::default(), &fake, 1);
-        block_on(level.hand(1, vec![write(3)], true)).expect("kept");
-        let refused = block_on(level.hand(1, vec![write(7), write(3)], true)).expect_err("refused");
-        assert_eq!(refused, (Some(write(7)), "too high".to_owned()));
-        assert_eq!(last(&fake), [3], "the device has the value of before");
     }
 
     #[test]
@@ -407,19 +317,26 @@ pub(crate) mod tests {
         let (levels, fake) = (Levels::default(), Arc::new(Fake::default()));
         let first = take(&levels, &fake, 1);
         let second = take(&levels, &fake, 2);
-        block_on(first.hand(1, vec![write(3)], true)).expect("kept");
         block_on(first.leaves(1, true)).expect("told");
-        assert_eq!(last(&fake), [3], "it stays with the hold");
+        assert!(locked(&fake.ends).is_empty(), "the other script goes on");
         block_on(second.leaves(2, false)).expect("told");
-        assert_eq!(*locked(&fake.ends), [GuardEnd::Lost], "the device writes it");
+        assert_eq!(*locked(&fake.ends), [GuardEnd::Lost], "the device sets its safe values");
     }
 
     #[test]
-    fn a_lost_level_is_taken_anew() {
+    fn a_lost_level_is_armed_anew() {
         let (levels, fake) = (Levels::default(), Arc::new(Fake::default()));
         let first = take(&levels, &fake, 1);
-        *locked(&fake.lost) = Some("no sign of life".to_owned());
+        *locked(&fake.lost) = Some(GuardLost { why: "no ping".to_owned(), is_safe: true });
         let second = take(&levels, &fake, 2);
         assert!(!Arc::ptr_eq(&first, &second));
+    }
+
+    #[test]
+    fn a_level_whose_last_run_ended_is_armed_anew() {
+        let (levels, fake) = (Levels::default(), Arc::new(Fake::default()));
+        let first = take(&levels, &fake, 1);
+        block_on(first.leaves(1, false)).expect("told");
+        assert!(!Arc::ptr_eq(&first, &take(&levels, &fake, 2)), "the first arming is over");
     }
 }

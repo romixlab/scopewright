@@ -142,12 +142,12 @@ pub enum MoveRefusal {
     Lost,
 }
 
-/// Why a level of a device is not held.
+/// Why a level of a device is not armed.
 #[derive(Debug, Clone, PartialEq, Eq)]
-pub enum HoldRefused {
-    /// Nothing guards the outputs there: older firmware, a level without a hold, one a person set to go on without a
-    /// host, or a port that knows no holds.
-    Unsupported,
+pub enum ArmRefused {
+    /// The device guards no outputs there, and why: its firmware lets no program arm them, a person set the level to go on
+    /// without a host, or the port arms nothing.
+    Unguarded(String),
     /// The device or another program refused it.
     Refused(String),
 }
@@ -193,6 +193,10 @@ impl core::error::Error for PortError {
     }
 }
 
+/// Why a port that arms nothing arms no level.
+#[cfg(not(target_arch = "wasm32"))]
+const ARMS_NOTHING: &str = "it is reached in a way that arms nothing";
+
 /// The devices as the session reaches them: through the WireWeaver hub when it runs, and directly.
 pub trait HubPort: Send + Sync {
     /// The devices found now, sorted by key, and where they were looked for.
@@ -215,11 +219,22 @@ pub trait HubPort: Send + Sync {
     /// hub when none runs; nothing else does. A route this app does not know leaves the device where it is.
     fn move_to<'a>(&'a self, key: &'a str, to: Route) -> BoxFuture<'a, Result<(), PortError>>;
 
-    /// Takes the level at `level`, ids from the root of its API, of the open device of `key`: the device guards the
-    /// outputs there while signs of life come, and sets them itself once they stop (SCR-10).
+    /// Arms the level at `level`, ids from the root of its API, of the open device of `key`: once the pings stop, the
+    /// device sets the outputs there to the values its API declares (SCR-10).
     #[cfg(not(target_arch = "wasm32"))]
-    fn hold(&self, _key: &str, _level: &[u32]) -> BoxFuture<'static, Result<crate::ww_hub::HeldLevel, HoldRefused>> {
-        Box::pin(core::future::ready(Err(HoldRefused::Unsupported)))
+    fn arm(&self, _key: &str, _level: &[u32]) -> BoxFuture<'static, Result<crate::ww_hub::ArmedLevel, ArmRefused>> {
+        Box::pin(core::future::ready(Err(ArmRefused::Unguarded(ARMS_NOTHING.to_owned()))))
+    }
+
+    /// What the open device of `key` sets the property at `property` to by itself, ids from the root of its API, as that
+    /// API declares it. Asks the device nothing.
+    ///
+    /// # Errors
+    ///
+    /// Why it sets nothing there: no program can arm a level above it.
+    #[cfg(not(target_arch = "wasm32"))]
+    fn own_values(&self, _key: &str, _property: &[u32]) -> Result<crate::ww_hub::OwnValues, String> {
+        Err(ARMS_NOTHING.to_owned())
     }
 
     /// The mount slot at `path`, ids from the root of its API, of the open device of `key`: it follows what is loaded there,

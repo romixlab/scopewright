@@ -121,7 +121,7 @@ pub trait ScriptHost: Send + Sync + 'static {
     /// The role of the device mounted at `at`, and the hub's key of the device it has or had last.
     fn device_at(&self, at: u32) -> Option<(String, Option<String>)>;
 
-    /// What holds the levels of the devices a script writes (SCR-10); `None` where no device guards its outputs.
+    /// What arms the levels of the devices a script writes (SCR-10); `None` where no device guards its outputs.
     fn guards(self: &Arc<Self>) -> Option<Arc<dyn Guards>>;
 
     /// Tells the analyses and decoders of `session` that the text of `script` changed, went, or may run now.

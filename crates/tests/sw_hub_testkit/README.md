@@ -20,3 +20,7 @@ one of its parts by the name alone, as firmware does whose API crate is not publ
 generated server and `ww_device`'s table of armed levels answer, on a thread of its own and with no hub. A test arms and
 disarms a level under a program's name, and moves the clock past a deadline; no real time decides anything.
 `ArmedKind::Silent` is firmware that leaves the property `state` out.
+
+`SupplyHub` is a hub with the simulated bench supply of wire_weaver behind it, whose two channels a program arms. A test
+breaks the line to it, loses its pings, and disarms a channel as a person does. `SupplyKind` is firmware that arms, that
+serves only the holds of before, or neither.

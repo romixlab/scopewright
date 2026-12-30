@@ -11,8 +11,8 @@
 //! - [device_streams]: the streams an open device serves, found by walking its API.
 //! - [device_time]: the time of a device that serves a clock.
 //! - [protection()]: what a device's API says of its outputs without a host; [Lifecycle]: what it did last to protect
-//!   itself, who holds its levels and what a person chose for them; [protected_levels()]: the levels a program can hold
-//!   or arm through `ww_arming::Arming`, and [LevelNow]: who has one now (DEV-38).
+//!   itself, who has its levels armed and what a person chose for them; [protected_levels()]: the levels a program can arm
+//!   through `ww_arming::Arming`, or hold on older firmware, and [LevelNow]: who has one now (DEV-38).
 //! - [Roles]: the session's roles, which device each is bound to, pins, and the project's labels of devices.
 
 mod beside;
@@ -47,12 +47,12 @@ pub use fake::FakeHub;
 pub use kept::{KEPT_INPUTS_MAX, KeptInput, KeptInputs, KeptInputsError};
 pub use levels::{ARMED_MAX, Holder, LevelNow, NotRead, PROTECTED_MAX, ProtectedLevel, SafeOutput, Way};
 pub use lifecycle::{
-    End, LAST_ACTION, LEVELS, LastWords, LevelChange, Lifecycle, OPEN_HOLDS, TimeTextError, Went, ago_words, choose, forget_choices,
-    last_words, level_name, lifecycle_item, time_from, time_in_force, time_text,
+    Ages, End, LAST_ACTION, LEVELS, LastWords, LevelChange, Lifecycle, OPEN_HOLDS, TimeTextError, Went, ago_words, choose, chooses_apart,
+    forget_choices, last_words, level_name, lifecycle_item, time_from, time_in_force, time_text,
 };
 pub use none::NoDevices;
 pub use page::{PageDevice, Spawn, UNKNOWN_PRODUCT};
-pub use port::{FirmwareMismatch, Follower, Found, HoldRefused, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
+pub use port::{ArmRefused, FirmwareMismatch, Follower, Found, HubPort, Listing, MoveRefusal, PortError, Presence, Route, Sound, Sources};
 pub use protection::{Protection, lifecycle_path, protected_levels, protection};
 pub use readings::{InputReadings, ReadingClock, ReadingsError, Sent, StreamItem, StreamReadings, StreamTap, Told};
 pub use roles::{Binding, Bound, LABELS_MAX, ROLES_MAX, Roles, RolesError, Wanted};
@@ -67,7 +67,7 @@ pub use streams::{
     STREAMS_MAX, StreamsError, device_streams, item_type_at, stream_at,
 };
 #[cfg(not(target_arch = "wasm32"))]
-pub use ww_hub::{HeldLevel, HoldEnd, HoldWrite, HubAt, LanStart, LevelHold, NotKept, WwHub};
+pub use ww_hub::{ArmEnd, ArmLost, ArmedLevel, HubAt, LanStart, LevelArming, OwnValue, OwnValues, WwHub};
 
 // The edges of the crate map; each `as _` goes once code names the crate.
 use sw_settings as _;

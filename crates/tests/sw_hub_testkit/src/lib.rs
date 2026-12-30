@@ -52,7 +52,7 @@ pub use network::NetworkDevice;
 pub use old_firmware::{OldDevice, OldNetworkDevice};
 pub use recorded::{RecordedDevice, Recording};
 pub use steered::SteeredNetworkDevice;
-pub use supply::{Output, SupplyHub, SupplyKind, Voltage};
+pub use supply::{End, Ended, Output, SupplyHub, SupplyKind, Voltage};
 /// Finds the API snapshots the devices of this crate leave out, by the lock file of this workspace: no network.
 pub use tests_common::resolver;
 

@@ -12,7 +12,7 @@ Layer `domain`. Written so far:
 - `Roles`, the session's roles: which device each is bound to, pins to a serial, and the project's labels. A device
   without a role gets one on arrival: `pw0` from its API's short name, else `b135b`, `b135b_2` from its board, else its
   product's name with a number.
-- `protected_levels`, the levels a program can hold or arm through `ww_arming::Arming`, with their rule and safe values;
+- `protected_levels`, the levels a program can arm through `ww_arming::Arming`, or hold on older firmware, with their rule and safe values;
   `Lifecycle` follows who has each one, `LevelNow` says it in words. It only reads.
 - `FakeHub` (feature `test-support`), a hub in memory for tests.
 

@@ -21,7 +21,7 @@ tests_common = { workspace = true, features = ["ws"] }
 tokio = { workspace = true, features = ["macros", "net", "rt", "sync"] }
 tokio-tungstenite = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
-wire_weaver_client = { workspace = true, features = ["clock_sync", "in_process", "ws"] }
+wire_weaver_client = { workspace = true, features = ["clock_sync", "hub", "in_process", "ws"] }
 ww_date_time = { workspace = true }
 ww_device = { workspace = true, features = ["arming", "lifecycle"] }
 # the trait a program arms a level through, answered by the generated server

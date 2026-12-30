@@ -4,18 +4,18 @@
 //! The port has a runtime of its own, so its futures run under any executor, a window's included. No hub is started
 //! to list or open a device: only a move into the hub starts one.
 
+mod arm;
 mod device;
-mod hold;
 mod list;
 mod marks;
 
 use crate::client;
 use crate::lock::locked;
-use crate::port::{Follower, HoldRefused, HubPort, Listing, PortError, Route, Sound, Sources};
+use crate::port::{ArmRefused, Follower, HubPort, Listing, PortError, Route, Sound, Sources};
+pub use arm::{ArmEnd, ArmLost, ArmedLevel, LevelArming, OwnValue, OwnValues};
 use core::time::Duration;
 use device::OpenedDevices;
 use futures_lite::future::or;
-pub use hold::{HeldLevel, HoldEnd, HoldWrite, LevelHold, NotKept};
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -230,16 +230,21 @@ impl HubPort for WwHub {
         })
     }
 
-    fn hold(&self, key: &str, level: &[u32]) -> BoxFuture<'static, Result<HeldLevel, HoldRefused>> {
+    fn arm(&self, key: &str, level: &[u32]) -> BoxFuture<'static, Result<ArmedLevel, ArmRefused>> {
         let client = locked(&self.inner.opened).client(key);
         let level = level.to_vec();
         let taken = self.on_runtime(async move {
             Ok(match client {
-                Some(client) => hold::take(client.cmd().clone(), level).await,
-                None => Err(HoldRefused::Refused("the device is not open".to_owned())),
+                Some(client) => arm::take(client.cmd().clone(), level).await,
+                None => Err(ArmRefused::Refused("the device is not open".to_owned())),
             })
         });
-        Box::pin(async move { taken.await.unwrap_or_else(|e| Err(HoldRefused::Refused(e.to_string()))) })
+        Box::pin(async move { taken.await.unwrap_or_else(|e| Err(ArmRefused::Refused(e.to_string()))) })
+    }
+
+    fn own_values(&self, key: &str, property: &[u32]) -> Result<OwnValues, String> {
+        let client = locked(&self.inner.opened).client(key).ok_or("the device is not open")?;
+        arm::own_values(client.cmd(), property)
     }
 
     fn slot(&self, key: &str, path: &[u32]) -> BoxFuture<'static, Result<Arc<dyn MountBackend>, PortError>> {

@@ -131,7 +131,7 @@ impl ArmedDevice {
         self.served.clone()
     }
 
-    /// The program `who` arms `level` for the time of the API's author; the time in force. It gives no sign of life
+    /// The program `who` arms `level` for the time of the API's author; the time in force. It gives no ping
     /// after that.
     ///
     /// # Errors

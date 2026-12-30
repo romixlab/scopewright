@@ -351,7 +351,7 @@ fn calls_as_text(report: &CheckReportOwned, used_as: ScriptUsed, output: &mut Ou
 fn safe_as_text(report: &CheckReportOwned, output: &mut Output<'_>) -> Result<(), ExitError> {
     if !report.safe.is_empty() {
         output.note(
-            "When it ends, Scopewright sets what it wrote of these (if it or the PC dies, only a device that guards its outputs does):",
+            "When it ends, Scopewright sets what it wrote of these (if it or the PC dies, a device that guards its outputs sets its own safe values, not these):",
         )?;
     }
     for safe in report.safe.iter() {

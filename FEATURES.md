@@ -156,7 +156,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-35 Farm of many dongles](features/dev/DEV-35-farm.md): Every dongle as a tile by the computer it sits on, with cut, cycle and update for all or the picked ones.
 - ✅ [DEV-36 Firmware of another version](features/dev/DEV-36-old-firmware.md): A device whose firmware does not match this app says so, with both versions and what to update.
 - ✅ [DEV-37 One device stream for every reader](features/dev/DEV-37-one-device-stream.md): The app opens a device's stream once, however many tiles, levels, recordings and agents read it, and each gets every item.
-- ✅ [DEV-38 What a device does without the app](features/dev/DEV-38-device-protection.md): The card shows what a device did last to protect itself, which program has each level, and sets hold times.
+- ✅ [DEV-38 What a device does without the app](features/dev/DEV-38-device-protection.md): The card shows what a device did last to protect itself, which program has each level, and sets how long it waits for one.
 - 🚧 [DEV-39 Board pictures from KiCad](features/dev/DEV-39-board-pictures.md): A picture of any board from its KiCad file, each pin in the colour of what it carries.
 - 🧪 [DEV-40 Mount slots of a device](features/dev/DEV-40-device-mount-slots.md): An API the device loads in a mount slot shows under its slot and is used as the device's own.
 
@@ -394,7 +394,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 📋 [SCR-5 Scripts converted to Rust or Python](features/scr/SCR-5-scripts-converted-to-rust-or-python.md): A script that keeps to a subset of Rhai is converted to Rust or Python automatically. `later`
 - ✅ [SCR-8 Undo of made tracks after a save](features/scr/SCR-8-undo-of-made-tracks-after-a-save.md): Tracks that a script or an agent made can be undone after the project was saved.
 - ✅ [SCR-9 Safe values of a script](features/scr/SCR-9-safe-values-of-a-script.md): A script declares safe values as data, and the app sets those it wrote however the script ends.
-- ✅ [SCR-10 The device guards the outputs of a script](features/scr/SCR-10-device-guards-outputs.md): The app holds the levels a script writes, so the device sets the script's safe values itself when the app dies.
+- ✅ [SCR-10 The device guards the outputs of a script](features/scr/SCR-10-device-guards-outputs.md): The app arms the levels a script writes; the device sets its own safe values there when the app dies.
 - ✅ [SCR-11 Python reads projects without the app](features/scr/SCR-11-python-reads-projects.md): The Python package `scopewright` opens a project and gives its samples, events, summaries, tables and files.
 - 🚧 [SCR-12 Looks as scripts](features/scr/SCR-12-looks-as-scripts.md): A script of the project says how the items of a track are shown, in its lane and in the card over an item.
 - 🚧 [SCR-13 Scripts on the timeline](features/scr/SCR-13-scripts-on-the-timeline.md): Play starts a script as it crosses its place on the timeline, once the person agreed to what the scripts do.

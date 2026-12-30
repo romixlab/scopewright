@@ -478,8 +478,13 @@ where
 
     // a sound card guards nothing: the port behind knows no such key and says so
     #[cfg(not(target_arch = "wasm32"))]
-    fn hold(&self, key: &str, level: &[u32]) -> BoxFuture<'static, Result<crate::ww_hub::HeldLevel, crate::port::HoldRefused>> {
-        self.shared.inner.hold(key, level)
+    fn arm(&self, key: &str, level: &[u32]) -> BoxFuture<'static, Result<crate::ww_hub::ArmedLevel, crate::port::ArmRefused>> {
+        self.shared.inner.arm(key, level)
+    }
+
+    #[cfg(not(target_arch = "wasm32"))]
+    fn own_values(&self, key: &str, property: &[u32]) -> Result<crate::ww_hub::OwnValues, String> {
+        self.shared.inner.own_values(key, property)
     }
 
     fn slot(&self, key: &str, path: &[u32]) -> BoxFuture<'static, Result<Arc<dyn MountBackend>, PortError>> {
