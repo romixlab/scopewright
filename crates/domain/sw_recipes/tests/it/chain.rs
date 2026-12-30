@@ -103,6 +103,29 @@ fn a_table_with_other_rows_takes_the_place_of_the_one_on_hand() {
     assert!(paths.iter().all(|path| store.path_value(path).is_none()), "undone together");
 }
 
+/// A step that works on bands gets them from the fit before it, and the curves of the fit are kept.
+#[test]
+fn the_bands_of_a_fit_take_the_place_of_the_curve_where_they_come_as_a_table() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    put_table(&store, SAMPLE, &sample(), false);
+    let mut steps = usual();
+    let fit = step("fit", &group("fit", r#"{"bands_table": true}"#));
+    steps
+        .steps
+        .iter_mut()
+        .filter(|step| step.step.as_str() == "fit")
+        .for_each(|step| *step = fit.clone());
+    let came = ran(&store, steps).expect("it runs");
+    let paths = keep(&store, came, RESULT, false).expect("kept");
+    assert_eq!(paths, [RESULT.to_owned(), format!("{RESULT} Fit")]);
+    let has = names(&store, RESULT);
+    assert_eq!(has[..3], ["x", "Place error", "Width"], "the place has the name of the axis: {has:?}");
+    let places = numbers(&store, RESULT, "x");
+    assert!(places.len() == 1 && (places[0] - super::BAND).abs() < 0.5, "{places:?}");
+    assert_eq!(numbers(&store, &paths[1], "y fit").len(), 200);
+}
+
 #[test]
 fn a_step_takes_the_places_of_another_table() {
     let root = tempfile::tempdir().expect("scratch");

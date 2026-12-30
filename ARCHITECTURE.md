@@ -246,6 +246,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_serve`](crates/faces/sw_serve) | faces | The app's ways in on this PC: the sockets for agents over MCP and for programs on the command API, the bridge from stdio, later a session without a window |
 | [`scopewright`](crates/product/scopewright) | product | The Scopewright app: a protocol analyzer and test bench that shows buses, signals, power and packets on one timeline |
 | [`sw_labspec_reader`](crates/product/sw_labspec_reader) | product | The reader of LabSpec files as a module program: the same reader the app has, in a process of its own |
+| [`sw_raman`](crates/product/sw_raman) | product | Steps for Raman spectra as a module program: names of bands, the ratio D/G, tube diameters, a check against silicon, wavelength to shift |
 | [`sw_launch`](crates/product/sw_launch) | product | The launcher of an installed Scopewright: starts the current release of the install, falling back to the last good one |
 | [`sw_scene_ui`](crates/product/sw_scene_ui) | product | What the windows of the app show: their tiles, what each tells of itself, and the pictures and films made of them |
 | [`sw_web`](crates/product/sw_web) | product | The web build's entry: starts the app in a browser page, on the device the page is about |

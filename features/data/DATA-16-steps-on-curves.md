@@ -18,4 +18,7 @@ A step takes a table and settings and gives new tables. The table that went in i
   settled, and warns of a band so wide that it follows it.
 - Done: spikes, cut, resample, smooth, ripple, normalise, find bands, fit bands, band at a known
   place and combine scans, each with units, ranges and a sentence on when it misleads. A fit warns of bands as narrow as a spike or as wide as its region. A fit that finds no band is refused, with the way out in the reason.
+- Done: the columns proposed for a step are those with the names it asks for, then those whose role suits.
+- Done: a fit gives its bands as a table where that is asked for: a row for each with its errors, and how height and area
+  correlate with those of the reference band. In a recipe the table goes on in the place of the curve.
 - Left: bands of a fit tied to each other.

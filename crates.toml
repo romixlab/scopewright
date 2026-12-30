@@ -248,6 +248,7 @@ sw_web = { layer = "product", wasm = true, desc = "The web build's entry: starts
 sw_web_cli = { layer = "product", desc = "Makes the folder of the web build, with a manifest of its files, and serves it to browsers on a local network", deps = ["sw_web_testkit", "sw_hub_testkit"] }
 sw_worker = { layer = "product", desc = "The decoder worker: a process here or on another machine that runs decoders, so a bad packet ends one worker, not the session", deps = ["sw_actors", "sw_api", "sw_commands", "sw_paths", "sw_session_api", "sw_session_host", "sw_sound_testkit", "sw_data", "sw_decode_api", "sw_items", "sw_link", "sw_modules", "sw_readers", "sw_process", "sw_script_process", "sw_script_rhai", "sw_decode_usb_pd", "sw_decode_bq769x2", "sw_decode_dbc"] }
 sw_labspec_reader = { layer = "product", desc = "The reader of LabSpec files as a module program: the same reader the app has, in a process of its own", deps = ["sw_readers"] }
+sw_raman = { layer = "product", desc = "Steps for Raman spectra as a module program: names of bands, the ratio D/G, tube diameters, a check against silicon, wavelength to shift", deps = ["sw_step_run", "sw_steps"] }
 
 # --- tests
 sw_fake_agent = { layer = "tests", tiers = ["ui", "egui"], desc = "A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool", deps = ["sw_actors", "sw_agent", "sw_agent_ui", "sw_panels", "sw_ui_testkit", "sw_serve", "sw_commands", "sw_mcp", "sw_api", "sw_settings", "sw_fake_device"] }
