@@ -1,7 +1,7 @@
 ---
 id: FILE-24
 title: Give back the space of files taken off the timeline
-status: wip
+status: done
 summary: The Storage page and a command say what files taken off the timeline still take, and delete them for good.
 code:
   - crates/contracts/sw_session_api/src/project.rs
@@ -36,6 +36,6 @@ related: [FILE-2, FILE-4, PLAT-8, DATA-11]
 - Done: a crash at any step leaves the old project file or the new one, whole.
 - Done: the page "Storage" of the Settings window lists the files and deletes them after one question. File, Storage…, the
   palette and a click on the size in the bottom bar open it.
-- Open: a project saved from RAM is refused until it is closed and opened again.
+- Done: a project that began in RAM frees its space in the same session, right after its first save.
 - A picture of a deleted comment keeps its bytes, so that undo can bring the comment back whole.
 - Not on the web: a page has no project file to make smaller.

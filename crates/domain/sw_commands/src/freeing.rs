@@ -36,8 +36,6 @@ const DELETING: (&str, u16) = ("writing the project without the files", 500);
 const NOTHING: &str = "no file was taken off the timeline";
 /// Why nothing is deleted when the files are other ones than the caller saw.
 const CHANGED: &str = "the files off the timeline changed: look again";
-/// Why a project saved from RAM keeps its files until it is opened again.
-const REOPEN_FIRST: &str = "close the project and open it again first";
 
 type Reply<T> = Result<T, CallError<SessionError>>;
 
@@ -218,10 +216,6 @@ fn refusal(session: &Session, own: Option<JobId>) -> Option<String> {
     };
     {
         let tapes = session.tapes();
-        // saved from RAM in this session: the store does not write its file again
-        if tapes.captures().spilled_to().is_some() {
-            return Some(REOPEN_FIRST.to_owned());
-        }
         if tapes.recording().is_some() {
             return Some("a recording runs: stop it first".to_owned());
         }

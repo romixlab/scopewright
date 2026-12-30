@@ -110,8 +110,6 @@ impl Project {
             .expect("begun");
         assert_eq!(ended(&bench, job).await, JobStateOwned::Done);
         session.project().save_as(&cx, project_at(&file)).await.expect("saved");
-        let told = session.project().off_timeline(&cx).await.expect("told").refused.expect("refused");
-        assert_eq!(told.as_str(), "close the project and open it again first");
         drop(session);
         let bench = again(bench);
         let session = bench.served.session();
@@ -206,6 +204,44 @@ async fn the_project_gets_smaller_by_what_was_told_and_shows_the_same() {
     let bench = again(bench);
     bench.served.session().open(&Bench::person(), project_at(&file)).await.expect("it opens");
     assert_eq!(content(&bench, stays).await, before, "opened again");
+}
+
+/// A project that began in RAM frees its space in the session that saved it, also when its data had moved to a file of the
+/// app before: what stays is as it was, older steps are undone, and the file opens again.
+#[tokio::test(start_paused = true)]
+async fn a_project_saved_from_ram_frees_its_space_at_once() {
+    for spills_first in [false, true] {
+        let bench = Bench::on_files();
+        let (session, cx) = (bench.served.session(), Bench::person());
+        let file = bench.root.path().join("ram.wwt");
+        let stays = sound(&bench, &noise(&bench, "stays.wav", 1), Some(seconds(0))).await.run;
+        comment(&bench, &cx, "a click here").await;
+        let removed = sound(&bench, &noise(&bench, "removed.wav", 2), Some(seconds(10))).await;
+        session.tapes().remove_file_run(&cx, removed.run).await.expect("removed");
+        if spills_first {
+            session.project().spill(&cx).await.expect("moved out of RAM");
+        }
+        session.project().save_as(&cx, project_at(&file)).await.expect("saved");
+        let before = samples_of(&bench, stays);
+        let size = project_file::bytes(&file);
+
+        let told = session.project().off_timeline(&cx).await.expect("told");
+        assert_eq!(told.refused, None, "spilled first: {spills_first}");
+        assert_eq!(told.count.get(), 1);
+        session.project().delete_off_timeline(&cx, told.list).await.expect("deleted");
+        assert!(project_file::bytes(&file) + LONG <= size, "spilled first: {spills_first}");
+        assert_eq!(samples_of(&bench, stays), before);
+        let undo = next(&bench).undo.expect("the comment");
+        assert_eq!((undo.edit.did.as_str(), undo.over.len()), ("add a comment", 2), "{undo:?}");
+        session.history().undo(&cx).await.expect("the comment");
+        session.history().redo(&cx).await.expect("the comment again");
+        session.project().save(&cx).await.expect("saved after it");
+        drop(session);
+
+        let bench = open_again(bench, &file).await;
+        assert_eq!(samples_of(&bench, stays), before, "opened again");
+        assert_eq!(next(&bench).undo.expect("the comment").edit.did, "add a comment");
+    }
 }
 
 /// What a kill leaves at each step: the old file with a part of the new one beside it, cut anywhere, then the new file.
