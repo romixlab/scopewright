@@ -3,7 +3,7 @@
 //! `set_level` counts as declared.
 //!
 //! The method declares `unprotect`, as it can let a level keep going without a host. A choice that stops the level is
-//! none of that: it stores a hold time within the limit of the API's author, so it counts as `persist` alone and
+//! none of that: it stores a ping time within the limit of the API's author, so it counts as `persist` alone and
 //! follows the grants. A level that keeps going, a value this app does not know, and arguments that cannot be read
 //! count as declared: a person alone may send them.
 

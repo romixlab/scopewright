@@ -134,7 +134,7 @@ pub struct DevicesPanel {
     failed: Option<String>,
     /// The devices a command is on its way to, by the hub's key.
     busy: BTreeSet<String>,
-    /// What each open device did to protect itself, and its hold times (DEV-38).
+    /// What each open device did to protect itself, and its ping times (DEV-38).
     guards: Guards,
 }
 

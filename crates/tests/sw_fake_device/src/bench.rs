@@ -42,7 +42,7 @@ pub trait BenchOutputApi {
     property!(rw enabled: bool);
 }
 
-/// The shortest hold time the bench takes.
+/// The shortest ping time the bench takes.
 const TIME_MIN: HoldTime = HoldTime::new(UNib32(50));
 
 /// How long ago the last action of [action] was.
@@ -286,12 +286,21 @@ impl FakeBench {
         self.state.last.send_replace(last);
     }
 
-    /// `who` holds the level at `level`, and nobody any other.
+    /// `who` has the level at `level`, and nobody any other. As older firmware, it does not tell since when.
     pub fn is_held(&self, level: &[PathId], who: &str) {
+        self.is_taken(level, who, None);
+    }
+
+    /// `who` armed the level at `level` as long as `ago`, and nobody any other.
+    pub fn is_armed(&self, level: &[PathId], who: &str, ago: HoldTime) {
+        self.is_taken(level, who, Some(ago));
+    }
+
+    fn is_taken(&self, level: &[PathId], who: &str, ago: Option<HoldTime>) {
         let time = HoldTime::new(UNib32(2_000));
         self.state
             .holds
-            .send_replace(vec![OpenHoldOwned { level: level.to_vec(), who: who.to_owned(), time, ago: None }]);
+            .send_replace(vec![OpenHoldOwned { level: level.to_vec(), who: who.to_owned(), time, ago }]);
     }
 
     /// Whether its store can be read.
@@ -299,7 +308,7 @@ impl FakeBench {
         self.state.choices.send_modify(|choices| choices.stored = stored);
     }
 
-    /// What counts for `supply[1]` and for `motor`: the hold time chosen and what each does without a host.
+    /// What counts for `supply[1]` and for `motor`: the ping time chosen and what each does without a host.
     pub fn chosen(&self) -> Vec<(Option<HoldTime>, WithoutHost)> {
         self.state.choices.borrow().levels.iter().map(|choice| (choice.time, choice.without_host)).collect()
     }

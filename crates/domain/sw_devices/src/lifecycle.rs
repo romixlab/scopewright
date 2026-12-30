@@ -1,4 +1,4 @@
-//! What a device did to protect itself, who holds its levels, and what a person chose for them (DEV-38): the state
+//! What a device did to protect itself, who has its levels armed, and what a person chose for them (DEV-38): the state
 //! behind the device's card, and its words.
 
 use crate::levels::{ARM_STATE, ARMED_MAX, armed_mounts};
@@ -11,6 +11,7 @@ use sw_tree::typed::{Device, Value};
 use wire_weaver::call::{CallError, Error};
 use wire_weaver::ww_api::prelude::UNib32;
 use ww_arming::ArmState;
+use ww_arming::Steps;
 use ww_lifecycle::{
     ChoiceError, Event, HoldTime, LastActionOwned, LevelChoiceOwned, LevelChoicesOwned, OpenHoldOwned, Outcome, PathId, ValueCount,
     WithoutHost,
@@ -44,12 +45,23 @@ pub struct Lifecycle {
     pub last: Option<LastActionOwned>,
     /// How many last actions came, so one that reads as the one before is still new.
     pub actions: Count<Item, u32>,
-    /// Who holds which level now.
+    /// Who has which level now: a held one, and an armed one too where the device tells of its levels in one place.
     pub holds: Option<Vec<OpenHoldOwned>>,
     /// What counts for each level.
     pub choices: Option<LevelChoicesOwned>,
     /// Who has each level that is armed through `ww_arming::Arming`, by the name of its `state`, at most [ARMED_MAX].
     pub armed: BTreeMap<String, ArmState>,
+    /// How many values came of each property that tells an age, by its name: of the open holds and of each `state`. One that
+    /// reads as the one before is still new, and its age counts from there.
+    pub came: BTreeMap<String, Count<Item, u32>>,
+}
+
+/// How long ago the last value of each property came, by its name: what the device tells of an age counts on from there.
+pub type Ages = BTreeMap<String, Millis<u64>>;
+
+/// The age `ago` a device told, `since` that came.
+pub(crate) fn aged(ago: HoldTime, since: Millis<u64>) -> Millis<u64> {
+    since.saturating_add(Millis::new(u64::from(ago.get().0)))
 }
 
 impl Model for Lifecycle {
@@ -65,16 +77,21 @@ impl Model for Lifecycle {
     }
 
     fn take(&mut self, value: &Value) -> Result<(), Error> {
+        let is_known = |lifecycle: &Self| lifecycle.armed.contains_key(&value.name) || lifecycle.armed.len() < ARMED_MAX;
         let name = value.name.rsplit('.').next().unwrap_or_default();
         match name {
             LAST_ACTION => {
                 self.last = Some(value.read()?);
                 self.actions = Count::new(self.actions.get().wrapping_add(1));
             }
-            OPEN_HOLDS => self.holds = Some(value.read()?),
+            OPEN_HOLDS => {
+                self.holds = Some(value.read()?);
+                self.counts(&value.name);
+            }
             LEVELS => self.choices = Some(value.read()?),
-            ARM_STATE if self.armed.contains_key(&value.name) || self.armed.len() < ARMED_MAX => {
+            ARM_STATE if is_known(self) => {
                 self.armed.insert(value.name.clone(), value.read()?);
+                self.counts(&value.name);
             }
             _ => {}
         }
@@ -82,12 +99,20 @@ impl Model for Lifecycle {
     }
 }
 
+impl Lifecycle {
+    /// Notes that a value of the property `name` came.
+    fn counts(&mut self, name: &str) {
+        let came = self.came.entry(name.to_owned()).or_default();
+        *came = Count::new(came.get().wrapping_add(1));
+    }
+}
+
 /// One change of what a person chose for a level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum LevelChange {
-    /// The hold time; `None` for the device's own.
+    /// How long the device waits for a ping; `None` for the device's own time.
     Time(Option<HoldTime>),
-    /// What the level does once its holder is lost.
+    /// What the level does once its program is lost.
     WithoutHost(WithoutHost),
 }
 
@@ -205,20 +230,17 @@ pub fn last_words(last: &LastActionOwned, since: Millis<u64>, model: &ApiBundleO
         went: Went::of(outcome),
         why: Some(*event),
         who: who.clone(),
+        steps: match outcome {
+            Outcome::StepFailed => Steps::Failed,
+            Outcome::StepLate => Steps::Late,
+            _ => Steps::Fine,
+        },
         failed: *failed,
     };
-    let went_wrong = match outcome {
-        Outcome::StepFailed => " A step on the way failed.",
-        Outcome::StepLate => " Its steps took longer than they may.",
-        _ => "",
-    };
-    let age = since.saturating_add(Millis::new(u64::from(ago.get().0)));
-    let mut words = end.words(&capital(&level_name(model, level)), Some(age), went_wrong);
-    words.is_trouble |= !went_wrong.is_empty();
-    words
+    end.words(&capital(&level_name(model, level)), Some(aged(*ago, since)))
 }
 
-/// How the hold or the arming of a level ended.
+/// How the arming of a level ended, or its hold on older firmware.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct End {
     /// What the outputs of the level did.
@@ -227,6 +249,8 @@ pub struct End {
     pub why: Option<Event>,
     /// The program that had the level; empty when none had, or it gave no name.
     pub who: String,
+    /// What came of the steps before the safe values, such as a ramp down.
+    pub steps: Steps,
     /// How many safe values the device could not write.
     pub failed: ValueCount,
 }
@@ -265,25 +289,35 @@ impl Went {
 }
 
 impl End {
-    /// The end of `subject`, `age` ago where the device tells it, `beside` said before the values not written.
-    pub(crate) fn words(&self, subject: &str, age: Option<Millis<u64>>, beside: &str) -> LastWords {
+    /// The end of `subject`, `age` ago where the device tells it.
+    pub(crate) fn words(&self, subject: &str, age: Option<Millis<u64>>) -> LastWords {
         let begun = if self.went == Went::Acting { ", begun" } else { "" };
         let when = age.map(|age| format!("{begun} {}", ago_words(age))).unwrap_or_default();
         let why = self.why.map(|why| format!(": {}", event_words(&why, &self.who))).unwrap_or_default();
-        let failed = self.failed.get().0;
-        let text = format!("{subject} {}{when}{why}.{beside}{}", self.went.words(), unwritten_words(failed));
-        LastWords { text, is_trouble: failed > 0 }
+        let (steps, failed) = (steps_words(self.steps), self.failed.get().0);
+        let text = format!("{subject} {}{when}{why}.{steps}{}", self.went.words(), unwritten_words(failed));
+        LastWords { text, is_trouble: failed > 0 || self.steps != Steps::Fine }
     }
 }
 
-/// Why a level acted, `who` having held it.
+/// What went wrong with the steps before the safe values, if anything did.
+fn steps_words(steps: Steps) -> &'static str {
+    match steps {
+        Steps::Fine => "",
+        Steps::Failed => " A step on the way failed.",
+        Steps::Late => " Its steps took longer than they may.",
+        _ => " Its steps ended in a way this app is too old to name.",
+    }
+}
+
+/// Why a level acted, `who` having had it.
 fn event_words(event: &Event, who: &str) -> String {
-    let who = if who.is_empty() { "the program that held it" } else { who };
+    let who = if who.is_empty() { "the program that had it" } else { who };
     match event {
-        Event::Closed => format!("{who} ended its hold"),
+        Event::Closed => format!("{who} disarmed it"),
         Event::Lost => format!("{who} was lost"),
-        Event::TimeOver => format!("{who} gave no sign of life in time"),
-        Event::Stopped => format!("somebody else ended it for {who}"),
+        Event::TimeOver => format!("{who} gave no ping in time"),
+        Event::Stopped => format!("a person disarmed it, not {who}"),
         Event::Left => format!("{who} left it so"),
         Event::GoingDown => "the device was going down".to_owned(),
         Event::Start => "the device started".to_owned(),
@@ -330,7 +364,7 @@ pub fn time_text(time: HoldTime) -> String {
     }
 }
 
-/// Why a typed hold time is none.
+/// Why a typed ping time is none.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub enum TimeTextError {
     /// No unit follows the number.
@@ -343,14 +377,14 @@ impl fmt::Display for TimeTextError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
             Self::NoUnit(text) => write!(f, "\"{text}\" has no unit: type 500 ms or 2 s"),
-            Self::NotATime(text) => write!(f, "\"{text}\" is no hold time: type 500 ms or 2 s, to the millisecond"),
+            Self::NotATime(text) => write!(f, "\"{text}\" is no time: type 500 ms or 2 s, to the millisecond"),
         }
     }
 }
 
 impl core::error::Error for TimeTextError {}
 
-/// The hold time a person typed as `text`: "500 ms", "1.5 s". The device alone says whether it takes it.
+/// The ping time a person typed as `text`: "500 ms", "1.5 s". The device alone says whether it takes it.
 ///
 /// # Errors
 ///
@@ -385,7 +419,7 @@ fn whole(digits: &str) -> Option<u32> {
     is_number.then(|| digits.parse().ok()).flatten()
 }
 
-/// The hold time in force for `choice`: the person's, or else the device's own.
+/// The ping time in force for `choice`: the person's, or else the device's own.
 pub fn time_in_force(choice: &LevelChoiceOwned) -> HoldTime {
     choice.time.unwrap_or(choice.time_default)
 }
@@ -430,7 +464,7 @@ mod tests {
         let kept = action((Event::Lost, &supply), "", Outcome::Kept);
         assert_eq!(
             words(&kept).text,
-            "supply[1] kept its outputs as they were 3 min ago: the program that held it was lost."
+            "supply[1] kept its outputs as they were 3 min ago: the program that had it was lost."
         );
         let whole = action((Event::GoingDown, &[]), "", Outcome::Done);
         assert_eq!(words(&whole).text, "The whole device went to its safe state 3 min ago: the device was going down.");
@@ -494,5 +528,9 @@ mod tests {
         assert_eq!((&state.holds, &state.choices), (&None, &None));
         state.take(&value).expect("it is read");
         assert_eq!(state.actions, Count::new(2), "the same again is a new one");
+        let holds = Value::of("lifecycle.open_holds", None, &Vec::<OpenHoldOwned>::new()).expect("it encodes");
+        state.take(&holds).expect("it is read");
+        state.take(&holds).expect("it is read");
+        assert_eq!(state.came.get("lifecycle.open_holds"), Some(&Count::new(2)), "its age starts again");
     }
 }

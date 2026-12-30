@@ -26,10 +26,13 @@ related: [DEV-1, DEV-34, SCR-10, AI-3]
   nothing has no mark. The tooltip names the outputs without a declaration.
 - A device that serves `ww_lifecycle::LifecycleInfo` tells its last action, also one from before the app started. The
   device counts how long ago it was. The open holds and the choices are optional groups: the card shows what there is.
-- A device protects a level in one of two ways: a program holds it through the protocol, or arms it through the trait
-  `ww_arming::Arming` mounted in the level. The card finds both in the device's API and says the same of both. For an
-  armed level it shows whether a program is required, the time, who has it, how the last arming ended, how many safe
-  values failed, and under a fold the safe values with their events.
+- A program arms a level through the trait `ww_arming::Arming` mounted in it; on older firmware it holds the level
+  through the protocol. The card finds both in the device's API and says "armed" of both. It shows whether a program is
+  required, the ping time, who has the level and since when, how the last arming ended and how long ago, how many safe
+  values failed, and under a fold the safe values with their events. A level told both ways shows once.
+- No ping in time, a program that is lost and a person who disarmed it are three reasons. Firmware of `ww_lifecycle`
+  w1.0 tells one word for all three and no time since when: the card then leaves the time out. A step that failed or
+  took too long asks for a look, as a safe value that was not written does.
 - The trait's `state` is optional. Where the firmware leaves it out, the card says that the device does not tell who has
   the level, and never that no program has it. A state or an end of newer firmware shows as not known.
 - At most 64 armed levels of a device are followed, each changing at most ten times a second. The app only reads: it

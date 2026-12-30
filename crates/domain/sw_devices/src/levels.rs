@@ -1,17 +1,18 @@
 //! The levels of a device that a program has to watch (DEV-38): what the device's API declares for each, and who has it
-//! now. A program holds such a level through the protocol, or arms it through the trait `ww_arming::Arming`; a device
-//! uses one of the two ways, and both read the same here.
+//! now. A program arms such a level through the trait `ww_arming::Arming`; on older firmware it holds it through the
+//! protocol. Both read the same here, as armed.
 //!
 //! Nothing here can arm, ping or disarm a level, and the id of an arming is in nothing the device tells.
 
-use crate::lifecycle::{End, LastWords, Lifecycle, Went, capital, level_name, time_text};
+use crate::lifecycle::{Ages, End, LastWords, Lifecycle, OPEN_HOLDS, Went, aged, ago_words, capital, level_name, time_text};
 use core::fmt::Write as _;
 use sw_tree::Path;
 use sw_tree::typed::Device;
 use wire_weaver::call::Error;
-use ww_arming::{ArmState, EndRecord, Ended};
+use ww_arming::{ArmState, EndRecord, Ended, Steps};
 use ww_lifecycle::{Event, HoldTime, OpenHoldOwned, PathId};
 use ww_self::{ApiBundleOwned, HoldDecl, SafeDeclOwned, SafeEvent};
+use ww_si::Millis;
 
 /// The property of `ww_arming::Arming` with who has the level, which a device may leave out.
 pub(crate) const ARM_STATE: &str = "state";
@@ -31,7 +32,7 @@ pub struct ProtectedLevel {
     pub way: Way,
     /// The device moves nothing on it without a program.
     pub is_required: bool,
-    /// How long the device waits for a sign of life of the program, when it asks for no other time.
+    /// How long the device waits for a ping of the program, when it asks for no other time.
     pub time: HoldTime,
     /// The longest time a program may ask for.
     pub time_max: HoldTime,
@@ -141,7 +142,7 @@ impl ProtectedLevel {
         };
         let time = time_text(self.time);
         // writing into a String cannot fail
-        write!(about, "Without a sign of life of the program for {time} the outputs go to their safe values").ok();
+        write!(about, "Without a ping of the program for {time} the outputs go to their safe values").ok();
         if self.time_max.get().0 > self.time.get().0 {
             write!(about, "; a program may ask for up to {}", time_text(self.time_max)).ok();
         }
@@ -175,35 +176,43 @@ pub struct NotRead<'a> {
     pub failed: Option<&'a str>,
 }
 
-/// One level now: the same answer for a level that is held and for one that is armed.
+/// One level now: the same answer for a level that is armed and for one that is held.
 #[derive(Debug, Clone, PartialEq)]
 pub struct LevelNow<'a> {
     /// Its name: `axis[1]`; `axis[]` where its elements are not known.
     pub name: String,
     /// Who has it.
     pub holder: Holder,
-    /// How long the device waits for a sign of life, where it tells what this program asked for.
+    /// How long the device waits for a ping, where it tells what this program asked for.
     pub time: Option<HoldTime>,
-    /// How the last hold or arming ended, where the device tells it for this level.
+    /// How long ago the program took it, or else how long ago the last one lost it, where the device tells that.
+    pub ago: Option<Millis<u64>>,
+    /// How the last arming or hold ended, where the device tells it for this level.
     pub end: Option<End>,
     /// What the device's API declares for it.
     pub level: Option<&'a ProtectedLevel>,
 }
 
-impl LevelNow<'_> {
-    /// Who has it, and how that ended last: `motor is held by ramp test, 2 s`.
+impl<'a> LevelNow<'a> {
+    /// The level `name`, of which `holder` is all there is to say.
+    fn plain(name: String, holder: Holder, level: Option<&'a ProtectedLevel>) -> Self {
+        Self { name, holder, time: None, ago: None, end: None, level }
+    }
+
+    /// Who has it, since when, and how that ended last: `motor is armed by ramp test, taken 3 min ago, time 2 s`.
     pub fn words(&self) -> LastWords {
         let name = &self.name;
         let text = match &self.holder {
             Holder::Program(who) => {
                 let who = if who.is_empty() { "a program without a name" } else { who };
-                let time = self.time.map(|time| format!(", {}", time_text(time))).unwrap_or_default();
-                format!("{} is held by {who}{time}", capital(name))
+                let since = self.ago.map(|ago| format!(", taken {}", ago_words(ago))).unwrap_or_default();
+                let time = self.time.map(|time| format!(", time {}", time_text(time))).unwrap_or_default();
+                format!("{} is armed by {who}{since}{time}", capital(name))
             }
-            Holder::NotTold => format!("The device does not tell who holds {name}."),
-            Holder::NotRead => format!("Who holds {name} is not read yet."),
-            Holder::Failed(why) => format!("Who holds {name} is not known: {why}"),
-            Holder::TooNew => format!("Who holds {name} is not known: this app is too old for what the device says."),
+            Holder::NotTold => format!("The device does not tell who has {name} armed."),
+            Holder::NotRead => format!("Who has {name} armed is not read yet."),
+            Holder::Failed(why) => format!("Who has {name} armed is not known: {why}"),
+            Holder::TooNew => format!("Who has {name} armed is not known: this app is too old for what the device says."),
             Holder::Nobody => return self.nobody(),
         };
         LastWords { text, is_trouble: false }
@@ -211,10 +220,10 @@ impl LevelNow<'_> {
 
     /// The words of a level that no program has.
     fn nobody(&self) -> LastWords {
-        let mut text = format!("No program holds {}.", self.name);
+        let mut text = format!("No program has {} armed.", self.name);
         // after a start that went as declared there is nothing to tell
         let told = self.end.as_ref().filter(|end| !end.is_plain_start());
-        let end = told.map(|end| end.words("It", None, ""));
+        let end = told.map(|end| end.words("It", self.ago));
         if let Some(end) = &end {
             text.push(' ');
             text.push_str(&end.text);
@@ -233,76 +242,91 @@ impl End {
             (false, Some(_), false) => Went::Acting,
             (false, Some(_), true) => Went::Safe,
         };
-        Self { went, why, who: by.to_owned(), failed: end.failed }
+        Self {
+            went,
+            why,
+            who: by.to_owned(),
+            steps: end.steps,
+            failed: end.failed,
+        }
     }
 
     /// Whether the device started and wrote every value it was to write then.
     fn is_plain_start(&self) -> bool {
-        self.why == Some(Event::Start) && self.went == Went::Safe && self.failed.get().0 == 0
+        let is_whole = self.steps == Steps::Fine && self.failed.get().0 == 0;
+        self.why == Some(Event::Start) && self.went == Went::Safe && is_whole
     }
 }
 
 impl Lifecycle {
-    /// Who has which of `levels`: every open hold, and every level that is armed through `ww_arming::Arming`, held or
-    /// not. `not_read` says what could not be read.
-    pub fn levels_now<'a>(&self, levels: &'a [ProtectedLevel], model: &ApiBundleOwned, not_read: &NotRead<'_>) -> Vec<LevelNow<'a>> {
-        let holds = self.holds.iter().flatten().map(|hold| open_hold(hold, levels, model));
-        let armed = levels.iter().flat_map(|level| self.armed_now(level, model, not_read));
-        holds.chain(armed).collect()
+    /// Who has which of `levels`: every open hold, and every level a program can arm through `ww_arming::Arming`, armed or
+    /// not. `not_read` says what could not be read, `ages` how long ago each value came.
+    pub fn levels_now<'a>(
+        &self,
+        levels: &'a [ProtectedLevel],
+        model: &ApiBundleOwned,
+        not_read: &NotRead<'_>,
+        ages: &Ages,
+    ) -> Vec<LevelNow<'a>> {
+        let since = ages.iter().find(|(name, _)| name.rsplit('.').next() == Some(OPEN_HOLDS));
+        let since = since.map_or(Millis::new(0), |(_, since)| *since);
+        let holds = self.holds.iter().flatten().map(|hold| open_hold(hold, since, levels, model));
+        // the device lists an armed level there too: its own state says more
+        let holds: Vec<_> = holds.filter(|now| !now.level.is_some_and(tells_itself)).collect();
+        let is_listed = |level: &ProtectedLevel| holds.iter().any(|now| now.level == Some(level));
+        let armed = levels.iter().filter(|level| !is_listed(level));
+        let armed: Vec<_> = armed.flat_map(|level| self.armed_now(level, model, not_read, ages)).collect();
+        holds.into_iter().chain(armed).collect()
     }
 
-    /// The elements of `level`, or the level itself, where it is armed through the trait; none for one that is held.
-    fn armed_now<'a>(&self, level: &'a ProtectedLevel, model: &ApiBundleOwned, not_read: &NotRead<'_>) -> Vec<LevelNow<'a>> {
+    /// The elements of `level`, or the level itself, where it is armed through the trait; none for one that is held. It is
+    /// not among the open holds, so a device that tells those has nobody there.
+    fn armed_now<'a>(&self, level: &'a ProtectedLevel, model: &ApiBundleOwned, not_read: &NotRead<'_>, ages: &Ages) -> Vec<LevelNow<'a>> {
         let Way::Arming { mount, tells, .. } = &level.way else {
             return Vec::new();
         };
         if !tells {
-            return vec![unknown(level, Holder::NotTold)];
+            let holder = if self.holds.is_some() { Holder::Nobody } else { Holder::NotTold };
+            return vec![LevelNow::plain(level.name().to_owned(), holder, Some(level))];
         }
+        // the name of a level that is the whole device is empty
+        let named = |at: &Path| at.named(model).ok().filter(|name| !name.is_empty());
+        let name_of = |at: &Path| named(at).unwrap_or_else(|| level.name().to_owned());
         let states = self.armed.iter().filter_map(|(name, state)| {
-            let (holder, time, end) = told(state);
-            element(name, mount, model).map(|at| (at, holder, time, end))
+            let since = ages.get(name).copied().unwrap_or(Millis::new(0));
+            let at = element(name, mount, model)?;
+            let now = told(name_of(&at), state, since, Some(level));
+            Some((at, now))
         });
         let missing = not_read.missing.iter().filter(|(name, _)| !self.armed.contains_key(*name));
         let missing = missing.filter_map(|(name, why)| {
             let at = element(name, mount, model)?;
-            Some((at, Holder::Failed((*why).to_owned()), None, None))
+            let now = LevelNow::plain(name_of(&at), Holder::Failed((*why).to_owned()), Some(level));
+            Some((at, now))
         });
         let mut found: Vec<_> = states.chain(missing).collect();
         if found.is_empty() {
             let holder = not_read.failed.map_or(Holder::NotRead, |why| Holder::Failed(why.to_owned()));
-            return vec![unknown(level, holder)];
+            return vec![LevelNow::plain(level.name().to_owned(), holder, Some(level))];
         }
-        found.sort_by_key(|(at, ..)| at.wire());
-        let named = found.into_iter().map(|(at, holder, time, end)| {
-            let name = at.named(model).ok().filter(|name| !name.is_empty());
-            let name = name.unwrap_or_else(|| level.name().to_owned());
-            LevelNow { name, holder, time, end, level: Some(level) }
-        });
-        named.collect()
+        found.sort_by_key(|(at, _)| at.wire());
+        found.into_iter().map(|(_, now)| now).collect()
     }
 }
 
-/// `level`, of which `holder` is all there is to say.
-fn unknown(level: &ProtectedLevel, holder: Holder) -> LevelNow<'_> {
-    LevelNow {
-        name: level.name().to_owned(),
-        holder,
-        time: None,
-        end: None,
-        level: Some(level),
-    }
+/// Whether the device tells who has `level` through the trait mounted in it.
+fn tells_itself(level: &ProtectedLevel) -> bool {
+    matches!(level.way, Way::Arming { tells: true, .. })
 }
 
-/// The open hold `hold` as its level now.
-fn open_hold<'a>(hold: &OpenHoldOwned, levels: &'a [ProtectedLevel], model: &ApiBundleOwned) -> LevelNow<'a> {
+/// The open hold `hold`, `since` it came, as its level now.
+fn open_hold<'a>(hold: &OpenHoldOwned, since: Millis<u64>, levels: &'a [ProtectedLevel], model: &ApiBundleOwned) -> LevelNow<'a> {
     let ids = item_ids(&hold.level, model);
+    let level = levels.iter().find(|level| ids.as_ref() == Some(&level.ids.ids()));
     LevelNow {
-        name: level_name(model, &hold.level),
-        holder: Holder::Program(hold.who.clone()),
         time: Some(hold.time),
-        end: None,
-        level: levels.iter().find(|level| level.way == Way::Hold && ids.as_ref() == Some(&level.ids.ids())),
+        ago: hold.ago.map(|ago| aged(ago, since)),
+        ..LevelNow::plain(level_name(model, &hold.level), Holder::Program(hold.who.clone()), level)
     }
 }
 
@@ -335,13 +359,21 @@ const fn event_of(why: Ended) -> Option<Event> {
     }
 }
 
-/// What `state` says: who has the level, how long the device waits for a ping, and how the last arming ended.
-fn told(state: &ArmState) -> (Holder, Option<HoldTime>, Option<End>) {
+/// The level `name` as its `state` says, `since` that came: who has it and since when, or how the last arming ended.
+fn told<'a>(name: String, state: &ArmState, since: Millis<u64>, level: Option<&'a ProtectedLevel>) -> LevelNow<'a> {
     match state {
-        ArmState::Free => (Holder::Nobody, None, None),
-        ArmState::Armed { by, time, ago: _ } => (Holder::Program(by.as_str().to_owned()), Some(*time), None),
-        ArmState::Ended { by, ago: _, end } => (Holder::Nobody, None, Some(End::of_arming(by.as_str(), end))),
-        _ => (Holder::TooNew, None, None),
+        ArmState::Free => LevelNow::plain(name, Holder::Nobody, level),
+        ArmState::Armed { by, time, ago } => LevelNow {
+            time: Some(*time),
+            ago: Some(aged(*ago, since)),
+            ..LevelNow::plain(name, Holder::Program(by.as_str().to_owned()), level)
+        },
+        ArmState::Ended { by, ago, end } => LevelNow {
+            ago: Some(aged(*ago, since)),
+            end: Some(End::of_arming(by.as_str(), end)),
+            ..LevelNow::plain(name, Holder::Nobody, level)
+        },
+        _ => LevelNow::plain(name, Holder::TooNew, level),
     }
 }
 
@@ -387,7 +419,6 @@ mod tests {
     use sw_fake_device::FakeBench;
     use wire_weaver::by_path::ByPath as _;
     use wire_weaver::shrink_wrap::{ArrayString, UNib32};
-    use ww_arming::Steps;
     use ww_lifecycle::ValueCount;
 
     fn by(who: &str) -> ArrayString<{ ww_arming::NAME_LEN_MAX }> {
@@ -396,8 +427,7 @@ mod tests {
 
     /// `motor` in the state `state`, in words.
     fn words(state: &ArmState) -> LastWords {
-        let (holder, time, end) = told(state);
-        LevelNow { name: "motor".to_owned(), holder, time, end, level: None }.words()
+        told("motor".to_owned(), state, Millis::new(0), None).words()
     }
 
     /// The level `who` had until `end`, a moment ago.
@@ -429,37 +459,37 @@ mod tests {
 
     #[test]
     fn a_state_reads_as_who_has_the_level() {
-        assert_eq!(words(&ArmState::Free).text, "No program holds motor.");
-        assert_eq!(words(&armed("ramp")).text, "motor is held by ramp, 2 s");
-        assert_eq!(words(&armed("")).text, "motor is held by a program without a name, 2 s");
+        assert_eq!(words(&ArmState::Free).text, "No program has motor armed.");
+        assert_eq!(words(&armed("ramp")).text, "motor is armed by ramp, taken just now, time 2 s");
+        assert_eq!(words(&armed("")).text, "motor is armed by a program without a name, taken just now, time 2 s");
     }
 
     #[test]
     fn an_end_says_how_far_the_device_is_and_why() {
         assert_eq!(
             ended("ramp", Ended::Lost, false).text,
-            "No program holds motor. It is on its way to its safe state: ramp was lost."
+            "No program has motor armed. It is on its way to its safe state, begun just now: ramp was lost."
         );
         assert_eq!(
             ended("", Ended::GoingDown, true).text,
-            "No program holds motor. It went to its safe state: the device was going down."
+            "No program has motor armed. It went to its safe state just now: the device was going down."
         );
-        assert_eq!(ended("", Ended::Start, true).text, "No program holds motor.", "a start as declared");
+        assert_eq!(ended("", Ended::Start, true).text, "No program has motor armed.", "a start as declared");
         for (why, words) in [
-            (Ended::TimeOver, "ramp gave no sign of life in time"),
-            (Ended::Stopped, "somebody else ended it for ramp"),
+            (Ended::TimeOver, "ramp gave no ping in time"),
+            (Ended::Stopped, "a person disarmed it, not ramp"),
         ] {
-            let told = format!("No program holds motor. It went to its safe state: {words}.");
+            let told = format!("No program has motor armed. It went to its safe state just now: {words}.");
             assert_eq!(ended("ramp", why, true).text, told);
         }
     }
 
     #[test]
     fn outputs_that_stayed_on_are_never_called_safe() {
-        let kept = "No program holds motor. It kept its outputs as they were: ";
+        let kept = "No program has motor armed. It kept its outputs as they were just now: ";
         assert_eq!(ended("ramp", Ended::Left, true).text, format!("{kept}ramp left it so."));
         let chosen = EndRecord { kept: true, ..record(Ended::TimeOver, true) };
-        assert_eq!(words(&over("ramp", chosen)).text, format!("{kept}ramp gave no sign of life in time."));
+        assert_eq!(words(&over("ramp", chosen)).text, format!("{kept}ramp gave no ping in time."));
     }
 
     #[test]
@@ -469,27 +499,49 @@ mod tests {
         assert!(told.is_trouble);
         assert_eq!(
             told.text,
-            "No program holds motor. It went to its safe state: the device started. 1 safe value could not be written."
+            "No program has motor armed. It went to its safe state just now: the device started. 1 safe value could not be written."
         );
     }
 
     #[test]
+    fn an_age_counts_on_from_when_it_came() {
+        let since = |state: &ArmState| told("motor".to_owned(), state, Millis::new(180_000), None).words().text;
+        assert_eq!(since(&armed("ramp")), "motor is armed by ramp, taken 3 min ago, time 2 s");
+        assert_eq!(
+            since(&over("ramp", record(Ended::Stopped, true))),
+            "No program has motor armed. It went to its safe state 3 min ago: a person disarmed it, not ramp."
+        );
+    }
+
+    #[test]
+    fn steps_that_went_wrong_are_trouble() {
+        for (steps, said) in [
+            (Steps::Failed, "A step on the way failed."),
+            (Steps::Late, "Its steps took longer than they may."),
+        ] {
+            let told = words(&over("ramp", EndRecord { steps, ..record(Ended::Closed, true) }));
+            assert!(told.is_trouble, "{steps:?}");
+            assert!(told.text.ends_with(&format!("ramp disarmed it. {said}")), "{}", told.text);
+        }
+        let start = words(&over("", EndRecord { steps: Steps::Late, ..record(Ended::Start, true) }));
+        assert!(start.is_trouble, "a start with it is told");
+    }
+
+    #[test]
     fn what_newer_firmware_says_is_not_known() {
-        let newer = LevelNow {
-            name: "motor".to_owned(),
-            holder: Holder::TooNew,
-            time: None,
-            end: None,
-            level: None,
-        };
-        assert_eq!(newer.words().text, "Who holds motor is not known: this app is too old for what the device says.");
+        let newer = LevelNow::plain("motor".to_owned(), Holder::TooNew, None);
+        assert_eq!(
+            newer.words().text,
+            "Who has motor armed is not known: this app is too old for what the device says."
+        );
         let end = End {
             went: Went::Unknown,
             why: None,
             who: "ramp".to_owned(),
+            steps: Steps::Fine,
             failed: ValueCount::new(UNib32(0)),
         };
-        assert_eq!(end.words("It", None, "").text, "It did something this app is too old to name.");
+        assert_eq!(end.words("It", None).text, "It did something this app is too old to name.");
     }
 
     #[test]
@@ -508,9 +560,9 @@ mod tests {
             ago: None,
         };
         let state = Lifecycle { holds: Some(vec![hold]), ..Lifecycle::default() };
-        let now = state.levels_now(&levels, &model, &NotRead::default());
+        let now = state.levels_now(&levels, &model, &NotRead::default(), &Ages::new());
         assert_eq!(now.len(), 1, "the open hold alone");
-        assert_eq!(now[0].words().text, "supply[1] is held by ramp, 2 s");
+        assert_eq!(now[0].words().text, "supply[1] is armed by ramp, time 2 s", "it does not tell since when");
         assert_eq!(now[0].level.map(ProtectedLevel::name), Some("supply[]"));
     }
 }

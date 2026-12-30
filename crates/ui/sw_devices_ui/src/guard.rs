@@ -1,7 +1,7 @@
 //! What a device does without the app, on its card (DEV-38): whether its outputs go to safe values by themselves, what
-//! it did last, who holds its levels, and the hold time and the choice of each level.
+//! it did last, who has its levels armed, and the ping time and the choice of each level.
 //!
-//! A choice is a call of the device's own `set_level` through the gate, as an agent's is. The device decides: its
+//! A choice is a call of the device's own methods through the gate, as an agent's is. The device decides: its
 //! refusal shows at the control and under the levels.
 
 use crate::model::Shown;
@@ -11,7 +11,7 @@ use std::sync::Arc;
 use sw_api::sw_api_types::RoleOwned;
 use sw_device_panels::{DevicePanel, PanelApi, Place};
 use sw_devices::{
-    ARMED_MAX, Holder, LEVELS, LastWords, LevelChange, LevelNow, Lifecycle, NotRead, ProtectedLevel, Protection, Way, choose,
+    ARMED_MAX, Ages, Holder, LEVELS, LastWords, LevelChange, LevelNow, Lifecycle, NotRead, ProtectedLevel, Protection, Way, choose,
     forget_choices, last_words, level_name, lifecycle_item, time_from, time_in_force, time_text,
 };
 use sw_panels::{Failed, window_time};
@@ -31,7 +31,7 @@ const CHOOSE: &str = "lifecycle.set_level";
 const FORGET: &str = "lifecycle.reset_levels";
 /// Most levels with a choice, and most with a program, shown on a card; the rest is under a fold.
 const SHOWN_MAX: usize = 4;
-/// The width of a hold time's field.
+/// The width of a ping time's field.
 const TIME_WIDTH_POINTS: f32 = 72.0;
 /// The width of a level's name.
 const NAME_WIDTH_POINTS: f32 = 110.0;
@@ -49,7 +49,7 @@ pub(crate) struct Says {
     pub(crate) protection: Protection,
     /// Where it tells what it did; `None` for a device that does not.
     pub(crate) lifecycle: Option<String>,
-    /// The levels a program can hold or arm.
+    /// The levels a program can arm, or hold on older firmware.
     pub(crate) levels: Vec<ProtectedLevel>,
     pub(crate) role: RoleOwned,
     pub(crate) model: Arc<ApiBundleOwned>,
@@ -82,8 +82,8 @@ pub(crate) fn mark(ui: &mut Ui, protection: &Protection) {
         Protection::NotNeeded => return,
         Protection::Declared => (
             "can protect itself",
-            "Its firmware says what each output does when the program that holds it is gone. A program asks for a hold, or \
-             the firmware requires one"
+            "Its firmware says what each output does when the program that armed it is gone. A program arms it to have that, \
+             or because the firmware requires it"
                 .to_owned(),
         ),
         Protection::Partly(open) => ("partly protected", unsaid("Its firmware does not say what these do when the program is gone", open)),
@@ -142,7 +142,7 @@ impl Guards {
 /// A control of a level.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 enum Part {
-    /// The field of the hold time.
+    /// The field of the ping time.
     Time,
     /// The button that goes back to the device's own time.
     OwnTime,
@@ -153,7 +153,7 @@ enum Part {
 /// What the person asked for, and at which control.
 enum Ask {
     Change(Vec<PathId>, Part, LevelChange),
-    /// A typed hold time that is none: nothing is sent.
+    /// A typed ping time that is none: nothing is sent.
     NoTime(Vec<PathId>, String),
     Forget,
 }
@@ -164,6 +164,8 @@ struct Guard {
     device: DevicePanel<Lifecycle>,
     /// Which of the last actions that came is shown, and when it came, on the window's clock: its age counts from there.
     seen: Option<(Count<Item, u32>, Millis<u64>)>,
+    /// The same of each other property that tells an age, by its name.
+    came: BTreeMap<String, (Count<Item, u32>, Millis<u64>)>,
     /// The level and the control of the last choice sent: its answer shows there, and at no other control.
     asked: Option<(Vec<PathId>, Part)>,
 }
@@ -174,6 +176,7 @@ impl Guard {
             device: DevicePanel::new(api, place.clone()),
             place,
             seen: None,
+            came: BTreeMap::new(),
             asked: None,
         }
     }
@@ -233,18 +236,29 @@ impl Guard {
             .text("What the device did by itself last, also while this app was not running. The device counts the time")
             .show(shown);
         if matches!(last, LastActionOwned::Action { .. }) {
-            let every = if since < FAST_UNTIL { AGES_FAST } else { AGES_SLOW };
-            ui.ctx().request_repaint_after(every.into());
+            keeps_age(ui, since);
         }
     }
 
-    /// Who has which level, held or armed; nothing on a firmware that has neither.
-    fn holders(&self, ui: &mut Ui, says: &Says) {
+    /// How long ago each value that tells an age came.
+    fn ages(&mut self, now: Millis<u64>) -> Ages {
+        let numbers = &self.device.model().came;
+        // after a new connection the numbers start again, and so do the ages
+        self.came.retain(|name, seen| numbers.get(name) == Some(&seen.0));
+        for (name, number) in numbers {
+            self.came.entry(name.clone()).or_insert((*number, now));
+        }
+        self.came.iter().map(|(name, (_, came))| (name.clone(), now.saturating_sub(*came))).collect()
+    }
+
+    /// Who has which level armed, or holds it; nothing on a firmware that has neither.
+    fn holders(&mut self, ui: &mut Ui, says: &Says) {
+        let ages = self.ages(window_time(ui.ctx()));
         let live = self.device.model();
         if live.holds.as_ref().is_some_and(Vec::is_empty) {
-            let shown = ui.muted_label("No program holds an output.");
-            Tip::new("Holds")
-                .text("A program that drives an output can hold it: when the program is gone, the output goes to its safe state")
+            let shown = ui.muted_label("No program has an output armed.");
+            Tip::new("Armed levels")
+                .text("A program that drives an output can arm it: when the program is gone, the output goes to its safe state")
                 .show(shown);
         }
         let failed = if let Link::Failed(why) = self.device.link() {
@@ -253,13 +267,16 @@ impl Guard {
             None
         };
         let not_read = NotRead { missing: self.device.all_missing().collect(), failed };
-        let now = live.levels_now(&says.levels, &says.model, &not_read);
+        let now = live.levels_now(&says.levels, &says.model, &not_read, &ages);
+        if let Some(since) = ages.values().min_by_key(|since| since.get()).filter(|_| now.iter().any(|now| now.ago.is_some())) {
+            keeps_age(ui, *since);
+        }
         let (first, rest) = now.split_at(now.len().min(SHOWN_MAX));
         let list = |ui: &mut Ui, levels: &[LevelNow<'_>]| levels.iter().for_each(|now| holder(ui, &self.place.role, now));
         list(ui, first);
         if !rest.is_empty() {
             // spirit-level: allow(ui-more-count) the header of a fold that opens to every level
-            let header = format!("{} more levels and who holds them", rest.len());
+            let header = format!("{} more levels and who has them armed", rest.len());
             ve_basics::fold_rest(ui, ("guard-holds", &self.place.role), header, |ui| list(ui, rest));
         }
         if live.armed.len() >= ARMED_MAX {
@@ -270,7 +287,7 @@ impl Guard {
         }
     }
 
-    /// The hold time and the choice of each level.
+    /// The ping time and the choice of each level.
     fn levels(&self, ui: &mut Ui, model: &ApiBundleOwned, asks: &mut Vec<Ask>) {
         let Some(choices) = &self.device.model().choices else {
             return self.no_choices(ui);
@@ -299,7 +316,7 @@ impl Guard {
         }
         let is_plain = choices.stored == StoreState::Loaded && choices.levels.iter().all(is_as_declared);
         let nothing = is_plain.then(|| "Every level is as the firmware declares it".to_owned());
-        let about = "Forgets what was chosen for every level: each has the device's own hold time and stops without a program";
+        let about = "Forgets what was chosen for every level: each has the device's own ping time and stops without a program";
         let button = PanelButton::new("Reset the levels", about).state(self.device.held(FORGET, nothing));
         if ui.add(button).clicked() {
             asks.push(Ask::Forget);
@@ -309,12 +326,12 @@ impl Guard {
     /// Says that this firmware lets nobody choose, once that is known.
     fn no_choices(&self, ui: &mut Ui) {
         if let Some(why) = self.device.missing(&lifecycle_item(&self.place.path, LEVELS)) {
-            let shown = ui.muted_label("Its hold times are fixed.");
-            Tip::new("Hold times").text(format!("They are those of its firmware: {why}")).show(shown);
+            let shown = ui.muted_label("Its ping times are fixed.");
+            Tip::new("Ping times").text(format!("They are those of its firmware: {why}")).show(shown);
         }
     }
 
-    /// The hold time of one level and what it does without a program; `hold` says why neither can be set.
+    /// The ping time of one level and what it does without a program; `hold` says why neither can be set.
     fn level(&self, ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), hold: Option<&str>, asks: &mut Vec<Ask>) {
         let state = |part| sw_device_panels::held_back(self.state_at(&choice.level, part), hold.map(str::to_owned));
         ui.push_id(name, |ui| {
@@ -325,12 +342,13 @@ impl Guard {
         });
     }
 
-    /// The hold time of one level: its field, and the way back to the device's own.
+    /// The ping time of one level: its field, and the way back to the device's own.
     fn time(&self, ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), state: impl Fn(Part) -> State) -> Option<Ask> {
         let (own, max) = (time_text(choice.time_default), time_text(choice.time_max));
-        let label = format!("Hold time of {name}");
+        let label = format!("Ping time of {name}");
+        let least = choice.time_min.map(|min| format!("at least {} and ", time_text(min))).unwrap_or_default();
         let about = format!(
-            "How long the device waits for a sign of life of the program that holds it, from the next hold on: up to {max}. \
+            "How long the device waits for a ping of the program that has it armed, from the next arming on: {least}at most {max}. \
              Type 500 ms or 2 s; empty for the device's own time, {own}"
         );
         let now = time_text(time_in_force(choice));
@@ -338,7 +356,7 @@ impl Guard {
         let typed = entry.show(ui).wanted;
         let is_own = choice.time.is_none().then(|| format!("It has the device's own time, {own}"));
         let own_label = format!("Own time {own}");
-        let back = PanelButton::new(&own_label, "Goes back to the hold time of the device's firmware");
+        let back = PanelButton::new(&own_label, "Goes back to the ping time of the device's firmware");
         if ui.add(back.state(sw_device_panels::held_back(state(Part::OwnTime), is_own))).clicked() {
             return Some(Ask::Change(choice.level.clone(), Part::OwnTime, LevelChange::Time(None)));
         }
@@ -385,6 +403,12 @@ impl Guard {
     }
 }
 
+/// Draws again before an age shown is no longer true, `since` it came.
+fn keeps_age(ui: &Ui, since: Millis<u64>) {
+    let every = if since < FAST_UNTIL { AGES_FAST } else { AGES_SLOW };
+    ui.ctx().request_repaint_after(every.into());
+}
+
 /// Whether nobody chose anything for the level of `choice`.
 fn is_as_declared(choice: &LevelChoiceOwned) -> bool {
     choice.time.is_none() && choice.without_host == WithoutHost::Stop
@@ -405,7 +429,7 @@ fn holder(ui: &mut Ui, role: &str, now: &LevelNow<'_>) {
             }
         })
         .inner;
-    Tip::new("Held").text(holder_about(now)).show(shown);
+    Tip::new("Armed").text(holder_about(now)).show(shown);
     if let Some(level) = now.level.filter(|level| level.way != Way::Hold) {
         declared(ui, role, (level, &now.name));
     }
@@ -416,9 +440,9 @@ fn holder_about(now: &LevelNow<'_>) -> String {
     match (&now.holder, now.time) {
         (Holder::Program(_), Some(time)) => {
             let time = time_text(time);
-            format!("Without a sign of life of the program for {time}, the device acts as chosen below")
+            format!("The program pings the device. Without a ping for {time}, the device acts as chosen below")
         }
-        (Holder::Program(_), None) => "This program has the level. When its signs of life stop, the device writes the safe \
+        (Holder::Program(_), None) => "This program has the level. When its pings stop, the device writes the safe \
                                        values. The device does not tell the time this program asked for"
             .to_owned(),
         (Holder::Nobody, _) => "No program has taken this level. The line says how the last one ended, if one had it".to_owned(),
@@ -450,7 +474,7 @@ fn declared(ui: &mut Ui, role: &str, (level, name): (&ProtectedLevel, &str)) {
     Tip::new("Protection").text(format!("{}. Click for the safe values", level.about())).show(header);
 }
 
-/// What a level does once the program that held it is gone.
+/// What a level does once the program that had it is gone.
 fn without_host(ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), state: State) -> Option<Ask> {
     let picked = match choice.without_host {
         WithoutHost::Stop => Some(0),
@@ -458,7 +482,7 @@ fn without_host(ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), state: S
         _ => None,
     };
     let label = format!("Without a program, {name}");
-    let about = "What the level does once the program that held it is gone. It counts at once, for an open hold too";
+    let about = "What the level does once the program that has it armed is gone. It counts at once, for a level armed now too";
     let buttons = Choice::new(&label, about, picked).state(state).item("stop", "It goes to its safe state");
     let keep = "It keeps its outputs as they are, with no program in charge. The app asks before it sends this";
     let buttons = if choice.keep_going_allowed {
@@ -474,8 +498,8 @@ fn without_host(ui: &mut Ui, (choice, name): (&LevelChoiceOwned, &str), state: S
 async fn chosen(device: Device, level: Vec<PathId>, change: LevelChange) -> Result<String, Failed> {
     choose(&device, &level, change).await?;
     let done = match change {
-        LevelChange::Time(Some(time)) => format!("The hold time is {} from the next hold on.", time_text(time)),
-        LevelChange::Time(None) => "The hold time is the device's own from the next hold on.".to_owned(),
+        LevelChange::Time(Some(time)) => format!("The ping time is {} from the next arming on.", time_text(time)),
+        LevelChange::Time(None) => "The ping time is the device's own from the next arming on.".to_owned(),
         LevelChange::WithoutHost(WithoutHost::KeepGoing) => "The level keeps going without a program.".to_owned(),
         LevelChange::WithoutHost(_) => "The level stops without a program.".to_owned(),
     };

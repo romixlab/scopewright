@@ -335,6 +335,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.inputs.list` tells per input whether it is listened to only when asked: `listens_when_asked` (REC-16).
 - WAV files whose sound is stored as A-law or µ-law open (FILE-22).
 - A device's wait for a program and what it does without one are each set alone, where its firmware can (DEV-38).
+- A device's card shows since when a program has a level armed, and how long ago the last one ended (DEV-38).
+- No ping in time, a lost program and a person who disarmed it show as three reasons on the card (DEV-38).
+- A step before the safe values that failed or took too long asks for a look on the card (DEV-38).
 - Before a script switches anything on, its output names each safe value its device would not set by itself (SCR-10).
 
 ### Changed
