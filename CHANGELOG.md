@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- `session.can.attach_dbc` turns a CAN bus's frames into the messages and signals of a DBC file, chosen ones as curves (CAN-6).
+- `session.can.dbc` lists the signals of a DBC file of the project and each line with a mistake (CAN-6).
+- `session.can.send` sends one CAN frame; one that no bus carries is refused with the reason (CAN-7).
+- A CAN panel shows a bus's frames as they came or per identifier, and sends a frame (CAN-5).
+- Errors on a CAN bus are recorded and read as text (CAN-9).
 - `data.create_whole` makes a table or grid with all its cells in one call (DATA-4).
 - Recorded samples, real or complex, go out as SigMF: two files named once, with the gaps kept (FILE-25).
 - Recorded samples go out as raw IQ in one file; what the file leaves out is told before (FILE-25).
