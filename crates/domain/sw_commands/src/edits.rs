@@ -3,6 +3,7 @@
 
 use crate::state::Session;
 use sw_api_types::{ActorId, ActorKind, EntryRef, LookupError};
+use sw_calls::Who;
 use sw_session::{ArgumentError, Doer, Editor, ItemError, Placed, TapeError, Tapes, ThreadError};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid, wrong_state};
@@ -25,14 +26,6 @@ impl Made for Placed {
     fn entry(&self) -> EntryRef {
         self.entry
     }
-}
-
-/// Who makes an edit.
-#[derive(Clone, Debug)]
-pub(crate) struct Who {
-    pub(crate) id: ActorId,
-    kind: ActorKind,
-    name: String,
 }
 
 /// Where an edit command takes its targets or items, its text and its tags: the argument a refusal names.

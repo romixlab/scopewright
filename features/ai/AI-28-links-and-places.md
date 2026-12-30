@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_links/src/lib.rs
   - crates/domain/sw_links/src/text.rs
   - crates/domain/sw_links/src/followed.rs
-  - crates/domain/sw_commands/src/places.rs
+  - crates/domain/sw_layout_commands/src/places.rs
   - crates/ui/sw_agent_ui/src/links.rs
   - crates/ui/sw_timeline_ui/src/shown.rs
   - crates/ui/sw_timeline_ui/src/shown/follow.rs

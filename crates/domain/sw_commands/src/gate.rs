@@ -1,12 +1,9 @@
 //! The gate: every call through [Served](crate::Served) asks the actors first, and a device call that acts on
 //! hardware leaves what let it run for the act its device writes.
 
-mod args;
+pub use sw_calls::BINDINGS_MAX;
+pub(crate) use sw_calls::{Args, Binding, BindingKey, Bindings, Leave};
 
-pub(crate) use args::Args;
-
-use crate::data_asks;
-use crate::data_shown::Shown;
 use crate::far_reads::{self, Reading};
 use crate::held;
 use crate::marks;
@@ -15,16 +12,14 @@ use crate::reaching::{self, Asks, CLOSING};
 use crate::read_only;
 use crate::sending;
 use crate::state::Session;
-use crate::tiling;
 use crate::working as works;
 use serde_json::Value;
-use std::collections::VecDeque;
 use std::sync::Arc;
-use sw_actors::{ArgsShown as _, Call, Connection, Device, Named, ProjectKey, Rights, Ruling, clipped, counted};
-use sw_api_types::{
-    ARGS_TEXT_MAX, ActViewOwned, ActorId, ActorKind, Authority, Effects, OutcomeOwned, PATH_MAX, RoleOwned, SessionTime, TimeRange,
-};
-use sw_data::seen::Mark;
+use sw_actors::{ArgsShown as _, Call, Connection, Device, Named, ProjectKey, Rights, Ruling, counted};
+use sw_api_types::{ActorId, ActorKind, Authority, Effects, OutcomeOwned, SessionTime};
+use sw_calls::is_a_person;
+use sw_data_commands as data;
+use sw_layout_commands::tiling;
 use sw_script_api::ScriptRunId;
 use sw_session_host::lock::locked;
 use sw_tree::slots::Loaded;
@@ -33,12 +28,7 @@ use wire_weaver::call::Error;
 use wire_weaver::slot::MountBackend as _;
 use wire_weaver::ww_api::mount::MountPresenceOwned;
 use wire_weaver::{CallContext, Principal};
-use ww_api::prelude::MaxLen;
 use ww_self::{ApiBundleOwned, ApiItemKindOwned, ApiItemOwned};
-
-/// Most rulings kept for device calls on their way to the device; one more drops the oldest, whose act is then
-/// written without them.
-pub const BINDINGS_MAX: usize = 256;
 
 /// The effects that make a device call an act on the Who track.
 const ACTING: Effects = Effects::ACTUATE
@@ -126,11 +116,11 @@ impl Gate {
             return Verdict::Deny(Denied::because(read_only::REFUSED.to_owned()));
         }
         let effects = self.process.export_modules.judged(asked.declared, &asked.path, || args.whole());
-        let effects = crate::data_steps::judged(&self.process, (effects, &asked.path), || args.whole());
+        let effects = data::steps::judged(&*self.process, (effects, &asked.path), || args.whole());
         let effects = crate::program_starts::judged(&self.process, (effects, &asked.path), || args.whole());
         let effects = crate::level_choice::judged(effects, device_item(resource), || args.whole());
-        let sent_to = crate::data_recipes::sent_to(&self.process, session.as_deref(), &asked.path, || args.full());
-        let effects = crate::data_recipes::judged(effects, sent_to.as_deref());
+        let sent_to = data::recipes::sent_to(&*self.process, session.as_deref(), &asked.path, || args.full());
+        let effects = data::recipes::judged(effects, sent_to.as_deref());
         asked.payload.extend_from_slice(sending::mark(&asked.path, effects));
         asked.key.module = sent_to.or_else(|| sending::named(&asked.path, || args.full()));
         let call = Call {
@@ -253,7 +243,7 @@ impl Asked {
     ///
     /// # Errors
     ///
-    /// The project it names closed, or it needs one, names none and its caller's default closed; or [data_asks::ruled]
+    /// The project it names closed, or it needs one, names none and its caller's default closed; or [data::asks::ruled]
     /// refuses it.
     fn of(
         process: &Arc<Process>,
@@ -278,8 +268,8 @@ impl Asked {
             Rights::Policy => reaching::harmless(process, cx, (&path, args)).map_or(Rights::Policy, Rights::Settled),
             rights => rights,
         };
-        let on_data = data_asks::ruled(process, cx, (&path, args)).map_err(Error::denied)?;
-        let shown = Shown::of(process, cx, (&path, args), (on_data, &instructions));
+        let on_data = data::asks::ruled(&**process, cx, (&path, args)).map_err(Error::denied)?;
+        let shown = data::shown::Shown::of(&**process, cx, (&path, args), (on_data, &instructions));
         let finds_leave = is_bound(on_device.then_some(declared), &path, &instructions) || (is_slot && is_for_module(resource));
         let bound = shown.is_bound(&path, finds_leave);
         let mut payload = payload(resource, role.is_some());
@@ -391,156 +381,6 @@ impl Asked {
             session.record(binding.act(self.role.as_deref(), &self.path, process.clock.now(), outcome));
         }
     }
-}
-
-/// What let a call run, from the gate to the act its device writes or to the command itself.
-#[derive(Debug, Clone)]
-pub(crate) struct Binding {
-    pub(crate) actor: ActorId,
-    pub(crate) approver: Option<ActorId>,
-    pub(crate) via: Authority,
-    pub(crate) start: SessionTime,
-    pub(crate) args: String,
-    pub(crate) effects: Effects,
-    /// The call acts on hardware: it gets an act.
-    pub(crate) acting: bool,
-    /// What it was let run on: the device's key, for a slot as [let_on] names it.
-    device: Option<String>,
-    /// The bytes it was let carry.
-    payload: Vec<u8>,
-    /// The project it was asked for.
-    pub(crate) project: Option<ProjectKey>,
-    /// The files it was let write that agents follow as instructions.
-    instructions: Vec<String>,
-}
-
-impl Binding {
-    /// Whether it let run the call that carries `payload` to the device of `device`.
-    fn lets(&self, device: Option<&str>, payload: &[u8]) -> bool {
-        self.device.as_deref() == device && self.payload == payload
-    }
-
-    /// Whether a person approved the call for another project than `project`, which the call runs in.
-    pub(crate) fn left(&self, project: ProjectKey) -> bool {
-        matches!(self.via, Authority::Approval(_)) && self.project != Some(project)
-    }
-
-    /// Whether a person approved it.
-    pub(crate) fn is_a_persons(&self) -> bool {
-        matches!(self.via, Authority::Approval(_))
-    }
-
-    /// Whether it let the call carry `payload`.
-    pub(crate) fn carries(&self, payload: &[u8]) -> bool {
-        self.payload == payload
-    }
-
-    /// Whether it let the call run on the state of `mark`, whatever else it carries.
-    pub(crate) fn is_on(&self, mark: &Mark) -> bool {
-        self.payload.starts_with(mark.as_bytes())
-    }
-
-    /// Whether a person approved the call with each of `files` before them.
-    pub(crate) fn allows(&self, files: &[String]) -> bool {
-        matches!(self.via, Authority::Approval(_)) && files.iter().all(|file| self.instructions.contains(file))
-    }
-
-    /// The act of the call at `path` on the device under `role`, ended at `end` with `outcome`.
-    pub(crate) fn act(&self, role: Option<&str>, path: &str, end: SessionTime, outcome: OutcomeOwned) -> ActViewOwned {
-        let span = TimeRange::new(self.start, end.max(self.start)).expect("the end is at or after the start");
-        ActViewOwned {
-            span,
-            actor: self.actor,
-            approver: self.approver,
-            via: self.via,
-            role: role.and_then(|role| MaxLen::new(role.to_owned()).ok()).map(RoleOwned),
-            path: MaxLen::new(clipped(path, PATH_MAX)).expect("clipped to PATH_MAX"),
-            args: MaxLen::new(clipped(&self.args, ARGS_TEXT_MAX)).expect("clipped to ARGS_TEXT_MAX"),
-            effects: self.effects,
-            outcome,
-        }
-    }
-}
-
-/// Which call a binding is for: the connection, the caller's trace, what it does, the path and, for one that may start a program, its module or format.
-#[derive(Debug, Clone, PartialEq)]
-pub(crate) struct BindingKey {
-    connection: u32,
-    trace: Option<[u8; 16]>,
-    access: Access,
-    path: String,
-    /// The module whose step the call tries or the format it exports, so that no call finds the leave of one of another program.
-    module: Option<String>,
-}
-
-impl BindingKey {
-    /// The same for a try of a step of `module`, or an export to the format of that name.
-    pub(crate) fn with_module(self, module: &str) -> Self {
-        Self { module: Some(module.to_owned()), ..self }
-    }
-
-    pub(crate) fn of(cx: &CallContext, access: Access, path: &str) -> Self {
-        let trace = cx.trace.map(|trace| trace.trace_id.0);
-        Self {
-            connection: cx.connection.0,
-            trace,
-            access,
-            path: path.to_owned(),
-            module: None,
-        }
-    }
-}
-
-/// The bindings of the calls the gate let through, oldest first, at most [BINDINGS_MAX].
-#[derive(Debug, Default)]
-pub(crate) struct Bindings {
-    queue: VecDeque<(BindingKey, Binding)>,
-}
-
-impl Bindings {
-    fn put(&mut self, key: BindingKey, binding: Binding) {
-        if self.queue.len() >= BINDINGS_MAX {
-            self.queue.pop_front();
-        }
-        self.queue.push_back((key, binding));
-    }
-
-    /// What let the call of `key` run, which carries `payload` to the device of `device`; taken out.
-    pub(crate) fn take(&mut self, key: &BindingKey, device: Option<&str>, payload: &[u8]) -> Leave {
-        let lets = |(k, binding): &(BindingKey, Binding)| k == key && binding.lets(device, payload);
-        if let Some((_, binding)) = self.queue.iter().position(lets).and_then(|at| self.queue.remove(at)) {
-            return Leave::Given(binding);
-        }
-        let other = self.queue.iter().position(|(k, _)| k == key).and_then(|at| self.queue.remove(at));
-        other.map_or(Leave::Unasked, |(_, binding)| Leave::Other(binding))
-    }
-
-    /// What let the call of `key` run, which carries `payload` and writes the instruction files `files`, and no other; taken
-    /// out.
-    pub(crate) fn take_exact(&mut self, key: &BindingKey, payload: &[u8], files: &[String]) -> Option<Binding> {
-        let is_it = |(k, binding): &(BindingKey, Binding)| k == key && binding.carries(payload) && binding.instructions == files;
-        let at = self.queue.iter().position(is_it)?;
-        self.queue.remove(at).map(|(_, binding)| binding)
-    }
-
-    /// What let the call of `key` run, which carries `payload` and writes the instruction files `files`, or else another
-    /// call of `key`; taken out.
-    pub(crate) fn take_like(&mut self, key: &BindingKey, payload: &[u8], files: &[String]) -> Option<Binding> {
-        let is_like = |(k, binding): &(BindingKey, Binding)| k == key && binding.carries(payload) && binding.instructions == files;
-        let like = self.queue.iter().position(is_like);
-        let at = like.or_else(|| self.queue.iter().position(|(k, _)| k == key))?;
-        self.queue.remove(at).map(|(_, binding)| binding)
-    }
-}
-
-/// What the gate left for a call that reached its device.
-pub(crate) enum Leave {
-    /// The call may run on this device.
-    Given(Binding),
-    /// The gate let it run on another device, so not on this one.
-    Other(Binding),
-    /// The gate leaves nothing for such a call: a read, an item of an open sink.
-    Unasked,
 }
 
 /// Whether the call at `path` finds what let it run: one of `on_device` effects on a device, one that checks its leave again, or
@@ -691,7 +531,7 @@ fn is_on_a_persons_run(process: &Process, cx: &CallContext, (path, args): (&str,
     if closes {
         let session = process.session(cx).ok().map(|session| session.id);
         let runs = session.map(|session| process.scripts.runs.running(Some(session))).unwrap_or_default();
-        return runs.iter().any(|run| is_a_person(process, run.started_by));
+        return runs.iter().any(|run| is_a_person(&process.actors, run.started_by));
     }
     let Ok(args) = serde_json::from_str::<Value>(args.text()) else {
         return true;
@@ -707,7 +547,11 @@ fn is_on_a_persons_run(process: &Process, cx: &CallContext, (path, args): (&str,
 fn is_of_a_person(process: &Process, run: Option<&Value>) -> bool {
     let run = run.and_then(Value::as_u64).and_then(|run| u32::try_from(run).ok());
     let Some(run) = run else { return true };
-    process.scripts.runs.of(ScriptRunId(run)).is_some_and(|of| is_a_person(process, of.started_by))
+    process
+        .scripts
+        .runs
+        .of(ScriptRunId(run))
+        .is_some_and(|of| is_a_person(&process.actors, of.started_by))
 }
 
 /// Whether a stop of `actor`, as the caller of `cx` names it, ends a run that a person started; none named stops all. An
@@ -716,7 +560,7 @@ fn stops_a_persons_run(process: &Process, cx: &CallContext, actor: Option<&Value
     let seen = process.actors.seen_by(Connection(cx.connection.0));
     let runs_for_one = |script: ActorId| {
         let starter = process.actors.acts_for(script).filter(|_| seen.has(script));
-        starter.is_some_and(|starter| is_a_person(process, starter))
+        starter.is_some_and(|starter| is_a_person(&process.actors, starter))
     };
     match actor {
         None | Some(Value::Null) => process.actors.list().iter().any(|actor| runs_for_one(actor.id)),
@@ -727,11 +571,6 @@ fn stops_a_persons_run(process: &Process, cx: &CallContext, actor: Option<&Value
 /// The number `id` is: as JSON tells it, a string beyond 2^53.
 fn id_of(id: &Value) -> Option<u64> {
     id.as_u64().or_else(|| id.as_str()?.parse().ok())
-}
-
-/// Whether `actor` is a person; one that is not known any more counts as one.
-pub(crate) fn is_a_person(process: &Process, actor: ActorId) -> bool {
-    process.actors.get(actor).is_none_or(|info| info.kind == ActorKind::Person)
 }
 
 /// The role of the device at `at`, and the hub's key of the device it has or, while it is unplugged, had last.
@@ -750,7 +589,7 @@ pub(crate) fn let_on(key: Option<&str>, slot: &MountPresenceOwned) -> Option<Str
 
 /// Whether the call of `resource` at `path` with `args` asks the person even where the policy allows it.
 fn asks(process: &Process, cx: &CallContext, (resource, path, args): (&Resource<'_>, &str, &Args<'_>)) -> Asks {
-    match tiling::is_checked(path) {
+    match sw_tiling::is_checked(path) {
         true if tiling::asks(process, cx, (path, &payload(resource, true))) => Asks::EachTime,
         true => Asks::No,
         false => reaching::asks(process, cx, (path, args)),

@@ -1,6 +1,7 @@
 //! Fits bands, and a baseline with them, to a curve.
 
 mod found;
+mod listed;
 mod start;
 
 use crate::drawn::{drawn, region, same_unit};
@@ -53,6 +54,9 @@ pub struct FitSettings<'i> {
     pub falls: bool,
     /// The most rounds of the fit. More help only where a note says that the rounds ran out.
     pub rounds_max: Fixed<Ratio, One, u16, Range<1, 10000>>,
+    /// Gives the bands as a table too, a row for each with its errors. In a recipe that table goes on to the next step in the
+    /// place of the curve, for a step that works on bands. The curves of the fit are kept beside it.
+    pub bands_table: bool,
 }
 
 /// The shape of a band.
@@ -83,6 +87,7 @@ impl Default for FitSettingsOwned {
             reference: None,
             falls: false,
             rounds_max: Fixed::<_, _, u16, _>::bounded(200),
+            bands_table: false,
         }
     }
 }
@@ -146,6 +151,13 @@ pub(crate) fn shape_of(shape: BandShape) -> Result<Shape, Field> {
 /// The step.
 pub(crate) struct FitBands;
 
+/// Gives the table of the bands, where it is asked for.
+async fn give_bands(desk: &mut Desk, bands: Option<Vec<CellsOwned>>) {
+    if let Some(bands) = bands {
+        desk.give(1, bands).await;
+    }
+}
+
 impl Step for FitBands {
     fn info(&self) -> StepInfoOwned {
         StepInfoOwned {
@@ -173,7 +185,11 @@ impl Step for FitBands {
             columns: out(&own, &values),
             conditions: vec![],
         };
-        Ok(PlanOwned { tables: vec![table], notes: vec![] })
+        let bands = own.bands_table.then(|| listed::table(&across, &values));
+        Ok(PlanOwned {
+            tables: [table].into_iter().chain(bands).collect(),
+            notes: vec![],
+        })
     }
 
     fn run(&self, request: RequestOwned, mut desk: Desk) -> Work<StepResult<FindingsOwned>> {
@@ -195,9 +211,11 @@ impl Step for FitBands {
             let run = fit_bands_in_turns(&curve, &method, noise);
             let fit = turns(&mut desk, run, [from, 1.0]).await.map_err(unfit_for)?;
             let findings = found::findings(&fit, &own, &looked, &across, &values);
+            let bands = own.bands_table.then(|| listed::cells(&fit, &own));
             let rows = rows(&own, &line, fit);
             desk.give(0, rows.into_iter().map(|values| CellsOwned::numbers(line.as_rows(values))).collect())
                 .await;
+            give_bands(&mut desk, bands).await;
             Ok(findings)
         })
     }

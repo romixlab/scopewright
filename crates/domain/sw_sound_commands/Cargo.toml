@@ -1,0 +1,44 @@
+[package]
+name = "sw_sound_commands"
+description = "Sound files taken into a session: found by path, read as a job onto a tape of their own or an earlier file's track, dated, and taken out again"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+logweaver_marks = { workspace = true }
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_calls = { workspace = true }
+sw_capture = { workspace = true }
+sw_data = { workspace = true }
+sw_export_programs = { workspace = true }
+sw_imports = { workspace = true }
+sw_items = { workspace = true, features = ["std"] }
+sw_jobs = { workspace = true }
+sw_modules = { workspace = true }
+sw_paths = { workspace = true }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true, features = ["local"] }
+sw_session_host = { workspace = true }
+sw_settings = { workspace = true }
+sw_sound = { workspace = true }
+sw_sound_files = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+# a read waits for its reader and the store on a thread of its own
+futures-lite = { workspace = true }
+
+[target.'cfg(target_arch = "wasm32")'.dependencies]
+# on a page a read runs in turns, and tells its end so
+futures-channel = { workspace = true }
+
+[lints]
+workspace = true

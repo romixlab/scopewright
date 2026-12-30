@@ -38,14 +38,14 @@ code:
   - crates/domain/sw_session_host/src/recorders.rs
   - crates/domain/sw_session/src/stored.rs
   - crates/domain/sw_session/src/run.rs
-  - crates/domain/sw_commands/src/sound.rs
+  - crates/domain/sw_sound_commands/src/sound/mod.rs
   - crates/domain/sw_session/src/extract.rs
   - crates/domain/sw_commands/src/extract.rs
   - crates/domain/sw_session/src/items
   - crates/domain/sw_session/src/layout.rs
   - crates/product/scopewright/src/own_layout.rs
   - crates/product/scopewright/src/own_tabs.rs
-  - crates/domain/sw_commands/src/layouts.rs
+  - crates/domain/sw_layout_commands/src/layouts/mod.rs
   - crates/product/scopewright/src/app/opened.rs
   - crates/domain/sw_session/src/tape_tests.rs
   - crates/domain/sw_session/src/items/tests.rs
@@ -216,7 +216,7 @@ time or by a marker (`sw_session`).
   its start, and closes the bench run. A growing capture is cut into chain pieces of its run, never into tapes.
 - Done: `session.tapes.open_sound` puts a file on tape 1, or on a tape of its own with `own_tape`. A file at least
   `session.new_tape_offer_bytes` large (default 4 GiB) comes back with `offer_own_tape`
-  (`sw_settings/src/session.rs`, `sw_commands/src/sound.rs`).
+  (`sw_settings/src/session.rs`, `sw_sound_commands/src/sound/mod.rs`).
 - Done: `session.tapes.extract` moves whole runs to a new tape as one entry of the caller; `session.history.undo`
   takes it back. After an undo, a redo or a revert each run follows its tape's item (`sw_session/src/extract.rs`,
   `sw_commands/src/extract.rs`).
@@ -237,7 +237,7 @@ time or by a marker (`sw_session`).
   another project stays out. A layout saved by 0.35 or older is read in its form, with its splits
   (`arrange::of_this_version`).
 - Done: an opened project is laid out as it was saved, in the main window or its own; other projects' tiles stay. The
-  main window's only project opens its window's tiles there (`sw_commands/src/layouts.rs`,
+  main window's only project opens its window's tiles there (`sw_layout_commands/src/layouts/mod.rs`,
   `scopewright/src/app/opened.rs`). Tests: `sw_commands_tests/tests/it/layouts.rs`,
   `scopewright/tests/it/project_layout.rs` and `desks.rs`, on projects 0.35.0 wrote (`tests/fixtures/`).
 - Done: a project keeps its timeline's layout as a user item: the lanes' order, groups and sizes as the person left

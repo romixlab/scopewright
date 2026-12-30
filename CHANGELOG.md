@@ -13,6 +13,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Each UDP connection has a row on the timeline with its packets and bytes (NET-4).
 - `net.packets` lists packets by a filter such as `udp.port == 53`; `net.packet` gives one with all its fields (NET-5).
 - The Packets panel shows the packets of a capture, and one of them as a tree and as bytes (NET-6).
+- The module program "Raman spectra" names bands and gives D/G, tube diameters and the offset from silicon (DATA-22).
+- "Bands table" at Fit bands gives the bands with their errors as a table, for the next step (DATA-16).
 - `data.create_whole` makes a table or grid with all its cells in one call (DATA-4).
 - Recorded samples, real or complex, go out as SigMF: two files named once, with the gaps kept (FILE-25).
 - Recorded samples go out as raw IQ in one file; what the file leaves out is told before (FILE-25).
@@ -347,6 +349,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- A step gets the columns named as it asks for them, also those it can do without (DATA-16).
 - An unsaved project that is saved gets a file in one piece, which no longer repeats every definition (PLAT-8).
 - The app is built on egui 0.38.1: texts look slightly different, and a flick keeps scrolling (PLAT-1).
 - The first start after this update resets the main window's place, scroll positions, open headers and panel widths (PLAT-81).
@@ -367,6 +370,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- A recording goes on in memory when the disk has no room for it, and can be moved later (PLAT-39).
+- An axis that a recipe's step turns into another quantity has its new name, not the old one (DATA-20).
 - Undo by an agent or script right after a project opens no longer says there is nothing (SCR-8).
 - Grids being filled in one project hold at most 256 MiB of memory together (DATA-4).
 - New table saves in one call: closing the page no longer leaves a half-made table (DATA-1).

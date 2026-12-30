@@ -23,18 +23,7 @@ mod colour;
 mod compare;
 #[cfg(feature = "test-support")]
 mod counting_updater;
-mod data;
-mod data_asks;
-mod data_derive;
-mod data_entries;
-mod data_files;
-mod data_import;
-mod data_places;
-mod data_recipes;
-mod data_settings;
-mod data_shown;
-mod data_steps;
-mod data_tables;
+mod data_host;
 mod demo;
 mod demo_data;
 mod demo_dongle;
@@ -57,8 +46,6 @@ mod fake_tiler;
 #[cfg(feature = "test-support")]
 mod fake_videographer;
 mod far_reads;
-#[cfg(not(target_arch = "wasm32"))]
-mod file;
 mod firmware_host;
 mod following;
 #[cfg(not(target_arch = "wasm32"))]
@@ -66,11 +53,9 @@ mod freeing;
 mod gate;
 mod held;
 #[cfg(not(target_arch = "wasm32"))]
-mod items_file;
-#[cfg(not(target_arch = "wasm32"))]
 mod joining;
 mod lane_checks;
-mod layouts;
+mod layout_host;
 mod level_choice;
 mod library_host;
 mod link_host;
@@ -80,16 +65,12 @@ mod marks;
 mod memory;
 mod net;
 mod notify;
-#[cfg(not(target_arch = "wasm32"))]
-mod onto;
 mod open_refused;
 #[cfg(not(target_arch = "wasm32"))]
 mod opened_elsewhere;
 mod opening;
 mod page_files;
-mod panel_lanes;
 mod pictures_host;
-mod places;
 mod process;
 mod program_starts;
 mod programs;
@@ -97,7 +78,6 @@ mod project;
 mod quitting;
 mod reaching;
 mod read_only;
-mod reading;
 #[cfg(not(target_arch = "wasm32"))]
 mod recent;
 mod record_host;
@@ -117,8 +97,9 @@ mod session;
 mod settings;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 mod settled_tasks;
+mod show_target;
 mod similar;
-mod sound;
+mod sound_host;
 mod source_names;
 mod span;
 #[cfg(not(target_arch = "wasm32"))]
@@ -130,14 +111,11 @@ mod storing;
 mod suggest;
 mod tabs;
 mod threads_area;
-mod tiling;
-mod tour;
 mod undo_next;
 mod updates;
 mod view;
 mod window;
 mod working;
-mod xy;
 
 pub use actors::ActorsArea;
 pub use areas::AreasArea;
@@ -155,17 +133,12 @@ pub use fake_report_desk::FakeReportDesk;
 #[cfg(feature = "test-support")]
 pub use fake_videographer::FakeVideographer;
 pub use gate::{BINDINGS_MAX, Gate};
-pub use layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK, LayoutsArea};
 pub use memory::Limits;
 pub use notify::NoticeOf;
 pub use page_files::{PageFile, PageFiles};
-pub use panel_lanes::{PanelLaneLink, PanelLaneTold};
-pub use places::{Anchor, Placement, REVEALS_MAX, Reveal};
 pub use programs::{Joined, Newcomer, ProgramError, Programs};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
-#[cfg(not(target_arch = "wasm32"))]
-pub use reading::TASK as READ_TASK;
 #[cfg(not(target_arch = "wasm32"))]
 pub use recent::{open as open_file, show as show_folder};
 pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsArea};
@@ -184,6 +157,10 @@ pub use sw_capture::Tick;
 pub use sw_entries::EditTold;
 pub use sw_jobs::Ended;
 pub use sw_jobs::bursts::PresetLeftOut;
+pub use sw_layout_commands::layouts::{ARRANGEMENT_WAIT_MAX, Arranger, IMPORT_TASK};
+pub use sw_layout_commands::panel_lanes::{PanelLaneLink, PanelLaneTold};
+pub use sw_layout_commands::places::{Anchor, Placement, REVEALS_MAX, Reveal};
+pub use sw_layout_commands::xy::{XyViewLink, XyWanted};
 pub use sw_library::LibraryArea;
 pub use sw_links::{Followed, HandOver, HandOverError, LinkCard};
 pub use sw_looks::{Listening, Wake};
@@ -201,6 +178,8 @@ pub use sw_session::{Asked, MarkSpot, MarkerShown, PlayAsk, RunsExtent, SoundsCh
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
 pub use sw_session_host::mounts::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use sw_session_host::unbuilt::{Unbuilt, unbuilt};
+#[cfg(not(target_arch = "wasm32"))]
+pub use sw_sound_commands::READ_TASK;
 #[cfg(feature = "test-support")]
 pub use sw_tiling::FakeTiler;
 pub use sw_tiling::{
@@ -212,7 +191,6 @@ pub use updates::{Updater, UpdatesArea, UpdatesReply};
 pub use view::ViewArea;
 pub use window::{ConnectionError, Holding, WINDOWS_MAX, Window, WindowError};
 pub use working::{CallProject, WorkingProject};
-pub use xy::{XyViewLink, XyWanted};
 
 use process::Process;
 use state::{Common, Session};

@@ -117,7 +117,7 @@ pub struct Session {
     /// The questions over its project being answered (AI-36).
     pub(crate) questions: sw_session_host::at_once::AtOnce,
     /// The tables of its project that callers fill (DATA-4).
-    pub(crate) filled: crate::data_tables::Filled,
+    pub(crate) filled: sw_data_commands::Filled,
     /// What is known of the entries of its project (DATA-1).
     pub(crate) entries: sw_entries::Entries,
     /// The files put into the project and read from it, part by part.
@@ -253,7 +253,7 @@ impl Session {
             export_modules,
             decoders: sw_library::Details::default(),
             questions: sw_session_host::at_once::AtOnce::default(),
-            filled: crate::data_tables::Filled::default(),
+            filled: sw_data_commands::Filled::default(),
             entries: sw_entries::Entries::default(),
             moving: sw_data::files::Moving::default(),
             #[cfg(not(target_arch = "wasm32"))]

@@ -5,7 +5,7 @@ status: wip
 summary: One page lists everything a project keeps beside its recordings, in folders, from tables and files to scripts and settings.
 code:
   - crates/domain/sw_entries
-  - crates/domain/sw_commands/src/data_entries.rs
+  - crates/domain/sw_data_commands/src/entries.rs
   - crates/ui/sw_data_ui/src/page.rs
   - crates/ui/sw_data_ui/src/entry.rs
   - crates/ui/sw_data_ui/src/inspect

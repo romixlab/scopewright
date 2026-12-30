@@ -2,12 +2,12 @@
 
 use crate::edits;
 use crate::process::Process;
-use crate::tour;
 use std::sync::Arc;
 use sw_api_types::{
     ActorId, ActorKind, CursorId, EntryRef, MarkerKind, SelectionOwned, SessionTime, TRACKS_SHOWN_MAX, TargetOwned, TimeRange, TrackRef,
     ViewStateOwned,
 };
+use sw_layout_commands::tour;
 use sw_session::{Cursor, Editor, Mover, PlayAsk, Pointer, Tapes, View};
 use sw_session_api::ChangeKind;
 use sw_session_host::calls::{connection, invalid};
@@ -164,7 +164,7 @@ impl sw_view_api::View for ViewArea<'_> {
 
     async fn show_target(&self, cx: &CallContext, target: TargetOwned) -> Result<(), CallError<ViewError>> {
         let by = self.mover(cx)?;
-        crate::panel_lanes::show_target(self.process, cx, by, &target)?;
+        crate::show_target::show_target(self.process, cx, by, &target)?;
         self.shown_by(cx, by)
     }
 
@@ -257,12 +257,12 @@ impl sw_view_api::View for ViewArea<'_> {
 
     async fn caption(&self, cx: &CallContext, text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
         let session = self.process.session(cx)?;
-        tour::say(&session, self.mover(cx)?, text)
+        tour::say(&*session, self.mover(cx)?, text)
     }
 
     async fn wait_next(&self, cx: &CallContext, text: MaxLen<String, CAPTION_MAX>) -> Result<(), CallError<ViewError>> {
         let session = self.process.session(cx)?;
-        tour::wait_next(&session, self.mover(cx)?, text).await
+        tour::wait_next(&*session, self.mover(cx)?, text).await
     }
 
     async fn captioned(&self, cx: &CallContext) -> Result<Option<CaptionOwned>, CallError<ViewError>> {

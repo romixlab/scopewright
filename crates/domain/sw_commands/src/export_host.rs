@@ -2,7 +2,7 @@
 
 use crate::process::Process;
 use crate::state::Session;
-use crate::{data_settings, project, sending};
+use crate::{project, sending};
 #[cfg(not(target_arch = "wasm32"))]
 use std::path::PathBuf;
 use std::sync::{Arc, MutexGuard};
@@ -85,11 +85,11 @@ impl ExportHost for Process {
     }
 
     fn exports_of(&self, session: &Session) -> Result<MaxLen<String, EXPORT_SETTINGS_MAX>, ExportRefused> {
-        data_settings::exports_of(self, session)
+        sw_data_commands::settings::exports_of(self, session)
     }
 
     async fn keep_exports(&self, cx: &CallContext, groups: &str) -> Result<(), CallError<DataError>> {
-        data_settings::keep_exports(self, cx, groups).await
+        sw_data_commands::settings::keep_exports(self, cx, groups).await
     }
 
     fn let_run(&self, cx: &CallContext, export: &Export<'_>) -> Result<(), Error> {

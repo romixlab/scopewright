@@ -1,15 +1,14 @@
 //! The commands that reach past the project of the call, or lose what it holds: they ask the person whatever the policy allows.
 
-use crate::data_asks;
-use crate::data_shown::{IMPORTING, PUTTING, Weight};
 use crate::gate::{Args, BindingKey, Leave as Bound};
 use crate::process::Process;
 use crate::state::Session;
-use crate::tiling;
 use crate::working::{PROJECT_CLOSED, denied};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_api_types::Effects;
+use sw_data_commands::asks as data_asks;
+use sw_data_commands::shown::{IMPORTING, PUTTING, Weight};
 use sw_session_host::calls::connection;
 use sw_session_host::lock::locked;
 use wire_weaver::CallContext;
@@ -100,7 +99,7 @@ pub(crate) enum Asks {
 }
 
 /// Whether the call at `path` of the caller of `cx`, with the arguments `args`, asks the person even where the policy
-/// allows it. A call that moves tiles is ruled by [tiling::asks].
+/// allows it. A call that moves tiles is ruled by [sw_layout_commands::tiling::asks].
 pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Asks {
     if each_time(process, cx, (path, args)) {
         return Asks::EachTime;
@@ -179,7 +178,7 @@ fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>
 
 /// Whether [asks] decides on the call at `path` by what is so as it asks: the command checks that again as it runs.
 pub(crate) fn is_checked(path: &str) -> bool {
-    path == CLOSING || ERASING.contains(&path) || tiling::is_checked(path)
+    path == CLOSING || ERASING.contains(&path) || sw_tiling::is_checked(path)
 }
 
 /// The whole paths of the files that the call at `path` with `args` writes and that agents follow as instructions, for a
@@ -187,7 +186,7 @@ pub(crate) fn is_checked(path: &str) -> bool {
 /// extension that none of them has. `args` that are not known whole tell none, and the command then refuses them itself.
 pub(crate) fn instructions(process: &Arc<Process>, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> Vec<String> {
     if path == data_asks::TAKING_OUT {
-        return data_asks::instructions(process, cx, args);
+        return data_asks::instructions(&**process, cx, args);
     }
     let args = (path == sw_export_programs::EXPORTING).then(|| args.whole()).flatten();
     args.map(|args| sw_export_programs::instructions(process, cx, args)).unwrap_or_default()

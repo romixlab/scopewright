@@ -21,6 +21,16 @@ pub use host::{Export, ExportHost, ExportedSession};
 pub use sw_programs::{Process, ProgramList, ProgramRow, Work, WorkRow};
 pub use sw_programs::{Programs, StartedBy, Stopping, closed};
 
+/// Whether `file` is only for the person: among the projects without a name, or of the export programs.
+///
+/// # Errors
+///
+/// When the system does not resolve it.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn is_the_persons(folders: &sw_paths::Folders, file: &std::path::Path) -> Result<bool, sw_actors::PathRefused> {
+    Ok(sw_actors::lies_in(&folders.untitled(), file)? || closed(folders, file))
+}
+
 /// The export modules in use, and on a PC the programs they come from.
 pub struct ExportModules {
     /// The app's own and the allowed programs.

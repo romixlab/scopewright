@@ -1,6 +1,5 @@
 //! What the library needs of the process (DEC-1, DEC-2, DEV-39, I2C-1).
 
-use crate::data_places;
 use crate::process::Process;
 use crate::state::Session;
 #[cfg(not(target_arch = "wasm32"))]
@@ -59,10 +58,10 @@ impl LibraryHost for Process {
         query: EntryQueryOwned,
         after: Option<DataPathOwned>,
     ) -> Result<EntryPageOwned, CallError<DataError>> {
-        data_places::list(self, cx, query, after).await
+        sw_data_commands::places::list(self, cx, query, after).await
     }
 
     fn elsewhere(&self, at: &DataRefOwned) -> Result<Elsewhere, DataError> {
-        data_places::elsewhere(self, at)
+        sw_data_commands::places::elsewhere(self, at)
     }
 }

@@ -11,7 +11,7 @@ code:
 related: [DEC-1, PLAT-12]
 ---
 
-- Done: `view`, `layouts` and `hub` (`sw_commands/src/view.rs`, `layouts.rs`, `hub.rs`).
+- Done: `view`, `layouts` and `hub` (`sw_commands/src/view.rs`, `sw_layout_commands/src/layouts/mod.rs`, `sw_recording/src/hub.rs`).
 - Done: `session` lists the one session, its tapes and its jobs, renames and removes tapes (`session.rs`).
   `capture` records, gives the recording state, stops a recording and reads tracks (`capture.rs`, `record.rs`,
   `read/`).

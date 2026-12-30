@@ -84,7 +84,7 @@ impl LinkHost for Process {
     }
 
     fn reveal_timeline(&self, session: SessionId) {
-        crate::places::reveal_timeline(self, session);
+        sw_layout_commands::places::reveal_timeline(self, session);
     }
 
     fn open_device(&self, cx: &CallContext, role: RoleOwned) -> Result<(), CallError<ViewError>> {
@@ -113,12 +113,12 @@ fn open_device(process: &Process, cx: &CallContext, role: RoleOwned) -> Result<(
         if open.is_none() {
             let widget = current.open_widget(Commands::DEVICE_VIEW, Some(of)).map_err(not_opened)?;
             // While the layout is held: who reads the widget from it finds its place.
-            crate::places::place(process, cx, &named(widget.instance), (None, None, None))?;
+            sw_layout_commands::places::place(process, cx, &named(widget.instance), (None, None, None))?;
         }
         open
     };
     if let Some(open) = open {
-        crate::places::reveal(process, cx, open)?;
+        sw_layout_commands::places::reveal(process, cx, open)?;
     }
     process.note(ChangeKind::Layout);
     Ok(())

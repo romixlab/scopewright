@@ -147,6 +147,17 @@ install:
     cargo install --locked --path crates/product/scopewright
     cargo install --locked --path crates/product/sw_worker
 
+# The app looks for module programs in ~/Scopewright/modules, each in a folder of its own with the file that describes it. It
+# asks before it starts one, and asks again after a new build. An old program goes first, as a running one cannot be written.
+# Build the module for Raman spectra and put it into the folder of modules
+[unix]
+raman-module modules=(home_directory() / "Scopewright" / "modules"):
+    cargo build --profile deploy --locked -p sw_raman
+    mkdir -p "{{ modules }}/raman"
+    rm -f "{{ modules }}/raman/sw_raman"
+    cp target/deploy/sw_raman "{{ modules }}/raman/sw_raman"
+    "{{ modules }}/raman/sw_raman" --shape
+
 # Bring this PC up to main: pull, install, check the version against HEAD
 deploy:
     test -z "$(git status --porcelain)" || { echo "local changes, refusing to deploy:"; git status --short; exit 1; }

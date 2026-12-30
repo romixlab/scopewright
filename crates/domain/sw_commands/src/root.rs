@@ -4,13 +4,12 @@ use crate::Commands;
 use crate::actors::ActorsArea;
 use crate::areas::AreasArea;
 use crate::capture::CaptureArea;
-use crate::data::DataArea;
-use crate::layouts::LayoutsArea;
 use crate::reports::ReportsArea;
 use crate::session::SessionArea;
 use crate::updates::UpdatesArea;
 use crate::view::ViewArea;
 use std::sync::Arc;
+use sw_layout_commands::layouts::LayoutsArea;
 use sw_library::LibraryArea;
 use sw_pictures::PictureArea;
 use sw_recording::firmware::FirmwareArea;
@@ -27,7 +26,7 @@ impl sw_api::Scopewright for Commands {
     type Capture<'a> = CaptureArea<'a>;
     type Hub<'a> = HubArea<'a, crate::process::Process>;
     type View<'a> = ViewArea<'a>;
-    type Layouts<'a> = LayoutsArea<'a>;
+    type Layouts<'a> = LayoutsArea<'a, crate::process::Process>;
     type Library<'a> = LibraryArea<'a, crate::process::Process>;
     type Actors<'a> = ActorsArea<'a>;
     type Updates<'a> = UpdatesArea<'a>;
@@ -35,7 +34,7 @@ impl sw_api::Scopewright for Commands {
     type Picture<'a> = PictureArea<'a, crate::process::Process>;
     type Areas<'a> = AreasArea<'a>;
     type Reports<'a> = ReportsArea<'a>;
-    type Data<'a> = DataArea<'a>;
+    type Data<'a> = sw_data_commands::DataArea<'a, crate::process::Process>;
     type Charts<'a> = sw_charts::ChartsArea<crate::charts::ChartsHost>;
     type Firmware<'a> = FirmwareArea<'a, Self>;
 
@@ -55,7 +54,7 @@ impl sw_api::Scopewright for Commands {
         ViewArea::new(&self.process)
     }
 
-    fn layouts(&self) -> LayoutsArea<'_> {
+    fn layouts(&self) -> LayoutsArea<'_, crate::process::Process> {
         LayoutsArea::new(&self.process)
     }
 
@@ -87,8 +86,8 @@ impl sw_api::Scopewright for Commands {
         ReportsArea::new(&self.process)
     }
 
-    fn data(&self) -> DataArea<'_> {
-        DataArea::new(&self.process)
+    fn data(&self) -> Self::Data<'_> {
+        sw_data_commands::DataArea::new(&self.process)
     }
 
     type Net<'a> = crate::net::NetArea<'a>;

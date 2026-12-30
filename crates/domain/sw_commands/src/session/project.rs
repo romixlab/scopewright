@@ -35,7 +35,7 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         return {
             let of = self.process.fixed(cx)?;
-            let layout = crate::layouts::project_layout(self.process, of.1.id).await;
+            let layout = sw_layout_commands::layouts::project_layout(&**self.process, of.1.id).await;
             crate::saving::save(&of, cx, (None, layout)).await
         };
         #[cfg(target_arch = "wasm32")]
@@ -50,7 +50,7 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
         #[cfg(not(target_arch = "wasm32"))]
         return {
             let of = self.process.fixed(cx)?;
-            let layout = crate::layouts::project_layout(self.process, of.1.id).await;
+            let layout = sw_layout_commands::layouts::project_layout(&**self.process, of.1.id).await;
             crate::saving::save(&of, cx, (Some(&path.0), layout))
                 .await
                 .inspect(|()| self.process.note(ChangeKind::Sessions))

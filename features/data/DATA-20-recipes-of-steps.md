@@ -8,7 +8,7 @@ code:
   - crates/contracts/sw_data_api/src/series.rs
   - crates/contracts/sw_items/src/recipe.rs
   - crates/domain/sw_recipes
-  - crates/domain/sw_commands/src/data_recipes.rs
+  - crates/domain/sw_data_commands/src/recipes.rs
   - crates/ui/sw_recipe_ui
   - crates/ui/sw_step_ui/src/recipe.rs
   - crates/ui/sw_step_ui/src/recipe_plot.rs
@@ -29,7 +29,7 @@ related: [FILE-15, DATA-1, DATA-9, DATA-14, DATA-16, DATA-17, DATA-18, AI-41]
 ---
 
 - Done: a recipe is an entry under `data/`. A step that is on must be in use with settings that count; one that is off may be of a module that is gone.
-- Done: each step runs on what the one before made. A column it replaces keeps its name and place; a table with rows of its own takes the place of the table; other tables go beside the result.
+- Done: each step runs on what the one before made. A column it replaces keeps its name and place, but an axis that is another quantity by then has its own name; a table with rows of its own takes the place of the table; other tables go beside the result.
 - Done: the result is a new table and one step of undo. It names the tables it read, and per step the version, the settings and what it found. The table it ran on never changes.
 - Done: a result is stale once a table it read is another or longer, once its recipe does another thing, or once a table it read is stale itself.
 - Done: `data.recipes` has `get`, `put`, `try_recipe`, `run`, `tried` and `made`. A recipe with a program on the network counts as outbound.

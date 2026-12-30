@@ -6,15 +6,15 @@
 //! roles, sources, layouts, actors, grants, approvals) reaches every session's feed.
 
 use crate::gate::Bindings;
-use crate::layouts::{Arranger, Files};
 use crate::memory::Limits;
 use crate::state::{Common, Counts, Session};
 use std::sync::atomic::Ordering;
 use std::sync::{Arc, Mutex, Weak};
 use sw_actors::{Actors, Connection, Moved};
-use sw_api_types::{ActorKind, SessionId};
+use sw_api_types::SessionId;
 use sw_describe::Describers;
 use sw_devices::HubPort;
+use sw_layout_commands::layouts::{Arranger, Files};
 use sw_layouts::Current;
 use sw_recording::hub::Bench;
 use sw_recording::lines::Lines;
@@ -48,8 +48,8 @@ pub struct Process {
     pub(crate) data_rules: Mutex<sw_actors::DataRules>,
     /// The modules that write files.
     pub(crate) export_modules: Arc<sw_export_programs::ExportModules>,
-    /// The steps tried as jobs, with their answers (AI-41).
-    pub(crate) tries: Arc<crate::data_steps::AllTries>,
+    /// What `session.data` keeps for the process (DATA-1).
+    pub(crate) desk: sw_data_commands::Desk<Session>,
     /// The charts being made (AI-43).
     pub(crate) charts: sw_session_host::at_once::AtOnce,
     /// The version of the app that exported files name.
@@ -60,9 +60,6 @@ pub struct Process {
     /// The folders the untitled project of a new session goes in; none for sessions in memory.
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) folders: Mutex<Option<sw_paths::Folders>>,
-    /// What this PC keeps for every project and what is attached, once a call asked for it (DATA-8).
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) data_places: Mutex<Option<Arc<sw_places::Places>>>,
     /// The spilled untitled projects left in the untitled folder at start, offered back by `session.untitled`
     /// (PLAT-20).
     #[cfg(not(target_arch = "wasm32"))]
@@ -119,16 +116,6 @@ pub struct Process {
     pub(crate) snapshots: Arc<Mutex<Option<&'static ww_snapshots::Resolver>>>,
     /// The definitions of the types the app knows by itself (PLAT-77), once the app gave them.
     pub(crate) known_types: Mutex<Option<&'static ww_snapshots::Set>>,
-    /// Reads the files that are taken in, each in a process of its own (DATA-6).
-    pub(crate) importer: Mutex<sw_data::import::Importer>,
-    /// Opens a file in the program the system has for it (DATA-2).
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) opener: Mutex<crate::data_files::Opener>,
-    /// Tells the bytes free on the drive of a folder that data is taken out to (DATA-2).
-    #[cfg(not(target_arch = "wasm32"))]
-    pub(crate) drives: Mutex<crate::data_files::Drives>,
-    /// The imports and previews that commands began and that still run.
-    pub(crate) imports_running: Arc<crate::data_import::Places>,
     /// How the sessions group their runs into tapes, and how many may be open at once.
     pub(crate) tape_settings: Mutex<sw_settings::SessionSettings>,
     /// The decoders attached to the sources of the sessions (DEC-1).
@@ -136,9 +123,9 @@ pub struct Process {
     /// The window's tabs, one per session (PLAT-8).
     pub(crate) tabs: Mutex<crate::tabs::Tabs>,
     /// The open XY views, which commands change the look of (TL-262).
-    pub(crate) xy_views: Mutex<crate::xy::XyViews>,
+    pub(crate) xy_views: Mutex<sw_layout_commands::xy::XyViews>,
     /// The small lanes of the open panels (TL-379).
-    pub(crate) panel_lanes: Mutex<crate::panel_lanes::PanelLanes>,
+    pub(crate) panel_lanes: Mutex<sw_layout_commands::panel_lanes::PanelLanes>,
     /// The open chart tiles, and what commands want of them (TL-375).
     pub(crate) chart_board: sw_chart_board::Board,
     /// The open charts of tables (DATA-21).
@@ -150,7 +137,7 @@ pub struct Process {
     /// The default project of each agent and script ([crate::working]).
     pub(crate) works: Mutex<crate::working::Works>,
     /// Where the widgets just opened go, and those to bring to the front (AI-28).
-    pub(crate) places: Mutex<crate::places::Places>,
+    pub(crate) places: Mutex<sw_layout_commands::places::Places>,
     /// What the app's windows tell of their tiles, and the agents' arrangements to undo (AI-28).
     pub(crate) tiling: Mutex<sw_tiling::Tiling>,
     /// The links given out in each session (AI-28).
@@ -181,15 +168,16 @@ impl Process {
             settings: common.settings.clone(),
             data_rules: Mutex::default(),
             export_modules: common.export_modules.clone(),
-            tries: Arc::default(),
+            #[cfg(not(target_arch = "wasm32"))]
+            desk: sw_data_commands::Desk::new(Arc::new(crate::recent::open), Arc::new(crate::disk::available)),
+            #[cfg(target_arch = "wasm32")]
+            desk: sw_data_commands::Desk::new(),
             charts: sw_session_host::at_once::AtOnce::default(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
             newer_refused: Default::default(),
             sessions: Mutex::new(Sessions::new(first.id, Arc::new(first))),
             #[cfg(not(target_arch = "wasm32"))]
             folders: Mutex::default(),
-            #[cfg(not(target_arch = "wasm32"))]
-            data_places: Mutex::default(),
             #[cfg(not(target_arch = "wasm32"))]
             recoverable: Mutex::default(),
             page_files: Mutex::default(),
@@ -220,12 +208,6 @@ impl Process {
             analysis_presets: Mutex::default(),
             snapshots: common.snapshots.clone(),
             known_types: Mutex::default(),
-            importer: Mutex::new(sw_data::import::Importer::beside_the_app()),
-            #[cfg(not(target_arch = "wasm32"))]
-            opener: Mutex::new(Arc::new(crate::recent::open)),
-            #[cfg(not(target_arch = "wasm32"))]
-            drives: Mutex::new(Arc::new(crate::disk::available)),
-            imports_running: Arc::default(),
             tape_settings: Mutex::default(),
             decoders: Arc::default(),
             tabs: Mutex::default(),
@@ -293,7 +275,7 @@ impl Process {
         self.follow_works();
         locked(&self.tabs).follow(&self.actors.connections());
         self.end_scripts();
-        self.tries.end_those(|actor| !self.actors.goes_on(actor));
+        self.desk.tries.end_those(|actor| !self.actors.goes_on(actor));
         self.follow_presence();
         sw_pictures::follow_connections(self);
     }
@@ -314,7 +296,7 @@ impl Process {
                 session.publish_presence();
             }
             crate::made::end_left(&session);
-            crate::data_tables::end_left(self, &session);
+            sw_data_commands::tables::end_left(self, &*session);
         }
     }
 
@@ -381,7 +363,7 @@ impl Process {
 
     /// Whether `connection` is one of the person's.
     pub(crate) fn is_person(&self, connection: Connection) -> bool {
-        self.actors.me(connection).is_ok_and(|me| me.kind == ActorKind::Person)
+        sw_calls::is_person(&self.actors, connection)
     }
 
     /// Whether `connection` keeps the session it is bound to open while that holds nothing: a tab or a window of the

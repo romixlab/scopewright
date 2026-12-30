@@ -1,7 +1,6 @@
 //! What the app asks of [Commands] past the command API: the parts it hands in, what the session shown holds, and what the
 //! process does as a whole.
 
-use crate::layouts::Arranger;
 use crate::page_files::PageFiles;
 use crate::quitting::{self, Unfinished};
 use crate::updates::Updater;
@@ -16,6 +15,7 @@ use sw_capture::Captures;
 use sw_data::files::Elsewhere;
 use sw_data_api::DataError;
 use sw_describe::Describers;
+use sw_layout_commands::layouts::Arranger;
 use sw_session::SoundsChosen;
 use sw_session_api::ChangeKind;
 use sw_session_host::lock::locked;
@@ -56,7 +56,7 @@ impl Commands {
     /// made on [Self::tasks].
     pub fn elsewhere(&self) -> Arc<dyn Fn(&DataRefOwned) -> Result<Elsewhere, DataError> + Send + Sync> {
         let process = Arc::clone(&self.process);
-        Arc::new(move |at: &DataRefOwned| crate::data_places::elsewhere(&process, at))
+        Arc::new(move |at: &DataRefOwned| sw_data_commands::places::elsewhere(&*process, at))
     }
 
     /// The sessions' time now, on their clock.
@@ -241,7 +241,7 @@ impl Commands {
         let wall_zero = sw_api_types::WallTime::new(ww_si::Nanos::new(self.process.clock.wall_zero().0));
         self.process.actors.keep_in(&folders.allowed_agents(), wall_zero);
         self.process.agents.keep_projects_in(folders.projects());
-        *locked(&self.process.files) = Some(Arc::new(crate::layouts::Files::new(folders)));
+        *locked(&self.process.files) = Some(Arc::new(sw_layout_commands::layouts::Files::new(folders)));
     }
 
     /// The folders the films of the person and those of agents are written to (PLAT-82); `None` for a session in memory.

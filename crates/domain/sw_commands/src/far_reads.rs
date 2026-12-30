@@ -164,13 +164,13 @@ mod on_disk {
         if let Some(extension) = extension {
             let named = (named, extension);
             let file = project::confined_file((ActorKind::Agent, reach), &folders.projects(), named).ok()?;
-            let is_closed = project::is_the_persons(folders, &file).unwrap_or(false);
+            let is_closed = sw_export_programs::is_the_persons(folders, &file).unwrap_or(false);
             return (!is_closed).then_some(file);
         }
         let folder = match path {
             "layouts.import" => folders.layouts(),
             _ if path.starts_with("data.") => folders.imports(),
-            _ => crate::sound::folder_of(folders, reach.0, named),
+            _ => sw_sound_commands::sound::folder_of(folders, reach.0, named),
         };
         let file = sw_actors::confine(ActorKind::Agent, reach, &folder, named).ok()?;
         let is_closed = sw_export_programs::closed(folders, &file) && sw_actors::resolved(&file).is_ok();

@@ -114,6 +114,58 @@ fn bands_fitted_together_say_how_their_errors_go_together() {
     assert_eq!(pair.height_correlation, fit.height_correlation(0, 1));
 }
 
+/// A step that works on bands takes them from a table, as findings go to no other step.
+#[test]
+fn the_bands_come_as_a_table_where_it_is_asked_for() {
+    let (x, y) = bands();
+    let without = run_with("fit", &x, &y, &started()).expect("it runs");
+    assert_eq!(without.tables.len(), 1);
+    let made = run_with("fit", &x, &y, &FitSettingsOwned { bands_table: true, ..started() }).expect("it runs");
+    assert_eq!(made.findings, without.findings);
+    same_bits(&numbers(&made, 0, 0), &numbers(&without, 0, 0));
+
+    let said = |name: &str, unit: &str| (name.to_owned(), unit.to_owned());
+    let expected = [
+        said("Place", "1/cm"),
+        said("Place error", "1/cm"),
+        said("Width", "1/cm"),
+        said("Width error", "1/cm"),
+        said("Height", "V"),
+        said("Height error", "V"),
+        said("Area", "V/cm"),
+        said("Area error", "V/cm"),
+        said("Height correlation", ""),
+        said("Area correlation", ""),
+    ];
+    assert_eq!(described(&made, 1), expected);
+    assert_eq!(made.tables[1].relations[0], Relation::Replaces(ColumnAt { table: 0, column: 0 }));
+    let fit = direct(&x, &y, |settings| settings);
+    let column = |at: u32| numbers(&made, 1, at);
+    let of = |part: fn(&eventfull_curve::FittedBand) -> f64| -> Vec<f64> { fit.bands.iter().map(part).collect() };
+    same_bits(&column(0), &of(|band| band.get(Role::Centre).expect("a place").value));
+    same_bits(&column(5), &of(|band| band.get(Role::Height).and_then(|height| height.error).expect("an error")));
+    same_bits(&column(6), &of(|band| band.area.value));
+    // the first band is the highest, so the one the second is held against
+    near(column(9)[0], 1.0, 1e-9);
+    same_bits(&column(9)[1..], &[fit.area_correlation(1, 0).expect("both have an error")]);
+}
+
+/// Without errors nothing is known of how they go together, and the cells are missing.
+#[test]
+fn a_table_of_bands_has_no_errors_where_the_fit_has_none() {
+    let (x, y) = bands();
+    let own = FitSettingsOwned {
+        bands_table: true,
+        rounds_max: Fixed::<_, _, u16, _>::bounded(1),
+        ..started()
+    };
+    let made = run_with("fit", &x, &y, &own).expect("it runs");
+    for column in [1, 3, 5, 7, 8, 9] {
+        assert!(numbers(&made, 1, column).iter().all(|error| error.is_nan()), "column {column}");
+    }
+    assert!(numbers(&made, 1, 0).iter().all(|place| place.is_finite()));
+}
+
 #[test]
 fn a_fit_finds_its_bands_by_itself() {
     let (x, y) = bands();

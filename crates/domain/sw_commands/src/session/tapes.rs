@@ -65,7 +65,7 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     async fn open_sound(&self, cx: &CallContext, path: FilePathOwned, start: Option<SessionTime>, own_tape: bool) -> Reply<OpenedFile> {
         #[cfg(not(target_arch = "wasm32"))]
         return self
-            .reads_file(cx, move |process, cx| crate::sound::open(process, cx, &path.0, (start, own_tape)))
+            .reads_file(cx, move |process, cx| sw_sound_commands::sound::open(process, cx, &path.0, (start, own_tape)))
             .await;
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
@@ -80,7 +80,9 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
             return crate::page_files::open_file(self.area.process, cx, &*files, &path.0);
         }
         #[cfg(not(target_arch = "wasm32"))]
-        return self.reads_file(cx, move |process, cx| crate::file::open(process, cx, &path.0, (at, spill))).await;
+        return self
+            .reads_file(cx, move |process, cx| sw_sound_commands::file::open(process, cx, &path.0, (at, spill)))
+            .await;
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
@@ -96,7 +98,7 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     ) -> Reply<FileOpened> {
         #[cfg(not(target_arch = "wasm32"))]
         return self
-            .reads_file(cx, move |process, cx| crate::onto::open(process, cx, &path.0, (track, start, spill)))
+            .reads_file(cx, move |process, cx| sw_sound_commands::onto::open(process, cx, &path.0, (track, start, spill)))
             .await;
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
@@ -105,7 +107,9 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
     async fn file_time(&self, cx: &CallContext, path: FilePathOwned) -> Reply<Option<FileTime>> {
         #[cfg(not(target_arch = "wasm32"))]
-        return self.reads_file(cx, move |process, cx| crate::onto::file_time(process, cx, &path.0)).await;
+        return self
+            .reads_file(cx, move |process, cx| sw_sound_commands::onto::file_time(process, cx, &path.0))
+            .await;
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
@@ -113,7 +117,7 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
     async fn onto_tracks(&self, cx: &CallContext, path: FilePathOwned) -> Reply<MaxLen<Vec<OntoTrackOwned>, ONTO_TRACKS_MAX>> {
         #[cfg(not(target_arch = "wasm32"))]
-        return self.reads_file(cx, move |process, cx| crate::onto::tracks(process, cx, &path.0)).await;
+        return self.reads_file(cx, move |process, cx| sw_sound_commands::onto::tracks(process, cx, &path.0)).await;
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }
@@ -121,7 +125,7 @@ impl sw_session_api::tapes::Tapes for TapesLevel<'_> {
     #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser opens no files by path"))]
     async fn remove_file_run(&self, cx: &CallContext, run: RunId) -> Reply<()> {
         #[cfg(not(target_arch = "wasm32"))]
-        return crate::onto::remove(self.area.process, (cx, self.area.me(cx)?), run);
+        return sw_sound_commands::onto::remove(&**self.area.process, (cx, self.area.me(cx)?), run);
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());
     }

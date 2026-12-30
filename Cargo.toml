@@ -399,6 +399,10 @@ sw_capture = { path = "crates/domain/sw_capture" }
 sw_client = { path = "crates/foundation/sw_client" }
 sw_capture_api = { path = "crates/contracts/sw_capture_api", default-features = false }
 sw_clock = { path = "crates/domain/sw_clock" }
+sw_calls = { path = "crates/domain/sw_calls" }
+sw_sound_commands = { path = "crates/domain/sw_sound_commands" }
+sw_layout_commands = { path = "crates/domain/sw_layout_commands" }
+sw_data_commands = { path = "crates/domain/sw_data_commands" }
 sw_commands = { path = "crates/domain/sw_commands" }
 sw_compare = { path = "crates/domain/sw_compare" }
 sw_decode = { path = "crates/domain/sw_decode" }

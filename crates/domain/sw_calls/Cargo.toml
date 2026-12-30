@@ -1,0 +1,26 @@
+[package]
+name = "sw_calls"
+description = "What the gate and the commands behind it share about a call: its arguments as text, who makes it, and what let it run"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# Args::is_read, for the tests of a gate
+test-support = []
+
+[dependencies]
+sw_actors = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_data = { workspace = true }
+sw_session_host = { workspace = true }
+wire_weaver = { workspace = true, features = ["std", "json"] }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true
