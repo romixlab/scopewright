@@ -227,18 +227,20 @@ pub(crate) struct Names {
     pub(crate) bands: Vec<Named>,
     /// The lines that are not looked for, as nothing says where they are with this laser.
     pub(crate) unknown: Vec<&'static str>,
+    /// A band lies below G, where nanotubes have the lower part of G and amorphous carbon its own.
+    pub(crate) has_lower_g: bool,
 }
 
 impl Names {
-    /// Names the bands at `places` in 1/cm, for a laser of this wavelength in nm where it is known. `has_tubes`: the
-    /// sample is known to hold nanotubes.
-    pub(crate) fn of(places: &[Option<f64>], wavelength: Option<f64>, has_tubes: bool) -> Self {
+    /// Names the bands at `places` in 1/cm, for a laser of this wavelength in nm where it is known. `heights` are theirs, none
+    /// where they are not known. `has_tubes`: the sample is known to hold nanotubes.
+    pub(crate) fn of(places: &[Option<f64>], heights: &[Option<f64>], wavelength: Option<f64>, has_tubes: bool) -> Self {
         let laser = wavelength.map(energy);
         let mut bands = vec![Named::default(); places.len()];
         let mut unknown = Vec::new();
         for single in &SINGLES {
             match single.window(laser) {
-                Some(window) => window.take(places, &mut bands),
+                Some(window) => window.take(places, heights, &mut bands),
                 None => unknown.push(single.line.name()),
             }
         }
@@ -250,13 +252,17 @@ impl Names {
                 band.take_low(*place, can_be_tubes, has_silicon);
             }
         }
-        let has_breathing = has(&bands, Line::Breathing);
+        let has_breathing = has_tubes || has(&bands, Line::Breathing);
+        let g = bands.iter().position(|band| band.line == Some(Line::G));
+        let g = g.and_then(|row| places.get(row).copied().flatten()).unwrap_or(LOWER_G[1]);
+        let mut has_lower_g = false;
         for (band, place) in bands.iter_mut().zip(places) {
-            if place.is_some_and(|place| (LOWER_G[0]..LOWER_G[1]).contains(&place)) {
+            if band.line.is_none() && place.is_some_and(|place| (LOWER_G[0]..g).contains(&place)) {
                 band.take_lower_g(has_breathing);
+                has_lower_g = true;
             }
         }
-        Self { bands, unknown }
+        Self { bands, unknown, has_lower_g }
     }
 
     /// The row of the band that is `line`.
@@ -266,25 +272,27 @@ impl Names {
 }
 
 impl Window {
-    /// Gives the name to the nearest band that can have it, and tells the others that they can be it too.
-    fn take(&self, places: &[Option<f64>], bands: &mut [Named]) {
-        let off = |place: &f64| (place - self.place).abs();
-        let can = places
+    /// Gives the name to the one band that has it, and tells the others that they can be it too.
+    fn take(&self, places: &[Option<f64>], heights: &[Option<f64>], bands: &mut [Named]) {
+        let can: Vec<(usize, f64)> = places
             .iter()
             .enumerate()
-            .filter_map(|(row, place)| Some((row, place.filter(|place| self.holds(*place))?)));
-        let nearest = can.clone().min_by(|(_, a), (_, b)| off(a).total_cmp(&off(b))).map(|(row, _)| row);
-        let name = self.line.name();
+            .filter_map(|(row, place)| Some((row, place.filter(|place| self.holds(*place))?)))
+            .collect();
+        let (taken, why_not) = match self.line {
+            Line::G => main_band(&can, heights),
+            _ => (nearest(&can, self.place), format!("another band is nearer to {:.0} 1/cm", self.place)),
+        };
         for (row, _) in can {
             let Some(band) = bands.get_mut(row) else { continue };
-            if Some(row) == nearest {
+            if Some(row) == taken {
                 *band = Named {
                     line: Some(self.line),
                     why: Some(self.why()),
                     also: Some(also(self.line).to_owned()),
                 };
             } else {
-                band.also = Some(format!("{name}, but another band is nearer to {:.0} 1/cm.", self.place));
+                band.also = Some(format!("{}, but {why_not}.", self.line.name()));
             }
         }
     }
@@ -292,6 +300,24 @@ impl Window {
     fn why(&self) -> String {
         format!("Between {:.0} and {:.0} 1/cm: {}.", self.from, self.to, self.line.what())
     }
+}
+
+/// The row of the band of `can` that is nearest to `place`.
+fn nearest(can: &[(usize, f64)], place: f64) -> Option<usize> {
+    let off = |at: f64| (at - place).abs();
+    can.iter().min_by(|(_, a), (_, b)| off(*a).total_cmp(&off(*b))).map(|(row, _)| *row)
+}
+
+/// The row of the main one of the bands at G, and why another is not it. The G band of tubes has a lower part at its side, which
+/// can lie nearer to 1580 1/cm than the main one: so the highest is G, and the upper one where a height is not known.
+fn main_band(can: &[(usize, f64)], heights: &[Option<f64>]) -> (Option<usize>, String) {
+    let by_height: Option<Vec<(usize, f64)>> = can.iter().map(|(row, _)| Some((*row, heights.get(*row).copied().flatten()?))).collect();
+    let (ranked, why_not) = by_height.map_or_else(
+        || (can.to_vec(), "another band there lies above it"),
+        |heights| (heights, "another band there is higher"),
+    );
+    let main = ranked.iter().max_by(|(_, a), (_, b)| a.total_cmp(b)).map(|(row, _)| *row);
+    (main, why_not.to_owned())
 }
 
 /// What a band with the name of `line` can be as well.
@@ -341,9 +367,8 @@ impl Named {
     fn take_lower_g(&mut self, has_breathing: bool) {
         if has_breathing {
             let why = format!(
-                "Between {:.0} and {:.0} 1/cm, with an RBM in the table: {}.",
+                "Between {:.0} 1/cm and the G band, in a sample with nanotubes: {}.",
                 LOWER_G[0],
-                LOWER_G[1],
                 Line::LowerG.what()
             );
             let also = "The G band of amorphous carbon, which can lie as low.";
@@ -365,7 +390,7 @@ mod tests {
 
     fn lines(places: &[f64], wavelength: Option<f64>) -> Vec<&'static str> {
         let places: Vec<Option<f64>> = places.iter().copied().map(Some).collect();
-        let names = Names::of(&places, wavelength, false);
+        let names = Names::of(&places, &[], wavelength, false);
         names.bands.iter().map(|band| band.line.map_or("", Line::name)).collect()
     }
 
@@ -396,17 +421,32 @@ mod tests {
 
     #[test]
     fn a_line_is_not_named_for_a_laser_far_from_the_visible_ones() {
-        let names = Names::of(&[Some(1580.0), Some(2583.0)], Some(1064.0), false);
+        let names = Names::of(&[Some(1580.0), Some(2583.0)], &[], Some(1064.0), false);
         assert_eq!(names.unknown, ["D+D''", "2D"]);
         assert_eq!(names.bands[1].line, None);
     }
 
     #[test]
     fn of_two_bands_at_one_line_the_nearer_has_the_name() {
-        let names = Names::of(&[Some(1335.0), None, Some(1352.0)], Some(514.5), false);
+        let names = Names::of(&[Some(1335.0), None, Some(1352.0)], &[], Some(514.5), false);
         assert_eq!((names.row(Line::D), names.bands[0].line), (Some(2), None));
         assert!(names.bands[0].also.as_ref().is_some_and(|also| also.starts_with("D, but another band is nearer")));
         assert_eq!(names.bands[1].why, None);
+    }
+
+    /// The shoulder at 1570 lies nearer to 1580 than the main band of tubes at 1592.
+    #[test]
+    fn the_highest_band_at_g_is_g_and_the_one_below_it_g_minus() {
+        let named = |places: [f64; 2], heights: &[Option<f64>], has_tubes| {
+            let names = Names::of(&places.map(Some), heights, None, has_tubes);
+            (names.row(Line::G), names.row(Line::LowerG))
+        };
+        let high_above = [Some(1500.0), Some(2500.0)];
+        assert_eq!(named([1570.0, 1592.0], &high_above, true), (Some(1), Some(0)));
+        assert_eq!(named([1570.0, 1592.0], &high_above, false), (Some(1), None));
+        assert_eq!(named([1570.0, 1592.0], &[], true), (Some(1), Some(0)));
+        let small_above = [Some(2500.0), Some(5.0)];
+        assert_eq!(named([1580.0, 1603.0], &small_above, true), (Some(0), None));
     }
 
     #[test]
@@ -414,7 +454,7 @@ mod tests {
         assert_eq!(lines(&[160.0], None), [""]);
         assert_eq!(lines(&[160.0, 190.0, 1590.0, 1550.0], None), ["RBM", "RBM", "G", "G-"]);
         assert_eq!(lines(&[1590.0, 1550.0], None), ["G", ""]);
-        let told = Names::of(&[Some(160.0)], None, true);
+        let told = Names::of(&[Some(160.0)], &[], None, true);
         assert_eq!(told.bands[0].line, Some(Line::Breathing));
     }
 

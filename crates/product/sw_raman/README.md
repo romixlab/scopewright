@@ -39,7 +39,7 @@ Outside its range a formula gives no number. The cell is missing, and a note say
 | RBM, bundles | ω = 234/d + 10 | 1.3 to 1.7 nm | Jorio et al. 2003, [doi:10.1088/1367-2630/5/1/139](https://doi.org/10.1088/1367-2630/5/1/139) |
 | Raman shift | 1/λ(laser) − 1/λ | | Its definition |
 
-The names go by the place of a band alone:
+The names go by the place of a band:
 
 | Name | Place in 1/cm at 514.5 nm | How it moves with the laser | Source |
 |---|---|---|---|
@@ -51,14 +51,15 @@ The names go by the place of a band alone:
 | D+D' | 2950 ± 60 | | The same |
 | 2D' | 3250 ± 30 | | The same |
 | RBM | 83 to 373, with a G band or where the sample is known to hold nanotubes | | Jorio et al. 2003 |
-| G- | 1511 to 1565, with an RBM | | The same |
+| G- | 1511 up to the G band, with an RBM or where the sample is known to hold nanotubes | | The same |
 | Si 303 | 303 ± 5, with the line of silicon | | The same |
 | Si | 520.7 ± 10 | | Itoh and Shirono 2020, [doi:10.1002/jrs.6003](https://doi.org/10.1002/jrs.6003) |
 
-The sources give the places as approximate values. The widths of the ranges are a choice of this module. Of two bands at one place, the nearer one gets the name.
+The sources give the places as approximate values. The widths of the ranges are a choice of this module. Of two bands at one place, the nearer one gets the name. At G it is the highest one, or the upper one where the heights are not known.
 
 ## What the results assume
 
+- The size of crystallites is for graphite. A table with an RBM, or with a band just below G, gets none.
 - The error of a ratio is exact to first order where the fit says how D and G go together. Elsewhere it is the greatest it can be.
 - The error of a size or a diameter comes from the fit alone. The formula has an error of its own, which is not in it.
 - The published relations for the RBM differ by more than the error of a place. The step tells the spread for the first tube of a table.

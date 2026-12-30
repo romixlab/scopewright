@@ -106,7 +106,7 @@ impl Step for Ratio {
             let own: RatioSettings = settings(&request.settings)?;
             let bands = Bands::read(&request, &mut desk).await?;
             let places = bands.of(PLACES);
-            let names = Names::of(&places, wavelength, false);
+            let names = Names::of(&places, &bands.of(HEIGHTS.value), wavelength, false);
             let pair = Pair {
                 d: chosen(&places, own.d, names.row(Line::D)),
                 g: chosen(&places, own.g, names.row(Line::G)),
@@ -123,6 +123,10 @@ impl Step for Ratio {
                 (Some(_), Some(_)) => Err(format!(
                     "No size of crystallites: a band can be an RBM, and the formula is for graphite and not for nanotubes \
                      ({CANCADO_2006})."
+                )),
+                (Some(_), None) if names.has_lower_g => Err(format!(
+                    "No size of crystallites: a band lies just below G, as nanotubes and amorphous carbon have one, and the formula \
+                     is for graphite ({CANCADO_2006})."
                 )),
                 (Some(area), None) => size(area.is, wavelength),
                 (None, _) => Err("No size of crystallites: there is no ratio of the areas.".into()),

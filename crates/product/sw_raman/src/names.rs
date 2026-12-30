@@ -1,16 +1,17 @@
 //! The step that names the bands of a spectrum.
 
-use crate::input::{Bands, info, places, shifts, text};
+use crate::input::{Bands, info, optional, places, shifts, text};
 use crate::laser::{Laser, LaserSettings};
 use crate::lines::{Named, Names as Found};
 use crate::words::{note, texts};
-use eventfull_step_module::api::{FindingsOwned, OutputOwned, PlanOwned, RequestOwned, Rows, StepInfoOwned};
+use eventfull_step_module::api::{FindingsOwned, OutputOwned, PlanOwned, RequestOwned, RoleNeeded, Rows, StepInfoOwned};
 use eventfull_step_module::tables::{NoteLevel, NoteOwned, Role};
 use eventfull_step_module::{Desk, Group, Result as StepResult, Step, Work, settings};
 use shrink_wrap::prelude::*;
 
-/// The need of the places, by its place.
+/// The needs of the step, by their places.
 const PLACES: u16 = 0;
+const HEIGHTS: u16 = 1;
 
 /// Settings of the names.
 #[derive_shrink_wrap(owned, derive(Debug, Clone, Copy, PartialEq, Eq, Default))]
@@ -37,7 +38,7 @@ impl Step for Names {
             "Names the bands of carbon and silicon by their places, each with why and what else it can be. A band it does not know \
              has no name. It misleads for any other material: a band at the place of D is called D there too.",
             &[LaserSettings::ID, NamesSettings::ID],
-            vec![places()],
+            vec![places(), optional("Height", RoleNeeded::Measured)],
         )
     }
 
@@ -63,7 +64,7 @@ impl Step for Names {
             let laser = Laser::of(&request)?;
             let own: NamesSettings = settings(&request.settings)?;
             let bands = Bands::read(&request, &mut desk).await?;
-            let found = Found::of(&bands.of(PLACES), laser.wavelength, own.nanotubes);
+            let found = Found::of(&bands.of(PLACES), &bands.of(HEIGHTS), laser.wavelength, own.nanotubes);
             let column = |part: fn(&Named) -> Option<String>| texts(&found.bands.iter().map(part).collect::<Vec<_>>());
             let cells = vec![
                 column(|band| band.line.map(|line| line.name().to_owned()))?,
@@ -82,7 +83,8 @@ fn notes(laser: Laser, found: &Found) -> Vec<NoteOwned> {
     notes.push(note(
         NoteLevel::Told,
         format!(
-            "{named} of {} bands have a name. The names hold for sp2 carbon and silicon only, and go by the place of a band alone.",
+            "{named} of {} bands have a name. The names hold for sp2 carbon and silicon only, and go by the place of a band; of several \
+             at G the highest is G.",
             found.bands.len()
         ),
     ));

@@ -251,7 +251,7 @@ impl Step for Tubes {
             let relation = Relation::of(&own);
             let bands = Bands::read(&request, &mut desk).await?;
             // whoever takes this step says that there are tubes
-            let names = Names::of(&bands.of(PLACES), None, true);
+            let names = Names::of(&bands.of(PLACES), &[], None, true);
             let is_breathing = names.bands.iter().map(|band| band.line == Some(Line::Breathing));
             let places = bands.measures(PLACES, PLACE_ERRORS).into_iter().zip(is_breathing);
             let breathing: Vec<Option<Measure>> = places.map(|(place, is_one)| place.filter(|_| is_one)).collect();

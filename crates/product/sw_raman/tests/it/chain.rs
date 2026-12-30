@@ -124,6 +124,21 @@ fn a_formula_outside_its_range_gives_its_reason() {
     assert!(notes(&made).contains("not for nanotubes"));
 }
 
+/// The main G band of nanotubes at 1592 has a part at its side, nearer to the usual place of G.
+#[test]
+fn the_ratio_of_nanotubes_is_over_the_main_g_band_and_gives_no_size() {
+    let tubes = Bands {
+        places: &[(1350.0, 1.0), (1570.0, 1.0), (1592.0, 0.5)],
+        heights: &[(100.0, 3.0), (800.0, 16.0), (1000.0, 20.0)],
+        areas: &[(4000.0, 120.0), (6000.0, 200.0), (8000.0, 320.0)],
+    };
+    let made = ran("ratio", &tubes.table(Some(500.0)), &[]).expect("it runs");
+    near(numbers(&made, "G at")[0], 1592.0, 1e-12);
+    near(numbers(&made, "D/G by height")[0], 0.1, 1e-12);
+    assert!(numbers(&made, "Crystallite size")[0].is_nan());
+    assert!(notes(&made).contains("just below G"));
+}
+
 #[test]
 fn the_bands_of_a_ratio_can_be_chosen() {
     let chosen = value(&RatioSettings { d: Some(895.0), g: None }).expect("it has bytes");
