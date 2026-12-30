@@ -3,7 +3,7 @@
 //!
 //! - [`open`]: any window starts a report, alone or on an area the person drew.
 //! - [`Reports`]: the app's end. It draws the window, answers the `reports` commands and carries out what the person
-//!   pressed: a file, or a file and GitHub's page for a new issue.
+//!   pressed: a file, a file and GitHub's page for a new issue, or the private send to the developers' inbox.
 //!
 //! One report is open at a time. An agent's draft waits for no answer and opens no second one. What the person wrote
 //! outlives the window until it was saved or sent, as long as the app runs.
@@ -12,6 +12,8 @@ mod desk;
 mod facts;
 mod out;
 mod own;
+#[cfg(not(target_arch = "wasm32"))]
+mod private;
 
 use core::time::Duration;
 use eframe::egui;
@@ -31,6 +33,8 @@ use desk::{Answered, Ask, Inbox};
 pub use facts::ReportFacts;
 use out::Work;
 use own::Own;
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) use private::INBOX;
 
 /// Most reports asked for that wait for a frame.
 const STARTS_MAX: usize = 8;
@@ -112,8 +116,11 @@ pub(crate) struct Reports {
     facts: Box<dyn Fn() -> ReportFacts>,
     /// Where the file of an issue goes; none without a data folder.
     folder: Option<Folder>,
+    /// Where a private report goes.
+    #[cfg(not(target_arch = "wasm32"))]
+    private: private::Private,
     shown: Option<Shown>,
-    /// What the person wrote and closed without a way out, the latest last.
+    /// What the person wrote and closed without a way out, or while it was sent, the latest last.
     put_away: Vec<Own>,
     /// The saves and reads on their way.
     works: Vec<Work>,
@@ -134,6 +141,8 @@ impl Reports {
             inbox,
             facts: Box::new(move || ReportFacts::now(&build, render.as_ref())),
             folder: None,
+            #[cfg(not(target_arch = "wasm32"))]
+            private: private::Private::new(ctx),
             shown: None,
             put_away: Vec::new(),
             works: Vec::new(),
@@ -154,6 +163,12 @@ impl Reports {
         self.folder = Some(Folder { path, show: Box::new(show) });
     }
 
+    /// Lets a private report go to the inbox at `to`, such as a test's on this machine.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) fn use_inbox(&mut self, to: vhrd_report::Address) {
+        self.private.to = Some(to);
+    }
+
     /// Takes what was asked and what is done, and draws the window while a report is open. Called at the end of the main
     /// window's frame. Gives what the main window tells.
     pub(crate) fn frame(&mut self, ctx: &Context, with: &With<'_>) -> Vec<Notice> {
@@ -167,6 +182,8 @@ impl Reports {
             self.follow(ctx, asked, (answer, with));
         }
         self.finish_works(ctx, with, &mut notices);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.finish_sends(with, &mut notices);
         self.window(ctx, with, &mut notices);
         notices
     }
@@ -189,7 +206,7 @@ impl Reports {
         self.is_raised = true;
         let (own, area) = match self.shown.take() {
             Some(Shown::Own(own)) => (own, area),
-            Some(Shown::Saved(..)) | None => match self.put_away.pop() {
+            Some(Shown::Saved(..)) | None => match self.taken_up(area.is_some()) {
                 Some(own) => (Box::new(own), area),
                 None => (Box::new(self.made((area.into_iter().collect(), false))), None),
             },
@@ -201,6 +218,12 @@ impl Reports {
             own.add_area(area)?;
         }
         Ok(own)
+    }
+
+    /// The report closed last. One that was sent takes no new area: it is there for its receipt.
+    fn taken_up(&mut self, has_area: bool) -> Option<Own> {
+        let at = self.put_away.iter().rposition(|own| !(has_area && own.is_sent))?;
+        Some(self.put_away.remove(at))
     }
 
     /// A new report on the `areas` of an agent or of the person.
@@ -262,6 +285,7 @@ impl Reports {
             Some(Shown::Own(_)) if way == Way::Send && ways.private.is_err() => ReportError::NoInbox,
             Some(Shown::Own(own)) => match own.draft.ask(way, &ways) {
                 Ok(request) => return self.carry_out(request, (path, answer), with),
+                Err(_) if way == Way::Send && own.is_sent => ReportError::SentAlready,
                 Err(_) => ReportError::NotNow,
             },
             Some(Shown::Saved(..)) | None => ReportError::NoneOpen,
@@ -350,22 +374,36 @@ impl Reports {
         (is_closed, request)
     }
 
-    /// Closes the report. One the person wrote in is put away unless it left the app; an agent hears that its draft was
-    /// closed.
+    /// Closes the report. One the person wrote in is put away unless it left the app, and so is one on its way to the
+    /// inbox; an agent hears that its draft was closed, and later that it was sent.
     fn close(&mut self, with: &With<'_>, notices: &mut Vec<Notice>) {
         let Some(Shown::Own(mut own)) = self.shown.take() else { return };
         // from here on it is the person's alone
         if let Some(id) = own.id.take() {
             with.commands.report_became(id, DraftOutcome::Closed);
         }
-        if own.is_unsaved() {
-            let kept = if self.put_away.is_empty() {
+        let is_on_its_way = own.is_on_its_way();
+        if is_on_its_way || own.is_unsaved() {
+            let kept = if is_on_its_way {
+                "Your report is on its way to the inbox. Its receipt number comes here"
+            } else if self.put_away.is_empty() {
                 "Your report is kept until you quit: Help, Report a bug opens it again"
             } else {
                 "Your report is kept until you quit: Help, Report a bug opens it again, and those before it once it is saved or sent"
             };
+            self.make_room();
             self.put_away.push(*own);
             notices.push(Notice::new(Tone::Neutral, kept.to_owned()));
+        }
+    }
+
+    /// Lets the oldest report go that was sent and says nothing new since, when as many are put away as can be.
+    fn make_room(&mut self) {
+        if self.put_away.len() < PUT_AWAY_MAX {
+            return;
+        }
+        if let Some(oldest) = self.put_away.iter().position(|own| own.is_sent && !own.is_unsaved()) {
+            self.put_away.remove(oldest);
         }
     }
 }

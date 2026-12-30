@@ -30,6 +30,11 @@ pub(super) struct Own {
     pub(super) serial: u64,
     /// The report as it was saved or sent last: closing it as it was then loses nothing.
     pub(super) out: Option<Report>,
+    /// The private inbox gave a receipt for it, so it is not sent again.
+    pub(super) is_sent: bool,
+    /// Its private send, until its end was taken.
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(super) sending: Option<super::private::Sending>,
     /// When the agent wrote in it last, on the clock of the app's frames.
     filled_at: Option<Duration>,
     areas: Vec<Shown>,
@@ -52,6 +57,9 @@ impl Own {
             id: None,
             serial,
             out: None,
+            is_sent: false,
+            #[cfg(not(target_arch = "wasm32"))]
+            sending: None,
             filled_at: None,
             areas: Vec::new(),
             numbered: 0,
@@ -102,6 +110,15 @@ impl Own {
     /// Whether closing it would lose words of the person that nobody has.
     pub(super) fn is_unsaved(&self) -> bool {
         self.draft.has_own_words() && self.out.as_ref() != Some(&self.draft.report())
+    }
+
+    /// Whether it is on its way to the private inbox. Closing it then would lose its receipt.
+    pub(super) fn is_on_its_way(&self) -> bool {
+        #[cfg(not(target_arch = "wasm32"))]
+        let is_sending = self.sending.is_some();
+        #[cfg(target_arch = "wasm32")]
+        let is_sending = false;
+        is_sending
     }
 
     /// Puts `area` of the person beside those that are in.

@@ -244,9 +244,7 @@ impl App {
         #[cfg_attr(target_arch = "wasm32", expect(unused_mut, reason = "a browser page has no folder of reports"))]
         let mut app = Self::with_session(cc, guard, options, (session, calls), layered);
         #[cfg(not(target_arch = "wasm32"))]
-        if let Some(folder) = reports {
-            app.use_report_folder(folder, sw_commands::show_folder);
-        }
+        app.let_reports_out(reports);
         #[cfg(not(target_arch = "wasm32"))]
         if let Some(folder) = start_folder {
             app.keep_start_page(&cc.egui_ctx, folder);

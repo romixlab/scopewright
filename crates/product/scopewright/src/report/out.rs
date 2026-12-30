@@ -1,5 +1,5 @@
-//! What the person pressed, carried out: the files of reports, written and read on the session's pool, and the page of a
-//! new issue. Nothing here is called but for a click in the window or a command of the person.
+//! What the person pressed, carried out: the files of reports, written and read on the session's pool, the page of a new
+//! issue, and the start of a private send. Nothing here is called but for a click in the window or a command of the person.
 
 use eframe::egui;
 use egui::{Context, OpenUrl};
@@ -37,13 +37,13 @@ pub(super) struct Work {
 }
 
 /// A report on its way out.
-struct Leaving {
+pub(super) struct Leaving {
     /// Its number here.
     serial: u64,
     /// Its number as an agent's draft.
-    id: Option<DraftId>,
+    pub(super) id: Option<DraftId>,
     /// What it said when the person pressed the button.
-    said: Report,
+    pub(super) said: Report,
 }
 
 enum Doing {
@@ -68,17 +68,20 @@ impl Reports {
             let why = "a browser page saves no report yet. Use the app on a PC";
             return Ways {
                 issue: Err(because(why)),
-                private: Err(Off::NoInbox),
+                private: Err(Off::Browser),
                 file: Err(because(why)),
             };
         }
+        #[cfg(target_arch = "wasm32")]
+        let private = Err(Off::Browser);
+        #[cfg(not(target_arch = "wasm32"))]
+        let private = self.private.to.as_ref().map(|_| ()).ok_or(Off::NoInbox);
         Ways {
             issue: match self.folder {
                 Some(_) => Ok(REPOSITORY.to_owned()),
                 None => Err(because("this run has no data folder to keep the file in. Save it as a file")),
             },
-            // going live needs the inbox and the person's own yes (PLAT-80)
-            private: Err(Off::NoInbox),
+            private,
             file: match with.picker {
                 Some(_) => Ok(()),
                 None => Err(because("this build has no dialog that asks for a file")),
@@ -97,7 +100,16 @@ impl Reports {
         #[cfg(target_arch = "wasm32")]
         let _ = (to, with, of);
         let refused = match (request, self.works.len() < WORKS_MAX) {
+            #[cfg(target_arch = "wasm32")]
             (Request::Send(_), _) => ReportError::NoInbox,
+            #[cfg(not(target_arch = "wasm32"))]
+            (Request::Send(report), _) => {
+                let Err((refused, heard)) = self.private.send(own, report, (of, heard)) else {
+                    return;
+                };
+                let _unheard = heard.map(|heard| heard.send(Err(refused)));
+                return;
+            }
             #[cfg(not(target_arch = "wasm32"))]
             (Request::Save(report), true) => {
                 let saved = write(report, (to, None), with);

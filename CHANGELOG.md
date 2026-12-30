@@ -10,6 +10,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 - The Settings page "Storage" lists files taken off the timeline and deletes them for good, after one question (FILE-24).
 - `session.project.off_timeline` tells what such files take; `session.project.delete_off_timeline` deletes them and makes the project smaller (FILE-24).
+- "Send privately" in the bug report window sends the report to the developers and shows a receipt number (PLAT-80).
+- When a private send fails, the window says why, what to do and whether the report may have arrived (PLAT-80).
+- `reports.send` gives you the receipt number, or why there is none (PLAT-80).
 - One undo takes an imported sound file and what came with it off the timeline; redo brings it back (FILE-2).
 - Undo brings back the recordings that a wider file replaced on its track (FILE-10).
 - A `.raw` or `.pcm` file goes in through the data import, by its rate, channels and number format (FILE-23).

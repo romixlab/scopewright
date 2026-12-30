@@ -63,6 +63,7 @@ mod record_panel;
 pub(crate) mod recover;
 mod replaced;
 mod report;
+mod report_send;
 mod reveal;
 mod saved;
 mod script_cli;

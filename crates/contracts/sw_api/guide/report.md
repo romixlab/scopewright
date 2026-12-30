@@ -23,7 +23,12 @@ The same call again changes the report that is open, but no text the person chan
 less than 10 seconds ago: the person reads it. `Busy` means that another report is
 open: the person closes it first.
 
-What became of it: `Open`, `Saved`, `Sent` or `Closed`. That is all you are told.
+The person can send it privately to the developers, open a public issue or save it as a file. `reports.send` is theirs
+alone, and the receipt number is shown to them. They can quote it to the developers. When a send fails, the window says
+why and whether the report may have arrived anyway; the report stays there, and they can still save it.
+
+What became of it: `Open`, `Saved`, `Sent` or `Closed`. That is all you are told. `Closed` can still become `Sent` when
+the person closed it on its way.
 
 ```json
 {"tool":"query","arguments":{"path":"reports.outcome","args":{"draft":"DRAFT"}}}

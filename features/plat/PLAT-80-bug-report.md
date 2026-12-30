@@ -11,6 +11,7 @@ code:
   - crates/product/scopewright/src/report
 tests:
   - crates/product/scopewright/tests/it/report.rs
+  - crates/product/scopewright/tests/it/report_send.rs
   - crates/domain/sw_report/tests/it
   - crates/tests/sw_commands_tests/tests/it/reports.rs
   - crates/faces/sw_mcp/tests/it/guide.rs
@@ -23,7 +24,14 @@ tests:
 - In log lines the home folder reads `~`, the user `USER` and the host `HOST` before the person sees them. A click takes
   a line out.
 - The address of the issue carries the title, the text and the versions alone, at most 6 KiB.
-- The private send is off with its reason: the inbox is not running.
+- The private send goes to `https://report.vhrd.tech/1/report`, the inbox of the public repository `vhrdtech/vhrd_report`.
+  Only a click of the person or their own `reports.send` starts it. Each send goes once: nothing is repeated or queued.
+- While a report is on its way the window says so. Then it shows the receipt number to copy, `reports.send` answers it, and
+  an agent's draft becomes `Sent`.
+- Each failure is told with what to do, and whether the report may have arrived: `NotSent` with a `SendError` for a
+  caller. The report stays in the window and can be sent again or saved.
+- A report closed on its way is kept. A notice brings its receipt or why there is none, and Help, Report a bug shows it again.
+- In a browser page the private send is off with its reason.
 - `reports.draft` lets an agent fill in a report. Its fields are marked, a guess is headed as one, and it never sends:
   the gate refuses `set`, `save`, `issue`, `send` and `open` to all but a person, whatever the policy says.
 - A saved report opens again read only.
@@ -36,5 +44,5 @@ tests:
 - An issue saves the file in the data folder's `reports` and shows the folder, then opens GitHub's page.
 - A saved report opens by File, Open, a drop on the window or `scopewright FILE`.
 - The file and its types are the crate `vhrd_report`. A report that an app with `ve_report` saved still opens.
-- Missing: the private send, which waits for its inbox.
+- Missing: quitting the app ends a send on its way, and nothing asks about it before.
 - The server's first instructions tell an agent to offer a filled-in report when the app itself misbehaves.

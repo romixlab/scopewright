@@ -138,6 +138,8 @@ eventfull_module_host = { workspace = true }
 sw_script_process = { workspace = true }
 sw_script_rhai = { workspace = true }
 sw_mcp = { workspace = true }
+# the private send of a bug report (PLAT-80), which a browser page cannot do
+vhrd_report = { workspace = true, features = ["send"] }
 # The command line and its completion
 clap = { workspace = true }
 # `scopewright self`: the install's release folders and state.toml (PLAT-52); the launcher's names, and the
