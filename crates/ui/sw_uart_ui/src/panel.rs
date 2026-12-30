@@ -3,7 +3,7 @@
 //! blocks.
 
 use crate::receiving::Receiving;
-use crate::request::{self, Done, Reach};
+use crate::request::{self, Done, Reach, Refusal};
 use crate::screen::{Outbox, Piece};
 use crate::{bars, screen};
 use egui::{Context, Ui};

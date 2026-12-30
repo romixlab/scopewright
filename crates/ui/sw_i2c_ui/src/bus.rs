@@ -97,7 +97,7 @@ pub struct TileBus {
     pins: Option<(DevicePanel<Pins>, BusPins)>,
     line: Option<Line>,
     /// The device has another API than the one the bus was found in: the bus is found anew in this frame.
-    is_changed: bool,
+    is_other_api: bool,
     facts: Facts,
     capabilities: Option<I2cCapabilitiesOwned>,
     /// The addresses the last scan found.
@@ -139,7 +139,7 @@ impl TileBus {
             pins_api: Some(pins_api),
             pins: None,
             line: None,
-            is_changed: false,
+            is_other_api: false,
             facts: Facts::default(),
             capabilities: None,
             found: None,
@@ -182,7 +182,7 @@ impl TileBus {
         if self.feed.commands_waiting() == 0 {
             self.lost();
         }
-        if std::mem::take(&mut self.is_changed) {
+        if std::mem::take(&mut self.is_other_api) {
             self.feed.read_within(ctx, Duration::ZERO);
         }
         self.send_next();
@@ -419,7 +419,7 @@ impl TileBus {
     /// The device has another API now, as a request found out: the bus is found anew, and what waited for the old one is
     /// refused as that request was. Nothing is sent again.
     fn changed(&mut self, refusal: &Refusal) {
-        self.is_changed = true;
+        self.is_other_api = true;
         (self.facts.reached, self.line) = (Some(Err(refusal.text.clone())), None);
         let waiting = std::mem::take(&mut self.waiting);
         self.answers.extend(
