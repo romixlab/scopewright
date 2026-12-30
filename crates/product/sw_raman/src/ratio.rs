@@ -16,7 +16,7 @@ const HEIGHTS: Values = Values { value: 1, error: 2, correlation: 5 };
 const AREAS: Values = Values { value: 3, error: 4, correlation: 6 };
 
 /// The size of crystallites in nm is this times the fourth power of the laser in nm, over the ratio of the areas.
-const SIZE_FACTOR: f64 = 2.4e-10;
+const GRAPHITE_FACTOR: f64 = 2.4e-10;
 /// The lasers the formula was measured with, in nm.
 const LASERS: [f64; 2] = [457.9, 647.0];
 /// The sizes it was measured for, in nm.
@@ -235,7 +235,7 @@ fn size(ratio: Measure, laser: Option<f64>) -> Result<Measure, String> {
         ));
     }
     let squared = laser * laser;
-    let size = SIZE_FACTOR * squared * squared / ratio.value;
+    let size = GRAPHITE_FACTOR * squared * squared / ratio.value;
     if !(SIZES[0]..=SIZES[1]).contains(&size) {
         let side = if size < SIZES[0] {
             "less than the smallest"
