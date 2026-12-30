@@ -187,18 +187,22 @@ fn pair(bench: &Bench, is_tile_first: bool) -> Harness<'static, Pair> {
         is_tile_first,
         loads: Vec::new(),
     };
-    let mut h = builder.with_context_setup(crate::fonts).with_size(vec2(TALL[0], TALL[1])).with_step_dt(1.0 / 60.0).build_ui_state(
-        move |ui, s: &mut Pair| {
-            if let Some((commands, runtime, render_state)) = shared.take() {
-                s.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
-                s.panel.init(&s.cx);
-            }
-            s.calls.settle();
-            s.draw(ui);
-            s.calls.settle_with(&s.tasks);
-        },
-        pair,
-    );
+    let mut h = builder
+        .with_context_setup(crate::fonts)
+        .with_size(vec2(TALL[0], TALL[1]))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            move |ui, s: &mut Pair| {
+                if let Some((commands, runtime, render_state)) = shared.take() {
+                    s.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
+                    s.panel.init(&s.cx);
+                }
+                s.calls.settle();
+                s.draw(ui);
+                s.calls.settle_with(&s.tasks);
+            },
+            pair,
+        );
     at_rest(&mut h, |pair| &pair.panel);
     h
 }
