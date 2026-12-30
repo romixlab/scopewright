@@ -1,9 +1,9 @@
-//! `data.create`, `append`, `finish`, `rows` and `cells`: tables and grids of the caller's project (DATA-4).
+//! `data.create`, `create_whole`, `append`, `finish`, `rows` and `cells`: tables and grids of the caller's project (DATA-4).
 //!
 //! What they do is [sw_data::tables]'s. Here is who calls, on which project, and a thread that may wait for the disk.
 
 use crate::actors::caller;
-use crate::data_shown::{self, CREATING};
+use crate::data_shown::{self, CREATING, CREATING_WHOLE};
 use crate::process::Process;
 use crate::state::Session;
 use crate::{data_files, data_places};
@@ -12,6 +12,7 @@ use std::sync::{Arc, Mutex};
 use sw_api_types::{ActorId, ActorKind, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, SessionTime};
 use sw_capture::Actor;
 use sw_capture::eventfull_store::Store;
+use sw_data::seen::Mark;
 use sw_data::tables::{Maker, Tables, WriterId};
 use sw_data_api::{
     Added, BoxQueryOwned, CellBoxOwned, DataError, NewCellsOwned, NewDatasetOwned, PathError, RowPageOwned, RowQueryOwned, TableError,
@@ -136,23 +137,50 @@ pub(crate) fn changed(session: &Session, path: &str) {
     session.note(ChangeKind::Data);
 }
 
+/// The caller of `cx` as the maker of a new entry of `session`.
+fn maker(process: &Process, cx: &CallContext, session: &Session) -> Reply<Maker> {
+    let me = caller(&process.actors, cx)?;
+    let actor = writes_as(session, me.id, me.kind);
+    Ok(Maker { by: actor, record: sw_capture::run_record() })
+}
+
+/// What `new` of the command at `command` replaces, as the caller was let to; `None` where it replaces nothing.
+async fn replaced(process: &Process, cx: &CallContext, session: &Session, (command, new): (&str, &NewDatasetOwned)) -> Reply<Option<Mark>> {
+    if new.replace {
+        data_shown::held(process, cx, session, (command, new.path.0.as_str())).await
+    } else {
+        Ok(None)
+    }
+}
+
 pub(crate) async fn create(process: &Process, cx: &CallContext, new: NewDatasetOwned) -> Reply<()> {
     let session = process.session(cx)?;
     let by = writer(process, cx)?;
-    let me = caller(&process.actors, cx)?;
-    let actor = writes_as(&session, me.id, me.kind);
-    let maker = Maker { by: actor, record: sw_capture::run_record() };
+    let maker = maker(process, cx, &session)?;
     let path = new.path.clone();
-    let seen = if new.replace {
-        data_shown::held(process, cx, &session, (CREATING, path.0.as_str())).await?
-    } else {
-        None
-    };
+    let seen = replaced(process, cx, &session, (CREATING, &new)).await?;
     on_disk(&session, move |tables| tables.create(by, maker, &new, seen)).await?;
     changed(&session, path.0.as_str());
     // the caller may have gone before the table was there
     end_left(process, &session);
     Ok(())
+}
+
+pub(crate) async fn create_whole(process: &Process, cx: &CallContext, new: NewDatasetOwned, cells: NewCellsOwned) -> Reply<()> {
+    let session = process.session(cx)?;
+    let by = writer(process, cx)?;
+    let maker = maker(process, cx, &session)?;
+    let seen = replaced(process, cx, &session, (CREATING_WHOLE, &new)).await?;
+    let keep = locked(&process.settings).settings_of(session.id).data.keep_free;
+    let of = Arc::clone(&session);
+    on_disk(&session, move |tables| {
+        sw_data::disk::room(free(&of), keep, sw_data::tables::size(&cells))?;
+        tables.create_whole(by, maker, &new, &cells, seen)?;
+        // told here: the table is there though its caller may have gone
+        changed(&of, new.path.0.as_str());
+        Ok(())
+    })
+    .await
 }
 
 pub(crate) async fn append(

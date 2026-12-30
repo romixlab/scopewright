@@ -208,4 +208,8 @@ impl sw_data_api::Data for DataArea<'_> {
     async fn remove_on_pc(&self, cx: &CallContext, paths: MaxLen<Vec<DataPathOwned>, PATHS_MAX>) -> Reply<()> {
         data_places::remove_on_pc(self.process, cx, paths.into_inner()).await
     }
+
+    async fn create_whole(&self, cx: &CallContext, new: NewDatasetOwned, cells: NewCellsOwned) -> Reply<()> {
+        data_tables::create_whole(self.process, cx, new, cells).await
+    }
 }

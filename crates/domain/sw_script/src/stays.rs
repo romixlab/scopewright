@@ -51,6 +51,7 @@ pub const STAYS: &[&str] = &[
     "capture.wait_item",
     "data.append",
     "data.create",
+    "data.create_whole",
     "data.finish",
     "hub.pin",
     "hub.remove",

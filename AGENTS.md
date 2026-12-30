@@ -98,7 +98,7 @@ to deny: the workspace started empty, so there is no backlog.
 - Everything that grows from input has a named `_max` limit: queues, buffers, lists read from a device.
 - No `unsafe`. No `todo!()`, commented-out code, or stop-gap comments; planned work is `TODO(ID)`.
 - Channels are bounded. UI code never blocks: device I/O runs elsewhere and is polled per frame.
-- Decoders and importers parse untrusted input: each has a fuzz target with its corpus in git.
+- Decoders and importers parse untrusted input: each has a fuzz target, corpus in git; fuzz/Cargo.lock pins as the workspace.
 - No bundled C and no `-sys` crate without a reason written here. Those in the graph today come with the
   windowing stack (winit, wgpu), on macOS with nusb (`io-kit-sys`), on Linux with cpal (`alsa-sys`: ALSA for sound
   files; a build needs its development files), with the TLS of the update check (`ring`: no pure-Rust provider is

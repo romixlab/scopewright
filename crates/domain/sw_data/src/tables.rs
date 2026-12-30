@@ -8,6 +8,7 @@
 
 mod error;
 mod grid;
+mod held;
 mod new;
 mod sink;
 mod writing;
@@ -15,6 +16,7 @@ mod writing;
 pub(crate) use error::refused;
 pub use error::{data_error, store_error};
 pub use grid::write_grid_held;
+pub use held::GRID_BYTES_HELD_MAX;
 pub use new::size;
 pub use sink::{Place, StoreSink, StoredAt, fill_table, write_table};
 pub use writing::{Gone, TABLES_MAX, TABLES_OF_ONE_MAX, Tables, WriterId};

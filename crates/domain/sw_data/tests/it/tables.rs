@@ -384,6 +384,29 @@ fn a_grid_is_filled_in_order_and_listed_once_it_is_finished() {
     assert_eq!(all.axes[1].places.to_vec(), [1.0, 1.5, 2.0]);
 }
 
+/// Cells are counted as they arrive, over all writers, and given back with the grid that held them.
+#[test]
+fn the_grids_of_a_project_hold_only_so_many_bytes() {
+    let root = tempfile::tempdir().expect("scratch");
+    let store = store(root.path());
+    let max = Bytes::new(48);
+    let tables = Tables::new(&store, SESSION).with_grid_bytes_max(max);
+    let numbers = |count: usize| NewCellsOwned::Numbers(MaxLen::new(vec![Some(1.0); count]).expect("few"));
+    let other = "data/bench/other";
+    tables.create(ANNE, maker(), &map(), None).expect("made");
+    tables.create(BEN, maker(), &new(other, map().shape), None).expect("an empty grid holds nothing");
+    tables.append(ANNE, PATH, None, &numbers(4)).expect("32 bytes");
+    let full = |own| Err(table_error(TableError::GridsFull { max, own: Bytes::new(own), most_by: ANNE.actor }));
+    assert_eq!(tables.append(BEN, other, None, &numbers(4)), full(0));
+    tables.append(BEN, other, None, &numbers(2)).expect("16 bytes more fit");
+    assert_eq!(tables.append(ANNE, PATH, None, &numbers(2)), full(32));
+    drop(tables.take_gone(|connection| connection != BEN.connection));
+    tables.append(ANNE, PATH, None, &numbers(2)).expect("what went gave its room back");
+    tables.finish(ANNE, PATH).expect("whole");
+    tables.create(ANNE, maker(), &new(other, map().shape), None).expect("made");
+    tables.append(ANNE, other, None, &numbers(6)).expect("a finished grid holds nothing");
+}
+
 /// A grid whose tiles cut across its rows comes back cell by cell.
 #[test]
 fn a_grid_of_many_tiles_keeps_each_cell_at_its_place() {

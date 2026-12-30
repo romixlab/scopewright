@@ -1,19 +1,20 @@
 //! The tables and grids that callers fill, each by the one that made it.
 
 use super::grid::HeldGrid;
+use super::held::{Charge, GRID_BYTES_HELD_MAX, GridRoom};
 use super::new::{append_error, axes, cells, columns, conditions, quantity};
 use super::{Maker, check_new, data_error, open, refused};
 use crate::files::locked;
 use crate::seen::{Lying, Mark};
 use eventfull_core::ClockKey;
-use eventfull_dataset::{Columns, NewTable, OpenDataset, TableWriter};
+use eventfull_dataset::{Columns, DatasetError, NewTable, OpenDataset, TableDraft, TableWriter, Values, list_tables};
 use eventfull_store::Store;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api_types::{ActorId, LimitError};
 use sw_data_api::{Added, DataError, NewCellsOwned, NewDatasetOwned, NewShapeOwned, PathError, TableError};
-use ww_si::Index;
 use ww_si::units::Item;
+use ww_si::{Bytes, Index};
 
 /// Most tables and grids of one project that are filled at once.
 pub const TABLES_MAX: usize = 32;
@@ -63,6 +64,8 @@ pub struct Tables {
     /// The clock of the session's timeline.
     session: ClockKey,
     open: Mutex<BTreeMap<String, Arc<Slot>>>,
+    /// What the grids among them may hold in memory, all together.
+    grid_room: Arc<GridRoom>,
 }
 
 struct Slot {
@@ -129,6 +132,57 @@ impl Planned {
     }
 }
 
+/// A table or a grid with all its cells, checked; nothing is written yet.
+enum Ready {
+    Table(NewTable, Option<Vec<Values>>),
+    Grid(HeldGrid),
+}
+
+impl Planned {
+    /// With `new` as all its cells.
+    fn filled(self, new: &NewCellsOwned) -> Result<Ready, DataError> {
+        match (self, new) {
+            (Self::Table(table), NewCellsOwned::Rows(rows)) => {
+                let values = if rows.is_empty() {
+                    None
+                } else {
+                    Some(cells(&table.columns, rows)?)
+                };
+                Ok(Ready::Table(table, values))
+            }
+            (Self::Grid(mut grid), NewCellsOwned::Numbers(numbers)) => {
+                grid.append(numbers)?;
+                grid.check_full()?;
+                Ok(Ready::Grid(grid))
+            }
+            _ => Err(refused(TableError::OtherKind)),
+        }
+    }
+}
+
+impl Ready {
+    /// Writes it and lists it, where still that lies at its path which was `seen`.
+    fn write(self, store: &Arc<Store>, seen: Option<Mark>) -> Result<(), DataError> {
+        match self {
+            Self::Table(new, values) => write_listed(store, new, values, seen),
+            Self::Grid(grid) => grid.held_to(seen).finish(store),
+        }
+    }
+}
+
+/// Writes the table `new` with `values` as a run that no path names, and lists it once it is whole.
+fn write_listed(store: &Arc<Store>, new: NewTable, values: Option<Vec<Values>>, seen: Option<Mark>) -> Result<(), DataError> {
+    let (path, columns, note) = (new.path.clone(), new.columns.clone(), new.note.clone());
+    let why = |error: DatasetError| append_error(&error, &columns, 0);
+    let mut draft = TableDraft::begin(store, new).map_err(why)?;
+    if let Some(values) = values {
+        draft.append(values).map_err(why)?;
+    }
+    let whole = draft.whole(note).map_err(why)?;
+    Lying::check_now(store, &path, seen)?;
+    list_tables(vec![whole]).map(|_entry| ()).map_err(why)
+}
+
 fn too_many(max: usize) -> DataError {
     DataError::Limit {
         limit: LimitError::TooMany { max: u32::try_from(max).unwrap_or(u32::MAX) },
@@ -148,7 +202,19 @@ impl Tables {
     /// The tables of the project `store`, whose session keeps its time on the clock `session`.
     #[must_use]
     pub fn new(store: &Arc<Store>, session: ClockKey) -> Self {
-        Self { store: Arc::clone(store), session, open: Mutex::default() }
+        let grid_room = Arc::new(GridRoom::new(GRID_BYTES_HELD_MAX));
+        Self {
+            store: Arc::clone(store),
+            session,
+            open: Mutex::default(),
+            grid_room,
+        }
+    }
+
+    /// The same, with grids that hold `max` bytes of cells in place of [GRID_BYTES_HELD_MAX], for a test.
+    #[must_use]
+    pub fn with_grid_bytes_max(self, max: Bytes<u64>) -> Self {
+        Self { grid_room: Arc::new(GridRoom::new(max)), ..self }
     }
 
     /// Makes the empty table or grid `new`, made by `maker`; only `writer` adds to it.
@@ -166,7 +232,7 @@ impl Tables {
         let path = new.path.0.as_str();
         check_new(&self.store, path, new.replace)?;
         // what is asked for is checked before anything there ends early
-        let planned = self.plan(maker, new)?;
+        let planned = self.plan(writer, maker, new)?;
         let slot = self.take_place(writer, path, new.replace)?;
         let made = planned.make(&self.store, seen);
         let mut now = filling(&slot);
@@ -186,12 +252,40 @@ impl Tables {
         }
     }
 
+    /// Makes the table or grid `new` with all of `cells`, made by `maker`, whole: nothing is added after it.
+    ///
+    /// It is listed once it is written, so where anything is refused nothing is made and what lay at the path stays. A
+    /// table that `writer` is filling there ends early, as for [create](Self::create).
+    ///
+    /// # Errors
+    ///
+    /// As [create](Self::create), [append](Self::append) and [finish](Self::finish).
+    pub fn create_whole(
+        &self,
+        writer: WriterId,
+        maker: Maker,
+        new: &NewDatasetOwned,
+        cells: &NewCellsOwned,
+        seen: Option<Mark>,
+    ) -> Result<(), DataError> {
+        let path = new.path.0.as_str();
+        check_new(&self.store, path, new.replace)?;
+        // all of it is checked before anything there ends early
+        let ready = self.plan(writer, maker, new)?.filled(cells)?;
+        let slot = self.take_place(writer, path, new.replace)?;
+        let written = ready.write(&self.store, seen);
+        *filling(&slot) = Filling::Over;
+        self.forget(path, &slot);
+        written
+    }
+
     /// Adds `cells` at the end of what `writer` fills at `path`; `at` is what it believes is there.
     ///
     /// # Errors
     ///
     /// [TableError::NotNext] with what is there, [TableError::OtherWriter], [TableError::Finished] for one that is whole or
-    /// ended early, [TableError::Cell] for a cell that does not fit; nothing is added then.
+    /// ended early, [TableError::Cell] for a cell that does not fit, [TableError::GridsFull] for cells of a grid past
+    /// [GRID_BYTES_HELD_MAX]; nothing is added then.
     pub fn append(&self, writer: WriterId, path: &str, at: Option<Index<Item, u64>>, new: &NewCellsOwned) -> Result<Added, DataError> {
         let slot = self.slot(writer, path)?;
         let mut now = filling(&slot);
@@ -259,7 +353,7 @@ impl Tables {
     }
 
     /// What `new` asks for, checked; nothing is written yet.
-    fn plan(&self, maker: Maker, new: &NewDatasetOwned) -> Result<Planned, DataError> {
+    fn plan(&self, writer: WriterId, maker: Maker, new: &NewDatasetOwned) -> Result<Planned, DataError> {
         let said = (conditions(&new.conditions)?, new.note.as_str().to_owned());
         let path = new.path.0.as_str().to_owned();
         match &new.shape {
@@ -277,7 +371,7 @@ impl Tables {
             }
             NewShapeOwned::Grid { axes: asked, quantity: of } => {
                 let grid = HeldGrid::new(path, axes(asked)?, quantity(of), said, new.replace, maker)?;
-                Ok(Planned::Grid(grid))
+                Ok(Planned::Grid(grid.counted(Charge::new(&self.grid_room, writer))))
             }
             NewShapeOwned::Unknown(_) => Err(refused(TableError::OtherKind)),
         }

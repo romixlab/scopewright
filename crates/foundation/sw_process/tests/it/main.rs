@@ -167,6 +167,8 @@ fn what_the_host_has_open_does_not_pass_to_the_program() {
 #[cfg(target_os = "linux")]
 fn a_program_that_got_a_file_of_its_host_does_not_go_on() {
     let (_file, number) = left_open();
+    // who started the test may have left files open, of which the program would name the first
+    close_fds::set_fds_cloexec(3, &[number]);
     let host = std::process::id().to_string();
     let run = std::process::Command::new(PROGRAM).args(["", &host]).output().expect("it starts");
     let said = String::from_utf8_lossy(&run.stderr);

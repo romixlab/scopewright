@@ -123,13 +123,14 @@ fn is_final(effects: Effects) -> bool {
 }
 
 /// What a command of the app does, in words, for those that have some.
-const APP_WORDS: [(&str, &str); 30] = [
+const APP_WORDS: [(&str, &str); 31] = [
     ("session.open", "open a project file of this PC"),
     ("session.tapes.file_time", "read a file of this PC"),
     ("session.tapes.onto_tracks", "read a file of this PC"),
     ("data.preview_import", "read a file of this PC"),
     ("data.import", "bring a file of this PC into the project"),
     ("data.create", "make a table in the project"),
+    ("data.create_whole", "make a table with its rows in the project"),
     ("data.append", "add rows to a table of the project"),
     ("data.finish", "end a table of the project"),
     ("data.plot", "open a plot of a table"),
