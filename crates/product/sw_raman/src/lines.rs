@@ -33,39 +33,98 @@ pub(crate) enum Line {
     TwoDPrime,
 }
 
-impl Line {
+/// What is known of a line.
+struct About {
+    line: Line,
     /// Its name in the column of names.
-    pub(crate) const fn name(self) -> &'static str {
-        match self {
-            Self::Breathing => "RBM",
-            Self::SiliconWeak => "Si 303",
-            Self::Silicon => "Si",
-            Self::D => "D",
-            Self::LowerG => "G-",
-            Self::G => "G",
-            Self::DPrime => "D'",
-            Self::DPlusDSecond => "D+D''",
-            Self::TwoD => "2D",
-            Self::DPlusDPrime => "D+D'",
-            Self::TwoDPrime => "2D'",
-        }
+    name: &'static str,
+    what: &'static str,
+    source: &'static str,
+}
+
+/// Every line once.
+const ABOUT: [About; 11] = [
+    About {
+        line: Line::Breathing,
+        name: "RBM",
+        what: "the breathing mode of a nanotube",
+        source: JORIO_2003,
+    },
+    About {
+        line: Line::SiliconWeak,
+        name: "Si 303",
+        what: "the weak line of a silicon substrate",
+        source: JORIO_2003,
+    },
+    About {
+        line: Line::Silicon,
+        name: "Si",
+        what: "the line of silicon",
+        source: ITOH_2020,
+    },
+    About {
+        line: Line::D,
+        name: "D",
+        what: "the band of sp2 carbon that needs a defect or an edge. It moves with the laser",
+        source: POCSIK_1998,
+    },
+    About {
+        line: Line::LowerG,
+        name: "G-",
+        what: "the lower G band of nanotubes",
+        source: JORIO_2003,
+    },
+    About {
+        line: Line::G,
+        name: "G",
+        what: "the band of all sp2 carbon",
+        source: FERRARI_2013,
+    },
+    About {
+        line: Line::DPrime,
+        name: "D'",
+        what: "a band of sp2 carbon that needs a defect",
+        source: FERRARI_2013,
+    },
+    About {
+        line: Line::DPlusDSecond,
+        name: "D+D''",
+        what: "a band of two phonons of sp2 carbon, which needs no defect",
+        source: FERRARI_2013,
+    },
+    About {
+        line: Line::TwoD,
+        name: "2D",
+        what: "the overtone of D, which needs no defect. It moves with the laser",
+        source: FERRARI_2013,
+    },
+    About {
+        line: Line::DPlusDPrime,
+        name: "D+D'",
+        what: "a band of two phonons of sp2 carbon that needs a defect",
+        source: FERRARI_2013,
+    },
+    About {
+        line: Line::TwoDPrime,
+        name: "2D'",
+        what: "the overtone of D', which needs no defect",
+        source: FERRARI_2013,
+    },
+];
+
+impl Line {
+    fn about(self) -> &'static About {
+        ABOUT.iter().find(|about| about.line == self).expect("the list has every line")
+    }
+
+    /// Its name in the column of names.
+    pub(crate) fn name(self) -> &'static str {
+        self.about().name
     }
 
     /// What it is, and who says so.
     fn what(self) -> String {
-        let (what, source) = match self {
-            Self::Breathing => ("the breathing mode of a nanotube", JORIO_2003),
-            Self::SiliconWeak => ("the weak line of a silicon substrate", JORIO_2003),
-            Self::Silicon => ("the line of silicon", ITOH_2020),
-            Self::D => ("the band of sp2 carbon that needs a defect or an edge. It moves with the laser", POCSIK_1998),
-            Self::LowerG => ("the lower G band of nanotubes", JORIO_2003),
-            Self::G => ("the band of all sp2 carbon", FERRARI_2013),
-            Self::DPrime => ("a band of sp2 carbon that needs a defect", FERRARI_2013),
-            Self::DPlusDSecond => ("a band of two phonons of sp2 carbon, which needs no defect", FERRARI_2013),
-            Self::TwoD => ("the overtone of D, which needs no defect. It moves with the laser", FERRARI_2013),
-            Self::DPlusDPrime => ("a band of two phonons of sp2 carbon that needs a defect", FERRARI_2013),
-            Self::TwoDPrime => ("the overtone of D', which needs no defect", FERRARI_2013),
-        };
+        let About { what, source, .. } = self.about();
         format!("{what} ({source})")
     }
 }
@@ -308,6 +367,16 @@ mod tests {
         let places: Vec<Option<f64>> = places.iter().copied().map(Some).collect();
         let names = Names::of(&places, wavelength, false);
         names.bands.iter().map(|band| band.line.map_or("", Line::name)).collect()
+    }
+
+    #[test]
+    fn every_line_is_described() {
+        for single in &super::SINGLES {
+            assert!(!single.line.name().is_empty());
+        }
+        for line in [Line::Breathing, Line::SiliconWeak, Line::LowerG] {
+            assert!(!line.what().is_empty());
+        }
     }
 
     #[test]

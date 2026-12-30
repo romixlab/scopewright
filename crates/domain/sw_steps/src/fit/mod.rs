@@ -151,6 +151,13 @@ pub(crate) fn shape_of(shape: BandShape) -> Result<Shape, Field> {
 /// The step.
 pub(crate) struct FitBands;
 
+/// Gives the table of the bands, where it is asked for.
+async fn give_bands(desk: &mut Desk, bands: Option<Vec<CellsOwned>>) {
+    if let Some(bands) = bands {
+        desk.give(1, bands).await;
+    }
+}
+
 impl Step for FitBands {
     fn info(&self) -> StepInfoOwned {
         StepInfoOwned {
@@ -208,9 +215,7 @@ impl Step for FitBands {
             let rows = rows(&own, &line, fit);
             desk.give(0, rows.into_iter().map(|values| CellsOwned::numbers(line.as_rows(values))).collect())
                 .await;
-            if let Some(bands) = bands {
-                desk.give(1, bands).await;
-            }
+            give_bands(&mut desk, bands).await;
             Ok(findings)
         })
     }
