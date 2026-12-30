@@ -158,6 +158,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [DEV-37 One device stream for every reader](features/dev/DEV-37-one-device-stream.md): The app opens a device's stream once, however many tiles, levels, recordings and agents read it, and each gets every item.
 - ✅ [DEV-38 What a device does without the app](features/dev/DEV-38-device-protection.md): The card shows what a device did last to protect itself, which program has each level, and sets hold times.
 - 🚧 [DEV-39 Board pictures from KiCad](features/dev/DEV-39-board-pictures.md): A picture of any board from its KiCad file, each pin in the colour of what it carries.
+- 🧪 [DEV-40 Mount slots of a device](features/dev/DEV-40-device-mount-slots.md): An API the device loads in a mount slot shows under its slot and is used as the device's own.
 
 ## Recording inputs (`REC`)
 

@@ -30,6 +30,8 @@ struct Live {
 #[derive(Default)]
 pub(crate) struct Lives {
     live: Vec<Live>,
+    /// How many streams the other parts of the view watch, the device's or its slots': they count against [LIVE_MAX].
+    others: usize,
 }
 
 impl Lives {
@@ -41,7 +43,7 @@ impl Lives {
     /// The reason when [`LIVE_MAX`] other streams are watched already; `follow` is not called.
     pub(crate) fn add(&mut self, path: Path, ticket: u64, follow: impl FnOnce() -> Follow<Watched>) -> Result<(), String> {
         self.live.retain(|live| live.path != path);
-        if self.live.len() >= LIVE_MAX {
+        if self.is_full() {
             return Err(format!("At most {LIVE_MAX} streams are watched at once; stop one first."));
         }
         self.live.push(Live { path, ticket, follow: follow() });
@@ -51,6 +53,16 @@ impl Lives {
     /// Whether the stream at `path` is watched.
     pub(crate) fn is_live(&self, path: &Path) -> bool {
         self.live.iter().any(|live| &live.path == path)
+    }
+
+    /// Whether the view watches as many streams as it may.
+    pub(crate) fn is_full(&self) -> bool {
+        self.live.len() + self.others >= LIVE_MAX
+    }
+
+    /// Notes that the other parts of the view watch `others` streams.
+    pub(crate) fn note_others(&mut self, others: usize) {
+        self.others = others;
     }
 
     /// How many streams are watched.
@@ -71,6 +83,20 @@ impl Lives {
         for live in self.live.drain(..) {
             if let Some(watch) = places.entry(&live.path).watch.as_mut() {
                 watch.set(Flow::Ended);
+            }
+        }
+    }
+
+    /// Ends every stream in its watch of `places` for `why`: the module they came from left its slot.
+    pub(crate) fn fail(&mut self, places: &mut Places, why: &str) {
+        for live in self.live.drain(..) {
+            let place = places.entry(&live.path);
+            if let Some(watch) = place.watch.as_mut() {
+                watch.set(Flow::Failed(why.to_owned()));
+            }
+            let waits = place.last.as_ref().is_some_and(|last| last.answer == Answer::Waiting);
+            if waits {
+                answer(&mut place.last, live.ticket, Answer::Failed(why.to_owned()));
             }
         }
     }

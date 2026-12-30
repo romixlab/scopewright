@@ -53,7 +53,7 @@ impl From<DeviceError> for Refusal {
     fn from(why: DeviceError) -> Self {
         let common = match &why {
             DeviceError::Call(error) => error.common_error(),
-            DeviceError::NoSlot(_) | DeviceError::Indices(_) => None,
+            DeviceError::NoSlot(_) | DeviceError::Gone(_) | DeviceError::Indices(_) => None,
         };
         let text = why.to_string();
         let state = common.and_then(|common| match common {

@@ -364,7 +364,7 @@ impl From<DeviceError> for Error {
     fn from(error: DeviceError) -> Self {
         match error {
             DeviceError::Call(error) => error,
-            DeviceError::NoSlot(_) => Self::unavailable(error),
+            DeviceError::NoSlot(_) | DeviceError::Gone(_) => Self::unavailable(error),
             DeviceError::Indices(_) => Self::internal(error),
         }
     }

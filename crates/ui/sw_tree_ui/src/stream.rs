@@ -28,7 +28,7 @@ pub(crate) type Call<'a> = (&'a [ArgumentOwned], Option<&'a TypeOwned>);
 pub(crate) fn watch(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, call: Option<Call<'_>>, id: Id) {
     let model = draw.model;
     let values = draw.settings.values;
-    let named = label::named(path, model);
+    let named = label::named(draw, path);
     let place = draw.places.entry(path);
     let mut form = None;
     if let Some((args, return_ty)) = call {
@@ -68,7 +68,7 @@ pub(crate) fn observe(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, pat
 /// Stop for what is watched at `path`, else Watch, `about` what it shows; Watch is disabled for the reason `why`.
 /// True once Watch is clicked.
 fn switch(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, about: &str, why: Option<&'static str>) -> bool {
-    let named = label::named(path, draw.model);
+    let named = label::named(draw, path);
     if draw.lives.is_live(path) {
         let about = format!("Stop watching {named}; the device sends no more of it");
         let stop = Tip::new("Stop").text(about).show(ui.button("Stop"));
@@ -78,7 +78,7 @@ fn switch(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, about: &str, why: Optio
         }
         return false;
     }
-    let full = draw.lives.len() >= LIVE_MAX;
+    let full = draw.lives.is_full();
     let blocked = draw.places.blocked(path);
     let why = blocked.or_else(|| full.then_some("As many streams as may be are watched; stop one first")).or(why);
     let start = ui.add_enabled(why.is_none(), Button::new("Watch"));
@@ -92,7 +92,7 @@ pub(crate) fn sink(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: 
     let model = draw.model;
     let values = draw.settings.values;
     let blocked = draw.places.blocked(path);
-    let named = label::named(path, model);
+    let named = label::named(draw, path);
     let place = draw.places.entry(path);
     let about = format!("Send this item to {} on the device", item.ident);
     let action = Action {
@@ -121,7 +121,7 @@ fn item_type(item: &ApiItemOwned, model: &ApiBundleOwned) -> Option<TypeOwned> {
 
 /// Below the row of the stream or property `item` at `path`: where its watch stands and the items it brought.
 pub(crate) fn items(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, id: Id) {
-    let named = label::named(path, draw.model);
+    let named = label::named(draw, path);
     let Some(watch) = draw.places.get_mut(path).and_then(|place| place.watch.as_mut()) else {
         return;
     };

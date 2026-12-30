@@ -20,9 +20,14 @@ pub(crate) struct Selector<'s> {
     pub(crate) valid: Option<&'s [u32]>,
 }
 
-/// `path` by name, as controls are named for screen readers and tests: "bank[0].threshold".
-pub(crate) fn named(path: &Path, model: &ApiBundleOwned) -> String {
-    path.named(model).unwrap_or_else(|_not_in_model| path.to_string())
+/// `path` by name, as controls are named for screen readers and tests: "bank[0].threshold"; in a slot of the device with
+/// the slot's name before it, "hub.threshold".
+pub(crate) fn named(draw: &Draw<'_>, path: &Path) -> String {
+    let named = path.named(draw.model).unwrap_or_else(|_not_in_model| path.to_string());
+    match draw.slot {
+        Some(slot) => format!("{slot}.{named}"),
+        None => named,
+    }
 }
 
 /// Names the control `response`, a `kind`, `name` for screen readers and tests: `"Call set_mode"`.
@@ -123,7 +128,7 @@ fn index_selector(draw: &Draw<'_>, ui: &mut Ui, element: &Path, selector: Select
         Tip::new("Index").text(about).show(shown);
         return;
     }
-    let array = element.parent().map_or_else(String::new, |array| named(&array, draw.model));
+    let array = element.parent().map_or_else(String::new, |array| named(draw, &array));
     let mut look = SegmentLook::of_ui(ui);
     if invalid {
         look.ink = crit;
