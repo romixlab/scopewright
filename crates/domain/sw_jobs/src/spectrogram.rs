@@ -319,7 +319,7 @@ pub fn settings_entries(spectrogram: &SpectrogramInfo, running: bool, input: Opt
     entries.push(Offer {
         id: REMOVE.to_owned(),
         label: "Remove spectrogram".to_owned(),
-        hover: "Stops computing it and takes its lane off the timeline; Analyse ▸ Spectrogram on the lane it reads makes it again"
+        hover: "Stops computing it and takes its lane off the timeline; Analyse › Spectrogram on the lane it reads makes it again"
             .to_owned(),
         off: None,
         menu: Vec::new(),

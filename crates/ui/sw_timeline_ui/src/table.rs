@@ -243,7 +243,7 @@ impl Widget for EventTableWidget {
     fn ui(&mut self, ui: &mut egui::Ui, _cx: &Context, _id: egui::Id) {
         sw_panels::tile::tell(ui, self, sw_panels::tile::Is::Panel);
         let Some(bound) = self.bound else {
-            ve_theme::props::notice(ui, Tone::Crit, "This table names no track: open it from an events lane's menu, Analyse ▸ Table.");
+            ve_theme::props::notice(ui, Tone::Crit, "This table names no track: open it from an events lane's menu, Analyse › Table.");
             return;
         };
         let Some(commands) = &self.commands else {

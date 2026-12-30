@@ -187,7 +187,7 @@ fn pair(bench: &Bench, is_tile_first: bool) -> Harness<'static, Pair> {
         is_tile_first,
         loads: Vec::new(),
     };
-    let mut h = builder.with_size(vec2(TALL[0], TALL[1])).with_step_dt(1.0 / 60.0).build_ui_state(
+    let mut h = builder.with_context_setup(crate::fonts).with_size(vec2(TALL[0], TALL[1])).with_step_dt(1.0 / 60.0).build_ui_state(
         move |ui, s: &mut Pair| {
             if let Some((commands, runtime, render_state)) = shared.take() {
                 s.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
@@ -382,7 +382,7 @@ fn the_menu_of_a_lane_hands_it_over_whole() {
     at_rest(&mut h, |state| &state.panel);
     let head = h.state().panel.head_rect(bench.track(0)).expect("on screen");
     right_click(&mut h, head.center());
-    choose(&mut h, "Ask");
+    choose(&mut h, "Ask ⏵");
     gives(&mut h, &bench, "Claude");
 
     let lines = bench.prompt.lines();
