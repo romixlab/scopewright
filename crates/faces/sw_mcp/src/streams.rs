@@ -11,11 +11,12 @@ use core::num::NonZeroUsize;
 use futures_lite::StreamExt as _;
 use rmcp::model::{Tool as McpTool, ToolAnnotations};
 use serde_json::{Map, Value, json};
+use sw_api::DeviceChanged;
 use sw_api_types::SessionSpan;
 use sw_session_host::Clock;
 use sw_settings::{McpSettings, ReplySize};
 use wire_weaver::CallContext;
-use wire_weaver::by_path::{ByPath as _, PathAnswer, PathOp};
+use wire_weaver::by_path::{PathAnswer, PathOp};
 use wire_weaver::call::{Error, ItemStream, item_source};
 use wire_weaver::stream::{Cause, Cursor, Positioned, Run, Session};
 use ww_self::{ApiItemKindOwned, ApiItemOwned, Delivery, TypeOwned};
@@ -106,7 +107,7 @@ pub(crate) async fn follow(
     let follow = Follow::of(args)?;
     let target = catalogue::resolve(root, cx, follow.path).await?;
     let Opening { op, types } = opening(&target, &follow)?;
-    let answer = root.request(cx, &target.ids, op).await.map_err(FaceError::Call)?;
+    let answer = target.request(root, cx, op).await?;
     let deadline = clock.now().checked_add(span_of(follow.wait)).ok_or(FaceError::Request("`wait_ms` is too long"))?;
     let until = Until { clock, deadline, room: Room::of(&follow, reply_max) };
     let model = &target.model;
@@ -360,7 +361,7 @@ fn ending(reply: &mut Map<String, Value>, more: bool, end: Option<Result<(), Err
     reply.insert("more".to_owned(), Value::Bool(more));
     reply.insert("ended".to_owned(), Value::Bool(end.is_some()));
     if let Some(Err(error)) = end {
-        reply.insert("error".to_owned(), Value::String(format!("{:?}: {error}", error.kind())));
+        reply.insert("error".to_owned(), Value::String(format!("{:?}: {}", error.kind(), DeviceChanged::words(&error))));
     }
 }
 
@@ -431,7 +432,7 @@ pub(crate) async fn send(root: &Root, cx: &CallContext, args: &Map<String, Value
         .collect::<Result<Vec<_>, _>>()?;
     let sent = encoded.len();
     let op = PathOp::Sink(item_source(futures_lite::stream::iter(encoded)));
-    root.request(cx, &target.ids, op).await.map_err(FaceError::Call)?;
+    target.request(root, cx, op).await?;
     Ok(json!({ "sent": sent }))
 }
 
