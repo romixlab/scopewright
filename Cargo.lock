@@ -9548,6 +9548,7 @@ dependencies = [
  "sw_api_types",
  "sw_commands",
  "sw_data",
+ "sw_devices",
  "sw_fake_device",
  "sw_layouts",
  "sw_paths",

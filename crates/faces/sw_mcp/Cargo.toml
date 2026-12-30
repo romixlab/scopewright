@@ -47,6 +47,8 @@ logweaver_marks = { workspace = true, features = ["fakes"] }
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 # an app's updater that counts what an agent asks of it
 sw_commands = { workspace = true, features = ["test-support"] }
+# a hub in memory, for a device with mount slots (DEV-40)
+sw_devices = { workspace = true, features = ["test-support"] }
 sw_layouts = { workspace = true }
 # a file is read in place: no worker lies beside a test
 sw_data = { workspace = true, features = ["test-support"] }

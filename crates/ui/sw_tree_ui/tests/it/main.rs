@@ -9,6 +9,7 @@ mod effects;
 mod folding;
 mod questions;
 mod requests;
+mod slots;
 mod tree;
 
 use egui::vec2;
@@ -75,6 +76,7 @@ struct Bench {
     commands: Commands,
     device: Arc<FakePortwright>,
     meter: Arc<FakeMeter>,
+    hub: Arc<FakeHub>,
 }
 
 impl Bench {
@@ -88,14 +90,14 @@ impl Bench {
         let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
         let commands = Commands::new(Arc::new(actors), clock, Arc::new(Threads), [1; 16]);
         commands.set_widget_kinds([BANK_VIEW.to_owned(), sw_panels::DEVICE_API.to_owned()]);
-        let hub = FakeHub::new();
+        let hub = Arc::new(FakeHub::new());
         let device = Arc::new(device);
         hub.plug("portwright", "0A1B", device.clone());
         hub.plug("numbers", "0C2D", Arc::new(FakeNumbers::new()));
         let meter = Arc::new(FakeMeter::new());
         hub.plug("meter", "0E3F", meter.clone());
-        commands.use_hub(Arc::new(hub));
-        let bench = Self { api: commands.caller(), commands, device, meter };
+        commands.use_hub(hub.clone());
+        let bench = Self { api: commands.caller(), commands, device, meter, hub };
         if connected {
             bench.connect();
         }

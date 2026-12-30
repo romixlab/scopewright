@@ -9,6 +9,7 @@ mod older;
 mod one_stream;
 mod page;
 mod shared;
+mod slots;
 mod sound;
 mod stream_readings;
 mod streams;
