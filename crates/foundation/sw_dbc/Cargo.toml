@@ -1,0 +1,23 @@
+[package]
+name = "sw_dbc"
+description = "DBC files: the messages and signals of a CAN bus as data, read as far as a file goes, and a frame's bits turned into numbers with units"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# a signal's raw number, as the items hold it
+sw_items = { workspace = true }
+# the identifier of a frame
+ww_can_bus = { workspace = true }
+# bits, bytes and lines, and the units a file can name
+ww_si = { workspace = true, features = ["angle", "counting", "dimensionless", "electrical", "f64", "information", "mechanical", "time"] }
+# the number of a quantity
+ww_numeric = { workspace = true, features = ["f64"] }
+
+[lints]
+workspace = true
