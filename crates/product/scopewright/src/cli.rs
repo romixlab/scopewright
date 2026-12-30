@@ -102,6 +102,8 @@ Examples:
                                  the samples as stored, with scale, runs and gaps
   scopewright export bench.wwt ADC --format csv --from 1s --to 1.5s
                                  half a second as text, to a pipe
+  scopewright export bench.wwt Radio --format sigmf -o radio.sigmf-data
+                                 raw IQ, with radio.sigmf-meta beside it
   scopewright export --project bench \"CAN 1\" --format arrow -o can.arrow
                                  from the project open in the app";
 

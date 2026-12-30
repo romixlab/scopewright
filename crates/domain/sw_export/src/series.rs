@@ -4,6 +4,8 @@
 //! nobody recorded is `missing`, never zero. The layout comes from the chunk heads alone, so a shape's counts are exact
 //! before a sample is read.
 
+mod blocks;
+mod channels;
 mod wave;
 
 pub(crate) use wave::waves;
@@ -14,7 +16,7 @@ use crate::{OpenError, Opened, Origin};
 use core::ops::{Range, RangeInclusive};
 use eventfull_export_arrow::RUN_FACT;
 use eventfull_export_host::api::{
-    ChannelOwned, DataOwned, FactOwned, FrameGrid, LossOwned, Place, Ratio, ScalarOwned, Scale, ShapeOwned, Stored, TrackOwned, ValuesOwned,
+    DataOwned, FactOwned, FrameGrid, LossOwned, Place, Ratio, ScalarOwned, Scale, ShapeOwned, Stored, TrackOwned, ValuesOwned,
 };
 use eventfull_export_host::{Source, SourceError};
 use eventfull_store::StoreError;
@@ -39,16 +41,27 @@ const I24_BITS: RangeInclusive<u8> = 17..=24;
 /// Ticks a second of the session's clock.
 const TICK_RATE: Ratio = Ratio { num: 1_000_000_000, den: 1 };
 
-/// All of `track` as the contract names it, read without its samples: what an offer asks each format of samples about.
+/// A track as the contract names it, read without its samples.
+pub(crate) struct Heads {
+    /// As columns of samples.
+    pub(crate) samples: TrackOwned,
+    /// As the blocks the store holds, or why it does not go out so.
+    pub(crate) blocks: Result<TrackOwned, &'static str>,
+}
+
+/// All of `track` as the contract names it: what an offer asks each format of samples about.
 ///
 /// # Errors
 ///
 /// The sentence that says why the track is not exported as samples.
-pub(crate) fn head(captures: &Captures, track: TrackId) -> Result<TrackOwned, &'static str> {
+pub(crate) fn head(captures: &Captures, track: TrackId) -> Result<Heads, &'static str> {
     let nobody = Origin::default();
     let every: &[Index<Channel, u16>] = &[];
     match lay(captures, track, (None, every)) {
-        Ok(layout) => Ok(layout.track_of(captures, &nobody)),
+        Ok(layout) => Ok(Heads {
+            samples: layout.track_of(captures, &nobody),
+            blocks: layout.blocks_head(captures, &nobody),
+        }),
         Err(OpenError::Refused(ExportRefused::MixedRates)) => Err("Its runs have different sample rates: take a span of one."),
         Err(OpenError::Refused(ExportRefused::TooShort { .. })) => Err("It holds no sample yet."),
         Err(OpenError::Refused(ExportRefused::WrongTrack)) => Err("Its runs are in different units: take a span of one."),
@@ -73,9 +86,16 @@ pub(crate) fn open(captures: &Captures, asked: &SeriesExportOwned, origin: &Orig
     let layout = layout_of(captures, asked)?;
     let track = layout.track_of(captures, origin);
     let title = track.name.clone();
-    let (captures, asked, origin) = (captures.clone(), asked.clone(), origin.clone());
+    let has_blocks = layout.blocks_off().is_none();
     let opened = Opened::of(title, Box::new(SeriesSource::new(track, layout)));
-    Ok(opened.with_runs(move || runs(&captures, &asked, &origin)))
+    let given = (captures.clone(), asked.clone(), origin.clone());
+    let (captures, asked, origin) = given.clone();
+    let opened = opened.with_runs(move || runs(&captures, &asked, &origin));
+    if !has_blocks {
+        return Ok(opened);
+    }
+    let (captures, asked, origin) = given;
+    Ok(opened.with_blocks(move || blocks::open(&captures, &asked, &origin)))
 }
 
 /// A source for each run that holds samples of what `asked` names, in time's order.
@@ -353,49 +373,10 @@ fn stored_of(element: &ElementDesc) -> Stored {
 }
 
 impl Layout {
-    /// Values side by side in one frame: each channel written, and of a complex one its two parts.
-    fn lanes(&self) -> Vec<usize> {
-        let parts = self.parts();
-        self.channels
-            .iter()
-            .flat_map(|channel| (0..parts).map(move |part| channel * parts + part))
-            .collect()
-    }
-
-    /// Numbers of one channel in a sample: 2 for I and Q.
-    fn parts(&self) -> usize {
-        self.runs.first().map_or(1, |run| run.samples.parts())
-    }
-
-    /// The channels of the contract.
-    fn columns(&self) -> Vec<ChannelOwned> {
-        let Some(run) = self.runs.first() else { return Vec::new() };
-        let unit = unit_of(run.samples.def());
-        let sound = sw_sound::is_sound(run.samples.def());
-        let mut about = Vec::new();
-        if run.samples.scalar() == Scalar::Bool {
-            about.push("A boolean: 1 for true, 0 for false.");
-        }
-        if self.scaling.rounded {
-            about.push("Scaled to 64-bit floating point: the stored numbers have no one exact scale.");
-        }
-        let description = about.join(" ");
-        let parts = self.parts();
-        let column = |lane: usize| {
-            let name = sw_sound::channel_name(lane / parts, (run.samples.channels(), sound));
-            let part = if parts == 2 {
-                [" I", " Q"].get(lane % parts).copied()
-            } else {
-                None
-            };
-            ChannelOwned {
-                name: format!("{name}{}", part.unwrap_or_default()),
-                unit: unit.clone(),
-                description: description.clone(),
-                scale: self.scaling.scale,
-            }
-        };
-        self.lanes().into_iter().map(column).collect()
+    /// The frames nobody recorded.
+    fn missing(&self) -> u64 {
+        let recorded: u64 = self.pieces.iter().map(|piece| piece.samples.len).sum();
+        self.frames.get().saturating_sub(recorded)
     }
 
     /// The track, which comes from `origin`.
@@ -411,7 +392,6 @@ impl Layout {
         if self.scaling.rounded {
             facts.push(text("Values", "scaled to 64-bit floating point"));
         }
-        let recorded: u64 = self.pieces.iter().map(|piece| piece.samples.len).sum();
         TrackOwned {
             name: self.label.clone(),
             source: origin.file.clone().unwrap_or_default(),
@@ -423,7 +403,7 @@ impl Layout {
                 rate: self.rate,
                 first: self.first,
                 frames: Some(self.frames.get()),
-                missing: Some(self.frames.get().saturating_sub(recorded)),
+                missing: Some(self.missing()),
             },
         }
     }

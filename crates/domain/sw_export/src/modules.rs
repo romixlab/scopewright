@@ -6,13 +6,16 @@
 
 use crate::first::{bounded, first};
 use crate::listed::{Entry, for_others, info, unread};
+use crate::opened::Given;
+use crate::raw::Raw;
 use crate::settings::{self, Layers};
 use crate::starts::{Program, StartFailed, StartedBy, Starts, Stopping};
 use core::ops::ControlFlow;
 use eventfull_export_arrow::Arrow;
 use eventfull_export_can::{Asc, Candump, Pcapng};
-use eventfull_export_host::api::{ExportModuleDyn, FormatInfoOwned, Formats, Preview, ShapeKind, VerdictOwned};
-use eventfull_export_host::{ExportError, Exporter, Order, Output, Progress, Source};
+use eventfull_export_host::api::{FormatInfoOwned, Formats, Preview, ShapeKind, VerdictOwned};
+use eventfull_export_host::{BlockModule, ExportError, Exporter, Order, Output, Progress, Source};
+use eventfull_export_iq::Iq;
 use eventfull_export_json::Json;
 use eventfull_export_module::Module;
 use eventfull_export_module::settings::Group;
@@ -39,6 +42,9 @@ use ww_si::Bytes;
 
 /// The id of the module that is part of the app.
 pub const BUILT_IN: &str = "tech.vhrd.scopewright";
+
+/// The formats of that module that write more than one file: the extensions of those beside the first.
+const BESIDE: [(&str, &[&str]); 1] = [("sigmf", &["sigmf-meta"])];
 
 /// Why a program that takes the name of the app's own module is not used.
 const TAKES_OWN: &str = "Its id, or that of one of its settings, is one of Scopewright's own.";
@@ -68,7 +74,7 @@ pub struct Installed {
 /// Where the calls of a module go.
 enum Served {
     /// To the module in this process.
-    Here(Box<dyn ExportModuleDyn + Send + Sync>),
+    Here(Box<Module>),
     /// To a program of its own, once it is started.
     Program {
         file: Box<ModuleFile>,
@@ -124,7 +130,7 @@ impl core::error::Error for ModuleError {
 }
 
 impl Modules {
-    /// The formats that are part of the app: CSV, a workbook and tab-separated values.
+    /// The formats that are part of the app: tables, arrays, sounds, frames, levels and recorded samples.
     ///
     /// # Errors
     ///
@@ -142,7 +148,9 @@ impl Modules {
             .format(Candump)
             .format(Asc)
             .format(Pcapng)
-            .format(Arrow);
+            .format(Arrow)
+            .block_format(Iq)
+            .block_format(Raw);
         let shape = module.shape().map_err(ModuleError::Shape)?;
         let known = Known::new(Served::Here(Box::new(module)), shape)?;
         let listed = info(&known.shape, &known.formats, &Entry::built_in());
@@ -401,6 +409,16 @@ impl Chosen {
         extension(&self.info)
     }
 
+    /// The extension of its files that `file` ends in, else that of its first: the files beside the first one have others.
+    pub fn extension_of(&self, file: &Path) -> &str {
+        let beside: &[&str] = match self.known.served {
+            Served::Here(_) => BESIDE.iter().find(|(id, _)| *id == self.info.id).map_or(&[][..], |(_, beside)| *beside),
+            Served::Program { .. } => &[],
+        };
+        let is_of = |extension: &&&str| file.extension().is_some_and(|found| found.eq_ignore_ascii_case(**extension));
+        beside.iter().find(is_of).copied().unwrap_or(self.extension())
+    }
+
     /// Whether it goes back in its file once the data is written, as a sound does to its head: such a file cannot go to a
     /// pipe as it is made.
     pub fn goes_back(&self) -> bool {
@@ -447,7 +465,7 @@ impl Chosen {
     /// The start of the file it would write of `sources`, with their first `rows_max` rows.
     pub(crate) fn start_of(&self, title: &str, sources: &mut [Box<dyn Source>], rows_max: usize) -> Result<Vec<u8>, ExportError> {
         let on = |_: Progress| ControlFlow::Continue(());
-        self.ask(title, async |exporter, order| exporter.preview(order, sources, rows_max, &on).await)
+        self.ask(title, async |exporter, _, order| exporter.preview(order, sources, rows_max, &on).await)
     }
 
     /// Whether it takes data of `shape` as it is.
@@ -488,8 +506,12 @@ impl Chosen {
         self
     }
 
-    /// Calls the module about the data called `title`.
-    fn ask<T>(&self, title: &str, call: impl AsyncFnOnce(Exporter<'_>, &Order) -> Result<T, ExportError>) -> Result<T, ExportError> {
+    /// Calls the module about the data called `title`: `call` gets what exports through it, and the module itself.
+    fn ask<T>(
+        &self,
+        title: &str,
+        call: impl AsyncFnOnce(Exporter<'_>, &dyn BlockModule, &Order) -> Result<T, ExportError>,
+    ) -> Result<T, ExportError> {
         let cx = CallContext::local();
         let order = Order {
             format: self.info.id.clone(),
@@ -499,59 +521,65 @@ impl Chosen {
             settings: self.settings.clone(),
         };
         match (&self.known.served, &self.started) {
-            (Served::Here(module), _) => block_on(call(Exporter::new(&**module, &cx), &order)),
+            (Served::Here(module), _) => block_on(call(Exporter::new(&**module, &cx), &**module, &order)),
             (Served::Program { .. }, Some(program)) => {
                 let stopped = async {
                     program.stopped().await;
                     Err(ExportError::Stopped)
                 };
                 // a call that hangs is given up at once: the program ends with the last hold on it
-                block_on(or(call(Exporter::new(program.module(), &cx), &order), stopped))
+                let module = program.module();
+                block_on(or(call(Exporter::new(module.calls(), &cx), module, &order), stopped))
             }
             (Served::Program { .. }, None) => Err(ExportError::Answer("its program is not started".to_owned())),
         }
     }
 
-    /// What the format says to `sources`: its files, and what it does not hold exactly. A program is asked without the
+    /// What the format says to what is `given`: its files, and what it does not hold exactly. A program is asked without the
     /// title and the facts.
-    pub(crate) fn check(&self, title: &str, sources: &[Box<dyn Source>]) -> Result<VerdictOwned, ExportError> {
+    pub(crate) fn check(&self, title: &str, given: &Given) -> Result<VerdictOwned, ExportError> {
         if self.only_asked && matches!(self.known.served, Served::Program { .. }) {
             return Ok(VerdictOwned { losses: Vec::new(), files: Vec::new(), about: Vec::new() });
         }
         let is_program = self.program().is_some();
-        self.ask(title, async |exporter, order| {
+        self.ask(title, async |exporter, module, order| {
             let exporter = if is_program { exporter.keeping_origin_back() } else { exporter };
-            exporter.check(order, sources).await
+            match given {
+                Given::Columns(sources) => exporter.check(order, sources).await,
+                Given::Blocks(sources) => exporter.over_blocks(module).check(order, sources).await,
+            }
         })
     }
 
-    /// Writes `sources` to `targets`, over those of them that `replace` names. Files of a program are marked as ones from
+    /// Writes what is `given` to `targets`, over those of them that `replace` names. Files of a program are marked as ones from
     /// outside where the system has such a mark.
     pub(crate) fn export(
         &self,
         title: &str,
-        sources: &mut [Box<dyn Source>],
+        given: &mut Given,
         (targets, replace): (&[PathBuf], &[PathBuf]),
         pace: Pace<'_>,
     ) -> Result<(), ExportError> {
         let is_program = self.program().is_some();
-        self.ask(title, async |exporter, order| {
+        self.ask(title, async |exporter, module, order| {
             let exporter = if is_program { exporter.from_outside() } else { exporter };
-            exporter.replacing(replace).export(order, sources, targets, pace).await
+            let exporter = exporter.replacing(replace);
+            match given {
+                Given::Columns(sources) => exporter.export(order, sources, targets, pace).await,
+                Given::Blocks(sources) => exporter.over_blocks(module).export(order, sources, targets, pace).await,
+            }
         })
         .map(|_| ())
     }
 
-    /// Writes `sources` to `output`, the only file, telling `pace` the progress.
-    pub(crate) fn export_to(
-        &self,
-        title: &str,
-        sources: &mut [Box<dyn Source>],
-        output: &mut dyn Output,
-        pace: Pace<'_>,
-    ) -> Result<(), ExportError> {
-        self.ask(title, async |exporter, order| {
-            exporter.export_to(order, sources, vec![Box::new(output)], pace).await
+    /// Writes what is `given` to `output`, the only file, telling `pace` the progress.
+    pub(crate) fn export_to(&self, title: &str, given: &mut Given, output: &mut dyn Output, pace: Pace<'_>) -> Result<(), ExportError> {
+        self.ask(title, async |exporter, module, order| {
+            let outputs: Vec<Box<dyn Output + '_>> = vec![Box::new(output)];
+            match given {
+                Given::Columns(sources) => exporter.export_to(order, sources, outputs, pace).await,
+                Given::Blocks(sources) => exporter.over_blocks(module).export_to(order, sources, outputs, pace).await,
+            }
         })
         .map(|_| ())
     }

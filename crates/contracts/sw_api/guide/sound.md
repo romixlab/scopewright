@@ -75,6 +75,7 @@ levels, rate = sound.scaled(), sound.rate
 ```
 
    Samples go to `arrow`, `wav`, `flac`, `npz` (NumPy) and `csv`, bursts to `arrow`, `csv` and `json` as `Items`.
+   Raw: `iq`, or `sigmf` with `x.sigmf-meta` in `files`.
    `arrow` keeps the stored numbers, runs and gaps apart, for Polars and pandas. There is no Parquet.
    The person is asked. A relative path is in the projects folder; the answer is a job.
    In a shell: `scopewright export bench.wwt "Sound" --format arrow -o sound.arrow`.

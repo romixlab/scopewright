@@ -3,10 +3,10 @@
 use crate::first::{bounded, first};
 use crate::losses::losses;
 use crate::modules::BUILT_IN;
-use crate::opened::Sources;
+use crate::opened::Given;
 use crate::{Chosen, ExportError, Layers, Modules, OpenError, Opened, Origin, WriteError};
-use eventfull_export_host::Cell;
 use eventfull_export_host::api::{ColumnOwned, DataOwned, ExportErrorOwned, FactOwned, Preview, ShapeOwned, TrackOwned, VerdictOwned};
+use eventfull_export_host::{Cell, Source};
 use eventfull_export_module::settings::{OriginSettings, TextSettings, ValueSettings};
 use eventfull_export_module::text::{NOT_RECORDED, Wording};
 use eventfull_module_host::Dropped;
@@ -57,8 +57,8 @@ impl Asked<'_> {
 pub fn preview(asked: Asked<'_>, format: &Chosen) -> Result<ExportPreviewOwned, WriteError> {
     let opened = asked.open()?.fit(format)?;
     let (title, head) = (opened.title().to_owned(), opened.source().track().clone());
-    let sources = match opened.parts() {
-        Ok((_, sources)) => sources,
+    let given = match opened.parts() {
+        Ok((_, given)) => given,
         Err(why @ OpenError::Scales) => {
             let refused = ExportUnfitOwned {
                 group: MaxLen::default(),
@@ -70,25 +70,35 @@ pub fn preview(asked: Asked<'_>, format: &Chosen) -> Result<ExportPreviewOwned, 
         }
         Err(error) => return Err(error.into()),
     };
-    look(asked, format, (&title, sources))
+    look(asked, format, (&title, given))
 }
 
-/// The look at the file that `format` writes of `sources`, the runs of what is `asked`, under `title`.
-fn look(asked: Asked<'_>, format: &Chosen, (title, sources): (&str, Sources)) -> Result<ExportPreviewOwned, WriteError> {
-    let (verdict, refused) = verdict_of(format.check(title, &sources))?;
-    let losses = losses(&verdict, &sources);
-    let rows_total = sources.iter().map(|source| recorded(source.track())).sum::<Option<u64>>();
-    let is_apart = sources.len() > 1;
-    // Of several runs the first is shown: all have its columns.
-    let source = sources.into_iter().next().ok_or(OpenError::NotSeries)?;
-    let mut shown = about(title, source.track(), (format, &verdict));
+/// The look at the file that `format` writes of what is `given`, the runs of what is `asked`, under `title`.
+fn look(asked: Asked<'_>, format: &Chosen, (title, given): (&str, Given)) -> Result<ExportPreviewOwned, WriteError> {
+    let (verdict, refused) = verdict_of(format.check(title, &given))?;
+    let losses = losses(&verdict, &given);
+    let tracks = given.tracks();
+    let rows_total = tracks.iter().map(|track| recorded(track)).sum::<Option<u64>>();
+    let is_apart = tracks.len() > 1;
+    let has_blocks = matches!(given, Given::Blocks(_));
+    let opened = match given {
+        // Of several runs the first is shown: all have its columns.
+        Given::Columns(sources) => Opened::of(title.to_owned(), sources.into_iter().next().ok_or(OpenError::NotSeries)?),
+        // What is shown of stored blocks are the same samples in columns.
+        Given::Blocks(_) => asked.open()?,
+    };
+    let mut shown = about(title, opened.source().track(), (format, &verdict));
+    if has_blocks && shown.shown == ExportShown::Text {
+        // a text of stored blocks is not written in part
+        shown.shown = ExportShown::Nothing;
+    }
     shown.says_losses = first(losses.iter().map(|loss| bounded(loss)));
     shown.dropped = first(format.dropped().iter().map(|(group, dropped)| not_taken(group, dropped)));
     // A file that is refused has no first lines.
     if refused.is_none() || shown.shown != ExportShown::Text {
-        fill(&mut shown, asked, format, Opened::of(title.to_owned(), source))?;
+        fill(&mut shown, asked, format, opened)?;
     }
-    if is_apart {
+    if is_apart || has_blocks {
         shown.rows_total = rows_total.map(Count::new);
     }
     shown.says_refused = refused;
@@ -98,7 +108,7 @@ fn look(asked: Asked<'_>, format: &Chosen, (title, sources): (&str, Sources)) ->
 /// The rows of `track` that were recorded; `None` where they are not counted before they are read.
 fn recorded(track: &TrackOwned) -> Option<u64> {
     let missing = match &track.shape {
-        ShapeOwned::Samples { missing, .. } => (*missing)?,
+        ShapeOwned::Samples { missing, .. } | ShapeOwned::SampleBlocks { missing, .. } => (*missing)?,
         _ => 0,
     };
     track.shape.length()?.checked_sub(missing)
@@ -108,8 +118,10 @@ fn recorded(track: &TrackOwned) -> Option<u64> {
 fn fill(shown: &mut ExportPreviewOwned, asked: Asked<'_>, format: &Chosen, opened: Opened) -> Result<(), WriteError> {
     match (shown.shown, asked.what) {
         (ExportShown::Text, _) => {
-            let (title, mut sources) = opened.parts()?;
-            shown.text = start_of(&title, &mut sources, format)?;
+            let (title, given) = opened.parts()?;
+            if let Given::Columns(mut sources) = given {
+                shown.text = start_of(&title, &mut sources, format)?;
+            }
         }
         (ExportShown::Table | ExportShown::Arrays, _) => rows(opened.table()?, format, shown)?,
         (ExportShown::Sound, ExportWhatOwned::Series(sound)) => shown.waves = crate::series::waves(asked.captures, sound)?,
@@ -146,7 +158,7 @@ fn shown_as(format: &Chosen) -> ExportShown {
 }
 
 /// The start of the file `format` writes of `sources`: whole lines, unless the first is too long.
-fn start_of(title: &str, sources: &mut Sources, format: &Chosen) -> Result<MaxLen<String, EXPORT_PREVIEW_TEXT_MAX>, WriteError> {
+fn start_of(title: &str, sources: &mut [Box<dyn Source>], format: &Chosen) -> Result<MaxLen<String, EXPORT_PREVIEW_TEXT_MAX>, WriteError> {
     let bytes = format.start_of(title, sources, TEXT_ROWS_MAX)?;
     let text = String::from_utf8_lossy(&bytes);
     let mut start = String::new();
@@ -278,9 +290,9 @@ pub fn text_format(modules: &Modules, layers: &Layers<'_>) -> Result<Chosen, Exp
 ///
 /// [ExportRefused::TextTooLong] past [EXPORT_TEXT_MAX]; else whatever the source fails with.
 pub fn text(opened: Opened, format: &Chosen) -> Result<MaxLen<String, EXPORT_TEXT_MAX>, WriteError> {
-    let (title, mut sources) = opened.fit(format)?.parts()?;
+    let (title, mut given) = opened.fit(format)?.parts()?;
     let mut out = Capped(Cursor::new(Vec::new()));
-    match format.export_to(&title, &mut sources, &mut out, &|_| ControlFlow::Continue(())) {
+    match format.export_to(&title, &mut given, &mut out, &|_| ControlFlow::Continue(())) {
         Ok(()) => {}
         Err(ExportError::Write(error)) if error.kind() == ErrorKind::FileTooLarge => return Err(WriteError::TOO_LONG),
         Err(error) => return Err(error.into()),

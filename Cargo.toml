@@ -200,6 +200,7 @@ eventfull_export_xlsx = { git = "https://github.com/vhrdtech/eventfull", default
 eventfull_export_arrow = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_can = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_client = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_export_iq = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_json = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_npy = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_export_picture = { git = "https://github.com/vhrdtech/eventfull", default-features = false }

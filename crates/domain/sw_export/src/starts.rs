@@ -1,6 +1,6 @@
 //! The programs of modules: how one is started, and what a started one gives.
 
-use eventfull_export_host::api::ExportModuleDyn;
+use eventfull_export_host::BlockModule;
 use eventfull_module_host::{Grants, ModuleFile};
 use std::sync::Arc;
 use wire_weaver::call::BoxFuture;
@@ -32,7 +32,7 @@ pub trait Starts: Send + Sync {
 /// A started program of a module. It ends when the last hold on it is dropped.
 pub trait Program: Send + Sync {
     /// The module it serves.
-    fn module(&self) -> &dyn ExportModuleDyn;
+    fn module(&self) -> &dyn BlockModule;
 
     /// Ready once the export it was started for is to stop.
     fn stopped(&self) -> BoxFuture<'_, ()>;

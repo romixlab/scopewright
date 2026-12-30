@@ -1,17 +1,18 @@
 //! What a file does not hold exactly, in sentences.
 
-use crate::opened::Sources;
+use crate::opened::Given;
 use eventfull_export_host::api::{LossOwned, Place, ShapeOwned, TrackOwned, VerdictOwned};
 
 /// What the file does not hold exactly, each sentence once: runs often lose the same.
-pub(crate) fn losses(verdict: &VerdictOwned, sources: &Sources) -> Vec<String> {
+pub(crate) fn losses(verdict: &VerdictOwned, given: &Given) -> Vec<String> {
+    let tracks = given.tracks();
     let mut all: Vec<String> = Vec::new();
     for loss in &verdict.losses {
         let of = match loss.place {
-            Place::Part { track, .. } => sources.get(usize::from(track)),
+            Place::Part { track, .. } => tracks.get(usize::from(track)),
             _ => None,
         };
-        let sentence = of.map_or_else(|| loss.text.clone(), |source| told(loss, source.track()));
+        let sentence = of.map_or_else(|| loss.text.clone(), |track| told(loss, track));
         if !all.contains(&sentence) {
             all.push(sentence);
         }

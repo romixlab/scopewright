@@ -4,15 +4,37 @@ use crate::losses::losses;
 use crate::modules::{self, Pace};
 use crate::{Chosen, OpenError, WriteError, table};
 use core::ops::Range;
-use eventfull_export_host::api::ShapeKind;
-use eventfull_export_host::{ExportError, Output, Source};
+use eventfull_export_host::api::{ShapeKind, TrackOwned};
+use eventfull_export_host::{BlockSource, ExportError, Output, Source};
 use std::path::{Path, PathBuf};
 use sw_exports_api::ExportRefused;
 
 /// Opens the runs of a lane, a source each: only a format that holds runs apart asks for them.
 type Runs = Box<dyn FnOnce() -> Result<Sources, OpenError>>;
-/// What a module is given, a track each.
+/// Opens the samples of a lane as the store holds them: only a format that takes them so asks for them.
+type OpenBlocks = Box<dyn FnOnce() -> Result<BlockSources, OpenError>>;
+/// What a module is given in columns, a track each.
 pub(crate) type Sources = Vec<Box<dyn Source>>;
+/// What a module is given as the store holds it, a track each.
+pub(crate) type BlockSources = Vec<Box<dyn BlockSource>>;
+
+/// What a module is given.
+pub(crate) enum Given {
+    /// Tracks in columns.
+    Columns(Sources),
+    /// Tracks of samples as the store holds them.
+    Blocks(BlockSources),
+}
+
+impl Given {
+    /// Its tracks, in order.
+    pub(crate) fn tracks(&self) -> Vec<&TrackOwned> {
+        match self {
+            Self::Columns(sources) => sources.iter().map(|source| source.track()).collect(),
+            Self::Blocks(sources) => sources.iter().map(|source| source.track()).collect(),
+        }
+    }
+}
 
 /// The data of an export, ready to be read once.
 pub struct Opened {
@@ -21,6 +43,8 @@ pub struct Opened {
     source: Box<dyn Source>,
     /// The same data with its runs apart; `None` where it has no runs.
     runs: Option<Runs>,
+    /// The same samples as the store holds them; `None` where they do not go out so.
+    blocks: Option<OpenBlocks>,
     /// Which columns hold the fields of items.
     fields: Range<usize>,
 }
@@ -28,12 +52,17 @@ pub struct Opened {
 impl Opened {
     /// The data of `source`, called `title`.
     pub fn of(title: String, source: Box<dyn Source>) -> Self {
-        Self { title, source, runs: None, fields: 0..0 }
+        Self { title, source, runs: None, blocks: None, fields: 0..0 }
     }
 
     /// The same data, whose runs `runs` opens apart.
     pub(crate) fn with_runs(self, runs: impl FnOnce() -> Result<Sources, OpenError> + 'static) -> Self {
         Self { runs: Some(Box::new(runs)), ..self }
+    }
+
+    /// The same data, whose samples `blocks` opens as the store holds them.
+    pub(crate) fn with_blocks(self, blocks: impl FnOnce() -> Result<BlockSources, OpenError> + 'static) -> Self {
+        Self { blocks: Some(Box::new(blocks)), ..self }
     }
 
     /// The same data, whose columns `fields` hold the fields of items.
@@ -72,13 +101,16 @@ impl Opened {
         Ok(table.with_fields(self.fields))
     }
 
-    /// The same data in a shape `format` takes: as it is, else as a table; its runs apart only for a format that holds
-    /// them so.
+    /// The same data in a shape `format` takes: samples as the store holds them, else as it is, else as a table; its runs
+    /// apart only for a format that holds them so.
     pub(crate) fn fit(self, format: &Chosen) -> Result<Self, OpenError> {
+        if self.blocks.is_some() && format.takes(ShapeKind::SampleBlocks) {
+            return Ok(Self { runs: None, ..self });
+        }
         let shape = self.source.track().shape.kind();
         if let Some(shape) = shape.filter(|shape| format.takes(*shape)) {
             let runs = self.runs.filter(|_| format.takes_runs(shape));
-            Ok(Self { runs, ..self })
+            Ok(Self { runs, blocks: None, ..self })
         } else if format.takes(ShapeKind::Table) {
             self.table()
         } else {
@@ -86,11 +118,15 @@ impl Opened {
         }
     }
 
-    /// Its title and its sources, as a module is asked: a run each where it has its runs apart, else one.
-    pub(crate) fn parts(self) -> Result<(String, Sources), OpenError> {
+    /// Its title and its sources, as a module is asked: its samples as the store holds them where it has them so, a run each
+    /// where it has its runs apart, else one.
+    pub(crate) fn parts(self) -> Result<(String, Given), OpenError> {
+        if let Some(open) = self.blocks {
+            return Ok((self.title, Given::Blocks(open()?)));
+        }
         let runs = self.runs.map_or_else(|| Ok(Vec::new()), |open| open())?;
         let sources = if runs.is_empty() { vec![self.source] } else { runs };
-        Ok((self.title, sources))
+        Ok((self.title, Given::Columns(sources)))
     }
 }
 
@@ -98,7 +134,7 @@ impl Opened {
 pub struct Ready {
     format: Chosen,
     title: String,
-    sources: Sources,
+    given: Given,
     targets: Vec<PathBuf>,
     losses: Vec<String>,
 }
@@ -109,10 +145,10 @@ pub struct Ready {
 ///
 /// [WriteError] when the format does not take the data or its settings.
 pub fn ready(opened: Opened, format: Chosen, path: &Path) -> Result<Ready, WriteError> {
-    let (title, sources) = opened.fit(&format)?.parts()?;
-    let verdict = format.check(&title, &sources)?;
-    let (targets, losses) = (modules::targets(path, &verdict), losses(&verdict, &sources));
-    Ok(Ready { format, title, sources, targets, losses })
+    let (title, given) = opened.fit(&format)?.parts()?;
+    let verdict = format.check(&title, &given)?;
+    let (targets, losses) = (modules::targets(path, &verdict), losses(&verdict, &given));
+    Ok(Ready { format, title, given, targets, losses })
 }
 
 impl Ready {
@@ -135,7 +171,7 @@ impl Ready {
     /// [WriteError::Export] with [Stopped](eventfull_export_host::ExportError::Stopped) when `pace` stopped it,
     /// with [Exists](eventfull_export_host::ExportError::Exists) for a file that is there and not named; else what failed.
     pub fn write(mut self, replace: &[PathBuf], pace: Pace<'_>) -> Result<(), WriteError> {
-        Ok(self.format.export(&self.title, &mut self.sources, (&self.targets, replace), pace)?)
+        Ok(self.format.export(&self.title, &mut self.given, (&self.targets, replace), pace)?)
     }
 
     /// Writes its one file to `output` in place of the disk, such as the standard output of a command. A format that goes
@@ -149,6 +185,6 @@ impl Ready {
             let why = format!("the format writes {} files, and one output holds one", self.targets.len());
             return Err(ExportError::Write(std::io::Error::new(std::io::ErrorKind::InvalidInput, why)).into());
         }
-        Ok(self.format.export_to(&self.title, &mut self.sources, output, pace)?)
+        Ok(self.format.export_to(&self.title, &mut self.given, output, pace)?)
     }
 }
