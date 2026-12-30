@@ -14,6 +14,13 @@ publish = false
 [package.metadata.wire_weaver]
 wire = "w0.0"
 
+# only the generated code of the command API names it: the frame session.can.send takes
+[package.metadata.cargo-shear]
+ignored = ["ww_can_bus"]
+
+[package.metadata.cargo-machete]
+ignored = ["ww_can_bus"]
+
 [features]
 default = ["std"]
 # std in the dependencies and the owned forms of the types; off, the API needs only core and alloc

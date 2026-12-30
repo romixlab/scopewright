@@ -9,6 +9,13 @@ repository.workspace = true
 license.workspace = true
 publish = false
 
+# only the generated code of the command API names it: the frame session.can.send takes
+[package.metadata.cargo-shear]
+ignored = ["ww_can_bus"]
+
+[package.metadata.cargo-machete]
+ignored = ["ww_can_bus"]
+
 [dependencies]
 # The address of this PC in its tailnet, where agents of other PCs connect (AI-32)
 if-addrs = { workspace = true }
