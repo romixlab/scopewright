@@ -57,43 +57,18 @@ fn dissect(layer: &mut Layer<'_, '_>) -> Result<Next, Stop> {
     let start = layer.at();
     let whole = layer.rest();
     let header = header_length(layer)?;
-    layer.u8(&SERVICES)?;
-    let length = layer.u16(&LENGTH)?;
-    let id = layer.u16(&ID)?;
-    let (dont_fragment, more_fragments, fragment_offset) = fragment(layer)?;
-    let ttl = layer.u8(&TTL)?;
-    let protocol = layer.u8(&PROTOCOL)?;
-    let checksum = layer.u16(&CHECKSUM)?;
-    let source = layer.ipv4(&SOURCE)?;
-    let destination = layer.ipv4(&DESTINATION)?;
-    layer.item(
-        "ipv4",
-        &Ipv4 {
-            frame: layer.number(),
-            source,
-            destination,
-            protocol,
-            ttl,
-            length: Bytes::new(length),
-            id,
-            dont_fragment,
-            more_fragments,
-            fragment_offset: Bytes::new(fragment_offset),
-        },
-    );
-    layer.facts().addresses = Some((IpAddress::V4(source), IpAddress::V4(destination)));
+    let (item, checksum) = fields(layer)?;
+    layer.item("ipv4", &item);
+    layer.facts().addresses = Some((IpAddress::V4(item.source), IpAddress::V4(item.destination)));
     if header > HEADER_MIN {
         let options = layer.bytes(header - HEADER_MIN)?;
         layer.tell(&OPTIONS, options.len(), Value::Bytes(options));
     }
     // a 0 is no checksum: the network card was to write it after the capture
-    if checksum != 0 {
-        let mut sum = Checksum::default();
-        sum.add(whole.get(..header).unwrap_or_default());
-        if !sum.holds() {
-            layer.trouble(TroubleKind::Checksum, start + 10);
-        }
+    if checksum != 0 && !holds(whole.get(..header).unwrap_or_default()) {
+        layer.trouble(TroubleKind::Checksum, start + 10);
     }
+    let length = item.length.get();
     // a 0 is the same card's work: it cuts the segment into packets and writes each length
     if length != 0 {
         if usize::from(length) < header {
@@ -102,7 +77,41 @@ fn dissect(layer: &mut Layer<'_, '_>) -> Result<Next, Stop> {
         layer.limit(start, length.into());
     }
     // the headers of what a packet carries are in its first fragment alone
-    Ok(if fragment_offset == 0 { Next::Carries(Claim::IpProtocol(protocol)) } else { Next::Done })
+    let is_first = item.fragment_offset.get() == 0;
+    Ok(if is_first { Next::Carries(Claim::IpProtocol(item.protocol)) } else { Next::Done })
+}
+
+/// The fields after the first byte and before the options, and the checksum.
+fn fields(layer: &mut Layer<'_, '_>) -> Result<(Ipv4, u16), Stop> {
+    layer.u8(&SERVICES)?;
+    let length = Bytes::new(layer.u16(&LENGTH)?);
+    let id = layer.u16(&ID)?;
+    let (dont_fragment, more_fragments, fragment_offset) = fragment(layer)?;
+    let ttl = layer.u8(&TTL)?;
+    let protocol = layer.u8(&PROTOCOL)?;
+    let checksum = layer.u16(&CHECKSUM)?;
+    let source = layer.ipv4(&SOURCE)?;
+    let destination = layer.ipv4(&DESTINATION)?;
+    let item = Ipv4 {
+        frame: layer.number(),
+        source,
+        destination,
+        protocol,
+        ttl,
+        length,
+        id,
+        dont_fragment,
+        more_fragments,
+        fragment_offset: Bytes::new(fragment_offset),
+    };
+    Ok((item, checksum))
+}
+
+/// Whether the checksum in `header` is right.
+fn holds(header: &[u8]) -> bool {
+    let mut sum = Checksum::default();
+    sum.add(header);
+    sum.holds()
 }
 
 /// The version and the length of the header in bytes.

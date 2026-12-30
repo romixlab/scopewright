@@ -340,6 +340,7 @@ pub(crate) enum Halt {
     /// The file was not read, or its reading was stopped.
     Read(ImportError),
     /// The file holds nothing that can be shown, for this reason.
+    #[cfg(not(target_arch = "wasm32"))]
     Empty(&'static str),
 }
 
@@ -354,6 +355,7 @@ impl Halt {
             Self::Read(error) => error,
             Self::Tape(error) => error,
             Self::Item(error) => error,
+            #[cfg(not(target_arch = "wasm32"))]
             Self::Empty(why) => return end(session, job, Ended::Failed(why)),
         };
         marks::sound_failed(NOT_OPENED, error);

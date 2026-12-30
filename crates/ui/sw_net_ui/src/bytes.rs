@@ -11,7 +11,7 @@ const LINE: usize = 16;
 
 /// Draws the bytes of `detail`, those of the row `marked` on the ground of a selection.
 pub(crate) fn draw(ui: &mut Ui, detail: &PacketDetailOwned, marked: Option<&PacketRowOwned>) {
-    let place = |bytes: u32| usize::try_from(bytes).unwrap_or(usize::MAX);
+    let place = |at: u32| usize::try_from(at).unwrap_or(usize::MAX);
     let marked = marked.map_or(0..0, |row| place(row.at.get())..place(row.at.get().saturating_add(row.length.get())));
     let tokens = Tokens::of_ui(ui);
     let font = TextStyle::Monospace.resolve(ui.style());

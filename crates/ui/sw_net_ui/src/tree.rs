@@ -9,7 +9,6 @@ use ve_theme::{Tip, Tokens};
 const INDENT: f32 = 16.0;
 
 /// Draws the tree of `detail`, the row `chosen` marked; the one clicked, by its place.
-// spirit-level: allow(exact-units-plain-number) a place in the list of rows
 pub(crate) fn draw(ui: &mut Ui, detail: &PacketDetailOwned, chosen: Option<usize>) -> Option<usize> {
     let mut clicked = None;
     for (at, row) in detail.rows.iter().enumerate() {

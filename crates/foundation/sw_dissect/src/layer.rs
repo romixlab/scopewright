@@ -85,6 +85,7 @@ impl<'b> Layer<'b, '_> {
     /// # Errors
     ///
     /// The layer has fewer.
+    // spirit-level: allow(exact-units-plain-number) the length of a slice, which `get` takes as a usize
     pub fn bytes(&mut self, count: usize) -> Result<&'b [u8], Stop> {
         let taken = self.rest().get(..count).ok_or_else(|| self.missing())?;
         self.at += count;
@@ -97,9 +98,7 @@ impl<'b> Layer<'b, '_> {
     ///
     /// The layer has no more.
     pub fn u8(&mut self, field: &'static Field) -> Result<u8, Stop> {
-        let [value] = self.take()?;
-        self.tell(field, 1, Value::Number(value.into()));
-        Ok(value)
+        self.uint(field, u8::from_be_bytes)
     }
 
     /// The next 2 bytes, the highest first, as the number `field`.
@@ -108,9 +107,7 @@ impl<'b> Layer<'b, '_> {
     ///
     /// The layer has fewer.
     pub fn u16(&mut self, field: &'static Field) -> Result<u16, Stop> {
-        let value = u16::from_be_bytes(self.take()?);
-        self.tell(field, 2, Value::Number(value.into()));
-        Ok(value)
+        self.uint(field, u16::from_be_bytes)
     }
 
     /// The next 4 bytes, the highest first, as the number `field`.
@@ -119,8 +116,13 @@ impl<'b> Layer<'b, '_> {
     ///
     /// The layer has fewer.
     pub fn u32(&mut self, field: &'static Field) -> Result<u32, Stop> {
-        let value = u32::from_be_bytes(self.take()?);
-        self.tell(field, 4, Value::Number(value.into()));
+        self.uint(field, u32::from_be_bytes)
+    }
+
+    /// The next `N` bytes, which `of` makes the number `field`.
+    fn uint<const N: usize, T: Copy + Into<u64>>(&mut self, field: &'static Field, of: fn([u8; N]) -> T) -> Result<T, Stop> {
+        let value = of(self.take()?);
+        self.tell(field, N, Value::Number(value.into()));
         Ok(value)
     }
 

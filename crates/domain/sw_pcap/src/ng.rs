@@ -109,36 +109,44 @@ impl Ng {
         if body > BLOCK_MAX {
             return Err(PcapError::TooLong { at }.into());
         }
-        let mut block = Values {
-            left: source.front(body + FRAME as usize, at)?,
-            order: self.order,
-        };
-        block.bytes(8);
-        let values = Values { left: block.bytes(body).unwrap_or_default(), order: self.order };
-        if block.u32() != Some(total) {
-            return Err(PcapError::Damaged { at, why: "its two lengths differ" }.into());
-        }
-        let found = if kind == INTERFACE {
-            if interfaces.len() >= INTERFACES_MAX {
-                return Err(PcapError::TooManyInterfaces.into());
-            }
-            interfaces.push(interface(values).ok_or(PcapError::Damaged { at, why: "an interface that does not read" })?);
-            None
-        } else {
-            let of_section = interfaces.get(self.before..).unwrap_or_default();
-            let found = if kind == SIMPLE_PACKET {
-                self.simple(values, of_section)
-            } else {
-                self.packet(values, (kind, of_section))
-            };
-            Some((found.map_err(|why| PcapError::Damaged { at, why })?, body))
-        };
+        let values = self.body(source.front(body + FRAME as usize, at)?, body);
+        let values = values.ok_or(PcapError::Damaged { at, why: "its two lengths differ" })?;
+        let found = self.told(kind, values, at, interfaces)?;
         source.pass(whole, at);
-        Ok(found)
+        Ok(found.map(|found| (found, body)))
+    }
+
+    /// What the block of type `kind` at `at` with the body `values` tells: a packet, or an interface, which joins `interfaces`.
+    fn told(&self, kind: u32, values: Values<'_>, at: Bytes<u64>, interfaces: &mut Vec<Interface>) -> Result<Option<Found>, PcapError> {
+        if kind == INTERFACE {
+            join(interfaces, values, at)?;
+            return Ok(None);
+        }
+        let of_section = interfaces.get(self.before..).unwrap_or_default();
+        let found = self.packet(values, (kind, of_section)).map_err(|why| PcapError::Damaged { at, why })?;
+        Ok(Some(found))
+    }
+
+    /// The body of `block`, which is `body` long; `None` where the length behind it is not the one before it.
+    fn body<'b>(&self, block: &'b [u8], body: usize) -> Option<Values<'b>> {
+        let mut block = Values { left: block, order: self.order };
+        block.u32()?;
+        let total = block.u32()?;
+        let values = Values { left: block.bytes(body)?, order: self.order };
+        (block.u32()? == total).then_some(values)
+    }
+
+    /// The packet of a block of type `kind`.
+    fn packet(&self, values: Values<'_>, (kind, interfaces): (u32, &[Interface])) -> Result<Found, &'static str> {
+        if kind == SIMPLE_PACKET {
+            self.simple(values, interfaces)
+        } else {
+            self.timed(values, (kind, interfaces))
+        }
     }
 
     /// The packet of a block with a time.
-    fn packet(&self, mut values: Values<'_>, (kind, interfaces): (u32, &[Interface])) -> Result<Found, &'static str> {
+    fn timed(&self, mut values: Values<'_>, (kind, interfaces): (u32, &[Interface])) -> Result<Found, &'static str> {
         let head = head(&mut values, kind).ok_or("a packet shorter than its header")?;
         let of = interfaces.get(head.interface as usize).ok_or("a packet of an interface it does not tell of")?;
         let kept = head.kept as usize;
@@ -176,6 +184,15 @@ impl Ng {
     }
 }
 
+/// Adds the interface of the block at `at` with the body `values` to `interfaces`.
+fn join(interfaces: &mut Vec<Interface>, values: Values<'_>, at: Bytes<u64>) -> Result<(), PcapError> {
+    if interfaces.len() >= INTERFACES_MAX {
+        return Err(PcapError::TooManyInterfaces);
+    }
+    interfaces.push(interface(values).ok_or(PcapError::Damaged { at, why: "an interface that does not read" })?);
+    Ok(())
+}
+
 /// Bytes of the body of a block at `at` that says it is `total` long.
 fn body_of(total: u32, at: Bytes<u64>) -> Result<u32, PcapError> {
     let body = total.checked_sub(FRAME).filter(|body| body.is_multiple_of(4));
@@ -202,26 +219,34 @@ fn interface(mut values: Values<'_>) -> Option<Interface> {
     let link = LinkType(values.u16()?);
     values.u16()?;
     let snap = values.u32()?;
-    let mut name = None;
-    let mut clock = FileClock::MICROS;
+    let snap = (snap != 0).then_some(Bytes::new(snap));
+    let mut interface = Interface { link, name: None, snap, clock: FileClock::MICROS };
     // the options end with one of type 0, or with the block
     while let Some((kind, len)) = values.u16().zip(values.u16()).filter(|(kind, _)| *kind != 0) {
         let len = usize::from(len);
-        let value = values.bytes(len)?;
+        let value = Values { left: values.bytes(len)?, order: values.order };
         values.bytes(len.next_multiple_of(4) - len)?;
-        match (kind, value) {
-            (OPTION_NAME, text) => name = Some(cut(&String::from_utf8_lossy(text)).to_owned()),
+        interface.option(kind, value)?;
+    }
+    Some(interface)
+}
+
+impl Interface {
+    /// Takes in the option of type `kind`; `None` for one that does not read.
+    fn option(&mut self, kind: u16, mut value: Values<'_>) -> Option<()> {
+        match (kind, value.left) {
+            (OPTION_NAME, text) => self.name = Some(cut(&String::from_utf8_lossy(text)).to_owned()),
             (OPTION_RESOLUTION, [resolution, ..]) => {
-                clock = FileClock { offset: clock.offset, ..FileClock::of_resolution(*resolution)? };
+                self.clock = FileClock {
+                    offset: self.clock.offset,
+                    ..FileClock::of_resolution(*resolution)?
+                };
             }
-            (OPTION_OFFSET, _) => {
-                let mut offset = Values { left: value, order: values.order };
-                clock.offset = Secs::new(offset.u64()?.cast_signed());
-            }
+            (OPTION_OFFSET, _) => self.clock.offset = Secs::new(value.u64()?.cast_signed()),
             _ => {}
         }
+        Some(())
     }
-    Some(Interface { link, name, snap: (snap != 0).then_some(Bytes::new(snap)), clock })
 }
 
 /// `name` cut to [NAME_MAX] bytes.

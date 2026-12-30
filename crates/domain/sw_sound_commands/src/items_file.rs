@@ -104,16 +104,10 @@ pub(crate) fn open<H: SoundHost>(
     if spill == Spill::Ask && bytes >= locked(process.tape_settings()).import_spill_bytes && session.can_spill() {
         return Ok(FileOpened::SpillAsked { bytes });
     }
-    let spill_first = match session.room_for(bytes) {
-        Room::Full(memory_max) => return Err(CallError::Api(SessionError::NoRoom { bytes, memory_max })),
-        Room::Spill => true,
-        Room::Fits => spill == Spill::First && session.can_spill(),
-    };
+    let spill_first = spills_first(&*session, bytes, spill)?;
     let readers = process.readers();
     let read_as = ReadAs { reader: kind.reader(), settings: Vec::new() };
-    let looked = readers.importer.look(&readers.in_use, &mut source, &read_as);
-    let looked = looked.map_err(|error| unreadable(not_read(&error)))?;
-    let found = recording(&looked)?;
+    let (looked, found) = looked_at(&readers, &mut source, &read_as)?;
     let start = at.map_or_else(|| started(&*session, (&found, kind)), Start::undated);
     let name = name_of(Path::new(source.name()));
     let plan = Plan {
@@ -132,12 +126,29 @@ pub(crate) fn open<H: SoundHost>(
     begin(&session, who, (plan, bytes), decoding).map(FileOpened::Items)
 }
 
+/// Whether `session` spills to disk before `bytes` go in.
+fn spills_first(session: &impl SoundSession, bytes: Bytes<u64>, spill: Spill) -> Reply<bool> {
+    match session.room_for(bytes) {
+        Room::Full(memory_max) => Err(CallError::Api(SessionError::NoRoom { bytes, memory_max })),
+        Room::Spill => Ok(true),
+        Room::Fits => Ok(spill == Spill::First && session.can_spill()),
+    }
+}
+
 /// `error` of a reader that refused the file, which is no sound that the caller asked for.
 fn unreadable(error: CallError<SessionError>) -> CallError<SessionError> {
     match error {
         CallError::Api(SessionError::NotSound) => CallError::Api(SessionError::NotOpenable),
         other => other,
     }
+}
+
+/// What the reader finds in `source`, and the one recording of items in it.
+fn looked_at(readers: &Readers, source: &mut SourceFile, read_as: &ReadAs) -> Reply<(Looked, RecordingOwned)> {
+    let looked = readers.importer.look(&readers.in_use, source, read_as);
+    let looked = looked.map_err(|error| unreadable(not_read(&error)))?;
+    let found = recording(&looked)?;
+    Ok((looked, found))
 }
 
 /// The one recording of items in what was `looked` at.

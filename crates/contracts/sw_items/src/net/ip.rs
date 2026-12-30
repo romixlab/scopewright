@@ -21,6 +21,7 @@ pub struct Ipv4 {
     /// What it carries, by the number of the protocol.
     pub protocol: u8,
     /// The routers it may still pass.
+    // spirit-level: allow(exact-units-quantity) a count of routers, no time: RFC 791 names the field so
     pub ttl: u8,
     /// How long it says it is, header included.
     pub length: Bytes<u16>,

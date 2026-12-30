@@ -54,9 +54,9 @@ fn info(ui: &Ui, line: &PacketLineOwned) -> RichText {
 /// What stands below the packets: that there are none, or the button that shows more of them.
 pub(crate) fn end(ui: &mut Ui, shown: &Shown, next: &mut Asked) {
     if shown.has_more {
-        let label = format!("Show {} more", STEP.get());
-        let more = ui.button(label);
-        if Tip::new("More packets").text("Reads the next packets that pass the filter.").show(more).clicked() {
+        let more = ui.button("Read on");
+        let about = format!("Reads the next {} packets that pass the filter.", STEP.get());
+        if Tip::new("Read on").text(about).show(more).clicked() {
             next.wanted = next.wanted.saturating_add(STEP);
         }
     } else if shown.packets.is_empty() {

@@ -54,6 +54,7 @@ impl FileClock {
 
     /// The time `steps` stand for, since the Unix epoch; `None` past what an `i64` of nanoseconds reaches.
     pub(crate) fn time(self, steps: u64) -> Option<Nanos<i64>> {
+        // spirit-level: allow(exact-units-in-bodies) wider than any unit type stores, until it is known to fit
         let nanos = u128::from(steps).checked_mul(1_000_000_000)? / u128::from(self.steps_per_second);
         let offset = i128::from(self.offset.get()).checked_mul(1_000_000_000)?;
         let time = i128::try_from(nanos).ok()?.checked_add(offset)?;

@@ -32,7 +32,6 @@ pub(crate) struct PacketsPanel {
     /// Why the last read failed, until one goes through.
     unread: Option<String>,
     /// The row of the tree whose bytes are marked, from 0.
-    // spirit-level: allow(exact-units-plain-number) a place in the list of rows
     row: Option<usize>,
 }
 

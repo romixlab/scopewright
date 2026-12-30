@@ -20,6 +20,7 @@ pub struct Segment {
     /// Its flags; none for UDP.
     pub flags: Option<TcpFlags>,
     /// The data it carries, as its headers say.
+    // spirit-level: allow(exact-units-bounds) any length is one: 8 is the least a UDP header says
     pub length: Bytes<u32>,
 }
 

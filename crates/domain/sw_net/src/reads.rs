@@ -29,45 +29,76 @@ pub type Reply<T> = Result<T, CallError<NetErrorOwned>>;
 /// [LookupError] for one that is not there.
 pub fn packets(session: &impl TrackHost, track: TrackRef, text: &str, (after, limit): (Option<ItemPlace>, u16)) -> Reply<PacketPageOwned> {
     let filter = Filter::parse(text).map_err(|error| refused(&error))?;
-    let limit = usize::from(limit).min(PACKETS_PAGE_MAX);
-    if limit == 0 {
-        return Err(invalid(3, "a page holds at least one"));
-    }
-    if after.is_some_and(|after| after.track != track) {
-        return Err(invalid(2, "the cursor is of another track"));
-    }
+    let mut page = Page::new(track, after, limit)?;
     let placed = frames(session, track)?;
     let opened = Opened::new(&placed).map_err(of_capture)?;
-    let after = after.map(|after| (tick(after.at), after.nth.get()));
-    let from = after.map_or(sw_capture::Tick(i64::MIN), |(at, _)| at);
-    let (mut lines, mut looked_at, mut last, mut is_more) = (Vec::new(), 0_u32, None, false);
+    let from = page.after.map_or(sw_capture::Tick(i64::MIN), |(at, _)| at);
     let items = opened
         .reader
         .items(&(from..sw_capture::Tick(i64::MAX)))
         .map_err(|error| of_capture(unread(&error)))?;
+    let mut is_more = false;
     for item in items {
         let item = item.map_err(|error| of_capture(unread(&error)))?;
-        if after.is_some_and(|after| (item.start, item.nth) <= after) {
-            continue;
-        }
-        if lines.len() >= limit || looked_at as usize >= SCAN_MAX {
+        if page.is_full() {
             is_more = true;
             break;
         }
-        looked_at += 1;
-        let place = place(track, &item);
-        last = Some(place);
+        page.look(&item, &filter)?;
+    }
+    Ok(PacketPageOwned {
+        packets: MaxLen::new(page.lines).expect("at most PACKETS_PAGE_MAX"),
+        next: page.last.filter(|_| is_more),
+        looked_at: Count::new(page.looked_at),
+    })
+}
+
+/// A page as it fills.
+struct Page {
+    track: TrackRef,
+    /// The tick and the place in it of the packet it goes on from.
+    after: Option<(sw_capture::Tick, u64)>,
+    /// Most lines it takes.
+    limit: usize,
+    lines: Vec<PacketLineOwned>,
+    looked_at: u32,
+    /// The packet looked at last.
+    last: Option<ItemPlace>,
+}
+
+impl Page {
+    /// An empty page of at most `limit` packets of `track` after the packet `after`.
+    fn new(track: TrackRef, after: Option<ItemPlace>, limit: u16) -> Reply<Self> {
+        let limit = usize::from(limit).min(PACKETS_PAGE_MAX);
+        if limit == 0 {
+            return Err(invalid(3, "a page holds at least one"));
+        }
+        if after.is_some_and(|after| after.track != track) {
+            return Err(invalid(2, "the cursor is of another track"));
+        }
+        let after = after.map(|after| (tick(after.at), after.nth.get()));
+        Ok(Self { track, after, limit, lines: Vec::new(), looked_at: 0, last: None })
+    }
+
+    /// Whether it has its lines, or looked at as many packets as one page does.
+    fn is_full(&self) -> bool {
+        self.lines.len() >= self.limit || self.looked_at as usize >= SCAN_MAX
+    }
+
+    /// Looks at the packet `item`, unless an earlier page did, and takes it in where it passes `filter`.
+    fn look(&mut self, item: &PlacedItem, filter: &Filter) -> Reply<()> {
+        if self.after.is_some_and(|after| (item.start, item.nth) <= after) {
+            return Ok(());
+        }
+        self.looked_at += 1;
+        let place = place(self.track, item);
+        self.last = Some(place);
         let frame = Frame::from_ww_bytes(&item.payload).map_err(|error| not_a_frame(&error))?;
         if filter.passes(&frame) {
-            lines.push(line(place, &frame));
+            self.lines.push(line(place, &frame));
         }
+        Ok(())
     }
-    let packets = MaxLen::new(lines).expect("at most PACKETS_PAGE_MAX");
-    Ok(PacketPageOwned {
-        packets,
-        next: last.filter(|_| is_more),
-        looked_at: Count::new(looked_at),
-    })
 }
 
 /// The packet at `packet` in full.

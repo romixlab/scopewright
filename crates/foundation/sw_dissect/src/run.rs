@@ -17,6 +17,7 @@ pub struct Input<'b> {
     /// What its bytes begin with.
     pub link: LinkType,
     /// How long it was on the wire.
+    // spirit-level: allow(exact-units-bounds) any length is one: 8 is the least a UDP header says
     pub length: Bytes<u32>,
     /// Its bytes as captured.
     pub data: &'b [u8],

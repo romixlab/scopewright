@@ -4,7 +4,8 @@
 //! ([sw_sound_files::EXTENSIONS]) joins the gathering tape, as `session.tapes.open_sound` does, from the
 //! time asked, else the time its own header says it was made, else now. A sound whose samples take at least
 //! `session.import_spill_bytes`, opened into a session in RAM with a disk, is read only once the caller says whether the
-//! session spills first (FILE-2). A file of items, such as a capture of packets, goes the way of [items_file]. Any other extension is refused, and the refusal says what opens.
+//! session spills first (FILE-2). A file of items, such as a capture of packets, is read by the app's reader of its
+//! kind. Any other extension is refused, and the refusal says what opens.
 
 use crate::items_file::{self, ItemsFile};
 use crate::{SoundHost, SoundSession as _, sound};

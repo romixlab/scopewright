@@ -108,6 +108,7 @@ impl Source {
     }
 
     /// The next `count` bytes, of the block that begins at `of`. They stay to be read.
+    // spirit-level: allow(exact-units-plain-number) the length of a slice, which `get` takes as a usize
     pub(crate) fn front(&self, count: usize, of: Bytes<u64>) -> Result<&[u8], Stop> {
         self.left().get(..count).ok_or(if self.is_last {
             PcapError::Cut { at: of }.into()
@@ -126,6 +127,7 @@ impl Source {
     }
 
     /// The `count` bytes before the last `after` that were read.
+    // spirit-level: allow(exact-units-plain-number) the length of a slice, which `get` takes as a usize
     pub(crate) fn behind(&self, count: usize, after: usize) -> &[u8] {
         let end = self.read.saturating_sub(after);
         self.held.get(end.saturating_sub(count)..end).unwrap_or_default()
@@ -159,6 +161,7 @@ impl<'b> Values<'b> {
     }
 
     /// The next `count` bytes.
+    // spirit-level: allow(exact-units-plain-number) the length of a slice, which `get` takes as a usize
     pub(crate) fn bytes(&mut self, count: usize) -> Option<&'b [u8]> {
         let (value, left) = self.left.split_at_checked(count)?;
         self.left = left;

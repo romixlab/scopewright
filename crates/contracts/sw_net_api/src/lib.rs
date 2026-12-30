@@ -14,6 +14,7 @@ use ww_si::{Bytes, Count, Index, IndexFrom1};
 /// Longest display filter, in bytes.
 pub const PACKET_FILTER_MAX: usize = 1024;
 /// Most packets of one page.
+// spirit-level: allow(exact-units-plain-number) a MaxLen bound, which wire_weaver takes as a plain usize
 pub const PACKETS_PAGE_MAX: usize = 200;
 /// Longest text in a column of a packet, in bytes.
 pub const PACKET_TEXT_MAX: usize = 128;
