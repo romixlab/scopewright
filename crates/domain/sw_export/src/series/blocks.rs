@@ -1,6 +1,8 @@
 //! The samples of a series as the store holds them (FILE-25): a format whose files are as large as the recording takes them
 //! block by block, with no column made of them.
 //!
+//! Of a run still written the store gives out what is sealed: its writers seal before it is opened here.
+//!
 //! The layout says which samples of which run follow each other; the format places their frames by the same grid.
 
 use super::{Layout, Run, layout_of};
@@ -30,16 +32,7 @@ const UNREAD: RecordedInput = RecordedInput { first_item: 0, end_item: 1, shift:
 /// The samples `asked` names in `captures`, as the store holds them.
 pub(super) fn open(captures: &Captures, asked: &SeriesExportOwned, origin: &Origin) -> Result<BlockSources, OpenError> {
     let layout = layout_of(captures, asked)?;
-    let track = asked.track.track;
-    let held = match inputs(captures, &layout, track) {
-        // of a run still recorded the store gives out what is sealed alone
-        Err(OpenError::Samples(SamplesError::NotHeld(_))) => {
-            captures.store().cut().map_err(OpenError::Store)?;
-            inputs(captures, &layout, track)?
-        }
-        held => held?,
-    };
-    let (inputs, tracks) = held.into_iter().unzip();
+    let (inputs, tracks) = inputs(captures, &layout, asked.track.track)?.into_iter().unzip();
     Ok(vec![Box::new(SeriesBlocks {
         track: layout.blocks_of(captures, origin, inputs),
         losses: layout.block_losses(),

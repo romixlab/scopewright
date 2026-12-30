@@ -2,7 +2,7 @@
 //! the rest, shows the file as it will be, takes a span or runs from a list, and writes what it showed.
 
 use crate::demo::SNAPSHOTS;
-use crate::export::{SIZE, answer_with, chosen, closed, is_off, pick, ready, until, written};
+use crate::export::{SIZE, browse_to, chosen, closed, is_off, pick, ready, until, written};
 use crate::session::TestSession;
 use crate::sound::{RATE, opened_in, person_at_held, read};
 use crate::spectrogram::{choose, choose_far, open_menu};
@@ -169,14 +169,12 @@ fn samples_go_out_as_sigmf_with_one_question_for_two_files() {
     pick(&mut h, "Raw IQ with SigMF");
     until(&mut h, "the type of the samples", |h| h.query_by_label("ri16_le").is_some());
     let (data, meta) = (dir.path().join("tone.sigmf-data"), dir.path().join("tone.sigmf-meta"));
-    answer_with(&h, &data);
-    until(&mut h, "the file's field", |h| ready(h, "Browse…"));
-    h.run_steps(3);
-    choose(&mut h, "Browse…");
-    h.run_steps(5);
+    browse_to(&mut h, &data);
     until(&mut h, "an export that can start", |h| ready(h, "Export"));
     choose(&mut h, "Export");
     until(&mut h, "the question", |h| ready(h, "Write 2 files"));
+    // the window takes the size of the question over the next frames: a click goes where the button stands then
+    h.run_steps(3);
     assert!(!data.exists() && !meta.exists(), "nothing is written before the answer");
     choose(&mut h, "Write 2 files");
     until(&mut h, "both files", |_| data.exists() && meta.exists());

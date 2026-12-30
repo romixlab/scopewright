@@ -17,6 +17,8 @@ test-support = ["sw_programs/test-support"]
 serde_json = { workspace = true }
 # who calls, and which files each may name
 sw_actors = { workspace = true }
+# the store an export reads
+sw_capture = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 # why the settings of a project were not kept
 sw_data_api = { workspace = true, features = ["std"] }
@@ -44,8 +46,6 @@ eventfull_export_client = { workspace = true }
 eventfull_module_host = { workspace = true }
 # which files agents follow as instructions
 sw_agent = { workspace = true }
-# the store an export reads
-sw_capture = { workspace = true }
 
 [lints]
 workspace = true

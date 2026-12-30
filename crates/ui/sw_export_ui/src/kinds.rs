@@ -1,12 +1,11 @@
 //! The kinds of export and the formats that take each: what `session.exports.offers` lists for the track.
 
 use crate::model::Loaded;
-use egui::Ui;
+use egui::{Align, Layout, Ui};
 use sw_api::sw_exports_api::{ExportFormatOwned, ExportKind, ExportOfferOwned};
-use ve_theme::Tip;
 use ve_theme::props::Segmented;
 
-/// Most formats shown in one control; more are rows of buttons.
+/// Most formats in one row; more take the next one.
 const SEGMENTS_MAX: usize = 8;
 /// What a window can export of a track, in the order it lists them.
 const OF_TRACK: [Kind; 8] = [
@@ -158,27 +157,23 @@ pub(crate) fn kind_ui(ui: &mut Ui, is_table: bool, off: &dyn Fn(Kind) -> Option<
     choice.show(ui);
 }
 
-/// The `formats`, `picked` the id of the one chosen: side by side in one control, or in rows of buttons once they are many.
+/// The `formats`, `picked` the id of the one chosen: side by side, in rows once they are many.
 pub(crate) fn format_ui(ui: &mut Ui, formats: &[Listed<'_>], picked: &mut String) {
-    if formats.len() <= SEGMENTS_MAX {
-        let choice = Segmented::new(picked).id_salt("sw_export_ui.format");
-        let choice = formats.iter().fold(choice, |choice, (format, off)| {
-            let id = format.id.as_str().to_owned();
-            choice.item_if(id, format.says_label.as_str(), format.says_about.as_str(), off.map(str::to_owned))
-        });
-        choice.show(ui);
-        return;
-    }
-    ui.horizontal_wrapped(|ui| {
-        for (format, off) in formats {
-            let is_it = format.id.as_str() == picked;
-            let option = ui.add_enabled(off.is_none(), egui::Button::selectable(is_it, format.says_label.as_str()));
-            if option.clicked() {
-                format.id.as_str().clone_into(picked);
-            }
-            Tip::new(format.says_label.as_str()).text(format.says_about.as_str()).off_because(*off).show(option);
+    ui.vertical(|ui| {
+        for (row, formats) in formats.chunks(SEGMENTS_MAX).enumerate() {
+            ui.with_layout(Layout::right_to_left(Align::Min), |ui| row_ui(ui, row, formats, picked));
         }
     });
+}
+
+/// Row `row` of the formats, none of them on where `picked` is in another.
+fn row_ui(ui: &mut Ui, row: usize, formats: &[Listed<'_>], picked: &mut String) {
+    let choice = Segmented::new(picked).id_salt(("sw_export_ui.format", row));
+    let choice = formats.iter().fold(choice, |choice, (format, off)| {
+        let id = format.id.as_str().to_owned();
+        choice.item_if(id, format.says_label.as_str(), format.says_about.as_str(), off.map(str::to_owned))
+    });
+    choice.show(ui);
 }
 
 #[cfg(test)]

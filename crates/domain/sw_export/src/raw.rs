@@ -167,10 +167,12 @@ impl<'r> Samples<'r> {
             said("Sample rate", ScalarOwned::Ratio { num: self.rate.num.into(), den: self.rate.den }, "Hz"),
         ];
         let numbers = self.channels.len().checked_mul(self.parts.count().unwrap_or(1));
-        let bytes = numbers.zip(self.stored.size()).and_then(|(numbers, size)| numbers.checked_mul(size));
+        let bytes = numbers
+            .zip(self.stored.size())
+            .and_then(|(numbers, size)| i128::try_from(numbers.checked_mul(size)?).ok());
         if let Some((held, bytes)) = self.held.zip(bytes) {
             about.push(said("Samples", ScalarOwned::Int(held.into()), ""));
-            about.push(said("Size", ScalarOwned::Int(i128::from(held) * bytes as i128), "B"));
+            about.push(said("Size", ScalarOwned::Int(i128::from(held) * bytes), "B"));
         }
         about
     }

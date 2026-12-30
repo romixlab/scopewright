@@ -468,6 +468,11 @@ impl Chosen {
         self.ask(title, async |exporter, _, order| exporter.preview(order, sources, rows_max, &on).await)
     }
 
+    /// Whether it reads samples as the store holds them, so that those of a run still written have to be sealed first.
+    pub fn takes_blocks(&self) -> bool {
+        self.takes(ShapeKind::SampleBlocks)
+    }
+
     /// Whether it takes data of `shape` as it is.
     pub(crate) fn takes(&self, shape: ShapeKind) -> bool {
         self.info.takes.iter().any(|takes| takes.shape == shape)

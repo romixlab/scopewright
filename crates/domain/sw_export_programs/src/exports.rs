@@ -8,6 +8,8 @@ use crate::host::{Export, ExportHost, ExportedSession};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::{ActorKind, DataPathOwned, TrackId};
+use sw_capture::Captures;
+use sw_capture::eventfull_store::StoreError;
 use sw_data_api::DataError;
 use sw_export::api::ExportErrorOwned;
 use sw_export::{Chosen, ExportError, Layers, Modules, OpenError, Origin, StartedBy, Stopping, WriteError};
@@ -16,6 +18,7 @@ use sw_exports_api::{
     EXPORT_OFFERS_MAX, EXPORT_SETTINGS_MAX, EXPORT_TEXT_MAX, ExportDefaultsOwned, ExportFormatOwned, ExportModuleInfoOwned,
     ExportOfferOwned, ExportPreviewOwned, ExportRefused, ExportTargetOwned, ExportWhatOwned,
 };
+use sw_session::TapeError;
 use sw_session_api::{ChangeKind, FilePathOwned, JobId, SessionError};
 use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
@@ -155,12 +158,12 @@ impl<H: ExportHost> sw_exports_api::Exports for ExportsLevel<'_, H> {
         let chosen = self.format(&session, (&format, &settings));
         self.let_run(cx, ("session.exports.preview", &format), &chosen, &[])?;
         let mut format = chosen?;
-        let captures = session.tapes().captures().clone();
         let origin = origin(&*session, &what, self.app_version())?;
         let describers = Arc::clone(session.describers());
-        let (waits, by) = (Waits::new(), self.started_by(cx));
+        let (waits, by, held) = (Waits::new(), self.started_by(cx), Arc::clone(&session));
         let stopping = waits.stopping();
         let work = move || {
+            let captures = captures_for(&*held, &format).map_err(not_opened)?;
             sw_export::check(&captures, &what).map_err(not_opened)?;
             let blame = started(&mut format, by, stopping)?;
             let asked = sw_export::Asked {
@@ -205,13 +208,14 @@ impl<H: ExportHost> sw_exports_api::Exports for ExportsLevel<'_, H> {
             self.let_run(cx, ("session.exports.targets", &format), &chosen, &[])?;
             let mut format = chosen?;
             let path = job::file(&**self.process, cx, job::PATH, (&path.0, format.extension()))?;
-            let captures = session.tapes().captures().clone();
             let origin = origin(&*session, &what, self.app_version())?;
             let describers = Arc::clone(session.describers());
-            let (waits, by) = (Waits::new(), self.started_by(cx));
+            let (waits, by, held) = (Waits::new(), self.started_by(cx), Arc::clone(&session));
             let stopping = waits.stopping();
             let work = move || {
-                let opened = sw_export::open(&captures, &what, &origin, &describers).map_err(not_opened)?;
+                let captures = captures_for(&*held, &format);
+                let opened = captures.and_then(|captures| sw_export::open(&captures, &what, &origin, &describers));
+                let opened = opened.map_err(not_opened)?;
                 let blame = started(&mut format, by, stopping)?;
                 let ready = sw_export::ready(opened, format, &path).map_err(|error| not_written(&blame, error))?;
                 job::listed(ready.targets())
@@ -319,6 +323,23 @@ fn not_opened(error: OpenError) -> CallError<SessionError> {
     }
 }
 
+/// What an export in `format` reads of `session`. A format of blocks gets only what the files hold, so what the session's
+/// writers hold of runs that go on is sealed and placed first. It waits for the disk: not for a caller's own task.
+fn captures_for(session: &impl ExportedSession, format: &Chosen) -> Result<Captures, OpenError> {
+    if !format.takes_blocks() {
+        return Ok(session.tapes().captures().clone());
+    }
+    let mut tapes = session.tapes();
+    tapes.seal_runs().and_then(|()| tapes.seal_recording()).map_err(|error| match error {
+        TapeError::Capture(error) => OpenError::Lane(error),
+        error => OpenError::Store(StoreError::Read(Box::new(error))),
+    })?;
+    let captures = tapes.captures().clone();
+    drop(tapes);
+    captures.store().project().flush().map_err(OpenError::Store)?;
+    Ok(captures)
+}
+
 /// A call that waits for its answer. Dropped with the call, it stops the program that was started for it.
 struct Waits(Arc<AtomicBool>);
 
@@ -362,7 +383,7 @@ fn not_written(blame: &Blame, error: WriteError) -> CallError<SessionError> {
 /// The export to a file, as a job of the session.
 #[cfg(not(target_arch = "wasm32"))]
 mod job {
-    use super::{Reply, TASK};
+    use super::{Reply, TASK, captures_for};
     use crate::host::{ExportHost, ExportedSession};
     use crate::{Blame, EXPORTING, closed};
     use core::cell::Cell;
@@ -538,8 +559,8 @@ mod job {
         };
         let task = Arc::clone(session);
         let work = Box::new(move || {
-            let captures = task.tapes().captures().clone();
-            let written = write::<H>(&task, &captures, plan, (job, &stop));
+            let captures = captures_for(&*task, &plan.format).map_err(|error| Failed::Write(WriteError::Open(error)));
+            let written = captures.and_then(|captures| write::<H>(&task, &captures, plan, (job, &stop)));
             end::<H>(&task, job, written);
         });
         if let Err(error) = session.tasks().blocking(TASK, work) {

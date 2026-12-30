@@ -79,13 +79,19 @@ pub(crate) fn closed(h: &mut Harness<'static, State>) {
     until(h, "the window closed", |h| BUTTONS.iter().all(|label| h.query_by_label(label).is_none()));
 }
 
-/// Has the window just opened write the file `to`, as it is set: the file's bytes.
-pub(crate) fn written(h: &mut Harness<'static, State>, to: &Path) -> Vec<u8> {
+/// Has the window take `to` from the save dialog. The dialog answers on another thread: the field has to show it first.
+pub(crate) fn browse_to(h: &mut Harness<'static, State>, to: &Path) {
     answer_with(h, to);
     until(h, "the file's field", |h| ready(h, "Browse…"));
     h.run_steps(3);
     choose(h, "Browse…");
-    h.run_steps(5);
+    let picked = to.to_string_lossy().into_owned();
+    until(h, "the path of the dialog in its field", |h| h.query_by_value(&picked).is_some());
+}
+
+/// Has the window just opened write the file `to`, as it is set: the file's bytes.
+pub(crate) fn written(h: &mut Harness<'static, State>, to: &Path) -> Vec<u8> {
+    browse_to(h, to);
     until(h, "an export that can start", |h| ready(h, "Export"));
     choose(h, "Export");
     until(h, "the file", |_| to.exists());

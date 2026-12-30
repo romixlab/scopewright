@@ -45,7 +45,7 @@ const LOOK_AGAIN: Nanos<i64> = Nanos::new(1_000_000_000);
 /// Most bytes of a program's error in the app's own log: a mark holds 128 of arguments.
 const LOGGED_MAX: usize = 96;
 /// Why a program with the network is not started by itself.
-const BY_HAND: &str = "this program can send the lane's data over the network: start it yourself on the lane";
+const BY_HAND: &str = "it can send the lane's data out: start it yourself on the lane";
 /// Why the program settings name does not run.
 const NOT_HERE: &str = "no program allowed on this PC has this decoder or analysis";
 
