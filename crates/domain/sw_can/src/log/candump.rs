@@ -37,42 +37,56 @@ impl LogLines for Candump {
 fn time_of(word: &[u8]) -> Option<Nanos<i64>> {
     let inner = str::from_utf8(word.strip_prefix(b"(")?.strip_suffix(b")")?).ok()?;
     let (seconds, fraction) = inner.split_once('.')?;
-    let is_digits = |text: &str| !text.is_empty() && text.bytes().all(|byte| byte.is_ascii_digit());
-    if !is_digits(seconds) || !is_digits(fraction) || fraction.len() > 9 {
-        return None;
-    }
-    let digits = u32::try_from(fraction.len()).ok()?;
-    let fraction = fraction.parse::<i64>().ok()?.checked_mul(10_i64.pow(9 - digits))?;
-    let whole = seconds.parse::<i64>().ok()?.checked_mul(1_000_000_000)?;
+    nanos(seconds, fraction)
+}
+
+/// The digits `seconds` and those after its point; more than nine of them are refused.
+fn nanos(seconds: &str, fraction: &str) -> Option<Nanos<i64>> {
+    let places = u32::try_from(fraction.len()).ok()?;
+    let fraction = decimal(fraction)?.checked_mul(10_i64.checked_pow(9_u32.checked_sub(places)?)?)?;
+    let whole = decimal(seconds)?.checked_mul(1_000_000_000)?;
     Some(Nanos::new(whole.checked_add(fraction)?))
+}
+
+/// The number `text` writes in digits alone, without a sign.
+fn decimal(text: &str) -> Option<i64> {
+    let is_digits = text.bytes().all(|byte| byte.is_ascii_digit());
+    is_digits.then(|| text.parse().ok()).flatten()
 }
 
 fn frame_of(word: &[u8]) -> Result<FrameOwned, LineFault> {
     let at = word.iter().position(|byte| *byte == b'#').ok_or(LineFault::Identifier)?;
     let (id, rest) = word.split_at(at);
     let id = id_of(id)?;
-    let data = rest.get(1..).unwrap_or_default();
-    let (kind, digits) = if let Some(fd) = data.strip_prefix(b"#") {
-        let (flags, digits) = fd.split_first().ok_or(LineFault::Data)?;
-        let flags = digit(*flags).ok_or(LineFault::Data)?;
-        (FrameKind::Fd { brs: flags & 1 != 0, esi: flags & 2 != 0 }, digits)
-    } else if let Some(length) = data.strip_prefix(b"R") {
-        let length = match length {
-            [] => 0,
-            [length] => digit(*length).ok_or(LineFault::Data)?,
-            _ => return Err(LineFault::Data),
-        };
-        (FrameKind::Remote { len: U4::new(length).ok_or(LineFault::Data)? }, &[][..])
-    } else if let [digits @ .., b'_', dlc] = data {
-        let dlc = digit(*dlc).and_then(U4::new).ok_or(LineFault::Data)?;
-        (FrameKind::DataLongDlc { dlc }, digits)
-    } else {
-        (FrameKind::Data, data)
-    };
+    let (kind, digits) = kind_of(rest.get(1..).unwrap_or_default()).ok_or(LineFault::Data)?;
     let data = MaxLen::new(bytes_of(digits)?).map_err(|_more| LineFault::Data)?;
     let frame = FrameOwned { id, kind, data };
     crate::check(&frame).map_err(|_fault| LineFault::Data)?;
     Ok(frame)
+}
+
+/// The kind of the frame whose identifier `data` follows after the first `#`, and the digits of its bytes.
+fn kind_of(data: &[u8]) -> Option<(FrameKind, &[u8])> {
+    if let Some(fd) = data.strip_prefix(b"#") {
+        let (flags, digits) = fd.split_first()?;
+        let flags = digit(*flags)?;
+        Some((FrameKind::Fd { brs: flags & 1 != 0, esi: flags & 2 != 0 }, digits))
+    } else if let Some(length) = data.strip_prefix(b"R") {
+        Some((FrameKind::Remote { len: remote_length(length)? }, &[]))
+    } else if let [digits @ .., b'_', dlc] = data {
+        Some((FrameKind::DataLongDlc { dlc: U4::new(digit(*dlc)?)? }, digits))
+    } else {
+        Some((FrameKind::Data, data))
+    }
+}
+
+/// The length a remote frame asks for: one digit, or none for 0.
+fn remote_length(digits: &[u8]) -> Option<U4> {
+    match digits {
+        [] => U4::new(0),
+        [length] => U4::new(digit(*length)?),
+        _ => None,
+    }
 }
 
 fn id_of(digits: &[u8]) -> Result<CanId, LineFault> {

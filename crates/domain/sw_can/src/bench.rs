@@ -13,13 +13,13 @@
 //! name = "wake up"
 //! id = "0x123"
 //! data = "01 A0"
-//! every_ms = 100
+//! every = "100 ms"
 //! ```
 
 use core::fmt;
 use serde::{Deserialize, Serialize};
 use ww_si::units::Item;
-use ww_si::{Bytes, Count};
+use ww_si::{Bytes, Count, Millis};
 
 /// Most bytes of a bus's file.
 pub const FILE_MAX: Bytes<u64> = Bytes::new(256 * 1024);
@@ -56,10 +56,9 @@ pub struct SavedFrame {
     pub id: String,
     /// Its data in hex.
     pub data: String,
-    /// The time between two sends that was chosen last, in milliseconds.
-    // spirit-level: allow(exact-units-plain-number) a key of the file, whose name says the unit
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub every_ms: Option<u32>,
+    /// The time between two sends that was chosen last: `100 ms`.
+    #[serde(with = "ww_si::exact_units::serde::with_unit::option", skip_serializing_if = "Option::is_none")]
+    pub every: Option<Millis<u32>>,
 }
 
 /// The file as it is written: its format before what it holds.
@@ -169,7 +168,7 @@ mod tests {
             name: "wake up".to_owned(),
             id: "0x123".to_owned(),
             data: "01 A0".to_owned(),
-            every_ms: Some(100),
+            every: Some(Millis::new(100)),
         };
         let file = BusFile {
             dbc: Some("files/can/engine.dbc".to_owned()),
