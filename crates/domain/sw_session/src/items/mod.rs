@@ -66,6 +66,11 @@ pub struct Child {
     pub attachments: Vec<BlobRef>,
 }
 
+/// `by` as the store is asked for its next step: the choice goes by the id alone.
+fn asking(by: Editor<'_>) -> Actor {
+    Actor { id: by.actor, session: 0 }
+}
+
 impl Tapes {
     /// Starts a comment thread of `by` on `targets`; none: about the whole session. On a comment alone it is a reply
     /// to that comment's thread, and has no tags.
@@ -194,6 +199,8 @@ impl Tapes {
     /// [ItemError::TakeBack] with [TakeBackError::Nothing] when there is none, and with [TakeBackError::ChangedSince] when a
     /// later entry changed the same: another actor's, or one stepped over.
     pub fn undo_over(&mut self, by: Editor<'_>, over: UndoKinds) -> Result<EntryRef, ItemError> {
+        // a project just opened reads its older entries once the store is asked for them, and the model alone does not ask
+        drop(self.captures().store().undo_next_by(asking(by), over));
         self.step(by, |model| model.undo_step(by.actor, over))
     }
 
@@ -212,6 +219,8 @@ impl Tapes {
     ///
     /// As [Self::undo_over].
     pub fn redo_over(&mut self, by: Editor<'_>, over: UndoKinds) -> Result<EntryRef, ItemError> {
+        // as for an undo
+        drop(self.captures().store().redo_next_by(asking(by), over));
         self.step(by, |model| model.redo_step(by.actor, over))
     }
 
@@ -233,6 +242,8 @@ impl Tapes {
     /// is taken back already.
     pub fn revert(&mut self, by: Editor<'_>, entry: EntryRef) -> Result<EntryRef, ItemError> {
         let app = self.captures().actor().id;
+        // as for an undo
+        drop(self.captures().store().project().call_of(entry));
         let entry = self.edit(by, |model, _| {
             let of = model.item_version(entry).or_else(|| model.item_gone_by(entry)).unwrap_or(entry);
             if model.actor_of(of).is_none_or(|actor| actor == app) {

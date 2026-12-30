@@ -142,6 +142,19 @@ async fn the_person_takes_back_an_agents_tracks_by_their_entry() {
 }
 
 #[tokio::test(start_paused = true)]
+async fn an_entry_made_before_the_project_was_opened_is_taken_back() {
+    let bench = Bench::on_files();
+    let file = bench.root.path().join("kept.wwt");
+    let kept = made(&bench).await;
+    made(&bench).await;
+    save_as(&bench, &file).await;
+    let entry = next_of(&bench, Bench::agent_id());
+    let bench = opened_again(bench, &file).await;
+    bench.served.session().history().revert(&Bench::person(), entry).await.expect("taken back");
+    assert_eq!(listed(&bench).await, BTreeSet::from([kept.run]));
+}
+
+#[tokio::test(start_paused = true)]
 async fn all_an_agent_did_is_taken_back_after_a_save() {
     let bench = Bench::on_files();
     let mine = comment(&bench, &Bench::person(), "mine").await;

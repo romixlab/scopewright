@@ -354,6 +354,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Undo by an agent or script right after a project opens no longer says there is nothing (SCR-8).
 - Grids being filled in one project hold at most 256 MiB of memory together (DATA-4).
 - New table saves in one call: closing the page no longer leaves a half-made table (DATA-1).
 - A table on the Data page counts its rows from 1, as plots and messages do (DATA-4).
