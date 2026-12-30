@@ -169,6 +169,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_ogg`](crates/domain/sw_ogg) | domain | Sound in Ogg files, Opus and Vorbis, read in pure Rust: pages checked, samples placed by the file's own positions, damage counted |
 | [`sw_pcap`](crates/domain/sw_pcap) | domain | pcap and pcapng files read into a track of frames |
 | [`sw_pictures`](crates/domain/sw_pictures) | domain | Pictures and films of what the app shows, as the commands serve them: who may see what, the films being made, their voice and the sound of the lanes |
+| [`sw_pipelines`](crates/domain/sw_pipelines) | domain | A decoder or an analysis of a program run on one track of a session: what it takes, its settings, the job that runs it and the run it writes |
 | [`sw_places`](crates/domain/sw_places) | domain | The places of data outside a project: what this PC keeps for every project, the folders and projects attached, and copies to and from a project |
 | [`sw_portwright`](crates/domain/sw_portwright) | domain | Portwright's own functions: power switches and power cycle, the meter, plug, SBU and hub state, button and switch events, USB Power Delivery offers |
 | [`sw_portwright_farm`](crates/domain/sw_portwright_farm) | domain | Many Portwright dongles at a glance: which there are, how each stands, and what one button did to several |

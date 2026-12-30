@@ -127,6 +127,7 @@ impl Gate {
         }
         let effects = self.process.export_modules.judged(asked.declared, &asked.path, || args.whole());
         let effects = crate::data_steps::judged(&self.process, (effects, &asked.path), || args.whole());
+        let effects = crate::program_starts::judged(&self.process, (effects, &asked.path), || args.whole());
         let effects = crate::level_choice::judged(effects, device_item(resource), || args.whole());
         let sent_to = crate::data_recipes::sent_to(&self.process, session.as_deref(), &asked.path, || args.full());
         let effects = crate::data_recipes::judged(effects, sent_to.as_deref());

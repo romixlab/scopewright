@@ -11,6 +11,7 @@ use sw_api_types::ww_si::Nanos;
 use sw_api_types::{SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
+use sw_jobs::program::ProgramSource;
 use sw_jobs::respan::Entry;
 
 /// What the panel calls the command that computes a result lane over its whole track.
@@ -25,23 +26,41 @@ const MARGIN_PARTS: i64 = 10;
 /// The call of Analyse span entry `id` over `range` of the view's clock, said in words: the analysis of its track with
 /// the default settings of its kind, over that span alone. `None` for another entry's id, or a track that no longer
 /// holds what the analysis reads.
-pub(crate) fn span_command(api: Caller, (id, range): (&str, TickSpan), store: &Store) -> Option<(String, Call)> {
+pub(crate) fn span_command(
+    api: Caller,
+    (id, range): (&str, TickSpan),
+    (store, programs): (&Store, &[ProgramSource]),
+) -> Option<(String, Call)> {
     let (track, analysis) = sw_jobs::offers::span_chosen(id)?;
     if let Some(opened) = spectrum_view(api.clone(), store, (track, analysis)) {
         return Some(opened);
     }
     let span = session_span(range)?;
-    let (input, settings, what): (TrackRef, AnalysisSettingsOwned, &str) = match analysis {
+    let (input, settings, what) = analysis_over(store, programs, (track, analysis))?;
+    let what = format!("{what} of the span");
+    Some((what.clone(), Box::pin(spanned(api, (input, span), settings, what))))
+}
+
+/// What the entry `analysis` over a span of `track` starts: its input, the default settings of its kind, and its name in
+/// words. `None` for another entry, or a track that no longer holds what the analysis reads.
+fn analysis_over(
+    store: &Store,
+    programs: &[ProgramSource],
+    (track, analysis): (TrackId, &str),
+) -> Option<(TrackRef, AnalysisSettingsOwned, &'static str)> {
+    Some(match analysis {
         #[cfg(not(target_arch = "wasm32"))]
         sw_jobs::spectrogram::SPECTROGRAM => {
             (sw_jobs::series::series_of(store, track)?, SpectrogramSettings::DEFAULT.into(), "Spectrogram")
         }
         sw_jobs::bursts::BURSTS => (sw_jobs::series::series_of(store, track)?, BurstsSettings::DEFAULT.into(), "Bursts"),
         sw_jobs::rate::RATE => (sw_jobs::rate::events_of(store, track)?, RateSettingsOwned::DEFAULT.into(), "Rate"),
-        _ => return None,
-    };
-    let what = format!("{what} of the span");
-    Some((what.clone(), Box::pin(spanned(api, (input, span), settings, what))))
+        _ => (
+            sw_jobs::programmed::input_of(store, track)?,
+            crate::programmed::chosen(programs, analysis)?,
+            "Program",
+        ),
+    })
 }
 
 /// Starts the analysis of `input` over `span` alone with `settings`, whose kind is the analysis', on a new result lane.

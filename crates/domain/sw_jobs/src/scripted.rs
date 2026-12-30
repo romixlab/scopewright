@@ -24,13 +24,13 @@ pub use crate::script::{NoScript, Source};
 
 use crate::analysis::added::{RUN_BYTES, held};
 use crate::analysis::whole::{self, Came, Live, New};
-use crate::analysis::{self, Found, Kind, On, Window, lane, span};
+use crate::analysis::{self, Found, Kind, On, Window, lane, several, span};
 use crate::jobs::{Ended, Stop, failing};
 use crate::script::{MadeWith, Scripted};
 use crate::work::{Host, Reply, bounded, settings_refused};
 use samples::StoreSamples;
 use std::sync::Arc;
-use sw_api_types::{ActorId, LimitError, RunId, TimeRange, TrackId, TrackRef};
+use sw_api_types::{ActorId, LimitError, RunId, TimeRange, TrackRef};
 use sw_capture::eventfull_store::{Storage, Store};
 use sw_capture::{Captures, TickSpan};
 use sw_producers::recorded;
@@ -78,14 +78,11 @@ fn reads(store: &Store, track: TrackRef) -> bool {
 }
 
 /// The result run `run` of `captures` holds; `None` for a run of another producer.
+// spirit-level: allow(near-duplicate-fns) a kind's own way to read its record: one call into analysis::several::found, as programmed's
 fn found(captures: &Captures, run: RunId) -> Option<Found<Scripted>> {
     let (input, settings) = recorded::input_of::<write::SettingsOwned>(captures.store(), run, PRODUCER)?;
-    let (tracks, written) = write::tracks_of(captures.store(), run)?;
-    let (first, more) = tracks.split_first()?;
-    let read = settings.span;
-    let (lane, mut found) = of_record(settings)?;
-    more.clone_into(&mut found.more);
-    Found::of((input, read), (lane, found), (first.track, written), captures)
+    let tracks = write::tracks_of(captures.store(), run)?;
+    several::found(captures, (input, settings.span), of_record(settings)?, tracks)
 }
 
 /// The lane and the part a run's record names; `None` for settings longer than a command takes.
@@ -137,28 +134,9 @@ pub fn start<H: Host>(
 /// # Errors
 ///
 /// [SessionError::NotFound] for a lane that is not there.
+// spirit-level: allow(near-duplicate-fns) a kind's own entry point: one call into analysis::drop_one, as programmed's
 pub fn drop_lane<H: Host>(session: &H, (input, lane): (TrackRef, ResultLane)) -> Reply<()> {
     analysis::drop_one(&KIND, session, (input, lane))
-}
-
-/// Lets the lane one of whose tracks is `output` cover `span` from now on; `None` where no script made that track.
-pub(crate) fn respan<H: Host>(session: (&Arc<H>, ActorId), (output, span): (TrackId, Option<TimeRange>)) -> Option<Reply<JobId>> {
-    let first = first(&**session.0, output)?;
-    lane::respan(&KIND, session, (first.track, span), part)
-}
-
-/// The first track of the result that made track `output`, which names it; `None` where no script made that track.
-fn first<H: Host>(session: &H, output: TrackId) -> Option<TrackRef> {
-    let of = |entry: &analysis::Entry<Scripted>| {
-        let ours = entry.output.track == output || entry.settings.more.iter().any(|track| track.track == output);
-        ours.then_some(entry.output)
-    };
-    analysis::list(&KIND, session, of).into_iter().flatten().next()
-}
-
-/// The track that names the result `output` is of: its first where a script made it, else `output`.
-pub(crate) fn first_of<H: Host>(session: &H, output: TrackRef) -> TrackRef {
-    first(session, output.track).unwrap_or(output)
 }
 
 /// Makes again the part over `input` that a project's recipe names, with `settings` in shrink_wrap bytes.
@@ -166,6 +144,7 @@ pub(crate) fn first_of<H: Host>(session: &H, output: TrackRef) -> TrackRef {
 /// # Errors
 ///
 /// [settings_refused] for settings this version cannot read; what the begin of the part answers.
+// spirit-level: allow(near-duplicate-fns) a kind's own entry point: one call into span::of_recipe_settings, as programmed's
 pub(crate) fn again<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, settings: &[u8]) -> Reply<JobId> {
     let read = |settings: &write::SettingsOwned| settings.span;
     let on = span::of_recipe_settings(&**session.0, (input.run, settings), (read, of_record))?;
@@ -229,7 +208,7 @@ enum Asks {
 }
 
 /// [begin] for a command that answers for the settings it got.
-fn part<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, on: On<Scripted>) -> Reply<JobId> {
+pub(crate) fn part<H: Host>(session: (&Arc<H>, ActorId), input: TrackRef, on: On<Scripted>) -> Reply<JobId> {
     begin(session, input, (on, Asks::Now))
 }
 
@@ -454,18 +433,12 @@ impl Task {
 }
 
 /// Starts the task that runs `task` of `actor`, whose part shows `output`; a task that cannot start fails the job.
+// spirit-level: allow(near-duplicate-fns) one call into analysis::spawn with the kind's own task and end, as programmed's
 fn spawn<H: Host>((session, actor): (&Arc<H>, ActorId), captures: Captures, task: Task, output: RunId) {
     let (id, host, held) = (task.job, Arc::clone(session), captures.clone());
-    let work = Box::pin(async move {
-        run(&*host, &captures, (task, output)).await;
-        H::job_ended(&host, actor);
-    });
-    if let Err(error) = session.spawn(KIND.task, work) {
-        analysis::failed(&KIND, &error);
-        finish((&**session, &held), (id, output), Err("no task started".to_owned()));
-        return;
-    }
-    session.note(ChangeKind::Jobs);
+    let work = async move { run(&*host, &captures, (task, output)).await };
+    let refused = || finish((&**session, &held), (id, output), Err("no task started".to_owned()));
+    analysis::spawn(&KIND, (session, actor), work, refused);
 }
 
 /// Runs `task`, whose part shows `output`, to its end and says how it ended.

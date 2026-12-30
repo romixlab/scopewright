@@ -1,25 +1,26 @@
 //! `session.analyses`: the analyses of the tracks of the caller's session. Each runs as jobs and shows as a lane of its
 //! own, a part per run placed on the track (TL-244); a spectrogram (TL-10), bursts (TL-15), a rate (TL-17), a filter
-//! track (TL-263), a heat map (TL-264) and an operator on a series (TL-283) are its kinds.
+//! track (TL-263), a heat map (TL-264), an operator on a series (TL-283), an analysis script (SCR-4) and a program of its
+//! own (DEC-7) are its kinds.
 
 use crate::{
     BURSTS_MAX, BurstsInfo, BurstsSettings, FILTERS_MAX, FilterInfo, FilterSettings, HEAT_MAPS_MAX, HeatMapInfo, HeatMapSettings, JobId,
-    OPERATORS_MAX, OperatorInfo, OperatorSettings, RATES_MAX, RateInfo, RateSettings, SCRIPTED_MAX, SPECTROGRAMS_MAX, SPLIT_CHANNELS_MAX,
-    ScriptedInfo, ScriptedSettings, SessionError, SpectrogramInfo, SpectrogramSettings,
+    OPERATORS_MAX, OperatorInfo, OperatorSettings, PROGRAMMED_MAX, ProgrammedInfo, ProgrammedSettings, RATES_MAX, RateInfo, RateSettings,
+    SCRIPTED_MAX, SPECTROGRAMS_MAX, SPLIT_CHANNELS_MAX, ScriptedInfo, ScriptedSettings, SessionError, SpectrogramInfo, SpectrogramSettings,
 };
 #[cfg(feature = "std")]
 use crate::{
-    FilterInfoOwned, FilterSettingsOwned, HeatMapInfoOwned, HeatMapSettingsOwned, OperatorInfoOwned, OperatorSettingsOwned, RateInfoOwned,
-    RateSettingsOwned, ScriptedInfoOwned, ScriptedSettingsOwned,
+    FilterInfoOwned, FilterSettingsOwned, HeatMapInfoOwned, HeatMapSettingsOwned, OperatorInfoOwned, OperatorSettingsOwned,
+    ProgrammedInfoOwned, ProgrammedSettingsOwned, RateInfoOwned, RateSettingsOwned, ScriptedInfoOwned, ScriptedSettingsOwned,
 };
 use sw_api_types::{TimeRange, TrackId, TrackRef};
 use ww_api::prelude::*;
 
 /// Most results `list` answers: [SPECTROGRAMS_MAX], [BURSTS_MAX], [RATES_MAX], [FILTERS_MAX], [HEAT_MAPS_MAX],
-/// [OPERATORS_MAX] and [SCRIPTED_MAX] together.
-pub const ANALYSES_MAX: usize = 640;
+/// [OPERATORS_MAX], [SCRIPTED_MAX] and [PROGRAMMED_MAX] together.
+pub const ANALYSES_MAX: usize = 704;
 const _: () = assert!(
-    ANALYSES_MAX == SPECTROGRAMS_MAX + BURSTS_MAX + RATES_MAX + FILTERS_MAX + HEAT_MAPS_MAX + OPERATORS_MAX + SCRIPTED_MAX,
+    ANALYSES_MAX == SPECTROGRAMS_MAX + BURSTS_MAX + RATES_MAX + FILTERS_MAX + HEAT_MAPS_MAX + OPERATORS_MAX + SCRIPTED_MAX + PROGRAMMED_MAX,
     "every kind's results fit"
 );
 /// Most presets of the settings listed.
@@ -57,6 +58,8 @@ pub enum AnalysisKind {
     Operator,
     /// What an analysis script makes of a series track (SCR-4): a lane per track it makes.
     Script,
+    /// What a program of this PC makes of a track (DEC-7): a lane per track it makes.
+    Program,
 }
 
 /// One of the result lanes an analysis of a kind has over a track, numbered from 0 in the order they were added: a
@@ -81,6 +84,8 @@ pub enum AnalysisSettings<'i> {
     Operator(OperatorSettings<'i>),
     /// An analysis script on a series track.
     Script(ScriptedSettings<'i>),
+    /// A program on a track it reads.
+    Program(ProgrammedSettings<'i>),
 }
 
 /// One part of an analysis's lane, as `list` lists it: its input, its settings, its job and its output.
@@ -100,6 +105,8 @@ pub enum AnalysisInfo<'i> {
     Operator(OperatorInfo<'i>),
     /// A part of the lane of an analysis script.
     Script(ScriptedInfo<'i>),
+    /// A part of the lane of a program.
+    Program(ProgrammedInfo<'i>),
 }
 
 /// A named set of an analysis's settings, from the app's settings: "Ice crackle".
@@ -147,6 +154,8 @@ pub struct AnalysesByKind {
     pub operators: Vec<OperatorInfoOwned>,
     /// The parts of the lanes of analysis scripts.
     pub scripted: Vec<ScriptedInfoOwned>,
+    /// The parts of the lanes of programs.
+    pub programmed: Vec<ProgrammedInfoOwned>,
 }
 
 #[cfg(feature = "std")]
@@ -163,6 +172,7 @@ impl AnalysesByKind {
                 AnalysisInfoOwned::HeatMap(info) => apart.heat_maps.push(info),
                 AnalysisInfoOwned::Operator(info) => apart.operators.push(info),
                 AnalysisInfoOwned::Script(info) => apart.scripted.push(info),
+                AnalysisInfoOwned::Program(info) => apart.programmed.push(info),
                 AnalysisInfoOwned::Unknown(_) => {}
             }
         }
@@ -226,6 +236,14 @@ impl From<ScriptedSettingsOwned> for AnalysisSettingsOwned {
     }
 }
 
+/// A program and its settings as the settings of an analysis to run.
+#[cfg(feature = "std")]
+impl From<ProgrammedSettingsOwned> for AnalysisSettingsOwned {
+    fn from(settings: ProgrammedSettingsOwned) -> Self {
+        Self::Program(settings)
+    }
+}
+
 /// The analyses of the caller's session.
 #[ww_trait(local = "Analyses")]
 pub trait AnalysesApi {
@@ -246,6 +264,9 @@ pub trait AnalysesApi {
     ///   still recorded until that ends.
     /// - A script used as an analysis reads a series track and makes tracks of its own (SCR-4). It runs again when its
     ///   text changes or its input grows. One that came with a project waits until a person runs it once here.
+    /// - A program of this PC that a person allowed reads `track` alone and makes tracks of its own (DEC-7); no other track
+    ///   reaches it. Over a run still recorded it starts once that ends. One the person gave the network is sent the
+    ///   track's data, so its start counts as a call that sends data out, and nothing else starts it again.
     #[effect(edit, job)]
     fn start(track: TrackRef, lane: Option<ResultLane>, settings: AnalysisSettings<'i>) -> Result<JobId, SessionError>;
 

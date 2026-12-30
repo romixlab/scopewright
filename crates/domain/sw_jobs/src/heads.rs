@@ -10,13 +10,13 @@ use std::collections::{BTreeMap, BTreeSet};
 use sw_api_types::{TimeRange, TrackId, TrackRef};
 use sw_capture::Tick;
 use sw_session_api::{
-    BurstsSettings, FieldFilterOwned, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, RateSettingsOwned, ResultLane,
-    ScriptedSettingsOwned, Thresholds,
+    BurstsSettings, FieldFilterOwned, HeatMapSettingsOwned, Operator, OperatorSettingsOwned, ProgrammedInfoOwned, RateSettingsOwned,
+    ResultLane, ScriptedSettingsOwned, Thresholds,
 };
 
 /// What a result lane over every run whole says beside a span analysis's.
 const WHOLE: &str = "whole track";
-/// Most letters a head shows of the settings given to a script.
+/// Most letters a head shows of the settings given to a script or a program.
 const GIVEN_MAX: usize = 60;
 
 /// What the head of a result lane says.
@@ -142,13 +142,18 @@ pub fn of(known: &Known, wall_zero: Option<Tick>) -> Vec<Head> {
     let lanes = known.scripted.iter().map(|s| (s.input, s.lane, s.output.track, s.span, script(known, &s.settings)));
     let scripts = siblings(("script", wall_zero), lanes);
     heads.extend(scripts.into_iter().flat_map(|head| of_result(known, head)));
+    let lanes = known.programmed.iter().map(|p| (p.input, p.lane, p.output.track, p.span, program(known, p)));
+    let programs = siblings(("program", wall_zero), lanes);
+    heads.extend(programs.into_iter().flat_map(|head| of_result(known, head)));
     heads
 }
 
-/// The head of the first track of a script's result, then the same for each other track of it, over every run.
+/// The head of the first track of a script's or a program's result, then the same for each other track of it, over every run.
 fn of_result(known: &Known, first: Head) -> Vec<Head> {
-    let parts = known.scripted.iter().filter(|part| part.output.track == first.track);
-    let others: BTreeSet<TrackId> = parts.flat_map(|part| part.more.iter().map(|track| track.track)).collect();
+    let scripted = known.scripted.iter().filter(|part| part.output.track == first.track);
+    let programmed = known.programmed.iter().filter(|part| part.output.track == first.track);
+    let more = scripted.flat_map(|part| part.more.iter()).chain(programmed.flat_map(|part| part.more.iter()));
+    let others: BTreeSet<TrackId> = more.map(|track| track.track).collect();
     let others = others.into_iter().map(|track| Head { track, ..first.clone() }).collect::<Vec<_>>();
     core::iter::once(first).chain(others).collect()
 }
@@ -323,14 +328,39 @@ fn script(known: &Known, settings: &ScriptedSettingsOwned) -> Said {
         Some(script) if script.is_old => format!("{}, a script from an older version", script.name.as_str()),
         Some(script) => script.name.as_str().to_owned(),
     };
-    let given = settings.settings.as_str();
-    let given = if given.is_empty() { "its own" } else { given };
-    let mut words: String = given.chars().take(GIVEN_MAX).collect();
-    if words.len() < given.len() {
+    Said {
+        facets: vec![Facet::plain("script", brief.clone()), given(settings.settings.as_str())],
+        brief,
+    }
+}
+
+/// The settings `json` given to a script or a program, cut to what a head shows.
+fn given(json: &str) -> Facet {
+    let json = if json.is_empty() { "its own" } else { json };
+    let mut words: String = json.chars().take(GIVEN_MAX).collect();
+    if words.len() < json.len() {
         words.push('…');
     }
+    Facet::new("settings", words)
+}
+
+/// A program lane's settings in words: the name of the decoder or analysis, what replaces its own settings, and which
+/// version of the program made it.
+fn program(known: &Known, found: &ProgrammedInfoOwned) -> Said {
+    let (program, pipeline) = (found.settings.program.as_str(), found.settings.pipeline.as_str());
+    let source = known.programs.iter().find(|source| source.program == program && source.pipeline == pipeline);
+    let brief = source.map_or_else(|| pipeline.to_owned(), |source| source.label.clone());
+    let version = match found.version.as_str() {
+        "" => "none yet",
+        version => version,
+    };
     Said {
-        facets: vec![Facet::plain("script", brief.clone()), Facet::new("settings", words)],
+        facets: vec![
+            Facet::plain("runs", brief.clone()),
+            Facet::plain("program", program),
+            given(found.settings.settings.as_str()),
+            Facet::new("version", version),
+        ],
         brief,
     }
 }

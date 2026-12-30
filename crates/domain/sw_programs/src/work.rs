@@ -6,7 +6,7 @@ use eventfull_module_host::GroupModel;
 use eventfull_pipeline_api::{PipelineInfoOwned, Pipelines, PipelinesOwned};
 use eventfull_reader_api::{ReaderInfoOwned, Readers, ReadersOwned};
 use eventfull_step_api::{StepInfoOwned, Steps, StepsOwned};
-use shrink_wrap::{DeserializeShrinkWrap as _, DeserializeShrinkWrapOwned as _, SerializeShrinkWrapOwned as _};
+use shrink_wrap::{DeserializeShrinkWrap as _, DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned as _};
 
 /// What a module does for Scopewright: the contract it serves.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -79,24 +79,34 @@ impl Offers {
 
     /// What `served` lists for `work`: the part of `shape` about its contract.
     fn served(work: Work, shape: &ShapeOwned, served: &ServedOwned) -> Result<Self, String> {
-        let unread = |e: shrink_wrap::Error| format!("what it says about itself is not read: {e:?}");
         // read as the contract checks it, then taken whole
         let bytes = shape.to_ww_bytes_owned().map_err(unread)?;
-        let whole = Shape::from_ww_bytes(&bytes).map_err(unread)?;
+        checked(work, &Shape::from_ww_bytes(&bytes).map_err(unread)?)?;
         Ok(match work {
             Work::Export => Self::Formats,
-            Work::Read => {
-                Readers::of(&whole).map_err(|e| format!("its readers are not read: {e}"))?;
-                Self::Readers(ReadersOwned::from_ww_bytes_owned(&served.about).map_err(unread)?.readers)
-            }
-            Work::Step => {
-                Steps::of(&whole).map_err(|e| format!("its steps are not read: {e}"))?;
-                Self::Steps(StepsOwned::from_ww_bytes_owned(&served.about).map_err(unread)?.steps)
-            }
-            Work::Pipeline => {
-                Pipelines::of(&whole).map_err(|e| format!("its pipelines are not read: {e}"))?;
-                Self::Pipelines(PipelinesOwned::from_ww_bytes_owned(&served.about).map_err(unread)?.pipelines)
-            }
+            Work::Read => Self::Readers(said::<ReadersOwned>(served)?.readers),
+            Work::Step => Self::Steps(said::<StepsOwned>(served)?.steps),
+            Work::Pipeline => Self::Pipelines(said::<PipelinesOwned>(served)?.pipelines),
         })
     }
+}
+
+/// Checks what `shape` lists for `work` as its contract does.
+fn checked(work: Work, shape: &Shape<'_>) -> Result<(), String> {
+    match work {
+        Work::Export => Ok(()),
+        Work::Read => Readers::of(shape).map(drop).map_err(|e| format!("its readers are not read: {e}")),
+        Work::Step => Steps::of(shape).map(drop).map_err(|e| format!("its steps are not read: {e}")),
+        Work::Pipeline => Pipelines::of(shape).map(drop).map_err(|e| format!("its pipelines are not read: {e}")),
+    }
+}
+
+/// What `served` says about its contract.
+fn said<T: DeserializeShrinkWrapOwned>(served: &ServedOwned) -> Result<T, String> {
+    T::from_ww_bytes_owned(&served.about).map_err(unread)
+}
+
+/// Why a module's shape is of no use.
+fn unread(error: shrink_wrap::Error) -> String {
+    format!("what it says about itself is not read: {error:?}")
 }

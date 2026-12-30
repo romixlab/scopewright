@@ -495,6 +495,7 @@ sw_export_programs = { path = "crates/domain/sw_export_programs" }
 sw_modules = { path = "crates/domain/sw_modules" }
 sw_programs = { path = "crates/domain/sw_programs" }
 sw_readers = { path = "crates/domain/sw_readers" }
+sw_pipelines = { path = "crates/domain/sw_pipelines" }
 sw_step_tries = { path = "crates/domain/sw_step_tries" }
 sw_recipes = { path = "crates/domain/sw_recipes" }
 sw_data_jobs = { path = "crates/domain/sw_data_jobs" }

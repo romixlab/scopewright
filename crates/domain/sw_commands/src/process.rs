@@ -180,7 +180,7 @@ impl Process {
             exports: Mutex::default(),
             settings: common.settings.clone(),
             data_rules: Mutex::default(),
-            export_modules: sw_export_programs::ExportModules::new(),
+            export_modules: common.export_modules.clone(),
             tries: Arc::default(),
             charts: sw_session_host::at_once::AtOnce::default(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
@@ -255,6 +255,7 @@ impl Process {
             settings: self.settings.clone(),
             snapshots: self.snapshots.clone(),
             scripts: self.scripts.clone(),
+            export_modules: self.export_modules.clone(),
         }
     }
 

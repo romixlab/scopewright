@@ -1,0 +1,41 @@
+[package]
+name = "sw_pipelines"
+description = "A decoder or an analysis of a program run on one track of a session: what it takes, its settings, the job that runs it and the run it writes"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_feed_store = { workspace = true }
+eventfull_module_api = { workspace = true, features = ["std"] }
+# the settings a person or a command gives, over the defaults of the program
+eventfull_module_host = { workspace = true }
+eventfull_pipeline_api = { workspace = true, features = ["std"] }
+serde_json = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_jobs = { workspace = true }
+sw_modules = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true, features = ["std"] }
+
+[target.'cfg(not(target_arch = "wasm32"))'.dependencies]
+eventfull_feed = { workspace = true }
+eventfull_feed_api = { workspace = true, features = ["std"] }
+eventfull_pipeline_client = { workspace = true }
+eventfull_pipeline_host = { workspace = true, features = ["program"] }
+futures-lite = { workspace = true }
+# a part of a track, copied for a program that is given no more
+sw_reader = { workspace = true }
+sw_session = { workspace = true }
+sw_session_api = { workspace = true, features = ["std"] }
+# the runtime a job of a program needs, on a thread of its own
+tokio = { workspace = true, features = ["rt", "sync", "time"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

@@ -47,6 +47,7 @@ mod filter;
 mod heat_map;
 mod missing;
 mod operator;
+mod programmed;
 mod rate;
 mod readings;
 mod scripted;
@@ -66,6 +67,12 @@ pub use missing::{MISSING_MAX, MISSING_WHY_MAX, MissingCause, MissingSources};
 pub use operator::{OPERATOR_LABEL_MAX, OPERATORS_MAX, Operator, OperatorInfo, OperatorSettings, SPLIT_CHANNELS_MAX};
 #[cfg(feature = "std")]
 pub use operator::{OperatorInfoOwned, OperatorSettingsOwned};
+pub use programmed::{
+    PIPELINE_ID_MAX, PROGRAM_ID_MAX, PROGRAM_SETTINGS_MAX, PROGRAM_TRACKS_MAX, PROGRAM_VERSION_MAX, PROGRAMMED_MAX, ProgrammedInfo,
+    ProgrammedSettings,
+};
+#[cfg(feature = "std")]
+pub use programmed::{ProgrammedInfoOwned, ProgrammedSettingsOwned};
 pub use rate::{RATES_MAX, RateInfo, RateSettings};
 #[cfg(feature = "std")]
 pub use rate::{RateInfoOwned, RateSettingsOwned};

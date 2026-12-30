@@ -56,6 +56,7 @@ pub(crate) async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
         heat_maps,
         operators,
         scripted,
+        programmed,
     } = analysed(&session, cx).await;
     let presets = session.analyses().presets(cx).await.expect("read").into_inner();
     let jobs = session.jobs().list(cx).await.expect("read").into_inner();
@@ -76,6 +77,8 @@ pub(crate) async fn known(bench: &Bench, cx: &CallContext) -> sw_jobs::Known {
         operators,
         scripted,
         analysis_scripts,
+        programmed,
+        programs: bench.commands.track_programs(),
         running,
         recording,
     }

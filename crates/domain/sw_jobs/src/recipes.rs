@@ -30,6 +30,7 @@ fn producers() -> Vec<&'static str> {
         crate::heat_map::KIND.producer,
         crate::operator::KIND.producer,
         crate::scripted::KIND.producer,
+        crate::programmed::KIND.producer,
     ]);
     producers
 }
@@ -50,6 +51,7 @@ impl Recipes {
         recipes.extend(analysis::recipes(&crate::heat_map::KIND, session));
         recipes.extend(analysis::recipes(&crate::operator::KIND, session));
         recipes.extend(analysis::recipes(&crate::scripted::KIND, session));
+        recipes.extend(analysis::recipes(&crate::programmed::KIND, session));
         Self(recipes)
     }
 
@@ -78,7 +80,8 @@ pub fn keep<H: Host>(session: &H) -> bool {
     saved |= analysis::keep(&crate::filter::KIND, session, &settings);
     saved |= analysis::keep(&crate::heat_map::KIND, session, &settings);
     saved |= analysis::keep(&crate::operator::KIND, session, &settings);
-    saved | analysis::keep(&crate::scripted::KIND, session, &settings)
+    saved |= analysis::keep(&crate::scripted::KIND, session, &settings);
+    saved | analysis::keep(&crate::programmed::KIND, session, &settings)
 }
 
 /// Saves derived track `output` into the project of `session` from now on, whatever its kind's setting says (TL-242).
@@ -96,7 +99,20 @@ pub fn keep_derived<H: Host>(session: &H, output: TrackRef) -> Reply<()> {
         .or_else(|| analysis::keep_one(&crate::filter::KIND, session, output))
         .or_else(|| analysis::keep_one(&crate::heat_map::KIND, session, output))
         .or_else(|| analysis::keep_one(&crate::operator::KIND, session, output))
-        .or_else(|| analysis::keep_one(&crate::scripted::KIND, session, crate::scripted::first_of(session, output)))
+        .or_else(|| {
+            analysis::keep_one(
+                &crate::scripted::KIND,
+                session,
+                crate::analysis::several::first_of(&crate::scripted::KIND, session, output),
+            )
+        })
+        .or_else(|| {
+            analysis::keep_one(
+                &crate::programmed::KIND,
+                session,
+                crate::analysis::several::first_of(&crate::programmed::KIND, session, output),
+            )
+        })
         .unwrap_or(Err(CallError::Api(SessionError::NotFound)))
 }
 
@@ -242,6 +258,9 @@ fn again<H: Host>(session: (&Arc<H>, ActorId), recipe: &DerivedOwned, input: Tra
     }
     if producer == crate::scripted::KIND.producer {
         return output(&crate::scripted::KIND, session, |s| crate::scripted::again(s, input, settings));
+    }
+    if producer == crate::programmed::KIND.producer {
+        return output(&crate::programmed::KIND, session, |s| crate::programmed::again(s, input, settings));
     }
     Err(Error::unimplemented("a producer this build does not run").into())
 }
