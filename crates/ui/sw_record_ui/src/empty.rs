@@ -137,8 +137,11 @@ mod tests {
                 *got = Some(new);
             }
         };
-        let mut h = Harness::builder().with_size(NARROW).wgpu().build_ui_state(frame, None);
-        ve_theme::setup(&h.ctx);
+        let mut h = Harness::builder()
+            .with_context_setup(ve_theme::setup)
+            .with_size(NARROW)
+            .wgpu()
+            .build_ui_state(frame, None);
         // the first frames were laid out without the theme
         h.run_steps(3);
         h

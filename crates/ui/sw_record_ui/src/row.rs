@@ -4,7 +4,7 @@
 use crate::drawn::{BUSY, Drawn, STOPS};
 use crate::model::{Ask, Key};
 use crate::{inputs, lanes, meter, preview, setup, trouble, verdict};
-use egui::{Label, RichText, Sides, Ui, WidgetInfo, WidgetType};
+use egui::{Label, RichText, Role, Sides, Ui, WidgetInfo};
 use sw_api::sw_api_types::SessionSpan;
 use sw_api::sw_session_api::{InputFormat, InputInfoOwned, InputRecording, InputState, RecordBlock, SourceInfoOwned, SourceKind};
 use ve_theme::icons::ph;
@@ -254,7 +254,7 @@ fn tick(ui: &mut Ui, drawn: &mut Drawn<'_>, source: &SourceInfoOwned, why: Optio
     let off = why.filter(|_| !on);
     let is_enabled = off.is_none();
     let response = ui.add(Checkbox::new(&mut on, "").tooltip(tooltip).disabled_because(off));
-    response.widget_info(|| WidgetInfo::selected(WidgetType::Checkbox, is_enabled, on, source.name.as_str()));
+    response.widget_info(|| WidgetInfo::selected(Role::CheckBox, is_enabled, on, source.name.as_str()));
     if response.changed() {
         if on {
             drawn.view.ticked.insert(key);
@@ -276,7 +276,7 @@ fn name(ui: &mut Ui, drawn: &Drawn<'_>, source: &SourceInfoOwned) {
     };
     let label = ui.add(Label::new(inputs::short_name(drawn.shown, source)).truncate().show_tooltip_when_elided(false));
     // read aloud it stands alone, without the heading
-    label.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, source.name.as_str()));
+    label.widget_info(|| WidgetInfo::labeled(Role::Label, true, source.name.as_str()));
     Tip::new(source.name.as_str())
         .text(kind)
         .foot(Some(format!("Device: {}", device(drawn, source))))
@@ -288,7 +288,7 @@ fn state(ui: &mut Ui, stands: Standing) {
     let (glyph, word, meaning, tone) = stands.words();
     let ink = tone.ink(&Tokens::of_ui(ui));
     let label = ui.label(RichText::new(format!("{glyph} {word}")).color(ink));
-    label.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, word));
+    label.widget_info(|| WidgetInfo::labeled(Role::Label, true, word));
     Tip::new(word).text(meaning).show(label);
 }
 

@@ -28,7 +28,7 @@ pub trait Tiles: Send + Sync {
 
 /// Where the tiles of the app are kept in a window's memory.
 fn tiles_id() -> Id {
-    Id::new("sw_areas_ui.comment.tiles")
+    Id::unique("sw_areas_ui.comment.tiles")
 }
 
 /// The cards in the window of `ctx` ask `tiles` from now on.

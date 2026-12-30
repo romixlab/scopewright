@@ -29,7 +29,7 @@ sw_video = { workspace = true }
 ww_si = { workspace = true, features = ["information", "std", "time"] }
 
 [dev-dependencies]
-egui = { workspace = true, features = ["default_fonts"] }            # text has no height without a font
+egui = { workspace = true, features = ["monochrome_emoji_fonts"] }            # text has no height without a font
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 sw_actors = { workspace = true }
 sw_commands = { workspace = true, features = ["test-support"] }

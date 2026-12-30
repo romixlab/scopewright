@@ -1,6 +1,6 @@
 //! The small controls the parts of the window share.
 
-use egui::{Align, Id, Layout, Response, TextEdit, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align, Id, Layout, Response, Role, TextEdit, Ui, WidgetInfo, vec2};
 use ve_theme::{Tip, Tokens};
 
 /// Height of a row of controls, in points.
@@ -20,7 +20,7 @@ pub(super) fn cell<R>(ui: &mut Ui, width: f32, add: impl FnOnce(&mut Ui) -> R) -
 }
 
 /// Names `response` for a screen reader and a test, where what it shows is not its name.
-pub(super) fn name(response: &Response, kind: WidgetType, name: &str) {
+pub(super) fn name(response: &Response, kind: Role, name: &str) {
     response.widget_info(|| WidgetInfo::labeled(kind, response.enabled(), name));
 }
 
@@ -45,7 +45,7 @@ pub(super) struct Field<'a> {
 impl Field<'_> {
     /// The id its text is edited under.
     pub fn id(&self) -> Id {
-        Id::new(self.id)
+        Id::unique(self.id)
     }
 
     /// Shows `text`, with what would not show written out. Answers the text once it was changed; a longer one than it

@@ -202,7 +202,7 @@ impl Anchor {
             let response = Tip::new(ANCHOR_FIELD)
                 .text("The date and time in UTC the earliest undated run starts at. Typing here picks Anchor them at")
                 .show(ui.add(field));
-            response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, ANCHOR_FIELD));
+            response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, ANCHOR_FIELD));
             if response.changed() {
                 self.choice = Some(Choice::Anchor);
             }

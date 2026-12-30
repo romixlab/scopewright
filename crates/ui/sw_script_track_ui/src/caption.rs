@@ -34,7 +34,7 @@ struct Strip {
 
 /// Where `ui` keeps whether the caption `text` is open: the next one starts folded.
 fn open_id(ui: &Ui, text: &str) -> Id {
-    ui.id().with(("sw-caption-open", text))
+    ui.scope_id().with(("sw-caption-open", text))
 }
 
 /// The room of `t` above and under the text of a strip, in points.
@@ -106,7 +106,7 @@ pub(crate) fn strip(ui: &Ui, lanes: Rect, caption: &CaptionOwned) -> bool {
     let (t, room) = (Tokens::of_ui(ui), ui.max_rect());
     let place = Rect::from_min_max(pos2(room.left(), room.bottom() - strip.height), room.right_bottom());
     let open = open_id(ui, caption.text.as_str());
-    let area = Area::new(Id::new("sw-caption").with(ui.id()))
+    let area = Area::new(Id::unique("sw-caption").with(ui.scope_id()))
         .order(Order::Foreground)
         .fixed_pos(place.min)
         .constrain_to(room);

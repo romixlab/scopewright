@@ -59,7 +59,7 @@ pub fn held(widget: &dyn Widget) -> usize {
 }
 
 fn key(ctx: &Context) -> Id {
-    Id::new(("sw_panels::tile", ctx.viewport_id()))
+    Id::unique(("sw_panels::tile", ctx.viewport_id()))
 }
 
 /// A frame of `widget` that is no more than its panel, which `part` finds in it: tells the tile, then draws the panel by
@@ -117,7 +117,7 @@ pub fn tiles_told(ctx: &Context) -> Vec<Told> {
 struct Numbers(BTreeMap<TileKey, TileNumber>);
 
 fn numbers_key(ctx: &Context) -> Id {
-    Id::new(("sw_panels::tile::numbers", ctx.viewport_id()))
+    Id::unique(("sw_panels::tile::numbers", ctx.viewport_id()))
 }
 
 /// Says what the commands call the tiles of the window `ctx` draws, from its next frame on ([number]).

@@ -164,10 +164,10 @@ mod tests {
     fn drawn(show: Show, is_live: bool) -> Harness<'static> {
         let lines = lines();
         let mut h = Harness::builder()
+            .with_context_setup(ve_theme::setup)
             .with_size(egui::vec2(360.0, 120.0))
             .wgpu()
             .build_ui(move |ui| draw(ui, &lines, show, is_live));
-        ve_theme::setup(&h.ctx);
         h.run();
         h
     }

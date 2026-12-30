@@ -4,7 +4,7 @@ use crate::drawn::Drawn;
 use crate::inputs::{is_input, only_input};
 use crate::model::{Ask, Key, Shown};
 use crate::{row, wide};
-use egui::{Button, RichText, Ui, WidgetInfo, WidgetType};
+use egui::{Button, RichText, Role, Ui, WidgetInfo};
 use sw_api::sw_session_api::SourceInfoOwned;
 use ve_basics::FoldRest;
 use ve_theme::icons::ph;
@@ -61,7 +61,7 @@ fn heading(ui: &mut Ui, drawn: &mut Drawn<'_>, role: &str, count: usize) {
     ui.horizontal(|ui| {
         let text = RichText::new(format!("{caret} {name}")).strong();
         let response = ui.add(Button::new(text).frame(false));
-        response.widget_info(|| WidgetInfo::selected(WidgetType::CollapsingHeader, true, !is_folded, name));
+        response.widget_info(|| WidgetInfo::selected(Role::DisclosureTriangle, true, !is_folded, name));
         if is_folded {
             let folded = ui.muted_label(format!("{count} folded"));
             Tip::new("Folded").text("How many inputs of the device the fold hides.").show(folded);

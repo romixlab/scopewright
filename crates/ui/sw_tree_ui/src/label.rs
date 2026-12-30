@@ -4,7 +4,7 @@
 use crate::level::Draw;
 use crate::state::Arrays;
 use egui::text::LayoutJob;
-use egui::{Color32, Label, Response, ScrollArea, TextFormat, TextStyle, Ui, WidgetInfo, WidgetType};
+use egui::{Color32, Label, Response, Role, ScrollArea, TextFormat, TextStyle, Ui, WidgetInfo};
 use sw_tree::{Path, Toward, adjacent};
 use ve_theme::segments::{Segment, SegmentLook, SegmentSize, SegmentValue, Segments, picture};
 use ve_theme::{Tip, Tokens, UiExt as _};
@@ -26,7 +26,7 @@ pub(crate) fn named(path: &Path, model: &ApiBundleOwned) -> String {
 }
 
 /// Names the control `response`, a `kind`, `name` for screen readers and tests: `"Call set_mode"`.
-pub(crate) fn name(response: &Response, kind: WidgetType, name: &str) {
+pub(crate) fn name(response: &Response, kind: Role, name: &str) {
     response.widget_info(|| WidgetInfo::labeled(kind, response.enabled(), name));
 }
 

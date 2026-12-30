@@ -129,7 +129,7 @@ fn fill(picture: &mut Picture, rect: Rect, colour: Color32) {
     let (from, to) = (rect.min.floor(), rect.max.ceil());
     let columns = (from.x.max(0.0) as usize)..(to.x.max(0.0) as usize).min(width);
     let rows = (from.y.max(0.0) as usize)..(to.y.max(0.0) as usize).min(height);
-    for line in picture.image.pixels.chunks_exact_mut(width.max(1)).skip(rows.start).take(rows.len()) {
+    for line in picture.image.pixels_mut().chunks_exact_mut(width.max(1)).skip(rows.start).take(rows.len()) {
         if let Some(pixels) = line.get_mut(columns.clone()) {
             pixels.fill(colour);
         }
@@ -166,7 +166,7 @@ fn on_ground(picture: &Picture, size: FilmSize, ground: Color32) -> Vec<u8> {
     let mut rgba = ground.to_array().repeat(wide * high);
     let (left, top) = (wide.saturating_sub(width) / 2, high.saturating_sub(height) / 2);
     let lines = rgba.chunks_exact_mut(wide.max(1) * 4).skip(top);
-    for (line, pixels) in lines.zip(picture.image.pixels.chunks_exact(width.max(1))) {
+    for (line, pixels) in lines.zip(picture.image.pixels().chunks_exact(width.max(1))) {
         let dots = line.chunks_exact_mut(4).skip(left);
         for (dot, pixel) in dots.zip(pixels) {
             dot.copy_from_slice(&pixel.to_array());

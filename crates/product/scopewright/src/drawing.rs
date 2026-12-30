@@ -72,7 +72,7 @@ impl Drawing {
 type Shared = Arc<Mutex<(Drawing, Option<String>)>>;
 
 fn key() -> egui::Id {
-    egui::Id::new("scopewright::drawing")
+    egui::Id::unique("scopewright::drawing")
 }
 
 fn shared(ctx: &egui::Context) -> Option<Shared> {

@@ -152,7 +152,7 @@ fn rows(ui: &Ui, text: &str, width_points: f32) -> Vec<Range<usize>> {
     let font = TextStyle::Monospace.resolve(ui.style());
     // The width of a digit is in the key: another font breaks the text elsewhere.
     let digit_points = ui.fonts_mut(|fonts| fonts.glyph_width(&font, '0'));
-    let key: (Id, usize, u32, u32) = (ui.id(), text.len(), width_points.to_bits(), digit_points.to_bits());
+    let key: (Id, usize, u32, u32) = (ui.scope_id(), text.len(), width_points.to_bits(), digit_points.to_bits());
     let place = ui.memory_mut(|memory| memory.caches.cache::<FrameCache<Rows, Place>>().get(key).clone());
     let found = place.get_or_init(|| ui.fonts_mut(|fonts| broken(text, width_points, |c| fonts.glyph_width(&font, c))));
     found.clone()

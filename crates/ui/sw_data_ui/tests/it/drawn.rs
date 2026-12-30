@@ -306,6 +306,7 @@ fn the_wheel_zooms_over_a_handle_too() {
     h.hover_at(on);
     h.run_steps(2);
     h.event(Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: MouseWheelUnit::Point,
         delta: vec2(0.0, 80.0),
         phase: TouchPhase::Move,

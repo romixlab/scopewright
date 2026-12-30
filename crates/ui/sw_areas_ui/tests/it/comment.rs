@@ -132,7 +132,6 @@ impl Bench {
         };
         let state = Written { composer, is_open: true };
         let mut h = sw_ui_testkit::settled_with(vec2(700.0, 500.0), (manual, self.tasks.clone()), ui, state);
-        ve_theme::setup(&h.ctx);
         h.run_steps(4);
         h
     }
@@ -147,7 +146,6 @@ impl Bench {
         };
         let state = Carded { card, stand, asked: None };
         let mut h = sw_ui_testkit::settled_with(vec2(320.0, 400.0), (manual, self.tasks.clone()), ui, state);
-        ve_theme::setup(&h.ctx);
         h.run_steps(4);
         h
     }
@@ -367,7 +365,7 @@ fn a_card_that_moved_to_another_window_loads_its_picture_there() {
         let mut drawn = other.run_ui(egui::RawInput::default(), |ui| {
             card.show(ui, |_| Stand::Open);
         });
-        let is_loaded = drawn.textures_delta.set.values().flatten().any(|delta| delta.image.size() == [2, 1]);
+        let is_loaded = drawn.textures_delta.set.values().flatten().any(|delta| delta.image.resolution() == [2, 1]);
         drawn.textures_delta.clear();
         is_loaded
     };

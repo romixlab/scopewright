@@ -18,7 +18,6 @@ fn page() -> Harness<'static, DataPanel> {
 
 pub(crate) fn page_of(api: Api, manual: Manual, tasks: Arc<SettledTasks>) -> Harness<'static, DataPanel> {
     let mut h = sw_ui_testkit::settled_with(PAGE, (manual, tasks), DataPanel::ui, DataPanel::new(api));
-    ve_theme::setup(&h.ctx);
     h.run_steps(6);
     h
 }

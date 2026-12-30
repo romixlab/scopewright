@@ -163,7 +163,7 @@ impl Shown {
             let texture = ui.ctx().load_texture("area.comment", image, TextureOptions::LINEAR);
             (ui.ctx().clone(), texture)
         });
-        let size = small(texture.size_vec2(), ui.available_width());
+        let size = small(texture.resolution_vec2(), ui.available_width());
         let is_open = *stand == Stand::Open;
         let name = format!("Picture of {}", self.tile);
         let sense = if is_open { Sense::click() } else { Sense::hover() };

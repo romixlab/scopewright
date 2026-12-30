@@ -1,7 +1,7 @@
 //! Films of a tile, an area and the window, through the real app (PLAT-82): what a person films is read back from its file.
 //! The tiles are plain colours, so a picture with a neighbour on it tells itself.
 
-use egui::{Color32, Rect, Sense, TextEdit, WidgetInfo, WidgetType};
+use egui::{Color32, Rect, Role, Sense, TextEdit, WidgetInfo};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use eventfull_export_video::{Movie, MovieFrame};
@@ -111,8 +111,8 @@ impl Widget for Paint {
         let all = ui.max_rect();
         let colour = if self.shows == Shows::Blue { BLUE } else { RED };
         if self.shows == Shows::Red {
-            let paint = ui.interact(all, ui.id().with("paint"), Sense::hover());
-            paint.widget_info(|| WidgetInfo::labeled(WidgetType::Other, true, RED_PAINT));
+            let paint = ui.interact(all, ui.scope_id().with("paint"), Sense::hover());
+            paint.widget_info(|| WidgetInfo::labeled(Role::Unknown, true, RED_PAINT));
         }
         ui.painter().rect_filled(all, 0.0, colour);
         if !self.is_still {

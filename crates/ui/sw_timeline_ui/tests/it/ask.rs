@@ -156,7 +156,7 @@ impl Pair {
         }
         ui.scope_builder(UiBuilder::new().id_salt("timeline").max_rect(left), |ui| {
             ui.set_min_size(ui.available_size());
-            self.panel.ui(ui, &self.cx, egui::Id::new("timeline"));
+            self.panel.ui(ui, &self.cx, egui::Id::unique("timeline"));
         });
         if !self.is_tile_first {
             self.tile(ui, right);
@@ -187,18 +187,22 @@ fn pair(bench: &Bench, is_tile_first: bool) -> Harness<'static, Pair> {
         is_tile_first,
         loads: Vec::new(),
     };
-    let mut h = builder.with_size(vec2(TALL[0], TALL[1])).with_step_dt(1.0 / 60.0).build_ui_state(
-        move |ui, s: &mut Pair| {
-            if let Some((commands, runtime, render_state)) = shared.take() {
-                s.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
-                s.panel.init(&s.cx);
-            }
-            s.calls.settle();
-            s.draw(ui);
-            s.calls.settle_with(&s.tasks);
-        },
-        pair,
-    );
+    let mut h = builder
+        .with_context_setup(crate::fonts)
+        .with_size(vec2(TALL[0], TALL[1]))
+        .with_step_dt(1.0 / 60.0)
+        .build_ui_state(
+            move |ui, s: &mut Pair| {
+                if let Some((commands, runtime, render_state)) = shared.take() {
+                    s.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
+                    s.panel.init(&s.cx);
+                }
+                s.calls.settle();
+                s.draw(ui);
+                s.calls.settle_with(&s.tasks);
+            },
+            pair,
+        );
     at_rest(&mut h, |pair| &pair.panel);
     h
 }
@@ -407,7 +411,7 @@ fn ask_about_all(h: &mut Harness<'static, crate::State>, bench: &Bench, (start, 
     context.update(|shared| shared.selection = Selection::range_on(range, tracks)).expect("selected");
     h.run_steps(2);
     right_click(h, at(f32::midpoint(start, end)));
-    assert!(h.query_by_label("Analyse span ⏵").is_some(), "the menu of the selection is open");
+    assert!(h.query_by_label("Analyse span").is_some(), "the menu of the selection is open");
     gives(h, bench, "Send to Claude");
 }
 

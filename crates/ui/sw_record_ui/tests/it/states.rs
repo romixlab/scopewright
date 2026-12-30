@@ -70,7 +70,6 @@ fn narrow(bench: &Bench, parts: Vec<Box<dyn InputParts>>) -> Harness<'static, Re
     let api = bench.api.clone().promises(runtime);
     let panel = RecordPanel::new(api, parts);
     let mut h = sw_ui_testkit::settled_with(NARROW, (manual, bench.tasks.clone()), RecordPanel::ui, panel);
-    ve_theme::setup(&h.ctx);
     // the first frames were laid out without the theme: a click would miss
     h.run_steps(2);
     until(bench, &mut h, "the inputs are read", |h| {

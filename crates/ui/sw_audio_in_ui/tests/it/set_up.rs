@@ -79,7 +79,6 @@ fn drawn(bench: &Bench, shows: Shows, with: impl FnOnce(SoundParts) -> SoundPart
     let parts = with(SoundParts::new(bench.api.clone().promises(runtime)));
     let host = Host { parts, source, off: None, shows };
     let mut h = sw_ui_testkit::settled_with(vec2(720.0, 900.0), (manual, bench.tasks.clone()), Host::ui, host);
-    ve_theme::setup(&h.ctx);
     h.run_steps(6);
     h
 }

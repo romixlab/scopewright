@@ -438,6 +438,7 @@ fn the_spotlight_is_set_on_the_timeline_page() {
     h.run_steps(4);
     h.hover_at(egui::pos2(470.0, 300.0));
     h.event(egui::Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: egui::MouseWheelUnit::Point,
         delta: egui::vec2(0.0, -2000.0),
         phase: egui::TouchPhase::Move,

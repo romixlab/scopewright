@@ -3,7 +3,7 @@
 use sw_api_types::ww_si::Count;
 use sw_api_types::{AREA_WIDGETS_MAX, CONTEXT_ROWS_MAX, ContextCellsOwned, ContextFieldOwned, ContextRowOwned, Holds, WidgetContextOwned};
 use sw_report::{LOG_BYTES_MAX, LOG_LINES_MAX, NameError, Names, Versions, context, log, values, versions};
-use ve_report::{App, Kind, Part, Report, UtcSeconds, pack, read};
+use vhrd_report::{App, Kind, Part, Report, UtcSeconds, pack, read};
 use ww_api::prelude::MaxLen;
 
 fn names() -> Names {

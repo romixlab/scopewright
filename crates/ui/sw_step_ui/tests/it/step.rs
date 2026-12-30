@@ -209,7 +209,6 @@ impl Window {
         let tile = Tile { view, reader, wishes: Vec::new() };
         let ui = |tile: &mut Tile, ui: &mut egui::Ui| tile.wishes.extend(tile.view.ui(ui, &tile.reader));
         let mut h = sw_ui_testkit::settled(vec2(1200.0, 1000.0), manual, ui, tile);
-        ve_theme::setup(&h.ctx);
         h.run_steps(4);
         Self { h, held }
     }

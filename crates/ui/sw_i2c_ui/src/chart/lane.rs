@@ -3,7 +3,7 @@
 
 use super::read::{Lane, SHOWN, Value, missed, reads_between};
 use crate::named::name;
-use egui::{Align, Layout, RichText, Sense, Shape, Stroke, Ui, WidgetType, lerp, pos2, remap, vec2};
+use egui::{Align, Layout, RichText, Role, Sense, Shape, Stroke, Ui, lerp, pos2, remap, vec2};
 use sw_i2c::watch::{in_unit_of, unit_of};
 use sw_regmap::{ChipRegister, ChipValue};
 use ve_theme::{Tip, UiExt as _};
@@ -90,8 +90,8 @@ pub(super) fn draw(ui: &mut Ui, lane: &Lane, look: &Look<'_>) -> (Count<Item, u6
         None => "No read gave a value yet. The I2C lane of the bus shows how each ended.".to_owned(),
     };
     let area = ui.min_rect();
-    let hover = ui.interact(area.intersect(ui.clip_rect()), ui.id().with("lane"), Sense::hover());
-    name(&hover, WidgetType::Image, &format!("Chart of {}", look.name));
+    let hover = ui.interact(area.intersect(ui.clip_rect()), ui.scope_id().with("lane"), Sense::hover());
+    name(&hover, Role::Image, &format!("Chart of {}", look.name));
     Tip::new(look.name).text(about).show(hover);
     (Count::new(values.len() as u64), missed)
 }

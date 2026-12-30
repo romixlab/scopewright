@@ -10,7 +10,7 @@ use crate::lane::{self, News, Seen};
 use crate::line::OneLine;
 use crate::named;
 use crate::sent::{Run, SentLine, SentLines, Timer};
-use egui::{Align, Button, Context, Label, Layout, Rect, RichText, ScrollArea, Sense, Stroke, TextStyle, Ui, UiBuilder, WidgetType, vec2};
+use egui::{Align, Button, Context, Label, Layout, Rect, RichText, Role, ScrollArea, Sense, Stroke, TextStyle, Ui, UiBuilder, vec2};
 use sw_api::sw_items::i2c::{I2cCallOwned, I2cOutcomeOwned, I2cPartOwned};
 use sw_api::sw_library_api::I2cTransactionOwned;
 use sw_api::sw_session_api::ChangeKind;
@@ -205,7 +205,7 @@ fn row(ui: &mut Ui, (line, at): (&SentLine, usize), bus: &mut TileBus, why: Opti
     let (top, bottom) = area.shrink2(vec2(0.0, ROW_GAP / 2.0)).split_top_bottom_at_fraction(0.5);
     let sent = in_line(ui, top, ("sent", at), |ui| {
         let sent = ui.add_enabled(why.is_none(), Button::new(RichText::new(&text).monospace()).frame(false).truncate());
-        named::name(&sent, WidgetType::Button, &format!("Last {at}: {text}"));
+        named::name(&sent, Role::Button, &format!("Last {at}: {text}"));
         let about = match line.run {
             Some(_) => "A timer reads it. Its reads share one line here; the timeline shows each. A click sends it once.",
             None => "A click puts it into the line above and sends it again.",
@@ -265,7 +265,7 @@ fn answer(ui: &mut Ui, call: &I2cCallOwned, at: usize) {
         colors.crit
     };
     let shown = ui.add(Label::new(RichText::new(&text).monospace().color(color)).truncate());
-    named::name(&shown, WidgetType::Label, &format!("Answer of last {at}: {text}"));
+    named::name(&shown, Role::Label, &format!("Answer of last {at}: {text}"));
     Tip::new("Answer").text(whole).show(shown);
 }
 

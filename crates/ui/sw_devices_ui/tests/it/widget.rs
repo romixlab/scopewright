@@ -22,9 +22,8 @@ fn shown(commands: Commands) -> Harness<'static, DevicesWidget> {
 fn shown_in(cx: Context, manual: Manual) -> Harness<'static, DevicesWidget> {
     let mut widget = DevicesWidget::default();
     widget.init(&cx);
-    let ui = move |widget: &mut DevicesWidget, ui: &mut egui::Ui| widget.ui(ui, &cx, egui::Id::new("devices"));
+    let ui = move |widget: &mut DevicesWidget, ui: &mut egui::Ui| widget.ui(ui, &cx, egui::Id::unique("devices"));
     let mut h = sw_ui_testkit::settled(vec2(760.0, 520.0), manual, ui, widget);
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }

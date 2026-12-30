@@ -100,7 +100,7 @@ impl TreePanel {
     /// The id the folds of the view are kept under: of its role, not of where it is drawn, which changes when the
     /// frame around it starts to scroll.
     fn base(&self) -> egui::Id {
-        egui::Id::new(("sw_tree_ui::device-api", &self.role))
+        egui::Id::unique(("sw_tree_ui::device-api", &self.role))
     }
 
     /// A frame of the view with `settings`: reaches the device when its role changed, takes the answers and the

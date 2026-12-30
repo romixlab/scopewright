@@ -306,7 +306,7 @@ fn turned(ui: &mut Ui, title: &str, value: &mut Option<Value>) {
     let mut is_turned = times == Some(-1.0);
     let heard = format!("Turn {title} round");
     let switch = ui.checkbox(&mut is_turned, "\u{d7} \u{2212}1");
-    switch.widget_info(|| egui::WidgetInfo::selected(egui::WidgetType::Checkbox, true, is_turned, heard.as_str()));
+    switch.widget_info(|| egui::WidgetInfo::selected(egui::Role::CheckBox, true, is_turned, heard.as_str()));
     if Tip::new(heard.as_str())
         .text("Multiplies its values by \u{2212}1, for a table that counts the other way.")
         .show(switch)

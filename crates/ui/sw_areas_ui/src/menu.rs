@@ -162,7 +162,7 @@ pub fn beside(ctx: &Context, drawing: Rect, head: &str, offer: &Offer) -> Option
     let entries = entries(offer);
     let labels: Vec<&str> = entries.iter().map(|entry| entry.label.as_str()).collect();
     // an area keeps the width it first had, so other entries get another area
-    let id = Id::new(("sw_areas_ui::menu", ctx.viewport_id(), head, labels));
+    let id = Id::unique(("sw_areas_ui::menu", ctx.viewport_id(), head, labels));
     let (is_new, before) = follow_open(ctx, id);
     // an open submenu takes the Esc and the click that close it
     let has_submenu = Popup::is_any_open(ctx);
@@ -207,7 +207,7 @@ pub fn beside(ctx: &Context, drawing: Rect, head: &str, offer: &Offer) -> Option
 /// Notes that this pass draws the menu in `area`: whether it was not there in the pass before, and what had the keyboard
 /// before the menu opened.
 fn follow_open(ctx: &Context, area: Id) -> (bool, Option<Id>) {
-    let key = Id::new(("sw_areas_ui::menu open", ctx.viewport_id()));
+    let key = Id::unique(("sw_areas_ui::menu open", ctx.viewport_id()));
     let (pass, focused) = (ctx.cumulative_pass_nr(), ctx.memory(|memory| memory.focused()));
     let last = ctx.data(|data| data.get_temp::<Open>(key)).filter(|last| last.pass + 1 >= pass);
     let before = last.map_or(focused, |last| last.before);

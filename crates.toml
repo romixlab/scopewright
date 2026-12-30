@@ -278,7 +278,7 @@ ve_gpu = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_launch = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_release = { git = "https://github.com/vhrdtech/vhrd_egui", role = "product" }
 ve_picture = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
-ve_report = { git = "https://github.com/vhrdtech/vhrd_egui", role = "domain" }
+vhrd_report = { git = "https://github.com/vhrdtech/vhrd_report", role = "domain" }
 ve_report_ui = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }
 ve_pty = { git = "https://github.com/vhrdtech/vhrd_egui", role = "domain" }
 ve_terminal = { git = "https://github.com/vhrdtech/vhrd_egui", role = "ui" }

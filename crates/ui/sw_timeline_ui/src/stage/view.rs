@@ -160,7 +160,7 @@ impl Pass {
                         }
                     });
                 }
-                let id = ui.id();
+                let id = ui.scope_id();
                 if let Some((_, widget)) = self.tiles.iter_mut().find(|(tile, _)| *tile == front) {
                     widget.ui(&mut ui, &self.cx, id);
                 }

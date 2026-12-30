@@ -47,7 +47,7 @@ impl Picker for Dialog {
 
 /// Where a window keeps the picker it was given.
 fn key() -> Id {
-    Id::new("sw_chart_ui picker")
+    Id::unique("sw_chart_ui picker")
 }
 
 /// From now on `picker` asks for the file in the windows of `ctx`, in place of the system's dialog.

@@ -25,7 +25,6 @@ fn tile(bench: &Bench, address: u8) -> Harness<'static, BusTile> {
     let pins = PanelApi::on(&bench.commands, runtime.clone());
     let tile = BusTile::new(bench.api.clone().promises(runtime), pins, ROLE, BUS).expect("a bus");
     let mut h = sw_ui_testkit::settled(vec2(1000.0, 900.0), manual, BusTile::ui, tile);
-    ve_theme::setup(&h.ctx);
     until_bus(&mut h, "the bus and its file", |bus| bus.state() != BusState::Reading && bus.file().is_some());
     h.state_mut().bus_mut().pick(Some(at(address)));
     h.run_steps(2);

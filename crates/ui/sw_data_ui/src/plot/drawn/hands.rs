@@ -6,8 +6,8 @@ use super::say;
 use super::state::{Drawing, Held, Hold, Shown};
 use crate::plot::read::Scene;
 use egui::{
-    Context, CursorIcon, EventFilter, Id, Key, KeyboardShortcut, Modifiers, PointerButton, Popup, Pos2, Response, Sense, SetOpenCommand,
-    Ui, ViewportId, WidgetInfo, WidgetType,
+    Context, CursorIcon, EventFilter, Id, Key, KeyboardShortcut, Modifiers, PointerButton, Popup, Pos2, Response, Role, Sense,
+    SetOpenCommand, Ui, ViewportId, WidgetInfo,
 };
 use ve_theme::{Tip, shows_focus};
 
@@ -28,7 +28,7 @@ fn id_of(area: Id, at: usize, part: Part) -> Id {
 
 /// Where the last pass is kept in which a plot of the window `viewport` had the keyboard.
 fn keys_id(viewport: ViewportId) -> Id {
-    Id::new("sw_data_ui::drawing_keys").with(viewport)
+    Id::unique("sw_data_ui::drawing_keys").with(viewport)
 }
 
 /// Whether a plot that a person draws on has the keyboard in the window `ctx` draws, so that Ctrl+Z is its own: known from
@@ -113,7 +113,7 @@ impl Drawing {
             let response = ui.interact(rect, id_of(area.id, handle.at, handle.part), Sense::click_and_drag());
             response.widget_info(|| {
                 let label = say::handle(self.kind(), &handle, item, units);
-                WidgetInfo::selected(WidgetType::Other, true, self.chosen == Some(handle.at), label)
+                WidgetInfo::selected(Role::Unknown, true, self.chosen == Some(handle.at), label)
             });
             Some((handle, response))
         });

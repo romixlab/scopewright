@@ -65,7 +65,7 @@ fn card_ui(ui: &mut Ui) -> Option<Act> {
 
 /// Where the height of the card is kept from one frame to the next.
 fn height_id() -> egui::Id {
-    egui::Id::new("data.starts.height")
+    egui::Id::unique("data.starts.height")
 }
 
 /// Has the card be `height` high from the next frame on, whole points so that it does not flicker.

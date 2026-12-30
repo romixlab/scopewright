@@ -38,7 +38,7 @@ pub fn slide(
         return Ok(());
     };
     let modules = under.as_ref().and_then(|under| Field::of_value(&under.value, &row.ty, model).ok());
-    let kept = Id::new(("sw_module_form.slider", &group.id, &row.path));
+    let kept = Id::unique(("sw_module_form.slider", &group.id, &row.path));
     let near = ui.data(|data| data.get_temp::<f64>(kept));
     let Some(slid) = Slid::of(inner(&mut field), modules.map(|mut field| inner(&mut field).clone()).as_ref(), near, model) else {
         return Ok(());

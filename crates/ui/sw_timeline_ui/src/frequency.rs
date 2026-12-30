@@ -65,7 +65,7 @@ fn ends_of(store: &Store, track: TrackId) -> Option<[f64; 2]> {
 /// Marks the frequency pointed at elsewhere on the heat-map lanes of `timeline` over `store` that have a frequency axis,
 /// time running as `orientation` says, and says which the pointer is at on one of them.
 pub(crate) fn on_lanes(ui: &egui::Ui, (timeline, store): (&Timeline, &Store), orientation: Orientation) {
-    let on = On::Lanes(ui.id());
+    let on = On::Lanes(ui.scope_id());
     let elsewhere = pointed(ui.ctx(), on);
     let pointer = ui.ctx().pointer_hover_pos().filter(|_| ui.ui_contains_pointer());
     let mut under = None;

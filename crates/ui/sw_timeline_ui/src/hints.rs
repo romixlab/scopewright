@@ -55,7 +55,7 @@ pub enum Start {
 /// Where a click on the empty timeline waits for its timeline, in egui's memory of the frame: [tell_start] takes it in
 /// the same one.
 fn start_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::start")
+    egui::Id::unique("sw_timeline_ui::start")
 }
 
 /// What a click on a timeline of a session asked, for the app, which may draw another window.
@@ -89,7 +89,7 @@ pub(crate) fn tell_start(ctx: &egui::Context, session: SessionId) {
 /// Where the time under the pointer is kept, in egui's memory: a position on screen, and what is dropped or drawn
 /// there, belongs to the one window.
 fn time_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::time")
+    egui::Id::unique("sw_timeline_ui::time")
 }
 
 /// What a click on an empty timeline asked since the last call, in any window, over a session that `is_own`; the app

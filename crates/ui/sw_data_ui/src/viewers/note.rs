@@ -229,7 +229,7 @@ fn scroll(ui: &mut Ui, name: &str, note: &Note, (place, pictures): (&mut Place, 
         scroll = scroll.vertical_scroll_offset(offset);
     }
     let shown = scroll.show_viewport(ui, |ui, _| draw_blocks(ui, note, (place, pictures)));
-    (place.offset, place.content, place.view) = (shown.state.offset.y, shown.content_size.y, shown.inner_rect.height());
+    (place.offset, place.content, place.view) = (shown.state.clamped_offset().y, shown.content_size.y, shown.inner_rect.height());
     shown.inner
 }
 

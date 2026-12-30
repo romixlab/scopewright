@@ -5,7 +5,7 @@ use super::form::whole_shown;
 use super::pages::Pages;
 use crate::limits::Checked;
 use crate::picked::Picked;
-use egui::{CornerRadius, Label, Rect, RichText, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{CornerRadius, Label, Rect, RichText, Role, Ui, WidgetInfo, vec2};
 use egui_tabular::{Capabilities, CellLevel, CellUi, ColumnInfo, ColumnUid, Revision, RowCells, RowUid, TableModel};
 use eventfull_dataset::{Cell, ColumnIndex, RowIndex};
 use std::ops::Range;
@@ -92,7 +92,7 @@ impl Cells<'_> {
             let text = RichText::new(shown).monospace().color(ink);
             let text = if is_picked { text.strong() } else { text };
             let label = ui.add(Label::new(text));
-            label.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &name));
+            label.widget_info(|| WidgetInfo::labeled(Role::Label, true, &name));
         });
         if let Some(why) = outside {
             cells.level(ROW, CellLevel::Warning);

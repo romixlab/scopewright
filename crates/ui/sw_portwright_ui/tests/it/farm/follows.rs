@@ -23,6 +23,7 @@ fn only_the_tiles_in_view_are_followed_closely() {
     h.hover_at(egui::pos2(600.0, 250.0));
     h.step();
     h.event(egui::Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: egui::MouseWheelUnit::Point,
         delta: vec2(0.0, -2_000.0),
         phase: egui::TouchPhase::Move,

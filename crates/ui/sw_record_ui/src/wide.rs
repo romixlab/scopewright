@@ -4,8 +4,8 @@ use crate::drawn::Drawn;
 use crate::model::{Ask, Key};
 use crate::{inputs, lanes, meter, row, setup, trouble, verdict};
 use egui::{
-    Align, CursorIcon, Frame, Layout, Margin, Rect, Response, RichText, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder,
-    WidgetInfo, WidgetType, pos2,
+    Align, CursorIcon, Frame, Layout, Margin, Rect, Response, RichText, Role, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, UiBuilder,
+    WidgetInfo, pos2,
 };
 use std::fmt::Debug;
 use std::hash::Hash;
@@ -68,7 +68,7 @@ pub(crate) fn selectable(
     bring(drawn, source, &drawn_row.response);
     let response = drawn_row.response.on_hover_cursor(CursorIcon::PointingHand);
     let label = format!("Show {} beside the list", source.name.as_str());
-    response.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, selected, &label));
+    response.widget_info(|| WidgetInfo::selected(Role::Button, true, selected, &label));
     let rect = response.rect;
     if selected {
         let edge = Rect::from_min_max(rect.min, pos2(rect.left() + tokens.stroke.thick, rect.bottom()));

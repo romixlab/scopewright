@@ -35,7 +35,6 @@ pub(crate) fn shown<S: 'static>(make: impl FnOnce(Reader) -> S, ui: impl FnMut(&
     let tasks = Arc::new(SettledTasks::new());
     let state = make(Reader::new(runtime, tasks.clone()));
     let mut h = sw_ui_testkit::settled_with(vec2(900.0, 600.0), (manual, tasks), ui, state);
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }

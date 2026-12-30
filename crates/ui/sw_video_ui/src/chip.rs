@@ -3,7 +3,7 @@
 
 use crate::outline::{is_lit, light};
 use crate::words::{clock, size};
-use egui::{Align, Label, Layout, RichText, Sense, Ui, WidgetInfo, WidgetType, vec2};
+use egui::{Align, Label, Layout, RichText, Role, Sense, Ui, WidgetInfo, vec2};
 use sw_api::sw_picture_api::video::{ClipId, ClipInfoOwned, ClipSpan, ClipStateOwned};
 use sw_record_ui::level_bar;
 use ve_theme::icons::ph;
@@ -125,7 +125,7 @@ fn words(ui: &mut Ui, film: &Running) {
     let shown = RichText::new(format!("{} {text}", ph::VIDEO_CAMERA)).color(ink);
     let shown = if is_lit { shown.underline() } else { shown };
     let label = ui.add(Label::new(shown).truncate().show_tooltip_when_elided(false).selectable(false).sense(Sense::hover()));
-    label.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, text.as_str()));
+    label.widget_info(|| WidgetInfo::labeled(Role::Label, true, text.as_str()));
     let why = if film.is_asking {
         "The disk runs short. The video goes on until you answer or the disk is nearly full"
     } else {

@@ -35,7 +35,7 @@ impl WindowId {
     /// The window of the context `ctx` whose viewport is `viewport`.
     pub fn at(ctx: &egui::Context, viewport: ViewportId) -> Self {
         static NEXT: AtomicU64 = AtomicU64::new(0);
-        let key = egui::Id::new("sw_across::window");
+        let key = egui::Id::unique("sw_across::window");
         let context = ctx.data_mut(|d| *d.get_temp_mut_or_insert_with(key, || NEXT.fetch_add(1, Ordering::Relaxed)));
         Self { context, viewport }
     }
@@ -88,7 +88,7 @@ impl Across {
     }
 
     fn key() -> egui::Id {
-        egui::Id::new("sw_across::across")
+        egui::Id::unique("sw_across::across")
     }
 
     /// Makes the window of `ctx` one of those that share this: [Across::of] finds it there from now on, and changes
@@ -344,7 +344,7 @@ impl Versions {
 
 /// Where a window keeps how far its egui time is behind the clock of all windows, seconds.
 fn ahead_id() -> egui::Id {
-    egui::Id::new("sw_across::clock")
+    egui::Id::unique("sw_across::clock")
 }
 
 /// The time in the frame of `ctx` on the clock of all windows, seconds: egui's input time of the first window.

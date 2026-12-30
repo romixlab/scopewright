@@ -3,7 +3,7 @@
 //! else.
 
 use super::along;
-use egui::{CursorIcon, Id, Painter, Pos2, Rect, Sense, Shape, Stroke, Ui, WidgetInfo, WidgetType, pos2};
+use egui::{CursorIcon, Id, Painter, Pos2, Rect, Role, Sense, Shape, Stroke, Ui, WidgetInfo, pos2};
 use eventfull_time::Rounding;
 use eventfull_timeline::theme::Theme;
 use eventfull_view::{Orientation, ViewState, Viewport};
@@ -99,7 +99,7 @@ fn pin(ui: &Ui, theme: &Theme, (view, viewport): (&ViewState, Viewport), (places
     painter.circle_filled(head.center(), 2.0, theme.colors.accent);
     let what = format!("{PIN_LABEL} {:#}", Nanos::new(at.raw()));
     let response = ui.interact(head, id(ui, "pin"), Sense::hover());
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &what));
+    response.widget_info(|| WidgetInfo::labeled(Role::Label, true, &what));
     response.on_hover_text(format!("{what} of the session. Nothing is saved until you press its button"));
     Ok(())
 }
@@ -109,7 +109,7 @@ fn pick(ui: &Ui, theme: &Theme, (view, viewport): (&ViewState, Viewport), (place
     for (area, part) in [(places.ruler, "ruler"), (places.lanes, "lanes")] {
         // drags too: one that began here would select a range under the click
         let response = ui.interact(area, id(ui, part), Sense::click_and_drag());
-        response.widget_info(|| WidgetInfo::labeled(WidgetType::Button, true, format!("{PICK_LABEL} on the {part}")));
+        response.widget_info(|| WidgetInfo::labeled(Role::Button, true, format!("{PICK_LABEL} on the {part}")));
         let at = if response.clicked() {
             response.interact_pointer_pos()
         } else {
@@ -163,7 +163,7 @@ fn on(ruler: Rect, px: f32, orientation: Orientation) -> Pos2 {
 }
 
 fn id(ui: &Ui, part: &str) -> Id {
-    ui.id().with(("sw-comment-time", part))
+    ui.scope_id().with(("sw-comment-time", part))
 }
 
 #[cfg(test)]

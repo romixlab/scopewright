@@ -277,7 +277,7 @@ impl Question {
              ruler reads it, hours, minutes, seconds and thousandths, a minus before the session's start. Typing here \
              picks At time";
         let response = Tip::new(TIME_FIELD).text(about).show(ui.add(field));
-        response.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, TIME_FIELD));
+        response.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, TIME_FIELD));
         if response.changed() {
             self.start = Some(Start::At);
         }

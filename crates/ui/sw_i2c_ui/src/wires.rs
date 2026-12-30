@@ -10,7 +10,7 @@ use crate::power::{is_turned_on, no_pullups, pullups_refused, speed_text, switch
 use crate::state::BusState;
 use egui::text::{LayoutJob, TextFormat};
 use egui::{Align2, Color32, CornerRadius, FontId, Id, Pos2, Rect, Response, ScrollArea, Sense, Shape, Stroke, StrokeKind, Ui, Vec2};
-use egui::{WidgetInfo, WidgetType, pos2, vec2};
+use egui::{Role, WidgetInfo, pos2, vec2};
 use sw_i2c::ChipAddress;
 use sw_i2c::control::{self, BusAnswer, BusRequest};
 use ve_theme::props::{hint, notice};
@@ -323,7 +323,7 @@ fn list(ui: &mut Ui, bus: &mut TileBus, state: &BusState, (chips, pullups): (&[H
 /// Names `shown` as the box or the row of `chip`, and picks the chip on a click.
 fn picks(ui: &Ui, bus: &mut TileBus, chip: &Hung, shown: Response) {
     let is_picked = bus.picked() == Some(chip.address);
-    shown.widget_info(|| WidgetInfo::selected(WidgetType::SelectableLabel, true, is_picked, chip.label()));
+    shown.widget_info(|| WidgetInfo::selected(Role::Button, true, is_picked, chip.label()));
     ve_basics::hover_link(ui, ("sw_i2c_ui.chip", bus.bus().role(), bus.bus().path(), chip.address), &shown);
     let shown = Tip::new(chip.label()).text(chip.about()).show(shown);
     if shown.clicked() {
@@ -351,7 +351,7 @@ fn draw(ui: &mut Ui, bus: &mut TileBus, state: &BusState, (chips, pullups): (&[H
         for chip in chips {
             let rect = Rect::from_min_size(pos2(left, area.top() + BOXES_AT), BOX);
             taps(ui, &t, rect, ys, levels);
-            let id = ui.id().with(("sw_i2c_ui.box", chip.address));
+            let id = ui.scope_id().with(("sw_i2c_ui.box", chip.address));
             hang(ui, &t, bus, chip, (rect, id));
             left += step;
         }
@@ -365,9 +365,9 @@ fn draw(ui: &mut Ui, bus: &mut TileBus, state: &BusState, (chips, pullups): (&[H
 fn pull(ui: &mut Ui, t: &Tokens, at: Pos2, pullups: &Pullups) -> bool {
     let room = Rect::from_min_size(at, vec2(PULLUPS_WIDTH, PULLUPS_HEIGHT));
     let sense = if pullups.off.is_none() { Sense::click() } else { Sense::hover() };
-    let shown = ui.interact(room, ui.id().with("sw_i2c_ui.pull"), sense);
+    let shown = ui.interact(room, ui.scope_id().with("sw_i2c_ui.pull"), sense);
     let is_on = pullups.is_on == Some(true);
-    shown.widget_info(|| WidgetInfo::labeled(WidgetType::Button, pullups.off.is_none(), pullups_text(pullups.is_on)));
+    shown.widget_info(|| WidgetInfo::labeled(Role::Button, pullups.off.is_none(), pullups_text(pullups.is_on)));
     ve_basics::hover_link(ui, "sw_i2c_ui.pullups", &shown);
     if shown.has_focus() || (shown.hovered() && pullups.off.is_none()) {
         ui.painter().rect_filled(room, CornerRadius::same(t.radius.s), t.colors.hover);
@@ -390,8 +390,8 @@ fn pull(ui: &mut Ui, t: &Tokens, at: Pos2, pullups: &Pullups) -> bool {
     write(rail, level, level_ink);
     write(rail + t.type_scale.small.line_height + t.space.xs, &words, t.colors.text_muted);
     let text = Rect::from_min_max(pos2(at.x + WORDS_AT, at.y), pos2(room.right(), rail + RAIL_AT));
-    let named = ui.interact(text, ui.id().with("sw_i2c_ui.level"), Sense::hover());
-    named.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, level));
+    let named = ui.interact(text, ui.scope_id().with("sw_i2c_ui.level"), Sense::hover());
+    named.widget_info(|| WidgetInfo::labeled(Role::Label, true, level));
     Tip::new("VIO").value(level).text(VIO_ABOUT).show(named);
     Tip::new(pullups_text(pullups.is_on))
         .text(PULLUPS_ABOUT)
@@ -436,8 +436,8 @@ fn line(ui: &mut Ui, t: &Tokens, (name, level): (&str, LineLevel), at: Rect) {
     let wire = Stroke::new(t.stroke.medium, if level == LineLevel::Unknown { t.colors.line_strong } else { ink });
     ui.painter().hline(at.left() + NAMES_WIDTH..=at.right(), at.center().y, wire);
     let room = Rect::from_center_size(pos2(at.left() + NAMES_WIDTH * 0.5, at.center().y), vec2(NAMES_WIDTH, LINES_AT[1] - LINES_AT[0]));
-    let shown = ui.interact(room, ui.id().with(("sw_i2c_ui.line", name)), Sense::hover());
-    shown.widget_info(|| WidgetInfo::labeled(WidgetType::Label, true, &text));
+    let shown = ui.interact(room, ui.scope_id().with(("sw_i2c_ui.line", name)), Sense::hover());
+    shown.widget_info(|| WidgetInfo::labeled(Role::Label, true, &text));
     Tip::new(name).text(LINES_ABOUT).show(shown);
 }
 

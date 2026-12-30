@@ -88,7 +88,7 @@ impl Shared {
 
 /// The key of the shared state of the viewport `ctx` draws.
 fn key(ctx: &egui::Context) -> egui::Id {
-    egui::Id::new("sw_timeline_ui::app_bar").with(ctx.viewport_id())
+    egui::Id::unique("sw_timeline_ui::app_bar").with(ctx.viewport_id())
 }
 
 /// Reads and changes the shared state of the viewport `ctx` draws.
@@ -171,7 +171,7 @@ impl WindowTools {
     /// the tool of the window's timelines.
     pub fn ui(self, ui: &egui::Ui) {
         let ctx = ui.ctx();
-        let clicked = self.buttons().show(ui, &theme(ctx)).or_else(|| taken_again(ctx, ui.id(), self.tool));
+        let clicked = self.buttons().show(ui, &theme(ctx)).or_else(|| taken_again(ctx, ui.scope_id(), self.tool));
         if let Some(tool) = clicked {
             take(ctx, tool, self.has_timeline);
         }
@@ -182,13 +182,13 @@ impl WindowTools {
 /// the click arms the tool for the next drag again.
 fn taken_again(ctx: &egui::Context, buttons: egui::Id, picked: SelectTool) -> Option<SelectTool> {
     let place = SelectTool::ALL.iter().position(|tool| *tool == picked)?;
-    let id = buttons.with(egui::Id::new(BUTTONS_SALT)).with(place);
+    let id = buttons.with(egui::Id::unique(BUTTONS_SALT)).with(place);
     ctx.read_response(id)?.clicked().then_some(picked)
 }
 
 /// The id of the ui `timeline` draws in, its own bar's buttons too: eventfull makes it from the timeline's name alone.
 fn own_ui(timeline: &Timeline) -> egui::Id {
-    egui::Id::new(("eventfull-timeline", timeline.id(), "ui"))
+    egui::Id::unique(("eventfull-timeline", timeline.id(), "ui"))
 }
 
 /// The timeline's theme for `ctx`'s light or dark look.
@@ -245,7 +245,7 @@ impl AppBar {
     /// Draws the readout's fields into `ui`, the readout's slot.
     pub fn readout_ui(&self, ui: &mut egui::Ui) {
         let rect = ui.max_rect();
-        let readout = ui.interact(rect, ui.id().with("readout"), egui::Sense::hover());
+        let readout = ui.interact(rect, ui.scope_id().with("readout"), egui::Sense::hover());
         Tip::new("Readout").text(READOUT_HOVER).show(readout);
         self.parts.readout_ui(ui, &theme(ui.ctx()));
     }
@@ -336,7 +336,7 @@ mod tests {
 
     #[test]
     fn one_timeline_shown_twice_is_still_one_and_another_makes_many() {
-        let (a, b) = (egui::Id::new("a"), egui::Id::new("b"));
+        let (a, b) = (egui::Id::unique("a"), egui::Id::unique("b"));
         assert_eq!(Shown::None.and(a), Shown::One(a));
         assert_eq!(Shown::One(a).and(a), Shown::One(a));
         assert_eq!(Shown::One(a).and(b), Shown::Many);

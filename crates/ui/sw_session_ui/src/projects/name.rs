@@ -59,7 +59,7 @@ impl NameAsk {
             let field = TextEdit::singleline(&mut self.name).char_limit(SESSION_NAME_MAX + EXTENSION.len() + 1);
             let about = "The name of the downloaded file; .wwt is added";
             let field = Tip::new(NAME_FIELD).text(about).show(ui.add(field.desired_width(FIELD_WIDTH)));
-            field.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::TextEdit, true, NAME_FIELD));
+            field.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, NAME_FIELD));
             if core::mem::take(&mut self.fresh) {
                 field.request_focus();
             }

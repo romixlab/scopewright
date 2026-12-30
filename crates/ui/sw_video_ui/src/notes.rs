@@ -139,7 +139,7 @@ impl Notes {
         }
         let t = Tokens::of(ctx, ctx.theme());
         let offset = -vec2(t.space.l, t.chrome.bottom_bar + t.space.l);
-        let area = Area::new(Id::new("sw_video_ui.notes"))
+        let area = Area::new(Id::unique("sw_video_ui.notes"))
             .order(Order::Foreground)
             .anchor(Align2::RIGHT_BOTTOM, offset);
         let done = area.show(ctx, |ui| stack(ui, &t, &self.list, keep_free)).inner;

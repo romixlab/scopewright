@@ -281,6 +281,8 @@ fn the_jumps_say_what_each_click_does() {
         (NEXT, "Click: on to", "Ctrl+Shift+]", 0),
     ] {
         let at = button(&h, name).rect().center();
+        // egui shows no tooltip within 0.1 s of a click: past it, not on its edge
+        h.run_steps(10);
         h.hover_at(at);
         h.run_steps(40);
         assert!(h.query_by_label_contains(coarse).is_some(), "{name}: a click");

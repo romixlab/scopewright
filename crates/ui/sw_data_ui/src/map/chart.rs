@@ -1,7 +1,7 @@
 //! What was read of a map as a chart of [ve_chart]: its cells in colours, its lines of equal value.
 
 use super::{Read, axis_of, words};
-use egui::{CornerRadius, Painter, Pos2, Rect, Sense, Ui, WidgetInfo, WidgetType};
+use egui::{CornerRadius, Painter, Pos2, Rect, Sense, Ui, WidgetInfo};
 use eventfull_dataset::{GridSource, Unit};
 use eventfull_dataset_view::{BlockShown, ColourFit, Map, MapAxis, MapCell, MapSpec, Scale, ValueRange};
 use eventfull_view::heatmap::ColourMap;
@@ -110,8 +110,8 @@ pub(super) fn colours_told(ui: &Ui, (scene, origin): (&ve_chart::Scene, egui::Ve
     };
     let bar = Rect::from_min_max(bar.min.into(), bar.max.into()).translate(origin);
     let ends = words::span((range.lo, range.hi), &laid.unit);
-    let response = ui.interact(bar, ui.id().with("map-scale"), Sense::hover());
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::Image, true, format!("Colours: {ends}")));
+    let response = ui.interact(bar, ui.scope_id().with("map-scale"), Sense::hover());
+    response.widget_info(|| WidgetInfo::labeled(egui::Role::Image, true, format!("Colours: {ends}")));
     let about = match fit {
         ColourFit::All => "From the least number of the map to the greatest.".to_owned(),
         ColourFit::Quantiles { low, high } => {

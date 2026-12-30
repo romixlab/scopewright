@@ -8,7 +8,7 @@ mod tests;
 pub(crate) use sw_module_form::GroupForm;
 
 use crate::layers::Below;
-use egui::{Id, Ui};
+use egui::{Id, Sense, Ui};
 use eventfull_module_api::{is_own_group, misleads};
 use sw_api::sw_session_api::{ExportFormatOwned, ExportPreviewOwned, ExportUnfitOwned};
 use sw_module_form::{Drafts, Fields, Groups, Layer, Row, about, edit, get, named, set};
@@ -160,9 +160,16 @@ impl Form<'_> {
                 let name = named(ui, row, about.as_str());
                 ui.add_space((self.names - name.rect.width()).max(0.0));
             }
+            // Why it is off comes before the tooltips of its parts: egui shows one at a time, the first. It lies over the
+            // parts, so where it is comes from the frame before.
+            let over = ui.scope_id().with(("sw_export_ui.off", &group.id, &row.path));
+            if let Some(last) = ui.ctx().read_response(over).filter(|_| !used) {
+                Tip::new(row.name.as_str()).off_because(Some(not_used(self.given.format))).show(last);
+            }
+            // spirit-level: allow(U0005) the tooltip above says why it is off
             let value = ui.add_enabled_ui(used, |ui| self.value(ui, (group, fields), row));
             if !used {
-                Tip::new(row.name.as_str()).off_because(Some(not_used(self.given.format))).show(value.response);
+                ui.interact(value.response.rect, over, Sense::hover());
             }
             value.inner
         });
@@ -187,7 +194,7 @@ impl Form<'_> {
             (Layer::Program, &below.program),
             (Layer::Project, &self.project),
         ];
-        let id = Id::new(("sw_export_ui.setting", &group.id, &row.path));
+        let id = Id::unique(("sw_export_ui.setting", &group.id, &row.path));
         let edited = edit(ui, id, (group, fields, row), (&mut *self.own, &mut *self.drafts), &below);
         let edited = edited.ok_or("No layer gives a value the module reads")??;
         let said = edited.taken.map_err(|why| {

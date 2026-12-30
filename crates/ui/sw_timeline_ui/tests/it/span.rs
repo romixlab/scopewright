@@ -30,7 +30,7 @@ fn analyse_span_computes_a_spectrogram_of_the_selection_alone_whose_relation_dim
     let x = |f: f32| lane.left() + lane.width() * f;
     drag(&mut h, pos2(x(0.3), lane.center().y), pos2(x(0.5), lane.center().y));
     right_click(&mut h, pos2(x(0.4), lane.center().y));
-    choose(&mut h, "Analyse span ⏵");
+    choose(&mut h, "Analyse span");
     choose(&mut h, "Spectrogram");
     let found = computed(&mut h, &commands);
     assert_eq!(h.state().panel.error(), None);

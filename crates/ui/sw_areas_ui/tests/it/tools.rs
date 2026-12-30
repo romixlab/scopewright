@@ -45,8 +45,10 @@ fn window(focus: Focus) -> Harness<'static, Window> {
         seen: Vec::new(),
         ends: Vec::new(),
     };
-    let mut h = Harness::builder().with_size(vec2(400.0, 300.0)).build_ui_state(draw, state);
-    ve_theme::setup(&h.ctx);
+    let mut h = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(vec2(400.0, 300.0))
+        .build_ui_state(draw, state);
     // the focus is given in the first frame and known from the next one on
     h.run_steps(3);
     h
@@ -58,9 +60,10 @@ fn draw(ui: &mut Ui, s: &mut Window) {
         s.ends.push(ended);
     }
     let field = ui.text_edit_singleline(&mut s.text);
+    ui.ctx().accesskit_node_builder(field.id, |node| node.set_label("Text"));
     let [terminal, timeline] = ["terminal", "timeline"].map(|name| {
         let (rect, _) = ui.allocate_exact_size(vec2(100.0, 10.0), Sense::hover());
-        ui.interact(rect, Id::new(name), Sense::click())
+        ui.interact(rect, Id::unique(name), Sense::click())
     });
     KeyGrab::new(&[]).declare(&terminal);
     let button = egui::Button::new("All").min_size(ui.available_size());

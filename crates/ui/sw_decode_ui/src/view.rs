@@ -2,7 +2,7 @@
 
 use crate::model::{Ask, Attachment, Shown, Unready, doing, role, source_text};
 use crate::rate;
-use egui::{ComboBox, Ui, WidgetInfo, WidgetType};
+use egui::{ComboBox, Role, Ui, WidgetInfo};
 use exact_units::Rounding;
 use exact_units::prefix::Centi;
 use std::collections::BTreeMap;
@@ -210,7 +210,7 @@ fn source(
     });
     let label = format!("Source of {port} for {name}");
     let response = combo.response;
-    response.widget_info(|| WidgetInfo::labeled(WidgetType::ComboBox, response.enabled(), &label));
+    response.widget_info(|| WidgetInfo::labeled(Role::ComboBox, response.enabled(), &label));
     Tip::new("Source")
         .text(format!("The track it reads. It takes items of the type {item_type}."))
         .show(response);

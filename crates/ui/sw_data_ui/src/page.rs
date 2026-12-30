@@ -501,7 +501,7 @@ fn following(api: &Api) -> Feed<Shown, Failed, Changes> {
 
 /// What holds the keyboard while the list has it.
 fn keys_id() -> Id {
-    Id::new("sw_data_ui.list.keys")
+    Id::unique("sw_data_ui.list.keys")
 }
 
 /// Whether a paste by the keyboard is the page's: no window asks something, and no field or tile has the keyboard.

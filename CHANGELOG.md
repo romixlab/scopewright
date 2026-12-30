@@ -321,6 +321,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The app is built on egui 0.38.1: texts look slightly different, and a flick keeps scrolling (PLAT-1).
+- The first start after this update resets the main window's place, scroll positions, open headers and panel widths (PLAT-81).
 - In a browser the window of a data file adds a sound too, and the page keeps drawing meanwhile (FILE-23).
 - Sound files are read in a process of their own without files or network, not in the app (FILE-23).
 - Removing a file from the timeline can be undone, so its bytes stay in the project file (FILE-4).
@@ -338,6 +340,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- "Analyse › Bursts" and the like in tooltips and empty tiles show their sign instead of a box (TL-10).
+- The equation of a power fit and powers of ten in a chart show no box (DATA-5).
+- A screen reader says what the list of hosts from the ssh settings is (AI-32).
 - The Firmware panel shows the new version after an update, also after a very short absence of the dongle (DEV-4).
 - An import that a crash cut off leaves nothing: the next opening of the project takes it back (FILE-2).
 - On the Data page, Rename or move scrolls to its form and puts the cursor in it (DATA-1).

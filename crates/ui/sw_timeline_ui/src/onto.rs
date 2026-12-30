@@ -88,7 +88,7 @@ impl Shown {
 
 /// Where the zones are kept for the app, in egui's memory: the file is dropped on the window that shows them.
 fn shown_id() -> egui::Id {
-    egui::Id::new("sw_timeline_ui::onto")
+    egui::Id::unique("sw_timeline_ui::onto")
 }
 
 /// What a file dropped at `pos` places, by the zones the timeline showed while it was dragged; `None` when it was
@@ -286,8 +286,8 @@ mod hover {
             egui::StrokeKind::Inside,
         );
         let at_text = at.map_or_else(|| "the time under the pointer".to_owned(), clock::text);
-        let body = ui.interact(shown.body, ui.id().with("onto.body"), egui::Sense::hover());
-        body.widget_info(|| egui::WidgetInfo::labeled(egui::WidgetType::Other, true, Zone::At.label()));
+        let body = ui.interact(shown.body, ui.scope_id().with("onto.body"), egui::Sense::hover());
+        body.widget_info(|| egui::WidgetInfo::labeled(egui::Role::Unknown, true, Zone::At.label()));
         if under == Some(Zone::At) {
             let stroke = (tokens.stroke.medium, c.accent);
             let text = format!("{} · {at_text}", Zone::At.label());
@@ -327,9 +327,9 @@ mod hover {
                 .as_ref()
                 .map_or_else(|| zone.label().to_owned(), |detail| format!("{}\n{detail}", zone.label()));
             painter.text(rect.center(), egui::Align2::CENTER_CENTER, text, font.clone(), ink);
-            let response = ui.interact(rect, ui.id().with(("onto", zone.label())), egui::Sense::hover());
+            let response = ui.interact(rect, ui.scope_id().with(("onto", zone.label())), egui::Sense::hover());
             response.widget_info(|| {
-                let mut info = egui::WidgetInfo::labeled(egui::WidgetType::Button, true, zone.label());
+                let mut info = egui::WidgetInfo::labeled(egui::Role::Button, true, zone.label());
                 // The file's time, for a screen reader and a test.
                 info.current_text_value.clone_from(&detail);
                 info

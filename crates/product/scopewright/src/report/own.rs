@@ -4,8 +4,8 @@ use core::time::Duration;
 use sw_api::sw_report_api::{DraftId, REPORT_AREAS_MAX};
 use sw_commands::{AreaHold, ReportFilled};
 use sw_report::{CONTEXT, LOG, NameError, Names, VALUES};
-use ve_report::{Body, Kind, Part, Report};
 use ve_report_ui::{Draft, Filled, FilledBox, PICTURE, PictureSwitch, PictureWanted};
+use vhrd_report::{Body, Kind, Part, Report};
 
 use super::facts::ReportFacts;
 
@@ -243,7 +243,7 @@ mod tests {
     use sw_commands::{Commands, SettledTasks};
     use sw_report::Versions;
     use sw_session_host::{Clock as _, SystemClock};
-    use ve_report::{App, UtcSeconds};
+    use vhrd_report::{App, UtcSeconds};
 
     fn commands() -> Commands {
         let clock = Arc::new(SystemClock::new());

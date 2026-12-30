@@ -332,7 +332,7 @@ impl Card {
 
 /// Draws `contents` in a frame at the lower edge of `lanes`.
 fn over<T>(ui: &Ui, lanes: Rect, id: &str, contents: impl FnOnce(&mut Ui) -> T) -> T {
-    let area = Area::new(Id::new(id).with(ui.id()))
+    let area = Area::new(Id::unique(id).with(ui.scope_id()))
         .order(Order::Foreground)
         .pivot(Align2::CENTER_BOTTOM)
         .fixed_pos(lanes.center_bottom() - vec2(0.0, UNDER_PX))

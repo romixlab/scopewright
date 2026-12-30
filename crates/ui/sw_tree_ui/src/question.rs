@@ -7,7 +7,7 @@ use crate::effects;
 use crate::level::Draw;
 use crate::request::Ask;
 use crate::state::{Answer, Asked};
-use egui::{Button, Frame, Key, RichText, Ui, WidgetType};
+use egui::{Button, Frame, Key, RichText, Role, Ui};
 use sw_api::sw_api_types::{ActorKind, ActorMatch, Decision, DeviceMatchOwned, Effects, PolicyOwned, RuleOwned};
 use sw_tree::Path;
 use ve_theme::{Tip, UiExt as _};
@@ -113,7 +113,7 @@ pub(crate) fn question(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, named: &st
                 .key("Esc")
                 .text("Do not run it: the call ends refused. Enter does the same while Cancel has the keyboard")
                 .show(ui.add(Button::new("Cancel")));
-            crate::label::name(&cancel, WidgetType::Button, &format!("Cancel {named}"));
+            crate::label::name(&cancel, Role::Button, &format!("Cancel {named}"));
             if !asked.focused {
                 cancel.request_focus();
             }
@@ -121,7 +121,7 @@ pub(crate) fn question(draw: &mut Draw<'_>, ui: &mut Ui, path: &Path, named: &st
             let run = ui.add_enabled(asked.cancel_only.is_none(), button);
             let tip = Tip::new("Run").text("Run it once, as it is; the next call asks again");
             let run = tip.off_because(asked.cancel_only.as_deref()).show(run);
-            crate::label::name(&run, WidgetType::Button, &format!("Run {named}"));
+            crate::label::name(&run, Role::Button, &format!("Run {named}"));
             let escape = ui.input(|input| input.key_pressed(Key::Escape));
             if run.clicked() {
                 reply = Some(true);

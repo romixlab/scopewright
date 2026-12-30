@@ -3,7 +3,7 @@
 //! units and ranges come from the model.
 
 use crate::label::name;
-use egui::{ComboBox, Id, Label, TextEdit, TextStyle, TextWrapMode, Ui, WidgetText, WidgetType};
+use egui::{ComboBox, Id, Label, Role, TextEdit, TextStyle, TextWrapMode, Ui, WidgetText};
 use sw_tree::form::{Hint, docs, label, words};
 use sw_tree::{Choice, Field, FormError, Group, value};
 use ve_theme::icons::ph;
@@ -75,7 +75,7 @@ impl<'a> ValueEditor<'a> {
         let made = match field {
             Field::Bool(on) => {
                 let check = Tip::new(self.named).text(self.told("On when checked")).show(ui.checkbox(on, ""));
-                name(&check, WidgetType::Checkbox, self.named);
+                name(&check, Role::CheckBox, self.named);
                 Ok(())
             }
             Field::Choice(choice) => self.choice(ui, choice),
@@ -194,7 +194,7 @@ impl<'a> ValueEditor<'a> {
             about.push_str(&format!("\n\n{}: {now}", self.variant(&choice.variant)));
         }
         let combo = Tip::new(self.named).text(about).show(shown.response);
-        name(&combo, WidgetType::ComboBox, self.named);
+        name(&combo, Role::ComboBox, self.named);
     }
 
     /// The fields of a struct or a variant, each with its name before it, as Rust writes them or in words; `about` says what
@@ -244,14 +244,14 @@ impl<'a> ValueEditor<'a> {
                     ("None", "Click to switch to Some")
                 };
                 let switch = Tip::new(self.named).value(text).text(self.told(what)).show(ui.button(text));
-                name(&switch, WidgetType::Button, &format!("{}: Some or None", self.named));
+                name(&switch, Role::Button, &format!("{}: Some or None", self.named));
                 switch.clicked()
             }
             Style::Plain => {
                 let mut on = some;
                 let check = ui.checkbox(&mut on, "Set");
                 let check = Tip::new(self.named).text(self.told("Off: it has no value")).show(check);
-                name(&check, WidgetType::Checkbox, &format!("Set {}", self.named));
+                name(&check, Role::CheckBox, &format!("Set {}", self.named));
                 on != some
             }
         };
@@ -278,7 +278,7 @@ impl<'a> ValueEditor<'a> {
             }
             ui.add(TextEdit::singleline(&mut written).id(self.id).desired_width(TEXT_WIDTH))
         });
-        name(&edit.inner, WidgetType::TextEdit, self.named);
+        name(&edit.inner, Role::TextInput, self.named);
         let changed = edit.inner.changed();
         Tip::new(self.named).text(self.told(&self.told_of(&ty, &hint, why.as_ref()))).show(edit.inner);
         if changed {

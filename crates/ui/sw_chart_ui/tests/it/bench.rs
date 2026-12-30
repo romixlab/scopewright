@@ -172,7 +172,6 @@ impl Bench {
         let (runtime, manual) = Runtime::manual(Wake::None, PromiseSettings::default());
         let mut shared = Some((self.commands.clone(), runtime));
         let draw = move |window: &mut Window, ui: &mut egui::Ui| {
-            ve_theme::setup(ui.ctx());
             let cx = window.cx.get_or_insert_with(|| {
                 let (commands, runtime) = shared.take().expect("made once");
                 let cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), None));
@@ -180,7 +179,7 @@ impl Bench {
                 cx
             });
             window.tile.logic(cx);
-            window.tile.ui(ui, cx, egui::Id::new("tile"));
+            window.tile.ui(ui, cx, egui::Id::unique("tile"));
         };
         let mut h = sw_ui_testkit::settled_with(SIZE, (manual, Arc::clone(&self.tasks)), draw, Window { tile, cx: None });
         settle(&mut h);

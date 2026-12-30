@@ -82,7 +82,6 @@ pub(crate) fn settled(size: egui::Vec2, make: impl FnOnce(Api) -> DataPanel) -> 
     let tasks = Arc::new(SettledTasks::new());
     let (api, manual) = api_on(tasks.clone());
     let mut h = sw_ui_testkit::settled_with(size, (manual, tasks), DataPanel::ui, make(api));
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }

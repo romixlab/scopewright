@@ -245,7 +245,7 @@ impl TableTile {
                 let tokens = Tokens::of_ui(ui);
                 // Each keeps room for its heads and a few rows, or for its axes.
                 let least_points = tokens.chrome.panel_header * 3.0;
-                let id = ui.id().with("table split");
+                let id = ui.scope_id().with("table split");
                 let (kind, plot, points, rows) = (self.kind.as_mut(), &mut self.plot, &mut self.above, &mut self.rows);
                 Split::vertical(id)
                     .names("the plot", "the rows")

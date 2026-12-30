@@ -232,7 +232,7 @@ pub fn settings_entries(bursts: &BurstsInfo, presets: &[AnalysisPresetOwned], ru
     entries.push(Offer {
         id: REMOVE.to_owned(),
         label: "Remove bursts".to_owned(),
-        hover: "Stops finding them and takes their lane off the timeline; Analyse ▸ Bursts on the series finds them again".to_owned(),
+        hover: "Stops finding them and takes their lane off the timeline; Analyse › Bursts on the series finds them again".to_owned(),
         off: None,
         menu: Vec::new(),
         checked: None,

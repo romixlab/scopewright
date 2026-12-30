@@ -70,7 +70,7 @@ impl Tiles for Open {
 
 /// The cards of comments in the window of `ctx`, whose commands are `commands`, ask the app's windows from now on.
 pub(crate) fn use_tiles(ctx: &Context, commands: &Commands) {
-    let used = egui::Id::new("sw.areas.tiles");
+    let used = egui::Id::unique("sw.areas.tiles");
     if ctx.data_mut(|data| core::mem::replace(data.get_temp_mut_or_default::<bool>(used), true)) {
         return;
     }

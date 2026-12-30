@@ -313,6 +313,7 @@ fn unroll_after_calls_leaves_every_row_in_view() {
     h.event(egui::Event::PointerMoved(over));
     let sideways = egui::vec2(-200.0, 0.0);
     h.event(egui::Event::MouseWheel {
+        source: egui::MouseWheelSource::Unknown,
         unit: egui::MouseWheelUnit::Point,
         delta: sideways,
         modifiers: egui::Modifiers::NONE,

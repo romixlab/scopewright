@@ -1,7 +1,7 @@
 //! The graph of a sound card's clock error over the recording.
 
 use crate::look;
-use egui::{Pos2, Rect, Sense, Shape, Stroke, Ui, WidgetType, pos2, vec2};
+use egui::{Pos2, Rect, Role, Sense, Shape, Stroke, Ui, pos2, vec2};
 use eventfull_audio_in::{ClockPoint, ClockReadingOwned};
 use exact_units::Nanos;
 use sw_audio_in::words;
@@ -77,7 +77,7 @@ pub(super) fn graph(ui: &mut Ui, clock: &ClockReadingOwned) {
         painter.vline(x, rect.y_range(), Stroke::new(t.stroke.thin, t.colors.text_muted));
     }
     graph_marks(ui, &scale);
-    look::name(&response, WidgetType::Image, GRAPH);
+    look::name(&response, Role::Image, GRAPH);
     let trusted = clock
         .trusted_since
         .map_or_else(String::new, |since| format!(" The upright line at {}: trusted from there.", clock_time(since)));

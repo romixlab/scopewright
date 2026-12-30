@@ -68,7 +68,7 @@ fn a_selection_over_a_sound_becomes_tables_of_its_span() {
     settle(&mut h);
     let name = commands.captures().lane_name(sound).expect("the lane has a name");
     open_selection(&mut h, sound);
-    choose(&mut h, "Make a table \u{23f5}");
+    choose(&mut h, "Make a table");
     assert!(h.query_by_label("Events").is_none(), "a sound has no events");
     choose(&mut h, "Samples");
     let rows = rows_of(&mut h, &commands, &format!("{name} samples"));
@@ -76,7 +76,7 @@ fn a_selection_over_a_sound_becomes_tables_of_its_span() {
     assert_eq!(h.state().panel.error(), None);
 
     open_menu_again(&mut h, sound);
-    choose(&mut h, "Make a table \u{23f5}");
+    choose(&mut h, "Make a table");
     choose(&mut h, "Histogram");
     assert_eq!(rows_of(&mut h, &commands, &format!("{name} histogram")), 100);
 }
@@ -94,7 +94,7 @@ fn a_table_that_the_session_refuses_is_told() {
     let mut h = harness_of(session, TimelinePanel::default());
     settle(&mut h);
     open_selection(&mut h, sound);
-    choose(&mut h, "Make a table \u{23f5}");
+    choose(&mut h, "Make a table");
     choose(&mut h, "Samples");
     settle(&mut h);
     let state = h.state().panel.lane_state(sound);

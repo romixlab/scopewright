@@ -486,7 +486,7 @@ fn the_picture_goes_to_the_clipboard() {
     let (_session, mut h) = app(folder.path(), 0);
     lasso_file(&mut h);
     choice(&h, "Copy picture").click();
-    let is_copied = |command: &egui::OutputCommand| matches!(command, egui::OutputCommand::CopyImage(image) if image.size[0] > 8);
+    let is_copied = |command: &egui::OutputCommand| matches!(command, egui::OutputCommand::CopyImage(image) if image.resolution()[0] > 8);
     until(&mut h, "the picture on the clipboard", |h| {
         h.output().platform_output.commands.iter().any(is_copied)
     });

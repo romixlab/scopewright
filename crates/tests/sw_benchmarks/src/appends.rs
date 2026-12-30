@@ -1,10 +1,8 @@
 //! `capture.append` to a track a script makes: far before the live end and at it, alone and beside a window that draws
 //! the timeline as fast as it can.
 
-use egui::vec2;
-use egui_kittest::Harness;
+use crate::window::window;
 use futures_lite::future::block_on;
-use im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use std::fmt::Write as _;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -15,9 +13,6 @@ use sw_api_types::{SessionTime, TrackRef};
 use sw_capture_api::{Capture as _, MADE_VALUES_MAX, MadeItemOwned, MadeValueOwned, NewTrackOwned, NewTracksOwned, TrackKind};
 use sw_commands::{Commands, Tick};
 use sw_session_host::{Clock, SystemClock, Threads};
-use sw_timeline_ui::TimelinePanel;
-use ve_widget::Widget as _;
-use ve_widget::context::Context;
 use wire_weaver::CallContext;
 use wire_weaver::call::BoxFuture;
 use ww_api::prelude::MaxLen;
@@ -31,8 +26,6 @@ const BEGUN: Nanos<i64> = Nanos::new(643_000_000_000);
 const CALLS: i64 = 60;
 /// Time from one item to the next.
 const EVERY: Nanos<i64> = Nanos::new(1_000);
-/// The window.
-const SIZE: [f32; 2] = [1_600.0, 900.0];
 
 /// The host's clock on a session that has run for [BEGUN] already.
 struct LateClock(SystemClock);
@@ -102,32 +95,6 @@ fn append(commands: &Commands, track: TrackRef, from: i64) -> (Duration, Duratio
         longest = longest.max(one.elapsed());
     }
     (start.elapsed(), longest)
-}
-
-struct Window {
-    panel: TimelinePanel,
-    cx: Context,
-}
-
-/// A window with the timeline of `commands`.
-fn window(commands: Commands) -> Harness<'static, Window> {
-    let (builder, render_state) = eventfull_headless::gpu_harness();
-    let (runtime, calls) = Runtime::manual(Wake::None, PromiseSettings::default());
-    let mut shared = Some((commands, runtime, render_state));
-    let state = Window { panel: TimelinePanel::default(), cx: Context::new(Box::new(())) };
-    builder.with_size(vec2(SIZE[0], SIZE[1])).build_ui_state(
-        move |ui, window: &mut Window| {
-            if let Some((commands, runtime, render_state)) = shared.take() {
-                window.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
-                window.panel.init(&window.cx);
-            }
-            calls.settle();
-            window.panel.logic(&window.cx);
-            window.panel.ui(ui, &window.cx, egui::Id::new("timeline"));
-            calls.settle();
-        },
-        state,
-    )
 }
 
 /// Where the first item of a row lies.

@@ -53,8 +53,10 @@ fn open(map: ChipMap, memory: Vec<u8>, size: Vec2) -> Harness<'static, Bench> {
         memory,
         beside: Vec::new(),
     };
-    let mut h = Harness::builder().with_size(size).build_ui_state(|ui, bench: &mut Bench| bench.ui(ui), bench);
-    ve_theme::setup(&h.ctx);
+    let mut h = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(size)
+        .build_ui_state(|ui, bench: &mut Bench| bench.ui(ui), bench);
     h.run_steps(4);
     h
 }

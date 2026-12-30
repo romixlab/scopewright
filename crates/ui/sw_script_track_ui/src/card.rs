@@ -57,7 +57,7 @@ impl AskCard {
 
     /// Draws the card over `lanes` with what is `known` of the scripts, and gives the answer once there is one.
     pub(crate) fn show(&self, ui: &Ui, lanes: Rect, known: &Known) -> Option<Answer> {
-        let area = Area::new(Id::new("sw-scripts-card").with(ui.id()))
+        let area = Area::new(Id::unique("sw-scripts-card").with(ui.scope_id()))
             .order(Order::Foreground)
             .pivot(Align2::CENTER_BOTTOM)
             .fixed_pos(lanes.center_bottom() - vec2(0.0, UNDER_PX))

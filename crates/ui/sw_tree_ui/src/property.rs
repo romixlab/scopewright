@@ -8,7 +8,7 @@ use crate::outcome;
 use crate::request::Ask;
 use crate::state::{Last, Op, Place};
 use crate::stream;
-use egui::{Button, Id, Ui, WidgetType};
+use egui::{Button, Id, Role, Ui};
 use sw_tree::{Field, Path};
 use ve_theme::{Tip, UiExt as _};
 use wire_weaver::by_path::write_error;
@@ -38,7 +38,7 @@ pub(crate) fn property(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, pa
         // No editor for a value that cannot be written; the button stays to say why.
         let write = ui.add_enabled(false, Button::new("Write"));
         let write = Tip::new("Write").off_because(Some(why)).show(write);
-        label::name(&write, WidgetType::Button, &format!("Write {named}"));
+        label::name(&write, Role::Button, &format!("Write {named}"));
     } else {
         let about = format!("Write this value to {} on the device", item.ident);
         let action = Action {
@@ -72,7 +72,7 @@ fn read(draw: &mut Draw<'_>, ui: &mut Ui, item: &ApiItemOwned, path: &Path, why:
         .text(format!("Read {} from the device; its value shows after =", item.ident))
         .off_because(why)
         .show(read);
-    label::name(&read, WidgetType::Button, &format!("Read {}", label::named(path, draw.model)));
+    label::name(&read, Role::Button, &format!("Read {}", label::named(path, draw.model)));
     if read.clicked() {
         draw.asks.push(Ask::Request { path: path.clone(), op: Op::Read, bytes: Vec::new() });
     }
@@ -119,7 +119,7 @@ pub(crate) fn value_form(
     };
     let button = ui.add_enabled(why.is_none(), Button::new(text));
     let button = Tip::new(text).text(about).off_because(why).show(button);
-    label::name(&button, WidgetType::Button, &format!("{text} {named}"));
+    label::name(&button, Role::Button, &format!("{text} {named}"));
     let clicked = button.clicked();
     let Ok(field) = field else { return None };
     if !clicked {

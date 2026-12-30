@@ -146,7 +146,7 @@ impl AgentsWindow {
         let chrome = ctx.global_style().spacing.window_margin.sum() + egui::vec2(0.0, WINDOW_HEADER_H);
         let max = ctx.content_rect().size() - chrome - AGENTS_ROOM;
         Window::new(AGENTS_TITLE)
-            .id(ve_shell::scoped_id(egui::Id::new("sw.agents_window"), scope))
+            .id(ve_shell::scoped_id(egui::Id::unique("sw.agents_window"), scope))
             .open(&mut self.open)
             .collapsible(true)
             .resizable(false)

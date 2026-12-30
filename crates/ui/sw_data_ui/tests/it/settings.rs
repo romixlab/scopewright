@@ -20,7 +20,6 @@ fn page(folder: &std::path::Path, values: &[(&str, &str)]) -> (Harness<'static, 
         set(&commands, key, value);
     }
     let mut h = sw_ui_testkit::settled_with(PAGE, (manual, tasks), DataPanel::ui, DataPanel::new(api));
-    ve_theme::setup(&h.ctx);
     h.run_steps(6);
     click(&mut h, &format!("Settings, {}", values.len()));
     (h, commands)

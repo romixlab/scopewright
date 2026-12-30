@@ -14,7 +14,7 @@ use super::ImportSource;
 use super::frame::{Button, Frame};
 use super::target::Target;
 use detail::table_of;
-use egui::{Context, ProgressBar, Ui, WidgetInfo, WidgetType};
+use egui::{Context, ProgressBar, Role, Ui, WidgetInfo};
 use eventfull_table_api::{ConditionOwned, ConditionValueOwned};
 use holds::Holds;
 use look::Look;
@@ -559,6 +559,6 @@ fn progress(ui: &mut Ui, done: Option<Ppm<u32>>, what: &str) {
     let percent = done.to_saturating::<Centi, u32>(Rounding::Truncate).get().min(100);
     let says = format!("{percent} %");
     let bar = ui.add(ProgressBar::new(part).text(says.as_str()));
-    bar.widget_info(|| WidgetInfo::labeled(WidgetType::ProgressIndicator, true, format!("Progress of {what}: {says}")));
+    bar.widget_info(|| WidgetInfo::labeled(Role::ProgressIndicator, true, format!("Progress of {what}: {says}")));
     Tip::new("Progress").value(says).text("How far it is, as the reader says").show(bar);
 }

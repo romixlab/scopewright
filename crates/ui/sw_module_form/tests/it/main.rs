@@ -32,7 +32,7 @@ fn defaults() -> Vec<GroupValueOwned> {
 fn a_value_written_reaches_the_step_and_the_reset_takes_it_back() {
     let form = Rc::new(RefCell::new(form()));
     let shown = Rc::clone(&form);
-    let mut harness = Harness::new_ui(move |ui| {
+    let mut harness = Harness::builder().with_context_setup(ve_theme::install_icon_font).build_ui(move |ui| {
         shown.borrow_mut().ui(ui, None);
     });
     harness.run();
@@ -64,7 +64,7 @@ fn what_is_drawn_reaches_the_step() {
 fn a_refusal_stands_at_its_row_or_under_its_group() {
     for field in ["asymmetry", "gone"] {
         let mut form = form();
-        let mut harness = Harness::new_ui(move |ui| {
+        let mut harness = Harness::builder().with_context_setup(ve_theme::install_icon_font).build_ui(move |ui| {
             form.ui(ui, Some(Refused { group: GROUP, field, why: "It is too much." }));
         });
         harness.run();
@@ -85,7 +85,7 @@ fn drag(harness: &mut Harness<'_>, name: &str, by: f32) {
 fn a_slider_sets_its_value_while_it_is_dragged_and_leaves_a_written_one_alone() {
     let form = Rc::new(RefCell::new(form()));
     let shown = Rc::clone(&form);
-    let mut harness = Harness::new_ui(move |ui| {
+    let mut harness = Harness::builder().with_context_setup(ve_theme::install_icon_font).build_ui(move |ui| {
         shown.borrow_mut().ui(ui, None);
     });
     harness.run();
@@ -110,7 +110,7 @@ fn an_optional_number_has_a_slider_once_it_is_set() {
     const FIT: &str = "tech.vhrd.scopewright-steps.fit";
     let form = Rc::new(RefCell::new(form_of("fit")));
     let shown = Rc::clone(&form);
-    let mut harness = Harness::new_ui(move |ui| {
+    let mut harness = Harness::builder().with_context_setup(ve_theme::install_icon_font).build_ui(move |ui| {
         shown.borrow_mut().ui(ui, None);
     });
     harness.run();
@@ -130,7 +130,7 @@ fn a_count_with_a_unit_has_a_slider() {
     const SMOOTH: &str = "tech.vhrd.scopewright-steps.smooth";
     let form = Rc::new(RefCell::new(form_of("smooth")));
     let shown = Rc::clone(&form);
-    let mut harness = Harness::new_ui(move |ui| {
+    let mut harness = Harness::builder().with_context_setup(ve_theme::install_icon_font).build_ui(move |ui| {
         shown.borrow_mut().ui(ui, None);
     });
     harness.run();

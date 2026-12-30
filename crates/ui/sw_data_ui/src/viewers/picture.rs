@@ -130,7 +130,7 @@ impl PictureView {
 /// `image` where the window's graphics can show it.
 fn texture(ui: &Ui, name: &str, Pixels { image, is_turned }: Pixels) -> State {
     let side_max = ui.input(|input| input.max_texture_side);
-    let [width, height] = image.size;
+    let [width, height] = image.resolution();
     if width.max(height) > side_max {
         return State::Failed(format!(
             "The graphics of this PC show at most {side_max} px a side, and the picture has {width} × {height} px."
@@ -141,7 +141,7 @@ fn texture(ui: &Ui, name: &str, Pixels { image, is_turned }: Pixels) -> State {
 }
 
 fn draw(ui: &mut Ui, (texture, name): (&TextureHandle, &str), room: Vec2) {
-    let pixels = texture.size_vec2();
+    let pixels = texture.resolution_vec2();
     let natural = pixels / ui.ctx().pixels_per_point();
     let scale = (room.x / natural.x).min(room.y / natural.y).clamp(0.0, 1.0);
     let shown = ui.add(Image::new((texture.id(), natural)).fit_to_exact_size(natural * scale).alt_text(name));

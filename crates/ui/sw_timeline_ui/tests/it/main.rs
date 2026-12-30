@@ -286,6 +286,18 @@ fn harness_of(commands: TestSession, panel: TimelinePanel) -> Harness<'static, S
     harness_stepped(commands, panel, (SIZE, 1.0 / 60.0))
 }
 
+/// The fonts that the app's theme brings and these windows lack, behind egui's own: the icons, and a raised minus.
+fn fonts(ctx: &egui::Context) {
+    use egui::epaint::text::{FontInsert, FontPriority, InsertFontFamily};
+    ve_theme::install_icon_font(ctx);
+    let mono = egui::FontDefinitions::default().font_data.remove("Hack").expect("egui's own monospace font");
+    let last = InsertFontFamily {
+        family: egui::FontFamily::Proportional,
+        priority: FontPriority::Lowest,
+    };
+    ctx.add_font(FontInsert::new("raised minus", egui::FontData::clone(&mono), vec![last]));
+}
+
 /// [harness_of] at `size`, each step `step` seconds of egui's time.
 fn harness_stepped(commands: TestSession, panel: TimelinePanel, (size, step): ([f32; 2], f32)) -> Harness<'static, State> {
     let (builder, render_state) = eventfull_headless::gpu_harness();
@@ -294,30 +306,34 @@ fn harness_stepped(commands: TestSession, panel: TimelinePanel, (size, step): ([
     let calls = sw_ui_testkit::Calls::new(calls);
     // made in the first frame: the widgets' context holds the egui context that draws them, as in the app
     let mut shared = Some((commands.into_commands(), runtime, render_state));
-    builder.with_size(vec2(size[0], size[1])).with_step_dt(step).build_ui_state(
-        move |ui, s: &mut State| {
-            if let Some((commands, runtime, render_state)) = shared.take() {
-                s.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
-                s.panel.init(&s.cx);
-                s.repaint = Some(RepaintOwner::new(ui.ctx()));
-            }
-            s.calls.settle();
-            draw(ui, s);
-            s.calls.settle_with(&s.tasks);
-        },
-        State {
-            panel,
-            cx: Context::new(Box::new(())),
-            calls,
-            tasks,
-            side: None,
-            bar: false,
-            tools: false,
-            page: Page::Whole,
-            repaint: None,
-            twice: false,
-        },
-    )
+    builder
+        .with_context_setup(fonts)
+        .with_size(vec2(size[0], size[1]))
+        .with_step_dt(step)
+        .build_ui_state(
+            move |ui, s: &mut State| {
+                if let Some((commands, runtime, render_state)) = shared.take() {
+                    s.cx = sw_panels::context(commands, runtime, (ui.ctx().clone(), Some(render_state)));
+                    s.panel.init(&s.cx);
+                    s.repaint = Some(RepaintOwner::new(ui.ctx()));
+                }
+                s.calls.settle();
+                draw(ui, s);
+                s.calls.settle_with(&s.tasks);
+            },
+            State {
+                panel,
+                cx: Context::new(Box::new(())),
+                calls,
+                tasks,
+                side: None,
+                bar: false,
+                tools: false,
+                page: Page::Whole,
+                repaint: None,
+                twice: false,
+            },
+        )
 }
 
 /// The bar's record key, at rest.
@@ -351,7 +367,7 @@ fn draw(ui: &mut egui::Ui, s: &mut State) {
     let Some(side) = &mut s.side else {
         // A pane of the app has all of its room, whatever the panel draws in it.
         ui.set_min_size(ui.available_size());
-        s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
+        s.panel.ui(ui, &s.cx, egui::Id::unique("timeline"));
         return;
     };
     let (left, right) = ui.available_rect_before_wrap().split_left_right_at_fraction(0.5);
@@ -359,13 +375,13 @@ fn draw(ui: &mut egui::Ui, s: &mut State) {
     if s.page == Page::Whole {
         ui.scope_builder(egui::UiBuilder::new().id_salt("timeline").max_rect(left), |ui| {
             ui.set_min_size(ui.available_size());
-            s.panel.ui(ui, &s.cx, egui::Id::new("timeline"));
+            s.panel.ui(ui, &s.cx, egui::Id::unique("timeline"));
         });
     }
     ui.scope_builder(egui::UiBuilder::new().id_salt("side").max_rect(right), |ui| {
         let widget = side.widget();
         widget.logic(&s.cx);
-        widget.ui(ui, &s.cx, egui::Id::new("side"))
+        widget.ui(ui, &s.cx, egui::Id::unique("side"))
     });
 }
 

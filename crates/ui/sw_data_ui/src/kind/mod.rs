@@ -209,7 +209,7 @@ impl KindView {
         let (table, made, is_reading) = (&self.table, &self.made, self.figure.is_reading());
         let (view, missing) = (&mut self.view, self.chart.missing());
         let (others, used) = (&mut self.others, self.chart.other_tables());
-        Split::horizontal(ui.id().with("kind split"))
+        Split::horizontal(ui.scope_id().with("kind split"))
             .names("the inputs", "the chart")
             .default_ratio(INPUTS_SHARE)
             .min_sizes(least_points, least_points)

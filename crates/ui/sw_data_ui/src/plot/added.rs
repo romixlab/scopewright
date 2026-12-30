@@ -122,7 +122,7 @@ impl PlotView {
         let own: &str = &self.table.at.path.0;
         let tables = free(listing, |path| path != own, own);
         if !tables.is_empty() {
-            let id = ui.id().with("find");
+            let id = ui.scope_id().with("find");
             let mut find = ui.data(|data| data.get_temp::<TableFind>(id)).unwrap_or_default();
             let line = |ui: &mut Ui, table: &&Listed| {
                 let off = axes.refuses_table(side, &table.columns);

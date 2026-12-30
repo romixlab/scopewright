@@ -163,8 +163,11 @@ fn shown_in(window: Window) -> Harness<'static, Window> {
 }
 
 fn shown_at(window: Window, size: egui::Vec2) -> Harness<'static, Window> {
-    let mut h = Harness::builder().with_size(size).wgpu().build_ui_state(draw, window);
-    ve_theme::setup(&h.ctx);
+    let mut h = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(size)
+        .wgpu()
+        .build_ui_state(draw, window);
     h.run_steps(6);
     h
 }
@@ -273,6 +276,16 @@ fn a_setting_that_is_off_says_why_when_pointed_at() {
     start.groups = vec![form("shared.lines", true)];
     let mut h = shown_in(start);
     h.get_by_role_and_label(Role::TextInput, "Separator").hover();
+    h.run_steps(4);
+    h.get_by_label_contains("Off: Trial lines does not use these settings");
+}
+
+#[test]
+fn a_setting_that_is_off_says_why_over_each_of_its_parts() {
+    let mut start = window(json!({}));
+    start.groups = vec![form("shared.lines", true)];
+    let mut h = shown_in(start);
+    h.get_by_label("Reset Separator").hover();
     h.run_steps(4);
     h.get_by_label_contains("Off: Trial lines does not use these settings");
 }

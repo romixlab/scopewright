@@ -131,7 +131,7 @@ impl Composer {
         }
         let moving = self.followed.map(|now| (now.cursor, now.visible));
         self.times = self.commands.proposed_times(area, moving);
-        let id = Id::new(("sw.area.comment", self.area.id().0));
+        let id = Id::unique(("sw.area.comment", self.area.id().0));
         let size = ctx.memory(|memory| memory.area_rect(id)).map_or(FIRST_SIZE, |rect| rect.size());
         let at = ve_picture::beside(self.drawing, size, ctx.content_rect());
         let area = Area::new(id).order(Order::Foreground).fixed_pos(at).constrain_to(ctx.content_rect());

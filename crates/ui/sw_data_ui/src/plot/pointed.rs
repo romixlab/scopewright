@@ -46,7 +46,7 @@ mod tests {
     #[test]
     fn a_tile_takes_back_only_what_it_said() {
         let ctx = Context::default();
-        let (rows, plot) = (Id::new("rows"), Id::new("plot"));
+        let (rows, plot) = (Id::unique("rows"), Id::unique("plot"));
         point_at_row(&ctx, rows, &at("data/sweep"), Some(RowIndex::new(7)));
         point_at_row(&ctx, plot, &at("data/sweep"), None);
         assert_eq!(pointed_row(&ctx, &at("data/sweep")), Some(RowIndex::new(7)));

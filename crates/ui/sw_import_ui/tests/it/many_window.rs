@@ -40,7 +40,11 @@ fn open(files: Vec<ManySource>, left: ManyLeftOut) -> Open {
 
 fn open_window(window: ManyImportWindow) -> Open {
     let state = State { window, wishes: Vec::new() };
-    let builder = Harness::builder().with_size(vec2(1000.0, 2600.0)).with_theme(Theme::Dark).wgpu();
+    let builder = Harness::builder()
+        .with_context_setup(ve_theme::setup)
+        .with_size(vec2(1000.0, 2600.0))
+        .with_theme(Theme::Dark)
+        .wgpu();
     let mut h = builder.build_ui_state(
         |ui, state: &mut State| {
             let wish = state.window.ui(ui.ctx());
@@ -48,7 +52,6 @@ fn open_window(window: ManyImportWindow) -> Open {
         },
         state,
     );
-    ve_theme::setup(&h.ctx);
     h.run_steps(4);
     h
 }
