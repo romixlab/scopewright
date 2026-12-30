@@ -1,6 +1,7 @@
 //! The tables and grids that callers fill, each by the one that made it.
 
 use super::grid::HeldGrid;
+use super::held::{Charge, GRID_BYTES_HELD_MAX, GridRoom};
 use super::new::{append_error, axes, cells, columns, conditions, quantity};
 use super::{Maker, check_new, data_error, open, refused};
 use crate::files::locked;
@@ -12,8 +13,8 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex, MutexGuard};
 use sw_api_types::{ActorId, LimitError};
 use sw_data_api::{Added, DataError, NewCellsOwned, NewDatasetOwned, NewShapeOwned, PathError, TableError};
-use ww_si::Index;
 use ww_si::units::Item;
+use ww_si::{Bytes, Index};
 
 /// Most tables and grids of one project that are filled at once.
 pub const TABLES_MAX: usize = 32;
@@ -63,6 +64,8 @@ pub struct Tables {
     /// The clock of the session's timeline.
     session: ClockKey,
     open: Mutex<BTreeMap<String, Arc<Slot>>>,
+    /// What the grids among them may hold in memory, all together.
+    grid_room: Arc<GridRoom>,
 }
 
 struct Slot {
@@ -199,7 +202,19 @@ impl Tables {
     /// The tables of the project `store`, whose session keeps its time on the clock `session`.
     #[must_use]
     pub fn new(store: &Arc<Store>, session: ClockKey) -> Self {
-        Self { store: Arc::clone(store), session, open: Mutex::default() }
+        let grid_room = Arc::new(GridRoom::new(GRID_BYTES_HELD_MAX));
+        Self {
+            store: Arc::clone(store),
+            session,
+            open: Mutex::default(),
+            grid_room,
+        }
+    }
+
+    /// The same, with grids that hold `max` bytes of cells in place of [GRID_BYTES_HELD_MAX], for a test.
+    #[must_use]
+    pub fn with_grid_bytes_max(self, max: Bytes<u64>) -> Self {
+        Self { grid_room: Arc::new(GridRoom::new(max)), ..self }
     }
 
     /// Makes the empty table or grid `new`, made by `maker`; only `writer` adds to it.
@@ -217,7 +232,7 @@ impl Tables {
         let path = new.path.0.as_str();
         check_new(&self.store, path, new.replace)?;
         // what is asked for is checked before anything there ends early
-        let planned = self.plan(maker, new)?;
+        let planned = self.plan(writer, maker, new)?;
         let slot = self.take_place(writer, path, new.replace)?;
         let made = planned.make(&self.store, seen);
         let mut now = filling(&slot);
@@ -256,7 +271,7 @@ impl Tables {
         let path = new.path.0.as_str();
         check_new(&self.store, path, new.replace)?;
         // all of it is checked before anything there ends early
-        let ready = self.plan(maker, new)?.filled(cells)?;
+        let ready = self.plan(writer, maker, new)?.filled(cells)?;
         let slot = self.take_place(writer, path, new.replace)?;
         let written = ready.write(&self.store, seen);
         *filling(&slot) = Filling::Over;
@@ -269,7 +284,8 @@ impl Tables {
     /// # Errors
     ///
     /// [TableError::NotNext] with what is there, [TableError::OtherWriter], [TableError::Finished] for one that is whole or
-    /// ended early, [TableError::Cell] for a cell that does not fit; nothing is added then.
+    /// ended early, [TableError::Cell] for a cell that does not fit, [TableError::GridsFull] for cells of a grid past
+    /// [GRID_BYTES_HELD_MAX]; nothing is added then.
     pub fn append(&self, writer: WriterId, path: &str, at: Option<Index<Item, u64>>, new: &NewCellsOwned) -> Result<Added, DataError> {
         let slot = self.slot(writer, path)?;
         let mut now = filling(&slot);
@@ -337,7 +353,7 @@ impl Tables {
     }
 
     /// What `new` asks for, checked; nothing is written yet.
-    fn plan(&self, maker: Maker, new: &NewDatasetOwned) -> Result<Planned, DataError> {
+    fn plan(&self, writer: WriterId, maker: Maker, new: &NewDatasetOwned) -> Result<Planned, DataError> {
         let said = (conditions(&new.conditions)?, new.note.as_str().to_owned());
         let path = new.path.0.as_str().to_owned();
         match &new.shape {
@@ -355,7 +371,7 @@ impl Tables {
             }
             NewShapeOwned::Grid { axes: asked, quantity: of } => {
                 let grid = HeldGrid::new(path, axes(asked)?, quantity(of), said, new.replace, maker)?;
-                Ok(Planned::Grid(grid))
+                Ok(Planned::Grid(grid.counted(Charge::new(&self.grid_room, writer))))
             }
             NewShapeOwned::Unknown(_) => Err(refused(TableError::OtherKind)),
         }

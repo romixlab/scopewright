@@ -71,6 +71,16 @@ pub enum TableError {
     Limit,
     /// The box or the row range asked for has nothing in it.
     Empty,
+    /// The grids being filled in the project would hold more than {max:?}: finish a grid you fill first, yours hold
+    /// {own:?}; {most_by:?} holds the most.
+    GridsFull {
+        /// The most that all of them hold.
+        max: Bytes<u64>,
+        /// What those of the caller hold.
+        own: Bytes<u64>,
+        /// Whose hold the most.
+        most_by: ActorId,
+    },
 }
 
 /// Why a file on this PC, or its bytes, are refused.

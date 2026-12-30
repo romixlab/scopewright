@@ -350,6 +350,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- Grids being filled in one project hold at most 256 MiB of memory together (DATA-4).
 - New table saves in one call: closing the page no longer leaves a half-made table (DATA-1).
 - A table on the Data page counts its rows from 1, as plots and messages do (DATA-4).
 - Undo and redo go on after a save; Ctrl+Z did nothing until the project was opened again (SCR-8).

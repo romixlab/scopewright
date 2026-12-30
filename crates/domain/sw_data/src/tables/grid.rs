@@ -3,6 +3,7 @@
 //! A project stores a grid in tiles, which cut across the order of the calls. So its cells wait in memory, and the grid is
 //! listed once it is finished.
 
+use super::held::Charge;
 use super::{Maker, data_error, refused};
 use crate::seen::{Lying, Mark};
 use core::ops::Range;
@@ -10,7 +11,7 @@ use eventfull_dataset::{Axis, CellBox, Conditions, DatasetError, NewGrid, Parts,
 use eventfull_store::Store;
 use sw_api_types::LimitError;
 use sw_data_api::{DataError, TableError};
-use ww_si::Index;
+use ww_si::{Bytes, Index};
 
 /// Most cells a grid made by calls has: 32 MiB of numbers in memory.
 pub(super) const CELLS_HELD_MAX: u32 = 1 << 22;
@@ -23,6 +24,8 @@ pub(super) struct HeldGrid {
     of: usize,
     /// What lay at its path as the person was asked: it takes the place of that alone.
     seen: Option<Mark>,
+    /// What its cells take of the room of its project; `None` for one that nothing counts.
+    charge: Option<Charge>,
 }
 
 impl HeldGrid {
@@ -49,7 +52,12 @@ impl HeldGrid {
             by: maker.by,
             record: maker.record,
         };
-        Ok(Self { new, cells: Vec::new(), of, seen: None })
+        Ok(Self { new, cells: Vec::new(), of, seen: None, charge: None })
+    }
+
+    /// The same, its cells counted by `charge`.
+    pub(super) fn counted(self, charge: Charge) -> Self {
+        Self { charge: Some(charge), ..self }
     }
 
     /// The same, for the place of what was `seen` alone.
@@ -71,6 +79,9 @@ impl HeldGrid {
         let room = self.of - self.cells.len();
         if cells.len() > room {
             return Err(refused(cell(room)));
+        }
+        if let Some(charge) = &mut self.charge {
+            charge.add(Bytes::new(cells.len() as u64 * size_of::<f64>() as u64))?;
         }
         self.cells.extend(cells.iter().map(|cell| cell.unwrap_or(f64::NAN)));
         Ok(())
