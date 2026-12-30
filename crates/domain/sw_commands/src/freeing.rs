@@ -50,11 +50,16 @@ pub(crate) async fn found(session: &Arc<Session>) -> Reply<OffTimelineOwned> {
     let weigh = move || {
         let (files, captures) = files_of(&asked.tapes());
         let refused = refusal(&asked, None).or_else(|| files.is_empty().then(|| NOTHING.to_owned()));
-        (list_id(&files), weighed(&captures, files), refused)
+        let frees = refused.map_or_else(|| captures.freed_min(&runs_of(&files)).map_err(|error| told(&error)), Err);
+        (list_id(&files), weighed(&captures, files), frees)
     };
-    let (list, files, refused) = sw_session_host::host::blocking(&*session.tasks, WEIGH_TASK, weigh).await?;
+    let (list, files, frees) = sw_session_host::host::blocking(&*session.tasks, WEIGH_TASK, weigh).await?;
     let files = files?;
     let bytes = files.iter().fold(0_u64, |all, (_, bytes)| all.saturating_add(bytes.get()));
+    let (frees_min, refused) = match frees {
+        Ok(bytes) => (Some(Count::new(bytes.get())), None),
+        Err(why) => (None, Some(why)),
+    };
     let count = Count::new(u32::try_from(files.len()).unwrap_or(u32::MAX));
     let files = files.into_iter().take(OFF_FILES_MAX).map(|(file, bytes)| OffFileOwned {
         name: file.file.and_then(|name| MaxLen::new(cut(&name, OFF_NAME_MAX).to_owned()).ok()),
@@ -66,8 +71,13 @@ pub(crate) async fn found(session: &Arc<Session>) -> Reply<OffTimelineOwned> {
         files: MaxLen::new(files.collect()).expect("cut to OFF_FILES_MAX"),
         count,
         bytes: Count::new(bytes),
+        frees_min,
         refused: refused.map(|why| MaxLen::new(cut(&why, OFF_WHY_MAX).to_owned()).expect("cut to OFF_WHY_MAX")),
     })
+}
+
+fn runs_of(files: &[OffFile]) -> Vec<RunId> {
+    files.iter().map(|file| file.run).collect()
 }
 
 /// Names the list of `files`, in whatever order they stand.
@@ -143,7 +153,7 @@ fn deleted(session: &Session, job: JobId, seen: OffListId) -> Reply<FreedOwned> 
         return Err(wrong_state(&why));
     }
     let (files, captures) = as_seen(&session.tapes(), seen)?;
-    let runs: Vec<RunId> = files.iter().map(|file| file.run).collect();
+    let runs = runs_of(&files);
     let bytes = captures.remove_runs(&runs).map_err(|error| refused(&error))?;
     #[cfg(feature = "test-support")]
     if session.closes_after_freeing.load(core::sync::atomic::Ordering::Acquire) {
@@ -242,17 +252,19 @@ fn sized(bytes: u64) -> String {
     )
 }
 
+/// `error` in words; what the store says of it is in the log.
+fn told(error: &RemoveError) -> String {
+    if let RemoveError::State(cause) | RemoveError::Store(cause) = error {
+        crate::marks::project_failed("written again", cause);
+    }
+    error.to_string()
+}
+
 /// `error` as the answer of the command.
 fn refused(error: &RemoveError) -> CallError<SessionError> {
     match error {
-        RemoveError::Other(_) => wrong_state("undone tracks would go too: close and open the project first"),
-        RemoveError::Held(_) => wrong_state("a file to delete is still read: try again in a moment"),
-        RemoveError::Written(_) => wrong_state("a recording, a table or a script writes the project"),
-        RemoveError::Store(error) => match (project::copy_error(error), core::error::Error::source(error)) {
-            // the store says what is wrong with the project
-            (CallError::Common(_), Some(cause)) => Error::internal(format!("nothing was deleted: {cause:?}")).into(),
-            (answer, _) => answer,
-        },
+        RemoveError::Store(cause) => project::copy_error(cause),
+        _ => wrong_state(&told(error)),
     }
 }
 

@@ -28,11 +28,13 @@ related: [FILE-2, FILE-4, PLAT-8, DATA-11]
   a run named by a path and an import under way stay.
 - Done: it is refused in words: a recording, an import or another job runs, a script fills a track, the project has no
   file or is open read-only, or the disk has too little room for the second copy.
+- Done: only the files named are deleted. An undone track beside them keeps its data.
+- Done: `frees_min` tells how much the project gets smaller by at least. The rewrite also joins small pieces, so more may
+  be freed.
+- Done: undo and redo step over the steps of a deleted file, and the tooltip of the Edit menu names them. The save before
+  the deletion ends the undo of older steps until the project is opened again, as every save does.
 - Done: a crash at any step leaves the old project file or the new one, whole.
 - Done: the page "Storage" of the Settings window lists the files and deletes them after one question. File, Storage…, the
   palette and a click on the size in the bottom bar open it.
-- Open: a project saved from RAM lies in small pieces, and the rewrite repeats all definitions in each. Beside much data
-  that stays, the first deletion frees less than told, or nothing; the answer and the page say what was really freed.
 - Open: a project saved from RAM is refused until it is closed and opened again.
-- Open: while another undone track lies in the project, the deletion is refused, for the store would remove that one too.
 - Not on the web: a page has no project file to make smaller.

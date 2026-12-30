@@ -57,7 +57,7 @@ fn quantity<U: Unit>(prefix: Prefix, value: f64) -> MadeValueOwned {
     })
 }
 
-fn volts(value: f64) -> MadeValueOwned {
+pub(crate) fn volts(value: f64) -> MadeValueOwned {
     quantity::<Volt>(Prefix::Unit, value)
 }
 
@@ -66,7 +66,7 @@ fn words(text: &str) -> MadeValueOwned {
 }
 
 /// An item at `nanos` that holds `value`.
-fn item(nanos: i64, value: MadeValueOwned) -> MadeItemOwned {
+pub(crate) fn item(nanos: i64, value: MadeValueOwned) -> MadeItemOwned {
     MadeItemOwned { at: when(nanos), end: None, value }
 }
 
@@ -76,12 +76,12 @@ async fn make(bench: &Bench, asked: NewTracksOwned) -> Vec<TrackRef> {
 }
 
 /// The agent makes one track of `kind` in V on the gathering tape.
-async fn one(bench: &Bench, kind: TrackKind) -> TrackRef {
+pub(crate) async fn one(bench: &Bench, kind: TrackKind) -> TrackRef {
     make(bench, tracks(None, vec![track("rail", kind, "V")])).await[0]
 }
 
 /// The agent appends `items` to `track`.
-async fn append(bench: &Bench, track: TrackRef, items: Vec<MadeItemOwned>) -> Result<Appended, CallError<CaptureError>> {
+pub(crate) async fn append(bench: &Bench, track: TrackRef, items: Vec<MadeItemOwned>) -> Result<Appended, CallError<CaptureError>> {
     append_as(bench, &Bench::agent(), track, items).await
 }
 
@@ -110,7 +110,7 @@ async fn run_of(bench: &Bench, track: TrackRef) -> TapeRun {
 }
 
 /// The agent finishes the run of `track`.
-async fn finish(bench: &Bench, track: TrackRef) -> Result<(), CallError<CaptureError>> {
+pub(crate) async fn finish(bench: &Bench, track: TrackRef) -> Result<(), CallError<CaptureError>> {
     let run = run_of(bench, track).await;
     bench.served.capture().finish(&Bench::agent(), run).await
 }

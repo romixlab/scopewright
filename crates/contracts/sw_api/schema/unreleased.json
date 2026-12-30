@@ -30949,10 +30949,25 @@
         },
         "bytes": {
           "type": "string",
-          "description": "The bytes all of them take: the project gets smaller by at least so much. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+          "description": "The bytes their data takes in the project, all together. A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
           "x-quantity": "fixed",
           "x-unit": "B",
           "x-storage": "u64"
+        },
+        "frees_min": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A quantity of Byte, written as text with its unit: `5 B`, in whole B (stored as u64). Any unit and prefix that converts exactly is accepted too. A plain number is taken as B.",
+              "x-quantity": "fixed",
+              "x-unit": "B",
+              "x-storage": "u64"
+            }
+          ],
+          "description": "The bytes the project gets smaller by at least when they are deleted; none while that is refused."
         },
         "refused": {
           "anyOf": [

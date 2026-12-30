@@ -89,8 +89,10 @@ pub struct OffTimeline<'i> {
     pub files: MaxLen<RefVec<'i, OffFile<'i>>, OFF_FILES_MAX>,
     /// How many there are, those past `files` too.
     pub count: Count<Entry, u32>,
-    /// The bytes all of them take: the project gets smaller by at least so much.
+    /// The bytes their data takes in the project, all together.
     pub bytes: Count<Byte, u64>,
+    /// The bytes the project gets smaller by at least when they are deleted; none while that is refused.
+    pub frees_min: Option<Count<Byte, u64>>,
     /// Why they cannot be deleted now; none when they can.
     pub refused: Option<MaxLen<&'i str, OFF_WHY_MAX>>,
 }

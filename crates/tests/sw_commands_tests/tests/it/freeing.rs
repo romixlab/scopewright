@@ -5,6 +5,7 @@ use crate::bursts::ended;
 use crate::edits::comment;
 use crate::files::sound;
 use crate::import::samples_of;
+use crate::made::{append, finish, item, one, volts};
 use crate::onto::{layers, track_of};
 use crate::project::at as project_at;
 use crate::sound::path;
@@ -15,7 +16,8 @@ use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime};
 use sw_capture::{eventfull_store, project_file};
-use sw_commands::{Commands, Limits};
+use sw_capture_api::TrackKind;
+use sw_commands::{Commands, Limits, NextSteps};
 use sw_items::tape::TAPE_PATH;
 use sw_session_api::{
     Analyses as _, BurstsSettings, FreedOwned, History as _, JobStateOwned, OffListId, OffTimelineOwned, Project as _, ResultLane,
@@ -30,9 +32,9 @@ use ww_si::{Count, Nanos};
 /// The bytes of the samples of each long clip: 2^21 of 32 bits.
 const LONG: u64 = 4 << 21;
 
-/// Whether `freed` is about `told`: the new file repeats what its tracks are in each of its pieces, some hundred KB.
-fn about(freed: u64, told: u64) -> bool {
-    freed.abs_diff(told) < told / 10
+/// What the deletion of the files that `off` names is told to free at least.
+fn frees_min(off: &OffTimelineOwned) -> u64 {
+    off.frees_min.expect("nothing stands in the way").get()
 }
 
 fn seconds(at: i64) -> SessionTime {
@@ -71,6 +73,25 @@ fn again(bench: Bench) -> Bench {
     let Bench { commands, served, device, hub, root, .. } = bench;
     drop((commands, served, device, hub));
     Bench::on_files_again(root, [7; 16], WALL_ZERO, Limits::default())
+}
+
+/// The project at `file` in the app of `bench` started again.
+async fn open_again(bench: Bench, file: &Path) -> Bench {
+    let bench = again(bench);
+    bench.served.session().open(&Bench::person(), project_at(file)).await.expect("it opens");
+    bench
+}
+
+/// What the person undoes and does again next.
+fn next(bench: &Bench) -> NextSteps {
+    bench.commands.next_steps(bench.commands.focused())
+}
+
+/// Deletes the files off the timeline of `bench`.
+async fn delete_all(bench: &Bench) {
+    let (session, cx) = (bench.served.session(), Bench::person());
+    let seen = session.project().off_timeline(&cx).await.expect("told").list;
+    session.project().delete_off_timeline(&cx, seen).await.expect("deleted");
 }
 
 impl Project {
@@ -118,7 +139,9 @@ impl Project {
 
     /// Why the deletion is refused: what the page is told and what the command answers.
     async fn refused(&self) -> String {
-        let told = self.off().await.refused.expect("refused").as_str().to_owned();
+        let off = self.off().await;
+        assert_eq!(off.frees_min, None, "nothing is freed while it is refused");
+        let told = off.refused.expect("refused").as_str().to_owned();
         let answer = self.delete().await.expect_err("refused").to_string();
         assert!(answer.contains(&told), "the same reason: {told} / {answer}");
         told
@@ -163,6 +186,7 @@ async fn the_project_gets_smaller_by_what_was_told_and_shows_the_same() {
     assert!(told.files.iter().all(|file| file.comes_back), "an undo or a redo shows each");
     assert_eq!(told.count.get(), 2);
     assert!(told.bytes.get() > 2 * LONG, "their samples and more: {told:?}");
+    assert!(frees_min(&told) > 2 * LONG, "all of it: {told:?}");
     assert_eq!(content(&project.bench, project.stays).await, before, "asking changes nothing");
 
     project.bench.served.session().project().save(&Bench::person()).await.expect("saved");
@@ -170,8 +194,9 @@ async fn the_project_gets_smaller_by_what_was_told_and_shows_the_same() {
     let freed = project.delete().await.expect("deleted");
     assert_eq!(freed.files.get(), 2);
     let smaller = size - project_file::bytes(&project.file);
-    assert!(about(smaller, told.bytes.get()), "{smaller} on the disk, told {told:?}");
-    assert!(about(freed.bytes.get(), smaller), "{freed:?}, {smaller} on the disk");
+    assert!(freed.bytes.get() >= frees_min(&told), "{freed:?}, told {told:?}");
+    // the deletion saves first, which may write a little more
+    assert!(smaller >= 2 * LONG && smaller <= freed.bytes.get(), "{freed:?}, {smaller} on the disk");
     assert_eq!(content(&project.bench, project.stays).await, before);
 
     let left = project.off().await;
@@ -214,8 +239,7 @@ async fn a_crash_at_any_step_leaves_a_whole_project() {
 /// Measures what deletions free in a project saved from RAM, which lies in pieces of 1 MiB: beside a sound of each size
 /// that stays, a file of 4 MiB is imported, removed and deleted, three times. The numbers are printed.
 ///
-/// The rewrite keeps the pieces and repeats every definition in each, so beside a large sound the first deletion makes the
-/// file up to 2 % larger.
+/// The rewrite joins small pieces, so a deletion may free more than it was told to.
 #[tokio::test(start_paused = true)]
 async fn what_deletions_free_beside_sounds_that_stay() {
     const OFF: u64 = 1 << 20;
@@ -234,7 +258,7 @@ async fn what_deletions_free_beside_sounds_that_stay() {
             session.tapes().remove_file_run(&cx, off.run).await.expect("removed");
             session.project().save(&cx).await.expect("saved");
             let off = session.project().off_timeline(&cx).await.expect("told");
-            let told = off.bytes.get();
+            let told = frees_min(&off);
             let before = project_file::bytes(&file);
             let freed = session.project().delete_off_timeline(&cx, off.list).await.expect("deleted").bytes.get();
             let after = project_file::bytes(&file);
@@ -243,7 +267,8 @@ async fn what_deletions_free_beside_sounds_that_stay() {
                 stays * 4
             );
             assert!(told > OFF * 4, "its samples and more: {told}");
-            assert!(after < before + before / 50, "{after} after {before}");
+            assert!(freed >= told, "freed {freed}, told {told}");
+            assert!(after + told <= before, "{after} after {before}, told {told}");
         }
     }
 }
@@ -263,6 +288,68 @@ async fn a_file_on_a_removed_tape_is_deleted_too() {
     let gone: Vec<_> = told.files.iter().filter(|file| !file.comes_back).collect();
     assert_eq!((told.count.get(), gone.len()), (3, 1), "{told:?}");
     assert_eq!(project.delete().await.expect("deleted").files.get(), 3);
+}
+
+/// The steps of a deleted file can never be made again. A save ends the undo of what was before it until the project is
+/// opened again; from then on they are stepped over and named.
+#[tokio::test(start_paused = true)]
+async fn undo_and_redo_step_over_a_deleted_file() {
+    let bench = Bench::on_files();
+    let cx = Bench::person();
+    let file = bench.root.path().join("undone.wwt");
+    bench.served.session().project().save_as(&cx, project_at(&file)).await.expect("saved");
+    let bench = open_again(bench, &file).await;
+    comment(&bench, &cx, "before the file").await;
+    let removed = sound(&bench, &noise(&bench, "removed.wav", 2), Some(seconds(10))).await;
+    bench.served.session().tapes().remove_file_run(&cx, removed.run).await.expect("removed");
+    let undo = next(&bench).undo.expect("the removal");
+    assert!(undo.over.is_empty(), "{undo:?}");
+    assert_ne!(undo.edit.did, "add a comment");
+
+    delete_all(&bench).await;
+    let bench = open_again(bench, &file).await;
+    let undo = next(&bench).undo.expect("the comment");
+    assert_eq!(undo.edit.did, "add a comment");
+    assert_eq!(undo.over.len(), 2, "the import and the removal: {undo:?}");
+    bench.served.session().history().undo(&cx).await.expect("the comment");
+    assert_eq!(next(&bench).undo, None, "nothing is left to undo");
+    assert_eq!(next(&bench).redo.expect("the comment again").edit.did, "add a comment");
+    bench.served.session().history().redo(&cx).await.expect("the comment again");
+
+    // an import undone, then deleted: its redo is lost
+    sound(&bench, &noise(&bench, "undone.wav", 3), Some(seconds(20))).await;
+    bench.served.session().history().undo(&cx).await.expect("undone");
+    assert!(next(&bench).redo.is_some(), "the import again");
+    delete_all(&bench).await;
+    let bench = open_again(bench, &file).await;
+    assert_eq!(next(&bench).redo, None);
+    assert_eq!(next(&bench).undo.expect("the comment").edit.did, "add a comment");
+}
+
+/// A track that an undo took back is no file: it is neither listed nor deleted.
+#[tokio::test(start_paused = true)]
+async fn an_undone_track_stays() {
+    let project = Project::new().await;
+    project.bench.agent_to_front().await;
+    let made = one(&project.bench, TrackKind::Points).await;
+    append(&project.bench, made, vec![item(1, volts(1.0))]).await.expect("open");
+    finish(&project.bench, made).await.expect("its maker finishes it");
+    let digest = |bench: &Bench| {
+        let run = bench.commands.captures().store().read_run(made.run).expect("read");
+        run.track_digest(made.track).expect("read")
+    };
+    let before = digest(&project.bench);
+    let session = project.bench.served.session();
+    session.history().undo(&Bench::agent()).await.expect("the agent's own entry");
+    assert_eq!(project.off().await.count.get(), 2, "the files alone");
+    assert_eq!(project.delete().await.expect("deleted").files.get(), 2);
+    let run = |bench: &Bench| bench.commands.captures().store().project().state().runs[&made.run].clone();
+    assert!(run(&project.bench).hidden && !run(&project.bench).removed, "it keeps its bytes");
+    let Project { bench, file, .. } = project;
+    let bench = open_again(bench, &file).await;
+    let captures = bench.commands.captures();
+    captures.store().restore_run(made.run).expect("it can be shown again");
+    assert_eq!(digest(&bench), before);
 }
 
 #[tokio::test(start_paused = true)]

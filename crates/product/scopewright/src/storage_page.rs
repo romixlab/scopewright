@@ -139,7 +139,7 @@ impl StoragePage {
         let count = found.count.get();
         let total = match count {
             0 => "No files lie there.".to_owned(),
-            _ => format!("{}: deleting them frees at least {}.", files_text(count), bytes_text(found.bytes.get())),
+            _ => total_text(found),
         };
         Tip::new("Files taken off the timeline")
             .text("The bytes their data takes in the project")
@@ -241,6 +241,16 @@ fn deleted_text(freed: &FreedOwned) -> String {
     match &freed.untidied {
         None => came_to,
         Some(why) => format!("{came_to} The project could not be tidied after that: {}. Save it again.", why.as_str()),
+    }
+}
+
+/// How many files `found` names, what they take, and what deleting them frees at least where that is known.
+fn total_text(found: &OffTimelineOwned) -> String {
+    let files = files_text(found.count.get());
+    let take = bytes_text(found.bytes.get());
+    match found.frees_min {
+        Some(min) => format!("{files}, {take}. Deleting them frees at least {}.", bytes_text(min.get())),
+        None => format!("{files}, {take}."),
     }
 }
 

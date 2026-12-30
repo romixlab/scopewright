@@ -9,7 +9,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - The Settings page "Storage" lists files taken off the timeline and deletes them for good, after one question (FILE-24).
-- `session.project.off_timeline` tells what such files take; `session.project.delete_off_timeline` deletes them and makes the project smaller (FILE-24).
+- `session.project.off_timeline` tells what such files take and free; `session.project.delete_off_timeline` deletes them and makes the project smaller (FILE-24).
 - One undo takes an imported sound file and what came with it off the timeline; redo brings it back (FILE-2).
 - Undo brings back the recordings that a wider file replaced on its track (FILE-10).
 - A `.raw` or `.pcm` file goes in through the data import, by its rate, channels and number format (FILE-23).

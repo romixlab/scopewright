@@ -81,7 +81,7 @@ fn the_page_names_the_files_and_deletes_them_after_one_question() {
     h.get_by_label_contains("Saved ").click();
     until(&mut h, "the files", |h| h.query_by_label("rain on the roof.wav").is_some());
     h.get_by_label("door.wav");
-    h.get_by_label_contains("2 files: deleting them frees at least ");
+    until(&mut h, "what it frees", |h| h.query_by_label_contains(". Deleting them frees at least ").is_some());
     until(&mut h, "the button", |h| !is_off(h));
     h.run_steps(4);
     crate::picture::picture(&mut h, "storage_page");
