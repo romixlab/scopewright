@@ -267,7 +267,6 @@ impl RunHost {
 
     /// Gives the next of `left` steps its share of the time until `end`: one that never answers does not keep the others from
     /// going out.
-    // spirit-level: allow(exact-units-plain-number) a divisor counted down from the length of a list, used for nothing else
     pub(crate) fn gives_share(&self, end: SessionTime, left: usize) {
         let now = self.time.now().raw();
         let left = i64::try_from(left).unwrap_or(i64::MAX).max(1);
