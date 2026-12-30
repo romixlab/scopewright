@@ -1,20 +1,24 @@
 //! The requests the view makes of a device: by its role, through the session's `devices` mount, so each passes the
 //! gate as any command does. A slot of a device is reached the same way, by `<role>.<slot>` (DEV-40).
+//!
+//! A path means something only in the API it was read from. So a request takes a [Target], made from the [TaggedApi] that
+//! [reach] gave: with another API in the slot by then, nothing is done and the error says so ([DeviceError::is_changed]).
 
 use crate::slots::Loaded;
 use core::fmt;
 use futures_lite::StreamExt as _;
-use std::sync::Arc;
+use sw_api::DeviceChanged;
 use wire_weaver::by_path::{PathAnswer, PathOp};
 use wire_weaver::call::{Error, ItemStream};
 use wire_weaver::observe::{Observation, ObserveProperty};
 use wire_weaver::prelude::DeserializeShrinkWrapOwned as _;
-use wire_weaver::ww_api::mount::{MountNameOwned, MountPresenceOwned};
+use wire_weaver::ww_api::mount::{ApiTag, MountNameOwned, MountPresenceOwned};
 use wire_weaver::ww_api::prelude::MaxLen;
 use wire_weaver::{CallContext, ValidIndicesOwned};
-use ww_self::ApiBundleOwned;
 use ww_si::Index;
 use ww_si::units::Item;
+
+pub use wire_weaver::slot::TaggedApi;
 
 /// The command API the view calls: the session's root behind its gate, on the connection of the view's window.
 pub type Api = sw_api::Caller;
@@ -32,8 +36,8 @@ pub enum Reached {
     Up {
         /// Its API's crate and version: "portwright_api 0.3.1".
         api: String,
-        /// Its API's model, `None` when the device answers no introspection.
-        model: Option<Arc<ApiBundleOwned>>,
+        /// Its API's model with the tag its requests carry, `None` when the device answers no introspection.
+        model: Option<TaggedApi>,
     },
 }
 
@@ -44,11 +48,14 @@ pub struct Target {
     pub role: String,
     /// The API the request is for, of a slot: with another one loaded there now, or none, nothing is sent.
     pub loaded: Option<Loaded>,
+    /// The tag of the API whose model the request's path was read from; `None` for an API without a hash.
+    pub tag: Option<ApiTag>,
 }
 
-impl From<String> for Target {
-    fn from(role: String) -> Self {
-        Self { role, loaded: None }
+impl Target {
+    /// The device of `role`, for paths read from the model of `api`.
+    pub fn new(role: impl Into<String>, api: &TaggedApi) -> Self {
+        Self { role: role.into(), loaded: None, tag: api.tag }
     }
 }
 
@@ -61,8 +68,8 @@ pub enum Held {
     Loaded {
         /// Which one.
         loaded: Loaded,
-        /// Its model, `None` when the device answers no introspection of it.
-        model: Option<Arc<ApiBundleOwned>>,
+        /// Its model with the tag its requests carry, `None` when the device answers no introspection of it.
+        model: Option<TaggedApi>,
     },
 }
 
@@ -90,6 +97,18 @@ impl fmt::Display for DeviceError {
     }
 }
 
+impl DeviceError {
+    /// Whether the device has another API now than the one the request was built for: nothing was done, and the model is
+    /// to be read anew before the next request.
+    pub fn is_changed(&self) -> bool {
+        match self {
+            Self::Gone(_) => true,
+            Self::Call(error) => DeviceChanged::is_in(error),
+            Self::NoSlot(_) | Self::Indices(_) => false,
+        }
+    }
+}
+
 impl std::error::Error for DeviceError {
     fn source(&self) -> Option<&(dyn std::error::Error + 'static)> {
         match self {
@@ -102,7 +121,7 @@ impl std::error::Error for DeviceError {
 
 impl From<Error> for DeviceError {
     fn from(error: Error) -> Self {
-        Self::Call(error)
+        Self::Call(DeviceChanged::told(error))
     }
 }
 
@@ -130,7 +149,7 @@ pub async fn reach(api: Api, role: String) -> Result<Reached, DeviceError> {
     };
     let v = &version.version;
     let named = format!("{} {}.{}.{}", version.crate_id, v.major.0, v.minor.0, v.patch.0);
-    Ok(Reached::Up { api: named, model: slot.api(&cx).await? })
+    Ok(Reached::Up { api: named, model: slot.api_with_tag(&cx).await? })
 }
 
 /// Follows the slot of a device at `role`, `<role>.<slot>`: what it holds now, then each change.
@@ -156,7 +175,7 @@ async fn held(api: &Api, index: Index<Item, u32>, presence: &MountPresenceOwned)
     };
     let cx = api.cx();
     let slot = api.devices(&cx, index.get()).await?;
-    let model = slot.api(&cx).await?;
+    let model = slot.api_with_tag(&cx).await?;
     // changed since: the model may be of another API, and the next change tells of it
     let is_same = Loaded::of(&slot.presence(&cx).await?).as_ref() == Some(&loaded);
     Ok(if is_same { Held::Loaded { loaded, model } } else { Held::Empty })
@@ -166,10 +185,10 @@ async fn held(api: &Api, index: Index<Item, u32>, presence: &MountPresenceOwned)
 ///
 /// # Errors
 ///
-/// [DeviceError] when no device was connected under the role, the slot has another API than the one the request is for,
-/// the gate refuses or the device answers an error.
-pub async fn request(api: Api, to: impl Into<Target>, path: Vec<u32>, op: PathOp) -> Result<PathAnswer, DeviceError> {
-    let Target { role, loaded } = to.into();
+/// [DeviceError] when no device was connected under the role, the device or its slot has another API than the one the
+/// request is for, the gate refuses or the device answers an error.
+pub async fn request(api: Api, to: Target, path: Vec<u32>, op: PathOp) -> Result<PathAnswer, DeviceError> {
+    let Target { role, loaded, tag } = to;
     let cx = api.cx();
     let index = slot_of(&api, &cx, &role).await?.ok_or(DeviceError::NoSlot(role))?;
     let slot = api.devices(&cx, index).await?;
@@ -178,7 +197,27 @@ pub async fn request(api: Api, to: impl Into<Target>, path: Vec<u32>, op: PathOp
     {
         return Err(DeviceError::Gone(loaded.to_string()));
     }
-    Ok(slot.request(&cx, &path, op).await?)
+    // without a tag the slot is told of none, and refuses the request unless its API has none either
+    let slot = match tag {
+        Some(tag) => slot.for_tag(tag),
+        None => slot,
+    };
+    Ok(told(slot.request(&cx, &path, op).await?))
+}
+
+/// `answer`, its stream ending with a plain sentence when another API came into the slot.
+fn told(answer: PathAnswer) -> PathAnswer {
+    match answer {
+        PathAnswer::Stream { opened, items } => PathAnswer::Stream {
+            opened,
+            items: items.map(|item| item.map_err(DeviceChanged::told)).boxed(),
+        },
+        PathAnswer::Positioned { opened, items } => PathAnswer::Positioned {
+            opened,
+            items: items.map(|item| item.map_err(DeviceChanged::told)).boxed(),
+        },
+        PathAnswer::Bytes(_) | PathAnswer::Observed(_) => answer,
+    }
 }
 
 /// Observes `properties`, each by its index in the trait level at `level` (`[]` for the root), of what `to` names:
@@ -190,7 +229,7 @@ pub async fn request(api: Api, to: impl Into<Target>, path: Vec<u32>, op: PathOp
 /// As [request]. A property the device does not let be observed is no error: it is in [Observation::refused].
 pub async fn observe(
     api: Api,
-    to: impl Into<Target>,
+    to: Target,
     level: Vec<u32>,
     properties: Vec<ObserveProperty>,
 ) -> Result<Observation, DeviceError> {
@@ -203,7 +242,7 @@ pub async fn observe(
 /// # Errors
 ///
 /// As [request], and [DeviceError::Indices] for an answer that is no list of indices.
-pub async fn indices(api: Api, to: impl Into<Target>, path: Vec<u32>) -> Result<Vec<u32>, DeviceError> {
+pub async fn indices(api: Api, to: Target, path: Vec<u32>) -> Result<Vec<u32>, DeviceError> {
     let bytes = request(api, to, path, PathOp::Read).await?.into_bytes()?;
     let valid = ValidIndicesOwned::from_ww_bytes_owned(&bytes).map_err(DeviceError::Indices)?;
     let mut listed: Vec<u32> = valid.iter().take(INDICES_MAX).collect();

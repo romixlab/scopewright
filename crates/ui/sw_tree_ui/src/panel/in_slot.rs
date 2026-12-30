@@ -3,11 +3,10 @@
 use super::TreePanel;
 use crate::due::Due;
 use crate::question::Guard;
-use std::sync::Arc;
 use sw_panels::Api;
 use sw_tree::Reached;
+use sw_tree::device::TaggedApi;
 use sw_tree::slots::Loaded;
-use ww_self::ApiBundleOwned;
 
 /// Why a control of a module that left its slot does nothing.
 const GONE: &str = "The module it belongs to is no longer in its slot of the device.";
@@ -39,12 +38,12 @@ impl TreePanel {
 
     /// Why what was under way in the slot ended, until the person asks for something again; else what failed last.
     pub(crate) fn ended(&self) -> Option<&str> {
-        self.in_slot.as_ref()?.ended.as_deref().or(self.failed.as_deref())
+        self.in_slot.as_ref()?.ended.as_deref().or(self.renewal.told()).or(self.failed.as_deref())
     }
 
     /// The slot holds `loaded` with `model` now. The one it held before, back again, has its places as they were; for
     /// another one the view forgets them, so nothing of the old one is ever sent to it.
-    pub(crate) fn load(&mut self, loaded: Loaded, model: Option<Arc<ApiBundleOwned>>) {
+    pub(crate) fn load(&mut self, loaded: Loaded, model: Option<TaggedApi>) {
         let before = self.loaded().cloned();
         if let Some(before) = before.filter(|before| *before != loaded) {
             if !self.places.is_gone() {
@@ -67,6 +66,16 @@ impl TreePanel {
         let why = format!("{loaded} is no longer in its slot of the device");
         self.end(&why);
         self.places.leave(GONE);
+    }
+
+    /// Whether its slot is to be asked anew what is loaded, told once: a request found another API there.
+    pub(crate) fn takes_renewal(&mut self) -> bool {
+        let is_due = self.renewal.is_due();
+        if is_due {
+            self.reached = None;
+            self.renewal.reads();
+        }
+        is_due
     }
 
     /// Ends what is under way in the slot for `why`: the streams, the open questions, and what waits. A call on its way

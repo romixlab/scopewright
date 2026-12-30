@@ -2,7 +2,6 @@
 //! through the session's commands, so it passes the gate as an agent's would.
 
 use crate::state::Refused;
-use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, RoleOwned, SourceRefOwned};
 use sw_api::sw_data_api::{Data as _, DataError, NewPartOwned, PART_BYTES_MAX, PartContentOwned, PartWanted, PathError};
@@ -11,13 +10,12 @@ use sw_i2c::bench::{BusFile, FILE_MAX};
 use sw_i2c::control::{BusAnswer, BusRequest};
 use sw_regmap::ChipMap;
 use sw_tree::Path;
-use sw_tree::device::{self, DeviceError, Reached};
+use sw_tree::device::{self, DeviceError, Reached, TaggedApi, Target};
 use wire_weaver::by_path::PathOp;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
 use ww_api::ww_error::CommonErrorOwned;
 use ww_i2c::I2cLinesState;
-use ww_self::ApiBundleOwned;
 use ww_si::Bytes;
 
 /// Most pages of a register map: a map of 4,096 registers has fewer.
@@ -29,7 +27,8 @@ pub(crate) struct Line {
     pub(crate) role: String,
     /// The device's API and version: "portwright_api 0.3.1".
     pub(crate) device: String,
-    model: Arc<ApiBundleOwned>,
+    /// The device's model and the tag its requests carry.
+    tagged: TaggedApi,
     path: Vec<u32>,
 }
 
@@ -40,17 +39,20 @@ pub struct Refusal {
     pub state: Option<Refused>,
     /// Why, in words.
     pub text: String,
+    /// The device has another API than the one the bus was found in: nothing was done, and the bus is found anew.
+    pub(crate) is_changed: bool,
 }
 
 impl Refusal {
     /// A refusal that says nothing of the bus's state.
     pub(crate) fn plain(text: impl ToString) -> Self {
-        Self { state: None, text: text.to_string() }
+        Self { state: None, text: text.to_string(), is_changed: false }
     }
 }
 
 impl From<DeviceError> for Refusal {
     fn from(why: DeviceError) -> Self {
+        let is_changed = why.is_changed();
         let common = match &why {
             DeviceError::Call(error) => error.common_error(),
             DeviceError::NoSlot(_) | DeviceError::Gone(_) | DeviceError::Indices(_) => None,
@@ -62,7 +64,7 @@ impl From<DeviceError> for Refusal {
             CommonErrorOwned::NoPower { .. } => Some(Refused::NoLevel),
             _ => None,
         });
-        Self { state, text }
+        Self { state, text, is_changed }
     }
 }
 
@@ -94,13 +96,13 @@ pub(crate) async fn load(api: Caller, role: String, bus: String, file: String) -
 
 async fn line(api: Caller, role: String, bus: &str) -> Result<(Line, Option<I2cLinesState>), String> {
     source(&role, bus)?;
-    let (model, device) = match device::reach(api.clone(), role.clone()).await.map_err(|e| e.to_string())? {
+    let (tagged, device) = match device::reach(api.clone(), role.clone()).await.map_err(|e| e.to_string())? {
         Reached::Absent => return Err(format!("No device is connected as {role}")),
         Reached::Up { model: None, .. } => return Err("The device answers no introspection of its API".to_owned()),
-        Reached::Up { model: Some(model), api } => (model, api),
+        Reached::Up { model: Some(tagged), api } => (tagged, api),
     };
-    let path = Path::parse(bus, &model).map_err(|e| format!("{bus}: {e}"))?.wire();
-    let line = Line { role, device, model, path };
+    let path = Path::parse(bus, &tagged.model).map_err(|e| format!("{bus}: {e}"))?.wire();
+    let line = Line { role, device, tagged, path };
     if line.path_of(&BusRequest::Scan).is_none() {
         return Err(format!("{bus} is no I2C bus"));
     }
@@ -110,7 +112,7 @@ async fn line(api: Caller, role: String, bus: &str) -> Result<(Line, Option<I2cL
 
 impl Line {
     fn path_of(&self, request: &BusRequest) -> Option<Vec<u32>> {
-        sw_i2c::named_path(&self.model, &self.path, request.method())
+        sw_i2c::named_path(&self.tagged.model, &self.path, request.method())
     }
 }
 
@@ -131,7 +133,8 @@ pub(crate) async fn send(api: Caller, line: Line, request: BusRequest) -> (Resul
 async fn call(api: Caller, line: &Line, request: &BusRequest) -> Result<BusAnswer, Refusal> {
     let path = line.path_of(request).ok_or_else(|| Refusal::plain("the bus has no such call"))?;
     let args = request.args().map_err(Refusal::plain)?;
-    let answer = device::request(api, line.role.clone(), path, PathOp::Call(args)).await?;
+    let to = Target::new(line.role.as_str(), &line.tagged);
+    let answer = device::request(api, to, path, PathOp::Call(args)).await?;
     let bytes = answer.into_bytes().map_err(DeviceError::Call)?;
     request.answer(&bytes).map_err(Refusal::plain)
 }

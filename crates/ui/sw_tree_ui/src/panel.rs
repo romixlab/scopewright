@@ -2,8 +2,10 @@
 //! its API's tree, and sends what the tree asks for; never blocks.
 
 mod in_slot;
+mod renewal;
 
 use self::in_slot::InSlot;
+use self::renewal::Renewal;
 use crate::dedicated::{self, Walked};
 use crate::due::Due;
 use crate::folding;
@@ -18,12 +20,13 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Caller;
 use sw_panels::{Api, Failed};
-use sw_tree::device::Target;
+use sw_tree::device::{TaggedApi, Target};
 use sw_tree::slots::DeviceSlots;
 use sw_tree::{Flow, Path, Reached, Watch};
 use ve_basics::calls::im_promise::{Failure, Follow, Spec};
 use ve_basics::calls::{Feed, Full};
 use ve_theme::{Tip, Tone, UiExt as _};
+use wire_weaver::ww_api::mount::ApiTag;
 use ww_self::ApiBundleOwned;
 use ww_si::Millis;
 
@@ -39,7 +42,7 @@ pub struct TreePanel {
     feed: Feed<Done, Failed, Due>,
     reached: Option<Result<Reached, String>>,
     /// The API the device served when last connected: the places belong to it, kept while the device is away.
-    served: Option<String>,
+    served: Option<(String, Option<ApiTag>)>,
     places: Places,
     lives: Lives,
     /// The ticket of the last request sent; 0 is never one.
@@ -52,6 +55,8 @@ pub struct TreePanel {
     sent: bool,
     /// What the last action that failed came to, shown until the next one succeeds.
     failed: Option<String>,
+    /// Whether the API it shows is to be read anew.
+    renewal: Renewal,
     /// The caller of its own that asks the person's questions; it leaves with the view, withdrawing them.
     asking: Option<sw_panels::Asking>,
     /// Whether calls ask, and the policy.
@@ -96,6 +101,7 @@ impl TreePanel {
             walking: false,
             sent: false,
             failed: None,
+            renewal: Renewal::None,
             asking: None,
             guard: Guard {
                 cannot_ask: Some("it has no caller of its own that asks".to_owned()),
@@ -120,14 +126,18 @@ impl TreePanel {
     /// The model of the API it shows.
     pub(crate) fn model(&self) -> Option<Arc<ApiBundleOwned>> {
         match &self.reached {
-            Some(Ok(Reached::Up { model, .. })) => model.clone(),
+            Some(Ok(Reached::Up { model: Some(api), .. })) => Some(api.model.clone()),
             _ => None,
         }
     }
 
     /// What its requests are for: the device, or the one API its places belong to in the slot.
     fn target(&self) -> Target {
-        Target { role: self.role.clone(), loaded: self.loaded().cloned() }
+        let tag = match &self.reached {
+            Some(Ok(Reached::Up { model: Some(TaggedApi { tag, .. }), .. })) => *tag,
+            _ => None,
+        };
+        Target { role: self.role.clone(), loaded: self.loaded().cloned(), tag }
     }
 
     /// Takes what the parts of one view share: the policy, and how many streams the `others` watch.
@@ -166,6 +176,7 @@ impl TreePanel {
             self.lost();
         }
         self.lives.poll(ctx, &mut self.places);
+        self.renew(ctx);
         self.read_asked(ctx);
         self.slots.update(ctx, &self.guard, self.lives.len());
         if self.in_slot.is_none() {
@@ -179,6 +190,9 @@ impl TreePanel {
         self.update(ui.ctx());
         if let Some(failed) = &self.failed {
             ve_theme::props::notice(ui, Tone::Crit, failed.as_str());
+        }
+        if let Some(why) = self.renewal.told() {
+            ve_theme::props::notice(ui, Tone::Warn, why);
         }
         let Some((named, model)) = self.reached(ui) else { return };
         let walking = self.walking;
@@ -255,7 +269,7 @@ impl TreePanel {
                 ve_theme::props::notice(ui, Tone::Crit, "The device answers no introspection of its API.");
                 ve_theme::props::notice(ui, Tone::Crit, "Probably the device has introspect disabled?");
             }
-            Some(Ok(Reached::Up { api, model: Some(model) })) => return Some((api.clone(), model.clone())),
+            Some(Ok(Reached::Up { api, model: Some(model) })) => return Some((api.clone(), model.model.clone())),
         }
         None
     }
@@ -301,9 +315,13 @@ impl TreePanel {
         }
     }
 
-    /// Takes back what a slot says of its last module once the person asks the one there now for something.
+    /// Takes back what the view says of the last API, and a slot of its last module, once the person asks the one there now for something.
     fn goes_on(&mut self, ask: &Ask) {
-        if let (Ask::Request { .. } | Ask::Watch { .. } | Ask::Observe(_), Some(slot)) = (ask, &mut self.in_slot) {
+        if !matches!(ask, Ask::Request { .. } | Ask::Watch { .. } | Ask::Observe(_)) {
+            return;
+        }
+        self.renewal.goes_on();
+        if let Some(slot) = &mut self.in_slot {
             slot.ended = None;
         }
     }
@@ -469,9 +487,11 @@ impl TreePanel {
             // of an API whose places are forgotten: the path may be another array now
             Done::Indices { ticket, .. } if ticket <= self.forgotten => {}
             Done::Indices { path, result, .. } => {
+                let result = result.map_err(|refusal| self.why(refusal));
                 self.places.entry(&path).indices = Some(result.map_or_else(Indices::Failed, Indices::Known));
             }
             Done::Answer { path, ticket, answer } => {
+                let answer = answer.unwrap_or_else(|refusal| Answer::Failed(self.why(refusal)));
                 let place = self.places.entry(&path);
                 if let Some(last) = place.last.as_mut().filter(|last| last.ticket == ticket) {
                     last.answer = answer;
@@ -480,9 +500,9 @@ impl TreePanel {
             Done::Views(result) | Done::Connected(result) | Done::Given(result) => self.failed = result.err(),
             Done::Asked(Ok((open, policy))) => {
                 self.guard.policy = Some(policy);
-                if let Some(Ok(Reached::Up { model: Some(model), .. })) = &self.reached {
+                if let Some(Ok(Reached::Up { model: Some(api), .. })) = &self.reached {
                     let role = &self.role;
-                    let named = |path: &Path| path.named(model).ok().map(|named| format!("devices.{role}.{named}"));
+                    let named = |path: &Path| path.named(&api.model).ok().map(|named| format!("devices.{role}.{named}"));
                     question::place(&mut self.places, &open, named);
                 }
             }
@@ -498,13 +518,14 @@ impl TreePanel {
             Err(why) => (Err(why), DeviceSlots::default()),
         };
         match &reached {
-            Ok(Reached::Up { api, .. }) => {
-                if self.served.as_ref().is_some_and(|served| served != api) {
+            Ok(Reached::Up { api, model }) => {
+                let now = (api.clone(), model.as_ref().and_then(|api| api.tag));
+                if self.served.as_ref().is_some_and(|served| renewal::is_other(served, &now)) {
                     self.lives.clear(&mut self.places);
                     self.forget();
                     self.slots = Slots::default();
                 }
-                self.served = Some(api.clone());
+                self.served = Some(now);
                 self.slots.arrange((&self.api, &self.role), &self.guard, slots);
             }
             Ok(Reached::Absent) | Err(_) => {

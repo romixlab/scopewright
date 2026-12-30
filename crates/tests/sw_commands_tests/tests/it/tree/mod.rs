@@ -13,6 +13,7 @@ use sw_devices::FakeHub;
 use sw_fake_device::FakePortwright;
 use sw_session_host::{Clock as _, SystemClock, Threads};
 use sw_tree::Api;
+use sw_tree::device::Target;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::ByPath as _;
 use wire_weaver::ww_api::prelude::MaxLen;
@@ -24,6 +25,11 @@ const ROLE: &str = "portwright0";
 /// The model of the fake device's API.
 fn model() -> Arc<ApiBundleOwned> {
     FakePortwright::new().api().expect("the fake device has a model")
+}
+
+/// What is asked under `role`; the fake Portwright's API has no hash, so no tag.
+fn target(role: &str) -> Target {
+    Target { role: role.to_owned(), loaded: None, tag: None }
 }
 
 /// A session of the person with one fake Portwright found, connected under [ROLE] when `connected`; the device too.

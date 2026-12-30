@@ -6,13 +6,12 @@ use eventfull_audio_in::{
     ClockReadingOwned, CountersOwned, Format, LevelsOwned, NOTICES_MAX, NoticeOwned, Period, ProbeOwned, Probed, RefusalOwned, SetupOwned,
     StateOwned, TakeOwned,
 };
-use std::sync::Arc;
 use sw_api::Caller;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_devices_api::SOUND_KEY_PREFIX;
 use sw_api::sw_session_api::SourceTakesOwned;
 use sw_tree::Path;
-use sw_tree::device::{self, Reached};
+use sw_tree::device::{self, Reached, TaggedApi, Target};
 use wire_weaver::by_path::{PathAnswer, PathOp, Written};
 use ww_api::prelude::{DeserializeShrinkWrapOwned, MaxLen};
 use ww_self::ApiBundleOwned;
@@ -126,19 +125,19 @@ pub async fn readings(api: Caller, role: String) -> Result<Option<Readings>, Str
 }
 
 /// When and why the card of `role` was probed last; `None` from a card whose API does not tell.
-async fn probed_of(api: &Caller, role: &str, model: &ApiBundleOwned) -> Result<Option<Probed>, String> {
-    if at(model, "probed").is_err() {
+async fn probed_of(api: &Caller, role: &str, card: &TaggedApi) -> Result<Option<Probed>, String> {
+    if at(&card.model, "probed").is_err() {
         return Ok(None);
     }
-    answered::<Option<Probed>>(api, role, model, "probed").await
+    answered::<Option<Probed>>(api, role, card, "probed").await
 }
 
 /// The take the card of `role` serves; `None` from a card whose API has none.
-pub(crate) async fn take_of(api: &Caller, role: &str, model: &ApiBundleOwned) -> Result<Option<TakeOwned>, String> {
-    if at(model, "take").is_err() {
+pub(crate) async fn take_of(api: &Caller, role: &str, card: &TaggedApi) -> Result<Option<TakeOwned>, String> {
+    if at(&card.model, "take").is_err() {
         return Ok(None);
     }
-    answered::<Option<TakeOwned>>(api, role, model, "take").await
+    answered::<Option<TakeOwned>>(api, role, card, "take").await
 }
 
 /// Whether the session's own process serves the device of `role`: a sound endpoint of its PC, not a device another
@@ -167,8 +166,8 @@ async fn takes_of(api: &Caller, role: &str) -> Option<SourceTakesOwned> {
     sources.into_iter().find(|info| samples(&info.source))?.takes
 }
 
-/// The model of the API of the card of `role`; `None` when no device is connected.
-pub(crate) async fn model(api: &Caller, role: &str) -> Result<Option<Arc<ApiBundleOwned>>, String> {
+/// The model of the API of the card of `role` with the tag its requests carry; `None` when no device is connected.
+pub(crate) async fn model(api: &Caller, role: &str) -> Result<Option<TaggedApi>, String> {
     match device::reach(api.clone(), role.to_owned()).await.map_err(|e| e.to_string())? {
         Reached::Absent => Ok(None),
         Reached::Up { model: None, .. } => Err("the device answers no introspection of its API".to_owned()),
@@ -185,25 +184,25 @@ pub(crate) fn at(model: &ApiBundleOwned, name: &str) -> Result<Vec<u32>, String>
 pub(crate) async fn answered<T: DeserializeShrinkWrapOwned>(
     api: &Caller,
     role: &str,
-    model: &ApiBundleOwned,
+    card: &TaggedApi,
     name: &str,
 ) -> Result<T, String> {
-    answer(&request(api, role, model, name, PathOp::Call(Vec::new())).await?)
+    answer(&request(api, role, card, name, PathOp::Call(Vec::new())).await?)
 }
 
 /// Reads the property `name` of the card of `role`.
-async fn property<T: DeserializeShrinkWrapOwned>(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str) -> Result<T, String> {
-    decode(&request(api, role, model, name, PathOp::Read).await?)
+async fn property<T: DeserializeShrinkWrapOwned>(api: &Caller, role: &str, card: &TaggedApi, name: &str) -> Result<T, String> {
+    decode(&request(api, role, card, name, PathOp::Read).await?)
 }
 
 /// Sends `op` to the item `name` of the card of `role`; the answer's bytes.
-pub(crate) async fn request(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str, op: PathOp) -> Result<Vec<u8>, String> {
-    asked(api, role, model, name, op).await?.into_bytes().map_err(|e| e.to_string())
+pub(crate) async fn request(api: &Caller, role: &str, card: &TaggedApi, name: &str, op: PathOp) -> Result<Vec<u8>, String> {
+    asked(api, role, card, name, op).await?.into_bytes().map_err(|e| e.to_string())
 }
 
 /// Writes `bytes` to the property `name` of the card of `role`.
-pub(crate) async fn write(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str, bytes: Vec<u8>) -> Result<(), String> {
-    let written = asked(api, role, model, name, PathOp::Write(bytes)).await?.into_written();
+pub(crate) async fn write(api: &Caller, role: &str, card: &TaggedApi, name: &str, bytes: Vec<u8>) -> Result<(), String> {
+    let written = asked(api, role, card, name, PathOp::Write(bytes)).await?.into_written();
     match written.map_err(|e| e.to_string())? {
         Written::Done => Ok(()),
         Written::Refused(refusal) => answer(&refusal),
@@ -211,9 +210,9 @@ pub(crate) async fn write(api: &Caller, role: &str, model: &ApiBundleOwned, name
 }
 
 /// Sends `op` to the item `name` of the card of `role`.
-async fn asked(api: &Caller, role: &str, model: &ApiBundleOwned, name: &str, op: PathOp) -> Result<PathAnswer, String> {
-    let path = at(model, name)?;
-    let answer = device::request(api.clone(), role.to_owned(), path, op).await;
+async fn asked(api: &Caller, role: &str, card: &TaggedApi, name: &str, op: PathOp) -> Result<PathAnswer, String> {
+    let path = at(&card.model, name)?;
+    let answer = device::request(api.clone(), Target::new(role, card), path, op).await;
     answer.map_err(|e| e.to_string())
 }
 
