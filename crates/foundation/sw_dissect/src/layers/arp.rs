@@ -3,10 +3,13 @@
 use crate::{Claim, Dissector, Field, Layer, Next, Stop, ValueKind};
 use sw_decode_api::{ItemType, Port};
 use sw_items::ITEMS_CRATE;
-use sw_items::net::ARP_PATH;
+use sw_items::net::{ARP_PATH, Arp};
 
 /// The track of its headers.
 pub(crate) const PORT: Port = Port::linked("arp", ItemType::linked(ITEMS_CRATE, ARP_PATH));
+
+/// The hardware type, protocol type and address sizes of IPv4 over Ethernet.
+const IPV4_OVER_ETHERNET: (u16, u16, u8, u8) = (1, 0x0800, 6, 4);
 
 static HARDWARE: Field = Field::new("arp.hw.type", "Hardware type", ValueKind::Number);
 static PROTOCOL: Field = Field::new("arp.proto.type", "Protocol type", ValueKind::Hex);
@@ -22,11 +25,40 @@ pub(crate) static DISSECTOR: Dissector = Dissector {
     name: "arp",
     title: "ARP",
     claims: &[Claim::EtherType(0x0806)],
-    fields: &[&HARDWARE, &PROTOCOL, &HARDWARE_SIZE, &PROTOCOL_SIZE, &OPERATION, &SENDER_MAC, &SENDER_IP, &TARGET_MAC, &TARGET_IP],
+    fields: &[
+        &HARDWARE,
+        &PROTOCOL,
+        &HARDWARE_SIZE,
+        &PROTOCOL_SIZE,
+        &OPERATION,
+        &SENDER_MAC,
+        &SENDER_IP,
+        &TARGET_MAC,
+        &TARGET_IP,
+    ],
     dissect,
 };
 
-// TODO(NET-3): read the header; until then its bytes are told as data
-fn dissect(_: &mut Layer<'_, '_>) -> Result<Next, Stop> {
+fn dissect(layer: &mut Layer<'_, '_>) -> Result<Next, Stop> {
+    let hardware = layer.u16(&HARDWARE)?;
+    let protocol = layer.u16(&PROTOCOL)?;
+    let hardware_size = layer.u8(&HARDWARE_SIZE)?;
+    let protocol_size = layer.u8(&PROTOCOL_SIZE)?;
+    let operation = layer.u16(&OPERATION)?;
+    if (hardware, protocol, hardware_size, protocol_size) == IPV4_OVER_ETHERNET {
+        let sender_mac = layer.mac(&SENDER_MAC)?;
+        let sender_ip = layer.ipv4(&SENDER_IP)?;
+        let target_mac = layer.mac(&TARGET_MAC)?;
+        let target_ip = layer.ipv4(&TARGET_IP)?;
+        let frame = layer.number();
+        layer.item("arp", &Arp { frame, operation, sender_mac, sender_ip, target_mac, target_ip });
+    } else {
+        // the addresses of the sender, then those of the target, of a kind no field holds
+        for size in [hardware_size, protocol_size, hardware_size, protocol_size] {
+            layer.bytes(size.into())?;
+        }
+    }
+    // a packet says no length: it ends with its addresses, and the padding of a short frame follows
+    layer.limit(layer.at(), 0);
     Ok(Next::Done)
 }
