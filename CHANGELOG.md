@@ -340,6 +340,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The equation of a power fit and powers of ten in the first frame of a chart show no box (DATA-5).
 - The Firmware panel shows the new version after an update, also after a very short absence of the dongle (DEV-4).
 - An import that a crash cut off leaves nothing: the next opening of the project takes it back (FILE-2).
 - On the Data page, Rename or move scrolls to its form and puts the cursor in it (DATA-1).
