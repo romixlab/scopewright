@@ -193,7 +193,7 @@ impl AppProcess {
     /// Starts it on `hub`; `then` is what it does after the script switched the output on. Returns once it did that.
     fn start(hub: &SupplyHub, then: &str) -> Self {
         let mut child = Command::new(std::env::current_exe().expect("this program"))
-            .args(["--exact", "script_hold::the_app_another_test_kills", "--ignored", "--nocapture"])
+            .args(["--exact", "script_arm::the_app_another_test_kills", "--ignored", "--nocapture"])
             .env(SOCKET, hub.socket())
             .env(KEY, hub.key())
             .env(THEN, then)

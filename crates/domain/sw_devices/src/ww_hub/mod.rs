@@ -4,18 +4,18 @@
 //! The port has a runtime of its own, so its futures run under any executor, a window's included. No hub is started
 //! to list or open a device: only a move into the hub starts one.
 
+mod arm;
 mod device;
-mod hold;
 mod list;
 mod marks;
 
 use crate::client;
 use crate::lock::locked;
 use crate::port::{Follower, HoldRefused, HubPort, Listing, PortError, Route, Sound, Sources};
+pub use arm::{HeldLevel, HoldEnd, HoldWrite, LevelHold, NotKept};
 use core::time::Duration;
 use device::OpenedDevices;
 use futures_lite::future::or;
-pub use hold::{HeldLevel, HoldEnd, HoldWrite, LevelHold, NotKept};
 use std::io;
 use std::path::PathBuf;
 use std::sync::{Arc, Mutex};
@@ -235,7 +235,7 @@ impl HubPort for WwHub {
         let level = level.to_vec();
         let taken = self.on_runtime(async move {
             Ok(match client {
-                Some(client) => hold::take(client.cmd().clone(), level).await,
+                Some(client) => arm::take(client.cmd().clone(), level).await,
                 None => Err(HoldRefused::Refused("the device is not open".to_owned())),
             })
         });

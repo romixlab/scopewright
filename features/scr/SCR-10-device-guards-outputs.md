@@ -7,11 +7,11 @@ code:
   - crates/domain/sw_script/src/guard.rs
   - crates/domain/sw_script/src/guarding.rs
   - crates/domain/sw_script/src/run_guard.rs
-  - crates/domain/sw_devices/src/ww_hub/hold.rs
+  - crates/domain/sw_devices/src/ww_hub/arm.rs
   - crates/domain/sw_commands/src/script_guards.rs
   - crates/ui/sw_script_ui/src/tile.rs
 tests:
-  - crates/product/scopewright/tests/it/script_hold.rs
+  - crates/product/scopewright/tests/it/script_arm.rs
   - crates/domain/sw_script/src/guard.rs
   - crates/domain/sw_script_rhai/tests/it/safe.rs
 related: [SCR-9, SCR-1, AI-1, AI-3]
