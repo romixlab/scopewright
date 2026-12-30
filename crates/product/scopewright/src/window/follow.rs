@@ -2,7 +2,7 @@
 
 use super::{Asked, Window};
 use crate::pages::Page;
-use crate::{edit, project_settings, record, tiler};
+use crate::{edit, project_settings, record, storage_page, tiler};
 use eframe::egui;
 use sw_api::sw_api_types::DataPathOwned;
 use sw_data_ui::{DataWish, TimelineWish};
@@ -59,8 +59,12 @@ impl Window {
             if clicked == edit::WAITING {
                 self.agents.open();
             }
-            if clicked == crate::drawing::KEY {
-                self.shell.chrome_mut().open_settings(Some(crate::drawing::KEY));
+            let pages = [
+                (crate::drawing::KEY, crate::drawing::KEY),
+                (sw_session_ui::STORAGE, storage_page::PAGE),
+            ];
+            if let Some((_, page)) = pages.into_iter().find(|(item, _)| clicked == item) {
+                self.shell.chrome_mut().open_settings(Some(page));
             }
             self.files.answer(clicked);
         }
@@ -107,6 +111,12 @@ impl Window {
             return true;
         }
         if took_tool(ctx, fired) {
+            return true;
+        }
+        if fired.id == storage_page::OPEN {
+            self.shell.chrome_mut().open_settings(Some(storage_page::PAGE));
+            // this frame drew the windows as they were
+            ctx.request_repaint();
             return true;
         }
         if fired.id == edit::REPORT {

@@ -61,6 +61,8 @@ mod far_reads;
 mod file;
 mod firmware_host;
 mod following;
+#[cfg(not(target_arch = "wasm32"))]
+mod freeing;
 mod gate;
 mod held;
 #[cfg(not(target_arch = "wasm32"))]

@@ -27,7 +27,7 @@ impl UndoWay {
     pub fn nothing(self, steps_over: bool) -> String {
         let none = match self {
             Self::Undo => "You have changed nothing in this project that can be undone",
-            Self::Redo => "You have undone nothing since your last change",
+            Self::Redo => "You have undone nothing since your last change that can be done again",
         };
         if steps_over {
             format!("{none}. Settings, Editing says which kinds of changes are stepped over")
@@ -63,7 +63,7 @@ pub fn undo_help<'a>(way: UndoWay, edit: UndoEdit<'_>, over: impl IntoIterator<I
     let mut is_first = true;
     for edit in over {
         if is_first {
-            text.push_str("\nSteps over, as Settings, Editing says:");
+            text.push_str("\nSteps over, as Settings, Editing says so or its file was deleted for good:");
             is_first = false;
         }
         text.push('\n');
@@ -73,7 +73,7 @@ pub fn undo_help<'a>(way: UndoWay, edit: UndoEdit<'_>, over: impl IntoIterator<I
         }
     }
     if older > 0 {
-        text.push_str(&format!("\nand {older} older changes of the same kinds"));
+        text.push_str(&format!("\nand {older} older changes"));
     }
     text
 }
@@ -115,7 +115,7 @@ mod tests {
         assert_eq!(plain, "Takes back your last change, made at 1970-01-01 12:03:00 UTC.");
         let over = undo_help(UndoWay::Undo, remove, [edit("set timeline.fold_lanes")], 3);
         assert!(over.contains("\nset timeline.fold_lanes, 1970-01-01 12:03:00 UTC\n"), "{over}");
-        assert!(over.ends_with("and 3 older changes of the same kinds"), "{over}");
+        assert!(over.ends_with("and 3 older changes"), "{over}");
     }
 
     #[test]

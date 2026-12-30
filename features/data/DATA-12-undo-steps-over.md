@@ -11,7 +11,7 @@ A plot that is drawn on keeps these keys while it has the keyboard.
 
 - `undo.step_over` lists the kinds of changes that stay as they are: `settings`, `data`, `scripts`, `notes`, `timeline`. It is
   empty at first. The Settings window has the page Editing with a switch for each.
-- It is the person's own setting: a project cannot set it, and the undo of an agent or a script steps over nothing.
+- It is the person's own setting: a project cannot set it, and the undo of an agent or a script steps over nothing but the steps of a file deleted for good (FILE-24).
 - The tooltip of the entry names the newest changes stepped over and counts the older ones.
 - Undo is refused when a later change of the same stands in the way. Nothing changes then, and the message names that change,
   its author and its time. An agent gets its entry as `ChangedSince`, which `session.history.revert` takes.

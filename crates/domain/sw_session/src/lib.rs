@@ -41,6 +41,7 @@ mod record;
 mod run;
 pub mod scripts;
 mod sounds;
+mod space;
 mod stored;
 mod stray;
 mod tape;
@@ -76,6 +77,7 @@ pub use made_blocks::{BusSpans, Levels, PlainElement, PlainSeries, SampleValues}
 pub use made_values::{Unmade, new_made, payloads, plain_series};
 pub use run::{DeviceTrack, Run, RunKind};
 pub use sounds::SoundsChosen;
+pub use space::OffFile;
 pub use stray::Adopted;
 pub use tape::{RUNS_MAX, Tape};
 pub use tape_error::{AddedFull, TapeError, TrackError};

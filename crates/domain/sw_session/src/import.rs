@@ -24,7 +24,7 @@ use sw_items::tape::{FILE_NAME_MAX, FileDate};
 use ww_api::prelude::MaxLen;
 
 /// What the name of every import of a file begins with, on the runs it writes.
-const IMPORT: &str = "scopewright.file.";
+pub(crate) const IMPORT: &str = "scopewright.file.";
 
 /// What the next run of an import is written with.
 #[derive(Debug, Clone)]

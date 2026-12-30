@@ -7,7 +7,9 @@ use crate::process::Process;
 use crate::project;
 use std::sync::Arc;
 use sw_scripts::ScriptsArea;
-use sw_session_api::{ChangeKind, DiskLeftOwned, ProjectPathOwned, SESSION_NAME_MAX, StorageOwned};
+use sw_session_api::{
+    ChangeKind, DiskLeftOwned, FreedOwned, OffListId, OffTimelineOwned, ProjectPathOwned, SESSION_NAME_MAX, StorageOwned,
+};
 use wire_weaver::CallContext;
 #[cfg(target_arch = "wasm32")]
 use wire_weaver::call::Error;
@@ -93,6 +95,22 @@ impl sw_session_api::project::Project for ProjectLevel<'_> {
     async fn disk_left(&self, cx: &CallContext) -> Reply<DiskLeftOwned> {
         #[cfg(not(target_arch = "wasm32"))]
         return crate::disk::left(&*self.process.session(cx)?).await;
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn off_timeline(&self, cx: &CallContext) -> Reply<OffTimelineOwned> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return crate::freeing::found(&self.process.session(cx)?).await;
+        #[cfg(target_arch = "wasm32")]
+        return Err(Error::unavailable(project::NO_FILES).into());
+    }
+
+    #[cfg_attr(target_arch = "wasm32", expect(unused_variables, reason = "the browser keeps no project files"))]
+    async fn delete_off_timeline(&self, cx: &CallContext, seen: OffListId) -> Reply<FreedOwned> {
+        #[cfg(not(target_arch = "wasm32"))]
+        return crate::freeing::delete(&self.process.fixed(cx)?, cx, seen).await;
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(project::NO_FILES).into());
     }

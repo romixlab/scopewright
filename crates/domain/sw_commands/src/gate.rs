@@ -248,7 +248,9 @@ impl Asked {
             bound: bound || sending::is_checked(&path),
             instructions,
             reads: far_reads::asked(process, cx, (&path, args)).filter(|_| role.is_none()),
-            says: sw_pictures::says(&path, || args.whole(), sw_recording::firmware::says(&**process, &path, || args.whole(), shown.says)),
+            says: said(process, cx, (&path, args), session.as_deref()).unwrap_or_else(|| {
+                sw_pictures::says(&path, || args.whole(), sw_recording::firmware::says(&**process, &path, || args.whole(), shown.says))
+            }),
             role,
             path,
             declared,
@@ -603,6 +605,20 @@ fn rights_here(resource: &Resource<'_>, asks: bool, ends_a_persons_run: bool) ->
         Rights::TakesAway if ends_a_persons_run => Rights::Policy,
         rights => rights,
     }
+}
+
+/// What the question about the call at `path` with `args` says of the files it deletes from `session`; `None` for another call,
+/// and for one of a person, who is not asked.
+#[cfg(not(target_arch = "wasm32"))]
+fn said(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>), session: Option<&Session>) -> Option<String> {
+    let session = session.filter(|_| path == reaching::FREEING && !process.is_person(sw_session_host::calls::connection(cx)))?;
+    Some(crate::freeing::says(session, args.whole()))
+}
+
+/// The browser keeps no project file to free.
+#[cfg(target_arch = "wasm32")]
+fn said(_: &Process, _: &CallContext, _: (&str, &Args<'_>), _: Option<&Session>) -> Option<String> {
+    None
 }
 
 /// Whether the caller of `cx`, who is no person, ends or holds a run that a person started with the call at `path`. A close
