@@ -12,18 +12,20 @@ publish = false
 # Wire version of the item types (wire_weaver docs/evolution/versions.md): tapes store them, so a stable line; a
 # change bumps it as the evolution test in tests/it asks
 [package.metadata.wire_weaver]
-wire = "w1.24"
+wire = "w1.25"
 
 [features]
 default = ["std"]
 # The owned forms of the items (`ActOwned`); off, the items need only core and alloc
-std = ["ww_api/std", "eventfull_core/std", "ww_i2c/std", "ww_si/std", "dep:ww_self"]
+std = ["ww_api/std", "eventfull_core/std", "ww_i2c/std", "ww_can_bus/std", "ww_si/std", "dep:ww_self"]
 
 [dependencies]
 eventfull_core = { workspace = true }
 ww_api = { workspace = true }
 # The names of the effects, for an act's text
 ww_self = { workspace = true, features = ["std"], optional = true }
+# the identifier of a CAN frame
+ww_can_bus = { workspace = true }
 # the address of a chip an I2C call talks to
 ww_i2c = { workspace = true }
 ww_si = { workspace = true, features = ["time", "information", "electrical", "dimensionless", "counting"] }
