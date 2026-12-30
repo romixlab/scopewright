@@ -5,7 +5,8 @@ use crate::classic::Classic;
 use crate::ng::{self, Ng};
 use crate::packet::{Interface, Packet};
 use crate::source::{Source, Stop};
-use ww_si::Bytes;
+use ww_si::units::Item;
+use ww_si::{Bytes, Count};
 
 /// The packets of a capture, one after another, in memory bounded by the longest one and what it is [fed](Self::feed) at once.
 ///
@@ -104,6 +105,15 @@ impl Reader {
     /// The interfaces told so far, those of every section one after another.
     pub fn interfaces(&self) -> &[Interface] {
         &self.interfaces
+    }
+
+    /// The sections of a pcapng file passed over so far, as they are of a version nobody knows here: their packets are not
+    /// read.
+    pub fn unknown_sections(&self) -> Count<Item, u64> {
+        match &self.format {
+            Some(Format::Ng(reader)) => reader.unknown(),
+            Some(Format::Classic(_)) | None => Count::new(0),
+        }
     }
 
     /// How far into the file it read.

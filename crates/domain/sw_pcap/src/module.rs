@@ -75,8 +75,7 @@ impl FileReader for Packets {
                 queue.feed(&desk.bytes(part.start, part.end - part.start).await?);
             }
             let Some(start) = queue.next_at() else {
-                let why = queue.error().map_or_else(|| "The capture holds no packets.".to_owned(), |error| told(&error));
-                return Err(unfit(Place::All, why));
+                return Err(unfit(Place::All, no_packets(&queue)));
             };
             let wanted = desk.choose(found(&request.file.name, (start, queue.reader()))).await;
             match wanted.recordings.first() {
@@ -84,6 +83,17 @@ impl FileReader for Packets {
                 None => Ok(RestOwned::default()),
             }
         })
+    }
+}
+
+/// Why there are none in the file of `queue`.
+fn no_packets(queue: &Queue) -> String {
+    if let Some(error) = queue.error() {
+        told(&error)
+    } else if queue.reader().unknown_sections().get() > 0 {
+        "The capture is of a version of pcapng that is not known.".to_owned()
+    } else {
+        "The capture holds no packets.".to_owned()
     }
 }
 
@@ -137,9 +147,14 @@ fn rest(queue: &Queue) -> RestOwned {
         text: format!("{late} packets lie far behind later ones in the file, and stand later than they came."),
     });
     let cut = queue.error().map(|error| LeftOutOwned { text: told(&error), at: None });
+    let unknown = queue.reader().unknown_sections().get();
+    let unknown = (unknown > 0).then(|| LeftOutOwned {
+        text: format!("Sections of a version of pcapng that is not known: {unknown}. Their packets are not read."),
+        at: None,
+    });
     RestOwned {
         notes: late.into_iter().collect(),
-        left_out: cut.into_iter().collect(),
+        left_out: cut.into_iter().chain(unknown).collect(),
         ..RestOwned::default()
     }
 }
@@ -172,7 +187,7 @@ fn found(file_name: &str, (start, reader): (Nanos<i64>, &Reader)) -> FoundOwned 
 /// How exactly the file says its times: those of its first interface.
 fn resolution(reader: &Reader) -> Nanos<u64> {
     let steps = reader.interfaces().first().map_or(1, |interface| interface.clock.steps_per_second);
-    Nanos::new((1_000_000_000 / steps.max(1)).max(1))
+    Nanos::new(u64::try_from(1_000_000_000 / steps.max(1)).unwrap_or(1).max(1))
 }
 
 /// A clock that counts nanoseconds from the first packet.

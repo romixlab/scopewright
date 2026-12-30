@@ -1,11 +1,12 @@
 //! The newer format, pcapng: blocks, each of a type and a length, in sections with a byte order and interfaces of their
 //! own (draft-ietf-opsawg-pcapng).
 
-use crate::packet::{FileClock, Interface};
+use crate::packet::{FileClock, Interface, on_the_wire};
 use crate::source::{Order, Source, Stop, Values};
 use crate::{BLOCK_MAX, INTERFACES_MAX, NAME_MAX, Packet, PcapError};
 use sw_items::net::LinkType;
-use ww_si::{Bytes, Secs};
+use ww_si::units::Item;
+use ww_si::{Bytes, Count, Secs};
 
 /// The type of the block a section begins with, the same in either byte order.
 pub(crate) const SECTION: [u8; 4] = [0x0a, 0x0d, 0x0d, 0x0a];
@@ -17,6 +18,8 @@ const OLD_PACKET: u32 = 2;
 const SIMPLE_PACKET: u32 = 3;
 /// The type of a packet's block.
 const PACKET: u32 = 6;
+/// Bytes of a section's block up to its length: its type, its length, the byte order and the version.
+const SECTION_HEAD: usize = 16;
 /// Bytes of a block beside its body: its type, and its length before and after.
 const FRAME: u32 = 12;
 
@@ -32,6 +35,10 @@ pub(crate) struct Ng {
     order: Order,
     /// How many interfaces the sections before this one have.
     before: usize,
+    /// Whether the section is of a version whose blocks are known; else all of them are passed over.
+    is_known: bool,
+    /// The sections passed over.
+    unknown: Count<Item, u64>,
 }
 
 /// Where the bytes of a packet lie in its block's body, and what the block says of it.
@@ -58,9 +65,19 @@ impl Ng {
     /// Reads the first section's block.
     pub(crate) fn begin(source: &mut Source) -> Result<Self, Stop> {
         let at = source.begin()?;
-        let mut reader = Self { order: Order::Little, before: 0 };
+        let mut reader = Self {
+            order: Order::Little,
+            before: 0,
+            is_known: false,
+            unknown: Count::new(0),
+        };
         reader.section(source, (at, 0))?;
         Ok(reader)
+    }
+
+    /// The sections of a version that is not known, whose packets are not read.
+    pub(crate) fn unknown(&self) -> Count<Item, u64> {
+        self.unknown
     }
 
     /// The next packet. The interfaces told before it join `interfaces`.
@@ -80,16 +97,24 @@ impl Ng {
 
     /// Reads a section's block, which begins at `at`; the file has `before` interfaces so far.
     fn section(&mut self, source: &mut Source, (at, before): (Bytes<u64>, usize)) -> Result<(), Stop> {
-        let head = source.front(12, at)?;
+        let head = source.front(SECTION_HEAD, at)?;
         let order = match head.get(8..).unwrap_or_default() {
             [0x1a, 0x2b, 0x3c, 0x4d] => Order::Big,
             [0x4d, 0x3c, 0x2b, 0x1a] => Order::Little,
             _ => return Err(PcapError::Damaged { at, why: "a section in no byte order" }.into()),
         };
-        let total = Values { left: head.get(4..).unwrap_or_default(), order }.u32().ok_or(PcapError::Cut { at })?;
+        let mut values = Values { left: head.get(4..).unwrap_or_default(), order };
+        let total = values.u32().ok_or(PcapError::Cut { at })?;
         // the byte order, the version and the section's length are always there
         if body_of(total, at)? < 16 {
             return Err(PcapError::Damaged { at, why: "a section shorter than its header" }.into());
+        }
+        values.u32();
+        let version = values.u16().zip(values.u16());
+        // 1.2 is what some writers call 1.0, and any other changed what a block or a section is
+        self.is_known = matches!(version, Some((1, 0 | 2)));
+        if !self.is_known {
+            self.unknown = Count::new(self.unknown.get().saturating_add(1));
         }
         source.pass(Bytes::new(total.into()), at);
         (self.order, self.before) = (order, before);
@@ -102,7 +127,7 @@ impl Ng {
         let (kind, total) = head.u32().zip(head.u32()).ok_or(PcapError::Cut { at })?;
         let body = body_of(total, at)? as usize;
         let whole = Bytes::new(u64::from(total));
-        if !matches!(kind, INTERFACE | OLD_PACKET | SIMPLE_PACKET | PACKET) {
+        if !self.is_known || !matches!(kind, INTERFACE | OLD_PACKET | SIMPLE_PACKET | PACKET) {
             source.pass(whole, at);
             return Ok(None);
         }
@@ -155,7 +180,7 @@ impl Ng {
             link: of.link,
             interface: self.in_file(head.interface),
             time: of.clock.time(head.steps),
-            length: Bytes::new(head.length),
+            length: on_the_wire(head.length, head.kept),
             from: 20,
             kept,
         })
@@ -214,7 +239,7 @@ fn head(values: &mut Values<'_>, kind: u32) -> Option<Head> {
     Some(Head { interface, steps, kept: values.u32()?, length: values.u32()? })
 }
 
-/// The interface of a block; `None` for a block too short for one, or whose times are finer than any clock.
+/// The interface of a block; `None` for a block too short for one, or an option longer than the block.
 fn interface(mut values: Values<'_>) -> Option<Interface> {
     let link = LinkType(values.u16()?);
     values.u16()?;
@@ -235,11 +260,11 @@ impl Interface {
     /// Takes in the option of type `kind`; `None` for one that does not read.
     fn option(&mut self, kind: u16, mut value: Values<'_>) -> Option<()> {
         match (kind, value.left) {
-            (OPTION_NAME, text) => self.name = Some(cut(&String::from_utf8_lossy(text)).to_owned()),
+            (OPTION_NAME, text) => self.name = Some(name(text)),
             (OPTION_RESOLUTION, [resolution, ..]) => {
                 self.clock = FileClock {
                     offset: self.clock.offset,
-                    ..FileClock::of_resolution(*resolution)?
+                    ..FileClock::of_resolution(*resolution)
                 };
             }
             (OPTION_OFFSET, _) => self.clock.offset = Secs::new(value.u64()?.cast_signed()),
@@ -249,7 +274,9 @@ impl Interface {
     }
 }
 
-/// `name` cut to [NAME_MAX] bytes.
-fn cut(name: &str) -> &str {
-    name.get(..name.floor_char_boundary(NAME_MAX)).unwrap_or(name)
+/// The name `text` holds: up to its first zero byte, which ends a string where a writer put one, cut to [NAME_MAX] bytes.
+fn name(text: &[u8]) -> String {
+    let text = text.split(|byte| *byte == 0).next().unwrap_or_default();
+    let name = String::from_utf8_lossy(text);
+    name.get(..name.floor_char_boundary(NAME_MAX)).unwrap_or_default().to_owned()
 }
