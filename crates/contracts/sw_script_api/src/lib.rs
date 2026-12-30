@@ -92,7 +92,7 @@ pub trait ScriptsApi {
     #[effect(edit)]
     fn leave_on(path: MaxLen<&'i str, PATH_MAX>) -> Result<(), ScriptsError>;
 
-    /// Lets the outputs of a run go on should the app or the PC die: their devices no longer set them to safe values. The
+    /// Lets the outputs of a run go on should the app or the PC die: their devices no longer set their own safe values. The
     /// app still sets the script's safe values when the script ends, hangs or fails. Only a person does this.
     #[effect(edit, unprotect)]
     fn leave_unguarded(run: ScriptRunId) -> Result<(), ScriptsError>;

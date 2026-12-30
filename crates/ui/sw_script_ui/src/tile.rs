@@ -143,9 +143,9 @@ fn unguard(ui: &mut Ui, running: Option<&ScriptRunOwned>, waiting: Option<&'stat
     let guarded = running.and_then(|run| run.guarded.as_ref());
     let levels = guarded.map(|guarded| guarded.levels.iter().map(|level| sw_panels::shown(level)).collect::<Vec<_>>().join(", "));
     let help = format!(
-        "Now, if Scopewright or this PC dies, {} sets its outputs to the safe values itself. After a click it no longer \
+        "Now, if Scopewright or this PC dies, {} sets its outputs to its own safe values by itself. After a click it no longer \
          does: the outputs stay as the script left them. Nothing else changes: when the script ends, is stopped, hangs or \
-         fails, Scopewright still sets its safe values.",
+         fails, Scopewright still sets the script's safe values.",
         levels.as_deref().unwrap_or("the device")
     );
     let refused = guarded.and_then(|guarded| guarded.no_leave.as_ref().map(|why| why.as_str()));
@@ -278,7 +278,7 @@ mod tests {
         }
     }
 
-    /// Presses the button for a run that holds `guarded`: whether it is on, and what is asked then.
+    /// Presses the button for a run that shows `guarded`: whether it is on, and what is asked then.
     fn unguards(guarded: Option<GuardedOwned>) -> (bool, Vec<ScriptAsk>) {
         let mut run = crate::output::tests::going(ScriptRunStateOwned::Waiting, 1);
         run.guarded = guarded;

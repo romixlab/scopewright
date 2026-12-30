@@ -31,5 +31,5 @@ reads it from the text, so the app knows the values also when the script hangs o
   end. Any other value goes out as the script's own call would, after a stop only where no question is needed.
 - The card before a run, `script check` and the check's report show the values.
 
-This is not a safety system. The app sets the values. When Scopewright or the PC dies, only a device that guards its
-outputs does (SCR-10); any other keeps what was set last.
+This is not a safety system. The app sets the values. When Scopewright or the PC dies, a device that guards its
+outputs sets its own safe values, not those of the script (SCR-10); any other keeps what was set last.

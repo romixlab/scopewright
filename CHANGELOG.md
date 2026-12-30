@@ -103,8 +103,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A device's card shows levels that a program arms through `ww_arming::Arming`: who has each and how it ended (DEV-38).
 - A device's card unfolds an armed level's safe values, and says when the firmware leaves out who has it (DEV-38).
 - A device's card marks outputs without a safe state declared, and firmware too old to say (DEV-38).
-- A person sets how long a hold lasts, and whether a level keeps going without a program (DEV-38).
-- An agent sets hold times with a device's `set_level` as grants allow; keeping a level going is refused (DEV-38).
+- A person sets how long a device waits for a program, and whether a level keeps going without a program (DEV-38).
+- An agent sets how long a device waits for a program, as grants allow; keeping a level going is refused (DEV-38).
 - "Export…" in a table's tile and on the Data page writes the table to a file (DATA-4, FILE-15).
 - A table's plot or chart goes out as a picture with the conditions and the recipe (DATA-5, DATA-21, FILE-15).
 - `session.exports` writes a table of the project to CSV, Excel or JSON with its conditions (DATA-4, FILE-15).
@@ -191,7 +191,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A refused undo names the later change in the way; agents get it as `ChangedSince` (DATA-12).
 - A project keeps settings of its own, for everyone who opens it: Settings, This project (DATA-11).
 - `data.settings` and `data.set_setting` read and change a project's settings; the Data page lists them (DATA-11).
-- A device that can guard its outputs sets a script's safe values itself when Scopewright or the PC dies (SCR-10).
+- If Scopewright dies while a script runs, the device sets its own declared safe values, not the script's (SCR-10).
+- A person who disarms a level on the hub stops the script, with that reason (SCR-10).
+- A script's output says which levels no device guards, and why, such as firmware that arms nothing (SCR-10).
 - "Unguard outputs" beside Stop lets a person keep a script's outputs on without the app (SCR-10).
 - The spectrum names tones and harmonics, lists them with distortion and noise figures, and draws the noise floor (TL-291).
 - Spectrum cursors show their difference; limits say where and by how much they are passed (TL-291).
@@ -332,6 +334,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Preview shares a sound card with other programs where the system offers it, instead of taking it from them (REC-23).
 - `session.inputs.list` tells per input whether it is listened to only when asked: `listens_when_asked` (REC-16).
 - WAV files whose sound is stored as A-law or µ-law open (FILE-22).
+- A device's wait for a program and what it does without one are each set alone, where its firmware can (DEV-38).
+- Before a script switches anything on, its output names each safe value its device would not set by itself (SCR-10).
 
 ### Changed
 

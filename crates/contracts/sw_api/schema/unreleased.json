@@ -11402,7 +11402,7 @@
       }
     },
     "scripts.leave_unguarded": {
-      "description": "Lets the outputs of a run go on should the app or the PC die: their devices no longer set them to safe values. The app still sets the script's safe values when the script ends, hangs or fails. Only a person does this.",
+      "description": "Lets the outputs of a run go on should the app or the PC die: their devices no longer set their own safe values. The app still sets the script's safe values when the script ends, hangs or fails. Only a person does this.",
       "effects": [
         "edit",
         "unprotect"
@@ -20340,7 +20340,7 @@
             "$ref": "#/$defs/SafeValue"
           },
           "maxItems": 64,
-          "description": "The values it declares as safe, in its order. The app sets those of the properties the run wrote, however the run ends. When the app or the PC dies, only a device that guards its outputs does (`guarded` of the run)."
+          "description": "The values it declares as safe, in its order. The app sets those of the properties the run wrote, however the run ends. When the app or the PC dies nobody does: a device that guards its outputs sets its own (`guarded` of the run)."
         },
         "more": {
           "type": "boolean",
@@ -36985,7 +36985,7 @@
               "$ref": "#/$defs/Guarded"
             }
           ],
-          "description": "The levels it holds: their devices set the outputs to safe values by themselves when the app or the PC dies. `None` while it holds none, and once a person let them go on without a host."
+          "description": "The levels it has armed: when the app or the PC dies, their devices set the safe values of their own API there, not those of the script. `None` while it has none, and once a person let them go on without a host."
         }
       },
       "required": [

@@ -101,7 +101,7 @@ pub struct NewRun {
     /// Lets it take back what it did also when whoever started it is stopped or left; `None` for a run whose rights
     /// do not end.
     pub cleans_up: Option<Arc<dyn CleansUp>>,
-    /// Takes the levels of the devices the script writes, for the case that the app dies (SCR-10); `None` for a run on
+    /// Arms the levels of the devices the script writes, for the case that the app dies (SCR-10); `None` for a run on
     /// devices nobody has to guard, such as the demo.
     pub guards: Option<Arc<dyn Guards>>,
     /// How much it may work; `None` for a run a person or an agent started, which works as much as it needs (SCR-13).

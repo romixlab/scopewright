@@ -22,7 +22,7 @@ pub const LINES_PAGE_MAX: usize = 56;
 pub const LEFT_ON_MAX: usize = 32;
 /// Longest value from before a run that is told, in bytes of JSON.
 pub const LEFT_VALUE_MAX: usize = 256;
-/// Most levels a run shows as held.
+/// Most levels a run shows as guarded.
 pub const GUARDED_MAX: usize = 32;
 /// Longest reason why a person cannot let outputs go on without a host, in bytes.
 pub const WHY_MAX: usize = 256;
@@ -140,8 +140,8 @@ pub struct ScriptRun<'i> {
     pub left_on: MaxLen<RefVec<'i, LeftOn<'i>>, LEFT_ON_MAX>,
     /// Where it runs. What a run on the demo left on is of the demo's own device, which is gone, not of the caller's.
     pub on: ScriptRunOn,
-    /// The levels it holds: their devices set the outputs to safe values by themselves when the app or the PC dies. `None`
-    /// while it holds none, and once a person let them go on without a host.
+    /// The levels it has armed: when the app or the PC dies, their devices set the safe values of their own API there, not
+    /// those of the script. `None` while it has none, and once a person let them go on without a host.
     #[default = None]
     pub guarded: Option<Guarded<'i>>,
 }

@@ -2,7 +2,7 @@
 id: DEV-38
 title: What a device does without the app
 status: done
-summary: The card shows what a device did last to protect itself, which program has each level, and sets hold times.
+summary: The card shows what a device did last to protect itself, which program has each level, and sets how long it waits for one.
 code:
   - crates/domain/sw_devices/src/protection.rs
   - crates/domain/sw_devices/src/lifecycle.rs
@@ -34,9 +34,10 @@ related: [DEV-1, DEV-34, SCR-10, AI-3]
   the level, and never that no program has it. A state or an end of newer firmware shows as not known.
 - At most 64 armed levels of a device are followed, each changing at most ten times a second. The app only reads: it
   never arms, pings or disarms a level on its card, and the device never tells the id of an arming.
-- A choice is a call of the device's own `set_level`, in the app as for an agent. The app adds no default and no limit:
-  the device has its own time for each level, and says why it refuses one.
-- `set_level` declares `unprotect`. A choice that stops the level counts as `persist` and follows the grants. A level
-  that keeps going stays `unprotect`: the built-in policy refuses it to an agent, and the card asks the person.
-- A script is refused `set_level` whole, since its rights come from the declared effects before any argument is known.
+- A choice is a call of the device's own methods, in the app as for an agent: `set_time` and `stop_without_host`
+  (`persist`) follow the grants. `keep_going_without_host` (`unprotect`) is refused to an agent by the built-in policy,
+  and the card asks the person. The app adds no default and no limit: the device says why it refuses a time.
+- Firmware from before these methods has `set_level` alone, which sets both parts and declares `unprotect`. Only there a
+  choice that stops the level counts as `persist`, and the card sends the other part as it was read. A script is refused
+  `set_level` whole, since its rights come from the declared effects before any argument is known.
 - `reset_levels` is the way out of choices the device cannot read. It keeps its declared effects.
