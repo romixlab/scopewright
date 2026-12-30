@@ -18,21 +18,36 @@ use ww_si::{Bytes, Count, Index};
 /// The name of the work that reads a file.
 const TASK: &str = "sw-can-dbc";
 
-/// The bytes of the file `path` of the project `session` has open.
+/// Most bytes of a file read here, and what a longer one is refused with.
+pub(super) type LengthMax = (Bytes<u64>, &'static str);
+
+/// [LengthMax] of a DBC file.
+const DBC_MAX: LengthMax = (Bytes::new(FILE_MAX as u64), "a DBC file has at most 16 MiB");
+
+/// The bytes of the DBC file `path` of the project `session` has open.
 ///
 /// # Errors
 ///
-/// [SessionError::NotFound] when there is none, and when it is longer than [FILE_MAX] or does not read.
+/// As [read].
 pub(super) async fn file(session: &Arc<Session>, path: &DataPathOwned) -> Reply<Vec<u8>> {
+    read(session, path, DBC_MAX).await
+}
+
+/// The bytes of the file `path` of the project `session` has open, read off the caller's thread.
+///
+/// # Errors
+///
+/// [SessionError::NotFound] when there is none; an invalid argument when it is longer than `max` or no file.
+pub(super) async fn read(session: &Arc<Session>, path: &DataPathOwned, (max, too_long): LengthMax) -> Reply<Vec<u8>> {
     let store = Arc::clone(session.tapes().captures().store());
     let path = path.clone();
-    let read = move || {
+    let work = move || {
         let blob = sw_data::files::find(&store, path.0.as_str()).map_err(|error| match error {
             DataError::Path { why: PathError::NothingThere } => CallError::Api(SessionError::NotFound),
             other => invalid(0, &other.to_string()),
         })?;
-        if blob.len > FILE_MAX as u64 {
-            return Err(invalid(0, "a DBC file has at most 16 MiB"));
+        if blob.len > max.get() {
+            return Err(invalid(0, too_long));
         }
         let mut bytes = Vec::new();
         while (bytes.len() as u64) < blob.len {
@@ -46,7 +61,23 @@ pub(super) async fn file(session: &Arc<Session>, path: &DataPathOwned) -> Reply<
         }
         Ok(bytes)
     };
-    blocking(&*Arc::clone(&session.tasks), TASK, read).await?
+    blocking(&*Arc::clone(&session.tasks), TASK, work).await?
+}
+
+/// The decoder that the DBC file `path` of the project `session` has open makes, each of `lanes` on a track of its own. The
+/// file is read and parsed off the caller's thread.
+///
+/// # Errors
+///
+/// As [file] and [decoder].
+pub(super) async fn made(session: &Arc<Session>, path: &DataPathOwned, lanes: Vec<String>) -> Reply<DecoderKind> {
+    let bytes = file(session, path).await?;
+    let path = path.clone();
+    let make = move || {
+        let lanes: Vec<&str> = lanes.iter().map(String::as_str).collect();
+        decoder(&path, &bytes, &lanes)
+    };
+    blocking(&*Arc::clone(&session.tasks), TASK, make).await?
 }
 
 /// The decoder that the file `path` with `bytes` makes, each of `lanes` on a track of its own.
@@ -54,7 +85,7 @@ pub(super) async fn file(session: &Arc<Session>, path: &DataPathOwned) -> Reply<
 /// # Errors
 ///
 /// When the app has no decoder for files of its name, nothing in it reads, or it lacks one of `lanes`.
-pub(super) fn decoder(path: &DataPathOwned, bytes: &[u8], lanes: &[&str]) -> Reply<DecoderKind> {
+fn decoder(path: &DataPathOwned, bytes: &[u8], lanes: &[&str]) -> Reply<DecoderKind> {
     let name = path.0.rsplit('/').next().unwrap_or_default();
     let extension = name.rsplit_once('.').map_or("", |(_, extension)| extension);
     let format = sw_decode::file_decoder(extension).ok_or(CallError::Api(SessionError::UnknownDecoder))?;
