@@ -4,7 +4,7 @@ title: Files onto a track
 status: done
 summary: A sound file goes onto an earlier file's track, so recordings of several experiments lie on one lane.
 code:
-  - crates/domain/sw_commands/src/onto.rs
+  - crates/domain/sw_sound_commands/src/onto.rs
   - crates/domain/sw_session/src/file.rs
   - crates/domain/sw_capture/src/shown.rs
   - crates/domain/sw_sound/src/made.rs
@@ -28,7 +28,7 @@ at a time, or at the time the file says it was made. A new track stays a choice.
   `Append` starts where the last run on the track ends, `At` at a time, `FileTime` where the file says. Another
   channel count is refused with `OtherChannels`. Another sample type widens the track to hold both (FILE-10). Every
   file run keeps its file's name, saved with its tape (sw_items w1.7), which names its track
-  (`sw_commands/src/onto.rs`, `sw_session/src/file.rs`, `sw_capture/src/shown.rs`).
+  (`sw_sound_commands/src/onto.rs`, `sw_session/src/file.rs`, `sw_capture/src/shown.rs`).
 - Done: `session.tapes.file_time(path)` says when a file was made and from where: a Broadcast WAV `bext` chunk, a RIFF
   LIST INFO `ICRD`, a FLAC Vorbis comment `DATE`, else the file's modified time, which may be wrong
   (`sw_sound_reader/src/start.rs`, `sw_sound/src/made.rs`).

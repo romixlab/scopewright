@@ -38,7 +38,7 @@ code:
   - crates/domain/sw_session_host/src/recorders.rs
   - crates/domain/sw_session/src/stored.rs
   - crates/domain/sw_session/src/run.rs
-  - crates/domain/sw_commands/src/sound.rs
+  - crates/domain/sw_sound_commands/src/sound/mod.rs
   - crates/domain/sw_session/src/extract.rs
   - crates/domain/sw_commands/src/extract.rs
   - crates/domain/sw_session/src/items
@@ -216,7 +216,7 @@ time or by a marker (`sw_session`).
   its start, and closes the bench run. A growing capture is cut into chain pieces of its run, never into tapes.
 - Done: `session.tapes.open_sound` puts a file on tape 1, or on a tape of its own with `own_tape`. A file at least
   `session.new_tape_offer_bytes` large (default 4 GiB) comes back with `offer_own_tape`
-  (`sw_settings/src/session.rs`, `sw_commands/src/sound.rs`).
+  (`sw_settings/src/session.rs`, `sw_sound_commands/src/sound/mod.rs`).
 - Done: `session.tapes.extract` moves whole runs to a new tape as one entry of the caller; `session.history.undo`
   takes it back. After an undo, a redo or a revert each run follows its tape's item (`sw_session/src/extract.rs`,
   `sw_commands/src/extract.rs`).

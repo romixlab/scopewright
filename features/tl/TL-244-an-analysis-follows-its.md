@@ -7,7 +7,7 @@ code:
   - crates/domain/sw_jobs/src/analysis/lane.rs
   - crates/foundation/sw_settings/src/analysis.rs
   - crates/domain/sw_jobs/src/offers.rs
-  - crates/domain/sw_commands/src/reading.rs
+  - crates/domain/sw_sound_commands/src/reading.rs
   - crates/domain/sw_jobs/src/analysis/mod.rs
   - crates/domain/sw_jobs/src/recipes.rs
 tests:
@@ -22,7 +22,7 @@ span, so the gap between two files stays a gap. All parts show on one result lan
   settings; Remove drops every part (`sw_jobs/src/analysis/lane.rs`, `start`). A run placed later gets its part at
   once, or waits where the kind's setting `analysis.<kind>.added` is `wait` (`sw_settings/src/analysis.rs`); the
   result lane then offers Compute (`sw_jobs/src/offers.rs`, `compute_entry`). Removing a file's run drops its
-  part (`lane::fill`, called by `sw_commands/src/reading.rs`, `onto.rs` and at a part's end). A part shows over
+  part (`lane::fill`, called by `sw_sound_commands/src/reading.rs`, `onto.rs` and at a part's end). A part shows over
   its input's span (`sw_jobs/src/analysis/mod.rs`, `range_of`). The recipe names the lane by its input track, so
   an opened project computes the parts it lacks (`sw_jobs/src/recipes.rs`, `resume`). Contract v37.
 - The parts lie by where they are placed, then by the order they were begun, never by run id: eventfull orders

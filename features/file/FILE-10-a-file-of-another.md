@@ -6,7 +6,7 @@ summary: "A 32-bit file placed onto a 16-bit track hid the older run behind \"ho
 code:
   - crates/domain/sw_sound/src/import/copy.rs
   - crates/domain/sw_sound/src/widen.rs
-  - crates/domain/sw_commands/src/reading.rs
+  - crates/domain/sw_sound_commands/src/reading.rs
   - crates/domain/sw_session/src/file.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/onto.rs
@@ -21,7 +21,7 @@ to 64-bit floats. No sample loses a bit.
 - Done: `sw_sound::Stored::holding` picks the type; the import widens a narrower file exactly, and a copy
   writes a track's earlier runs anew as the wider type (`sw_sound/src/import`, `widen.rs`). The read job writes
   the copies, then puts them in the places of the runs, each over its own span, together with the new run in
-  one entry of the history (`sw_commands/src/reading.rs`, `sw_session/src/import.rs`). Undo brings the earlier runs back. Each analysis lane
+  one entry of the history (`sw_sound_commands/src/reading.rs`, `sw_session/src/import.rs`). Undo brings the earlier runs back. Each analysis lane
   computes its part over a copy anew. The bytes of a replaced run stay in the project file.
 - Done: `onto_tracks` says per track how the file widens it (`Widening`), and the import dialog shows it under the
   track before the import starts: "the track becomes 32-bit; its 2 earlier runs are rewritten (+4.0 MiB)"

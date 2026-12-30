@@ -4,7 +4,7 @@ title: Open any file
 status: done
 summary: One command opens any file by its extension, from the Open button, File, Open (Ctrl+O), the palette or a drop on the window.
 code:
-  - crates/domain/sw_commands/src/file.rs
+  - crates/domain/sw_sound_commands/src/file.rs
   - crates/domain/sw_sound_reader/src/start.rs
   - crates/ui/sw_timeline_ui/src/hints.rs
   - crates/ui/sw_session_ui/src/open
@@ -23,7 +23,7 @@ One command opens a file by its extension; the app opens a file from the Timelin
   `.flac`, `.ogg`, `.oga`, `.opus`, and those of FILE-22) as `session.tapes.open_sound` does on the gathering tape, and refuses another
   extension with `NotOpenable`.
   A sound starts at `at`, else at the origination time of its Broadcast WAV `bext` chunk, else now
-  (`sw_commands/src/file.rs`, `sw_sound_reader/src/start.rs`). An agent's path stays in the app's folders (AI-9). Contract
+  (`sw_sound_commands/src/file.rs`, `sw_sound_reader/src/start.rs`). An agent's path stays in the app's folders (AI-9). Contract
   v24. Tests: `sw_commands_tests/tests/it/files.rs`, `sw_sound_import_testkit/tests/it`.
 - Done: with no track the Timeline page still draws the ruler, axis and lane area, with the start buttons inside the
   lane area (`sw_timeline_ui/src/hints.rs`). A drop anywhere on the window opens at the time under the pointer on

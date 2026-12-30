@@ -1,27 +1,17 @@
 //! Sound files taken into a session: found by path, read as a job, dated, and taken out again.
+//!
+//! The commands of `session.tapes` on sound files (FILE-2, FILE-4) work over a [SoundHost], the app that serves them. Every
+//! call comes through the gate of that app first; which file a caller that is no person may read is decided here, as the
+//! file is found ([sound::named_file]).
 
-#[cfg(target_arch = "wasm32")]
-use futures_channel as _;
 #[cfg(not(target_arch = "wasm32"))]
-use futures_lite as _;
-use logweaver_marks as _;
-use sw_actors as _;
-use sw_api_types as _;
-use sw_calls as _;
-use sw_capture as _;
-use sw_data as _;
-use sw_export_programs as _;
-use sw_imports as _;
-use sw_items as _;
-use sw_jobs as _;
-use sw_modules as _;
-use sw_paths as _;
-use sw_session as _;
-use sw_session_api as _;
-use sw_session_host as _;
-use sw_settings as _;
-use sw_sound as _;
-use sw_sound_files as _;
-use wire_weaver as _;
-use ww_api as _;
-use ww_si as _;
+pub mod file;
+mod host;
+mod marks;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod onto;
+mod reading;
+pub mod sound;
+
+pub use host::{Room, SoundHost, SoundSession};
+pub use reading::{Readers, TASK as READ_TASK};

@@ -8392,6 +8392,7 @@ dependencies = [
  "sw_session_host",
  "sw_settings",
  "sw_sound",
+ "sw_sound_commands",
  "sw_sound_files",
  "sw_tiling",
  "sw_track_reads",

@@ -12,10 +12,9 @@
 //!
 //! A damaged file gives its good part: the phase the job ends in says what is missing.
 
-use crate::edits::Who;
+use crate::SoundSession;
 use crate::marks;
 use crate::sound::{Found, NOT_OPENED, Start};
-use crate::state::Session;
 use core::cell::Cell;
 use core::ops::ControlFlow;
 #[cfg(not(target_arch = "wasm32"))]
@@ -23,6 +22,7 @@ use futures_lite::future::block_on;
 use std::sync::Arc;
 use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_api_types::{LimitError, RunId, SessionTime, TAPE_NAME_MAX, TrackId};
+use sw_calls::Who;
 use sw_data::import::{ImportError, Importer, Recorded, RestOwned};
 use sw_imports::SourceFile;
 use sw_items::tape::FILE_NAME_MAX;
@@ -58,11 +58,11 @@ const READING: &str = "reading";
 type Reply<T> = Result<T, CallError<SessionError>>;
 
 /// Who reads the file.
-pub(crate) struct Readers {
+pub struct Readers {
     /// Starts their process.
-    pub(crate) importer: Importer,
+    pub importer: Importer,
     /// The modules of readers in use.
-    pub(crate) in_use: Vec<ReaderModule>,
+    pub in_use: Vec<ReaderModule>,
 }
 
 /// A sound file to read into the session, and where it goes.
@@ -108,12 +108,12 @@ pub(crate) struct Rewrite {
 /// # Errors
 ///
 /// [SessionError::Limit] when every job of the session runs; the tapes' errors when there is no room for the run.
-pub(crate) fn start(session: &Arc<Session>, who: Who, (plan, readers): (Plan, Readers)) -> Reply<(JobId, RunId)> {
+pub(crate) fn start<S: SoundSession>(session: &Arc<S>, who: Who, (plan, readers): (Plan, Readers)) -> Reply<(JobId, RunId)> {
     let about = plan.found.sound.about().cloned();
     let (import, run) = session.tapes().begin_import(&plan.joins, about, plan.start.at).map_err(tape_error)?;
     let id = run.run;
     let phase = if plan.spill_first { SPILLING } else { READING };
-    let started = session.work.jobs().start(plan.command, who.id, phase);
+    let started = session.work().jobs().start(plan.command, who.id, phase);
     let Ok((job, stop)) = started else {
         return Err(CallError::Api(SessionError::Limit { limit: LimitError::TooMany { max: JOBS_MAX as u32 } }));
     };
@@ -122,33 +122,33 @@ pub(crate) fn start(session: &Arc<Session>, who: Who, (plan, readers): (Plan, Re
         if plan.spill_first && !spilled(&task, (job, &stop)).await {
             return;
         }
-        let (reads, tasks) = (Arc::clone(&task), Arc::clone(&task.tasks));
+        let (reads, tasks) = (Arc::clone(&task), Arc::clone(&task.tasks()));
         let work = async move || read(&reads, (plan, &readers), (&who, import, run), (job, &stop)).await;
         if let Err(error) = aside(&*tasks, work).await {
             marks::sound_failed(NOT_OPENED, &error);
-            end(&task, job, Ended::Failed(&error.to_string()));
+            end(&*task, job, Ended::Failed(&error.to_string()));
         }
     });
-    if let Err(error) = session.tasks.spawn(TASK, work) {
+    if let Err(error) = session.tasks().spawn(TASK, work) {
         // the work was dropped with its import, which took itself back
         marks::sound_failed(NOT_OPENED, &error);
-        session.work.jobs().end(job, Ended::Failed("no task started"));
+        session.work().jobs().end(job, Ended::Failed("no task started"));
     }
     session.note(ChangeKind::Jobs);
     Ok((job, id))
 }
 
 /// Spills `session` to disk before the job's samples go in, unless the job was cancelled; whether the read goes on.
-async fn spilled(session: &Arc<Session>, (job, stop): (JobId, &Stop)) -> bool {
+async fn spilled<S: SoundSession>(session: &Arc<S>, (job, stop): (JobId, &Stop)) -> bool {
     if stop.asked() {
         return true;
     }
-    if let Err(error) = crate::memory::spill(session, sw_session_api::SpillWhy::Opened).await {
+    if let Err(error) = session.spill(sw_session_api::SpillWhy::Opened).await {
         marks::sound_failed(NOT_OPENED, &error);
-        end(session, job, Ended::Failed(&error.to_string()));
+        end(&**session, job, Ended::Failed(&error.to_string()));
         return false;
     }
-    progress(session, job, Done::bounded(0), READING);
+    progress(&**session, job, Done::bounded(0), READING);
     true
 }
 
@@ -205,8 +205,8 @@ async fn read_file(
 
 /// Runs the job of `who`: has the file and the copies of the runs it widens written, shows them, and computes the analyses of
 /// the lanes they lie on (TL-244).
-async fn read(
-    session: &Arc<Session>,
+async fn read<S: SoundSession>(
+    session: &Arc<S>,
     (plan, readers): (Plan, &Readers),
     (who, import, run): (&Who, FileImport, ImportRun),
     (job, stop): (JobId, &Stop),
@@ -214,19 +214,19 @@ async fn read(
     match taken(session, (plan, readers), (who, import, run), (job, stop)).await {
         Ok(missing) => {
             sw_jobs::fill(session, who.id);
-            tell_missing(session, job, missing.as_deref());
-            end(session, job, Ended::Done);
+            tell_missing(&**session, job, missing.as_deref());
+            end(&**session, job, Ended::Done);
         }
-        Err(halt) => halt.end(session, job),
+        Err(halt) => halt.end(&**session, job),
     }
 }
 
 /// What tells the bytes free on the disk that `session` writes to; a page has no disk.
-fn room_of(session: &Arc<Session>) -> impl Fn() -> Option<sw_settings::Bytes> + Send + Sync + 'static {
+fn room_of<S: SoundSession>(session: &Arc<S>) -> impl Fn() -> Option<sw_settings::Bytes> + Send + Sync + 'static {
     #[cfg(not(target_arch = "wasm32"))]
     {
         let disk = Arc::clone(session);
-        move || crate::disk::free(&disk)
+        move || disk.free()
     }
     #[cfg(target_arch = "wasm32")]
     {
@@ -237,8 +237,8 @@ fn room_of(session: &Arc<Session>) -> impl Fn() -> Option<sw_settings::Bytes> + 
 
 /// Takes the file of `plan` in and shows it as one entry of `who`; gives what of it is missing. Whatever ends it before
 /// that takes back what was written.
-async fn taken(
-    session: &Arc<Session>,
+async fn taken<S: SoundSession>(
+    session: &Arc<S>,
     (plan, readers): (Plan, &Readers),
     (who, mut import, run): (&Who, FileImport, ImportRun),
     (job, stop): (JobId, &Stop),
@@ -248,7 +248,7 @@ async fn taken(
     let of_file = found.sound.samples();
     let total = of_file.map(|file| rewrites.iter().fold(file, |sum, rewrite| sum + rewrite.sound.samples()));
     let progress = Progress {
-        session,
+        session: &**session,
         job,
         stop,
         total,
@@ -303,8 +303,8 @@ fn arrived((written, is_layer): (&Written, bool)) -> Arrived {
 }
 
 /// How far a job's writes got, which it tells as its progress.
-struct Progress<'a, W> {
-    session: &'a Session,
+struct Progress<'a, S, W> {
+    session: &'a S,
     job: JobId,
     stop: &'a Stop,
     /// The samples of every write, each with every channel; none where the file does not say its length.
@@ -315,7 +315,7 @@ struct Progress<'a, W> {
     told: Cell<Option<Done>>,
 }
 
-impl<W: Fn() -> Count<Sample, u64>> Progress<'_, W> {
+impl<S: SoundSession, W: Fn() -> Count<Sample, u64>> Progress<'_, S, W> {
     /// Tells how far the writes got, unless the job was cancelled: then it breaks.
     fn pace(&self) -> ControlFlow<()> {
         if self.stop.asked() {
@@ -343,7 +343,7 @@ enum Halt {
 
 impl Halt {
     /// Ends job `job` of `session`: cancelled where it was stopped, else failed.
-    fn end(self, session: &Session, job: JobId) {
+    fn end<S: SoundSession>(self, session: &S, job: JobId) {
         let error: &dyn core::error::Error = match &self {
             Self::Import(ImportFault::Sound(SoundError::Stopped)) | Self::Read(ImportError::Cancelled) => {
                 return end(session, job, Ended::Cancelled);
@@ -371,13 +371,13 @@ fn permille(written: Count<Sample, u64>, total: Option<Count<Sample, u64>>) -> D
 }
 
 /// Notes that job `job` got `done` of its work, in `phase`.
-fn progress(session: &Session, job: JobId, done: Done, phase: &str) {
-    session.work.jobs().progress(job, done.unbounded(), phase);
+fn progress<S: SoundSession>(session: &S, job: JobId, done: Done, phase: &str) {
+    session.work().jobs().progress(job, done.unbounded(), phase);
     session.note(ChangeKind::Jobs);
 }
 
 /// Says in the phase of `job` what of its file, read to its end, is `missing`; nothing for a whole file.
-fn tell_missing(session: &Session, job: JobId, missing: Option<&str>) {
+fn tell_missing<S: SoundSession>(session: &S, job: JobId, missing: Option<&str>) {
     if let Some(missing) = missing {
         marks::sound_incomplete(missing);
         progress(session, job, Done::bounded(1000), &format!("{READ_BUT}{missing}"));
@@ -385,7 +385,7 @@ fn tell_missing(session: &Session, job: JobId, missing: Option<&str>) {
 }
 
 /// Ends job `job` as `ended`.
-fn end(session: &Session, job: JobId, ended: Ended<'_>) {
-    session.work.jobs().end(job, ended);
+fn end<S: SoundSession>(session: &S, job: JobId, ended: Ended<'_>) {
+    session.work().jobs().end(job, ended);
     session.note(ChangeKind::Jobs);
 }

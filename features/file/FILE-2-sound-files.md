@@ -8,13 +8,13 @@ code:
   - crates/domain/sw_session/src/import.rs
   - crates/domain/sw_sound_files/src/file.rs
   - crates/domain/sw_ogg/src
-  - crates/domain/sw_commands/src/sound.rs
+  - crates/domain/sw_sound_commands/src/sound/mod.rs
   - crates/domain/sw_session/src/file.rs
   - crates/domain/sw_sound/src/track.rs
   - crates/domain/sw_capture/src/shown.rs
   - crates/ui/sw_timeline_ui/src/play.rs
   - crates/domain/sw_track_reads/src/lib.rs
-  - crates/domain/sw_commands/src/reading.rs
+  - crates/domain/sw_sound_commands/src/reading.rs
   - crates/domain/sw_commands/src/memory.rs
   - crates/ui/sw_session_ui/src/open
 tests:
@@ -35,7 +35,7 @@ A WAV or FLAC file, or an Ogg file of Opus or Vorbis, opens as a run of tape 1, 
 - Done: `session.tapes.open_sound` reads the file by the app's reader (FILE-23) and writes its samples as the file
   stores them, 16-bit, 32-bit or float, on a series track of a new run, from the time given or now. The store
   holds them, so a saved project keeps the sound and producers run on the track (`sw_sound/src/import`,
-  `sw_commands/src/sound.rs`). The file is written outside the tapes' lock; a recording goes on meanwhile
+  `sw_sound_commands/src/sound/mod.rs`). The file is written outside the tapes' lock; a recording goes on meanwhile
   (`sw_session/src/import.rs`). An agent's path reaches as far as `agents.read_anywhere` lets it (AI-9).
 - Done: such a track reads back as sound at its own rate, for the player (`sw_sound/src/track.rs`).
 - Done: one import is one entry of the history. The run is written withheld from the timeline and is shown with its tape and
@@ -51,7 +51,7 @@ A WAV or FLAC file, or an Ogg file of Opus or Vorbis, opens as a run of tape 1, 
   like (`sw_sound/src/track.rs`, `sw_track_reads/src/lib.rs`).
   Tests: `sw_sound_import_testkit/tests/it`, `sw_commands_tests/tests/it/sound.rs`, `sw_timeline_ui/tests/it/sound.rs`.
 - Done: an opened file is read as a session job outside the tapes' lock, its progress in `session.jobs.list`;
-  `session.jobs.cancel` stops it between blocks and drops its run (`sw_commands/src/reading.rs`).
+  `session.jobs.cancel` stops it between blocks and drops its run (`sw_sound_commands/src/reading.rs`).
 - Done: `session.tapes.open_file` takes `Spill`. A file whose samples take at least `session.import_spill_bytes`,
   opened into a session in RAM with a disk, answers `SpillAsked`; `First` spills the session before the samples go in,
   so RAM holds only the pieces in flight. Without a disk a file past `session.memory_max` is refused before reading

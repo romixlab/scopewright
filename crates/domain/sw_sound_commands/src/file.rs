@@ -6,8 +6,7 @@
 //! `session.import_spill_bytes`, opened into a session in RAM with a disk, is read only once the caller says whether the
 //! session spills first (FILE-2). Any other extension is refused, and the refusal says what opens.
 
-use crate::process::Process;
-use crate::{memory, opening, sound};
+use crate::{SoundHost, SoundSession as _, sound};
 use std::path::Path;
 use sw_api_types::SessionTime;
 use sw_session_api::{FileOpened, SessionError, Spill};
@@ -35,30 +34,30 @@ pub(crate) fn kind(path: &str) -> Option<Kind> {
 }
 
 /// Opens the file at `path` as the caller's: see the module.
-pub(crate) fn open(
-    process: &Process,
+pub fn open<H: SoundHost>(
+    process: &H,
     cx: &CallContext,
     path: &str,
     (at, spill): (Option<SessionTime>, Spill),
 ) -> Result<FileOpened, CallError<SessionError>> {
     match kind(path) {
-        Some(Kind::Project) => opening::open(process, cx, path).map(FileOpened::Project),
+        Some(Kind::Project) => process.open_project(cx, path).map(FileOpened::Project),
         Some(Kind::Sound) => open_sound(process, cx, path, (at, spill)),
         None => Err(CallError::Api(SessionError::NotOpenable)),
     }
 }
 
 /// Opens the sound file at `path` on the gathering tape, or asks first whether the session spills.
-fn open_sound(
-    process: &Process,
+fn open_sound<H: SoundHost>(
+    process: &H,
     cx: &CallContext,
     path: &str,
     (at, spill): (Option<SessionTime>, Spill),
 ) -> Result<FileOpened, CallError<SessionError>> {
     let found = sound::find(process, cx, path)?;
     let session = process.session(cx)?;
-    let asks = found.bytes >= locked(&process.tape_settings).import_spill_bytes;
-    if spill == Spill::Ask && asks && memory::can_spill(&session) {
+    let asks = found.bytes >= locked(process.tape_settings()).import_spill_bytes;
+    if spill == Spill::Ask && asks && session.can_spill() {
         return Ok(FileOpened::SpillAsked { bytes: found.bytes });
     }
     let start = match at {

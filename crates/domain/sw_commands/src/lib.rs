@@ -46,9 +46,6 @@ mod fake_tiler;
 #[cfg(feature = "test-support")]
 mod fake_videographer;
 mod far_reads;
-#[cfg(not(target_arch = "wasm32"))]
-#[path = "../../sw_sound_commands/src/file.rs"]
-mod file;
 mod firmware_host;
 mod following;
 #[cfg(not(target_arch = "wasm32"))]
@@ -67,9 +64,6 @@ mod made;
 mod marks;
 mod memory;
 mod notify;
-#[cfg(not(target_arch = "wasm32"))]
-#[path = "../../sw_sound_commands/src/onto.rs"]
-mod onto;
 mod open_refused;
 #[cfg(not(target_arch = "wasm32"))]
 mod opened_elsewhere;
@@ -85,8 +79,6 @@ mod project;
 mod quitting;
 mod reaching;
 mod read_only;
-#[path = "../../sw_sound_commands/src/reading.rs"]
-mod reading;
 #[cfg(not(target_arch = "wasm32"))]
 mod recent;
 mod record_host;
@@ -107,8 +99,7 @@ mod settings;
 #[cfg(all(feature = "test-support", not(target_arch = "wasm32")))]
 mod settled_tasks;
 mod similar;
-#[path = "../../sw_sound_commands/src/sound/mod.rs"]
-mod sound;
+mod sound_host;
 mod source_names;
 mod span;
 #[cfg(not(target_arch = "wasm32"))]
@@ -155,8 +146,6 @@ pub use programs::{Joined, Newcomer, ProgramError, Programs};
 pub use project::{EXTENSION, ProjectError};
 pub use quitting::Unfinished;
 #[cfg(not(target_arch = "wasm32"))]
-pub use reading::TASK as READ_TASK;
-#[cfg(not(target_arch = "wasm32"))]
 pub use recent::{open as open_file, show as show_folder};
 pub use reports::{ReportAnswer, ReportAsked, ReportDesk, ReportFilled, ReportsArea};
 #[cfg(not(target_arch = "wasm32"))]
@@ -191,6 +180,8 @@ pub use sw_session::{Asked, MarkSpot, MarkerShown, PlayAsk, RunsExtent, SoundsCh
 pub use sw_session_host::feed::CHANGE_READERS_MAX;
 pub use sw_session_host::mounts::{DEVICES_MAX, KEY_WATCHERS_MAX, MountError};
 pub use sw_session_host::unbuilt::{Unbuilt, unbuilt};
+#[cfg(not(target_arch = "wasm32"))]
+pub use sw_sound_commands::READ_TASK;
 #[cfg(feature = "test-support")]
 pub use sw_tiling::FakeTiler;
 pub use sw_tiling::{

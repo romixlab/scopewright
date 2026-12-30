@@ -6,6 +6,17 @@ use sw_session_host::calls::connection;
 use wire_weaver::CallContext;
 use wire_weaver::call::Error;
 
+/// Who makes an edit: an actor, as it was when it called.
+#[derive(Clone, Debug)]
+pub struct Who {
+    /// The actor.
+    pub id: ActorId,
+    /// What it is.
+    pub kind: ActorKind,
+    /// The name its project keeps of it.
+    pub name: String,
+}
+
 /// The actor that calls, with what it is, as `actors` knows it.
 ///
 /// # Errors
