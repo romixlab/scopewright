@@ -183,8 +183,8 @@ fn a_write_to_other_firmware_is_not_done_and_the_api_is_read_anew() {
     let inner = Arc::new(FakePortwright::new());
     let device = Arc::new(Hashed::new(inner.clone(), 1));
     bench.hub.plug("swapped", "0D4E", device.clone());
-    bench.connect_to("swapped");
-    let mut h = bench.view_of("swapped");
+    bench.connect_to("swapped0");
+    let mut h = bench.view_of("swapped0");
     type_in(&mut h, "Value of bank[0].threshold", "700");
     device.becomes(2);
     click(&mut h, "Write bank[0].threshold");

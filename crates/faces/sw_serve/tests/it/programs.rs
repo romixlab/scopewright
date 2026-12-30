@@ -176,13 +176,7 @@ async fn a_program_reaches_only_the_firmware_its_request_was_built_for() {
     assert!(unnamed.is_err(), "it does not say which API it was built for");
     assert!(!device.asked().contains(&path.to_vec()), "the device saw nothing");
 
-    let old = slot
-        .api_with_tag(&app.cx())
-        .await
-        .expect("readable")
-        .expect("a model")
-        .tag
-        .expect("its hash is known");
+    let old = device.tag().expect("its hash is known");
     slot.for_tag(old).read(&app.cx(), &path).await.expect("the device answers");
     let reached = device.asked().len();
     device.becomes(2);
