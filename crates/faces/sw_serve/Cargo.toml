@@ -33,6 +33,8 @@ wire_weaver_server = { workspace = true, features = ["local_socket"] }
 # the names and presence of devices; the generated server names it too
 ww_api = { workspace = true, features = ["std"] }
 ww_device = { workspace = true }
+# the generated calls name the crate of the frame session.can.send takes (CAN-7)
+ww_can_bus = { workspace = true, features = ["std"] }
 ww_keyed = { workspace = true, features = ["std"] }
 # Sockets only this user opens, with the peer checked at accept
 ww_local_socket = { workspace = true, features = ["socket"] }

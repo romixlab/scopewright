@@ -4,6 +4,8 @@
 //! The app is reached through [RecordHost] and its sessions through [RecordedSession]; `sw_commands` implements both,
 //! and [firmware::FirmwareHost].
 
+pub mod can_frames;
+pub mod can_timers;
 pub mod firmware;
 mod host;
 pub mod hub;

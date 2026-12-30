@@ -40,13 +40,17 @@ fn sample(ty: &TypeOwned, bundle: &ApiBundleOwned, depth: usize, filled: bool) -
     }
 }
 
-/// The least value of a quantity whose bounds leave 0 out, such as a width of 1 to 4 bytes: its default, 0, is no
-/// value of it.
+/// The least value of a quantity that leaves 0 out, by its bounds, such as a width of 1 to 4 bytes, or as it counts from 1,
+/// such as the number of a line: its default, 0, is no value of it.
 fn least_above_zero(ty: &TypeOwned, bundle: &ApiBundleOwned) -> Option<ValueOwned> {
     let wrapper = units::wrapper_of(ty, bundle)?;
-    let least = match units::bounds_of(wrapper.bounds_ty()?, bundle).ok()?.min? {
-        units::Bound::Int(least) if least > 0 => least,
-        _ => return None,
+    let least = if matches!(wrapper, units::Wrapper::IndexFrom1 { .. }) {
+        1
+    } else {
+        match units::bounds_of(wrapper.bounds_ty()?, bundle).ok()?.min? {
+            units::Bound::Int(least) if least > 0 => least,
+            _ => return None,
+        }
     };
     let TypeOwned::Struct(item) = ty.get_in_line(bundle).ok()? else {
         return None;

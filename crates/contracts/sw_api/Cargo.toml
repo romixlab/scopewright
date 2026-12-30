@@ -37,6 +37,7 @@ std = [
     "sw_updates_api/std",
     "sw_view_api/std",
     "ww_api/std",
+    "ww_can_bus/std",
     "ww_keyed/std",
 ]
 # The root as a local trait, `Scopewright`, with every area's and `ScopewrightByPath`: what sw_commands implements;
@@ -85,6 +86,8 @@ sw_session_api = { workspace = true }
 sw_firmware_api = { workspace = true }
 sw_updates_api = { workspace = true }
 sw_view_api = { workspace = true }
+# the frame that session.can.send takes: the generated calls name its crate (CAN-7)
+ww_can_bus = { workspace = true }
 ww_api = { workspace = true }
 ww_keyed = { workspace = true }
 

@@ -5,6 +5,7 @@
 #![cfg_attr(not(feature = "std"), no_std)]
 
 pub mod analyses;
+pub mod can;
 mod compare;
 pub mod history;
 pub mod inputs;
@@ -16,6 +17,7 @@ pub mod tapes;
 pub mod threads;
 
 pub use analyses::*;
+pub use can::*;
 pub use compare::*;
 pub use history::*;
 pub use inputs::*;
@@ -831,6 +833,9 @@ pub trait SessionApi {
     /// stays, and undo takes each step back.
     #[effect(edit)]
     fn reset_demo() -> Result<(), SessionError>;
+
+    /// The CAN buses: frames sent on them, and the files that name their signals.
+    ww_impl!(can: CanApi);
 }
 
 /// `Session`, the area as an async trait that `sw_commands` implements.

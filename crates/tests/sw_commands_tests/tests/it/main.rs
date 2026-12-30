@@ -10,6 +10,7 @@ mod asking;
 mod big;
 mod boards;
 mod bursts;
+mod can;
 mod changes;
 mod chart_tiles;
 mod charts;

@@ -41,6 +41,10 @@ sw_describe = { workspace = true }
 sw_describers = { workspace = true }
 # the frames of the demo's CAN bus (CAN-2)
 sw_can = { workspace = true }
+# what a DBC file of the project says (CAN-6)
+sw_dbc = { workspace = true }
+# the formats of files decoders are made from (CAN-6)
+sw_decode = { workspace = true }
 # the start page's scenes, written whole as the demo project (PLAT-60)
 sw_demo = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
