@@ -261,6 +261,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_commands_tests`](crates/tests/sw_commands_tests) | tests | The integration tests of the command API: every area of sw_commands through its gate, against fakes, and the export program they start |
 | [`sw_fake_agent`](crates/tests/sw_fake_agent) | tests | A program that behaves like an agent in a tile: prints a recorded screen, tells its status and calls one MCP tool |
 | [`sw_fake_box`](crates/tests/sw_fake_box) | tests | A fake device with mount slots and the module a test loads in them, in two versions, for tests without hardware |
+| [`sw_fake_can_bus`](crates/tests/sw_fake_can_bus) | tests | A fake CAN adapter in memory with two buses a test feeds with frames, losses and errors, for tests without hardware |
 | [`sw_fake_device`](crates/tests/sw_fake_device) | tests | A fake device in memory that serves the Portwright interface with a fixed clock, for tests without hardware |
 | [`sw_hub_testkit`](crates/tests/sw_hub_testkit) | tests | A real WireWeaver hub in a directory of its own with one device behind it, for the tests of the code that reaches the hub |
 | [`sw_hub_testkit_api`](crates/tests/sw_hub_testkit_api) | tests | The API of the test hub's device: wire_weaver generates its server only outside the crate that declares it |

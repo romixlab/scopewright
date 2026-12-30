@@ -28,8 +28,6 @@ ww_i2c = { workspace = true, features = ["local"] }
 ww_uart = { workspace = true, features = ["local"] }
 # what a device did to protect itself (served by hand: the trait names no local form)
 ww_lifecycle = { workspace = true, features = ["std"] }
-# the CAN buses, served by hand too
-ww_can_bus = { workspace = true, features = ["std"] }
 ww_keyed = { workspace = true, features = ["std"] }
 ww_self = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "electrical", "time"] }

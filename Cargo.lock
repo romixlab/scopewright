@@ -8126,7 +8126,7 @@ dependencies = [
  "sw_commands",
  "sw_dbc",
  "sw_devices",
- "sw_fake_device",
+ "sw_fake_can_bus",
  "sw_panels",
  "sw_paths",
  "sw_session_host",
@@ -8501,6 +8501,7 @@ dependencies = [
  "sw_export_programs",
  "sw_exports_api",
  "sw_fake_box",
+ "sw_fake_can_bus",
  "sw_fake_device",
  "sw_firmware_api",
  "sw_hub_testkit",
@@ -9232,6 +9233,20 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_fake_can_bus"
+version = "0.37.0-beta.2"
+dependencies = [
+ "futures-lite",
+ "sw_fake_device",
+ "tokio",
+ "wire_weaver",
+ "ww_api",
+ "ww_can_bus",
+ "ww_self",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_fake_device"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -9240,7 +9255,6 @@ dependencies = [
  "tokio",
  "wire_weaver",
  "ww_api",
- "ww_can_bus",
  "ww_i2c",
  "ww_keyed",
  "ww_lifecycle",

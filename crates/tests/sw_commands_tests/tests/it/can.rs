@@ -12,7 +12,7 @@ use sw_api_types::{LookupError, SourceRefOwned};
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture_api::{RecordOntoOwned, RecordSpecOwned};
 use sw_decode::OUTPUT_DIMENSION;
-use sw_fake_device::FakeCanBus;
+use sw_fake_can_bus::FakeCanBus;
 use sw_items::can::{CanMessageOwned, SignalQuantityOwned, SignalStateOwned};
 use sw_session_api::{Can as _, Session as _, SessionError};
 use wire_weaver::call::CallError;

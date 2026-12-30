@@ -11,7 +11,7 @@ use sw_api::sw_api_types::RoleOwned;
 use sw_can_ui::{CanPanel, Shown};
 use sw_commands::Commands;
 use sw_devices::FakeHub;
-use sw_fake_device::FakeCanBus;
+use sw_fake_can_bus::FakeCanBus;
 use sw_session_host::{Clock as _, SystemClock, Threads};
 use ve_basics::calls::im_promise::{Runtime, Settings as PromiseSettings, Wake};
 use wire_weaver::CallContext;
