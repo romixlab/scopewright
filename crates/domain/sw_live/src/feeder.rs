@@ -77,7 +77,12 @@ impl Feeder {
         let Some(device) = &self.device else {
             return restarted;
         };
-        let by = Giver { id: self.id, role: &self.role, every: self.every };
+        let by = Giver {
+            id: self.id,
+            role: &self.role,
+            every: self.every,
+            arrived: Some(arrived),
+        };
         let mut items = self.live.items();
         if restarted {
             items.lose(self.id, |_| true, None);
@@ -91,7 +96,7 @@ impl Feeder {
     /// alone still has its last value. To be called after the changes of each frame; the readers are told each 100 ms at
     /// most. Gives after which time to call it again where nothing else draws a frame; `None` while nothing holds.
     pub fn hold(&mut self, now: Tick) -> Option<Millis<u32>> {
-        let by = Giver { id: self.id, role: &self.role, every: self.every };
+        let by = self.giver();
         self.live.items().hold(by, now).then_some(HOLD_EVERY)
     }
 
@@ -105,7 +110,7 @@ impl Feeder {
     /// infinite one, is passed over, and so is one of another kind or unit than the first of its name.
     pub fn put(&mut self, name: &str, value: OwnValue, at: Tick) {
         if let Some((kind, bytes)) = OwnKind::of(value) {
-            let by = Giver { id: self.id, role: &self.role, every: self.every };
+            let by = self.giver();
             self.live.items().give(by, (name, Origin::Own(&kind)), (at, &bytes));
         }
     }
@@ -114,6 +119,13 @@ impl Feeder {
     pub fn miss(&mut self, name: &str, at: Tick) {
         let missed = |item: &LiveItem| item.role == self.role && item.name == name;
         self.live.items().lose(self.id, missed, Some(at));
+    }
+}
+
+impl Feeder {
+    /// It as the giver of what is none of its device's values.
+    fn giver(&self) -> Giver<'_> {
+        Giver { id: self.id, role: &self.role, every: self.every, arrived: None }
     }
 }
 

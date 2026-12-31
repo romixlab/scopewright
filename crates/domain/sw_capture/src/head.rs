@@ -34,6 +34,11 @@ impl HeadClock {
         self.zero = None;
     }
 
+    /// Whether the items of this session stand by the device's clock as it was read, not by when the first one arrived.
+    pub(crate) fn is_on_device(&self) -> bool {
+        self.device.is_some_and(|device| self.zero == Some(device.boot()))
+    }
+
     /// Where the item whose first unit the device took at `head` stands, it having arrived at `arrived`; `None` for
     /// a head time that is no whole number of nanoseconds in range.
     pub(crate) fn place(&mut self, head: &Second, arrived: Tick) -> Option<Tick> {
@@ -83,7 +88,9 @@ mod tests {
     #[test]
     fn the_device_clock_places_items_that_arrive_near_their_time() {
         let mut head = HeadClock::new(booted(1_000));
+        assert!(!head.is_on_device(), "no item yet");
         assert_eq!(head.place(&Second::micro(7_u32), Tick(9_000)), Some(Tick(8_000)));
+        assert!(head.is_on_device());
         assert_eq!(head.place(&Second::micro(9_u32), Tick(50_000)), Some(Tick(10_000)), "the zero holds");
     }
 
@@ -96,6 +103,7 @@ mod tests {
         let mut rebooted = HeadClock::new(booted(1_000));
         let later = 5_000_000_000;
         assert_eq!(rebooted.place(&Second::micro(7_u32), Tick(later)), Some(Tick(later)), "5 s off the clock's");
+        assert!(!rebooted.is_on_device());
         rebooted.restart();
         assert_eq!(
             rebooted.place(&Second::micro(7_u32), Tick(9_000)),
