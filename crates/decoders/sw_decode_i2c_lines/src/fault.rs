@@ -78,19 +78,32 @@ impl fmt::Display for Place {
     }
 }
 
+/// Says which bit of the byte at `place` is not known, after `read` others were read.
+fn unknown_bit(f: &mut fmt::Formatter<'_>, place: Place, read: u8) -> fmt::Result {
+    // the highest bit comes first
+    match (BITS - 1).checked_sub(read.saturating_add(1)) {
+        Some(bit) => write!(f, "SDA is not known at bit {bit} of {place}"),
+        None => write!(f, "SDA is not known at the acknowledge of {place}"),
+    }
+}
+
+/// What is wrong with a 10-bit address whose upper half came alone.
+const fn half_address(is_refused: bool) -> &'static str {
+    if is_refused {
+        "the upper half of a 10-bit address was not acknowledged"
+    } else {
+        "only the upper half of a 10-bit address was sent"
+    }
+}
+
 impl fmt::Display for Fault {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         match self {
-            // the highest bit comes first
-            Self::UnknownBit { place, read } => match (BITS - 1).checked_sub(read.saturating_add(1)) {
-                Some(bit) => write!(f, "SDA is not known at bit {bit} of {place}"),
-                None => write!(f, "SDA is not known at the acknowledge of {place}"),
-            },
+            Self::UnknownBit { place, read } => unknown_bit(f, *place, *read),
             Self::UnknownClock { place } => write!(f, "SCL is not known in {place}"),
             Self::Cut { mark, place, read } => write!(f, "a {mark} came after {read} of the {BITS} bits of {place}"),
             Self::NoAddress { mark } => write!(f, "a {mark} came right after the start"),
-            Self::HalfAddress { is_refused: false } => f.write_str("only the upper half of a 10-bit address was sent"),
-            Self::HalfAddress { is_refused: true } => f.write_str("the upper half of a 10-bit address was not acknowledged"),
+            Self::HalfAddress { is_refused } => f.write_str(half_address(*is_refused)),
             Self::ReadOfHalf => f.write_str("a 10-bit read without its whole address before it"),
             Self::LongPart { part } => {
                 write!(f, "part {} has more than {PART_BYTES_MAX} bytes: the rest is left out", part.saturating_add(1))
