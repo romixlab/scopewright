@@ -26,7 +26,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - A serial port sets any baud rate its driver takes, flow control, break, DTR and RTS (UART-4).
 - A serial port in use names the program that has it; one without rights names the missing group (UART-4).
 - A serial port plugged in again comes back under its role, and its recording goes on (UART-4).
-- A Terminal tile lists a shell and every serial port; a click or Enter opens one and typing goes to it (UART-5).
+- A Terminal tile lists a shell and every serial port; a click opens one, and typing goes to it (UART-5).
 - The command palette has an entry per serial port, and device cards and trees have "Open terminal" (UART-5).
 - A terminal goes on by itself, its text kept, once an unplugged device is back (UART-5).
 - The baud rate changes and recording starts from a terminal's head; the text shown stays (UART-5).
