@@ -19,5 +19,5 @@ several pieces at once, straight into the numpy array.
 - An overview of a track is read from the stored summaries.
 - The Data page is read by path: tables, grids, pictures and files.
 
-The connection to a running app comes into the same package with SCR-3. The package is built from the repository and is
+The same package puts values of a program on the timeline of the running app (SCR-3). The package is built from the repository and is
 not on PyPI; `just test-py` builds and tests it.
