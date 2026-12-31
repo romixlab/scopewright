@@ -7,8 +7,9 @@ use crate::{AGENT, Bench};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_actors::{Connection, Joining};
+use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
-use sw_api_types::{ActorKind, Face, LimitError, OutcomeOwned, SessionTime, SourceRefOwned};
+use sw_api_types::{ActorKind, Face, LimitError, LookupError, SessionTime, SourceRefOwned};
 use sw_fake_can_bus::FakeCanBus;
 use sw_session_api::{
     CAN_EVERY_MAX, CAN_EVERY_MIN, CAN_TIMERS_LISTED_MAX, CAN_TIMERS_MAX, Can as _, CanTimerId, CanTimerOwned, Project as _, Session as _,
@@ -231,9 +232,9 @@ async fn an_agent_is_asked_once_and_its_timer_ends_as_it_leaves() {
     passes(100).await;
     assert_eq!(sent(&device).len(), 2, "the second one asks nobody");
     assert_eq!(sending(&bench).await[0].by, Bench::agent_id());
-    let acts = bench.acts().await;
-    let told: Vec<_> = acts.iter().map(|act| (act.path.as_str(), &act.outcome)).collect();
-    assert_eq!(told, [("session.can.send_every", &OutcomeOwned::Ok)], "one act, however often it is sent");
+    let filter = ApprovalFilter { actor: None, pending: false };
+    let approvals = bench.served.actors().approvals(&Bench::person(), filter).await;
+    assert_eq!(approvals.expect("readable").len(), 1, "one question, however often it is sent");
 
     bench.commands.actors().leave(AGENT);
     // the next caller gets the number of the connection, not the timer
@@ -314,7 +315,11 @@ async fn a_time_or_a_frame_no_bus_takes_is_refused() {
     let long = long.expect_err("nine bytes are no classic frame").to_string();
     assert!(long.contains("at most 8 bytes"), "{long}");
     start_on(&bench, &person, bus("nb7", "can[0]"), 1, CAN_EVERY_MAX).await.expect_err("no such role");
-    start_on(&bench, &person, bus("nb0", "can[7]"), 1, CAN_EVERY_MAX).await.expect_err("no such bus");
+    let nowhere = start_on(&bench, &person, bus("nb0", "can[7]"), 1, CAN_EVERY_MAX).await;
+    assert!(
+        matches!(nowhere, Err(CallError::Api(SessionError::Lookup { lookup: LookupError::UnknownSource }))),
+        "the adapter has two buses: {nowhere:?}"
+    );
     assert_over(&bench, &device).await;
     assert!(sent(&device).is_empty());
 

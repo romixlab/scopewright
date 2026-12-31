@@ -33,7 +33,7 @@ impl sw_session_api::can::Can for CanLevel<'_> {
 
     async fn send_every(&self, cx: &CallContext, bus: SourceRefOwned, frame: FrameOwned, every: Millis<u32>) -> Reply<CanTimerId> {
         let of = self.process.fixed(cx)?;
-        can_timers::start(self.process, cx, &of, can_timers::Asked { bus, frame, every })
+        can_timers::start(self.process, cx, &of, can_timers::Asked { bus, frame, every }).await
     }
 
     async fn stop_sending(&self, cx: &CallContext, timer: CanTimerId) -> Reply<()> {

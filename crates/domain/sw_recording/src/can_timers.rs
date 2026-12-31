@@ -171,7 +171,7 @@ impl Origin {
 ///
 /// When the time or the frame is none a bus takes, the bus or its device is not there, there are too many timers, or the
 /// work does not start.
-pub fn start<H: RecordHost>(
+pub async fn start<H: RecordHost>(
     process: &Arc<H>,
     cx: &CallContext,
     of: &(ProjectKey, Arc<H::Session>),
@@ -186,6 +186,8 @@ pub fn start<H: RecordHost>(
     let gone = || Error::denied("the caller left");
     let arrival = process.actors().arrival(caller).ok_or_else(gone)?;
     let by = process.actors().me(caller).map_err(|error| Error::denied(error.to_string()))?.id;
+    // the first send tells nobody here that there is no such bus
+    sending.check_bus(cx).await?;
     let from = Arc::new(Origin { project: of.0, connection: caller, by, arrival, sending });
     forget_ended(&**process);
     let timers = &process.inputs().can_timers;
