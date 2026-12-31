@@ -134,9 +134,6 @@ impl FilterLine {
     pub fn ui(&mut self, ui: &mut Ui, asking: &Asking<'_>, beside: impl FnOnce(&mut Ui, &str)) -> Option<String> {
         let id = ui.scope_id().with("filter line");
         self.id = Some(id);
-        if core::mem::take(&mut self.takes_keys) {
-            ui.memory_mut(|memory| memory.request_focus(id));
-        }
         let pick = self.keys(ui.ctx(), id);
         let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
         let drawn = ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
@@ -144,6 +141,10 @@ impl FilterLine {
             self.field(ui, (id, asking))
         });
         let drawn = drawn.inner;
+        // once it is drawn: egui takes the keyboard from a field that a click of this frame missed, as the one that opened it did
+        if core::mem::take(&mut self.takes_keys) {
+            ui.memory_mut(|memory| memory.request_focus(id));
+        }
         let is_entered = drawn.response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
         self.offer(ui, asking.names, (&drawn, pick));
         if let Some(why) = asking.unread {
