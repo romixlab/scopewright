@@ -19,6 +19,7 @@ tests:
   - crates/ui/sw_data_ui/tests/it/entry.rs
   - crates/ui/sw_data_ui/tests/it/inspect.rs
   - crates/ui/sw_data_ui/tests/it/edit.rs
+  - crates/ui/sw_data_ui/tests/it/menu.rs
   - crates/ui/sw_data_ui/tests/it/ways.rs
   - crates/product/scopewright/tests/it/data_outside.rs
   - crates/product/scopewright/tests/it/example_data.rs
@@ -29,7 +30,8 @@ The page has a bar over a list, a middle and a place for the Inspector. The list
 search field, in groups: Tables, Pictures, Files, Scripts, Notes and Settings, each with its count and its own "+". It can also
 be grouped by folder or by maker, and sorted by name, time or size. A line names what a person must know of an entry: stale,
 being written, ended early, damaged, from outside. The arrows, Home, End and Enter work in the list. A click with Ctrl or Shift
-picks several entries, and "Run a step" takes all the tables picked (DATA-17).
+picks several entries, and "Run a step" takes all the tables picked (DATA-17). A right click on a line
+offers all that can be done with it, or with all that are picked where it is one of them.
 
 An empty project shows the same page, with a table's tile in outline and four starts in the middle. An action whose part is
 missing stays in sight, off, and says why.

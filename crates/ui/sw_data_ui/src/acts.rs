@@ -291,7 +291,7 @@ impl Act {
     pub(crate) const BAR: [Self; 4] = [Self::Import, Self::Paste, Self::KeepFile, Self::FromSelection];
     /// The starts of an empty project.
     pub(crate) const STARTS: [Self; 4] = [Self::Import, Self::KeepFile, Self::FromSelection, Self::Example];
-    /// What the Inspector's place offers for the entry picked.
+    /// What the Inspector and the menu of a line offer for the entry picked.
     pub(crate) const ENTRY: [Self; 11] = [
         Self::Open,
         Self::Rename,

@@ -262,11 +262,17 @@ impl DataPanel {
             ve_theme::props::notice(ui, Tone::Crit, format!("The data could not be read: {why}"));
         }
         let keyed = self.keys(ui, did.enters_list);
+        let (shown, picks) = (&self.shown, &self.picks);
+        let off = |act: Act, path: &DataPathOwned| match shown {
+            Some(shown) => shown.off(act, path, picks),
+            None => act.off_for_all(&[], &Place::default()),
+        };
         let draw = list::Draw {
             picks: &self.picks,
             reveals: std::mem::take(&mut self.reveals),
             old: self.shown.as_ref().map(|shown| shown.old).unwrap_or_default(),
             says: self.says(),
+            off: &off,
         };
         let (groups, folds) = (&self.groups, &mut self.look.folds);
         let left_out = self.shown.as_ref().map_or(0, |shown| shown.left_out.get());

@@ -110,12 +110,13 @@ fn indent(tokens: &Tokens) -> f32 {
     tokens.space.s * 3.0 + ICON_POINTS * 0.75
 }
 
-/// A line that was clicked.
+/// What a click on a line, or in its menu, does.
+#[derive(Default)]
 pub(crate) struct Clicked {
-    pub(crate) path: DataPathOwned,
-    pub(crate) way: Way,
-    /// It was a double click: the entry opens.
-    pub(crate) is_opened: bool,
+    /// The line it picks, and how; none where the line is picked already and stays so.
+    pub(crate) pick: Option<(DataPathOwned, Way)>,
+    /// What it does with the entries picked: a double click opens, and the menu offers the rest.
+    pub(crate) act: Option<Act>,
 }
 
 /// Draws those of `lines` that are in view, with the room of the others.
@@ -137,13 +138,35 @@ pub(crate) fn lines(ui: &mut Ui, lines: &[Line], draw: &Draw<'_>) -> Option<Clic
             continue;
         }
         let response = entry(ui, place, line, is_picked);
+        // what its menu does is done to what is picked, so a line that is not picked is picked by it
+        let alone = (!is_picked).then(|| (line.path.clone(), Way::Alone));
         if response.clicked() || response.double_clicked() {
             let way = Way::of(ui.input(|input| input.modifiers));
-            let is_opened = response.double_clicked() && way == Way::Alone;
-            clicked = Some(Clicked { path: line.path.clone(), way, is_opened });
+            let act = (response.double_clicked() && way == Way::Alone).then_some(Act::Open);
+            clicked = Some(Clicked { pick: Some((line.path.clone(), way)), act });
+        } else if let Some(act) = menu(&response, &line.path, draw) {
+            clicked = Some(Clicked { pick: alone, act: Some(act) });
+        } else if response.secondary_clicked() {
+            clicked = Some(Clicked { pick: alone, act: None });
         }
     }
     clicked
+}
+
+/// The menu of the line `response` of the entry at `path`: all that can be done with it, each that is off with why.
+fn menu(response: &Response, path: &DataPathOwned, draw: &Draw<'_>) -> Option<Act> {
+    let mut chosen = None;
+    response.context_menu(|ui| {
+        for act in Act::ENTRY {
+            let off = (draw.off)(act, path);
+            let item = ui.add_enabled(off.is_none(), egui::Button::new(act.label()));
+            if Tip::new(act.label()).text(act.help()).off_because(off).show(item).clicked() {
+                chosen = Some(act);
+                ui.close();
+            }
+        }
+    });
+    chosen
 }
 
 /// Draws `line` in `rect`: its sign, its name cut to the room, then its marks and its fact at the right.
@@ -202,8 +225,8 @@ fn say(response: Response, line: &Line, is_picked: bool) -> Response {
     let named = [line.name.as_str(), line.fact.as_str()].into_iter().chain(words).collect::<Vec<_>>().join(", ");
     response.widget_info(|| WidgetInfo::selected(Role::Button, true, is_picked, &named));
     let mut text = String::from(
-        "Click to see where it came from; double-click to open it. Ctrl+click picks one more, Shift+click all up to it: \
-         Run a step takes several tables.",
+        "Click to see where it came from; double-click to open it; right-click for all that can be done with it. Ctrl+click \
+         picks one more, Shift+click all up to it: Run a step takes several tables.",
     );
     for mark in &line.marks {
         text.push_str(&format!("\n{}: {}.", mark.word, mark.about));
