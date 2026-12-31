@@ -36,6 +36,18 @@ fn the_readers_of_the_app_keep_the_contract() {
         sample("labspec-ngs", "a.ngs", spectrum),
         sample(sw_readers::PACKETS, "a.pcap", include_bytes!("../../../../../fuzz/corpus/pcap/micros_little")),
         sample(sw_readers::PACKETS, "a.pcapng", include_bytes!("../../../../../fuzz/corpus/pcap/sections")),
+        sample(sw_readers::CAN_LOG, "a.log", include_bytes!("../../../../../fuzz/corpus/can_log/candump")),
+        sample(
+            sw_readers::CAN_LOG,
+            "errors.log",
+            include_bytes!("../../../../../fuzz/corpus/can_log/candump_errors"),
+        ),
+        sample(sw_readers::CAN_LOG, "a.asc", include_bytes!("../../../../../fuzz/corpus/can_log/asc")),
+        sample(
+            sw_readers::CAN_LOG,
+            "can.pcapng",
+            include_bytes!("../../../../../fuzz/corpus/can_log/export_pcapng"),
+        ),
         sample(sw_readers::SOUND, "a.wav", &wav),
         sample(sw_readers::SOUND, "a.flac", &flac),
         sample(sw_readers::SOUND_RAW, "a.raw", &raw),

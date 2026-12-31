@@ -1,6 +1,7 @@
 //! The readers of files that come with the app (DATA-15), behind the contract a module has: the app runs its own and those
 //! of a module alike.
 
+mod can_log;
 mod csv;
 mod labspec;
 
@@ -14,6 +15,7 @@ pub const CSV: &str = "csv";
 pub use sw_pcap::{EXTENSIONS as PACKETS_EXTENSIONS, PACKETS};
 pub use sw_sound_reader::{FILES as SOUND, RAW as SOUND_RAW};
 
+pub use can_log::{CAN_LOG, CAN_LOG_EXTENSIONS, is_can_log};
 pub use csv::{
     CsvColumn, CsvColumnOwned, CsvDecimal, CsvEncoding, CsvKind, CsvLine, CsvQuote, CsvRole, CsvRoleOwned, CsvSeparator, CsvSettings,
     CsvSettingsOwned,
@@ -22,7 +24,7 @@ pub use labspec::{LabspecSettings, TextCodePage};
 
 /// The app's own readers.
 pub fn built_in() -> Module {
-    sw_pcap::add(sw_sound_reader::add(labspec::add(csv::add(empty(MODULE, "Files")))))
+    can_log::add(sw_pcap::add(sw_sound_reader::add(labspec::add(csv::add(empty(MODULE, "Files"))))))
 }
 
 /// The reader of LabSpec files alone, for a program of its own. Its id is that of its settings group, which is the same as in
