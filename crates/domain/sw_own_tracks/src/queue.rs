@@ -218,8 +218,11 @@ impl Queue {
         state.waiting.tell_all(zero);
         let away = state.left.take().map_or(0, |left| now.get().saturating_sub(left.get()));
         let text = format!("connected again: Scopewright was away for {} s", away.saturating_add(500_000_000) / 1_000_000_000);
-        if let Err(error) = state.waiting.say(text, now) {
-            // the program has a track of numbers under the name of the lines, or no name left
+        if let Err(error) = state.waiting.say(text, now)
+            && self.mode == Mode::Live
+        {
+            // the program has a track of numbers under the name of the lines, or no name left; no value is lost, so a
+            // recording goes on
             state.trouble = Some(format!("the gap has no line: {error}"));
         }
         drop(state);
@@ -377,7 +380,9 @@ mod tests {
         assert_eq!(queue.dropped().get(), 2);
         assert!(!queue.is_here());
         queue.back(ww_si::Nanos::new(0));
-        let Next::Send(loads) = queue.next() else { panic!("the note waits") };
+        let Next::Send(loads) = queue.next() else {
+            panic!("the note waits")
+        };
         assert_eq!(loads.len(), 2, "one on the track, one on the lines");
         assert_eq!(queue.dropped().get(), 2, "a note is no value");
     }
@@ -399,5 +404,17 @@ mod tests {
         queue.begin_close();
         assert_eq!(put(&queue, 1.0), Err(LogError::Closed));
         assert!(matches!(queue.next(), Next::End));
+    }
+
+    #[test]
+    fn a_recording_goes_on_where_the_gap_has_no_line() {
+        let wait = Millis::new(0);
+        let queue = Queue::new(Mode::Record { wait }, Count::new(4));
+        let number = || vec![(LINES, New::Value(TrackKind::State, Value::Number(1.0)))];
+        queue.put(number(), None).expect("room");
+        queue.away("gone");
+        queue.back(ww_si::Nanos::new(0));
+        assert_eq!(queue.put(number(), None), Ok(()), "no value was lost");
+        assert_eq!(queue.trouble(), None);
     }
 }

@@ -179,8 +179,8 @@ fn of_own_quantity(quantity: &DynQuantity) -> Result<Nanos<i64>, ProjectError> {
     nanos_of_number(seconds.ok_or_else(|| ProjectError::Refused(format!("{quantity} is no time")))?)
 }
 
-/// The time the quantity `value` of a `wire_weaver` that does not tell its plain data is: Python's error where it is no quantity, the project's where it is
-/// one of something else.
+/// The time the quantity `value` is, of a `wire_weaver` too old to tell its number and unit: Python's error where it is no
+/// quantity, the project's where it is one of something else.
 fn of_quantity(value: &Bound<'_, PyAny>) -> PyResult<Result<Nanos<i64>, ProjectError>> {
     let second = PyDict::new(value.py());
     second.set_item("s", 1)?;

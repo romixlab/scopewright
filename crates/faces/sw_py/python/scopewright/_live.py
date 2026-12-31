@@ -160,7 +160,7 @@ class Bench:
         self.close()
         # an error of the block itself says more
         if self._wait is not None and self.dropped and error is None:
-            raise LostError(f"{self.dropped} values did not reach the timeline: {self.trouble or 'the app took nothing'}")
+            raise LostError(f"values that did not reach the timeline: {self.dropped}, {self.trouble or 'the app took none'}")
 
     def __repr__(self) -> str:
         state = "closed" if self._closed else "connected" if self.connected else "away"

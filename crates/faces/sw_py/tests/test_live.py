@@ -258,7 +258,7 @@ def test_record_fails_at_its_limit(app):
 
 
 def test_a_block_that_lost_values_says_so(app):
-    with pytest.raises(sw.LostError, match="did not reach"), sw.record("load step", wait=0.05) as bench:
+    with pytest.raises(sw.LostError, match="did not reach the timeline: 1"), sw.record("load step", wait=0.05) as bench:
         app.pause()
         bench.log("x", 1)
 
