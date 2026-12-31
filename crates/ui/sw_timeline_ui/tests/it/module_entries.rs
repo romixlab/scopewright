@@ -14,6 +14,11 @@ use sw_api_types::TrackId;
 use sw_module_menus::made::{self, DECODER, EntryOwned, PlaceOwned, TITLE, a_decoder, a_step, entry, with_decoder};
 use sw_timeline_ui::TimelinePanel;
 
+/// The submenu of the module in the menu of a lane, as the menu names it while it is folded.
+fn submenu() -> String {
+    format!("{TITLE} ⏵")
+}
+
 /// A timeline with a sound, the session's modules being Bench with `entries`; the sound's track and the starts of the decoder.
 fn shown(dir: &std::path::Path, entries: Vec<EntryOwned>) -> (Harness<'static, State>, TrackId, Arc<AtomicUsize>) {
     let (commands, sound) = opened_with(dir, &crackling());
@@ -46,7 +51,7 @@ fn after(choices: [&str; 2]) -> (usize, Option<String>) {
 
 #[test]
 fn an_entry_of_a_lane_starts_the_decoder_as_the_apps_own_entry_does() {
-    let by_module = after([TITLE, "Do decode"]);
+    let by_module = after([&submenu(), "Do decode"]);
     assert_eq!(by_module, after(["Analyse", DECODER.1]));
     assert_eq!(by_module.0, 1, "started once");
 }
@@ -74,7 +79,7 @@ fn an_entry_that_does_not_fit_the_lane_is_not_there_and_one_that_is_off_starts_n
     ];
     let (mut h, sound, starts) = shown(dir.path(), entries);
     open_menu(&mut h, sound);
-    choose_far(&mut h, TITLE);
+    choose_far(&mut h, &submenu());
     assert!(h.query_by_label("Do spans").is_none(), "it names the selection alone");
     assert!(h.get_by_label("Do smooth").accesskit_node().is_disabled(), "a step takes a table");
     assert_eq!(starts.load(Ordering::SeqCst), 0);
@@ -88,8 +93,8 @@ fn a_module_turned_off_while_the_menu_is_open_leaves_it() {
     let mut h = harness_of(commands.clone(), TimelinePanel::default());
     settle(&mut h);
     open_menu(&mut h, sound);
-    assert!(h.query_by_label(TITLE).is_some());
+    assert!(h.query_by_label(&submenu()).is_some());
     commands.use_modules(made::without());
     h.run_steps(2);
-    assert!(h.query_by_label(TITLE).is_none() && h.query_by_label("Analyse").is_some());
+    assert!(h.query_by_label(&submenu()).is_none() && h.query_by_label("Analyse").is_some());
 }
