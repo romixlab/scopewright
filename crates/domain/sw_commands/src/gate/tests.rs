@@ -1,4 +1,4 @@
-use super::{Args, BindingKey, Gate, Leave};
+use super::{Args, BindingKey, Gate, Leave, on_device, path_of};
 use crate::Commands;
 use serde_json::json;
 use std::sync::Arc;
@@ -8,7 +8,7 @@ use sw_data_commands::steps::TRYING;
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock as _, SystemClock, Threads};
 use wire_weaver::CallContext;
-use wire_weaver::authorize::{Access, Payload, PayloadKind, Place, Resource, Step, Verdict};
+use wire_weaver::authorize::{Access, Mounted, Payload, PayloadKind, Place, Resource, Step, Verdict};
 use ww_self::{ApiItemKindOwned, ValueOwned};
 
 /// A gate that the person's calls go through.
@@ -35,6 +35,25 @@ fn reads_args(names: &[&str], effects: Effects) -> bool {
 fn a_call_that_runs_at_once_never_writes_its_arguments_out() {
     assert!(!reads_args(&["capture", "append"], Effects::EDIT), "a thousand items stay as they came");
     assert!(reads_args(&["session", "exports", "preview"], Effects::READ), "the format tells the program");
+}
+
+/// A call into a slot inside a device shows as one of the device that says nothing of what it does: a module that calls
+/// its item harmless is not believed under the device's name.
+#[test]
+fn a_call_into_a_slot_of_a_device_counts_as_the_worst() {
+    let steps = [Step::new("wipe", 5, None, Effects::READ, None)];
+    let path = [1, 0, 1, 3, 1, 5];
+    let place = Place::Absolute(path.to_vec());
+    let mounts = [Mounted::new(&path[..3], None), Mounted::new(&path[..5], None)];
+    let of = |mounts| Resource::new(Access::Call, &place, Some(&path), false, Some(&steps), None).with_mounts(mounts);
+
+    let inner = of(&mounts);
+    let judged = on_device(&inner);
+    assert_eq!(judged.effects(), Effects::NONE, "nothing is said of it, which counts as the worst");
+    assert_eq!(path_of(&judged, Some("box0")), "devices.box0.#3.#1.#5", "every step from the device on shows");
+
+    let own = of(&mounts[..1]);
+    assert_eq!(on_device(&own).effects(), Effects::READ, "an item of the device itself says what it does");
 }
 
 /// Two tries of one caller at once: each finds the leave of its own module alone, also where its table is long.

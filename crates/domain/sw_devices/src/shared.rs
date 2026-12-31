@@ -303,8 +303,8 @@ impl State {
             Ok(PathAnswer::Stream { opened, items }) => (Source::Plain(items), Opened::Plain(opened)),
             Ok(PathAnswer::Positioned { opened, items }) => (Source::Positioned(items), Opened::Positioned(opened)),
             Ok(PathAnswer::Bytes(refused)) => (Source::Over, Opened::Refused(refused)),
-            Ok(PathAnswer::Observed(_)) => {
-                let error = Error::internal("the device answered the open of a stream with an observation");
+            Ok(PathAnswer::Observed(_) | PathAnswer::Api(_)) => {
+                let error = Error::internal("the device answered the open of a stream with no stream");
                 (Source::Over, Opened::Failed(Arc::new(error)))
             }
             Err(error) => (Source::Over, Opened::Failed(Arc::new(error))),

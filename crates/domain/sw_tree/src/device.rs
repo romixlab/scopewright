@@ -216,7 +216,7 @@ fn told(answer: PathAnswer) -> PathAnswer {
             opened,
             items: items.map(|item| item.map_err(DeviceChanged::told)).boxed(),
         },
-        PathAnswer::Bytes(_) | PathAnswer::Observed(_) => answer,
+        PathAnswer::Bytes(_) | PathAnswer::Observed(_) | PathAnswer::Api(_) => answer,
     }
 }
 

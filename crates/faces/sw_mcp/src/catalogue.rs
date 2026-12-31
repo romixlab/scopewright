@@ -198,7 +198,7 @@ pub(crate) async fn resolve(root: &Root, cx: &CallContext, text: &str) -> Result
     let segments = path::parse(text).map_err(LookupError::Path)?;
     let mut walk = Walk { text, segments, at: 0 };
     let mut place = Place {
-        api: TaggedApi { model: root_model(root)?, tag: None },
+        api: TaggedApi { model: root_model(root)?, tag: None, load: None },
         chain: Vec::new(),
         within: Within::App,
     };
@@ -211,7 +211,7 @@ pub(crate) async fn resolve(root: &Root, cx: &CallContext, text: &str) -> Result
             }
             ApiItemKindOwned::Trait { .. } => {
                 if let Some(named) = area(&walk, &item, &mut ids)? {
-                    let TaggedApi { model, tag } = place.api;
+                    let TaggedApi { model, tag, .. } = place.api;
                     return Ok(Target { path: walk.walked(), ids, model, tag, named });
                 }
                 place.chain.push(item.id.0);
@@ -245,7 +245,7 @@ fn leaf(mut walk: Walk<'_>, item: ApiItemOwned, mut ids: Vec<u32>, api: TaggedAp
         return Err(LookupError::NoItem { path: walk.walked(), near: Vec::new() }.into());
     }
     ids.push(item.id.0);
-    let TaggedApi { model, tag } = api;
+    let TaggedApi { model, tag, .. } = api;
     Ok(Target { path: walk.walked(), ids, model, tag, named: Named::Item(item) })
 }
 

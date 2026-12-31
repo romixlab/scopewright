@@ -287,7 +287,13 @@ fn changed_by(op: &PathOp, api: Option<&ApiBundleOwned>, path: &[u32]) -> Option
     match op.innermost() {
         PathOp::Call(_) => Some(None),
         PathOp::Write(value) => sw_script::written_value(api?, path, value).map(Some),
-        PathOp::Read | PathOp::Open(_) | PathOp::Resume(_) | PathOp::Sink(_) | PathOp::Observe(_) | PathOp::InMount { .. } => None,
+        PathOp::Read
+        | PathOp::Open(_)
+        | PathOp::Resume(_)
+        | PathOp::Sink(_)
+        | PathOp::Observe(_)
+        | PathOp::Introspect
+        | PathOp::InMount { .. } => None,
     }
 }
 
@@ -303,7 +309,7 @@ fn transcribe(
     let error;
     let answer = match answer {
         Ok(PathAnswer::Bytes(bytes)) => Answered::Bytes(bytes),
-        Ok(PathAnswer::Stream { .. } | PathAnswer::Positioned { .. } | PathAnswer::Observed(_)) => return,
+        Ok(PathAnswer::Stream { .. } | PathAnswer::Positioned { .. } | PathAnswer::Observed(_) | PathAnswer::Api(_)) => return,
         Err(e) => {
             error = e.to_string();
             Answered::Failed(&error)

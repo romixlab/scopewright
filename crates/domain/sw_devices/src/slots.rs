@@ -77,7 +77,7 @@ impl SlotModule {
                     let updates = until(updates, gone, |update| matches!(update, Observed::Ended(_)));
                     PathAnswer::Observed(Observation { granted, refused, updates })
                 }
-                PathAnswer::Bytes(bytes) => PathAnswer::Bytes(bytes),
+                at_once @ (PathAnswer::Bytes(_) | PathAnswer::Api(_)) => at_once,
             })
         })
     }

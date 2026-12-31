@@ -175,11 +175,11 @@ impl Table {
     /// Adds the commands of `model` under `prefix`, empty or ending with a dot; `ids` lead to its root. An item whose
     /// name is no name in a script is left out, with all below it.
     pub fn add(&mut self, prefix: &str, ids: &[u32], model: &Arc<ApiBundleOwned>) {
-        self.add_tagged(prefix, ids, &TaggedApi { model: model.clone(), tag: None });
+        self.add_tagged(prefix, ids, &TaggedApi { model: model.clone(), tag: None, load: None });
     }
 
     /// As [Self::add], for the model of a device's slot: each request of its commands carries the tag it came with.
-    pub(crate) fn add_tagged(&mut self, prefix: &str, ids: &[u32], TaggedApi { model, tag }: &TaggedApi) {
+    pub(crate) fn add_tagged(&mut self, prefix: &str, ids: &[u32], TaggedApi { model, tag, .. }: &TaggedApi) {
         let steps: Vec<Step> = ids.iter().copied().map(Step::Id).collect();
         let mut walk = Walk {
             model: model.clone(),

@@ -217,7 +217,9 @@ pub(crate) fn watch(api: Caller, to: Target, path: &Path, args: Vec<u8>) -> impl
     let opened = async move { device::request(api, to, wire, PathOp::Open(args)).await };
     stream::once_future(opened).flat_map(|answer| match answer {
         Ok(PathAnswer::Stream { opened, items }) => stream::once(Watched::Opened(opened)).chain(items.map(Watched::Item)).boxed(),
-        Ok(PathAnswer::Bytes(_) | PathAnswer::Observed(_)) => refused("the device answered a value, not a stream".to_owned()),
+        Ok(PathAnswer::Bytes(_) | PathAnswer::Observed(_) | PathAnswer::Api(_)) => {
+            refused("the device answered a value, not a stream".to_owned())
+        }
         Ok(PathAnswer::Positioned { .. }) => refused("a counted or reliable stream; this view shows plain ones".to_owned()),
         Err(error) => refused(error),
     })

@@ -126,7 +126,9 @@ async fn taken(answer: PathAnswer, types: &Types, target: &Target, until: &Until
         PathAnswer::Stream { opened, items } => Ok((plain(items, until, item).await?, opened)),
         // a stream function that refused its open: only its error came
         PathAnswer::Bytes(refused) if types.opened.is_some() => Ok((nothing(), refused)),
-        PathAnswer::Bytes(_) | PathAnswer::Observed(_) => Err(FaceError::model("the stream answered a value, not items")),
+        PathAnswer::Bytes(_) | PathAnswer::Observed(_) | PathAnswer::Api(_) => {
+            Err(FaceError::model("the stream answered a value, not items"))
+        }
     }
 }
 

@@ -101,7 +101,8 @@ impl Gate {
 
 impl Authorize for Gate {
     fn check(&self, cx: &CallContext, resource: &Resource<'_>) -> Verdict {
-        self.ruled(cx, (resource, &Args::of(resource)))
+        let resource = on_device(resource);
+        self.ruled(cx, (&resource, &Args::of(&resource)))
     }
 }
 
@@ -427,6 +428,18 @@ fn project_of(process: &Process, cx: &CallContext, is_free: bool) -> Result<Opti
 fn payload(resource: &Resource<'_>, device: bool) -> Vec<u8> {
     let carried = resource.payload.as_ref().filter(|_| device);
     carried.and_then(|payload| payload.bytes().ok()).map(|bytes| bytes.into_owned()).unwrap_or_default()
+}
+
+/// `resource` as a call on the device whose slot it goes into first. One that goes on into a slot of that device itself
+/// says nothing of what it does, so it counts as the worst and its path shows ids: the module there is served beside its
+/// device under a name of its own, where a call shows it (DEV-40).
+fn on_device<'r>(resource: &Resource<'r>) -> Resource<'r> {
+    if resource.mounts.len() < 2 {
+        return *resource;
+    }
+    Resource::new(resource.access, resource.place, resource.path, resource.multi, None, resource.api)
+        .with_mounts(resource.mounts.get(..1).unwrap_or_default())
+        .with_payload(resource.payload)
 }
 
 /// The index of the device a request into a mount slot goes to: the root's only slots are `devices[]`, so the
