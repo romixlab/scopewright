@@ -64,8 +64,6 @@ channel went back from; it stops nothing.
 ## State
 
 - Whoever can push to the branch `nightly` can ship a program to everybody on this channel.
-- Missing: the key and `nightly.pub`, the branch `nightly-signing` and the environment with its secret, and the workflow
-  on the default branch, without which GitHub offers no start by hand.
 - Tests: `crates/product/sw_launch/tests/it/nightly.rs` runs the workflow's own steps on a scratch repository,
   `nightly_signing.rs` the three scripts against stand-ins; `crates/product/scopewright/src/updates/source.rs`,
   `crates/product/scopewright/tests/it/updates.rs`, `crates/product/scopewright/tests/it/settings.rs`,
