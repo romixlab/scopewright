@@ -340,7 +340,7 @@ impl ServerHandler for Session {
         let is_far = self.seat.as_ref().is_some_and(|seat| seat.host.is_some());
         let front = self.shared.commands.front_told();
         // the start text leads: a client may show the first line alone, and cut the end
-        let start = sw_api::guide::START.trim_end();
+        let start = sw_guide::START.trim_end();
         let start = if is_far {
             format!("{start}\n\n{FAR}\n\n{front}")
         } else {

@@ -218,6 +218,8 @@ rustix = { workspace = true }
 signal-hook = { workspace = true }
 
 [dev-dependencies]
+# the guide for agents, held to name every kind of view (AI-31)
+sw_guide = { workspace = true }
 # the charts the demo's lanes offer (TL-375)
 sw_chart_tracks = { workspace = true }
 # programs of steps and of readers, for the Settings page that allows them (DATA-14)

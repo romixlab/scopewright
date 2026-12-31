@@ -1,0 +1,13 @@
+[package]
+name = "sw_guide"
+description = "What an agent is told of Scopewright: the start text, worked calls by topic"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[lints]
+workspace = true

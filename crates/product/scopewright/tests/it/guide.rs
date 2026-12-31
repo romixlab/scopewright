@@ -2,7 +2,7 @@
 
 #[test]
 fn the_guide_names_every_kind_of_view() {
-    let views = sw_api::guide::topic("views").expect("a topic").text;
+    let views = sw_guide::topic("views").expect("a topic").text;
     let missing: Vec<&str> = sw_panels::widget_kinds()
         .map(|known| known.kind)
         .filter(|kind| !views.contains(&format!("`{kind}`")))

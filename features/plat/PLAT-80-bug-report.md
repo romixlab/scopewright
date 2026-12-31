@@ -5,7 +5,7 @@ status: wip
 summary: A window shows every part of a bug report whole; the person alone sends it as a public issue, a private message or a file.
 code:
   - crates/contracts/sw_report_api/src/lib.rs
-  - crates/contracts/sw_api/guide/report.md
+  - crates/foundation/sw_guide/guide/report.md
   - crates/domain/sw_commands/src/reports
   - crates/domain/sw_report/src
   - crates/product/scopewright/src/report

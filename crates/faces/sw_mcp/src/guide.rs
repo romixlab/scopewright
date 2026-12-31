@@ -1,10 +1,10 @@
-//! The `guide` tool (AI-31): the topics of [sw_api::guide], each with its worked calls, read when a job needs it.
+//! The `guide` tool (AI-31): the topics of [sw_guide], each with its worked calls, read when a job needs it.
 
 use crate::FaceError;
 use crate::server::tool;
 use rmcp::model::{Tool as McpTool, ToolAnnotations};
 use serde_json::{Map, Value, json};
-use sw_api::guide::{TOPICS, topic};
+use sw_guide::{TOPICS, topic};
 
 /// The text of the topic `args` name; without one, a line per topic.
 pub(crate) fn guide(args: &Map<String, Value>) -> Result<String, FaceError> {

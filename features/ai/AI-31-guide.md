@@ -4,8 +4,8 @@ title: Guide for agents
 status: done
 summary: An agent learns the app from a short start text, reads worked calls by topic with `guide`, and describes single commands.
 code:
-  - crates/contracts/sw_api/guide
-  - crates/contracts/sw_api/src/guide.rs
+  - crates/foundation/sw_guide/guide
+  - crates/foundation/sw_guide/src/topics.rs
   - crates/faces/sw_mcp/src/guide.rs
 tests:
   - crates/faces/sw_mcp/tests/it/guide.rs

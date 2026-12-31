@@ -25,6 +25,8 @@ sw_agent = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_commands = { workspace = true }
+# what an agent is told: the start text and the topics (AI-31)
+sw_guide = { workspace = true }
 # numbers as an agent reads them (AI-2)
 sw_questions = { workspace = true }
 # The limits of a tool call

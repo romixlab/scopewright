@@ -6,11 +6,11 @@ use std::collections::BTreeMap;
 use std::path::PathBuf;
 use std::time::Duration;
 use sw_api::Scopewright as _;
-use sw_api::guide::{START, TOPICS};
 use sw_api::sw_actors_api::Actors as _;
 use sw_api::sw_view_api::View as _;
 use sw_api_types::AnswerOwned;
 use sw_commands::FakeReportDesk;
+use sw_guide::{START, TOPICS};
 use wire_weaver::CallContext;
 
 /// Most characters of the start text: a client may cut a server's instructions there, as Claude Code does by default.
@@ -425,7 +425,7 @@ fn under<'a>(text: &'a str, heading: &str) -> &'a str {
 async fn every_place_the_map_of_the_app_names_is_there() {
     let bench = Bench::new().await;
     let start = under(START, "What the app can do");
-    let more = under(sw_api::guide::topic("app").expect("a topic").text, "What the app can do");
+    let more = under(sw_guide::topic("app").expect("a topic").text, "What the app can do");
     for map in [start, more] {
         let mut words: Vec<&str> = map.split('`').skip(1).step_by(2).collect();
         words.retain(|word| !["guide", "list", "scopewright config show"].contains(word));

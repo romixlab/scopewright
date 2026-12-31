@@ -10,7 +10,7 @@ code:
   - crates/domain/sw_commands/src/level_choice.rs
   - crates/ui/sw_devices_ui/src/guard.rs
   - crates/ui/sw_device_panels/src/question.rs
-  - crates/contracts/sw_api/guide/devices.md
+  - crates/foundation/sw_guide/guide/devices.md
 tests:
   - crates/tests/sw_commands_tests/tests/it/held_levels.rs
   - crates/domain/sw_devices/tests/it/armed.rs

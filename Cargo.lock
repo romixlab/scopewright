@@ -7129,6 +7129,7 @@ dependencies = [
  "sw_export_programs",
  "sw_fake_device",
  "sw_gpio_ui",
+ "sw_guide",
  "sw_hub_testkit",
  "sw_i2c_ui",
  "sw_import_ui",
@@ -9569,6 +9570,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_guide"
+version = "0.37.0-beta.2"
+
+[[package]]
 name = "sw_hub_testkit"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -10238,6 +10243,7 @@ dependencies = [
  "sw_devices",
  "sw_fake_box",
  "sw_fake_device",
+ "sw_guide",
  "sw_layouts",
  "sw_paths",
  "sw_questions",

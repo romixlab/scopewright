@@ -8,7 +8,7 @@ code:
   - crates/domain/sw_data_commands/src/asks.rs
   - crates/domain/sw_data_commands/src/shown.rs
   - crates/domain/sw_script_rhai/src/data.rs
-  - crates/contracts/sw_api/guide/data.md
+  - crates/foundation/sw_guide/guide/data.md
 tests:
   - crates/tests/sw_commands_tests/tests/it/data.rs
   - crates/tests/sw_commands_tests/tests/it/data_shown.rs
