@@ -61,6 +61,12 @@ impl Commands {
         self.process.export_modules.programs().trust(keys);
     }
 
+    /// Looks for module programs in the folders of `path`, a value of PATH, too (DATA-24). Called once, by the app, before
+    /// [Self::use_export_programs]; without it no folder of PATH is read.
+    pub fn search_programs_on_path(&self, path: std::ffi::OsString) {
+        self.process.export_modules.programs().search_path(path);
+    }
+
     /// Uses the module programs of this PC, of every contract, each started through `relay`. Called once, at the app's
     /// start; nothing where the process has no folders.
     pub fn use_export_programs(&self, relay: Relay) {

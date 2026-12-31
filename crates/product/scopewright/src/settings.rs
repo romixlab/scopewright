@@ -2,6 +2,7 @@
 //! came from. The rows are vhrd_egui's `ve_settings`; a change goes into the user's file, which keeps its comments,
 //! and the layers load again.
 
+use crate::export_modules::PATH_PROGRAMS;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_across::Across;
@@ -45,6 +46,13 @@ const PAGES: [(&str, &str, &str); 6] = [
         "How the timeline draws its lanes, the levels a spectrogram shows, and the light on what the pointer is over",
     ),
 ];
+
+/// Why the person's file can't change `key` of `layered`: a later layer says it. `None` where it can.
+pub(crate) fn fixed(layered: &Layered, key: &str) -> Option<String> {
+    let entry = layered.entries().iter().find(|entry| entry.key == key)?;
+    let is_later = entry.origin.layer > vc_settings::Layer::User;
+    is_later.then(|| format!("Comes from the {}, which wins over your settings file: change it there", entry.origin))
+}
 
 /// The settings all windows share, with the one writer of their files. A window reads them from its [Copy].
 #[derive(Clone)]
@@ -135,6 +143,7 @@ impl Shared {
             layered.category(s, section, title, about);
         }
         let not_saved = crate::undo::declare(&mut layered, s);
+        let on_path = (layered.settings().exports.path_programs, fixed(&layered, PATH_PROGRAMS));
         let is_changed = *layered.settings() != before;
         let failed = layered.take_failed().into_iter().map(|failed| failed.to_string());
         let failed: Vec<String> = failed.chain(not_saved).collect();
@@ -147,7 +156,19 @@ impl Shared {
         crate::always::declare(ctx, s);
         crate::puck::declare(s);
         crate::drawing::declare(ctx, s);
-        crate::export_modules::declare(ctx, s);
+        if let Some(is_on) = crate::export_modules::declare(ctx, s, on_path) {
+            self.list_path_programs(ctx, is_on);
+        }
+    }
+
+    /// Lists the module programs on PATH or not, in the person's file (DATA-24). A change that is not saved is told as
+    /// [Self::take_failed].
+    fn list_path_programs(&self, ctx: &egui::Context, is_on: bool) {
+        let saved = self.layered().set(PATH_PROGRAMS, is_on);
+        let failed = saved.err().map(|error| error.to_string());
+        self.0.failed.lock().unwrap_or_else(PoisonError::into_inner).extend(failed);
+        self.0.version.fetch_add(1, Ordering::Release);
+        Across::of(ctx).wake_all();
     }
 }
 

@@ -142,6 +142,27 @@ fn write(root: &Path, folder: &str, (bytes, shape): (&str, &ShapeOwned)) -> Path
     program
 }
 
+/// The folder `name` of `root`, made so that nobody else can write to it.
+pub(crate) fn bin(root: &Path, name: &str) -> PathBuf {
+    let folder = root.join(name);
+    std::fs::create_dir_all(&folder).expect("a scratch folder");
+    set_mode(&folder, 0o755);
+    folder
+}
+
+/// Has the system take the file at `path` for a program. Where the name says that, nothing is to do.
+pub(crate) fn make_program(path: &Path) {
+    set_mode(path, 0o755);
+}
+
+/// Gives `path` the rights `mode`, on a system that has such.
+pub(crate) fn set_mode(path: &Path, mode: u32) {
+    #[cfg(unix)]
+    std::fs::set_permissions(path, std::os::unix::fs::PermissionsExt::from_mode(mode)).expect("a file of the test");
+    #[cfg(not(unix))]
+    let _ = (path, mode);
+}
+
 /// The files of a program in `root` that says `shape`; another one for other `bytes`.
 pub(crate) fn file(root: &Path, bytes: &str, shape: &ShapeOwned) -> ModuleFile {
     read_module(&write(root, "one", (bytes, shape))).expect("its files read")

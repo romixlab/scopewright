@@ -4,9 +4,12 @@
 use crate::Work;
 use crate::agreed::{Agreed, asks_for_device};
 use crate::signed::{BySignature, Seal, Signature};
+use crate::start::with_causes;
 use crate::work::Offers;
 use eventfull_module_api::{ShapeOwned, is_own_group};
-use eventfull_module_host::{ModuleFile, Place, Standing};
+use eventfull_module_host::{self as host, Found, ModuleFile, Standing, path_text};
+use std::ffi::OsStr;
+use std::path::Path;
 use sw_modules::InUse;
 use ww_si::Count;
 use ww_si::units::Item;
@@ -25,6 +28,26 @@ const SERVES_NOTHING: &str = "It serves nothing this version of Scopewright uses
 /// Why a program that asks for a device is not used.
 const ASKS_FOR_DEVICE: &str = "It asks for a device of this PC. Scopewright gives none to a module program, so it can't be allowed.";
 
+/// Where a program was found.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Place {
+    /// In `modules` beside the app: it came with it.
+    App,
+    /// In `modules` of the person's own folder.
+    Person,
+    /// In a folder of PATH, by its name (DATA-24).
+    Path,
+}
+
+impl From<host::Place> for Place {
+    fn from(place: host::Place) -> Self {
+        match place {
+            host::Place::App => Self::App,
+            host::Place::Person => Self::Person,
+        }
+    }
+}
+
 /// A program found, without what the person allowed.
 #[derive(Clone)]
 pub(crate) struct One {
@@ -36,16 +59,45 @@ pub(crate) struct One {
     pub(crate) offers: Vec<(Work, Result<Offers, String>)>,
     /// What the signature file beside it says.
     pub(crate) seal: Seal,
+    /// Where the file itself lies, if its path is a link to it.
+    pub(crate) real: Option<String>,
 }
 
-/// A program found in a module folder.
+impl One {
+    /// The `program` in `place`, with what its files say or why they do not read.
+    pub(crate) fn new(program: &Path, place: Place, file: Result<ModuleFile, String>) -> Self {
+        let offers = file.as_ref().map(|file| {
+            let read = |work| (work, Offers::read(work, &file.shape));
+            Work::of(&file.shape).into_iter().map(read).collect()
+        });
+        Self {
+            program: path_text(Path::new(program.file_name().unwrap_or(OsStr::new("")))),
+            path: path_text(program),
+            place,
+            offers: offers.unwrap_or_default(),
+            file,
+            seal: Seal::None,
+            real: None,
+        }
+    }
+}
+
+impl From<Found> for One {
+    fn from(found: Found) -> Self {
+        Self::new(&found.program, found.place.into(), found.module.map_err(|error| with_causes(&error)))
+    }
+}
+
+/// A program found in a module folder or on PATH.
 #[derive(Clone, Debug, PartialEq)]
 pub struct ProgramRow {
     /// Its file name, as it can be shown.
     pub program: String,
     /// Its whole path, as it can be shown.
     pub path: String,
-    /// Whose folder it is in.
+    /// Where the program itself lies, if [Self::path] is a link to it.
+    pub real: Option<String>,
+    /// Where it was found.
     pub place: Place,
     /// What its files say and how it stands with the person, or why its files do not read.
     pub module: Result<(ModuleFile, Standing), String>,
@@ -82,6 +134,11 @@ pub struct WorkRow {
 }
 
 impl ProgramRow {
+    /// The folder it lies in, as it can be shown.
+    pub fn folder(&self) -> &str {
+        Path::new(&self.path).parent().and_then(Path::to_str).unwrap_or_default()
+    }
+
     /// All it does for Scopewright, also what something stands in the way of. The person is asked about all of it: an entry of
     /// the list is an agreement to exports, and what stands in the way of them now may go.
     pub fn serves(&self) -> Vec<Work> {
@@ -270,6 +327,7 @@ fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
     ProgramRow {
         program: one.program.clone(),
         path: one.path.clone(),
+        real: one.real.clone(),
         place: one.place,
         module,
         listed,

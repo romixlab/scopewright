@@ -18,6 +18,23 @@ keep and grant nothing by (`src/agreed.rs`):
 | `usb ffff:0002 refused` | working on tables |
 | `usb ffff:0003 refused` | working on tracks |
 
+## Programs on PATH
+
+A program named `scopewright-NAME` (Windows: `scopewright-NAME.exe`) in a folder of PATH is a module too (DATA-24). To be found
+starts none. It needs its shape file beside it, `scopewright-NAME.shape` (Windows: `scopewright-NAME.exe.shape`), and the person's
+answer or a signature, as in the module folders.
+
+- A folder counts only where nobody but the person and the system can write, in it and in the folders above it. A relative and
+  an empty entry of PATH do not count. On Linux the person's own group, with nobody else in it, may write too.
+- The first of two programs with one name is listed, and hides the other. The module folders go before PATH, by the name of the
+  program and by the id of its module.
+- A link is followed once. The program has the name of the link, and its shape file and signature lie beside the program itself,
+  in a folder that counts too. The answer holds for the bytes, so a link that leads elsewhere later asks again.
+- `OnPath` names the hidden programs and the entries that do not count, for the page.
+
+The app gives the value of PATH (`Programs::search_path`). A process that gives none reads no folder of it. The setting
+`exports.path_programs` switches the search off (`Programs::use_path`).
+
 ## Programs signed by Scopewright
 
 A module program that carries a valid signature of Scopewright starts without a question (DATA-23). It may do every kind of work

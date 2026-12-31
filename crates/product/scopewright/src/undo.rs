@@ -234,10 +234,7 @@ fn named(told: &EditTold) -> UndoEdit<'_> {
 /// Declares the page Editing on the Settings window: a switch for each kind. Why a change was not saved, if it was not.
 pub(crate) fn declare(layered: &mut Layered, s: &mut SettingsUi<'_>) -> Option<String> {
     let mut step_over = layered.settings().undo.step_over.clone();
-    let later = layered.entries().iter().find(|entry| entry.key == STEP_OVER);
-    let fixed = later
-        .filter(|entry| entry.origin.layer > vc_settings::Layer::User)
-        .map(|entry| format!("Comes from the {}, which wins over your settings file: change it there", entry.origin));
+    let fixed = crate::settings::fixed(layered, STEP_OVER);
     let mut is_changed = false;
     let (page, title, about) = PAGE;
     s.category(page, title, about, |s| {

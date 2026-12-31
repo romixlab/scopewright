@@ -8,7 +8,8 @@ use eventfull_module_host::{Grant, Grants, ModuleFile, PersonsAct, Standing};
 use std::sync::{Arc, Mutex, PoisonError};
 use sw_across::Across;
 use sw_commands::Commands;
-use sw_export_programs::{ProgramList, ProgramRow, Work};
+use sw_export_programs::{OnPath, Place, ProgramList, ProgramRow, Work};
+use ve_basics::fold_rest;
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// Time between two looks at whether the programs are read.
@@ -59,6 +60,7 @@ pub(super) fn ui(ctx: &egui::Context, ui: &mut egui::Ui) {
             }
         });
     }
+    on_path(ui, &shown.on_path);
     if let Some(act) = act {
         clicked(&commands, act, &mut asking_now);
         Across::of(ctx).wake_all();
@@ -96,6 +98,36 @@ fn told(ui: &mut egui::Ui, shown: &ProgramList) {
     }
 }
 
+/// What of the folders of PATH is not in the list, each with the reason, under a fold.
+fn on_path(ui: &mut egui::Ui, found: &OnPath) {
+    let OnPath { hidden, skipped } = found;
+    if !hidden.is_empty() {
+        ui.separator();
+        let header = format!("Hidden programs on PATH: {}", hidden.len());
+        let (header, _) = fold_rest(ui, "export_programs.hidden", header, |ui| {
+            for program in hidden {
+                ui.label(format!("{} is hidden by {}", program.path, program.by));
+            }
+        });
+        Tip::new("Hidden programs")
+            .text("Another program of the same name or id goes before each. The modules folders go before PATH. A click shows them")
+            .show(header);
+    }
+    if !skipped.is_empty() {
+        ui.separator();
+        let header = format!("Folders of PATH that do not count: {}", skipped.len());
+        let (header, _) = fold_rest(ui, "export_programs.skipped", header, |ui| {
+            for folder in skipped {
+                let name = if folder.folder.is_empty() { "(empty)" } else { &folder.folder };
+                ui.label(format!("{name}: {}", folder.why));
+            }
+        });
+        Tip::new("Folders that do not count")
+            .text("No program in them is listed as a module, or not all. A click shows the folders and why")
+            .show(header);
+    }
+}
+
 /// Does what the person answered to the question `asked`, which is over with that.
 fn answered(ctx: &egui::Context, commands: &Commands, (answer, asked): (Answer, Option<Asking>)) {
     match (answer, asked) {
@@ -127,12 +159,13 @@ pub(super) fn take_news(commands: &Commands) -> Vec<String> {
 /// What the page is about, and the button that reads the folders again.
 fn head(ui: &mut egui::Ui, off: Option<&str>) -> Option<Act> {
     ui.muted_label(
-        "A program lies in a folder of its own in “modules”, beside Scopewright or in your Scopewright folder. None is started \
+        "A program lies in a folder of its own in “modules”, beside Scopewright or in your Scopewright folder, or it is named \
+         scopewright-NAME and lies in a folder of PATH that only you can write to. None is started \
          before you allow it, except those signed by Scopewright, which are allowed until you turn them off. No command of Scopewright \
          changes this list, so no agent and no script can through Scopewright. A program that runs as you, such as an agent with \
          a terminal, can change the files of it.",
     );
-    let look = ActionButton::new("Look again", "Reads the folders of module programs again").disabled_because(off);
+    let look = ActionButton::new("Look again", "Reads the folders of module programs, and those of PATH, again").disabled_because(off);
     ui.add(look).clicked().then_some(Act::Look)
 }
 
@@ -145,7 +178,12 @@ fn program(ui: &mut egui::Ui, row: &ProgramRow) -> Option<Act> {
                 Tip::new("Program").text(row.path.as_str()).show(ui.label(&row.program));
                 ui.badge("Not usable", Tone::Off, "Its files do not read");
             });
+            if row.place == Place::Path {
+                ui.muted_label(format!("It lies {}", lies(row)));
+            }
             ui.label(why);
+            let ask = ActionButton::new("Allow…", "Shows what it asks for, before anything is started");
+            ui.add(ask.disabled_because(Some("Its files do not say what it does and asks for, so there is nothing to allow")));
             return None;
         }
     };
@@ -160,7 +198,7 @@ fn program(ui: &mut egui::Ui, row: &ProgramRow) -> Option<Act> {
             .show(ui.monospace(&shape.module));
         ui.badge(state, tone, about);
     });
-    let facts = format!("Version {}, licence {}, {}", shape.version, shape.licence, lies(row.place));
+    let facts = format!("Version {}, licence {}, {}", shape.version, shape.licence, lies(row));
     Tip::new("Program").text(row.path.as_str()).show(ui.muted_label(facts));
     if let Some(why) = &row.refusal {
         ui.label(why);
