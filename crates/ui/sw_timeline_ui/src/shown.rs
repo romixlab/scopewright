@@ -215,6 +215,9 @@ impl Shown {
             let went = self.follow(ctx, (commands, session, &read), (&mut drawn.view, holds, is_first));
             applied = applied.and(went);
         }
+        if let Some(track) = crate::lane_list::wanted(ctx, session) {
+            self.bring = lanes::Bring::new(&[track], captures.store());
+        }
         self.scroll(ctx, drawn, lanes);
         if !moving && !holds && !drawn.view.gliding() {
             self.send((api, &told), &drawn.view, captures.store());

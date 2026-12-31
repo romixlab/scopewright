@@ -60,6 +60,7 @@ mod lane_asks;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_entries;
 mod lane_folds;
+mod lane_list;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_looks;
 #[cfg(not(target_arch = "wasm32"))]
@@ -154,6 +155,7 @@ pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
 pub use glide::glide_to_runs;
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_record, take_start, time_at};
 pub use lane_folds::give_lane_folds;
+pub use lane_list::{ListedLane, bring_lane, lanes_of, point_at_lane, pointed_lane};
 pub use levels::give_levels;
 pub use looked::{Look, Looked, Shows, keep_looking, look_at, looked};
 pub use marks::{
@@ -527,6 +529,7 @@ impl Widget for TimelinePanel {
         #[cfg(not(target_arch = "wasm32"))]
         dbc_onto::frame(ui, (&drawn.timeline, drawn.captures.store()));
         ask::dragged(ui, &commands, drawn);
+        lane_list::frame(ui, commands.focused(), (&drawn.timeline, drawn.view.leads()));
         frequency::on_lanes(ui, (&drawn.timeline, drawn.captures.store()), drawn.layout.arrangement.orientation);
         #[cfg(target_arch = "wasm32")]
         menus::none(&chosen);
