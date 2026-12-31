@@ -62,15 +62,13 @@ impl NewText {
     ///
     /// A path where no table can lie, or one in use that `new` does not replace; a condition that is refused.
     pub fn of(store: &Arc<Store>, file: SourceFile, choices: Option<CsvChoicesOwned>, new: &NewImportOwned) -> Result<Self, DataError> {
-        let path = new.path.0.as_str();
-        check_new(store, path, new.replace)?;
-        let place = Place {
-            path: path.to_owned(),
-            conditions: conditions(&new.conditions)?,
-            note: new.note.as_str().to_owned(),
-            replace: new.replace,
-        };
-        Ok(Self { store: Arc::clone(store), file, choices, place, seen: None })
+        Ok(Self {
+            store: Arc::clone(store),
+            file,
+            choices,
+            place: place_of(store, new)?,
+            seen: None,
+        })
     }
 
     /// The same, for the place of what was `seen` at its path alone.
@@ -78,6 +76,22 @@ impl NewText {
     pub fn held_to(self, seen: Option<Mark>) -> Self {
         Self { seen, ..self }
     }
+}
+
+/// Where in `store` the tables go that `new` makes.
+///
+/// # Errors
+///
+/// A path where no table can lie, or one in use that `new` does not replace; a condition that is refused.
+pub(crate) fn place_of(store: &Arc<Store>, new: &NewImportOwned) -> Result<Place, DataError> {
+    let path = new.path.0.as_str();
+    check_new(store, path, new.replace)?;
+    Ok(Place {
+        path: path.to_owned(),
+        conditions: conditions(&new.conditions)?,
+        note: new.note.as_str().to_owned(),
+        replace: new.replace,
+    })
 }
 
 /// Takes `new` in as a job of `actor`.

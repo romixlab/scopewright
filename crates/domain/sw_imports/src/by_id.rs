@@ -8,6 +8,7 @@ use crate::host::{FoundFile, ImportHost, NotBegun};
 use crate::job::{Go, Outcome, begin, sink};
 use crate::running::{Running, Told, away};
 use crate::source::SourceFile;
+use crate::text::place_of;
 use core::fmt::Write as _;
 use eventfull_dataset::Conditions;
 use eventfull_dataset_blocks::conditions as conditions_of;
@@ -18,7 +19,7 @@ use std::sync::Arc;
 use sw_api_types::ActorId;
 use sw_data::import::{FileBytes as _, ImportError, Importer, ReadAs, SinkError};
 use sw_data::seen::Mark;
-use sw_data::tables::{Place, check_new, conditions};
+use sw_data::tables::Place;
 use sw_data_api::{DataError, NewImportOwned};
 use sw_modules::{ReaderModule, StartedBy};
 use sw_session_api::{JobId, OpenedFile};
@@ -51,14 +52,7 @@ impl NewTables {
     ///
     /// A path where no table can lie, or one in use that `new` does not replace; a condition that is refused.
     pub fn of(store: &Arc<Store>, file: SourceFile, new: &NewImportOwned) -> Result<Self, DataError> {
-        let path = new.path.0.as_str();
-        check_new(store, path, new.replace)?;
-        let place = Place {
-            path: path.to_owned(),
-            conditions: conditions(&new.conditions)?,
-            note: new.note.as_str().to_owned(),
-            replace: new.replace,
-        };
+        let place = place_of(store, new)?;
         Ok(Self { store: Arc::clone(store), file, place, seen: None })
     }
 
