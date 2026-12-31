@@ -75,12 +75,14 @@ pub fn worst(session: &impl TrackHost, (set, robot): (&PoseSetOwned, &Robot), se
         held.until = tick(moved(time(held.until), back));
     }
 
-    let mut found = WorstMomentsOwned {
-        turning: None,
-        sliding: None,
-        samples: Count::new(read.get().saturating_add(also_read.get())),
-    };
-    for (measured, other) in measured.iter().zip(&others) {
+    let samples = Count::new(read.get().saturating_add(also_read.get()));
+    Ok(largest(measured.iter().zip(&others), samples))
+}
+
+/// The largest errors of `pairs`, each a joint as it is measured and what it is compared with, of which `samples` were read.
+fn largest<'l>(pairs: impl Iterator<Item = (&'l Line, &'l Line)>, samples: Count<Item, u32>) -> WorstMomentsOwned {
+    let mut found = WorstMomentsOwned { turning: None, sliding: None, samples };
+    for (measured, other) in pairs {
         let Some(moment) = measured.worst_against(other) else { continue };
         let place = match moment.error.off {
             JointValue::Angle(_) => &mut found.turning,
@@ -91,7 +93,7 @@ pub fn worst(session: &impl TrackHost, (set, robot): (&PoseSetOwned, &Robot), se
             *place = Some(moment);
         }
     }
-    Ok(found)
+    found
 }
 
 /// All the time a session can have.

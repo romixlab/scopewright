@@ -254,29 +254,39 @@ pub(crate) fn frame(ui: &egui::Ui, project: SessionId, (timeline, leads, is_free
     if lit.is_none() && pointer.is_none() {
         return point(ui.ctx(), On::Lanes, None);
     }
-    let is_clicked = ui.input(|input| input.pointer.primary_clicked() && input.modifiers.is_none());
     let mut under = None;
-    let groups = timeline.lanes().groups.iter();
-    for entry in groups.flat_map(|group| group.pinned.iter().chain(&group.entries)) {
-        let Entry::Track { track: lane, .. } = entry else { continue };
-        if lane.project.is_some() {
-            continue;
+    for (track, rect, is_head) in rects(timeline) {
+        if pointer.is_some_and(|at| rect.contains(at)) {
+            under = Some(track);
+            hand_click(ui, (project, track), is_head || is_free);
         }
-        let track = timeline.tracks().track_of(*lane).track;
-        for (rect, is_head) in [(timeline.head_rect(*lane), true), (timeline.lane_rect(*lane), false)] {
-            let Some(rect) = rect else { continue };
-            if pointer.is_some_and(|at| rect.contains(at)) {
-                under = Some(track);
-                if is_clicked && (is_head || is_free) {
-                    Across::of(ui.ctx()).hand((project, track), Clicked(time(ui.ctx())));
-                }
-            }
-            if lit.as_ref().is_some_and(|lit| lit.contains(&track)) {
-                outline(ui, rect);
-            }
+        if lit.as_ref().is_some_and(|lit| lit.contains(&track)) {
+            outline(ui, rect);
         }
     }
     point(ui.ctx(), On::Lanes, under.as_ref().map(|track| (project, core::slice::from_ref(track))));
+}
+
+/// Hands a click on `lane`, which is under the pointer, to the lists, where it `counts`.
+fn hand_click(ui: &egui::Ui, lane: (SessionId, TrackId), counts: bool) {
+    let is_clicked = ui.input(|input| input.pointer.primary_clicked() && input.modifiers.is_none());
+    if is_clicked && counts {
+        Across::of(ui.ctx()).hand(lane, Clicked(time(ui.ctx())));
+    }
+}
+
+/// Where the lanes of the project's own tracks are on `timeline`: of each its head, told by `true`, and its data.
+fn rects(timeline: &Timeline) -> impl Iterator<Item = (TrackId, egui::Rect, bool)> {
+    let entries = timeline.lanes().groups.iter().flat_map(|group| group.pinned.iter().chain(&group.entries));
+    let lanes = entries.filter_map(|entry| match entry {
+        Entry::Track { track, .. } if track.project.is_none() => Some(*track),
+        _ => None,
+    });
+    lanes.flat_map(move |lane| {
+        let track = timeline.tracks().track_of(lane).track;
+        let both = [(timeline.head_rect(lane), true), (timeline.lane_rect(lane), false)];
+        both.into_iter().filter_map(move |(rect, is_head)| Some((track, rect?, is_head)))
+    })
 }
 
 /// Draws an outline inside `rect`, a part of a lane whose row is under the pointer.

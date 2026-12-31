@@ -13,7 +13,7 @@ pub const POSE_RUNS_MAX: usize = 64;
 /// Longest name of a recording, in bytes.
 pub const POSE_RUN_NAME_MAX: usize = 128;
 /// Most samples a search for the largest error reads.
-pub const WORST_ITEMS_MAX: u32 = 2_000_000;
+pub const WORST_ITEMS_MAX: Count<Item, u32> = Count::new(2_000_000);
 
 /// What the measured pose is compared with.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = u4)]
