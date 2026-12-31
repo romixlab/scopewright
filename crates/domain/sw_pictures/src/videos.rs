@@ -378,6 +378,12 @@ fn check_filming(arg: u8, how: &Filming) -> Reply<()> {
     how.fault().map_or(Ok(()), |fault| Err(invalid(arg, fault)))
 }
 
+/// Refuses to draw `what`, the first argument of the call, as `how`, the second, where nothing is drawn so.
+fn check_rendering(what: &Scene, how: &Rendering) -> Reply<()> {
+    let fault = how.fault().map(|fault| (1, fault)).or_else(|| Some((0, what.fault()?)));
+    fault.map_or(Ok(()), |(arg, fault)| Err(invalid(arg, fault)))
+}
+
 impl<H: PictureHost> Videos for VideoArea<'_, H> {
     async fn start(&self, cx: &CallContext, what: Subject, how: Filming) -> Reply<ClipId> {
         check_filming(1, &how)?;
@@ -441,9 +447,7 @@ impl<H: PictureHost> Videos for VideoArea<'_, H> {
     }
 
     async fn render(&self, cx: &CallContext, what: Scene, how: Rendering) -> Reply<Rendered> {
-        if let Some((arg, fault)) = how.fault().map(|fault| (1, fault)).or_else(|| Some((0, what.fault()?))) {
-            return Err(invalid(arg, fault));
-        }
+        check_rendering(&what, &how)?;
         let videographer = self.videographer()?;
         let me = self.me(cx)?;
         let looks = looks_of(&me);

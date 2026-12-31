@@ -11,8 +11,8 @@ use sw_capture::eventfull_store::StoreError;
 use sw_capture::{Tick, Ticks};
 use sw_capture_api::CaptureError;
 use sw_reader::{ALL_TIME, PlacedItem, TrackReader};
-use sw_track_reads::{Opened, TrackHost, find, tick, time, unread};
-use wire_weaver::call::{CallError, Error};
+use sw_track_reads::{Opened, TrackHost, find, tick, time, told_by, unread};
+use wire_weaver::call::CallError;
 use ww_api::prelude::DeserializeShrinkWrap as _;
 use ww_si::{Bytes, IndexFrom1};
 
@@ -23,8 +23,8 @@ const NEAR: usize = 2;
 const NEAR_REORDERED: usize = 34;
 /// How long a frame is on where neither the packets nor the stream say it: a thirtieth of a second.
 const FRAME_TIME: Ticks = Ticks(33_333_333);
-/// Nanoseconds of a second.
-const SECOND_NS: i64 = 1_000_000_000;
+/// A second.
+const SECOND: Ticks = Ticks(1_000_000_000);
 
 /// What a read answers.
 pub type Reply<T> = Result<T, CallError<CameraErrorOwned>>;
@@ -49,12 +49,7 @@ pub fn moment(session: &impl TrackHost, track: TrackRef, at: SessionTime) -> Rep
 
 /// A read of a track that failed, as this area tells it.
 fn of_capture(error: CallError<CaptureError>) -> CallError<CameraErrorOwned> {
-    match error {
-        CallError::Api(CaptureError::Lookup { lookup }) => CallError::Api(CameraErrorOwned::Lookup { lookup }),
-        CallError::Api(other) => Error::unavailable(other.to_string()).into(),
-        CallError::Common(error) => CallError::Common(error),
-        other => Error::internal(other.to_string()).into(),
-    }
+    told_by(error, |lookup| CameraErrorOwned::Lookup { lookup })
 }
 
 /// The frames of a camera, read from its packets.
@@ -88,7 +83,7 @@ struct Seen {
     /// How long it says it lasts; none for a packet that does not say.
     lasts: Option<Ticks>,
     is_key: bool,
-    bytes: u64,
+    size: Bytes<u64>,
     /// The packet that holds the setup in force for it.
     setup: Option<ItemRef>,
 }
@@ -153,7 +148,7 @@ impl<'a, 'r> Frames<'a, 'r> {
             start: time(frame.shown),
             end: time(end),
             is_key: frame.is_key,
-            size: Bytes::new(frame.bytes),
+            size: frame.size,
             width,
             height,
         })
@@ -200,13 +195,12 @@ impl<'a, 'r> Frames<'a, 'r> {
         let lasts = Some(Ticks(item.end.0.saturating_sub(item.start.0))).filter(|lasts| lasts.0 > 0);
         let place = (item.start, item.nth);
         let Ok(packet) = Packet::from_ww_bytes(&item.payload) else {
-            let bytes = item.payload.len() as u64;
             return Seen {
                 place,
                 shown: item.start,
                 lasts,
                 is_key: false,
-                bytes,
+                size: Bytes::new(item.payload.len() as u64),
                 setup: None,
             };
         };
@@ -215,7 +209,7 @@ impl<'a, 'r> Frames<'a, 'r> {
             shown: packet.frame.map_or(item.start, |own| Tick(own.0.saturating_add(self.shift.0))),
             lasts,
             is_key: packet.keyframe,
-            bytes: bytes_of(&packet),
+            size: Bytes::new(bytes_of(&packet)),
             setup: item.lasting.map(|item| ItemRef { ordinal: packet.setup_item, ..item }),
         }
     }
@@ -246,7 +240,7 @@ impl Stream {
             return None;
         };
         let rate = video.frame_rate.map(|rate| (i64::from(rate.num), i64::from(rate.den)));
-        let frame_time = rate.filter(|(num, den)| *num > 0 && *den > 0).map(|(num, den)| Ticks(SECOND_NS * den / num));
+        let frame_time = rate.filter(|(num, den)| *num > 0 && *den > 0).map(|(num, den)| Ticks(SECOND.0 * den / num));
         Some(Self {
             size: Some((video.width, video.height)),
             frame_time: frame_time.filter(|time| time.0 > 0),

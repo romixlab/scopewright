@@ -188,22 +188,27 @@ pub(super) fn develop_area(
         Some(NoCameras { of, picture: Arc::new(picture) })
     };
     let shown = develop(shot, cut, looked, (title, scale), &[])?;
+    Ok(AreaPictures {
+        for_agents,
+        no_cameras,
+        for_report: Some(Arc::new(pngs_for_report(shot, cut)?)),
+        shown: Arc::new(shown),
+    })
+}
+
+/// The pictures of `cut` a bug report chooses from: with and without the terminals and what is recorded.
+fn pngs_for_report(shot: &Shot, cut: &Cut) -> Result<ReportPngs, PictureError> {
     let without = |blank: Blank| {
         let picture = shot.picture_without(blank, cut.what(), 1.0, PICTURE_PIXELS_MAX);
         let (_, png) = picture.ok_or(PictureError::Hidden)?.png(PICTURE_BYTES_MAX).map_err(why)?;
         Ok::<_, PictureError>(png)
     };
     let (no_terminals, no_recorded) = (Blank::NOTHING.with(Holds::Terminal), Blank::NOTHING.with(Holds::Recorded));
-    Ok(AreaPictures {
-        for_agents,
-        no_cameras,
-        for_report: Some(Arc::new(ReportPngs {
-            recorded: without(no_terminals)?,
-            neither: without(no_terminals.with(Holds::Recorded))?,
-            terminals: without(no_recorded)?,
-            both: without(Blank::NOTHING)?,
-        })),
-        shown: Arc::new(shown),
+    Ok(ReportPngs {
+        recorded: without(no_terminals)?,
+        neither: without(no_terminals.with(Holds::Recorded))?,
+        terminals: without(no_recorded)?,
+        both: without(Blank::NOTHING)?,
     })
 }
 
