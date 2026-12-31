@@ -3,8 +3,9 @@
 
 mod kept;
 
+use crate::file::OpenFile;
 use crate::finder::Place;
-use crate::open::{OpenFile, name_of};
+use crate::open::name_of;
 use crate::reading::Reader;
 use egui::Ui;
 use eventfull_core::{BlobRef, RunId};

@@ -1,6 +1,6 @@
 //! The bytes of a file, for its viewer: one of a project, or one of a folder.
 
-use crate::open::{FileSource, OpenFile};
+use crate::file::{FileSource, OpenFile};
 use eventfull_core::{BlobRef, PathContentOwned, PathValueOwned};
 use eventfull_store::Store;
 use std::sync::{Arc, Weak};

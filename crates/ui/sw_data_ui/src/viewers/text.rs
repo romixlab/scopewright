@@ -3,7 +3,7 @@
 use super::lines::{PART, Part, other_encoding, range_of};
 use super::strip::{Beyond, Rows, Strip};
 use super::words::{failed, mono, read_part, sized};
-use crate::open::OpenFile;
+use crate::file::OpenFile;
 use crate::reading::{Reader, Reading};
 use egui::text::LayoutJob;
 use egui::{Label, Ui};

@@ -9,6 +9,7 @@ use std::sync::Arc;
 use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned};
 use sw_commands::SettledTasks;
 use sw_data_ui::{OpenTable, Reader};
+use sw_panels::puck::{Puck, give};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ww_api::prelude::MaxLen;
 
@@ -37,6 +38,15 @@ pub(crate) fn shown<S: 'static>(make: impl FnOnce(Reader) -> S, ui: impl FnMut(&
     let mut h = sw_ui_testkit::settled_with(vec2(900.0, 600.0), (manual, tasks), ui, state);
     h.run_steps(4);
     h
+}
+
+/// Three frames with `puck` given before each, and those that its reads take.
+pub(crate) fn push<S>(h: &mut Harness<'_, S>, puck: Puck) {
+    for _ in 0..3 {
+        give(&h.ctx, puck);
+        h.step();
+    }
+    h.run_steps(4);
 }
 
 /// Where the marks of the plot of `name` lie: between its axes.

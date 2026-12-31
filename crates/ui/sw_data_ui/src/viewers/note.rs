@@ -9,7 +9,7 @@ use super::markdown::{Block, Piece, What, blocks_of};
 use super::picture::PictureView;
 use super::strip::{Step, asked_step, key_area};
 use super::words::{failed, mono, push_utf8, read_part, sized, words};
-use crate::open::{FileSource, OpenFile};
+use crate::file::{FileSource, OpenFile};
 use crate::reading::{Reader, Reading};
 use core::mem;
 use egui::text::{LayoutJob, TextFormat};

@@ -1,6 +1,6 @@
 //! What a file says, made safe to show, and what the viewers say themselves.
 
-use crate::open::FileSource;
+use crate::file::FileSource;
 use core::fmt::Write as _;
 use egui::text::TextFormat;
 use egui::{Color32, Ui};

@@ -13,7 +13,7 @@ mod strip;
 mod text;
 mod words;
 
-use crate::open::OpenFile;
+use crate::file::OpenFile;
 use crate::reading::Reader;
 use bytes::BytesView;
 use egui::Ui;

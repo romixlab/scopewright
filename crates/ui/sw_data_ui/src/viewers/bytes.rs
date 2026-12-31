@@ -2,7 +2,7 @@
 
 use super::strip::{Rows, Strip};
 use super::words::{failed, mono, read_part};
-use crate::open::OpenFile;
+use crate::file::OpenFile;
 use crate::reading::{Reader, Reading};
 use egui::text::LayoutJob;
 use egui::{Label, Ui};

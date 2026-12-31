@@ -1,12 +1,15 @@
 //! A chart of the sciences in the place of a table's plot: chosen, given its inputs, read, saved.
 
-use crate::tiles::{shown, table};
-use egui::Key;
+use crate::tiles::{push, shown, table};
+use egui::{Key, Ui, Vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use eventfull_dataset::{Column, Columns, Conditions, HeldTable, MemoryTable, Role, Values};
 use serde_json::{Value, json};
 use sw_data_ui::TableTile;
+use sw_panels::puck::{Puck, give, given};
+
+const PUSH: Puck = Puck { pan_px_per_s: Vec2::ZERO, zoom_per_s: 4.0 };
 
 type Tile = Harness<'static, TableTile>;
 
@@ -201,4 +204,35 @@ fn a_table_without_s_parameters_says_why_it_has_no_smith_chart() {
     for name in ["S-parameters", "Smith chart"] {
         assert!(h.get_by_label(name).accesskit_node().is_disabled(), "{name}");
     }
+}
+
+/// What comes back from a filter, in decibels and degrees.
+fn reflection() -> MemoryTable {
+    let columns = vec![
+        Column::number("f", "MHz").role(Role::Independent),
+        Column::number("S11", "dB"),
+        Column::number("S11 phase", "\u{b0}"),
+    ];
+    let cells = [[100.0, 200.0, 300.0], [-20.0, -15.0, -3.0], [10.0, 40.0, 80.0]];
+    let cells = cells.map(|cells| Values::Numbers(cells.to_vec())).to_vec();
+    MemoryTable::new(HeldTable::new(Columns::new(columns).unwrap(), Conditions::default(), cells).unwrap())
+}
+
+/// A chart that is always whole keeps the puck from the others while it is the one used last: nobody moves.
+#[test]
+fn a_smith_chart_takes_the_puck_and_stays() {
+    let mut h = shown(
+        |reader| TableTile::new(reader, table("run", reflection())),
+        |tile: &mut TableTile, ui: &mut Ui| tile.ui(ui),
+    );
+    h.get_by_label("Chart").click();
+    h.run_steps(4);
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Smith chart").click();
+    h.run_steps(6);
+    let before = h.state().chart().to_owned();
+    push(&mut h, PUSH);
+    assert_eq!(h.state().chart(), before);
+    give(&h.ctx, PUSH);
+    h.step();
+    assert_eq!(given(&h.ctx), None, "it took what was given");
 }

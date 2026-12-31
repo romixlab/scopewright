@@ -2,7 +2,7 @@
 
 use super::head::{Sides, is_turned, sides_of};
 use super::words::{failed, read_part, sized, words};
-use crate::open::OpenFile;
+use crate::file::OpenFile;
 use crate::reading::{Reader, Reading};
 use egui::{ColorImage, Image, TextureHandle, TextureOptions, Ui, Vec2, vec2};
 use eventfull_image::decode_picture;

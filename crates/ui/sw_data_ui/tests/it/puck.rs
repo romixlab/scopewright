@@ -1,30 +1,21 @@
 //! A 3D mouse over the tiles with a chart (DATA-5): the one used last moves, the others stay.
 
-use crate::tiles::{area, areas, at, shown, sweep, table};
+use crate::tiles::{area, areas, at, push, shown, sweep, table};
 use egui::{Event, Modifiers, PointerButton, Pos2, Ui, Vec2, ViewportId, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
-use eventfull_dataset::{Column, Columns, Conditions, HeldTable, MemoryGrid, MemoryTable, Role, Values};
+use eventfull_dataset::{MemoryGrid, MemoryTable};
 use eventfull_dataset_view::{PlotSpec, ValueRange};
 use std::sync::Arc;
 use std::time::Duration;
-use sw_data_ui::{MapView, OpenGrid, PlotView, TableTile};
-use sw_panels::puck::{Puck, Seat, give, given};
+use sw_data_ui::{MapView, OpenGrid, PlotView};
+use sw_panels::puck::{Puck, Seat};
 
 /// Slid to the left: greater values come in at the right.
 const LEFT: Puck = Puck { pan_px_per_s: vec2(-300.0, 0.0), zoom_per_s: 0.0 };
 /// Slid down: greater values come in at the top.
 const DOWN: Puck = Puck { pan_px_per_s: vec2(0.0, 300.0), zoom_per_s: 0.0 };
 const PUSH: Puck = Puck { pan_px_per_s: Vec2::ZERO, zoom_per_s: 4.0 };
-
-/// Three frames with `puck` given before each, and those that its reads take.
-fn push<S>(h: &mut Harness<'_, S>, puck: Puck) {
-    for _ in 0..3 {
-        give(&h.ctx, puck);
-        h.step();
-    }
-    h.run_steps(4);
-}
 
 /// Presses and lets go at `at`.
 fn click<S>(h: &mut Harness<'_, S>, at: Pos2) {
@@ -168,37 +159,6 @@ fn a_map_moves_within_its_ends() {
     push(&mut h, LEFT);
     let moved = ranges(&h)[0].expect("a range");
     assert!(moved.lo > across.lo, "{moved:?} from {across:?}");
-}
-
-/// What comes back from a filter, in decibels and degrees.
-fn reflection() -> MemoryTable {
-    let columns = vec![
-        Column::number("f", "MHz").role(Role::Independent),
-        Column::number("S11", "dB"),
-        Column::number("S11 phase", "\u{b0}"),
-    ];
-    let cells = [[100.0, 200.0, 300.0], [-20.0, -15.0, -3.0], [10.0, 40.0, 80.0]];
-    let cells = cells.map(|cells| Values::Numbers(cells.to_vec())).to_vec();
-    MemoryTable::new(HeldTable::new(Columns::new(columns).unwrap(), Conditions::default(), cells).unwrap())
-}
-
-/// A chart that is always whole keeps the puck from the others while it is the one used last: nobody moves.
-#[test]
-fn a_smith_chart_takes_the_puck_and_stays() {
-    let mut h = shown(
-        |reader| TableTile::new(reader, table("run", reflection())),
-        |tile: &mut TableTile, ui: &mut Ui| tile.ui(ui),
-    );
-    h.get_by_label("Chart").click();
-    h.run_steps(4);
-    h.get_by_role_and_label(egui::accesskit::Role::Button, "Smith chart").click();
-    h.run_steps(6);
-    let before = h.state().chart().to_owned();
-    push(&mut h, PUSH);
-    assert_eq!(h.state().chart(), before);
-    give(&h.ctx, PUSH);
-    h.step();
-    assert_eq!(given(&h.ctx), None, "it took what was given");
 }
 
 /// The timeline keeps the puck until a chart beside it is used.
