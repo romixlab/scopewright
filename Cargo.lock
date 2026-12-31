@@ -7166,6 +7166,7 @@ dependencies = [
  "sw_adc",
  "sw_address",
  "sw_agent",
+ "sw_agent_skill",
  "sw_agent_ui",
  "sw_api",
  "sw_areas_ui",
@@ -8042,6 +8043,16 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_agent_skill"
+version = "0.37.0-beta.2"
+dependencies = [
+ "serde",
+ "sha2",
+ "tempfile",
+ "toml",
+]
+
+[[package]]
 name = "sw_agent_ui"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -8053,6 +8064,7 @@ dependencies = [
  "sw_across",
  "sw_actors_ui",
  "sw_agent",
+ "sw_agent_skill",
  "sw_api",
  "sw_commands",
  "sw_panels",
