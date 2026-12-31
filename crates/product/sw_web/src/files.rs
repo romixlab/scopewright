@@ -239,8 +239,8 @@ pub(crate) fn fetched(files: Arc<Files>, project: OwnProject) -> BoxFuture<'stat
     Box::pin(async move { answered.await.unwrap_or_else(|| Err("the page ended the read".to_owned())) })
 }
 
-/// The bytes at `address` of the page's own server. A redirect fails: it may lead to another server.
-async fn bytes_at(address: &str) -> Result<Arc<[u8]>, JsValue> {
+/// What the page's own server answers at `address`. A redirect fails: it may lead to another server.
+async fn answer_at(address: &str) -> Result<Response, JsValue> {
     let how = RequestInit::new();
     how.set_mode(RequestMode::SameOrigin);
     how.set_redirect(RequestRedirect::Error);
@@ -248,16 +248,26 @@ async fn bytes_at(address: &str) -> Result<Arc<[u8]>, JsValue> {
     if !answer.ok() {
         return Err(format!("it answered {}", answer.status()).into());
     }
+    Ok(answer)
+}
+
+/// The next bytes that `reader` gives; `None` at the end.
+async fn next_part(reader: &ReadableStreamDefaultReader) -> Result<Option<Vec<u8>>, JsValue> {
+    let part = JsFuture::from(reader.read()).await?;
+    if js_sys::Reflect::get(&part, &"done".into())?.is_truthy() {
+        return Ok(None);
+    }
+    let part: js_sys::Uint8Array = js_sys::Reflect::get(&part, &"value".into())?.dyn_into()?;
+    Ok(Some(part.to_vec()))
+}
+
+/// The bytes at `address` of the page's own server.
+async fn bytes_at(address: &str) -> Result<Arc<[u8]>, JsValue> {
+    let answer = answer_at(address).await?;
     let stream = answer.body().ok_or("it answered nothing")?;
     let reader: ReadableStreamDefaultReader = stream.get_reader().dyn_into()?;
     let mut bytes = Vec::new();
-    loop {
-        let part = JsFuture::from(reader.read()).await?;
-        if js_sys::Reflect::get(&part, &"done".into())?.is_truthy() {
-            return Ok(bytes.into());
-        }
-        let part: js_sys::Uint8Array = js_sys::Reflect::get(&part, &"value".into())?.dyn_into()?;
-        let part = part.to_vec();
+    while let Some(part) = next_part(&reader).await? {
         if bytes.len() + part.len() > FETCH_BYTES_MAX {
             // the rest is not wanted: the browser may end it whenever it likes
             drop(reader.cancel());
@@ -265,6 +275,7 @@ async fn bytes_at(address: &str) -> Result<Arc<[u8]>, JsValue> {
         }
         bytes.extend_from_slice(&part);
     }
+    Ok(bytes.into())
 }
 
 /// The file of `kind` the person picks in the browser's dialog; `None` when they close it. Only a project is written again,

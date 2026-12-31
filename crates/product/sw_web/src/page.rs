@@ -179,37 +179,13 @@ fn app(cc: &WindowCx<'_>, asked: Asked, refused: Vec<Refused>) -> Result<Box<dyn
     let layered = Layered::defaults(sw_settings::tool(build.version));
     let options = move || scopewright::options_saving(build.clone(), crate::pickers::saves());
     let mut app = App::with_options(cc, None, options, layered, None)?;
-    if let Some(render_state) = &cc.render_state {
-        // For the tests of the page, and for a report of a drawing fault.
-        let in_use = ve_gpu::web::in_use(render_state);
-        canvas_attribute("data-renderer", in_use);
-        app.show_drawing(
-            &cc.egui_ctx,
-            Drawing {
-                in_use,
-                setting: asked.setting,
-                forced: asked.forced,
-                refused,
-                keep: Box::new(keep_choice),
-            },
-        );
-    }
+    tell_drawing(&mut app, cc, &asked, refused);
     let files = Arc::new(Files::default());
     ask_before_close(app.use_page(Arc::new(Dialog(Arc::clone(&files))), Arc::clone(&files) as Arc<dyn sw_commands::PageFiles>));
     if !asked.site {
         app.keep_to_page_device(&cc.egui_ctx);
     }
-    match asked.device {
-        Ok(Some(url)) => app.open_device_at(&cc.egui_ctx, &url, Arc::new(wasm_bindgen_futures::spawn_local), |opened| {
-            if let Err(error) = opened {
-                log::warn!("the page's device did not open: {error}");
-            }
-            // For the tests of the page, as the renderer is.
-            canvas_attribute("data-device", opened.err().unwrap_or("open"));
-        }),
-        Ok(None) => {}
-        Err(error) => app.warn(format!("No device was opened: {error}")),
-    }
+    open_device(&mut app, cc, asked.device);
     if asked.demo {
         app.open_demo();
     }
@@ -222,6 +198,39 @@ fn app(cc: &WindowCx<'_>, asked: Asked, refused: Vec<Refused>) -> Result<Box<dyn
         app.open_link(&place);
     }
     Ok(Box::new(app))
+}
+
+/// Tells `app` what it is drawn with, which the page `asked` for, and what the browser `refused` for it.
+fn tell_drawing(app: &mut App, cc: &WindowCx<'_>, asked: &Asked, refused: Vec<Refused>) {
+    let Some(render_state) = &cc.render_state else { return };
+    // For the tests of the page, and for a report of a drawing fault.
+    let in_use = ve_gpu::web::in_use(render_state);
+    canvas_attribute("data-renderer", in_use);
+    app.show_drawing(
+        &cc.egui_ctx,
+        Drawing {
+            in_use,
+            setting: asked.setting,
+            forced: asked.forced,
+            refused,
+            keep: Box::new(keep_choice),
+        },
+    );
+}
+
+/// Opens the `device` the page names in `app`, or says there why its address is none.
+fn open_device(app: &mut App, cc: &WindowCx<'_>, device: Result<Option<String>, String>) {
+    match device {
+        Ok(Some(url)) => app.open_device_at(&cc.egui_ctx, &url, Arc::new(wasm_bindgen_futures::spawn_local), |opened| {
+            if let Err(error) = opened {
+                log::warn!("the page's device did not open: {error}");
+            }
+            // For the tests of the page, as the renderer is.
+            canvas_attribute("data-device", opened.err().unwrap_or("open"));
+        }),
+        Ok(None) => {}
+        Err(error) => app.warn(format!("No device was opened: {error}")),
+    }
 }
 
 /// The key of the browser's storage that keeps the renderer setting.
