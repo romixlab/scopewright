@@ -16447,6 +16447,60 @@
         ]
       }
     },
+    "data.importers": {
+      "description": "The importers there are, those of enabled modules too: what each reads and makes. `data.import` takes a file in with one of them by its id. `from` is the `next` of the page before.",
+      "effects": [
+        "read"
+      ],
+      "arguments": {
+        "additionalProperties": false,
+        "type": "object",
+        "properties": {
+          "from": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "string",
+                "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+                "x-quantity": "count",
+                "x-unit": "item"
+              }
+            ]
+          }
+        },
+        "required": []
+      },
+      "result": {
+        "oneOf": [
+          {
+            "type": "object",
+            "properties": {
+              "Ok": {
+                "$ref": "#/$defs/ImporterPage"
+              }
+            },
+            "required": [
+              "Ok"
+            ],
+            "additionalProperties": false
+          },
+          {
+            "type": "object",
+            "properties": {
+              "Err": {
+                "$ref": "#/$defs/DataError"
+              }
+            },
+            "required": [
+              "Err"
+            ],
+            "additionalProperties": false
+          }
+        ]
+      }
+    },
     "charts.kinds": {
       "description": "The kinds of charts and the question each answers.",
       "effects": [
@@ -22943,6 +22997,29 @@
           "description": "No search of that number; it is forgotten a while after it ended."
         },
         {
+          "type": "object",
+          "properties": {
+            "Importer": {
+              "type": "object",
+              "properties": {
+                "why": {
+                  "$ref": "#/$defs/ImporterError",
+                  "description": "Why."
+                }
+              },
+              "required": [
+                "why"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "Importer"
+          ],
+          "additionalProperties": false,
+          "description": "{why}"
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -28354,6 +28431,35 @@
           "description": "A table under `data/`, read as these choices say; as `data.preview_import` guesses without any."
         },
         {
+          "type": "object",
+          "properties": {
+            "By": {
+              "type": "object",
+              "properties": {
+                "importer": {
+                  "$ref": "#/$defs/StepRef",
+                  "description": "The importer."
+                },
+                "settings": {
+                  "type": "string",
+                  "maxLength": 32768,
+                  "description": "Its settings, a JSON object by group and field as `data.steps.settings` lists them; empty for the defaults. At most 32768 bytes of UTF-8."
+                }
+              },
+              "required": [
+                "importer",
+                "settings"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "By"
+          ],
+          "additionalProperties": false,
+          "description": "What an importer of `data.importers` makes of it: tracks on the timeline, or every table the file holds. One table lies at the path, several lie in a folder there under their names, where nothing is replaced. A track has no path, no condition and no note."
+        },
+        {
           "type": "string",
           "pattern": "^<unknown [0-9]+>$",
           "description": "A variant from a newer version of the API, as a device sends it."
@@ -28465,6 +28571,207 @@
       "additionalProperties": false,
       "description": "How a text reads as a table.",
       "title": "ImportPreview"
+    },
+    "ImporterEntry": {
+      "type": "object",
+      "properties": {
+        "importer": {
+          "$ref": "#/$defs/StepRef",
+          "description": "What `data.import` names it by. It stays the same from version to version."
+        },
+        "module": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "$ref": "#/$defs/StepModuleInfo"
+            }
+          ],
+          "description": "The module it comes from; `None` for one of Scopewright itself."
+        },
+        "says_label": {
+          "type": "string",
+          "maxLength": 60,
+          "description": "Its name. At most 60 bytes of UTF-8."
+        },
+        "says_about": {
+          "type": "string",
+          "maxLength": 240,
+          "description": "What it reads, in one line. At most 240 bytes of UTF-8."
+        },
+        "says_extensions": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "maxLength": 32,
+            "description": "At most 32 bytes of UTF-8."
+          },
+          "maxItems": 32,
+          "description": "The extensions of its files, without the dot."
+        },
+        "makes": {
+          "$ref": "#/$defs/ImporterMakes",
+          "description": "What it makes."
+        },
+        "state": {
+          "$ref": "#/$defs/ImporterState",
+          "description": "Whether it can be used."
+        }
+      },
+      "required": [
+        "importer",
+        "says_label",
+        "says_about",
+        "says_extensions",
+        "makes",
+        "state"
+      ],
+      "additionalProperties": false,
+      "description": "An importer: it makes tracks or tables of files, or keeps them.",
+      "title": "ImporterEntry"
+    },
+    "ImporterError": {
+      "oneOf": [
+        {
+          "const": "NoSuchImporter",
+          "description": "No importer of that id is there; `data.importers` lists them."
+        },
+        {
+          "const": "Waits",
+          "description": "Its module waits until the person allows it in the Settings window."
+        },
+        {
+          "const": "WindowOnly",
+          "description": "Its module has the network, so only the person at the window gives it a file: File > Import."
+        },
+        {
+          "const": "NotHere",
+          "description": "It does not work in a browser."
+        },
+        {
+          "const": "Settings",
+          "description": "Its settings do not count: an unknown group or field, or a value one does not take. `data.steps.settings` lists them."
+        },
+        {
+          "const": "NeedsFile",
+          "description": "It makes tracks, and only a file on this PC becomes one."
+        },
+        {
+          "const": "Unread",
+          "description": "It does not take the file: of another kind, damaged, or too large for the session."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Why an importer takes no file in.",
+      "title": "ImporterError"
+    },
+    "ImporterMakes": {
+      "oneOf": [
+        {
+          "const": "Tracks",
+          "description": "Tracks on the timeline."
+        },
+        {
+          "const": "Tables",
+          "description": "Tables in the project's data."
+        },
+        {
+          "const": "Both",
+          "description": "Tracks and tables."
+        },
+        {
+          "const": "File",
+          "description": "A file in the project's data, kept byte for byte and shown there."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "What an importer makes of a file.",
+      "title": "ImporterMakes"
+    },
+    "ImporterPage": {
+      "type": "object",
+      "properties": {
+        "importers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ImporterEntry"
+          },
+          "maxItems": 32,
+          "description": "The importers: those of Scopewright first, those that make tracks, tables and kept files in this order. Of a module that waits its ids alone are told, its texts are empty."
+        },
+        "unfit": {
+          "type": "string",
+          "description": "How many more are not listed, as their module gives them no plain id or more than [IMPORTERS_PER_MODULE_MAX]. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "left_out": {
+          "type": "string",
+          "description": "How many importers come after this page. A quantity of Item, written as text with its unit: `5 item`, in whole item (stored as u32). Any unit and prefix that converts exactly is accepted too. A plain number is taken as item.",
+          "x-quantity": "fixed",
+          "x-unit": "item",
+          "x-storage": "u32"
+        },
+        "next": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "description": "A position in a table, counted from 0, written as text with its unit: `1 item` (from 0 to 4294967295). a plain number is taken in its unit",
+              "x-quantity": "count",
+              "x-unit": "item"
+            }
+          ],
+          "description": "What `from` takes for them; `None` after the last."
+        }
+      },
+      "required": [
+        "importers",
+        "unfit",
+        "left_out"
+      ],
+      "additionalProperties": false,
+      "description": "One page of importers.",
+      "title": "ImporterPage"
+    },
+    "ImporterState": {
+      "oneOf": [
+        {
+          "const": "Ready",
+          "description": "`data.import` takes a file in with it."
+        },
+        {
+          "const": "WindowOnly",
+          "description": "Its module has the network, so a file it reads may leave this PC: only the person at the window imports with it."
+        },
+        {
+          "const": "Waits",
+          "description": "Its module waits until the person allows it in the Settings window."
+        },
+        {
+          "const": "NotHere",
+          "description": "It does not work in a browser: the app on a PC has it."
+        },
+        {
+          "type": "string",
+          "pattern": "^<unknown [0-9]+>$",
+          "description": "A variant from a newer version of the API, as a device sends it."
+        }
+      ],
+      "description": "Whether an importer can be used.",
+      "title": "ImporterState"
     },
     "InputBlock": {
       "oneOf": [

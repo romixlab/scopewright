@@ -61,7 +61,8 @@ fn a_file_without_a_table_says_so() {
     let session = Session::new();
     import(&session, &counts_file(&[], &[]), &new_text("data/run")).expect("begun");
     let state = state(&session);
-    assert!(why(&state).contains("no table"), "{state:?}");
+    // the reader's own words may come from the file: a caller gets the words of the app alone
+    assert!(why(&state).contains("did not take the file in"), "{state:?}");
     assert!(session.listed().is_empty());
 }
 
