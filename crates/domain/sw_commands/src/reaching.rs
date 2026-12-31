@@ -57,6 +57,10 @@ const FILMING: [&str; 3] = [
     "picture.video.start_private_tile",
 ];
 
+/// The command that records what other programs, people and PCs send: whatever a rule or a grant allows, the person says yes to
+/// each capture of an agent (NET-8).
+const CAPTURING: &str = "traffic.record";
+
 /// The command that asks for the frames of the project's cameras. It asks the person each time until they say yes, whatever a
 /// rule or a grant allows; the yes holds for that project (CAM-3).
 const SEEING: &str = "camera.see_frames";
@@ -173,10 +177,15 @@ fn told(args: &Args<'_>) -> Option<serde_json::Value> {
     serde_json::from_str(args.whole()?).ok()
 }
 
+/// Whether the call at `path` records what people do or send, so an agent never makes it on its own.
+fn is_private(path: &str) -> bool {
+    FILMING.contains(&path) || path == CAPTURING
+}
+
 /// Whether the call at `path` with `args` loses or ends work of others, so it asks each time.
 fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
     match path {
-        _ if FILMING.contains(&path) => !process.is_person(connection(cx)),
+        _ if is_private(path) => !process.is_person(connection(cx)),
         _ if LOSING.contains(&path) => true,
         CLOSING => process.session(cx).is_ok_and(|session| session.recording().load(Ordering::Acquire)),
         _ if ERASING.contains(&path) => {

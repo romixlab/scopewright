@@ -47,3 +47,18 @@ A filter as a lane under the capture, saved with the project. An empty or wrong 
 
 `net.open` shows the person the packets of a track by a filter in the Packets panel. With `asks` the filter line waits for one
 to make a lane of.
+
+## Live traffic of this PC
+
+`traffic.sources` lists the network cards and USB buses, why one can't be captured, and how a running capture stands:
+
+```json
+{"tool":"query","arguments":{"path":"traffic.sources"}}
+```
+
+`traffic.record` puts their packets on the tape until `capture.stop`. It shows what other programs and people send, so the
+person is asked for every call. Say why you need it, and name the fewest sources:
+
+```text
+{"path":"traffic.record","args":{"spec":{"sources":["eth0"],"others":false,"program":null,"settings":null}}}
+```

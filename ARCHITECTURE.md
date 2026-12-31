@@ -117,6 +117,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_report_api`](crates/contracts/sw_report_api) | contracts | Report commands: a bug report about the app, filled in for the person and sent by the person alone |
 | [`sw_script_api`](crates/contracts/sw_script_api) | contracts | Script commands: the scripts of a project, their check, their runs and what a run printed |
 | [`sw_session_api`](crates/contracts/sw_session_api) | contracts | Session commands: open, save and close projects, tapes and sources, decoders, comments, undo, jobs and the change feed |
+| [`sw_traffic_api`](crates/contracts/sw_traffic_api) | contracts | Live traffic commands: the network cards and USB buses of this PC, what a capture of them needs, and its start |
 | [`sw_updates_api`](crates/contracts/sw_updates_api) | contracts | Update commands: the running and kept releases, check, download, pause, switch, follow and restart |
 | [`sw_usb_items`](crates/contracts/sw_usb_items) | contracts | The packets of a USB capture as items on tracks: who sent them, their transfer, their request and how it ended |
 | [`sw_view_api`](crates/contracts/sw_view_api) | contracts | The shared view: selection, cursors, visible range, markers and pointers, the same for a person and an agent |
@@ -232,6 +233,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_steps`](crates/domain/sw_steps) | domain | The steps on curves that come with the app: spikes, baseline, smoothing, ripple, scale, range, spacing and a fit of bands, each behind the step contract |
 | [`sw_tiling`](crates/domain/sw_tiling) | domain | The tiles of the app's windows as the commands know them: what each window tells, what an arrangement makes of a desk, whether the person is asked, what undoes it |
 | [`sw_track_reads`](crates/domain/sw_track_reads) | domain | The reads of a session's tracks: what each is, pages of its items, its numbers, its samples, how it grows |
+| [`sw_traffic`](crates/domain/sw_traffic) | domain | Live traffic of this PC in a recording: what can be captured and why not, the helper with rights as what a module's source reads, and the capture that runs |
 | [`sw_traffic_source`](crates/domain/sw_traffic_source) | domain | Live traffic of this PC as the source of a module: packets as the items that a capture file gives, with its settings and its filter |
 | [`sw_tree`](crates/domain/sw_tree) | domain | A device's interface tree from introspection: call any method, read and write any property, watch any stream |
 | [`sw_uart`](crates/domain/sw_uart) | domain | UART ports: line settings, send, received bytes as chunks on a track |

@@ -28,6 +28,7 @@ pub use sw_picture_api;
 pub use sw_report_api;
 pub use sw_script_api;
 pub use sw_session_api;
+pub use sw_traffic_api;
 pub use sw_updates_api;
 pub use sw_view_api;
 use ww_api::prelude::*;
@@ -76,6 +77,9 @@ pub trait ScopewrightApi {
     ww_impl!(firmware: sw_firmware_api::FirmwareApi);
     /// The frames of recorded cameras, and the view that shows them (CAM-1).
     ww_impl!(camera: sw_camera_api::CameraApi);
+
+    /// The packets of this PC's network cards and USB buses, recorded as they come (NET-8).
+    ww_impl!(traffic: sw_traffic_api::TrafficApi);
     /// Each connected device's own API, keyed by its role: `devices.pw0`.
     mounts!(devices);
 }

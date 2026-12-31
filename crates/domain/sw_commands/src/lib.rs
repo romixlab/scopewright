@@ -117,6 +117,7 @@ mod storing;
 mod suggest;
 mod tabs;
 mod threads_area;
+mod traffic;
 mod undo_next;
 mod updates;
 mod view;

@@ -8011,6 +8011,7 @@ dependencies = [
  "sw_report_api",
  "sw_script_api",
  "sw_session_api",
+ "sw_traffic_api",
  "sw_updates_api",
  "sw_usb_items",
  "sw_view_api",
@@ -8689,6 +8690,8 @@ dependencies = [
  "sw_spi_commands",
  "sw_tiling",
  "sw_track_reads",
+ "sw_traffic",
+ "sw_traffic_api",
  "sw_tree",
  "sw_updates_api",
  "sw_video",
@@ -12337,6 +12340,41 @@ dependencies = [
  "ww_self",
  "ww_si",
  "ww_tape",
+]
+
+[[package]]
+name = "sw_traffic"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_module_api",
+ "eventfull_pipeline_api",
+ "eventfull_pipeline_host",
+ "futures-channel",
+ "futures-lite",
+ "serde_json",
+ "sw_actors",
+ "sw_api_types",
+ "sw_capture_api",
+ "sw_modules",
+ "sw_os_traffic",
+ "sw_pipelines",
+ "sw_recording",
+ "sw_session_host",
+ "sw_traffic_api",
+ "tempfile",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
+]
+
+[[package]]
+name = "sw_traffic_api"
+version = "0.37.0-beta.2"
+dependencies = [
+ "sw_api_types",
+ "wire_weaver",
+ "ww_api",
+ "ww_si",
 ]
 
 [[package]]
