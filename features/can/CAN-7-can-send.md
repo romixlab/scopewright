@@ -20,7 +20,7 @@ related: [CAN-5]
 agents:
   area: can
   can: Send a frame on a bus once or on a timer, which may ask the person first.
-  reach: [session.can.send, session.can.send_every]
+  reach: [session.can.send, session.can.send_every, session.can.sending, session.can.stop_sending]
   words: [transmit, write, periodic, cyclic]
 ---
 

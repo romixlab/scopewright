@@ -9,11 +9,13 @@ pub(crate) mod others;
 mod typed;
 mod values;
 
-pub(crate) use menu::{Chosen, ui as menu};
+pub(crate) use menu::{ABOUT, Chosen, title, ui as menu};
 
+use crate::controls::{Act, Group, Item, Tool, picture};
 use crate::open::OpenTable;
+use crate::plot::{add_curve, has_fine_lines, heights, turn_fine_lines, view_group};
 use crate::reading::{Reader, Reading};
-use egui::{ScrollArea, Ui};
+use egui::{Context, ScrollArea, Ui};
 use eventfull_store::Store;
 use eventfull_timeline::input::input_map;
 use others::Others;
@@ -111,7 +113,7 @@ impl KindView {
     #[cfg(not(target_arch = "wasm32"))]
     pub(crate) fn still(&self, reader: Reader, of: (OpenTable, Option<Weak<Store>>)) -> Self {
         let mut still = Self::new(reader, of, self.chart.clone());
-        still.view = view_of(still.chart.kind()).without_controls();
+        still.view = view_of(still.chart.kind());
         still.view.set_view(self.view.view().clone());
         still
     }
@@ -185,14 +187,33 @@ impl KindView {
         &self.json
     }
 
-    /// Whether the inputs are folded away.
-    pub(crate) fn is_folded(&self) -> bool {
-        self.is_folded
+    /// The button that folds the inputs, for the bar over the chart.
+    pub(crate) fn inputs_item(&self) -> Item {
+        let does = "The columns, the settings and the values beside the chart. Folded, their room goes to the chart.";
+        let name = if self.is_folded { "Show the inputs" } else { "Fold the inputs" };
+        Item::new((Tool::Inputs, Act::Toggle(!self.is_folded)), picture::INPUTS, name, does)
     }
 
-    /// Folds the inputs away, or shows them again.
-    pub(crate) fn fold(&mut self) {
-        self.is_folded = !self.is_folded;
+    /// The groups of the chart. What only a plot of columns can do is off with the reason.
+    pub(crate) fn groups(&self, ctx: &Context) -> Vec<Group> {
+        let lifts = || Some("this kind of chart draws its values as they are. Choose Plot of columns for that.".to_owned());
+        let add = Some("this kind of chart takes its columns from its inputs.".to_owned());
+        let fit = self.view.view().is_whole().then(|| "every axis fits already. Zoom or pan first.".to_owned());
+        vec![add_curve(add), heights([lifts(), lifts(), lifts()]), view_group(ctx, fit, None)]
+    }
+
+    /// Does what `tool` stands for, if it is one of the chart's.
+    pub(crate) fn pick(&mut self, ctx: &Context, tool: Tool) {
+        match tool {
+            Tool::Inputs => self.is_folded = !self.is_folded,
+            Tool::FitAll => {
+                let mut view = self.view.view().clone();
+                view.show_whole();
+                self.view.set_view(view);
+            }
+            Tool::FineLines => turn_fine_lines(ctx),
+            _ => {}
+        }
     }
 
     /// A frame of the chart in the room `ui` has; never waits.
@@ -274,7 +295,8 @@ fn needs(missing: &[Field]) -> String {
 }
 
 fn view_of(kind: &Kind) -> ChartView {
-    ChartView::new(("kind", kind.name))
+    // the bar over the tile has its fit and its fine lines
+    ChartView::new(("kind", kind.name)).without_controls()
 }
 
 /// The inputs of `chart` that say which columns are drawn.
@@ -318,6 +340,9 @@ fn drawn(ui: &mut Ui, view: &mut ChartView, (table, made, missing): (&OpenTable,
             view.set_name(format!("{} of {}", kind_title(made.kind), table.name()));
             let keys = input_map(ui.ctx());
             view.set_wheel_keys(keys.wheel, keys.strips);
+            let mut shown = view.view().clone();
+            shown.fine_lines = Some(has_fine_lines(ui.ctx()));
+            view.set_view(shown);
             if let Some(error) = sw_panels::puck::chart(ui, view, |ui, view| view.show(ui, &made.chart)).error {
                 notice(ui, Tone::Crit, format!("The chart cannot be drawn: {error}"));
             }

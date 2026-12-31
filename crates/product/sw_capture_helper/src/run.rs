@@ -12,7 +12,7 @@ use rustix::io::Errno;
 use rustix::stdio::{stdin, stdout};
 use std::ffi::OsString;
 use std::io;
-use std::time::SystemTime;
+use std::time::{Duration, SystemTime};
 use sw_os_traffic::{Refused, Request, Source};
 use ww_si::{Bytes, Nanos};
 
@@ -20,6 +20,8 @@ use ww_si::{Bytes, Nanos};
 const PIPE: Bytes<u32> = Bytes::new(1 << 20);
 /// Most turns that read what is left once the capture is stopped, for each source.
 const LAST_TURNS_MAX: u32 = 4_096;
+/// The longest wait for packets that the kernel still holds once the capture is stopped. It gives them after 10 ms.
+const LAST_WAIT: Timespec = Timespec { tv_sec: 2, tv_nsec: 0 };
 
 /// A source and what it gave.
 struct Open {
@@ -94,14 +96,22 @@ fn round(open: &mut Vec<Open>, out: &mut Vec<u8>, last: &mut io::Result<()>) -> 
 }
 
 /// Writes what is left of the sources `open`, and the last word on each.
-fn finish(open: Vec<Open>, out: &mut Vec<u8>) -> io::Result<()> {
+fn finish(mut open: Vec<Open>, out: &mut Vec<u8>) -> io::Result<()> {
+    for open in &mut open {
+        open.tap.stop();
+    }
     for mut open in open {
         for _ in 0..LAST_TURNS_MAX {
-            if !matches!(open.turn(out), Ok(Turn::More)) || !write(out)? {
+            let has_more = matches!(open.turn(out), Ok(Turn::More)) || (open.tap.has_more() && open.wait()?);
+            if !has_more || !write(out)? {
                 break;
             }
         }
-        open.end(out, None);
+        let why = open
+            .tap
+            .has_more()
+            .then_some("The last packets of this source are missing: the kernel did not give them.");
+        open.end(out, why);
     }
     write(out).map(|_| ())
 }
@@ -110,6 +120,15 @@ impl Open {
     /// Adds the packets of one turn to `out`.
     fn turn(&mut self, out: &mut Vec<u8>) -> io::Result<Turn> {
         self.tap.read(&mut Packets { out, interface: self.interface, counts: &mut self.counts })
+    }
+
+    /// Waits for the packets that the kernel still holds. False where they do not come.
+    fn wait(&self) -> io::Result<bool> {
+        match poll(&mut [PollFd::from_borrowed_fd(self.tap.fd(), PollFlags::IN)], Some(&LAST_WAIT)) {
+            Ok(told) => Ok(told > 0),
+            Err(Errno::INTR) => Ok(true),
+            Err(error) => Err(error.into()),
+        }
     }
 
     /// Adds the last word on this source to `out`: `why` it ended by itself.
@@ -130,8 +149,13 @@ fn is_stopped(open: &[Open], last: Turn) -> io::Result<bool> {
     ];
     let sources = open.iter().map(|open| PollFd::from_borrowed_fd(open.tap.fd(), PollFlags::IN));
     let mut waits: Vec<_> = ends.into_iter().chain(sources).collect();
-    let at_once = Timespec { tv_sec: 0, tv_nsec: 0 };
-    match poll(&mut waits, (last == Turn::More).then_some(&at_once)) {
+    let wait = if last == Turn::More {
+        Some(Duration::ZERO)
+    } else {
+        open.iter().filter_map(|open| open.tap.wait_max()).min()
+    };
+    let wait = wait.map(Timespec::try_from).transpose().map_err(io::Error::other)?;
+    match poll(&mut waits, wait.as_ref()) {
         Ok(_) => Ok(waits.iter().take(2).any(|end| !end.revents().is_empty())),
         Err(Errno::INTR) => Ok(false),
         Err(error) => Err(error.into()),

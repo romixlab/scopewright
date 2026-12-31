@@ -1,16 +1,16 @@
 //! Draws the panel: the decoders attached with what each does, and every decoder with its inputs to choose.
 
 use crate::lines::{self, Wired};
-use crate::model::{Ask, Attachment, Place, Reads, Refusal, Shown, Unready, doing, role, source_text};
+use crate::model::{Ask, Attachment, Offered, Origin, Place, Reads, Refusal, Shown, Unready, doing, role, source_text};
 use crate::params::{self, Forms};
 use crate::rate;
-use egui::{ComboBox, Role, Ui, WidgetInfo};
+use egui::{Button, ComboBox, Role, Ui, WidgetInfo};
 use exact_units::Rounding;
 use exact_units::prefix::Centi;
 use std::collections::BTreeMap;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_library_api::DecoderDetailOwned;
-use sw_api::sw_session_api::{JobInfoOwned, JobStateOwned, SourceInfoOwned};
+use sw_api::sw_session_api::{JobInfoOwned, JobStateOwned};
 use ve_device::{PanelButton, PanelCard, Section, State, block, row, sign};
 use ve_theme::{Tip, Tone, UiExt as _};
 
@@ -209,7 +209,7 @@ fn inputs(ui: &mut Ui, (decoder, shown): (&DecoderDetailOwned, &Shown), chosen: 
         row(ui, port, |ui| {
             source(ui, (name, port, input.item_type.as_str()), &shown.sources, (&key, &mut *chosen))
         });
-        match chosen.get(&key).filter(|source| is_known(source, &shown.sources)) {
+        match chosen.get(&key).filter(|source| can_take(source, (&shown.sources, input.item_type.as_str()))) {
             Some(source) => inputs.push(source.clone()),
             None => missing = missing.or(Some(port)),
         }
@@ -234,12 +234,7 @@ fn unready(ui: &mut Ui, decoder: &Unready) {
 }
 
 /// The choice of the source that `port` of decoder `name` reads, items of `item_type`.
-fn source(
-    ui: &mut Ui,
-    (name, port, item_type): (&str, &str, &str),
-    sources: &[SourceInfoOwned],
-    (key, chosen): (&(String, String), &mut Chosen),
-) {
+fn source(ui: &mut Ui, (name, port, item_type): (&str, &str, &str), sources: &[Offered], (key, chosen): (&(String, String), &mut Chosen)) {
     let current = chosen.get(key).cloned();
     let text = match &current {
         Some(source) if is_known(source, sources) => source_text(source),
@@ -252,14 +247,14 @@ fn source(
         }
         for offered in sources {
             let is_picked = current.as_ref() == Some(&offered.source);
-            let about = if offered.live {
-                "Its device is connected."
-            } else {
-                "On a tape of this session."
+            let about = match &offered.of {
+                Origin::Device => "Its device is connected.",
+                Origin::Stored => "This session or its project holds it.",
+                Origin::Decoder { .. } => "What another decoder makes; this one starts anew when that one does.",
             };
-            let text = source_text(&offered.source);
-            let option = ui.selectable_label(is_picked, text.clone());
-            if Tip::new(text).text(about).show(option).clicked() {
+            let (text, off) = (source_text(&offered.source), offered.off(item_type));
+            let option = ui.add_enabled(off.is_none(), Button::selectable(is_picked, text.clone()));
+            if Tip::new(text).text(about).off_because(off).show(option).clicked() {
                 chosen.insert(key.clone(), offered.source.clone());
             }
         }
@@ -272,8 +267,13 @@ fn source(
         .show(response);
 }
 
-fn is_known(source: &SourceRefOwned, sources: &[SourceInfoOwned]) -> bool {
+fn is_known(source: &SourceRefOwned, sources: &[Offered]) -> bool {
     sources.iter().any(|known| known.source == *source)
+}
+
+/// Whether an input of items of `item_type` can take `source`, one of `sources`.
+fn can_take(source: &SourceRefOwned, (sources, item_type): (&[Offered], &str)) -> bool {
+    sources.iter().any(|known| known.source == *source && known.off(item_type).is_none())
 }
 
 /// The state of the control that sends `ask`: at work with the word `busy` while it is under way, held back while another

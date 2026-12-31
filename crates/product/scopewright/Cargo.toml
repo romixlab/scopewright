@@ -86,6 +86,8 @@ sw_decode_uart_lines = { workspace = true }
 sw_decode_i2c_lines = { workspace = true }
 sw_decode_usb_pd = { workspace = true }
 sw_data_ui = { workspace = true }
+# the menu of modules in the menu bar
+sw_module_menus = { workspace = true }
 sw_step_ui = { workspace = true }
 sw_devices_ui = { workspace = true }
 sw_gpio_ui = { workspace = true }
@@ -176,6 +178,7 @@ sw_charts = { workspace = true }
 sw_guide = { workspace = true }
 # `scopewright export`: a project's file read without the app (FILE-21)
 sw_capture = { workspace = true }
+sw_project_file = { workspace = true }
 sw_describers = { workspace = true }
 sw_export = { workspace = true }
 sw_project_reader = { workspace = true }
@@ -190,6 +193,7 @@ im_promise = { workspace = true, features = ["tokio"] }
 ve_pty = { workspace = true }
 # `scopewright script`: a script checked and tried on the demo without a window (SCR-1)
 sw_script_api = { workspace = true, features = ["local"] }
+sw_session_clock = { workspace = true }
 futures-lite = { workspace = true }
 # the machine's RAM, which the setting session.memory_max takes its share of (PLAT-8)
 ve_os = { workspace = true }
@@ -221,6 +225,8 @@ rustix = { workspace = true }
 signal-hook = { workspace = true }
 
 [dev-dependencies]
+# made modules with entries for the menus (DATA-25)
+sw_module_menus = { workspace = true, features = ["test-support"] }
 # the charts the demo's lanes offer (TL-375)
 sw_chart_tracks = { workspace = true }
 # programs of steps and of readers, for the Settings page that allows them (DATA-14)

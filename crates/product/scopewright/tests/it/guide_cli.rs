@@ -44,7 +44,7 @@ fn a_job_is_searched_by_its_words() {
 fn what_the_guide_has_not_says_what_it_has() {
     for (args, why) in [
         (["cooking"].as_slice(), "no such topic"),
-        (&["buses"], "scopewright guide --area buses"),
+        (&["read"], "scopewright guide --area read"),
         (&["--area", "cooking"], "no such area"),
         (&["find", "--area", "can"], "cannot be used with"),
     ] {

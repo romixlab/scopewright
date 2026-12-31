@@ -119,18 +119,21 @@ impl DraggedField {
 
     /// Why no axis of an XY view takes it.
     pub fn off_axis(&self) -> Option<&'static str> {
-        match self.kind {
-            FieldKind::Number(_) | FieldKind::Samples => None,
-            FieldKind::Words => Some("It is a state or a text: an axis takes numbers."),
-            FieldKind::Column => Some(COLUMN_HAS_NO_TIME),
-        }
+        self.off_time(Some("It is a state or a text: an axis takes numbers."), None)
     }
 
     /// Why no lane of its own shows it.
     pub fn off_lane(&self) -> Option<&'static str> {
+        self.off_time(None, Some("It is a series of samples: the timeline has its lane already."))
+    }
+
+    /// Why a view over time does not take it: a state or a text for the reason `words`, samples for `samples`, a column as it
+    /// has no time.
+    fn off_time(&self, words: Option<&'static str>, samples: Option<&'static str>) -> Option<&'static str> {
         match self.kind {
-            FieldKind::Number(_) | FieldKind::Words => None,
-            FieldKind::Samples => Some("It is a series of samples: the timeline has its lane already."),
+            FieldKind::Number(_) => None,
+            FieldKind::Words => words,
+            FieldKind::Samples => samples,
             FieldKind::Column => Some(COLUMN_HAS_NO_TIME),
         }
     }

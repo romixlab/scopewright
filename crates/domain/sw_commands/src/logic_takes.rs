@@ -28,7 +28,7 @@ pub struct LogicRow {
 /// A capture, as its marks tell it.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct LogicShot {
-    /// The clock its ticks are of; [Placement::shift](sw_capture::Placement::shift) places them in the session.
+    /// The clock its ticks are of; [Placement::shift](sw_session_clock::Placement::shift) places them in the session.
     pub clock: ClockKey,
     /// The time its samples cover.
     pub span: TickSpan,

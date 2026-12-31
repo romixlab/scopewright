@@ -84,6 +84,13 @@ fn choose(h: &mut Tile, name: &str, entry: &str) {
     h.run_steps(SETTLED);
 }
 
+/// Opens the menu `name` at the bar of colours and clicks `entry`.
+fn choose_colours(h: &mut Tile, name: &str, entry: &str) {
+    h.get_by_label("Colour bar").click();
+    h.run_steps(4);
+    choose(h, name, entry);
+}
+
 fn spec(h: &Tile) -> &MapSpec {
     h.state().spec().expect("a map")
 }
@@ -119,16 +126,7 @@ fn a_grid_is_a_map_with_its_scale_and_its_missing_cells_counted() {
     assert!(ends.rect().left() > area(&h).right(), "the scale is beside the map");
     assert!(has(&h, " to ") && has(&h, " %"), "with both ends and the unit");
     let window = h.ctx.content_rect();
-    for part in [
-        "Across",
-        "Up",
-        "Colours",
-        "Colour range",
-        "Block colour",
-        "Cut along",
-        "Cut",
-        "Show all",
-    ] {
+    for part in ["Across", "Up", "Colour bar", "Contour lines", "Cut along", "Cut", "Fit all"] {
         assert!(window.contains_rect(h.get_by_label(part).rect()), "{part} is on the screen");
     }
     assert!(window.contains_rect(ends.rect()) && window.contains_rect(area(&h)));
@@ -161,7 +159,7 @@ fn a_block_of_cells_says_its_least_and_its_greatest() {
     let (least, greatest) = ends.split_once(" to ").expect("two ends");
     assert!(least.parse::<f64>().expect("a number") < greatest.parse().expect("a number"), "{text}");
     assert!(places.contains(", row 0"), "{text}");
-    choose(&mut h, "Block colour", "least");
+    choose_colours(&mut h, "Block colour", "least");
     assert_eq!(spec(&h).block, eventfull_dataset_view::BlockShown::Least);
 }
 
@@ -204,9 +202,9 @@ fn outliers_are_left_out_of_the_colours_when_asked() {
     let cell = |at: u32| if at == 99 { 1e6 } else { f64::from(at + 1) };
     let mut h = tile(level(vec![even("row", 0.0, 10), even("column", 0.0, 10)], cell));
     h.get_by_label("Colours: 1 to 1000000 V");
-    choose(&mut h, "Colour range", "without outliers");
+    choose_colours(&mut h, "Colour range", "without outliers");
     h.get_by_label("Colours: 2.98 to 98.02 V");
-    choose(&mut h, "Colour range", "all values");
+    choose_colours(&mut h, "Colour range", "all values");
     h.get_by_label("Colours: 1 to 1000000 V");
 }
 
@@ -219,8 +217,12 @@ fn the_colours_go_with_the_theme_until_one_is_chosen() {
     h.ctx.set_theme(Theme::Light);
     h.run_steps(SETTLED);
     assert!(is_scale_of(&mut h, ColourMap::RedPurple));
-    choose(&mut h, "Colours", "cividis");
+    choose_colours(&mut h, "Colours", "cividis");
+    h.get_by_label("Colour bar").click();
+    h.run_steps(4);
     assert_eq!(h.get_by_label("Colours").value().as_deref(), Some("cividis"));
+    h.key_press(Key::Escape);
+    h.run_steps(4);
     assert!(is_scale_of(&mut h, ColourMap::Cividis));
 }
 
@@ -300,7 +302,7 @@ fn the_wheel_zooms_about_the_pointer_and_keeps_the_colours() {
     h.get_by_label_contains("at load current 0.05 A, input voltage 12 V");
     assert_eq!(ends(&h), whole, "a cell keeps its colour");
     assert_eq!(spec(&h).range, None);
-    h.get_by_label("Show all").click();
+    h.get_by_label("Fit all").click();
     h.run_steps(SETTLED);
     assert_eq!((spec(&h).across_range, spec(&h).up_range), (None, None));
 }
@@ -447,7 +449,7 @@ fn a_complex_grid_shows_a_part_its_size_or_its_angle() {
         ("Phase", Shown::Phase, "53.1301 ° at column 0, row 0"),
         ("Real part", Shown::Value, "3 V at column 0, row 0"),
     ] {
-        choose(&mut h, "Show", entry);
+        choose_colours(&mut h, "Show", entry);
         assert_eq!(spec(&h).shown, shown);
         let foot = on_map(&h, 0.1, 0.1);
         point(&mut h, foot);
@@ -458,9 +460,30 @@ fn a_complex_grid_shows_a_part_its_size_or_its_angle() {
 #[test]
 fn a_grid_of_single_numbers_has_no_parts_to_choose() {
     let mut h = tile(MemoryGrid::efficiency());
+    h.get_by_label("Colour bar").click();
+    h.run_steps(4);
+    assert!(h.get_by_label("Show").accesskit_node().is_disabled());
     h.get_by_label("Show").click();
     h.run_steps(4);
     assert!(h.query_by_label("Magnitude").is_none());
+}
+
+#[test]
+fn what_a_map_has_no_use_for_stays_and_says_why() {
+    let mut h = tile(MemoryGrid::efficiency());
+    for (name, why) in [
+        ("Chart", "a grid shows as a map"),
+        ("Steps", "steps run on tables, and this is a grid"),
+        ("Add a curve of another table", "a map has no curves"),
+        ("Stack", "a map has no curves"),
+        ("Fit all", "the whole map is shown"),
+        ("Fine lines", "the cells of a map cover them"),
+    ] {
+        assert!(h.get_by_label(name).accesskit_node().is_disabled(), "{name}");
+        h.get_by_label(name).hover();
+        h.run_steps(SETTLED);
+        assert!(has(&h, why), "{name}");
+    }
 }
 
 #[test]

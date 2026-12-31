@@ -60,7 +60,7 @@ fn click(h: &mut Harness<'_, FamilyView>, role: Role, label: &str) {
 
 /// Chooses `option` in the list `list`.
 fn choose(h: &mut Harness<'_, FamilyView>, list: &str, option: &str) {
-    click(h, Role::ComboBox, list);
+    click(h, Role::Button, list);
     click(h, Role::Button, option);
 }
 
@@ -220,6 +220,26 @@ fn a_tick_takes_a_table_off_and_brings_it_back() {
 }
 
 #[test]
+fn the_ticks_stand_in_the_chart_and_stay_while_it_is_zoomed() {
+    let mut h = three();
+    let place = |h: &Harness<'_, FamilyView>| h.get_by_role_and_label(Role::CheckBox, "9 °C").rect();
+    let (before, chart) = (place(&h), crate::tiles::areas(&h)[0]);
+    assert!(chart.contains_rect(before), "{before} in {chart}");
+    zoom_across(&mut h);
+    assert_eq!(place(&h), before, "a zoom does not move the legend");
+}
+
+#[test]
+fn the_curves_of_a_family_have_one_look_for_all_its_tables() {
+    let mut h = three();
+    click(&mut h, Role::Button, "Curves");
+    click(&mut h, Role::Button, "Curve output voltage");
+    click(&mut h, Role::Button, "Points");
+    let spec = h.state().plot().and_then(PlotView::spec).expect("a plot");
+    assert_eq!(spec.curves[0].drawn, eventfull_dataset_view::Drawn::Points);
+}
+
+#[test]
 fn a_space_on_a_tick_takes_the_table_off() {
     let mut h = three();
     h.get_by_role_and_label(Role::CheckBox, "9 °C").focus();
@@ -232,7 +252,7 @@ fn a_space_on_a_tick_takes_the_table_off() {
 #[test]
 fn each_other_table_is_shown_as_its_difference_to_the_one_chosen() {
     let mut h = three();
-    assert!(is_off(&h, Role::ComboBox, "Reference"), "nothing is compared yet");
+    assert!(is_off(&h, Role::Button, "Reference"), "nothing is compared yet");
     assert_eq!(first_curve(&h), "output voltage");
     click(&mut h, Role::RadioButton, "Difference");
     assert_eq!(first_curve(&h), "output voltage, difference");
@@ -472,8 +492,8 @@ fn many_tables_of_many_conditions_are_not_all_held_against_each_other() {
     // 62 conditions a table, so 66 tables have 4092
     let mut h = family(of(0), (1..70).map(of).collect());
     assert_eq!(h.state().legends().len(), 32);
-    h.get_by_label_contains("38 further tables of this family are not drawn").click_accesskit();
-    h.run_steps(20);
+    click(&mut h, Role::Button, "Curves, 38 further tables");
+    click(&mut h, Role::Button, "38 further tables");
     h.get_by_label_contains("4 of them have no name here");
 }
 

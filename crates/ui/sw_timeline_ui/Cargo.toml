@@ -41,16 +41,19 @@ sw_agent = { workspace = true }
 sw_commands = { workspace = true }
 # what a drawing offers, and the tools of the window (PLAT-79)
 sw_areas_ui = { workspace = true }
+# the filters of the lanes, and the line one is typed in (TL-380)
+sw_filter_ui = { workspace = true }
+sw_lane_filter = { workspace = true }
 # what a drawing goes around, and what each tile tells of itself (PLAT-79, AI-37)
 ve_picture = { workspace = true }
 # the start page's demo loop and its store (PLAT-56)
 sw_demo = { workspace = true }
 # a saved view whose source no longer reads (TL-307)
 sw_layouts = { workspace = true }
-# the fields put into lanes and on axes, as the project keeps them (TL-383)
+# the version of the project's items, for a compared project
 sw_items = { workspace = true, features = ["std"] }
-# which lanes a value of any type splits into (TL-381)
-sw_lane_split = { workspace = true }
+# the lanes a track splits into, lanes of dragged fields and the paths of an XY view (TL-381, TL-383)
+sw_field_views_ui = { workspace = true }
 # which lanes are cameras, for what an agent may see of them (CAM-3)
 sw_camera = { workspace = true }
 # the packets of a connection, opened in their panel (NET-6)
@@ -61,6 +64,7 @@ sw_panels = { workspace = true }
 sw_script_track_ui = { workspace = true }
 # what all OS windows show alike
 sw_across = { workspace = true }
+sw_session_clock = { workspace = true }
 # the levels a spectrogram lane shows unless it sets its own (TL-304)
 sw_settings = { workspace = true }
 # what a sound file said of itself, on its lane (FILE-6); the player below plays it
@@ -87,8 +91,12 @@ eventfull_audio_out = { workspace = true }
 eventfull_player = { workspace = true }
 # the window that exports a spectrum (FILE-15)
 sw_export_ui = { workspace = true }
+# the entries of modules in the menus of a lane and of a selection
+sw_module_menus = { workspace = true }
 
 [dev-dependencies]
+# made modules with entries for the menus (DATA-25)
+sw_module_menus = { workspace = true, features = ["test-support"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 # a sound card that records on the timeline (TL-279)
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
@@ -99,6 +107,8 @@ futures-lite = { workspace = true }
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
 serde_json = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
+# other modules in use than the app's own
+sw_commands = { workspace = true, features = ["test-support"] }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_devices_api = { workspace = true, features = ["std"] }
 sw_fake_device = { workspace = true }

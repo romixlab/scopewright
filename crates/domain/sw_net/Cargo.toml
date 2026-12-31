@@ -20,6 +20,8 @@ sw_capture = { workspace = true }
 sw_capture_api = { workspace = true, features = ["std"] }
 sw_describe = { workspace = true }
 sw_dissect = { workspace = true }
+# the language of the filters, that of every track of items (TL-380)
+sw_filter = { workspace = true }
 sw_net_items = { workspace = true, features = ["std"] }
 sw_usb_items = { workspace = true, features = ["std"] }
 sw_net_api = { workspace = true, features = ["std"] }

@@ -13,7 +13,7 @@ use std::path::Path;
 use std::sync::Arc;
 use sw_api_types::{SessionTime, TimeRange, TrackRef};
 use sw_can::{FrameDescriber, carrying_frames};
-use sw_capture::{Captures, SessionClock, Tick, TrackHints};
+use sw_capture::{Captures, Tick, TrackHints};
 use sw_data::import::Importer;
 use sw_describe::Describers;
 use sw_export::{ExportError, Modules, Opened, Origin, WriteError, offers, open};
@@ -21,6 +21,7 @@ use sw_exports_api::{ExportKind, ExportShown, ExportWhatOwned, ItemsExport, Seri
 use sw_project_reader::{Project, Span, Values};
 use sw_py_testkit::{FIRST_SAMPLES, GAP_END, GAP_START, LATE, PROJECT, SAMPLES, STARTED, number};
 use sw_session::Tapes;
+use sw_session_clock::SessionClock;
 use sw_sound_import_testkit::take_in;
 use sw_sound_testkit::Clip;
 use ww_api::prelude::MaxLen;

@@ -2,6 +2,7 @@
 
 use super::ask::{Answer, Asking, asked, does, gets, lies, tip};
 use super::signed::{self, BY_SIGNATURE};
+use super::withdrawn;
 use core::time::Duration;
 use eventfull_module_api::PermissionKindOwned;
 use eventfull_module_host::{Grant, Grants, ModuleFile, PersonsAct, Standing};
@@ -89,6 +90,7 @@ fn told(ui: &mut egui::Ui, shown: &ProgramList) {
             ui.label(notice);
         });
     }
+    withdrawn::list(ui, &shown.withdrawn);
     if shown.programs.is_empty() {
         ui.muted_label(if shown.is_looking {
             LOOKING
@@ -151,7 +153,7 @@ fn turn_on(commands: &Commands, module: String) {
     commands.module_programs().turn_on(PersonsAct::by_the_person(), module);
 }
 
-/// A line for each signed program that came into use, once each, for the app to tell.
+/// A line for each program that came into use by its signature or was withdrawn, once each, for the app to tell.
 pub(super) fn take_news(commands: &Commands) -> Vec<String> {
     commands.module_programs().take_news()
 }
@@ -188,7 +190,7 @@ fn program(ui: &mut egui::Ui, row: &ProgramRow) -> Option<Act> {
         }
     };
     let shape = &file.shape;
-    let (state, tone, about) = state(standing, row.refusal.is_some());
+    let (state, tone, about) = state(row, standing);
     ui.horizontal_wrapped(|ui| {
         Tip::new("Name")
             .text("What the program calls itself; anybody can write any name")
@@ -203,6 +205,7 @@ fn program(ui: &mut egui::Ui, row: &ProgramRow) -> Option<Act> {
     if let Some(why) = &row.refusal {
         ui.label(why);
     }
+    withdrawn::said(ui, row);
     signed::said(ui, &row.signature);
     if row.is_listed_for_exports() {
         ui.label("The list still allows its exports, so another version of Scopewright may use them. “Forget” takes that back.");
@@ -242,10 +245,17 @@ fn what(ui: &mut egui::Ui, work: Work, why: Option<&str>, is_new: bool) {
     });
 }
 
-/// What the badge says of `standing`, or of a program that is not usable.
-fn state(standing: &Standing, is_refused: bool) -> (&'static str, Tone, &'static str) {
-    if is_refused {
+/// What the badge says of the program of `row`, which stands as `standing` says.
+fn state(row: &ProgramRow, standing: &Standing) -> (&'static str, Tone, &'static str) {
+    if row.refusal.is_some() {
         return ("Not usable", Tone::Off, "Scopewright does not use this program, whatever you allow");
+    }
+    if row.is_barred() {
+        return (
+            "Not started",
+            Tone::Warn,
+            "Scopewright withdrew it. It starts only if you allow it by hand from now on",
+        );
     }
     match standing {
         Standing::New | Standing::Overlapping { .. } => ("New, not started", Tone::Accent, "You have not allowed what it does here"),
@@ -313,6 +323,7 @@ fn grant(kind: &PermissionKindOwned) -> Option<Grant> {
         PermissionKindOwned::TemporaryFiles(_) => Some(Grant::TemporaryFiles),
         PermissionKindOwned::Gpu => Some(Grant::Gpu),
         PermissionKindOwned::Network => Some(Grant::Network),
+        PermissionKindOwned::Opener(opener) => Some(Grant::Opener(opener.clone())),
         PermissionKindOwned::Device(_) | PermissionKindOwned::Newer(_) => None,
     }
 }

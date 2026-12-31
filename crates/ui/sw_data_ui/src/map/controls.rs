@@ -1,19 +1,17 @@
-//! The menus and the sliders over a map.
+//! The buttons over a map, the menus at its axes and its colours, and the sliders under it.
 
 use super::{Choices, Way, axis_of, words};
-use crate::rows;
-use egui::{Button, FontSelection, Popup, Role, ScrollArea, Slider, TextWrapMode, Ui, WidgetInfo};
+use crate::controls::{Act, Fold, Group, Item, Level, Tool, picture};
+use crate::plot::{add_curve, heights, view_group};
+use egui::{Button, Context, Popup, Role, ScrollArea, Slider, TextWrapMode, Ui, WidgetInfo};
 use eventfull_dataset::{Axis, GridSource, Parts, PlaceIndex};
 use eventfull_dataset_view::{BlockShown, ColourFit, Fraction, HeldPlace, MapSpec, Scale, Shown};
 use eventfull_view::heatmap::ColourMap;
 use sw_panels::shown_name;
-use ve_theme::{ActionButton, Tip, UiExt as _};
+use ve_theme::{Tip, UiExt as _};
 
 /// The share of the cells left out at each end of the colours without outliers.
 const OUTLIERS: f64 = 0.02;
-
-/// The most rows of sliders that show at once.
-const SLIDER_ROWS: f32 = 3.0;
 
 /// One entry of a menu.
 struct Choice<T> {
@@ -87,10 +85,22 @@ pub(crate) fn opens_to<R>(
     chosen.and_then(|chosen| chosen.inner)
 }
 
-/// A menu of `choices` alone.
+/// The button of a menu of `choices` alone, also in another menu; the one chosen.
 fn menu<T: PartialEq + Clone>(ui: &mut Ui, names: (&str, &str), now: &T, choices: &[Choice<T>], off: Option<&'static str>) -> Option<T> {
+    let (name, about) = names;
     let text = choices.iter().find(|choice| choice.value == *now).map_or("as set", |choice| choice.text.as_str());
-    opens(ui, names, text, off, |ui| entries(ui, now, choices))
+    let mut chosen = None;
+    let button = ui.add_enabled_ui(off.is_none(), |ui| {
+        ui.menu_button(format!("{name}: {text}"), |ui| chosen = entries(ui, now, choices)).response
+    });
+    let button = button.inner;
+    button.widget_info(|| {
+        let mut info = WidgetInfo::labeled(Role::Button, off.is_none(), name);
+        info.current_text_value = Some(text.to_owned());
+        info
+    });
+    Tip::new(name).value(text).text(about).off_because(off).show(button);
+    chosen
 }
 
 /// A slider over the places of `axis`, with the value it stands at beside it; the place it was moved to.
@@ -99,12 +109,6 @@ fn place_slider(ui: &mut Ui, (name, about): (&str, &str), axis: &Axis, now: Plac
     let mut place = now.get().min(last);
     let value = axis.at(PlaceIndex::new(place)).unwrap_or(f64::NAN);
     let value = words::with_unit(&words::number(value), axis.unit());
-    // a slider does not go to the next line by itself
-    let font = FontSelection::Default.resolve(ui.style());
-    let written = |text: &str| rows::text_width(ui, text, font.clone());
-    let spacing = ui.spacing();
-    let width = spacing.slider_width + written(name) + written(&value) + 3.0 * spacing.item_spacing.x;
-    rows::make_room(ui, width);
     let slider = Slider::new(&mut place, 0..=last).step_by(1.0).show_value(false).text(name);
     let slider = ui.add_enabled(last > 0, slider);
     let changed = slider.changed();
@@ -114,27 +118,54 @@ fn place_slider(ui: &mut Ui, (name, about): (&str, &str), axis: &Axis, now: Plac
     changed.then(|| PlaceIndex::new(place))
 }
 
-/// The controls of a map of `grid`, which change `spec` and `choices`. `merged` is whether a cell drawn is several.
-pub(super) fn ui(ui: &mut Ui, grid: &dyn GridSource, spec: &mut MapSpec, choices: &mut Choices, merged: bool) {
-    ui.horizontal_wrapped(|ui| {
-        axes(ui, grid, spec, choices);
-        numbers(ui, grid, spec, choices, merged);
-        let lines = ui.add(Button::new("Contour lines").selected(choices.has_lines));
-        let does = "Lines through the places of equal value, each with its number.";
-        if Tip::new("Contour lines").text(does).show(lines).clicked() {
-            choices.has_lines = !choices.has_lines;
-        }
-        cut_choice(ui, spec, choices);
-        let zoomed = spec.across_range.is_some() || spec.up_range.is_some();
-        let all = ActionButton::new("Show all", "Shows the whole map again, as a double-click on it does.");
-        if ui.add(all.disabled_because((!zoomed).then_some("The whole map is shown."))).clicked() {
-            (spec.across_range, spec.up_range) = (None, None);
-        }
-    });
-    // a grid may have dozens of axes: their sliders scroll, so that the map keeps its room
-    let height = SLIDER_ROWS * (ui.spacing().interact_size.y + ui.spacing().item_spacing.y);
-    let sliders = ScrollArea::vertical().id_salt("map-sliders").max_height(height);
-    sliders.show(ui, |ui| ui.horizontal_wrapped(|ui| places(ui, grid, spec, choices)));
+/// The groups of the bar over a map of `spec`.
+pub(super) fn groups(ctx: &Context, spec: &MapSpec, choices: &Choices) -> Vec<Group> {
+    let kind = Item::new((Tool::Kind, Act::Menu), picture::CHART, "Chart", crate::kind::ABOUT).text("Map");
+    let steps = Item::new((Tool::Steps, Act::Menu), picture::STEPS, "Steps", "Opens the steps of every module in use.").text("Steps");
+    let chart = vec![
+        kind.off_because(Some("a grid shows as a map.")),
+        steps.off_because(Some("steps run on tables, and this is a grid.")),
+    ];
+    let does = "Lines through the places of equal value, each with its number.";
+    let contours = Item::new((Tool::Contours, Act::Toggle(choices.has_lines)), picture::CONTOURS, "Contour lines", does);
+    let (name, does) = if choices.cut.is_some() {
+        ("Close cut", "Removes the cut and its plot.")
+    } else {
+        ("Cut", "Cuts through the map at the first place. A click on the map cuts there.")
+    };
+    let cut = Item::new((Tool::Cut, Act::Toggle(choices.cut.is_some())), picture::CUT, name, does);
+    let along = match choices.cut_along {
+        Way::Across => &spec.across,
+        Way::Up => &spec.up,
+    };
+    let does = "The axis a cut runs along. Its cells are plotted beneath the map.";
+    let along = Item::new((Tool::CutAlong, Act::Menu), picture::CUT_ALONG, "Cut along", does).text(shown_name(along));
+    let fold = Fold {
+        name: "Lines and cut",
+        picture: picture::CUT,
+        about: "Opens the contour lines, the cut, and the axis it runs along.",
+        from: Level::Case,
+    };
+    let map = || Some("a map has no curves.".to_owned());
+    let is_whole = spec.across_range.is_none() && spec.up_range.is_none();
+    let fit = is_whole.then(|| "the whole map is shown. Zoom or pan first.".to_owned());
+    vec![
+        Group::new("chart", chart),
+        Group::new("map", vec![contours, cut, along]).folds(fold),
+        add_curve(map()),
+        heights([map(), map(), map()]),
+        view_group(ctx, fit, Some("the cells of a map cover them.".to_owned())),
+    ]
+}
+
+/// Does what the button of `tool` says.
+pub(super) const fn pick(tool: Tool, spec: &mut MapSpec, choices: &mut Choices) {
+    match tool {
+        Tool::Contours => choices.has_lines = !choices.has_lines,
+        Tool::Cut => choices.cut = if choices.cut.is_some() { None } else { Some(PlaceIndex::new(0)) },
+        Tool::FitAll => (spec.across_range, spec.up_range) = (None, None),
+        _ => {}
+    }
 }
 
 /// What a menu of an axis changes.
@@ -143,37 +174,70 @@ enum AxisChange {
     Scale(Scale),
 }
 
-/// Which axis lies which way, and its scale.
-fn axes(ui: &mut Ui, grid: &dyn GridSource, spec: &mut MapSpec, choices: &mut Choices) {
+/// What the menu of the axis that lies `way` is called, and what it is for.
+pub(super) const fn axis_names(way: Way) -> (&'static str, &'static str) {
+    let about = "The axis of the grid that is drawn this way, and its scale. Each other axis has a slider.";
+    match way {
+        Way::Across => ("Across", about),
+        Way::Up => ("Up", about),
+    }
+}
+
+/// What the menu of the axis that lies `way` holds: the axes of the grid, and the scale.
+pub(super) fn axis_menu(ui: &mut Ui, grid: &dyn GridSource, way: Way, (spec, choices): (&mut MapSpec, &mut Choices)) {
     let about = "Draws this axis here. If it is drawn the other way now, the two change places.";
     let name = |axis: &Axis| Choice::new(axis.name().to_owned(), shown_name(axis.name()), about);
     let names: Vec<_> = grid.axes().iter().map(name).collect();
-    for (way, menu_name) in [(Way::Across, "Across"), (Way::Up, "Up")] {
-        let (now, scale) = match way {
-            Way::Across => (&spec.across, spec.across_scale),
-            Way::Up => (&spec.up, spec.up_scale),
-        };
-        let mut log = Choice::new(Scale::Log, "Log", "Equal ratios are equally far apart.");
-        let above_zero = axis_of(grid, now).is_none_or(is_above_zero);
-        log.off = (!above_zero).then_some("A log scale has no place for 0 and below, and this axis has such places.");
-        let scales = [Choice::new(Scale::Linear, "Linear", "Equal steps are equally far apart."), log];
-        let about = "The axis of the grid that is drawn this way, and its scale. Each other axis has a slider.";
-        let change = opens(ui, (menu_name, about), &shown_name(now), None, |ui| {
-            let name = entries(ui, now, &names).map(AxisChange::Name);
-            ui.separator();
-            let scale = entries(ui, &scale, &scales).map(AxisChange::Scale);
-            name.or(scale)
-        });
-        match (change, way) {
-            (None, _) => {}
-            (Some(AxisChange::Scale(scale)), Way::Across) => (spec.across_scale, spec.across_range) = (scale, None),
-            (Some(AxisChange::Scale(scale)), Way::Up) => (spec.up_scale, spec.up_range) = (scale, None),
-            (Some(AxisChange::Name(name)), way) => {
-                draw_axis(spec, way, name);
-                choices.cut = None;
-            }
+    let (now, scale) = match way {
+        Way::Across => (&spec.across, spec.across_scale),
+        Way::Up => (&spec.up, spec.up_scale),
+    };
+    let mut log = Choice::new(Scale::Log, "Log", "Equal ratios are equally far apart.");
+    let above_zero = axis_of(grid, now).is_none_or(is_above_zero);
+    log.off = (!above_zero).then_some("A log scale has no place for 0 and below, and this axis has such places.");
+    let scales = [Choice::new(Scale::Linear, "Linear", "Equal steps are equally far apart."), log];
+    let height_points = ui.spacing().combo_height;
+    let list = ScrollArea::vertical().max_height(height_points).min_scrolled_height(height_points);
+    let change = list.show(ui, |ui| {
+        ui.style_mut().wrap_mode = Some(TextWrapMode::Extend);
+        let name = entries(ui, now, &names).map(AxisChange::Name);
+        ui.separator();
+        name.or(entries(ui, &scale, &scales).map(AxisChange::Scale))
+    });
+    match (change.inner, way) {
+        (None, _) => {}
+        (Some(AxisChange::Scale(scale)), Way::Across) => (spec.across_scale, spec.across_range) = (scale, None),
+        (Some(AxisChange::Scale(scale)), Way::Up) => (spec.up_scale, spec.up_range) = (scale, None),
+        (Some(AxisChange::Name(name)), way) => {
+            draw_axis(spec, way, name);
+            choices.cut = None;
         }
     }
+}
+
+/// The menus that a map has at its axes and at its colours, in a row: for while there is no map.
+pub(super) fn row(ui: &mut Ui, grid: &dyn GridSource, (spec, choices): (&mut MapSpec, &mut Choices), merged: bool) {
+    ui.horizontal_wrapped(|ui| {
+        for way in [Way::Across, Way::Up] {
+            let (name, about) = axis_names(way);
+            let now = shown_name(if way == Way::Across { &spec.across } else { &spec.up });
+            let button = ui.menu_button(format!("{name}: {now}"), |ui| axis_menu(ui, grid, way, (&mut *spec, &mut *choices)));
+            button.response.widget_info(|| WidgetInfo::labeled(Role::Button, true, name));
+            Tip::new(name).value(now.as_str()).text(about).show(button.response);
+        }
+        numbers(ui, grid, spec, choices, merged);
+    });
+}
+
+/// Whether there is a slider under the map: for an axis that is not drawn, or for a cut.
+pub(super) fn has_places(grid: &dyn GridSource, choices: &Choices) -> bool {
+    grid.axes().len() > 2 || choices.cut.is_some()
+}
+
+/// The line of the sliders under the map. A grid may have dozens of axes: it scrolls, so that the map keeps its room.
+pub(super) fn places_line(ui: &mut Ui, grid: &dyn GridSource, spec: &mut MapSpec, choices: &mut Choices) {
+    let sliders = ScrollArea::horizontal().id_salt("map-sliders").auto_shrink([false, true]);
+    sliders.show(ui, |ui| ui.horizontal(|ui| places(ui, grid, spec, choices)));
 }
 
 /// Whether a log scale has a place for all of `axis`: its places rise or fall, so its ends say it.
@@ -201,8 +265,8 @@ fn draw_axis(spec: &mut MapSpec, way: Way, name: String) {
     }
 }
 
-/// Which number is shown, and its colours.
-fn numbers(ui: &mut Ui, grid: &dyn GridSource, spec: &mut MapSpec, choices: &mut Choices, merged: bool) {
+/// Which number is shown, and its colours: a menu each.
+pub(super) fn numbers(ui: &mut Ui, grid: &dyn GridSource, spec: &mut MapSpec, choices: &mut Choices, merged: bool) {
     let complex = grid.parts() == Parts::Complex;
     let value = if complex { "Real part" } else { "Value" };
     let shown = [
@@ -252,24 +316,15 @@ fn without_outliers() -> ColourFit {
     shares.map_or(ColourFit::All, |(low, high)| ColourFit::Quantiles { low, high })
 }
 
-/// Which way a cut goes, and whether there is one.
-fn cut_choice(ui: &mut Ui, spec: &MapSpec, choices: &mut Choices) {
+/// What the menu of the way of a cut holds.
+pub(super) fn cut_menu(ui: &mut Ui, spec: &MapSpec, choices: &mut Choices) {
     let ways = [
         Choice::new(Way::Across, shown_name(&spec.across), "A click cuts across the map."),
         Choice::new(Way::Up, shown_name(&spec.up), "A click cuts upwards through the map."),
     ];
-    let about = "The axis a cut runs along. Its cells are plotted beneath the map.";
-    if let Some(way) = menu(ui, ("Cut along", about), &choices.cut_along, &ways, None) {
+    if let Some(way) = entries(ui, &choices.cut_along, &ways) {
         choices.cut_along = way;
         choices.cut = choices.cut.map(|_| PlaceIndex::new(0));
-    }
-    let button = if choices.cut.is_some() {
-        ActionButton::new("Close cut", "Removes the cut and its plot.")
-    } else {
-        ActionButton::new("Cut", "Cuts through the map at the first place. A click on the map cuts there.")
-    };
-    if ui.add(button).clicked() {
-        choices.cut = if choices.cut.is_some() { None } else { Some(PlaceIndex::new(0)) };
     }
 }
 

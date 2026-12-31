@@ -15,11 +15,13 @@ use std::path::{Path, PathBuf};
 use std::time::Duration;
 use std::time::SystemTime;
 #[cfg(not(target_arch = "wasm32"))]
-use sw_capture::{Captures, SessionClock, Tick, project_file};
+use sw_capture::{Captures, Tick};
 #[cfg(not(target_arch = "wasm32"))]
 use sw_paths::Folders;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session::Tapes;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_session_clock::SessionClock;
 use sw_settings::Bytes;
 use ww_si::Secs;
 
@@ -44,7 +46,7 @@ pub(crate) fn scan(folders: &Folders, keep: Secs<u64>) -> Vec<Recoverable> {
         .iter()
         .filter(|path| !path.file_name().is_some_and(|name| name.to_string_lossy().starts_with('.')))
         .filter_map(|path| {
-            if project_file::is_files_dir(path) {
+            if sw_project_file::is_files_dir(path) {
                 orphan(path, &paths)
             } else {
                 scanned(path, keep)
@@ -58,7 +60,7 @@ pub(crate) fn scan(folders: &Folders, keep: Secs<u64>) -> Vec<Recoverable> {
 /// Removes the folder of files `files` when no project of `paths` owns it; never offered back.
 #[cfg(not(target_arch = "wasm32"))]
 fn orphan(files: &Path, paths: &[PathBuf]) -> Option<Recoverable> {
-    let owned = paths.iter().any(|path| path.as_path() != files && project_file::files_dir(path) == files);
+    let owned = paths.iter().any(|path| path.as_path() != files && sw_project_file::files_dir(path) == files);
     if owned {
         return None;
     }
@@ -85,7 +87,7 @@ fn scanned(path: &Path, keep: Secs<u64>) -> Option<Recoverable> {
         Ok(false) => removed("without tapes or user items", path),
         Ok(true) => Some(Recoverable {
             path: path.to_path_buf(),
-            bytes: Bytes::new(project_file::bytes(path)),
+            bytes: Bytes::new(sw_project_file::bytes(path)),
             age,
         }),
         Err(Unopened::Held) => None,
@@ -96,7 +98,7 @@ fn scanned(path: &Path, keep: Secs<u64>) -> Option<Recoverable> {
 /// Removes the project at `path` with its folder of files, logs `why`, and gives `None`: it is not offered back.
 #[cfg(not(target_arch = "wasm32"))]
 fn removed(why: &'static str, path: &Path) -> Option<Recoverable> {
-    if let Err(error) = project_file::remove(path) {
+    if let Err(error) = sw_project_file::remove(path) {
         marks::project_failed("removed", &error);
         return None;
     }
@@ -167,7 +169,7 @@ fn age_of(path: &Path) -> Secs<u64> {
 /// of pieces, and of a file under its folder of files; `None` with no file.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn written(path: &Path) -> Option<SystemTime> {
-    newest_mtime(path).max(newest_mtime(&project_file::files_dir(path)))
+    newest_mtime(path).max(newest_mtime(&sw_project_file::files_dir(path)))
 }
 
 /// The latest modified time of a file under `path`, recursively; `None` for a folder with none, or that cannot be
@@ -187,8 +189,9 @@ mod tests {
     use crate::memory;
     use std::fs::File;
     use std::time::{Duration, SystemTime};
-    use sw_capture::{Captures, SessionClock, Tick};
+    use sw_capture::{Captures, Tick};
     use sw_paths::Folders;
+    use sw_session_clock::SessionClock;
     use ww_si::Secs;
 
     #[test]

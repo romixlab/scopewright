@@ -3,12 +3,13 @@
 use crate::{LATER, read_all, texts};
 use std::sync::Arc;
 use sw_capture::eventfull_store::SeriesWriter;
-use sw_capture::{Capture, Captures, DEVICE_DIMENSION, RunId, SeriesTrack, SessionClock, Tick, TrackHints, TrackId};
+use sw_capture::{Capture, Captures, DEVICE_DIMENSION, RunId, SeriesTrack, Tick, TrackHints, TrackId};
 use sw_decode::{
     ANSWER_MAX, DecodeError, Host, Pass, Place, Recipe, Source, Wire, WireError, check_wires, find_inputs, lines_behind, ports_for,
 };
 use sw_decode_api::{About, BadParams, Decoder, DecoderKind, ItemType, Line, Output, Port, no_params};
 use sw_lines::{Clean, Filter, LINES, LinesDecoder, OverLines, PaceOf, Reading, Setup};
+use sw_session_clock::SessionClock;
 use ww_si::{Count, Index, Magnitude, Nanos};
 use ww_tape::Element;
 
@@ -154,6 +155,26 @@ fn lost_samples_are_a_gap_and_the_level_after_it_is_no_change() {
         told(&run, vec![wire(0, 0, 0)], 2),
         ["0 is 01", "20 00", &gap, &format!("{hour} is 01"), &format!("{} 00", hour + 10)]
     );
+}
+
+#[test]
+fn lost_samples_are_a_gap_on_the_track_of_the_decoder() {
+    let mut lanes = Lanes::new(&[0]);
+    lanes.push(0, &[1, 1, 0]);
+    lanes.writers[0].gap(Tick(1_000)).expect("a gap");
+    lanes.push(0, &[1, 0]);
+    let run = lanes.close();
+    let mut pass = Pass::begin(&run.0, &recipe(vec![wire(0, 0, 0)]), (run.1, &run.2), 2).expect("it begins");
+    let output = pass.run();
+    read_all(&mut pass, None);
+    pass.finish().expect("it ends");
+    let text = [Port::linked("in", ItemType::of(&sw_items::ITEMS, "Text"))];
+    let source = [Source { role: "decoder-1".to_owned(), path: "text".to_owned() }];
+    let track = find_inputs(&run.0, output, (&text, &source)).expect("it reads").expect("it is there").remove(0);
+    let gaps = run.0.store().gaps(output, track);
+    let gaps: Vec<_> = gaps.iter().map(|gap| (gap.start().0, gap.end().0)).collect();
+    // the decoder's own item says at 30 that the levels are not known
+    assert_eq!(gaps, [(31, 1_000)]);
 }
 
 #[test]

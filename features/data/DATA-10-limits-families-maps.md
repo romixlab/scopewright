@@ -25,5 +25,8 @@ The models are DATA-4 to DATA-6 of eventfull.
 - Done: limits as lines in the plot, marks on rows and a count.
 - Done: the wheel over a map follows the timeline's preset; its zoom key zooms both axes.
 - Done: drawn on the chart core of vhrd_egui (`ve_chart`), with lines of equal value and a zoom to a box.
+- Done: the tables of a family are ticked in the legend of their plot, whose last line opens the look of the curves for all of
+  them and the tables beyond those drawn.
+- Done: the menus of a map stand at the names of its axes and of its bar of colours, the sliders in a line under it.
 - Left: the limits of a project, which no table names yet.
 - Left: the page opens it, once the project's store answers the commands of the area `data`.

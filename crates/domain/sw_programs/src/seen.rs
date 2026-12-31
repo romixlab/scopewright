@@ -17,7 +17,7 @@ const MARKS_MAX: usize = 16_384;
 
 /// A file or folder as a look finds it, without reading what is in it.
 #[derive(Debug, Clone, PartialEq, Eq, PartialOrd, Ord)]
-struct Mark {
+pub(crate) struct Mark {
     path: PathBuf,
     /// Its size and the time of its last change; `None` where the system does not tell.
     is: Option<(u64, Option<SystemTime>)>,
@@ -28,11 +28,11 @@ struct Mark {
 pub(crate) struct Marks(Vec<Mark>);
 
 impl Marks {
-    /// Of the folders of `places`, the list of what the person allowed, what they turned off and what `on_path` lists; `None`
-    /// where there is too much to mark.
+    /// Of the folders of `places`, the list of what the person allowed, what they turned off, what was withdrawn and what
+    /// `on_path` lists; `None` where there is too much to mark.
     pub(crate) fn of(places: &Places, on_path: &Listing) -> Option<Self> {
-        let mut marks = vec![mark(places.list()), mark(places.switched())];
-        marks.extend(on_path.files().map(mark));
+        let own = [places.list(), places.switched(), places.withdrawn(), places.known()];
+        let mut marks: Vec<Mark> = own.into_iter().chain(on_path.files()).map(mark).collect();
         for folder in places.modules() {
             marks.push(mark(folder.path.clone()));
             for module in entries(&folder.path)? {
@@ -59,7 +59,8 @@ fn entries(folder: &Path) -> Option<Vec<PathBuf>> {
     some.ok().filter(|some| some.len() <= ENTRIES_MAX)
 }
 
-fn mark(path: PathBuf) -> Mark {
+/// The mark of what is at `path` now.
+pub(crate) fn mark(path: PathBuf) -> Mark {
     // through a link, as the program behind it is what is read
     let is = std::fs::metadata(&path).ok().map(|about| (about.len(), about.modified().ok()));
     Mark { path, is }

@@ -131,16 +131,22 @@ pub(crate) fn command(api: Caller, captures: &Captures, chosen: &LaneActionChose
         let track = sw_jobs::rate::events_of(captures.store(), chosen.track.track)?;
         return Some((PACKETS.to_owned(), Box::pin(async move { sent(open_all(api, track, is_asking).await) })));
     }
-    if chosen.id == sw_jobs::can::SIGNALS {
-        let track = sw_jobs::can::frames_of(captures.store(), chosen.track.track)?;
-        return Some(opened(api, sw_jobs::can::PANEL, WidgetSourceOwned::Track(track), "The CAN panel"));
-    }
-    if chosen.id == sw_jobs::camera::OPEN {
-        let track = sw_jobs::camera::camera_of(captures.store(), chosen.track.track)?;
-        return Some(opened(api, sw_jobs::camera::PANEL, WidgetSourceOwned::Track(track), "The Camera view"));
+    if let Some((track, kind, what)) = panel_of(captures, chosen) {
+        return Some(opened(api, kind, WidgetSourceOwned::Track(track?), what));
     }
     let place = sw_net::place_of(captures, read_id(&chosen.id)?).ok()??;
     Some((PACKETS.to_owned(), Box::pin(async move { sent(open_connection(api, place).await) })))
+}
+
+/// What the entry `chosen` opens a panel on, with the panel's kind and name; `None` for another entry. The track is `None`
+/// where it went.
+fn panel_of(captures: &Captures, chosen: &LaneActionChosen) -> Option<(Option<TrackRef>, &'static str, &'static str)> {
+    let (store, track) = (captures.store(), chosen.track.track);
+    match chosen.id.as_str() {
+        sw_jobs::can::SIGNALS => Some((sw_jobs::can::frames_of(store, track), sw_jobs::can::PANEL, "The CAN panel")),
+        sw_jobs::camera::OPEN => Some((sw_jobs::camera::camera_of(store, track), sw_jobs::camera::PANEL, "The Camera view")),
+        _ => None,
+    }
 }
 
 fn sent(result: Result<(), Failed>) -> Done {

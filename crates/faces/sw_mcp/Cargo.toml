@@ -44,6 +44,8 @@ ww_si = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
 
 [dev-dependencies]
+# links the decoders of the worked calls in
+inventory = { workspace = true }
 logweaver_marks = { workspace = true, features = ["fakes"] }
 # The tests drive the face as an agent's MCP client does, over an in-memory pipe
 rmcp = { workspace = true, features = ["client", "transport-async-rw"] }
@@ -58,6 +60,13 @@ sw_data = { workspace = true, features = ["test-support"] }
 sw_paths = { workspace = true }
 sw_fake_box = { workspace = true }
 sw_fake_device = { workspace = true }
+# the devices and decoders of the guide's topics on buses (AI-31)
+sw_decode = { workspace = true }
+sw_decode_dbc = { workspace = true }
+sw_decode_uart_lines = { workspace = true }
+sw_fake_can_bus = { workspace = true }
+sw_fake_logic = { workspace = true }
+ww_can_bus = { workspace = true, features = ["std"] }
 # the recordings whose answers are measured (AI-36)
 sw_sound_testkit = { workspace = true }
 # frames of a film that is on no disk (PLAT-82)

@@ -2,9 +2,10 @@
 
 use std::sync::Arc;
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::{RunId, SessionClock, Tick, TrackId};
+use sw_capture::{RunId, Tick, TrackId};
 use sw_fake_device::{FakeMeter, FakeNumbers, Supply};
 use sw_live::{Feeder, Live, LiveItem};
+use sw_session_clock::SessionClock;
 use sw_tree::{Change, Value};
 use wire_weaver::by_path::{ByPath as _, decode};
 use wire_weaver::shrink_wrap::{DeserializeShrinkWrapOwned, SerializeShrinkWrapOwned};

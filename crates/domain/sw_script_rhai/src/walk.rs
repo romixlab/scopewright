@@ -6,6 +6,7 @@
 mod calls;
 mod chain;
 mod data;
+pub mod filter;
 mod held;
 mod safe;
 mod scan;

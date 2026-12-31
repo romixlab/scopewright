@@ -1,6 +1,7 @@
 //! The session's store in a project file: opened, sealed, and copied to a new file with its runs.
 
-use sw_capture::{CaptureError, Captures, ClockKey, EventsTrack, RunPlace, SessionClock, Tick, Ticks, TrackHints, is_estimated};
+use sw_capture::{CaptureError, Captures, ClockKey, EventsTrack, Tick, Ticks, TrackHints};
+use sw_session_clock::{RunPlace, SessionClock, is_estimated};
 
 /// Nanoseconds in a day.
 const DAY: i64 = 86_400_000_000_000;

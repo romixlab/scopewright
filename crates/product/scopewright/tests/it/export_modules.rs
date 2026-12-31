@@ -3,6 +3,7 @@
 
 mod on_path;
 mod signed;
+mod withdrawn;
 
 use crate::keep::until;
 use crate::settled::TestSession;

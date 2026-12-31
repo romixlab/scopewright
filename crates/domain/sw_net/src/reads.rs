@@ -12,7 +12,7 @@ use sw_net_api::{NetErrorOwned, PACKET_BYTES_MAX, PACKETS_PAGE_MAX, PacketDetail
 use sw_net_items::{CONNECTION_PATH, Connection, FRAME_PATH, FlowProtocol, Frame, ITEMS_CRATE};
 use sw_reader::PlacedItem;
 use sw_session_host::calls::invalid;
-use sw_track_reads::{Opened, Placed, TrackHost, find, tick, time, unread};
+use sw_track_reads::{Opened, Placed, TrackHost, find, tick, time, told_by, unread};
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::{DeserializeShrinkWrap as _, MaxLen};
 use ww_si::{Bytes, Count, Index};
@@ -253,10 +253,5 @@ fn not_a_frame(error: &impl core::fmt::Debug) -> CallError<NetErrorOwned> {
 
 /// A read of `capture` that failed, as this area tells it.
 fn of_capture(error: CallError<CaptureError>) -> CallError<NetErrorOwned> {
-    match error {
-        CallError::Api(CaptureError::Lookup { lookup }) => CallError::Api(NetErrorOwned::Lookup { lookup }),
-        CallError::Api(other) => Error::unavailable(other.to_string()).into(),
-        CallError::Common(error) => CallError::Common(error),
-        other => Error::internal(other.to_string()).into(),
-    }
+    told_by(error, |lookup| NetErrorOwned::Lookup { lookup })
 }

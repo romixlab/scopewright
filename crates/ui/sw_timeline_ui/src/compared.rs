@@ -92,7 +92,8 @@ fn saved(layout: &LayoutOwned, names: &ClockNames) -> LayoutOwned {
 mod tests {
     use super::{read, saved};
     use eventfull_view::{GroupKeyOwned, LayoutOwned};
-    use sw_capture::{Captures, EventsTrack, SessionClock, Tick, TrackHints};
+    use sw_capture::{Captures, EventsTrack, Tick, TrackHints};
+    use sw_session_clock::SessionClock;
     use ww_api::shrink_wrap::SerializeShrinkWrapOwned;
 
     #[test]

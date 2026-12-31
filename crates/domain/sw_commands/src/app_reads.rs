@@ -5,13 +5,14 @@ use crate::page_files::PageFiles;
 use crate::quitting::{self, Unfinished};
 use crate::updates::Updater;
 use crate::{Asked, Commands, PresetLeftOut, session};
+use std::ops::Range;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::Ordering;
 use sw_actors::Actors;
 use sw_api_types::eventfull_core::AnchorOwned;
 use sw_api_types::{ActorId, DataRefOwned, RunId, SessionId, SessionTime, TargetOwned, TrackId, TrackRef};
-use sw_capture::Captures;
+use sw_capture::{Captures, Tick};
 use sw_data::files::Elsewhere;
 use sw_data_api::DataError;
 use sw_describe::Describers;
@@ -298,6 +299,7 @@ impl Commands {
     pub fn use_scripts(&self, language: Arc<dyn sw_script::Language>, settings: sw_settings::ScriptsSettings) {
         self.process.scripts.use_language(language, settings);
         self.process.looks.moved();
+        self.process.lane_filters.moved();
     }
 
     /// What this system does not close to a script, shown where one is started; `None` when there is nothing to say.
@@ -408,6 +410,67 @@ impl Commands {
     /// Runs `wake` after each answer of a look and each new [Self::looks_revision], until what it returns is dropped.
     pub fn on_looks(&self, wake: sw_looks::Wake) -> sw_looks::Listening {
         self.process.looks.listen(wake)
+    }
+
+    /// The filters of the lanes of the session shown, each with what was judged so far (TL-380). It reads no store and waits for
+    /// no judging, so a window asks it with every frame.
+    pub fn lane_filters(&self) -> Vec<(TrackId, sw_lane_filter::LaneState)> {
+        let session = self.shown();
+        crate::session::lane_filters_of(&self.process, &session).states(session.id)
+    }
+
+    /// Has the lane of `track` of the session shown filtered by `text` until what this returns is dropped, as while a person types
+    /// it. The project keeps nothing of it: `session.lane_filters.set` does that once the text is whole.
+    pub fn try_filter(&self, track: TrackId, text: String) -> sw_lane_filter::TriedFilter {
+        self.process.lane_filters.try_text(self.shown().id, track, text)
+    }
+
+    /// Whether the project shown keeps a filter of the lane of `track`; one only tried is not kept.
+    pub fn keeps_filter(&self, track: TrackId) -> bool {
+        self.shown().tapes().lane_filters().contains_key(&track)
+    }
+
+    /// Has the filters of the session shown judge what lies in `range` first: the window shows it.
+    pub fn filters_look_first(&self, range: &Range<Tick>) {
+        self.process.lane_filters.look_first(self.shown().id, range);
+    }
+
+    /// Has the filter of the lane of `track` judge the items `again` of `run` again.
+    pub fn filter_again(&self, (track, run): (TrackId, RunId), again: sw_lane_filter::Again) {
+        self.process.lane_filters.judge_again(self.shown().id, (track, run), again);
+    }
+
+    /// What a filter of the lane of `track` may name, in the session shown. It reads the first items of the track, so a
+    /// window asks it off its drawing thread.
+    ///
+    /// # Errors
+    ///
+    /// Why the lane takes no filter, in words.
+    pub fn filter_fields(&self, track: TrackId) -> Result<sw_lane_filter::Fields, String> {
+        crate::session::filter_fields_of(&self.process, &self.shown(), track).map_err(|error| error.to_string())
+    }
+
+    /// Reads `text` as a filter over `fields`, as `session.lane_filters.set` would.
+    ///
+    /// # Errors
+    ///
+    /// Where it is wrong and why.
+    pub fn check_filter(&self, fields: &sw_lane_filter::Fields, text: &str) -> Result<(), sw_filter::FilterError> {
+        fields.check(text, self.process.scripts.language().as_deref())
+    }
+
+    /// The analysis that makes a track of the items that `text` matches, by the `fields` of their track.
+    ///
+    /// # Errors
+    ///
+    /// Why none does, for a person.
+    pub fn filter_as_track(&self, fields: &sw_lane_filter::Fields, text: &str) -> Result<sw_lane_filter::Keep, &'static str> {
+        fields.as_track(text, self.process.scripts.language().as_deref())
+    }
+
+    /// Runs `wake` after each new result of a filter, until what it returns is dropped.
+    pub fn on_filters(&self, wake: sw_looks::Wake) -> sw_looks::Listening {
+        self.process.lane_filters.listen(wake)
     }
 
     /// The looks of the project shown by name, each with whether it waits for a first Run, and which one `track` has.

@@ -11,7 +11,7 @@
 //! ([area_note], TL-364). A [recipe] of steps on tables is a value at a path of the project, and how a table came to be
 //! that one made is the application item of its run (DATA-16). The [table_source] names the file a table of the project
 //! was read from (DATA-1), a [derived_table] the span of a track one was made from (DATA-7), a [project_setting] is
-//! what a project sets for all who open it (DATA-11), and a [track_look] is the script that shows the items of a track
+//! what a project sets for all who open it (DATA-11), and a [track_look] is the script that shows the items of a track, a [track_filter] the filter of its lane
 //! (SCR-12). A [script_entry] ties a script to a place of the timeline (SCR-13), its child [check_source] says what
 //! makes the lane of an analysis that a check reads, and a [sound_choice] says which sound tracks are muted and soloed
 //! (FILE-19). A [row_name] is what a row of a digital lane is called (LA-4), and a [field_view] the fields of tracks put into a lane or on an axis
@@ -61,6 +61,7 @@ mod spi_text;
 pub mod table_source;
 pub mod tape;
 pub mod timeline;
+pub mod track_filter;
 pub mod track_look;
 
 use ww_api::ww_version::{FullVersion, WireVersion};

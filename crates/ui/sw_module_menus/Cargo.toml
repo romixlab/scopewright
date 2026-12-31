@@ -1,0 +1,41 @@
+[package]
+name = "sw_module_menus"
+description = "The entries of modules as the menus of the app show them: on a lane, a selection, a table and a device, and in the menu of modules"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# made modules with entries, for the tests of the menus
+test-support = ["sw_module_entries/test-support"]
+
+[dependencies]
+egui = { workspace = true }
+# the menus of a lane and of a selection, which take entries of the app
+eventfull_timeline = { workspace = true }
+eventfull_view = { workspace = true }
+# the track of a lane, which an entry fits or not
+sw_capture = { workspace = true }
+sw_commands = { workspace = true }
+sw_data_api = { workspace = true, features = ["std"] }
+# the app's own entry of a decoder, whose way a module's entry takes
+sw_jobs = { workspace = true }
+sw_module_entries = { workspace = true }
+# a name of a module, cut for a menu
+sw_panels = { workspace = true }
+# the menu of modules in the menu bar
+ve_basics = { workspace = true }
+ve_theme = { workspace = true }
+ww_tape = { workspace = true }
+
+[dev-dependencies]
+egui_kittest = { workspace = true }
+sw_export = { workspace = true }
+sw_module_entries = { workspace = true, features = ["test-support"] }
+
+[lints]
+workspace = true

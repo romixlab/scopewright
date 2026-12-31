@@ -34,5 +34,6 @@ agents:
 - Done: "Export…" in the tile and on the Data page opens the export window on the table: its data, its findings or a picture
   of its plot (FILE-15). A table of this PC or of an attached project goes out as a picture alone.
   A web page writes no files: there the button is off and says so.
+- Done: three buttons, never off, show the chart and the rows, the chart alone or the rows alone.
 - Done: a layout keeps the plot chosen in a tile (DATA-5).
 - Left: tables of this PC and of attached projects are not read yet.

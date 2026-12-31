@@ -69,8 +69,32 @@ answer, until they press "Turn on". A `signed.txt` that does not read, or that o
 On a system that cannot keep a program out of the person's files, a signed program starts too, like Scopewright itself. The page
 says there that it can do whatever the person can.
 
-An older version of a module that was signed once stays signed. To withdraw a version, publish a new one, and tell people to
-delete the old one or to turn the module off.
+### Withdrawn programs
+
+A signature stays valid for ever, so a faulty or dangerous program is stopped by a second signed text, the list of withdrawn
+programs:
+
+```text
+scopewright withdrawn modules v1
+number 3
+program <64 hex digits, the hash of the program and its shape file>
+id tech.vhrd.scopewright-raman
+version 0.37.0
+since 2026-12-31
+reason It writes past the end of a table.
+```
+
+The five last lines are there for each program, in the order of the hashes. The same two keys count as for a module. The first line
+names the purpose, so no signature of a module or a release stands in for one of a list. The list comes with the app, and each
+update check brings the newest one along with the manifest of the release. The app keeps it in `export_modules/withdrawn.txt`, checks
+it at each reading, and never takes one with a lower number. A list that does not count changes nothing, and the page says why.
+
+A withdrawn program does not start, with or without its signature, and one that runs is ended as by a stop. What the person allowed
+before stays in the list of allowed programs but does not count: they are asked again, and read why and since when it was withdrawn.
+If they allow it then, it runs as a program that nobody signed. That answer is a line of `export_modules/withdrawn-known.txt`.
+When the program is withdrawn anew on another day, they are asked again.
+
+`deploy/withdrawn-modules/README.md` has the steps to withdraw a program.
 
 ### How to sign a module program
 

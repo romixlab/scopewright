@@ -1,6 +1,6 @@
 //! The options on real sockets, in a network namespace of the test's own: its loopback, and packets the test makes.
 //!
-//! The test starts itself again in such a namespace. A PC that allows none skips it and says so.
+//! Each test starts itself again in such a namespace. A PC that allows none skips it and says so.
 
 use nix::sys::socket::sockopt::RcvBuf;
 use nix::sys::socket::{
@@ -21,30 +21,33 @@ fn run(program: &str, args: &[&str]) -> bool {
 }
 
 /// A packet socket that hears every card of the namespace.
-fn open() -> OwnedFd {
+pub(crate) fn open() -> OwnedFd {
     let flags = SockFlag::SOCK_CLOEXEC | SockFlag::SOCK_NONBLOCK;
     socket(AddressFamily::Packet, SockType::Raw, flags, SockProtocol::EthAll).expect("a socket")
 }
 
-#[test]
-fn the_options_are_taken_by_the_kernel() {
-    const NAME: &str = "socket::the_options_are_taken_by_the_kernel";
-    if std::env::var_os(INSIDE).is_none() {
-        if !run("unshare", &["-Urn", "ip", "link"]) {
-            eprintln!("skipped: {NAME}: this PC allows no network namespace, or has no unshare or ip");
-            return;
-        }
-        let this = std::env::current_exe().expect("this program");
-        let again = Command::new("unshare")
-            .arg("-Urn")
-            .arg(this)
-            .args(["--exact", NAME, "--nocapture"])
-            .env(INSIDE, "1")
-            .status();
-        assert!(again.expect("started").success(), "it failed in its namespace");
+/// Runs `test`, which the test at the path `name` is, in a namespace of its own with a loopback that is on.
+pub(crate) fn inside(name: &str, test: impl FnOnce()) {
+    if std::env::var_os(INSIDE).is_some() {
+        assert!(run("ip", &["link", "set", "lo", "up"]), "loopback can't be turned on");
+        return test();
+    }
+    if !run("unshare", &["-Urn", "ip", "link"]) {
+        eprintln!("skipped: {name}: this PC allows no network namespace, or has no unshare or ip");
         return;
     }
-    assert!(run("ip", &["link", "set", "lo", "up"]), "loopback can't be turned on");
+    let this = std::env::current_exe().expect("this program");
+    let mut again = Command::new("unshare");
+    again.arg("-Urn").arg(this).args(["--exact", name, "--nocapture"]).env(INSIDE, "1");
+    assert!(again.status().expect("started").success(), "{name} failed in its namespace");
+}
+
+#[test]
+fn the_options_are_taken_by_the_kernel() {
+    inside("socket::the_options_are_taken_by_the_kernel", options);
+}
+
+fn options() {
     let from = UdpSocket::bind("127.0.0.1:0").expect("a port");
     from.connect(from.local_addr().expect("an address")).expect("joined");
 

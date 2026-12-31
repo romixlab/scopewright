@@ -2,7 +2,7 @@
 id: TL-383
 title: Any field to any view, by drag
 status: wip
-summary: A field is dragged by its name, wherever it stands, onto a lane, past the last lane or onto an axis; menus and commands do the same.
+summary: A field is dragged by its name onto a lane, past the last lane or onto an axis; menus and commands do the same.
 related: [TL-262, TL-381, TL-382, AI-1]
 code:
   - crates/contracts/sw_api_types/src/field.rs
@@ -13,10 +13,10 @@ code:
   - crates/domain/sw_lane_split/src/field.rs
   - crates/ui/sw_panels/src/field.rs
   - crates/ui/sw_panels/src/field/recorded.rs
-  - crates/ui/sw_timeline_ui/src/split/fields
+  - crates/ui/sw_field_views_ui/src/split/fields
   - crates/ui/sw_timeline_ui/src/table_heads.rs
   - crates/ui/sw_timeline_ui/src/xy_axes.rs
-  - crates/ui/sw_timeline_ui/src/xy_fields.rs
+  - crates/ui/sw_field_views_ui/src/xy_fields.rs
   - crates/ui/sw_inspector_ui/src/fields.rs
 tests:
   - crates/tests/sw_commands_tests/tests/it/fields.rs

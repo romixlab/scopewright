@@ -2,7 +2,7 @@
 id: DATA-23
 title: Signed modules
 status: wip
-summary: A module program signed with Scopewright's release or backup key is allowed without a question, until the person turns it off.
+summary: A module program signed with Scopewright's release or backup key is allowed without a question, until the person turns it off or Scopewright withdraws it.
 code:
   - crates/domain/sw_programs/src/signed.rs
   - crates/domain/sw_programs/src/switched.rs
@@ -10,11 +10,22 @@ code:
   - crates/domain/sw_programs/src/agreed.rs
   - crates/domain/sw_programs/examples/module_text.rs
   - crates/product/scopewright/src/export_modules/signed.rs
+  - crates/domain/sw_programs/src/withdrawn.rs
+  - crates/domain/sw_programs/src/withdrawals.rs
+  - crates/domain/sw_programs/src/known.rs
+  - crates/domain/sw_programs/examples/withdrawn_modules.rs
+  - crates/product/scopewright/src/export_modules/withdrawn.rs
+  - deploy/withdrawn-modules/README.md
   - justfile
 tests:
   - crates/domain/sw_programs/src/tests/signed.rs
   - crates/tests/sw_commands_tests/tests/it/export_modules/signed.rs
   - crates/product/scopewright/tests/it/export_modules/signed.rs
+  - crates/domain/sw_programs/src/tests/withdrawn.rs
+  - crates/domain/sw_programs/tests/it/corpus.rs
+  - crates/tests/sw_commands_tests/tests/it/export_modules/withdrawn.rs
+  - crates/product/scopewright/tests/it/export_modules/withdrawn.rs
+  - fuzz/fuzz_targets/withdrawn_modules.rs
 related: [DATA-14, DATA-22, DATA-24, FILE-15, PLAT-50]
 agents:
   inside: how a signed module is allowed without a question
@@ -31,4 +42,12 @@ version, the system, and the hashes of the program and its shape file. The READM
 - Done: a signed program also runs where the system cannot keep it out of the person's files. The page says so there.
 - Done: `just module-sign PROGRAM` signs one. The person types the passwords.
 - Left: a signed module that a release brings along. None is signed yet.
-- Left: a way to withdraw one signed version. An older signed version stays allowed.
+- Done: a signed list names withdrawn programs by hash, with reason and date. One does not start; one that runs is ended.
+- Done: the list comes with the app and with each update check. One that is damaged, unsigned or older changes nothing.
+- Done: the page says why and since when. The person may allow the program by hand after that; an older answer is asked again.
+- Done: `just module-withdraw REASON PROGRAMS` writes and signs the list, `just withdrawn-send CHANNEL` publishes it.
+- Left: the first signed list. Until then a build carries none.
+- Left: the branch `nightly-signing` needs the new `release.yml`. Only its step "Write the channel's manifest" differs: it gives
+  `ve-release manifest` the list and its signature. Until then the manifest of a nightly carries no list, and the nightly run warns.
+  Nothing else changes: no secret, permission or action. `deploy/release-keys/README.md`, "Changing the two workflow files", has
+  the steps. A commit with a list also needs a `Cargo.lock` whose vhrd_egui knows `--attach`.

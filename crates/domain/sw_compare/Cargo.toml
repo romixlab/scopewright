@@ -14,6 +14,7 @@ eventfull_core = { workspace = true, features = ["std"] }
 eventfull_store = { workspace = true }
 eventfull_time = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
+sw_session_clock = { workspace = true }
 ww_si = { workspace = true }
 
 [lints]

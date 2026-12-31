@@ -190,6 +190,8 @@ eventfull_rate = { git = "https://github.com/vhrdtech/eventfull", default-featur
 eventfull_follow = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The events of a track whose field passes a filter, as a track of their own: CAN frames of an ID range (TL-263)
 eventfull_filter = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# What of a lane matches its filter, as the timeline draws it (TL-380)
+eventfull_matches = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # The events of a track counted per bin of a field and per window, as a grid: CAN frames per ID (TL-264)
 # The edges of a signal, found in its samples, for charts of its timing (TL-375)
 eventfull_edges = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
@@ -366,6 +368,10 @@ calamine = { version = "0.40", default-features = false }
 sl_features = { git = "https://github.com/romixlab/spirit_level", tag = "v0.22.2", default-features = false }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
+# The XML of 3MF and COLLADA files, one element at a time (FILE-29); the version in the lock already
+quick-xml = { version = "0.42", default-features = false }
+# Writes the packages that tests read back (FILE-29); without its C and without its other ways of packing
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
 # The Python package (SCR-11): the binding, numpy's arrays, and columns through Arrow's C interface, pure Rust
 arrow-array = { version = "60.3", default-features = false }
 # Reads an Arrow file back in the tests of the exports (FILE-20)
@@ -412,6 +418,7 @@ sw_agent = { path = "crates/domain/sw_agent" }
 sw_agent_ui = { path = "crates/ui/sw_agent_ui" }
 sw_decode_i2c_lines = { path = "crates/decoders/sw_decode_i2c_lines" }
 sw_decode_uart_lines = { path = "crates/decoders/sw_decode_uart_lines" }
+sw_field_views_ui = { path = "crates/ui/sw_field_views_ui" }
 sw_export_ui = { path = "crates/ui/sw_export_ui" }
 sw_adc = { path = "crates/domain/sw_adc" }
 sw_api = { path = "crates/contracts/sw_api", default-features = false }
@@ -428,6 +435,8 @@ sw_client = { path = "crates/foundation/sw_client" }
 sw_capture_api = { path = "crates/contracts/sw_capture_api", default-features = false }
 sw_clock = { path = "crates/domain/sw_clock" }
 sw_delay = { path = "crates/domain/sw_delay" }
+sw_session_clock = { path = "crates/domain/sw_session_clock" }
+sw_project_file = { path = "crates/domain/sw_project_file" }
 sw_calls = { path = "crates/domain/sw_calls" }
 sw_logic_ui = { path = "crates/ui/sw_logic_ui" }
 sw_sound_commands = { path = "crates/domain/sw_sound_commands" }
@@ -478,6 +487,7 @@ sw_usb_items = { path = "crates/contracts/sw_usb_items", default-features = fals
 sw_jobs = { path = "crates/domain/sw_jobs" }
 sw_launch = { path = "crates/product/sw_launch" }
 sw_guide = { path = "crates/foundation/sw_guide" }
+sw_lane_filter = { path = "crates/domain/sw_lane_filter" }
 sw_layouts = { path = "crates/foundation/sw_layouts" }
 sw_layouts_api = { path = "crates/contracts/sw_layouts_api", default-features = false }
 sw_library = { path = "crates/domain/sw_library" }
@@ -521,10 +531,12 @@ sw_mcp = { path = "crates/faces/sw_mcp" }
 sw_camera = { path = "crates/domain/sw_camera" }
 sw_camera_ui = { path = "crates/ui/sw_camera_ui" }
 sw_net = { path = "crates/domain/sw_net" }
+sw_filter_ui = { path = "crates/ui/sw_filter_ui" }
 sw_net_ui = { path = "crates/ui/sw_net_ui" }
 sw_dissect = { path = "crates/foundation/sw_dissect", default-features = false }
 sw_lines = { path = "crates/foundation/sw_lines", default-features = false }
 sw_describe = { path = "crates/foundation/sw_describe" }
+sw_filter = { path = "crates/foundation/sw_filter" }
 sw_describers = { path = "crates/domain/sw_describers" }
 sw_project_reader = { path = "crates/domain/sw_project_reader" }
 sw_paths = { path = "crates/foundation/sw_paths" }
@@ -549,6 +561,7 @@ sw_track_reads = { path = "crates/domain/sw_track_reads" }
 sw_session_host = { path = "crates/domain/sw_session_host" }
 sw_export = { path = "crates/domain/sw_export" }
 sw_export_programs = { path = "crates/domain/sw_export_programs" }
+sw_module_entries = { path = "crates/domain/sw_module_entries" }
 sw_modules = { path = "crates/domain/sw_modules" }
 sw_programs = { path = "crates/domain/sw_programs" }
 sw_readers = { path = "crates/domain/sw_readers" }
@@ -566,6 +579,7 @@ sw_clip = { path = "crates/domain/sw_clip" }
 sw_step_run = { path = "crates/domain/sw_step_run" }
 sw_steps = { path = "crates/domain/sw_steps" }
 sw_module_form = { path = "crates/ui/sw_module_form" }
+sw_module_menus = { path = "crates/ui/sw_module_menus" }
 sw_recipe_ui = { path = "crates/ui/sw_recipe_ui" }
 sw_step_ui = { path = "crates/ui/sw_step_ui" }
 sw_ogg = { path = "crates/domain/sw_ogg" }

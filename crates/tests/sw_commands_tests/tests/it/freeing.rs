@@ -15,7 +15,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::{RunId, SessionTime};
-use sw_capture::{eventfull_store, is_taken_off, project_file};
+use sw_capture::{eventfull_store, is_taken_off};
 use sw_capture_api::TrackKind;
 use sw_commands::{Commands, Limits, NextSteps};
 use sw_items::tape::TAPE_PATH;
@@ -188,10 +188,10 @@ async fn the_project_gets_smaller_by_what_was_told_and_shows_the_same() {
     assert_eq!(content(&project.bench, project.stays).await, before, "asking changes nothing");
 
     project.bench.served.session().project().save(&Bench::person()).await.expect("saved");
-    let size = project_file::bytes(&project.file);
+    let size = sw_project_file::bytes(&project.file);
     let freed = project.delete().await.expect("deleted");
     assert_eq!(freed.files.get(), 2);
-    let smaller = size - project_file::bytes(&project.file);
+    let smaller = size - sw_project_file::bytes(&project.file);
     assert!(freed.bytes.get() >= frees_min(&told), "{freed:?}, told {told:?}");
     // the deletion saves first, which may write a little more
     assert!(smaller >= 2 * LONG && smaller <= freed.bytes.get(), "{freed:?}, {smaller} on the disk");
@@ -223,13 +223,13 @@ async fn a_project_saved_from_ram_frees_its_space_at_once() {
         }
         session.project().save_as(&cx, project_at(&file)).await.expect("saved");
         let before = samples_of(&bench, stays);
-        let size = project_file::bytes(&file);
+        let size = sw_project_file::bytes(&file);
 
         let told = session.project().off_timeline(&cx).await.expect("told");
         assert_eq!(told.refused, None, "spilled first: {spills_first}");
         assert_eq!(told.count.get(), 1);
         session.project().delete_off_timeline(&cx, told.list).await.expect("deleted");
-        assert!(project_file::bytes(&file) + LONG <= size, "spilled first: {spills_first}");
+        assert!(sw_project_file::bytes(&file) + LONG <= size, "spilled first: {spills_first}");
         assert_eq!(samples_of(&bench, stays), before);
         let undo = next(&bench).undo.expect("the comment");
         assert_eq!((undo.edit.did.as_str(), undo.over.len()), ("add a comment", 2), "{undo:?}");
@@ -295,9 +295,9 @@ async fn what_deletions_free_beside_sounds_that_stay() {
             session.project().save(&cx).await.expect("saved");
             let off = session.project().off_timeline(&cx).await.expect("told");
             let told = frees_min(&off);
-            let before = project_file::bytes(&file);
+            let before = sw_project_file::bytes(&file);
             let freed = session.project().delete_off_timeline(&cx, off.list).await.expect("deleted").bytes.get();
-            let after = project_file::bytes(&file);
+            let after = sw_project_file::bytes(&file);
             eprintln!(
                 "{} bytes stay, round {round}: {before} before, told {told}, freed {freed}, {after} after",
                 stays * 4
@@ -394,11 +394,11 @@ async fn an_undone_track_stays() {
 #[tokio::test(start_paused = true)]
 async fn what_stands_in_the_way_is_said() {
     let project = Project::new().await;
-    let size = project_file::bytes(&project.file);
+    let size = sw_project_file::bytes(&project.file);
     project.bench.commands.answer_disk_left(Count::<Byte, u64>::new(10));
     let told = project.refused().await;
     assert!(told.starts_with("the disk has 10 B free, this needs "), "{told}");
-    assert!(project_file::bytes(&project.file) >= size, "nothing was deleted");
+    assert!(sw_project_file::bytes(&project.file) >= size, "nothing was deleted");
     project.bench.commands.answer_disk_left(Count::<Byte, u64>::new(1 << 40));
 
     crate::record::record(&project.bench, crate::record::of_pw0(&["console[0].received"]))
@@ -440,11 +440,11 @@ async fn another_list_than_the_one_seen_is_refused() {
     let (session, cx) = (project.bench.served.session(), Bench::person());
     assert_eq!(project.off().await.list, seen, "a file on the timeline is not of it");
     session.tapes().remove_file_run(&cx, more.run).await.expect("removed");
-    let size = project_file::bytes(&project.file);
+    let size = sw_project_file::bytes(&project.file);
     let answer = project.delete_seen(seen).await.expect_err("refused").to_string();
     assert!(answer.contains("the files off the timeline changed: look again"), "{answer}");
     assert_eq!(project.off().await.count.get(), 3, "all are still there");
-    assert!(project_file::bytes(&project.file) >= size);
+    assert!(sw_project_file::bytes(&project.file) >= size);
     assert_eq!(project.delete().await.expect("deleted").files.get(), 3);
 }
 

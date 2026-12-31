@@ -31,7 +31,7 @@ pub(crate) fn shape(channels: u16, element: Element, rate: u32, scale: Magnitude
 }
 
 pub(crate) fn session() -> Captures {
-    Captures::in_memory(sw_capture::SessionClock::new([7; 16], Tick(0))).expect("a store in memory")
+    Captures::in_memory(sw_session_clock::SessionClock::new([7; 16], Tick(0))).expect("a store in memory")
 }
 
 /// Records a run of `shape` whose stretches of values start at the given ticks.

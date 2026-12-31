@@ -1,5 +1,8 @@
 //! What a person reads of a program: its own words stand in quotation marks, cut and plain.
 
+#[cfg(not(target_arch = "wasm32"))]
+use crate::withdrawn::Withdrawal;
+
 /// The most lines of a program's standard error a failure shows, the last ones.
 const SAID_LINES_MAX: usize = 3;
 /// The most characters of them together.
@@ -27,6 +30,22 @@ pub(crate) fn in_use_now(label: &str) -> String {
     format!(
         "The program \"{label}\" is signed by Scopewright and now in use. The page “Module programs” of the settings says what it \
          may do, and turns it off."
+    )
+}
+
+/// Why a program that `withdrawal` is about does not start.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn withdrawn_since(withdrawal: &Withdrawal) -> String {
+    format!("Scopewright withdrew version {} on {}: {}", withdrawal.version, withdrawal.since, withdrawal.reason)
+}
+
+/// The line that tells the person that Scopewright withdrew the program called `label`, which they or its signature allowed.
+#[cfg(not(target_arch = "wasm32"))]
+pub(crate) fn withdrawn_now(label: &str, withdrawal: &Withdrawal) -> String {
+    let label: String = plain(label).chars().take(LABEL_CHARS_MAX).collect();
+    format!(
+        "The program \"{label}\" no longer starts: {}. The page “Module programs” of the settings says more, and asks you again.",
+        withdrawn_since(withdrawal).trim_end_matches('.')
     )
 }
 

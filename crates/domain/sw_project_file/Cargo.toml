@@ -1,0 +1,19 @@
+[package]
+name = "sw_project_file"
+description = "A project on disk: its file and its folder of files, found, measured and removed together"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+eventfull_store = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }
+
+[lints]
+workspace = true

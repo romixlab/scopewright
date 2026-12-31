@@ -16,8 +16,12 @@
 //!
 //! A program signed by Scopewright is allowed without an entry (DATA-23), for all it does and asks for. The list is not written
 //! for it. Where the person refused its module something, or turned it off, their word counts and not the signature.
+//!
+//! A program that Scopewright withdrew is allowed by no signature, and an entry of it counts only where the person made it after
+//! they read of that ([Barred]). The entry stays in the list, as older versions know no withdrawn programs.
 
 use crate::Work;
+use crate::known::{Barred, Withdrawn};
 use crate::signed::{BySignature, SignedFiles};
 use crate::switched::Switched;
 use eventfull_module_api::PermissionKindOwned;
@@ -78,6 +82,7 @@ pub(crate) struct Agreed {
     /// Those that must not run unprotected. Where the system protects, nobody was asked about that.
     not_unprotected: BTreeSet<String>,
     signed: Signed,
+    barred: Barred,
 }
 
 impl Agreed {
@@ -97,12 +102,31 @@ impl Agreed {
                 works.entry(entry.clone()).or_default().push(work);
             }
         }
-        Self { list, works, refused, not_unprotected, signed: Signed::default() }
+        Self {
+            list,
+            works,
+            refused,
+            not_unprotected,
+            signed: Signed::default(),
+            barred: Barred::default(),
+        }
     }
 
     /// The same list beside what the signatures of `signed` allow.
     pub(crate) fn with(self, signed: Signed) -> Self {
         Self { signed, ..self }
+    }
+
+    /// The same, without what `barred` says was withdrawn.
+    pub(crate) fn with_barred(self, barred: Barred) -> Self {
+        Self { barred, ..self }
+    }
+
+    /// How `file` stands, where Scopewright withdrew it: allowed only where the list still has the entry too.
+    pub(crate) fn withdrawn(&self, file: &ModuleFile) -> Option<Withdrawn> {
+        let Withdrawn { what, is_allowed } = self.barred.of(&file.hash)?;
+        let is_listed = matches!(self.list.standing(file), Standing::Allowed(_) | Standing::Lacking { .. });
+        Some(Withdrawn { what, is_allowed: is_allowed && is_listed })
     }
 
     pub(crate) const fn list(&self) -> &AllowList {
@@ -112,6 +136,9 @@ impl Agreed {
     /// What a list says that allows `file` alone, for all it asks for, with the grants that gives; or why the signature of
     /// `file` does not do that. The list is made for one judgement or one start and never written.
     fn by_signature(&self, file: &ModuleFile) -> Result<(AllowList, Grants), BySignature> {
+        if self.barred.of(&file.hash).is_some() {
+            return Err(BySignature::Withdrawn);
+        }
         let module = &file.shape.module;
         let switched = self.signed.switched.as_ref().ok_or(BySignature::Unread)?;
         if switched.is_off(module) {
@@ -146,8 +173,17 @@ impl Agreed {
         self.signed(file).is_some()
     }
 
-    /// How `file` stands with the person, or by its signature.
+    /// How `file` stands with the person, or by its signature. What they allowed before it was withdrawn does not count: it is
+    /// new, and they are asked again.
     pub(crate) fn stands(&self, file: &ModuleFile) -> Standing {
+        match self.answered(file) {
+            Standing::Allowed(_) | Standing::Lacking { .. } if self.barred.bars(&file.hash) => Standing::New,
+            standing => standing,
+        }
+    }
+
+    /// How `file` stands by its signature or by what the person answered, whether it was withdrawn since or not.
+    fn answered(&self, file: &ModuleFile) -> Standing {
         self.signed(file).map_or_else(|| self.list.standing(file), |(_, grants)| Standing::Allowed(grants))
     }
 
@@ -171,7 +207,7 @@ impl Agreed {
 
     /// Whether the person allowed `file` or another version of it, and was never asked about `work`.
     pub(crate) fn is_new(&self, file: &ModuleFile, work: Work) -> bool {
-        match self.stands(file) {
+        match self.answered(file) {
             Standing::Allowed(_) | Standing::Lacking { .. } => !self.is_asked(file, work),
             Standing::Changed { .. } => !self.is_known(&file.shape.module, work),
             Standing::New | Standing::Overlapping { .. } => false,
@@ -196,7 +232,7 @@ fn entry_of_all(file: &ModuleFile, is_unprotected: bool) -> String {
         PermissionKindOwned::TemporaryFiles(most) => Some(format!("{INDENT}temporary-files asked {0} granted {0}", most.get())),
         PermissionKindOwned::Gpu => Some(format!("{INDENT}gpu granted")),
         PermissionKindOwned::Network => Some(format!("{INDENT}network granted")),
-        PermissionKindOwned::Device(_) | PermissionKindOwned::Newer(_) => None,
+        PermissionKindOwned::Opener(_) | PermissionKindOwned::Device(_) | PermissionKindOwned::Newer(_) => None,
     }));
     lines.push(format!("{INDENT}unprotected {}\n", if is_unprotected { "granted" } else { "refused" }));
     lines.join("\n")

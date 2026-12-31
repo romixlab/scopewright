@@ -76,17 +76,17 @@ pub const AREAS: &[Area] = &[
     Area {
         name: "buses",
         about: "UART, I2C, SPI, GPIO, logic lines",
-        topics: &["devices", "record", "streams"],
+        topics: &["buses", "devices", "record", "streams"],
     },
     Area {
         name: "can",
         about: "CAN buses and logs",
-        topics: &["analyses", "record", "find"],
+        topics: &["can", "analyses", "record", "find"],
     },
     Area {
         name: "power",
         about: "voltage, current, USB PD, ADC",
-        topics: &["devices", "record"],
+        topics: &["power", "devices", "record"],
     },
     Area {
         name: "network",
@@ -111,7 +111,7 @@ pub const AREAS: &[Area] = &[
     Area {
         name: "views",
         about: "tiles, links, comments, films",
-        topics: &["views", "tiles", "film"],
+        topics: &["views", "tiles", "film", "cameras"],
     },
     Area {
         name: "charts",
@@ -131,7 +131,7 @@ pub const AREAS: &[Area] = &[
     Area {
         name: "modules",
         about: "programs that add readers, formats, steps",
-        topics: &["steps"],
+        topics: &["modules", "steps"],
     },
     Area {
         name: "devices",
@@ -146,7 +146,7 @@ pub const AREAS: &[Area] = &[
     Area {
         name: "project",
         about: "projects, undo, settings, the app itself",
-        topics: &["app", "report"],
+        topics: &["project", "app", "report"],
     },
     Area {
         name: "agents",

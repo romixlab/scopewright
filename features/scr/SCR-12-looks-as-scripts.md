@@ -21,7 +21,7 @@ related: [SCR-1, SCR-4, DEC-6, AI-1]
 agents:
   area: scripts
   can: "Show the items of a track by a script: label, colour, row and card."
-  reach: [scripts.create, session.looks.choose, session.looks.list]
+  reach: [scripts.create, session.looks.choose, session.looks.list, session.looks.clear]
   words: [custom look, format]
 ---
 

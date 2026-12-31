@@ -19,8 +19,8 @@ pub use exports::{ExportsLevel, instructions};
 pub use host::{Export, ExportHost, ExportedSession};
 #[cfg(not(target_arch = "wasm32"))]
 pub use sw_programs::{
-    BySignature, HiddenProgram, ModuleKeys, OnPath, Place, Process, ProgramList, ProgramRow, Signature, SkippedFolder, Work, WorkRow,
-    module_text,
+    BySignature, HiddenProgram, ModuleKeys, OnPath, Place, Process, ProgramList, ProgramRow, Signature, SkippedFolder, Withdrawn,
+    WithdrawnState, WithdrawnTexts, Work, WorkRow, module_text, withdraw,
 };
 pub use sw_programs::{Programs, Revision, StartedBy, Stopping, closed};
 

@@ -11,6 +11,8 @@ mod ask;
 mod page;
 #[cfg(not(target_arch = "wasm32"))]
 mod signed;
+#[cfg(not(target_arch = "wasm32"))]
+mod withdrawn;
 
 use ve_theme::props::Switch;
 use ve_theme::settings::{Setting, SettingsUi};
@@ -25,7 +27,7 @@ const PAGE: (&str, &str, &str) = (
     "The programs that write more export formats, read more files or work on tables: which there are, and what each may do",
 );
 /// The words that find the page's panel in the Settings window's search.
-const KEYWORDS: [&str; 16] = [
+const KEYWORDS: [&str; 17] = [
     "export programs",
     "module",
     "plugin",
@@ -33,6 +35,7 @@ const KEYWORDS: [&str; 16] = [
     "permission",
     "allow",
     "signature",
+    "withdrawn",
     "network",
     "read",
     "reader",
@@ -43,6 +46,14 @@ const KEYWORDS: [&str; 16] = [
     "curve",
     "path",
 ];
+
+/// The name of the list of withdrawn module programs among the texts of a manifest. The release workflow and the README of
+/// `deploy/withdrawn-modules` name it too.
+#[cfg(not(target_arch = "wasm32"))]
+const WITHDRAWN: &str = "withdrawn-modules";
+/// The name of its signature.
+#[cfg(not(target_arch = "wasm32"))]
+const WITHDRAWN_SIGNATURE: &str = "withdrawn-modules.minisig";
 
 /// The first argument of the program where it runs as the relay of a module: it limits itself, then becomes the module.
 #[cfg(not(target_arch = "wasm32"))]
@@ -60,13 +71,18 @@ pub fn relay(args: impl IntoIterator<Item = std::ffi::OsString>) -> Option<event
 
 /// Looks for module programs, of every contract, and lets `commands` start them, each through this very program. Those signed
 /// with the release or the backup key of `keys` are allowed by that. The key of the nightlies is not among them: it lies in a
-/// build service. What the person has to know where the keys do not read.
+/// build service. Those that `withdrawn` names, the signed list of the build and its signature, do not start. What the person
+/// has to know where the keys do not read.
 ///
 /// # Errors
 ///
 /// The system does not say where this program is. No program of a module is used then.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn start(commands: &sw_commands::Commands, keys: Option<crate::updates::KeyTexts<'_>>) -> std::io::Result<Option<String>> {
+pub(crate) fn start(
+    commands: &sw_commands::Commands,
+    keys: Option<crate::updates::KeyTexts<'_>>,
+    withdrawn: Option<(&str, &str)>,
+) -> std::io::Result<Option<String>> {
     let program = std::env::current_exe()?;
     let keys = keys.map(|keys| sw_export_programs::ModuleKeys::of(keys.release, keys.backup)).transpose();
     let warning = match keys {
@@ -78,11 +94,42 @@ pub(crate) fn start(commands: &sw_commands::Commands, keys: Option<crate::update
         }
         Err(error) => Some(format!("No signature of a module program counts: the build's release keys do not read: {error}")),
     };
+    if let Some((list, signature)) = withdrawn {
+        commands.module_programs().carry_withdrawn(sw_export_programs::WithdrawnTexts { list, signature });
+    }
     commands.use_export_programs(eventfull_module_host::Relay { program, command: RELAY.into() });
     Ok(warning)
 }
 
-/// A line for each signed program that came into use, once each.
+/// What takes the texts that an update check brings along with the manifest of a release: the list of withdrawn module programs
+/// for those of `commands`. A channel that sends none changes nothing. It is called on the thread of the check.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn on_attached(commands: &sw_commands::Commands) -> ve_self_update::OnAttached {
+    let programs = std::sync::Arc::downgrade(commands.module_programs());
+    ve_self_update::OnAttached::new(move |attached| {
+        if let Some(programs) = programs.upgrade() {
+            take_attached(&programs, attached);
+        }
+    })
+}
+
+/// Gives `programs` the list of withdrawn ones among the texts `attached` to a manifest, where there is one. It may wait for the
+/// disk.
+#[cfg(not(target_arch = "wasm32"))]
+pub fn take_attached(programs: &std::sync::Arc<sw_export_programs::Programs>, attached: &ve_release::manifest::Attached) {
+    let (list, signature) = (attached.get(WITHDRAWN), attached.get(WITHDRAWN_SIGNATURE));
+    if list.is_none() && signature.is_none() {
+        return;
+    }
+    // one without the other is damaged, which the page says
+    let texts = sw_export_programs::WithdrawnTexts {
+        list: list.unwrap_or_default(),
+        signature: signature.unwrap_or_default(),
+    };
+    programs.refresh_withdrawn(texts);
+}
+
+/// A line for each program that came into use by its signature or was withdrawn, once each.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn take_news(commands: &sw_commands::Commands) -> Vec<String> {
     page::take_news(commands)

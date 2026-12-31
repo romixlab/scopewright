@@ -17,8 +17,7 @@ use sw_api_types::{SessionId, TrackId};
 use sw_script::{Language, Limits};
 use sw_script_api::{ScriptId, ScriptTextOwned};
 use sw_session_host::lock::locked;
-use wakes::Wakes;
-pub use wakes::{Listening, Wake};
+pub use wakes::{Listening, Wake, Wakes};
 use worker::Worker;
 
 /// A track, the script chosen for it, and that script with its text; `None` once it is gone.

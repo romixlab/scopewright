@@ -27,5 +27,8 @@ ww_api = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
+[dev-dependencies]
+sw_session_clock = { workspace = true }
+
 [lints]
 workspace = true

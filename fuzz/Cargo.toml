@@ -37,10 +37,13 @@ sw_ogg = { path = "../crates/domain/sw_ogg" }
 sw_lines = { path = "../crates/foundation/sw_lines" }
 sw_link = { path = "../crates/domain/sw_link" }
 sw_mcap = { path = "../crates/domain/sw_mcap" }
+sw_mesh = { path = "../crates/foundation/sw_mesh" }
 sw_net = { path = "../crates/domain/sw_net" }
+sw_packet_socket = { path = "../crates/foundation/sw_packet_socket" }
 sw_pcap = { path = "../crates/domain/sw_pcap" }
 sw_pcb = { path = "../crates/foundation/sw_pcb" }
 sw_robot = { path = "../crates/foundation/sw_robot" }
+sw_programs = { path = "../crates/domain/sw_programs" }
 sw_regmap = { path = "../crates/foundation/sw_regmap", features = ["std"] }
 sw_script_process = { path = "../crates/domain/sw_script_process" }
 sw_sound_files = { path = "../crates/domain/sw_sound_files" }
@@ -49,9 +52,12 @@ sw_log = { path = "../crates/domain/sw_log", features = ["test-support"] }
 # the source of a sound file
 symphonia-core = { version = "0.6.1", default-features = false }
 ww_logic_analyzer = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false, features = ["std"] }
+ww_uart = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false, features = ["std"] }
 ww_api = { git = "https://github.com/vhrdtech/wire_weaver", default-features = false, features = ["std"] }
 ww_i2c = { git = "https://github.com/vhrdtech/ww_stdlib", default-features = false }
 ww_si = { git = "https://github.com/vhrdtech/ww_base", default-features = false, features = ["counting", "information", "time"] }
+# packs a changed model file into a 3MF package again
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
 
 [[bin]]
 name = "bq769x2"
@@ -126,6 +132,13 @@ bench = false
 [[bin]]
 name = "capture_request"
 path = "fuzz_targets/capture_request.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "capture_ring"
+path = "fuzz_targets/capture_ring.rs"
 test = false
 doc = false
 bench = false
@@ -231,6 +244,48 @@ bench = false
 [[bin]]
 name = "mjcf"
 path = "fuzz_targets/mjcf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "withdrawn_modules"
+path = "fuzz_targets/withdrawn_modules.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mesh_stl"
+path = "fuzz_targets/mesh_stl.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mesh_gltf"
+path = "fuzz_targets/mesh_gltf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mesh_obj"
+path = "fuzz_targets/mesh_obj.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mesh_3mf"
+path = "fuzz_targets/mesh_3mf.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "mesh_dae"
+path = "fuzz_targets/mesh_dae.rs"
 test = false
 doc = false
 bench = false

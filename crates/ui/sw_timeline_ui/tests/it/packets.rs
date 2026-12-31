@@ -48,7 +48,7 @@ fn capture() -> Vec<u8> {
 }
 
 /// The timeline of a session with [capture] read and decoded; the tracks of its packets and of its connections.
-fn with_capture(dir: &Path) -> (Harness<'static, State>, TestSession, [TrackRef; 2]) {
+pub(crate) fn with_capture(dir: &Path) -> (Harness<'static, State>, TestSession, [TrackRef; 2]) {
     let file = dir.join("dump.pcap");
     std::fs::write(&file, capture()).expect("written");
     let (actors, clock) = person_at_held();

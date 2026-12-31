@@ -19,7 +19,8 @@ use sw_chart_board::{Board, TableSpec};
 use sw_chart_tables::TableChart;
 use sw_commands::SettledTasks;
 use sw_data::files::{Elsewhere, FileWriter, TextFile};
-use sw_data_ui::{Api, DataWish, EntryPanel, FindElsewhere, InFront, Picked, Reader, RowTimes, StepsMenu, export_entry};
+use sw_data_ui::{Api, DataWish, EntryPanel, FindElsewhere, InFront, ModuleMenu, Picked, Reader, RowTimes, StepsMenu, export_entry};
+use sw_module_menus::made;
 use sw_modules::InUse;
 use ve_basics::calls::im_promise::{Manual, Runtime, Settings as PromiseSettings, Wake};
 use ww_si::Magnitude;
@@ -189,7 +190,7 @@ fn a_table_is_shown_as_it_grows_is_replaced_and_goes() {
     let project = Project::new();
     let mut writer = project.begin("gain", 3);
     let mut h = project.tile(GAIN);
-    h.get_by_label("Fold the rows");
+    h.get_by_label("Chart and rows");
     assert!(counts(&h, "3 rows"));
     writer.append(rows(3, 2)).expect("rows");
     writer.finish().expect("whole");
@@ -491,10 +492,10 @@ fn a_table_is_exported_from_its_tile() {
 #[test]
 fn the_page_has_the_tile_export_its_table() {
     let (project, mut h) = reached();
-    export_entry(&h.ctx, project.store.project().id(), at(COLD).path);
+    export_entry(&h.ctx, project.store.project().id(), (at(COLD).path, None));
     h.run_steps(20);
     assert!(h.query_by_label("Findings").is_none(), "another table was asked for");
-    export_entry(&h.ctx, project.store.project().id(), at(GAIN).path);
+    export_entry(&h.ctx, project.store.project().id(), (at(GAIN).path, None));
     h.run_steps(20);
     h.get_by_label("Findings");
 }
@@ -511,6 +512,44 @@ fn a_table_elsewhere_is_exported_as_a_picture_alone() {
     h.get_by_label("Export…").click();
     h.run_steps(20);
     assert!(is_off(&h, "Table") && is_off(&h, "Findings") && !is_off(&h, "Picture"));
+}
+
+/// An entry of a module under the steps asks for the same view as the step itself, and one for other columns is not there.
+#[test]
+fn the_menu_of_a_table_offers_the_entries_of_modules_that_fit_its_columns() {
+    let project = Project::new();
+    project.begin("gain", 5).finish().expect("whole");
+    let modules = made::with(vec![
+        made::entry("smooth", vec![made::on_table(&[("gain", "dB")])], made::a_step()),
+        made::entry("volts", vec![made::on_table(&[("gain", "V")])], made::a_step()),
+        made::entry("later", vec![made::on_table(&[])], made::work("other_api", "x")),
+    ]);
+    let commands = commands(Arc::new(SettledTasks::new()));
+    commands.use_modules(modules.clone());
+    let menu = StepsMenu::new(move || modules.steps.clone()).with_entries(ModuleMenu::new({
+        let commands = commands.clone();
+        move || commands.module_entries()
+    }));
+    let board = Arc::new(Board::default().beside());
+    let mut h = project.tile_as(GAIN, &board, |panel| panel.with_steps(menu));
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Steps").click();
+    h.run_steps(4);
+    h.get_by_label(made::TITLE).click();
+    h.run_steps(4);
+    assert!(h.query_by_label("Do volts").is_none() && is_off(&h, "Do later"));
+    h.get_by_label("Do smooth").click();
+    h.run_steps(4);
+    let Some(DataWish::StepOf(path, chosen)) = h.state_mut().take_wish() else {
+        panic!("a step was chosen")
+    };
+    assert_eq!((path, chosen.module.as_str(), chosen.step), (at(GAIN).path, made::MODULE, made::step()));
+
+    h.get_by_role_and_label(egui::accesskit::Role::Button, "Steps").click();
+    h.run_steps(4);
+    assert!(h.query_by_label(made::TITLE).is_some());
+    commands.use_modules(made::without());
+    h.run_steps(2);
+    assert!(h.query_by_label(made::TITLE).is_none(), "turned off while the menu is open");
 }
 
 /// The steps of a program stand beside the app's own, each under the name of its module; a choice only asks for its view.
@@ -530,7 +569,7 @@ fn the_menu_of_a_table_offers_the_steps_of_every_module_in_use() {
     let board = Arc::new(Board::default().beside());
     let mut h = project.tile_as(GAIN, &board, |panel| panel.with_steps(menu));
     let open = |h: &mut Harness<'static, EntryPanel>, choose: &str| {
-        h.get_by_label_contains("Steps ").click();
+        h.get_by_role_and_label(egui::accesskit::Role::Button, "Steps").click();
         h.run_steps(4);
         assert!(h.query_by_label("Lab filters").is_some() && h.query_by_label("a program").is_some());
         h.get_by_label(choose).click();
@@ -543,5 +582,5 @@ fn the_menu_of_a_table_offers_the_steps_of_every_module_in_use() {
     assert_eq!((path, chosen.module.as_str(), chosen.step), (at(GAIN).path, "org.example.filters", step));
     assert_eq!(open(&mut h, "Several steps, as a recipe"), Some(DataWish::Recipe(at(GAIN).path)));
     assert_eq!(h.state_mut().take_wish(), None, "asked once");
-    assert!(project.tile(GAIN).query_by_label_contains("Steps ").is_none(), "none where nothing runs on it");
+    assert!(is_off(&project.tile(GAIN), "Steps"), "off where nothing runs on it");
 }

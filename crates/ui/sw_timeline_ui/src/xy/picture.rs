@@ -5,8 +5,6 @@ use crate::exporting::{other_project, range, source, spans};
 use crate::linked::{lane_theme, view_context};
 use crate::names::times_words;
 use crate::pictures::{fact, gpu};
-use crate::xy_fields::on_axes;
-use crate::xy_read::samples_max;
 use eventfull_gpu::GpuLanes;
 use eventfull_time::Clock;
 use eventfull_timeline::phosphor::BeamProvider;
@@ -20,6 +18,7 @@ use sw_api_types::{TrackId, TrackPair};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::Commands;
 use sw_export_ui::{DrawsPicture, ExportRequest, FilmView, First, PictureOf, PictureRequest, PictureView, Readiness, RenderState};
+use sw_field_views_ui::{on_axes, samples_max};
 use sw_settings::XySamplesMax;
 use ve_theme::menu::LinkButton;
 

@@ -3,12 +3,15 @@
 use crate::agreed::{Agreed, Signed};
 use crate::places::{Places, read_list, read_switched};
 use crate::signed::{SignedFiles, Trust};
+use crate::withdrawals::Withdrawals;
+use crate::words::withdrawn_since;
 use crate::{Work, told};
 use core::time::Duration;
 use eventfull_module_host::{AllowList, Grants, ModuleFile, Relay, Standing, StartError, Starter, closes_files};
 use futures_lite::future::{block_on, or};
 use std::io;
 use std::sync::{Arc, Mutex};
+use std::time::Instant;
 use sw_modules::{StartedBy, Stopping};
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks};
@@ -30,6 +33,8 @@ const MEMORY_DEFAULT: Bytes<u64> = Bytes::new(1 << 30);
 const MEMORY_MAX: Bytes<u64> = Bytes::new(8 << 30);
 /// Time between two looks at whether what a program works for is to stop.
 const STOP_EVERY: Millis<u64> = Millis::new(50);
+/// Time between two looks at whether a program that runs was withdrawn, also by a list that another Scopewright got.
+const WITHDRAWN_EVERY: Millis<u64> = Millis::new(1000);
 
 /// What the programs use of the process they belong to.
 pub struct Process {
@@ -84,10 +89,11 @@ pub(crate) struct Held {
 }
 
 impl<P> Running<P> {
-    /// The program, and what it holds: for a job that ends the program itself. Drop the second after the first.
-    pub(crate) fn split(self) -> (P, Held) {
-        let Self { program, stopped: _, _room: room, _host: host } = self;
-        (program, Held { _room: room, _host: host })
+    /// The program, what it holds, and whether it is to stop: for a job that ends the program itself. Drop the second after
+    /// the first.
+    pub(crate) fn split(self) -> (P, Held, Stopping) {
+        let Self { program, stopped, _room: room, _host: host } = self;
+        (program, Held { _room: room, _host: host }, Arc::new(move || *stopped.borrow()))
     }
 
     /// The program, through its contract's client.
@@ -95,7 +101,7 @@ impl<P> Running<P> {
         &self.program
     }
 
-    /// Ready once what it was started for is to stop.
+    /// Ready once what it was started for is to stop, or once Scopewright withdrew the program.
     pub fn stopped(&self) -> impl Future<Output = ()> + Send + use<P> {
         until_stopped(self.stopped.clone())
     }
@@ -134,6 +140,8 @@ pub(crate) struct Host {
     relay: Relay,
     /// Whose signatures allow a program.
     pub(crate) trust: Trust,
+    /// Which programs Scopewright withdrew.
+    pub(crate) withdrawals: Arc<Withdrawals>,
     /// The runtime the links run on, made for the first program.
     runtime: Mutex<Option<Runtime>>,
     /// One permit for each program that runs.
@@ -151,12 +159,18 @@ struct Room {
 }
 
 impl Host {
-    pub(crate) fn new(process: Process, places: Places, (relay, trust): (Relay, Trust), look_again: Box<dyn Fn() + Send + Sync>) -> Self {
+    pub(crate) fn new(
+        process: Process,
+        (relay, places): (Relay, Places),
+        (trust, withdrawals): (Trust, Withdrawals),
+        look_again: Box<dyn Fn() + Send + Sync>,
+    ) -> Self {
         Self {
             process,
             places,
             relay,
             trust,
+            withdrawals: Arc::new(withdrawals),
             runtime: Mutex::default(),
             room: Arc::new(Semaphore::new(RUNNING_MAX)),
             room_of_others: Arc::new(Semaphore::new(RUNNING_OF_OTHERS_MAX)),
@@ -198,10 +212,16 @@ impl Host {
 
     /// The list of allowed programs as it is on the disk now, where it or the signature beside `wanted` still allows that. The
     /// person may have taken it back or turned it off since the look, the signature may be gone, or another Scopewright of theirs
-    /// may have allowed more, which nobody here was asked about.
+    /// may have allowed more, which nobody here was asked about. Nothing where Scopewright withdrew the program and the person did
+    /// not allow it since.
     fn allowing(&self, wanted: Wanted<'_>) -> Result<AllowList, StartFailed> {
         let Wanted { file, known, work } = wanted;
-        let mut kept = Agreed::of(read_list(&self.places).map_err(StartFailed::because)?.list);
+        let barred = self.withdrawals.barred();
+        if let Some(withdrawn) = barred.of(&file.hash).filter(|withdrawn| !withdrawn.is_allowed) {
+            (self.look_again)();
+            return Err(StartFailed::because(withdrawn_since(&withdrawn.what)));
+        }
+        let mut kept = Agreed::of(read_list(&self.places).map_err(StartFailed::because)?.list).with_barred(barred);
         if self.trust.is_signed(file) {
             // what the person turned off does not read: then no signature counts, as the look tells them
             let switched = read_switched(&self.places).ok();
@@ -241,7 +261,8 @@ impl Host {
         sw_paths::make_private(&self.places.work()).map_err(StartFailed::of)?;
         let handle = self.handle().map_err(StartFailed::of)?;
         let (tell, stopped) = watch::channel(false);
-        handle.spawn(watch_for_stop(stopping, tell));
+        let (withdrawals, hash) = (Arc::clone(&self.withdrawals), wanted.file.hash);
+        handle.spawn(watch_for_stop(stopping, move || withdrawals.bars(&hash), tell));
         let (starter, file) = (self.starter(), wanted.file.clone());
         let asked = stopped.clone();
         let work = async move {
@@ -270,17 +291,25 @@ impl Drop for Host {
 /// Whether `now` lets a program do anything that `known` does not.
 fn grants_more(now: &Grants, known: &Grants) -> bool {
     // each by name, so that a new one is compared too
-    let Grants { memory, temporary_files, gpu, network, unprotected } = *now;
-    let is_new = [(gpu, known.gpu), (network, known.network), (unprotected, known.unprotected)];
-    memory > known.memory || temporary_files > known.temporary_files || is_new.iter().any(|(now, known)| *now && !known)
+    let Grants { memory, temporary_files, gpu, network, openers, unprotected } = now;
+    let is_new = [(*gpu, known.gpu), (*network, known.network), (*unprotected, known.unprotected)];
+    *memory > known.memory
+        || *temporary_files > known.temporary_files
+        || !openers.is_subset(&known.openers)
+        || is_new.iter().any(|(now, known)| *now && !known)
 }
 
-/// Tells `tell` once `stopping` says to stop, as long as anybody listens.
-async fn watch_for_stop(stopping: Stopping, tell: watch::Sender<bool>) {
+/// Tells `tell` once `stopping` says to stop or `is_barred` that the program must not run, as long as anybody listens.
+async fn watch_for_stop(stopping: Stopping, is_barred: impl Fn() -> bool + Send, tell: watch::Sender<bool>) {
+    let mut look_at = Instant::now();
     while !tell.is_closed() {
-        if stopping() {
+        let is_due = Instant::now() >= look_at;
+        if stopping() || (is_due && is_barred()) {
             tell.send_replace(true);
             return;
+        }
+        if is_due {
+            look_at = Instant::now() + Duration::from(WITHDRAWN_EVERY);
         }
         tokio::time::sleep(Duration::from(STOP_EVERY)).await;
     }
@@ -308,8 +337,30 @@ pub(crate) fn with_causes(error: &(dyn core::error::Error + 'static)) -> String 
 
 #[cfg(test)]
 mod tests {
-    use super::{Grants, grants_more};
+    use super::{Grants, grants_more, watch_for_stop};
+    use std::collections::BTreeSet;
+    use std::sync::Arc;
+    use std::sync::atomic::{AtomicUsize, Ordering};
+    use tokio::runtime::Builder;
+    use tokio::sync::watch;
     use ww_si::Bytes;
+
+    /// The looks at whether a program is withdrawn until it is told to stop, where the first `fine` of them find that it is not.
+    fn looks_until_stopped(fine: usize) -> usize {
+        let looks = Arc::new(AtomicUsize::new(0));
+        let counted = Arc::clone(&looks);
+        let is_barred = move || counted.fetch_add(1, Ordering::Relaxed) >= fine;
+        let (tell, stopped) = watch::channel(false);
+        let runtime = Builder::new_current_thread().enable_time().build().expect("a runtime");
+        runtime.block_on(watch_for_stop(Arc::new(|| false), is_barred, tell));
+        assert!(*stopped.borrow(), "it is told");
+        looks.load(Ordering::Relaxed)
+    }
+
+    #[test]
+    fn a_program_ends_with_the_first_look_that_finds_it_withdrawn_and_not_before() {
+        assert_eq!([0, 1].map(looks_until_stopped), [1, 2]);
+    }
 
     #[test]
     fn each_grant_more_is_seen_and_one_less_is_not() {
@@ -318,17 +369,19 @@ mod tests {
             temporary_files: Some(Bytes::new(2)),
             gpu: true,
             network: true,
+            openers: ["a card".to_owned()].into(),
             unprotected: true,
         };
         let none = Grants::default();
         assert!(!grants_more(&some, &some));
         assert!(!grants_more(&none, &some));
         for less in [
-            Grants { memory: Some(Bytes::new(1)), ..some },
-            Grants { temporary_files: None, ..some },
-            Grants { gpu: false, ..some },
-            Grants { network: false, ..some },
-            Grants { unprotected: false, ..some },
+            Grants { memory: Some(Bytes::new(1)), ..some.clone() },
+            Grants { temporary_files: None, ..some.clone() },
+            Grants { gpu: false, ..some.clone() },
+            Grants { network: false, ..some.clone() },
+            Grants { openers: BTreeSet::new(), ..some.clone() },
+            Grants { unprotected: false, ..some.clone() },
         ] {
             assert!(grants_more(&some, &less), "{less:?}");
         }

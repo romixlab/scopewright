@@ -15,8 +15,9 @@ use std::collections::BTreeSet;
 use std::sync::Arc;
 use sw_api_types::eventfull_core::TypedItemOwned;
 use sw_api_types::{RunId, SessionTime, TapeRun, TrackId};
-use sw_capture::{Capture, CaptureError, Captures, ClockKey, RunPlace, TickSpan};
+use sw_capture::{Capture, CaptureError, Captures, ClockKey, TickSpan};
 use sw_items::tape::{FILE_NAME_MAX, FileDate};
+use sw_session_clock::RunPlace;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 

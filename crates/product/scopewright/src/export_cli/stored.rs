@@ -14,10 +14,11 @@ use sw_api::sw_api_types::{RunId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_api::sw_exports_api::{
     ExportKind, ExportRefused, ExportWhatOwned, FramesExportOwned, ItemsExport, LevelsExportOwned, SeriesExportOwned, SpectrogramExport,
 };
-use sw_capture::{Captures, SessionClock, Tick};
+use sw_capture::{Captures, Tick};
 use sw_export::{Chosen, ExportError, Layers, Modules, OpenError, Origin, Pace, Progress, Ready, WriteError};
 use sw_project_reader::{Project, Run};
 use sw_session::Tapes;
+use sw_session_clock::SessionClock;
 use sw_settings::ExportsSettings;
 use vc_ui::{Exit, ExitError};
 use ww_api::prelude::MaxLen;

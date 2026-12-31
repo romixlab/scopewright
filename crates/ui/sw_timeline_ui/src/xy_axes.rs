@@ -1,13 +1,13 @@
 //! The axes of an XY view that a person or an agent put fields on (TL-383): which show one, how it goes back to its channel, and
 //! where a field that is dragged is dropped.
 
-use crate::xy_fields::{Shows, label, on_axes};
 use egui::{Rect, Ui};
 use std::borrow::Cow;
 use sw_api::sw_session_api::XyAxis;
 use sw_api_types::{SessionId, TrackPair};
 use sw_capture::Captures;
 use sw_commands::Commands;
+use sw_field_views_ui::{Shows, label, on_axes};
 use sw_panels::Api;
 use sw_panels::field::{self, ON_AXES, Put, Puts, offer};
 use ve_theme::ActionButton;

@@ -50,6 +50,7 @@ mod last_run;
 mod layouts;
 mod link_chip;
 mod log;
+mod module_menu;
 mod notices;
 mod onto;
 mod open;

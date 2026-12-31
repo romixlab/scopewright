@@ -2,7 +2,7 @@
 
 use crate::inputs::{Inputs, Progress};
 use crate::lines::{Lines, Wire, WireError, check_wires};
-use crate::outputs::Outputs;
+use crate::outputs::{Break, Outputs};
 use crate::rate::{self, Counts};
 use crate::running::{Host, Running};
 use core::fmt;
@@ -179,6 +179,25 @@ pub struct Stepped {
     pub refused: Count<Item, u64>,
 }
 
+/// What a decoder was fed, as its outputs need to know it.
+enum Fed {
+    Item {
+        /// Past its last tick.
+        ended: i64,
+    },
+    Gap,
+}
+
+impl Fed {
+    fn of(work: &WorkOwned) -> Self {
+        match work {
+            WorkOwned::Item { start, end, .. } => Self::Item { ended: end.get().max(start.get().saturating_add(1)) },
+            // work this app does not know is not fed, so it is missing
+            WorkOwned::Gap { .. } | WorkOwned::Unknown(_) => Self::Gap,
+        }
+    }
+}
+
 /// What a decoder is fed from.
 enum Feed {
     Items(Inputs),
@@ -227,6 +246,8 @@ pub struct Pass {
     counts: Option<Arc<Counts>>,
     /// What bounds its outputs.
     pay: Option<Pay>,
+    /// Past the last tick of the items fed.
+    fed_to: Option<i64>,
 }
 
 impl fmt::Debug for Pass {
@@ -262,6 +283,7 @@ impl Pass {
             refused: Count::new(0),
             counts: None,
             pay: None,
+            fed_to: None,
         })
     }
 
@@ -294,7 +316,10 @@ impl Pass {
         if fed && let Some(mut running) = self.running.take() {
             let feeds = counting.as_mut().map(|counting| counting.feeds(&batch));
             while !batch.is_empty() {
+                let mut spans: Vec<Fed> = batch.iter().map(Fed::of).collect();
                 let part = rate::inside(counting.as_ref(), || running.feed(batch)).map_err(|error| self.keep(error))?;
+                spans.truncate(spans.len().saturating_sub(part.rest.len()));
+                self.break_off(&spans, part.step.refused);
                 self.write(&part.step)?;
                 batch = part.rest;
             }
@@ -337,6 +362,26 @@ impl Pass {
             _ => Ok(()),
         };
         written.err().unwrap_or(error)
+    }
+
+    /// Tells the outputs where the input broke off, once `fed` was fed: at a gap, and behind each item when some were
+    /// `refused`, as nobody says which.
+    fn break_off(&mut self, fed: &[Fed], refused: Count<Item, u64>) {
+        let mut breaks = Vec::new();
+        for fed in fed {
+            if let Fed::Item { ended } = fed {
+                self.fed_to = Some(self.fed_to.map_or(*ended, |before| before.max(*ended)));
+            }
+            let is_break = matches!(fed, Fed::Gap) || refused.get() > 0;
+            if let Some(from) = self.fed_to.filter(|_| is_break) {
+                breaks.push(Break { from, to: None });
+            }
+        }
+        if let Feed::Lines(lines) = &mut self.inputs {
+            // the items of lines are batches of changes, whose spans say nothing of a gap
+            breaks = lines.take_breaks();
+        }
+        self.outputs.break_off(&breaks);
     }
 
     fn write(&mut self, step: &StepOwned) -> Result<(), DecodeError> {

@@ -52,6 +52,8 @@ sw_plot_curves = { workspace = true }
 sw_chart_board = { workspace = true }
 # the settings a project may set
 sw_settings = { workspace = true }
+# the entries of modules in the menu of a table
+sw_module_menus = { workspace = true }
 # the modules in use, whose steps the menu of a table lists
 sw_modules = { workspace = true }
 # the menu of the steps in use, and the name of one
@@ -71,6 +73,8 @@ ww_api = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time", "counting"] }
 
 [dev-dependencies]
+# made modules with entries for the menus (DATA-25)
+sw_module_menus = { workspace = true, features = ["test-support"] }
 eventfull_dataset = { workspace = true, features = ["fakes"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 futures-lite = { workspace = true }

@@ -1,0 +1,16 @@
+[package]
+name = "sw_filter"
+description = "The core of every filter of items: tests of the named fields of an item, joined by and, or, not, answered in one walk over it"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+ww_si = { workspace = true, features = ["counting", "information"] }
+
+[lints]
+workspace = true

@@ -3,7 +3,7 @@
 
 use crate::comments::Sending;
 use crate::facts::Facts;
-use crate::head::Heads;
+use crate::head::{Heads, OnHeads};
 use crate::lane_folds::LaneFolds;
 use crate::lead::Stand;
 use crate::logic_rows::LogicRows;
@@ -82,7 +82,7 @@ pub(crate) struct Drawn {
     /// [Commands::looks_revision] as of the decoders the timeline has.
     looks: u64,
     /// The lanes that a value of any type splits into (TL-381).
-    pub(crate) splits: crate::split::Splits,
+    pub(crate) splits: sw_field_views_ui::Splits,
     /// Draws the window again when a look answered (SCR-12), or the lanes of a track were chosen (TL-381).
     _answers: sw_commands::Listening,
     /// The lanes given a state in the last frame.
@@ -93,6 +93,9 @@ pub(crate) struct Drawn {
     pub(crate) marks: crate::marks::Marks,
     /// The names of the rows of its digital lanes, and where their captures triggered (LA-4).
     pub(crate) rows: LogicRows,
+    /// The filters of the lanes (TL-380).
+    #[cfg(not(target_arch = "wasm32"))]
+    pub(crate) filters: crate::lane_filters::LaneFilters,
     /// The connection the menu of its lane is about (NET-6).
     #[cfg(not(target_arch = "wasm32"))]
     connection: crate::packets::Meant,
@@ -169,7 +172,7 @@ impl Drawn {
         let looks = commands.looks_revision();
         timeline.set_decoders(Arc::new(commands.lane_decoders()));
         let marks = crate::marks::Marks::default();
-        let splits = crate::split::Splits::new(commands);
+        let splits = sw_field_views_ui::Splits::new(commands);
         #[cfg(not(target_arch = "wasm32"))]
         let actions = actions.map(|rest| splits.on_lanes(commands.clone(), rest));
         #[cfg(not(target_arch = "wasm32"))]
@@ -177,6 +180,10 @@ impl Drawn {
         #[cfg(not(target_arch = "wasm32"))]
         let actions = actions.map(|rest| crate::packets::on_lanes(connection.clone(), captures.clone(), rest));
         let rows = LogicRows::default();
+        #[cfg(not(target_arch = "wasm32"))]
+        let filters = crate::lane_filters::LaneFilters::new(commands, woken(window));
+        #[cfg(not(target_arch = "wasm32"))]
+        let actions = Some(filters.on_lanes(commands.clone(), actions));
         timeline.set_lane_actions(Some(rows.on_lanes(marks.on_lanes(actions))));
         timeline.set_selection_actions(spans);
         timeline.set_lane_notes(Some(splits.noted(notes::lane_notes(Arc::clone(captures.store()), commands.clone()))));
@@ -218,6 +225,8 @@ impl Drawn {
             lead: crate::lead::Lead::default(),
             marks,
             rows,
+            #[cfg(not(target_arch = "wasm32"))]
+            filters,
             #[cfg(not(target_arch = "wasm32"))]
             connection,
             own: crate::selected::Own::default(),
@@ -286,13 +295,7 @@ impl Drawn {
         (commands, heads): (&Commands, &Heads),
     ) -> Result<(Chosen, egui::Rect), String> {
         let drawing = linked::draws(ui.ctx(), self.view.clock().key());
-        self.timeline.set_project_colours(Some(project_colours(ui, commands)));
-        self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
-        self.timeline.set_least_level_span(crate::levels::least(ui.ctx()));
-        self.lane_folds.follow(ui.ctx(), &mut self.layout);
-        self.marks.follow(&self.captures, &mut self.timeline);
-        self.follow_looks(ui, commands);
-        self.splits.take(commands, &mut self.layout);
+        self.follow_changes(ui, commands);
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), (now, playback))?;
         self.follow(now, playback)?;
@@ -324,17 +327,18 @@ impl Drawn {
             narrow_ruler: NarrowRuler::AsSet,
         };
         let lanes = self.lanes.as_mut().map(|l| l as &mut dyn eventfull_timeline::surface::SurfaceProvider);
-        let mut switched = None;
-        let mut named = |track: LaneTrack, ui: &mut egui::Ui| {
-            if let Some(chosen) = heads.show(track, ui) {
-                switched = Some(chosen);
-            }
+        let mut on_heads = OnHeads {
+            heads,
+            #[cfg(not(target_arch = "wasm32"))]
+            filters: &self.filters,
+            clicked: None,
         };
-        let named = (!heads.no_switch()).then_some(&mut named as &mut dyn HeadExtras);
+        let named = (!on_heads.is_empty()).then_some(&mut on_heads as &mut dyn HeadExtras);
         let response = self
             .timeline
             .show_with(ui, rect, &theme, &mut self.view, &mut self.layout, &frame, lanes, named)
             .map_err(|e| e.to_string())?;
+        let clicked = on_heads.clicked;
         ui.advance_cursor_after_rect(rect);
         self.seat(ui, rect);
         let [lanes_area, ruler] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
@@ -351,13 +355,30 @@ impl Drawn {
         self.tell_drawn(now.at, commands);
         let picked = crate::selected::follow(ui, commands, self, response.selection_action);
         let session = crate::marks::Session { commands, captures: &self.captures };
-        let on_lane = response.lane_action.or(switched);
+        let on_lane = response.lane_action.or(clicked);
         #[cfg(not(target_arch = "wasm32"))]
         let on_lane = on_lane.or_else(|| crate::packets::of_lane(picked.as_deref()));
+        #[cfg(not(target_arch = "wasm32"))]
+        let on_lane = self.filters.chosen(ui.ctx(), (commands, &mut self.timeline, &mut self.view), on_lane);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.filters.show(ui, commands, (&self.timeline, self.lanes_area));
         let (picked, on_lane) = self.marks.chosen(ui.ctx(), (session, &self.view), (picked, on_lane));
         let on_lane = self.rows.chosen(ui.ctx(), on_lane);
         let spanned = picked.and_then(|id| Some((id, self.view.selection().range()?)));
         Ok(((on_lane, response.unsaved, spanned), self.lanes_area))
+    }
+
+    /// Has the lanes follow what changed since the last frame: their colours and levels, folds, marks, looks, splits and filters.
+    fn follow_changes(&mut self, ui: &egui::Ui, commands: &Commands) {
+        self.timeline.set_project_colours(Some(project_colours(ui, commands)));
+        self.timeline.set_levels_default(crate::levels::given(ui.ctx()));
+        self.timeline.set_least_level_span(crate::levels::least(ui.ctx()));
+        self.lane_folds.follow(ui.ctx(), &mut self.layout);
+        self.marks.follow(&self.captures, &mut self.timeline);
+        self.follow_looks(ui, commands);
+        self.splits.take(commands, &mut self.layout);
+        #[cfg(not(target_arch = "wasm32"))]
+        self.filters.follow(ui.ctx(), commands, (&mut self.timeline, &self.view));
     }
 
     /// Tells the store that a frame begun at `begun` drew it, for the measure of how far its sources are behind (REC-26).

@@ -218,12 +218,21 @@ impl Walk<'_> {
 /// # Errors
 ///
 /// The store's.
-pub fn passes(filter: &Filter, (at, frame): (Tick, &Frame<'_>), walk: Option<&mut Walk<'_>>) -> Result<bool, StoreError> {
+pub fn passes(filter: &Filter, packet: (Tick, &Frame<'_>), walk: Option<&mut Walk<'_>>) -> Result<bool, StoreError> {
+    Ok(judge(filter, packet, walk)? == Some(true))
+}
+
+/// As [passes]; `None` where a part of `filter` that another language works out gives no answer for the packet.
+///
+/// # Errors
+///
+/// The store's.
+pub fn judge(filter: &Filter, (at, frame): (Tick, &Frame<'_>), walk: Option<&mut Walk<'_>>) -> Result<Option<bool>, StoreError> {
     let streams = match walk {
         Some(walk) => walk.of(at, frame.number)?,
         None => &[],
     };
-    Ok(filter.passes(frame, streams))
+    Ok(filter.judge(frame, streams))
 }
 
 /// The packet and the connection that the header `item` of `protocol` names; `None` for one of no connection.

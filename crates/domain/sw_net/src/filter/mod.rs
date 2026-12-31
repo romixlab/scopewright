@@ -17,83 +17,29 @@
 //! A field that a packet does not have passes no comparison, not even `!=`; `not tcp.port == 80` does pass a packet without
 //! TCP. A name several fields share, as `udp.port`, passes `!=` where none of them is equal, and any other comparison where
 //! one of them passes it.
+//!
+//! The tests are those of [sw_filter], shared with every other track of items: this reads the grammar of packets, and gives
+//! the names and the values of one.
 
-mod check;
 mod parse;
-mod value;
 
 use crate::fields::{TCP_STREAM, UDP_STREAM};
 use crate::streams::Stream;
 use crate::{frame_fields, input};
-use check::{Check, Found};
-use sw_dissect::{Sink as _, Value, dissect};
+use sw_dissect::{DISSECTORS, Dissector, Field, Place, Sink, ValueKind, dissect};
+use sw_filter::{Found, Kind, Named, Names, Value};
 use sw_net_items::{FlowProtocol, Frame};
-use ww_si::units::Item;
-use ww_si::{Bytes, Index};
 
-/// Why a text is no filter that runs.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub enum FilterError {
-    /// It is no filter.
-    Wrong {
-        /// Where, in bytes from its first.
-        at: Bytes<u32>,
-        /// Why, in a sentence.
-        why: String,
-    },
-    /// It is one, but this version cannot run a part of it.
-    NotYet {
-        /// Where, in bytes from its first.
-        at: Bytes<u32>,
-        /// Which part.
-        what: &'static str,
-    },
-}
+pub use sw_filter::FilterError;
 
-impl core::fmt::Display for FilterError {
-    fn fmt(&self, f: &mut core::fmt::Formatter<'_>) -> core::fmt::Result {
-        match self {
-            Self::Wrong { at, why } => write!(f, "no filter, at byte {}: {why}", at.get()),
-            Self::NotYet { at, what } => write!(f, "this version does not filter by {what} yet, at byte {}", at.get()),
-        }
-    }
-}
+const _: () = assert!(sw_filter::TEXT_MAX == sw_net_api::PACKET_FILTER_MAX, "packets take as long a filter as other items");
 
-impl core::error::Error for FilterError {}
+/// The layer every packet has.
+const FRAME: &str = "frame";
 
 /// A display filter.
 #[derive(Debug, Clone, Default, PartialEq, Eq)]
-pub struct Filter {
-    /// What a packet has to be; none passes every packet.
-    test: Option<Test>,
-    /// What the test asks of single names, all answered by one walk over a frame.
-    checks: Vec<Check>,
-}
-
-/// What a packet has to be. The parser limits how deep one lies in another.
-#[derive(Debug, Clone, PartialEq, Eq)]
-enum Test {
-    /// It passes this one of the filter's checks.
-    Passes(Index<Item, u16>),
-    /// It does not pass this.
-    Not(Box<Test>),
-    /// It passes each of these.
-    All(Vec<Test>),
-    /// It passes at least one of these.
-    Any(Vec<Test>),
-}
-
-impl Test {
-    /// Whether the packet that `found` is of passes.
-    fn holds(&self, found: &Found<'_>) -> bool {
-        match self {
-            Self::Passes(nth) => found.passes(*nth),
-            Self::Not(test) => !test.holds(found),
-            Self::All(tests) => tests.iter().all(|test| test.holds(found)),
-            Self::Any(tests) => tests.iter().any(|test| test.holds(found)),
-        }
-    }
-}
+pub struct Filter(sw_filter::Filter);
 
 impl Filter {
     /// Reads the filter `text`; an empty one passes every packet.
@@ -102,23 +48,29 @@ impl Filter {
     ///
     /// What is wrong with it, and where.
     pub fn parse(text: &str) -> Result<Self, FilterError> {
-        parse::filter(text)
+        parse::filter(text).map(Self)
     }
 
     /// Whether it asks for the connection of a packet, so that [Self::passes] needs the packet's.
     pub fn asks_streams(&self) -> bool {
-        self.checks
-            .iter()
-            .any(|check| [&TCP_STREAM, &UDP_STREAM].iter().any(|field| field.is_called(&check.name)))
+        self.0.names().any(|name| [&TCP_STREAM, &UDP_STREAM].iter().any(|field| field.is_called(name)))
     }
 
     /// Whether `frame` passes, a packet of the connections `streams`: a filter that does not [ask](Self::asks_streams)
     /// for them takes none.
     pub fn passes(&self, frame: &Frame<'_>, streams: &[Stream]) -> bool {
-        let Some(test) = &self.test else { return true };
-        let mut found = Found::new(&self.checks);
+        self.judge(frame, streams) == Some(true)
+    }
+
+    /// Whether `frame` [passes](Self::passes); `None` where a part that another language works out gives no answer for it.
+    pub fn judge(&self, frame: &Frame<'_>, streams: &[Stream]) -> Option<bool> {
+        if self.0.is_empty() {
+            return Some(true);
+        }
+        let mut told = Told(self.0.found());
+        told.0.layer(FRAME);
         for (field, value) in frame_fields(frame) {
-            found.field(field, 0..0, value);
+            told.tell(field, &value);
         }
         for stream in streams {
             let field = match stream.protocol {
@@ -126,9 +78,79 @@ impl Filter {
                 FlowProtocol::Udp => &UDP_STREAM,
                 FlowProtocol::Unknown(_) => continue,
             };
-            found.field(field, 0..0, Value::Number(stream.number.get().into()));
+            told.tell(field, &sw_dissect::Value::Number(stream.number.get().into()));
         }
-        dissect(input(frame), &mut found);
-        test.holds(&found)
+        dissect(input(frame), &mut told);
+        self.0.judge(&told.0)
+    }
+
+    /// Whether another language works out a part of it, which takes far longer.
+    pub const fn is_slow(&self) -> bool {
+        self.0.is_slow()
+    }
+}
+
+/// A filter another language made of the names of [PacketNames].
+impl From<sw_filter::Filter> for Filter {
+    fn from(filter: sw_filter::Filter) -> Self {
+        Self(filter)
+    }
+}
+
+/// The layers and the fields a packet can have.
+#[derive(Debug, Clone, Copy)]
+pub struct PacketNames;
+
+impl Names for PacketNames {
+    fn find(&self, name: &str) -> Option<Named> {
+        let field = crate::fields::all().find(|field| field.is_called(name));
+        let is_layer = || name == FRAME || DISSECTORS.iter().any(|dissector| dissector.name == name);
+        field.map(|field| Named::Field(kind_of(field.kind))).or_else(|| is_layer().then_some(Named::Layer))
+    }
+}
+
+/// What the language compares a field of `kind` as.
+const fn kind_of(kind: ValueKind) -> Kind {
+    match kind {
+        ValueKind::Number | ValueKind::Hex => Kind::Natural,
+        ValueKind::Signed => Kind::Whole,
+        ValueKind::Flag => Kind::Flag,
+        ValueKind::Mac => Kind::Mac,
+        ValueKind::Ipv4 => Kind::Ipv4,
+        ValueKind::Ipv6 => Kind::Ipv6,
+        ValueKind::Bytes => Kind::Bytes,
+        ValueKind::Text => Kind::Text,
+        ValueKind::Group => Kind::Group,
+    }
+}
+
+/// What the filter was told of a frame: the listener of the one walk over it.
+struct Told<'f>(Found<'f>);
+
+impl Told<'_> {
+    /// The frame has `field` of `value`.
+    fn tell(&mut self, field: &Field, value: &sw_dissect::Value<'_>) {
+        let value = match value {
+            sw_dissect::Value::Number(number) => Value::Whole((*number).into()),
+            sw_dissect::Value::Signed(number) => Value::Whole((*number).into()),
+            sw_dissect::Value::Flag(set) => Value::Flag(*set),
+            sw_dissect::Value::Mac(address) => Value::Bytes(&address.0),
+            sw_dissect::Value::Ipv4(address) => Value::Bytes(&address.0),
+            sw_dissect::Value::Ipv6(address) => Value::Bytes(&address.0),
+            sw_dissect::Value::Bytes(bytes) => Value::Bytes(bytes),
+            sw_dissect::Value::Text(text) => Value::Text(text),
+            sw_dissect::Value::Group => Value::Group,
+        };
+        self.0.field(|name| field.is_called(name), &value);
+    }
+}
+
+impl Sink for Told<'_> {
+    fn enter(&mut self, dissector: &'static Dissector, _: usize) {
+        self.0.layer(dissector.name);
+    }
+
+    fn field(&mut self, field: &'static Field, _: Place, value: sw_dissect::Value<'_>) {
+        self.tell(field, &value);
     }
 }

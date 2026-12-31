@@ -16,11 +16,15 @@ impl VlanTag {
     pub fn read(told: &[u8]) -> Option<Self> {
         let number = |at: usize| told.get(at..)?.first_chunk().copied().map(u16::from_ne_bytes);
         let marks = u32::from_ne_bytes(*told.first_chunk()?);
+        // behind the marks, two lengths and two offsets: the tag's number, then its kind
+        Self::of(marks, number(16)?, number(18)?)
+    }
+
+    /// The tag with this number and `kind`, where the `marks` of the packet say that it had one.
+    pub(crate) fn of(marks: u32, tag: u16, kind: u16) -> Option<Self> {
         if marks & HAS_TAG == 0 {
             return None;
         }
-        // behind the marks, two lengths and two offsets: the tag's number, then its kind
-        let (tag, kind) = (number(16)?, number(18)?);
         let kind = if marks & HAS_KIND == 0 { USUAL_KIND } else { kind };
         let ([a, b], [c, d]) = (kind.to_be_bytes(), tag.to_be_bytes());
         Some(Self([a, b, c, d]))

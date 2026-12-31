@@ -48,6 +48,8 @@ eventfull_table_program = { workspace = true }
 sw_program_testkit = { workspace = true }
 
 [dev-dependencies]
+# made modules with entries for the menus (DATA-25)
+sw_module_entries = { workspace = true, features = ["test-support"] }
 # an import that did not end, and the readers served over pipes as the worker serves them
 eventfull_feed_store = { workspace = true }
 eventfull_table_program = { workspace = true }
@@ -86,6 +88,7 @@ sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_areas_api = { workspace = true, features = ["local"] }
 sw_capture = { workspace = true }
+sw_project_file = { workspace = true }
 sw_delay = { workspace = true }
 sw_capture_api = { workspace = true, features = ["local"] }
 sw_commands = { workspace = true, features = ["test-support"] }
@@ -115,6 +118,7 @@ sw_can = { workspace = true }
 sw_fake_can_bus = { workspace = true }
 # an analyzer, its lanes and the SPI on them (LA-1, SPI-1)
 sw_fake_logic = { workspace = true }
+sw_decode_bq769x2 = { workspace = true }
 sw_decode_i2c_lines = { workspace = true }
 sw_decode_spi = { workspace = true }
 sw_decode_uart_lines = { workspace = true }

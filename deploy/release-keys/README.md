@@ -15,7 +15,8 @@ of the first two (PLAT-50).
 
 The first two also count for module programs (DATA-23): a program with a signature of one of them starts in the app without a
 question. `just module-sign PROGRAM` makes one. Such a signature is made over a text that begins with its purpose, so it counts for
-no release, and that of a release for no module. After a leaked key, a build that no longer embeds it trusts none of its modules.
+no release, and that of a release for no module. They count for the list of withdrawn module programs too
+(`deploy/withdrawn-modules`), whose text begins with a purpose of its own. After a leaked key, a build that no longer embeds it trusts none of its modules.
 
 ## The PC that signs releases runs no nightly
 

@@ -10,20 +10,21 @@
 
 mod added;
 mod changed;
+mod inputs;
 mod shared;
 
 use self::added::counting;
 use self::changed::{Next, take_text};
 pub(super) use self::shared::Shared;
 use crate::attached::{Decoders, Made, role};
+use crate::chain::Origin;
 use crate::host::SessionHost;
-use crate::logged;
 use crate::scripted::Script;
 use futures_channel::oneshot;
 use std::sync::{Arc, Weak};
 use sw_api_types::{ActorId, RunId, SessionTime};
 use sw_capture::{Captures, TrackId};
-use sw_decode::{DecodeError, Halt, Pass, Recipe, Source, Stepped, Why, find_inputs, items_held, ports_for};
+use sw_decode::{DecodeError, Halt, Pass, Recipe, Source, Stepped, Why};
 use sw_jobs::{Busy, Ended, Stop};
 use sw_session_api::{AttachmentId, ChangeKind, JOB_PHASE_MAX, JobId};
 use sw_session_host::calls::cut;
@@ -49,6 +50,8 @@ pub(super) struct Plan {
     pub(super) recipe: Recipe,
     /// One for each input.
     pub(super) sources: Vec<Source>,
+    /// Where the runs of these come from.
+    pub(super) origin: Origin,
     pub(super) actor: ActorId,
     /// The script the decoder is written as, when it is one.
     pub(super) script: Option<Arc<Script>>,
@@ -92,6 +95,8 @@ enum How {
     Cancelled,
     /// The text of the script changed.
     Changed,
+    /// The decoder before it dropped the run, as it decodes anew or is detached.
+    Withdrawn,
     /// The project moved to another store.
     Moved,
     /// The decoder is detached, or the session is gone.
@@ -113,14 +118,8 @@ pub(super) struct Following {
     unsettled: Vec<JobId>,
     /// The project may hold what the same decoder made before the project was opened, not yet decoded again.
     may_have_left: bool,
-}
-
-/// The store of `session` and the runs of its tapes, by their starts.
-pub(super) fn runs(session: &dyn SessionHost) -> (Captures, Vec<RunId>) {
-    let tapes = session.tapes();
-    let mut runs: Vec<_> = tapes.list().iter().flat_map(|tape| tape.runs()).map(|run| (run.start(), run.id())).collect();
-    runs.sort_by_key(|(start, _)| start.raw());
-    (tapes.captures().clone(), runs.into_iter().map(|(_, run)| run).collect())
+    /// The decoder it reads from is gone, which was told.
+    is_orphan: bool,
 }
 
 impl Following {
@@ -135,6 +134,7 @@ impl Following {
             stale: Vec::new(),
             untold: None,
             unsettled: Vec::new(),
+            is_orphan: false,
         }
     }
 
@@ -142,48 +142,9 @@ impl Following {
         &self.plan
     }
 
-    /// The first run not decoded yet, its job started; `None` when there is none.
-    ///
-    /// # Errors
-    ///
-    /// [Busy] when every job of the session runs.
-    pub(super) fn next_turn(&self, session: &dyn SessionHost) -> Result<Option<Turn>, Busy> {
-        let (captures, runs) = runs(session);
-        let known = |run: &RunId| self.decoded.iter().any(|decoded| decoded.input == *run);
-        for run in runs.into_iter().filter(|run| !known(run)) {
-            let ports = ports_for(&self.plan.recipe.kind.about, self.plan.sources.len());
-            let inputs = (&*ports, self.plan.sources.as_slice());
-            // a run that does not read, or holds other items under that name, is not one to decode
-            let Ok(Some(tracks)) = find_inputs(&captures, run, inputs) else {
-                continue;
-            };
-            let (job, stop) = session.work().jobs().start(COMMAND, self.plan.actor, &self.phase("reading"))?;
-            return Ok(Some(Turn { captures, run, tracks, job, stop }));
-        }
-        Ok(None)
-    }
-
     /// `doing` as the phase of a job, led by the attachment's name.
     fn phase(&self, doing: &str) -> String {
         cut(&format!("{}: {doing}", role(self.plan.id)), JOB_PHASE_MAX).to_owned()
-    }
-
-    /// Forgets the runs decoded that got more since, or are on no tape any more, and drops what was made of them.
-    fn forget_changed(&mut self, session: &dyn SessionHost) {
-        let (captures, runs) = runs(session);
-        let stores = session.store();
-        let moved = core::mem::replace(&mut self.stores, stores) != stores;
-        for old in self.decoded.extract_if(.., |old| moved || !runs.contains(&old.input) || has_more(&captures, old)) {
-            // in another store the run may never have come along
-            if let Err(error) = drop_output(&captures, &old)
-                && !moved
-            {
-                logged::project_failed("cleared of a decoded track", &error);
-            }
-        }
-        if moved {
-            self.drop_stale(&captures, |_| true);
-        }
     }
 
     /// Decodes the run of `turn` until it ends, or the decoder is to stop.
@@ -198,6 +159,7 @@ impl Following {
         let (how, pass) = match self.begin(&turn).await {
             Ok(pass) => {
                 decoded.output = Some(pass.run());
+                self.publish(decoded.output);
                 self.replace(&turn).await;
                 self.steps((&turn, pass), &mut decoded, stopped).await
             }
@@ -210,11 +172,18 @@ impl Following {
         let how = self.end((&turn, how), pass, &mut decoded, stopped).await;
         if matches!(how, How::Done) {
             self.drop_left(&turn, &decoded).await;
+        } else if matches!(how, How::Withdrawn) {
+            // it decodes again what the one before makes anew: nobody ended this
+            if let Some(session) = self.session.upgrade() {
+                session.work().jobs().forget(turn.job);
+                session.note(ChangeKind::Jobs);
+            }
         } else {
             self.unsettled.push(turn.job);
             self.plan.shared.set_settled(false);
         }
         self.decoded.push(decoded);
+        self.publish(None);
         how
     }
 
@@ -235,7 +204,7 @@ impl Following {
         });
         match begun.await {
             Ok(Ok(pass)) => Ok(pass),
-            Ok(Err(error)) => Err(How::Failed(error.to_string())),
+            Ok(Err(error)) => Err(self.stop_of(&*session, turn).unwrap_or_else(|| How::Failed(error.to_string()))),
             Err(error) => Err(How::Failed(error.to_string())),
         }
     }
@@ -256,7 +225,7 @@ impl Following {
                 return (how, Some(pass));
             }
             // read before the step: a run that ended is then read to its end
-            let grows = turn.captures.store().is_written(turn.run) && session.tapes().grows(turn.run);
+            let grows = self.grows(&*session, turn);
             let now = grows.then(|| Nanos::new(session.clock().now().raw()));
             let stepped = match self.step((&session, turn), (pass, now), stopped).await {
                 Ok((back, stepped)) => {
@@ -349,6 +318,9 @@ impl Following {
         if self.plan.shared.halt.is_asked(Why::Changed) {
             return Some(How::Changed);
         }
+        if self.is_withdrawn(session, turn.run) {
+            return Some(How::Withdrawn);
+        }
         turn.stop.asked().then_some(How::Cancelled)
     }
 
@@ -383,7 +355,7 @@ impl Following {
         let ended = match &how {
             How::Done => Ended::Done,
             How::Failed(error) => Ended::Failed(error),
-            How::Cancelled | How::Changed | How::Moved | How::Over => Ended::Cancelled,
+            How::Cancelled | How::Changed | How::Withdrawn | How::Moved | How::Over => Ended::Cancelled,
         };
         session.work().jobs().end(turn.job, ended);
         session.note(ChangeKind::Jobs);
@@ -427,7 +399,8 @@ async fn decode_all(mut following: Following, mut turn: Option<Turn>, stopped: &
     let mut rests = false;
     while !is_over(stopped) {
         if let Some(turn) = turn.take() {
-            rests = matches!(following.decode(turn, stopped).await, How::Cancelled);
+            let how = following.decode(turn, stopped).await;
+            rests = matches!(how, How::Cancelled);
             continue;
         }
         let Some(session) = following.session.upgrade().filter(|session| !is_left(&**session)) else {
@@ -441,10 +414,13 @@ async fn decode_all(mut following: Following, mut turn: Option<Turn>, stopped: &
                 break;
             }
             following.forget_jobs(&*session);
+            following.is_orphan = false;
             rests = matches!(next, Next::Rests);
             session.note(ChangeKind::Sources);
         }
         following.tell(&*session);
+        // a job cancelled keeps what it made, but not what was made of items that are gone
+        rests &= !following.is_outdated(&*session);
         if !rests {
             (following, turn) = look(following, &session).await?;
         }
@@ -466,10 +442,11 @@ async fn close(following: Following) -> Result<(), String> {
     dropped.unwrap_or_else(|error| Err(error.to_string()))
 }
 
-/// Looks at the tapes of `session` for the next run to decode.
+/// Looks at the inputs in `session` for the next run to decode.
 async fn look(mut following: Following, session: &Arc<dyn SessionHost>) -> Result<(Following, Option<Turn>), String> {
     let held = Arc::clone(session);
     let looked = blocking(&**session.tasks(), TASK, move || {
+        following.note_source(&*held);
         following.forget_changed(&*held);
         let next = match following.next_turn(&*held) {
             Ok(Some(turn)) => Some(turn),
@@ -527,12 +504,6 @@ async fn wait(session: Arc<dyn SessionHost>, stopped: &mut oneshot::Receiver<()>
         stopped.await.ok();
     };
     futures_lite::future::or(told, slept).await;
-}
-
-/// Whether the run of `old`, still written, holds more than was read of it.
-fn has_more(captures: &Captures, old: &Decoded) -> bool {
-    let held = items_held(captures, old.input, &old.tracks);
-    old.read.is_some_and(|read| matches!(held, Ok(Some(held)) if held > read))
 }
 
 /// Drops the run of what was made of `decoded`.

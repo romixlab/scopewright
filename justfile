@@ -191,6 +191,49 @@ module-sign program target=(os() + "-" + arch()):
     minisign -V -m "$work/text" -x "$work/signature" -p deploy/release-keys/release.pub
     cp "$work/signature" "$program.minisig"
 
+# The list names each program by the hash of its files, with REASON and today's date, and has the next number (DATA-23). It is
+# written with its signature to deploy/withdrawn-modules, whose README has the steps after it. The key comes as for module-sign.
+# It refuses on a PC that runs nightlies.
+# Write and sign the list that withdraws the module PROGRAMS for REASON
+[unix]
+[positional-arguments]
+module-withdraw reason +programs:
+    #!/usr/bin/env bash
+    set -euo pipefail
+    deploy/check-signing-pc.sh
+    : "${SCOPEWRIGHT_RELEASE_KDBX:?names the KeePassXC database with the release key}"
+    for tool in minisign keepassxc-cli; do
+        command -v "$tool" > /dev/null || { echo "$tool is not installed" >&2; exit 1; }
+    done
+    list=deploy/withdrawn-modules/list.txt
+    keys=deploy/release-keys
+    # the next list keeps what the last one names, so the last one must be a signed one
+    if [[ -e $list || -e $list.minisig ]]; then
+        minisign -V -q -m "$list" -x "$list.minisig" -p "$keys/release.pub" ||
+            minisign -V -q -m "$list" -x "$list.minisig" -p "$keys/backup.pub" ||
+            { echo "the signature of $list does not fit: take both files from the last commit" >&2; exit 1; }
+    fi
+    work=$(mktemp -d)
+    trap 'rm -f "$work/list" "$work/signature"; rmdir "$work"' EXIT
+    cargo run --quiet --locked -p sw_programs --example withdrawn_modules -- "$list" "$(date -u +%F)" "$@" > "$work/list"
+    cat "$work/list"
+    minisign -S -m "$work/list" -x "$work/signature" -t "scopewright withdrawn modules" \
+        -s <(keepassxc-cli attachment-export --stdout "$SCOPEWRIGHT_RELEASE_KDBX" "Scopewright signing key" scopewright.key < /dev/tty)
+    minisign -V -m "$work/list" -x "$work/signature" -p "$keys/release.pub"
+    cp "$work/list" "$list"
+    cp "$work/signature" "$list.minisig"
+
+# Signs the manifest of CHANNEL, stable or beta, anew with the committed list in it, for the same release (DATA-23). It asks
+# before it publishes. FLAGS go to `ve-release attach`, such as `--dry-run`. It refuses on a PC that runs nightlies.
+# Send the list of withdrawn modules to everybody who follows CHANNEL
+withdrawn-send channel *flags: && (_withdrawn-send channel flags)
+    deploy/check-signing-pc.sh
+    git diff --quiet HEAD -- deploy/withdrawn-modules
+    git ls-files --error-unmatch deploy/withdrawn-modules/list.txt deploy/withdrawn-modules/list.txt.minisig
+
+_withdrawn-send channel flags: _release-tools
+    target/release-tools/bin/ve-release attach --app scopewright --repo romixlab/scopewright --channel {{ channel }} --keys deploy/release-keys --key-database-env SCOPEWRIGHT_RELEASE_KDBX --key-entry "Scopewright signing key" --key-attachment scopewright.key {{ flags }} withdrawn-modules=deploy/withdrawn-modules/list.txt withdrawn-modules.minisig=deploy/withdrawn-modules/list.txt.minisig
+
 # Bring this PC up to main: pull, install, check the version against HEAD
 deploy:
     test -z "$(git status --porcelain)" || { echo "local changes, refusing to deploy:"; git status --short; exit 1; }

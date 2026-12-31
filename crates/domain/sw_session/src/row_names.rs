@@ -1,12 +1,12 @@
 //! What the rows of digital lanes are called (LA-4): a user item of the project per row that was named. A name is an entry
 //! of the actor who gave it, and undoes like one.
 
-use crate::item::item;
-use crate::items::{Editor, ItemError, edit_call, new_item};
+use crate::items::{Editor, ItemError};
+use crate::one_each::{self, items_read};
 use crate::tapes::Tapes;
 use std::collections::BTreeMap;
-use sw_api_types::eventfull_core::{CallOwned, DeleteItem, EntryRef, ItemEditOwned, ProjectState, TypedItemOwned};
-use sw_api_types::{LookupError, TrackId};
+use sw_api_types::TrackId;
+use sw_api_types::eventfull_core::{EntryRef, ProjectState, TypedItemOwned};
 use sw_capture::Captures;
 use sw_items::row_name::{self, ROW_NAME_MAX, ROW_NAME_PATH, RowNameOwned};
 use ww_api::prelude::{MaxLen, SerializeShrinkWrapOwned as _};
@@ -34,44 +34,23 @@ impl Tapes {
         let row = RowNameOwned { track, channel, name };
         let value = row.to_ww_bytes_owned().map_err(ItemError::Encode)?;
         let payload = TypedItemOwned { ty: sw_items::type_ref_owned(ROW_NAME_PATH), value };
-        self.edit(by, |model, at| {
-            let mut had = items_of(&model.state, (track, channel));
-            match had.pop() {
-                None => new_item(at, Vec::new(), None, payload),
-                Some(id) => {
-                    let put = ItemEditOwned::Put(item(id, payload));
-                    edit_call(core::iter::once(put).chain(had.into_iter().map(deleted)).collect())
-                }
-            }
-        })
+        self.edit(by, |model, at| one_each::put(at, items_of(&model.state, (track, channel)), payload))
     }
 
     /// Takes the name given to the row `at` away, so that it has that of its capture again.
     ///
     /// # Errors
     ///
-    /// [LookupError::UnknownEntry] when it was given none, and whatever the store refuses the entry for.
+    /// [UnknownEntry](sw_api_types::LookupError::UnknownEntry) when it was given none, and whatever the store refuses
+    /// the entry for.
     pub fn unname_row(&mut self, by: Editor<'_>, at: RowAt) -> Result<EntryRef, ItemError> {
-        self.edit(by, |model, _at| -> Result<CallOwned, ItemError> {
-            let had = items_of(&model.state, at);
-            if had.is_empty() {
-                return Err(ItemError::Lookup(LookupError::UnknownEntry));
-            }
-            edit_call(had.into_iter().map(deleted).collect())
-        })
+        self.edit(by, |model, _at| one_each::clear(items_of(&model.state, at)))
     }
-}
-
-fn deleted(id: EntryRef) -> ItemEditOwned {
-    ItemEditOwned::Delete(DeleteItem { id })
 }
 
 /// The names the project of `state` holds with their items, the oldest first.
 fn names(state: &ProjectState) -> impl Iterator<Item = (EntryRef, RowNameOwned)> {
-    state.items.iter().filter_map(|(id, item)| {
-        let TypedItemOwned { ty, value } = &item.payload;
-        row_name::read(&ty.krate.crate_id, &ty.path, value).map(|row| (*id, row))
-    })
+    items_read(state, row_name::read)
 }
 
 /// The items that name the row `at`, the oldest first.
@@ -84,7 +63,7 @@ mod tests {
     use super::*;
     use crate::fixtures::{at, clock, doer};
     use std::path::Path;
-    use sw_api_types::ActorId;
+    use sw_api_types::{ActorId, LookupError};
 
     const ANNA: ActorId = ActorId(1);
     const AGENT: ActorId = ActorId(2);

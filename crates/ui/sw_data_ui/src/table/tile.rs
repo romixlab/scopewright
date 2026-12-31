@@ -3,6 +3,7 @@
 use super::RowsView;
 #[cfg(not(target_arch = "wasm32"))]
 use super::still::{Drawn, Still};
+use crate::controls::{self, Act, Fold, Group, Item, Level, Tool, picture};
 use crate::kind::{self, Chosen, KindView, Told};
 use crate::open::OpenTable;
 use crate::plot::PlotView;
@@ -10,14 +11,14 @@ use crate::plot::PlotView;
 use crate::plot::StillPlot;
 use crate::reading::Reader;
 use crate::steps_menu::{StepsMenu, StepsWish};
-use egui::{Ui, Vec2, vec2};
+use egui::{Context, Ui, Vec2, vec2};
 #[cfg(not(target_arch = "wasm32"))]
 use eventfull_dataset::Conditions;
 use eventfull_store::Store;
 use std::sync::{Arc, Weak};
 use sw_chart_tables::TableChart;
 use ve_theme::split::{Split, SplitState};
-use ve_theme::{ActionButton, Tokens, Tone};
+use ve_theme::{Tokens, Tone};
 
 /// The share of the plot before the person moves the split.
 const PLOT_SHARE: f32 = 0.55;
@@ -232,7 +233,7 @@ impl TableTile {
 
     /// A frame of the tile in the room `ui` has; never waits.
     pub fn ui(&mut self, ui: &mut Ui) {
-        self.folds(ui);
+        self.bar(ui);
         if let Some(unread) = &self.unread {
             let why = sw_panels::shown(&unread.why);
             let text = format!("The chart saved with this tile cannot be read: {why}. It is kept until another one is chosen.");
@@ -256,57 +257,99 @@ impl TableTile {
         }
     }
 
-    fn export_button(&mut self, ui: &mut Ui) {
-        let Some(is_asked) = &mut self.is_export_asked else { return };
-        let help = "Writes the table, what was found in it, or a picture of the plot to a file. It asks which, the format and where to.";
-        *is_asked |= ui.add(ActionButton::new("Export…", help).disabled_because(NO_EXPORT)).clicked();
-    }
-
-    /// The menu of the charts, the buttons that fold the plot, the rows and the inputs of a chart, and that of the export. The
-    /// plot or the rows always show.
-    fn folds(&mut self, ui: &mut Ui) {
-        let sides = [
-            (Folded::Plot, "the plot", "The rows are folded. Show them first: one of the two stays."),
-            (Folded::Rows, "the rows", "The plot is folded. Show it first: one of the two stays."),
-        ];
-        ui.horizontal_wrapped(|ui| {
-            let now = self.kind.as_ref().map(|kind| kind.chart().kind());
-            if let Some(chosen) = kind::menu(ui, now, self.table.source.columns()) {
-                self.choose(chosen);
+    /// The bar over the tile: the chart and what runs on the table, the groups of what is shown, the choice between the chart
+    /// and the rows, and the export.
+    fn bar(&mut self, ui: &mut Ui) {
+        let groups = self.groups(ui.ctx());
+        let mut chosen = None;
+        let clicked = controls::bar(ui, "table", &groups, &mut |ui, tool| match tool {
+            Tool::Kind => {
+                let now = self.kind.as_ref().map(|kind| kind.chart().kind());
+                chosen = kind::menu(ui, now, self.table.source.columns()).or(chosen);
             }
-            if let Some(steps) = &mut self.steps {
-                steps.ui(ui);
-            }
-            if let Some(kind) = &mut self.kind {
-                fold_inputs(ui, kind);
-            }
-            for (side, name, why_not) in sides {
-                let is_folded = self.folded == side;
-                let button = if is_folded {
-                    ActionButton::new(format!("Show {name}"), "Puts both in the tile again.")
-                } else {
-                    ActionButton::new(format!("Fold {name}"), "Gives the whole tile to the other.")
-                };
-                let off = (!is_folded && self.folded != Folded::Nothing).then_some(why_not);
-                if ui.add(button.disabled_because(off)).clicked() {
-                    self.folded = if is_folded { Folded::Nothing } else { side };
+            Tool::Steps => {
+                if let Some(steps) = &mut self.steps {
+                    steps.ui(ui, self.table.source.columns());
                 }
             }
-            self.export_button(ui);
+            tool => self.plot.tool_menu(ui, tool),
         });
+        if let Some(chosen) = chosen {
+            self.choose(chosen);
+        }
+        if let Some(tool) = clicked {
+            self.pick(ui.ctx(), tool);
+        }
+    }
+
+    fn groups(&self, ctx: &Context) -> Vec<Group> {
+        let now = self.kind.as_ref().map(|kind| kind.chart().kind());
+        let chart = Item::new((Tool::Kind, Act::Menu), picture::CHART, "Chart", kind::ABOUT).text(kind::title(now));
+        let does = "Opens the steps of every module in use, to run one on this table.";
+        let off = self
+            .steps
+            .is_none()
+            .then_some("steps run on the tables of a project. Open this one from the Data page.");
+        let steps = Item::new((Tool::Steps, Act::Menu), picture::STEPS, "Steps", does).text("Steps").off_because(off);
+        let off = (self.folded == Folded::Plot).then_some("the chart is folded. Show it first.");
+        let mut first = vec![chart, steps];
+        let of_chart = match &self.kind {
+            Some(kind) => {
+                first.push(kind.inputs_item().off_because(off));
+                kind.groups(ctx)
+            }
+            None => self.plot.groups(ctx),
+        };
+        let does = "Writes the table, what was found in it, or a picture of the plot to a file. It asks which, the format and where to.";
+        let none = self
+            .is_export_asked
+            .is_none()
+            .then_some("nothing exports it from here. Open the table from the Data page.");
+        let export = Item::new((Tool::Export, Act::Press), picture::EXPORT, "Export\u{2026}", does).text("Export\u{2026}");
+        let mut groups = vec![Group::new("chart", first)];
+        groups.extend(of_chart.into_iter().map(|group| group.off_because(off)));
+        groups.push(sides(self.folded));
+        groups.push(Group::new("export", vec![export.off_because(NO_EXPORT.or(none))]).at_end());
+        groups
+    }
+
+    /// Does what the button of `tool` says.
+    fn pick(&mut self, ctx: &Context, tool: Tool) {
+        match tool {
+            Tool::Both => self.folded = Folded::Nothing,
+            Tool::ChartAlone => self.folded = Folded::Rows,
+            Tool::RowsAlone => self.folded = Folded::Plot,
+            Tool::Export => {
+                if let Some(is_asked) = &mut self.is_export_asked {
+                    *is_asked = true;
+                }
+            }
+            tool => match &mut self.kind {
+                Some(kind) => kind.pick(ctx, tool),
+                None => self.plot.pick(ctx, tool),
+            },
+        }
     }
 }
 
-/// The button that folds the inputs of the chart `kind`.
-fn fold_inputs(ui: &mut Ui, kind: &mut KindView) {
-    let button = if kind.is_folded() {
-        ActionButton::new("Show the inputs", "Puts the columns, the settings and the values beside the chart again.")
-    } else {
-        ActionButton::new("Fold the inputs", "Gives their room to the chart.")
+/// The choice between the chart and the rows, `folded` what is left out now.
+fn sides(folded: Folded) -> Group {
+    let side = |(tool, folds), picture, name, does| Item::new((tool, Act::Choice(folded == folds)), picture, name, does);
+    let both = "Both in the tile. The line between them is dragged.";
+    let chart = "Folds the rows and gives the whole tile to the chart.";
+    let rows = "Folds the chart and gives the whole tile to the rows.";
+    let items = vec![
+        side((Tool::Both, Folded::Nothing), picture::BOTH, "Chart and rows", both),
+        side((Tool::ChartAlone, Folded::Rows), picture::CHART_ALONE, "Chart alone", chart),
+        side((Tool::RowsAlone, Folded::Plot), picture::ROWS_ALONE, "Rows alone", rows),
+    ];
+    let fold = Fold {
+        name: "Chart or rows",
+        picture: picture::BOTH,
+        about: "Opens the choice between the chart, the rows and both.",
+        from: Level::Sides,
     };
-    if ui.add(button).clicked() {
-        kind.fold();
-    }
+    Group::new("sides", items).folds(fold).at_end()
 }
 
 /// What stands above the rows: `kind` where one is chosen, else the plot. Its size goes to `points`.
@@ -314,6 +357,6 @@ fn above(ui: &mut Ui, kind: Option<&mut KindView>, plot: &mut PlotView, points: 
     *points = ui.available_size();
     match kind {
         Some(kind) => kind.ui(ui),
-        None => plot.ui(ui),
+        None => plot.body(ui),
     }
 }

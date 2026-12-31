@@ -9,8 +9,9 @@ pub use tables::{PICTURE, TABLE_ROWS, TEXT, level};
 
 use std::path::Path;
 use sw_can::carrying_frames;
-use sw_capture::{Captures, SessionClock, Tick};
+use sw_capture::{Captures, Tick};
 use sw_session::Tapes;
+use sw_session_clock::SessionClock;
 
 /// What a writer or the disk refused.
 pub type Failed = Box<dyn core::error::Error + Send + Sync>;

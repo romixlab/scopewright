@@ -15,6 +15,8 @@ eventfull_show_api = { workspace = true, features = ["std"] }
 rhai = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_decode_api = { workspace = true }
+# the core of a filter over items (TL-380)
+sw_filter = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_script = { workspace = true }
 sw_script_api = { workspace = true, features = ["std"] }
@@ -38,9 +40,15 @@ sw_demo = { workspace = true }
 ww_snapshots = { workspace = true }
 # a file is read in place: no worker lies beside a test
 sw_data = { workspace = true, features = ["test-support"] }
+# the filters of lanes, over the signals a DBC file names (TL-380)
+sw_dbc = { workspace = true }
+sw_lane_filter = { workspace = true }
 sw_mock_portwright = { workspace = true }
+# the filters of packets, which mean the same in both languages (TL-380)
+sw_net = { workspace = true }
 sw_paths = { workspace = true }
 sw_script = { workspace = true, features = ["test-support"] }
+sw_session_clock = { workspace = true }
 sw_settings = { workspace = true }
 wire_weaver = { workspace = true }
 ww_i2c = { workspace = true, features = ["std"] }

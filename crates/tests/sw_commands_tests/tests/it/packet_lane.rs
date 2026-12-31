@@ -38,7 +38,7 @@ fn mixed() -> Vec<(Vec<u8>, usize)> {
 }
 
 /// A bench with the capture of [mixed] read and decoded; the track of its packets.
-async fn with_capture(bench: &Bench) -> TrackRef {
+pub(crate) async fn with_capture(bench: &Bench) -> TrackRef {
     let file = bench.root.path().join("dump.pcap");
     capture(&file, &mixed());
     opened(bench, &file).await;

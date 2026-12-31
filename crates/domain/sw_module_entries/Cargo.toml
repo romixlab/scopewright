@@ -1,0 +1,40 @@
+[package]
+name = "sw_module_entries"
+description = "The entries that the modules in use put into the app's menus: what each fits, what it runs, and why it is off"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[features]
+# made modules with entries, for the tests of the menus
+test-support = []
+
+[dependencies]
+# the contracts whose works an entry runs
+eventfull_export_host = { workspace = true }
+eventfull_module_api = { workspace = true, features = ["std"] }
+eventfull_module_host = { workspace = true }
+eventfull_pipeline_api = { workspace = true, features = ["std"] }
+eventfull_reader_api = { workspace = true }
+eventfull_step_api = { workspace = true }
+sw_data_api = { workspace = true, features = ["std"] }
+# the programs that write files
+sw_export = { workspace = true }
+sw_modules = { workspace = true }
+# a module's words as one clean line, and answers page by page
+sw_step_tries = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+ww_tape = { workspace = true }
+
+[dev-dependencies]
+# made tracks, for what a lane fits
+sw_capture = { workspace = true }
+ww_version = { workspace = true }
+
+[lints]
+workspace = true

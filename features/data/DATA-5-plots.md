@@ -5,6 +5,7 @@ status: wip
 summary: Any column plots against any other, linear or log, with a second axis and other tables underneath.
 code:
   - crates/ui/sw_data_ui/src/plot
+  - crates/ui/sw_data_ui/src/controls
   - crates/ui/sw_plot_curves
 tests:
   - crates/ui/sw_data_ui/tests/it/plot.rs
@@ -37,9 +38,13 @@ The model and its layout are DATA-3 of eventfull.
   tables, scales and shifts.
 - The limits of a column whose curve is scaled or shifted are not drawn. A plot of a family, and one of a table outside the
   project in front, takes no curves of other tables.
-- Done: the names of the curves and the fields of what is drawn go on in the next line in a narrow tile.
-- Done: the names of the curves stand below the buttons, those that draw come first, and the plot keeps its place while it is
-  pressed: a curve that is added moves nothing under the pointer.
+- Done: one bar of pictures over a table, a family, a map and a chart of the sciences: the kind and the steps, what only that
+  chart has, a curve more, the heights, the view, chart or rows or both, and the export. What cannot be used stays, off, with
+  the reason. A narrow tile drops the texts first, then whole groups become a menu each.
+- Done: the name of an axis is its menu: its columns, scale and fit. "+ Right axis" stands where no curve does.
+- Done: the legend lies in the chart where no curve runs, and each name opens the menu of its curve. It moves when the curves or
+  the size of the tile change, never by a zoom. Without a free place it is one button, such as "4 curves".
+- Done: the numbers of what is drawn stand in a line under the chart, which scrolls where it is narrow.
 - Done: the menus of tables and columns are as high as the window has room for, and a field finds a table by its path.
 - Done: a 3D mouse moves the plot used last, as the wheel does; "Fit all" takes it back (TL-247).
 - Left: the page opens it, once the project's store answers the commands of the area `data`.

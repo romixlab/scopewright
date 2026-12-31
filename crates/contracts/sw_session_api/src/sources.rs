@@ -28,7 +28,8 @@ pub trait SourcesApi {
     #[effect(edit)]
     fn lay_out(source: SourceRef<'i>, layout: TakeLayout<'i>) -> Result<(), SessionError>;
 
-    /// Attaches a decoder to sources; decoding stored data runs as a job.
+    /// Attaches a decoder to sources; decoding stored data runs as a job. An output of an attached decoder is a source too:
+    /// what reads it starts anew when that decoder does, and says so when it is detached.
     #[effect(edit, job)]
     fn attach_decoder(
         decoder: MaxLen<&'i str, DECODER_ID_MAX>,

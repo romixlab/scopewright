@@ -32,7 +32,7 @@ impl Usable {
     /// Adds it to `modules`, each start of it by `host`.
     pub(crate) fn add_to(&self, modules: &mut InUse, host: &Arc<Host>) {
         let shape = self.file.shape.clone();
-        let (host, file, known) = (Arc::clone(host), self.file.clone(), self.grants);
+        let (host, file, known) = (Arc::clone(host), self.file.clone(), self.grants.clone());
         match &self.offers {
             Offers::Formats => {}
             Offers::Readers(readers) => {
@@ -59,8 +59,8 @@ impl Usable {
                 let start = move |by: StartedBy, stopping: Stopping| -> Result<Box<StartedPipeline>, StartError> {
                     let wanted = Wanted { file: &file, known: &known, work: Work::Pipeline };
                     let running = host.start(wanted, (by, stopping), PipelineProgram::start);
-                    let (program, held) = running.map_err(|e| failed(&file, e))?.split();
-                    Ok(Box::new(StartedPipeline { program, held: Box::new(held) }))
+                    let (program, held, stopped) = running.map_err(|e| failed(&file, e))?.split();
+                    Ok(Box::new(StartedPipeline { program, held: Box::new(held), stopped }))
                 };
                 let listed = Listed::program_for(shape, pipelines.clone(), start).with_network(self.has_network);
                 modules.pipelines.push(listed);

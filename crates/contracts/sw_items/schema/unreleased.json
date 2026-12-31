@@ -158,6 +158,12 @@
         "$ref": "#/$defs/TimelineLayout"
       }
     },
+    "sw_items::track_filter::TrackFilter": {
+      "description": "The filter of a track's lane. A user item of the project without anchors, one per track that has one.",
+      "value": {
+        "$ref": "#/$defs/TrackFilter"
+      }
+    },
     "sw_items::track_look::TrackLook": {
       "description": "The script that shows the items of a track. A user item of the project without anchors, one per track that has one.",
       "value": {
@@ -4515,6 +4521,27 @@
       "additionalProperties": false,
       "title": "TimelineLayout",
       "description": "The layout of a project's timeline, as the project stores it. Since w1.13."
+    },
+    "TrackFilter": {
+      "type": "object",
+      "properties": {
+        "track": {
+          "$ref": "../../sw_api_types/schema/v2.json#/$defs/TrackId",
+          "description": "The track, in every run that has it."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 1024,
+          "description": "The filter, as a person writes it. At most 1024 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "track",
+        "text"
+      ],
+      "additionalProperties": false,
+      "title": "TrackFilter",
+      "description": "The filter of a track's lane, as the project stores it. Since w1.26."
     },
     "TrackLook": {
       "type": "object",

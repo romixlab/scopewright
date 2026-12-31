@@ -38,6 +38,9 @@ count or measure once, `capture.measure` needs no analysis.
 {"tool":"execute","arguments":{"path":"session.analyses.drop","args":{"track":"TRACK","kind":"Rate","lane":0}}}
 ```
 
+   A filter of a lane makes no track: `session.lane_filters.set` dims what does not match, on any track of items. `session.lane_filters.fields`
+   names what the text may use, `session.lane_filters.list` counts the matches until `is_final`. Such a text is `id == 0x123 && length > 4`.
+
 6. A sound: FILE is the path of a sound file (WAV, FLAC, Ogg, MP3, M4A, AIFF, CAF, W64). The answer names the job that reads it; the track is there once
    `session.jobs.one` says `Done`. `Ask` reads no large file at once: it answers `SpillAsked`; `First` in its place moves the session to disk, then reads.
 

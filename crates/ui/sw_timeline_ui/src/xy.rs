@@ -5,7 +5,7 @@
 //! shows on the path as a dot. Its Phosphor switch draws the path as a CRT's light instead of lines, in the colour of
 //! the tube chosen beside it, over a grid. The look (module `xy_look`) is saved with the view, and commands change it.
 //! While the run records, each frame reads and draws only the samples the path grew by. A long run is read over several
-//! frames and up to a limit (module `xy_read`), and the view says so.
+//! frames and up to a limit (`sw_field_views_ui`), and the view says so.
 
 #[cfg(not(target_arch = "wasm32"))]
 mod picture;
@@ -16,9 +16,7 @@ use crate::kept;
 use crate::linked::{self, Follow};
 use crate::live::{self, Growth, RETRY_AFTER};
 use crate::xy_axes::Axes;
-use crate::xy_fields::{FieldPath, Shows, pair_of, runs_of};
 use crate::xy_look::Look;
-use crate::xy_read::{PairRead, XyFailure, samples_max};
 use eventfull_gpu::GpuLanes;
 use eventfull_timeline::phosphor::BeamProvider;
 use eventfull_timeline::xy::{XyCost, XyFrame, XyLayer, XyResponse, XyView};
@@ -29,6 +27,7 @@ use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair, TrackRef};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::{Commands, XyViewLink, XyWanted};
+use sw_field_views_ui::{FieldPath, PairRead, Shows, XyFailure, pair_of, runs_of, samples_max};
 use sw_jobs::xy::XY_VIEW;
 use sw_panels::{Home, WidgetKind};
 use ve_theme::Tone;

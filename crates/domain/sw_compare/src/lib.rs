@@ -10,7 +10,8 @@ use eventfull_store::{Aborted, ClockGraph, Store};
 use eventfull_time::{At, ClockKey, MapFit, MapSegment, Rounding, Tick, Ticks};
 use std::path::Path;
 use std::sync::Arc;
-use sw_capture::{CaptureError, Captures, WALL_CLOCK};
+use sw_capture::{CaptureError, Captures};
+use sw_session_clock::WALL_CLOCK;
 use ww_si::exact_units::Ratio64;
 
 /// Most clocks of one attached project a comparison places.

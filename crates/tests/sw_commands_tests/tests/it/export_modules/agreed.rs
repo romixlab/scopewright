@@ -59,7 +59,7 @@ async fn a_program_allowed_more_by_another_app_starts_after_the_next_look() {
     let (file, _) = row(&bench).module.expect("it reads");
     let more = Grants { unprotected: true, network: true, ..Grants::default() };
     let mut list = AllowList::default();
-    list.allow(PersonsAct::by_the_person(), &file, more).expect("allowed");
+    list.allow(PersonsAct::by_the_person(), &file, more.clone()).expect("allowed");
     std::fs::write(bench.root.path().join(OWN).join("allowed.txt"), list.to_text()).expect("written by the other app");
 
     assert!(!agents_preview(&bench, &what, "honest").await, "nobody was asked, so it does not start");
@@ -91,7 +91,7 @@ fn standing(bench: &Bench) -> Standing {
 #[tokio::test]
 async fn a_program_is_taken_back_while_another_app_holds_the_list() {
     let grants = Grants { unprotected: true, network: true, ..Grants::default() };
-    let (bench, what) = allowed_with(grants).await;
+    let (bench, what) = allowed_with(grants.clone()).await;
     let turn = held_turn(&bench);
     bench.commands.module_programs().take_back(MODULE.to_owned(), Grant::Network);
     assert_eq!(standing(&bench), Standing::Allowed(Grants { network: false, ..grants }));
@@ -110,11 +110,11 @@ async fn nothing_is_allowed_while_another_app_holds_the_list() {
     let before = standing(&bench);
     let turn = held_turn(&bench);
     let more = Grants { unprotected: true, network: true, ..Grants::default() };
-    bench.commands.module_programs().allow(PersonsAct::by_the_person(), asked.clone(), more);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), asked.clone(), more.clone());
     assert_eq!(standing(&bench), before);
     assert!(notice(&bench).starts_with("Nothing changed"), "{}", notice(&bench));
     drop(turn);
-    bench.commands.module_programs().allow(PersonsAct::by_the_person(), asked, more);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), asked, more.clone());
     assert_eq!(standing(&bench), Standing::Allowed(more), "in its turn");
 }
 
@@ -161,11 +161,11 @@ async fn why_a_change_was_not_made_is_told_until_the_person_does_something_else(
 #[tokio::test]
 async fn an_answer_about_an_older_list_changes_nothing() {
     let grants = Grants { unprotected: true, network: true, ..Grants::default() };
-    let less = Grants { network: false, ..grants };
-    let taken: fn(&mut AllowList) = |list| list.take_back(MODULE, Grant::Network);
+    let less = Grants { network: false, ..grants.clone() };
+    let taken: fn(&mut AllowList) = |list| list.take_back(MODULE, &Grant::Network);
     let forgotten: fn(&mut AllowList) = |list| list.forget(MODULE);
     for (change, after) in [(taken, Standing::Allowed(less)), (forgotten, Standing::New)] {
-        let (bench, _) = allowed_with(grants).await;
+        let (bench, _) = allowed_with(grants.clone()).await;
         let asked = row(&bench);
         let file = bench.root.path().join(OWN).join("allowed.txt");
         let text = std::fs::read_to_string(&file).expect("the list");
@@ -174,13 +174,13 @@ async fn an_answer_about_an_older_list_changes_nothing() {
         std::fs::write(&file, list.to_text()).expect("written by the other app");
 
         let programs = bench.commands.module_programs();
-        programs.allow(PersonsAct::by_the_person(), asked, grants);
+        programs.allow(PersonsAct::by_the_person(), asked, grants.clone());
         assert!(notice(&bench).contains("Look again"), "{}", notice(&bench));
         assert_eq!(std::fs::read_to_string(&file).expect("the list"), list.to_text(), "nothing is written");
         assert_eq!(standing(&bench), after, "and the window shows the list as it is");
 
         programs.acted();
-        programs.allow(PersonsAct::by_the_person(), row(&bench), grants);
-        assert_eq!(standing(&bench), Standing::Allowed(grants), "asked anew, the answer holds");
+        programs.allow(PersonsAct::by_the_person(), row(&bench), grants.clone());
+        assert_eq!(standing(&bench), Standing::Allowed(grants.clone()), "asked anew, the answer holds");
     }
 }

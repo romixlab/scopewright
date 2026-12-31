@@ -30,6 +30,7 @@ ww_si = { workspace = true, features = ["std"] }
 [dev-dependencies]
 # a frame track's items as its run describes them
 eventfull_core = { workspace = true }
+sw_session_clock = { workspace = true }
 
 [lints]
 workspace = true

@@ -5,6 +5,7 @@ use core::fmt;
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use sw_decode_api::DecoderKind;
+use sw_filter::{Filter, FilterError, Names};
 use sw_process::OpenPart;
 use sw_script::{Checked, Fault, Go, Host, Language, Limits, Look, MadeTrack, Samples, Table, Value};
 use sw_script_api::ScriptUse;
@@ -88,6 +89,11 @@ impl Language for Processes {
 
     fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<DecoderKind, Fault> {
         decoder::kind(self.program.clone(), name, text, limits, go)
+    }
+
+    // it is read here and never run
+    fn filter(&self, text: &str, names: &dyn Names) -> Result<Filter, FilterError> {
+        self.language.filter(text, names)
     }
 
     fn look(&self, text: &str, limits: &Limits, go: Arc<dyn Fn() -> Go + Send + Sync>) -> Result<Box<dyn Look>, Fault> {

@@ -111,6 +111,12 @@ fn format_text(id: CanId, kind: FrameKind) -> String {
     format!("{length}{form}")
 }
 
+/// The name of a frame's kind, as its field `kind` has it: `data`, `remote`, `FD`.
+#[must_use]
+pub fn kind_text(of: FrameKind) -> &'static str {
+    kind(of).0
+}
+
 /// The name of a frame's kind and its class.
 fn kind(kind: FrameKind) -> (&'static str, u8) {
     match kind {

@@ -46,7 +46,7 @@ struct Take {
 impl Take {
     /// A take of `card` just begun, shown from [START] on, its channels put on tracks as `spread` says.
     fn begin(card: FakeEndpoint, spread: Spread) -> Self {
-        let captures = Captures::in_memory(sw_capture::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
+        let captures = Captures::in_memory(sw_session_clock::SessionClock::new([7; 16], Tick(0))).expect("a store in memory");
         let input = FakeInput::new(card);
         let mut stream = input.open(UMC202HD_ID, FORMAT, Period::Default).expect("opens");
         let listed = input.endpoints().expect("lists").remove(0);

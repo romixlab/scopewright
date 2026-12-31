@@ -25,7 +25,7 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/can_project.rs
   - crates/ui/sw_can_ui/tests/it/recorded.rs
   - crates/product/scopewright/tests/it/dbc.rs
-related: [CAN-2, DEC-1]
+related: [CAN-2, DEC-1, TL-380]
 agents:
   area: can
   can: Turn frames into messages and signals by a DBC file, chosen signals as lanes.

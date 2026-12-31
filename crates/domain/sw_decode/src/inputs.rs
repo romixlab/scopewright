@@ -4,8 +4,13 @@
 //! newest items of a track move for as long as no more follow. One that comes before items read by then is told as lost,
 //! since out of its turn it would mislead the decoder. An input that is behind holds the others back no longer
 //! than that either, as it may stay silent for good.
+//!
+//! The output of another decoder is read otherwise: its items come in the order of their starts, but long after them, as a
+//! message is written once it ended. Each is settled once it is written, so none waits to be old, and with several inputs
+//! each waits for the others until the decoder before ended.
 
 use crate::pass::DecodeError;
+use crate::tracks::decoded_by;
 use std::collections::VecDeque;
 use sw_capture::eventfull_store::{EventItem, EventReads, HeldRun, RunSnapshot};
 use sw_capture::{Captures, RunId, TickSpan, TrackId};
@@ -187,6 +192,8 @@ pub(crate) struct Inputs {
     lanes: Vec<Lane>,
     /// The start of the last item taken.
     taken: Nanos<i64>,
+    /// The run holds what another decoder writes.
+    is_decoded: bool,
     /// The run once it closed: it changes no more.
     closed: Option<HeldRun>,
 }
@@ -216,12 +223,15 @@ impl Inputs {
             queue: VecDeque::new(),
             queued: 0,
         };
+        let described = captures.store().described(run)?;
+        let is_decoded = tracks.iter().any(|track| described.track_by_id(*track).and_then(decoded_by).is_some());
         let lanes = (0..u8::MAX).zip(tracks).map(lane).collect();
         Ok(Self {
             run,
             shift: place.shift.0,
             lanes,
             taken: Nanos::new(i64::MIN),
+            is_decoded,
             closed: None,
         })
     }
@@ -235,7 +245,12 @@ impl Inputs {
             self.closed = Some(store.read_run(self.run)?);
         }
         let ripe = grows.map(|now| Nanos::new(now.get().saturating_sub(LATE_MAX.get())));
-        self.fill(captures, live.as_ref(), ripe)?;
+        let (filled, ripe) = if self.is_decoded {
+            (ripe.map(|_| Nanos::new(i64::MAX)), ripe.map(|_| Nanos::new(i64::MIN)))
+        } else {
+            (ripe, ripe)
+        };
+        self.fill(captures, live.as_ref(), filled)?;
         let (mut batch, mut bytes) = (Vec::new(), 0);
         while batch.len() < BATCH_MAX
             && bytes < BATCH_BYTES_MAX

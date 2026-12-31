@@ -91,13 +91,13 @@ fn the_page_names_the_files_and_deletes_them_after_one_question() {
     crate::picture::picture(&mut h, "storage_page_asks");
     h.get_by_label("Cancel").click();
     h.run_steps(4);
-    let size = sw_capture::project_file::bytes(&file);
+    let size = sw_project_file::bytes(&file);
     h.get_by_label(DELETE).click();
     h.run_steps(4);
     h.get_by_label("Delete for good").click();
     until(&mut h, "the answer", |h| h.query_by_label_contains("Deleted 2 files: the project is ").is_some());
     until(&mut h, "none left", |h| h.query_by_label_contains("No files lie there.").is_some());
-    assert!(sw_capture::project_file::bytes(&file) + 500_000 < size, "smaller on the disk");
+    assert!(sw_project_file::bytes(&file) + 500_000 < size, "smaller on the disk");
     assert!(is_off(&h), "{}", texts(&h));
     h.get_by_label_contains("no file was taken off the timeline");
 }

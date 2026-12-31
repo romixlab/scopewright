@@ -20,6 +20,7 @@ sw_capture = { workspace = true }
 sw_can = { workspace = true }
 # scene 5's filters and heat map, the app's own producers
 sw_producers = { workspace = true }
+sw_session_clock = { workspace = true }
 sw_sound = { workspace = true }
 ww_si = { workspace = true }
 # the app's API snapshots, which scene 5's filters and heat map read the frames' identifiers with

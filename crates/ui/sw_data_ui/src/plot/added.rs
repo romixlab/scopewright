@@ -1,10 +1,10 @@
 //! The menus and the legend of what is beside the spec of a plot: curves of other tables, scales and shifts.
 
 use super::edit::{Change, other};
-use super::menu::{self, LOOKS, More, WIDTH, choice};
+use super::legend::curve_button;
+use super::menu::{LOOKS, More, WIDTH, choice};
 use super::{PlotView, chart};
 use crate::kind::others::{free, under};
-use crate::rows;
 use egui::containers::menu::{MenuConfig, SubMenuButton};
 use egui::{DragValue, PopupCloseBehavior, Ui};
 use eventfull_dataset::{Column, Unit};
@@ -12,14 +12,14 @@ use eventfull_dataset_view::{Across, PlotSpec, Side};
 use std::ops::{Range, RangeInclusive};
 use sw_chart_tables::Listed;
 use sw_panels::shown_name;
-use sw_plot_curves::{ADDED_MAX, Added, Axes, Edit, Level, Lift, Which, table_name, unit_of};
+use sw_plot_curves::{ADDED_MAX, Added, Axes, Edit, Lift, Which, table_name, unit_of};
 use sw_recipe_ui::{ListIn, TableFind, list_area};
 use ve_theme::props::{hint, notice};
-use ve_theme::{ActionButton, Tip, Tone};
+use ve_theme::{Tip, Tone};
 use ww_si::Index;
 
-const ADD: &str = "Add a curve of another table";
-const ABOUT: &str = "Draws a column of another table of the project in this plot. Neither table changes.";
+pub(super) const ADD: &str = "Add a curve of another table";
+pub(super) const ABOUT: &str = "Draws a column of another table of the project in this plot. Neither table changes.";
 /// The scales that a field takes.
 const FACTORS: RangeInclusive<f64> = 1e-9..=1e9;
 /// How much of its value a field changes per point it is dragged.
@@ -40,7 +40,7 @@ fn tables_sub(ui: &mut Ui, name: &str, off: Option<String>, does: &str, content:
 
 impl PlotView {
     /// Why no curve of another table can be added.
-    fn add_off(&self) -> Option<String> {
+    pub(super) fn add_off(&self) -> Option<String> {
         if !self.overlays.is_empty() {
             Some("this plot draws several tables already.".to_owned())
         } else if self.beside.others.project().is_none() {
@@ -52,40 +52,19 @@ impl PlotView {
         }
     }
 
-    /// The buttons for the curves of other tables, and those that lift all curves at once.
-    pub(super) fn beside_buttons(&self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) {
-        // it lies in a part of its own, whose text would break into two lines
-        let width = rows::button_text(ui, ADD) + 2.0 * ui.spacing().button_padding.x;
-        rows::make_room(ui, width);
-        let off = self.add_off();
-        let button = ui.add_enabled_ui(off.is_none(), |ui| {
-            let menu = ui.menu_button(ADD, |ui| {
-                ui.set_min_width(WIDTH);
-                for (side, name) in [(Side::Left, "On the left axis"), (Side::Right, "On the right axis")] {
-                    tables_sub(ui, name, None, "Opens the tables of the project.", |ui| self.tables_menu(ui, spec, side, changes));
-                }
-            });
-            menu.response
-        });
-        Tip::new(ADD).text(ABOUT).off_because(off).show(button.inner);
-
-        let same = "Scales the curves of an axis so that their highest points match. The tables do not change.";
-        let stack = "Shifts the curves of an axis apart, one above the other. The tables do not change.";
-        for (level, name, does) in [(Level::SameHeight, "Same height", same), (Level::Stack, "Stack", stack)] {
-            let off = self.family_off().or_else(|| self.beside.plan.level_off(level, spec));
-            if ui.add(ActionButton::new(name, does).disabled_because(off)).clicked() {
-                changes.push(Change::Beside(Edit::Level(level)));
-            }
-        }
-        let off = (!self.beside.plan.curves().has_lifts()).then_some("no curve is scaled or shifted.");
-        let reset = "Takes every scale and every shift off. Each curve lies at its values again.";
-        if ui.add(ActionButton::new("Reset", reset).disabled_because(off)).clicked() {
-            changes.push(Change::Beside(Edit::Reset));
-        }
+    /// A menu in a menu, called `name`: the tables whose columns can stand on the axis at `side`.
+    pub(super) fn add_menu(
+        &self,
+        ui: &mut Ui,
+        (spec, side): (&PlotSpec, Side),
+        (name, does, off): (&str, &str, Option<String>),
+        changes: &mut Vec<Change>,
+    ) {
+        tables_sub(ui, name, off, does, |ui| self.tables_menu(ui, spec, side, changes));
     }
 
     /// Why the curves of a family can't be lifted: each stands for all of its tables.
-    fn family_off(&self) -> Option<&'static str> {
+    pub(super) fn family_off(&self) -> Option<&'static str> {
         (!self.overlays.is_empty()).then_some("this plot draws several tables by the same columns.")
     }
 
@@ -94,7 +73,7 @@ impl PlotView {
         match more {
             More::Table(side) => {
                 ui.separator();
-                tables_sub(ui, ADD, self.add_off(), ABOUT, |ui| self.tables_menu(ui, spec, side, changes));
+                self.add_menu(ui, (spec, side), (ADD, ABOUT, self.add_off()), changes);
             }
             More::Curve(at) => {
                 let Some(name) = spec.curves.get(at).map(|curve| curve.column.clone()) else {
@@ -187,20 +166,32 @@ impl PlotView {
         }
     }
 
+    /// What the legend calls the curve `at` of `spec`, with its scale and its shift.
+    pub(super) fn own_name(&self, spec: &PlotSpec, at: usize) -> String {
+        let Some(curve) = spec.curves.get(at) else {
+            return String::new();
+        };
+        let lift = self.beside.plan.curves().lift(&Which::Own(curve.column.clone()));
+        shown_name(&lift.name(&curve.column, &unit_of(self.table.source.columns(), &curve.column)))
+    }
+
+    /// What the legend calls the curve `added` at `place`, with its scale, its shift, and why it is not drawn.
+    pub(super) fn added_name(&self, place: usize, added: &Added) -> String {
+        let (state, _) = self.beside.plan.standing(place).said();
+        format!("{}{state}", shown_name(&added.lift.name(&added.name(), &self.beside.unit_of(added))))
+    }
+
     /// The curves `shown` of the legend: those of the spec, then those added, also the ones that are not drawn.
     pub(super) fn beside_legend(&self, ui: &mut Ui, spec: &PlotSpec, shown: Range<usize>, changes: &mut Vec<Change>) {
-        let (columns, own) = (self.table.source.columns(), spec.curves.len());
+        let own = spec.curves.len();
         for index in shown {
             let item = |ui: &mut Ui| {
                 ve_chart_ui::swatch(ui, &chart::look(Index::new(index as u64)));
-                if let Some(curve) = spec.curves.get(index) {
-                    let lift = self.beside.plan.curves().lift(&Which::Own(curve.column.clone()));
-                    let name = shown_name(&lift.name(&curve.column, &unit_of(columns, &curve.column)));
-                    let menu = ui.menu_button(name.as_str(), |ui| {
-                        menu::curve(ui, spec, columns, index, changes, &|ui, more, changes| self.more(ui, spec, more, changes));
-                    });
+                if index < own {
+                    let name = self.own_name(spec, index);
+                    let button = curve_button(ui, &name, |ui| self.own_menu(ui, spec, index, changes));
                     let does = "Opens how the curve is drawn, its axis, its scale and shift, and Remove.";
-                    Tip::new(name.as_str()).text(does).show(menu.response);
+                    Tip::new(name.as_str()).text(does).show(button);
                 } else if let Some(place) = index.checked_sub(own) {
                     self.added_item(ui, spec, place, changes);
                 }
@@ -215,11 +206,11 @@ impl PlotView {
             return;
         };
         let unit = self.beside.unit_of(added);
-        let (state, why) = self.beside.plan.standing(place).said();
-        let name = format!("{}{state}", shown_name(&added.lift.name(&added.name(), &unit)));
-        let menu = ui.menu_button(name.as_str(), |ui| self.added_menu(ui, spec, (place, added, &unit), changes));
+        let (_, why) = self.beside.plan.standing(place).said();
+        let name = self.added_name(place, added);
+        let button = curve_button(ui, &name, |ui| self.added_menu(ui, spec, (place, added, &unit), changes));
         let does = why.unwrap_or("Opens how the curve is drawn, what lies across, its scale and shift, Hide and Remove.");
-        Tip::new(name.as_str()).text(does).show(menu.response);
+        Tip::new(name.as_str()).text(does).show(button);
     }
 
     /// The menu of the curve added at `place`.

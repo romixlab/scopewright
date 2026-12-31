@@ -15,6 +15,7 @@ mod delays;
 mod fields;
 mod history;
 mod jobs;
+mod lane_filters;
 mod logic;
 mod looks;
 mod project;
@@ -28,6 +29,7 @@ pub use analyses::KEEP_TASK;
 pub(crate) use analyses::{drop_lane, known as known_analyses};
 pub(crate) use can_open::HeldBefore;
 pub use fields::TrackFields;
+pub(crate) use lane_filters::{fields_of as filter_fields_of, followed as lane_filters_of};
 pub(crate) use looks::lane_decoders;
 pub(crate) use sources::host_of;
 pub use tapes::FILE_OPEN_TASK;
@@ -314,6 +316,15 @@ impl sw_session_api::Session for SessionArea<'_> {
         fields::FieldsLevel::new(self.process)
     }
 
+    type LaneFilters<'a>
+        = lane_filters::LaneFiltersLevel<'a>
+    where
+        Self: 'a;
+
+    fn lane_filters(&self) -> lane_filters::LaneFiltersLevel<'_> {
+        lane_filters::LaneFiltersLevel::new(self.process)
+    }
+
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {
         let sessions = self.process.sessions();
         let infos = sessions.iter().map(|session| self.process.told_of(session)).take(SESSIONS_MAX).collect();
@@ -461,7 +472,7 @@ impl sw_session_api::Session for SessionArea<'_> {
             let folders = locked(&self.process.folders).clone().ok_or_else(|| Error::unavailable(crate::project::NO_FILES))?;
             let file = crate::project::file_for(&folders, &self.process.actors, (cx, sw_actors::Access::Write), &path.0)?;
             let found = self.process.take_recoverable(&file).ok_or(CallError::Api(SessionError::NotFound))?;
-            sw_capture::project_file::remove(&found.path).map_err(|error| crate::project::io("removed", &error))
+            sw_project_file::remove(&found.path).map_err(|error| crate::project::io("removed", &error))
         }
         #[cfg(target_arch = "wasm32")]
         return Err(Error::unavailable(crate::project::NO_FILES).into());

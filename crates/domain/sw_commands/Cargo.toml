@@ -44,6 +44,7 @@ sw_api_types = { workspace = true, features = ["std"] }
 # the open chart tiles (TL-375)
 sw_chart_board = { workspace = true }
 sw_capture = { workspace = true }
+sw_project_file = { workspace = true }
 sw_delay = { workspace = true }
 # what a comparison attaches, and where it lies (PLAT-32)
 sw_compare = { workspace = true }
@@ -78,6 +79,8 @@ sw_entries = { workspace = true }
 sw_attach = { workspace = true }
 # the clip a saved span is (SCR-1)
 sw_clip = { workspace = true }
+# the entries of modules for the app's menus
+sw_module_entries = { workspace = true }
 sw_modules = { workspace = true }
 sw_regmap = { workspace = true, features = ["std"] }
 sw_devices = { workspace = true }
@@ -147,9 +150,13 @@ sw_chart_tracks = { workspace = true }
 sw_looks = { workspace = true }
 # which lanes the items of a track split into (TL-381)
 sw_lane_split = { workspace = true }
+# the filters of lanes, judged off the drawing thread (TL-380)
+sw_filter = { workspace = true }
+sw_lane_filter = { workspace = true }
 # the devices, their sources and what is recorded of them
 sw_recording = { workspace = true }
 sw_script_api = { workspace = true, features = ["local"] }
+sw_session_clock = { workspace = true }
 sw_view_api = { workspace = true, features = ["local"] }
 # The gate renders a call's arguments as JSON text for the approval (feature json)
 wire_weaver = { workspace = true, features = ["std", "json"] }

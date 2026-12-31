@@ -9,10 +9,12 @@ use crate::analyses::{analysed, assert_matches_the_menu};
 use crate::project::at;
 use crate::split::converter;
 use eventfull_module_host::{Grants, Relay};
+use std::path::PathBuf;
 use std::sync::Arc;
 use sw_api::Scopewright as _;
 use sw_api_types::{AnswerOwned, Effects, SessionTime, TimeRange, TrackRef};
 use sw_commands::Limits;
+use sw_export_programs::ModuleKeys;
 use sw_program_testkit::SCALE;
 use sw_session_api::{
     Analyses as _, AnalysisKind, AnalysisSettingsOwned, JobId, JobStateOwned, Jobs as _, ProgrammedInfoOwned, ProgrammedSettingsOwned,
@@ -35,9 +37,18 @@ const TRIPLE: &str = r#"{"tech.vhrd.test-tracks.scale":{"factor":3.0}}"#;
 
 /// A bench within `limits` with the program in the person's folder, looked for and not allowed; and a track it can read.
 fn installed_within(limits: Limits) -> (Bench, TrackRef) {
+    let (bench, input, _program) = installed_with(limits, None);
+    (bench, input)
+}
+
+/// [installed_within], in a build with `keys`; and where the program lies.
+fn installed_with(limits: Limits, keys: Option<ModuleKeys>) -> (Bench, TrackRef, PathBuf) {
     let tasks = Arc::new(ExportsApart(tokio::runtime::Handle::current()));
     let bench = Bench::on_files_with([7; 16], crate::WALL_ZERO, limits, tasks);
-    install(&bench, "tracks", TRACKS_PROGRAM);
+    let program = install(&bench, "tracks", TRACKS_PROGRAM);
+    if let Some(keys) = keys {
+        bench.commands.trust_module_keys(keys);
+    }
     // a slow PC is no fault of the program
     bench
         .commands
@@ -47,7 +58,16 @@ fn installed_within(limits: Limits) -> (Bench, TrackRef) {
     writer.push_samples(&(0..SAMPLES).collect::<Vec<i16>>()).expect("written");
     drop(writer);
     capture.close().expect("closed");
-    (bench, input)
+    (bench, input, program)
+}
+
+/// A bench of a build with `keys` whose program, allowed by the person, runs an analysis that never ends; where the program lies,
+/// and the job.
+pub(super) async fn stuck(keys: ModuleKeys) -> (Bench, PathBuf, JobId) {
+    let (bench, input, program_file) = installed_with(Limits::default(), Some(keys));
+    allow(&bench, TRACKS, GRANTS);
+    let job = start(&bench, &Bench::person(), (input, program("stuck", ""))).await.expect("begun");
+    (bench, program_file, job)
 }
 
 /// [installed_within] the usual limits, and allowed by the person with `grants`.

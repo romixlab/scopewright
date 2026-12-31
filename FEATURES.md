@@ -259,7 +259,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-243 A second source's spectrogram landed on the first's lane](features/tl/TL-243-a-second-source-s.md): A spectrogram of a second sound track landed on the first's heat-map lane and hid its result.
 - ✅ [TL-244 An analysis follows its lane](features/tl/TL-244-an-analysis-follows-its.md): A spectrogram, bursts or rate is of a lane, not of one run.
 - ✅ [TL-246 The timeline meets its tile's edges](features/tl/TL-246-the-timeline-meets-its.md): The gap between tiles was gone, but the timeline sat 8 points inside its tile.
-- ✅ [TL-247 A 3D mouse steers the timeline and the charts](features/tl/TL-247-a-3d-mouse-steers.md): With spacenavd and a SpaceMouse, the puck slid along time pans it, across time scrolls the lanes, pushed or pulled zooms. A chart used last moves the same way.
+- ✅ [TL-247 A 3D mouse steers the timeline and the charts](features/tl/TL-247-a-3d-mouse-steers.md): A SpaceMouse's puck pans along time, scrolls lanes across it, and zooms when pushed or pulled. It moves the chart used last too.
 - ✅ [TL-248 A lane's info window has a compact header](features/tl/TL-248-a-lane-s-info.md): The i button on a lane opened a window with a large title.
 - ✅ [TL-249 A track takes an analysis several times](features/tl/TL-249-a-track-takes-an.md): Running a spectrogram, bursts or rate again on a track adds a result lane with its own settings, so results compare side by side.
 - ✅ [TL-252 Spectrogram FFT up to 8M points](features/tl/TL-252-spectrogram-fft-up-to.md): A spectrogram's FFT takes up to 2^23 points, and each size in the menu tells its frame's length in time.
@@ -315,9 +315,10 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [TL-377 Place and change a marker by hand](features/tl/TL-377-place-a-marker.md): A person places a marker from a menu or by a key, names it in place, and renames, re-kinds or removes any marker.
 - 🚧 [TL-378 Graphs of recorded numbers](features/tl/TL-378-graphs-of-recorded-numbers.md): A track of numbers draws as a graph with its unit, a track of structs as a group with a graph per number.
 - ✅ [TL-379 Small lanes in panels](features/tl/TL-379-small-lanes-in-panels.md): A panel shows a measured value over the last seconds as the timeline draws it, with its lowest and highest value and unit.
+- 🚧 [TL-380 Filter of a lane](features/tl/TL-380-lane-filter.md): A filter typed in a lane's menu shows what matches as it is and dims the rest, with the matches counted on the head.
 - 🚧 [TL-381 Lanes for a value of any type](features/tl/TL-381-values-of-any-type.md): An enum, a bool, an option, a result, a short array and nested structs in a recorded track each get lanes.
 - ✅ [TL-382 Every value at the playhead](features/tl/TL-382-values-at-the-playhead.md): What every track says at one time, in one read for agents and scripts, and as a list in the Inspector.
-- 🚧 [TL-383 Any field to any view, by drag](features/tl/TL-383-any-field-to-any-view.md): A field is dragged by its name, wherever it stands, onto a lane, past the last lane or onto an axis; menus and commands do the same.
+- 🚧 [TL-383 Any field to any view, by drag](features/tl/TL-383-any-field-to-any-view.md): A field is dragged by its name onto a lane, past the last lane or onto an axis; menus and commands do the same.
 
 ## Decoding (`DEC`)
 
@@ -331,6 +332,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DEC-8 Decoders of logic lines](features/dec/DEC-8-decoders-of-lines.md): A decoder can read lines, channels of digital lanes, cleaned of short pulses first.
 - 🚧 [DEC-9 UART and I2C from logic lines](features/dec/DEC-9-uart-and-i2c-from-lines.md): Decoders on digital lanes that read UART bytes and I2C transactions.
 - 🧪 [DEC-10 Lines and parameters in the decoder panel](features/dec/DEC-10-lines-and-parameters-in-the-panel.md): A decoder of logic lines gets its channels and its parameters in the panel, before it is attached.
+- 🚧 [DEC-11 Decoder chains](features/dec/DEC-11-decoder-chains.md): A decoder reads the output of another one, so levels become bytes, bytes calls, and calls the registers of a chip.
 
 ## Device log (`LOG`)
 
@@ -376,6 +378,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [FILE-26 Importers in one list](features/file/FILE-26-importers-in-one-list.md): One list of importers, the app's own and those of modules, makes File, Import, the dialogs' filters, the drops and the API.
 - 🧪 [FILE-27 Export as MCAP](features/file/FILE-27-export-as-mcap.md): Rows, samples, CAN frames, levels and log lines are written as an MCAP file that Foxglove, Rerun and ROS 2 tools open.
 - 🧪 [FILE-28 MCAP files read](features/file/FILE-28-mcap-files.md): An MCAP file of Foxglove, ROS 2 or Rerun opens on the timeline with a group of tracks for each topic.
+- 🚧 [FILE-29 Meshes from files](features/file/FILE-29-meshes-from-files.md): Read STL, glTF, OBJ, 3MF and COLLADA files of solids, with their parts, colours, unit and size.
 - 🚧 [FILE-30 Robot files](features/file/FILE-30-robot-files.md): A robot is read from its file as a tree of parts and joints, and every part is placed from the values of the joints.
 
 ## Data of a project (`DATA`)
@@ -402,8 +405,9 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-20 Recipes of steps](features/data/DATA-20-recipes-of-steps.md): Steps on a table in their order, kept in the project, tried and run on one table or many; a result knows its recipe.
 - 🚧 [DATA-21 Charts of the sciences from a table](features/data/DATA-21-charts-of-tables.md): A table shows as a fit, a spectrum, a voltammogram or another chart of the sciences that also reads its values.
 - 🚧 [DATA-22 Raman spectra as a module](features/data/DATA-22-raman-module.md): A module program names the bands of a Raman spectrum and gives ratios, tube diameters and offsets, each with its source.
-- 🚧 [DATA-23 Signed modules](features/data/DATA-23-signed-modules.md): A module program signed with Scopewright's release or backup key is allowed without a question, until the person turns it off.
+- 🚧 [DATA-23 Signed modules](features/data/DATA-23-signed-modules.md): A module program signed with Scopewright's release or backup key is allowed without a question, until the person turns it off or Scopewright withdraws it.
 - 🚧 [DATA-24 Modules on PATH](features/data/DATA-24-modules-on-path.md): Programs named scopewright-NAME in the folders of PATH are listed as modules, and none is started by being found.
+- 🚧 [DATA-25 Menu entries of modules](features/data/DATA-25-module-menu-entries.md): Entries that a module in use names stand in the app's menus of lanes, selections, tables, devices and modules.
 
 ## Network (`NET`)
 
@@ -416,7 +420,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [NET-7 Packet lanes](features/net/NET-7-packet-lanes.md): The packets that pass a filter as a lane of their own, such as those of one connection.
 - 🚧 [NET-8 Live capture from the system](features/net/NET-8-live-capture.md): Network cards and USB buses of a Linux PC are captured by a small helper; the app offers no live source yet.
 - ✅ [NET-9 USB packets](features/net/NET-9-usb-packets.md): USB captured on Linux or Windows opens as packets with device, transfer, request and how it ended.
-- 📋 [NET-10 Capture without loss at full rate](features/net/NET-10-capture-ring.md): A memory ring shared with the kernel lets the helper keep up with a gigabit of the smallest packets.
+- ✅ [NET-10 Capture without loss at full rate](features/net/NET-10-capture-ring.md): A memory ring shared with the kernel lets the helper keep up with a gigabit of the smallest packets.
 
 ## Scripting (`SCR`)
 

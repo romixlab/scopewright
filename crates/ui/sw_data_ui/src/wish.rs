@@ -8,6 +8,8 @@ use sw_across::Across;
 use sw_api::sw_api_types::ProjectId;
 use sw_api::sw_api_types::{DataPathOwned, DataRefOwned, SessionId, TimeRange};
 use sw_api::sw_script_api::ScriptId;
+#[cfg(not(target_arch = "wasm32"))]
+use sw_export_ui::First;
 use sw_recipe_ui::StepName;
 
 /// What a table asks the timeline to show.
@@ -40,6 +42,8 @@ pub enum DataWish {
     EachRecipe(Vec<DataPathOwned>),
     /// Open the tile of this table of the project and its export window.
     Export(DataPathOwned),
+    /// The same with this format chosen, as `session.exports` names it.
+    ExportAs(DataPathOwned, String),
     /// Put the example data into the project.
     Example,
     /// Show something on the timeline.
@@ -89,18 +93,22 @@ pub(crate) fn take_made(ctx: &egui::Context, session: SessionId) -> Option<DataP
 /// The table to export that no tile took yet.
 #[cfg(not(target_arch = "wasm32"))]
 #[derive(Default)]
-struct Exported(Option<(ProjectId, DataPathOwned)>);
+struct Exported(Option<(ProjectId, DataPathOwned, Option<String>)>);
 
-/// Has the tile of the table at `path` of `project` open its export window, now or once it is open.
+/// Has the tile of the table at `path` of `project` open its export window, with `format` chosen where one is named, now or once it is open.
 #[cfg(not(target_arch = "wasm32"))]
-pub fn export_entry(ctx: &egui::Context, project: ProjectId, path: DataPathOwned) {
-    Across::of(ctx).change(|Exported(held)| *held = Some((project, path)));
+pub fn export_entry(ctx: &egui::Context, project: ProjectId, (path, format): (DataPathOwned, Option<String>)) {
+    Across::of(ctx).change(|Exported(held)| *held = Some((project, path, format)));
 }
 
-/// Whether the table at `path` of the project that `project` tells is to be exported, told since the last call.
+/// What is to be chosen first in the export window of the table at `path` of the project that `project` tells, where one was asked
+/// for since the last call.
 #[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn take_export(ctx: &egui::Context, project: impl Fn() -> ProjectId, path: &DataPathOwned) -> bool {
-    Across::of(ctx).show(ctx, |Exported(held)| held.take_if(|(of, at)| at == path && *of == project()).is_some())
+pub(crate) fn take_export(ctx: &egui::Context, project: impl Fn() -> ProjectId, path: &DataPathOwned) -> Option<First> {
+    Across::of(ctx).show(ctx, |Exported(held)| {
+        held.take_if(|(of, at, _)| at == path && *of == project())
+            .map(|(_, _, format)| format.map_or(First::Track, First::Format))
+    })
 }
 
 /// Keeps `wish`, made in `session`, for the app, over an earlier one it did not take.
@@ -117,6 +125,7 @@ pub fn take_wish(ctx: &egui::Context, is_own: impl Fn(SessionId) -> bool) -> Opt
 mod tests {
     use super::{DataWish, export_entry, take_export, take_wish, tell};
     use sw_api::sw_api_types::{DataPathOwned, ProjectId, SessionId};
+    use sw_export_ui::First;
     use ww_api::prelude::MaxLen;
 
     #[cfg(not(target_arch = "wasm32"))]
@@ -125,11 +134,12 @@ mod tests {
         let ctx = egui::Context::default();
         let path = |text: &str| DataPathOwned(MaxLen::new(text.to_owned()).expect("a short path"));
         let (project, other) = (ProjectId([1; 16]), ProjectId([2; 16]));
-        export_entry(&ctx, project, path("data/gain"));
-        assert!(!take_export(&ctx, || other, &path("data/gain")), "a table of another project");
-        assert!(!take_export(&ctx, || project, &path("data/loss")));
-        assert!(take_export(&ctx, || project, &path("data/gain")));
-        assert!(!take_export(&ctx, || project, &path("data/gain")), "taken once");
+        let format = "org.example.bench/log".to_owned();
+        export_entry(&ctx, project, (path("data/gain"), Some(format.clone())));
+        assert!(take_export(&ctx, || other, &path("data/gain")).is_none(), "a table of another project");
+        assert!(take_export(&ctx, || project, &path("data/loss")).is_none());
+        assert_eq!(take_export(&ctx, || project, &path("data/gain")), Some(First::Format(format)));
+        assert!(take_export(&ctx, || project, &path("data/gain")).is_none(), "taken once");
     }
 
     #[test]

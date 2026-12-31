@@ -35,6 +35,11 @@ const RELEASE_KEYS: Option<scopewright::updates::KeyTexts<'_>> = match (option_e
     _ => None,
 };
 
+/// The list of withdrawn module programs and its signature, of `deploy/withdrawn-modules`, where the build had both
+/// (`build.rs`). It counts only where one of the first two keys above signed it.
+#[cfg(not(target_arch = "wasm32"))]
+const WITHDRAWN_MODULES: Option<(&str, &str)> = include!(concat!(env!("OUT_DIR"), "/withdrawn.rs"));
+
 #[cfg(not(target_arch = "wasm32"))]
 fn main() -> std::process::ExitCode {
     desktop::main()

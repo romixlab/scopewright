@@ -226,6 +226,27 @@ impl<'a> FieldsLevel<'a> {
         self.process.looks.moved();
         Ok(made.item_id(0).ok_or_else(|| Error::internal("the entry holds no item"))?)
     }
+
+    /// Draws the field `found` over those of the lane `id` of `session`, and tells the lane's number. One that is there
+    /// already changes nothing.
+    fn put_over(&self, cx: &CallContext, session: &Session, id: EntryRef, found: Found) -> Reply<EntryRef> {
+        let lanes = sw_session::fields_shown(session.tapes().captures()).lanes;
+        let Some((_, lane)) = lanes.into_iter().find(|(own, _)| *own == id) else {
+            return refused(SessionError::Lookup { lookup: LookupError::UnknownEntry });
+        };
+        let mut fields = lane.fields.into_inner();
+        if fields.contains(&found.stored) {
+            return Ok(id);
+        }
+        if let Some(under) = fields.first() {
+            self.goes_over(session, under, &found)?;
+        }
+        fields.push(found.stored);
+        let lane = lane_of(fields)?;
+        let _entry: EntryRef = edit_in(session, cx, Args::FIRST, |tapes, by| tapes.change_field_lane(by, id, &lane))?;
+        self.process.looks.moved();
+        Ok(id)
+    }
 }
 
 impl sw_session_api::fields::Fields for FieldsLevel<'_> {
@@ -265,24 +286,7 @@ impl sw_session_api::fields::Fields for FieldsLevel<'_> {
                 fields.dedup();
                 self.add(cx, &session, fields)
             }
-            FieldPlaceOwned::Over(id) => {
-                let lanes = sw_session::fields_shown(session.tapes().captures()).lanes;
-                let Some((_, lane)) = lanes.into_iter().find(|(own, _)| *own == id) else {
-                    return refused(SessionError::Lookup { lookup: LookupError::UnknownEntry });
-                };
-                let mut fields = lane.fields.into_inner();
-                if fields.contains(&found.stored) {
-                    return Ok(id);
-                }
-                if let Some(under) = fields.first() {
-                    self.goes_over(&session, under, &found)?;
-                }
-                fields.push(found.stored);
-                let lane = lane_of(fields)?;
-                let _entry: EntryRef = edit_in(&session, cx, Args::FIRST, |tapes, by| tapes.change_field_lane(by, id, &lane))?;
-                self.process.looks.moved();
-                Ok(id)
-            }
+            FieldPlaceOwned::Over(id) => self.put_over(cx, &session, id, found),
             FieldPlaceOwned::Unknown(_) => Err(invalid(2, "the place is one of a newer version")),
         }
     }

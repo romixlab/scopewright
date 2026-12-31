@@ -9,20 +9,27 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 ### Added
 
 - `just agent-jobs` measures how well an agent does jobs with Scopewright, on made-up devices (AI-44).
-- The agents' tool `guide` finds what the app can do by the words of a job, `find`, or by `area` (AI-31).
+- Entries that a module in use names stand in the menus of lanes, selections, tables, devices and modules (DATA-25).
+- `data.module_entries` lists the entries of modules in the app's menus, with the reason where one is off (DATA-25).
+- The agents' tool `guide` finds what the app can do by the words of a job or by `area` (AI-31).
+- A decoder can read the output of another: I2C calls read off lines feed the decoder of a chip (DEC-11).
+- Lost samples and unreadable items are a gap on a decoder's tracks; the next decoder joins nothing over it (DEC-11).
+- Outputs of decoders saved with a project are sources for decoders once it is opened again (DEC-11).
+- The agents' tool `guide` finds what the app can do by a job's words, `find`, or by `area` (AI-31).
 - `scopewright guide` tells in a shell what the app can do, without the running app (AI-31).
+- The agents' guide has topics on CAN, the other buses, power, projects and modules (AI-31).
 - Drag a field onto a lane of its unit, or past the last lane for a new one (TL-383).
 - Drag a field, also a value of a device, onto the X or Y axis of an XY view (TL-383).
 - Fields are dragged from the Inspector, pinned cards, event table heads, device trees and small lanes of panels (TL-383).
 - While a field is dragged, places that take it light up; the others say why not (TL-383).
 - Menus of fields offer Show as a lane, Put on the X axis and Put on the Y axis (TL-383).
-- `session.fields` lists a track's fields, shows them in lanes and puts them on XY axes; each is one undo (TL-383).
+- `session.fields` lists a track's fields and shows them in lanes or on XY axes; each is one undo (TL-383).
 - A track of video packets shows as a camera's lane: frames, key frames by colour, gaps empty (CAM-1).
-- `camera.step` and `camera.jump` move the playhead from frame to frame; `camera.frame` tells the frame at a time (CAM-1).
+- `camera.step` and `camera.jump` move the playhead between frames; `camera.frame` tells the frame at a time (CAM-1).
 - The Camera view tells the frame at the playhead, stepped by buttons and keys; pictures are not decoded yet (CAM-2).
 - Cameras are blank in an agent's pictures and films until the person allows `camera.see_frames`, once for each project (CAM-3).
 - Without that leave an agent gets no camera frames from `capture.item`, exports, derived tables, scripts or programs (CAM-3).
-- `session.logic.stream` records channels of a logic analyzer until stopped; lost data is a gap, never a held level (LA-2).
+- `session.logic.stream` records a logic analyzer until stopped; lost data is a gap, never a held level (LA-2).
 - Programs named `scopewright-NAME` on PATH are listed as modules; none is started before it is allowed (DATA-24).
 - The setting `exports.path_programs` switches the search for modules on PATH off (DATA-24).
 - The Python package puts values of a program on the timeline of the running app, by name (SCR-3).
@@ -45,6 +52,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `examples/to_rerun.py` sends numbers, states, logs and orientations of a project to the Rerun viewer (SCR-14).
 - Module programs signed by Scopewright are allowed without a question; the page Module programs turns them off (DATA-23).
 - `just module-sign PROGRAM` signs a module program with the release key (DATA-23).
+- A module program that Scopewright withdrew no longer starts; the page says why and asks again (DATA-23).
+- The update check brings the signed list of withdrawn module programs; the page says when it last did (DATA-23).
+- `just module-withdraw` signs the list of withdrawn module programs; `just withdrawn-send` publishes it (DATA-23).
 - A right click on an entry of the Data page offers everything that can be done with it (DATA-1).
 - A 3D mouse pans and zooms charts too: plots, maps, histograms, spectra and chart tiles, the one used last (TL-247).
 - A line along the top shows which chart or timeline a 3D mouse moves, where several are open (TL-247).
@@ -53,6 +63,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `data.importers` lists the importers, `data.import` takes a file in with one by its id (FILE-26).
 - File, Import has Picture…, Note… and Text…, which keep a file in the project as it is (FILE-26).
 - "Signals of a DBC file…" in the menu of a CAN lane opens the CAN panel without a device (CAN-6).
+- "Filter..." in a lane's menu dims what does not match and counts matches; Alt+] and Alt+[ go through them (TL-380).
+- Lanes of CAN frames filter by identifier, data and the signals of their DBC file, as `EngineSpeed > 3000` (TL-380).
+- Filters of lanes take calculations and calls too, such as `data[0] == 1`; the head marks them as slower (TL-380).
+- `session.lane_filters` sets, reads and clears the filter of a lane (TL-380).
+- "Signals of a DBC file…" in a CAN lane's menu opens the CAN panel, without a device (CAN-6).
 - The CAN panel shows the frames of an imported log; sending and timers say why they are off (CAN-5).
 - A DBC file dropped or picked together with a CAN log is offered for its buses (CAN-8).
 - A DBC file dropped on a lane of CAN frames names its signals; elsewhere it goes into the project (CAN-6).
@@ -84,6 +99,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - Decoders of logic lines take out short pulses first, count them and tell when the capture was too slow (DEC-8).
 - Packets a pcapng capture lost are told in the comment of the next packet and in the import's notice (NET-2).
 - The program `scopewright-capture` captures network cards and USB buses on Linux; the app does not offer it yet (NET-8).
+- `scopewright-capture` records a full gigabit of the smallest packets without loss, through a ring shared with the kernel (NET-10).
 - USB captures of Linux (usbmon) and Windows (USBPcap) open as packets with device, transfer, request and status (NET-9).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
 - Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
@@ -471,8 +487,16 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
+- The start text of agents tells what each tool does, how to ask `guide`, and the areas (AI-31).
 - Agents read first what Scopewright is and to call `guide`; the project in front comes last (AI-31).
 - An agent or program refused for moving the view is told where the person switches "Follow" on (AI-5).
+- One slim bar of pictures stands over every plot, map and chart; what is off says why (DATA-5).
+- The name of an axis opens its menu, and "+ Right axis" adds a second one (DATA-5).
+- The legend lies in the chart where no curve runs, or becomes one button (DATA-5).
+- Three buttons show the chart and the rows, the chart alone or the rows alone (DATA-4).
+- The tables of a family are ticked in the legend of their plot (DATA-10).
+- The menus of a map stand at its axes and its colour bar, the sliders under it (DATA-10).
+- The numbers of a band or a region stand under the chart, and Remove all in the list (DATA-18).
 - Samples outside a plot's range show as arrowheads at its edge, no longer as part of the curve (DATA-5).
 - Settings with a few choices, such as the update channel, are buttons that say on hover what each does (PLAT-18).
 - The details of an entry picked on the Data page show in the Inspector; the page is wider (DATA-1).
@@ -503,6 +527,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- `scopewright-capture` goes on when a card is turned off and on again; it said that the card was gone (NET-8).
+- The agents' guide no longer names `data.plot` and `data.open`, which this version refuses (AI-31).
 - Items lost right after a device resumes no longer end its recording; what the device kept is recorded (TL-4).
 - The Data page is empty after the last project closes; it no longer lists what went with it (DATA-1).
 - Pointing at a plot in a narrow tile no longer makes the panel beside it jump (DATA-5).

@@ -1,16 +1,9 @@
 //! The text of a filter.
 
-use super::check::{Asks, Check};
-use super::value::{Compare, Literal, Span, bytes, expected};
-use super::{Filter, FilterError, Test};
-use sw_dissect::{DISSECTORS, ValueKind};
+use super::PacketNames;
+use sw_filter::{Asks, Builder, Compare, DEPTH_MAX, Filter, FilterError, Kind, Literal, Named, Names as _, Span, Test, bytes, expected};
 use sw_net_api::PACKET_FILTER_MAX;
-use ww_si::{Bytes, Index};
-
-/// Most parentheses and `not` in one another: each is a call within a call.
-const DEPTH_MAX: usize = 32;
-/// Most comparisons of one filter; each value of a set is one, and each name alone.
-const COMPARISONS_MAX: usize = 128;
+use ww_si::Bytes;
 
 /// What stands between a name and its value.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -51,8 +44,7 @@ pub(super) fn filter(text: &str) -> Result<Filter, FilterError> {
         text,
         rest: text.trim_start(),
         depth: 0,
-        comparisons: 0,
-        checks: Vec::new(),
+        built: Builder::default(),
     };
     if parser.rest.is_empty() {
         return Ok(Filter::default());
@@ -66,7 +58,7 @@ pub(super) fn filter(text: &str) -> Result<Filter, FilterError> {
         };
         return Err(wrong(parser.here(), why));
     }
-    Ok(Filter { test: Some(test), checks: parser.checks })
+    Ok(parser.built.build(test))
 }
 
 /// A filter as it is read, by one method for each part of the grammar.
@@ -76,9 +68,7 @@ struct Parser<'t> {
     rest: &'t str,
     /// How many parentheses and `not` the rest is in.
     depth: usize,
-    /// How many comparisons were read.
-    comparisons: usize,
-    checks: Vec<Check>,
+    built: Builder,
 }
 
 impl Parser<'_> {
@@ -145,17 +135,15 @@ impl Parser<'_> {
     fn check(&mut self) -> Result<Test, FilterError> {
         let at = self.here();
         let (name, rest) = split(self.rest, is_of_name);
-        let kind = named(name, at)?;
+        let named = named(name, at)?;
         self.rest = rest.trim_start();
         let asks = if self.ends_test() {
-            self.count(at)?;
+            self.built.count(at)?;
             Asks::There
         } else {
-            self.asks(name, kind)?
+            self.asks(name, named)?
         };
-        let nth = Index::new(u16::try_from(self.checks.len()).expect("at most COMPARISONS_MAX: each was counted"));
-        self.checks.push(Check { name: name.to_owned(), asks });
-        Ok(Test::Passes(nth))
+        Ok(self.built.check(name, named, asks))
     }
 
     /// Whether a test may end here, after a name alone.
@@ -165,21 +153,19 @@ impl Parser<'_> {
     }
 
     /// The operator after `name`, which holds a `kind` or is a layer, and what follows it.
-    fn asks(&mut self, name: &str, kind: Option<ValueKind>) -> Result<Asks, FilterError> {
+    fn asks(&mut self, name: &str, named: Named) -> Result<Asks, FilterError> {
         let at = self.here();
         let operator = OPERATORS.iter().find_map(|(sign, operator)| self.eat(sign).then_some(*operator));
         let operator = operator.ok_or_else(|| wrong(at, "a comparison is expected, as ==, < or in"))?;
         if operator == Operator::Matches {
             return Err(FilterError::NotYet { at, what: "patterns (matches)" });
         }
-        let kind = with_value(name, kind).map_err(|why| wrong(at, why))?;
+        let kind = named.with_value(name).map_err(|why| wrong(at, why))?;
         match operator {
             Operator::Compare(compare) => self.compared(compare, kind),
             Operator::In => self.set(kind).map(Asks::In),
-            Operator::Contains if matches!(kind, ValueKind::Bytes | ValueKind::Mac) => {
-                self.value(bytes, expected(ValueKind::Bytes)).map(Asks::Contains)
-            }
-            Operator::Contains if kind == ValueKind::Text => self.quoted().map(Asks::Contains),
+            Operator::Contains if matches!(kind, Kind::Bytes | Kind::Mac) => self.value(bytes, expected(Kind::Bytes)).map(Asks::Contains),
+            Operator::Contains if kind == Kind::Text => self.quoted().map(Asks::Contains),
             Operator::Contains | Operator::Matches => {
                 Err(wrong(at, format!("contains looks in texts, bytes and MAC addresses, which {name} is not")))
             }
@@ -187,7 +173,7 @@ impl Parser<'_> {
     }
 
     /// The value of a comparison.
-    fn compared(&mut self, compare: Compare, kind: ValueKind) -> Result<Asks, FilterError> {
+    fn compared(&mut self, compare: Compare, kind: Kind) -> Result<Asks, FilterError> {
         let value = self.literal(kind)?;
         if self.rest.starts_with("..") {
             return Err(wrong(self.here(), "a range stands in a set, as in {8000..8010}"));
@@ -196,7 +182,7 @@ impl Parser<'_> {
     }
 
     /// A set: values and ranges of `kind` in braces, a comma between two.
-    fn set(&mut self, kind: ValueKind) -> Result<Vec<Span>, FilterError> {
+    fn set(&mut self, kind: Kind) -> Result<Vec<Span>, FilterError> {
         if !self.eat("{") {
             return Err(wrong(self.here(), "a set is expected, as {80, 443, 8000..8010}"));
         }
@@ -211,25 +197,25 @@ impl Parser<'_> {
     }
 
     /// One value or one range of a set.
-    fn span(&mut self, kind: ValueKind) -> Result<Span, FilterError> {
+    fn span(&mut self, kind: Kind) -> Result<Span, FilterError> {
         let at = self.here();
         let low = self.literal(kind)?;
         if !self.eat("..") {
             return Ok(Span::One(low));
         }
         let high = self.literal(kind)?;
-        if [&low, &high].iter().any(|end| matches!(end, Literal::Network { .. })) {
+        if [&low, &high].iter().any(|end| end.is_network()) {
             return Err(wrong(at, "a range goes from one address to another, not from or to a network"));
         }
-        if high < low {
+        if low.is_over(&high) {
             return Err(wrong(at, "this range ends before it begins"));
         }
         Ok(Span::Range(low, high))
     }
 
     /// A value of `kind`.
-    fn literal(&mut self, kind: ValueKind) -> Result<Literal, FilterError> {
-        if kind == ValueKind::Text {
+    fn literal(&mut self, kind: Kind) -> Result<Literal, FilterError> {
+        if kind == Kind::Text {
             return self.quoted().map(Literal::Bytes);
         }
         self.value(|text| Literal::read(text, kind), expected(kind))
@@ -238,8 +224,8 @@ impl Parser<'_> {
     /// The text in quotes that is next, in UTF-8. After a backslash an `n` ends a line, and any other letter is itself.
     fn quoted(&mut self) -> Result<Vec<u8>, FilterError> {
         let at = self.here();
-        self.count(at)?;
-        let inside = self.rest.strip_prefix('"').ok_or_else(|| wrong(at, expected(ValueKind::Text)))?;
+        self.built.count(at)?;
+        let inside = self.rest.strip_prefix('"').ok_or_else(|| wrong(at, expected(Kind::Text)))?;
         let mut text = String::new();
         let mut letters = inside.chars();
         while let Some(letter) = letters.next() {
@@ -258,22 +244,13 @@ impl Parser<'_> {
     /// The value `read` makes of the next word; `why` says what is expected where it makes none.
     fn value<T>(&mut self, read: impl Fn(&str) -> Option<T>, why: &str) -> Result<T, FilterError> {
         let at = self.here();
-        self.count(at)?;
+        self.built.count(at)?;
         let (word, _) = split(self.rest, is_of_value);
         // two dots are the sign of a range
         let word = word.split_once("..").map_or(word, |(low, _)| low);
         let value = read(word).ok_or_else(|| wrong(at, why))?;
         self.rest = self.rest.split_at(word.len()).1.trim_start();
         Ok(value)
-    }
-
-    /// Counts a comparison, which stands at `at`.
-    fn count(&mut self, at: Bytes<u32>) -> Result<(), FilterError> {
-        if self.comparisons >= COMPARISONS_MAX {
-            return Err(wrong(at, format!("a filter has at most {COMPARISONS_MAX} comparisons, each value of a set is one")));
-        }
-        self.comparisons += 1;
-        Ok(())
     }
 
     /// Goes past `sign` where the rest begins with it; a word has to end there too.
@@ -296,28 +273,12 @@ impl Parser<'_> {
     }
 }
 
-/// What the field called `name`, which stands at `at`, holds; `None` for a layer.
-fn named(name: &str, at: Bytes<u32>) -> Result<Option<ValueKind>, FilterError> {
-    let kind = crate::fields::all().find(|field| field.is_called(name)).map(|field| field.kind);
-    let is_layer = name == "frame" || DISSECTORS.iter().any(|dissector| dissector.name == name);
-    if is_layer || kind.is_some() {
-        return Ok(kind);
+/// What `name`, which stands at `at`, stands for.
+fn named(name: &str, at: Bytes<u32>) -> Result<Named, FilterError> {
+    if name.is_empty() {
+        return Err(wrong(at, "the name of a field is expected"));
     }
-    let why = if name.is_empty() {
-        "the name of a field is expected".to_owned()
-    } else {
-        format!("no field is called {name}")
-    };
-    Err(wrong(at, why))
-}
-
-/// The kind of value the field `name` has, or why it has none; `kind` is `None` for a layer.
-fn with_value(name: &str, kind: Option<ValueKind>) -> Result<ValueKind, String> {
-    match kind {
-        None => Err(format!("{name} is a layer, which has no value")),
-        Some(ValueKind::Group) => Err(format!("{name} is a group of fields, which has no value")),
-        Some(kind) => Ok(kind),
-    }
+    PacketNames.find(name).ok_or_else(|| wrong(at, format!("no field is called {name}")))
 }
 
 /// Whether a name may hold `letter`; a word such as `and` ends where a name does.
@@ -342,5 +303,5 @@ fn place(at: usize) -> Bytes<u32> {
 
 /// Says that the text is no filter for what stands at `at`.
 fn wrong(at: Bytes<u32>, why: impl Into<String>) -> FilterError {
-    FilterError::Wrong { at, why: why.into() }
+    FilterError::wrong(at, why)
 }

@@ -35,6 +35,8 @@ sw_imports = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_jobs = { workspace = true }
 sw_layouts_api = { workspace = true, features = ["local"] }
+# the entries of modules for the app's menus
+sw_module_entries = { workspace = true }
 sw_modules = { workspace = true }
 sw_paths = { workspace = true }
 sw_recipes = { workspace = true }

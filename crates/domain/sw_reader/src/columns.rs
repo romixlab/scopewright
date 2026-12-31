@@ -134,6 +134,31 @@ impl ItemColumns {
     }
 }
 
+impl ItemValue<'_> {
+    /// The fields its describer tells with the values they have, for a type that does not declare them; none for any other
+    /// item, whose [ItemColumns] are known.
+    pub fn told_cells(&self) -> Vec<(&str, FieldCell)> {
+        let Decoded::Told(told) = &self.decoded else { return Vec::new() };
+        told.fields().iter().map(|field| (&*field.name, told_cell(FieldKind::Text, &field.value))).collect()
+    }
+}
+
+impl ItemColumns {
+    /// Whether the type declares its fields: the last column of a described type is then the text of the others.
+    pub fn is_declared(&self) -> bool {
+        match &self.of {
+            Of::Told(defs) => !defs.is_empty(),
+            Of::Typed(_) => true,
+            Of::Whole | Of::Untyped => false,
+        }
+    }
+
+    /// Whether the columns are the parts of a type of an API, named as in the type itself.
+    pub fn is_typed(&self) -> bool {
+        matches!(self.of, Of::Typed(_))
+    }
+}
+
 /// The column of a declared field.
 fn declared(def: &FieldDef) -> FieldColumn {
     let kind = match def.kind {

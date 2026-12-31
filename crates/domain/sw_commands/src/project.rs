@@ -2,7 +2,7 @@
 //!
 //! An untitled project keeps its data in RAM ([crate::memory]) until it spills to a scratch project file of its own
 //! under the untitled folder, which no agent reaches by a path. A named one writes to its file, `<name>.wwt`, with its
-//! folder of files `<name>.files/` beside it ([project_file]). A project opens in a session of its own
+//! folder of files `<name>.files/` beside it ([sw_project_file]). A project opens in a session of its own
 //! ([crate::opening]). A save stores the tapes as items of the project and seals it while the runs go on, a recording
 //! too; it runs as a job ([crate::saving]). A save under a new name of a project in RAM or spilled moves its file there
 //! and goes on in it, its runs too. One of a project opened from disk copies it there and goes on in the copy; it
@@ -31,10 +31,11 @@ use std::sync::atomic::Ordering;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_actors::{Access, Actors};
 use sw_api_types::LimitError;
-use sw_capture::{CaptureError, Captures, SessionClock, Tick, project_file};
+use sw_capture::{CaptureError, Captures, Tick};
 use sw_paths::Folders;
 use sw_session::{TapeError, Tapes};
 use sw_session_api::{ChangeKind, PROJECT_PATH_MAX, SESSION_NAME_MAX, SessionError, SpillNote};
+use sw_session_clock::SessionClock;
 use sw_session_host::calls::{cut, invalid, wrong_state};
 use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
@@ -195,7 +196,7 @@ impl Project {
         loop {
             let file = untitled.join(format!("{hex}-{}.{EXTENSION}", self.made));
             self.made += 1;
-            if project_file::is_free(&file)? {
+            if sw_project_file::is_free(&file)? {
                 return Ok(file);
             }
         }
@@ -264,7 +265,7 @@ impl Project {
 
     /// Removes the scratch project `file` and its folder of files; one that stays is logged.
     fn remove(file: &Path) {
-        if let Err(error) = project_file::remove(file) {
+        if let Err(error) = sw_project_file::remove(file) {
             marks::scratch_kept(&error);
         }
     }
@@ -410,7 +411,7 @@ pub(crate) fn opened(
     };
     let captures = captures.map(memory::carrying).map_err(|e| open_error(&e))?;
     if let Some(places) = references_in {
-        references_inside(&captures, &[places, &[project_file::files_dir(&saved.file)]].concat())?;
+        references_inside(&captures, &[places, &[sw_project_file::files_dir(&saved.file)]].concat())?;
     }
     let tapes = Tapes::stored(captures, record).map_err(tape_error)?;
     // what a crash in the middle of an import left
@@ -441,7 +442,7 @@ pub(crate) fn copied(captures: &Captures, to: &Path, app_session: u64) -> Reply<
 /// files; one that stays is logged.
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) fn discard(to: &Path) {
-    if let Err(error) = project_file::remove(to) {
+    if let Err(error) = sw_project_file::remove(to) {
         marks::scratch_kept(&error);
     }
 }

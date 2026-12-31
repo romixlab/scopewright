@@ -455,6 +455,8 @@ fn the_undo_of_one_drawn_setting_is_not_that_of_another() {
     let mut window = Window::new(two_drawn(), 0);
     window.end();
     window.click("Add region");
+    window.h.get_by_label_contains("Regions: 1 of ").click();
+    window.h.run_steps(4);
     window.click("Remove all");
     window.end();
     let is_off = |window: &Window| window.h.get_by_label("Undo drawing").accesskit_node().is_disabled();

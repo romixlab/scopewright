@@ -11,6 +11,7 @@ pub mod fields;
 pub mod history;
 pub mod inputs;
 pub mod jobs;
+pub mod lane_filters;
 pub mod logic;
 pub mod looks;
 pub mod project;
@@ -27,6 +28,7 @@ pub use fields::*;
 pub use history::*;
 pub use inputs::*;
 pub use jobs::*;
+pub use lane_filters::*;
 pub use logic::*;
 pub use looks::*;
 pub use project::*;
@@ -870,6 +872,9 @@ pub trait SessionApi {
 
     /// Which lanes the items of a track split into.
     ww_impl!(splits: SplitsApi);
+
+    /// The filters of the lanes, which dim what does not match.
+    ww_impl!(lane_filters: LaneFiltersApi);
 
     /// Brings the shipped scripts of the demo back into the caller's session, where it is a demo that came with its tour as
     /// scripts (SCR-13): their texts, their names and their places on the timeline, those removed too. What else is in the project

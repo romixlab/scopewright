@@ -186,13 +186,9 @@ impl Shown {
     ) -> Option<String> {
         pointed::sweep(ctx);
         let api = api?;
-        if !drawn.view.leads() {
-            *self = Self::default();
-            return None;
-        }
         let session = commands.focused();
-        if self.session != Some(session) {
-            *self = Self { session: Some(session), ..Self::default() };
+        if !self.leads(drawn.view.leads(), session) {
+            return None;
         }
         let feed = self.feed.get_or_insert_with(|| sw_panels::following(api.clone(), |kind| *kind == ChangeKind::View));
         let read = feed.poll(ctx, || view(api)).into_iter().filter_map(Result::ok).last();
@@ -215,10 +211,7 @@ impl Shown {
             let went = self.follow(ctx, (commands, session, &read), (&mut drawn.view, holds, is_first));
             applied = applied.and(went);
         }
-        if let Some(track) = crate::lane_list::wanted(ctx, session) {
-            self.bring = lanes::Bring::new(&[track], captures.store());
-        }
-        self.scroll(ctx, drawn, lanes);
+        self.scroll(ctx, (session, captures.store()), drawn, lanes);
         if !moving && !holds && !drawn.view.gliding() {
             self.send((api, &told), &drawn.view, captures.store());
         }
@@ -235,8 +228,23 @@ impl Shown {
         }
     }
 
-    /// Goes on with the lanes on their way on screen, once `lanes` are drawn.
-    fn scroll(&mut self, ctx: &egui::Context, drawn: &mut Drawn, lanes: Lanes) {
+    /// Whether the timeline `leads` its project's. One that does not, and one of another session than `session` before,
+    /// starts anew.
+    fn leads(&mut self, leads: bool, session: SessionId) -> bool {
+        if !leads {
+            *self = Self::default();
+        } else if self.session != Some(session) {
+            *self = Self { session: Some(session), ..Self::default() };
+        }
+        leads
+    }
+
+    /// Goes on with the lanes on their way on screen, once `lanes` are drawn: first the one of `store` that the list of
+    /// lanes of `session` asked for.
+    fn scroll(&mut self, ctx: &egui::Context, (session, store): (SessionId, &Store), drawn: &mut Drawn, lanes: Lanes) {
+        if let Some(track) = crate::lane_list::wanted(ctx, session) {
+            self.bring = lanes::Bring::new(&[track], store);
+        }
         let Some(bring) = self.bring.as_mut().filter(|_| lanes == Lanes::Drawn) else {
             return;
         };

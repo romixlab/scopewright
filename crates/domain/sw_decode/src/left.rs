@@ -5,7 +5,7 @@
 //! stays, as a doubled lane costs less than a lost one.
 
 use crate::pass::{DecodeError, Recipe};
-use crate::tracks::{DECODER_DIMENSION, OUTPUT_DIMENSION};
+use crate::tracks::decoded_by;
 use eventfull_core::{FactRef, ProjectState};
 use std::collections::BTreeSet;
 use sw_capture::eventfull_store::describe::track_def_id;
@@ -90,10 +90,7 @@ fn is_compared(state: &ProjectState, run: RunId) -> bool {
     state.puts.range(puts_of(run)).any(|(_, put)| put.from.is_some())
 }
 
-/// Whether `def` is as a decoder writes it: what is made of its track has more dimensions.
+/// Whether `def` is an output of the decoder called `label` whose tracks are told by `name`.
 fn is_output_of(def: &TrackDefOwned, (label, name): (&str, &str)) -> bool {
-    let [decoder, output] = def.dimensions.as_slice() else {
-        return false;
-    };
-    def.label == label && decoder.name == DECODER_DIMENSION && decoder.value == name && output.name == OUTPUT_DIMENSION
+    def.label == label && decoded_by(def).is_some_and(|(decoder, _)| decoder == name)
 }

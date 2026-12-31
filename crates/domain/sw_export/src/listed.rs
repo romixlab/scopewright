@@ -36,7 +36,7 @@ impl<'a> Entry<'a> {
     /// The program called `program`, which stands so.
     pub(crate) fn of(program: &'a str, standing: &Standing) -> Self {
         let (state, why, grants) = match standing {
-            Standing::Allowed(grants) => (ExportModuleState::Allowed, None, *grants),
+            Standing::Allowed(grants) => (ExportModuleState::Allowed, None, grants.clone()),
             Standing::New | Standing::Overlapping { .. } => (ExportModuleState::New, Some(NOT_ALLOWED), Grants::default()),
             Standing::Changed { .. } => (ExportModuleState::Changed, Some(CHANGED), Grants::default()),
             Standing::Lacking { .. } => (ExportModuleState::Lacking, Some(LACKING), Grants::default()),
@@ -100,7 +100,7 @@ fn permission(asked: &PermissionOwned, grants: &Grants) -> ExportPermissionOwned
         PermissionKindOwned::Gpu => (ExportPermissionKind::Gpu, None, ""),
         PermissionKindOwned::Network => (ExportPermissionKind::Network, None, ""),
         PermissionKindOwned::Device(device) => (ExportPermissionKind::Device, None, device.label.as_str()),
-        PermissionKindOwned::Newer(_) => (ExportPermissionKind::Other, None, ""),
+        PermissionKindOwned::Opener(_) | PermissionKindOwned::Newer(_) => (ExportPermissionKind::Other, None, ""),
     };
     ExportPermissionOwned {
         kind,

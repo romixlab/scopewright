@@ -6,8 +6,9 @@ use crate::made::{ITEM_HEAD_BYTES, MadeTracks};
 use crate::who::WhoTrack;
 use sw_api_types::{ActViewOwned, ActorId, ItemRef, RunId, SessionTime, TimeRange, TrackId};
 use sw_capture::eventfull_store::{EventItem, OpenSeries, Refused, RunSnapshot, StoreError};
-use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, FactRef, Recorder, RunPlace, TickSpan};
+use sw_capture::{Capture, CaptureError, Captures, ClockKey, DeviceSource, FactRef, Recorder, TickSpan};
 use sw_items::tape::{FILE_NAME_MAX, FileDate};
+use sw_session_clock::RunPlace;
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
 

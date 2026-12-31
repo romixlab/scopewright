@@ -21,6 +21,7 @@ sw_lane_ui = { workspace = true }
 sw_live = { workspace = true }
 # the session's change feed, the runner of the panel's calls, how a recording is laid out on tracks
 sw_panels = { workspace = true }
+sw_session_clock = { workspace = true }
 # the settings of the loudness zone and of the peak's hold
 sw_settings = { workspace = true }
 # the levels, a stream the panel polls each frame

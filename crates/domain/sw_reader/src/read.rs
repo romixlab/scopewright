@@ -291,8 +291,12 @@ impl<'r> TrackReader<'r> {
         Tick(at.saturating_add(self.shift.0))
     }
 
-    /// The positions of the items that start in `range` and did not come late.
-    fn ordinals(&self, range: &Range<Tick>) -> Result<Range<u64>, StoreError> {
+    /// The numbers of the items that start in `range`, times of the session.
+    ///
+    /// # Errors
+    ///
+    /// [StoreError] when the store cannot read the track.
+    pub fn ordinals(&self, range: &Range<Tick>) -> Result<Range<u64>, StoreError> {
         let Some(main) = &self.track.main else { return Ok(0..0) };
         let start = main.lower_bound(self.own(range.start))?;
         Ok(start..main.lower_bound(self.own(range.end))?.max(start))
@@ -377,7 +381,8 @@ impl Iterator for Merged<'_> {
 mod tests {
     use super::*;
     use eventfull_store::EventsWriter;
-    use sw_capture::{Capture, Captures, EventsTrack, SessionClock, TrackHints};
+    use sw_capture::{Capture, Captures, EventsTrack, TrackHints};
+    use sw_session_clock::SessionClock;
 
     /// More late items than any test has.
     const LATE_MAX: usize = 100;

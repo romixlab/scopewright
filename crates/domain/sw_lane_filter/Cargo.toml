@@ -1,0 +1,37 @@
+[package]
+name = "sw_lane_filter"
+description = "The filters of lanes at work: what each kind of track offers a filter, and the items of a lane judged on a thread of its own while it is recorded"
+authors.workspace = true
+edition.workspace = true
+version.workspace = true
+rust-version.workspace = true
+repository.workspace = true
+license.workspace = true
+publish = false
+
+[dependencies]
+# a plain range of one number is judged by the filter of eventfull
+eventfull_filter = { workspace = true }
+# the results a lane draws by, and what the timeline takes of them
+eventfull_matches = { workspace = true }
+eventfull_view = { workspace = true }
+sw_api_types = { workspace = true, features = ["std"] }
+sw_can = { workspace = true }
+sw_can_items = { workspace = true, features = ["std"] }
+sw_capture = { workspace = true }
+sw_capture_api = { workspace = true, features = ["std"] }
+sw_dbc = { workspace = true }
+sw_filter = { workspace = true }
+sw_looks = { workspace = true }
+sw_net = { workspace = true }
+sw_net_items = { workspace = true, features = ["std"] }
+sw_reader = { workspace = true }
+sw_script = { workspace = true }
+sw_session_host = { workspace = true }
+sw_track_reads = { workspace = true }
+ww_api = { workspace = true, features = ["std"] }
+ww_can_bus = { workspace = true, features = ["std"] }
+ww_si = { workspace = true, features = ["std"] }
+
+[lints]
+workspace = true

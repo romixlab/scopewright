@@ -164,49 +164,65 @@ impl Subject {
     /// layer told in that frame, on every layer for `None`.
     pub(super) fn aim(&self, windows: &[Shown], lanes: impl FnOnce(Option<LayerId>) -> Vec<Looked>) -> Result<Spot, PictureError> {
         match &self.of {
-            Of::Order { order, lane, .. } => {
-                let aim = Scene { windows }.aim(order)?;
-                let layer = if let Cut::Place(place) = &aim.cut {
-                    Some(place.layer)
-                } else {
-                    None
-                };
-                let seen = if lane.is_some() || self.leave != CameraLeave::All {
-                    lanes(layer)
-                } else {
-                    Vec::new()
-                };
-                let cameras = aim.cameras.told(&seen).hidden_from(self.leave);
-                let (cut, title) = match (lane, aim.cut) {
-                    (Some(track), Cut::Place(place)) => self.lane(*track, place, &seen)?,
-                    (_, cut) => (cut, aim.title),
-                };
-                // what floats over the tile is on no picture of it, whosever it is
-                let spot = Spot {
-                    window: aim.window,
-                    cut,
-                    grey: Vec::new(),
-                    cameras,
-                    floats: Floats::default(),
-                    title,
-                };
-                self.is_alone(&spot, windows).then_some(spot).ok_or(PictureError::Hidden)
-            }
-            Of::Window { order, window } => {
-                let aim = Scene { windows }.aim(order)?;
-                let shown = windows.iter().find(|shown| shown.id == aim.window && window.get() == Some(&shown.id));
-                let shown = shown.ok_or(PictureError::Hidden)?;
-                Ok(Spot {
-                    window: aim.window,
-                    cut: aim.cut,
-                    grey: self.closed(shown, Rect::EVERYTHING),
-                    cameras: self.cameras(shown, lanes),
-                    floats: self.floats(shown),
-                    title: aim.title,
-                })
-            }
+            Of::Order { order, lane, .. } => self.ordered((order, *lane), windows, lanes),
+            Of::Window { order, window } => self.window((order, window), windows, lanes),
             Of::Area(area) => self.area(area, windows, lanes),
         }
+    }
+
+    /// The spot of the tile of `order`, or of the `lane` in it, as [Self::aim] finds it.
+    fn ordered(
+        &self,
+        (order, lane): (&Order, Option<TrackId>),
+        windows: &[Shown],
+        lanes: impl FnOnce(Option<LayerId>) -> Vec<Looked>,
+    ) -> Result<Spot, PictureError> {
+        let aim = Scene { windows }.aim(order)?;
+        let layer = if let Cut::Place(place) = &aim.cut {
+            Some(place.layer)
+        } else {
+            None
+        };
+        let seen = if lane.is_some() || self.leave != CameraLeave::All {
+            lanes(layer)
+        } else {
+            Vec::new()
+        };
+        let cameras = aim.cameras.told(&seen).hidden_from(self.leave);
+        let (cut, title) = match (lane, aim.cut) {
+            (Some(track), Cut::Place(place)) => self.lane(track, place, &seen)?,
+            (_, cut) => (cut, aim.title),
+        };
+        // what floats over the tile is on no picture of it, whosever it is
+        let spot = Spot {
+            window: aim.window,
+            cut,
+            grey: Vec::new(),
+            cameras,
+            floats: Floats::default(),
+            title,
+        };
+        self.is_alone(&spot, windows).then_some(spot).ok_or(PictureError::Hidden)
+    }
+
+    /// The spot of all of the window of `order`, while that is the `window` it was found in first.
+    fn window(
+        &self,
+        (order, window): (&Order, &OnceLock<WindowId>),
+        windows: &[Shown],
+        lanes: impl FnOnce(Option<LayerId>) -> Vec<Looked>,
+    ) -> Result<Spot, PictureError> {
+        let aim = Scene { windows }.aim(order)?;
+        let shown = windows.iter().find(|shown| shown.id == aim.window && window.get() == Some(&shown.id));
+        let shown = shown.ok_or(PictureError::Hidden)?;
+        Ok(Spot {
+            window: aim.window,
+            cut: aim.cut,
+            grey: self.closed(shown, Rect::EVERYTHING),
+            cameras: self.cameras(shown, lanes),
+            floats: self.floats(shown),
+            title: aim.title,
+        })
     }
 
     /// Whether no tile that the viewer does not see is at `spot`. A tile counts as shown for a pass after it was drawn last, so

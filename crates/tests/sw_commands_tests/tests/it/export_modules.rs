@@ -10,6 +10,7 @@ mod on_path;
 mod served;
 mod signed;
 mod tracks;
+mod withdrawn;
 
 use crate::project::{at, reach};
 use crate::sound::{clip, path};
@@ -329,7 +330,7 @@ async fn a_change_during_a_look_is_made_after_it() {
 
     bench.commands.module_programs().look_again();
     let grants = Grants { unprotected: true, ..Grants::default() };
-    bench.commands.module_programs().allow(PersonsAct::by_the_person(), asked, grants);
+    bench.commands.module_programs().allow(PersonsAct::by_the_person(), asked, grants.clone());
     let (_, standing) = row(&bench).module.expect("it reads");
     assert_eq!(standing, Standing::New, "the look still runs");
     held.take().expect("the second look").await;

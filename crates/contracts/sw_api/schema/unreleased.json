@@ -2365,7 +2365,7 @@
       }
     },
     "session.sources.attach_decoder": {
-      "description": "Attaches a decoder to sources; decoding stored data runs as a job.",
+      "description": "Attaches a decoder to sources; decoding stored data runs as a job. An output of an attached decoder is a source too: what reads it starts anew when that decoder does, and says so when it is detached.",
       "effects": [
         "edit",
         "job"

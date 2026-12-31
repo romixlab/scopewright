@@ -29,11 +29,44 @@ pub(crate) struct Shown {
     /// Those that cannot be attached now, such as a script that waits for a first Run.
     pub(crate) unready: Vec<Unready>,
     /// What a decoder can read.
-    pub(crate) sources: Vec<SourceInfoOwned>,
+    pub(crate) sources: Vec<Offered>,
     /// The digital lanes a decoder of lines can read, or why they are not known; none while no decoder reads lines.
     pub(crate) lanes: Result<Vec<Lane>, String>,
     /// The decoders attached, the oldest first.
     pub(crate) attached: Vec<Attachment>,
+}
+
+/// A source that can be chosen for an input.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) struct Offered {
+    pub(crate) source: SourceRefOwned,
+    pub(crate) of: Origin,
+}
+
+/// Where a source comes from.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub(crate) enum Origin {
+    /// A device that is connected.
+    Device,
+    /// What the session or its project holds.
+    Stored,
+    /// A decoder that is attached.
+    Decoder {
+        /// The type of its items; `None` for a decoder that the library does not list, such as one of a DBC file.
+        item_type: Option<String>,
+    },
+}
+
+impl Offered {
+    /// Why an input of items of `item_type` does not take it; `None` when it may: attaching tells the rest.
+    pub(crate) fn off(&self, item_type: &str) -> Option<String> {
+        match &self.of {
+            Origin::Decoder { item_type: Some(own) } if own != item_type => {
+                Some(format!("It holds items of the type {own}; this input takes {item_type}."))
+            }
+            Origin::Device | Origin::Stored | Origin::Decoder { .. } => None,
+        }
+    }
 }
 
 /// A decoder listed that cannot be attached now.
@@ -147,6 +180,7 @@ pub(crate) async fn read(api: Caller, commands: Commands) -> Result<Done, Failed
         Ok(Vec::new())
     };
     let mut attached = attachments(&made, &jobs);
+    let sources = offered(&sources, &made, &decoders);
     for one in attached
         .iter_mut()
         .filter(|one| one.job.as_ref().is_some_and(|job| job.state == JobStateOwned::Running))
@@ -230,6 +264,28 @@ fn refusal(error: CallError<SessionError>, decoder: String, lines: &[(String, Pi
         },
     };
     Refusal { place, why }
+}
+
+/// The `sources` that can be chosen, then what the decoders attached `made`, each with the type of its items as the library
+/// tells it of `decoders`.
+fn offered(sources: &[SourceInfoOwned], made: &[SourceInfoOwned], decoders: &[DecoderDetailOwned]) -> Vec<Offered> {
+    let plain = sources.iter().map(|info| Offered {
+        source: info.source.clone(),
+        of: if info.live { Origin::Device } else { Origin::Stored },
+    });
+    let decoded = made.iter().map(|info| Offered {
+        source: info.source.clone(),
+        of: Origin::Decoder { item_type: item_type(info, decoders) },
+    });
+    plain.chain(decoded).collect()
+}
+
+/// The type of the items of `made`, an output that goes by the names of its decoder and its port.
+fn item_type(made: &SourceInfoOwned, decoders: &[DecoderDetailOwned]) -> Option<String> {
+    let (path, name) = (made.source.path.as_str(), made.name.as_str());
+    let of = |decoder: &&DecoderDetailOwned| name == format!("{} {path}", decoder.info.name.as_str());
+    let output = decoders.iter().find(of)?.outputs.iter().find(|output| output.name.as_str() == path)?;
+    Some(output.item_type.as_str().to_owned())
 }
 
 /// The attachments whose outputs are `made`, each with its newest of `jobs`.
@@ -316,6 +372,21 @@ mod tests {
         let all = attachments(&made, &jobs);
         let seen: Vec<_> = all.iter().map(|one| (one.id.0, one.outputs.len(), one.job.as_ref().map(doing))).collect();
         assert_eq!(seen, [(1, 2, Some("reading")), (12, 1, Some("following live"))]);
+    }
+
+    #[test]
+    fn an_output_of_another_type_says_why_it_does_not_fit() {
+        let offered = |item_type: Option<&str>| Offered {
+            source: made("decoder-1", "bytes").source,
+            of: Origin::Decoder { item_type: item_type.map(str::to_owned) },
+        };
+        assert_eq!(offered(Some("sw_items::I2cCall")).off("sw_items::I2cCall"), None);
+        let why = offered(Some("sw_items::Text")).off("sw_items::I2cCall");
+        assert_eq!(
+            why.as_deref(),
+            Some("It holds items of the type sw_items::Text; this input takes sw_items::I2cCall.")
+        );
+        assert_eq!(offered(None).off("sw_items::I2cCall"), None, "attaching tells it");
     }
 
     #[test]

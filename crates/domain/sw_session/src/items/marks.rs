@@ -4,7 +4,8 @@ use super::note::Note;
 use super::read::{put_entry, range};
 use sw_api_types::eventfull_core::{AnchorOwned, MarkerKind, OnOwned};
 use sw_api_types::{ActorKind, EntryRef, TimeRange, TrackId};
-use sw_capture::{Captures, Placement};
+use sw_capture::Captures;
+use sw_session_clock::Placement;
 
 /// Where a marker sits.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]

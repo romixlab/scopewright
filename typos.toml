@@ -23,6 +23,8 @@ TYE = "TYE"
 # units of DBC files, as the program that writes them cuts their words: `Unit_Secon`, `Unit_Minut`
 Secon = "Secon"
 Minut = "Minut"
+# the ending of a word, as in `measurement`
+ment = "ment"
 
 [files]
 # names of parts and nets, as the circuit board has them

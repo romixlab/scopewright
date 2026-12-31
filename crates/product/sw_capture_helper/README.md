@@ -30,6 +30,14 @@ The helper opens its sources first. Before it reads the first packet, it does th
 
 A packet that exploits a fault in the helper therefore reaches a process without rights.
 
+## How the packets reach it
+
+The helper reads a network card through a ring: memory that the kernel fills with packets and that the helper maps (`TPACKET_V3`). The ring takes at most the size of `--buffer`. The kernel hands over a block of packets when it is full, or after 10 ms at the latest. [`sw_packet_socket`](../../foundation/sw_packet_socket) copies the block out and checks every length in the copy.
+
+Where there can be no ring, the helper copies each packet with a system call. This happens when the buffer has room for fewer than four blocks, or when the kernel gives no memory for the ring. With whole packets (`--snap 262144`), a ring needs a buffer of at least 2 MiB. The arguments and the output are the same in both ways, and the comment of the interface in the capture says which one runs.
+
+The ring needs no system call beyond those that the filter already allows. It is mapped before the rights are given up.
+
 ## Two ways to give it the right
 
 An administrator chooses one way at installation. The program is the same in both, so you can change the way later without a new build. In both ways the program is installed as `/usr/lib/scopewright/scopewright-capture`, and only root can write it.
@@ -68,8 +76,9 @@ An update that replaces the file removes its capabilities, so repeat steps 2 and
 
 ## Limits
 
-- **Speed.** The helper copies each packet with a system call. With packets of 64 bytes, it recorded 0.5 million packets per second without loss on a busy 24-core computer. At 1 million it lost 20 %, and at a full gigabit (1.49 million) it lost about half. It counts every lost packet. Larger packets are fewer: a full gigabit of 1,500-byte packets is 81,000 per second. The program [`gigabit`](examples/gigabit.rs) repeats the measurement.
-- **Memory.** The helper itself used 19 MB. The kernel's buffer comes on top, with the size you ask for.
+- **Speed.** Through the ring, the helper recorded a full gigabit of 64-byte packets (1.49 million per second) without loss on a busy 24-core computer. It used a fifth of one core. Without the ring, it lost 40 to 57 % on the same computer. It counts every lost packet. The program [`gigabit`](examples/gigabit.rs) repeats the measurement.
+- **Memory.** The helper itself uses about 4 MB with a ring and 19 MB without one. The kernel's buffer comes on top, with the size you ask for. A ring takes all of its memory at the start.
+- **Delay.** A packet can be up to 10 ms late through the ring, because the kernel hands over whole blocks. Its time in the capture is still the time at which it came.
 - **Times of the card.** The helper uses them only where the system has already turned them on.
 - **Losses on USB.** The kernel's count for `usbmon` needs a call that no safe crate offers, so the capture says that losses are not counted.
 - **Bluetooth.** The monitor of the Bluetooth stack needs a socket address that no safe crate offers.
