@@ -7,6 +7,7 @@ use crate::worker::{Port, Set, baud_of};
 use futures_lite::StreamExt as _;
 use std::sync::Arc;
 use std::time::Duration;
+use sw_uart::line::default_config;
 use tokio::sync::watch;
 use wire_weaver::CallContext;
 use wire_weaver::by_path::{ByPath, PathAnswer, PathOp, encode, no_item, not_done};
@@ -19,11 +20,8 @@ use ww_api::mount::MountPresenceOwned;
 use ww_api::ww_version::{ApiHashOwned, ApiHashPairOwned, FullVersionOwned, VersionOwned};
 use ww_self::ApiBundleOwned;
 use ww_si::exact_units::Rounding;
-use ww_si::{Baud, Bytes, Count, Micros, Overflow, Prefix, Second};
-use ww_uart::{
-    CapabilitiesOwned, DataBits, IDLE_CHARS_DEFAULT, Mode, MonitorChunkOwned, MonitorConfig, Parity, Pin, RxChunkOwned, StopBits,
-    UART_TX_MAX, UartConfig, UartLocal,
-};
+use ww_si::{Baud, Bytes, Micros, Overflow, Prefix, Second};
+use ww_uart::{CapabilitiesOwned, Mode, MonitorChunkOwned, MonitorConfig, Pin, RxChunkOwned, UART_TX_MAX, UartConfig, UartLocal};
 
 /// The baud rates asked of a driver: which it takes shows when it is set, and no driver takes one outside.
 const BAUD_MIN: u32 = 50;
@@ -61,20 +59,6 @@ impl Served {
     /// Tells whether the port is plugged in, when that changed.
     pub(crate) fn is_there(&self, is_there: bool) {
         self.is_there.send_if_modified(|was| core::mem::replace(was, is_there) != is_there);
-    }
-}
-
-/// The settings a port has at first.
-fn default_config() -> UartConfig {
-    UartConfig {
-        baud_rate: Baud::base(115_200_u32),
-        data_bits: DataBits::Eight,
-        parity: Parity::None,
-        stop_bits: StopBits::Stop1,
-        mode: Mode::Asynchronous,
-        prevent_back_feed: false,
-        io_level: None,
-        idle_chars: Count::new(IDLE_CHARS_DEFAULT),
     }
 }
 

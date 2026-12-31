@@ -5,8 +5,9 @@
 //! stands the time of its characters earlier, but never before the chunk ahead of it ended.
 
 use crate::marked::Arrived;
-use ww_si::units::Char;
-use ww_si::{Count, Micros, Nanos};
+use sw_uart::timing::char_time;
+use ww_si::prefix::{Micro, Nano};
+use ww_si::{Baud, Micros, Nanos, Rounding};
 use ww_uart::{Parity, RxFlags, UART_CHUNK_MAX, UartConfig};
 
 /// The shortest silence that ends a chunk: a shorter one cannot be told from the pauses of the system.
@@ -42,11 +43,12 @@ pub(crate) struct Timing {
 impl Timing {
     /// The timing of a line at `config` that runs at `baud`.
     pub(crate) fn of(config: &UartConfig, baud: u32) -> Self {
-        // a setting this app does not know was refused before
-        let bits = config.frame_len().map_or(10, |bits| u64::from(bits.get()));
-        let char = Nanos::new(bits * 1_000_000_000 / u64::from(baud.max(1)));
-        let chars: Count<Char, u8> = config.idle_chars;
-        let idle = Micros::new(char.get() * u64::from(chars.get().max(1)) / 1_000);
+        let running = UartConfig { baud_rate: Baud::base(baud), ..config.clone() };
+        // a setting this app does not know and a rate of 0 were refused before: such a line has no character time, and
+        // its bytes take the time they were read
+        let char = char_time(&running).map_or(Nanos::new(0), |time| time.to_saturating::<Nano, u64>(Rounding::Truncate));
+        let idle = char.saturating_mul(u64::from(config.idle_chars.get().max(1)));
+        let idle = idle.to_saturating::<Micro, u64>(Rounding::Truncate);
         Self {
             char,
             idle: idle.max(IDLE_MIN),
@@ -81,18 +83,15 @@ impl Chunker {
 
     /// Takes `arrived`, read at `now`; gives each chunk that ended to `out`.
     pub(crate) fn take(&mut self, now: Micros<u64>, arrived: &[Arrived], mut out: impl FnMut(Chunk)) {
-        if self
-            .filling
-            .as_ref()
-            .is_some_and(|chunk| now.get().saturating_sub(chunk.end.get()) > self.timing.idle.get())
-        {
+        if self.filling.as_ref().is_some_and(|chunk| now.saturating_sub(chunk.end) > self.timing.idle) {
             self.rest(&mut out);
         }
         let gaps = u64::try_from(arrived.len()).unwrap_or(u64::MAX).saturating_sub(1);
-        let ahead = gaps.saturating_mul(self.timing.char.get()) / 1_000;
-        let first = now.get().saturating_sub(ahead).max(self.ends().get()).min(now.get());
+        let ahead = self.timing.char.saturating_mul(gaps).to_saturating::<Micro, u64>(Rounding::Truncate);
+        let first = now.saturating_sub(ahead).max(self.ends()).min(now);
+        let spread = now.saturating_sub(first);
         for (nth, arrived) in (0_u64..).zip(arrived) {
-            let at = Micros::new(first + (now.get() - first) * nth / gaps.max(1));
+            let at = first.saturating_add(spread.saturating_mul(nth) / gaps.max(1));
             let (byte, flags) = match *arrived {
                 Arrived::Byte(byte) => (byte, None),
                 Arrived::Bad(byte) => (byte, Some(self.flags(byte))),
@@ -105,11 +104,7 @@ impl Chunker {
                 self.rest(&mut out);
             }
         }
-        if self
-            .filling
-            .as_ref()
-            .is_some_and(|chunk| now.get().saturating_sub(chunk.at.get()) >= CHUNK_AGE_MAX.get())
-        {
+        if self.filling.as_ref().is_some_and(|chunk| now.saturating_sub(chunk.at) >= CHUNK_AGE_MAX) {
             self.rest(&mut out);
         }
     }
@@ -141,20 +136,16 @@ impl Chunker {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use ww_si::Baud;
-    use ww_uart::{DataBits, Mode, StopBits};
+    use sw_uart::line::default_config;
+    use ww_si::Count;
 
     /// A line at 10 000 Bd, 8N1: 1 ms a character, 2 ms of silence end a chunk.
     fn chunker(parity: Parity) -> Chunker {
         let config = UartConfig {
             baud_rate: Baud::base(10_000_u32),
-            data_bits: DataBits::Eight,
             parity,
-            stop_bits: StopBits::Stop1,
-            mode: Mode::Asynchronous,
-            prevent_back_feed: false,
-            io_level: None,
             idle_chars: Count::new(2),
+            ..default_config()
         };
         Chunker::new(Timing::of(&config, 10_000))
     }

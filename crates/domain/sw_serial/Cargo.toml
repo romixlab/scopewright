@@ -35,6 +35,8 @@ logweaver_marks = { workspace = true }
 serial2 = { workspace = true }
 sw_api = { workspace = true }
 sw_devices = { workspace = true }
+# the settings a port starts with and its character time, as the terminal has them
+sw_uart = { workspace = true }
 tokio = { workspace = true, features = ["sync"] }
 ww_si = { workspace = true, features = ["std", "electrical", "time", "counting", "information"] }
 
@@ -52,8 +54,6 @@ windows-registry = { workspace = true }
 
 [target.'cfg(not(target_arch = "wasm32"))'.dev-dependencies]
 sw_devices = { workspace = true, features = ["test-support"] }
-# the bytes of a call, as the terminal makes them
-sw_uart = { workspace = true }
 
 # Pseudo-terminals stand in for ports in the tests
 [target.'cfg(unix)'.dev-dependencies]
