@@ -7851,6 +7851,15 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_address"
+version = "0.37.0-beta.2"
+dependencies = [
+ "jiff",
+ "sw_api_types",
+ "ww_si",
+]
+
+[[package]]
 name = "sw_agent"
 version = "0.37.0-beta.2"
 dependencies = [

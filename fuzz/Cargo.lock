@@ -1777,6 +1777,7 @@ dependencies = [
  "exact_units",
  "libfuzzer-sys",
  "portwright_api",
+ "sw_address",
  "sw_can",
  "sw_can_items",
  "sw_dbc",
@@ -2096,6 +2097,15 @@ dependencies = [
  "sw_api_types",
  "wire_weaver",
  "ww_api",
+]
+
+[[package]]
+name = "sw_address"
+version = "0.37.0-beta.2"
+dependencies = [
+ "jiff",
+ "sw_api_types",
+ "ww_si",
 ]
 
 [[package]]

@@ -16,6 +16,7 @@ eventfull_dataset = { git = "https://github.com/vhrdtech/eventfull", default-fea
 eventfull_sound = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 exact_units = { git = "https://github.com/romixlab/exact_units", default-features = false, features = ["counting", "information"] }
 portwright_api = { git = "https://github.com/vhrdtech/portwright", default-features = false }
+sw_address = { path = "../crates/foundation/sw_address" }
 sw_can = { path = "../crates/domain/sw_can" }
 sw_can_items = { path = "../crates/contracts/sw_can_items" }
 sw_dbc = { path = "../crates/foundation/sw_dbc" }
@@ -151,6 +152,13 @@ bench = false
 [[bin]]
 name = "net_filter"
 path = "fuzz_targets/net_filter.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
+name = "place"
+path = "fuzz_targets/place.rs"
 test = false
 doc = false
 bench = false
