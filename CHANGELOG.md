@@ -34,6 +34,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - The CAN panel sends frames on a timer, lists those of the bus, and stops its own on closing (CAN-7).
 - The CAN panel saves frames in the project, to name, send, remove and put back (CAN-7).
 - The CAN panel takes a DBC file, tells its mistakes and puts ticked signals on the timeline (CAN-6).
+- DBC files: more units are known, as mph, bar, m/s² and `meters/sec`, and temperatures show in °C (CAN-6).
 - The CAN panel shows the state, error counters and bit rate of the bus (CAN-5).
 - CAN logs of candump, Vector ASC and pcapng open as frame tracks, a bus each, with bus errors (CAN-8).
 - The CAN panel folds timers, saved frames and signals under counted heads and keeps which are open (CAN-7).
@@ -413,6 +414,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- DBC files whose identifiers above 0x7FF lack the 29-bit mark are read, and the panel says so once (CAN-6).
+- A DBC signal named twice or past its message's end is kept, and values may lack their semicolon (CAN-6).
+- The `deg` of a temperature in a DBC file is no angle any more (CAN-6).
 - Stop also holds for an input that is still opening; it no longer starts a recording of its own (REC-21).
 - Packets between 96 KiB and 256 KiB are decoded instead of showing as a gap (NET-2).
 - The import of a capture says when packets or texts were cut, left out or stand late (NET-2).

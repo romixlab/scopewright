@@ -6,7 +6,7 @@ use alloc::string::String;
 use alloc::vec::Vec;
 use sw_can_items::ITEMS;
 use sw_can_items::{RawNumber, SIGNAL_NUMBER_PATH, SIGNAL_QUANTITY_PATH, SIGNAL_STATE_PATH, SignalNumber, SignalQuantity, SignalState};
-use sw_dbc::{Database, KnownUnit, Signal, known_unit};
+use sw_dbc::{Database, KnownUnit, Signal};
 use sw_decode_api::{ItemType, Output, Port, Span};
 use ww_api::prelude::{MaxLen, SerializeShrinkWrap as _};
 use ww_api::shrink_wrap::Error;
@@ -53,14 +53,14 @@ impl Lane {
     /// The lane of the signal `name` of `database`, `Engine.Speed`; `None` when it has none.
     pub(crate) fn of(database: &Database, name: &str) -> Option<Self> {
         let (id, message, signal) = database.find(name)?;
-        let kind = match known_unit(&signal.unit) {
+        let kind = match signal.known_unit() {
             _ if !signal.labels.is_empty() => LaneKind::State,
             Some(unit) => LaneKind::Quantity(unit),
             None => LaneKind::Number,
         };
         // a unit that its items cannot tell stands in the lane's name
         let port = if kind == LaneKind::Number && !signal.unit.is_empty() {
-            format!("{name} ({})", signal.unit)
+            format!("{name} ({})", signal.unit_text())
         } else {
             name.to_owned()
         };

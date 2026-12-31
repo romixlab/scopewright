@@ -24,6 +24,10 @@ related: [CAN-2, DEC-1]
 - Intel and Motorola order, signed and unsigned numbers, factor, offset, unit, limits, named values and plain
   multiplexing are read, for 11-bit and 29-bit identifiers and CAN FD lengths.
 - A statement with a mistake is left out and told with its line; the rest of the file is read.
+- An identifier above 0x7FF without the mark of 29 bits is read as one of 29 bits, noted once for the file.
+- A second signal of a name with other bits is `Name#2`; one past the end of its message is kept for a longer frame.
+- Units are known in the words files use, `meters/sec` or `Unit_PerCent`. `C` is °C only where the signal's name or comment
+  says that it is a temperature; what may be two units, as `g` or `NM`, stays text.
 - A signal keeps its raw number beside the scaled value. A unit that is not known stays text.
 - A chosen signal has a lane whose value holds until it changes. Lost frames leave it unknown until the next one.
 - `session.can.dbc` tells what a file of the project holds; `session.can.attach_dbc` puts its signals on the timeline.

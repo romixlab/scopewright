@@ -115,10 +115,11 @@ impl<'t> Tokens<'t> {
         }
     }
 
-    /// The next number of a list and its name, `0 "Neutral"`; `None` at the semicolon that ends the list.
+    /// The next number of a list and its name, `0 "Neutral"`; `None` at the semicolon that ends the list, or at the next
+    /// statement: files leave the semicolon out, and nothing is lost by that.
     pub(crate) fn named_value(&mut self) -> Result<Option<(i64, &'t str)>, Fault> {
         match self.peek() {
-            Some(token) if token.kind != Kind::Mark(';') => {
+            Some(token) if token.kind != Kind::Mark(';') && !(token.is_first && is_keyword(token.kind)) => {
                 let value = self.number("a number or a semicolon")?;
                 Ok(Some((value, self.text()?)))
             }
