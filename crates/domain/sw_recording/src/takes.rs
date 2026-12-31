@@ -1,11 +1,12 @@
 //! The takes of a session's sound cards that run or wait for their device, what is known of them, and their stop.
 //!
-//! [crate::sound_take] begins them.
+//! [crate::sound_take] begins them. A take of a source outside the devices is among them too: [crate::outside] begins that.
 
 mod names;
 
 use crate::host::RecordedSession;
 use crate::marks;
+use crate::outside::OutsideTake;
 use eventfull_audio_in::TakeOwned;
 use futures_channel::oneshot;
 use names::Names;
@@ -24,6 +25,8 @@ use ww_si::units::Item;
 pub struct Takes {
     /// Those of its recording, until it stops.
     pub(crate) held: Mutex<Vec<Held>>,
+    /// Those of its sources outside the devices, until each stops: at most one of each source.
+    pub(crate) outside: Mutex<Vec<Outside>>,
     /// The gaps of the last take of each card that began here, by the card's role.
     pub(crate) gaps: Mutex<BTreeMap<String, Tally>>,
     names: Names,
@@ -64,6 +67,15 @@ pub(crate) struct Held {
     pub(crate) _until: oneshot::Sender<()>,
 }
 
+/// A take of a source outside the devices.
+pub(crate) struct Outside {
+    pub(crate) source: SourceRefOwned,
+    /// Tells it from a later recording of the same source.
+    pub(crate) id: Arc<()>,
+    /// It; `None` while it begins.
+    pub(crate) take: Option<Box<dyn OutsideTake>>,
+}
+
 impl Held {
     /// Its role and its take, no longer kept going.
     fn into_take(self) -> (String, SoundTake) {
@@ -75,6 +87,8 @@ impl Held {
 /// caller holds no lock of the session: a take places its run through the tapes.
 pub fn stop<S: RecordedSession>(session: &S) {
     let takes = core::mem::take(&mut *locked(&session.takes().held));
+    let outside = core::mem::take(&mut *locked(&session.takes().outside));
+    stop_outside(outside);
     stop_all(takes.into_iter().map(Held::into_take));
 }
 
@@ -88,19 +102,36 @@ pub(crate) fn stop_some<S: RecordedSession>(session: &S, sources: &[SourceRefOwn
         *takes = kept;
         stopping
     };
-    let stopped = stopping.iter().map(|held| sound_source(&held.role)).collect();
+    let outside: Vec<Outside> = {
+        let mut takes = locked(&session.takes().outside);
+        let (stopping, kept) = core::mem::take(&mut *takes).into_iter().partition(|held| sources.contains(&held.source));
+        *takes = kept;
+        stopping
+    };
+    let stopped = stopping.iter().map(|held| sound_source(&held.role));
+    let stopped = stopped.chain(outside.iter().map(|held| held.source.clone())).collect();
+    stop_outside(outside);
     stop_all(stopping.into_iter().map(Held::into_take));
     stopped
 }
 
 /// The sources the takes of `session` record, those that wait for their device too.
 pub(crate) fn recorded<S: RecordedSession>(session: &S) -> Vec<SourceRefOwned> {
-    locked(&session.takes().held).iter().map(|held| sound_source(&held.role)).collect()
+    let cards: Vec<_> = locked(&session.takes().held).iter().map(|held| sound_source(&held.role)).collect();
+    let outside = locked(&session.takes().outside).iter().map(|held| held.source.clone()).collect();
+    [cards, outside].concat()
 }
 
 /// The one source of the sound card's input under `role`.
 pub(crate) fn sound_source(role: &str) -> SourceRefOwned {
     sw_session_host::recorders::source_ref(role, &crate::sources::samples())
+}
+
+/// Stops `takes`: all are asked first, then each is waited for.
+fn stop_outside(takes: Vec<Outside>) {
+    let takes: Vec<_> = takes.into_iter().filter_map(|held| held.take).collect();
+    takes.iter().for_each(|take| take.ask_stop());
+    takes.into_iter().for_each(|take| take.stop());
 }
 
 /// Stops `takes`, each with its role: all are asked first, so they end together, then each is waited for.

@@ -6,13 +6,15 @@ use eventfull_feed_store::{OutputError, StoreOutput, StoreReader, StoreRuns, Sto
 use std::collections::BTreeSet;
 use std::error::Error;
 use std::fmt;
-use std::sync::Arc;
+use std::sync::{Arc, Mutex, PoisonError};
 use std::task::{Context, Poll};
 use sw_capture::Tick;
 use sw_capture::eventfull_store::describe::derived_dimensions;
 use sw_jobs::program::ProgramJob;
 use sw_session_api::PROGRAM_TRACKS_MAX;
-use ww_tape::{DescribeOwned, DimensionOwned, ItemNum, SeriesGrid, TrackDefOwned, TrackNum};
+use ww_si::Count;
+use ww_si::units::Item;
+use ww_tape::{ClockDefOwned, ClockKey, ClockNum, DescribeOwned, DimensionOwned, ItemNum, SeriesGrid, TrackDefOwned, TrackNum};
 
 /// The runs of a job: those of the store, each track under the name [Named] gives it.
 #[derive(Clone)]
@@ -23,8 +25,29 @@ pub(crate) struct ResultRuns {
 
 /// How the tracks of a program are told from all others: by the input, the result lane, the program and what it says itself.
 /// A program names no track of another producer, and none of another lane, whatever it sends.
+///
+/// A source has no input: its tracks are told by the source alone, so that its next recording goes onto the same ones.
 pub(crate) struct Named {
     dimensions: Vec<DimensionOwned>,
+    /// The key that the clock of a source gets, so that two recordings of it never share one.
+    clock: Option<ClockKey>,
+    written: Mutex<Written>,
+}
+
+/// What a program wrote so far.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Written {
+    /// The first tick of an item and the last one.
+    pub(crate) span: Option<(Tick, Tick)>,
+    /// How many items.
+    pub(crate) items: Count<Item, u64>,
+}
+
+impl Written {
+    fn add(&mut self, (first, last): (Tick, Tick), items: Count<Item, u64>) {
+        self.span = Some(self.span.map_or((first, last), |(from, to)| (from.min(first), to.max(last))));
+        self.items = Count::new(self.items.get().saturating_add(items.get()));
+    }
 }
 
 impl Named {
@@ -34,7 +57,23 @@ impl Named {
         for (name, value) in [("program", program), ("pipeline", pipeline)] {
             dimensions.push(DimensionOwned { name: name.to_owned(), value: value.to_owned() });
         }
-        Self { dimensions }
+        Self { dimensions, clock: None, written: Mutex::default() }
+    }
+
+    /// The names of what the source `pipeline` of `program` records on `clock`.
+    pub(crate) fn of_source(clock: ClockKey, (program, pipeline): (&str, &str)) -> Self {
+        let dimension = |(name, value): (&str, &str)| DimensionOwned { name: name.to_owned(), value: value.to_owned() };
+        let dimensions = [("pipeline", pipeline), ("program", program)].map(dimension).to_vec();
+        Self { dimensions, clock: Some(clock), written: Mutex::default() }
+    }
+
+    /// What was written so far.
+    pub(crate) fn written(&self) -> Written {
+        *self.written.lock().unwrap_or_else(PoisonError::into_inner)
+    }
+
+    fn add(&self, span: (Tick, Tick), items: Count<Item, u64>) {
+        self.written.lock().unwrap_or_else(PoisonError::into_inner).add(span, items);
     }
 
     /// The definition `def` of a program as the run gets it. What its items relate to is left out: a program names no
@@ -59,6 +98,8 @@ pub(crate) struct ResultWriter {
     output: StoreOutput,
     named: Arc<Named>,
     tracks: BTreeSet<TrackNum>,
+    /// The clocks it defined.
+    clocks: BTreeSet<ClockNum>,
 }
 
 /// Why a result cannot go on.
@@ -68,6 +109,8 @@ pub(crate) enum WriteError {
     Output(OutputError),
     /// The program made more tracks than [PROGRAM_TRACKS_MAX].
     TooManyTracks,
+    /// A source counts on more than one clock.
+    TooManyClocks,
 }
 
 impl fmt::Display for WriteError {
@@ -78,6 +121,7 @@ impl fmt::Display for WriteError {
                 None => error.fmt(f),
             },
             Self::TooManyTracks => write!(f, "it made more than {PROGRAM_TRACKS_MAX} tracks"),
+            Self::TooManyClocks => f.write_str("it counts on more than one clock"),
         }
     }
 }
@@ -86,7 +130,7 @@ impl Error for WriteError {
     fn source(&self) -> Option<&(dyn Error + 'static)> {
         match self {
             Self::Output(error) => Some(error),
-            Self::TooManyTracks => None,
+            Self::TooManyTracks | Self::TooManyClocks => None,
         }
     }
 }
@@ -105,8 +149,16 @@ impl WriteItems for ResultWriter {
     }
 
     fn define(&mut self, definition: &DescribeOwned) -> Result<(), WriteError> {
-        let DescribeOwned::Track(def) = definition else {
-            return Ok(self.output.define(definition)?);
+        let def = match (definition, self.named.clock) {
+            (DescribeOwned::Track(def), _) => def,
+            (DescribeOwned::Clock(def), Some(key)) => {
+                self.clocks.insert(def.number);
+                if self.clocks.len() > 1 {
+                    return Err(WriteError::TooManyClocks);
+                }
+                return Ok(self.output.define(&DescribeOwned::Clock(ClockDefOwned { key, ..def.clone() }))?);
+            }
+            _ => return Ok(self.output.define(definition)?),
         };
         self.tracks.insert(def.number);
         if self.tracks.len() > PROGRAM_TRACKS_MAX {
@@ -124,6 +176,7 @@ impl WriteItems for ResultWriter {
     }
 
     fn push(&mut self, track: TrackNum, item: EventRef<'_>) -> Result<(), WriteError> {
+        self.named.add((item.start, item.end), Count::new(1));
         Ok(self.output.push(track, item)?)
     }
 
@@ -152,6 +205,11 @@ impl WriteItems for ResultWriter {
     }
 
     fn push_items(&mut self, track: TrackNum, items: &EventItems) -> Result<(), WriteError> {
+        let ends = items.starts.iter().min().zip(items.ends.iter().max());
+        if let Some((first, last)) = ends {
+            let count = Count::new(u64::try_from(items.len()).unwrap_or(u64::MAX));
+            self.named.add((Tick(*first), Tick(*last)), count);
+        }
         Ok(self.output.push_items(track, items)?)
     }
 }
@@ -180,7 +238,8 @@ impl Runs for ResultRuns {
     fn begin(&self) -> Result<(RunId, ResultWriter), RunsError> {
         let (run, output) = self.runs.begin()?;
         let named = Arc::clone(&self.named);
-        Ok((run, ResultWriter { output, named, tracks: BTreeSet::new() }))
+        let writer = ResultWriter { output, named, tracks: BTreeSet::new(), clocks: BTreeSet::new() };
+        Ok((run, writer))
     }
 
     fn end(&self, writer: ResultWriter, how: &HowOwned) -> Result<(), RunsError> {

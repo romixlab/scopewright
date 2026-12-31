@@ -14,6 +14,10 @@ pub mod keeper;
 pub mod lines;
 mod marks;
 mod observing;
+#[cfg(not(target_arch = "wasm32"))]
+pub mod outside;
+#[cfg(not(target_arch = "wasm32"))]
+mod placed;
 pub mod readings;
 pub mod record;
 mod registers;
