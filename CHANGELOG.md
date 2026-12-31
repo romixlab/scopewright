@@ -18,8 +18,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - MCAP files open on the timeline: numbers, states, log lines and CAN frames, a group for each topic (FILE-28).
 - The Record panel shows how far each input is behind its device, "12 ms behind", the parts on hover (REC-26).
 - An input that falls behind steadily warns in the Record panel that the PC does not keep up (REC-26).
-- The delay of a recorded input records as a track of its own, from its row or by `capture.record` (REC-26).
-- `session.sources.delays` tells how far each source is behind, with its parts and the error of the device's clock (REC-26).
+- The delay of a recorded input can be recorded as a track, from its row or by `capture.record` (REC-26).
+- `session.sources.delays` tells how far each source is behind, with its parts and the clock's error (REC-26).
 - Module programs signed by Scopewright are allowed without a question; the page Module programs turns them off (DATA-23).
 - `just module-sign PROGRAM` signs a module program with the release key (DATA-23).
 - A right click on an entry of the Data page offers everything that can be done with it (DATA-1).
@@ -49,7 +49,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.spi.buses` lists the SPI buses of the devices (SPI-2).
 - An SPI decoder reads transfers from logic lines: every mode, words of 1 to 32 bits, missing lines, noise (SPI-1).
 - Decoders of logic lines take out short pulses first, count them and tell when the capture was too slow (DEC-8).
-- Packets lost while a pcapng file was captured are told: in the comment of the next packet and in the import's notice (NET-2).
+- Packets a pcapng capture lost are told in the comment of the next packet and in the import's notice (NET-2).
 - The program `scopewright-capture` captures network cards and USB buses on Linux; the app does not offer it yet (NET-8).
 - USB captures of Linux (usbmon) and Windows (USBPcap) open as packets with device, transfer, request and status (NET-9).
 - Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
