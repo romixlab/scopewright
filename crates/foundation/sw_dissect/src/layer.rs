@@ -105,7 +105,6 @@ impl<'b> Layer<'b, '_> {
     /// # Errors
     ///
     /// The layer has no more.
-    // spirit-level: allow(near-duplicate-fns) one call into uint for each width, so a dissector reads `layer.u16(..)`
     pub fn u8(&mut self, field: &'static Field) -> Result<u8, Stop> {
         self.uint(field, u8::from_be_bytes)
     }

@@ -23,10 +23,8 @@ use ve_theme::{Tip, Tone, props};
 /// Width of the field of a frame's name, in points.
 const NAME_WIDTH: f32 = 120.0;
 /// Longest name of a saved frame, in characters.
-// spirit-level: allow(exact-units-plain-number) what TextEdit::char_limit takes
 const NAME_MAX: usize = 64;
 /// Most changes that wait for a write.
-// spirit-level: allow(exact-units-plain-number) the length of a queue
 const EDITS_MAX: usize = 256;
 
 /// A change of the bus's file.

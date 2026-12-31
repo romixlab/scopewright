@@ -29,10 +29,8 @@ const FOLDER: &str = "files/can";
 /// What a DBC file ends in.
 const EXTENSION: &str = "dbc";
 /// Most entries of the project looked through for DBC files.
-// spirit-level: allow(exact-units-plain-number) a bound on the length of a list
 const ENTRIES_MAX: usize = 1_000;
 /// Mistakes shown before the rest is folded away.
-// spirit-level: allow(exact-units-plain-number) the length of a list on the screen
 const FAULTS_SHOWN: usize = 3;
 /// Height of the list of signals, in points.
 const LIST_HEIGHT: f32 = 160.0;
@@ -225,7 +223,6 @@ async fn bring(api: Caller, from: PathBuf, replace: bool) -> Result<Brought, Str
 /// The bytes of the file `from` of this computer, one more than a DBC file has at most.
 fn on_disk(from: &Path) -> std::io::Result<Vec<u8>> {
     let mut bytes = Vec::new();
-    // spirit-level: allow(ui-blocking-call) it runs in a call on the session's runtime, not in a frame
     let file = std::fs::File::open(from)?;
     file.take(FILE_MAX as u64 + 1).read_to_end(&mut bytes)?;
     Ok(bytes)
@@ -508,6 +505,7 @@ fn faults(ui: &mut Ui, database: &Database) {
     if rest.is_empty() && more == 0 {
         return;
     }
+    // spirit-level: allow(ui-more-count) the header of a fold that opens to every mistake kept
     let header = format!("{} more mistakes", rest.len() as u64 + more);
     let (header, _) = ve_basics::fold_rest(ui, "can.faults", header, |ui| {
         for problem in rest {

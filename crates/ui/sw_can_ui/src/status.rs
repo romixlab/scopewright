@@ -253,8 +253,8 @@ fn state(ui: &mut Ui, status: &Status) {
     let counters = ui.label(format!("errors: sending {}, receiving {}", status.tec, status.rec));
     Tip::new("Error counters")
         .text(
-            "The controller's error counters: 8 more for an error in a frame it sends, 1 less for a frame that went well. Above 127 \
-             it is passive, above 255 it leaves the bus",
+            "The controller's error counters: an error in a frame it sends adds 8, a frame that went well takes 1 off. Above 127 it \
+             is passive, above 255 it leaves the bus",
         )
         .show(counters);
 }

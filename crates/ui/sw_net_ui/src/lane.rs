@@ -36,7 +36,7 @@ impl LaneMaker {
         let off = self.making.is_some().then(|| "The lane is being made.".to_owned()).or_else(|| off(in_force, typed));
         let button = ui.add_enabled(off.is_none(), Button::new(LABEL));
         let does = format!("Puts the packets that pass {in_force} on a lane of their own under the capture. It is saved with the project.");
-        let button = Tip::new(LABEL).text(off.unwrap_or(does)).show(button);
+        let button = Tip::new(LABEL).text(does).off_because(off.as_deref()).show(button);
         if button.clicked() {
             self.make(api, (track, in_force));
         }

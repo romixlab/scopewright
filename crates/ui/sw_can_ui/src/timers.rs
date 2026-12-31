@@ -21,7 +21,6 @@ use ww_si::Millis;
 /// How often the list is read: no change of the session tells how far the counts are.
 const READ_EVERY: Duration = Duration::from_secs(1);
 /// Most timers shown before the rest is folded away.
-// spirit-level: allow(exact-units-plain-number) the length of a list on the screen
 const SHOWN_MAX: usize = 4;
 
 /// The timers one panel started and that may still run, shared with its calls on their way.
@@ -189,6 +188,7 @@ impl Timers {
             asked = asked.or(line(ui, (listed, nth), &mine, busy));
         }
         if self.listed.len() > SHOWN_MAX {
+            // spirit-level: allow(ui-more-count) the header of a fold that opens to every timer
             let header = format!("{} more on a timer", self.listed.len() - SHOWN_MAX);
             let (header, rest) =
                 ve_basics::fold_rest(ui, "can.timers", header, |ui| lines.fold(None, |asked, one| asked.or(line(ui, one, &mine, busy))));
