@@ -8,6 +8,7 @@ code:
   - crates/domain/sw_recording/src/can_frames.rs
   - crates/domain/sw_recording/src/can_timers.rs
   - crates/ui/sw_can_ui/src/saved.rs
+  - crates/ui/sw_can_ui/src/sections.rs
   - crates/ui/sw_can_ui/src/timers.rs
   - crates/domain/sw_can/src/port.rs
 tests:
@@ -24,4 +25,6 @@ related: [CAN-5]
   project or device, or when its caller is stopped, and never starts again by itself.
 - Times that pass while the queue is full count as missed.
 - The panel lists the timers of its bus, whoever started them. Those it started end with it, and it asks before it closes.
+- Timers, saved frames and signals lie under folds whose heads count them, so the frames keep the room. The timers are open
+  while one runs; what the person opens or folds is kept with the layout.
 - Saved frames lie in `files/can/ROLE/BUS.toml`; a write puts the change into the file as it is then.

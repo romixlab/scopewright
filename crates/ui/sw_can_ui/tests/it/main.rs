@@ -17,7 +17,7 @@ use sw_api::sw_api_types::{DataPathOwned, DataPlaceOwned, DataRefOwned, RoleOwne
 use sw_api::sw_data_api::{Data as _, NewPartOwned, PartContentOwned, PartWanted};
 use sw_api::sw_session_api::{CAN_TIMERS_MAX, Can as _, CanTimerOwned, Session as _};
 use sw_can::bench::{BusFile, SavedFrame};
-use sw_can_ui::{CanPanel, Picked, Picker, Shown};
+use sw_can_ui::{CanPanel, Picked, Picker, Sections, Shown};
 use sw_commands::{Commands, Limits};
 use sw_devices::FakeHub;
 use sw_fake_can_bus::FakeCanBus;
@@ -32,7 +32,9 @@ use ww_si::{Bytes, Count, Millis, Second};
 const ROLE: &str = "canable0";
 /// Most frames a test waits for a condition: far more than a request through the session's threads takes.
 const STEPS_MAX: usize = 10_000;
-/// An hour: a timer that sends once while a test runs.
+/// The made name of the person in every test and picture.
+const PERSON: &str = "ada";
+/// An hour in milliseconds: a timer that sends once while a test runs.
 const HOUR: &str = "3600000";
 /// A DBC file with a mistake in its line 5.
 const DBC: &str = r#"VERSION ""
@@ -69,7 +71,7 @@ impl Bench {
     /// The bench of the adapter `device`.
     fn of(device: FakeCanBus) -> Self {
         let clock = Arc::new(SystemClock::new());
-        let actors = Actors::new("roman", Grants::default(), clock.now()).expect("the person joins");
+        let actors = Actors::new(PERSON, Grants::default(), clock.now()).expect("the person joins");
         let root = tempfile::tempdir().expect("a scratch folder");
         let folders = sw_paths::Folders::under(root.path().to_owned());
         let commands = Commands::on_files(Arc::new(actors), clock, Arc::new(Threads), folders, [1; 16], Limits::default())
@@ -117,8 +119,8 @@ impl Bench {
         self.click(label);
     }
 
-    /// Opens the fold whose header begins with `header`.
-    fn unfold(&mut self, header: &str) {
+    /// Opens or closes the fold whose header begins with `header`.
+    fn toggle(&mut self, header: &str) {
         self.h.get_by_label_contains(header).scroll_to_me();
         self.h.run_steps(4);
         self.h.get_by_label_contains(header).click();
@@ -207,6 +209,14 @@ impl Bench {
         panic!("nothing says {text:?} within {STEPS_MAX} frames");
     }
 
+    /// Compares the window with the picture `name`: no field blinks and nothing is under the pointer.
+    fn picture(&mut self, name: &str) {
+        self.h.key_press(Key::Escape);
+        self.h.remove_cursor();
+        self.h.run_steps(30);
+        self.h.snapshot_options(name, &sw_ui_testkit::snapshot_options());
+    }
+
     fn type_in(&mut self, field: &str, text: &str) {
         self.h.get_by_label(field).focus();
         self.h.run_steps(2);
@@ -226,6 +236,11 @@ impl Bench {
 fn panel(commands: &Commands, runtime: &Runtime) -> CanPanel {
     let api = commands.caller().promises(runtime.clone());
     CanPanel::new(api, ROLE.to_owned(), "can[0]".to_owned(), Shown::default())
+}
+
+/// What the line of a timer says that the panel started.
+fn here() -> String {
+    format!("by {PERSON}, here")
 }
 
 fn role() -> RoleOwned {
@@ -290,12 +305,12 @@ fn a_frame_on_a_timer_is_listed_until_it_is_stopped() {
     bench.type_frame();
     bench.click_once_on("Send every");
     bench.until_says("1 sent");
-    bench.until_says("every 3600000 ms");
-    bench.until_says("by roman, here");
+    bench.until_says("every 1 h");
+    bench.until_says(&here());
     let bus = &bench.device.buses()[0];
     assert_eq!((bus.sent().len(), bus.changes_asked()), (1, 0), "sent at once, and the bus is left as it is");
     bench.click_once_on("Stop timer 1");
-    bench.until("the timer is gone", |bench| !bench.has("On a timer"));
+    bench.until("the timer is gone", |bench| bench.has("On a timer (0)"));
     assert!(bench.sending().is_empty());
 }
 
@@ -307,7 +322,7 @@ fn a_timer_that_is_refused_is_not_in_the_list() {
     }
     bench.until_says("28 more on a timer");
     assert!(
-        bench.h.query_all_by_label_contains("by roman, here").next().is_none(),
+        bench.h.query_all_by_label_contains(&here()).next().is_none(),
         "another part of the app started them"
     );
     bench.type_frame();
@@ -326,7 +341,7 @@ fn closing_says_what_stops_and_stops_only_that() {
     assert!(!bench.h.state_mut().close_asked(), "what others send goes on without the panel");
     bench.type_frame();
     bench.click_once_on("Send every");
-    bench.until_says("by roman, here");
+    bench.until_says(&here());
     assert!(bench.h.state_mut().close_asked(), "it asks first");
     bench.until_says("Closing this panel stops the frame it sends on a timer.");
     bench.click("Keep open");
@@ -352,7 +367,7 @@ fn a_panel_that_goes_unasked_stops_its_timers_too() {
     bench.start(frame(0x55));
     bench.type_frame();
     bench.click_once_on("Send every");
-    bench.until_says("by roman, here");
+    bench.until_says(&here());
     let other = panel(&bench.commands, &bench.runtime);
     drop(std::mem::replace(bench.h.state_mut(), other));
     bench.until("its timer is stopped", |bench| bench.sending().len() == 1);
@@ -367,7 +382,7 @@ fn a_frame_is_saved_named_sent_removed_and_put_back() {
     bench.until("the frame is in the file", |bench| bench.saved().len() == 1);
     let kept = bench.file().frames.remove(0);
     assert_eq!((kept.id.as_str(), kept.data.as_str(), kept.every), ("0x123", "01 A0", Some(Millis::new(3_600_000))));
-    bench.unfold("Saved frames (1)");
+    bench.toggle("Saved frames (1)");
     bench.type_in("Name of saved 1", "wake up");
     bench.h.key_press(Key::Enter);
     bench.until("the name is in the file", |bench| bench.saved().first().is_some_and(|(name, _)| name == "wake up"));
@@ -390,7 +405,7 @@ fn a_change_of_the_file_by_another_writer_shows_and_is_kept() {
         ..BusFile::default()
     });
     bench.until_says("Saved frames (2)");
-    bench.unfold("Saved frames (2)");
+    bench.toggle("Saved frames (2)");
     bench.until_says("Saved 2: 0x18FF0001");
     bench.put(&BusFile {
         dbc: Some("files/can/gone.dbc".to_owned()),
@@ -414,7 +429,7 @@ fn a_dbc_file_brought_in_names_the_signals_and_tells_its_mistakes() {
     sw_can_ui::use_picker(&bench.h.ctx, Arc::new(Hand(on_disk.clone())));
     bench.device.buses()[0].receive(Second::milli(10_u16), frame(256));
     bench.until_says("0x100");
-    bench.unfold("Signals of a DBC file");
+    bench.toggle("Signals of a DBC file");
     bench.click_once_on("Bring in a file\u{2026}");
     bench.until_says("line 5: ");
     bench.until("the file names the signals", |bench| bench.has("Engine.Coolant"));
@@ -470,8 +485,8 @@ fn the_whole_panel_in_a_picture() {
     bench.type_frame();
     bench.click_once_on("Send every");
     bench.until_says("1 sent");
-    bench.unfold("Saved frames (2)");
-    bench.unfold("Signals of a DBC file");
+    bench.toggle("Saved frames (2)");
+    bench.toggle("Signals of a DBC file");
     bench.click_once_on("Bring in a file\u{2026}");
     bench.until("the file names the signals", |bench| bench.is_on("Engine.Speed"));
     bench.click_once_on("Engine.Speed");
@@ -480,9 +495,44 @@ fn the_whole_panel_in_a_picture() {
         bench.device.buses()[0].receive(Second::milli(at), frame(id));
     }
     bench.until_says("20.0 ms");
-    // no field blinks and nothing is under the pointer
-    bench.h.key_press(Key::Escape);
-    bench.h.remove_cursor();
-    bench.h.run_steps(30);
-    bench.h.snapshot_options("panel", &sw_ui_testkit::snapshot_options());
+    bench.picture("panel_open");
+    bench.toggle("Signals of a DBC file (1 ticked)");
+    bench.toggle("Saved frames (2)");
+    let frames = bench.h.get_by_label("Fold of 0x100").rect().top();
+    assert!(frames < 360.0, "the frames begin in the upper part of the 900 points: {frames}");
+    bench.picture("panel");
+}
+
+#[test]
+fn the_sections_open_as_the_layout_keeps_them() {
+    let mut bench = Bench::new();
+    let is_open = |bench: &Bench, text: &str| bench.h.query_by_label_contains(text).is_some();
+    let (saved, timers) = ("No frame is saved", "No frame is on a timer");
+    assert!(!is_open(&bench, saved) && !is_open(&bench, timers), "closed at first");
+    bench.toggle("Saved frames (0)");
+    assert!(is_open(&bench, saved));
+    let kept = bench.h.state().sections();
+    assert_eq!(kept, Sections { saved: true, ..Sections::default() });
+
+    // the window remembers the folds too, and the layout wins
+    let other = panel(&bench.commands, &bench.runtime);
+    drop(std::mem::replace(bench.h.state_mut(), other));
+    bench.until("the section is closed", |bench| !is_open(bench, saved));
+    let again = panel(&bench.commands, &bench.runtime).with_sections(kept);
+    drop(std::mem::replace(bench.h.state_mut(), again));
+    bench.until("the section is open", |bench| is_open(bench, saved));
+}
+
+#[test]
+fn the_timers_are_open_while_one_runs_until_the_person_folds_them() {
+    let mut bench = Bench::new();
+    bench.start(frame(0x55));
+    bench.until("the timer is in sight", |bench| bench.has("Stop timer 1"));
+    assert_eq!(bench.h.state().sections().timers, None, "nobody chose");
+    bench.toggle("On a timer (1)");
+    assert!(!bench.has("Stop timer 1"), "the same click folds them");
+    assert_eq!(bench.h.state().sections().timers, Some(false));
+    bench.start(frame(0x56));
+    bench.until("the head counts the other", |bench| bench.has("On a timer (2)"));
+    assert!(!bench.has("Stop timer 1"), "they stay folded");
 }
