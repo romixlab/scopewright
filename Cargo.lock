@@ -7175,6 +7175,7 @@ dependencies = [
  "sw_modules",
  "sw_net_items",
  "sw_net_ui",
+ "sw_os_traffic",
  "sw_panel_testkit",
  "sw_panels",
  "sw_paths",

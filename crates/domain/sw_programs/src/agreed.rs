@@ -34,7 +34,7 @@ const INDENT: &str = "  ";
 /// What the line of an entry ends with that says the person refused something, or took it back.
 const REFUSED: &str = " refused";
 /// What the lines of the permissions a person may refuse begin with. A device is always refused, so its line says nothing.
-const REFUSABLE: [&str; 4] = ["  memory ", "  temporary-files ", "  gpu ", "  network "];
+const REFUSABLE: [&str; 5] = ["  memory ", "  temporary-files ", "  gpu ", "  network ", "  opener "];
 /// The line of an entry whose program must not run where the system can't keep it out of the person's files.
 const NOT_UNPROTECTED: &str = "  unprotected refused";
 /// What the line of a module begins with whose old answers do not read.
@@ -232,6 +232,7 @@ fn entry_of_all(file: &ModuleFile, is_unprotected: bool) -> String {
         PermissionKindOwned::TemporaryFiles(most) => Some(format!("{INDENT}temporary-files asked {0} granted {0}", most.get())),
         PermissionKindOwned::Gpu => Some(format!("{INDENT}gpu granted")),
         PermissionKindOwned::Network => Some(format!("{INDENT}network granted")),
+        // what the app opens shows what other people and programs send: the person says so, no signature does
         PermissionKindOwned::Opener(_) | PermissionKindOwned::Device(_) | PermissionKindOwned::Newer(_) => None,
     }));
     lines.push(format!("{INDENT}unprotected {}\n", if is_unprotected { "granted" } else { "refused" }));
