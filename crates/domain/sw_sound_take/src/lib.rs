@@ -20,11 +20,10 @@ use eventfull_store::Store;
 use eventfull_time::ClockKey;
 use exact_units::Count;
 use exact_units::units::{Frame, Item};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
-use std::thread::JoinHandle;
 use std::time::Duration;
 use sw_devices::SoundStream;
+use sw_take::{Asked, TakeThread, keep};
 use ww_si::{Millis, Nanos};
 
 /// `mutex` locked: the crate's one way to take a lock.
@@ -111,9 +110,8 @@ pub struct TakeCalls {
 /// A sound card's stream being recorded on a thread of its own, its samples as the device delivered them.
 pub struct SoundTake {
     run: RunId,
-    stop: Arc<AtomicBool>,
     notices: Arc<Mutex<Vec<NoticeOwned>>>,
-    thread: Option<JoinHandle<()>>,
+    thread: TakeThread,
 }
 
 impl core::fmt::Debug for SoundTake {
@@ -143,18 +141,14 @@ impl SoundTake {
             closed(recorder);
             return Err(SoundTakeError::Refused(refusal));
         }
-        let stop = Arc::new(AtomicBool::new(false));
         let notices = Arc::new(Mutex::new(Vec::new()));
-        let (asked, told) = (Arc::clone(&stop), Arc::clone(&notices));
+        let told = Arc::clone(&notices);
         let telling = Telling::new(Arc::clone(store), (calls.so_far, calls.stands), source.stream.format.rate);
         let (done, notice) = (calls.done, calls.notice);
-        let spawned = std::thread::Builder::new()
-            .name(THREAD.to_owned())
-            .spawn(move || done(record((stream, recorder), &asked, (&told, &*notice), telling)));
-        match spawned {
-            Ok(thread) => Ok(Self { run, stop, notices, thread: Some(thread) }),
-            Err(error) => Err(SoundTakeError::Thread(error)),
-        }
+        let thread = TakeThread::begin(THREAD, move |asked| {
+            done(record((stream, recorder), &asked, (&told, &*notice), telling));
+        });
+        Ok(Self { run, notices, thread: thread.map_err(SoundTakeError::Thread)? })
     }
 
     /// The run.
@@ -169,7 +163,7 @@ impl SoundTake {
 
     /// Asks the take to stop its device and does not wait: [Self::stop] does.
     pub fn ask_stop(&self) {
-        self.stop.store(true, Ordering::Release);
+        self.thread.ask_stop();
     }
 
     /// Stops the device and waits until the take wrote what came before the stop and closed its run.
@@ -177,16 +171,8 @@ impl SoundTake {
     /// # Errors
     ///
     /// [SoundTakeError::Panicked] when its thread panicked.
-    pub fn stop(mut self) -> Result<(), SoundTakeError> {
-        self.ask_stop();
-        let thread = self.thread.take().expect("joined only here");
-        thread.join().map_err(|_| SoundTakeError::Panicked)
-    }
-}
-
-impl Drop for SoundTake {
-    fn drop(&mut self) {
-        self.stop.store(true, Ordering::Release);
+    pub fn stop(self) -> Result<(), SoundTakeError> {
+        self.thread.join().map_err(|_| SoundTakeError::Panicked)
     }
 }
 
@@ -276,13 +262,13 @@ fn lasts(frames: Count<Frame, u64>, rate: Rate) -> Nanos<i64> {
 /// telling it to `tell` and the take as it stands to `telling`.
 fn record(
     (mut stream, mut recorder): (SoundStream, Recorder),
-    asked: &AtomicBool,
+    asked: &Asked,
     (told, tell): (&Mutex<Vec<NoticeOwned>>, &dyn Fn(NoticeOwned)),
     mut telling: Telling,
 ) -> Taken {
     let mut stopping = false;
     let written = loop {
-        if !stopping && asked.load(Ordering::Acquire) {
+        if !stopping && asked.to_stop() {
             stopping = true;
             if let Err(refusal) = stream.stop() {
                 break Err(SoundTakeError::Refused(refusal));
@@ -325,18 +311,9 @@ fn turn(
         && let Some(notice) = NoticeOwned::of_event(event)
     {
         tell(notice.clone());
-        keep(told, notice);
+        keep(&mut locked(told), notice, SOUND_NOTICES_MAX);
     }
     recorder.take(&captured).map_err(SoundTakeError::Record)
-}
-
-/// Keeps `notice` in `told`, the oldest going past [SOUND_NOTICES_MAX].
-fn keep(told: &Mutex<Vec<NoticeOwned>>, notice: NoticeOwned) {
-    let mut notices = locked(told);
-    if notices.len() >= SOUND_NOTICES_MAX {
-        notices.remove(0);
-    }
-    notices.push(notice);
 }
 
 /// Closes the run of a take that did not start; a store that fails then keeps it open, as of a program that died.

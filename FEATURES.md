@@ -463,6 +463,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [CAM-1 Camera lane](features/cam/CAM-1-camera-lane.md): A track of compressed video packets is a camera; its frames, key frames and gaps show, and commands go frame by frame.
 - 🚧 [CAM-2 Camera view](features/cam/CAM-2-camera-view.md): The frame at the playhead with its number and time, and buttons and keys that go frame by frame.
 - 🚧 [CAM-3 An agent's leave to see frames](features/cam/CAM-3-agents-see-frames.md): An agent gets no frame of a camera, in a picture, a film or data, until the person lets it see those of a project.
+- 🚧 [CAM-4 Record a camera beside the signals](features/cam/CAM-4-record-a-camera.md): A camera of the PC is an input of the Record panel; its frames record untouched beside the signals, each with its time and number.
 
 ## Dropped and superseded
 

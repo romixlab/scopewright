@@ -21,13 +21,13 @@ use wire_weaver::call::CallError;
 const RECORDS_FOR: Duration = Duration::from_millis(200);
 
 /// Saves the bench's project at `file` with a bench run on its tape, before anything records.
-async fn saved(bench: &Bench, file: &Path) {
+pub(crate) async fn saved(bench: &Bench, file: &Path) {
     cycle(bench).await;
     bench.served.session().project().save_as(&Bench::person(), at(file)).await.expect("saved");
 }
 
 /// The project at `file` as a kill of the app leaves it now, open in another app: no save stored its tapes since.
-async fn killed(file: &Path) -> Bench {
+pub(crate) async fn killed(file: &Path) -> Bench {
     let left = file.with_file_name("left.wwt");
     std::fs::copy(file, &left).expect("copied");
     let again = Bench::on_files();
@@ -35,7 +35,7 @@ async fn killed(file: &Path) -> Bench {
     again
 }
 
-async fn strays(bench: &Bench) -> Vec<StrayRunOwned> {
+pub(crate) async fn strays(bench: &Bench) -> Vec<StrayRunOwned> {
     let session = bench.served.session();
     session.tapes().on_no_tape(&Bench::person()).await.expect("readable").into_inner()
 }

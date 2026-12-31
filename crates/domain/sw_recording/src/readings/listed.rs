@@ -91,6 +91,12 @@ pub(super) fn closed_card<H: RecordHost>(process: &H, card: &ClosedCard) -> (Inp
     (info, Kept::Takes(None))
 }
 
+/// The input `info`, one outside the devices: no tape holds its recordings by its source.
+pub(super) fn outside<H: RecordHost>(process: &H, info: InputInfoOwned) -> (InputInfoOwned, Kept) {
+    let when_back = process.inputs().when_back(info.source.role.0.as_str());
+    (InputInfoOwned { when_back, ..info }, Kept::Tracks)
+}
+
 /// The input `away`, whose recording waits for its device.
 pub(super) fn waiting_input<H: RecordHost>(process: &H, away: Away) -> (InputInfoOwned, Kept) {
     let source = away.info.source;

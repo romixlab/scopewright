@@ -17,6 +17,7 @@ mod audio_input;
 #[cfg(windows)]
 mod audio_panel;
 mod camera;
+mod camera_preview;
 mod chart_cli;
 mod charts;
 mod check_cli;

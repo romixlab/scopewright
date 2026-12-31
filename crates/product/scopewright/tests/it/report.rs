@@ -45,7 +45,7 @@ pub(crate) const LOOKED_AT: usize = 140;
 const AGENT_WAITS: usize = 610;
 
 /// What a report says in a test, on a PC of the user `ada`.
-fn facts() -> ReportFacts {
+pub(crate) fn facts() -> ReportFacts {
     ReportFacts {
         app: App {
             id: "scopewright".to_owned(),

@@ -8,8 +8,8 @@
 //! starts its reads and commands from its frames and takes their answers: on a timer with `ve_basics::calls::Feed`,
 //! or as the session's change feed tells of changes with [following]. [show] draws a panel in its widget. [WidgetKind] names a widget a layout
 //! opens on a source, such as a device's view. [ask_for_terminal] asks the app for the terminal of a port. [Opener] hands
-//! the app each widget the layout gained. What a widget gives the window's Inspector to show goes through [inspected]. What
-//! the panels of
+//! the app each widget the layout gained. What a widget gives the window's Inspector to show goes through [inspected]. A
+//! panel that shows what a camera sees tells where through [preview]. What the panels of
 //! a device share on top of this is in `sw_device_panels`.
 
 pub mod carry;
@@ -20,6 +20,7 @@ pub mod every;
 pub mod field;
 pub mod inspected;
 pub mod notice;
+pub mod preview;
 pub mod puck;
 pub mod tile;
 

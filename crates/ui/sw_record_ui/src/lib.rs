@@ -42,7 +42,7 @@ pub use header::{RECORD, STOP};
 pub use level::{card_choice, level_bar};
 pub use model::{Ask, Key};
 pub use panel::{RECORD_TITLE, RecordPanel};
-pub use parts::{Help, Input, InputParts, LevelControl, Trouble};
+pub use parts::{Help, Input, InputParts, LevelControl, PicturePlace, Trouble};
 pub use strays::ADOPT;
 pub use ticks::Ticks;
 pub use wide::WIDE_FROM;

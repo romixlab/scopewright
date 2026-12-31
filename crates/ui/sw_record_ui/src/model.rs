@@ -122,12 +122,20 @@ impl Shown {
         self.devices.get(role)?.label.as_deref()
     }
 
-    /// What the device of `role` is called where the person gave it no name: a sound card by its own, others by `role`.
+    /// What the device of `role` is called where the person gave it no name: a sound card and a camera by its own, others by `role`.
     pub(crate) fn unnamed<'a>(&'a self, role: &'a str) -> &'a str {
         self.devices
             .get(role)
             .filter(|device| device.is_card())
-            .map_or(role, |device| device.product.as_str())
+            .map(|device| device.product.as_str())
+            .or_else(|| self.camera(role))
+            .unwrap_or(role)
+    }
+
+    /// The name of the camera of `role`, which no hub lists.
+    fn camera(&self, role: &str) -> Option<&str> {
+        let is_it = |source: &&SourceInfoOwned| source.source.role.0.as_str() == role && crate::inputs::is_camera(&source.source);
+        self.sources.iter().find(is_it).map(|source| source.name.as_str())
     }
 
     /// What the device of `role` is called: by the person's name of it, else as [Self::unnamed].

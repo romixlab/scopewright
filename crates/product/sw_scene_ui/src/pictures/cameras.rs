@@ -1,4 +1,6 @@
 //! Where the frames of cameras are on a window, so that a picture leaves them blank for an agent that may not see them (CAM-3).
+//!
+//! The preview of a camera in the Record panel is of no project (CAM-4): the leave for a project does not show it.
 
 use crate::scene::Shown;
 use egui::{LayerId, Rect};
@@ -16,6 +18,8 @@ pub(crate) struct Cameras {
     spots: Vec<(Option<SessionId>, Rect)>,
     /// The timelines, whose lanes nobody told yet.
     timelines: Vec<(Option<SessionId>, Rect)>,
+    /// What cameras see now, of no project.
+    previews: Vec<Rect>,
 }
 
 impl Cameras {
@@ -33,13 +37,36 @@ impl Cameras {
                 found.timelines.push(spot);
             }
         }
+        found.see_previews(shown, layer);
         found
+    }
+
+    /// Takes in the previews of the window `shown`, on `layer` alone where one is given. A picture on its way calls it in every
+    /// pass: its pixels are of one of them, and a preview may scroll or close meanwhile.
+    pub(crate) fn see_previews(&mut self, shown: &Shown, layer: Option<LayerId>) {
+        let on_it = shown.previews.iter().filter(|place| layer.is_none_or(|layer| place.layer == layer));
+        for place in on_it {
+            if !self.previews.contains(&place.rect) {
+                self.previews.push(place.rect);
+            }
+        }
+    }
+
+    /// Where the previews are.
+    pub(crate) fn previews(&self) -> &[Rect] {
+        &self.previews
+    }
+
+    /// The spots and the previews, each with its project.
+    fn all(&self) -> impl Iterator<Item = (Option<SessionId>, Rect)> {
+        self.spots.iter().copied().chain(self.previews.iter().map(|rect| (None, *rect)))
     }
 
     /// These and the `later` ones.
     pub(crate) fn and(mut self, later: Self) -> Self {
         self.spots.extend(later.spots);
         self.timelines.extend(later.timelines);
+        self.previews.extend(later.previews);
         self
     }
 
@@ -55,16 +82,15 @@ impl Cameras {
 
     /// Those that `leave` does not let see.
     pub(crate) fn hidden_from(&self, leave: CameraLeave) -> Vec<Rect> {
-        let hidden = self.spots.iter().filter(|(project, _)| !leave.sees(*project));
-        hidden.map(|(_, rect)| *rect).collect()
+        self.all().filter(|(project, _)| !leave.sees(*project)).map(|(_, rect)| rect).collect()
     }
 
     /// The projects of those in `within`, each once.
     pub(crate) fn projects(&self, within: Rect) -> Vec<Option<SessionId>> {
         let mut projects = Vec::new();
-        for (project, _) in self.spots.iter().filter(|(_, rect)| rect.intersect(within).is_positive()) {
-            if !projects.contains(project) {
-                projects.push(*project);
+        for (project, _) in self.all().filter(|(_, rect)| rect.intersect(within).is_positive()) {
+            if !projects.contains(&project) {
+                projects.push(project);
             }
         }
         projects
@@ -86,11 +112,26 @@ mod tests {
         let cameras = Cameras {
             spots: vec![(one, rect(0.0))],
             timelines: vec![(two, rect(20.0))],
+            previews: Vec::new(),
         }
         .told(&[]);
         assert_eq!(cameras.hidden_from(CameraLeave::None), [rect(0.0), rect(20.0)]);
         assert_eq!(cameras.hidden_from(CameraLeave::Of(SessionId(1))), [rect(20.0)]);
         assert!(cameras.hidden_from(CameraLeave::All).is_empty());
         assert_eq!(cameras.projects(rect(5.0)), [one], "the other is not on it");
+    }
+
+    #[test]
+    fn no_leave_for_a_project_shows_a_preview() {
+        let own = SessionId(1);
+        let cameras = Cameras {
+            spots: vec![(Some(own), rect(0.0))],
+            timelines: Vec::new(),
+            previews: vec![rect(20.0)],
+        };
+        assert_eq!(cameras.hidden_from(CameraLeave::Of(own)), [rect(20.0)]);
+        assert_eq!(cameras.hidden_from(CameraLeave::None), [rect(0.0), rect(20.0)]);
+        assert!(cameras.hidden_from(CameraLeave::All).is_empty(), "a person sees it");
+        assert_eq!(cameras.projects(rect(25.0)), [None]);
     }
 }

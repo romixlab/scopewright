@@ -100,6 +100,7 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
                 sources.push(away.info);
             }
         }
+        sources.extend(crate::camera_inputs::as_sources(self.area.process, &sources).await);
         crate::source_names::name(self.area.process, &mut sources);
         if sources.len() > SOURCES_MAX {
             let max = u32::try_from(SOURCES_MAX).expect("the limit fits u32");

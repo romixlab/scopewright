@@ -6,6 +6,7 @@ use egui::{Ui, UiBuilder, vec2};
 use std::collections::BTreeSet;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_audio_in_ui::{Knobs, SettingsPage, SoundParts};
+use sw_camera_in_ui::CameraParts;
 use sw_commands::{Commands, Keeper};
 use sw_panels::{Home, LaneHost, LaneLooks};
 use sw_record_ui::{RecordPanel, Ticks, Way};
@@ -32,9 +33,10 @@ impl RecordTool {
     /// The panel of `commands`' window, calling through `api`.
     pub(crate) fn new(commands: &Commands, api: sw_panels::Api) -> Self {
         let cards = SoundParts::new(api.clone()).with_knobs(Box::new(KeptKnobs(commands.keeper())));
+        let cameras = CameraParts::new(api.clone(), commands.clone());
         let home = Home::default();
         let lanes = LaneHost::new(commands.clone(), home.clone(), LaneLooks::default());
-        let panel = RecordPanel::new(api, vec![Box::new(cards)]);
+        let panel = RecordPanel::new(api, vec![Box::new(cards), Box::new(cameras)]);
         Self {
             panel: panel.with_ticks(Box::new(KeptTicks(commands.keeper()))).with_lanes(lanes),
             home,

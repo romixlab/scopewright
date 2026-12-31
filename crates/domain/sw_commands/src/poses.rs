@@ -30,8 +30,8 @@ use sw_track_reads::{NumbersOver, numbers_over, told_by};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
-use ww_si::units::Item;
 use ww_si::IndexFrom1;
+use ww_si::units::Item;
 
 /// What a call of the area answers.
 type Reply<T> = Result<T, CallError<PoseErrorOwned>>;

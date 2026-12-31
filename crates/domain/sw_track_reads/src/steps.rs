@@ -103,11 +103,7 @@ fn runs_in(session: &impl TrackHost, held: &mut Held, within: &Within<'_>) -> Re
 }
 
 /// The tracks of `runs` that say a number of `wanted`, each with those it says. One that does not open is left out.
-fn tracks_of<'a>(
-    held: &Held,
-    runs: &'a [(usize, PlacedRun)],
-    wanted: &'a [(SourceRefOwned, NumberPick)],
-) -> Vec<(Track<'a>, Picks<'a>)> {
+fn tracks_of<'a>(held: &Held, runs: &'a [(usize, PlacedRun)], wanted: &'a [(SourceRefOwned, NumberPick)]) -> Vec<(Track<'a>, Picks<'a>)> {
     let mut tracks = Vec::new();
     for (recording, run) in runs {
         for found in &run.found {

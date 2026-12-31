@@ -73,6 +73,10 @@ impl View {
     /// Whether the panel listens to the input of `info`: to a sound card only while its Preview is on, and while it
     /// records, unless its device was closed meanwhile (REC-13); to an input of a dongle by itself.
     pub(crate) fn hears(&self, shown: &Shown, info: &InputInfoOwned) -> bool {
+        if crate::inputs::is_camera(&info.source) {
+            // it has no level, and nothing but a click opens it
+            return false;
+        }
         let records = || shown.records(&info.source) && !shown.is_closed(info.source.role.0.as_str());
         !info.listens_when_asked || self.previews.contains(&Key::of(&info.source)) || records()
     }

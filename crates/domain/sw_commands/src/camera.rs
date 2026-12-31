@@ -1,13 +1,14 @@
 //! `camera`: the frames of the recorded cameras of a session, read through [sw_camera], and an agent's leave to see them
-//! (CAM-1, CAM-3).
+//! (CAM-1, CAM-3). The cameras of this PC as inputs are in [camera_inputs] (CAM-4).
 
+use crate::camera_inputs::{self, Opening};
 use crate::process::Process;
 use crate::state::Session;
 use crate::view::hand_on;
 use std::sync::Arc;
-use sw_api_types::{ActorKind, SessionTime, TimeRange, TrackRef, WidgetSourceOwned};
+use sw_api_types::{ActorKind, SessionTime, SourceRefOwned, TimeRange, TrackRef, WidgetSourceOwned};
 use sw_camera::{Reply, cut};
-use sw_camera_api::{CameraErrorOwned, CameraFrame, CameraMoment, FrameStep};
+use sw_camera_api::{CameraErrorOwned, CameraFrame, CameraInputOwned, CameraInputsOwned, CameraMoment, CameraSetUp, FrameStep};
 use sw_layout_commands::layouts::LayoutsArea;
 use sw_layouts_api::{Layouts as _, OpenedWidgetOwned, WidgetPlace};
 use sw_session::Mover;
@@ -133,5 +134,29 @@ impl sw_camera_api::Camera for CameraArea<'_> {
         let (project, _) = self.process.fixed(cx)?;
         locked(&self.process.works).allow_frames(connection(cx), project);
         Ok(())
+    }
+
+    async fn inputs(&self, _cx: &CallContext) -> Reply<CameraInputsOwned> {
+        camera_inputs::inputs(self.process).await
+    }
+
+    async fn ask_offers(&self, cx: &CallContext, source: SourceRefOwned) -> Reply<CameraInputOwned> {
+        camera_inputs::open(self.process, cx, (Opening::Offers, source)).await
+    }
+
+    async fn preview(&self, cx: &CallContext, source: SourceRefOwned) -> Reply<CameraInputOwned> {
+        camera_inputs::open(self.process, cx, (Opening::Preview, source)).await
+    }
+
+    async fn end_preview(&self, _cx: &CallContext, source: SourceRefOwned) -> Reply<()> {
+        camera_inputs::end_preview(self.process, source).await
+    }
+
+    async fn close(&self, cx: &CallContext, source: SourceRefOwned) -> Reply<()> {
+        camera_inputs::close(self.process, cx, source).await
+    }
+
+    async fn set_up(&self, _cx: &CallContext, source: SourceRefOwned, set_up: CameraSetUp) -> Reply<()> {
+        camera_inputs::set_up(self.process, source, set_up).await
     }
 }

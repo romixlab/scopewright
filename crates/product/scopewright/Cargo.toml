@@ -116,6 +116,8 @@ sw_video_ui = { workspace = true }
 # the Record panel, with what a sound card adds to it and the toasts of its takes
 sw_record_ui = { workspace = true }
 sw_audio_in_ui = { workspace = true }
+# what a camera adds to it, and the bottom bar's entry of an open one (CAM-4)
+sw_camera_in_ui = { workspace = true }
 exact_units = { workspace = true }
 # The settings in layers, and their pages in the Settings window with the origin of each value (PLAT-18)
 sw_settings = { workspace = true }
@@ -277,6 +279,9 @@ tokio = { workspace = true, features = ["macros", "sync"] }
 sw_panel_testkit = { workspace = true }
 # a camera made up in memory, whose pictures an agent may not see (CAM-3)
 sw_camera = { workspace = true, features = ["test-support"] }
+# a made-up camera of the PC, whose preview no agent gets a picture of (CAM-4)
+eventfull_camera_in = { workspace = true, features = ["fakes"] }
+sw_camera_in = { workspace = true, features = ["test-support"] }
 # a sound file of clicks whose bursts a rate filters on their peak (TL-17)
 sw_capture = { workspace = true }
 sw_sound_testkit = { workspace = true }

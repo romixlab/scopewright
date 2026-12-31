@@ -8,6 +8,7 @@ use crate::lock::locked;
 use eventfull_audio_in::SetupOwned;
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Mutex;
+use sw_api::sw_camera_api::CameraSetUp;
 use sw_api::sw_session_api::{InputFormat, TakeLayoutOwned};
 
 #[cfg(not(target_arch = "wasm32"))]
@@ -74,6 +75,8 @@ pub struct KeptInput {
     pub has_knob: Option<bool>,
     /// How the person set its channels up on the hardware.
     pub setup: SetupOwned,
+    /// What the person chose for a camera (CAM-4).
+    pub camera: Option<CameraSetUp>,
 }
 
 /// What is remembered, by the device's key.

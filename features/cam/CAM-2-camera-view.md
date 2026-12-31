@@ -9,9 +9,12 @@ code:
 tests:
   - crates/ui/sw_camera_ui/tests/it
   - crates/product/scopewright/tests/it/camera.rs
-related: [CAM-1, CAM-3]
+related: [CAM-1, CAM-3, CAM-4]
 agents:
-  inside: no camera records yet, so there is no track of one to work on
+  area: views
+  can: Open the Camera view on a camera's track.
+  reach: [camera.open]
+  words: [video, webcam]
 ---
 
 The widget kind `camera`, opened on a camera's track by its lane's menu or by `camera.open`.

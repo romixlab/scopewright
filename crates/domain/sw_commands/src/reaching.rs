@@ -140,6 +140,9 @@ pub(crate) fn harmless(process: &Process, cx: &CallContext, (path, args): (&str,
     if process.is_person(connection(cx)) {
         return None;
     }
+    if crate::camera_leave::asks(path, args) {
+        return None;
+    }
     let is_own = || process.session(cx).is_ok_and(|session| session.is_own_of(process.actors.arrival(connection(cx))));
     if path == FOLLOWING {
         let takes_over = told(args).and_then(|args| args.get("take_over")?.as_bool());
@@ -185,7 +188,7 @@ fn is_private(path: &str) -> bool {
 /// Whether the call at `path` with `args` loses or ends work of others, so it asks each time.
 fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>)) -> bool {
     match path {
-        _ if is_private(path) => !process.is_person(connection(cx)),
+        _ if is_private(path) || crate::camera_leave::asks(path, args) => !process.is_person(connection(cx)),
         _ if LOSING.contains(&path) => true,
         CLOSING => process.session(cx).is_ok_and(|session| session.recording().load(Ordering::Acquire)),
         _ if ERASING.contains(&path) => {

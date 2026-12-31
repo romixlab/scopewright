@@ -4,6 +4,7 @@
 pub use sw_calls::BINDINGS_MAX;
 pub(crate) use sw_calls::{Args, Binding, BindingKey, Bindings, Leave};
 
+use crate::camera_leave;
 use crate::far_reads::{self, Reading};
 use crate::held;
 use crate::marks;
@@ -191,7 +192,8 @@ pub(crate) struct Asked {
     /// The bytes a device call carries, which its device must get; for one that may start a program its [mark](sending::mark).
     payload: Vec<u8>,
     /// It leaves what let it run: a device call for its device to compare, a [reaching::is_checked] one for
-    /// [reaching::checked], one that may start a program for its command to look at again ([sending]).
+    /// [reaching::checked], one that may start a program for its command to look at again ([sending]), one that opens a camera
+    /// ([camera_leave]).
     bound: bool,
     /// The files it writes that agents follow as instructions.
     instructions: Vec<String>,
@@ -280,6 +282,8 @@ impl Asked {
         let bound = shown.is_bound(&path, finds_leave);
         let mut payload = payload(resource, role.is_some());
         payload.extend_from_slice(&shown.mark);
+        let opens_a_camera = camera_leave::mark(&path, args);
+        payload.extend_from_slice(opens_a_camera.as_deref().unwrap_or_default().as_bytes());
         let asked = Asked {
             project,
             name: session.as_ref().map(|session| session.info().name.to_string()).unwrap_or_default(),
@@ -291,12 +295,14 @@ impl Asked {
             acting,
             key: BindingKey::of(cx, resource.access, &path),
             payload,
-            bound: bound || sending::is_checked(&path),
+            bound: bound || sending::is_checked(&path) || opens_a_camera.is_some(),
             instructions,
             reads: far_reads::asked(process, cx, (&path, args)).filter(|_| role.is_none()),
-            says: said(process, cx, (&path, args), session.as_deref()).unwrap_or_else(|| {
-                sw_pictures::says(&path, || args.whole(), sw_recording::firmware::says(&**process, &path, || args.whole(), shown.says))
-            }),
+            says: said(process, cx, (&path, args), session.as_deref())
+                .or_else(|| camera_leave::says(process, &path, args))
+                .unwrap_or_else(|| {
+                    sw_pictures::says(&path, || args.whole(), sw_recording::firmware::says(&**process, &path, || args.whole(), shown.says))
+                }),
             role,
             sends_on,
             path,
