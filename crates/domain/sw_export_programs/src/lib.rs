@@ -18,7 +18,7 @@ mod programs;
 pub use exports::{ExportsLevel, instructions};
 pub use host::{Export, ExportHost, ExportedSession};
 #[cfg(not(target_arch = "wasm32"))]
-pub use sw_programs::{Process, ProgramList, ProgramRow, Work, WorkRow};
+pub use sw_programs::{BySignature, ModuleKeys, Process, ProgramList, ProgramRow, Signature, Work, WorkRow, module_text};
 pub use sw_programs::{Programs, Revision, StartedBy, Stopping, closed};
 
 /// Whether `file` is only for the person: among the projects without a name, or of the export programs.

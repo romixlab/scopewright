@@ -78,7 +78,7 @@ just raman-module
 
 It builds the program, copies it to `~/Scopewright/modules/raman`, and lets it write its description. Give another folder of modules as an argument. On any system, the same by hand is a copy of the program and one run of it with `--shape`.
 
-The app starts no program by itself. Open the settings of the app, find "Raman spectra" among the modules, and allow it to work on tables. After a new build the app asks again, because the file has changed.
+The app starts no program by itself. Open the settings of the app, find "Raman spectra" among the modules, and allow it to work on tables. After a new build the app asks again, because the file has changed. A copy that is signed by Scopewright needs no such answer; the README of `sw_programs` says how a module program is signed. The recipe above removes the signature of an earlier copy, because it does not fit the new one.
 
 ## Place in the workspace
 

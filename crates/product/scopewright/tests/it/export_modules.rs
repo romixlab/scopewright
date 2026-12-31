@@ -1,6 +1,8 @@
 //! The Settings window's page of module programs (DATA-14, FILE-15): it lists them, starts none, and only a click on the
 //! question's button allows one, with what the person switched on.
 
+mod signed;
+
 use crate::keep::until;
 use crate::settled::TestSession;
 use crate::ui::{Settled, app_on};
@@ -147,12 +149,20 @@ fn install_with(root: &Path, shape: &ShapeOwned) -> PathBuf {
 
 /// The app on `root` with its Settings window open at the page, and its session.
 fn page(root: &Path) -> (Harness<'static, Settled>, TestSession) {
+    page_with(root, None)
+}
+
+/// [page] of a build with `keys`.
+fn page_with(root: &Path, keys: Option<sw_export_programs::ModuleKeys>) -> (Harness<'static, Settled>, TestSession) {
     let limits = sw_commands::Limits::default();
     let session = TestSession::on_files("roman", [1; 16], root.to_owned(), limits).expect("an untitled project");
     let relay = Relay {
         program: env!("CARGO_BIN_EXE_scopewright").into(),
         command: scopewright::export_modules::RELAY.into(),
     };
+    if let Some(keys) = keys {
+        session.commands().trust_module_keys(keys);
+    }
     session.commands().use_export_programs(relay);
     let mut h = app_on(session.clone());
     // tall enough for the whole question
@@ -431,7 +441,7 @@ fn sources(folder: &Path, into: &mut Vec<PathBuf>) {
 }
 
 /// The act that allows a program is made in one place, the question's button: a second one could be reached by what is
-/// no person.
+/// no person. The one that lets a signature count again is made by its button in the same file (DATA-23).
 #[test]
 fn the_persons_act_is_made_by_the_button_alone() {
     let crates = Path::new(env!("CARGO_MANIFEST_DIR")).join("../..");
@@ -444,11 +454,15 @@ fn the_persons_act_is_made_by_the_button_alone() {
             made.push((file.clone(), line.trim().to_owned()));
         }
     }
-    let [(file, line)] = made.as_slice() else {
-        panic!("one place: {made:#?}")
-    };
-    assert!(file.ends_with("scopewright/src/export_modules/page.rs"), "{}", file.display());
-    assert_eq!(line, "commands.module_programs().allow(PersonsAct::by_the_person(), row, grants);");
+    for (file, _) in &made {
+        assert!(file.ends_with("scopewright/src/export_modules/page.rs"), "{}", file.display());
+    }
+    let lines: Vec<&str> = made.iter().map(|(_, line)| line.as_str()).collect();
+    let expected = [
+        "commands.module_programs().allow(PersonsAct::by_the_person(), row, grants);",
+        "commands.module_programs().turn_on(PersonsAct::by_the_person(), module);",
+    ];
+    assert_eq!(lines, expected, "one place each");
 }
 
 /// The list and the folders are reached from the page alone. A command, a script or a setting that did would be another way

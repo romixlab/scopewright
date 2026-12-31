@@ -12,6 +12,8 @@ mod closed;
 mod opened;
 mod paged;
 mod placing;
+#[cfg(not(target_arch = "wasm32"))]
+mod programs;
 mod quit;
 mod reported;
 mod scripted;
@@ -261,10 +263,6 @@ impl App {
             app.take_agents(mcp, sw_serve::socket_dir());
             app
         };
-        #[cfg(not(target_arch = "wasm32"))]
-        if let Err(error) = crate::export_modules::start(app.session.commands()) {
-            app.warn(format!("No export program is used: the system does not say where this app is: {error}"));
-        }
         // a test's app, made from a session, has no 3D mouse: it would reach the system's spacenavd
         #[cfg(unix)]
         crate::puck::Puck::start_default(&cc.egui_ctx);
@@ -544,6 +542,8 @@ impl WindowApp for App {
         self.tell_left_on();
         #[cfg(not(target_arch = "wasm32"))]
         self.offer_newer();
+        #[cfg(not(target_arch = "wasm32"))]
+        self.tell_signed_programs();
         self.tell_notices(&ctx);
         self.ask_before_quit(&ctx);
         self.arrangements.answer(&self.main, &self.windows);
