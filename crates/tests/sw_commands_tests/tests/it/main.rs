@@ -100,6 +100,7 @@ mod page_files;
 mod panel_lanes;
 mod pictures;
 mod poses;
+mod poses_find;
 mod project;
 mod quitting;
 mod rate;

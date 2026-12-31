@@ -81,8 +81,6 @@ pub struct Proposal<'i> {
     pub other_ratios: MaxLen<RefVec<'i, f64>, OTHER_RATIOS_MAX>,
     /// How many times larger than its noise the change is; `None` where the number has no noise.
     pub over_noise: Option<f64>,
-    /// Whether the number came back to where it was.
-    pub came_back: bool,
     /// Whether the track says no unit, so that the one in the binding is a guess.
     pub is_unit_guessed: bool,
     /// Whether nobody said how many counts make a turn. The joint then moves right, and how that is split between encoder and
@@ -97,9 +95,9 @@ pub struct Proposal<'i> {
 pub enum Sure {
     /// It is the only number that moved, far over its noise, its unit is known and one common gear fits.
     Sure,
-    /// Another number moved too, or another gear fits as well.
+    /// Another number moved too, another gear fits as well, the counts of a turn are a guess, or it is little over its noise.
     Likely,
-    /// Its unit is not known, no common gear fits, or it did not come back.
+    /// Its unit is not known, or no common gear fits.
     Guess,
 }
 
@@ -119,7 +117,7 @@ pub struct OtherChange<'i> {
 pub enum OtherWhy {
     /// It went to both sides of where it began, or back and forth, as a speed or a force does.
     BothWays,
-    /// It did not come back, while others did.
+    /// It did not come back, as a counter of time does not.
     StayedAway,
     /// Its unit is not one that this joint takes, such as amperes or degrees a second.
     OtherUnit,

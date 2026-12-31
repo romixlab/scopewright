@@ -170,7 +170,7 @@ fn base_wanted(base: &BaseBindingOwned) -> NumbersWanted {
 }
 
 /// What a joint of this kind takes as its one number.
-const fn sort_of(kind: Kind) -> Option<Sort> {
+pub(crate) const fn sort_of(kind: Kind) -> Option<Sort> {
     match kind {
         Kind::Turning { .. } | Kind::Continuous { .. } => Some(Sort::Angle),
         Kind::Sliding { .. } => Some(Sort::Length),
