@@ -6,12 +6,12 @@ use crate::pictures::shown;
 use crate::session::refused;
 use sw_actors_api::Actors as _;
 use sw_api::Scopewright as _;
-use sw_api_types::{AnswerOwned, KeepsOwned, SessionTime, TileNumber, TrackRef, cut_text};
+use sw_api_types::{AnswerOwned, CursorId, KeepsOwned, SessionTime, TileNumber, TrackRef, cut_text};
 use sw_camera::fixtures::{Camera, FRAME};
 use sw_camera_api::{Camera as _, CameraErrorOwned, FrameStep};
 use sw_commands::CameraLeave;
 use sw_picture_api::{Pictures as _, Subject};
-use sw_view_api::{CursorId, View as _};
+use sw_view_api::View as _;
 use ww_si::{Nanos, Percent};
 
 /// Frames of the camera of a test.

@@ -6,7 +6,6 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::Queryable as _;
 use futures_lite::future::block_on;
 use std::sync::Arc;
-use sw_api::Scopewright as _;
 use sw_api::sw_api_types::{RoleOwned, SourceRefOwned};
 use sw_api::sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
 use sw_panels::field::{DraggedField, dragged};

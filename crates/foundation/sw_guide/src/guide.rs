@@ -1,6 +1,6 @@
 //! What the guide answers: the areas and topics, a topic, all of one area, or what fits the words of a job.
 
-use crate::ability::{AREAS, Ability, Area};
+use crate::ability::{AREAS, Ability};
 use crate::commands::Commands;
 use crate::find::{Found, find};
 use crate::table::ABILITIES;

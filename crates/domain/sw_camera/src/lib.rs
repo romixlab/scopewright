@@ -15,10 +15,9 @@ pub use picture::{FramePicture, PictureSource, Pictures};
 pub use track::{is_camera, is_camera_lane};
 
 use sw_api_types::cut_text;
-use sw_camera_api::CAMERA_TEXT_MAX;
 use ww_api::prelude::MaxLen;
 
 /// `text` cut to what an error of the area holds.
-pub fn cut(text: &str) -> MaxLen<String, CAMERA_TEXT_MAX> {
+pub fn cut<const MAX: usize>(text: &str) -> MaxLen<String, MAX> {
     cut_text(text)
 }

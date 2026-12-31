@@ -81,7 +81,8 @@ fn image(picture: &FramePicture) -> ColorImage {
 fn says(ui: &mut Ui, rect: Rect, text: &str) {
     let muted = ui.tokens().colors.text_muted;
     let text = egui::RichText::new(text).color(muted);
-    ui.put(rect.shrink(ui.tokens().space.s), Label::new(text).wrap());
+    let room = rect.shrink(ui.tokens().space.s);
+    ui.put(room, Label::new(text).wrap());
 }
 
 /// Draws the picture `shown` into the middle of `rect`, whole, and no larger than its pixels are.
