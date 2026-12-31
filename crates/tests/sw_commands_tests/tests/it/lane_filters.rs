@@ -14,14 +14,17 @@ use std::sync::{Arc, Mutex};
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api::sw_data_api::{Data as _, NewPartOwned};
-use sw_api_types::{LookupError, TrackId};
+use sw_api_types::{LookupError, TapeRun, TrackId};
 use sw_capture_api::Capture as _;
 use sw_commands::Listening;
+use sw_fake_can_bus::FakeCanBus;
 use sw_script_rhai::Rhai;
 use sw_session_api::{History as _, LaneFilterCount, LaneFilterInfoOwned, LaneFilters as _, Project as _, Session as _, SessionError};
 use sw_settings::ScriptsSettings;
 use wire_weaver::call::CallError;
 use ww_api::prelude::MaxLen;
+use ww_can_bus::{CanId, FrameKind, FrameOwned};
+use ww_si::Second;
 
 /// Longest a test waits for a result that has to come: only a broken test gets there.
 const PATIENCE: Duration = Duration::from_secs(30);
@@ -185,6 +188,20 @@ async fn a_saved_filter_is_judged_again_once_the_project_opens() {
     assert_eq!(news.counted(&other, 6).await, 4);
 }
 
+/// The track of the frames recorded onto `tape`.
+async fn frames_of(bench: &Bench, tape: TapeRun) -> TrackId {
+    let is_frames = |info: &sw_capture_api::TrackInfoOwned| {
+        info.track.run == tape.run && info.source.as_ref().is_some_and(|source| source.path.as_str() == FRAMES)
+    };
+    crate::reads::listed(bench, everything())
+        .await
+        .into_iter()
+        .find(is_frames)
+        .expect("the frames")
+        .track
+        .track
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_signals_of_a_bus_filter_its_frames_while_they_are_recorded() {
     let (bench, device) = with_bus_file(Some(DBC)).await;
@@ -192,16 +209,7 @@ async fn the_signals_of_a_bus_filter_its_frames_while_they_are_recorded() {
     let tape = records(&bench, FRAMES).await;
     receive(&device);
     recorded(&bench, tape, 1).await;
-    let is_frames = |info: &sw_capture_api::TrackInfoOwned| {
-        info.track.run == tape.run && info.source.as_ref().is_some_and(|source| source.path.as_str() == FRAMES)
-    };
-    let track = crate::reads::listed(&bench, everything())
-        .await
-        .into_iter()
-        .find(is_frames)
-        .expect("the frames")
-        .track
-        .track;
+    let track = frames_of(&bench, tape).await;
     set(&bench, track, "id == 0x100 && Speed > 700").await.expect("the DBC file names the signal");
     receive(&device);
     recorded(&bench, tape, 2).await;
@@ -222,4 +230,69 @@ async fn the_signals_of_a_bus_filter_its_frames_while_they_are_recorded() {
     bench.served.data().put_file(&Bench::person(), slower).await.expect("put in");
     let none = |info: &LaneFilterInfoOwned| matches!(info.count, Some(LaneFilterCount::Items { matches, judged, .. }) if matches.get() == 0 && judged.get() == 2);
     news.until(&bench, none).await;
+}
+
+/// An engine with a speed of a quarter of the raw number, and a gear with names; a motor with a speed of the same name. The
+/// file of the bus shows `Engine.Speed`.
+const TWO_MESSAGES: &str = r#"
+BO_ 291 Engine: 4 ECU
+ SG_ EngineSpeed : 0|16@1+ (0.25,0) [0|16000] "rpm" ECU
+ SG_ Gear : 16|8@1+ (1,0) [0|8] "" ECU
+ SG_ Speed : 24|8@1+ (1,0) [0|255] "" ECU
+BO_ 512 Motor: 2 ECU
+ SG_ EngineSpeed : 0|16@1+ (1,0) [0|16000] "rpm" ECU
+VAL_ 291 Gear 0 "Park" 1 "Drive" ;
+"#;
+/// Texts by whether the first frame passes them: 0x3000 / 4 is 3072 rpm, in Drive.
+const OF_THE_ENGINE: [(&str, u64); 15] = [
+    ("id == 0x123 && EngineSpeed > 3000", 1),
+    ("Engine.EngineSpeed == 3072", 1),
+    ("name == \"Engine\"", 1),
+    ("Gear == \"Drive\"", 1),
+    ("Gear == 1", 1),
+    ("Gear != \"Park\"", 1),
+    ("id in 0x100..=0x1FF && length == 4", 1),
+    ("!extended", 1),
+    ("id == 0x123 && EngineSpeed * 2 > 6000", 1),
+    ("EngineSpeed > 3072", 0),
+    ("Motor.EngineSpeed > 0", 0),
+    ("Gear != 1", 0),
+    ("Gear != \"Drive\"", 0),
+    ("id == 0x200", 0),
+    ("kind == \"remote\"", 0),
+];
+/// Texts by how many pass of that frame and one of the motor, which has a speed of 16 and no gear.
+const OF_BOTH: [(&str, u64); 4] = [("EngineSpeed == 16", 1), ("Gear == 1", 1), ("Gear != 1", 0), ("!(Gear == 1)", 1)];
+
+/// The first bus receives the frame `id` with `data`.
+fn receive_frame(device: &FakeCanBus, id: u16, data: &[u8]) {
+    let frame = FrameOwned {
+        id: CanId::standard(id).expect("11 bits"),
+        kind: FrameKind::Data,
+        data: MaxLen::new(data.to_vec()).expect("short"),
+    };
+    device.buses()[0].receive(Second::milli(1_u16), frame);
+}
+
+/// Sets each of `texts` on `track` and compares how many of its `frames` pass.
+async fn judged(bench: &Bench, news: &News, track: TrackId, (frames, texts): (u64, &[(&str, u64)])) {
+    for (text, matches) in texts {
+        set(bench, track, text).await.unwrap_or_else(|error| panic!("{text}: {error}"));
+        news.until(bench, |info| info.text.as_str() == *text).await;
+        assert_eq!(news.counted(bench, frames).await, *matches, "{text}");
+    }
+}
+
+#[tokio::test(start_paused = true)]
+async fn an_expression_judges_frames_by_identifier_and_signals() {
+    let (bench, device) = with_bus_file(Some(TWO_MESSAGES)).await;
+    let news = News::of(&bench);
+    let tape = records(&bench, FRAMES).await;
+    receive_frame(&device, 0x123, &[0x00, 0x30, 0x01, 0x00]);
+    recorded(&bench, tape, 1).await;
+    let track = frames_of(&bench, tape).await;
+    judged(&bench, &news, track, (1, &OF_THE_ENGINE)).await;
+    receive_frame(&device, 0x200, &[0x10, 0x00]);
+    recorded(&bench, tape, 2).await;
+    judged(&bench, &news, track, (2, &OF_BOTH)).await;
 }

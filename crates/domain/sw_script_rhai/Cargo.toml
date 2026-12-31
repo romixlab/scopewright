@@ -40,6 +40,9 @@ sw_demo = { workspace = true }
 ww_snapshots = { workspace = true }
 # a file is read in place: no worker lies beside a test
 sw_data = { workspace = true, features = ["test-support"] }
+# the filters of lanes, over the signals a DBC file names (TL-380)
+sw_dbc = { workspace = true }
+sw_lane_filter = { workspace = true }
 sw_mock_portwright = { workspace = true }
 # the filters of packets, which mean the same in both languages (TL-380)
 sw_net = { workspace = true }
