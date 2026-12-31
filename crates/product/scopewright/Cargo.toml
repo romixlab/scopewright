@@ -178,6 +178,7 @@ sw_charts = { workspace = true }
 sw_guide = { workspace = true }
 # `scopewright export`: a project's file read without the app (FILE-21)
 sw_capture = { workspace = true }
+sw_project_file = { workspace = true }
 sw_describers = { workspace = true }
 sw_export = { workspace = true }
 sw_project_reader = { workspace = true }

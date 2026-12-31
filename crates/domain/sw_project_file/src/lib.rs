@@ -1,8 +1,7 @@
 //! A project on disk: its project file `<name>.wwt` and, beside it, the folder `<name>.files/` of its stream files
 //! and saved runs. A project saved by 0.28 and earlier is a folder `<name>.wwt/` of piece files instead; it opens as the
-//! project, and [Captures::join_into] makes it one file.
+//! project, and `Captures::join_into` of `sw_capture` makes it one file.
 
-use crate::{CaptureError, Captures};
 use std::io;
 use std::path::{Path, PathBuf};
 
@@ -67,21 +66,6 @@ pub fn gone(result: io::Result<()>) -> io::Result<()> {
     match result {
         Err(error) if error.kind() == io::ErrorKind::NotFound => Ok(()),
         other => other,
-    }
-}
-
-impl Captures {
-    /// Closes this store of a project kept as a folder of pieces ([is_folder]) and joins the folder into the new
-    /// project file `to`, which reads every run as the folder did. The folder stays as it was; the project opens from
-    /// `to` ([Self::open]). A `to` beside the folder under the same name, once the folder is gone, keeps its folder of
-    /// files.
-    ///
-    /// # Errors
-    ///
-    /// [CaptureError::Store] for a store not of a folder, one open to read, or with a run of its own still open: the
-    /// store stays open. A join that fails closes the store and leaves nothing at `to`.
-    pub fn join_into(&self, to: &Path) -> Result<(), CaptureError> {
-        Ok(self.store().join_into(to)?)
     }
 }
 

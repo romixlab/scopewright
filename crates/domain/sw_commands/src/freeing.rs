@@ -13,7 +13,7 @@ use crate::state::Session;
 use crate::working::Fixed;
 use std::sync::Arc;
 use sw_api_types::RunId;
-use sw_capture::{Captures, RemoveError, project_file};
+use sw_capture::{Captures, RemoveError};
 use sw_script::known::TextHash;
 use sw_session::{OffFile, Tapes};
 use sw_session_api::{
@@ -231,7 +231,7 @@ fn refusal(session: &Session, own: Option<JobId>) -> Option<String> {
         return Some("a job runs: wait for it to end or cancel it".to_owned());
     }
     // the new file lies beside the old one until it takes its place
-    let needs = project_file::bytes(&file);
+    let needs = sw_project_file::bytes(&file);
     let free = disk::beside(session)?.get();
     (free < needs).then(|| format!("the disk has {} free, this needs {}", sized(free), sized(needs)))
 }

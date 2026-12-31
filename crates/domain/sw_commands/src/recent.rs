@@ -9,7 +9,6 @@ use crate::project::EXTENSION;
 use crate::recovery::Recoverable;
 use std::path::{Path, PathBuf};
 use std::time::SystemTime;
-use sw_capture::project_file;
 use sw_paths::Folders;
 use sw_session_api::{PROJECT_PATH_MAX, ProjectPathOwned, RECENT_MAX, RecentKind, RecentProjectOwned};
 use ww_api::prelude::MaxLen;
@@ -21,7 +20,7 @@ pub(crate) fn list(folders: &Folders, opened: &[PathBuf], untitled: &[Recoverabl
     let now = SystemTime::now();
     let elsewhere = opened
         .iter()
-        .filter_map(|path| Some((path.clone(), project_file::bytes(path), crate::recovery::written(path)?)));
+        .filter_map(|path| Some((path.clone(), sw_project_file::bytes(path), crate::recovery::written(path)?)));
     let saved = saved(&folders.projects())
         .into_iter()
         .chain(elsewhere)
@@ -61,7 +60,7 @@ fn saved(folder: &Path) -> Vec<(PathBuf, u64, SystemTime)> {
         .filter_map(|entry| {
             let path = entry.path();
             let written = crate::recovery::written(&path).or_else(|| entry.metadata().ok()?.modified().ok())?;
-            Some((path.clone(), project_file::bytes(&path), written))
+            Some((path.clone(), sw_project_file::bytes(&path), written))
         })
         .collect()
 }

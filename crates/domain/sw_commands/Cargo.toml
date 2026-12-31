@@ -44,6 +44,7 @@ sw_api_types = { workspace = true, features = ["std"] }
 # the open chart tiles (TL-375)
 sw_chart_board = { workspace = true }
 sw_capture = { workspace = true }
+sw_project_file = { workspace = true }
 sw_delay = { workspace = true }
 # what a comparison attaches, and where it lies (PLAT-32)
 sw_compare = { workspace = true }

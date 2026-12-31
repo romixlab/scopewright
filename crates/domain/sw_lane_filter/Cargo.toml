@@ -33,8 +33,5 @@ ww_api = { workspace = true, features = ["std"] }
 ww_can_bus = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std"] }
 
-[dev-dependencies]
-sw_script_rhai = { workspace = true }
-
 [lints]
 workspace = true
