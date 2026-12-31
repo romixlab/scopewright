@@ -103,7 +103,7 @@ fn jobs_with_the_log_are_told_done() {
     hand.job("undo", |hand| {
         let ready = hand.line("ready", false);
         hand.mark("alpha", json!({ "Item": ready["lasting"] }));
-        hand.mark("beta", json!({ "Time": format!("{} s", number(&ready["at"]).expect("a time") + 1.0) }));
+        hand.mark("beta", json!({ "Time": format!("{:.9} s", number(&ready["at"]).expect("a time") + 1.0) }));
         hand.call("session.history.undo", json!({}));
         String::new()
     });

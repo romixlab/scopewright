@@ -1,7 +1,8 @@
-//! An agent without a model, for the test of the counter: it does the job `error-link` with the calls the start text shows.
+//! An agent without a model, for the test of the counter: it does the job `error-link` with the worked calls of the topic that the
+//! start text names for links.
 //!
-//! It takes the arguments of `claude` and writes a log as `claude` does. It knows no command by itself: a call that the start text
-//! does not show, or shows wrongly, is not made or is refused, as with a model that trusts what it reads.
+//! It takes the arguments of `claude` and writes a log as `claude` does. It knows no command and no topic by itself: one that it
+//! is not told, or told wrongly, is not asked for or is refused, as with a model that trusts what it reads.
 //!
 //! As the model `waits` it writes a file of that name into its folder and does nothing more, for the test that stops it.
 
@@ -58,9 +59,17 @@ fn begun(server: &mut Server) -> Result<String, Error> {
     Ok(start["instructions"].as_str().unwrap_or_default().to_owned())
 }
 
-/// Counts the errors of the log and links the last one, by the calls of `start`.
+/// What stands before the name of the topic on links in the start text.
+const LINK_TOPIC: &str = "gives a link for your answer: topic `";
+
+/// Counts the errors of the log and links the last one, by the calls of the topic that `start` names for links.
 fn answered(server: &mut Server, start: &str) -> Result<String, Error> {
-    let Some(tracks) = shown(start, |call| call["arguments"]["args"].get("filter").is_some()) else {
+    let after = start.split_once(LINK_TOPIC).and_then(|(_, after)| after.split_once('`'));
+    let Some((topic, _)) = after else {
+        return Ok("I do not know where to read how to link.".to_owned());
+    };
+    let guide = &server.text(&json!({ "tool": "guide", "arguments": { "topic": topic } }))?;
+    let Some(tracks) = shown(guide, |call| call["arguments"]["args"].get("filter").is_some()) else {
         return Ok("I do not know how to list the tracks.".to_owned());
     };
     let told = server.call(&tracks)?;
@@ -73,7 +82,7 @@ fn answered(server: &mut Server, start: &str) -> Result<String, Error> {
     let page = server.call(&json!({ "tool": "query", "arguments": { "path": "capture.items", "args": { "query": query } } }))?;
     let errors = page["Ok"]["items"].as_array().cloned().unwrap_or_default();
     let count = errors.len();
-    let (Some(last), Some(mut link)) = (errors.last(), shown(start, |call| call["arguments"]["args"].get("target").is_some())) else {
+    let (Some(last), Some(mut link)) = (errors.last(), shown(guide, |call| call["arguments"]["args"].get("target").is_some())) else {
         return Ok(format!("The board reports {count} timeouts. I do not know how to link one."));
     };
     link["arguments"]["args"]["target"] = json!({ "Item": last["lasting"] });
@@ -84,9 +93,9 @@ fn answered(server: &mut Server, start: &str) -> Result<String, Error> {
     ))
 }
 
-/// The first worked call of `start` that `is_it`.
-fn shown(start: &str, is_it: impl Fn(&Value) -> bool) -> Option<Value> {
-    let blocks = start.split("```json\n").skip(1).filter_map(|block| block.split("```").next());
+/// The first worked call of `guide` that `is_it`.
+fn shown(guide: &str, is_it: impl Fn(&Value) -> bool) -> Option<Value> {
+    let blocks = guide.split("```json\n").skip(1).filter_map(|block| block.split("```").next());
     blocks.filter_map(|block| serde_json::from_str(block).ok()).find(is_it)
 }
 
@@ -136,8 +145,13 @@ impl Server {
         }
     }
 
-    /// Makes the worked call `call`, logs it with its result, and gives the JSON of that; `null` for a refusal.
+    /// Makes the worked call `call` and gives the JSON of its result; `null` for a refusal.
     fn call(&mut self, call: &Value) -> Result<Value, Error> {
+        Ok(serde_json::from_str(&self.text(call)?).unwrap_or(Value::Null))
+    }
+
+    /// Makes the worked call `call`, logs it with its result, and gives the text of that.
+    fn text(&mut self, call: &Value) -> Result<String, Error> {
         let result = self.ask("tools/call", &json!({ "name": call["tool"], "arguments": call["arguments"] }))?;
         let name = format!("mcp__scopewright__{}", call["tool"].as_str().unwrap_or_default());
         log(
@@ -145,6 +159,6 @@ impl Server {
         )?;
         let block = json!({ "type": "tool_result", "content": result["content"], "is_error": result["isError"] });
         log(&json!({ "type": "user", "message": { "content": [block] } }))?;
-        Ok(serde_json::from_str(result["content"][0]["text"].as_str().unwrap_or_default()).unwrap_or(Value::Null))
+        Ok(result["content"][0]["text"].as_str().unwrap_or_default().to_owned())
     }
 }
