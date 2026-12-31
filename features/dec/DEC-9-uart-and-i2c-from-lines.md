@@ -8,7 +8,10 @@ code:
   - crates/decoders/sw_decode_i2c_lines/src
 tests:
   - crates/decoders/sw_decode_uart_lines/tests/it/main.rs
+  - crates/decoders/sw_decode_i2c_lines/tests/it/main.rs
+  - crates/tests/sw_commands_tests/tests/it/i2c_lines.rs
   - crates/tests/sw_commands_tests/tests/it/uart_lines.rs
+  - fuzz/fuzz_targets/i2c_lines.rs
   - fuzz/fuzz_targets/uart_lines.rs
 related: [DEC-8, UART-1, I2C-2]
 ---
@@ -23,5 +26,9 @@ related: [DEC-8, UART-1, I2C-2]
 - The baud rate, 5 to 8 data bits, parity, stop bits, an inverted line and the filter are parameters. 9 data bits are refused
   with the reason, as an item holds bytes.
 - A line recorded from the middle of a character on may give wrong characters until it rests once.
-- I2C: start and stop count only while SCL was high for the filter's time, 50 ns by itself.
+- I2C: a call from start to stop, a part for each repeated start; 7 and 10 bit addresses. A repeated start for another chip,
+  or after a byte nobody acknowledged, begins a new call.
+- I2C: a start or stop counts only where SCL is high for the filter time before and after it, 50 ns by itself. A bit is the
+  level SDA had for most of the high clock. An unknown bit, a cut by a gap or the end, and a call past 16 parts of 512 bytes
+  end as failed with the reason.
 - Both give the items of the UART and I2C tracks there are.
