@@ -194,14 +194,7 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
         return Ok(Attached { attachment, job: None });
     }
     let live: Vec<Source> = asked.live.iter().map(source).collect();
-    let held = Arc::clone(session);
-    let checked = Arc::clone(&kind);
-    let (sources, known) = blocking(&**session.tasks(), TASK, move || {
-        let known = check_sources(&*held, &checked, (&sources, &live));
-        (sources, known)
-    })
-    .await?;
-    known?;
+    let sources = known(session, &kind, (sources, live)).await?;
     if !decoders.has_room() {
         return Err(too_many(ATTACHMENTS_MAX));
     }
@@ -218,6 +211,19 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
         shared,
         listed: Arc::downgrade(decoders),
     };
+    let (following, first) = first_turn(session, plan).await?;
+    begin((decoders, &at), following, first)
+}
+
+/// `sources`, once each is known to `session` or among those `live`, and fits its input of `kind`.
+async fn known(session: &Arc<dyn SessionHost>, kind: &Arc<DecoderKind>, (sources, live): (Vec<Source>, Vec<Source>)) -> Reply<Vec<Source>> {
+    let (held, kind) = (Arc::clone(session), Arc::clone(kind));
+    let check = move || check_sources(&*held, &kind, (&sources, &live)).map(|()| sources);
+    blocking(&**session.tasks(), TASK, check).await?
+}
+
+/// What follows `plan` in `session`, and the first run it decodes, when one is stored.
+async fn first_turn(session: &Arc<dyn SessionHost>, plan: Plan) -> Reply<(Following, Option<Turn>)> {
     let following = Following::new(session, plan);
     let held = Arc::clone(session);
     let (following, first) = blocking(&**session.tasks(), TASK, move || {
@@ -225,7 +231,7 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
         (following, first)
     })
     .await?;
-    begin((decoders, &at), following, first.or(Err(too_many(JOBS_MAX)))?)
+    Ok((following, first.or(Err(too_many(JOBS_MAX)))?))
 }
 
 /// Changes the decoder among `attached` that is made from the file of `made` and reads `sources` in `session` to `made`; its
