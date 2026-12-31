@@ -37,6 +37,7 @@ mod made_values;
 mod making;
 mod off;
 mod old_scripts;
+mod one_each;
 pub mod recipes;
 mod record;
 mod recorded_items;
