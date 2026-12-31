@@ -14,7 +14,7 @@ through Git LFS. [FEATURES.md](FEATURES.md) is the index `spl features index` ge
 - Read the relevant area's files before starting.
 - Name IDs with a short slug when talking to a person (`DEV-1 device-list`, never a bare `DEV-1`). Commit
   messages, CHANGELOG and code `TODO`s keep the bare ID.
-- Update the feature's file in the same commit as the code: status, summary, paths. Then regenerate the index.
+- Update the feature's file in the same commit as the code: status, summary, paths, its `agents` block. Then regenerate the index and `sw_guide`'s table (its README).
 - A new feature or an unfixed bug gets the next free ID of its area (`DEV-2`, `I2C-1`). An obsolete one gets
   `status: dropped`, with `superseded_by` when another replaces it. Never renumber or reuse IDs.
 - Status is tracked nowhere else. A code `TODO` references an ID: `// TODO(DEV-3): ...`.

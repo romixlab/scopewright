@@ -107,7 +107,7 @@ sw_process = { layer = "foundation", wasm = true, desc = "Starts a program of ou
 sw_script_engine = { layer = "foundation", wasm = true, desc = "The engine a script runs in: Rhai compiled to bytecode, with limits on its steps, values and text, and its errors as faults", deps = [] }
 sw_settings = { layer = "foundation", wasm = true, desc = "Typed app settings, saved and loaded so that old files keep loading", deps = ["sw_paths"] }
 sw_layouts = { layer = "foundation", wasm = true, desc = "Layout files: save, load, export; roles bound to sources, pinned to a device where the person chooses", deps = ["sw_paths", "sw_api_types", "sw_layouts_api"] }
-sw_guide = { layer = "foundation", wasm = true, desc = "What an agent is told of Scopewright: the start text, worked calls by topic", deps = [] }
+sw_guide = { layer = "foundation", wasm = true, desc = "What an agent is told of Scopewright: the start text, worked calls by topic, what the app can do and the search over it", deps = [] }
 sw_client = { layer = "foundation", desc = "Connects a program outside the app to its command API: finds the running app's window, says who the program is, shows the token of its tile", deps = ["sw_api"] }
 sw_address = { layer = "foundation", no_std = true, wasm = true, desc = "The link to a place in a recording as text: project, track, time, item and layout, written and read, and which path in one may be opened", deps = ["sw_api_types"] }
 sw_pcb = { layer = "foundation", wasm = true, desc = "Pictures of circuit boards: a board snapshot from KiCad and the small file that names its parts, pins and nets, read into one picture in millimetres", deps = [] }

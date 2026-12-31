@@ -8,6 +8,11 @@ code:
 tests:
   - crates/domain/sw_export/tests/it/frames.rs
 related: [CAN-2, FILE-15]
+agents:
+  area: can
+  can: Write the frames of buses as a candump, Vector ASC or pcapng log that other programs open.
+  reach: [session.exports]
+  words: [export, save, replay]
 ---
 
 - Done: the frames of several buses are read merged by time, for a log or a table (`sw_export/src/frames.rs`).

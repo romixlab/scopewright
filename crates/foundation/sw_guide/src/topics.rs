@@ -1,6 +1,6 @@
 //! What an agent is told of Scopewright (AI-31): a text at the start and one per topic, read when a job needs it.
 //!
-//! The texts are Markdown files beside the contract, `guide/*.md`. Each worked call in them is a fenced `json` block,
+//! The texts are the Markdown files `guide/*.md`. Each worked call in them is a fenced `json` block,
 //! an object with a `tool` and its `arguments`; `sw_mcp`'s tests run every one. A string in capitals, `"TRACK"`, stands
 //! for a value of an earlier answer.
 
