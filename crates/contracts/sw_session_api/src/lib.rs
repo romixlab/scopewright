@@ -7,6 +7,7 @@
 pub mod analyses;
 pub mod can;
 mod compare;
+pub mod fields;
 pub mod history;
 pub mod inputs;
 pub mod jobs;
@@ -22,6 +23,7 @@ pub mod threads;
 pub use analyses::*;
 pub use can::*;
 pub use compare::*;
+pub use fields::*;
 pub use history::*;
 pub use inputs::*;
 pub use jobs::*;
@@ -888,6 +890,9 @@ pub trait SessionApi {
     /// A program outside the app reads it once and counts on from there with a clock of its own.
     #[effect(read)]
     fn now() -> Result<SessionTime, SessionError>;
+
+    /// Any field of a track in a lane, over another one, or on an axis of an XY view.
+    ww_impl!(fields: FieldsApi);
 }
 
 /// `Session`, the area as an async trait that `sw_commands` implements.

@@ -12,6 +12,7 @@ pub(crate) mod can_acts;
 mod can_open;
 mod dbc;
 mod delays;
+mod fields;
 mod history;
 mod jobs;
 mod logic;
@@ -301,6 +302,15 @@ impl sw_session_api::Session for SessionArea<'_> {
 
     fn splits(&self) -> splits::SplitsLevel<'_> {
         splits::SplitsLevel::new(self.process)
+    }
+
+    type Fields<'a>
+        = fields::FieldsLevel<'a>
+    where
+        Self: 'a;
+
+    fn fields(&self) -> fields::FieldsLevel<'_> {
+        fields::FieldsLevel::new(self.process)
     }
 
     async fn list(&self, _cx: &CallContext) -> Result<MaxLen<Vec<SessionInfoOwned>, SESSIONS_MAX>, Error> {
