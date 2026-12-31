@@ -48,6 +48,7 @@ const fn line(work: Work) -> Option<&'static str> {
         Work::Read => Some("  usb ffff:0001 refused"),
         Work::Step => Some("  usb ffff:0002 refused"),
         Work::Pipeline => Some("  usb ffff:0003 refused"),
+        Work::Call => Some("  usb ffff:0004 refused"),
     }
 }
 

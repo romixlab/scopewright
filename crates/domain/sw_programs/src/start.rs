@@ -7,6 +7,7 @@ use crate::withdrawals::Withdrawals;
 use crate::words::withdrawn_since;
 use crate::{Work, told};
 use core::time::Duration;
+use eventfull_call_host::Caller;
 use eventfull_module_host::{AllowList, Grants, ModuleFile, Relay, Standing, StartError, Starter, closes_files};
 use futures_lite::future::{block_on, or};
 use std::io;
@@ -148,14 +149,39 @@ pub(crate) struct Host {
     room: Arc<Semaphore>,
     /// One permit for each of them that no person started.
     room_of_others: Arc<Semaphore>,
+    /// Makes the calls of menu entries: the one of the app, so that one call of a module runs at a time (DATA-26).
+    pub(crate) caller: Caller,
     /// Looks for the programs and the list again, in the background.
     look_again: Box<dyn Fn() + Send + Sync>,
 }
 
+/// How a program is started: through `relay`, in a folder of its own in `places`.
+fn starter(relay: &Relay, places: &Places) -> Starter {
+    Starter {
+        relay: relay.clone(),
+        work: places.work(),
+        memory_default: MEMORY_DEFAULT,
+        memory_max: MEMORY_MAX,
+        start_max: Starter::START_MAX,
+    }
+}
+
 /// The place of a program that runs, free again once dropped.
-struct Room {
+pub(crate) struct Room {
     _of_all: OwnedSemaphorePermit,
     _of_others: Option<OwnedSemaphorePermit>,
+}
+
+/// What [Host::ground] makes ready for one program.
+pub(crate) struct Ground {
+    /// Its place among those that run, kept until it ended.
+    pub(crate) room: Room,
+    /// The list of allowed programs that it starts by.
+    pub(crate) list: AllowList,
+    /// Where its link runs.
+    pub(crate) handle: Handle,
+    /// Told once it is to stop.
+    pub(crate) stopped: watch::Receiver<bool>,
 }
 
 impl Host {
@@ -166,6 +192,7 @@ impl Host {
         look_again: Box<dyn Fn() + Send + Sync>,
     ) -> Self {
         Self {
+            caller: Caller::new(starter(&relay, &places)),
             process,
             places,
             relay,
@@ -200,16 +227,6 @@ impl Host {
         Ok(runtime.as_ref().expect("made above").handle().clone())
     }
 
-    fn starter(&self) -> Starter {
-        Starter {
-            relay: self.relay.clone(),
-            work: self.places.work(),
-            memory_default: MEMORY_DEFAULT,
-            memory_max: MEMORY_MAX,
-            start_max: Starter::START_MAX,
-        }
-    }
-
     /// The list of allowed programs as it is on the disk now, where it or the signature beside `wanted` still allows that. The
     /// person may have taken it back or turned it off since the look, the signature may be gone, or another Scopewright of theirs
     /// may have allowed more, which nobody here was asked about. Nothing where Scopewright withdrew the program and the person did
@@ -241,18 +258,9 @@ impl Host {
         }
     }
 
-    /// Starts `wanted` by `start`, the start of its contract's client, for `by` and waits until it serves, as long as
-    /// `stopping` does not say to stop.
-    pub(crate) fn start<P, F>(
-        self: &Arc<Self>,
-        wanted: Wanted<'_>,
-        (by, stopping): (StartedBy, Stopping),
-        start: impl FnOnce(&AllowList, &ModuleFile, &Starter) -> F + Send + 'static,
-    ) -> Result<Running<P>, StartFailed>
-    where
-        P: Send + 'static,
-        F: Future<Output = Result<P, StartError>> + Send + 'static,
-    {
+    /// All that a program needs before it starts for `by`: a place, the person's permission as it is now, and who tells it to
+    /// stop.
+    pub(crate) fn ground(&self, wanted: Wanted<'_>, (by, stopping): (StartedBy, Stopping)) -> Result<Ground, StartFailed> {
         if stopping() {
             return Err(StartFailed::Stopped);
         }
@@ -263,7 +271,23 @@ impl Host {
         let (tell, stopped) = watch::channel(false);
         let (withdrawals, hash) = (Arc::clone(&self.withdrawals), wanted.file.hash);
         handle.spawn(watch_for_stop(stopping, move || withdrawals.bars(&hash), tell));
-        let (starter, file) = (self.starter(), wanted.file.clone());
+        Ok(Ground { room, list, handle, stopped })
+    }
+
+    /// Starts `wanted` by `start`, the start of its contract's client, for `by` and waits until it serves, as long as
+    /// `stopping` does not say to stop.
+    pub(crate) fn start<P, F>(
+        self: &Arc<Self>,
+        wanted: Wanted<'_>,
+        asked: (StartedBy, Stopping),
+        start: impl FnOnce(&AllowList, &ModuleFile, &Starter) -> F + Send + 'static,
+    ) -> Result<Running<P>, StartFailed>
+    where
+        P: Send + 'static,
+        F: Future<Output = Result<P, StartError>> + Send + 'static,
+    {
+        let Ground { room, list, handle, stopped } = self.ground(wanted, asked)?;
+        let (starter, file) = (starter(&self.relay, &self.places), wanted.file.clone());
         let asked = stopped.clone();
         let work = async move {
             let stop = async {
@@ -316,7 +340,7 @@ async fn watch_for_stop(stopping: Stopping, is_barred: impl Fn() -> bool + Send,
 }
 
 /// Ready once `stopped` says so. Where nobody can say it any more, as the runtime ended, it is ready too.
-async fn until_stopped(mut stopped: watch::Receiver<bool>) {
+pub(crate) async fn until_stopped(mut stopped: watch::Receiver<bool>) {
     drop(stopped.wait_for(|is_asked| *is_asked).await);
 }
 

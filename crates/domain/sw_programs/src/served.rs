@@ -1,4 +1,4 @@
-//! An allowed program as a module of steps, of readers or of pipelines, as the app's own ones are used.
+//! An allowed program as a module of steps, of readers, of pipelines or of calls, as the app's own ones are used.
 
 use crate::start::{Host, Running, StartFailed, Wanted, not_started};
 use crate::work::Offers;
@@ -11,14 +11,14 @@ use eventfull_table_api::{BlockOwned, JobErrorOwned, JobId};
 use eventfull_table_client::{ReaderProgram, StepProgram};
 use futures_lite::future::or;
 use std::sync::Arc;
-use sw_modules::{InUse, Listed, StartError, StartedBy, StartedPipeline, Stopping};
+use sw_modules::{CallModule, CallRun, InUse, Listed, StartError, StartedBy, StartedPipeline, Stopping};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error, ErrorKind};
 
 /// What a call says that was given up.
 const STOPPED: &str = "it was stopped";
 
-/// A program the person allowed for steps, readers or pipelines.
+/// A program the person allowed for steps, readers, pipelines or calls.
 #[derive(Debug, Clone, PartialEq)]
 pub(crate) struct Usable {
     pub(crate) file: ModuleFile,
@@ -65,12 +65,19 @@ impl Usable {
                 let listed = Listed::program_for(shape, pipelines.clone(), start).with_network(self.has_network);
                 modules.pipelines.push(listed);
             }
+            Offers::Calls => {
+                let make = {
+                    let file = file.clone();
+                    move |run: CallRun<'_>| host.call(Wanted { file: &file, known: &known, work: Work::Call }, run)
+                };
+                modules.calls.push(CallModule::program(file, self.has_network, make));
+            }
         }
     }
 }
 
 /// Why the program of `file` did not start, in one sentence with its causes; its own words in it stand in quotation marks.
-fn failed(file: &ModuleFile, error: StartFailed) -> StartError {
+pub(crate) fn failed(file: &ModuleFile, error: StartFailed) -> StartError {
     match error {
         StartFailed::Stopped => "it was stopped while its program started".into(),
         StartFailed::Failed(cause) => not_started(&file.shape.label, &*cause).into(),

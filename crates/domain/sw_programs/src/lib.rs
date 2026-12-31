@@ -27,6 +27,8 @@ use sw_session_host::lock::locked;
 #[cfg(not(target_arch = "wasm32"))]
 mod agreed;
 #[cfg(not(target_arch = "wasm32"))]
+mod called;
+#[cfg(not(target_arch = "wasm32"))]
 mod change;
 #[cfg(not(target_arch = "wasm32"))]
 mod held;

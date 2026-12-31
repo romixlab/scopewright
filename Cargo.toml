@@ -228,6 +228,12 @@ eventfull_export_vcd = { git = "https://github.com/vhrdtech/eventfull", default-
 eventfull_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_module_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 eventfull_module_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+# A menu entry that calls its module (DATA-26): the contract, the app's side of it, a program of it, and modules of tests only
+eventfull_call_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_call_host = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_call_module = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_call_program = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
+eventfull_call_trial = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A module of tests only, whose settings use every kind of field
 eventfull_module_trial_api = { git = "https://github.com/vhrdtech/eventfull", default-features = false }
 # A quantity's unit as text

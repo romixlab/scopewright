@@ -200,6 +200,11 @@ impl ProgramRow {
         self.usable().contains(&Work::Pipeline) && !self.is_in_use(Work::Pipeline)
     }
 
+    /// Whether it has menu entries that call it and waits for the person, as [Self::waits].
+    pub(crate) fn waits_with_calls(&self) -> bool {
+        self.usable().contains(&Work::Call) && !self.is_in_use(Work::Call)
+    }
+
     /// Whether it serves steps or readers and waits for the person: it is new, changed or lacks a permission.
     pub(crate) fn waits(&self) -> bool {
         let is_waiting = |work: &Work| matches!(work, Work::Read | Work::Step) && !self.is_in_use(*work);
@@ -318,7 +323,7 @@ fn row(one: &One, agreed: &Agreed, exports: Option<&String>) -> ProgramRow {
         takes: offers.as_ref().map(Offers::takes).unwrap_or_default(),
         refusal: match work {
             Work::Export => exports.cloned(),
-            Work::Read | Work::Step | Work::Pipeline => offers.as_ref().err().cloned(),
+            Work::Read | Work::Step | Work::Pipeline | Work::Call => offers.as_ref().err().cloned(),
         },
     };
     let works: Vec<WorkRow> = one.offers.iter().map(work).collect();
