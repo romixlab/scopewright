@@ -1,0 +1,310 @@
+//! A frame of the view: the head with the views, the robot, the list of its joints, and the foot.
+
+use crate::joints::{Did, Joints, Shown, link};
+use crate::model::Model;
+use crate::rows::{Foot, row_of_part};
+use crate::scene::{Built, Colours, Tints, marks};
+use crate::words;
+use egui::{Id, Rect, RichText, ScrollArea, Ui, UiBuilder, vec2};
+use std::sync::Arc;
+use sw_api_types::SessionTime;
+use sw_commands::Commands;
+use sw_panels::puck::Seat;
+use sw_panels::{Api, Home};
+use sw_timeline_ui::LanePointer;
+use ve_spacemouse::Nav;
+use ve_theme::{ActionButton, Tip, Tokens, Tone, UiExt as _};
+use ve_view3d::{Part, View3d, ViewPreset};
+
+/// How wide the list of the joints is, in points.
+const LIST_WIDTH: f32 = 290.0;
+/// The least room of the robot beside the list, in points; in a narrower tile the list is under it.
+const ROOM_LEAST: f32 = 220.0;
+/// The least height of the robot, in points.
+const HEIGHT_LEAST: f32 = 60.0;
+/// How high the list of what is not drawn is at most, in points.
+const NOTES_HEIGHT: f32 = 100.0;
+/// How high the foot is before it was drawn once, in points.
+const FOOT: f32 = 60.0;
+
+/// The view on one pose set.
+pub(crate) struct RobotPanel {
+    commands: Commands,
+    model: Model,
+    view: View3d,
+    /// The shapes that are in the view.
+    built: Option<Arc<Built>>,
+    joints: Joints,
+    pointer: LanePointer,
+    /// The row that was pointed at in the last frame, in the list, by its part, by its lane or in another view.
+    lit: Option<usize>,
+    /// How high the foot was in the last frame, in points.
+    foot: f32,
+}
+
+impl RobotPanel {
+    /// The view on the pose set `name`, read through the `api` and the `commands` of its window, `home`.
+    pub(crate) fn new((api, commands): (Api, Commands), name: String, home: &Home) -> Self {
+        let mut view = home.render_state().as_ref().map_or_else(View3d::without_gpu, View3d::new);
+        view.view(ViewPreset::Iso);
+        Self {
+            model: Model::new((api, commands.clone()), name),
+            commands,
+            view,
+            built: None,
+            joints: Joints::default(),
+            pointer: LanePointer::default(),
+            lit: None,
+            foot: FOOT,
+        }
+    }
+
+    /// The view is in the window of `home` now.
+    pub(crate) fn moved(&mut self, home: &Home) {
+        self.view.moved(home.render_state().as_ref());
+    }
+
+    /// What the frame of the tile says of the robot.
+    pub(crate) fn stats(&self) -> Vec<(String, String)> {
+        let rows = self.model.rows();
+        let held = rows.len() - self.model.foot().missing.len().min(rows.len());
+        vec![("joints with a value".to_owned(), format!("{held} of {}", rows.len()))]
+    }
+
+    pub(crate) fn ui(&mut self, ui: &mut Ui, is_list_shut: &mut bool) {
+        let tokens = Tokens::of_ui(ui);
+        let colours = Colours {
+            part: tokens.colors.text_muted,
+            ground: tokens.colors.line_strong,
+        };
+        let head = self.model.follow(ui.ctx(), colours);
+        self.head(ui, is_list_shut);
+        let gap = ui.spacing().item_spacing.y;
+        let height = (ui.available_height() - self.foot - gap).max(HEIGHT_LEAST);
+        let (room, _) = ui.allocate_exact_size(vec2(ui.available_width(), height), egui::Sense::hover());
+        let (robot, list) = split(room, *is_list_shut);
+        let pointed = ui.scope_builder(UiBuilder::new().max_rect(robot), |ui| self.robot(ui, &tokens)).inner;
+        let did = list.map_or_else(Did::default, |list| ui.scope_builder(UiBuilder::new().max_rect(list), |ui| self.list(ui)).inner);
+        self.point(ui.ctx(), pointed.or(did.pointed), did.linked);
+        if let Some(asked) = did.asked {
+            self.model.ask(asked);
+        }
+        let foot = ui.vertical(|ui| self.under(ui, head)).response.rect.height();
+        if (foot - self.foot).abs() > 0.5 {
+            self.foot = foot;
+            ui.ctx().request_repaint();
+        }
+    }
+
+    /// The standard views, and the button of the list.
+    fn head(&mut self, ui: &mut Ui, is_list_shut: &mut bool) {
+        ui.horizontal_wrapped(|ui| {
+            if ui.add(ActionButton::new("Fit", "Shows the whole robot, from where it is looked at now")).clicked() {
+                self.view.fit();
+            }
+            for (preset, label, about) in VIEWS {
+                if Tip::new(label).text(about).show(ui.button(label)).clicked() {
+                    self.view.view(preset);
+                }
+            }
+            let list = ui.add(egui::Button::selectable(!*is_list_shut, "Joints"));
+            let about = "Shows or folds away the list of the joints and the tracks that move them";
+            if Tip::new("Joints").text(about).show(list).clicked() {
+                *is_list_shut = !*is_list_shut;
+            }
+        });
+    }
+
+    /// The robot in the room of `ui`; the row of the joint whose part is under the pointer.
+    fn robot(&mut self, ui: &mut Ui, tokens: &Tokens) -> Option<usize> {
+        let size = ui.available_size();
+        let Some((posed, built)) = self.model.posed().cloned().zip(self.model.built().cloned()) else {
+            ui.allocate_space(size);
+            return None;
+        };
+        if self.built.as_ref().is_none_or(|own| !Arc::ptr_eq(own, &built)) {
+            self.view.set_model(&built.model);
+            self.built = Some(Arc::clone(&built));
+        }
+        let tints = Tints {
+            unknown: tokens.colors.off,
+            beyond: tokens.colors.crit,
+            lit: tokens.colors.accent,
+        };
+        let rows = (self.model.rows(), self.lit);
+        let parts: Vec<Part> = built.parts(&posed.reading.robot, self.model.moment(), rows, tints);
+        self.view.marks = marks(&parts, rows, tints);
+        if self.view.parts.as_ref() != Some(&parts) {
+            self.view.parts = Some(parts);
+        }
+        // a click picks nothing here: the list is where a joint is chosen
+        self.view.selected_parts.clear();
+        let seat = Seat::chart(ui.id().with("robot.puck"));
+        if let Some(puck) = seat.take(ui.ctx()) {
+            self.view.navigate(Nav {
+                pan: vec2(puck.pan_px_per_s.x, -puck.pan_px_per_s.y),
+                zoom: puck.zoom_per_s,
+                rotate: [0.0; 3],
+            });
+        } else {
+            self.view.navigate(Nav::default());
+        }
+        let shown = self.view.show_sized(ui, size);
+        seat.drawn(ui, shown.response.rect);
+        let part = shown.hovered.and_then(|pick| pick.part())?;
+        let row = row_of_part(&posed.reading.robot, self.model.rows(), part)?;
+        ve_basics::hover_link(ui, link(self.model.name(), self.model.rows().get(row)?), &shown.response);
+        Some(row)
+    }
+
+    fn list(&mut self, ui: &mut Ui) -> Did {
+        if self.joints.is_open() {
+            self.model.read_offers();
+        }
+        let shown = Shown {
+            commands: &self.commands,
+            set: self.model.name(),
+            rows: self.model.rows(),
+            lit: self.lit,
+            offers: self.model.offers(),
+        };
+        let area = ScrollArea::vertical().id_salt("robot.joints").auto_shrink([false, false]);
+        area.show(ui, |ui| self.joints.ui(ui, &shown)).inner
+    }
+
+    /// Lights the row `pointed` at here, its part and its lane; else the one pointed at elsewhere: `linked` by another view of the
+    /// set, or by its lane.
+    fn point(&mut self, ctx: &egui::Context, pointed: Option<usize>, linked: Option<usize>) {
+        let project = self.model.project();
+        let rows = self.model.rows();
+        let track = pointed.and_then(|row| rows.get(row)).and_then(|row| row.track);
+        self.pointer.point(ctx, project, track);
+        let of_lane = || {
+            let lane = sw_timeline_ui::pointed_lane(ctx, project)?;
+            rows.iter().position(|row| row.track == Some(lane))
+        };
+        let lit = pointed.or(linked).or_else(of_lane);
+        if lit != self.lit {
+            self.lit = lit;
+            ctx.request_repaint();
+        }
+    }
+
+    /// What is said under the robot.
+    fn under(&self, ui: &mut Ui, head: Option<SessionTime>) {
+        for why in self.model.failures() {
+            ve_theme::props::notice(ui, Tone::Crit, why);
+        }
+        let is_loading = self.model.is_loading(ui.ctx(), head) || self.model.built().is_none();
+        ui.horizontal_wrapped(|ui| {
+            if is_loading && self.model.failures().next().is_none() {
+                let about = "The robot is shown as it was read last, until the pose of the playhead is there";
+                let ink = Tone::Warn.ink(&Tokens::of_ui(ui));
+                Tip::new("Loading").text(about).show(ui.colored_label(ink, "loading"));
+            }
+            if head.is_none() {
+                ui.muted_label("The playhead is nowhere: click the ruler of the timeline to put it there.");
+            }
+            told(ui, self.model.foot());
+            if let Some(built) = self.model.built() {
+                let square = format!("a square is {}", built.square);
+                let about =
+                    "The size of a square of the ground. The axes at the root of the robot are as long: X red, Y green, Z blue and up.";
+                Tip::new("Ground").value(square.as_str()).text(about).show(ui.muted_label(&square));
+            }
+        });
+        if head.is_some() {
+            states(ui, self.model.foot());
+        }
+        self.notes(ui);
+    }
+
+    /// What of the robot is not drawn as its files have it.
+    fn notes(&self, ui: &mut Ui) {
+        let mut notes: Vec<String> = self.model.built().map(|built| built.said.clone()).unwrap_or_default();
+        let is_coarse = notes.iter().any(|note| note.contains("drawn coarse"));
+        notes.extend(self.model.posed().map(|posed| sw_poses::robot::not_read(&posed.reading)).unwrap_or_default());
+        if notes.is_empty() {
+            return;
+        }
+        let coarse = if is_coarse { ", some meshes coarse" } else { "" };
+        let header = format!("Not drawn as in its files: {}{coarse}", notes.len());
+        let (head, _) = ve_basics::fold_rest(ui, "robot.notes", header, |ui| {
+            let area = ScrollArea::vertical().id_salt("robot.notes").max_height(NOTES_HEIGHT);
+            area.show(ui, |ui| {
+                for note in &notes {
+                    ui.muted_label(sw_panels::shown(note));
+                }
+            });
+        });
+        Tip::new("Not drawn as in its files")
+            .text("What is left out of the robot or simplified. A click lists it.")
+            .show(head);
+    }
+}
+
+/// The room of the robot and that of the list in `room`: beside each other, or one over the other in a narrow tile.
+fn split(room: Rect, is_list_shut: bool) -> (Rect, Option<Rect>) {
+    if is_list_shut {
+        return (room, None);
+    }
+    let gap = 6.0;
+    let (robot, list) = if room.width() >= LIST_WIDTH + ROOM_LEAST {
+        let at = room.right() - LIST_WIDTH;
+        (room.with_max_x(at - gap), room.with_min_x(at))
+    } else {
+        let at = room.top() + room.height() * 0.55;
+        (room.with_max_y(at - gap), room.with_min_y(at))
+    };
+    (robot, Some(list))
+}
+
+/// How old the values are and how far their clocks may be off.
+fn told(ui: &mut Ui, foot: &Foot) {
+    if let Some((name, age)) = &foot.oldest {
+        let text = format!("{name} {} old", words::span(*age));
+        let about = "The oldest value of the pose: each joint holds the last one its track had";
+        Tip::new("Oldest value").value(text.as_str()).text(about).show(ui.label(&text));
+    }
+    if let Some(error) = foot.clock_error {
+        let text = format!("clocks within {}", words::error(error));
+        let about = "The largest error of the clocks of these values: two joints may be this far apart in time";
+        Tip::new("Clock error").value(text.as_str()).text(about).show(ui.label(&text));
+    }
+    if !foot.unsure.is_empty() {
+        let text = format!("clock error not known: {}", foot.unsure.join(", "));
+        let about = "Nobody measured how far the clocks of these values are off";
+        Tip::new("Clock error not known").text(about).show(ui.muted_label(&text));
+    }
+}
+
+/// The joints without a value and those beyond their limits, in words.
+fn states(ui: &mut Ui, foot: &Foot) {
+    let tokens = Tokens::of_ui(ui);
+    if let Some(why) = foot.base {
+        let text = format!("Nobody knows how the base is turned, so all is grey: {why}");
+        ui.label(RichText::new(text).color(Tone::Warn.ink(&tokens)));
+    }
+    if !foot.beyond.is_empty() {
+        let label = ui.label(RichText::new(format!("Beyond limits: {}", foot.beyond.join(", "))).color(Tone::Crit.ink(&tokens)));
+        Tip::new("Beyond limits")
+            .text("These joints are drawn with their values as they are, not at the limit")
+            .show(label);
+    }
+    if !foot.missing.is_empty() {
+        let text = format!("No value, drawn grey: {}", foot.missing.join(", "));
+        let about = "Nobody knows where the parts on these joints are. They are drawn as the robot file has them.";
+        Tip::new("No value").text(about).show(ui.muted_label(&text));
+    }
+}
+
+/// The views of the head: each with its label and its tooltip.
+const VIEWS: [(ViewPreset, &str, &str); 7] = [
+    (ViewPreset::Iso, "Iso", "Looks from the front, the right and above"),
+    (ViewPreset::Front, "Front", "Looks along Y, with Z up"),
+    (ViewPreset::Back, "Back", "Looks against Y, with Z up"),
+    (ViewPreset::Left, "Left", "Looks along X, with Z up"),
+    (ViewPreset::Right, "Right", "Looks against X, with Z up"),
+    (ViewPreset::Top, "Top", "Looks down, with Y up on the screen"),
+    (ViewPreset::Bottom, "Bottom", "Looks up from below"),
+];
