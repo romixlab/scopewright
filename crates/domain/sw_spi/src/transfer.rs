@@ -205,7 +205,10 @@ mod tests {
 
     #[test]
     fn a_note_says_how_many_words_were_not_read() {
-        let what = LineNoteWhatOwned::NotRead { line: MaxLen::new("rx".to_owned()).unwrap(), words: Count::new(2) };
+        let what = LineNoteWhatOwned::NotRead {
+            line: MaxLen::new("rx".to_owned()).unwrap(),
+            words: Count::new(2),
+        };
         let note = LineNoteOwned { start: Nanos::new(0), end: Nanos::new(5), what };
         let told = NoteDescriber.describe(&note.to_ww_bytes_owned().unwrap(), 0, 3).unwrap();
         assert_eq!((told.line.as_str(), told.class), ("rx: 2 words not read, as a level inside them is not known", 1));

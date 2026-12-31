@@ -10,4 +10,4 @@ so everything that reads the bytes of a device's UART reads these too, and `sw_i
 - A character without its stop bit has a framing error, one that is low throughout is a break. The next one starts at the
   first falling edge after the line was high again.
 - A character with a level that is not known is left out, and a note counts it. So is one cut by a gap or by an end.
-- A line that is recorded from the middle of a character on may give wrong characters until it rests once.
+- A line that is recorded, or known again, from the middle of a character on may give wrong characters until it rests once.
