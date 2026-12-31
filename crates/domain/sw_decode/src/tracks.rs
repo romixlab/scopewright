@@ -8,6 +8,7 @@ use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Captures, DEVICE_DIMENSION, RunId, TrackId};
 use sw_decode_api::{ItemType, Port};
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
+use sw_items::spi::SPI_LABEL;
 use sw_items::tape::FILE_DIMENSION;
 use sw_lines::LINE_BATCH_PATH;
 use ww_si::Count;
@@ -100,7 +101,7 @@ fn source_of(def: &TrackDefOwned) -> Option<Source> {
             .filter(|_| !is_sound || is_levels(&def.items))
             .map(|file| file_source(&def.label, file));
     };
-    let path = if def.label == I2C_LABEL {
+    let path = if def.label == I2C_LABEL || def.label == SPI_LABEL {
         value(BUS_DIMENSION)?
     } else if def.label == CAN_LABEL {
         value(CAN_BUS_DIMENSION)?

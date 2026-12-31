@@ -15,6 +15,7 @@ use sw_capture_api::{COMPUTED_FROM_MAX, TrackInfoOwned, TrackKind};
 use sw_describe::Describers;
 use sw_items::act::WHO_LABEL;
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
+use sw_items::spi::SPI_LABEL;
 use sw_reader::{ItemDecoder, TrackSource};
 use sw_session::{Run, Tapes, made_shape};
 use sw_session_host::recorders::source_ref;
@@ -136,7 +137,7 @@ impl Held {
         Ok(runs)
     }
 
-    /// The tracks of `run`: of its devices, then the lanes of acts, its I2C buses, and any other, each by number. Late
+    /// The tracks of `run`: of its devices, then the lanes of acts, its I2C and SPI buses, and any other, each by number. Late
     /// items are in the track they belong to, so the run that keeps them has none of its own.
     ///
     /// # Errors
@@ -318,7 +319,7 @@ fn place_in_list(def: &TrackDefOwned, of_device: bool) -> u8 {
     match def.label.as_str() {
         _ if of_device => 0,
         WHO_LABEL => 1,
-        I2C_LABEL => 2,
+        I2C_LABEL | SPI_LABEL => 2,
         _ => 3,
     }
 }
