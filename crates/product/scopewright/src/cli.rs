@@ -14,6 +14,7 @@ use ve_basics::BuildInfo;
 const EXAMPLES: &str = "Examples:
   scopewright                                          open the window
   scopewright bench.wwt                                open a project, a sound file or a saved bug report
+  scopewright 'scopewright:place?…'                    open a recording at the place of a link, given alone
   claude mcp add scopewright -- scopewright mcp        let Claude Code use the running app
   scopewright config show --origin                     the settings and where each value comes from
   scopewright --set mcp.socket=false                   a window that takes no agents this run
@@ -140,7 +141,8 @@ pub struct Cli {
     /// Check that this release can run here, say which release of which install it is, and exit
     #[arg(long, exclusive = true)]
     pub self_check: bool,
-    /// Open FILE in the window: a project (.wwt), a sound file, or a saved bug report (.zip) to look at
+    /// Open FILE in the window: a project (.wwt), a sound file, or a saved bug report (.zip) to look at;
+    /// or a link that starts with scopewright:, which stands alone
     #[arg(value_name = "FILE", value_hint = ValueHint::FilePath)]
     pub file: Option<PathBuf>,
     /// What to do instead of opening the window.

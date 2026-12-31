@@ -11,12 +11,16 @@ code:
   - crates/domain/sw_commands/src/lasting.rs
   - crates/ui/sw_timeline_ui/src/copy_link.rs
   - crates/ui/sw_areas_ui/src/menu.rs
+  - crates/product/scopewright/src/links.rs
+  - crates/product/scopewright/src/links/local.rs
+  - crates/product/scopewright/src/link_cli.rs
 tests:
   - crates/foundation/sw_address/tests/it/main.rs
   - fuzz/fuzz_targets/place.rs
   - crates/tests/sw_commands_tests/tests/it/lasting_links.rs
   - crates/ui/sw_areas_ui/tests/it/menu.rs
   - crates/ui/sw_timeline_ui/tests/it/selected.rs
+  - crates/product/scopewright/tests/it/open_link.rs
 ---
 
 `scopewright:place?v=1&project=…&name=…&track=I2C1&at=12.4..13.1&view=12..14` is a link to a place in a recording. The docs
@@ -27,3 +31,13 @@ of the crate `sw_address` list its keys. The links of an agent (`sw:12`, AI-28) 
 - What a version does not know or cannot read is told, and the rest is used.
 - Copy link, in the menu of a selection and of a lane, copies one with or without the project's path on this PC. A project
   never saved and the demo give none.
+- `scopewright LINK` and File, Open link… open one. On the command line a link stands alone: whoever made it can add no
+  option.
+- A link runs nothing, saves nothing and changes no project. Its project is taken by its id from the open ones, then from
+  those opened here before. The file it names is opened only after a window showed its whole path and the person agreed, and
+  only when it holds that project.
+- A path to a server, a device or a pipe is refused unread. After the person agreed the disk is checked too: a drive letter
+  or a folder that stands for a server is refused. Where that check cannot be made, the file is not opened.
+- Without its project the link says which one is missing. It waits ten minutes while the person looks for the file, and goes
+  on however they open it.
+- The layout of a link is offered in a message, never loaded by itself.

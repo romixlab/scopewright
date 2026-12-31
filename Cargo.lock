@@ -7065,6 +7065,7 @@ dependencies = [
  "sw_actors",
  "sw_actors_ui",
  "sw_adc",
+ "sw_address",
  "sw_agent",
  "sw_agent_ui",
  "sw_api",

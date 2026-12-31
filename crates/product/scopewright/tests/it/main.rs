@@ -50,6 +50,7 @@ mod log;
 mod notices;
 mod onto;
 mod open;
+mod open_link;
 mod opens_on_span;
 mod opens_still;
 mod page_saves;
