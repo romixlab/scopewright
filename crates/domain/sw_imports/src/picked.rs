@@ -21,7 +21,7 @@ use sw_data::import::{
 };
 use sw_data::tables::{Place, StoreSink};
 use sw_data_api::{CsvChoicesOwned, DataError, ImportPreviewOwned, NewImportOwned};
-use sw_modules::{ReaderModule, StartedBy};
+use sw_modules::{Kept, ReaderModule, StartedBy};
 use sw_session_api::OpenedFile;
 use ww_si::units::Item;
 use ww_si::{Bytes, Index};
@@ -220,7 +220,7 @@ impl Imports {
 
     /// Opens a file that is only to be [kept](Picked::keep): no reader is asked, so none is offered.
     pub fn pick_to_keep(&self, from: From) -> Running<Picked> {
-        self.opened(from, |_, _, _| Ok(Offered { readers: Vec::new(), best: None }))
+        self.opened(from, |_, _, _| Ok(Offered { readers: Vec::new(), best: None, kept: Kept::Unknown }))
     }
 
     /// What the person is told before all of `files` are taken in. One that cannot be read counts nothing: it is named as it is

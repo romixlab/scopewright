@@ -10,6 +10,7 @@ use eventfull_table_api::{NoteLevel, NoteOwned, Place, Role as ColumnRole};
 use sw_data::import::{Looked, Offered, ReadAs};
 use sw_import_ui::{FileTakeIn, ManyImportWindow, ManyImportWish, ManyLeftOut, ManySource};
 use sw_module_form::{Groups, set};
+use sw_modules::kept_as;
 use ww_si::units::Item;
 use ww_si::{Bytes, Index};
 
@@ -294,11 +295,18 @@ fn what_was_left_out_is_said_with_its_names() {
         size: Bytes::new(0),
         offered: Err("The file can't be opened.".to_owned()),
     });
+    let picture = Offered {
+        readers: vec![reader("Magnet", Sure::No)],
+        best: None,
+        kept: kept_as("image/png"),
+    };
+    files.push(source("setup.png", picture));
     let mut h = open(files, left);
     assert_eq!(places(&asked(&mut h)), [0]);
     assert!(says(&h, "2 files of the folder left out: no reader knows them"));
     assert!(says(&h, "1 folder in the folder left out"));
     assert!(says(&h, "The file can't be opened.") && is_off(&h, "Take the file locked.dat"));
+    assert!(says(&h, "It holds a picture, no tables. Import it on its own to keep it"));
     h.get_by_label_contains("no reader knows them").click();
     h.run_steps(1);
     h.remove_cursor();

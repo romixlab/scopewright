@@ -3,6 +3,7 @@
 use eventfull_dataset::HeldTable;
 use eventfull_module_api::{GroupValueOwned, SettingsGroupOwned};
 use eventfull_reader_api::{FoundOwned, PartOwned, ReaderInfoOwned, Sure};
+use sw_modules::Kept;
 use ww_si::units::Item;
 use ww_si::{Bytes, Count, Index};
 
@@ -49,6 +50,8 @@ pub struct Offered {
     /// The one to start with. `None` where no reader takes it, or where the person has to choose: between several, or whether
     /// a program with the network may have the file.
     pub best: Option<Index<Item, u32>>,
+    /// What the file is to the project that keeps it as it is, by its first bytes.
+    pub kept: Kept,
 }
 
 impl Offered {
@@ -116,7 +119,7 @@ pub struct Seen {
 
 #[cfg(test)]
 mod tests {
-    use super::{Offered, ReaderId, ReaderOffer};
+    use super::{Kept, Offered, ReaderId, ReaderOffer};
     use eventfull_reader_api::{ReaderInfoOwned, Sure};
     use ww_si::Index;
 
@@ -152,7 +155,7 @@ mod tests {
             offer("online", (Sure::Perhaps, true)),
             offer("not", (Sure::No, false)),
         ];
-        let offered = Offered { readers, best: Some(Index::new(0)) };
+        let offered = Offered { readers, best: Some(Index::new(0)), kept: Kept::Unknown };
         let best = |wanted: &str| offered.clone().preferring(&id(wanted)).best;
         assert_eq!(best("perhaps"), Some(Index::new(1)));
         for kept in ["sure", "online", "not", "gone"] {

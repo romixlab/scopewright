@@ -205,7 +205,7 @@ fn look(file: OpenFile) -> Result<Looked, String> {
 
 /// Whether the pictures of the kind `media_type` can be shown.
 pub(super) fn is_picture(media_type: &str) -> bool {
-    matches!(super::kind_of(media_type), super::Kind::Picture)
+    super::shown_as(media_type) == Some(sw_modules::ShownAs::Picture)
 }
 
 /// The pixels of `file`. The decoder refuses a side past [SIDE_MAX] before it takes memory for the pixels.
