@@ -2,7 +2,6 @@
 //! the call an entry sends. The entries of a result lane's span (TL-361): the calls that give it another or show it.
 
 use crate::analysis_calls::{COMPUTE_AGAIN, Call, Done, spectrum_view};
-use crate::place::session_span;
 use sw_api::Caller;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_api::sw_analyses_api::SpectrogramSettings;
@@ -13,6 +12,7 @@ use sw_capture::TickSpan;
 use sw_capture::eventfull_store::Store;
 use sw_jobs::program::ProgramSource;
 use sw_jobs::respan::Entry;
+use sw_linked_ui::linked::session_span;
 
 /// What the panel calls the command that computes a result lane over its whole track.
 const WHOLE: &str = "Compute the whole track";

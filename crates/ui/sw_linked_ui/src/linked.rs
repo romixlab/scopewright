@@ -15,9 +15,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use sw_across::{Across, Versions};
 use sw_api::sw_api_types::WidgetSourceOwned;
-use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
+use sw_api_types::ww_si::Nanos;
+use sw_api_types::{RunId, SessionId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
-use sw_capture::{Captures, ClockKey, Ticks};
+use sw_capture::{Captures, ClockKey, Tick, TickSpan, Ticks};
 use sw_commands::{Commands, Holding};
 use sw_field_views_ui::shift_of;
 use sw_panels::Home;
@@ -51,6 +52,13 @@ impl Linked {
             .entry(clock.0)
             .or_insert_with(|| OnClock { context: ViewContext::new(clock), shown: Versions::default() })
     }
+}
+
+/// The span of session time `range` of the view's clock stands for: one tick a nanosecond from the session's zero.
+/// `None` for an instant.
+pub fn session_span(range: TickSpan) -> Option<TimeRange> {
+    let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
+    TimeRange::new(at(range.start()), at(range.end())).ok()
 }
 
 /// A view on `clock` that the window of `ctx` starts to draw, from what the views share now. Call it before the view

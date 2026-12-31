@@ -1,11 +1,11 @@
 //! The scripts tied to places of the timeline (SCR-13): what the panel gives their part of it, [ScriptTrack], in a frame.
 
 use crate::drawn::{Chosen, Drawn, Menus, Now};
-use crate::place::session_span;
 use eventfull_timeline::widget::SelectionActions;
 use sw_api_types::{TrackId, TrackRef};
 use sw_commands::Commands;
 use sw_jobs::series::runs_of;
+use sw_linked_ui::linked::session_span;
 use sw_panels::Api;
 use sw_script_track_ui::{ScriptTrack, Stage};
 

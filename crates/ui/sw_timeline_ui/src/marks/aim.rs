@@ -1,7 +1,6 @@
 //! What a new marker is put on (TL-377): the selection, the item under the pointer or the cursor's time.
 
 use super::along;
-use crate::place::session_span;
 use egui::{Pos2, Rect, Ui};
 use eventfull_time::Rounding;
 use eventfull_timeline::widget::Timeline;
@@ -11,6 +10,7 @@ use sw_api_types::ww_si::{Count, Nanos};
 use sw_api_types::{ItemRef, SessionTime, TargetOwned, TimeRange, TrackId};
 use sw_capture::{Captures, Tick, TickSpan};
 use sw_commands::Commands;
+use sw_linked_ui::linked::session_span;
 use sw_linked_ui::names::lane_name;
 
 /// Why items apart take no marker.
