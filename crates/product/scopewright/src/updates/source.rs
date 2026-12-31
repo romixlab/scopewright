@@ -11,7 +11,7 @@ use sw_settings::{UpdatesChannel, UpdatesMode, UpdatesSettings};
 use vc_settings::{Layer, Problem, ProblemKind};
 use ve_launch::Launched;
 use ve_release::manifest::{Channel, KeyError, Keys};
-use ve_self_update::{ChannelFrom, Config, Hours, Mib, Mode, Secs, SelfManaged, Settings};
+use ve_self_update::{ChannelFrom, Config, Hours, Mib, Mode, OnAttached, Secs, SelfManaged, Settings};
 use ve_update::{Relaunch, Releases, Watcher};
 
 /// Where the release manifests are: `MANIFESTS_URL/CHANNEL.json` and its signature.
@@ -123,6 +123,7 @@ pub fn config(exe: PathBuf, keys: Option<Keys>, launcher: Option<PathBuf>) -> Co
         exe,
         manifests_url: MANIFESTS_URL.to_owned(),
         keys,
+        attached: None,
         target: ve_self_update::TARGET.to_owned(),
         launcher,
         launcher_file: Some(sw_launch::LAUNCHER_FILE.to_owned()),
@@ -207,7 +208,7 @@ pub fn relaunch(launched: Option<&Launched>) -> Relaunch {
 
 /// Starts the updater of this process, `launched` by a launcher or not, with `settings`, the build's key
 /// lines `keys` (see [`usable_keys`]) and a repaint of `ctx` after each change; with a warning when the keys do
-/// not read, then without them.
+/// not read, then without them. Each manifest a check accepts gives the texts it carries to `attached`.
 ///
 /// # Errors
 ///
@@ -216,11 +217,14 @@ pub fn start(
     ctx: &egui::Context,
     settings: &UpdatesRead,
     launched: Option<&Launched>,
-    keys: Option<KeyTexts<'_>>,
+    (keys, attached): (Option<KeyTexts<'_>>, OnAttached),
 ) -> std::io::Result<(Arc<SelfManaged>, Vec<String>)> {
     let exe = std::env::current_exe()?;
     let (keys, warning) = usable_keys(keys);
-    let config = config(exe, keys, launched.map(|l| l.launcher.clone()));
+    let config = Config {
+        attached: Some(attached),
+        ..config(exe, keys, launched.map(|l| l.launcher.clone()))
+    };
     let ctx = ctx.clone();
     let source = SelfManaged::start(config, settings_of(settings), move || ctx.request_repaint());
     Ok((Arc::new(source), warning.into_iter().collect()))

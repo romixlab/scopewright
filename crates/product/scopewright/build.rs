@@ -9,6 +9,9 @@
 //! Also sets `SW_RELEASE_KEY` and `SW_BACKUP_KEY`, the key lines of `deploy/release-keys/{release,backup}.pub`, when
 //! both files are there (PLAT-48): a build without them never checks for updates. With `nightly.pub` beside them it sets
 //! `SW_NIGHTLY_KEY` too (PLAT-84): without that file the build has no nightly channel.
+//!
+//! Writes `withdrawn.rs` to `OUT_DIR`: the texts of `deploy/withdrawn-modules/{list.txt,list.txt.minisig}`, the signed list of
+//! withdrawn module programs (DATA-23), or `None` where there is none yet.
 
 use std::process::Command;
 
@@ -32,6 +35,22 @@ fn main() {
     let time = commit.map_or_else(|| "unknown".to_owned(), utc);
     println!("cargo:rustc-env=BUILD_TIME={time}");
     release_keys();
+    withdrawn_modules();
+}
+
+/// The list of withdrawn module programs and its signature, as an expression that `main.rs` includes; the folder is watched.
+/// The app checks the signature: a list without one is a build that a test refuses.
+fn withdrawn_modules() {
+    let dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR")).join("../../../deploy/withdrawn-modules");
+    watch_if_there(&dir.to_string_lossy());
+    let (list, signature) = (dir.join("list.txt"), dir.join("list.txt.minisig"));
+    let texts = if list.is_file() && signature.is_file() {
+        format!("Some((include_str!({list:?}), include_str!({signature:?})))")
+    } else {
+        "None".to_owned()
+    };
+    let out = std::env::var_os("OUT_DIR").expect("cargo names the folder");
+    std::fs::write(std::path::Path::new(&out).join("withdrawn.rs"), texts).expect("the folder of the build is written");
 }
 
 /// The release keys' lines, when both files are there; their folder is watched, so adding them rebuilds.

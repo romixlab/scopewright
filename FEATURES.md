@@ -400,7 +400,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [DATA-20 Recipes of steps](features/data/DATA-20-recipes-of-steps.md): Steps on a table in their order, kept in the project, tried and run on one table or many; a result knows its recipe.
 - 🚧 [DATA-21 Charts of the sciences from a table](features/data/DATA-21-charts-of-tables.md): A table shows as a fit, a spectrum, a voltammogram or another chart of the sciences that also reads its values.
 - 🚧 [DATA-22 Raman spectra as a module](features/data/DATA-22-raman-module.md): A module program names the bands of a Raman spectrum and gives ratios, tube diameters and offsets, each with its source.
-- 🚧 [DATA-23 Signed modules](features/data/DATA-23-signed-modules.md): A module program signed with Scopewright's release or backup key is allowed without a question, until the person turns it off.
+- 🚧 [DATA-23 Signed modules](features/data/DATA-23-signed-modules.md): A module program signed with Scopewright's release or backup key is allowed without a question, until the person turns it off or Scopewright withdraws it.
 - 🚧 [DATA-24 Modules on PATH](features/data/DATA-24-modules-on-path.md): Programs named scopewright-NAME in the folders of PATH are listed as modules, and none is started by being found.
 
 ## Network (`NET`)

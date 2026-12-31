@@ -44,6 +44,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `examples/to_rerun.py` sends numbers, states, logs and orientations of a project to the Rerun viewer (SCR-14).
 - Module programs signed by Scopewright are allowed without a question; the page Module programs turns them off (DATA-23).
 - `just module-sign PROGRAM` signs a module program with the release key (DATA-23).
+- A module program that Scopewright withdrew no longer starts; the page says why and asks again (DATA-23).
+- The update check brings the signed list of withdrawn module programs; the page says when it last did (DATA-23).
+- `just module-withdraw` signs the list of withdrawn module programs; `just withdrawn-send` publishes it (DATA-23).
 - A right click on an entry of the Data page offers everything that can be done with it (DATA-1).
 - A 3D mouse pans and zooms charts too: plots, maps, histograms, spectra and chart tiles, the one used last (TL-247).
 - A line along the top shows which chart or timeline a 3D mouse moves, where several are open (TL-247).

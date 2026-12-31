@@ -1,23 +1,22 @@
 //! The programs found and what the person allowed of them: the looks, one at a time, and the changes of the person.
 
 use crate::agreed::{Agreed, Signed, agree};
+use crate::change::{Asked, Change, Make, NOT_AS_SHOWN, TURN_MAX, Waiting, Way};
 use crate::judge::{One, Own, ProgramRow, rows};
 use crate::on_path::{OnPath, Search};
-use crate::places::{Places, close, lock_list, put_aside, read_list, read_switched, write_list, write_switched};
+use crate::places::{Places, close, read_list, read_switched};
 use crate::seen::{Marks, Seen};
 use crate::served::Usable;
 use crate::signed::{BySignature, ModuleKeys, Signature, SignedFiles, Trust};
 use crate::start::{Host, Launch, Process};
-use crate::switched::Turn;
+use crate::withdrawals::{Withdrawals, WithdrawnState};
 use crate::work::Offers;
 use crate::{Programs, Work};
-use core::time::Duration;
 use eventfull_module_host::{
     AllowList, Confinement, Grant, Grants, KeptList, ModuleFile, OpenPart, PersonsAct, Relay, Standing, clear_work, closes_files, find,
     stays_open,
 };
 use std::collections::VecDeque;
-use std::io;
 use std::path::PathBuf;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
@@ -31,15 +30,9 @@ use ww_si::{Bytes, Count};
 const TASK: &str = "sw-programs";
 /// The changes of the person that may wait for a look to end.
 const CHANGES_MAX: usize = 64;
-/// How long a change waits for its turn while another Scopewright changes the list.
-pub(crate) const TURN_MAX: Duration = Duration::from_secs(2);
 /// What the person has to know where the list was put aside at the start.
 const FOREIGN: &str = "Other users of this PC could change the list of what you allowed, so nothing of it counts. \
     It is kept beside the new one as allowed.txt.broken; allow the programs again, and turn on those signed by Scopewright.";
-
-/// Why a program is not allowed where the list says something else of it than the person saw.
-const NOT_AS_SHOWN: &str =
-    "Nothing changed: what you allowed of this program is no longer what it was when you were asked. Look again, then answer anew.";
 
 /// The programs found and what the person allowed, as the Settings window shows them.
 #[derive(Clone, Default)]
@@ -50,6 +43,8 @@ pub struct ProgramList {
     pub on_path: Arc<OnPath>,
     /// What the person has to know of the list itself.
     pub notice: Option<String>,
+    /// What there is to say of the list of withdrawn programs.
+    pub withdrawn: WithdrawnState,
     /// Whether a look for programs or a change runs: the programs may be others in a moment.
     pub is_looking: bool,
 }
@@ -76,11 +71,13 @@ pub trait ExportSide: Send + Sync {
 #[derive(Default)]
 pub(crate) struct Kept {
     /// Where and how programs start, once the app said so.
-    host: OnceLock<Arc<Host>>,
+    pub(crate) host: OnceLock<Arc<Host>>,
     exports: OnceLock<Weak<dyn ExportSide>>,
     /// Whose signatures allow a program, where the build has the keys.
     pub(crate) keys: OnceLock<ModuleKeys>,
-    /// The signed programs that came into use and that no window told the person of yet.
+    /// The list of withdrawn programs that came with the app, and its signature.
+    pub(crate) withdrawn: OnceLock<(String, String)>,
+    /// The programs that came into use by their signature or were withdrawn, and that no window told the person of yet.
     pub(crate) news: Mutex<Vec<String>>,
     /// The programs last found.
     found: Mutex<Arc<[One]>>,
@@ -98,7 +95,7 @@ pub(crate) struct Kept {
     busy: AtomicBool,
     /// What the person changed while a look ran, done by who has the turn. A look an agent asks for delays a change and
     /// never loses it.
-    waiting: Mutex<VecDeque<Change>>,
+    waiting: Mutex<VecDeque<Waiting>>,
 }
 
 impl Kept {
@@ -107,78 +104,15 @@ impl Kept {
         *locked(&self.failed) = Some(why);
     }
 
-    /// Lets `change` wait for the turn; `false` where too many do.
-    fn wait(&self, change: Change) -> bool {
+    /// Lets `one` wait for the turn; `false` where too many do.
+    fn wait(&self, one: Waiting) -> bool {
         let mut waiting = locked(&self.waiting);
         let has_room = waiting.len() < CHANGES_MAX;
         if has_room {
-            waiting.push_back(change);
+            waiting.push_back(one);
         }
         has_room
     }
-}
-
-/// A change of what the person allowed.
-pub(crate) struct Change {
-    pub(crate) way: Way,
-    pub(crate) make: Make,
-    /// The module whose signatures the person turns on or off with it.
-    pub(crate) turned: Option<(String, Turn)>,
-}
-
-/// Makes a change in the list, or says why not.
-pub(crate) type Make = Box<dyn FnOnce(&mut AllowList) -> Result<(), String> + Send>;
-
-/// Which way a change goes.
-#[derive(Clone, Copy, PartialEq, Eq)]
-pub(crate) enum Way {
-    /// It lets a program do more: only in its turn.
-    Gives,
-    /// It lets a program do less: also where the turn does not come.
-    Takes,
-}
-
-impl Change {
-    /// Changes the list in `places`; what the person has to know where that is not all.
-    fn write(self, places: &Places) -> Result<(), String> {
-        let turn = lock_list(places, TURN_MAX);
-        let (turn, notice) = match (turn, self.way) {
-            (Ok(turn), _) => (Some(turn), None),
-            (Err(error), Way::Gives) => return Err(not_written(&error)),
-            (Err(error), Way::Takes) => (None, Some(format!("Taken back, but look again whether it stays so: {error}"))),
-        };
-        if turn.is_some() {
-            put_aside(places).map_err(|e| not_written(&e))?;
-        }
-        self.write_files(places)?;
-        drop(turn);
-        notice.map_or(Ok(()), Err)
-    }
-
-    /// Changes the files in `places`: first what the person turned, then the list.
-    fn write_files(self, places: &Places) -> Result<(), String> {
-        // the file as it is now: another Scopewright may have changed it
-        let KeptList { mut list, .. } = read_list(places)?;
-        (self.make)(&mut list)?;
-        if let Some((module, turn)) = &self.turned {
-            let mut switched = read_switched(places)?;
-            switched.turn(module, *turn);
-            write_switched(places, &switched).map_err(|e| not_written(&e))?;
-        }
-        let is_turned = self.turned.is_some();
-        write_list(places, &list).map_err(|e| {
-            if is_turned {
-                format!("It is turned, but what you answered about it before is still in the list: {e}")
-            } else {
-                not_written(&e)
-            }
-        })
-    }
-}
-
-/// What the person reads where a change is not made because of `error`.
-fn not_written(error: &io::Error) -> String {
-    format!("Nothing changed, the list of allowed programs is not written: {error}")
 }
 
 /// Whether the program of `file` can open connections with `grants`. A system that does not keep a program from it leaves
@@ -206,10 +140,10 @@ fn usable(one: &One, row: &ProgramRow) -> Vec<Usable> {
 }
 
 /// The readers of the program of `one`, where it waits for the person with them, as `row` says. A signed one that the person
-/// turned off waits for nobody.
+/// turned off waits for nobody, nor does one that Scopewright withdrew.
 pub(crate) fn waiting_readers(one: &One, row: &ProgramRow) -> Option<WaitingReaders> {
     let is_off = matches!(row.signature, Signature::Fits(BySignature::Off));
-    if is_off || !row.usable().contains(&Work::Read) || row.is_in_use(Work::Read) {
+    if is_off || row.is_barred() || !row.usable().contains(&Work::Read) || row.is_in_use(Work::Read) {
         return None;
     }
     let shape = &one.file.as_ref().ok()?.shape;
@@ -280,7 +214,7 @@ impl Busy {
         host.trust.look(&mut found);
         *locked(&self.0.kept.found) = found.into();
         let is_changed = self.0.take(host, read_list(&host.places));
-        let is_told = self.0.tell_signed(&host.places);
+        let is_told = self.0.tell_signed(&host.places) | self.0.tell_withdrawn(&host.places);
         *locked(&self.0.kept.seen) = marks.map(|marks| Seen { marks, at: host.process.clock.now() });
         is_changed || is_told
     }
@@ -293,8 +227,11 @@ impl Busy {
         while let Some(busy) = turn {
             loop {
                 let next = locked(&programs.kept.waiting).pop_front();
-                let Some(change) = next else { break };
-                is_changed |= busy.change(change);
+                is_changed |= match next {
+                    Some(Waiting::Change(change)) => busy.change(change),
+                    Some(Waiting::Judge) => busy.judge(),
+                    None => break,
+                };
             }
             if programs.kept.path.is_due() {
                 is_changed |= busy.look();
@@ -312,10 +249,19 @@ impl Busy {
         let Some(host) = self.0.kept.host.get() else {
             return false;
         };
-        if let Err(why) = change.write(&host.places) {
+        if let Err(why) = change.write(&host.places, &host.withdrawals) {
             self.0.kept.fail(why);
         }
         self.0.take(host, read_list(&host.places))
+    }
+
+    /// Judges what the last look found again, by the lists as they are now. Whether what is listed changed.
+    fn judge(&self) -> bool {
+        let Some(host) = self.0.kept.host.get() else {
+            return false;
+        };
+        let is_changed = self.0.take(host, read_list(&host.places));
+        self.0.tell_withdrawn(&host.places) || is_changed
     }
 }
 
@@ -371,6 +317,7 @@ impl Programs {
     fn take(&self, host: &Arc<Host>, list: Result<KeptList, String>) -> bool {
         let found = Arc::clone(&locked(&self.kept.found));
         let (agreed, notice) = agreed(&host.places, &found, list);
+        let agreed = agreed.with_barred(host.withdrawals.barred());
         let (rows, is_export_changed) = self.take_exports(host, &found, &agreed);
         let now: Vec<Usable> = found.iter().zip(&rows).flat_map(|(one, row)| usable(one, row)).collect();
         let mut in_use = self.own.clone();
@@ -387,7 +334,7 @@ impl Programs {
             programs: rows.into(),
             on_path: self.kept.path.found(),
             notice,
-            is_looking: false,
+            ..ProgramList::default()
         };
         let is_changed = before != now || was_waiting != waiting(&in_use);
         if is_changed {
@@ -458,7 +405,9 @@ impl Programs {
             }
         };
         let places = Places::of(folders);
-        let host = Host::new(process, places.clone(), (relay, Trust::new(self.kept.keys.get().cloned())), Box::new(look_again));
+        let keys = self.kept.keys.get().cloned();
+        let withdrawals = Withdrawals::new(places.clone(), keys.clone(), self.kept.withdrawn.get().cloned());
+        let host = Host::new(process, (relay, places.clone()), (Trust::new(keys), withdrawals), Box::new(look_again));
         if self.kept.host.set(Arc::new(host)).is_err() {
             return;
         }
@@ -485,7 +434,8 @@ impl Programs {
             (Some(failed), Some(of_list)) if failed != of_list => Some(format!("{failed}\n{of_list}")),
             (failed, of_list) => failed.or(of_list),
         };
-        ProgramList { is_looking, notice, ..shown }
+        let withdrawn = self.kept.host.get().map(|host| host.withdrawals.state()).unwrap_or_default();
+        ProgramList { is_looking, notice, withdrawn, ..shown }
     }
 
     /// Notes that the person did something with the programs: they have read why their last change was not made.
@@ -500,22 +450,26 @@ impl Programs {
 
     /// Allows the program of `asked`, the row as the person was asked about it, what `grants` say for all it serves, by their
     /// `act`. It holds for these very files. Nothing is allowed where the list says something else of the program by then: what
-    /// another Scopewright took back does not come back with an answer to an older question.
+    /// another Scopewright took back does not come back with an answer to an older question. One that was withdrawn is allowed
+    /// where the row said so.
     pub fn allow(self: &Arc<Self>, act: PersonsAct, asked: ProgramRow, grants: Grants) {
-        self.change(
-            Way::Gives,
-            Box::new(move |list| {
-                let file = match &asked.module {
-                    Ok((file, _)) => file,
-                    Err(why) => return Err(format!("Not allowed: {why}")),
-                };
-                if !asked.is_as_in(&Agreed::of(list.clone())) {
-                    return Err(NOT_AS_SHOWN.to_owned());
-                }
-                list.allow(act, file, grants).map_err(|e| format!("Not allowed: {e}"))?;
-                agree(list, file, &asked.serves()).map_err(|why| format!("Not allowed: {why}"))
-            }),
-        );
+        let of_file = |(file, _): &(ModuleFile, Standing)| Asked {
+            hash: file.hash,
+            withdrawn: asked.withdrawn.as_ref().map(|withdrawn| withdrawn.what.clone()),
+        };
+        let about = asked.module.as_ref().ok().map(of_file);
+        let make: Make = Box::new(move |list| {
+            let file = match &asked.module {
+                Ok((file, _)) => file,
+                Err(why) => return Err(format!("Not allowed: {why}")),
+            };
+            if !asked.is_as_in(&Agreed::of(list.clone())) {
+                return Err(NOT_AS_SHOWN.to_owned());
+            }
+            list.allow(act, file, grants).map_err(|e| format!("Not allowed: {e}"))?;
+            agree(list, file, &asked.serves()).map_err(|why| format!("Not allowed: {why}"))
+        });
+        self.make(Change { way: Way::Gives, make, turned: None, asked: about });
     }
 
     /// Takes `grant` back from the program of `module`, from its next start on.
@@ -553,16 +507,23 @@ impl Programs {
 
     /// Makes the change `make`, which goes `way`, off this thread, after the look that may run.
     fn change(self: &Arc<Self>, way: Way, make: Make) {
-        self.make(Change { way, make, turned: None });
+        self.make(Change { way, make, turned: None, asked: None });
     }
 
     /// Makes `change` off this thread, after the look that may run.
     pub(crate) fn make(self: &Arc<Self>, change: Change) {
         self.acted();
-        if !self.kept.wait(change) {
+        if !self.kept.wait(Waiting::Change(change)) {
             self.kept
                 .fail("Too many changes wait for the programs to be read. Try again in a moment.".to_owned());
         }
+        self.in_background(|_busy| false);
+    }
+
+    /// Judges the programs again off this thread, after the look that may run: another list of withdrawn programs counts.
+    pub(crate) fn judge_again(self: &Arc<Self>) {
+        // where too many changes wait, each of them judges anew
+        self.kept.wait(Waiting::Judge);
         self.in_background(|_busy| false);
     }
 

@@ -9,6 +9,9 @@
 //!   `PersonsAct`.
 //! - A program signed by Scopewright is allowed without a question (DATA-23), until the person turns it off there. The keys are
 //!   those of the build, given by the app ([Programs::trust]).
+//! - A program that Scopewright withdrew does not start, and one that runs is ended, until the person allows it by hand after
+//!   they read why. The list of them is signed; it comes with the app ([Programs::carry_withdrawn]) and with each update check
+//!   ([Programs::refresh_withdrawn]).
 //! - The person is asked about each thing a program does: one that was allowed for exports and also reads files is asked about
 //!   again before it reads one.
 //! - Each piece of work has a program of its own, started for it and ended after it. The programs run on a runtime with
@@ -24,9 +27,13 @@ use sw_session_host::lock::locked;
 #[cfg(not(target_arch = "wasm32"))]
 mod agreed;
 #[cfg(not(target_arch = "wasm32"))]
+mod change;
+#[cfg(not(target_arch = "wasm32"))]
 mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod judge;
+#[cfg(not(target_arch = "wasm32"))]
+mod known;
 #[cfg(not(target_arch = "wasm32"))]
 mod on_path;
 #[cfg(not(target_arch = "wasm32"))]
@@ -47,6 +54,10 @@ mod takes;
 mod tests;
 #[cfg(not(target_arch = "wasm32"))]
 mod turned;
+#[cfg(not(target_arch = "wasm32"))]
+mod withdrawals;
+#[cfg(not(target_arch = "wasm32"))]
+mod withdrawn;
 mod words;
 #[cfg(not(target_arch = "wasm32"))]
 mod work;
@@ -56,6 +67,8 @@ pub use held::{Candidate, ExportSide, ProgramList};
 #[cfg(not(target_arch = "wasm32"))]
 pub use judge::{APP, Place, ProgramRow, WorkRow};
 #[cfg(not(target_arch = "wasm32"))]
+pub use known::Withdrawn;
+#[cfg(not(target_arch = "wasm32"))]
 pub use on_path::{HiddenProgram, OnPath, SkippedFolder};
 #[cfg(not(target_arch = "wasm32"))]
 pub use places::closed;
@@ -64,6 +77,10 @@ pub use signed::{BySignature, ModuleKeys, Signature, module_text};
 #[cfg(not(target_arch = "wasm32"))]
 pub use start::{Launch, Process, Running, StartFailed, Wanted, not_started};
 pub use sw_modules::{StartedBy, Stopping};
+#[cfg(not(target_arch = "wasm32"))]
+pub use withdrawals::{WithdrawnState, WithdrawnTexts};
+#[cfg(not(target_arch = "wasm32"))]
+pub use withdrawn::{Day, ListNumber, WITHDRAWN_BYTES_MAX, Withdrawal, WithdrawnList, withdraw};
 pub use words::told;
 #[cfg(not(target_arch = "wasm32"))]
 pub use work::Work;

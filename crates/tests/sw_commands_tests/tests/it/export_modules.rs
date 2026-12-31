@@ -10,6 +10,7 @@ mod on_path;
 mod served;
 mod signed;
 mod tracks;
+mod withdrawn;
 
 use crate::project::{at, reach};
 use crate::sound::{clip, path};
