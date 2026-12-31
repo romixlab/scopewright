@@ -44,7 +44,8 @@ fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): 
     let store = drawn.captures.store();
     analyses.poll(ctx);
     toasts::show(ctx);
-    if let Some(entry) = chosen.0.as_ref().filter(|entry| exporting::is_chosen(entry)) {
+    let over_span = chosen.2.as_ref().map(|(id, _)| id.as_str());
+    if let Some(entry) = &exporting::chosen(chosen.0.as_ref(), over_span) {
         match Lanes::of(ctx, session, (drawn, entry.track)) {
             Ok(lanes) => {
                 let picture = lanes.request(ui.max_rect().size());
@@ -64,7 +65,7 @@ fn act((analyses, exports): (&mut Analyses, &mut ExportWindows), (ui, session): 
     if let Some(unsaved) = &chosen.1 {
         analyses.unsaved(unsaved);
     }
-    if let Some((id, range)) = &chosen.2 {
+    if let Some((id, range)) = chosen.2.as_ref().filter(|(id, _)| sw_module_menus::span_export(id).is_none()) {
         analyses.choose_span(commands, (id, *range), store);
     }
     // The store says nothing to the panel while a spectrogram grows.

@@ -34,7 +34,7 @@ fn with_trial() -> InUse {
 }
 
 /// The app with `modules` in use, whose dialogs answer `file`.
-fn app_with(modules: InUse, file: PathBuf) -> (TestSession, Harness<'static, Settled>, Arc<Answers>) {
+pub(crate) fn app_with(modules: InUse, file: PathBuf) -> (TestSession, Harness<'static, Settled>, Arc<Answers>) {
     let session = TestSession::new("roman", [1; 16]);
     session.commands().use_importer(Importer::in_place());
     session.commands().use_modules(modules);

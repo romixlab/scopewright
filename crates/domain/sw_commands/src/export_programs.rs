@@ -41,6 +41,11 @@ impl Commands {
         sw_data_commands::all_importers(&self.modules_in_use())
     }
 
+    /// Every entry that a module in use puts into the app's menus, as `data.module_entries` lists them (DATA-25).
+    pub fn module_entries(&self) -> Vec<sw_module_entries::Entry> {
+        sw_module_entries::entries(&self.modules_in_use(), &self.process.export_modules.modules())
+    }
+
     /// The decoders and analyses of the programs the person allowed, for the menus of the lanes (DEC-7).
     pub fn track_programs(&self) -> Vec<sw_jobs::program::ProgramSource> {
         sw_pipelines::sources(self.modules_in_use())

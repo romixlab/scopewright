@@ -3,6 +3,7 @@
 use super::DataPanel;
 use super::details::Tells;
 use crate::finder::Look;
+use crate::module_menu::ModuleMenu;
 use crate::wish::{self, SessionInFront};
 use egui::{Id, Ui};
 use serde::{Deserialize, Serialize};
@@ -72,7 +73,10 @@ impl Widget for DataWidget {
         self.panel = sw_panels::api(cx, &self.home).map(|api| {
             let mut panel = DataPanel::new(api);
             if let Some(commands) = sw_panels::commands(cx) {
-                panel = panel.making_again(Arc::new(move |path| commands.derived_again(path)));
+                let entries = commands.clone();
+                panel = panel
+                    .making_again(Arc::new(move |path| commands.derived_again(path)))
+                    .with_entries(ModuleMenu::new(move || entries.module_entries()));
             }
             panel.look = self.look.clone();
             panel.arrange();

@@ -106,6 +106,8 @@ pub(crate) struct Window {
     example_data: PutExampleData,
     /// The modules in use when the importers of the menu were listed (FILE-26).
     importers_of: Option<sw_export_programs::Revision>,
+    /// The modules in use when their menu was made, and why no file could be asked for then (DATA-25).
+    module_menu_of: Option<(sw_export_programs::Revision, Option<&'static str>)>,
     /// The files taken into the project's data in windows of their own (DATA-6).
     data_imports: DataImports,
     /// The frame the record button was pressed in, until the next one opens or closes the Record panel: egui may draw a
@@ -181,6 +183,7 @@ impl Window {
             outside: DataOutside::default(),
             example_data: PutExampleData::new(caller.clone()),
             importers_of: None,
+            module_menu_of: None,
             data_imports: DataImports::new(choices),
             record_pressed: None,
             starts: Starts::new(caller.clone()),
@@ -413,6 +416,7 @@ impl Window {
         self.shell.actions_mut().set_enabled(sw_session_ui::SAVE_AS, no_save_dialog);
         self.shell.actions_mut().set_dynamic(self.projects.menu());
         self.follow_importers();
+        self.follow_module_menu();
         for (id, why) in [
             (sw_session_ui::OPEN_FOLDER, self.projects.folder_blocked()),
             (sw_session_ui::OPEN, self.files.blocked(PickKind::Project)),

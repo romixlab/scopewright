@@ -1,0 +1,88 @@
+solid bottom
+ facet normal 0 0 0
+  outer loop
+   vertex 0e0 0 0
+   vertex 8.4e1 20 0
+   vertex 8.4e1 0 0
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 0e0 0 0
+   vertex 0e0 20 0
+   vertex 8.4e1 20 0
+  endloop
+ endfacet
+endsolid bottom
+solid the rest
+ facet normal 0 0 0
+  outer loop
+   vertex 0e0 0 5
+   vertex 8.4e1 0 5
+   vertex 8.4e1 20 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 0e0 0 5
+   vertex 8.4e1 20 5
+   vertex 0e0 20 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 0e0 0 0
+   vertex 8.4e1 0 0
+   vertex 8.4e1 0 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 0e0 0 0
+   vertex 8.4e1 0 5
+   vertex 0e0 0 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 8.4e1 0 0
+   vertex 8.4e1 20 0
+   vertex 8.4e1 20 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 8.4e1 0 0
+   vertex 8.4e1 20 5
+   vertex 8.4e1 0 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 8.4e1 20 0
+   vertex 0e0 20 0
+   vertex 0e0 20 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 8.4e1 20 0
+   vertex 0e0 20 5
+   vertex 8.4e1 20 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 0e0 20 0
+   vertex 0e0 0 0
+   vertex 0e0 0 5
+  endloop
+ endfacet
+ facet normal 0 0 0
+  outer loop
+   vertex 0e0 20 0
+   vertex 0e0 0 5
+   vertex 0e0 20 5
+  endloop
+ endfacet
+endsolid the rest

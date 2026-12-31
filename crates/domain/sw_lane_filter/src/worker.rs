@@ -11,7 +11,7 @@ use std::sync::{Arc, Condvar, Mutex, Weak};
 use std::time::{Duration, Instant};
 use sw_api_types::{RunId, TrackId, TrackRef};
 use sw_capture::eventfull_store::{Store, Subscription};
-use sw_capture::{Tick, TickSpan};
+use sw_capture::{Tick, TickSpan, Ticks};
 use sw_capture_api::TrackKind;
 use sw_looks::Wakes;
 use sw_reader::Ordinals;
@@ -49,6 +49,13 @@ struct Asked {
     first: Option<Range<Tick>>,
     /// The items to judge again.
     again: Vec<(RunId, Again)>,
+}
+
+impl Asked {
+    /// Whether more is asked than to look at `first` before the rest.
+    fn is_other(&self, first: Option<&Range<Tick>>) -> bool {
+        self.is_stopped || !self.again.is_empty() || self.first.as_ref() != first
+    }
 }
 
 impl Drop for Worker {
@@ -193,13 +200,27 @@ enum Turn {
 }
 
 /// What a pass knows of a run.
-struct Look<'l> {
+struct Look {
     turn: Turn,
     numbers: Ordinals,
     /// The items the window shows, by their numbers.
-    shown: Option<&'l Range<u64>>,
+    shown: Option<Range<u64>>,
     /// The time the window shows, on the clock of the track.
     span: Option<TickSpan>,
+}
+
+impl Look {
+    /// What `turn` judges of the run `opened`, whose clock is `shift` before the session's, while the window shows `first`.
+    fn new(turn: Turn, (opened, shift): (&Opened<'_>, Ticks), first: Option<&Range<Tick>>) -> Result<Self, String> {
+        let shown = first.map(|range| opened.reader.ordinals(range)).transpose();
+        let own = |at: Tick| Tick(at.0.saturating_sub(shift.0));
+        Ok(Self {
+            turn,
+            numbers: opened.reader.numbers().unwrap_or_default(),
+            shown: shown.map_err(|error| error.to_string())?,
+            span: first.and_then(|range| TickSpan::new(own(range.start), own(range.end))),
+        })
+    }
 }
 
 impl Work {
@@ -248,15 +269,7 @@ impl Work {
             return Err(crate::NotFilterable::NoRun.to_string());
         }
         self.runs.retain(|run| ids.contains(&run.id));
-        let (first, again) = {
-            let mut asked = locked(&self.shared.asked);
-            (asked.first.clone(), std::mem::take(&mut asked.again))
-        };
-        for (id, again) in again {
-            if let Some(run) = self.runs.iter_mut().find(|run| run.id == id) {
-                run.forget(&again);
-            }
-        }
+        let first = self.take_asked();
         self.drop_renamed()?;
         for run in &mut self.runs {
             run.is_done = run.is_over;
@@ -270,6 +283,20 @@ impl Work {
         }
         self.tell()?;
         Ok(Pass::Done)
+    }
+
+    /// Forgets the items that are asked to be judged again; what the window shows.
+    fn take_asked(&mut self) -> Option<Range<Tick>> {
+        let (first, again) = {
+            let mut asked = locked(&self.shared.asked);
+            (asked.first.clone(), std::mem::take(&mut asked.again))
+        };
+        for (id, again) in again {
+            if let Some(run) = self.runs.iter_mut().find(|run| run.id == id) {
+                run.forget(&again);
+            }
+        }
+        first
     }
 
     /// Drops the runs of CAN frames whose signals another DBC file names since: they are judged from the start again.
@@ -298,32 +325,40 @@ impl Work {
         let track = TrackRef { run: id, track: self.track };
         let placed: Placed = self.source.open(track)?;
         let opened = Opened::new(&placed).map_err(|error| error.to_string())?;
-        let at = match self.runs.iter().position(|run| run.id == id) {
-            Some(at) => at,
-            None => {
-                let run = self.begin(store, track, &opened)?;
-                self.runs.push(run);
-                self.runs.len() - 1
-            }
-        };
-        let numbers = opened.reader.numbers().unwrap_or_default();
-        let shown = first.map(|range| opened.reader.ordinals(range)).transpose().map_err(|error| error.to_string())?;
-        let own = |at: Tick| Tick(at.0.saturating_sub(placed.shift.0));
-        let span = first.and_then(|range| TickSpan::new(own(range.start), own(range.end)));
-        let look = Look { turn, numbers, shown: shown.as_ref(), span };
+        let at = self.place((store, track, &opened))?;
+        let look = Look::new(turn, (&opened, placed.shift), first)?;
         if let Some(run) = self.runs.get_mut(at) {
-            run.keep_numbers(&opened, numbers)?;
+            run.keep_numbers(&opened, look.numbers)?;
         }
+        self.finish(at, (store, track, &opened), (&look, first))
+    }
+
+    /// Where the run of `track` lies among the runs, begun where it is not there yet.
+    fn place(&mut self, (store, track, opened): (&Arc<Store>, TrackRef, &Opened<'_>)) -> Result<usize, String> {
+        if let Some(at) = self.runs.iter().position(|run| run.id == track.run) {
+            return Ok(at);
+        }
+        let run = self.begin(store, track, opened)?;
+        self.runs.push(run);
+        Ok(self.runs.len() - 1)
+    }
+
+    /// Judges all that `look` asks for of the run at `at`, piece by piece, unless something else is asked than to look at `first`.
+    fn finish(
+        &mut self,
+        at: usize,
+        (store, track, opened): (&Arc<Store>, TrackRef, &Opened<'_>),
+        (look, first): (&Look, Option<&Range<Tick>>),
+    ) -> Result<Pass, String> {
         loop {
             let Some(run) = self.runs.get_mut(at) else { return Ok(Pass::Done) };
-            if !run.go_on((store, track, &opened), &look)? {
-                run.is_done = turn == Turn::All;
+            if !run.go_on((store, track, opened), look)? {
+                run.is_done = look.turn == Turn::All;
                 run.is_over = run.is_done && !opened.info.open;
                 return Ok(Pass::Done);
             }
             self.tell_sometimes()?;
-            let asked = locked(&self.shared.asked);
-            if asked.is_stopped || !asked.again.is_empty() || asked.first.as_ref() != first {
+            if locked(&self.shared.asked).is_other(first) {
                 return Ok(Pass::Again);
             }
         }
@@ -453,8 +488,9 @@ impl Run {
 
     /// The next piece that `look` asks for: what the window shows before the rest, and items with final numbers before the
     /// open ones, which are judged in their order.
-    fn next(&self, look: &Look<'_>) -> Option<(Range<u64>, Numbers)> {
-        let Look { turn, numbers, shown, .. } = *look;
+    fn next(&self, look: &Look) -> Option<(Range<u64>, Numbers)> {
+        let Look { turn, numbers, .. } = *look;
+        let shown = look.shown.as_ref();
         let end = numbers.end.max(numbers.first);
         // a state is never final while it is written: when the result is read, their starts tell whether they moved
         let (kept, kind) = if self.is_state {
@@ -476,7 +512,7 @@ impl Run {
     }
 
     /// Judges the next piece that `look` asks for; `false` once there is none.
-    fn go_on(&mut self, (store, track, opened): (&Store, TrackRef, &Opened<'_>), look: &Look<'_>) -> Result<bool, String> {
+    fn go_on(&mut self, (store, track, opened): (&Store, TrackRef, &Opened<'_>), look: &Look) -> Result<bool, String> {
         if let RunResult::Range(judge) = &mut self.result {
             // it takes the shown part first by itself
             return Ok(look.turn == Turn::All && step(judge, store, look.span)?);

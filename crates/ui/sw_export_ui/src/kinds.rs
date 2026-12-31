@@ -56,6 +56,15 @@ pub(crate) fn of_track(offers: &[ExportOfferOwned]) -> Kind {
     OWN_KINDS.into_iter().find(can).map_or(Kind::Picture, Kind::Data)
 }
 
+/// The kind a source is exported as at first in the format `id`: one of its own data that the format takes, else any that it
+/// takes, else one that it is listed for, which says why it is off.
+pub(crate) fn of_format(offers: &[ExportOfferOwned], id: &str) -> Kind {
+    let listed = || offers.iter().filter(|offer| offer.format.as_str() == id);
+    let takes = |kind: &ExportKind| listed().any(|offer| offer.kind == *kind && offer.off.is_none());
+    let any = || listed().find(|offer| offer.off.is_none()).or_else(|| listed().next()).map(|offer| offer.kind);
+    OWN_KINDS.into_iter().find(takes).or_else(any).map_or_else(|| of_track(offers), Kind::Data)
+}
+
 /// The sort of track the last format is kept for, and the app's own format first offered for it. A sound is a sort of its
 /// own among the samples.
 pub(crate) const fn sort(kind: ExportKind, is_sound: bool) -> (&'static str, &'static str) {
@@ -129,6 +138,11 @@ pub(crate) fn fitting(offers: &[ExportOfferOwned], kind: Option<ExportKind>, cho
         .or_else(|| of(offers, kind).find(can))
         .or_else(|| of(offers, kind).next());
     found.map(|offer| offer.format.as_str().to_owned()).unwrap_or_default()
+}
+
+/// Whether the format `id` is listed for `kind`, also as one that is off.
+pub(crate) fn is_listed(offers: &[ExportOfferOwned], kind: Option<ExportKind>, id: &str) -> bool {
+    of(offers, kind).any(|offer| offer.format.as_str() == id)
 }
 
 /// The formats that go with `kind`, in their order.
@@ -211,6 +225,20 @@ mod tests {
         );
         assert_eq!(of_track(&[can(ExportKind::Items)]), Kind::Data(ExportKind::Items));
         assert_eq!(of_track(&[offer(ExportKind::Items, "csv", Some("None"))]), Kind::Picture, "nothing of it is data");
+    }
+
+    #[test]
+    fn a_format_asked_for_starts_with_the_data_that_it_takes() {
+        let offers = [
+            offer(ExportKind::Items, "csv", None),
+            offer(ExportKind::Items, "log", None),
+            offer(ExportKind::Frames, "log", Some("No frames")),
+            offer(ExportKind::Levels, "wave", Some("No pin")),
+        ];
+        assert_eq!(of_format(&offers, "log"), Kind::Data(ExportKind::Items));
+        assert_eq!(of_format(&offers, "wave"), Kind::Data(ExportKind::Levels), "its reason is shown");
+        assert_eq!(of_format(&offers, "gone"), of_track(&offers));
+        assert!(is_listed(&offers, Some(ExportKind::Levels), "wave") && !is_listed(&offers, Some(ExportKind::Items), "wave"));
     }
 
     #[test]

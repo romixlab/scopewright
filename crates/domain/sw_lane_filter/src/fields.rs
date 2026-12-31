@@ -10,10 +10,11 @@ use sw_net::PacketNames;
 use sw_reader::{ColumnKind, ItemColumns};
 use sw_script::Language;
 use sw_track_reads::Opened;
-use ww_si::Bytes;
+use ww_si::units::Item;
+use ww_si::{Bytes, Count};
 
 /// The first items of a track that are read for the names of its fields, where its type does not declare them.
-const NAMED_ITEMS_MAX: u64 = 4096;
+const NAMED_ITEMS_MAX: Count<Item, u64> = Count::new(4096);
 /// Most names of a track whose type does not declare them.
 const NAMES_MAX: usize = 1024;
 
@@ -378,7 +379,7 @@ fn told_names(opened: &Opened<'_>) -> Result<Vec<Offered>, StoreError> {
     let mut names: Vec<Offered> = Vec::new();
     for item in opened
         .reader
-        .numbered(numbers.first..numbers.end.min(numbers.first.saturating_add(NAMED_ITEMS_MAX)))
+        .numbered(numbers.first..numbers.end.min(numbers.first.saturating_add(NAMED_ITEMS_MAX.get())))
     {
         let item = item?;
         for (name, _) in opened.decoder.decode_numbered(&item).told_cells() {

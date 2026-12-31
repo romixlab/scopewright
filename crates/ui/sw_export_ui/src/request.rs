@@ -37,12 +37,14 @@ impl FilmView {
 }
 
 /// What a window has chosen at first.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum First {
     /// What the source is: samples, frames, levels, items, a table.
     Track,
     /// This kind.
     Kind(ExportKind),
+    /// This format, by the id the commands name it with, for the data of the source that it takes.
+    Format(String),
     /// The picture.
     Picture,
 }

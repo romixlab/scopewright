@@ -20,6 +20,8 @@ ve_widget = { workspace = true }
 sw_across = { workspace = true }
 # the panel of a device: its state, its requests and the question before a dangerous one
 sw_device_panels = { workspace = true }
+# the entries of modules in the menu of a device
+sw_module_menus = { workspace = true }
 # the session's commands, taken from the widgets' context, and the runner of a panel's commands
 sw_panels = { workspace = true }
 # the command API's local traits: the panel calls the hub area through the gate, as an agent would
@@ -44,12 +46,14 @@ ww_lifecycle = { workspace = true, features = ["std"] }
 ww_si = { workspace = true, features = ["std", "time"] }
 
 [dev-dependencies]
+# made modules with entries for the menus (DATA-25)
+sw_module_menus = { workspace = true, features = ["test-support"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }
 # a sound card listed, and the reasons no backend lists one on Linux and on the web (DEV-19)
 eventfull_audio_in = { workspace = true, features = ["fakes"] }
 futures-lite = { workspace = true }
 sw_actors = { workspace = true }
-sw_commands = { workspace = true }
+sw_commands = { workspace = true, features = ["test-support"] }
 sw_devices = { workspace = true, features = ["test-support"] }
 sw_dfu = { workspace = true, features = ["test-support"] }
 sw_fake_device = { workspace = true }
@@ -62,6 +66,7 @@ portwright_api = { workspace = true, features = ["std"] }
 ww_arming = { workspace = true, features = ["std"] }
 ww_firmware_info = { workspace = true, features = ["std"] }
 sw_session_host = { workspace = true }
+ww_version = { workspace = true }
 
 [lints]
 workspace = true

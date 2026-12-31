@@ -368,6 +368,10 @@ calamine = { version = "0.40", default-features = false }
 sl_features = { git = "https://github.com/romixlab/spirit_level", tag = "v0.22.2", default-features = false }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
+# The XML of 3MF and COLLADA files, one element at a time (FILE-29); the version in the lock already
+quick-xml = { version = "0.42", default-features = false }
+# Writes the packages that tests read back (FILE-29); without its C and without its other ways of packing
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
 # The Python package (SCR-11): the binding, numpy's arrays, and columns through Arrow's C interface, pure Rust
 arrow-array = { version = "60.3", default-features = false }
 # Reads an Arrow file back in the tests of the exports (FILE-20)
@@ -556,6 +560,7 @@ sw_track_reads = { path = "crates/domain/sw_track_reads" }
 sw_session_host = { path = "crates/domain/sw_session_host" }
 sw_export = { path = "crates/domain/sw_export" }
 sw_export_programs = { path = "crates/domain/sw_export_programs" }
+sw_module_entries = { path = "crates/domain/sw_module_entries" }
 sw_modules = { path = "crates/domain/sw_modules" }
 sw_programs = { path = "crates/domain/sw_programs" }
 sw_readers = { path = "crates/domain/sw_readers" }
@@ -573,6 +578,7 @@ sw_clip = { path = "crates/domain/sw_clip" }
 sw_step_run = { path = "crates/domain/sw_step_run" }
 sw_steps = { path = "crates/domain/sw_steps" }
 sw_module_form = { path = "crates/ui/sw_module_form" }
+sw_module_menus = { path = "crates/ui/sw_module_menus" }
 sw_recipe_ui = { path = "crates/ui/sw_recipe_ui" }
 sw_step_ui = { path = "crates/ui/sw_step_ui" }
 sw_ogg = { path = "crates/domain/sw_ogg" }

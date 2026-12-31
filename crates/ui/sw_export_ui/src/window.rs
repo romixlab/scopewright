@@ -46,18 +46,19 @@ impl ExportWindow {
     /// The window that asks how `request` is exported; `None` for a request without a source.
     pub(crate) fn new(request: ExportRequest) -> Option<Self> {
         let source = request.sources.first()?;
-        let kind = match request.first {
-            _ if request.no_data.is_some() => Some(Kind::Picture),
-            First::Track => None,
-            First::Kind(kind) => Some(Kind::Data(kind)),
-            First::Picture => Some(Kind::Picture),
+        let (kind, wanted) = match &request.first {
+            _ if request.no_data.is_some() => (Some(Kind::Picture), None),
+            First::Track => (None, None),
+            First::Format(format) => (None, Some(format.clone())),
+            First::Kind(kind) => (Some(Kind::Data(*kind)), None),
+            First::Picture => (Some(Kind::Picture), None),
         };
         Some(Self {
             source: 0,
             kind,
             turned: None,
             span: SpanPick::new(&request.spans),
-            data: DataPart::new(source),
+            data: DataPart::new(source, wanted),
             picture: PicturePart::new(&request.picture),
             film: FilmPart::new(&request),
             request,
@@ -147,7 +148,10 @@ impl ExportWindow {
         if self.kind.is_none()
             && let Some(offers) = self.data.offers()
         {
-            self.kind = Some(kinds::of_track(offers));
+            self.kind = Some(match &self.request.first {
+                First::Format(format) => kinds::of_format(offers, format),
+                First::Track | First::Kind(_) | First::Picture => kinds::of_track(offers),
+            });
         }
         if self.data.offers().is_some()
             && let Some(Kind::Data(kind)) = self.kind
@@ -259,7 +263,7 @@ impl ExportWindow {
         if self.source != before
             && let Some(source) = self.request.sources.get(self.source)
         {
-            self.data = DataPart::new(source);
+            self.data = DataPart::new(source, None);
             self.turned = None;
             self.span.source_changed();
         }

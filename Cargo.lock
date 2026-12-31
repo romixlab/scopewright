@@ -7171,6 +7171,7 @@ dependencies = [
  "sw_log_ui",
  "sw_logic_ui",
  "sw_mcp",
+ "sw_module_menus",
  "sw_modules",
  "sw_net_items",
  "sw_net_ui",
@@ -8650,6 +8651,7 @@ dependencies = [
  "sw_logic",
  "sw_logic_commands",
  "sw_looks",
+ "sw_module_entries",
  "sw_modules",
  "sw_net",
  "sw_net_api",
@@ -8779,6 +8781,7 @@ dependencies = [
  "sw_layouts_api",
  "sw_library_api",
  "sw_mock_portwright",
+ "sw_module_entries",
  "sw_modules",
  "sw_net",
  "sw_net_api",
@@ -8929,6 +8932,7 @@ dependencies = [
  "sw_items",
  "sw_jobs",
  "sw_layouts_api",
+ "sw_module_entries",
  "sw_modules",
  "sw_paths",
  "sw_places",
@@ -8991,6 +8995,7 @@ dependencies = [
  "sw_commands",
  "sw_data",
  "sw_export_ui",
+ "sw_module_menus",
  "sw_modules",
  "sw_panels",
  "sw_paths",
@@ -9357,6 +9362,7 @@ dependencies = [
  "sw_dfu",
  "sw_fake_device",
  "sw_hub_testkit",
+ "sw_module_menus",
  "sw_panel_testkit",
  "sw_panels",
  "sw_session_host",
@@ -9374,6 +9380,7 @@ dependencies = [
  "ww_lifecycle",
  "ww_self",
  "ww_si",
+ "ww_version",
 ]
 
 [[package]]
@@ -10480,6 +10487,21 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_mesh"
+version = "0.37.0-beta.2"
+dependencies = [
+ "base64 0.23.1",
+ "exact_units",
+ "flate2",
+ "libm",
+ "quick-xml 0.42.0",
+ "serde",
+ "serde_json",
+ "tempfile",
+ "zip",
+]
+
+[[package]]
 name = "sw_mock_portwright"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -10493,6 +10515,27 @@ dependencies = [
  "ww_self",
  "ww_si",
  "ww_snapshots",
+ "ww_version",
+]
+
+[[package]]
+name = "sw_module_entries"
+version = "0.37.0-beta.2"
+dependencies = [
+ "eventfull_export_host",
+ "eventfull_module_api",
+ "eventfull_module_host",
+ "eventfull_pipeline_api",
+ "eventfull_reader_api",
+ "eventfull_step_api",
+ "sw_capture",
+ "sw_data_api",
+ "sw_export",
+ "sw_modules",
+ "sw_step_tries",
+ "ww_api",
+ "ww_si",
+ "ww_tape",
  "ww_version",
 ]
 
@@ -10511,6 +10554,26 @@ dependencies = [
  "ve_theme",
  "ww_json",
  "ww_self",
+]
+
+[[package]]
+name = "sw_module_menus"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "egui_kittest",
+ "eventfull_timeline",
+ "eventfull_view",
+ "sw_capture",
+ "sw_commands",
+ "sw_data_api",
+ "sw_export",
+ "sw_jobs",
+ "sw_module_entries",
+ "sw_panels",
+ "ve_basics",
+ "ve_theme",
+ "ww_tape",
 ]
 
 [[package]]
@@ -12192,6 +12255,7 @@ dependencies = [
  "sw_lane_filter",
  "sw_layouts",
  "sw_mcp",
+ "sw_module_menus",
  "sw_net",
  "sw_net_api",
  "sw_own_types_testkit",
