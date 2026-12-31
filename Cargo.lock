@@ -8413,6 +8413,7 @@ dependencies = [
  "serde_json",
  "sw_actors",
  "sw_actors_api",
+ "sw_address",
  "sw_adc",
  "sw_agent",
  "sw_api",
@@ -8533,6 +8534,7 @@ dependencies = [
  "serial2",
  "sw_actors",
  "sw_actors_api",
+ "sw_address",
  "sw_adc",
  "sw_agent",
  "sw_api",
@@ -9810,6 +9812,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "logweaver_marks",
  "sw_actors",
+ "sw_address",
  "sw_agent",
  "sw_api_types",
  "sw_areas",

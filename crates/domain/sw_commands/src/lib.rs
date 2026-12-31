@@ -55,6 +55,7 @@ mod held;
 #[cfg(not(target_arch = "wasm32"))]
 mod joining;
 mod lane_checks;
+mod lasting;
 mod layout_host;
 mod level_choice;
 mod library_host;
@@ -134,6 +135,7 @@ pub use fake_report_desk::FakeReportDesk;
 #[cfg(feature = "test-support")]
 pub use fake_videographer::FakeVideographer;
 pub use gate::{BINDINGS_MAX, Gate};
+pub use lasting::{LinkFor, PROJECT_LOOK_TASK};
 pub use memory::Limits;
 pub use notify::NoticeOf;
 pub use page_files::{PageFile, PageFiles};

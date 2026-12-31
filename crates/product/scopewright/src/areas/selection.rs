@@ -379,6 +379,12 @@ impl Areas {
                 self.copying = Some((selection.spot.window, offers::copied((around.commands, around.calls), area)));
                 None
             }
+            // off in the menu of an area
+            Choice::CopyLink | Choice::CopyLinkHere => {
+                let note = Note { title: "Link not copied", why: offers::NO_PLACE.to_owned() };
+                board::tell(around.ctx, selection.spot.window, note);
+                None
+            }
             Choice::RecordVideo => {
                 let at = self.voices.iter().position(|(id, _)| *id == selection.id);
                 let voice = at.map(|at| self.voices.swap_remove(at).1);
