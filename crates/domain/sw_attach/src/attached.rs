@@ -74,8 +74,19 @@ struct Entry {
 pub enum Decoded {
     /// One the app links or a script of the project, by its id.
     Named(MaxLen<String, 64>),
-    /// One made from a file of the project; it has no parameters and runs in the app, as no worker process has it.
-    Made(Arc<DecoderKind>),
+    /// One made from a file of the project; it has no parameters and runs in the app, as no worker process has it. Attached
+    /// again to the same sources, it takes the place of the one there.
+    Made(Made),
+}
+
+/// A decoder made from a file.
+#[derive(Clone)]
+pub struct Made {
+    /// The path of the file in the project.
+    pub file: String,
+    pub kind: Arc<DecoderKind>,
+    /// A digest of all it was made of: two with the same one decode the same.
+    pub digest: [u8; 8],
 }
 
 impl Decoded {
@@ -107,8 +118,8 @@ pub struct At<'a> {
     pub closed: &'a (dyn Fn() -> Option<&'static str> + Send + Sync),
 }
 
-/// The role under which the tracks of attachment `id` are sources.
-fn role(id: AttachmentId) -> String {
+/// The role under which the tracks of attachment `id` are sources, and the name of its jobs.
+pub(crate) fn role(id: AttachmentId) -> String {
     format!("decoder-{}", id.0)
 }
 
@@ -121,7 +132,7 @@ async fn kind_of(session: &dyn SessionHost, asked: &Asked, (script, halt): (Opti
     } else {
         match &asked.decoder {
             Decoded::Named(id) => sw_decode::decoder(id).ok_or(CallError::Api(SessionError::UnknownDecoder))?,
-            Decoded::Made(kind) => Arc::clone(kind),
+            Decoded::Made(made) => Arc::clone(&made.kind),
         }
     };
     if asked.params.as_ref().is_some_and(|params| kind.params().hash != params.type_hash) {
@@ -144,7 +155,16 @@ async fn try_out(decoders: &Decoders, session: &dyn SessionHost, recipe: Recipe)
     Ok(())
 }
 
-/// Attaches the decoder `asked` names in the session of `at` for `actor`.
+/// What tells the tracks of attachment `id` from those of others. One made from a file goes by the file and what it reads,
+/// so its lanes are the same ones after a new start, and what it left in a saved project is found again.
+fn name(id: AttachmentId, made: Option<&Made>, sources: &[Source]) -> String {
+    let read = |source: &Source| format!("{} {}", source.role, source.path);
+    let made_of = |made: &Made| format!("{} of {}", made.file, sources.iter().map(read).collect::<Vec<_>>().join(", "));
+    made.map_or_else(|| role(id), made_of)
+}
+
+/// Attaches the decoder `asked` names in the session of `at` for `actor`. One made from a file that is attached to the same
+/// sources already is changed to `asked` instead, and keeps its number.
 ///
 /// # Errors
 ///
@@ -154,16 +174,25 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
     let script = asked.decoder.id().and_then(|id| Script::of(at.texts, at.id, id)).map(Arc::new);
     let halt = Halt::default();
     let kind = kind_of(&**session, &asked, (script.as_ref(), &halt)).await?;
+    let sources: Vec<Source> = asked.inputs.iter().map(source).collect();
+    let made = match asked.decoder {
+        Decoded::Made(made) => Some(made),
+        Decoded::Named(_) => None,
+    };
     let id = AttachmentId(decoders.last.fetch_add(1, Ordering::Relaxed).wrapping_add(1));
-    let runs_in_app = script.is_some() || matches!(asked.decoder, Decoded::Made(_));
+    let runs_in_app = script.is_some() || made.is_some();
     let recipe = Recipe {
         kind: Arc::clone(&kind),
         params: asked.params.map(|params| params.bytes.into_inner()).unwrap_or_default(),
         host: Arc::clone(if runs_in_app { &decoders.scripts } else { &decoders.host }),
-        name: role(id),
+        name: name(id, made.as_ref(), &sources),
     };
     try_out(decoders, &**session, recipe.clone()).await?;
-    let sources: Vec<Source> = asked.inputs.iter().map(source).collect();
+    let again = made.as_ref().and_then(|made| change(&locked(&decoders.attached), session, (made, &sources)));
+    if let Some(attachment) = again {
+        session.note(ChangeKind::Sources);
+        return Ok(Attached { attachment, job: None });
+    }
     let live: Vec<Source> = asked.live.iter().map(source).collect();
     let held = Arc::clone(session);
     let checked = Arc::clone(&kind);
@@ -178,13 +207,14 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
     }
     let clock = Arc::clone(session.clock());
     let counts = Arc::new(Counts::new(Arc::new(move || Nanos::new(clock.now().raw()))));
-    let shared = Arc::new(Shared::new(Arc::clone(&kind), counts, halt));
+    let shared = Arc::new(Shared::new(Arc::clone(&kind), made.as_ref(), (counts, halt)));
     let plan = Plan {
         id,
         recipe,
         sources,
         actor,
         script,
+        made,
         shared,
         listed: Arc::downgrade(decoders),
     };
@@ -196,6 +226,15 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
     })
     .await?;
     begin((decoders, &at), following, first.or(Err(too_many(JOBS_MAX)))?)
+}
+
+/// Changes the decoder among `attached` that is made from the file of `made` and reads `sources` in `session` to `made`; its
+/// number, `None` when there is none.
+fn change(attached: &[Entry], session: &Arc<dyn SessionHost>, (made, sources): (&Made, &[Source])) -> Option<AttachmentId> {
+    let is_it = |entry: &&Entry| is_of(entry, session) && entry.sources == sources && entry.shared.is_made_of(&made.file);
+    let entry = attached.iter().find(is_it)?;
+    entry.shared.remake(made);
+    Some(entry.id)
 }
 
 /// Attaches the decoder `id`, with its initial parameters, to the track `label` read from `file` in the session of `at`,
@@ -238,16 +277,6 @@ impl Decoders {
         attached.len() < ATTACHMENTS_MAX
     }
 
-    /// Whether the decoder `id` is attached to `of` in `session`.
-    #[must_use]
-    pub fn is_attached(&self, session: &Arc<dyn SessionHost>, id: &str, of: &SourceRefOwned) -> bool {
-        let of = [source(of)];
-        let attached = locked(&self.attached);
-        attached
-            .iter()
-            .any(|entry| is_of(entry, session) && entry.shared.kind().about.id == id && entry.sources == of)
-    }
-
     /// Notes that `script` of `session` got another text, was run for the first time or is gone: a decoder attached that
     /// is written as it starts over with the new text, waits for a first Run, or is detached.
     pub fn text_changed(&self, session: &Arc<dyn SessionHost>, script: ScriptId) {
@@ -255,6 +284,17 @@ impl Decoders {
         for entry in attached.iter().filter(|entry| entry.script == Some(script) && is_of(entry, session)) {
             entry.shared.halt.ask(Why::Changed);
         }
+    }
+
+    /// Lists `entry` of `session`. When another call attached the same decoder `made` from a file meanwhile, that one is
+    /// changed instead: its number.
+    fn list(&self, session: &Arc<dyn SessionHost>, entry: Entry, made: Option<&Made>) -> Option<AttachmentId> {
+        let mut attached = locked(&self.attached);
+        let there = made.and_then(|made| change(&attached, session, (made, &entry.sources)));
+        if there.is_none() {
+            attached.push(entry);
+        }
+        there
     }
 
     /// Takes the attachment `id`, whose task ends by itself, out of those attached.
@@ -287,7 +327,13 @@ fn begin((decoders, at): (&Decoders, &At<'_>), following: Following, first: Opti
         ended,
     };
     // listed before the task starts: a script removed meanwhile takes its entry out
-    locked(&decoders.attached).push(entry);
+    if let Some(attachment) = decoders.list(session, entry, plan.made.as_ref()) {
+        if let Some(job) = job {
+            session.work().jobs().end(job, Ended::Cancelled);
+        }
+        session.note(ChangeKind::Jobs);
+        return Ok(Attached { attachment, job: None });
+    }
     if plan.script.as_ref().is_some_and(|script| !script.is_current()) {
         // its text changed before the entry was there to be told
         plan.shared.halt.ask(Why::Changed);

@@ -14,7 +14,7 @@ use sw_capture_api::{RecordOntoOwned, RecordSpecOwned};
 use sw_decode::OUTPUT_DIMENSION;
 use sw_fake_can_bus::FakeCanBus;
 use sw_items::can::{CanMessageOwned, SignalQuantityOwned, SignalStateOwned};
-use sw_session_api::{Can as _, Session as _, SessionError};
+use sw_session_api::{Attached, Can as _, JobId, Jobs as _, Session as _, SessionError, SourceKind, Sources as _};
 use wire_weaver::call::CallError;
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
 use ww_can_bus::{BusError, CanId, Direction, FrameKind, FrameOwned, Phase, ProtocolError};
@@ -165,6 +165,96 @@ async fn the_frames_of_a_bus_become_the_signals_of_a_dbc_file() {
     // the same value ends the gap and is no new item
     let seen = signalled(&bench, wanted[wanted.len() - 1]).await;
     assert_eq!(seen, wanted, "the frame of no message is left out, and the lost ones leave the values unknown");
+}
+
+/// `file` attached to the first bus with `lanes`.
+async fn attached(bench: &Bench, file: &str, lanes: &[&str]) -> Attached {
+    let lanes: Vec<_> = lanes.iter().map(|lane| MaxLen::new((*lane).to_owned()).expect("short")).collect();
+    let lanes = MaxLen::new(lanes).expect("a few");
+    let session = bench.served.session();
+    session
+        .can()
+        .attach_dbc(&Bench::person(), of_nb0("can[0].rx"), path(file), lanes)
+        .await
+        .expect("it attaches")
+}
+
+/// The outputs of the decoders attached, each with the role of its attachment.
+async fn outputs(bench: &Bench) -> Vec<(String, String)> {
+    let listed = bench.served.session().sources().list(&Bench::person()).await.expect("listed").into_inner();
+    let decoded = listed.into_iter().filter(|info| info.kind == SourceKind::Decoded);
+    decoded
+        .map(|info| (info.source.role.0.as_str().to_owned(), info.source.path.as_str().to_owned()))
+        .collect()
+}
+
+/// The ids of the jobs listed.
+async fn jobs_listed(bench: &Bench) -> Vec<JobId> {
+    let jobs = bench.served.session().jobs().list(&Bench::person()).await.expect("listed").into_inner();
+    jobs.into_iter().map(|job| job.id).collect()
+}
+
+/// The signals once they are `wanted`, with the paused clock let on; those there are when they never are.
+async fn settled(bench: &Bench, wanted: &[&str]) -> Vec<String> {
+    for _ in 0..TURNS_MAX {
+        if signals(bench) == wanted {
+            break;
+        }
+        tokio::time::advance(Duration::from_millis(50)).await;
+        tokio::task::yield_now().await;
+    }
+    signals(bench)
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_dbc_file_attached_again_changes_the_decoder_there() {
+    let (bench, device) = on_bus();
+    put(&bench, &Bench::person(), ENGINE, DBC).await;
+    let spec = RecordSpecOwned {
+        sources: Some(sources("nb0", &["can[0].rx"])),
+        onto: RecordOntoOwned::Gathering,
+    };
+    let tape = record(&bench, spec).await.expect("the bus records");
+    device.buses()[0].receive(Second::milli(1_u16), engine(3_200, 60, 1));
+    recorded(&bench, tape, 1).await;
+    let message = "messages at 0 ms: Engine: Speed=800 rpm, Coolant=20 degC, State=Cranking";
+    let speed = "Engine.Speed at 0 ms: 800 rev/min";
+    let state = "Engine.State at 0 ms: Cranking";
+
+    let first = attached(&bench, ENGINE, &["Engine.Speed"]).await.attachment;
+    assert_eq!(settled(&bench, &[message, speed]).await, [message, speed]);
+    let role = format!("decoder-{}", first.0);
+    let named = |outputs: &[&str]| outputs.iter().map(|output| (role.clone(), (*output).to_owned())).collect::<Vec<_>>();
+
+    let again = attached(&bench, ENGINE, &["Engine.State"]).await;
+    assert_eq!((again.attachment, again.job), (first, None), "the decoder there takes the lanes");
+    assert_eq!(
+        settled(&bench, &[message, state]).await,
+        [message, state],
+        "each once, and the lane left out is gone"
+    );
+    assert_eq!(outputs(&bench).await, named(&["messages", "Engine.State"]));
+
+    let jobs = jobs_listed(&bench).await;
+    assert_eq!(attached(&bench, ENGINE, &["Engine.State"]).await.attachment, first);
+    tokio::time::advance(Duration::from_secs(1)).await;
+    assert_eq!(settled(&bench, &[message, state]).await, [message, state]);
+    assert_eq!(jobs_listed(&bench).await, jobs, "the same again decodes nothing anew");
+    assert_eq!(device.buses()[0].changes_asked(), 0);
+}
+
+#[tokio::test(start_paused = true)]
+async fn another_file_of_the_same_name_is_a_decoder_of_its_own() {
+    let (bench, _) = on_bus();
+    let other = "files/other/engine.dbc";
+    for file in [ENGINE, other] {
+        put(&bench, &Bench::person(), file, DBC).await;
+    }
+    let first = attached(&bench, ENGINE, &[]).await.attachment;
+    let second = attached(&bench, other, &[]).await.attachment;
+    assert_ne!(first, second);
+    assert_eq!(attached(&bench, ENGINE, &["Engine.Speed"]).await.attachment, first);
+    assert_eq!(outputs(&bench).await.len(), 3, "messages of both, a lane of the first");
 }
 
 #[tokio::test(start_paused = true)]

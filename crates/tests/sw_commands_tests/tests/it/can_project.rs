@@ -1,7 +1,7 @@
 //! A project that keeps the signals of its CAN bus shows them by themselves as the bus is recorded (CAN-6): after a new
 //! start and on another PC, but not once the person took them away. Nothing is sent on the way.
 
-use crate::data_files::put;
+use crate::data_files::{part, put};
 use crate::project::at;
 use crate::record::{TURNS_MAX, record, recorded, sources};
 use crate::{Bench, WALL_ZERO};
@@ -9,6 +9,7 @@ use std::path::Path;
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Scopewright as _;
+use sw_api::sw_data_api::{Data as _, NewPartOwned};
 use sw_api_types::TapeRun;
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture_api::{Capture as _, RecordOntoOwned, RecordSpecOwned};
@@ -16,7 +17,7 @@ use sw_commands::Limits;
 use sw_decode::OUTPUT_DIMENSION;
 use sw_fake_can_bus::FakeCanBus;
 use sw_items::can::CanMessageOwned;
-use sw_session_api::{AttachmentId, Project as _, Session as _, SourceKind, Sources as _};
+use sw_session_api::{AttachmentId, JobStateOwned, Jobs as _, Project as _, Session as _, SourceKind, Sources as _};
 use ww_api::prelude::{DeserializeShrinkWrapOwned as _, MaxLen};
 use ww_can_bus::{CanId, FrameKind, FrameOwned};
 use ww_si::Second;
@@ -134,6 +135,38 @@ async fn decoded(bench: &Bench) -> Vec<String> {
     panic!("no message was decoded");
 }
 
+/// How many messages the timeline shows of the runs that ended, those of an earlier start too.
+fn messages_shown(bench: &Bench) -> u64 {
+    let captures = bench.commands.captures();
+    let store = captures.store();
+    let state = store.project().state();
+    let mut shown = 0;
+    for run in sw_capture::runs_on_timeline(store, &state) {
+        let described = store.described(run).expect("the run reads");
+        let mut outputs = described.tracks.values();
+        let made = outputs.find(|def| def.dimensions.iter().any(|name| name.name == OUTPUT_DIMENSION && name.value == SIGNALS[0]));
+        let Some(track) = made.map(track_def_id) else { continue };
+        let held = store.read_run(run).expect("the run ended");
+        shown += held.chain_of(track).event_reads(track).expect("the track reads").len();
+    }
+    shown
+}
+
+/// Lets the paused clock on until `count` decodings or more were listed and all ended.
+async fn decodings_end(bench: &Bench, count: usize) {
+    let session = bench.served.session();
+    for _ in 0..TURNS_MAX {
+        let mut jobs = session.jobs().list(&Bench::person()).await.expect("listed").into_inner();
+        jobs.retain(|job| job.phase.as_str().starts_with("decoder-"));
+        if jobs.len() >= count && jobs.iter().all(|job| job.state != JobStateOwned::Running) {
+            return;
+        }
+        tokio::time::advance(Duration::from_millis(50)).await;
+        tokio::task::yield_now().await;
+    }
+    panic!("the decodings go on");
+}
+
 /// Nothing was sent on a bus of `device`, and none was changed.
 fn assert_untouched(device: &FakeCanBus) {
     for bus in device.buses() {
@@ -197,6 +230,51 @@ async fn the_signals_come_back_after_a_new_start_and_on_another_pc() {
     opened_and_recorded(&again, &file).await;
     drop(again);
     opened_and_recorded(&other, &taken).await;
+}
+
+#[tokio::test(start_paused = true)]
+async fn signals_saved_with_the_project_are_not_there_twice_after_a_new_start() {
+    let (bench, device) = with_bus_file(Some(DBC)).await;
+    let tape = records(&bench, FRAMES).await;
+    receive(&device);
+    recorded(&bench, tape, 1).await;
+    assert_eq!(decoded(&bench).await, ["Engine 800"]);
+    bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
+    decodings_end(&bench, 1).await;
+    let file = bench.root.path().join("engine.wwt");
+    bench.served.session().project().save_as(&Bench::person(), at(&file)).await.expect("saved");
+    let root = ended(bench);
+
+    let again = Bench::on_files_again(root, [7; 16], WALL_ZERO, Limits::default());
+    again.served.session().open(&Bench::person(), at(&file)).await.expect("it opens");
+    assert_eq!(messages_shown(&again), 1, "saved with the project");
+    let device = adapter(&again);
+    let tape = records(&again, FRAMES).await;
+    receive(&device);
+    recorded(&again, tape, 1).await;
+    again.served.capture().stop(&Bench::person(), None).await.expect("it records");
+    decodings_end(&again, 2).await;
+    assert_eq!(messages_shown(&again), 2, "one of each recording");
+    assert_untouched(&device);
+}
+
+#[tokio::test(start_paused = true)]
+async fn the_next_recording_shows_the_lanes_the_bus_file_names_then() {
+    let (bench, device) = with_bus_file(Some(DBC)).await;
+    records(&bench, FRAMES).await;
+    let before = attached(&bench).await;
+    bench.served.capture().stop(&Bench::person(), None).await.expect("it records");
+    let text = BUS_TEXT.replace(r#"["Engine.Speed"]"#, "[]");
+    let changed = NewPartOwned { replace: true, ..part(BUS, 0, &text, true) };
+    bench
+        .served
+        .data()
+        .put_file(&Bench::person(), changed)
+        .await
+        .expect("it takes the place of the other");
+    records(&bench, FRAMES).await;
+    assert_eq!(attached(&bench).await, before[..1], "the same decoder without the lane");
+    assert_untouched(&device);
 }
 
 #[tokio::test(start_paused = true)]

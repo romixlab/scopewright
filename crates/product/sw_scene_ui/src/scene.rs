@@ -15,6 +15,7 @@ use sw_api::sw_api_types::{SessionId, TileNumber, WidgetRefOwned};
 use sw_api::sw_items::area_note::AreaNoteOwned;
 use sw_commands::{Commands, DeskKey, Order, Terminal, TileHere, TileSeen, TilesTold};
 use sw_layouts::tiles::Tiles;
+use sw_panels::Closing;
 use sw_panels::tile::{Is, Told, give_numbers, held, tiles_told};
 use ve_app::prelude::Widget;
 use ve_app::{Grid, Open, Shell, TileKey};
@@ -251,6 +252,18 @@ pub fn showing(ctx: &Context, widget: &WidgetRefOwned) -> Option<(usize, Option<
         let shown = tiles.find(|tile| scene.names.widget(tile.key) == Some(widget));
         shown.map(|tile| (tile.held, tile.agent())).or_else(|| Some((scene.names.opening(widget)?, None)))
     })
+}
+
+/// The widget of the layout that `closing` is, by its own tile: of several of its kind on one source, that one. `None` when
+/// the layout does not have it, or has only one that another tile shows.
+pub fn closing(ctx: &Context, closing: &Closing) -> Option<WidgetRefOwned> {
+    let own = Across::of(ctx).with(|scene: &mut Scene| {
+        let mut tiles = scene.windows.iter().flat_map(|window| &window.tiles);
+        let tile = tiles.find(|tile| tile.held == closing.held());
+        let shown = tile.and_then(|tile| scene.names.widget(tile.key));
+        shown.or_else(|| scene.names.opening_at(closing.held())).cloned()
+    });
+    own.or_else(|| showing(ctx, &closing.widget).is_none().then(|| closing.widget.clone()))
 }
 
 /// The tiles of `order` as the shell of its window takes them.

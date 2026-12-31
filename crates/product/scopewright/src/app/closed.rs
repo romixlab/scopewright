@@ -9,9 +9,8 @@ use eframe::egui::{Context, ViewportCommand, ViewportId};
 use std::sync::Arc;
 use sw_agent::{KeptTile, Seat, TileId, Working};
 use sw_agent_ui::{AgentWidget, EndAnswer, EndQuestion, tile_of};
-use sw_api::sw_api_types::SessionId;
+use sw_api::sw_api_types::{SessionId, WidgetRefOwned};
 use sw_api::sw_layouts_api::WidgetPlace;
-use sw_panels::Closing;
 use ve_app::prelude::Widget;
 
 use super::App;
@@ -25,7 +24,7 @@ pub(super) struct Ending {
     /// The tiles of the agents.
     tiles: Vec<TileId>,
     /// What those that asked for it are in the layout.
-    closings: Vec<Closing>,
+    closings: Vec<WidgetRefOwned>,
 }
 
 /// Tells the widgets whose tiles close, on the thread of the window that holds them.
@@ -61,13 +60,14 @@ impl App {
                 }
             }
             if !free.is_empty() {
-                let goes = free.clone();
-                self.close_tiles(Arc::new(move |widget| goes.iter().any(|closing| closing.is(widget))));
-                self.forget(free);
+                let named = free.iter().filter_map(|closing| scene::closing(ctx, closing)).collect();
+                self.close_tiles(Arc::new(move |widget| free.iter().any(|closing| closing.is(widget))));
+                self.forget(named);
             }
             let of_held = working.into_iter().filter(|agent| held.iter().any(|(tile, _)| agent.seat.tile == *tile));
             if let Some(question) = EndQuestion::new(of_held.collect()) {
-                let (tiles, closings) = held.into_iter().unzip();
+                let closings = held.iter().filter_map(|(_, closing)| scene::closing(ctx, closing)).collect();
+                let tiles = held.into_iter().map(|(tile, _)| tile).collect();
                 self.ask_first(ctx, Ending { question, tiles, closings });
             }
         }
@@ -172,9 +172,9 @@ impl App {
     }
 
     /// Takes the widgets `closed` out of the layout.
-    fn forget(&mut self, closed: Vec<Closing>) {
-        for closing in closed {
-            if let Err(full) = self.opener.close(closing) {
+    fn forget(&mut self, closed: Vec<WidgetRefOwned>) {
+        for widget in closed {
+            if let Err(full) = self.opener.close(widget) {
                 self.warn(format!("The layout still holds a widget removed: {full}"));
             }
         }

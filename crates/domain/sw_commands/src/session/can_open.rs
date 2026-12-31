@@ -4,7 +4,7 @@
 //! the run that records had no track of it before: a decoder the person detaches stays away until the next recording, also
 //! when the bus or another source stops and joins the same run again. Nothing here sends on a bus or changes one.
 
-use super::sources::{attach_in, host_of};
+use super::sources::attach_in;
 use super::{Reply, dbc};
 use crate::process::Process;
 use crate::state::Session;
@@ -77,7 +77,7 @@ fn bus_of(path: &str) -> Option<&str> {
 }
 
 /// Attaches the signals that the project of `session` keeps for `bus`, whose frames are the source `frames`; nothing when it
-/// keeps none, or when they are attached already.
+/// keeps none. Signals of the same file that are attached already become those that the project keeps.
 ///
 /// # Errors
 ///
@@ -93,11 +93,8 @@ async fn attach(
         return Ok(());
     };
     let path = DataPathOwned(MaxLen::new(file.clone()).map_err(|_long| format!("{at} names a path that is too long"))?);
-    let kind = dbc::made(session, &path, lanes).await.map_err(|error| format!("{file}: {}", why(&error)))?;
-    if process.decoders.is_attached(&host_of(session), &kind.about.id, frames) {
-        return Ok(());
-    }
-    let attached: Reply<_> = attach_in(process, cx, (Decoded::Made(Arc::new(kind)), None), vec![frames.clone()]).await;
+    let made = dbc::made(session, &path, lanes).await.map_err(|error| format!("{file}: {}", why(&error)))?;
+    let attached: Reply<_> = attach_in(process, cx, (Decoded::Made(made), None), vec![frames.clone()]).await;
     attached.map(drop).map_err(|error| format!("{file}: {}", why(&error)))
 }
 

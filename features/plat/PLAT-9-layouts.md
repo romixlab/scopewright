@@ -48,7 +48,8 @@ files with their widgets, saved, loaded, exported and imported through the `layo
   Tests: `scopewright/tests/it/windows.rs`, `desks.rs`.
 - Done: a widget whose source is in a form no longer read opens without one and the rest of the layout opens as saved
   (`sw_layouts::readable`). A widget can remove itself: its tile and the layout's entry go
-  (`sw_panels/src/closing.rs`, `scopewright/src/app/closed.rs`). Test: `scopewright/tests/it/project_layout.rs`.
+  (`sw_panels/src/closing.rs`, `scopewright/src/app/closed.rs`). Of two alike, the one that asked goes. Tests:
+  `scopewright/tests/it/project_layout.rs`, `tiles.rs`.
 - Done: `layouts.tiles.get` lists each window's splits, tabs and tiles with their shares and sizes. `arrange` does several
   steps as one change of the screen or none: move, set shares, bring to the front, enlarge and put back, pop out. `undo`
   puts the tiles back. The decisions are in `sw_tiling` on the values of `sw_layouts::tiles`; the app tells

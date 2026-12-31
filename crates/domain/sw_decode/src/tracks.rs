@@ -1,10 +1,10 @@
 //! Which tracks of a run a decoder reads, and what its own are called.
 
 use crate::pass::DecodeError;
-use eventfull_core::ItemsOwned;
+use eventfull_core::{FactRef, ItemsOwned, ProjectState};
 use sw_capture::eventfull_store::TrackSnapshot;
 use sw_capture::eventfull_store::describe::track_def_id;
-use sw_capture::{Captures, DEVICE_DIMENSION, RunId, TrackId};
+use sw_capture::{Captures, DEVICE_DIMENSION, RunId, TrackId, runs_on_timeline};
 use sw_decode_api::{ItemType, Port};
 use sw_items::can::{CAN_BUS_DIMENSION, CAN_LABEL};
 use sw_items::i2c::{BUS_DIMENSION, I2C_LABEL};
@@ -13,7 +13,8 @@ use ww_si::Count;
 use ww_si::units::Item;
 use ww_tape::TrackDefOwned;
 
-/// The dimension of a decoder's tracks that names the attachment: `decoder-1`.
+/// The dimension of a decoder's tracks that tells them from another's: the attachment, `decoder-1`, or for a decoder made
+/// from a file that one and what it reads, `files/can/engine.dbc of nb0 can[0].rx`.
 pub const DECODER_DIMENSION: &str = "decoder";
 
 /// The dimension of a decoder's tracks that names the output: `messages`.
@@ -55,6 +56,39 @@ pub fn find_inputs(captures: &Captures, run: RunId, (ports, sources): (&[Port], 
 /// [DecodeError::Store] when the run does not read.
 pub fn sources_of(captures: &Captures, run: RunId) -> Result<Vec<Source>, DecodeError> {
     Ok(captures.store().described(run)?.tracks.values().filter_map(source_of).collect())
+}
+
+/// The runs on the timeline of `captures` that a decoder called `label` wrote as `name` ([Recipe::name](crate::Recipe)); none
+/// of a compared project, and none that something else made of them.
+///
+/// # Errors
+///
+/// [DecodeError::Store] when a run does not read.
+pub fn runs_of(captures: &Captures, (label, name): (&str, &str)) -> Result<Vec<RunId>, DecodeError> {
+    let store = captures.store();
+    let state = store.project().state();
+    let mut found = Vec::new();
+    for run in runs_on_timeline(store, &state).filter(|run| !is_compared(&state, *run)) {
+        let described = store.described(run)?;
+        if described.tracks.values().any(|def| is_output_of(def, (label, name))) {
+            found.push(run);
+        }
+    }
+    Ok(found)
+}
+
+/// Whether `run` came with a project that is compared with this one.
+fn is_compared(state: &ProjectState, run: RunId) -> bool {
+    let all = FactRef { run, ordinal: 0 }..=FactRef { run, ordinal: u64::MAX };
+    state.puts.range(all).any(|(_, put)| put.from.is_some())
+}
+
+/// Whether `def` is as a decoder writes it: what is made of its track has more dimensions.
+fn is_output_of(def: &TrackDefOwned, (label, name): (&str, &str)) -> bool {
+    let [decoder, output] = def.dimensions.as_slice() else {
+        return false;
+    };
+    def.label == label && decoder.name == DECODER_DIMENSION && decoder.value == name && output.name == OUTPUT_DIMENSION
 }
 
 /// How many items `tracks` of `run` hold while the run is still written; `None` once it closed, and changes no more.

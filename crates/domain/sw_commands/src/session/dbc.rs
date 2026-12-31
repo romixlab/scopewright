@@ -2,8 +2,10 @@
 
 use super::Reply;
 use crate::state::Session;
+use std::hash::{DefaultHasher, Hash as _, Hasher as _};
 use std::sync::Arc;
 use sw_api_types::DataPathOwned;
+use sw_attach::Made;
 use sw_data_api::{DataError, PathError};
 use sw_dbc::{Database, FILE_MAX, Problem, lane_name};
 use sw_decode::{DecodeFile, DecoderKind};
@@ -70,12 +72,22 @@ pub(super) async fn read(session: &Arc<Session>, path: &DataPathOwned, (max, too
 /// # Errors
 ///
 /// As [file] and [decoder].
-pub(super) async fn made(session: &Arc<Session>, path: &DataPathOwned, lanes: Vec<String>) -> Reply<DecoderKind> {
+pub(super) async fn made(session: &Arc<Session>, path: &DataPathOwned, mut lanes: Vec<String>) -> Reply<Made> {
     let bytes = file(session, path).await?;
     let path = path.clone();
     let make = move || {
+        // the same lanes in another order make the same decoder
+        lanes.sort_unstable();
+        lanes.dedup();
+        let mut hasher = DefaultHasher::new();
+        (path.0.as_str(), &bytes, &lanes).hash(&mut hasher);
         let lanes: Vec<&str> = lanes.iter().map(String::as_str).collect();
-        decoder(&path, &bytes, &lanes)
+        let kind = Arc::new(decoder(&path, &bytes, &lanes)?);
+        Ok(Made {
+            file: path.0.as_str().to_owned(),
+            kind,
+            digest: hasher.finish().to_ne_bytes(),
+        })
     };
     blocking(&*Arc::clone(&session.tasks), TASK, make).await?
 }

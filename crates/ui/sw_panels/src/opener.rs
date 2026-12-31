@@ -4,7 +4,7 @@
 
 use crate::changes::Changes;
 use crate::tile::held;
-use crate::{Api, Closing, Failed, Started, following, widget_kind};
+use crate::{Api, Failed, Started, following, widget_kind};
 use egui::Context;
 use serde_json::Value;
 use sw_api::sw_api_types::{RunId, SessionId, WidgetRefOwned, WidgetSourceOwned};
@@ -70,17 +70,17 @@ impl Opener {
         }
     }
 
-    /// Closes `closing` in the layout, if the layout has it: a widget opened from a menu or a saved arrangement is a tile
+    /// Closes `widget` in the layout, if the layout has it: a widget opened from a menu or a saved arrangement is a tile
     /// alone.
     ///
     /// # Errors
     ///
     /// [Full] while too many close.
-    pub fn close(&mut self, closing: Closing) -> Result<(), Full> {
+    pub fn close(&mut self, widget: WidgetRefOwned) -> Result<(), Full> {
         let api = &self.api;
         self.closing.start(|| {
             api.run(Spec::command("layouts.close_widget"), move |root, cx| {
-                let widget = closing.widget.clone();
+                let widget = widget.clone();
                 async move {
                     match root.layouts().close_widget(&cx, widget).await {
                         Ok(()) | Err(CallError::Api(LayoutError::UnknownWidget)) => Ok(()),

@@ -23,6 +23,9 @@ use crate::ui::{Settled, app_on};
 
 type App = Harness<'static, Settled>;
 
+/// Most frames until the layout forgot a widget that was removed.
+const FORGOTTEN_MAX: usize = 200;
+
 fn agent() -> CallContext {
     CallContext::local().with_connection(ConnectionId(1))
 }
@@ -248,4 +251,47 @@ fn a_tile_closed_by_a_command_is_gone_as_it_answers() {
     let numbers: Vec<TileNumber> = listed.iter().map(|info| info.tile).collect();
     assert!(!numbers.contains(&tile) && numbers.contains(&twin), "{numbers:?}");
     assert!(is_drawn(&h, "pw0"), "the other one stays");
+}
+
+#[test]
+fn of_two_tiles_alike_the_one_that_asks_closes_and_the_layout_forgets_that_one() {
+    for asks in [0, 1] {
+        let (session, mut h) = app();
+        let lanes = timeline(&tiles(&mut h, &session));
+        let two = [30, 30].map(|share| open(&mut h, &session, "pw0", Some((WidgetPlace::Beside, lanes, share))));
+        let [(asking, _), (staying, kept)] = if asks == 0 {
+            two
+        } else {
+            let [first, second] = two;
+            [second, first]
+        };
+        {
+            let ctx = h.ctx.clone();
+            let (key, _) = sw_scene_ui::scene::tile(&ctx, asking).expect("it is open");
+            let shell = h.state().app().shell();
+            let tile = shell.open_widgets().find(|open| open.tile == key).expect("in the main window");
+            // a widget knows its kind and source, not which of the two it is
+            let named = WidgetRefOwned { instance: 0, ..kept.clone() };
+            sw_panels::ask_to_close(&ctx, tile.widget, named);
+        }
+        until(&mut h, "one tile left", |h| h.query_all_by_label(&body("pw0")).count() == 1);
+        let layouts = session.served().layouts();
+        let cx = agent();
+        let mut listed = Vec::new();
+        for _ in 0..FORGOTTEN_MAX {
+            listed = while_drawn(&mut h, layouts.widgets(&cx)).expect("readable").into_inner();
+            listed.retain(|widget| widget.kind == kept.kind && widget.source == kept.source);
+            if listed.len() < 2 {
+                break;
+            }
+            h.step();
+        }
+        assert_eq!(listed, [kept.clone()], "the layout keeps the other one");
+        // a second close by the layout's command would take it now
+        h.run_steps(10);
+        let left = tiles(&mut h, &session);
+        let shown = left.iter().find(|place| place.tile == staying).expect("the other one stays");
+        assert_eq!(shown.widget.as_ref(), Some(&kept));
+        assert!(left.iter().all(|place| place.tile != asking), "{left:?}");
+    }
 }
