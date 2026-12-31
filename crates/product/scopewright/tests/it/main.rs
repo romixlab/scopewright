@@ -26,6 +26,7 @@ mod data_import;
 mod data_outside;
 mod dated;
 mod dbc;
+mod demo_arm;
 mod demo_loop;
 mod demo_tiles;
 mod demo_tour;

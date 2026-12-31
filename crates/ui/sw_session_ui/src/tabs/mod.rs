@@ -15,7 +15,7 @@ mod model;
 
 use model::{Command, Done, Listed};
 use sw_api::sw_api_types::SessionId;
-use sw_api::sw_session_api::{COMPARED_MAX, SESSION_NAME_MAX, SessionInfoOwned};
+use sw_api::sw_session_api::{COMPARED_MAX, DemoKind, SESSION_NAME_MAX, SessionInfoOwned};
 use sw_panels::{Api, Changes, Failed};
 use sw_settings::SimilarOpens;
 use ve_basics::calls::Feed;
@@ -398,9 +398,9 @@ impl ProjectTabs {
         self.send(Command::New);
     }
 
-    /// Opens the demo in a new, untitled session, each scene a tape, and focuses it (PLAT-60).
-    pub fn open_demo(&mut self) {
-        self.send(Command::Demo);
+    /// Opens the demo `which` in a new, untitled session and focuses it (PLAT-60).
+    pub fn open_demo(&mut self, which: DemoKind) {
+        self.send(Command::Demo(which));
     }
 
     fn send(&mut self, command: Command) {

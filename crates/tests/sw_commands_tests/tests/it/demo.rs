@@ -14,7 +14,7 @@ use sw_capture_api::{RecordOntoOwned, RecordSpecOwned};
 use sw_devices_api::Hub as _;
 use sw_fake_device::FakePortwright;
 use sw_layouts_api::Layouts as _;
-use sw_session_api::{JobStateOwned, Jobs as _, Project as _, Session as _, Tapes as _};
+use sw_session_api::{DemoKind, JobStateOwned, Jobs as _, Project as _, Session as _, Tapes as _};
 
 #[tokio::test(start_paused = true)]
 async fn the_demo_opens_every_scene_as_a_tape_with_its_analyses() {
@@ -25,7 +25,7 @@ async fn the_demo_opens_every_scene_as_a_tape_with_its_analyses() {
     let person = Bench::person();
     let left = session.current(&person).await.expect("readable").id;
 
-    let id = session.demo(&person).await.expect("the demo opens");
+    let id = session.demo(&person, None).await.expect("the demo opens");
     assert_ne!(id, left, "a new session");
     assert_eq!(session.current(&person).await.expect("readable").id, id, "the caller is bound to it");
     let open: Vec<_> = session.list(&person).await.expect("readable").iter().map(|info| info.id).collect();
@@ -94,7 +94,7 @@ async fn the_demo_comes_to_the_front_with_every_scene_written() {
     bench.commands.set_snapshots(&SNAPSHOTS);
     assert!(tasks.commands.set(bench.commands.clone()).is_ok(), "set once");
     let left = bench.commands.focused();
-    let demo = bench.served.session().demo(&Bench::person()).await.expect("the demo opens");
+    let demo = bench.served.session().demo(&Bench::person(), None).await.expect("the demo opens");
     assert_eq!(
         *tasks.in_front.lock().expect("not poisoned"),
         [left],
@@ -109,7 +109,7 @@ async fn a_process_without_the_xy_view_opens_the_demo_without_it() {
     let bench = Bench::new();
     bench.commands.set_snapshots(&SNAPSHOTS);
     let person = Bench::person();
-    bench.served.session().demo(&person).await.expect("the demo opens");
+    bench.served.session().demo(&person, None).await.expect("the demo opens");
     let tapes = bench.served.session().tapes().list(&person).await.expect("readable");
     assert_eq!(tapes.len(), sw_demo::Take::ALL.len(), "every scene");
     let widgets = bench.served.layouts().widgets(&person).await.expect("readable").into_inner();
@@ -123,7 +123,7 @@ async fn the_demo_closed_leaves_an_untitled_project() {
     bench.commands.set_snapshots(&SNAPSHOTS);
     let person = Bench::person();
     let session = bench.served.session();
-    session.demo(&person).await.expect("the demo opens");
+    session.demo(&person, None).await.expect("the demo opens");
     session.project().discard_and_close(&person).await.expect("closed");
     let names: Vec<_> = session
         .list(&person)
@@ -171,7 +171,7 @@ async fn the_persons_demo_has_a_dongle_that_goes_with_it() {
     let person = Bench::person();
     assert_eq!(products(&bench).await, ["portwright"], "none before the click");
 
-    bench.served.session().demo(&person).await.expect("the demo opens");
+    bench.served.session().demo(&person, None).await.expect("the demo opens");
     bench.agent_to_front().await;
     assert_eq!(products(&bench).await, [sw_demo_dongle::PRODUCT, "portwright"]);
     assert!(
@@ -192,7 +192,7 @@ async fn the_persons_demo_has_a_dongle_that_goes_with_it() {
 #[tokio::test]
 async fn the_dongle_records_as_time_passes() {
     let bench = with_dongle();
-    bench.served.session().demo(&Bench::person()).await.expect("the demo opens");
+    bench.served.session().demo(&Bench::person(), None).await.expect("the demo opens");
     let spec = RecordSpecOwned {
         sources: Some(sources("demo0", &["meter.reading"])),
         onto: RecordOntoOwned::Gathering,
@@ -222,8 +222,8 @@ async fn two_demos_share_the_dongle_until_the_last_closes() {
     let bench = with_dongle();
     let person = Bench::person();
     let session = bench.served.session();
-    session.demo(&person).await.expect("the first opens");
-    session.demo(&person).await.expect("the second opens");
+    session.demo(&person, None).await.expect("the first opens");
+    session.demo(&person, None).await.expect("the second opens");
     assert_eq!(products(&bench).await.len(), 2, "one dongle for both");
     session.project().discard_and_close(&person).await.expect("closes");
     assert_eq!(products(&bench).await.len(), 2, "the other demo still has it");
@@ -234,14 +234,23 @@ async fn two_demos_share_the_dongle_until_the_last_closes() {
 #[tokio::test(start_paused = true)]
 async fn an_agents_demo_has_no_dongle() {
     let bench = with_dongle();
-    bench.served.session().demo(&Bench::agent()).await.expect("the demo opens");
+    bench.served.session().demo(&Bench::agent(), None).await.expect("the demo opens");
+    assert_eq!(products(&bench).await, ["portwright"]);
+}
+
+/// The robot demo has recorded data alone (PLAT-87).
+#[tokio::test(start_paused = true)]
+async fn the_robot_demo_has_no_dongle() {
+    let bench = with_dongle();
+    let which = Some(DemoKind::RobotArm);
+    bench.served.session().demo(&Bench::person(), which).await.expect("the demo opens");
     assert_eq!(products(&bench).await, ["portwright"]);
 }
 
 #[tokio::test(start_paused = true)]
 async fn quitting_ends_the_dongle() {
     let bench = with_dongle();
-    bench.served.session().demo(&Bench::person()).await.expect("the demo opens");
+    bench.served.session().demo(&Bench::person(), None).await.expect("the demo opens");
     bench.commands.quit();
     assert_eq!(products(&bench).await, ["portwright"]);
 }

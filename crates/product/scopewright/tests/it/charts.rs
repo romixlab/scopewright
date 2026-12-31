@@ -21,7 +21,7 @@ fn every_chart_the_lanes_of_the_demo_offer_is_drawn() {
     let session = TestSession::new("roman", [1; 16]);
     let mut h = app_started(session.clone(), defaults());
     let cx = CallContext::local();
-    block_on(session.served().session().demo(&cx)).expect("the demo opens");
+    block_on(session.served().session().demo(&cx, None)).expect("the demo opens");
     until(&mut h, "the demo in front", |h| focused(h, DEMO_NAME));
     let store = std::sync::Arc::clone(session.commands().captures().store());
     let charts: Vec<Spec> = lanes_of(&store)

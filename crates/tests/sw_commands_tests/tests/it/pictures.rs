@@ -611,7 +611,7 @@ async fn an_agent_gets_no_lane_of_another_project() {
     let TrackRef { track, .. } = sound_named(&bench, "mine.wav").await;
     let person = Bench::person();
     let mine = bench.commands.focused();
-    let other = bench.served.session().demo(&person).await.expect("another project");
+    let other = bench.served.session().demo(&person, None).await.expect("another project");
     assert_ne!(mine, other);
     let area = bench.served.picture();
     assert!(

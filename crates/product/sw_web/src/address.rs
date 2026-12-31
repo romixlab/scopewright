@@ -124,9 +124,23 @@ pub fn place(fragment: &str) -> Option<&str> {
     fragment.strip_prefix('#').filter(|text| sw_address::is_address(text))
 }
 
+/// Whether `?demo=` with `name` asks for the robot demo (PLAT-87); with no name, or one this build does not know, the page opens
+/// the scenes.
+pub fn is_robot_demo(name: &str) -> bool {
+    name == "arm"
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_demo_without_a_known_name_is_the_scenes() {
+        assert!(is_robot_demo("arm"));
+        for other in ["", "1", "Arm", "scenes"] {
+            assert!(!is_robot_demo(other), "{other}");
+        }
+    }
 
     #[test]
     fn a_devices_page_is_about_that_device() {

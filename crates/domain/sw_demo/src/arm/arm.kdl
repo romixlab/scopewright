@@ -1,0 +1,11 @@
+// The robot demo: channel 0 of a joint's track is what its encoder measured, channel 1 its setpoint.
+pose-set model="files/models/arm/arm.urdf" {
+    joint turn track="arm/turn" channel=0 unit=deg
+    joint shoulder track="arm/shoulder" channel=0 unit=deg
+    joint elbow track="arm/elbow" channel=0 unit=deg
+    ghost setpoint {
+        joint turn track="arm/turn" channel=1 unit=deg
+        joint shoulder track="arm/shoulder" channel=1 unit=deg
+        joint elbow track="arm/elbow" channel=1 unit=deg
+    }
+}

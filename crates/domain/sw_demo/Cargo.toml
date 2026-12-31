@@ -1,6 +1,6 @@
 [package]
 name = "sw_demo"
-description = "The start page's demo loop: scenes whose signals draw the word SCOPEWRIGHT, written into a store of its own"
+description = "The start page's demo loop, whose signals draw the word SCOPEWRIGHT, written into a store of its own; and the robot demo's made arm"
 authors.workspace = true
 edition.workspace = true
 version.workspace = true
