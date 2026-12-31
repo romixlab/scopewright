@@ -1,156 +1,152 @@
-//! What the panel asks for and shows.
+//! A frame of the panel: what was read is taken in, drawn, and what comes next is asked for.
 
-use crate::model::{self, Asked, STEP, Shown};
+use crate::fields::Fields;
+use crate::filter::FilterLine;
+use crate::model::{LINES_MAX, PacketList, Reach};
+use crate::selected::Selected;
 use crate::{bytes, list, tree};
-use egui::{Key, ScrollArea, TextEdit, Ui};
-use std::time::Duration;
+use egui::Ui;
+use sw_api::sw_api_types::TrackRef;
 use sw_api::sw_session_api::ChangeKind;
-use sw_net::Filter;
-use sw_net_api::PACKET_FILTER_MAX;
-use sw_panels::{Api, Changes, Failed};
-use ve_basics::calls::Feed;
-use ve_basics::calls::im_promise::Spec;
-use ve_theme::loading::SkeletonRows;
-use ve_theme::{Tip, Tone};
-use ww_si::Millis;
+use sw_panels::{Api, Changes};
+use ve_basics::calls::Trigger as _;
+use ve_theme::split::{Split, SplitAxis, SplitState};
+use ve_theme::{Tip, Tone, UiExt as _};
 
-/// How soon a read that failed is made again.
-const AGAIN: Millis<u32> = Millis::new(3_000);
-/// Placeholder rows while the first packets are read.
-const READING_ROWS: usize = 6;
-/// The share of the panel's height that the list of packets takes while one is selected.
-const LIST_SHARE: f32 = 0.5;
+/// The share of the panel's height that the list of packets takes while one is selected, until the person sets another.
+const LIST_SHARE: f32 = 0.45;
+/// The share of the tree beside or above the bytes.
+const TREE_SHARE: f32 = 0.5;
+
+/// How the room is shared; saved with the layout.
+#[derive(Clone, Copy, Default)]
+pub(crate) struct Shares {
+    /// The list, above the packet selected.
+    pub(crate) list: SplitState,
+    /// The tree, before the bytes.
+    pub(crate) tree: SplitState,
+}
 
 /// The packets of one track.
 pub(crate) struct PacketsPanel {
     api: Api,
-    reads: Feed<Shown, Failed, Changes>,
-    asked: Asked,
-    /// The filter as it is typed.
-    typed: String,
-    shown: Option<Shown>,
-    /// Why the last read failed, until one goes through.
-    unread: Option<String>,
-    /// The row of the tree whose bytes are marked, from 0.
-    row: Option<usize>,
+    changes: Changes,
+    line: FilterLine,
+    fields: Fields,
+    list: PacketList,
+    selected: Selected,
+    pub(crate) shares: Shares,
 }
 
 impl PacketsPanel {
-    /// The packets `asked` asks for, read through `api`.
-    pub(crate) fn new(api: Api, asked: Asked) -> Self {
+    /// The packets of `track` that pass `filter`, read through `api`.
+    pub(crate) fn new(api: Api, (track, filter): (TrackRef, String), shares: Shares) -> Self {
         let shows = |kind: &ChangeKind| matches!(kind, ChangeKind::Tapes | ChangeKind::Items { .. });
         Self {
-            reads: sw_panels::following(api.clone(), shows),
+            changes: sw_panels::change_feed(api.clone(), shows),
+            line: FilterLine::new(filter.clone()),
+            fields: Fields::read(&api),
+            list: PacketList::new(track, filter),
+            selected: Selected::default(),
+            shares,
             api,
-            typed: asked.filter.clone(),
-            asked,
-            shown: None,
-            unread: None,
-            row: None,
         }
     }
 
     /// The filter in force.
     pub(crate) fn filter(&self) -> &str {
-        &self.asked.filter
+        self.list.filter()
     }
 
     /// How many packets show.
     pub(crate) fn shown(&self) -> usize {
-        self.shown.as_ref().map_or(0, |shown| shown.packets.len())
+        self.list.lines().len()
     }
 
     /// A frame: takes what was read, draws it, and asks for what the person chose.
     pub(crate) fn ui(&mut self, ui: &mut Ui) {
-        let (api, asked) = (&self.api, &self.asked);
-        let read = || {
-            let asked = asked.clone();
-            sw_panels::run(api, Spec::read("net.packets"), move |caller| model::read(caller, asked.clone()))
-        };
-        for done in self.reads.poll(ui.ctx(), read) {
-            match done {
-                Ok(shown) => (self.shown, self.unread) = (Some(shown), None),
-                Err(failure) => self.unread = Some(failure.to_string()),
-            }
+        if self.changes.start(ui.ctx()) {
+            self.list.changed();
+            self.changes.done(ui.ctx());
         }
-        if let Some(why) = sw_panels::failed_read(&mut self.reads, ui.ctx(), AGAIN) {
-            self.unread = Some(why);
+        self.list.poll(ui.ctx());
+        self.selected.poll();
+        self.fields.poll();
+        let entered = self.line.ui(ui, &self.fields);
+        if let Some(filter) = entered.filter(|filter| filter != self.list.filter()) {
+            self.list = PacketList::new(self.list.track(), filter);
         }
-        let mut next = self.asked.clone();
-        self.filter_bar(ui, &mut next);
-        if let Some(why) = &self.unread {
+        self.state(ui);
+        let drawn = self.parts(ui);
+        if let Some(packet) = drawn.picked {
+            self.selected.select(&self.api, packet);
+        }
+        self.list.read_on(&self.api, ui.ctx(), drawn.near_end);
+    }
+
+    /// How many packets pass and how far they were read, or why they are not.
+    fn state(&self, ui: &mut Ui) {
+        if let Some(why) = self.list.failed() {
             ve_theme::props::notice(ui, Tone::Crit, format!("The packets could not be read: {why}"));
         }
-        self.packets(ui, &mut next);
-        self.detail(ui);
-        if next != self.asked {
-            if next.selected != self.asked.selected {
-                self.row = None;
-            }
-            self.asked = next;
-            self.reads.read_within(ui.ctx(), Duration::ZERO);
-        }
-    }
-
-    /// The field of the filter: Enter applies it, and what is wrong with it stands below while it is typed.
-    fn filter_bar(&mut self, ui: &mut Ui, next: &mut Asked) {
-        let field = TextEdit::singleline(&mut self.typed)
-            .hint_text("Filter, as udp.port == 53")
-            .char_limit(PACKET_FILTER_MAX)
-            .desired_width(f32::INFINITY);
-        let answer = ui.add(field);
-        answer.widget_info(|| egui::WidgetInfo::labeled(egui::Role::TextInput, true, "Packet filter"));
-        let is_entered = answer.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
-        Tip::new("Packet filter")
-            .text("Shows the packets that pass, by the field names of Wireshark: udp.port == 53. Enter applies it; empty shows all.")
-            .show(answer);
-        match Filter::parse(&self.typed) {
-            Ok(_) if is_entered => {
-                next.filter.clone_from(&self.typed);
-                next.wanted = STEP;
-            }
-            Ok(_) => {}
-            Err(why) => {
-                ve_theme::props::notice(ui, Tone::Warn, why.to_string());
-            }
-        }
-    }
-
-    /// The list of packets.
-    fn packets(&self, ui: &mut Ui, next: &mut Asked) {
-        let Some(shown) = &self.shown else {
-            ui.add(SkeletonRows::new(READING_ROWS).waiting_for("The packets of the capture"));
-            return;
+        let (shown, looked_at) = (self.shown(), self.list.looked_at().get());
+        let text = match self.list.reach() {
+            Reach::Nothing => return,
+            _ if self.list.is_full() => format!("The list holds its most, {LINES_MAX} packets. A filter narrows it."),
+            Reach::End if looked_at == 0 => "The capture has no packets.".to_owned(),
+            Reach::End if shown == 0 => "No packet passes the filter.".to_owned(),
+            Reach::End => format!("{shown} of {looked_at} packets pass."),
+            Reach::Part => format!("{shown} of the first {looked_at} packets pass. The list reads on as it is scrolled."),
         };
-        let share = if self.asked.selected.is_some() { LIST_SHARE } else { 1.0 };
-        let height = ui.available_height() * share;
-        ScrollArea::both().id_salt("packets").max_height(height).auto_shrink([false, true]).show(ui, |ui| {
-            if let Some(packet) = list::draw(ui, &shown.packets, self.asked.selected) {
-                next.selected = Some(packet);
-            }
-            list::end(ui, shown, next);
+        Tip::new("Packets")
+            .text("How many packets pass the filter, of those that were looked at.")
+            .show(ui.muted_label(text));
+    }
+
+    /// The list, and below it the packet selected. The room is shared before one is, so the list never jumps.
+    fn parts(&mut self, ui: &mut Ui) -> list::Drawn {
+        let Self { list, selected, fields, shares, .. } = self;
+        let packet = selected.packet();
+        let mut drawn = None;
+        Split::vertical("packets and packet")
+            .names("the list", "the packet")
+            .default_ratio(LIST_SHARE)
+            .show(
+                ui,
+                &mut shares.list,
+                |ui| drawn = Some(list::draw(ui, list, packet)),
+                |ui| detail(ui, selected, fields, &mut shares.tree),
+            );
+        drawn.unwrap_or(list::Drawn { picked: None, near_end: false })
+    }
+}
+
+/// The selected packet: its tree, and its bytes beside it, or below where the panel is narrow.
+fn detail(ui: &mut Ui, selected: &mut Selected, fields: &Fields, share: &mut SplitState) {
+    let is_selected = selected.packet().is_some();
+    let Some((shown, look)) = selected.parts() else {
+        ui.muted_label(if is_selected {
+            "The packet is being read."
+        } else {
+            "A click on a packet shows its fields and its bytes here."
         });
-    }
-
-    /// The selected packet: its tree, and its bytes with those of the row chosen marked.
-    fn detail(&mut self, ui: &mut Ui) {
-        let Some(detail) = self.shown.as_ref().and_then(|shown| shown.detail.as_ref()) else {
+        return;
+    };
+    let detail = match shown {
+        Ok(detail) => detail,
+        Err(why) => {
+            ve_theme::props::notice(ui, Tone::Crit, format!("The packet could not be read: {why}. A click on it reads it again."));
             return;
-        };
-        ui.separator();
-        match detail {
-            Ok(detail) => {
-                ScrollArea::both().id_salt("packet").auto_shrink([false, true]).show(ui, |ui| {
-                    if let Some(row) = tree::draw(ui, detail, self.row) {
-                        self.row = Some(row);
-                    }
-                    let marked = self.row.and_then(|row| detail.rows.get(row));
-                    bytes::draw(ui, detail, marked);
-                });
-            }
-            Err(why) => {
-                ve_theme::props::notice(ui, Tone::Crit, format!("The packet could not be read: {why}"));
-            }
         }
-    }
+    };
+    let is_wide = ui.available_width() * (1.0 - TREE_SHARE) > bytes::width(ui);
+    let axis = if is_wide { SplitAxis::Horizontal } else { SplitAxis::Vertical };
+    // both parts change how the packet is looked at, one after the other
+    let look = std::cell::RefCell::new(look);
+    Split::new("tree and bytes", axis).names("the fields", "the bytes").default_ratio(TREE_SHARE).show(
+        ui,
+        share,
+        |ui| tree::draw(ui, detail, &mut look.borrow_mut(), fields),
+        |ui| bytes::draw(ui, detail, &mut look.borrow_mut()),
+    );
 }
