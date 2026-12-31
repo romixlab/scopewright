@@ -1,7 +1,7 @@
 //! A panel's feed that follows the session, and the frame of a panel in its widget.
 
 use crate::changes::{self, Changes};
-use crate::{Api, Failed};
+use crate::{Api, Failed, Home};
 use egui::{Context, Ui};
 use sw_api::sw_session_api::ChangeKind;
 use ve_basics::calls::{Feed, Trigger};
@@ -39,6 +39,13 @@ pub fn outcome(ui: &mut Ui, last: Option<&Result<String, String>>) {
             ve_theme::props::notice(ui, Tone::Crit, why.as_str());
         }
         None => {}
+    }
+}
+
+/// What a widget's `panel` does outside its frame, by `logic`, in the window `home`; nothing without a panel or a window.
+pub fn work<P>(panel: Option<&mut P>, home: &Home, logic: impl FnOnce(&mut P, &Context)) {
+    if let Some((panel, ctx)) = panel.zip(home.ctx()) {
+        logic(panel, &ctx);
     }
 }
 

@@ -82,11 +82,8 @@ impl Widget for LogicWidget {
 
     /// Also runs while the tab is hidden: a capture goes on, and its end is told.
     fn logic(&mut self, _cx: &Context) {
-        if self.is_blank() {
-            return;
-        }
-        if let (Some(panel), Some(ctx)) = (&mut self.panel, self.home.ctx()) {
-            panel.logic(&ctx);
+        if !self.is_blank() {
+            sw_panels::work(self.panel.as_mut(), &self.home, LogicPanel::logic);
         }
     }
 

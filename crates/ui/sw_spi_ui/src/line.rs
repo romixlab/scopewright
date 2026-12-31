@@ -87,33 +87,49 @@ fn text(bytes: &[u8], word: Count<Bit, u8>) -> String {
     if text.is_empty() { "nothing".to_owned() } else { text }
 }
 
+/// The bytes the bus takes for a word of `word` bits.
+fn stride_of(word: Count<Bit, u8>) -> Result<usize, String> {
+    match word.get() {
+        1..=8 => Ok(1),
+        9..=16 => Ok(2),
+        17..=32 => Ok(4),
+        bits => Err(format!("a word has 1 to {} bits, not {bits}", SPI_WORD_BITS_MAX.get())),
+    }
+}
+
+/// The hex digits of `run`: a short one is one word, a long one is words of `width` digits without a space between them.
+fn digits_of(run: &str, width: usize) -> Result<&str, String> {
+    let digits = run.strip_prefix("0x").or_else(|| run.strip_prefix("0X")).unwrap_or(run);
+    if digits.is_empty() || !digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
+        return Err(format!("{run} is no hex number"));
+    }
+    if digits.len() > width && digits.len() % width != 0 {
+        return Err(format!("{run} makes no whole words of {width} digits"));
+    }
+    Ok(digits)
+}
+
+/// The word that the hex `digits` name, which has at most `word` bits.
+fn value_of(digits: &str, word: Count<Bit, u8>) -> Result<u32, String> {
+    let value = u32::from_str_radix(digits, 16).map_err(|error| format!("{digits}: {error}"))?;
+    if u32::BITS - value.leading_zeros() > u32::from(word.get()) {
+        return Err(format!("{digits} has more than {} bits", word.get()));
+    }
+    Ok(value)
+}
+
 /// The bytes `typed` names as words of `word` bits in hex, each little-endian as the bus takes it, at most `len_max`; or what is
 /// wrong with them.
 fn parse(typed: &str, word: Count<Bit, u8>, len_max: Bytes<u16>) -> Result<Vec<u8>, String> {
-    let stride = match word.get() {
-        1..=8 => 1,
-        9..=16 => 2,
-        17..=32 => 4,
-        bits => return Err(format!("a word has 1 to {} bits, not {bits}", SPI_WORD_BITS_MAX.get())),
-    };
+    let stride = stride_of(word)?;
+    // two digits a byte
+    let width = stride * 2;
     let mut bytes = Vec::new();
     for run in typed.split([' ', '\t', ',', ':']).filter(|run| !run.is_empty()) {
-        let digits = run.strip_prefix("0x").or_else(|| run.strip_prefix("0X")).unwrap_or(run);
-        if digits.is_empty() || !digits.bytes().all(|digit| digit.is_ascii_hexdigit()) {
-            return Err(format!("{run} is no hex number"));
-        }
-        // a short run is one word, a long one is words without a space between them
-        let width = stride * 2;
-        if digits.len() > width && digits.len() % width != 0 {
-            return Err(format!("{run} makes no whole words of {width} digits"));
-        }
+        let digits = digits_of(run, width)?;
         for at in (0..digits.len()).step_by(width) {
             let digits = digits.get(at..digits.len().min(at + width)).unwrap_or_default();
-            let value = u32::from_str_radix(digits, 16).map_err(|error| format!("{digits}: {error}"))?;
-            if u32::BITS - value.leading_zeros() > u32::from(word.get()) {
-                return Err(format!("{digits} has more than {} bits", word.get()));
-            }
-            bytes.extend(value.to_le_bytes().into_iter().take(stride));
+            bytes.extend(value_of(digits, word)?.to_le_bytes().into_iter().take(stride));
             if bytes.len() > usize::from(len_max.get()) {
                 return Err(format!("the bus takes at most {} bytes in one transfer", len_max.get()));
             }
