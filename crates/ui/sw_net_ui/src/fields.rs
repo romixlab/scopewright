@@ -1,6 +1,7 @@
 //! The names of the fields: those a filter can take, and the filter a row of a packet's tree makes.
 
 use std::collections::BTreeSet;
+use sw_filter_ui::Name;
 use sw_net::Filter;
 use sw_net_api::{Net as _, PACKET_VALUE_MAX, PacketDetailOwned, PacketFieldKind, PacketFieldOwned, PacketRowKind, PacketRowOwned};
 use sw_panels::{Api, Failed};
@@ -12,14 +13,6 @@ pub(crate) struct Fields {
     known: Vec<PacketFieldOwned>,
     names: Vec<Name>,
     failed: Option<String>,
-}
-
-/// A name a filter can take.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub(crate) struct Name {
-    pub(crate) text: String,
-    /// What it names.
-    pub(crate) about: String,
 }
 
 impl Fields {

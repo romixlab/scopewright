@@ -1,7 +1,6 @@
 //! A frame of the panel: what was read is taken in, drawn, and what comes next is asked for.
 
 use crate::fields::Fields;
-use crate::filter::FilterLine;
 use crate::lane::LaneMaker;
 use crate::link::Link;
 use crate::model::{LINES_MAX, PacketList, Reach};
@@ -12,7 +11,8 @@ use sw_api::sw_api_types::TrackRef;
 use sw_api::sw_capture_api::ItemPlace;
 use sw_api::sw_session_api::ChangeKind;
 use sw_commands::Commands;
-use sw_net::Asked;
+use sw_filter_ui::{Asking, FilterLine};
+use sw_net::{Asked, Filter};
 use sw_panels::{Api, Changes};
 use ve_basics::calls::Trigger as _;
 use ve_theme::split::{Split, SplitAxis, SplitState};
@@ -22,6 +22,9 @@ use ve_theme::{Tip, Tokens, Tone, UiExt as _};
 const LIST_SHARE: f32 = 0.45;
 /// The share of the tree beside or above the bytes.
 const TREE_SHARE: f32 = 0.5;
+
+/// What the line of the filter says of itself.
+const ABOUT: &str = "Shows the packets that pass, by the field names of Wireshark: udp.port == 53. Enter applies it; empty shows all. Tab writes the name offered first, the arrow keys choose another, Ctrl+Space offers names again.";
 
 /// How the room is shared; saved with the layout.
 #[derive(Clone, Copy, Default)]
@@ -108,7 +111,15 @@ impl PacketsPanel {
     /// The line of the filter with the button for a lane of it; the filter that Enter applies.
     fn filter_line(&mut self, ui: &mut Ui) -> Option<String> {
         let Self { api, line, fields, list, lane, .. } = self;
-        let entered = line.ui(ui, fields, |ui, typed| lane.button(ui, api, (list.track(), list.filter(), typed)));
+        let asking = Asking {
+            label: "Packet filter",
+            hint: "Filter, as udp.port == 53",
+            about: ABOUT,
+            names: fields.names(),
+            unread: fields.failed(),
+            check: &|text| Filter::parse(text).map(drop),
+        };
+        let entered = line.ui(ui, &asking, |ui, typed| lane.button(ui, api, (list.track(), list.filter(), typed)));
         lane.failure(ui);
         entered
     }

@@ -479,6 +479,7 @@ sw_log = { path = "crates/domain/sw_log" }
 sw_log_ui = { path = "crates/ui/sw_log_ui" }
 sw_mcp = { path = "crates/faces/sw_mcp" }
 sw_net = { path = "crates/domain/sw_net" }
+sw_filter_ui = { path = "crates/ui/sw_filter_ui" }
 sw_net_ui = { path = "crates/ui/sw_net_ui" }
 sw_dissect = { path = "crates/foundation/sw_dissect", default-features = false }
 sw_describe = { path = "crates/foundation/sw_describe" }

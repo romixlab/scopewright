@@ -1,7 +1,15 @@
 //! What can be written at the cursor of the filter.
 
-use crate::fields::Name;
 use std::ops::Range;
+
+/// A name a filter can take.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct Name {
+    /// The name, as a filter writes it.
+    pub text: String,
+    /// What it names.
+    pub about: String,
+}
 
 /// Most names offered at once.
 pub(crate) const OFFERS_MAX: usize = 50;
@@ -37,8 +45,9 @@ pub(crate) fn offers(text: &str, at: usize, names: &[Name]) -> Option<Offers> {
         return None;
     }
     let begun = begun.to_ascii_lowercase();
-    let first = names.iter().filter(|name| name.text.starts_with(&begun));
-    let then = names.iter().filter(|name| !name.text.starts_with(&begun) && name.text.contains(&begun));
+    let place = |name: &&Name| name.text.to_ascii_lowercase().find(&begun);
+    let first = names.iter().filter(|name| place(name) == Some(0));
+    let then = names.iter().filter(|name| place(name).is_some_and(|at| at > 0));
     let mut list: Vec<Name> = first.chain(then).take(OFFERS_MAX + 1).cloned().collect();
     let is_cut = list.len() > OFFERS_MAX;
     list.truncate(OFFERS_MAX);
@@ -100,6 +109,13 @@ mod tests {
         assert_eq!(offered("udp.s", 5), ["udp.srcport"]);
         assert_eq!(offered("ip.src == 1 and src", 19), ["ip.src", "udp.srcport"]);
         assert_eq!(offered("UDP.P", 5), ["udp.port"]);
+    }
+
+    #[test]
+    fn a_name_with_capitals_is_found_by_small_letters() {
+        let names = [Name { text: "EngineSpeed".to_owned(), about: String::new() }];
+        let offers = offers("speed", 5, &names).expect("it holds the word");
+        assert_eq!(offers.written(0), Some(("EngineSpeed".to_owned(), 11)));
     }
 
     #[test]

@@ -22,6 +22,7 @@ sw_api = { workspace = true, features = ["local"] }
 sw_net_api = { workspace = true, features = ["std"] }
 # the filter checked while it is typed
 sw_net = { workspace = true }
+sw_filter_ui = { workspace = true }
 # the packet selected in the panel is the one selected on the timeline
 eventfull_view = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
