@@ -76,6 +76,17 @@ fn each_bus_of_a_log_is_a_track_as_a_device_has_it() {
     assert!(whole.rest.left_out.is_empty() && whole.rest.notes.is_empty(), "{:?}", whole.rest);
 }
 
+/// Number 0 holds the definitions of a tape, and a track with it panics. The contract test reads other files before a log.
+#[test]
+fn the_tracks_of_every_log_are_numbered_from_1() {
+    for (name, bytes, tracks) in [("a.log", CANDUMP, 2), ("a.asc", ASC, 2), ("e.log", ERRORS, 3)] {
+        let whole = read(name, bytes).unwrap_or_else(|error| panic!("{name}: {error}"));
+        let recorded = whole.recordings.get(&0).expect("the recording");
+        let numbers: Vec<u32> = recorded.tracks.keys().map(|number| number.get()).collect();
+        assert_eq!(numbers, (1..=tracks).collect::<Vec<_>>(), "{name}");
+    }
+}
+
 /// The three files are what the app's export writes of the same frames.
 #[test]
 fn what_the_app_exports_reads_back_the_same_from_every_format() {
