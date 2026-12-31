@@ -415,6 +415,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [SCR-11 Python reads projects without the app](features/scr/SCR-11-python-reads-projects.md): The Python package `scopewright` opens a project and gives its samples, events, summaries, tables and files.
 - 🚧 [SCR-12 Looks as scripts](features/scr/SCR-12-looks-as-scripts.md): A script of the project says how the items of a track are shown, in its lane and in the card over an item.
 - 🚧 [SCR-13 Scripts on the timeline](features/scr/SCR-13-scripts-on-the-timeline.md): Play starts a script as it crosses its place on the timeline, once the person agreed to what the scripts do.
+- ✅ [SCR-14 Side by side with the Rerun viewer](features/scr/SCR-14-playheads-with-rerun.md): Two example programs send tracks of a project to the Rerun viewer and move the playheads of both together.
 
 ## Dropped and superseded
 
