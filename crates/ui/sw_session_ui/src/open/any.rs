@@ -2,7 +2,7 @@
 //! or a bug report opens, and the rest goes to the import window of the project's data. A DBC file is handed
 //! to the app with the files picked beside it: a log among them may be what it names the signals of (CAN-6).
 
-use super::model::{self, Done, How, Origin, Pick};
+use super::model::{self, Done, How, Origin};
 use super::{Files, Folders, PickKind, PickedData, PickedDbc, Picker};
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
