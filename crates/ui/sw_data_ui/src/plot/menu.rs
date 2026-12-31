@@ -43,50 +43,65 @@ pub(super) fn refusal(spec: &PlotSpec, columns: &Columns, axis: AxisName, column
     is_full.then(|| format!("The plot has {CURVES_MAX} curves, the most it can have. Remove one first."))
 }
 
-/// What stands on `axis`: `gain (dB)`; `None` for a side without a curve.
-fn standing(spec: &PlotSpec, columns: &Columns, axis: AxisName) -> Option<String> {
-    let title = |name: &str| columns.find(name).and_then(|at| columns.get(at)).map_or_else(|_| name.to_owned(), Column::title);
-    let Some(side) = axis.side() else {
-        return Some(match &spec.across {
-            Across::Rows => "rows in order".to_owned(),
-            Across::Column(name) => sw_panels::shown_name(&title(name)),
-        });
+/// Each name that stands on `axis`, as `gain (dB)`; none for a side without a curve.
+fn standing(spec: &PlotSpec, columns: &Columns, axis: AxisName) -> Vec<String> {
+    let title = |name: &str| {
+        let title = columns.find(name).and_then(|at| columns.get(at)).map_or_else(|_| name.to_owned(), Column::title);
+        sw_panels::shown_name(&title)
     };
-    let titles: Vec<_> = spec.curves.iter().filter(|curve| curve.side == side).map(|curve| title(&curve.column)).collect();
-    (!titles.is_empty()).then(|| sw_panels::shown_name(&titles.join(", ")))
+    match (axis.side(), &spec.across) {
+        (Some(side), _) => spec.curves.iter().filter(|curve| curve.side == side).map(|curve| title(&curve.column)).collect(),
+        (None, Across::Rows) => vec!["rows in order".to_owned()],
+        (None, Across::Column(name)) => vec![title(name)],
+    }
 }
 
-/// The button of `axis`, which says what stands on it and opens its menu.
-pub(super) fn axis(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, axis: AxisName, changes: &mut Vec<Change>, more: MoreUi<'_>) {
+/// What the menu of `axis` is called: `Left: gain (dB)`.
+pub(super) fn axis_name(spec: &PlotSpec, columns: &Columns, axis: AxisName) -> String {
     let name = match axis {
         AxisName::Left => "Left",
         AxisName::Right => "Right",
         AxisName::Bottom => "Across",
     };
-    let text = format!("{name}: {}", standing(spec, columns, axis).as_deref().unwrap_or("no curve"));
-    let button = ui.menu_button(text, |ui| {
-        ui.set_min_width(WIDTH);
-        if let Some(side) = axis.side() {
-            curves_of(ui, spec, columns, side, changes, more);
-        } else if choice(
-            ui,
-            spec.across == Across::Rows,
-            "Rows in order",
-            None,
-            "Lays the rows side by side, one place each.",
-        ) {
-            changes.push(Change::Across(Across::Rows));
-        }
-        columns_of(ui, spec, columns, axis, changes);
-        if let Some(side) = axis.side() {
-            more(ui, More::Table(side), changes);
-        }
-        ui.separator();
-        scale_of(ui, spec, axis, changes);
-    });
-    Tip::new(axis.title())
-        .text("Opens its columns, its scale and its fit. A column's head can be dragged onto the axis too.")
-        .show(button.response);
+    let names = standing(spec, columns, axis);
+    if names.is_empty() {
+        return format!("{name}: no curve");
+    }
+    format!("{name}: {}", sw_panels::shown_name(&names.join(", ")))
+}
+
+/// All that stands on `axis`, whose name the chart may cut, and what a click on it does.
+pub(super) fn axis_tip(spec: &PlotSpec, columns: &Columns, axis: AxisName) -> Tip<'static> {
+    let does = "Opens its columns, its scale and its fit. A column's head can be dragged onto the axis too.";
+    let names = standing(spec, columns, axis);
+    let text = if names.is_empty() {
+        does.to_owned()
+    } else {
+        format!("{}\n{does}", names.join("\n"))
+    };
+    Tip::new(axis.title()).text(text)
+}
+
+/// What the menu of `axis` holds.
+pub(super) fn axis(ui: &mut Ui, spec: &PlotSpec, columns: &Columns, axis: AxisName, changes: &mut Vec<Change>, more: MoreUi<'_>) {
+    ui.set_min_width(WIDTH);
+    if let Some(side) = axis.side() {
+        curves_of(ui, spec, columns, side, changes, more);
+    } else if choice(
+        ui,
+        spec.across == Across::Rows,
+        "Rows in order",
+        None,
+        "Lays the rows side by side, one place each.",
+    ) {
+        changes.push(Change::Across(Across::Rows));
+    }
+    columns_of(ui, spec, columns, axis, changes);
+    if let Some(side) = axis.side() {
+        more(ui, More::Table(side), changes);
+    }
+    ui.separator();
+    scale_of(ui, spec, axis, changes);
 }
 
 /// A line of a menu; whether it was clicked. One with a reason `off` is disabled and says it.

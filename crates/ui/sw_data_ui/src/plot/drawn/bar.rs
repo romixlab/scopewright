@@ -1,19 +1,23 @@
-//! The buttons, the list and the fields of what is drawn, and the menu of the plot with the same acts.
+//! The buttons and the list of what is drawn for the bar over the plot, the fields of the chosen one for the line under it,
+//! and the menu of the plot with the same acts.
 
 use super::hands::{REDO, UNDO};
 use super::item::{Field, Kind};
 use super::place;
 use super::say;
 use super::state::{Drawing, Hold};
+use crate::controls::{Act as Does, Fold, Group, Item as ToolItem, Level, Tool, picture};
 use crate::plot::words::first_upper;
 use crate::rows;
-use egui::{Button, DragValue, Role, TextStyle, Ui, WidgetInfo};
+use egui::{Align, Button, Context, DragValue, Layout, Role, ScrollArea, Ui, WidgetInfo, vec2};
 use std::ops::RangeInclusive;
 use sw_recipe_ui::{ListIn, list_area};
 use ve_theme::Tip;
 
 /// The narrowest a menu is, in points.
 const WIDTH: f32 = 220.0;
+/// How wide the field of a number is, in points: it stays so while the number changes.
+const FIELD: f32 = 96.0;
 
 /// What a button or a line of the menu does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -48,28 +52,63 @@ fn limits(field: Field, other: Option<f64>) -> RangeInclusive<f64> {
 }
 
 impl Drawing {
-    /// The rows over the plot: the acts, then the list of all and the numbers of the chosen one.
-    pub(super) fn bar(&mut self, ui: &mut Ui) {
-        self.escape(ui);
-        ui.horizontal_wrapped(|ui| {
-            for act in [Act::Add, Act::Remove, Act::RemoveAll, Act::Undo, Act::Redo] {
-                self.offer(ui, act);
-            }
+    /// The buttons of the bar over the plot.
+    pub(in crate::plot) fn group(&self, ctx: &Context) -> Group {
+        let item = |tool, act, picture| {
+            let item = ToolItem::new((tool, Does::Press), picture, self.name_of(act), self.does(ctx, act));
+            item.off_because(self.off(act))
+        };
+        let (there, most) = (self.value.len(), self.items_max().get());
+        let name = format!("{}: {there} of {most}", first_upper(self.kind().many()));
+        let does = "Lists all of them, also those outside the shown span. A click chooses one: the arrow keys move it then. \
+                    Remove all is here too.";
+        let list = ToolItem::new((Tool::ListDrawn, Does::Menu), picture::DRAWN, name, does);
+        let items = vec![
+            item(Tool::AddDrawn, Act::Add, picture::ADD_DRAWN),
+            list.number(there.to_string(), most.to_string()),
+            item(Tool::RemoveDrawn, Act::Remove, picture::REMOVE),
+            item(Tool::UndoDrawn, Act::Undo, picture::UNDO),
+            item(Tool::RedoDrawn, Act::Redo, picture::REDO),
+        ];
+        Group::new("drawn", items).folds(Fold {
+            name: "Drawing",
+            picture: picture::DRAWN,
+            about: "Opens what adds, lists and removes what is drawn, and its undo.",
+            from: Level::Case,
+        })
+    }
+
+    /// Does what `tool` stands for, if it is one of [Self::group].
+    pub(in crate::plot) fn pick(&mut self, tool: Tool) {
+        let act = match tool {
+            Tool::AddDrawn => Act::Add,
+            Tool::RemoveDrawn => Act::Remove,
+            Tool::UndoDrawn => Act::Undo,
+            Tool::RedoDrawn => Act::Redo,
+            _ => return,
+        };
+        self.act(act);
+    }
+
+    /// The line of the chosen one: why it cannot be changed, then its numbers. It scrolls where it has no room, so the
+    /// plot over it stays as high as it is.
+    pub(super) fn fields_line(&mut self, ui: &mut Ui) {
+        let size = vec2(ui.available_width(), ui.spacing().interact_size.y);
+        ui.allocate_ui_with_layout(size, Layout::left_to_right(Align::Center), |ui| {
+            ScrollArea::horizontal().id_salt("drawn-fields").auto_shrink([false, true]).show(ui, |ui| {
+                ui.horizontal(|ui| {
+                    if let Some(why) = self.refusal().filter(|_| self.shown.is_some()) {
+                        ui.label(first_upper(&why));
+                    }
+                    for &field in self.kind().fields() {
+                        self.field(ui, field);
+                    }
+                    if self.kind() == Kind::Band {
+                        self.found_height(ui);
+                    }
+                });
+            });
         });
-        // in a row of its own: a number that gets longer does not move the plot
-        ui.horizontal_wrapped(|ui| {
-            self.list(ui);
-            for &field in self.kind().fields() {
-                self.field(ui, field);
-            }
-            if self.kind() == Kind::Band {
-                self.found_height(ui);
-            }
-        });
-        let why = self.refusal().filter(|_| self.shown.is_some());
-        if let Some(why) = why {
-            ui.label(first_upper(&why));
-        }
     }
 
     /// What the menu of the plot has.
@@ -89,7 +128,7 @@ impl Drawing {
     /// The button of `act`, disabled with the reason where it can't be done.
     fn offer(&mut self, ui: &mut Ui, act: Act) {
         let name = self.name_of(act);
-        let does = self.does(ui, act);
+        let does = self.does(ui.ctx(), act);
         if offered(ui, Button::new(name.as_str()), &name, self.off(act), does) {
             self.act(act);
         }
@@ -109,10 +148,10 @@ impl Drawing {
         }
     }
 
-    fn does(&self, ui: &Ui, act: Act) -> String {
+    fn does(&self, ctx: &Context, act: Act) -> String {
         let (one, many) = (self.kind().one(), self.kind().many());
         let step = |goes: &str, key| {
-            let key = ui.ctx().format_shortcut(key);
+            let key = ctx.format_shortcut(key);
             format!("{goes} {key} does the same while the plot has the keyboard. The undo of the project is another.")
         };
         match act {
@@ -184,25 +223,21 @@ impl Drawing {
         }
     }
 
-    /// The button that opens the list of all, also those outside the shown span. One that is chosen there gets the
-    /// keyboard, and its handle waits at the edge of the plot.
-    fn list(&mut self, ui: &mut Ui) {
-        let many = first_upper(self.kind().many());
-        let text = format!("{many}: {} of {}", self.value.len(), self.items_max().get());
-        let button = ui.menu_button(text, |ui| {
-            ui.set_min_width(WIDTH);
-            if self.value.is_empty() {
-                ui.label("Nothing is drawn yet.");
+    /// The list of all, also those outside the shown span, and Remove all. One that is chosen gets the keyboard, and its
+    /// handle waits at the edge of the plot.
+    pub(in crate::plot) fn list_menu(&mut self, ui: &mut Ui) {
+        ui.set_min_width(WIDTH);
+        if self.value.is_empty() {
+            ui.label("Nothing is drawn yet.");
+        }
+        let height = ui.spacing().interact_size.y;
+        list_area(ui, ListIn::Menu).show_rows(ui, height, self.value.len(), |ui, rows| {
+            for at in rows {
+                self.line(ui, at);
             }
-            let height = ui.spacing().interact_size.y;
-            list_area(ui, ListIn::Menu).show_rows(ui, height, self.value.len(), |ui, rows| {
-                for at in rows {
-                    self.line(ui, at);
-                }
-            });
         });
-        let does = "Lists all of them, also those outside the shown span. A click chooses one: the arrow keys move it then.";
-        Tip::new(many).text(does).show(button.response);
+        ui.separator();
+        self.offer(ui, Act::RemoveAll);
     }
 
     /// The one at `at` in the list.
@@ -237,10 +272,8 @@ impl Drawing {
         let other = chosen.and_then(|(_, item)| item.get(if field == Field::From { Field::To } else { Field::From }));
         let written = now.map_or_else(|| none.to_owned(), |now| format!("{}{unit}", say::exact(now)));
         let spacing = ui.spacing();
-        let number = (rows::button_text(ui, &written) + 2.0 * spacing.button_padding.x).max(spacing.interact_size.x);
-        let label = rows::text_width(ui, field.name(), TextStyle::Body.resolve(ui.style()));
-        let width = label + spacing.item_spacing.x + number;
-        rows::make_room(ui, width);
+        let width = (rows::button_text(ui, &written) + 2.0 * spacing.button_padding.x).max(FIELD);
+        let size = vec2(width, spacing.interact_size.y);
         let mut value = now.unwrap_or(0.0);
         let drag = DragValue::new(&mut value)
             .speed(step)
@@ -254,7 +287,7 @@ impl Drawing {
         let shown = ui.push_id(salt, |ui| {
             ui.horizontal(|ui| {
                 ui.label(field.name());
-                let response = ui.add_enabled(off.is_none(), drag);
+                let response = ui.add_enabled_ui(off.is_none(), |ui| ui.add_sized(size, drag)).inner;
                 response.widget_info(|| WidgetInfo::labeled(Role::SpinButton, response.enabled(), name.as_str()));
                 let does = "Drag it, or click it and type a number. Enter takes it, Escape leaves it as it was.";
                 Tip::new(name.as_str()).text(does).off_because(off).show(response).dragged()

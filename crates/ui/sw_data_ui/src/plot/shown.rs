@@ -37,7 +37,9 @@ const POINTED_RING: f32 = 5.0;
 pub(super) struct Laid {
     /// Of the whole chart, its area that of the marks.
     pub(super) marks: Response,
-    room: Rect,
+    /// Where the chart begins on the screen: its scene counts from there.
+    pub(super) origin: Vec2,
+    pub(super) room: Rect,
     /// The row that is read, and whether the pointer means it.
     near: Option<(super::chart::Meant, bool)>,
     is_clicked: bool,
@@ -82,29 +84,53 @@ impl Dress for Plotted<'_> {
 }
 
 impl PlotView {
-    /// The plot with its labels, and the line that says what is pointed at. Gives what else is to say.
+    /// The plot with its labels, the numbers of what is drawn on it, and the line that says what is pointed at. Gives what else
+    /// is to say.
     ///
     /// `own` is the spec a person changes, `spec` the same with the curves of other tables.
     pub(super) fn plot(&mut self, ui: &mut Ui, (own, spec): (&PlotSpec, &PlotSpec), changes: &mut Vec<Change>) -> Vec<String> {
-        // the line that says what is pointed at, and the notes
-        let room = self.room(ui, 1 + self.notes);
+        // the line of what is drawn, the one that says what is pointed at, and the notes
+        let room = self.room(ui, 1 + self.drawn_lines() + self.notes);
         self.lies = Some(room);
         self.reads.update(&self.tables, spec, self.marks.x);
         let scene = match self.reads.scene(&self.tables, spec, size_of(self.marks)) {
             Ok(Some(scene)) => scene,
-            Ok(None) => {
-                ui.label(if self.reads.is_reading() {
-                    "Reading the table."
-                } else {
-                    "Nothing was read."
-                });
-                return Vec::new();
-            }
-            Err(why) => {
-                ui.label(format!("{}.", words::said(&why)));
+            other => {
+                let why = match other {
+                    Err(why) => format!("{}.", words::said(&why)),
+                    Ok(_) if self.reads.is_reading() => "Reading the table.".to_owned(),
+                    Ok(_) => "Nothing was read.".to_owned(),
+                };
+                let mut child = ui.new_child(UiBuilder::new().max_rect(room).id_salt("no-chart"));
+                self.without_chart(&mut child, own, &why, changes);
+                self.drawn_line(ui);
                 return Vec::new();
             }
         };
+        let (says, scene) = self.plotted(ui, room, (own, spec, scene), changes);
+        self.drawn_line(ui);
+        // always one line: the room under the plot would change with what is pointed at, and the tile would scroll
+        ui.add(Label::new(says.unwrap_or_else(|| self.hint(ui))).truncate());
+        self.notes_of(&scene)
+    }
+
+    /// What stands in the place of the chart while there is none: `why`, and the menus that the chart has at its axes and in
+    /// its legend, which are the way to a plot that can be read.
+    pub(super) fn without_chart(&self, ui: &mut Ui, own: &PlotSpec, why: &str, changes: &mut Vec<Change>) {
+        ui.label(why);
+        self.axis_row(ui, own, changes);
+        self.curve_lines(ui, own, changes);
+    }
+
+    /// The chart of `scene` in `room` with all that lies over it: what it says of the pointer, and the scene as it lies there now.
+    fn plotted(
+        &mut self,
+        ui: &mut Ui,
+        room: Rect,
+        (own, spec, scene): (&PlotSpec, &PlotSpec, Scene),
+        changes: &mut Vec<Change>,
+    ) -> (Option<String>, Scene) {
+        self.make_name_room(ui, &scene.spec);
         let laid = self.show(ui, room, &scene);
         let area = laid.marks.rect;
         let now = self.turned(&scene, spec, changes);
@@ -135,10 +161,9 @@ impl PlotView {
         self.paint_handles(ui, area);
         let boxing = self.view.is_boxing();
         let boxing = boxing.then(|| "Drag a box over points. Their rows are picked when you let go.".to_owned());
-        let said = dropped.or(boxing).or(self.drawn_says()).or(pointed).or(picked);
-        // always one line: the room under the plot would change with what is pointed at, and the tile would scroll
-        ui.add(Label::new(said.unwrap_or_else(|| self.hint(ui))).truncate());
-        self.notes_of(&scene)
+        self.axis_menus(ui, &laid, (own, &scene.spec), changes);
+        self.legend_over(ui, &laid, (own, &scene), changes);
+        (dropped.or(boxing).or(self.drawn_says()).or(pointed).or(picked), scene)
     }
 
     /// The table whose limits lie over `scene`: those of curves that are scaled or shifted are left out.
@@ -213,6 +238,7 @@ impl PlotView {
             under,
             painter: ui.painter().with_clip_rect(area.intersect(ui.clip_rect())),
             marks,
+            origin,
             room,
         };
         self.chart = Some(chart);

@@ -1,14 +1,15 @@
 //! Tables that differ in their conditions alone, laid over each other (DATA-10).
 //!
-//! [found] says which tables go together and what each is called, [reads] reads them off the frame, [head] draws the
-//! controls over the plot.
+//! [found] says which tables go together and what each is called, [reads] reads them off the frame, [head] draws what
+//! stands over the plot.
 
 mod found;
 mod head;
 mod reads;
 
+use crate::controls::{self, Tool};
 use crate::open::OpenTable;
-use crate::plot::{Overlay, PlotView};
+use crate::plot::{Overlay, PlotView, add_curve, heights, turn_fine_lines, view_group};
 use crate::reading::{Reader, Reading};
 use egui::Ui;
 use eventfull_dataset::{Columns, Role, TableSource, TableState};
@@ -151,16 +152,59 @@ impl FamilyView {
         if self.mode == Mode::Difference && self.is_growing() {
             ui.ctx().request_repaint_after(GROWTH_LOOK.into());
         }
+        self.bar(ui);
         if let Some(change) = head::ui(self, ui) {
             self.apply(change);
         }
-        match &mut self.drawn {
-            Some(drawn) => drawn.view.ui(ui),
+        let ticks = head::ticks(self);
+        let ticked = match &mut self.drawn {
+            Some(drawn) => {
+                drawn.view.set_ticks(Some(ticks));
+                drawn.view.body(ui);
+                drawn.view.take_tick()
+            }
             None => {
                 ui.label(self.nothing_drawn());
+                None
             }
+        };
+        if let Some(at) = ticked {
+            self.apply(Change::Tick(at));
         }
         self.try_members();
+    }
+
+    /// The bar over the plot: what the family compares, then what its plot has.
+    fn bar(&mut self, ui: &mut Ui) {
+        let mut groups = head::groups(self);
+        groups.extend(match &self.drawn {
+            Some(drawn) => drawn.view.groups(ui.ctx()),
+            None => {
+                let why = || Some("no table is drawn. Tick one first.".to_owned());
+                vec![add_curve(why()), heights([why(), why(), why()]), view_group(ui.ctx(), why(), None)]
+            }
+        });
+        let mut change = None;
+        let clicked = controls::bar(ui, "family", &groups, &mut |ui, tool| match tool {
+            Tool::Reference => change = head::references(self, ui).or(change.take()),
+            Tool::Column => change = head::columns(self, ui).or(change.take()),
+            tool => {
+                if let Some(drawn) = &mut self.drawn {
+                    drawn.view.tool_menu(ui, tool);
+                }
+            }
+        });
+        if let Some(tool) = clicked {
+            match (head::asked(tool), &mut self.drawn) {
+                (Some(asked), _) => change = Some(asked),
+                (None, Some(drawn)) => drawn.view.pick(ui.ctx(), tool),
+                (None, None) if tool == Tool::FineLines => turn_fine_lines(ui.ctx()),
+                (None, None) => {}
+            }
+        }
+        if let Some(change) = change {
+            self.apply(change);
+        }
     }
 
     /// Takes what was read since the last frame.

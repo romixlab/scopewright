@@ -4,6 +4,7 @@ use super::item::{Field, Item};
 use super::place::Axes;
 use super::state::Shown;
 use super::{Drawing, Drawn, DrawnOn, say};
+use crate::controls;
 use egui::Ui;
 use eventfull_dataset::Unit;
 use eventfull_dataset_view::{Scale, ValueAxis, ValueRange};
@@ -32,7 +33,13 @@ impl DrawnFields {
         if drawing.chosen.is_none() && !drawing.value.is_empty() {
             drawing.chosen = Some(0);
         }
-        drawing.bar(ui);
+        drawing.escape(ui);
+        let groups = [drawing.group(ui.ctx())];
+        let clicked = controls::bar(ui, "drawn-fields", &groups, &mut |ui, _| drawing.list_menu(ui));
+        if let Some(tool) = clicked {
+            drawing.pick(tool);
+        }
+        drawing.fields_line(ui);
         drawing.take()
     }
 }

@@ -7,11 +7,15 @@ mod added;
 mod bars;
 mod beside;
 mod chart;
+mod clear;
+mod controls;
 mod drawn;
 mod edit;
 mod fine;
 mod hands;
+mod legend;
 mod menu;
+mod names;
 mod notes;
 mod pins;
 mod pointed;
@@ -21,7 +25,9 @@ mod shown;
 mod still;
 mod words;
 
+pub(crate) use controls::{add_curve, has_fine_lines, heights, turn_fine_lines, view as view_group};
 pub use drawn::{Drawn, DrawnFields, DrawnOn, drawing_has_keys};
+pub(crate) use legend::{Rest, Tick, Ticks};
 pub use pointed::{point_at_row, pointed_row};
 #[cfg(not(target_arch = "wasm32"))]
 pub(crate) use still::StillPlot;
@@ -29,15 +35,15 @@ pub(crate) use still::StillPlot;
 use crate::open::OpenTable;
 use crate::picked::Picked;
 use crate::reading::{Reader, Reading};
-use crate::rows;
 use beside::Beside;
 use chart::PlotChart;
 use drawn::Drawing;
-use edit::{AxisName, Change};
-use egui::{Rect, TextWrapMode, Ui, UiBuilder, Vec2, vec2};
+use edit::Change;
+use egui::{Rect, Ui, Vec2, vec2};
 use eventfull_dataset::{RowSet, TableState};
 use eventfull_dataset_view::{Area, PlotSpec};
 use eventfull_store::Store;
+use legend::Placed;
 use pins::Pins;
 use read::{Reads, Scene, Tables};
 use std::sync::{Arc, Weak};
@@ -47,14 +53,9 @@ use sw_plot_curves::first_plot;
 use ve_chart::{AxisSide, View};
 use ve_chart_ui::{ChartView, Drag};
 use ve_theme::Tip;
-use ww_si::Index;
 
 /// How often a table that grows is looked at for new rows.
 const LOOK_AGAIN: Duration = Duration::from_millis(250);
-/// The curves a legend names before the rest goes under a fold.
-const LEGEND: usize = 8;
-/// The room of the line before the name of a curve, in points: a little more than it takes.
-const SWATCH: f32 = 20.0;
 
 /// Another table drawn under a plot's own.
 #[derive(Debug, Clone)]
@@ -73,18 +74,6 @@ fn chart_view() -> ChartView {
     let mut view = ChartView::new("plot").without_controls().zooms(&[AxisSide::Across]).on_drag(Drag::Pan);
     view.set_view(View::open());
     view
-}
-
-/// Draws the `named` curves of a legend: the first by `draw`, the rest under a fold.
-fn folded(ui: &mut Ui, named: usize, mut draw: impl FnMut(&mut Ui, std::ops::Range<usize>)) {
-    ui.horizontal_wrapped(|ui| draw(ui, 0..named.min(LEGEND)));
-    if named > LEGEND {
-        // spirit-level: allow(ui-more-count) the header of a fold that opens to every curve
-        let header = format!("{} more curves", named - LEGEND);
-        ve_basics::fold_rest(ui, "plot-legend", header, |ui| {
-            ui.horizontal_wrapped(|ui| draw(ui, LEGEND..named));
-        });
-    }
 }
 
 /// The rows a box held in one table.
@@ -109,14 +98,6 @@ impl Boxed {
         after.add_all(rows.ranges().iter().cloned());
         Self { at, rows, adds, before, after }
     }
-}
-
-/// What a legend is of.
-struct Legend<'a> {
-    tables: &'a Tables,
-    spec: &'a PlotSpec,
-    /// Whether the curves are those before what is chosen now, which is not read.
-    is_older: bool,
 }
 
 /// The plot of a table, with the axes, the zoom and the menus a person works with. Its picks are the
@@ -151,8 +132,14 @@ pub struct PlotView {
     drawing: Option<Drawing>,
     /// How many lines the notes took in the last frame.
     notes: usize,
-    /// How high what stands over the plot was in the last frame, in points.
-    over: f32,
+    /// What the bar over the plot asked for: made with what the plot itself asks for in the same frame.
+    pending: Vec<Change>,
+    /// Where the legend stands in the chart.
+    legend: Placed,
+    /// The tables of a family, which the legend has a tick for.
+    ticks: Option<Ticks>,
+    /// The table whose tick was clicked.
+    ticked: Option<usize>,
     /// Where the plot with its labels lay in the last frame.
     lies: Option<Rect>,
     /// Whether a button is held that was pressed on the plot.
@@ -184,7 +171,10 @@ impl PlotView {
             marks: MARKS,
             drawing: None,
             notes: 0,
-            over: 0.0,
+            pending: Vec::new(),
+            legend: Placed::default(),
+            ticks: None,
+            ticked: None,
             lies: None,
             is_pressed: false,
         }
@@ -309,8 +299,16 @@ impl PlotView {
         ui.ctx().request_repaint();
     }
 
-    /// A frame of the plot in the room `ui` has; never waits.
+    /// A frame of the plot under its own bar in the room `ui` has; never waits.
     pub fn ui(&mut self, ui: &mut Ui) {
+        self.own_bar(ui);
+        self.body(ui);
+    }
+
+    /// The plot without a bar, for one who has its [groups](Self::groups) in another.
+    pub(crate) fn body(&mut self, ui: &mut Ui) {
+        self.begin_drawing(ui);
+        let mut changes = std::mem::take(&mut self.pending);
         let Some(mut spec) = self.spec.clone() else {
             ui.label(words::NOTHING);
             return;
@@ -328,11 +326,12 @@ impl PlotView {
         if self.tables.is_growing() {
             ui.ctx().request_repaint_after(LOOK_AGAIN);
         }
-        let mut changes = Vec::new();
-        self.over_ui(ui, &spec, &mut changes);
+        self.hold(ui);
         if self.tables.all().all(|table| table.source.row_count().get() == 0) {
             let is_growing = self.table.source.state() == TableState::Growing;
-            ui.label(if is_growing { words::NO_ROWS_YET } else { words::NO_ROWS });
+            let why = if is_growing { words::NO_ROWS_YET } else { words::NO_ROWS };
+            self.without_chart(ui, &spec, why, &mut changes);
+            self.drawn_line(ui);
         } else {
             let notes = self.plot(ui, (&spec, &self.beside.plan.laid_spec(&spec)), &mut changes);
             self.notes_ui(ui, notes);
@@ -340,6 +339,13 @@ impl PlotView {
         let asked = changes.len();
         changes.retain(|change| *change != Change::Listing);
         self.beside.others.list(changes.len() != asked);
+        changes.retain(|change| match change {
+            Change::Tick(at) => {
+                self.ticked = Some(*at);
+                false
+            }
+            _ => true,
+        });
         self.change(ui, changes);
     }
 
@@ -358,110 +364,11 @@ impl PlotView {
         }
     }
 
-    /// What stands over the plot. What a person draws with comes first and the names of the curves last: a curve that is
-    /// added moves none of the buttons and fields over it. While the plot is pressed all of it keeps its height, so the
-    /// plot stays under the pointer; what has no room shows once the button is let go.
-    fn over_ui(&mut self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) {
-        let held = self.is_held(ui).then_some(self.over);
-        let room = ui.available_rect_before_wrap();
-        let mut child = ui.new_child(UiBuilder::new().id_salt("plot-over").max_rect(room));
-        if let Some(height) = held {
-            child.shrink_clip_rect(Rect::from_min_size(room.min, vec2(room.width(), height)));
-        }
-        self.draw_bar(&mut child);
-        self.head(&mut child, spec, changes);
-        self.names(&mut child, spec, changes);
-        let used = child.min_size();
-        self.over = held.unwrap_or(used.y);
-        ui.allocate_space(vec2(used.x, self.over));
-    }
-
-    /// Whether a button that was pressed on the plot is down, or let go in this frame: a drag still ends in it.
-    fn is_held(&mut self, ui: &Ui) -> bool {
+    /// Finds out whether a button is held that was pressed on the plot: what lies under the plot keeps its height until it is
+    /// let go.
+    fn hold(&mut self, ui: &Ui) {
         let from = ui.input(|i| i.pointer.press_origin());
-        let is_pressed = from.zip(self.lies).is_some_and(|(from, lies)| lies.contains(from));
-        let was_pressed = std::mem::replace(&mut self.is_pressed, is_pressed);
-        if was_pressed && !is_pressed {
-            // the next frame gives what stands over the plot its room
-            ui.ctx().request_repaint();
-        }
-        was_pressed || is_pressed
-    }
-
-    /// The buttons of the axes, the fit, and those of the curves of other tables.
-    fn head(&self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) {
-        let columns = self.table.source.columns();
-        ui.horizontal_wrapped(|ui| {
-            for axis in AxisName::ALL {
-                menu::axis(ui, spec, columns, axis, changes, &|ui, more, changes| self.more(ui, spec, more, changes));
-            }
-            let is_zoomed = AxisName::ALL.into_iter().any(|axis| axis.look(spec).range.is_some());
-            let button = ui.add_enabled(is_zoomed, egui::Button::new("Fit all"));
-            let off = (!is_zoomed).then_some("every axis fits already. Zoom or pan first.");
-            let tip = Tip::new("Fit all").text("Shows every value again. A double-click in the plot does the same.");
-            if tip.off_because(off).show(button).clicked() {
-                changes.push(Change::FitAll);
-            }
-            fine::button(ui);
-            self.beside_buttons(ui, spec, changes);
-        });
-    }
-
-    /// The names of the curves, where there is more than one.
-    fn names(&self, ui: &mut Ui, spec: &PlotSpec, changes: &mut Vec<Change>) {
-        if !self.beside.plan.curves().is_empty() {
-            let named = spec.curves.len() + self.beside.plan.curves().added().len();
-            folded(ui, named, |ui, shown| self.beside_legend(ui, spec, shown, changes));
-            return;
-        }
-        // the legend names the curves that are drawn, also while those chosen are not read
-        let shown = self.reads.shown(&self.tables, spec);
-        let (tables, drawn) = shown.as_ref().map_or((&self.tables, spec), |(tables, drawn)| (tables, drawn));
-        let legend = Legend {
-            tables,
-            spec: drawn,
-            is_older: !read::has_same_columns(drawn, spec),
-        };
-        let named = legend.tables.all().count() * legend.spec.curves.len();
-        if named < 2 {
-            return;
-        }
-        folded(ui, named, |ui, shown| self.legend(ui, &legend, shown, changes));
-    }
-
-    /// The curves `shown` of the legend, the own table's first; a click opens the menu of the curve.
-    fn legend(&self, ui: &mut Ui, legend: &Legend<'_>, shown: std::ops::Range<usize>, changes: &mut Vec<Change>) {
-        let Legend { tables, spec, is_older } = *legend;
-        let columns = self.table.source.columns();
-        for index in shown {
-            // a spec that fits has a curve
-            let (table, at) = (index / spec.curves.len().max(1), index % spec.curves.len().max(1));
-            // of a plot of several tables that was shown before
-            if !tables.draws(table, at) {
-                continue;
-            }
-            let name = tables.curve_name(spec, table, at);
-            let spacing = ui.spacing();
-            let around = SWATCH + spacing.item_spacing.x + 2.0 * spacing.button_padding.x;
-            let width = around + rows::button_text(ui, &name);
-            rows::make_room(ui, width);
-            ui.push_id(("plot-curve", index), |ui| {
-                ui.horizontal(|ui| {
-                    // a name longer than the tile is cut there, and its tip has all of it
-                    ui.style_mut().wrap_mode = Some(TextWrapMode::Truncate);
-                    ve_chart_ui::swatch(ui, &chart::look(Index::new(tables.look_of(spec.curves.len(), table, at))));
-                    let button = ui.add_enabled_ui(!is_older, |ui| {
-                        ui.menu_button(name.as_str(), |ui| {
-                            menu::curve(ui, spec, columns, at, changes, &|ui, more, changes| self.more(ui, spec, more, changes));
-                        })
-                        .response
-                    });
-                    let off = is_older.then_some("the plot still shows the curves before the last choice, which is not read.");
-                    let does = "Opens how the curve is drawn, its axis, and Remove. It holds for every table drawn.";
-                    Tip::new(name.as_str()).text(does).off_because(off).show(button.inner);
-                });
-            });
-        }
+        self.is_pressed = from.zip(self.lies).is_some_and(|(from, lies)| lies.contains(from));
     }
 
     /// Reads which rows of each table have a point in `area`: the points drawn are not all there are.
