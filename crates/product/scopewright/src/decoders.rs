@@ -10,10 +10,10 @@ inventory::submit!(sw_decode::LinkedFile(&sw_decode_dbc::DBC));
 
 #[cfg(test)]
 mod tests {
-    use ww_self::inline::find_type;
+    use eventfull_field::find_stored;
 
     /// A run carries the definitions of the crate an output names (PLAT-77), so an output of a path the crate lacks would
-    /// show with its name only.
+    /// show with its name only. It is looked up as the views of a run do: some paths name no module, as `I2cCall`.
     #[test]
     fn every_output_of_a_decoder_is_a_type_the_run_carries() {
         for kind in sw_decode::decoders() {
@@ -21,7 +21,7 @@ mod tests {
                 let item = &output.item;
                 let krate = item.defined.unwrap_or_else(|| panic!("{}: {} is not defined", kind.about.id, item.krate));
                 let types = ww_self::snapshot::decode(krate.bundle).expect("the bundle decodes");
-                let found = find_type(&types, &krate.version.make_owned(), &item.path);
+                let found = find_stored(&types, &krate.version.make_owned(), &item.path);
                 assert!(found.is_some(), "{}: {}::{}", kind.about.id, item.krate, item.path);
             }
         }
