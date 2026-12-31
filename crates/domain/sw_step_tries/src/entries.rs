@@ -77,7 +77,7 @@ fn reader_entry<M: ?Sized>(module: &Listed<M, ReaderInfoOwned>, info: &ReaderInf
     })
 }
 
-fn module_info<M: ?Sized, I>(module: &Listed<M, I>) -> StepModuleInfoOwned {
+pub(crate) fn module_info<M: ?Sized, I>(module: &Listed<M, I>) -> StepModuleInfoOwned {
     StepModuleInfoOwned {
         says_label: said(&module.label),
         says_version: said(&module.version),
@@ -87,7 +87,7 @@ fn module_info<M: ?Sized, I>(module: &Listed<M, I>) -> StepModuleInfoOwned {
 }
 
 /// What a command names `id` of `module` by; `None` for ids that are no plain words.
-fn reference(module: &str, id: &str) -> Option<StepRefOwned> {
+pub(crate) fn reference(module: &str, id: &str) -> Option<StepRefOwned> {
     (is_id(module) && is_id(id)).then(|| StepRefOwned { module: short(module), id: short(id) })
 }
 

@@ -19,7 +19,7 @@ use std::io;
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex, OnceLock, Weak};
-use sw_modules::InUse;
+use sw_modules::{InUse, WaitingReaders};
 use sw_paths::Folders;
 use sw_session_host::lock::locked;
 use ww_si::units::Item;
@@ -189,6 +189,24 @@ fn usable(one: &One, row: &ProgramRow) -> Vec<Usable> {
     offers.filter_map(|(_, offers)| offers.as_ref().ok()).map(usable).collect()
 }
 
+/// The readers of the program of `one`, where it waits for the person with them, as `row` says.
+pub(crate) fn waiting_readers(one: &One, row: &ProgramRow) -> Option<WaitingReaders> {
+    if !row.usable().contains(&Work::Read) || row.is_in_use(Work::Read) {
+        return None;
+    }
+    let shape = &one.file.as_ref().ok()?.shape;
+    let offers = one.offers.iter().find_map(|(_, offers)| match offers {
+        Ok(Offers::Readers(readers)) => Some(readers.clone()),
+        _ => None,
+    })?;
+    Some(WaitingReaders {
+        id: shape.module.clone(),
+        label: shape.label.clone(),
+        version: shape.version.clone(),
+        offers,
+    })
+}
+
 /// Takes those of `candidates` out of the exports that their side does not refuse and `judged` does, each its row with why
 /// their side refuses it, and marks them in `is_left_out`. Whether there was one.
 fn leave_out<'a>(
@@ -318,11 +336,16 @@ impl Programs {
         }
         in_use.waiting = count(&rows, ProgramRow::waits);
         in_use.waiting_pipelines = count(&rows, ProgramRow::waits_with_pipelines);
-        let waiting = |modules: &InUse| (modules.waiting, modules.waiting_pipelines);
+        in_use.waiting_readers = found.iter().zip(&rows).filter_map(|(one, row)| waiting_readers(one, row)).collect();
+        let waiting = |modules: &InUse| (modules.waiting, modules.waiting_pipelines, modules.waiting_readers.clone());
         let was_waiting = waiting(&core::mem::replace(&mut *locked(&self.in_use), in_use.clone()));
         let before = core::mem::replace(&mut *locked(&self.kept.usable), now.clone());
         *locked(&self.kept.shown) = ProgramList { programs: rows.into(), notice, is_looking: false };
-        is_export_changed || before != now || was_waiting != waiting(&in_use)
+        let is_changed = before != now || was_waiting != waiting(&in_use);
+        if is_changed {
+            self.note_replaced();
+        }
+        is_export_changed || is_changed
     }
 
     /// The rows of `found` as `agreed` says, and whether what is listed of exports changed: their side has taken its part.

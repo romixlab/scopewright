@@ -9,7 +9,7 @@ use std::sync::Arc;
 use sw_api_types::{DATA_PLACE_NAME_MAX, DataPathOwned, DataPlaceOwned, DataRefOwned, EntryRef, TileNumber};
 use sw_data_api::{
     Added, BoxQueryOwned, CellBoxOwned, CsvChoicesOwned, DataError, EntryChangeOwned, EntryDetailOwned, EntryPageOwned, EntryQueryOwned,
-    FilePartOwned, FoundPageOwned, ImportFromOwned, ImportPreviewOwned, NewCellsOwned, NewDatasetOwned, NewDerivedOwned, NewImportOwned,
+    FilePartOwned, FoundPageOwned, ImportFromOwned, ImportPreviewOwned, ImporterPageOwned, NewCellsOwned, NewDatasetOwned, NewDerivedOwned, NewImportOwned,
     NewPartOwned, NewPlaceOwned, OldItems, PATHS_MAX, PLACES_MAX, PartWanted, PlaceInfoOwned, PlotOwned, RowPageOwned, RowQueryOwned,
     SEARCH_MAX, SETTING_KEY_MAX, SETTING_VALUE_MAX, SettingPageOwned, TakeOutOwned, VersionPageOwned,
 };
@@ -212,5 +212,9 @@ impl<H: DataHost> sw_data_api::Data for DataArea<'_, H> {
 
     async fn create_whole(&self, cx: &CallContext, new: NewDatasetOwned, cells: NewCellsOwned) -> Reply<()> {
         tables::create_whole(&**self.process, cx, new, cells).await
+    }
+
+    async fn importers(&self, _cx: &CallContext, from: Option<Index<Item, u32>>) -> Reply<ImporterPageOwned> {
+        Ok(sw_step_tries::importers(&self.process.modules_in_use(), from))
     }
 }

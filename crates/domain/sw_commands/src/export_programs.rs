@@ -7,6 +7,8 @@ use crate::process::Process;
 use eventfull_module_host::Relay;
 #[cfg(not(target_arch = "wasm32"))]
 use std::sync::Arc;
+use sw_data_api::ImporterEntryOwned;
+use sw_export_programs::Revision;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_export_programs::{ExportModules, Programs};
 use sw_modules::InUse;
@@ -27,6 +29,16 @@ impl Commands {
     /// it has the network.
     pub fn modules_in_use(&self) -> InUse {
         self.process.modules_in_use()
+    }
+
+    /// Which modules those are now, for one who keeps what they made of them: it is asked in every frame.
+    pub fn modules_revision(&self) -> Revision {
+        self.process.export_modules.programs().revision()
+    }
+
+    /// Every importer there is, with what a module that waits calls its own: for the menus of the app's own window (FILE-26).
+    pub fn importers(&self) -> Vec<ImporterEntryOwned> {
+        sw_data_commands::all_importers(&self.modules_in_use())
     }
 
     /// The decoders and analyses of the programs the person allowed, for the menus of the lanes (DEC-7).

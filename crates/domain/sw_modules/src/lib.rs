@@ -6,6 +6,6 @@ mod in_use;
 mod listed;
 mod pipelines;
 
-pub use in_use::{InUse, ReaderModule, StepModule, own_readers};
+pub use in_use::{InUse, ReaderModule, StepModule, WaitingReaders, own_readers};
 pub use listed::{Listed, StartError, StartedBy, Stopping};
 pub use pipelines::{PipelineModule, StartedPipeline};

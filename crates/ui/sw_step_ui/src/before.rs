@@ -167,6 +167,7 @@ fn made(store: &Store, question: &Question, modules: Vec<StepModule>, stopping: 
         pipelines: Vec::new(),
         waiting: Count::new(0),
         waiting_pipelines: Count::new(0),
+        waiting_readers: Vec::new(),
     };
     let ready = Ready::new(&in_use, question.before.clone(), None);
     match ready.and_then(|ready| ready.on_hand(store, question.on.0.as_str(), stopping)) {

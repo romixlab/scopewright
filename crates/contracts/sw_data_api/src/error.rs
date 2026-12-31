@@ -127,6 +127,23 @@ pub enum SettingError {
     WrongValue,
 }
 
+/// Why an importer takes no file in.
+#[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = unib32, display)]
+pub enum ImporterError {
+    /// No importer of that id is there; `data.importers` lists them.
+    NoSuchImporter,
+    /// Its module waits until the person allows it in the Settings window.
+    Waits,
+    /// Its module has the network, so only the person at the window gives it a file: File > Import.
+    WindowOnly,
+    /// It does not work in a browser.
+    NotHere,
+    /// Its settings do not count: an unknown group or field, or a value one does not take. `data.steps.settings` lists them.
+    Settings,
+    /// It makes tracks, and only a file on this PC becomes one.
+    NeedsFile,
+}
+
 /// Why a command on data failed.
 #[derive_shrink_wrap(borrowed, owned(feature = "std"), derive(Debug, Clone, Copy, PartialEq, Eq), ww_repr = unib32, display)]
 pub enum DataError {
@@ -170,5 +187,10 @@ pub enum DataError {
     WrongTrack,
     /// No search of that number; it is forgotten a while after it ended.
     UnknownSearch,
+    /// {why}
+    Importer {
+        /// Why.
+        why: ImporterError,
+    },
 }
 ww_api::api_error!(DataError);

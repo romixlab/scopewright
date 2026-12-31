@@ -71,7 +71,7 @@ struct Labspec;
 impl Reader for Labspec {
     fn info(&self) -> ReaderInfoOwned {
         ReaderInfoOwned {
-            id: "labspec-ngs".to_owned(),
+            id: crate::LABSPEC.to_owned(),
             label: "LabSpec spectrum".to_owned(),
             about: "Reads a spectrum from an .ngs file of LabSpec, with its settings as conditions and its history as notes. \
                     Maps, series and curves of more than 16383 points are not read."

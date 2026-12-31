@@ -13,6 +13,7 @@
 //!
 //! A browser starts no program: there only the app's own modules are in use.
 
+use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex};
 use sw_modules::InUse;
 use sw_session_host::lock::locked;
@@ -58,6 +59,10 @@ pub const fn closed(_folders: &sw_paths::Folders, _file: &std::path::Path) -> bo
     false
 }
 
+/// Which modules are in use or wait: another one says that they may be others now.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub struct Revision(u64);
+
 /// The modules in use, and on a PC the programs they come from.
 pub struct Programs {
     /// The app's own modules of steps and readers.
@@ -65,6 +70,8 @@ pub struct Programs {
     own: InUse,
     /// The app's own, then the allowed programs.
     in_use: Mutex<InUse>,
+    /// How often the modules in use were replaced.
+    revision: AtomicU64,
     /// The list a test put in its place.
     #[cfg(feature = "test-support")]
     instead: Mutex<Option<InUse>>,
@@ -78,6 +85,7 @@ impl Programs {
         let own = InUse::own();
         Arc::new(Self {
             in_use: Mutex::new(own.clone()),
+            revision: AtomicU64::new(0),
             #[cfg(not(target_arch = "wasm32"))]
             own,
             #[cfg(feature = "test-support")]
@@ -96,9 +104,21 @@ impl Programs {
         locked(&self.in_use).clone()
     }
 
+    /// Which [modules in use](Self::in_use) these are, for one who keeps what they made of them: asked in every frame.
+    pub fn revision(&self) -> Revision {
+        Revision(self.revision.load(Ordering::Acquire))
+    }
+
+    /// Says that the modules in use are others now.
+    #[cfg(any(feature = "test-support", not(target_arch = "wasm32")))]
+    fn note_replaced(&self) {
+        self.revision.fetch_add(1, Ordering::Release);
+    }
+
     /// Puts `modules` in the place of those in use, for a test.
     #[cfg(feature = "test-support")]
     pub fn use_instead(&self, modules: InUse) {
         *locked(&self.instead) = Some(modules);
+        self.note_replaced();
     }
 }
