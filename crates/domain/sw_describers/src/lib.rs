@@ -4,6 +4,7 @@
 use std::sync::Arc;
 use sw_describe::Describers;
 // each registers the describers of its items itself
+use sw_camera as _;
 use sw_gpio as _;
 use sw_net as _;
 use sw_portwright as _;

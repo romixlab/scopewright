@@ -7,7 +7,7 @@
 
 use eventfull_view::Texts;
 use eventfull_view::card::{Mark, Tone as CardTone};
-use eventfull_view::decode::{Cells, Decoder, Decoders, ItemType, NumberField, Tooltip};
+use eventfull_view::decode::{Cells, Decoder, Decoders, ItemType, NumberField, Tooltip, packet_type};
 use eventfull_view::known_types::KnownTypes;
 use std::sync::Arc;
 use sw_describe::{Describe, Describers, FieldValue, Place, Tone};
@@ -25,12 +25,16 @@ pub fn decoders(describers: &Describers, known: Option<&'static ww_snapshots::Se
     decoders
 }
 
-/// The decoders of the item types `describers` tell.
+/// The decoders of the item types `describers` tell. A camera's packet keeps eventfull's own, which draws it when its frame
+/// shows and not when it was decoded: a [Describe] tells no such time.
 fn described(describers: &Describers) -> Decoders {
     let mut decoders = Decoders::default();
     for describer in describers.iter() {
         let kind = describer.kind();
-        decoders.register(ItemType::new(kind.krate, kind.path), Arc::new(Described(Arc::clone(describer))));
+        let item = ItemType::new(kind.krate, kind.path);
+        if item != packet_type() {
+            decoders.register(item, Arc::new(Described(Arc::clone(describer))));
+        }
     }
     decoders
 }
