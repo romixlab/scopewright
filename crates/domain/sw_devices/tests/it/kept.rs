@@ -3,6 +3,7 @@
 use eventfull_audio_in::{ChannelSetupOwned, Gain, InputKind, SetupOwned};
 use std::collections::BTreeSet;
 use std::path::Path;
+use sw_api::sw_camera_api::{CameraSetUp, CameraSize};
 use sw_api::sw_session_api::{InputBlock, InputFormat, InputRate, TakeLayoutOwned, TakeOnto, TakeSpread};
 use sw_devices::{KEPT_INPUTS_MAX, KeptInput, KeptInputs, KeptInputsError};
 use wire_weaver::shrink_wrap::MaxLen;
@@ -12,6 +13,12 @@ use ww_si::{Count, Nanos};
 /// Everything other than the default.
 fn changed() -> KeptInput {
     KeptInput {
+        camera: Some(CameraSetUp {
+            size: Some(CameraSize { width: 1_280, height: 720 }),
+            rate: Some(29_970),
+            exposure: Some(Nanos::new(10_000_000)),
+            keeps_rate: true,
+        }),
         name: Some("Bench mic".to_owned()),
         layout: TakeLayoutOwned {
             spread: TakeSpread::Apart,

@@ -1,4 +1,4 @@
-//! A source outside the devices in a recording, such as the network cards of this PC (NET-8): whoever records it brings the
+//! A source outside the devices in a recording, such as the network cards (NET-8) and the cameras (CAM-4) of this PC: whoever records it brings the
 //! take, and this keeps it among the takes of the session, so that a stop of the recording stops it too.
 //!
 //! It starts a recording or joins the one that runs. Its run counts on a clock of the time of day, set on the session's as the
@@ -7,21 +7,25 @@
 use crate::host::{RecordHost, RecordedSession};
 use crate::marks;
 use crate::placed::Place;
-use crate::record::{running, start};
+use crate::record::{joins, running, start};
+use crate::sources::{Away, Wait};
 use crate::stop::stop_source;
 use crate::takes::Outside;
+use crate::waiting::Lanes;
 use std::sync::{Arc, Weak};
 use std::time::{SystemTime, UNIX_EPOCH};
 use sw_actors::ProjectKey;
 use sw_api_types::{RunId, SourceRefOwned, TapeRun};
 use sw_capture::eventfull_store::describe::track_def_id;
 use sw_capture::{Captures, ClockKey, Tick, TickSpan, TrackId};
-use sw_capture_api::CaptureError;
+use sw_capture_api::{CaptureError, RecordOntoOwned};
 use sw_jobs::Host as _;
-use sw_session::{Joins, Recorded, Stopped};
-use sw_session_api::ChangeKind;
+use sw_session::{Recorded, Stopped};
+use sw_session_api::{ChangeKind, SOURCE_NAME_MAX, SourceInfoOwned, SourceKind, WhenBack};
+use sw_session_host::Clock;
 use sw_session_host::lock::locked;
 use wire_weaver::call::{CallError, Error};
+use ww_api::prelude::MaxLen;
 
 /// A take of a source outside the devices that runs.
 ///
@@ -48,7 +52,12 @@ pub struct OutsidePlace<H: RecordHost> {
     zero: Tick,
     /// The time of day as it began.
     began: Tick,
+    /// The session's clock.
+    session: Arc<dyn Clock>,
 }
+
+/// A source outside the devices that is away and goes on once it is back (REC-19): told as waiting while this lives.
+pub struct OutsideWait(#[expect(dead_code, reason = "held for its drop, which ends the wait")] Wait);
 
 impl<H: RecordHost> OutsidePlace<H> {
     /// The captures its run goes into.
@@ -69,6 +78,66 @@ impl<H: RecordHost> OutsidePlace<H> {
     /// The key of the clock its run counts on: nanoseconds of the time of day since 1970 (UTC).
     pub fn clock(&self) -> ClockKey {
         self.clock
+    }
+
+    /// The time now on the clock its run counts on, by the session's clock: what is placed by it stands beside the signals.
+    pub fn now(&self) -> Tick {
+        Tick(self.session.now().raw().saturating_sub(self.zero.0))
+    }
+
+    /// The place of the next run of the same source in the same recording, once its device is back. `None` once the project
+    /// closed.
+    pub fn again(&self) -> Option<Self> {
+        let session = self.place.session.upgrade()?;
+        let nonce = session.tapes().take_nonce();
+        let began = time_of_day();
+        Some(Self {
+            process: self.process.clone(),
+            place: self.place.again(),
+            at: self.at,
+            source: self.source.clone(),
+            id: Arc::clone(&self.id),
+            nonce,
+            clock: self.place.captures.file_clock(nonce),
+            zero: Tick(self.session.now().raw().saturating_sub(began.0)),
+            began,
+            session: Arc::clone(&self.session),
+        })
+    }
+
+    /// Whether its recording goes on once its device is back (REC-19): nobody chose otherwise.
+    pub fn may_go_on(&self) -> bool {
+        self.process.upgrade().is_some_and(|process| process.inputs().when_back(self.role()) != WhenBack::Wait)
+    }
+
+    /// Has its recording go on by itself once its device is back: a Stop waiting ended the wait of an earlier one only.
+    pub fn goes_on(&self) {
+        let Some(process) = self.process.upgrade() else { return };
+        if process.inputs().when_back(self.role()) == WhenBack::Wait {
+            process.inputs().set_when_back(self.role(), WhenBack::Resume);
+        }
+    }
+
+    /// Tells its source as waiting for its device, on the lanes of `run`, its last one, until the answer drops.
+    pub fn wait(&self, run: Option<RunId>) -> Option<OutsideWait> {
+        let (process, session) = (self.process.upgrade()?, self.place.session.upgrade()?);
+        let lanes = run.map(|run| Lanes::from_now(&*session, self.tracks(run)));
+        let info = outside_source(self.source.clone(), self.place.name(), false);
+        let wait = process.inputs().wait(Away { info, format: None, lanes });
+        process.note(ChangeKind::Sources);
+        Some(OutsideWait(wait))
+    }
+
+    /// Notes that its source stands differently.
+    pub fn changed(&self) {
+        if let Some(process) = self.process.upgrade() {
+            process.note(ChangeKind::Sources);
+        }
+    }
+
+    /// What the choices of its source are kept by.
+    fn role(&self) -> &str {
+        self.source.role.0.as_str()
     }
 
     /// Shows `run` on the timeline while it records, once it has tracks. Called again it does nothing.
@@ -119,23 +188,36 @@ impl<H: RecordHost> OutsidePlace<H> {
     }
 }
 
-/// Records `source` in the project and the session of `of`: starts a recording or joins the one that runs. `begins` starts
-/// the take, whose run is called `name` on its tape; it runs until a stop.
+/// A source outside the devices as the sources of a session list it, called `name` there.
+pub fn outside_source(source: SourceRefOwned, name: &str, live: bool) -> SourceInfoOwned {
+    SourceInfoOwned {
+        source,
+        name: MaxLen::new(sw_actors::clipped(name, SOURCE_NAME_MAX)).expect("cut to SOURCE_NAME_MAX"),
+        kind: SourceKind::Meter,
+        live,
+        blocked: None,
+        takes: None,
+    }
+}
+
+/// Records `source` in the project and the session of `of`: starts a recording on the tape that `onto` names, or joins the one
+/// that runs, which only [RecordOntoOwned::Gathering] does. `begins` starts the take, whose run is called `name` on its tape; it runs until a stop.
 ///
 /// # Errors
 ///
-/// It records already, the project closed, or the take did not begin: nothing is recorded of it then.
+/// It records already, another recording runs and `onto` names a tape, the project closed, or the take did not begin: nothing is
+/// recorded of it then.
 pub fn begin<H: RecordHost>(
     process: &Arc<H>,
     of: &(ProjectKey, Arc<H::Session>),
-    (source, name): (SourceRefOwned, &str),
+    (source, name, onto): (SourceRefOwned, &str, RecordOntoOwned),
     begins: impl FnOnce(OutsidePlace<H>) -> Result<Box<dyn OutsideTake>, Error>,
 ) -> Result<TapeRun, CallError<CaptureError>> {
     let session = &of.1;
     if crate::stop::recorded(&**session).contains(&source) {
         return Err(CallError::Api(CaptureError::Recording));
     }
-    let (at, started) = start(of, (Joins::Gathering, running(&**session)), Vec::new())?;
+    let (at, started) = start(of, (joins(onto)?, running(&**session)), Vec::new())?;
     let (nonce, captures) = {
         let mut tapes = session.tapes();
         (tapes.take_nonce(), tapes.captures().clone())
@@ -152,6 +234,7 @@ pub fn begin<H: RecordHost>(
         nonce,
         zero: Tick(session.clock().now().raw().saturating_sub(began.0)),
         began,
+        session: Arc::clone(session.clock()),
     };
     // held first: a take that ends at once finds itself
     locked(&session.takes().outside).push(Outside { source, id: Arc::clone(&id), take: None });
@@ -175,6 +258,15 @@ pub fn begin<H: RecordHost>(
     }
     session.note(ChangeKind::Capture);
     Ok(at)
+}
+
+/// Stops the recording of `source` in `session`; whether it recorded there.
+pub fn end<H: RecordHost>(process: &H, session: &H::Session, source: &SourceRefOwned) -> bool {
+    let is_recorded = crate::stop::recorded(session).contains(source);
+    if is_recorded {
+        stop_source(process, session, source.clone(), Stopped::Asked);
+    }
+    is_recorded
 }
 
 /// The time of day in nanoseconds since 1970 (UTC), by the PC's clock.

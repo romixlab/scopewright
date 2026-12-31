@@ -60,6 +60,7 @@ impl<'a, H: RecordHost> InputsLevel<'a, H> {
 
     /// The input `source`, a found card that is closed connected first; `None` while its device is away.
     async fn connected(&self, cx: &CallContext, source: &SourceRefOwned) -> Reply<Option<Input>> {
+        has_level(source)?;
         connect_closed(self.process, cx, &source.role).await?;
         input(self.process, cx, source).await
     }
@@ -73,6 +74,7 @@ impl<'a, H: RecordHost> InputsLevel<'a, H> {
             if followed.contains(&source) {
                 continue;
             }
+            has_level(&source)?;
             followed.push(source.clone());
             let mut follower = Follower::new(self.process, *cx, source, ask);
             match follower.begin(self.process, cx).await {
@@ -86,6 +88,21 @@ impl<'a, H: RecordHost> InputsLevel<'a, H> {
         }
         Ok(merged(readings))
     }
+}
+
+/// Refuses a camera (CAM-4): it has no level, and no command of the inputs opens it. The commands of `camera` alone do, and
+/// `capture.record`.
+fn has_level(source: &SourceRefOwned) -> Reply<()> {
+    if is_camera(source) {
+        Err(CallError::Api(SessionError::NoReading))
+    } else {
+        Ok(())
+    }
+}
+
+/// Whether `source` is a camera of this PC.
+fn is_camera(source: &SourceRefOwned) -> bool {
+    sw_camera_api::is_camera(source.role.0.as_str(), source.path.as_str())
 }
 
 /// How a reader asks for its readings.
@@ -141,6 +158,9 @@ async fn input<H: RecordHost>(process: &Arc<H>, cx: &CallContext, source: &Sourc
 /// The key of the device of `source`, also while it is away or not open.
 async fn bound_key<H: RecordHost>(process: &Arc<H>, cx: &CallContext, source: &SourceRefOwned) -> Reply<String> {
     let role = source.role.0.as_str();
+    if is_camera(source) {
+        return Ok(role.to_owned());
+    }
     if process.devices().key_of(role).is_some() {
         return Ok(device_key(&**process, role));
     }
@@ -188,6 +208,7 @@ impl<H: RecordHost> sw_session_api::inputs::Inputs for InputsLevel<'_, H> {
                 told.push(closed_card(&**process, &card));
             }
         }
+        told.extend(process.outside_inputs().await.into_iter().map(|(info, _)| listed::outside(&**process, info)));
         for away in process.inputs().away() {
             match told.iter_mut().find(|(info, _)| info.source == away.info.source) {
                 Some((info, _)) => info.state = InputState::Waiting,

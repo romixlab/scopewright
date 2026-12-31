@@ -8,7 +8,7 @@ use eventfull_pipeline_host::{Opener, ToOpen};
 use serde_json::{Map, Value};
 use std::sync::Arc;
 use sw_api_types::{RoleOwned, SourceRefOwned};
-use sw_capture_api::CaptureError;
+use sw_capture_api::{CaptureError, RecordOntoOwned};
 use sw_modules::InUse;
 use sw_os_traffic::{Ask, OPENER, Reach};
 use sw_pipelines::{LiveSource, live_sources};
@@ -110,7 +110,7 @@ impl Traffic {
             }
         };
         let name = checked.name.clone();
-        let begun = begin(of.process, &of.project, (source.clone(), &name), |place| {
+        let begun = begin(of.process, &of.project, (source.clone(), &name, RecordOntoOwned::Gathering), |place| {
             held(&self.now).begin(session, run(place.at()));
             let Checked { source, opener, settings, agreed, .. } = &checked;
             let what = crate::take::What {

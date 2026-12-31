@@ -51,6 +51,16 @@ impl<S: RecordedSession> Place<S> {
         }
     }
 
+    /// The place of the next take of the same source, on the same tape.
+    pub(crate) fn again(&self) -> Self {
+        Self { clock: Arc::default(), open: Arc::default(), ..self.clone() }
+    }
+
+    /// What its run is called on the tape.
+    pub(crate) fn name(&self) -> &str {
+        self.name.as_ref().map_or(self.role.as_str(), |name| name.as_str())
+    }
+
     /// Sets `clock`, which `run` counts on, on the session's, its tick 0 at `zero`, and shows `tracks` of the run from
     /// tick `since` on. Called again, it sets the clock alone.
     ///

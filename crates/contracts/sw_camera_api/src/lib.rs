@@ -1,11 +1,26 @@
-//! Camera commands: the frames of a recorded camera and the view that shows them (CAM-1, CAM-2).
+//! Camera commands: the cameras of this PC as inputs of a recording (CAM-4), the frames of a recorded camera and the view that
+//! shows them (CAM-1, CAM-2).
 //!
 //! [CameraApi] is the `camera` area of the command API root (`sw_api`). A camera is a track of compressed packets, one a
 //! frame, as eventfull stores them. What a frame shows is private: an agent asks once for each project to see it (CAM-3).
 //! When frames came and which are missing, it reads without asking.
+//!
+//! What opens a camera, `ask_offers` and `preview` here and `capture.record` with the source of one, asks the person each time an
+//! agent or a script calls it. No grant covers it.
 #![cfg_attr(not(feature = "std"), no_std)]
 
-use sw_api_types::{LookupError, SessionTime, TrackRef};
+mod inputs;
+
+pub use inputs::{
+    CAMERA_NAME_MAX, CAMERA_OFFERS_MAX, CAMERA_PATH, CAMERA_RATES_MAX, CAMERA_ROLE, CAMERA_WHY_MAX, CAMERAS_MAX, CameraCodec, CameraFormat,
+    CameraInput, CameraInputs, CameraOffer, CameraSetUp, CameraSize, CameraState, is_camera,
+};
+#[cfg(feature = "std")]
+pub use inputs::{CameraInputOwned, CameraInputsOwned, CameraOfferOwned};
+
+#[cfg(feature = "std")]
+use sw_api_types::SourceRefOwned;
+use sw_api_types::{LookupError, SessionTime, SourceRef, TrackRef};
 use sw_layouts_api::{OpenedWidget, WidgetPlace};
 use ww_api::prelude::*;
 use ww_si::units::Item;
@@ -49,6 +64,34 @@ pub trait CameraApi {
     /// the maker of that model.
     #[effect(outbound)]
     fn see_frames() -> Result<(), CameraError<'i>>;
+
+    /// The cameras of this PC: whether each can be opened now and else why not, its set-up, and how the one that is open
+    /// stands. It opens none. `capture.record` with the source of a camera records it.
+    #[effect(read)]
+    fn inputs() -> Result<CameraInputs<'i>, CameraError<'i>>;
+
+    /// Opens the camera `source` for a moment and answers with the sizes and rates it has; it takes no picture. The light of
+    /// the camera may come on. The person is asked each time an agent calls this.
+    #[effect(actuate)]
+    fn ask_offers(source: SourceRef<'i>) -> Result<CameraInput<'i>, CameraError<'i>>;
+
+    /// Opens the camera `source` and shows its newest frames in the Record panel, until `end_preview`. Nothing is saved, and
+    /// this answers with no picture. The person is asked each time an agent calls this.
+    #[effect(actuate)]
+    fn preview(source: SourceRef<'i>) -> Result<CameraInput<'i>, CameraError<'i>>;
+
+    /// Ends the preview of the camera `source`, and closes the camera unless it records.
+    #[effect(edit)]
+    fn end_preview(source: SourceRef<'i>) -> Result<(), CameraError<'i>>;
+
+    /// Closes the camera `source`: its preview ends, and so does its recording. The other sources go on.
+    #[effect(edit)]
+    fn close(source: SourceRef<'i>) -> Result<(), CameraError<'i>>;
+
+    /// Chooses the size, the rate and the exposure of the camera `source`. It opens nothing: the choice counts from the next
+    /// time the camera opens.
+    #[effect(edit)]
+    fn set_up(source: SourceRef<'i>, set_up: CameraSetUp) -> Result<(), CameraError<'i>>;
 }
 
 /// Which way a step goes.
@@ -115,6 +158,13 @@ pub enum CameraError<'i> {
         /// Why.
         why: MaxLen<&'i str, CAMERA_TEXT_MAX>,
     },
+    /// No camera has that source.
+    NoSuchCamera,
+    /// The camera cannot be opened, or not as asked.
+    Refused {
+        /// Why, and what to do.
+        why: MaxLen<&'i str, CAMERA_WHY_MAX>,
+    },
 }
 ww_api::api_error!(CameraError<'i>);
 #[cfg(feature = "std")]
@@ -131,6 +181,8 @@ impl core::fmt::Display for CameraErrorOwned {
             Self::NoFrameFurther => f.write_str("the camera has no frame further that way"),
             Self::NotFollowed => f.write_str("the person does not follow this agent, so the playhead stays"),
             Self::NotOpened { why } => write!(f, "the view did not open: {}", why.as_str()),
+            Self::NoSuchCamera => f.write_str("no camera has that source: camera.inputs lists them"),
+            Self::Refused { why } => f.write_str(why.as_str()),
             Self::Unknown(_) => f.write_str("no frame, for a reason this program does not know"),
         }
     }

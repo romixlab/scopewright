@@ -12,7 +12,7 @@ use sw_actors::{Actors, ProjectKey};
 use sw_api_types::SessionId;
 use sw_devices::HubPort;
 use sw_session::Tapes;
-use sw_session_api::ChangeKind;
+use sw_session_api::{ChangeKind, InputInfoOwned};
 use sw_session_host::mounts::{Devices, Seated};
 use sw_session_host::recorders::Recorders;
 use sw_session_host::{Clock, Tasks};
@@ -112,6 +112,9 @@ pub trait RecordHost: Send + Sync + 'static {
     ///
     /// Why there is none, in words.
     fn regmap(self: &Arc<Self>, cx: &CallContext, id: String) -> impl Future<Output = Result<sw_regmap::ChipMap, String>> + Send;
+
+    /// The inputs outside the devices, such as the cameras of this PC (CAM-4), each with its name. It opens none.
+    fn outside_inputs(self: &Arc<Self>) -> impl Future<Output = Vec<(InputInfoOwned, String)>> + Send;
 
     /// Notes that `what` changed, in the feed of every session.
     fn note(&self, what: ChangeKind);

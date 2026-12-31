@@ -7,6 +7,7 @@ use serde_json::Value;
 use std::collections::{BTreeMap, BTreeSet};
 use std::io::{ErrorKind, Read as _, Write as _};
 use std::path::Path;
+use sw_api::sw_camera_api::{CameraSetUp, CameraSize};
 use sw_api::sw_session_api::{InputBlock, InputFormat, InputRate, TakeLayoutOwned, TakeOnto, TakeSpread};
 use wire_weaver::shrink_wrap::MaxLen;
 use ww_si::exact_units::Index;
@@ -63,6 +64,45 @@ struct Kept {
     /// The set-up of each channel, from the first.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     set_up: Vec<KeptChannel>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    camera: Option<KeptCamera>,
+}
+
+/// What was chosen for a camera; what is left out is left to it.
+#[derive(Serialize, Deserialize, Clone, Copy)]
+struct KeptCamera {
+    /// The width and the height of the picture, in pixels.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    size: Option<(u32, u32)>,
+    /// Frames a second, in thousandths.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "rate_thousandths")]
+    rate: Option<u32>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    #[serde(rename = "exposure_ns")]
+    exposure: Option<u64>,
+    #[serde(default, skip_serializing_if = "core::ops::Not::not")]
+    keeps_rate: bool,
+}
+
+impl KeptCamera {
+    fn of(set_up: &CameraSetUp) -> Self {
+        Self {
+            size: set_up.size.map(|size| (size.width, size.height)),
+            rate: set_up.rate,
+            exposure: set_up.exposure.map(Nanos::get),
+            keeps_rate: set_up.keeps_rate,
+        }
+    }
+
+    fn set_up(self) -> CameraSetUp {
+        CameraSetUp {
+            size: self.size.map(|(width, height)| CameraSize { width, height }),
+            rate: self.rate,
+            exposure: self.exposure.map(Nanos::new),
+            keeps_rate: self.keeps_rate,
+        }
+    }
 }
 
 /// The rate, bits and blocks an input was used at.
@@ -125,6 +165,7 @@ impl Kept {
             shared: input.is_shared,
             gain_knob: input.has_knob,
             set_up: input.setup.channels.iter().map(KeptChannel::of).collect(),
+            camera: input.camera.as_ref().map(KeptCamera::of),
         }
     }
 
@@ -147,6 +188,7 @@ impl Kept {
             is_shared: self.shared,
             has_knob: self.gain_knob,
             setup,
+            camera: self.camera.map(KeptCamera::set_up),
         })
     }
 }

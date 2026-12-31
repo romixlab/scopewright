@@ -31,19 +31,26 @@ pub fn keep<T>(kept: &mut Vec<T>, item: T, max: usize) {
     kept.push(item);
 }
 
-/// The thread of a take. Dropping it asks the take to stop and does not wait.
-pub struct TakeThread {
+/// A take that runs, as its owner sees it: asked to stop, and waited for. Dropping it asks the take to stop and does not wait.
+pub struct TakeStop {
     stop: Arc<AtomicBool>,
     /// Ends once the take dropped its [Asked].
     over: Mutex<Receiver<()>>,
-    thread: Option<JoinHandle<()>>,
 }
 
-/// What a take on its thread learns of its owner. Dropping it says that the take is over: a stop waits no longer.
+/// What a take learns of its owner. Dropping it says that the take is over: a stop waits no longer.
 pub struct Asked {
     stop: Arc<AtomicBool>,
     /// Its drop ends the wait of a stop.
     _over: SyncSender<()>,
+}
+
+/// A take and its owner, tied to each other.
+pub fn tied() -> (TakeStop, Asked) {
+    let stop = Arc::new(AtomicBool::new(false));
+    let (told, over) = sync_channel(0);
+    let asked = Asked { stop: Arc::clone(&stop), _over: told };
+    (TakeStop { stop, over: Mutex::new(over) }, asked)
 }
 
 impl Asked {
@@ -53,33 +60,10 @@ impl Asked {
     }
 }
 
-impl TakeThread {
-    /// Runs `take` on a thread called `name`.
-    ///
-    /// # Errors
-    ///
-    /// No thread is left, or the platform has none.
-    pub fn begin(name: &str, take: impl FnOnce(Asked) + Send + 'static) -> std::io::Result<Self> {
-        let stop = Arc::new(AtomicBool::new(false));
-        let (told, over) = sync_channel(0);
-        let asked = Asked { stop: Arc::clone(&stop), _over: told };
-        let thread = std::thread::Builder::new().name(name.to_owned()).spawn(move || take(asked))?;
-        Ok(Self { stop, over: Mutex::new(over), thread: Some(thread) })
-    }
-
+impl TakeStop {
     /// Asks the take to stop, and does not wait.
     pub fn ask_stop(&self) {
         self.stop.store(true, Ordering::Release);
-    }
-
-    /// Asks the take to stop and waits until its thread ended.
-    ///
-    /// # Errors
-    ///
-    /// What the thread panicked with.
-    pub fn join(mut self) -> std::thread::Result<()> {
-        self.ask_stop();
-        self.thread.take().map_or(Ok(()), JoinHandle::join)
     }
 
     /// Asks the take to stop and waits until it says that it is over, at most `max`: it goes on by itself then.
@@ -91,9 +75,48 @@ impl TakeThread {
     }
 }
 
-impl Drop for TakeThread {
+impl Drop for TakeStop {
     fn drop(&mut self) {
         self.ask_stop();
+    }
+}
+
+/// The thread of a take. Dropping it asks the take to stop and does not wait.
+pub struct TakeThread {
+    stop: TakeStop,
+    thread: JoinHandle<()>,
+}
+
+impl TakeThread {
+    /// Runs `take` on a thread called `name`.
+    ///
+    /// # Errors
+    ///
+    /// No thread is left, or the platform has none.
+    pub fn begin(name: &str, take: impl FnOnce(Asked) + Send + 'static) -> std::io::Result<Self> {
+        let (stop, asked) = tied();
+        let thread = std::thread::Builder::new().name(name.to_owned()).spawn(move || take(asked))?;
+        Ok(Self { stop, thread })
+    }
+
+    /// Asks the take to stop, and does not wait.
+    pub fn ask_stop(&self) {
+        self.stop.ask_stop();
+    }
+
+    /// Asks the take to stop and waits until its thread ended.
+    ///
+    /// # Errors
+    ///
+    /// What the thread panicked with.
+    pub fn join(self) -> std::thread::Result<()> {
+        self.stop.ask_stop();
+        self.thread.join()
+    }
+
+    /// As [TakeStop::stop_within].
+    pub fn stop_within(self, max: Duration) {
+        self.stop.stop_within(max);
     }
 }
 

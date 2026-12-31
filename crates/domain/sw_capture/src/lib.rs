@@ -66,6 +66,11 @@ pub(crate) const APP: ActorId = ActorId(0);
 /// The root of the keys of the session's own tracks ([Capture::add_events]).
 const TRACK_KEY_ROOT: u64 = 0x5357_5472_6163_6b73;
 
+/// The key of the track that `segments` name among the app's own, for a track that another crate defines.
+pub fn track_key(segments: &[ww_tape::Segment<'_>]) -> ww_tape::TrackKey {
+    ww_tape::track_key(TRACK_KEY_ROOT, segments)
+}
+
 /// `mutex` locked: the crate's one way to take a lock.
 pub(crate) fn locked<T>(mutex: &std::sync::Mutex<T>) -> std::sync::MutexGuard<'_, T> {
     mutex.lock().expect("a panic while a writer was held poisoned it")
