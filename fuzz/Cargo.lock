@@ -1859,6 +1859,7 @@ dependencies = [
  "symphonia-core",
  "ww_api",
  "ww_i2c",
+ "ww_logic_analyzer",
  "ww_si",
 ]
 
