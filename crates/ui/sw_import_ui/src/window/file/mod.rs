@@ -369,24 +369,11 @@ impl FileImportWindow {
         if has_ways {
             self.becomes_ui(ui);
         }
-        if self.becomes == Becomes::File {
-            self.target.name_ui(ui, DataRoot::Files);
-        }
-        let size = ve_basics::trim::bytes_text(self.source.size.get());
-        let kept = self.readers.kept;
-        match self.becomes {
-            Becomes::File if kept != Kept::Unknown => kept::show(ui, kept, &size),
-            Becomes::File => {
-                hint(ui, format!("It adds {size} to the project."));
-            }
-            Becomes::Tables => {
-                hint(ui, format!("The file has {size}."));
-            }
-        }
+        self.file_ui(ui);
         let space = Tokens::of_ui(ui).space;
         ui.add_space(space.m);
         // who says no is told where nobody knows the file; what a picture is needs no reader to say
-        let is_unknown = !has_ways && kept == Kept::Unknown;
+        let is_unknown = !has_ways && self.readers.kept == Kept::Unknown;
         if (self.becomes == Becomes::Tables || is_unknown) && self.readers.choice_ui(ui) {
             // what another reader found says nothing about this one
             self.holds = None;
@@ -400,6 +387,24 @@ impl FileImportWindow {
         // a sound keeps what its file says of itself, and no note
         if self.becomes == Becomes::File || !self.is_sound() {
             self.target.about_ui(ui, self.becomes == Becomes::Tables);
+        }
+    }
+
+    /// Asks what a file that is kept is called there, and says how long the file is and what the project does with it.
+    fn file_ui(&mut self, ui: &mut Ui) {
+        if self.becomes == Becomes::File {
+            self.target.name_ui(ui, DataRoot::Files);
+        }
+        let size = ve_basics::trim::bytes_text(self.source.size.get());
+        let kept = self.readers.kept;
+        match self.becomes {
+            Becomes::File if kept != Kept::Unknown => kept::show(ui, kept, &size),
+            Becomes::File => {
+                hint(ui, format!("It adds {size} to the project."));
+            }
+            Becomes::Tables => {
+                hint(ui, format!("The file has {size}."));
+            }
         }
     }
 

@@ -134,9 +134,14 @@ impl Row {
         self.entry.says_extensions.iter().map(|ending| ending.as_str())
     }
 
+    /// Its files, under its name.
+    fn filter(&self) -> Filter {
+        Filter::new(self.name.clone(), self.endings())
+    }
+
     /// What a pick of it is asked for with.
     fn ask(&self) -> Ask {
-        let own = Filter::new(self.name.clone(), self.endings());
+        let own = self.filter();
         // a DBC file picked with a log is offered for its buses
         let (kind, more) = if self.is(CAN_LOG) {
             let both = Filter::new(LOGS_AND_SIGNALS, self.endings().chain([DBC]));
@@ -256,40 +261,13 @@ impl Importers {
 
     /// What the person is asked for a file of `kind` with. The filter a dialog opens with stands first.
     pub(crate) fn ask(&self, kind: PickKind) -> Ask {
-        let of = |label: &str, is_in: &dyn Fn(&Row) -> bool| {
-            let rows = self.rows.iter().filter(|row| row.off.is_none() && is_in(row));
-            Filter::new(label, rows.flat_map(Row::endings))
-        };
-        let sounds = || of("Sound files", &|row| row.is(SOUND));
-        let tables = || of("Tables", &Row::makes_tables);
-        let packets = || of("Network captures", &|row| row.is(PACKETS));
-        let can = || of("CAN logs", &|row| row.is(CAN_LOG));
-        let logs_and_signals = || {
-            let logs = self.rows.iter().filter(|row| row.off.is_none() && (row.is(PACKETS) || row.is(CAN_LOG)));
-            Filter::new(LOGS_AND_SIGNALS, logs.flat_map(Row::endings).chain([DBC]))
-        };
-        let of_modules = |is_in: fn(&Row) -> bool| {
-            let rows = self.rows.iter().filter(move |row| !row.is_own() && row.off.is_none() && is_in(row));
-            rows.take(MENU_MODULES_MAX).map(|row| Filter::new(row.name.clone(), row.endings()))
-        };
-        let (title, filters): (&str, Vec<Filter>) = match kind {
+        let (title, filters) = match kind {
             PickKind::Project => ("Open a project or a bug report", vec![Filter::new("Projects and reports", OPENED)]),
-            PickKind::Audio => ("Import an audio file", vec![sounds()]),
-            PickKind::Packets => ("Import a capture", vec![packets(), can(), logs_and_signals(), dbc_files(), all_files()]),
-            PickKind::Data => {
-                let filters = [tables()].into_iter().chain(of_modules(Row::makes_tables)).chain([all_files()]);
-                ("Import data files", filters.collect())
-            }
+            PickKind::Audio => ("Import an audio file", vec![self.sounds()]),
+            PickKind::Packets => ("Import a capture", self.of_captures()),
+            PickKind::Data => ("Import data files", self.of_data()),
             PickKind::File => ("Keep a file in the project", vec![all_files()]),
-            PickKind::Any => {
-                let named = |row: &Row| [SOUND, PACKETS, CAN_LOG].into_iter().any(|id| row.is(id)) || row.makes_tables();
-                let others = self.rows.iter().filter(|row| row.is_own() && row.off.is_none() && !named(row));
-                let others = others.map(|row| Filter::new(row.name.clone(), row.endings()));
-                let usable = self.rows.iter().filter(|row| row.off.is_none());
-                let every = Filter::new("All that can be imported", usable.flat_map(Row::endings).chain([DBC]));
-                let filters = [every, sounds(), tables(), packets(), can(), dbc_files()].into_iter().chain(others);
-                ("Import files", filters.chain(of_modules(|_| true)).chain([all_files()]).collect())
-            }
+            PickKind::Any => ("Import files", self.of_any()),
             PickKind::Importer => ("Import a file", vec![all_files()]),
         };
         Ask {
@@ -297,6 +275,60 @@ impl Importers {
             title: title.to_owned(),
             filters: filters.into_iter().filter(Filter::has_endings).collect(),
         }
+    }
+
+    /// The importers that can be used.
+    fn usable(&self) -> impl Iterator<Item = &Row> {
+        self.rows.iter().filter(|row| row.off.is_none())
+    }
+
+    /// The files of the importers `is_in` says, called `label`.
+    fn filter(&self, label: &str, is_in: impl Fn(&Row) -> bool) -> Filter {
+        Filter::new(label, self.usable().filter(|row| is_in(row)).flat_map(Row::endings))
+    }
+
+    fn sounds(&self) -> Filter {
+        self.filter("Sound files", |row| row.is(SOUND))
+    }
+
+    fn tables(&self) -> Filter {
+        self.filter("Tables", Row::makes_tables)
+    }
+
+    fn packets(&self) -> Filter {
+        self.filter("Network captures", |row| row.is(PACKETS))
+    }
+
+    fn can_logs(&self) -> Filter {
+        self.filter("CAN logs", |row| row.is(CAN_LOG))
+    }
+
+    /// A filter for each importer of a module that `is_in` says, as many as the menu itself has room for.
+    fn of_modules(&self, is_in: impl Fn(&Row) -> bool) -> impl Iterator<Item = Filter> {
+        let rows = self.usable().filter(move |row| !row.is_own() && is_in(row));
+        rows.take(MENU_MODULES_MAX).map(Row::filter)
+    }
+
+    /// The filters for captures and logs, with the DBC files beside them.
+    fn of_captures(&self) -> Vec<Filter> {
+        let logs = self.usable().filter(|row| row.is(PACKETS) || row.is(CAN_LOG));
+        let both = Filter::new(LOGS_AND_SIGNALS, logs.flat_map(Row::endings).chain([DBC]));
+        vec![self.packets(), self.can_logs(), both, dbc_files(), all_files()]
+    }
+
+    /// The filters for files with tables.
+    fn of_data(&self) -> Vec<Filter> {
+        let modules = self.of_modules(Row::makes_tables);
+        [self.tables()].into_iter().chain(modules).chain([all_files()]).collect()
+    }
+
+    /// The filters for every file there is an importer for, all of them first.
+    fn of_any(&self) -> Vec<Filter> {
+        let every = Filter::new("All that can be imported", self.usable().flat_map(Row::endings).chain([DBC]));
+        let kinds = [every, self.sounds(), self.tables(), self.packets(), self.can_logs(), dbc_files()];
+        let is_named = |row: &Row| [SOUND, PACKETS, CAN_LOG].into_iter().any(|id| row.is(id)) || row.makes_tables();
+        let others = self.usable().filter(|row| row.is_own() && !is_named(row)).map(Row::filter);
+        kinds.into_iter().chain(others).chain(self.of_modules(|_| true)).chain([all_files()]).collect()
     }
 }
 
