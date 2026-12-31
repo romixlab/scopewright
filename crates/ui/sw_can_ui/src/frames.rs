@@ -37,8 +37,8 @@ struct View {
     came: came::AsCame,
 }
 
-/// Draws the choice of what is shown and the counts. True when the person clears the table.
-pub(crate) fn bar(ui: &mut Ui, shown: &mut Shown, table: &FrameTable) -> bool {
+/// Draws the choice of what is shown and the counts. True when the person clears the table; `kept` says why it cannot be cleared.
+pub(crate) fn bar(ui: &mut Ui, shown: &mut Shown, table: &FrameTable, kept: Option<&str>) -> bool {
     ui.horizontal_wrapped(|ui| {
         let by = ui.selectable_value(shown, Shown::ByIdentifier, "By identifier");
         Tip::new("By identifier")
@@ -46,7 +46,11 @@ pub(crate) fn bar(ui: &mut Ui, shown: &mut Shown, table: &FrameTable) -> bool {
             .show(by);
         let came = ui.selectable_value(shown, Shown::AsTheyCame, "As they came");
         Tip::new("As they came").text("A row per frame, the last at the end").show(came);
-        let clear = Tip::new("Clear").text("Empty the table; the recording keeps its frames").show(ui.button("Clear"));
+        let clear = ui.add_enabled(kept.is_none(), egui::Button::new("Clear"));
+        let clear = Tip::new("Clear")
+            .text("Empty the table; the recording keeps its frames")
+            .off_because(kept)
+            .show(clear);
         if table.lost_count().get() > 0 {
             let lost = ui.label(format!("{} lost", table.lost_count().get()));
             Tip::new("Lost frames")
@@ -64,8 +68,9 @@ pub(crate) fn bar(ui: &mut Ui, shown: &mut Shown, table: &FrameTable) -> bool {
     .inner
 }
 
-/// Draws the filter and the rows of `table` as `shown` says, each message by the name that `names` gives it.
-pub(crate) fn rows(ui: &mut Ui, shown: Shown, table: &FrameTable, names: Option<&Database>) {
+/// Draws the filter and the rows of `table` as `shown` says, each message by the name that `names` gives it; an empty one
+/// says `empty`.
+pub(crate) fn rows(ui: &mut Ui, shown: Shown, (table, empty): (&FrameTable, &str), names: Option<&Database>) {
     let id = ui.scope_id().with("can.table");
     // taken out while it is drawn, as the drawing needs the context too
     let mut view = ui.data_mut(|data| core::mem::take(data.get_temp_mut_or_default::<View>(id)));
@@ -78,7 +83,7 @@ pub(crate) fn rows(ui: &mut Ui, shown: Shown, table: &FrameTable, names: Option<
     });
     if table.recent().len() == 0 {
         view.came.follow();
-        ui.muted_label("No frame came yet.");
+        ui.muted_label(empty);
     } else {
         // a narrow panel scrolls sideways, the heads with their columns
         ScrollArea::horizontal().id_salt("can.across").auto_shrink(false).show(ui, |ui| match shown {

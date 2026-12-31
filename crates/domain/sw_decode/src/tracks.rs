@@ -76,6 +76,16 @@ pub const FILE_ROLE: &str = "file";
 /// Longest path of a source, as the commands take it.
 const PATH_MAX: usize = 128;
 
+/// The source that `track` of `run` is, for a decoder that is to read just that track; `None` for a track that names neither
+/// a device nor a file, which no decoder can be attached to.
+///
+/// # Errors
+///
+/// [DecodeError::Store] when the run does not read.
+pub fn source_of_track(captures: &Captures, run: RunId, track: TrackId) -> Result<Option<Source>, DecodeError> {
+    Ok(captures.store().described(run)?.track_by_id(track).and_then(source_of))
+}
+
 /// The source of a track: by the device, the stream or the bus that `def` names, or by the file it was read from; `None`
 /// for one of neither, and for the sound of a file.
 fn source_of(def: &TrackDefOwned) -> Option<Source> {

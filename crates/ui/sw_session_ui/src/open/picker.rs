@@ -14,13 +14,13 @@ pub enum PickKind {
     Project,
     /// A sound file.
     Audio,
-    /// A network capture.
+    /// Network captures and CAN logs, with DBC files beside them.
     Packets,
     /// A file with tables, of any format.
     Data,
     /// Any file, for the project to keep as it is.
     File,
-    /// Sound files, files with tables, or both.
+    /// Files of any kind an import takes, several kinds at once.
     Any,
     /// A file for one importer that the person chose.
     Importer,
@@ -75,9 +75,18 @@ pub struct PickedData {
     pub importer: Option<StepRefOwned>,
 }
 
+/// The DBC files picked in one dialog.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct PickedDbc {
+    /// Where they are, at least one.
+    pub files: Vec<PathBuf>,
+    /// The files picked beside them that open now, logs among them; [super::Files::take_ended] says when each is read.
+    pub beside: Vec<PathBuf>,
+}
+
 /// What asks the person for a path: the system's file dialog, or a test's answer.
 pub trait Picker: Send + Sync {
-    /// Asks for what `ask` says in a dialog that opens in `from`, else where the system says: one project, one capture, one
+    /// Asks for what `ask` says in a dialog that opens in `from`, else where the system says: one project, one
     /// file to keep or for one importer, or any number of the other kinds; none when the person closed the dialog without a pick.
     ///
     /// # Errors

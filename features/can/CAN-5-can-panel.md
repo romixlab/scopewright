@@ -6,6 +6,7 @@ summary: A bus has a panel with its frames as they came, or one row per identifi
 code:
   - crates/ui/sw_can_ui
   - crates/domain/sw_can/src/table.rs
+  - crates/domain/sw_jobs/src/can.rs
 tests:
   - crates/ui/sw_can_ui/tests/it
 related: [CAN-6, CAN-7]
@@ -17,4 +18,6 @@ related: [CAN-6, CAN-7]
   file. A tooltip says what a changed byte was before.
 - Frames as they came hold still while scrolled up; a button goes back to the end.
 - The panel shows the state of the bus, its error counters and its bit rate, read only.
+- It opens on a recorded track too, such as a bus of a log, without a device: from the menu of the lane or by a DBC file dropped
+  there. Sending, timers, Clear and the state of the bus are off there and say why. The layout keeps it.
 - Missing: the errors of the bus in the panel. Filter, order and open folds last until the app closes.

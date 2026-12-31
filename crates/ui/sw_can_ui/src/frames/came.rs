@@ -25,7 +25,7 @@ const MESSAGE: usize = 4;
 const COLUMNS: [Column; 5] = [
     Column {
         head: "Time",
-        about: "When the frame was received, in seconds of the device's clock.",
+        about: "When the frame was received, in seconds: of the device's clock, or since the first frame of a recorded track.",
         chars: 16.0,
         order: None,
     },
@@ -208,7 +208,9 @@ impl AsCame {
         let is_clicked = grid.fold(ui, line, fold, (format!("Fold of {id} at {at}").as_str(), self.open.contains(&place), why));
 
         let time = grid.cell(ui, line, TIME, mono(format!("{at:>14}")));
-        Tip::new("Time").text("When it was received, in seconds of the device's clock").show(time);
+        Tip::new("Time")
+            .text("When it was received, in seconds: of the device's clock, or since the first frame of a recorded track")
+            .show(time);
         let kind = if frame.id.is_extended() {
             "An identifier of 29 bits"
         } else {

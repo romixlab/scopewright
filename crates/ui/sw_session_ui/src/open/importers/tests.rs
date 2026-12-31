@@ -159,6 +159,7 @@ fn import_a_file_shows_every_kind_first_and_can_show_all() {
             "Tables",
             "Network captures",
             "CAN logs",
+            "DBC files",
             "Raw samples",
             "Picture",
             "Note",
@@ -169,7 +170,7 @@ fn import_a_file_shows_every_kind_first_and_can_show_all() {
     );
     let every = &filters[0].endings;
     assert!(
-        ["wav", "csv", "ngs", "pcapng", "log", "raw", "spx", "png", "md"]
+        ["wav", "csv", "ngs", "pcapng", "log", "raw", "spx", "png", "md", "dbc"]
             .iter()
             .all(|ending| every.iter().any(|known| known == ending))
     );
@@ -184,6 +185,14 @@ fn an_importer_asks_for_its_own_files_first() {
     assert!(!chosen.opens_at_once);
     let own = |id: &str| importers.chosen(&format!("{MODULE}/{id}")).expect("it is there").expect("it can be used");
     assert!(own(CAN_LOG).opens_at_once && own(PACKETS).opens_at_once);
+    let log = own(CAN_LOG).ask;
+    assert_eq!(log.kind, PickKind::Packets, "several, with DBC files");
+    assert_eq!(names(&log.filters), ["CAN log", "CAN logs and DBC files", "DBC files", "All files"]);
+    let capture = importers.ask(PickKind::Packets).filters;
+    assert_eq!(
+        names(&capture),
+        ["Network captures", "CAN logs", "CAN logs and DBC files", "DBC files", "All files"]
+    );
     assert!(!own(SOUND_RAW).opens_at_once && !own(CSV).opens_at_once && !own(LABSPEC).opens_at_once);
     assert!(own("picture").is_kept && !own("picture").opens_at_once && !own(CSV).is_kept);
 }

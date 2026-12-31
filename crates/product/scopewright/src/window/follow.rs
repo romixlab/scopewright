@@ -86,6 +86,7 @@ impl Window {
                 self.shell.chrome_mut().open_settings(Some(page));
             }
             self.files.answer(clicked);
+            self.dbc.answer(clicked);
         }
         if did.action.as_deref() == Some(tiler::UNDO) {
             let refused = self.tiler.undo();

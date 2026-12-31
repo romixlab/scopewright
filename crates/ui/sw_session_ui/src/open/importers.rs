@@ -43,6 +43,10 @@ const WAITS: &str = "Its module waits for you: allow it in the Settings window, 
 /// Why an importer is off in a browser.
 const NOT_HERE: &str = "The web build does not have this importer: the desktop app does";
 
+/// The filter of logs with the files that name their signals.
+const LOGS_AND_SIGNALS: &str = "CAN logs and DBC files";
+/// The ending of the files that name the signals of CAN frames (CAN-6). The app takes them, no importer does.
+pub(super) const DBC: &str = "dbc";
 /// The endings of projects and saved bug reports, which File, Open asks for.
 const OPENED: [&str; 2] = ["wwt", "zip"];
 
@@ -132,10 +136,17 @@ impl Row {
     /// What a pick of it is asked for with.
     fn ask(&self) -> Ask {
         let own = Filter::new(self.name.clone(), self.endings());
+        // a DBC file picked with a log is offered for its buses
+        let (kind, more) = if self.is(CAN_LOG) {
+            let both = Filter::new(LOGS_AND_SIGNALS, self.endings().chain([DBC]));
+            (PickKind::Packets, vec![both, dbc_files()])
+        } else {
+            (PickKind::Importer, Vec::new())
+        };
         Ask {
-            kind: PickKind::Importer,
+            kind,
             title: format!("Import with {}", self.name),
-            filters: [own, all_files()].into_iter().filter(Filter::has_endings).collect(),
+            filters: [own].into_iter().chain(more).chain([all_files()]).filter(Filter::has_endings).collect(),
         }
     }
 
@@ -251,6 +262,10 @@ impl Importers {
         let tables = || of("Tables", &Row::makes_tables);
         let packets = || of("Network captures", &|row| row.is(PACKETS));
         let can = || of("CAN logs", &|row| row.is(CAN_LOG));
+        let logs_and_signals = || {
+            let logs = self.rows.iter().filter(|row| row.off.is_none() && (row.is(PACKETS) || row.is(CAN_LOG)));
+            Filter::new(LOGS_AND_SIGNALS, logs.flat_map(Row::endings).chain([DBC]))
+        };
         let of_modules = |is_in: fn(&Row) -> bool| {
             let rows = self.rows.iter().filter(move |row| !row.is_own() && row.off.is_none() && is_in(row));
             rows.take(MENU_MODULES_MAX).map(|row| Filter::new(row.name.clone(), row.endings()))
@@ -258,7 +273,7 @@ impl Importers {
         let (title, filters): (&str, Vec<Filter>) = match kind {
             PickKind::Project => ("Open a project or a bug report", vec![Filter::new("Projects and reports", OPENED)]),
             PickKind::Audio => ("Import an audio file", vec![sounds()]),
-            PickKind::Packets => ("Import a capture", vec![packets(), can(), all_files()]),
+            PickKind::Packets => ("Import a capture", vec![packets(), can(), logs_and_signals(), dbc_files(), all_files()]),
             PickKind::Data => {
                 let filters = [tables()].into_iter().chain(of_modules(Row::makes_tables)).chain([all_files()]);
                 ("Import data files", filters.collect())
@@ -268,8 +283,9 @@ impl Importers {
                 let named = |row: &Row| [SOUND, PACKETS, CAN_LOG].into_iter().any(|id| row.is(id)) || row.makes_tables();
                 let others = self.rows.iter().filter(|row| row.is_own() && row.off.is_none() && !named(row));
                 let others = others.map(|row| Filter::new(row.name.clone(), row.endings()));
-                let every = of("All that can be imported", &|_| true);
-                let filters = [every, sounds(), tables(), packets(), can()].into_iter().chain(others);
+                let usable = self.rows.iter().filter(|row| row.off.is_none());
+                let every = Filter::new("All that can be imported", usable.flat_map(Row::endings).chain([DBC]));
+                let filters = [every, sounds(), tables(), packets(), can(), dbc_files()].into_iter().chain(others);
                 ("Import files", filters.chain(of_modules(|_| true)).chain([all_files()]).collect())
             }
             PickKind::Importer => ("Import a file", vec![all_files()]),
@@ -295,6 +311,11 @@ fn set(actions: &mut Actions, menu: DynamicMenu) {
 pub(crate) fn is_menu(id: &str) -> bool {
     let modules = MODULE_MENUS.iter().map(|(menu, _)| *menu);
     [TRACKS_MENU.0, TABLES_MENU.0, KEPT_MENU.0].into_iter().chain(modules).any(|menu| menu == id)
+}
+
+/// The files that name the signals of CAN frames.
+fn dbc_files() -> Filter {
+    Filter::new("DBC files", [DBC])
 }
 
 /// The filter that hides nothing: an instrument may end its files in anything.

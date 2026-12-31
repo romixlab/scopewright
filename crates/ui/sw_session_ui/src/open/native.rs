@@ -20,8 +20,8 @@ impl Picker for Dialog {
                     None => dialog,
                 };
                 let picked = match kind {
-                    PickKind::Project | PickKind::File | PickKind::Packets | PickKind::Importer => vec![dialog.pick_file().await?],
-                    PickKind::Audio | PickKind::Data | PickKind::Any => dialog.pick_files().await?,
+                    PickKind::Project | PickKind::File | PickKind::Importer => vec![dialog.pick_file().await?],
+                    PickKind::Audio | PickKind::Data | PickKind::Packets | PickKind::Any => dialog.pick_files().await?,
                 };
                 Some(picked.iter().map(|handle| handle.path().to_path_buf()).collect())
             });
