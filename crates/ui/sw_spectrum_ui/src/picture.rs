@@ -1,10 +1,10 @@
 //! The Spectrum view as a picture (TL-61): the spectrum it shows, at the part of the axes it shows, with the tones and
 //! the figures in words under it.
 
-use super::{SpectrumWidget, readout};
-use crate::pictures::fact;
+use crate::{SpectrumWidget, readout};
 use sw_commands::Commands;
 use sw_export_ui::{DrawsPicture, PictureOf, PictureRequest, PictureView, Readiness, RenderState};
+use sw_linked_ui::exporting::fact;
 use ve_chart::Chart;
 use ve_chart_ui::ChartView;
 

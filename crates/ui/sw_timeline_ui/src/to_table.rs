@@ -125,7 +125,7 @@ pub(crate) fn chosen(commands: &Commands, api: Caller, (id, span): (&str, Option
     let (track, kind) = read_id(id)?;
     let captures = commands.captures();
     let new = || {
-        let name = format!("{} {}", crate::names::lane_name(&captures, track), kind.key());
+        let name = format!("{} {}", sw_linked_ui::names::lane_name(&captures, track), kind.key());
         Some(NewDerivedOwned {
             path: commands.free_table_path(&name)?,
             track: kind.input(captures.store(), track)?,

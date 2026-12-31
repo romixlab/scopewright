@@ -2,7 +2,6 @@
 //! same choices in the lane's menu. Each is a command of the view, `view.silence` or `view.solo`, which the project keeps.
 
 use crate::analysis_calls::{Call, Done};
-use crate::names::lane_name;
 use crate::play::{How, Playback};
 use egui::{Response, Role, Sense, Shape, Stroke, Ui, WidgetInfo, vec2};
 use eventfull_timeline::widget::{LaneAction, LaneActionChosen, LaneActions};
@@ -11,6 +10,7 @@ use sw_api::Caller;
 use sw_api_types::{RunId, TRACKS_SHOWN_MAX, TrackId, TrackRef};
 use sw_capture::eventfull_store::LaneTrack;
 use sw_commands::{Commands, SoundsChosen};
+use sw_linked_ui::names::lane_name;
 use sw_sound::{Choice, Silent, Trouble};
 use ve_theme::{Tip, Tokens};
 use ww_api::prelude::MaxLen;

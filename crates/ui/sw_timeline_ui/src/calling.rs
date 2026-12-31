@@ -1,10 +1,10 @@
 //! An entry in a lane's menu or the selection's that calls its module (DATA-26): the window makes the call.
 
-use crate::exporting::range;
 use eventfull_timeline::widget::LaneActionChosen;
 use sw_api::sw_data_api::NewModuleCallOwned;
 use sw_capture::TickSpan;
 use sw_commands::Commands;
+use sw_linked_ui::exporting::range;
 
 /// Hands the entry `chosen` in a lane's menu to the window where it calls its module; whether it does.
 pub(crate) fn chosen_on_lane(ctx: &egui::Context, commands: &Commands, chosen: &LaneActionChosen) -> bool {

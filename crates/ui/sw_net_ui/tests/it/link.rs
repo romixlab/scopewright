@@ -14,7 +14,7 @@ use ww_api::prelude::MaxLen;
 
 /// What the views of the window share.
 fn shared(h: &Harness<'_, Opened>, bench: &Bench) -> ViewContext {
-    sw_timeline_ui::view_context(&h.ctx, bench.commands.captures().clock().key())
+    sw_linked_ui::view_context(&h.ctx, bench.commands.captures().clock().key())
 }
 
 /// The one item selected.

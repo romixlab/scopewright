@@ -5,9 +5,6 @@
 //! The table is read a share of rows per frame, so a long track never holds a frame up; while the track grows, the
 //! table is read again and shown once whole.
 
-use crate::kept::missing_ui;
-use crate::linked::{self, Bound, Follow, Reading};
-use crate::live::{self, Growth};
 use crate::packet_rows::RowMenu;
 use crate::table_heads::Heads;
 use eventfull_table::EventTableView;
@@ -22,6 +19,9 @@ use sw_api_types::ww_si::units::Item;
 use sw_capture::Captures;
 use sw_capture::eventfull_store::StoreError;
 use sw_commands::Commands;
+use sw_linked_ui::linked::{self, Bound, Follow, Reading};
+use sw_linked_ui::live::{self, Growth};
+use sw_linked_ui::missing_ui;
 use sw_panels::{Api, Home, WidgetKind};
 use ve_theme::{Tip, Tone};
 use ve_widget::context::Context;

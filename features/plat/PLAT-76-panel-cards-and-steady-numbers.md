@@ -7,7 +7,7 @@ code:
   - crates/ui/sw_audio_in_ui/src/numbers.rs
   - crates/ui/sw_i2c_ui/src/tile.rs
   - crates/ui/sw_uart_ui/src/bars.rs
-  - crates/ui/sw_timeline_ui/src/spectrum/plot.rs
+  - crates/ui/sw_spectrum_ui/src/plot.rs
   - crates/ui/sw_tree_ui/src/stream.rs
   - crates/ui/sw_session_ui/src/keep/ram.rs
 tests:

@@ -20,6 +20,8 @@ serde = { workspace = true }
 typetag = { workspace = true }
 ve_widget = { workspace = true }
 sw_panels = { workspace = true }
+# what a view offers the export window
+sw_linked_ui = { workspace = true }
 sw_fields_ui = { workspace = true }
 # the pose sets through the command API, as an agent changes them
 sw_api = { workspace = true, features = ["local"] }

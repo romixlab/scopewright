@@ -3,7 +3,6 @@
 use super::{Ask, State, publish, take};
 use crate::TimelinePanel;
 use crate::drawn::{Drawn, Now};
-use crate::linked;
 use crate::play::Playback;
 use crate::shown::Lanes;
 use eventfull_timeline::active::TimelineId;
@@ -13,6 +12,7 @@ use std::time::Duration;
 use sw_across::Across;
 use sw_api_types::ww_si::Millis;
 use sw_commands::Commands;
+use sw_linked_ui::linked;
 
 /// Why the bar's transport is off while the demo loop's timeline is not drawn.
 const DEMO_UNSEEN: &str = "the demo plays while the Timeline page shows";

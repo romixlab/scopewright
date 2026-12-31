@@ -9,7 +9,7 @@ use sw_api::sw_capture_api::ItemPlace;
 use sw_api_types::{ItemRef, TrackRef};
 use sw_capture::Tick;
 use sw_commands::Commands;
-use sw_timeline_ui::{Drawing, Follow, draws, view_context};
+use sw_linked_ui::{Drawing, Follow, draws, view_context};
 
 /// The panel's side of the link.
 pub(crate) struct Link {

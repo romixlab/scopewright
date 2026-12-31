@@ -13,7 +13,7 @@ use sw_panels::shown_name;
 use ve_basics::Repainter;
 
 /// The lanes whose recording waits for its device, each with the device and since when (REC-19).
-pub(crate) fn waiting(commands: &Commands) -> impl Iterator<Item = (LaneTrack, LaneState)> {
+pub fn waiting(commands: &Commands) -> impl Iterator<Item = (LaneTrack, LaneState)> {
     commands.waiting_lanes().into_iter().map(|lane| {
         let state = LaneState::Waiting {
             device: shown_name(&lane.device),
@@ -24,10 +24,10 @@ pub(crate) fn waiting(commands: &Commands) -> impl Iterator<Item = (LaneTrack, L
 }
 
 /// How long after a failed read a tile reads again.
-pub(crate) const RETRY_AFTER: Millis<u64> = Millis::new(1_000);
+pub const RETRY_AFTER: Millis<u64> = Millis::new(1_000);
 
 /// Asks for the frame that reads again after a failed read.
-pub(crate) fn retry(ctx: &egui::Context) {
+pub fn retry(ctx: &egui::Context) {
     ctx.request_repaint_after(Duration::from_millis(RETRY_AFTER.get()));
 }
 
@@ -79,11 +79,7 @@ impl Growth {
     }
 
     /// Whether anything may have come between the last look of [Self::follow] and the one before, on any run.
-    #[cfg_attr(
-        target_arch = "wasm32",
-        expect(dead_code, reason = "the spectrum alone asks, which the web build lacks")
-    )]
-    pub(crate) fn grew(&self) -> bool {
+    pub fn grew(&self) -> bool {
         self.grew
     }
 }

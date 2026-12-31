@@ -15,9 +15,10 @@ use std::collections::HashMap;
 use std::sync::Arc;
 use sw_across::{Across, Versions};
 use sw_api::sw_api_types::WidgetSourceOwned;
-use sw_api_types::{RunId, SessionId, TrackId, TrackRef};
+use sw_api_types::ww_si::Nanos;
+use sw_api_types::{RunId, SessionId, SessionTime, TimeRange, TrackId, TrackRef};
 use sw_capture::eventfull_store::{EventReads, HeldRun, Store, StoreError};
-use sw_capture::{Captures, ClockKey, Ticks};
+use sw_capture::{Captures, ClockKey, Tick, TickSpan, Ticks};
 use sw_commands::{Commands, Holding};
 use sw_field_views_ui::shift_of;
 use sw_panels::Home;
@@ -53,6 +54,13 @@ impl Linked {
     }
 }
 
+/// The span of session time `range` of the view's clock stands for: one tick a nanosecond from the session's zero.
+/// `None` for an instant.
+pub fn session_span(range: TickSpan) -> Option<TimeRange> {
+    let at = |tick: Tick| SessionTime::new(Nanos::new(tick.0));
+    TimeRange::new(at(range.start()), at(range.end())).ok()
+}
+
 /// A view on `clock` that the window of `ctx` starts to draw, from what the views share now. Call it before the view
 /// takes anything from the context, and [Drawing::end] after it has drawn.
 #[must_use = "the windows are woken at its end"]
@@ -83,7 +91,7 @@ impl Drawing {
 }
 
 /// Wakes every window whose views show less than what is shared on `clock`: for a change by a view that is not drawn.
-pub(crate) fn wake_behind(ctx: &egui::Context, clock: ClockKey) {
+pub fn wake_behind(ctx: &egui::Context, clock: ClockKey) {
     let across = Across::of(ctx);
     let behind = across.with(|linked: &mut Linked| {
         let on = linked.on(clock);
@@ -148,7 +156,7 @@ impl Follow {
     }
 
     /// Whether the project it reads is the demo's (PLAT-60).
-    pub(crate) fn is_demo(&self, commands: &Commands) -> bool {
+    pub fn is_demo(&self, commands: &Commands) -> bool {
         self.held.as_ref().is_some_and(|held| commands.is_demo(held.session))
     }
 
@@ -192,19 +200,19 @@ impl Follow {
 /// A project as the owner of a tile (CHR-64 of vhrd_egui), named and coloured as its tab. Read at each ask, so a
 /// project renamed, recoloured or closed shows at once, also on a tile in a tab behind.
 #[derive(Default)]
-pub(crate) struct Owned {
+pub struct Owned {
     /// The widget's window, whose theme has the categorical colours that a project's colour indexes.
     home: Home,
 }
 
 impl Owned {
     /// Takes `home`, the window of the widget.
-    pub(crate) fn init(&mut self, home: &Home) {
+    pub fn init(&mut self, home: &Home) {
         self.home = home.clone();
     }
 
     /// Session `id` as the owner, read through `commands`; `None` once it closed.
-    pub(crate) fn owner(&self, commands: &Commands, id: SessionId) -> Option<Owner> {
+    pub fn owner(&self, commands: &Commands, id: SessionId) -> Option<Owner> {
         let info = commands.session_info(id)?;
         let owner = Owner::new(id.to_string(), info.name.into_inner());
         let colour = info.colour.zip(self.home.ctx()).and_then(|(index, ctx)| {
@@ -256,15 +264,15 @@ impl From<TrackRef> for Bound {
 
 /// An events track of the session's store, as a view reads it: its decoder, its label, the session's clock and
 /// where the track's own clock stands on it.
-pub(crate) struct Reading {
-    pub(crate) store: Arc<Store>,
-    pub(crate) track: TrackRef,
-    pub(crate) decoder: TrackDecoder,
-    pub(crate) label: String,
-    pub(crate) clock: Clock,
+pub struct Reading {
+    pub store: Arc<Store>,
+    pub track: TrackRef,
+    pub decoder: TrackDecoder,
+    pub label: String,
+    pub clock: Clock,
     /// The ticks to add to a tick of the track to place it on the session's clock: none on the session's own, a
     /// file's start on a file's (FILE-13).
-    pub(crate) shift: Ticks,
+    pub shift: Ticks,
 }
 
 impl Reading {
@@ -274,7 +282,7 @@ impl Reading {
     ///
     /// The store fails a read, or `track` is no events track of single events or counts another clock than the
     /// session's or a file's.
-    pub(crate) fn open(commands: &Commands, captures: &Captures, track: TrackRef) -> Result<Self, TableError> {
+    pub fn open(commands: &Commands, captures: &Captures, track: TrackRef) -> Result<Self, TableError> {
         let store = Arc::clone(captures.store());
         let clock = captures.clock().clone();
         let described = store.described(track.run)?;
@@ -291,17 +299,17 @@ impl Reading {
     }
 
     /// The run of the track, held for reading.
-    pub(crate) fn held(&self) -> Result<HeldRun, StoreError> {
+    pub fn held(&self) -> Result<HeldRun, StoreError> {
         self.store.read_run(self.track.run)
     }
 
     /// The reads of the track's events in `held`, its run.
-    pub(crate) fn reads<'a>(&self, held: &'a HeldRun) -> Result<EventReads<'a>, StoreError> {
+    pub fn reads<'a>(&self, held: &'a HeldRun) -> Result<EventReads<'a>, StoreError> {
         held.chain_of(self.track.track).event_reads(self.track.track)
     }
 
     /// The seconds from tick `from` of the track to `to`; `None` for a clock that counts no time.
-    pub(crate) fn seconds_between(&self, from: i64, to: i64) -> Option<f64> {
+    pub fn seconds_between(&self, from: i64, to: i64) -> Option<f64> {
         let (num, den) = self.clock.ticks_per_second()?.parts();
         #[expect(clippy::cast_precision_loss, reason = "a time for drawing, to an f64's digits")]
         let apart = to.checked_sub(from)? as f64 * den as f64 / num as f64;
@@ -309,13 +317,13 @@ impl Reading {
     }
 
     /// The context the views of `ctx` share, on the session's clock.
-    pub(crate) fn context(&self, ctx: &egui::Context) -> ViewContext {
+    pub fn context(&self, ctx: &egui::Context) -> ViewContext {
         view_context(ctx, self.clock.key())
     }
 }
 
 /// Why a table or histogram could not be read: the error of its build, or the one `failed` finds in what it shows.
-pub(crate) fn error_of<S>(shown: Option<&Result<S, TableError>>, failed: impl Fn(&S) -> Option<&StoreError>) -> Option<String> {
+pub fn error_of<S>(shown: Option<&Result<S, TableError>>, failed: impl Fn(&S) -> Option<&StoreError>) -> Option<String> {
     match shown? {
         Ok(shown) => failed(shown).map(ToString::to_string),
         Err(error) => Some(error.to_string()),
@@ -323,6 +331,6 @@ pub(crate) fn error_of<S>(shown: Option<&Result<S, TableError>>, failed: impl Fn
 }
 
 /// The timeline's theme for `ui`: what a view beside it takes its background from, to look like the lanes.
-pub(crate) fn lane_theme(ui: &egui::Ui) -> Theme {
+pub fn lane_theme(ui: &egui::Ui) -> Theme {
     if ui.visuals().dark_mode { Theme::DARK } else { Theme::LIGHT }
 }

@@ -275,6 +275,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_import_ui`](crates/ui/sw_import_ui) | ui | The import windows: file choice, column mapping, preview |
 | [`sw_inspector_ui`](crates/ui/sw_inspector_ui) | ui | The inspector of the selection, driven by the shared view, and the value of every track at the playhead |
 | [`sw_lane_ui`](crates/ui/sw_lane_ui) | ui | Small lanes in a panel: a device's value over the last seconds, drawn as the timeline draws it, with its menu and its click |
+| [`sw_linked_ui`](crates/ui/sw_linked_ui) | ui | What the views of a project's tracks share: one view context, the project each follows, the names of lanes, and what a view offers the export window |
 | [`sw_log_ui`](crates/ui/sw_log_ui) | ui | The device log view: lines with level and source, filters, jump to the timeline |
 | [`sw_logic_ui`](crates/ui/sw_logic_ui) | ui | The logic analyzer panel: channels, rate, depth, trigger, and the state of the capture |
 | [`sw_module_form`](crates/ui/sw_module_form) | ui | The settings of a module as a form, made from the model the module gives: a module the app has never seen gets the same rows as one of its own |
@@ -291,6 +292,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_script_track_ui`](crates/ui/sw_script_track_ui) | ui | The scripts tied to places of the timeline: their lane, their menus, and the card that asks before their first play |
 | [`sw_script_ui`](crates/ui/sw_script_ui) | ui | The script tile: the editor, the list of what a script does before it runs, its output, and Run, Pause and Stop |
 | [`sw_session_ui`](crates/ui/sw_session_ui) | ui | The session's tabs, its size, saving and recovery, and the dialogs that open files |
+| [`sw_spectrum_ui`](crates/ui/sw_spectrum_ui) | ui | The Spectrum view: the level of a series against frequency over the selection or live, with its tones, cursors, limits and export |
 | [`sw_spi_ui`](crates/ui/sw_spi_ui) | ui | The panel of an SPI bus: its transfers, and one to send |
 | [`sw_step_ui`](crates/ui/sw_step_ui) | ui | Steps on the tables of a project in tiles: one with its settings and its result in the plot, or a recipe of several |
 | [`sw_terminal_ask`](crates/ui/sw_terminal_ask) | ui | The way to a terminal from any panel: what a control asks for, the tile that takes it up, and the tile of a shell on this PC |

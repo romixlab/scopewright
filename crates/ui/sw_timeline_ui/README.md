@@ -20,7 +20,7 @@ on the ruler and in the overview too, and a click on one goes there.
 
 An events lane's menu offers Analyse ▸ Rate, Table and Histogram. The rate is a series lane of the session. The table
 (`EventTableWidget`) and the histogram (`HistogramWidget`) are widgets of the layout bound to the track, opened with
-`layouts.open_widget`. They share one view context with the timeline (`view_context`), so a selection, a hover or a
+`layouts.open_widget`. They share one view context with the timeline (`sw_linked_ui`), so a selection, a hover or a
 highlight in one shows in the others.
 
 A series lane's menu offers Analyse ▸ XY with ▸ each other channel of its run. It opens the XY view (`XyWidget`), bound

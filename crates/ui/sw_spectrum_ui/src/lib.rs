@@ -2,11 +2,14 @@
 //! span (`sw_sound::spectrum`, on the spectrogram's FFT). Any series of numbers has one (TL-307): a sound, a channel
 //! split off one, an ADC. It shows the first series the selection covers, over every run its lane shows there; opened
 //! from a lane's menu, Analyse ▸ Spectrum or Analyse span ▸ Spectrum, that lane goes before the others selected. It
-//! follows the selection through the view context (module `linked`); Hold keeps the span shown, and a cleared selection
+//! follows the selection through the view context (`sw_linked_ui`); Hold keeps the span shown, and a cleared selection
 //! leaves the last one's spectrum, its heading saying so. Live shows the newest samples of the series instead. The FFT,
 //! the tones and the lines are made on the session's pool for blocking work (module `compute`), never on the UI's
 //! thread; the chart core draws them (`ve_chart_ui`). The frequency under the pointer is shared with the spectrogram
-//! lanes (module `frequency`).
+//! lanes (`sw_linked_ui::frequency`).
+//!
+//! The web build has none of it: no spectrum is computed there.
+#![cfg(not(target_arch = "wasm32"))]
 
 mod chart;
 mod compute;
@@ -17,9 +20,6 @@ mod plot;
 mod readout;
 mod toolbar;
 
-use crate::kept::{REMOVED, missing_ui};
-use crate::linked::{self, Bound, Follow};
-use crate::live::Growth;
 use chart::Drawn;
 use compute::{Ask, Drawing, Job, Kept, Of, Shown};
 use eventfull_time::ClockKey;
@@ -35,6 +35,9 @@ use sw_capture::eventfull_store::Store;
 use sw_capture::{Captures, TickSpan};
 use sw_commands::Commands;
 pub use sw_jobs::spectrum::SPECTRUM_VIEW;
+use sw_linked_ui::linked::{self, Bound, Follow};
+use sw_linked_ui::live::Growth;
+use sw_linked_ui::{REMOVED, missing_ui};
 use sw_panels::{Api, Failed, Home, WidgetKind};
 use sw_sound::Spectrum;
 use toolbar::{Act, Now};
@@ -311,7 +314,7 @@ impl SpectrumWidget {
         let job = Job {
             ask,
             drawing: drawing.clone(),
-            name: crate::names::lane_name(captures, of.track().track),
+            name: sw_linked_ui::names::lane_name(captures, of.track().track),
             before: shown.filter(|_| !self.restart).and_then(before),
             up: shown
                 .and_then(|shown| shown.lines.as_ref())
@@ -341,7 +344,7 @@ impl SpectrumWidget {
     }
 
     fn body(&mut self, ui: &mut egui::Ui, (commands, captures): (&Commands, &Captures), id: egui::Id) {
-        let other = crate::exporting::other_project(commands, captures);
+        let other = sw_linked_ui::exporting::other_project(commands, captures);
         let shown = self.shown.as_ref();
         let off = |take| export::off(take, shown, other);
         let kept = self.kept.clone();
@@ -427,7 +430,7 @@ impl SpectrumWidget {
             }
             Act::Keep => {
                 let name = self.shown.as_ref().map_or("", |shown| shown.name.as_str());
-                let name = format!("{name} {}", crate::names::times_words(read.spectrum.span));
+                let name = format!("{name} {}", sw_linked_ui::names::times_words(read.spectrum.span));
                 self.kept = Some(Arc::new(Kept { name, read }));
             }
             Act::Drop => self.kept = None,
@@ -448,7 +451,7 @@ fn heading_of(spectrum: &Spectrum, name: &str, source: &str) -> String {
     format!(
         "{name} · {} {}{share} · {} Hz · {} frames of {} points",
         source,
-        crate::names::times_words(spectrum.span),
+        sw_linked_ui::names::times_words(spectrum.span),
         readout::trimmed(spectrum.hertz()),
         spectrum.frames.get(),
         spectrum.fft.get()
@@ -566,5 +569,21 @@ mod tests {
         assert_eq!(heading, "Hall · Selection 0.0–10.0 s · 12 % of it read · 48000 Hz · 7 frames of 4096 points");
         spectrum.held = Count::new(12);
         assert!(!heading_of(&spectrum, "Hall", "Selection").contains('%'), "read whole");
+    }
+
+    /// A tile as Scopewright 0.36.1 saved it: a layout finds the view by this name, in whichever crate it is.
+    #[test]
+    fn a_tile_that_a_release_saved_opens_as_it_was() {
+        let saved = serde_json::json!({
+            "type": "SpectrumWidget",
+            "bound": { "record": [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16], "nonce": 77, "track": 3 },
+            "look": { "fft": 4096, "window": "BlackmanHarris", "log_frequency": true, "hold": true },
+        });
+        let widget: Box<dyn Widget> = serde_json::from_value(saved.clone()).expect("the saved tile opens");
+        let again = serde_json::to_value(&widget).expect("it is saved");
+        assert_eq!((&again["type"], &again["bound"]), (&saved["type"], &saved["bound"]));
+        for (name, value) in saved["look"].as_object().expect("its look") {
+            assert_eq!(&again["look"][name], value, "{name}");
+        }
     }
 }

@@ -5,8 +5,8 @@ status: done
 related: [TL-18, TL-19, TL-262, TL-291, SCR-1]
 summary: An XY view, spectrum, table or histogram whose tracks left the project says so, offers Remove, and shows them again once they are back.
 code:
-  - crates/ui/sw_timeline_ui/src/kept.rs
-  - crates/ui/sw_timeline_ui/src/linked.rs
+  - crates/ui/sw_linked_ui/src/kept.rs
+  - crates/ui/sw_linked_ui/src/linked.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/removed.rs
 agents:

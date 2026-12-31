@@ -107,7 +107,7 @@ pub(crate) fn histogram<'h>(h: &'h Harness<'_, State>) -> &'h HistogramWidget {
 
 /// What the views of the window share now.
 pub(crate) fn shared(h: &Harness<'_, State>, commands: &Commands) -> Shared {
-    sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key()).get().1
+    sw_linked_ui::view_context(&h.ctx, commands.captures().clock().key()).get().1
 }
 
 /// The middle of the cell that shows row `r`'s start.

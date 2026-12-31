@@ -28,7 +28,7 @@ eventfull_view = { workspace = true }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_capture = { workspace = true }
 sw_commands = { workspace = true }
-sw_timeline_ui = { workspace = true }
+sw_linked_ui = { workspace = true }
 # the panel's requests, run from its frames
 ve_basics = { workspace = true }
 ve_theme = { workspace = true }

@@ -2,7 +2,6 @@
 //! while it shows such a scene. The window opens it beside the timeline when [demo_xy_scene] names a scene and closes it
 //! when that scene ends; the timeline that plays the loop keeps its bounds.
 
-use crate::linked;
 use crate::start_page::{Pair, loop_over};
 use crate::xy::{TITLE, gpu_lanes};
 use crate::xy_look::Look;
@@ -18,6 +17,7 @@ use sw_capture::Captures;
 use sw_commands::Commands;
 use sw_demo::XyPair;
 use sw_field_views_ui::PairRead;
+use sw_linked_ui::linked;
 use sw_panels::Home;
 use sw_settings::XySamplesMax;
 use ve_theme::Tone;

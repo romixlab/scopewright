@@ -2,7 +2,6 @@
 //! other with the playhead at a time. `picture.take` asks the app for it; no view of the person moves, and none is needed.
 //! A film of recorded time (PLAT-83) moves the playhead of one from frame to frame.
 
-use crate::exporting::ticks;
 use crate::lanes_picture::Lanes;
 use crate::looked::{Looked, On, whole};
 use crate::xy::Path;
@@ -12,6 +11,7 @@ use sw_api_types::{SessionTime, TimeRange, TrackId, TrackPair};
 use sw_capture::Tick;
 use sw_commands::Commands;
 use sw_export_ui::{DrawsPicture, PictureOf, Readiness, RenderState};
+use sw_linked_ui::exporting::ticks;
 
 /// A view that no window shows, drawn by the code that draws it in one.
 pub struct Portrait {

@@ -59,6 +59,8 @@ sw_camera = { workspace = true }
 # the packets of a connection, opened in their panel (NET-6)
 sw_net = { workspace = true }
 sw_net_api = { workspace = true, features = ["std"] }
+# what the views of tracks share
+sw_linked_ui = { workspace = true }
 sw_panels = { workspace = true }
 sw_fields_ui = { workspace = true }
 # the scripts tied to its places (SCR-13)
@@ -72,7 +74,7 @@ sw_settings = { workspace = true }
 sw_sound = { workspace = true }
 typetag = { workspace = true }
 ve_basics = { workspace = true }
-# the Spectrum view and the histogram (TL-291, TL-19)
+# the histogram (TL-19)
 ve_chart = { workspace = true }
 ve_chart_ui = { workspace = true }
 ve_theme = { workspace = true, features = ["icons"] }
@@ -90,12 +92,14 @@ sw_session_host = { workspace = true }
 # sound files played through the sound device (FILE-2); the player reads and plays on threads, which the web lacks
 eventfull_audio_out = { workspace = true }
 eventfull_player = { workspace = true }
-# the window that exports a spectrum (FILE-15)
+# the window that exports a lane (FILE-15)
 sw_export_ui = { workspace = true }
 # the entries of modules in the menus of a lane and of a selection
 sw_module_menus = { workspace = true }
 
 [dev-dependencies]
+# the Spectrum view beside the timeline (TL-291)
+sw_spectrum_ui = { workspace = true }
 # made modules with entries for the menus (DATA-25)
 sw_module_menus = { workspace = true, features = ["test-support"] }
 egui_kittest = { workspace = true, features = ["snapshot", "wgpu"] }

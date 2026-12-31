@@ -4,7 +4,6 @@
 //! A timeline also tells what an area drawn over it holds, as every widget does (AI-37): its lanes and their time.
 
 use crate::drawn::Drawn;
-use crate::names::lane_name;
 use egui::{Id, LayerId, Rect, vec2};
 use eventfull_timeline::active::TimelineId;
 use eventfull_timeline::widget::{Timeline, UnderItem, UnderTrack, UnderValues};
@@ -20,6 +19,7 @@ use sw_api_types::{
 use sw_capture::eventfull_store::describe;
 use sw_capture::{Captures, ClockKey, Tick};
 use sw_commands::Commands;
+use sw_linked_ui::names::lane_name;
 use ve_picture::{Holds, Told};
 
 /// What the timeline is, as an area over it names it.

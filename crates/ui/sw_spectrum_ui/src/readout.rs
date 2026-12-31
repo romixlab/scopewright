@@ -1,9 +1,9 @@
 //! What the Spectrum view reads in numbers: the cursors and what lies between them, the tones, which of them are
 //! harmonics, and how clean the fundamental is.
 
-use super::chart::CURSORS;
-use super::compute::{Excess, Lines};
-use super::look::Look;
+use crate::chart::CURSORS;
+use crate::compute::{Excess, Lines};
+use crate::look::Look;
 use exact_units::format::{Decimals, Field, Held, SignPlace};
 use exact_units::units::{Hertz, Ratio};
 use exact_units::{Prefix, Unit as _};

@@ -16,7 +16,8 @@ use std::num::{NonZeroU16, NonZeroU32};
 use sw_api::sw_api_types::WidgetSourceOwned;
 use sw_api_types::{RunId, SeriesChannel, TrackId, TrackPair, TrackRef};
 use sw_capture::{SeriesTrack, Tick, TickSpan, TrackHints};
-use sw_timeline_ui::{SPECTRUM_VIEW, SpectrumWidget, TimelinePanel, XY_VIEW, XyWidget};
+use sw_spectrum_ui::{SPECTRUM_VIEW, SpectrumWidget};
+use sw_timeline_ui::{TimelinePanel, XY_VIEW, XyWidget};
 use ww_si::{Magnitude, Nanos};
 use ww_tape::Element;
 
@@ -60,7 +61,7 @@ fn recorded(commands: &TestSession, label: &str, (nonce, at, hertz): (u64, i64, 
 /// frequency of the view's peak, in hertz.
 fn peak_of(h: &mut Harness<'_, State>, commands: &TestSession, (track, from): (TrackId, i64)) -> f64 {
     let span = TickSpan::new(Tick(from), Tick(from + SECOND_NS)).expect("in order");
-    let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+    let context = sw_linked_ui::view_context(&h.ctx, commands.captures().clock().key());
     context.update(|shared| shared.selection = Selection::range_on(span, [track])).expect("selected");
     h.run_steps(4);
     let Some(Side::Spectrum(view)) = &h.state().side else {
@@ -97,7 +98,7 @@ fn the_spectrum_view_follows_the_selection_to_a_later_run_and_to_another_track()
 
 /// Steps after `selection` is made; the name of the path the XY view beside the timeline draws, and its first tick.
 fn xy_after(h: &mut Harness<'_, State>, commands: &TestSession, selection: Selection) -> (String, Option<Tick>) {
-    let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+    let context = sw_linked_ui::view_context(&h.ctx, commands.captures().clock().key());
     context.update(|shared| shared.selection = selection).expect("selected");
     h.run_steps(4);
     let Some(Side::Xy(xy)) = &h.state().side else {

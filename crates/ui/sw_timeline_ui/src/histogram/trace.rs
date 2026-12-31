@@ -1,9 +1,9 @@
 //! The values a histogram counts against the time of their events: the trace beside the histogram, and the values of
 //! events that another view points at.
 
-use crate::linked::Reading;
 use eventfull_view::histogram::Quantity;
 use sw_capture::eventfull_store::{EventReads, StoreError};
+use sw_linked_ui::linked::Reading;
 use ve_chart::Series;
 
 /// How much a trace grows before its line is made again, as a share of it: a long one is not made in every frame.
