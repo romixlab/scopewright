@@ -8,8 +8,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- The agents' tool `guide` finds what the app can do by the words of a job, `find`, or by `area` (AI-31).
+- The agents' tool `guide` finds what the app can do by the words of a job or by `area` (AI-31).
 - `scopewright guide` tells in a shell what the app can do, without the running app (AI-31).
+- The agents' guide has topics on CAN, the other buses, power, projects and modules (AI-31).
 - Drag a field onto a lane of its unit, or past the last lane for a new one (TL-383).
 - Drag a field, also a value of a device, onto the X or Y axis of an XY view (TL-383).
 - Fields are dragged from the Inspector, pinned cards, event table heads, device trees and small lanes of panels (TL-383).
@@ -470,8 +471,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Changed
 
-- Agents read first what Scopewright is and to call `guide`; the project in front comes last (AI-31).
 - The start text of agents tells what each tool does, how to ask `guide`, and the areas in one line (AI-31).
+- Agents read first what Scopewright is and to call `guide`; the project in front comes last (AI-31).
 - An agent or program refused for moving the view is told where the person switches "Follow" on (AI-5).
 - Samples outside a plot's range show as arrowheads at its edge, no longer as part of the curve (DATA-5).
 - Settings with a few choices, such as the update channel, are buttons that say on hover what each does (PLAT-18).
@@ -503,9 +504,9 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Fixed
 
+- The agents' guide no longer names `data.plot` and `data.open`, which this version refuses (AI-31).
 - Items lost right after a device resumes no longer end its recording; what the device kept is recorded (TL-4).
 - The Data page is empty after the last project closes; it no longer lists what went with it (DATA-1).
-- The agents' guide no longer names `data.plot` and `data.open`, which this version refuses (AI-31).
 - Pointing at a plot in a narrow tile no longer makes the panel beside it jump (DATA-5).
 - Importing a picture or a text says what it becomes, no longer "No reader takes this file" (FILE-26, DATA-3).
 - DBC files whose identifiers above 0x7FF lack the 29-bit mark are read, and the panel says so once (CAN-6).

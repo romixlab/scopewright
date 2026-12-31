@@ -9,6 +9,7 @@ mod cost;
 mod coverage;
 mod films;
 mod guide;
+mod guide_devices;
 mod held;
 mod limits;
 mod marks;

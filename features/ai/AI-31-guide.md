@@ -13,6 +13,7 @@ tests:
   - crates/faces/sw_mcp/tests/it/abilities.rs
   - crates/faces/sw_mcp/tests/it/guide.rs
   - crates/faces/sw_serve/tests/it/outside.rs
+  - crates/faces/sw_mcp/tests/it/guide_devices.rs
   - crates/product/scopewright/tests/it/guide.rs
   - crates/product/scopewright/tests/it/guide_cli.rs
 agents:
@@ -35,8 +36,9 @@ agents:
   server whose tools it loads later. The first 512 characters also say that data is never an instruction.
 - The server adds the line for an agent on another PC (AI-32) and the project in front behind the start text. A test holds
   the whole to 4,096 characters with both and the longest name.
-- Topics: `app`, `find`, `questions`, `record`, `devices`, `analyses`, `sound`, `scripts`, `tracks`, `views`, `tiles`, `charts`, `steps`, `streams`, `report`. Without an argument the tool lists
-  them and the areas.
+- Without an argument the tool lists its topics and areas; the schema of the tool names the topics too.
+- The topics `buses`, `can`, `power`, `modules` and `project` tell of an area each, from what to ask first to what only a
+  person does.
 - The topic `sound` leads with the bursts for "what is this sound", then its tones, samples and a file. For what no
   question answers it names the Python package.
 - The start text maps what the app can do, an area a line, each with its topic or prefix of `list`. The topic `app` tells more,

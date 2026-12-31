@@ -47,6 +47,21 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/devices.md"),
     },
     Topic {
+        name: "buses",
+        about: "read and send on UART, I2C, SPI and pins, record a register, capture lines with a logic analyzer and decode them",
+        text: include_str!("../guide/buses.md"),
+    },
+    Topic {
+        name: "can",
+        about: "record a CAN bus, find frames by identifier, keep a range as a lane, signals of a DBC file, send a frame",
+        text: include_str!("../guide/can.md"),
+    },
+    Topic {
+        name: "power",
+        about: "measure current and voltage, switch the supply, the charge that flowed, when it was over a limit, USB PD",
+        text: include_str!("../guide/power.md"),
+    },
+    Topic {
         name: "analyses",
         about: "open a sound file, start an analysis, follow its job, see the results and the decoders",
         text: include_str!("../guide/analyses.md"),
@@ -120,6 +135,16 @@ pub const TOPICS: &[Topic] = &[
         name: "streams",
         about: "take a stream's items without a loss, feed a sink",
         text: include_str!("../guide/streams.md"),
+    },
+    Topic {
+        name: "modules",
+        about: "which programs add readers, formats, steps and decoders, how to use one, how to write one",
+        text: include_str!("../guide/modules.md"),
+    },
+    Topic {
+        name: "project",
+        about: "what is open, save it, undo, settings of the project, open a second one, close it",
+        text: include_str!("../guide/project.md"),
     },
     Topic {
         name: "report",

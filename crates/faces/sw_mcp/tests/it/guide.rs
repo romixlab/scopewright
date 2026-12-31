@@ -29,7 +29,7 @@ const OPENING_BYTES_MAX: usize = 9_000;
 const TOPIC_BYTES_MAX: usize = 4_000;
 
 /// How often the fake device sends a line and a current.
-const SENT_EVERY: Duration = Duration::from_millis(100);
+pub(crate) const SENT_EVERY: Duration = Duration::from_millis(100);
 
 /// How often the test looks whether the recording holds what the examples look for.
 const ARRIVE_TRIES_MAX: usize = 5_000;
@@ -103,12 +103,33 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
             assert_eq!(ok[0]["name"], "Ice crackle", "{answer}");
             known.insert("SETTINGS", ok[0]["settings"].clone());
         }
-        "session.analyses.start" => {
+        "session.analyses.start" | "session.logic.capture" => {
             known.insert("JOB", ok.clone());
+        }
+        "session.project.suggest_path" => {
+            known.insert("PATH", ok.clone());
+        }
+        "session.new" => {
+            known.insert("SESSION", ok.clone());
+        }
+        "library.decoder" => {
+            known.insert("HASH", ok["params_hash"].clone());
+            known.insert("PARAMS", ok["params_initial"].clone());
         }
         "reports.draft" => {
             known.insert("DRAFT", ok.clone());
         }
+        "devices.pw0.console[0].bytes" => {
+            known.insert("NEXT", answer["next"].clone());
+        }
+        _ => learn_of_scripts(known, path, answer),
+    }
+}
+
+/// As [learn], for the commands under `scripts`.
+fn learn_of_scripts(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) {
+    let ok = &answer["Ok"];
+    match path {
         "scripts.create" => {
             known.insert("SCRIPT", ok.clone());
         }
@@ -137,9 +158,6 @@ fn learn(known: &mut BTreeMap<&'static str, Value>, path: &str, answer: &Value) 
         }
         "scripts.entries.change" => {
             known.insert("VERSION", ok.clone());
-        }
-        "devices.pw0.console[0].bytes" => {
-            known.insert("NEXT", answer["next"].clone());
         }
         _ => {}
     }
@@ -199,6 +217,7 @@ async fn arrived(bench: &Bench) {
         let mut found = Vec::new();
         for track in tracks["Ok"]["tracks"].as_array().expect("the tracks") {
             let filter = match track["kind"].as_str() {
+                _ if track["source"]["role"] == "can0" => json!({ "types": [], "field": { "field": "id", "op": "Eq", "value": "0x101" } }),
                 Some("Series") => json!({ "types": [], "field": { "field": "value", "op": "Gt", "value": "200 mA" } }),
                 _ => json!({ "types": [], "text": "error" }),
             };
@@ -318,6 +337,7 @@ async fn captured(bench: &Bench, folder: &SoundFolder) -> Value {
 async fn run_all(name: &str, guide: &str) {
     let folder = SoundFolder::new(name);
     let bench = example_bench(&folder).await;
+    crate::guide_devices::mounted(&bench, guide);
     let films = crate::films::filming(&bench);
     let _lane = crate::pictures::laned(&bench);
     if guide.contains("view.show_target\"") {
@@ -359,7 +379,7 @@ async fn run_all(name: &str, guide: &str) {
             "session.tapes.open_file" => read_whole(&bench, &answer["Ok"]["Sound"]["job"]).await,
             // the topic goes on with the result
             "session.analyses.start" if name == "sound" => read_whole(&bench, &known["JOB"]).await,
-            "session.exports.start" => read_whole(&bench, &answer["Ok"]).await,
+            "session.exports.start" | "session.logic.capture" => read_whole(&bench, &answer["Ok"]).await,
             _ => {}
         }
     }
@@ -436,10 +456,22 @@ async fn every_place_the_map_of_the_app_names_is_there() {
     }
 }
 
+/// The start text names each area, in the order `guide` lists them, and no other.
+#[test]
+fn the_start_text_names_every_area() {
+    let (_, areas) = START.split_once("\nAreas: ").expect("a line of the areas");
+    let areas = areas.split("\n\n").next().expect("its end");
+    let named: Vec<&str> = areas.split('`').skip(1).step_by(2).collect();
+    assert_eq!(named, AREAS.iter().map(|area| area.name).collect::<Vec<_>>());
+}
+
 #[tokio::test(start_paused = true)]
 async fn the_guide_lists_its_topics_and_gives_one() {
     let bench = Bench::new().await;
     let listed = text(&bench.call("guide", json!({})).await);
+    let tools = bench.client.peer().list_all_tools().await.expect("the tools");
+    let tool = tools.iter().find(|tool| tool.name == "guide").expect("the guide is a tool");
+    let offered = &tool.input_schema["properties"]["topic"]["enum"];
     for topic in TOPICS {
         assert!(listed.contains(&format!("{}: {}", topic.name, topic.about)), "{listed}");
         assert_eq!(text(&bench.call("guide", json!({ "topic": topic.name })).await), topic.text);
@@ -457,22 +489,10 @@ async fn the_guide_finds_what_the_app_can_do() {
     let bench = Bench::new().await;
     let found = text(&bench.call("guide", json!({ "find": "filter a CAN bus by id" })).await);
     assert!(found.contains("`session.analyses.start` (`Filter`)"), "{found}");
-/// The start text names each area, in the order `guide` lists them, and no other.
-#[test]
-fn the_start_text_names_every_area() {
-    let (_, areas) = START.split_once("\nAreas: ").expect("a line of the areas");
-    let areas = areas.split("\n\n").next().expect("its end");
-    let named: Vec<&str> = areas.split('`').skip(1).step_by(2).collect();
-    assert_eq!(named, AREAS.iter().map(|area| area.name).collect::<Vec<_>>());
-}
-
     assert!(found.len() <= sw_guide::FOUND_MAX, "{} bytes", found.len());
     let undone = text(&bench.call("guide", json!({ "find": "undo" })).await);
     assert!(undone.contains("session.history"), "a command without a line of its own: {undone}");
     let area = text(&bench.call("guide", json!({ "area": "can" })).await);
-    let tools = bench.client.peer().list_all_tools().await.expect("the tools");
-    let tool = tools.iter().find(|tool| tool.name == "guide").expect("the guide is a tool");
-    let offered = &tool.input_schema["properties"]["topic"]["enum"];
     assert!(
         area.starts_with("can: CAN buses and logs. Worked calls: ") && area.contains("`session.can.dbc`"),
         "{area}"

@@ -21,8 +21,8 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
 - Tables of the project: results with units, files, notes; steps and recipes on them. Topics `data`, `steps`; `data`.
 - Comparing: several open projects on one timeline, lined up by an event of each. `session.compare`, `session.align`;
   numbers side by side come from `capture.ask`, topic `questions`.
-- Files: a project, or sound files (WAV, FLAC, Ogg, Opus, MP3, M4A, AIFF, CAF, W64) placed on the timeline by their date or by hand, also several on one lane.
-  Topic `sound`; `session.tapes.open_file`, `session.tapes.move_runs`; projects are under `session.project`.
+- Files: a project, topic `project`, `session.project`; sound files (WAV, FLAC, Ogg, Opus, MP3, M4A, AIFF, CAF, W64) placed on
+  the timeline by their date or by hand, several on one lane too. Topic `sound`; `session.tapes.open_file`.
 - Network captures (pcap, pcapng): packets by a filter, one packet as a tree, headers and connections as tracks. Topic
   `network`; `net`. Cameras: `cameras`; `camera`.
 - MCAP files (`.mcap`, of ROS 2 or Foxglove): numbers, states, logs and CAN frames as tracks, by `session.tapes.open_file`.
@@ -31,7 +31,8 @@ Each area: what it does, then the topic of `guide` with worked calls and the com
 - Sound: inputs with their level, rate and bits, under `session.inputs`; recorded and played in time with the rest.
 - Devices: finding, naming, connecting them; every command a device has. Topic `devices`; `hub`, `devices`.
 - Comments, markers and links on any place, undo of your own. Topic `views`; `session.threads`, `session.history`.
-- Who may do what: `actors.policy`, `actors.approvals`. The app's own release: `updates.status`.
+- Who may do what: `actors.policy`, `actors.approvals`; `actors.stop` stops an agent, `actors.revoke` ends a grant. The app's
+  own release: `updates.status`.
 
 ## Can it do this?
 
@@ -58,9 +59,9 @@ of one in the window. Never tell of a button or a menu you have not seen; `pictu
 
 ## Settings
 
-No command reads or changes a setting. The person finds them in the app's Settings window, which has a search and says
-what each does. If you have a shell on the app's computer, this prints each with its value and the file it came from, and
-a name after `show` narrows it:
+A project may bring settings of its own: `data.settings`, topic `project`. No command changes the person's: they are in
+the Settings window, which has a search. A shell on the app's computer prints each with its value and origin; a name
+after `show` narrows it:
 
 ```sh
 scopewright config show --origin
