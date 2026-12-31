@@ -12,6 +12,7 @@ mod ends;
 mod entry_examples;
 mod examples;
 mod files;
+mod filters;
 mod gate;
 mod limits;
 mod looks;

@@ -15,6 +15,8 @@ publish = false
 eventfull_show_api = { workspace = true, features = ["std"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_decode_api = { workspace = true }
+# the core of a filter over items (TL-380)
+sw_filter = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 # the messages of a script's process, and the decoder engine in it
 sw_link = { workspace = true }

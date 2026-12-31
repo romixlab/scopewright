@@ -35,6 +35,8 @@ sw_api = { workspace = true, features = ["local"] }
 sw_api_types = { workspace = true, features = ["std"] }
 sw_decode_api = { workspace = true }
 sw_describe = { workspace = true }
+# the core of a filter over items (TL-380)
+sw_filter = { workspace = true }
 sw_items = { workspace = true, features = ["std"] }
 sw_script_api = { workspace = true, features = ["std"] }
 wire_weaver = { workspace = true, features = ["std"] }

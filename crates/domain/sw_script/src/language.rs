@@ -11,7 +11,9 @@ use core::fmt;
 use std::sync::Arc;
 use sw_api_types::Effects;
 use sw_decode_api::DecoderKind;
+use sw_filter::{Filter, FilterError, Names};
 use sw_script_api::{ScriptUse, Severity, TextPlace};
+use ww_si::Bytes;
 
 /// Reads the texts of scripts and runs them.
 pub trait Language: Send + Sync {
@@ -61,6 +63,15 @@ pub trait Language: Send + Sync {
     ///
     /// When the text is no decoder.
     fn decoder(&self, name: &str, text: &str, limits: &Limits, go: Arc<dyn Fn() -> crate::Go + Send + Sync>) -> Result<DecoderKind, Fault>;
+
+    /// The filter `text` over items with the fields `names` (TL-380), one expression; an empty text passes every item.
+    ///
+    /// # Errors
+    ///
+    /// Where the text is wrong and why; for any text in a language without them.
+    fn filter(&self, _text: &str, _names: &dyn Names) -> Result<Filter, FilterError> {
+        Err(FilterError::NotYet { at: Bytes::new(0), what: "expressions" })
+    }
 
     /// The look `text` (SCR-12), which runs while `go` says to go on.
     ///
