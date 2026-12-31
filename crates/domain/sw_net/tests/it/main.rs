@@ -76,7 +76,9 @@ fn a_cut_frame_shows_what_was_read_and_what_is_missing() {
 #[test]
 fn the_fields_fit_their_answer_whole() {
     let all = fields();
-    assert_eq!(all.len(), sw_dissect::fields().count());
+    let of_connections = ["tcp.stream", "udp.stream"];
+    assert_eq!(all.len(), sw_dissect::fields().count() + of_connections.len());
+    assert!(of_connections.iter().all(|name| all.iter().any(|told| told.name.as_str() == *name)));
     let named = all.iter().zip(sw_dissect::fields());
     assert!(
         named

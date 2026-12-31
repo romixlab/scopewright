@@ -274,7 +274,7 @@ impl Parser<'_> {
 
 /// What the field called `name`, which stands at `at`, holds; `None` for a layer.
 fn named(name: &str, at: Bytes<u32>) -> Result<Option<ValueKind>, FilterError> {
-    let kind = sw_dissect::fields().find(|field| field.is_called(name)).map(|field| field.kind);
+    let kind = crate::fields::all().find(|field| field.is_called(name)).map(|field| field.kind);
     let is_layer = name == "frame" || DISSECTORS.iter().any(|dissector| dissector.name == name);
     if is_layer || kind.is_some() {
         return Ok(kind);

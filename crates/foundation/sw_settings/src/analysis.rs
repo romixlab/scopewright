@@ -19,6 +19,8 @@ pub struct AnalysisSettings {
     pub filter: AnalysisKind,
     /// The heat maps of events tracks (TL-264): events per bin of a field and per window.
     pub heat_map: AnalysisKind,
+    /// The packet lanes of frames tracks (NET-7): a copy of the packets that pass a display filter.
+    pub packets: AnalysisKind,
     /// The operators on series tracks (TL-283), such as a track's channels split into tracks of their own.
     pub operator: AnalysisKind,
     /// The results of the analysis scripts (SCR-4).
@@ -33,6 +35,7 @@ impl Default for AnalysisSettings {
             rate: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             filter: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             heat_map: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
+            packets: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             operator: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
             script: AnalysisKind { save: SaveData::Always, added: AddedRun::Compute },
         }
@@ -97,6 +100,7 @@ mod tests {
             settings.rate.save,
             settings.filter.save,
             settings.heat_map.save,
+            settings.packets.save,
             settings.operator.save,
             settings.script.save,
         ];
@@ -112,6 +116,7 @@ mod tests {
             settings.rate,
             settings.filter,
             settings.heat_map,
+            settings.packets,
             settings.operator,
             settings.script,
         ];

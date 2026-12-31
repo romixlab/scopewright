@@ -27,6 +27,7 @@ mod looks;
 mod marks;
 mod marks_by_hand;
 mod not_recording;
+mod packets;
 mod past_lane;
 mod pictures;
 mod play_live;

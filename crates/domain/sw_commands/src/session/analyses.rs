@@ -73,6 +73,7 @@ impl sw_session_api::analyses::Analyses for AnalysesLevel<'_> {
             .chain(sw_jobs::rate::list(&*session).into_iter().map(AnalysisInfoOwned::Rate))
             .chain(sw_jobs::filter::list(&*session).into_iter().map(AnalysisInfoOwned::Filter))
             .chain(sw_jobs::heat_map::list(&*session).into_iter().map(AnalysisInfoOwned::HeatMap))
+            .chain(sw_jobs::packets::list(&*session).into_iter().map(AnalysisInfoOwned::Packets))
             .chain(sw_jobs::operator::list(&*session).into_iter().map(AnalysisInfoOwned::Operator))
             .chain(sw_jobs::scripted::list(&*session).into_iter().map(AnalysisInfoOwned::Script))
             .chain(sw_jobs::programmed::list(&*session).into_iter().map(AnalysisInfoOwned::Program));
@@ -149,6 +150,7 @@ pub(crate) fn drop_lane(session: &Session, (track, kind, lane): (TrackRef, Analy
         AnalysisKind::Rate => sw_jobs::rate::drop_one(session, (track, lane)),
         AnalysisKind::Filter => sw_jobs::filter::drop_one(session, (track, lane)),
         AnalysisKind::HeatMap => sw_jobs::heat_map::drop_one(session, (track, lane)),
+        AnalysisKind::Packets => sw_jobs::packets::drop_one(session, (track, lane)),
         AnalysisKind::Operator => sw_jobs::operator::drop_one(session, (track, lane)),
         AnalysisKind::Script => sw_jobs::scripted::drop_lane(session, (track, lane)),
         AnalysisKind::Program => sw_jobs::programmed::drop_lane(session, (track, lane)),
@@ -178,6 +180,7 @@ pub(crate) fn known(process: &Process, session: &Session) -> sw_jobs::Known {
         rates: sw_jobs::rate::list(session),
         filters: sw_jobs::filter::list(session),
         heat_maps: sw_jobs::heat_map::list(session),
+        packets: sw_jobs::packets::list(session),
         operators: sw_jobs::operator::list(session),
         scripted: sw_jobs::scripted::list(session),
         analysis_scripts: process.scripts.of_use(session.id, sw_script_api::ScriptUse::Analysis),
@@ -218,6 +221,7 @@ async fn start_of_kind(
         AnalysisSettingsOwned::Rate(settings) => sw_jobs::rate::start(me, on, settings),
         AnalysisSettingsOwned::Filter(settings) => sw_jobs::filter::start(me, on, settings),
         AnalysisSettingsOwned::HeatMap(settings) => sw_jobs::heat_map::start(me, on, settings),
+        AnalysisSettingsOwned::Packets(settings) => sw_jobs::packets::start(me, on, settings),
         AnalysisSettingsOwned::Operator(settings) => sw_jobs::operator::start(me, on, settings),
         AnalysisSettingsOwned::Script(settings) => script(me, on, settings).await,
         AnalysisSettingsOwned::Program(settings) => program(me, on, (settings, may_send)).await,

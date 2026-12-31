@@ -195,7 +195,7 @@ impl Pass {
         Ok(Self {
             captures: captures.clone(),
             inputs: Inputs::of(captures, run, tracks)?,
-            outputs: Outputs::begin(captures, recipe, nonce)?,
+            outputs: Outputs::begin(captures, recipe, (run, tracks), nonce)?,
             running: Some(running),
             refused: Count::new(0),
             counts: None,

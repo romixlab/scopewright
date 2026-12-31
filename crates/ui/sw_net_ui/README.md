@@ -10,6 +10,8 @@ Layer `ui`. The panel is a widget of the kind `packets`, opened on the frames tr
 | `widget` | The panel in a tile: its kind, what a layout saves |
 | `panel` | What is asked and shown, a frame of the panel |
 | `filter` | The line of the filter: what is wrong in it marked, names offered |
+| `lane` | The button that makes a lane of the filter |
+| `link` | The packet selected here and on the timeline |
 | `complete` | The names that fit at the cursor |
 | `fields` | The names of the fields, and the filter a field makes |
 | `model` | The packets of one filter, read page by page |

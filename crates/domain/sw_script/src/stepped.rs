@@ -176,8 +176,11 @@ impl Host for SteppedHost {
             return Ok(());
         }
         self.is_last.store(true, Ordering::Release);
-        while self.pacing.then == AtLast::Waits {
-            self.inner.sleep(LOOK)?;
+        if self.pacing.then == AtLast::Waits {
+            // until the script is stopped
+            loop {
+                self.inner.sleep(LOOK)?;
+            }
         }
         Err(HostError::Stopped)
     }

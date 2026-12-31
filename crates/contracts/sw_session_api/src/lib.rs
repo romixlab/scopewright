@@ -49,6 +49,7 @@ mod filter;
 mod heat_map;
 mod missing;
 mod operator;
+mod packets;
 mod programmed;
 mod rate;
 mod readings;
@@ -69,6 +70,9 @@ pub use missing::{MISSING_MAX, MISSING_WHY_MAX, MissingCause, MissingSources};
 pub use operator::{OPERATOR_LABEL_MAX, OPERATORS_MAX, Operator, OperatorInfo, OperatorSettings, SPLIT_CHANNELS_MAX};
 #[cfg(feature = "std")]
 pub use operator::{OperatorInfoOwned, OperatorSettingsOwned};
+pub use packets::{PACKET_LANE_FILTER_MAX, PACKET_LANE_LABEL_MAX, PACKET_LANES_MAX, PacketsInfo, PacketsSettings};
+#[cfg(feature = "std")]
+pub use packets::{PacketsInfoOwned, PacketsSettingsOwned};
 pub use programmed::{
     PIPELINE_ID_MAX, PROGRAM_ID_MAX, PROGRAM_SETTINGS_MAX, PROGRAM_TRACKS_MAX, PROGRAM_VERSION_MAX, PROGRAMMED_MAX, ProgrammedInfo,
     ProgrammedSettings,

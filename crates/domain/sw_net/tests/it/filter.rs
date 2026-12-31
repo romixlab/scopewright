@@ -16,7 +16,7 @@ fn passes(filter: &str) -> bool {
 
 fn passes_of(data: &[u8], filter: &str) -> bool {
     let read = Filter::parse(filter).unwrap_or_else(|error| panic!("{filter}: {error}"));
-    read.passes(&frame(data))
+    read.passes(&frame(data), &[])
 }
 
 /// Checks that the datagram passes each of `these` and none of `those`.

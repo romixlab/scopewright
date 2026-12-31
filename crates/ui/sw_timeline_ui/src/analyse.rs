@@ -4,7 +4,9 @@
 //! offers Analyse ▸ Bursts too (TL-15, module `bursts`), and any events lane's Analyse ▸ Rate (TL-17, module `rate`),
 //! Filter (TL-263), Heat map (TL-264), Table (TL-18) and Histogram (TL-19): those last two open a widget of the layout
 //! bound to the track, with `layouts.open_widget`. Only the command `session.analyses.start` makes a filter or a heat
-//! map, as it names the field and its range or bins; their lanes' menus hold Compute and Remove. XY with ▸ another series of the run opens the XY view bound to the pair (TL-262).
+//! map, as it names the field and its range or bins; their lanes' menus hold Compute and Remove. The lane of a capture's
+//! packets opens the Packets panel, whose button makes a lane of a filter (NET-7, module `packets`). XY with ▸ another series of the
+//! run opens the XY view bound to the pair (TL-262).
 //! Any series lane's menu offers Operators ▸ Split channels too (TL-283, module `operators`), and the project's
 //! analysis scripts by their names (SCR-4, module `scripted`).
 //!
@@ -150,14 +152,15 @@ impl Analyses {
     }
 
     /// The Analyse span and Make a table entries of the selection's menu over the session `commands` shows, for
-    /// [eventfull_timeline::widget::Timeline::set_selection_actions] (TL-255): none without a selected range.
+    /// [eventfull_timeline::widget::Timeline::set_selection_actions] (TL-255); without a selected
+    /// range the packets of the connection selected, if one is (NET-6).
     pub(crate) fn span_actions(commands: Commands) -> SelectionActions {
         Box::new(move |selection| {
-            let Some(span) = selection.range().and_then(session_span) else {
-                return Vec::new();
-            };
             let captures = commands.captures();
             let store = captures.store();
+            let Some(span) = selection.range().and_then(session_span) else {
+                return crate::packets::on_selection(store, selection).into_iter().collect();
+            };
             let wall_zero = crate::folds::Folds::of(&commands).wall_zero();
             let tracks = selection.tracks().map_or_else(|| store.all_layers().into_keys().collect(), <[TrackId]>::to_vec);
             let named: Vec<(TrackId, String)> = tracks.into_iter().map(|track| (track, lane_name(&captures, track))).collect();
@@ -328,6 +331,7 @@ impl Analyses {
     pub(crate) fn choose(&mut self, chosen: &LaneActionChosen, (commands, heads, store): (&Commands, &crate::head::Heads, &Store)) {
         let sound = crate::sounds::command((self.caller(), commands), &heads.sounds, chosen);
         let look = sound.or_else(|| crate::lane_looks::command(self.caller(), chosen));
+        let look = look.or_else(|| crate::packets::command(self.caller(), &commands.captures(), chosen));
         self.send_or_say(Some(chosen.track), look.or_else(|| self.command(chosen, store)));
     }
 
@@ -355,6 +359,7 @@ impl Analyses {
         let bursts = known.bursts.iter().map(|b| b.output);
         let rates = known.rates.iter().map(|r| r.output);
         let follows = known.filters.iter().map(|f| f.output).chain(known.heat_maps.iter().map(|h| h.output));
+        let follows = follows.chain(known.packets.iter().map(|p| p.output));
         let follows = follows.chain(known.operators.iter().map(|o| o.output));
         let follows = follows.chain(known.scripted.iter().map(|s| s.output));
         let follows = follows.chain(known.programmed.iter().map(|p| p.output));
@@ -379,6 +384,9 @@ impl Analyses {
         }
         if let Some(found) = known.heat_maps.iter().find(|h| h.output.run == run) {
             return Some(removed(api, Analysis::HeatMap, (found.input, found.lane)));
+        }
+        if let Some(found) = known.packets.iter().find(|p| p.output.run == run) {
+            return Some(removed(api, Analysis::Packets, (found.input, found.lane)));
         }
         if let Some(found) = known.operators.iter().find(|o| o.output.run == run) {
             return Some(removed(api, Analysis::Operator, (found.input, found.lane)));
@@ -460,7 +468,8 @@ fn begin_on_track(api: Caller, store: &Store, (track, id): (TrackId, &str)) -> O
     }
 }
 
-/// The command of entry `id` of the lane of `track`'s filter, heat map, operator, script or program, whose menus hold only
+/// The command of entry `id` of the lane of `track`'s filter, heat map, packet lane, operator, script or program, whose
+/// menus hold only
 /// Compute and Remove; `None` for another entry's id, or a track of no such result.
 fn compute_or_remove_result(api: Caller, id: &str, known: &Known, track: TrackId) -> Option<(String, Call)> {
     if id.starts_with(sw_jobs::filter::PREFIX) {
@@ -472,6 +481,11 @@ fn compute_or_remove_result(api: Caller, id: &str, known: &Known, track: TrackId
         let found = known.heat_maps.iter().find(|h| h.output.track == track)?;
         let ids = [sw_jobs::heat_map::COMPUTE, sw_jobs::heat_map::REMOVE];
         return compute_or_remove(api, (Analysis::HeatMap, ids), (found.input, found.lane, found.settings.clone().into()), id);
+    }
+    if id.starts_with(sw_jobs::packets::PREFIX) {
+        let found = known.packets.iter().find(|p| p.output.track == track)?;
+        let ids = [sw_jobs::packets::COMPUTE, sw_jobs::packets::REMOVE];
+        return compute_or_remove(api, (Analysis::Packets, ids), (found.input, found.lane, found.settings.clone().into()), id);
     }
     if id.starts_with(sw_jobs::operator::PREFIX) {
         return operators::command(api, known.operators.iter().find(|o| o.output.track == track)?, id);
@@ -554,6 +568,7 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
         rates,
         filters,
         heat_maps,
+        packets,
         operators,
         scripted,
         programmed,
@@ -574,6 +589,7 @@ async fn read(api: Caller) -> Result<Answer, Failed> {
         rates,
         filters,
         heat_maps,
+        packets,
         operators,
         scripted,
         analysis_scripts,

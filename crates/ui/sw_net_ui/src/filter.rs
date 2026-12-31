@@ -3,8 +3,10 @@
 use crate::complete::{Offers, offers, wrong_part};
 use crate::fields::Fields;
 use egui::text::{CCursor, CharIndex, LayoutJob, TextFormat};
-use egui::{Area, Context, EventFilter, Frame, Id, Key, Modifiers, Order, Pos2, Response, RichText, Role, ScrollArea, Stroke};
-use egui::{TextBuffer, TextEdit, TextStyle, Ui, WidgetInfo};
+use egui::{
+    Align, Area, Context, EventFilter, Frame, Id, Key, Layout, Modifiers, Order, Pos2, Response, RichText, Role, ScrollArea, Stroke,
+};
+use egui::{TextBuffer, TextEdit, TextStyle, Ui, WidgetInfo, vec2};
 use std::ops::Range;
 use sw_net::{Filter, FilterError};
 use sw_net_api::PACKET_FILTER_MAX;
@@ -19,6 +21,8 @@ pub(crate) struct FilterLine {
     offers: Option<Offers>,
     /// Where the cursor stood when the names were offered.
     offered_at: Option<CharIndex>,
+    /// It takes the keyboard as it is drawn next.
+    takes_keys: bool,
 }
 
 /// What the keyboard says to the list of names.
@@ -37,16 +41,25 @@ struct Drawn {
 }
 
 impl FilterLine {
-    /// The line with `filter` in it.
-    pub(crate) fn new(filter: String) -> Self {
-        Self { typed: filter, offers: None, offered_at: None }
+    /// The line with `filter` in it, which `takes_keys` at once where the person is asked for one.
+    pub(crate) fn new(filter: String, takes_keys: bool) -> Self {
+        Self { typed: filter, offers: None, offered_at: None, takes_keys }
     }
 
-    /// Draws the line and, under it, what is wrong with the filter. Gives the filter that Enter applies.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, fields: &Fields) -> Option<String> {
+    /// Draws the line with what `beside` puts right of it, and under it what is wrong with the filter. Gives the filter that
+    /// Enter applies.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, fields: &Fields, beside: impl FnOnce(&mut Ui, &str)) -> Option<String> {
         let id = ui.scope_id().with("packet filter");
+        if core::mem::take(&mut self.takes_keys) {
+            ui.memory_mut(|memory| memory.request_focus(id));
+        }
         let pick = self.keys(ui.ctx(), id);
-        let drawn = self.field(ui, id);
+        let row = vec2(ui.available_width(), ui.spacing().interact_size.y);
+        let drawn = ui.allocate_ui_with_layout(row, Layout::right_to_left(Align::Center), |ui| {
+            beside(ui, &self.typed);
+            self.field(ui, id)
+        });
+        let drawn = drawn.inner;
         let is_entered = drawn.response.lost_focus() && ui.input(|input| input.key_pressed(Key::Enter));
         self.offer(ui, fields, (&drawn, pick));
         if let Some(why) = fields.failed() {
