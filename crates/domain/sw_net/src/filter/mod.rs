@@ -4,9 +4,11 @@
 //!
 //! - A name alone passes where the packet has the layer or the field; a flag passes where it is set.
 //! - `==`, `!=`, `<`, `>`, `<=`, `>=`, or `eq`, `ne`, `lt`, `gt`, `le`, `ge`, compare a field with a value of its kind: a
-//!   number as `53` or `0x35`, a flag as `1` or `0`, an address, a network as `192.0.2.0/24`, bytes as `02:04`.
+//!   number as `53` or `0x35`, a flag as `1` or `0`, an address, a network as `192.0.2.0/24`, bytes as `02:04`, a text as `"eth0"`. In a
+//!   text `\"`, `\\` and `\n` are a quote, a backslash and the end of a line.
 //! - `in {80, 443, 8000..8010}` passes where the field is one of the values or in one of the ranges, ends included.
-//! - `contains 02:04` passes where the bytes of the field, or of a MAC address, have these in a row.
+//! - `contains 02:04` passes where the bytes of the field, or of a MAC address, have these in a row; `contains "eth"` where
+//!   a text has this one in it, in the same case.
 //! - `and`, `or` and `not`, or `&&`, `||` and `!`, join tests. `not` binds most strongly, then `and`, then `or`;
 //!   parentheses group.
 //!
@@ -18,9 +20,9 @@ mod check;
 mod parse;
 mod value;
 
-use crate::input;
+use crate::{frame_fields, input};
 use check::{Check, Found};
-use sw_dissect::{FRAME_KEPT, FRAME_LENGTH, FRAME_NUMBER, Sink as _, Value, dissect};
+use sw_dissect::{Sink as _, dissect};
 use sw_net_items::Frame;
 use ww_si::units::Item;
 use ww_si::{Bytes, Index};
@@ -103,13 +105,8 @@ impl Filter {
     pub fn passes(&self, frame: &Frame<'_>) -> bool {
         let Some(test) = &self.test else { return true };
         let mut found = Found::new(&self.checks);
-        let of_frame = [
-            (&FRAME_NUMBER, frame.number.get()),
-            (&FRAME_LENGTH, frame.length.get().into()),
-            (&FRAME_KEPT, frame.data.len() as u64),
-        ];
-        for (field, value) in of_frame {
-            found.field(field, 0..0, Value::Number(value));
+        for (field, value) in frame_fields(frame) {
+            found.field(field, 0..0, value);
         }
         dissect(input(frame), &mut found);
         test.holds(&found)

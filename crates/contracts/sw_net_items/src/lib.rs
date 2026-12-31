@@ -20,6 +20,7 @@ pub mod definitions;
 mod ethernet;
 mod frame;
 mod icmp;
+mod interface;
 mod ip;
 mod transport;
 mod trouble;
@@ -32,6 +33,9 @@ pub use ethernet::{ETHERNET_PATH, Ethernet, VLAN_PATH, Vlan};
 pub use frame::FrameOwned;
 pub use frame::{FRAME_BYTES_MAX, FRAME_PATH, FRAMES_LABEL, Frame, FrameNumber, LinkType};
 pub use icmp::{ICMP_PATH, Icmp, IcmpEcho, IpVersion};
+#[cfg(feature = "std")]
+pub use interface::InterfaceOwned;
+pub use interface::{COMMENT_MAX, INTERFACE_NAME_MAX, INTERFACE_PATH, INTERFACES_LABEL, Interface};
 pub use ip::{IPV4_PATH, IPV6_PATH, Ipv4, Ipv6};
 pub use transport::{TCP_PATH, Tcp, TcpFlags, UDP_PATH, Udp};
 #[cfg(feature = "std")]

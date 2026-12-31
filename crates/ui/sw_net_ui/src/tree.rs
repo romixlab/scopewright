@@ -120,7 +120,8 @@ fn text(ui: &Ui, row: &PacketRowOwned, fold: Fold) -> RichText {
         PacketRowKind::Layer => RichText::new(label).strong(),
         PacketRowKind::Trouble => RichText::new(format!("damaged: {label}")).color(crit),
         _ if row.value.is_empty() => RichText::new(label),
-        _ => RichText::new(format!("{label}: {}", row.value.as_str())),
+        // a row is one line high, a comment may have several
+        _ => RichText::new(format!("{label}: {}", row.value.as_str().replace('\n', " "))),
     }
 }
 

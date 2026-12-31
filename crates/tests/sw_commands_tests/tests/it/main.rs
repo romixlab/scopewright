@@ -15,6 +15,7 @@ mod can_health;
 mod can_logs;
 mod can_project;
 mod can_timers;
+mod capture_texts;
 mod changes;
 mod chart_tiles;
 mod charts;

@@ -8,6 +8,7 @@ mod connection;
 mod ethernet;
 mod frame;
 mod icmp;
+mod interface;
 mod ipv4;
 mod ipv6;
 mod tcp;

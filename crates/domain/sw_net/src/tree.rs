@@ -1,7 +1,7 @@
 //! One packet in full, as the rows of a tree.
 
-use crate::input;
-use sw_dissect::{Dissector, FRAME_FIELDS, Field, Place, Sink, Value, dissect};
+use crate::{frame_fields, input};
+use sw_dissect::{Dissector, Field, Place, Sink, Value, dissect};
 use sw_net_api::{PACKET_ROWS_MAX, PacketRowKind, PacketRowOwned};
 use sw_net_items::{Frame, TroubleKind};
 use ww_api::prelude::MaxLen;
@@ -23,10 +23,9 @@ pub fn tree(frame: &Frame<'_>) -> Tree {
     let mut tree = Tree::default();
     let whole = 0..frame.data.len();
     tree.push(PacketRowKind::Layer, ("frame", "Frame", ""), whole.clone());
-    let kept = u64::try_from(frame.data.len()).unwrap_or(u64::MAX);
-    for (field, value) in FRAME_FIELDS.iter().zip([frame.number.get(), frame.length.get().into(), kept]) {
-        tree.depth = 1;
-        tree.push(PacketRowKind::Field, (field.name, field.label, &value.to_string()), whole.clone());
+    tree.depth = 1;
+    for (field, value) in frame_fields(frame) {
+        tree.push(PacketRowKind::Field, (field.name, field.label, &value.text(field.kind)), whole.clone());
     }
     tree.depth = 0;
     dissect(input(frame), &mut tree);

@@ -34,6 +34,8 @@ fn decode(frames: &[Vec<u8>]) -> Vec<Decoded> {
             timed: true,
             length: Bytes::new(data.len() as u32),
             data: MaxLen::new(RefVec::new_bytes(data)).expect("a short frame"),
+            interface_name: None,
+            comment: None,
         };
         let mut buffer = [0; 256];
         let item = frame.to_ww_bytes(&mut buffer).expect("a frame");

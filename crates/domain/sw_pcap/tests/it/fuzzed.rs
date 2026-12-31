@@ -1,6 +1,6 @@
 //! Any bytes as a capture, for the fuzz target `pcap`, the replay of its corpus and the other tests.
 
-use sw_pcap::{BLOCK_MAX, INTERFACES_MAX, LinkType, PcapError, Reader, Step};
+use sw_pcap::{BLOCK_MAX, COMMENT_MAX, INTERFACES_MAX, LinkType, PcapError, Reader, Step};
 
 /// A packet read, on its own.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -32,6 +32,8 @@ fn fed(file: &[u8], piece: usize) -> (Vec<Read>, Option<PcapError>) {
         match reader.step() {
             Ok(Step::Packet(packet)) => {
                 assert!(packet.data.len() <= BLOCK_MAX, "a packet of {} bytes", packet.data.len());
+                let comment = packet.comment.map_or(0, |comment| comment.kept.len());
+                assert!(comment <= COMMENT_MAX, "a comment of {comment} bytes");
                 packets.push(Read {
                     link: packet.link,
                     interface: packet.interface,

@@ -17,7 +17,7 @@ pub use line::Line;
 pub use reads::{Reply, SCAN_MAX, check, packet, packets};
 pub use tree::{Tree, tree};
 
-use sw_dissect::Input;
+use sw_dissect::{FRAME_COMMENT, FRAME_INTERFACE_NAME, FRAME_KEPT, FRAME_LENGTH, FRAME_NUMBER, Field, Input, Value};
 use sw_net_items::Frame;
 
 /// The stored `frame` as the dissectors take it.
@@ -28,4 +28,17 @@ fn input<'f>(frame: &'f Frame<'_>) -> Input<'f> {
         length: frame.length,
         data: frame.data.as_slice(),
     }
+}
+
+/// The fields of `frame` itself, whatever it holds. One without a text has no field of it.
+fn frame_fields<'f>(frame: &'f Frame<'_>) -> impl Iterator<Item = (&'static Field, Value<'f>)> {
+    let numbers = [
+        (&FRAME_NUMBER, frame.number.get()),
+        (&FRAME_LENGTH, frame.length.get().into()),
+        (&FRAME_KEPT, frame.data.len() as u64),
+    ];
+    let name = frame.interface_name.as_ref().map(|name| (&FRAME_INTERFACE_NAME, Value::Text(name)));
+    let comment = frame.comment.as_ref().map(|comment| (&FRAME_COMMENT, Value::Text(comment)));
+    let numbers = numbers.into_iter().map(|(field, number)| (field, Value::Number(number)));
+    numbers.chain(name).chain(comment)
 }

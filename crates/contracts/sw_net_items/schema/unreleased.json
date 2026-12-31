@@ -69,6 +69,12 @@
       "value": {
         "$ref": "#/$defs/Trouble"
       }
+    },
+    "sw_net_items::Interface": {
+      "description": "An interface packets were captured on: an instant item at the start of a capture's interfaces track.",
+      "value": {
+        "$ref": "#/$defs/Interface"
+      }
     }
   },
   "$defs": {
@@ -476,6 +482,30 @@
           },
           "maxItems": 262144,
           "description": "Its bytes as captured."
+        },
+        "interface_name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64
+            }
+          ],
+          "description": "The name of its interface, such as eth0, where the file says it. At most 64 bytes of UTF-8."
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1024
+            }
+          ],
+          "description": "What people noted on it; several comments are a line each. At most 1024 bytes of UTF-8."
         }
       },
       "required": [
@@ -484,7 +514,9 @@
         "interface",
         "timed",
         "length",
-        "data"
+        "data",
+        "interface_name",
+        "comment"
       ],
       "additionalProperties": false,
       "description": "One captured frame: an instant item of a capture's frames track, at the time the capture gives it.",
@@ -929,6 +961,67 @@
       "additionalProperties": false,
       "description": "Something wrong with a frame: an instant item at the frame's time.",
       "title": "Trouble"
+    },
+    "Interface": {
+      "type": "object",
+      "properties": {
+        "number": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 4294967295,
+          "description": "Its number, as the file counts them from 0: the one in Frame."
+        },
+        "link": {
+          "$ref": "#/$defs/LinkType",
+          "description": "What its frames begin with."
+        },
+        "name": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 64
+            }
+          ],
+          "description": "Its name, such as eth0, where the file says it. At most 64 bytes of UTF-8."
+        },
+        "description": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1024
+            }
+          ],
+          "description": "What it is, in the words of the file. At most 1024 bytes of UTF-8."
+        },
+        "comment": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "string",
+              "maxLength": 1024
+            }
+          ],
+          "description": "What people noted on it; several comments are a line each. At most 1024 bytes of UTF-8."
+        }
+      },
+      "required": [
+        "number",
+        "link",
+        "name",
+        "description",
+        "comment"
+      ],
+      "additionalProperties": false,
+      "description": "An interface packets were captured on.",
+      "title": "Interface"
     }
   }
 }

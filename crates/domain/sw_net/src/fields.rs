@@ -22,6 +22,7 @@ pub fn fields() -> MaxLen<Vec<PacketFieldOwned>, PACKET_FIELDS_MAX> {
             ValueKind::Ipv4 => PacketFieldKind::Ipv4,
             ValueKind::Ipv6 => PacketFieldKind::Ipv6,
             ValueKind::Bytes => PacketFieldKind::Bytes,
+            ValueKind::Text => PacketFieldKind::Text,
             ValueKind::Group => PacketFieldKind::Group,
         },
     });

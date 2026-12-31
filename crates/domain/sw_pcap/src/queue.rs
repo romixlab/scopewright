@@ -15,7 +15,7 @@ const HELD_MAX: usize = 65_536;
 const HELD_BYTES_MAX: usize = 16 << 20;
 /// Bytes of the file that are asked for at once.
 const PART: u64 = 256 << 10;
-/// Most bytes of a frame's item beside those of the packet.
+/// Most bytes of a frame's item beside its texts and those of the packet.
 const ITEM_HEAD_MAX: usize = 64;
 
 /// A packet whose turn it is.
@@ -25,6 +25,24 @@ pub(crate) struct Due {
     pub(crate) at: Nanos<i64>,
     /// It as an item of the frames track.
     pub(crate) item: Vec<u8>,
+}
+
+/// The packets read so far of which the file has more than their items keep.
+#[derive(Debug, Clone, Copy, Default)]
+pub(crate) struct Cut {
+    /// Those longer than an item keeps.
+    pub(crate) frames: Count<Item, u64>,
+    /// Those with a longer comment.
+    pub(crate) comments: Count<Item, u64>,
+}
+
+impl Cut {
+    /// Counts `packet` where its item keeps less of it.
+    fn count(&mut self, packet: &Packet<'_>) {
+        let one_more = |count: &mut Count<Item, u64>, is_cut: bool| *count = Count::new(count.get().saturating_add(is_cut.into()));
+        one_more(&mut self.frames, packet.data.len() > FRAME_BYTES_MAX);
+        one_more(&mut self.comments, packet.comment.as_ref().is_some_and(|comment| comment.is_cut));
+    }
 }
 
 /// Reads the packets of a file and gives them in the order of their times.
@@ -48,6 +66,7 @@ pub(crate) struct Queue {
     /// Where the packet given last stands.
     last: Option<Nanos<i64>>,
     late: Count<Item, u64>,
+    cut: Cut,
     error: Option<PcapError>,
     is_over: bool,
 }
@@ -67,6 +86,7 @@ impl Queue {
                     let Ok(number) = FrameNumber::try_new(self.count.get()) else {
                         continue;
                     };
+                    self.cut.count(&packet);
                     let (time, item) = (packet.time, item(number, &packet));
                     self.hold((time, number), item);
                 }
@@ -137,6 +157,11 @@ impl Queue {
         self.late
     }
 
+    /// The packets of which the file has more than their items keep.
+    pub(crate) fn cut(&self) -> Cut {
+        self.cut
+    }
+
     /// Why the file did not read to its end, once it did not.
     pub(crate) fn error(&self) -> Option<PcapError> {
         self.error
@@ -156,6 +181,8 @@ impl Queue {
 /// `packet`, the file's `number`, as an item of the frames track.
 fn item(number: FrameNumber, packet: &Packet<'_>) -> Vec<u8> {
     let data = packet.data.get(..FRAME_BYTES_MAX).unwrap_or(packet.data);
+    let (name, comment) = (packet.interface_name, packet.comment.as_ref().map(|comment| comment.kept.as_str()));
+    let texts = name.map_or(0, str::len) + comment.map_or(0, str::len);
     let frame = Frame {
         number,
         link: packet.link,
@@ -163,9 +190,11 @@ fn item(number: FrameNumber, packet: &Packet<'_>) -> Vec<u8> {
         timed: packet.time.is_some(),
         length: packet.length,
         data: MaxLen::new(RefVec::new_bytes(data)).expect("cut to FRAME_BYTES_MAX"),
+        interface_name: name.map(|name| MaxLen::new(name).expect("the reader cuts it to NAME_MAX")),
+        comment: comment.map(|comment| MaxLen::new(comment).expect("the reader cuts it to COMMENT_MAX")),
     };
-    let mut buffer = vec![0; data.len() + ITEM_HEAD_MAX];
-    let written = frame.to_ww_bytes(&mut buffer).expect("a frame takes few bytes beside its data").len();
+    let mut buffer = vec![0; data.len() + texts + ITEM_HEAD_MAX];
+    let written = frame.to_ww_bytes(&mut buffer).expect("a frame takes few bytes beside its data and texts").len();
     buffer.truncate(written);
     buffer
 }

@@ -8,6 +8,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- Names and comments of pcapng interfaces and packets show in the packet and on a track of interfaces (NET-2).
+- Packet filters compare texts in quotes, as `frame.interface_name == "eth0"` or `frame.comment contains "retry"` (NET-5).
 - VLAN tags and ARP packets of a capture are read into fields and tracks of their own (NET-3).
 - IPv6 with its extension headers, ICMP and ICMPv6 of a capture are read into fields and tracks (NET-3).
 - TCP headers are read into fields and a track of their own, with flags, options and data length (NET-3).

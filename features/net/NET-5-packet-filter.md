@@ -11,6 +11,7 @@ code:
 tests:
   - crates/domain/sw_net/tests/it
   - crates/tests/sw_commands_tests/tests/it/packets.rs
+  - crates/tests/sw_commands_tests/tests/it/capture_texts.rs
 related: [NET-1, NET-7]
 ---
 
@@ -19,5 +20,6 @@ names.
 
 - Done: comparisons of numbers, flags, addresses, networks and bytes, sets with ranges, `contains`, `and`, `or`, `not` and
   parentheses.
+- A text stands in quotes: `frame.interface_name == "eth0"`, `frame.comment contains "retry"`.
 - A missing field passes no comparison, not even `!=`.
 - Open: `matches`, which answers `NotYet`.

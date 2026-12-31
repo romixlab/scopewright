@@ -8125,7 +8125,6 @@ dependencies = [
  "wire_weaver_evolution",
  "ww_api",
  "ww_can_bus",
- "ww_self",
  "ww_si",
 ]
 
@@ -8538,6 +8537,7 @@ dependencies = [
  "sw_mock_portwright",
  "sw_modules",
  "sw_net_api",
+ "sw_net_items",
  "sw_paths",
  "sw_picture_api",
  "sw_program_testkit",
@@ -9995,7 +9995,6 @@ dependencies = [
  "sw_items",
  "wire_weaver_evolution",
  "ww_api",
- "ww_self",
  "ww_si",
 ]
 

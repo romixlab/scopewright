@@ -1,10 +1,11 @@
 //! What a capture holds: packets, and the interfaces they came from.
 
+use crate::Text;
 use sw_net_items::LinkType;
 use ww_si::{Bytes, Nanos};
 
 /// A packet as the file holds it, its bytes borrowed from the reader.
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub struct Packet<'r> {
     /// What its bytes begin with.
     pub link: LinkType,
@@ -17,6 +18,10 @@ pub struct Packet<'r> {
     pub length: Bytes<u32>,
     /// Its bytes: fewer than `length` where the capture cut it.
     pub data: &'r [u8],
+    /// The name of its interface, where the file says it.
+    pub interface_name: Option<&'r str>,
+    /// Its comments, a line each; cut to [COMMENT_MAX](crate::COMMENT_MAX) bytes.
+    pub comment: Option<Text>,
 }
 
 /// An interface packets were captured on.
@@ -25,10 +30,33 @@ pub struct Interface {
     /// What its packets begin with.
     pub link: LinkType,
     /// Its name, `eth0`, where the file says it; cut to [NAME_MAX](crate::NAME_MAX) bytes.
-    pub name: Option<String>,
+    pub name: Option<Text>,
+    /// What it is, where the file says it; cut to [COMMENT_MAX](crate::COMMENT_MAX) bytes.
+    pub description: Option<Text>,
+    /// Its comments, a line each; cut to [COMMENT_MAX](crate::COMMENT_MAX) bytes.
+    pub comment: Option<Text>,
     /// Most bytes kept of a packet; none where every byte was.
     pub(crate) snap: Option<Bytes<u32>>,
     pub(crate) clock: FileClock,
+}
+
+impl Interface {
+    /// One of `link` that says nothing else, whose times count by `clock`; `snap` bytes are kept of a packet, or all for 0.
+    pub(crate) fn new(link: LinkType, snap: Bytes<u32>, clock: FileClock) -> Self {
+        Self {
+            link,
+            name: None,
+            description: None,
+            comment: None,
+            snap: (snap.get() != 0).then_some(snap),
+            clock,
+        }
+    }
+
+    /// Whether the file says more of it than is kept.
+    pub(crate) fn is_cut(&self) -> bool {
+        [&self.name, &self.description, &self.comment].into_iter().flatten().any(|text| text.is_cut)
+    }
 }
 
 /// How the times of an interface count.

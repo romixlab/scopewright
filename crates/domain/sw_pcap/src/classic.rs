@@ -43,12 +43,7 @@ impl Classic {
         // the upper half tells of the frame check sequence
         let link = LinkType((network & 0xffff) as u16);
         let clock = FileClock { steps_per_second: steps_per_second.into(), ..FileClock::MICROS };
-        let interface = Interface {
-            link,
-            name: None,
-            snap: (snap != 0).then_some(Bytes::new(snap)),
-            clock,
-        };
+        let interface = Interface::new(link, Bytes::new(snap), clock);
         Ok((Self { order, link, steps_per_second, clock }, interface))
     }
 
@@ -73,6 +68,8 @@ impl Classic {
             time: self.clock.time(steps),
             length,
             data: source.behind(kept, 0),
+            interface_name: None,
+            comment: None,
         })
     }
 }

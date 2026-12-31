@@ -2,7 +2,7 @@
 
 use std::collections::BTreeSet;
 use sw_net::Filter;
-use sw_net_api::{Net as _, PACKET_TEXT_MAX, PacketDetailOwned, PacketFieldKind, PacketFieldOwned, PacketRowKind, PacketRowOwned};
+use sw_net_api::{Net as _, PACKET_VALUE_MAX, PacketDetailOwned, PacketFieldKind, PacketFieldOwned, PacketRowKind, PacketRowOwned};
 use sw_panels::{Api, Failed};
 use ve_basics::calls::im_promise::{Promise, Spec};
 
@@ -103,13 +103,20 @@ fn compared(name: &str, kind: PacketFieldKind, value: &str) -> Result<String, St
         PacketFieldKind::Flag => u8::from(value == "yes").to_string(),
         PacketFieldKind::Bytes if value.is_empty() => return Err("the field holds no bytes here.".to_owned()),
         // three letters a byte: one more would not have fit
-        PacketFieldKind::Bytes if value.len() + 3 > PACKET_TEXT_MAX => {
+        PacketFieldKind::Bytes if value.len() + 3 > PACKET_VALUE_MAX => {
             return Err("the bytes are too long to be shown whole, so a filter would hold only a part of them.".to_owned());
         }
         PacketFieldKind::Bytes => value.replace(' ', ":"),
+        PacketFieldKind::Text => quoted(value),
         _ => value.to_owned(),
     };
     Ok(format!("{name} == {value}"))
+}
+
+/// `text` in quotes, as a filter reads it.
+fn quoted(text: &str) -> String {
+    let text = text.replace('\\', "\\\\").replace('"', "\\\"").replace('\n', "\\n");
+    format!("\"{text}\"")
 }
 
 /// The names of the layers, the fields and what fields share, each once, in the order of `known`.
@@ -146,6 +153,7 @@ fn kind_words(kind: PacketFieldKind) -> &'static str {
         PacketFieldKind::Ipv4 => "an address, as 192.0.2.1, or a network, as 192.0.2.0/24",
         PacketFieldKind::Ipv6 => "an address, as 2001:db8::1, or a network, as 2001:db8::/32",
         PacketFieldKind::Bytes => "bytes, as de:ad",
+        PacketFieldKind::Text => "a text in quotes, as \"eth0\"",
         PacketFieldKind::Group => "a group of fields, named alone",
         _ => "of a kind this version does not know",
     }
@@ -195,11 +203,18 @@ mod tests {
         assert_eq!(compared("tcp.flags.syn", PacketFieldKind::Flag, "yes").as_deref(), Ok("tcp.flags.syn == 1"));
         assert_eq!(compared("tcp.flags.syn", PacketFieldKind::Flag, "no").as_deref(), Ok("tcp.flags.syn == 0"));
         assert_eq!(
+            compared("frame.comment", PacketFieldKind::Text, "a \"b\" \\\nnext").as_deref(),
+            Ok(r#"frame.comment == "a \"b\" \\\nnext""#)
+        );
+        assert_eq!(
             compared("tcp.options", PacketFieldKind::Bytes, "01 a2 ff").as_deref(),
             Ok("tcp.options == 01:a2:ff")
         );
         assert_eq!(compared("ip.flags", PacketFieldKind::Group, "").as_deref(), Ok("ip.flags"));
-        assert!(compared("tcp.options", PacketFieldKind::Bytes, &"01 ".repeat(43)[..128]).is_err(), "cut");
+        assert!(
+            compared("tcp.options", PacketFieldKind::Bytes, &"01 ".repeat(342)[..PACKET_VALUE_MAX]).is_err(),
+            "cut"
+        );
     }
 
     #[test]

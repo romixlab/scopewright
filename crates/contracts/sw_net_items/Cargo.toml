@@ -27,7 +27,6 @@ ww_si = { workspace = true, features = ["information", "counting"] }
 
 [dev-dependencies]
 wire_weaver_evolution = { workspace = true, features = ["source"] }
-ww_self = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true

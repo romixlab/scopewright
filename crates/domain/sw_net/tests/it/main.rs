@@ -24,6 +24,8 @@ fn frame(data: &[u8]) -> Frame<'_> {
         timed: true,
         length: Bytes::new(DATAGRAM.len() as u32),
         data: MaxLen::new(RefVec::new_bytes(data)).expect("a short frame"),
+        interface_name: None,
+        comment: None,
     }
 }
 
@@ -39,6 +41,25 @@ fn a_tree_has_each_field_at_its_bytes() {
     let flag = tree.rows.iter().find(|row| row.name.as_str() == "ip.flags.df").expect("a flag");
     assert_eq!((flag.depth.get(), flag.value.as_str()), (2, "yes"));
     assert_eq!(tree.rows.last().map(|row| (row.kind, row.at.get())), Some((PacketRowKind::Data, 42)));
+}
+
+#[test]
+fn a_tree_has_the_texts_of_its_frame_only_where_there_are_some() {
+    let long = "c".repeat(sw_net_items::COMMENT_MAX);
+    let texts = |frame: &Frame<'_>| {
+        let rows = tree(frame)
+            .rows
+            .into_iter()
+            .filter(|row| ["frame.interface_name", "frame.comment"].contains(&row.name.as_str()));
+        rows.map(|row| (row.depth.get(), row.value.as_str().to_owned())).collect::<Vec<_>>()
+    };
+    assert_eq!(texts(&frame(&DATAGRAM)), []);
+    let noted = Frame {
+        interface_name: Some(MaxLen::new("eth0").expect("short")),
+        comment: Some(MaxLen::new(long.as_str()).expect("COMMENT_MAX")),
+        ..frame(&DATAGRAM)
+    };
+    assert_eq!(texts(&noted), [(1, "eth0".to_owned()), (1, long.clone())], "the longest is whole");
 }
 
 #[test]

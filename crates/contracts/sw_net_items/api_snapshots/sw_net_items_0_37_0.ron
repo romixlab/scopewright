@@ -1,6 +1,6 @@
 // sw_net_items 0.37.0 traits and types, saved by `ww api save`.
 // Do not edit, bump the crate version and save a new snapshot instead.
-// shrink_wrap sha256: b04f8a676168cab48da7c0982ebb8c0d84e51b930b561787298ad4ca80b99cbb
+// shrink_wrap sha256: d1c16c64aa090372ec6da03058f8c97b9421178baec3c477153aa06be808b017
 (magic: 2837124336, ww_self_version: (major: 0, minor: 19, patch: 0), root: (docs: [
     "Network packets (NET-1): the frames of a capture, the header of each layer in them, the connections they make up, and",
     "what is wrong with them.",
@@ -353,6 +353,12 @@
         (ident: Some("data"), default: None, since: None, ty: MaxLen(max_len: Fixed(262144), ty: Vec(NumericAny(Base(U8)))), docs: [
             "Its bytes as captured.",
         ], slot: None, series_opaque: false),
+        (ident: Some("interface_name"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(64), ty: String)), docs: [
+            "The name of its interface, such as `eth0`, where the file says it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("comment"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(1024), ty: String)), docs: [
+            "What people noted on it; several comments are a line each.",
+        ], slot: None, series_opaque: false),
     ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
     InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
         "What a frame begins with, by the number the registry of link types gives it (tcpdump.org/linktypes.html).",
@@ -400,6 +406,25 @@
         ], slot: None, series_opaque: false),
         (ident: Some("sequence"), default: None, since: None, ty: NumericAny(Base(U16)), docs: [
             "The number of the request.",
+        ], slot: None, series_opaque: false),
+    ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
+    InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
+        "An interface packets were captured on: an instant item at the start of a capture\'s interfaces track.",
+    ], ident: "Interface", generics: [], fields: Named([
+        (ident: Some("number"), default: None, since: None, ty: NumericAny(Base(U32)), docs: [
+            "Its number, as the file counts them from 0: the one in [Frame::interface](crate::Frame::interface).",
+        ], slot: None, series_opaque: false),
+        (ident: Some("link"), default: None, since: None, ty: OutOfLine(type_idx: 20), docs: [
+            "What its frames begin with.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("name"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(64), ty: String)), docs: [
+            "Its name, such as `eth0`, where the file says it.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("description"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(1024), ty: String)), docs: [
+            "What it is, in the words of the file.",
+        ], slot: None, series_opaque: false),
+        (ident: Some("comment"), default: None, since: None, ty: Option(some_ty: MaxLen(max_len: Fixed(1024), ty: String)), docs: [
+            "What people noted on it; several comments are a line each.",
         ], slot: None, series_opaque: false),
     ]), sparse: false, path: None, instance_of: None, extra: None)), crate_idx: 0),
     InLine(ty: Struct((size: Unsized, crate_idx: 0, docs: [
@@ -521,7 +546,7 @@
         (ident: Some("acknowledgement"), default: None, since: None, ty: NumericAny(Base(U32)), docs: [
             "The next byte its sender waits for, as on the wire; it counts with [TcpFlags::ACK].",
         ], slot: None, series_opaque: false),
-        (ident: Some("flags"), default: None, since: None, ty: OutOfLine(type_idx: 27), docs: [
+        (ident: Some("flags"), default: None, since: None, ty: OutOfLine(type_idx: 28), docs: [
             "Its flags.",
         ], slot: None, series_opaque: false),
         (ident: Some("window"), default: None, since: None, ty: NumericAny(Base(U16)), docs: [
@@ -554,7 +579,7 @@
         (ident: Some("layer"), default: None, since: None, ty: MaxLen(max_len: Fixed(32), ty: String), docs: [
             "The layer it is in, by its name in filters: `tcp`.",
         ], slot: None, series_opaque: false),
-        (ident: Some("kind"), default: None, since: None, ty: OutOfLine(type_idx: 29), docs: [
+        (ident: Some("kind"), default: None, since: None, ty: OutOfLine(type_idx: 30), docs: [
             "What is wrong.",
         ], slot: None, series_opaque: false),
         (ident: Some("at"), default: None, since: None, ty: Instance(type_idx: 0, args: [

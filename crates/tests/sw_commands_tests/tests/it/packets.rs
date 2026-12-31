@@ -11,7 +11,7 @@ use sw_api::Scopewright as _;
 use sw_api_types::{SessionTime, TimeRange, TrackRef};
 use sw_net_api::{Net as _, NetErrorOwned, PacketRowKind};
 use sw_session_api::{
-    FileOpened, FileTimeSource, JobStateOwned, Jobs as _, RunDate, Session as _, SessionError, SourceKind, Spill, Tapes as _,
+    FileOpened, FileTimeSource, JobStateOwned, Jobs as _, OpenedFile, RunDate, Session as _, SessionError, SourceKind, Spill, Tapes as _,
 };
 use ww_api::prelude::MaxLen;
 use ww_si::Nanos;
@@ -24,7 +24,7 @@ const FIRST: u32 = 1_797_513_900;
 const FIRST_AT: i64 = (13 * 3600 + 25 * 60) * 1_000_000_000;
 
 /// The Ethernet frame of a datagram that says `data`, from the port 5000 of 192.0.2.1 to 53 of 192.0.2.2, or back.
-fn datagram(is_answer: bool, data: &[u8]) -> Vec<u8> {
+pub(crate) fn datagram(is_answer: bool, data: &[u8]) -> Vec<u8> {
     let ends = [([192, 0, 2, 1], 5000_u16), ([192, 0, 2, 2], 53)];
     let [(from, from_port), (to, to_port)] = if is_answer { [ends[1], ends[0]] } else { ends };
     let mut frame = vec![
@@ -65,7 +65,7 @@ fn datagram(is_answer: bool, data: &[u8]) -> Vec<u8> {
 }
 
 /// The Ethernet frame of `ether_type` that carries `data`.
-fn ethernet(ether_type: u16, data: &[u8]) -> Vec<u8> {
+pub(crate) fn ethernet(ether_type: u16, data: &[u8]) -> Vec<u8> {
     let mut frame = vec![2, 0, 0, 0, 0, 2, 2, 0, 0, 0, 0, 1];
     frame.extend(ether_type.to_be_bytes());
     frame.extend(data);
@@ -138,7 +138,12 @@ fn capture(file: &Path, frames: &[(Vec<u8>, usize)]) {
 }
 
 /// Opens `file` and lets it be read and decoded; what dates its run.
-async fn opened(bench: &Bench, file: &Path) -> Option<RunDate> {
+pub(crate) async fn opened(bench: &Bench, file: &Path) -> Option<RunDate> {
+    opened_file(bench, file).await.1
+}
+
+/// [opened], with the file as the command answers it.
+pub(crate) async fn opened_file(bench: &Bench, file: &Path) -> (OpenedFile, Option<RunDate>) {
     let session = bench.served.session();
     let text = file.to_str().expect("text");
     let reply = session.tapes().open_file(&Bench::person(), path(text), None, Spill::Ask).await;
@@ -150,7 +155,7 @@ async fn opened(bench: &Bench, file: &Path) -> Option<RunDate> {
         let jobs = session.jobs().list(&Bench::person()).await.expect("the jobs are listed");
         if jobs.iter().all(|job| job.state != JobStateOwned::Running) && jobs.len() > 1 {
             assert!(jobs.iter().all(|job| job.state == JobStateOwned::Done), "{jobs:?}");
-            return crate::onto::listed(bench, run).await.dated;
+            return (opened, crate::onto::listed(bench, run).await.dated);
         }
         tokio::time::advance(Duration::from_millis(100)).await;
         tokio::task::yield_now().await;
@@ -159,7 +164,7 @@ async fn opened(bench: &Bench, file: &Path) -> Option<RunDate> {
 }
 
 /// The track whose name holds `name`.
-async fn track(bench: &Bench, name: &str) -> TrackRef {
+pub(crate) async fn track(bench: &Bench, name: &str) -> TrackRef {
     let tracks = listed(bench, everything()).await;
     let found = tracks.iter().find(|info| info.name.to_lowercase().contains(name));
     found
@@ -168,7 +173,7 @@ async fn track(bench: &Bench, name: &str) -> TrackRef {
 }
 
 /// The items of the track `name` as an agent reads them, each with its time from the first packet in microseconds.
-async fn told(bench: &Bench, name: &str) -> Vec<String> {
+pub(crate) async fn told(bench: &Bench, name: &str) -> Vec<String> {
     let all = TimeRange::new(SessionTime::new(Nanos::new(0)), SessionTime::new(Nanos::new(i64::MAX))).expect("a range");
     let page = page(bench, query(track(bench, name).await, all)).await;
     page.items

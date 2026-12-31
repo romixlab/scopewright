@@ -30,7 +30,6 @@ ww_si = { workspace = true, features = ["time", "information", "electrical", "di
 
 [dev-dependencies]
 wire_weaver_evolution = { workspace = true, features = ["source"] }
-ww_self = { workspace = true, features = ["std"] }
 
 [lints]
 workspace = true
