@@ -17,7 +17,7 @@ use std::borrow::Cow;
 use sw_api::Caller;
 use sw_api::sw_api_types::{SessionTime, TargetOwned, TimeRange, TrackRef};
 use sw_api::sw_layouts_api::{PanelLaneLook, PanelLaneScale};
-use sw_capture::delay::Frame;
+use sw_delay::Frame;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_capture::{Captures, Tick, TickSpan, TrackId};
 use sw_live::{Live, LiveError, LiveItem};

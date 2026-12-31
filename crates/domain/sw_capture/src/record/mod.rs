@@ -20,7 +20,7 @@ mod noted;
 mod tests;
 
 use crate::batched::{Entry, TimedEntries};
-use crate::delay::Meter;
+use sw_delay::Meter;
 use crate::head::HeadClock;
 use crate::{CaptureError, DeviceSource, Extent, Tick};
 use core::pin::Pin;

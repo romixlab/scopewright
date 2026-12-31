@@ -7,10 +7,11 @@
 //!
 //! Every time is given by the caller, as a tick of the session's clock: nothing here reads a clock.
 
-use crate::{Tick, TickSpan, Ticks, TrackId, locked};
+use eventfull_core::TrackId;
+use eventfull_time::{Tick, TickSpan, Ticks};
 use std::collections::VecDeque;
 use std::sync::atomic::{AtomicBool, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, MutexGuard};
 use ww_si::Nanos;
 
 /// The time a [Delay] is told over: long enough to see that it grows, short enough to tell how it is now.
@@ -49,6 +50,11 @@ pub fn track_name(name: &str) -> String {
 #[must_use]
 pub fn is_track(name: &str) -> bool {
     name.ends_with(TRACK_SUFFIX)
+}
+
+/// `mutex` locked: the crate's one way to take a lock.
+fn locked<T>(mutex: &Mutex<T>) -> MutexGuard<'_, T> {
+    mutex.lock().expect("a panic while the samples were held poisoned them")
 }
 
 /// When the device took an item, on the session's clock.

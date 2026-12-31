@@ -7,7 +7,7 @@ use crate::track::{Track, Written};
 use crate::{LIVE_TRACKS_MAX, LiveError, LiveItem};
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::Arc;
-use sw_capture::delay::Delays;
+use sw_delay::Delays;
 use sw_capture::eventfull_store::{LaneTrack, StoreError};
 use sw_capture::{CaptureError, Captures, Now, RunId, Tick};
 use sw_devices::{DeviceStream, Feed, stream_at};

@@ -17,7 +17,7 @@ fn shows(h: &Harness<'_, RecordPanel>, text: &str) -> bool {
 /// Whether the session records the delay of the power meter.
 fn records_delay(bench: &Bench) -> bool {
     let recorded = block_on(bench.api.capture().recorded(&bench.api.cx())).expect("readable").into_inner();
-    recorded.iter().any(|source| sw_capture::delay::is_track(source.path.as_str()))
+    recorded.iter().any(|source| sw_delay::is_track(source.path.as_str()))
 }
 
 #[test]

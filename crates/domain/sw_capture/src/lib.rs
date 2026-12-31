@@ -14,7 +14,6 @@ mod batched;
 mod bytes;
 mod carried;
 mod clocks;
-pub mod delay;
 mod device;
 mod events;
 mod files;
@@ -171,7 +170,7 @@ pub struct Captures {
     /// The lanes of the store, for their names.
     lanes: lanes::Lanes,
     /// How far the sources written now are behind (REC-26).
-    delays: delay::Delays,
+    delays: sw_delay::Delays,
 }
 
 impl Captures {
@@ -352,7 +351,7 @@ impl Captures {
     }
 
     /// How far the sources written now are behind what is drawn of them (REC-26).
-    pub fn delays(&self) -> &delay::Delays {
+    pub fn delays(&self) -> &sw_delay::Delays {
         &self.delays
     }
 
@@ -383,7 +382,7 @@ impl Captures {
             memory_max: None,
             drops: false,
             bundles: vec![Carried::of(&sw_items::ITEMS)],
-            delays: delay::Delays::default(),
+            delays: sw_delay::Delays::default(),
         })
     }
 

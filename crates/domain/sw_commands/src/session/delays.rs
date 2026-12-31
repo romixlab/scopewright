@@ -4,7 +4,7 @@
 use crate::state::Session;
 use sw_api_types::{RoleOwned, SOURCE_PATH_MAX, SourceRefOwned};
 use sw_capture::Tick;
-use sw_capture::delay::{Delay, Delays, Reader, Spread, track_name};
+use sw_delay::{Delay, Delays, Reader, Spread, track_name};
 use sw_session_api::{DELAYS_MAX, DelaySpread, SourceDelayOwned};
 use sw_session_host::lock::locked;
 use ww_api::prelude::MaxLen;

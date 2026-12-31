@@ -4,14 +4,14 @@ title: How far live data is behind
 status: done
 summary: An input's row says how far what is drawn is behind its device, with the parts on hover, and records it as a track.
 code:
-  - crates/domain/sw_capture/src/delay.rs
+  - crates/domain/sw_delay
   - crates/domain/sw_capture/src/record/noted.rs
   - crates/domain/sw_recording/src/delay_tracks.rs
   - crates/domain/sw_commands/src/session/delays.rs
   - crates/contracts/sw_session_api/src/delays.rs
   - crates/ui/sw_record_ui/src/delay.rs
 tests:
-  - crates/domain/sw_capture/src/delay/tests.rs
+  - crates/domain/sw_delay/src/tests.rs
   - crates/domain/sw_live/tests/it/delays.rs
   - crates/tests/sw_commands_tests/tests/it/delays.rs
   - crates/ui/sw_record_ui/tests/it/delays.rs

@@ -15,6 +15,7 @@ egui = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
 # the clock and the ticks of the live values
 sw_capture = { workspace = true }
+sw_delay = { workspace = true }
 # the averages of a quantity as small lanes, and the live values they are drawn from
 sw_lane_ui = { workspace = true }
 sw_live = { workspace = true }

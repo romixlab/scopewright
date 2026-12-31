@@ -1,7 +1,7 @@
 //! How far each recorded source is behind, as a track that can be recorded beside it (REC-26).
 //!
 //! While a source records, `session.sources.list` has a second one beside it, named after it
-//! ([track_name](sw_capture::delay::track_name)). `capture.record` of that one writes the delay every [EVERY] onto a track
+//! ([track_name](sw_delay::track_name)). `capture.record` of that one writes the delay every [EVERY] onto a track
 //! of its own, kept with the recording; `capture.stop` ends it alone, and a stop of the source ends both.
 //!
 //! The delay is the middle one of the samples since the last value, so a track shows a short stall that the numbers over
@@ -12,7 +12,7 @@ use crate::sources::Streaming;
 use std::sync::{Arc, Mutex, OnceLock};
 use sw_api_types::{SOURCE_PATH_MAX, SessionTime};
 use sw_capture::Tick;
-use sw_capture::delay::{Delays, Reader, track_name};
+use sw_delay::{Delays, Reader, track_name};
 use sw_devices::{DeviceStream, Feed};
 use sw_jobs::Host as _;
 use sw_session_host::Clock;

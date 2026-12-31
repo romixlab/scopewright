@@ -7,7 +7,7 @@ use crate::sources::sources as listed;
 use std::time::Duration;
 use sw_api::Scopewright as _;
 use sw_api_types::{SourceRefOwned, TapeRun, TrackRef};
-use sw_capture::delay::Frame;
+use sw_delay::Frame;
 use sw_capture::{Tick, TickSpan};
 use sw_capture_api::{Capture as _, CaptureState};
 use sw_session_api::{Session as _, SourceDelayOwned, Sources as _};

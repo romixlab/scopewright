@@ -24,8 +24,9 @@ use sw_api_types::ww_si::Secs;
 use sw_api_types::{SessionTime, TrackId};
 use sw_capture::Captures;
 use sw_capture::eventfull_store::{LaneTrack, Store};
-use sw_capture::{Tick, TickSpan, delay};
+use sw_capture::{Tick, TickSpan};
 use sw_commands::{Commands, RunsExtent};
+use sw_delay::Frame;
 use ve_theme::Tokens;
 
 /// The session time a fresh panel shows.
@@ -359,7 +360,7 @@ impl Drawn {
         let Ok(span) = self.view.window().visible(self.view.clock()) else {
             return;
         };
-        let frame = delay::Frame { begun, done: Tick(commands.now().raw()), span };
+        let frame = Frame { begun, done: Tick(commands.now().raw()), span };
         self.captures
             .delays()
             .drawn(frame, |track| !self.layout.lane(track).is_some_and(|lane| lane.hidden));

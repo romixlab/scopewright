@@ -3,7 +3,7 @@
 
 use super::Now;
 use crate::Tick;
-use crate::delay::{Meter, Sample, Taken};
+use sw_delay::{Meter, Sample, Taken};
 use sw_clock::DeviceClock;
 
 /// The newest item a turn wrote.

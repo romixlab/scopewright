@@ -3,7 +3,7 @@
 use crate::bench::{CURRENT, EVERY, ROLE, current, feeder, live, ms};
 use core::sync::atomic::{AtomicI64, Ordering};
 use std::sync::Arc;
-use sw_capture::delay::Frame;
+use sw_delay::Frame;
 use sw_capture::{Tick, TickSpan};
 use sw_live::OwnValue;
 use ww_si::{Nanos, Watt};
