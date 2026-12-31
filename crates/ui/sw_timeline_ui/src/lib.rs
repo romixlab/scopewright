@@ -107,6 +107,7 @@ mod sounds;
 mod spans;
 #[cfg(not(target_arch = "wasm32"))]
 mod spectrum;
+mod split;
 mod spotlight;
 mod stage;
 mod stage_panel;

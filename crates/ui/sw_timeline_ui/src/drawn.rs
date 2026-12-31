@@ -78,7 +78,9 @@ pub(crate) struct Drawn {
     drawn: bool,
     /// [Commands::looks_revision] as of the decoders the timeline has.
     looks: u64,
-    /// Draws the window again when a look answered (SCR-12).
+    /// The lanes that a value of any type splits into (TL-381).
+    splits: crate::split::Splits,
+    /// Draws the window again when a look answered (SCR-12), or the lanes of a track were chosen (TL-381).
     _answers: sw_commands::Listening,
     /// The lanes given a state in the last frame.
     pub(crate) marked: Vec<LaneTrack>,
@@ -160,13 +162,16 @@ impl Drawn {
         let looks = commands.looks_revision();
         timeline.set_decoders(Arc::new(commands.lane_decoders()));
         let marks = crate::marks::Marks::default();
+        let splits = crate::split::Splits::new(commands);
+        #[cfg(not(target_arch = "wasm32"))]
+        let actions = actions.map(|rest| splits.on_lanes(commands.clone(), rest));
         #[cfg(not(target_arch = "wasm32"))]
         let connection = crate::packets::Meant::default();
         #[cfg(not(target_arch = "wasm32"))]
         let actions = actions.map(|rest| crate::packets::on_lanes(connection.clone(), captures.clone(), rest));
         timeline.set_lane_actions(Some(marks.on_lanes(actions)));
         timeline.set_selection_actions(spans);
-        timeline.set_lane_notes(Some(notes::lane_notes(Arc::clone(captures.store()), commands.clone())));
+        timeline.set_lane_notes(Some(splits.noted(notes::lane_notes(Arc::clone(captures.store()), commands.clone()))));
         let named = commands.clone();
         timeline.set_run_names(Some(Box::new(move |run| named.file_of(run))));
         timeline.set_comments(Some(CommentView::new(key)));
@@ -199,6 +204,7 @@ impl Drawn {
             facts: Facts::new(Arc::clone(commands.describers())),
             drawn: false,
             looks,
+            splits,
             _answers: commands.on_looks(woken(window)),
             marked: Vec::new(),
             marks,
@@ -276,6 +282,7 @@ impl Drawn {
         self.lane_folds.follow(ui.ctx(), &mut self.layout);
         self.marks.follow(&self.captures, &mut self.timeline);
         self.follow_looks(commands);
+        self.splits.take(commands, &mut self.layout);
         #[cfg(not(target_arch = "wasm32"))]
         self.drive(ui.ctx(), (now, playback))?;
         self.follow(now, playback)?;
@@ -321,6 +328,9 @@ impl Drawn {
         let [lanes_area, ruler] = hints::lanes_and_ruler(&theme, rect, (&self.layout, &frame), self.timeline.own_bar());
         self.lanes_area = lanes_area;
         self.show_marks(ui, (&theme, ruler), commands)?;
+        let clock = self.view.clock().key();
+        self.splits
+            .follow(ui.ctx(), (commands, &self.store, self.looks), (&mut self.timeline, &self.layout, clock));
         self.settle(ui.ctx(), heads);
         hints::publish_pointer(ui.ctx(), self.timeline.id(), &self.view, self.lanes_area, self.layout.arrangement.orientation);
         crate::looked::answer(ui, commands, self);

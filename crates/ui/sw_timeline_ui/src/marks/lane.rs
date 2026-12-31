@@ -168,7 +168,7 @@ impl MarksLane {
 }
 
 /// Points along the axis of `cx` from the start to the end of `span`, held to it; `None` when it is off the axis.
-fn along(cx: &ViewCx<'_>, view: &ViewState, span: TickSpan) -> Option<(f64, f64)> {
+pub(crate) fn along(cx: &ViewCx<'_>, view: &ViewState, span: TickSpan) -> Option<(f64, f64)> {
     let start = cx.axis.offset_of(view.clock(), span.start())?;
     let end = cx.axis.offset_of(view.clock(), span.end())?;
     let is_off = end.get() < cx.axis.start().get() || start.get() > cx.axis.end().get();
