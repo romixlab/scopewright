@@ -57,6 +57,10 @@ const FILMING: [&str; 3] = [
     "picture.video.start_private_tile",
 ];
 
+/// The command that asks for the frames of the project's cameras. It asks the person each time until they say yes, whatever a
+/// rule or a grant allows; the yes holds for that project (CAM-3).
+const SEEING: &str = "camera.see_frames";
+
 /// The commands that change what every project shares: how an input is recorded and shown, a device's name and pin. They
 /// ask only while another project records.
 const SHARED: [&str; 5] = [
@@ -107,6 +111,9 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Ar
     if process.is_person(connection(cx)) {
         return Asks::No;
     }
+    if path == SEEING && !sees_frames(process, cx) {
+        return Asks::EachTime;
+    }
     // A layout asks each time while another project records, so it is none of these.
     let reaches = (SHARED.contains(&path) || path == WAITING) && !recorded_elsewhere(process, cx).is_empty();
     if reaches && !locked(&process.works).may_share(connection(cx)) {
@@ -114,6 +121,12 @@ pub(crate) fn asks(process: &Process, cx: &CallContext, (path, args): (&str, &Ar
     } else {
         Asks::No
     }
+}
+
+/// Whether the caller of `cx`, no person, has the leave to see the camera frames of the project of its call.
+fn sees_frames(process: &Process, cx: &CallContext) -> bool {
+    let project = process.fixed(cx).ok().map(|(project, _)| project);
+    project.is_some_and(|project| locked(&process.works).frames_of(connection(cx)).contains(&project))
 }
 
 /// The effect that the built-in policy does not ask about for the call at `path` of the caller of `cx`, with the arguments
@@ -127,6 +140,10 @@ pub(crate) fn harmless(process: &Process, cx: &CallContext, (path, args): (&str,
     if path == FOLLOWING {
         let takes_over = told(args).and_then(|args| args.get("take_over")?.as_bool());
         return (takes_over == Some(false)).then_some(Effects::ACTUATE);
+    }
+    if path == SEEING {
+        // the person said yes before: nothing new is sent
+        return sees_frames(process, cx).then_some(Effects::OUTBOUND);
     }
     if SAVING.contains(&path) {
         return (is_own() && has_room(process, cx)).then_some(Effects::PERSIST);

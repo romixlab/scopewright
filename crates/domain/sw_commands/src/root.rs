@@ -95,6 +95,11 @@ impl sw_api::Scopewright for Commands {
         crate::net::NetArea::new(&self.process)
     }
 
+    type Camera<'a> = crate::camera::CameraArea<'a>;
+    fn camera(&self) -> Self::Camera<'_> {
+        crate::camera::CameraArea::new(&self.process)
+    }
+
     fn charts(&self) -> Self::Charts<'_> {
         sw_charts::ChartsArea::new(crate::charts::ChartsHost(std::sync::Arc::clone(&self.process)))
     }

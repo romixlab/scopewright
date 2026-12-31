@@ -22,7 +22,6 @@ use sw_session::Tapes;
 #[cfg(not(target_arch = "wasm32"))]
 use sw_session_api::SessionError;
 use sw_session_api::{ChangeKind, JobId};
-#[cfg(not(target_arch = "wasm32"))]
 use sw_session_host::lock::locked;
 use sw_session_host::{Clock, Tasks};
 use wire_weaver::CallContext;
@@ -102,6 +101,10 @@ impl PictureHost for Process {
 
     fn tile_of(&self, connection: Connection) -> Option<TileId> {
         Self::tile_of(self, connection)
+    }
+
+    fn sees_frames(&self, connection: Connection, project: ProjectKey) -> bool {
+        locked(&self.works).frames_of(connection).contains(&project)
     }
 
     #[cfg(not(target_arch = "wasm32"))]

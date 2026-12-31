@@ -331,23 +331,32 @@ impl Notes {
     /// The frame of the pass `first`, when the subject stayed in all passes `around` it.
     fn good(&self, first: &Note, around: &[&Note]) -> Option<Good> {
         let (film, spot) = (first.film?, first.spot.as_ref()?);
-        let mut grey: Vec<Rect> = Vec::new();
+        let (mut grey, mut cameras): (Vec<Rect>, Vec<Rect>) = (Vec::new(), Vec::new());
         let mut floats = Floats::default();
         for note in around {
             let other = note.spot.as_ref().filter(|other| spot.stayed(other))?;
             grey.extend(&other.grey);
+            cameras.extend(&other.cameras);
             floats.join(&other.floats);
         }
         // what lay on it a pass before may still be there
         let before = self.ring.iter().rev().find(|note| note.at < first.at).and_then(|note| note.spot.as_ref());
         if let Some(before) = before.filter(|before| before.window == spot.window) {
             grey.extend(&before.grey);
+            cameras.extend(&before.cameras);
             floats.join(&before.floats);
         }
         grey.dedup();
+        cameras.dedup();
         Some(Good {
             film,
-            framing: Framing { cut: spot.cut.clone(), grey, floats, pointer: first.pointer },
+            framing: Framing {
+                cut: spot.cut.clone(),
+                grey,
+                cameras,
+                floats,
+                pointer: first.pointer,
+            },
             title: spot.title.clone(),
         })
     }
@@ -379,6 +388,7 @@ mod tests {
             window: WindowId::of(&Context::default()),
             cut: Cut::Lasso(outline),
             grey: grey.to_vec(),
+            cameras: Vec::new(),
             floats: Floats::default(),
             title: "Tile".to_owned(),
         })

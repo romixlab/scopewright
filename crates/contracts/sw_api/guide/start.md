@@ -29,7 +29,7 @@ try the same another way.
 - Record: topic `record`. Search, measure, statistics: topics `find`, `questions`.
 - Decode: `library.decoders`. Analyse (rate, filter, spectrogram): topic `analyses`.
 - XY, spectrum, table, histogram: topic `views`. Arrange: `tiles`. Film: `film`.
-- Result tables: `data`; fit: `steps`; charts: `charts`, `chart-tiles`; packets: `network`.
+- Result tables: `data`; fit: `steps`; charts: `charts`, `chart-tiles`; packets: `network`; frames: `cameras`.
 - Compare projects: `session.compare`. Sound: topic `sound`, inputs: `session.inputs`.
 - Devices: `devices`, prefix `hub`.
 - Comments, markers, links: `views`, `session.threads`.

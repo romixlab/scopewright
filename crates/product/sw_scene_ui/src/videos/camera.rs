@@ -46,6 +46,8 @@ pub(super) struct Framing {
     pub(super) cut: Cut,
     /// What is not to be seen of it, in the window's points.
     pub(super) grey: Vec<Rect>,
+    /// Where cameras are whose frames are not to be seen (CAM-3).
+    pub(super) cameras: Vec<Rect>,
     /// The tiles there, for what floats over them.
     pub(super) floats: Floats,
     /// Where the mouse pointer is, when it is to be on the film.
@@ -84,8 +86,12 @@ pub(super) fn develop_frame(shot: &Shot, framing: &Framing, look: Look, size: Op
         let floats = framing.floats.private(shot).into_iter().map(|(rect, _)| rect);
         framing.grey.iter().copied().chain(floats).filter_map(|rect| picture.at(rect)).collect()
     };
-    for rect in &grey {
+    let cameras: Vec<Rect> = framing.cameras.iter().filter_map(|rect| picture.at(*rect)).collect();
+    for rect in grey.iter().chain(&cameras) {
         fill(&mut picture, rect.expand(1.0), GREY);
+    }
+    if !cameras.is_empty() {
+        blanked.push(BlankedWhy::Camera);
     }
     if !grey.is_empty() && !blanked.contains(&BlankedWhy::Secret) {
         blanked.push(BlankedWhy::Secret);

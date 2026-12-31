@@ -22,7 +22,7 @@ mod tour;
 pub use fake::FakeTiler;
 pub use list::list;
 pub use plan::{ARRANGING, CLOSING, OPENING, Plan, UNDOING, Who, Wish, anchored, asks, closing_asks, is_checked, opening_asks};
-pub use seen::{Terminal, TileSeen, Viewer};
+pub use seen::{CameraLeave, Terminal, TileSeen, Viewer};
 pub use told::{HANDS_WAIT_MAX, TILES_WAIT_MAX, Told};
 pub use tour::{Back, PutBack};
 

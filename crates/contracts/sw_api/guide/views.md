@@ -57,11 +57,11 @@ A word in capitals stands for a value of an earlier answer.
 {"tool":"execute","arguments":{"path":"layouts.open_widget","args":{"kind":"uart-terminal","source":{"Device":{"role":"pw0","path":"uart[0]"}}}}}
 ```
 
-   For a track: `event-table`, `event-histogram`, `packets`, `spectrum-view`, `chart`; for a pair, `xy-view`. For a device:
+   For a track: `event-table`, `event-histogram`, `packets`, `camera`, `spectrum-view`, `chart`; for a pair, `xy-view`. For a device:
    `device-api` (its commands), `device-firmware`, `device-log`, `terminal`, `uart-terminal`, `i2c-commander`, `can-bus`, `spi-bus`,
    `logic-analyzer`, `gpio-bank`, `portwright-power`, `portwright-meter`, `portwright-pd`, `portwright-pins`, `portwright-inputs`,
    `portwright-settings`, `portwright-info`. `agent` is a tile like yours.
-   `script` writes and runs one; `start-page` plays the one tried. `data-entry` is a table or grid of the
+   `script` runs one; `start-page` plays the one tried. `data-entry` is a table or grid of the
    project, `data-step` a step on one, `data-recipe` several, `data-series` one on many tables.
 
 6. `layouts.reveal` brings a view to front; the open ones:

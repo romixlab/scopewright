@@ -14,7 +14,7 @@ mod store;
 pub use comment::{AreaShown, about, shown};
 pub use pixels::AreaPixels;
 pub use shapes::{Outline, outlined, seated};
-pub use store::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, Areas, ForAgents, ReportPngs, Seen};
+pub use store::{AREA_BYTES_MAX, AreaHold, AreaKept, AreaNoRoom, AreaPictures, Areas, ForAgents, NoCameras, ReportPngs, Seen};
 
 use sw_session_api::SessionError;
 use wire_weaver::call::CallError;

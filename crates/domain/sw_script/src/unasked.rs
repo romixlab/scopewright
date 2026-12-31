@@ -224,6 +224,7 @@ fn finding(call: &Named, table: &Table) -> Option<Noted> {
 const APP_AREAS: &[&str] = &[
     "actors",
     "areas",
+    "camera",
     "capture",
     "charts",
     "data",

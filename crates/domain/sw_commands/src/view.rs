@@ -319,7 +319,7 @@ impl sw_view_api::View for ViewArea<'_> {
 }
 
 /// The person's hand is on the view of `session`: neither the scripts that play started nor whoever they follow move it.
-fn hand_on(session: &Session) {
+pub(crate) fn hand_on(session: &Session) {
     tour::take_over(session);
     tour::pause_follow(session);
 }

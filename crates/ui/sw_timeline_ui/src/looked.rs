@@ -74,6 +74,8 @@ pub struct Looked {
 #[derive(Clone, Debug)]
 struct LookedTrack {
     rect: Rect,
+    /// Where the lane is, without its head, when it is of a camera (CAM-1).
+    camera: Option<Rect>,
     seen: TrackSeenOwned,
 }
 
@@ -153,7 +155,8 @@ pub(crate) fn answer(ui: &egui::Ui, commands: &Commands, drawn: &Drawn) {
         here.map(|asked| (asked.key, asked.look.clone())).collect()
     });
     for (key, look) in looks {
-        let answer = is_seen(ui, &look).then(|| of(commands, On::from(drawn), &look)).flatten();
+        // one that shows no lane answers too: who looks for cameras then knows that it was asked
+        let answer = is_seen(ui, &look).then(|| under(commands, On::from(drawn), &look));
         let id = drawn.timeline.id();
         across.with(|Looks(all)| {
             let Some(asked) = all.iter_mut().find(|asked| asked.key == key) else {
@@ -214,20 +217,24 @@ pub(crate) fn whole(ctx: &egui::Context, commands: &Commands, drawn: On<'_>) -> 
 
 /// What `look` shows of `drawn`; `None` when it touches none of its lanes.
 fn of(commands: &Commands, drawn: On<'_>, look: &Look) -> Option<Looked> {
-    let lanes = drawn.timeline.bodies_rect()?;
+    Some(under(commands, drawn, look)).filter(|looked| !looked.tracks.is_empty())
+}
+
+/// What `look` shows of `drawn`, without a track when it touches none of its lanes.
+fn under(commands: &Commands, drawn: On<'_>, look: &Look) -> Looked {
+    let lanes = drawn.timeline.bodies_rect().unwrap_or(Rect::NOTHING);
     let under = drawn
         .timeline
         .under_area(look.area, &|rect| look.shape.as_ref().is_none_or(|touches| touches(rect)));
     let range = under.time.and_then(|(from, to)| TimeRange::new(time(from), time(to)).ok());
     let teller = Teller { drawn, look };
-    let tracks: Vec<_> = under.tracks.iter().filter_map(|under| teller.track(under)).collect();
-    (!tracks.is_empty()).then(|| Looked {
+    Looked {
         project: commands.focused(),
         lanes: lanes.intersect(look.area),
         range,
         cursor: drawn.view.cursor().map(time),
-        tracks,
-    })
+        tracks: under.tracks.iter().filter_map(|under| teller.track(under)).collect(),
+    }
 }
 
 /// `tick` of the view's clock: the session's.
@@ -269,6 +276,7 @@ impl Teller<'_> {
         let left_out = if self.look.shape.is_some() { under.left_out } else { 0 };
         Some(LookedTrack {
             rect: lane.intersect(self.look.area),
+            camera: timeline.lane_rect(under.lane).filter(|_| sw_camera::is_camera_lane(store, track)),
             seen: TrackSeenOwned {
                 track: cut_list(runs.iter().map(|run| TrackRef { run: *run, track })),
                 name: cut_text(&name),
@@ -336,6 +344,11 @@ impl Looked {
     pub fn lane(&self, track: TrackId) -> Option<(Rect, &str)> {
         let is_it = |of: &&LookedTrack| of.seen.track.iter().any(|at| at.track == track);
         self.tracks.iter().find(is_it).map(|found| (found.rect, found.seen.name.as_str()))
+    }
+
+    /// Where the lanes of cameras on it are, without their heads, in the window's points.
+    pub fn cameras(&self) -> impl Iterator<Item = Rect> {
+        self.tracks.iter().filter_map(|track| track.camera)
     }
 
     /// What the picture `at` places shows of it: `at` gives a rectangle of the window on the picture, `None` off it.

@@ -6,7 +6,7 @@
 //! job of its project.
 
 use crate::host::{PictureHost, PicturedSession};
-use crate::pictures::{PICTURE_TASK, PictureArea, viewer, waited};
+use crate::pictures::{PICTURE_TASK, PictureArea, cameras, viewer, waited};
 use crate::voices_wanted;
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -26,7 +26,7 @@ use sw_session_api::{ChangeKind, JobId};
 use sw_session_host::calls::{connection, invalid, wrong_state};
 use sw_session_host::host::blocking;
 use sw_session_host::lock::locked;
-use sw_tiling::Viewer;
+use sw_tiling::{CameraLeave, Viewer};
 use sw_video::{ClipTeller, Looks, NewClip};
 use wire_weaver::call::{BoxFuture, CallError, Error};
 use wire_weaver::{CallContext, ConnectionId};
@@ -84,6 +84,8 @@ pub struct FilmWanted {
     pub of: FilmOf,
     /// Who looks, asked for every frame.
     pub viewer: Viewer,
+    /// Whose cameras it may show the frames of; the others are blank (CAM-3).
+    pub cameras: CameraLeave,
     /// Its rate, its size and when it ends by itself.
     pub how: Filming,
     /// The device key of the microphone the person picked; `None` without a voice.
@@ -121,6 +123,8 @@ pub struct RenderWanted {
     pub connection: ConnectionId,
     /// The project the call is for: the film is given up with it.
     pub project: ProjectKey,
+    /// Whose cameras it may show the frames of; the others are blank (CAM-3).
+    pub cameras: CameraLeave,
     /// What it shows.
     pub scene: Scene,
     /// Its rate, its speed and its size.
@@ -246,6 +250,7 @@ impl<'a, H: PictureHost> VideoArea<'a, H> {
             connection: cx.connection,
             of,
             viewer,
+            cameras: cameras(&**self.process, cx)?,
             how,
             voice,
             folder: self.folder(looks)?,
@@ -457,6 +462,7 @@ impl<H: PictureHost> Videos for VideoArea<'_, H> {
             session: session.id(),
             connection: cx.connection,
             project,
+            cameras: cameras(&**self.process, cx)?,
             scene,
             how,
             folder,

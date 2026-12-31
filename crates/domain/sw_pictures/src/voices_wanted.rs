@@ -181,9 +181,16 @@ pub fn answer_voice<H: PictureHost>(process: &H, wanted: VoiceWantedId, answer: 
     }
 }
 
+/// What the question for the frames of cameras says after the name of who asks (CAM-3).
+const SEES_FRAMES: &str = "wants to see what the cameras of this project recorded, until the project closes. An agent on a cloud model \
+                           sends what it sees to the maker of that model";
+
 /// What the question of the call at `path` with `args` says after the name of who asks: what is filmed, and for how long.
 /// Every other call says `otherwise`. `args` gives the arguments as text; `None` where they are not known whole.
 pub fn says<'a>(path: &str, args: impl FnOnce() -> Option<&'a str>, otherwise: String) -> String {
+    if path == "camera.see_frames" {
+        return SEES_FRAMES.to_owned();
+    }
     if !path.starts_with("picture.video.start_") {
         return otherwise;
     }

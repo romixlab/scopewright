@@ -138,8 +138,9 @@ impl sw_areas_api::Areas for AreasArea<'_> {
 
     async fn look(&self, cx: &CallContext, area: AreaId) -> Reply<AreaOwned> {
         let viewer = PictureArea::new(self.process()).viewer(cx)?;
+        let cameras = sw_pictures::cameras(&**self.process(), cx)?;
         match locked(&self.process().areas).seen(area, &viewer) {
-            Seen::Open(kept) => Ok(kept.area.clone()),
+            Seen::Open(kept) => Ok(kept.area_for(cameras)),
             Seen::Refused | Seen::Gone => Err(CallError::Api(AreasError::UnknownArea)),
         }
     }

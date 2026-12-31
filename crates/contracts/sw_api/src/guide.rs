@@ -101,6 +101,11 @@ pub const TOPICS: &[Topic] = &[
         text: include_str!("../guide/network.md"),
     },
     Topic {
+        name: "cameras",
+        about: "read when a camera's frames came, step from frame to frame, open its view, ask to see the frames",
+        text: include_str!("../guide/cameras.md"),
+    },
+    Topic {
         name: "data",
         about: "keep results as a table of the project with units, add rows, read tables page by page",
         text: include_str!("../guide/data.md"),

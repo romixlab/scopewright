@@ -227,6 +227,11 @@ impl Commands {
         &self.process.packet_panels
     }
 
+    /// Where the Camera view takes the pictures of frames from (CAM-2): none until something that decodes is set there.
+    pub fn camera_pictures(&self) -> &sw_camera::PictureSource {
+        &self.process.camera_pictures
+    }
+
     /// The open charts of tables, which commands open and set (DATA-21); a clone is the same board.
     pub fn table_board(&self) -> Arc<sw_chart_board::Board<sw_chart_board::TableSpec>> {
         Arc::clone(&self.process.table_board)
