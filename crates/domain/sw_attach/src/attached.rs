@@ -5,6 +5,7 @@
 use crate::chain::{self, Link, Origin};
 use crate::decoding::{self, Following, Plan, Shared, TASK, Turn};
 use crate::host::{SessionHost, Texts};
+use crate::kept;
 use crate::listed::{check_sources, info, source};
 use crate::logged;
 use crate::scripted::Script;
@@ -15,6 +16,7 @@ use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Mutex, Weak};
 use sw_api_types::{ActorId, RunId, SessionId, SourceRefOwned};
 use sw_decode::{Counts, DecodeError, DecoderKind, Halt, Host, Place, Recipe, Source, Why, Wire};
+use sw_items::attached_decoder::AttachedDecoderOwned;
 use sw_jobs::{Ended, Reply};
 use sw_script_api::ScriptId;
 use sw_session_api::{Attached, AttachmentId, ChangeKind, DecoderParamsOwned, JOBS_MAX, LineWireOwned, SessionError, SourceKind};
@@ -29,7 +31,7 @@ use ww_si::{Millis, Nanos};
 pub(crate) const ROLE: &str = "decoder-";
 
 /// Most decoders attached in the app at once: each may run a process of its own.
-const ATTACHMENTS_MAX: usize = 32;
+pub(crate) const ATTACHMENTS_MAX: usize = 32;
 
 /// The decoders of the process.
 pub struct Decoders {
@@ -70,6 +72,10 @@ pub(crate) struct Entry {
     pub(crate) sources: Vec<Source>,
     pub(crate) origin: Origin,
     pub(crate) shared: Arc<Shared>,
+    /// It as its project keeps it.
+    pub(crate) kept: AttachedDecoderOwned,
+    /// Whether its project keeps it.
+    pub(crate) is_kept: bool,
     /// Dropped to end the task.
     stop: oneshot::Sender<()>,
     /// Told once the task ended and its tracks are dropped.
@@ -90,6 +96,8 @@ pub enum Decoded {
 pub struct Made {
     /// The path of the file in the project.
     pub file: String,
+    /// The values of it that have a lane of their own.
+    pub lanes: Vec<String>,
     pub kind: Arc<DecoderKind>,
     /// A digest of all it was made of: two with the same one decode the same.
     pub digest: [u8; 8],
@@ -105,6 +113,14 @@ impl Decoded {
     }
 
     /// The one made from a file, if it is one.
+    fn as_made(&self) -> Option<&Made> {
+        match self {
+            Self::Made(made) => Some(made),
+            Self::Named(_) => None,
+        }
+    }
+
+    /// As [Self::as_made], taken out.
     fn made(self) -> Option<Made> {
         match self {
             Self::Made(made) => Some(made),
@@ -182,7 +198,7 @@ async fn next_id(decoders: &Decoders, session: &Arc<dyn SessionHost>) -> Reply<A
 
 /// What tells the tracks of attachment `id` from those of others. One made from a file goes by the file and what it reads,
 /// so its lanes are the same ones after a new start, and what it left in a saved project is found again.
-fn name(id: AttachmentId, made: Option<&Made>, sources: &[Source]) -> String {
+pub(crate) fn name(id: AttachmentId, made: Option<&Made>, sources: &[Source]) -> String {
     let read = |source: &Source| format!("{} {}", source.role, source.path);
     let made_of = |made: &Made| format!("{} of {}", made.file, sources.iter().map(read).collect::<Vec<_>>().join(", "));
     made.map_or_else(|| role(id), made_of)
@@ -201,6 +217,7 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
     let kind = kind_of(&**session, &asked, (script.as_ref(), &halt)).await?;
     let wires = wires_of(&kind.about, (&asked.inputs, &asked.lines)).map_err(refusal)?;
     let sources: Vec<Source> = asked.inputs.iter().map(source).collect();
+    let decoder = kept::decoder((asked.decoder.id().unwrap_or_default(), asked.params.as_ref()), asked.decoder.as_made());
     let made = asked.decoder.made();
     let id = next_id(decoders, session).await?;
     let recipe = Recipe {
@@ -210,8 +227,9 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
         name: name(id, made.as_ref(), &sources),
         wires: wires.clone(),
     };
+    let kept = kept::form((id, decoder), &kind, (&asked.inputs, &wires));
     try_out(decoders, &**session, recipe.clone()).await?;
-    let again = made.as_ref().and_then(|made| change(&locked(&decoders.attached), session, (made, &sources)));
+    let again = made.as_ref().and_then(|made| change(&mut locked(&decoders.attached), session, (made, &sources)));
     if let Some(attachment) = again {
         session.note(ChangeKind::Sources);
         return Ok(Attached { attachment, job: None });
@@ -221,9 +239,7 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
     if !decoders.has_room() {
         return Err(too_many(ATTACHMENTS_MAX));
     }
-    let clock = Arc::clone(session.clock());
-    let counts = Arc::new(Counts::new(Arc::new(move || Nanos::new(clock.now().raw()))));
-    let shared = Arc::new(Shared::new(Arc::clone(&kind), made.as_ref(), (counts, halt)));
+    let shared = shared_of(session, (&kind, made.as_ref()), halt);
     let plan = Plan {
         id,
         recipe,
@@ -232,11 +248,19 @@ pub async fn attach(decoders: &Arc<Decoders>, at: At<'_>, (actor, asked): (Actor
         actor,
         script,
         made,
+        kept,
         shared,
         listed: Arc::downgrade(decoders),
     };
     let (following, first) = first_turn(session, plan).await?;
     begin((decoders, &at), following, first)
+}
+
+/// What the attachment of `kind` in `session`, made from a file or not, and its task share; `halt` ends a script.
+pub(crate) fn shared_of(session: &Arc<dyn SessionHost>, (kind, made): (&Arc<DecoderKind>, Option<&Made>), halt: Halt) -> Arc<Shared> {
+    let clock = Arc::clone(session.clock());
+    let counts = Arc::new(Counts::new(Arc::new(move || Nanos::new(clock.now().raw()))));
+    Arc::new(Shared::new(Arc::clone(kind), made, (counts, halt)))
 }
 
 /// `sources`, once each is known to `session` or among those `live`, and fits its input of `kind`; with where they come from.
@@ -271,10 +295,11 @@ async fn first_turn(session: &Arc<dyn SessionHost>, plan: Plan) -> Reply<(Follow
 
 /// Changes the decoder among `attached` that is made from the file of `made` and reads `sources` in `session` to `made`; its
 /// number, `None` when there is none.
-fn change(attached: &[Entry], session: &Arc<dyn SessionHost>, (made, sources): (&Made, &[Source])) -> Option<AttachmentId> {
-    let is_it = |entry: &&Entry| is_of(entry, session) && entry.sources == sources && entry.shared.is_made_of(&made.file);
-    let entry = attached.iter().find(is_it)?;
+pub(crate) fn change(attached: &mut [Entry], session: &Arc<dyn SessionHost>, (made, sources): (&Made, &[Source])) -> Option<AttachmentId> {
+    let is_it = |entry: &&mut Entry| is_of(entry, session) && entry.sources == sources && entry.shared.is_made_of(&made.file);
+    let entry = attached.iter_mut().find(is_it)?;
     entry.shared.remake(made);
+    entry.kept.decoder = kept::decoder(("", None), Some(made));
     Some(entry.id)
 }
 
@@ -313,12 +338,12 @@ pub async fn attach_to_file(
 
 impl Decoders {
     /// What runs a decoder: another for one that `is_written` as a script or made from a file.
-    fn host_of(&self, is_written: bool) -> &Arc<Host> {
+    pub(crate) fn host_of(&self, is_written: bool) -> &Arc<Host> {
         if is_written { &self.scripts } else { &self.host }
     }
 
     /// Forgets the attachments of sessions that ended; whether one more may be made.
-    fn has_room(&self) -> bool {
+    pub(crate) fn has_room(&self) -> bool {
         let mut attached = locked(&self.attached);
         attached.retain(|entry| entry.session.strong_count() > 0);
         attached.len() < ATTACHMENTS_MAX
@@ -337,7 +362,7 @@ impl Decoders {
     /// changed instead: its number.
     fn list(&self, session: &Arc<dyn SessionHost>, entry: Entry, made: Option<&Made>) -> Option<AttachmentId> {
         let mut attached = locked(&self.attached);
-        let there = made.and_then(|made| change(&attached, session, (made, &entry.sources)));
+        let there = made.and_then(|made| change(&mut attached, session, (made, &entry.sources)));
         if there.is_none() {
             attached.push(entry);
         }
@@ -363,9 +388,57 @@ impl Decoders {
         own.any(|entry| entry.shared.outputs().contains(&run))
     }
 
-    /// Takes the attachment `id`, whose task ends by itself, out of those attached.
-    pub(super) fn forget(&self, id: AttachmentId) {
-        locked(&self.attached).retain(|entry| entry.id != id);
+    /// Takes the attachment `id` of `session`, whose task ends by itself, out of those attached. Two projects may each have one
+    /// of that number.
+    pub(super) fn forget(&self, session: &Weak<dyn SessionHost>, id: AttachmentId) {
+        let is_it = |entry: &Entry| entry.id == id && core::ptr::addr_eq(entry.session.as_ptr(), session.as_ptr());
+        locked(&self.attached).retain(|entry| !is_it(entry));
+    }
+
+    /// Starts the task of `following`, whose entry is listed, on the run `first` when there is one.
+    pub(crate) fn start(
+        &self,
+        session: &Arc<dyn SessionHost>,
+        (following, first): (Following, Option<Turn>),
+        ends: Ends,
+    ) -> std::io::Result<()> {
+        let id = following.plan().id;
+        let started = session.tasks().spawn(TASK, Box::pin(decoding::follow(following, first, ends)));
+        if started.is_err() {
+            self.forget(&Arc::downgrade(session), id);
+        }
+        started
+    }
+}
+
+/// What a task gets of its entry: what tells it to stop, and whom it tells that it ended.
+type Ends = (oneshot::Receiver<()>, oneshot::Sender<Result<(), String>>);
+
+/// The entry of an attachment, and what its task gets of it.
+pub(crate) struct Parts {
+    pub(crate) entry: Entry,
+    pub(crate) ends: Ends,
+}
+
+impl Parts {
+    /// Those of `plan` in `session`; its project does not keep it yet.
+    pub(crate) fn of(session: &Arc<dyn SessionHost>, plan: &Plan) -> Self {
+        let (stop, stopped) = oneshot::channel();
+        let (done, ended) = oneshot::channel();
+        let entry = Entry {
+            id: plan.id,
+            session: Arc::downgrade(session),
+            script: plan.script.as_ref().map(|script| script.id()),
+            name: plan.recipe.name.clone(),
+            sources: plan.sources.clone(),
+            origin: plan.origin,
+            shared: Arc::clone(&plan.shared),
+            kept: plan.kept.clone(),
+            is_kept: false,
+            stop,
+            ended,
+        };
+        Self { entry, ends: (stopped, done) }
     }
 }
 
@@ -381,19 +454,7 @@ fn begin((decoders, at): (&Decoders, &At<'_>), following: Following, first: Opti
     }
     let plan = following.plan();
     let id = plan.id;
-    let (stop, stopped) = oneshot::channel();
-    let (done, ended) = oneshot::channel();
-    let entry = Entry {
-        id,
-        session: Arc::downgrade(session),
-        script: plan.script.as_ref().map(|script| script.id()),
-        name: plan.recipe.name.clone(),
-        sources: plan.sources.clone(),
-        origin: plan.origin,
-        shared: Arc::clone(&plan.shared),
-        stop,
-        ended,
-    };
+    let Parts { entry, ends } = Parts::of(session, plan);
     // listed before the task starts: a script removed meanwhile takes its entry out
     if let Some(attachment) = decoders.list(session, entry, plan.made.as_ref()) {
         if let Some(job) = job {
@@ -406,8 +467,7 @@ fn begin((decoders, at): (&Decoders, &At<'_>), following: Following, first: Opti
         // its text changed before the entry was there to be told
         plan.shared.halt.ask(Why::Changed);
     }
-    if let Err(error) = session.tasks().spawn(TASK, Box::pin(decoding::follow(following, first, (stopped, done)))) {
-        decoders.forget(id);
+    if let Err(error) = decoders.start(session, (following, first), ends) {
         if let Some(job) = job {
             session.work().jobs().end(job, Ended::Failed("no task started"));
         }

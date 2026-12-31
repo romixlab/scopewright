@@ -116,7 +116,7 @@ async fn kept(session: &Arc<Session>, at: &str) -> Result<Option<BusFile>, Strin
 }
 
 /// `error` in words for the person.
-fn why(error: &CallError<SessionError>) -> String {
+pub(super) fn why(error: &CallError<SessionError>) -> String {
     match error {
         CallError::Api(SessionError::NotFound) => "the project has no such file".to_owned(),
         CallError::Api(SessionError::UnknownDecoder) => "it is no DBC file by its name".to_owned(),

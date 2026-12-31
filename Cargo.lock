@@ -8101,6 +8101,7 @@ dependencies = [
  "sw_api_types",
  "sw_capture",
  "sw_decode",
+ "sw_items",
  "sw_jobs",
  "sw_script",
  "sw_script_api",

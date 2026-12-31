@@ -176,10 +176,12 @@ pub(crate) fn open(process: &Process, cx: &CallContext, files: &dyn PageFiles, n
     }
     // As for a project on disk: the first frame that shows it has its results' jobs and its tiles.
     session.opening.store(true, Ordering::Release);
+    let left_out = crate::session::decoders::opened(process, &session, me.id);
     sw_jobs::recipes::resume((&session, me.id));
     layouts::arrange_project(process, &session);
     opening::enter(process, cx, session.id)?;
     opening::replace_empty(process, left, session.id);
+    opening::tell_left_out(process, (me.id, session.id), left_out.as_deref());
     session.opening.store(false, Ordering::Release);
     process.note(ChangeKind::Sessions);
     Ok(session.id)

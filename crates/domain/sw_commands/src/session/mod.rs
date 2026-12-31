@@ -11,6 +11,7 @@ mod can;
 pub(crate) mod can_acts;
 mod can_open;
 mod dbc;
+pub(crate) mod decoders;
 mod delays;
 mod fields;
 mod history;

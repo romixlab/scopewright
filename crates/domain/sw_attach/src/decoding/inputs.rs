@@ -24,6 +24,9 @@ impl Following {
     ///
     /// [Busy] when every job of the session runs.
     pub(crate) fn next_turn(&self, session: &dyn SessionHost) -> Result<Option<Turn>, Busy> {
+        if self.off.is_some() {
+            return Ok(None);
+        }
         let Inputs { captures, runs, sources, .. } = self.inputs(session);
         let known = |run: &RunId| self.decoded.iter().any(|decoded| decoded.input == *run);
         for run in runs.into_iter().filter(|run| !known(run)) {
@@ -43,7 +46,11 @@ impl Following {
         let Inputs { captures, runs, gone, .. } = self.inputs(session);
         let stores = session.store();
         let moved = core::mem::replace(&mut self.stores, stores) != stores;
-        let is_old = |old: &mut Decoded| moved || !runs.contains(&old.input) || has_more(&captures, old);
+        let is_off = self.off.is_some();
+        // of one that is off nothing makes again what goes now
+        let is_changed = |old: &Decoded| !is_off && (moved || has_more(&captures, old));
+        let is_there = |old: &Decoded| runs.contains(&old.input) || (is_off && moved);
+        let is_old = |old: &mut Decoded| !is_there(old) || is_changed(old);
         let old: Vec<Decoded> = self.decoded.extract_if(.., is_old).collect();
         if !old.is_empty() {
             // a decoder that reads them stops first
@@ -71,7 +78,7 @@ impl Following {
             }
             (None, true) => {
                 self.is_orphan = false;
-                self.untold = None;
+                self.untold.clone_from(&self.off);
                 self.forget_jobs(session);
             }
             (Some(_), true) | (None, false) => {}

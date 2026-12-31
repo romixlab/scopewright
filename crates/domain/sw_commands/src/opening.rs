@@ -159,17 +159,20 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
     let found = session_for((process, cx), &folders, (&file, references_in.as_deref()));
     let (id, fresh) = found.inspect_err(|e| process.note_newer(me.kind, e))?;
     let session = process.with_sessions(|sessions| sessions.get(id).cloned());
+    let mut left_out = None;
     // Before the caller's focus moves: the first frame that shows the project has its results' jobs and its tiles.
     if let Some(session) = session.as_ref().filter(|_| fresh) {
         session.opening.store(true, Ordering::Release);
         // the first: what follows is computed and shown by them
         sw_data_commands::settings::follow(process, &**session);
         sw_scripts::opened(process, session);
+        left_out = crate::session::decoders::opened(process, session, me.id);
         sw_jobs::recipes::resume((session, me.id));
         sw_layout_commands::layouts::arrange_project(process, session);
     }
     enter(process, cx, id)?;
     replace_empty(process, left, id);
+    tell_left_out(process, (me.id, id), left_out.as_deref());
     note_opened((process, cx), &folders, &file);
     if let Some(session) = session {
         // Until here one laid out in its own window would leave the main one on the empty session.
@@ -177,6 +180,16 @@ pub(crate) fn open(process: &Process, cx: &CallContext, path: &str) -> Reply<Ses
         crate::compare::opened(process, cx, &folders, &session)?;
     }
     Ok(id)
+}
+
+/// Shows the person `words` of the decoders that the project of a session keeps and that are not attached, if any.
+pub(crate) fn tell_left_out(process: &Process, of: (sw_api_types::ActorId, SessionId), words: Option<&str>) {
+    if let Some(words) = words
+        && let Err(error) = crate::notify::tell(process, of, words)
+    {
+        // the log has the words
+        crate::marks::project_failed("told of the decoders left out", &error);
+    }
 }
 
 /// Has `session.recent` list the project `file` that the person of `cx` opened; what an agent or a script opens is not theirs.

@@ -4,9 +4,9 @@
 //! The runs of a decoder's outputs lie on no tape. Those of one that is attached are the runs it says it wrote ([Link]); those
 //! that a saved project brought along show on the timeline, under the name their decoder had then.
 
-use crate::attached::ROLE;
 use crate::decoding::Shared;
 use crate::host::SessionHost;
+use crate::kept;
 use core::fmt;
 use std::collections::BTreeSet;
 use std::sync::Arc;
@@ -113,6 +113,22 @@ pub(crate) fn origin_of(
     Ok(Origin::Recorded)
 }
 
+/// As [origin_of], for a decoder that comes back with its project: a decoder it read that is not there any more is gone, not a
+/// device that may be connected.
+///
+/// # Errors
+///
+/// [ChainError] when it cannot read them.
+pub(crate) fn origin_again((links, captures): (&[Link], &Captures), own: &str, sources: &[Source]) -> Result<Origin, ChainError> {
+    let origin = origin_of((links, captures), own, (sources, &[]))?;
+    let is_decoder = sources.iter().any(|source| kept::number(&source.role).is_some());
+    Ok(if origin == Origin::Recorded && is_decoder {
+        Origin::Attached
+    } else {
+        origin
+    })
+}
+
 /// Whether a decoder with the role `own` can read `sources`; `read_by` gives what the attached decoder of a role reads.
 fn check<'s>(own: &str, sources: &'s [Source], read_by: impl Fn(&str) -> Option<&'s [Source]>) -> Result<(), ChainError> {
     let mut roles: BTreeSet<&str> = sources.iter().map(|source| source.role.as_str()).collect();
@@ -192,13 +208,17 @@ pub(crate) fn saved(captures: &Captures) -> Vec<(RunId, Source)> {
     found
 }
 
-/// The largest number among the decoders whose outputs show in `session`; 0 without one. A new one gets a larger, so its
-/// outputs are not taken for those.
+/// The largest number among the decoders whose outputs show in `session` and those its project keeps or has them read; 0 without
+/// one. A new one gets a larger, so its outputs are not taken for those.
 pub(crate) fn number_max(session: &dyn SessionHost) -> u32 {
     let captures = session.tapes().captures().clone();
-    let numbers = saved(&captures)
-        .into_iter()
-        .filter_map(|(_, source)| source.role.strip_prefix(ROLE)?.parse::<u32>().ok());
+    let kept = session.tapes().decoders_kept().decoders;
+    let read = kept
+        .values()
+        .flat_map(|(_, one)| one.sources.iter())
+        .filter_map(|source| kept::number(&source.role));
+    let shown = saved(&captures).into_iter().filter_map(|(_, source)| kept::number(&source.role));
+    let numbers = shown.chain(read).chain(kept.keys().copied());
     numbers.filter(|number| *number <= SAVED_NUMBER_MAX).max().unwrap_or(0)
 }
 

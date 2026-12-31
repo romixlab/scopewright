@@ -41,29 +41,31 @@ pub(super) async fn file(session: &Arc<Session>, path: &DataPathOwned) -> Reply<
 ///
 /// [SessionError::NotFound] when there is none; an invalid argument when it is longer than `max` or no file.
 pub(super) async fn read(session: &Arc<Session>, path: &DataPathOwned, (max, too_long): LengthMax) -> Reply<Vec<u8>> {
+    let (held, path) = (Arc::clone(session), path.clone());
+    blocking(&*Arc::clone(&session.tasks), TASK, move || read_now(&held, &path, (max, too_long))).await?
+}
+
+/// As [read], on the caller's thread.
+fn read_now(session: &Session, path: &DataPathOwned, (max, too_long): LengthMax) -> Reply<Vec<u8>> {
     let store = Arc::clone(session.tapes().captures().store());
-    let path = path.clone();
-    let work = move || {
-        let blob = sw_data::files::find(&store, path.0.as_str()).map_err(|error| match error {
-            DataError::Path { why: PathError::NothingThere } => CallError::Api(SessionError::NotFound),
-            other => invalid(0, &other.to_string()),
-        })?;
-        if blob.len > max.get() {
-            return Err(invalid(0, too_long));
+    let blob = sw_data::files::find(&store, path.0.as_str()).map_err(|error| match error {
+        DataError::Path { why: PathError::NothingThere } => CallError::Api(SessionError::NotFound),
+        other => invalid(0, &other.to_string()),
+    })?;
+    if blob.len > max.get() {
+        return Err(invalid(0, too_long));
+    }
+    let mut bytes = Vec::new();
+    while (bytes.len() as u64) < blob.len {
+        let part = store
+            .blob_at(&blob, Bytes::new(bytes.len() as u64))
+            .map_err(|error| Error::internal(error.to_string()))?;
+        if part.is_empty() {
+            return Err(Error::internal("the file ends before its length").into());
         }
-        let mut bytes = Vec::new();
-        while (bytes.len() as u64) < blob.len {
-            let part = store
-                .blob_at(&blob, Bytes::new(bytes.len() as u64))
-                .map_err(|error| Error::internal(error.to_string()))?;
-            if part.is_empty() {
-                return Err(Error::internal("the file ends before its length").into());
-            }
-            bytes.extend(part);
-        }
-        Ok(bytes)
-    };
-    blocking(&*Arc::clone(&session.tasks), TASK, work).await?
+        bytes.extend(part);
+    }
+    Ok(bytes)
 }
 
 /// The decoder that the DBC file `path` of the project `session` has open makes, each of `lanes` on a track of its own. The
@@ -72,24 +74,27 @@ pub(super) async fn read(session: &Arc<Session>, path: &DataPathOwned, (max, too
 /// # Errors
 ///
 /// As [file] and [decoder].
-pub(super) async fn made(session: &Arc<Session>, path: &DataPathOwned, mut lanes: Vec<String>) -> Reply<Made> {
-    let bytes = file(session, path).await?;
-    let path = path.clone();
-    let make = move || {
-        // the same lanes in another order make the same decoder
-        lanes.sort_unstable();
-        lanes.dedup();
-        let mut hasher = DefaultHasher::new();
-        (path.0.as_str(), &bytes, &lanes).hash(&mut hasher);
-        let lanes: Vec<&str> = lanes.iter().map(String::as_str).collect();
-        let kind = Arc::new(decoder(&path, &bytes, &lanes)?);
-        Ok(Made {
-            file: path.0.as_str().to_owned(),
-            kind,
-            digest: hasher.finish().to_ne_bytes(),
-        })
-    };
-    blocking(&*Arc::clone(&session.tasks), TASK, make).await?
+pub(super) async fn made(session: &Arc<Session>, path: &DataPathOwned, lanes: Vec<String>) -> Reply<Made> {
+    let (held, path) = (Arc::clone(session), path.clone());
+    blocking(&*Arc::clone(&session.tasks), TASK, move || made_now(&held, &path, lanes)).await?
+}
+
+/// As [made], on the caller's thread: not one that serves calls.
+pub(super) fn made_now(session: &Session, path: &DataPathOwned, mut lanes: Vec<String>) -> Reply<Made> {
+    let bytes = read_now(session, path, DBC_MAX)?;
+    // the same lanes in another order make the same decoder
+    lanes.sort_unstable();
+    lanes.dedup();
+    let mut hasher = DefaultHasher::new();
+    (path.0.as_str(), &bytes, &lanes).hash(&mut hasher);
+    let named: Vec<&str> = lanes.iter().map(String::as_str).collect();
+    let kind = Arc::new(decoder(path, &bytes, &named)?);
+    Ok(Made {
+        file: path.0.as_str().to_owned(),
+        lanes,
+        kind,
+        digest: hasher.finish().to_ne_bytes(),
+    })
 }
 
 /// The decoder that the file `path` with `bytes` makes, each of `lanes` on a track of its own.

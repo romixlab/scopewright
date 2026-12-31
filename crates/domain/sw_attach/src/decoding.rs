@@ -12,6 +12,7 @@ mod added;
 mod changed;
 mod inputs;
 mod shared;
+mod taken_over;
 
 use self::added::counting;
 use self::changed::{Next, take_text};
@@ -25,6 +26,7 @@ use std::sync::{Arc, Weak};
 use sw_api_types::{ActorId, RunId, SessionTime};
 use sw_capture::{Captures, TrackId};
 use sw_decode::{DecodeError, Halt, Pass, Recipe, Source, Stepped, Why};
+use sw_items::attached_decoder::AttachedDecoderOwned;
 use sw_jobs::{Busy, Ended, Stop};
 use sw_session_api::{AttachmentId, ChangeKind, JOB_PHASE_MAX, JobId};
 use sw_session_host::calls::cut;
@@ -57,6 +59,8 @@ pub(super) struct Plan {
     pub(super) script: Option<Arc<Script>>,
     /// The decoder as it was attached first, when it is made from a file.
     pub(super) made: Option<Made>,
+    /// It as its project keeps it.
+    pub(super) kept: AttachedDecoderOwned,
     pub(super) shared: Arc<Shared>,
     /// The list it stands on.
     pub(super) listed: Weak<Decoders>,
@@ -85,6 +89,10 @@ struct Decoded {
     output: Option<RunId>,
     /// The items read; `None` for a run the decoder failed on, which it does not try again.
     read: Option<Count<Item, u64>>,
+    /// Its output came with the project: it goes once a new pass over the run came to its end.
+    is_saved: bool,
+    /// Its pass came to its end.
+    is_whole: bool,
 }
 
 /// How the decoding of a run ended.
@@ -120,6 +128,12 @@ pub(super) struct Following {
     may_have_left: bool,
     /// The decoder it reads from is gone, which was told.
     is_orphan: bool,
+    /// Why it decodes nothing, while its decoder does not run in this app or its script was not run yet.
+    off: Option<String>,
+    /// The project opens: the first text of its script made what is saved.
+    is_opening: bool,
+    /// No tape held its source as the project opened, which was told.
+    is_waiting: bool,
 }
 
 impl Following {
@@ -135,6 +149,9 @@ impl Following {
             untold: None,
             unsettled: Vec::new(),
             is_orphan: false,
+            off: None,
+            is_opening: false,
+            is_waiting: false,
         }
     }
 
@@ -154,13 +171,16 @@ impl Following {
             tracks: turn.tracks.clone(),
             output: None,
             read: None,
+            is_saved: false,
+            is_whole: false,
         };
+        self.end_waiting();
         self.plan.shared.halt.take(Why::Stopped);
         let (how, pass) = match self.begin(&turn).await {
             Ok(pass) => {
                 decoded.output = Some(pass.run());
                 self.publish(decoded.output);
-                self.replace(&turn).await;
+                self.replace(&turn, false).await;
                 self.steps((&turn, pass), &mut decoded, stopped).await
             }
             Err(how) => (how, None),
@@ -171,6 +191,8 @@ impl Following {
         }
         let how = self.end((&turn, how), pass, &mut decoded, stopped).await;
         if matches!(how, How::Done) {
+            decoded.is_whole = true;
+            self.replace(&turn, true).await;
             self.drop_left(&turn, &decoded).await;
         } else if matches!(how, How::Withdrawn) {
             // it decodes again what the one before makes anew: nobody ended this
@@ -415,7 +437,8 @@ async fn decode_all(mut following: Following, mut turn: Option<Turn>, stopped: &
             }
             following.forget_jobs(&*session);
             following.is_orphan = false;
-            rests = matches!(next, Next::Rests);
+            // one that is off still looks whether its runs are there
+            rests = matches!(next, Next::Rests) && following.off.is_none();
             session.note(ChangeKind::Sources);
         }
         following.tell(&*session);

@@ -4,8 +4,9 @@
 //! A project may come from anyone: what does not read, names a file outside the project or is over a limit is left out with a
 //! reason, and stays in the project as it is.
 
-use crate::item::item;
+use crate::item::{item, put_payload};
 use crate::items::{Editor, ItemError, edit_call};
+use crate::tape_error::TapeError;
 use crate::tapes::Tapes;
 use std::collections::BTreeMap;
 use sw_api_types::eventfull_core::{DeleteItem, EntryRef, ItemEditOwned, ProjectState, TypedItemOwned};
@@ -93,6 +94,23 @@ impl Tapes {
         .map(Some)
     }
 
+    /// Keeps `decoders` as the app's own entries, for those it attached by itself: nobody's undo takes them back.
+    ///
+    /// # Errors
+    ///
+    /// Whatever the store refuses an entry for.
+    pub fn keep_decoders_as_app(&self, decoders: &[AttachedDecoderOwned]) -> Result<(), TapeError> {
+        let had = self.decoders_kept().decoders;
+        for one in decoders {
+            let (id, kept) = had.get(&one.number).map(|(id, kept)| (*id, kept)).unzip();
+            if kept != Some(one) {
+                let value = one.to_ww_bytes_owned().map_err(TapeError::Encode)?;
+                put_payload(self.captures(), id, typed(value))?;
+            }
+        }
+        Ok(())
+    }
+
     /// Keeps the decoder of `number` no longer.
     ///
     /// # Errors
@@ -109,7 +127,11 @@ impl Tapes {
 
 fn payload(decoder: &AttachedDecoderOwned) -> Result<TypedItemOwned, ItemError> {
     let value = decoder.to_ww_bytes_owned().map_err(ItemError::Encode)?;
-    Ok(TypedItemOwned { ty: sw_items::type_ref_owned(ATTACHED_DECODER_PATH), value })
+    Ok(typed(value))
+}
+
+fn typed(value: Vec<u8>) -> TypedItemOwned {
+    TypedItemOwned { ty: sw_items::type_ref_owned(ATTACHED_DECODER_PATH), value }
 }
 
 fn is_kept(payload: &TypedItemOwned) -> bool {

@@ -1,6 +1,6 @@
 //! `session.sources`: the sources the caller's session reads, and the decoders attached to them.
 
-use super::{Reply, SessionArea};
+use super::{Reply, SessionArea, decoders};
 use crate::process::Process;
 use crate::state::Session;
 use crate::working::{PROJECT_CLOSED, within};
@@ -59,6 +59,22 @@ pub(super) async fn attach_in(
         closed: &|| (session.key() != *key).then_some(PROJECT_CLOSED),
     };
     within(&of, sw_attach::attach(&process.decoders, at, (actor, asked))).await
+}
+
+/// As [attach_in], and has the project keep the decoder as an edit of the caller (DEC-12). One it cannot keep is detached again.
+pub(super) async fn attach_kept(
+    process: &Arc<Process>,
+    cx: &CallContext,
+    decoder: (Decoded, Option<DecoderParamsOwned>),
+    inputs: (Vec<SourceRefOwned>, Vec<LineWireOwned>),
+) -> Reply<Attached> {
+    let attached = attach_in(process, cx, decoder, inputs).await?;
+    let session = process.session(cx)?;
+    if let Err(refused) = decoders::keep(process, cx, (&session, attached.attachment)) {
+        sw_attach::detach(&process.decoders, &host_of(&session), attached.attachment).await?;
+        return Err(refused);
+    }
+    Ok(attached)
 }
 
 /// The name of the work that reads which sources the tapes hold.
@@ -125,7 +141,7 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
         inputs: MaxLen<Vec<SourceRefOwned>, 8>,
         params: DecoderParamsOwned,
     ) -> Reply<Attached> {
-        attach_in(self.area.process, cx, (Decoded::Named(decoder), Some(params)), (inputs.into_inner(), Vec::new())).await
+        attach_kept(self.area.process, cx, (Decoded::Named(decoder), Some(params)), (inputs.into_inner(), Vec::new())).await
     }
 
     async fn attach_lines(
@@ -140,7 +156,7 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
         if sources.is_empty() {
             return Err(invalid(1, "name a channel for each line of the decoder"));
         }
-        attach_in(self.area.process, cx, (Decoded::Named(decoder), Some(params)), (sources, lines)).await
+        attach_kept(self.area.process, cx, (Decoded::Named(decoder), Some(params)), (sources, lines)).await
     }
 
     async fn decoder_rate(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<DecodeRate> {
@@ -154,6 +170,12 @@ impl sw_session_api::sources::Sources for SourcesLevel<'_> {
     }
 
     async fn detach_decoder(&self, cx: &CallContext, attachment: AttachmentId) -> Reply<()> {
-        sw_attach::detach(&self.area.process.decoders, &host_of(&self.area.session(cx)?), attachment).await
+        let session = self.area.session(cx)?;
+        let was_kept = decoders::forget(&session, cx, attachment)?;
+        match sw_attach::detach(&self.area.process.decoders, &host_of(&session), attachment).await {
+            // one the project kept that could not be attached
+            Err(CallError::Api(SessionError::UnknownJob)) if was_kept => Ok(()),
+            detached => detached,
+        }
     }
 }

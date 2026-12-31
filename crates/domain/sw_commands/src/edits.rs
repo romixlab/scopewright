@@ -88,7 +88,7 @@ pub(crate) fn lookup(error: &ItemError) -> Option<LookupError> {
 }
 
 /// The answer to an edit refused for `error`, for an area that has no variant for it, naming its argument of `args`.
-fn answer<E>(error: &ItemError, args: Args) -> CallError<E> {
+pub(crate) fn answer<E>(error: &ItemError, args: Args) -> CallError<E> {
     let reason = error.to_string();
     match error {
         ItemError::Argument(ArgumentError::NameTooLong) => invalid(args.text, &reason),
