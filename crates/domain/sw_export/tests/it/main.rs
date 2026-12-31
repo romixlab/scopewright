@@ -10,6 +10,7 @@ mod datasets;
 mod frames;
 mod items;
 mod levels;
+mod mcap;
 mod previews;
 mod series;
 

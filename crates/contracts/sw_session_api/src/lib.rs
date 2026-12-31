@@ -442,6 +442,8 @@ pub enum FileTimeSource {
     Packets,
     /// The times a CAN log gives its frames (CAN-8).
     CanLog,
+    /// The times the messages of an MCAP file have (FILE-28).
+    Mcap,
 }
 
 /// When a sound file says it was made, on the session's clock, and what says so (FILE-4).

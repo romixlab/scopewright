@@ -14,6 +14,8 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `sw.record` in Python waits for the app and never loses a value in silence; `sw.live` drops and counts (SCR-3).
 - Python logs structs, arrays, lines and its own logging as tracks, and connects again when the app is back (SCR-3).
 - `session.now` tells the session's time (SCR-3).
+- Tracks with a time export as MCAP, which Foxglove, Rerun and ROS 2 tools open (FILE-27).
+- MCAP files open on the timeline: numbers, states, log lines and CAN frames, a group for each topic (FILE-28).
 - Module programs signed by Scopewright are allowed without a question; the page Module programs turns them off (DATA-23).
 - `just module-sign PROGRAM` signs a module program with the release key (DATA-23).
 - A right click on an entry of the Data page offers everything that can be done with it (DATA-1).

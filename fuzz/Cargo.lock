@@ -622,6 +622,37 @@ dependencies = [
 ]
 
 [[package]]
+name = "eventfull_export_api"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#20374e6c8cf681ba4c58b5354d666bf6fb0694d2"
+dependencies = [
+ "eventfull_feed_api",
+ "eventfull_module_api",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_api",
+ "ww_version",
+]
+
+[[package]]
+name = "eventfull_export_module"
+version = "0.132.0"
+source = "git+https://github.com/vhrdtech/eventfull#20374e6c8cf681ba4c58b5354d666bf6fb0694d2"
+dependencies = [
+ "eventfull_export_api",
+ "eventfull_feed",
+ "eventfull_feed_api",
+ "eventfull_module_api",
+ "eventfull_module_kit",
+ "eventfull_time",
+ "exact_units",
+ "shrink_wrap",
+ "wire_weaver",
+ "ww_api",
+ "ww_tape",
+]
+
+[[package]]
 name = "eventfull_feed"
 version = "0.132.0"
 source = "git+https://github.com/vhrdtech/eventfull#20374e6c8cf681ba4c58b5354d666bf6fb0694d2"
@@ -1356,6 +1387,9 @@ name = "lz4_flex"
 version = "0.14.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ecbdfe44b1bd960b68170b417450a628c43f7cf56bb3c5317e61cb230ee7f226"
+dependencies = [
+ "twox-hash",
+]
 
 [[package]]
 name = "mach2"
@@ -1738,6 +1772,12 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "cf54715a573b99ac80df0bc206da022bcd442c974952c7b9720069370852e21f"
 
 [[package]]
+name = "ruzstd"
+version = "0.9.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "69e4ce4a039f42bf25920b95667e4d789e98749ab11bbb8d2c2936f788421bb5"
+
+[[package]]
 name = "schemars"
 version = "1.2.3"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -1792,6 +1832,7 @@ dependencies = [
  "sw_link",
  "sw_log",
  "sw_logic",
+ "sw_mcap",
  "sw_net",
  "sw_net_items",
  "sw_ogg",
@@ -2527,6 +2568,29 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_mcap"
+version = "0.37.0-beta.2"
+dependencies = [
+ "crc32fast",
+ "eventfull_export_module",
+ "eventfull_reader_module",
+ "eventfull_time",
+ "lz4_flex",
+ "ruzstd",
+ "serde_json",
+ "sw_api_types",
+ "sw_can",
+ "sw_can_items",
+ "sw_dbc",
+ "sw_items",
+ "sw_pcap",
+ "ww_api",
+ "ww_can_bus",
+ "ww_si",
+ "ww_tape",
+]
+
+[[package]]
 name = "sw_net"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -3191,6 +3255,12 @@ dependencies = [
  "sha1",
  "thiserror",
 ]
+
+[[package]]
+name = "twox-hash"
+version = "2.1.5"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "86a801b3cea342a06d468c8710662aa29e5e05e4f5c0d62f00bbb7f2ad7941c2"
 
 [[package]]
 name = "typeid"

@@ -90,6 +90,9 @@ pub enum FileDate {
     /// The times a CAN log gives its frames (CAN-8).
     #[since = "w1.25"]
     CanLog,
+    /// The times the messages of an MCAP file have (FILE-28).
+    #[since = "w1.25"]
+    Mcap,
 }
 
 /// The first time taken as a date, 1981-01-01 00:00 UTC, in nanoseconds since the Unix epoch (FILE-13). A device

@@ -9,7 +9,7 @@ code:
   - crates/domain/sw_export/src/origin.rs
 tests:
   - crates/domain/sw_export/tests/it/arrow.rs
-related: [FILE-15, FILE-16, FILE-17, SCR-11]
+related: [FILE-15, FILE-16, FILE-17, FILE-27, SCR-11]
 ---
 
 An Arrow IPC file, not compressed, so a program maps it into memory. The format is CORE-244 of eventfull; the columns are

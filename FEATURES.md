@@ -370,6 +370,8 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [FILE-24 Give back the space of files taken off the timeline](features/file/FILE-24-free-space.md): The Storage page and a command say what files taken off the timeline still take, and delete them for good.
 - 🧪 [FILE-25 Raw IQ and SigMF export](features/file/FILE-25-raw-iq-sigmf-export.md): Recorded samples, real or complex, are written as they are stored to a raw file or to SigMF, for radio tools.
 - 🧪 [FILE-26 Importers in one list](features/file/FILE-26-importers-in-one-list.md): One list of importers, the app's own and those of modules, makes File, Import, the dialogs' filters, the drops and the API.
+- 🧪 [FILE-27 Export as MCAP](features/file/FILE-27-export-as-mcap.md): Rows, samples, CAN frames, levels and log lines are written as an MCAP file that Foxglove, Rerun and ROS 2 tools open.
+- 🧪 [FILE-28 MCAP files read](features/file/FILE-28-mcap-files.md): An MCAP file of Foxglove, ROS 2 or Rerun opens on the timeline with a group of tracks for each topic.
 
 ## Data of a project (`DATA`)
 

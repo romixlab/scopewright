@@ -74,6 +74,7 @@ mod logic;
 mod looks;
 mod made;
 mod marks;
+mod mcap_files;
 mod memory;
 mod moved;
 mod moves;
