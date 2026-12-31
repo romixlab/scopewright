@@ -118,7 +118,7 @@ pub const TOPICS: &[Topic] = &[
     },
     Topic {
         name: "cameras",
-        about: "read when a camera's frames came, step from frame to frame, open its view, ask to see the frames",
+        about: "record a camera, read when its frames came, step from frame to frame, open its view, ask to see the frames",
         text: include_str!("../guide/cameras.md"),
     },
     Topic {

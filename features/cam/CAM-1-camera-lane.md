@@ -13,9 +13,13 @@ tests:
   - crates/domain/sw_camera/src/frames.rs
   - crates/tests/sw_commands_tests/tests/it/camera.rs
   - crates/product/scopewright/tests/it/camera.rs
-related: [CAM-2, CAM-3, NET-6, AI-33]
+related: [CAM-2, CAM-3, CAM-4, NET-6, AI-33]
 agents:
-  inside: no camera records yet, so there is no track of one to work on
+  area: read
+  can: Tell which frame of a recorded camera is at a time, and go from frame to frame over gaps.
+  reach: [camera.frame, camera.step, camera.jump]
+  lacks: What the frames show is not decoded yet.
+  words: [video, webcam, frame, picture]
 ---
 
 A camera is a track of video packets, one packet a frame, as eventfull stores them. Nothing is decoded to draw its lane.
@@ -27,4 +31,4 @@ A camera is a track of video packets, one packet a frame, as eventfull stores th
 - Done: `camera.step` moves the playhead a frame on or back, from a gap to the frame at that end. `camera.jump` moves it to
   the start of the frame it stands in.
 - Done: "Camera view..." in the menu of the lane sends `camera.view`, which opens the Camera view (CAM-2).
-- Open: small pictures on the lane, which need a decoder. Recording a camera.
+- Open: small pictures on the lane, which need a decoder.

@@ -8,6 +8,11 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
+- A camera on Linux records beside the signals from the Record panel, its frames untouched, with times and losses (CAM-4).
+- The Record panel previews a camera, sets its size, rate and exposure, and tells its size an hour (CAM-4).
+- An agent or a script that opens a camera asks the person each time, whatever the rules allow (CAM-4).
+- The bottom bar names each open camera and closes it (CAM-4).
+- A full disk stops a camera before the signals (CAM-4).
 - The Robot view draws a robot in the pose of the playhead, with ages, clock error and missing joints (FILE-32).
 - The Robot view binds joints: pick a track or drag a field, then unit, ratio, direction, zero (FILE-32).
 - File, Import, Robot or mesh… and drops take in URDF, SDF, MJCF and mesh files after a look (FILE-32).

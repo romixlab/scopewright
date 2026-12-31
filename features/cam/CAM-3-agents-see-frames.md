@@ -14,9 +14,12 @@ code:
 tests:
   - crates/tests/sw_commands_tests/tests/it/camera.rs
   - crates/product/scopewright/tests/it/camera.rs
-related: [CAM-1, CAM-2, AI-33, AI-34, PLAT-82]
+related: [CAM-1, CAM-2, CAM-4, AI-33, AI-34, PLAT-82]
 agents:
-  inside: no camera records yet, so there is no track of one to work on
+  area: agents
+  can: Ask the person once for each project to see the frames of its cameras.
+  reach: [camera.see_frames, camera.sees_frames]
+  words: [privacy, camera, permission]
 ---
 
 - Done: `camera.see_frames` asks the person once for each project. The question says that an agent on a cloud model sends what

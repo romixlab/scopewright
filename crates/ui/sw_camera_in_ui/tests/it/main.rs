@@ -3,6 +3,7 @@
 //!
 //! A test clicks with `click_accesskit`: a row may grow between the frames of a pointer's click.
 
+use egui::accesskit::Role;
 use egui::{Ui, vec2};
 use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
@@ -83,6 +84,14 @@ impl Seen {
         self.h.step();
     }
 
+    /// Ticks the camera and clicks Record.
+    fn records(&mut self) {
+        // its device's heading has the same name
+        self.h.get_by_role_and_label(Role::CheckBox, "Fake webcam").click_accesskit();
+        self.click(RECORD);
+        self.until("the bar names it", |h| h.query_by_label("Close Fake webcam").is_some());
+    }
+
     fn opens(&self) -> u32 {
         self.pc.opens().get()
     }
@@ -132,10 +141,7 @@ fn the_bar_closes_an_open_camera() {
 fn a_ticked_camera_records_and_tells_its_size_an_hour() {
     let mut seen = seen(FakeCamera::webcam());
     assert!(says(&seen.h, "size not measured"), "nothing is guessed before it was open");
-    let name = seen.h.query_all_by_label("Fake webcam").next().expect("the camera has a row");
-    name.click_accesskit();
-    seen.click(RECORD);
-    seen.until("the bar names it", |h| h.query_by_label("Close Fake webcam").is_some());
+    seen.records();
     seen.input.release(ID, 60);
     seen.until("the size is measured", |h| says(h, "an hour"));
     let open = seen.bench.commands.open_cameras();
@@ -162,8 +168,7 @@ fn a_camera_in_use_is_off_and_says_who_has_it() {
 #[test]
 fn lost_frames_are_counted_beside_the_camera() {
     let mut seen = seen(FakeCamera::webcam().with_step(3, FakeStep::Lose(Count::new(4))));
-    seen.click("Preview");
-    seen.until("it is open", |h| h.query_by_label("Close Fake webcam").is_some());
+    seen.records();
     seen.input.release(ID, 6);
     seen.until("it says how many", |h| says(h, "4 frames were lost"));
 }
