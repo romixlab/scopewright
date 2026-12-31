@@ -31,10 +31,12 @@ related: [TL-263, TL-265, NET-5, NET-6, CAN-6]
   steps and reads only the fields. The head then says that the filter is a slower one.
 - A field that an item lacks passes no comparison, not even an unequal one.
 - The head counts the matches, with "so far" while items are still judged. A click edits the filter, the cross takes it off.
-- The menu goes to the next and the previous match. "Keep only matches as a new track" makes a lane of packets (NET-7) or a
+- The menu goes to the next and the previous match, and so do Alt+] and Alt+[. An entry without a match to go to says why. "Keep only matches as a new track" makes a lane of packets (NET-7) or a
   filter track (TL-263) where one of them takes the filter, and is off with the reason elsewhere.
 - Each filter is judged on a thread of its own, what the window shows first, in pieces of 4,096 items. It follows a recording and
-  a DBC file that is put in anew. The text is kept with the project and each change is an undo step; the result is never saved.
+  a DBC file that is put in anew. The text is kept with the project; the result is never saved.
+- While a person types, the lane shows each text that rested, and `session.lane_filters.list` tells it. The project keeps the last
+  one once the line loses the keyboard or closes, so all the typing is one undo step.
 - `session.lane_filters` lists, sets and clears the filters, and tells what fields a track offers.
 - `sw_benchmarks filters` times a million CAN frames and a million packets.
 

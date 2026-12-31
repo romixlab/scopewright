@@ -10,7 +10,7 @@ use egui_kittest::Harness;
 use egui_kittest::kittest::{NodeT as _, Queryable as _};
 use std::time::{Duration, Instant};
 use sw_api::Scopewright as _;
-use sw_api::sw_session_api::{Analyses as _, AnalysesByKind, LaneFilters as _, Session as _};
+use sw_api::sw_session_api::{Analyses as _, AnalysesByKind, History as _, LaneFilters as _, Session as _};
 use sw_api_types::{TrackId, TrackRef};
 use wire_weaver::CallContext;
 use ww_api::prelude::MaxLen;
@@ -73,9 +73,54 @@ fn a_filter_is_typed_under_its_lane_and_counted_on_its_head() {
     until(&mut h, "the end of the field", |h| h.query_by_label(FIELD).is_none());
     assert_eq!(texts(&commands), ["udp.port == 53"], "Esc leaves the filter as it is");
 
+    until(&mut h, "the change", |_| commands.keeps_filter(packets.track));
     h.get_by_label(OFF).click();
     until(&mut h, "the end of the filter", |_| texts(&commands).is_empty());
     until(&mut h, "the bare head", |h| h.query_by_label(OFF).is_none());
+}
+
+/// Takes the last change of the session back.
+fn undo(commands: &TestSession) {
+    let served = commands.clone().served();
+    futures_lite::future::block_on(served.session().history().undo(&CallContext::local())).expect("one step");
+}
+
+#[test]
+fn a_filter_typed_with_rests_is_one_step_to_undo() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, commands, [packets, _]) = with_capture(dir.path());
+    set(&commands, packets.track, "tcp");
+    let version = || commands.captures().store().project().version();
+    let before = version();
+    open_field(&mut h, packets);
+    h.get_by_label(FIELD).type_text(" or udp");
+    until(&mut h, "the first rest", |h| h.query_by_label("Filter: 4").is_some());
+    h.get_by_label(FIELD).type_text(" and udp.port == 53");
+    until(&mut h, "the second rest", |h| h.query_by_label("Filter: 2").is_some());
+    assert_eq!(version(), before, "typing changes nothing of the project");
+    h.key_press(Key::Enter);
+    until(&mut h, "the change", |_| version() != before);
+    undo(&commands);
+    until(&mut h, "the filter before", |_| texts(&commands) == ["tcp"]);
+}
+
+#[test]
+fn a_field_that_loses_the_keyboard_keeps_its_filter() {
+    let dir = tempfile::tempdir().expect("a scratch folder");
+    let (mut h, commands, [packets, _]) = with_capture(dir.path());
+    open_field(&mut h, packets);
+    h.get_by_label(FIELD).type_text("udp.port == 53");
+    until(&mut h, "the count", |h| h.query_by_label("Filter: 2").is_some());
+    assert!(!commands.keeps_filter(packets.track), "nothing is kept while the person types");
+    h.ctx.memory_mut(|memory| {
+        if let Some(id) = memory.focused() {
+            memory.surrender_focus(id);
+        }
+    });
+    until(&mut h, "the change", |_| commands.keeps_filter(packets.track));
+    assert!(h.query_by_label(FIELD).is_some(), "the field stays open");
+    undo(&commands);
+    until(&mut h, "the bare lane", |_| texts(&commands).is_empty());
 }
 
 #[test]
@@ -109,6 +154,9 @@ fn a_lane_without_a_filter_offers_its_matches_disabled() {
     until(&mut h, "the count", |h| h.query_by_label("Filter: 2").is_some());
     open_menu(&mut h, packets.track);
     choose_far(&mut h, MATCHES);
+    h.run_steps(2);
+    let is_off = |h: &Harness<'_, State>, label: &str| h.get_by_label(label).accesskit_node().is_disabled();
+    assert!(!is_off(&h, "Next match") || !is_off(&h, "Previous match"), "two packets match");
     until(&mut h, "what a track of the matches takes", |h| {
         !h.get_by_label("Keep only matches as a new track").accesskit_node().is_disabled()
     });

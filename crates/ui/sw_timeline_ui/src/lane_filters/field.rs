@@ -1,14 +1,15 @@
 //! The field of a lane's filter (TL-380), under the lane's head. The lane follows what is typed after a short rest; a text that is
-//! no filter leaves the last one that was. Enter closes the field, and so does Esc.
+//! no filter leaves the last one that was. The session keeps the text once the field loses the keyboard or closes, so typing is one
+//! step to undo. Enter closes the field, and so does Esc.
 
-use super::calls::Call;
+use super::calls::{Call, Change};
 use super::known::Answer;
 use egui::{Area, Context, Frame, Order, Pos2, Rect, ScrollArea, Ui};
 use std::time::Duration;
-use sw_api_types::TrackId;
 use sw_capture::eventfull_store::LaneTrack;
 use sw_commands::Commands;
 use sw_filter_ui::{Asking, FilterLine, Name};
+use sw_lane_filter::TriedFilter;
 use ve_theme::{Tip, Tone, UiExt as _};
 use ww_api::prelude::MaxLen;
 
@@ -28,18 +29,19 @@ pub(super) struct Field {
     line: FilterLine,
     /// The text of the last frame.
     was: String,
-    /// The text the lane has, or was asked to take; empty for none.
-    sent: String,
-    /// When the text last changed, on egui's clock; `None` once the lane was asked to take it.
+    /// The text the lane shows; empty for none.
+    shown: String,
+    /// Has the lane show it, from the first key until the session is asked to keep it.
+    tried: Option<TriedFilter>,
+    /// When the text last changed, on egui's clock; `None` once the lane shows it.
     typed_at: Option<Duration>,
     /// Why the session refused the text.
     refused: Option<String>,
 }
 
 /// What a frame of the field asks for.
-#[derive(Default)]
 pub(super) struct Asks {
-    pub(super) call: Option<Call>,
+    pub(super) change: Option<Change>,
     pub(super) is_over: bool,
 }
 
@@ -56,7 +58,8 @@ impl Field {
             lane,
             line: FilterLine::new(text.clone(), true),
             was: text.clone(),
-            sent: text,
+            shown: text,
+            tried: None,
             typed_at: None,
             refused: None,
         }
@@ -65,6 +68,8 @@ impl Field {
     /// Says `why` the session did not take the text.
     pub(super) fn refuse(&mut self, why: String) {
         self.refused = Some(why);
+        // the same text again is asked for again
+        self.shown.clear();
     }
 
     /// Draws the field at `place`, with what its track offers.
@@ -79,7 +84,18 @@ impl Field {
             });
             frame.inner
         });
-        shown.inner
+        let (is_right, is_entered) = shown.inner;
+        // a click on an example or a name in the field goes on writing
+        let is_left = !self.line.has_keys(ui.ctx()) && !shown.response.contains_pointer();
+        self.follow(ui.ctx(), commands, (is_right, is_entered || is_left));
+        let change = if is_entered && self.was.trim().is_empty() {
+            Some(self.cleared())
+        } else if is_entered || is_left {
+            self.kept()
+        } else {
+            None
+        };
+        Asks { change, is_over: is_entered }
     }
 
     /// Whether the person left with Esc. Call it before the timeline draws, which would clear the selection with it.
@@ -87,7 +103,8 @@ impl Field {
         self.line.leaves(ctx)
     }
 
-    fn contents(&mut self, ui: &mut Ui, commands: &Commands, answer: Option<&Answer>) -> Asks {
+    /// Draws what is in the field; whether the text is a filter or empty, and whether it was entered.
+    fn contents(&mut self, ui: &mut Ui, commands: &Commands, answer: Option<&Answer>) -> (bool, bool) {
         let offered = match answer {
             Some(Ok(offered)) => Some(offered),
             Some(Err(why)) => {
@@ -122,38 +139,44 @@ impl Field {
             self.examples(ui, &offered.fields.examples());
             self.names(ui, names);
         }
-        let is_entered = entered.is_some() && offered.is_some();
-        Asks {
-            call: self.call(ui.ctx(), is_right, is_entered),
-            is_over: is_entered,
-        }
+        (is_right, entered.is_some() && offered.is_some())
     }
 
-    /// What the text asks of the session, once it rested or was entered.
-    fn call(&mut self, ctx: &Context, is_right: bool, is_entered: bool) -> Option<Call> {
+    /// Has the lane show the text once it rested, or at once where the person `is_done` with it. A wrong one leaves what it shows.
+    fn follow(&mut self, ctx: &Context, commands: &Commands, (is_right, is_done): (bool, bool)) {
         let now = Duration::from_secs_f64(ctx.input(|input| input.time).max(0.0));
         if self.line.typed() != self.was {
             self.line.typed().clone_into(&mut self.was);
             self.typed_at = Some(now);
             self.refused = None;
         }
-        if !is_entered {
-            let rested = now.saturating_sub(self.typed_at?);
-            if rested < REST {
-                ctx.request_repaint_after(REST - rested);
-                return None;
-            }
+        let Some(typed_at) = self.typed_at else { return };
+        let rested = now.saturating_sub(typed_at);
+        if rested < REST && !is_done {
+            ctx.request_repaint_after(REST - rested);
+            return;
         }
-        // a text without an end to it yet waits; the lane keeps what it has
-        if !is_right || (self.was.trim().is_empty() && !is_entered) {
-            return None;
+        // an emptied line waits for Enter; the lane keeps what it has
+        if !is_right || self.was.trim().is_empty() {
+            return;
         }
         self.typed_at = None;
-        if self.was == self.sent {
-            return None;
+        if self.was != self.shown {
+            self.tried = Some(commands.try_filter(self.lane.track, self.was.clone()));
+            self.was.clone_into(&mut self.shown);
         }
-        self.was.clone_into(&mut self.sent);
-        call_of(self.lane.track, &self.was)
+    }
+
+    /// The change that keeps what the lane shows since the person began to type: one step to undo for all of it.
+    pub(super) fn kept(&mut self) -> Option<Change> {
+        let tried = self.tried.take()?;
+        let text = MaxLen::new(self.shown.clone()).ok()?;
+        Some(Change { call: Call::Set(self.lane.track, text), tried: Some(tried) })
+    }
+
+    /// The change that takes the filter off; the lane shows what was tried until then.
+    pub(super) fn cleared(&mut self) -> Change {
+        Change { call: Call::Clear(self.lane.track), tried: self.tried.take() }
     }
 
     /// Texts of this lane, each written by a click.
@@ -202,12 +225,4 @@ impl Field {
             self.line.write(text);
         }
     }
-}
-
-/// The command that has the lane of `track` take `text`; `None` for a text longer than the field takes.
-fn call_of(track: TrackId, text: &str) -> Option<Call> {
-    if text.trim().is_empty() {
-        return Some(Call::Clear(track));
-    }
-    MaxLen::new(text.to_owned()).ok().map(|text| Call::Set(track, text))
 }

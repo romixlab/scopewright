@@ -3,8 +3,8 @@
 
 use super::Lane;
 use eventfull_timeline::widget::{FilterState, MatchCount, Timeline};
-use eventfull_view::Direction;
-use std::collections::BTreeSet;
+use eventfull_view::{Direction, ViewState};
+use std::collections::{BTreeMap, BTreeSet};
 use sw_capture::eventfull_store::LaneTrack;
 
 /// The lanes the timeline has a filter on.
@@ -57,13 +57,38 @@ impl Given {
         }
         shown
     }
+
+    /// Why each lane has no match to go to from the cursor of `view`. It may read items: ask it as a menu opens, not with every
+    /// frame.
+    pub(super) fn no_matches(&self, timeline: &mut Timeline, view: &ViewState) -> BTreeMap<LaneTrack, NoMatches> {
+        let mut why = |lane, to| timeline.find_match(view, lane, to).err().map(|why| why.to_string());
+        let lanes = self.0.iter();
+        lanes
+            .map(|lane| {
+                (
+                    *lane,
+                    NoMatches {
+                        next: why(*lane, Direction::Forward),
+                        previous: why(*lane, Direction::Backward),
+                    },
+                )
+            })
+            .collect()
+    }
 }
 
-/// Goes to the match of `lane` next to the cursor.
+/// Why a lane has no match to go to, in words; `None` where there is one.
+#[derive(Debug, Clone, Default, PartialEq, Eq)]
+pub(super) struct NoMatches {
+    pub(super) next: Option<String>,
+    pub(super) previous: Option<String>,
+}
+
+/// Moves the cursor of `view` to the match of `lane` next to it, and brings it into view.
 ///
 /// # Errors
 ///
 /// Why there is none, in words.
-pub(super) fn jump(timeline: &mut Timeline, lane: LaneTrack, to: Direction) -> Result<(), String> {
-    timeline.jump_to_match(lane, to).map_err(|why| why.to_string())
+pub(super) fn jump((timeline, view): (&mut Timeline, &mut ViewState), lane: LaneTrack, to: Direction) -> Result<(), String> {
+    timeline.jump_to_match(view, lane, to).map(drop).map_err(|why| why.to_string())
 }

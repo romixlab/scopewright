@@ -1,6 +1,7 @@
 //! The filter in a lane's menu (TL-380): the entry that opens its field, the matches before and after the cursor, a track of the
 //! matches, and the way to take it off. Every entry shows; one that cannot be used says why.
 
+use super::given::NoMatches;
 use super::known::Known;
 use super::{Lane, Lanes};
 use eventfull_timeline::widget::{LaneAction, LaneActions};
@@ -49,7 +50,7 @@ pub(super) fn on_lanes((known, lanes): (Known, Lanes), commands: Commands, rest:
     Box::new(move |lane| {
         let mut entries = rest.as_ref().map(|rest| rest(lane)).unwrap_or_default();
         let filter = lanes.of(lane);
-        entries.extend(offered(filter.as_ref(), &Offs::of((&known, &commands), lane, filter.as_ref())));
+        entries.extend(offered(filter.as_ref(), &Offs::of((&known, &lanes, &commands), lane, filter.as_ref())));
         entries
     })
 }
@@ -59,24 +60,39 @@ pub(super) fn on_lanes((known, lanes): (Known, Lanes), commands: Commands, rest:
 struct Offs {
     edit: Option<String>,
     keep: Option<String>,
+    jumps: NoMatches,
 }
 
 impl Offs {
-    fn of((known, commands): (&Known, &Commands), lane: LaneTrack, filter: Option<&Lane>) -> Self {
+    fn of((known, lanes, commands): (&Known, &Lanes, &Commands), lane: LaneTrack, filter: Option<&Lane>) -> Self {
+        let (edit, keep) = Self::of_fields((known, lanes, commands), lane, filter);
+        Self { edit, keep, jumps: lanes.no_matches(lane) }
+    }
+
+    /// Why the field does not open, and why no track is made of the matches.
+    fn of_fields(
+        (known, lanes, commands): (&Known, &Lanes, &Commands),
+        lane: LaneTrack,
+        filter: Option<&Lane>,
+    ) -> (Option<String>, Option<String>) {
         if lane.project.is_some() {
-            return Self { edit: Some(COMPARED.to_owned()), keep: Some(COMPARED.to_owned()) };
+            return (Some(COMPARED.to_owned()), Some(COMPARED.to_owned()));
         }
         if sw_chart_tracks::holds_samples(commands.captures().store(), lane.track) {
-            return Self { edit: Some(NotFilterable::Series.to_string()), keep: None };
+            return (Some(NotFilterable::Series.to_string()), None);
+        }
+        // every head asks for its entries with every frame: only a menu that shows them is worth a read
+        if !lanes.is_menu_open() {
+            return (None, Some(READING.to_owned()));
         }
         match (known.of(lane.track), filter) {
             // the field opens at once and waits there
-            (None, _) => Self { edit: None, keep: Some(READING.to_owned()) },
-            (Some(Err(why)), _) => Self { edit: Some(why.to_string()), keep: None },
-            (Some(Ok(_)), None) => Self::default(),
+            (None, _) => (None, Some(READING.to_owned())),
+            (Some(Err(why)), _) => (Some(why.to_string()), None),
+            (Some(Ok(_)), None) => (None, None),
             (Some(Ok(offered)), Some(filter)) => {
                 let keep = commands.filter_as_track(&offered.fields, &filter.state.text);
-                Self { edit: None, keep: keep.err().map(str::to_owned) }
+                (None, keep.err().map(str::to_owned))
             }
         }
     }
@@ -107,8 +123,8 @@ fn offered(filter: Option<&Lane>, offs: &Offs) -> [LaneAction; 5] {
             off: offs.edit.clone(),
             ..LaneAction::default()
         },
-        of_matches(NEXT, "Next match", "Goes to the first match after the cursor", None),
-        of_matches(PREVIOUS, "Previous match", "Goes to the last match before the cursor", None),
+        of_matches(NEXT, "Next match", "Goes to the first match after the cursor", offs.jumps.next.clone()),
+        of_matches(PREVIOUS, "Previous match", "Goes to the last match before the cursor", offs.jumps.previous.clone()),
         of_matches(
             KEEP,
             "Keep only matches as a new track",
@@ -145,11 +161,19 @@ mod tests {
 
     #[test]
     fn a_filter_that_no_track_takes_says_so_at_its_entry_alone() {
-        let offs = Offs { edit: None, keep: Some("why".to_owned()) };
+        let offs = Offs { keep: Some("why".to_owned()), ..Offs::default() };
         let entries = offered(Some(&filter()), &offs);
         let off: Vec<_> = entries.iter().filter_map(|entry| Some((entry.id.as_str(), entry.off.as_deref()?))).collect();
         assert_eq!(off, [(KEEP, "why")]);
         assert!(entries[0].hover.contains("id == 0x123"), "{}", entries[0].hover);
+    }
+
+    #[test]
+    fn a_jump_without_a_match_says_why_on_its_side_alone() {
+        let jumps = NoMatches { next: Some("none after".to_owned()), previous: None };
+        let entries = offered(Some(&filter()), &Offs { jumps, ..Offs::default() });
+        let off: Vec<_> = entries.iter().filter_map(|entry| Some((entry.id.as_str(), entry.off.as_deref()?))).collect();
+        assert_eq!(off, [(NEXT, "none after")]);
     }
 
     #[test]

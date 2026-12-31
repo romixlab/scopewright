@@ -80,7 +80,7 @@ fn told(lane: &Lane) -> String {
         return format!("{text}\nThe lane shows as without a filter: {fault}. A click edits it.");
     }
     if lane.is_refused {
-        return format!("{text}\nThe lane shows as without a filter: it is not drawn as items now. A click edits it.");
+        return format!("{text}\nThe lane shows as without a filter: the way it is drawn now takes none. A click edits it.");
     }
     let Some(result) = &lane.state.result else {
         return format!("{text}\nNothing is judged yet. A click edits it.");

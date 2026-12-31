@@ -7,7 +7,7 @@ use sw_api::sw_session_api::{
     PacketsSettingsOwned,
 };
 use sw_api_types::{TrackId, TrackRef};
-use sw_lane_filter::Keep;
+use sw_lane_filter::{Keep, TriedFilter};
 use sw_panels::Failed;
 use ww_api::prelude::MaxLen;
 
@@ -20,6 +20,19 @@ pub(super) enum Call {
     Clear(TrackId),
     /// `session.analyses.start`: a track of the matches alone.
     Keep(TrackRef, AnalysisSettingsOwned),
+}
+
+/// A change that waits for its turn.
+pub(super) struct Change {
+    pub(super) call: Call,
+    /// What the lane shows until the session made the change.
+    pub(super) tried: Option<TriedFilter>,
+}
+
+impl From<Call> for Change {
+    fn from(call: Call) -> Self {
+        Self { call, tried: None }
+    }
 }
 
 /// Calls `call` on `api` as the person at the window.

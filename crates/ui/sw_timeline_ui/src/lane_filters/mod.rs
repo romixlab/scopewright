@@ -8,18 +8,19 @@ mod field;
 mod given;
 mod known;
 
-use calls::Call;
+use calls::{Call, Change};
 use entries::Asked;
 use eventfull_timeline::widget::{LaneActionChosen, LaneActions, Timeline};
 use eventfull_view::ViewState;
 use field::{Field, Place};
-use given::{Given, Shown};
+use given::{Given, NoMatches, Shown};
 use known::{Known, Reads};
-use std::sync::{Arc, Mutex, PoisonError};
+use std::collections::BTreeMap;
+use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use sw_api_types::TrackId;
 use sw_capture::eventfull_store::LaneTrack;
-use sw_commands::{Commands, Listening, Wake};
-use sw_lane_filter::LaneState;
+use sw_commands::{Commands, Listening, Tick, Wake};
+use sw_lane_filter::{LaneState, TriedFilter};
 use sw_panels::{Api, Started};
 
 /// What a notice of a change not made is headed.
@@ -38,7 +39,19 @@ struct Lane {
 
 /// The filters there are, shared with the menus that the timeline draws.
 #[derive(Debug, Clone, Default)]
-struct Lanes(Arc<Mutex<Vec<Lane>>>);
+struct Lanes(Arc<Mutex<Told>>);
+
+/// What the menus are told.
+#[derive(Debug, Default)]
+struct Told {
+    lanes: Vec<Lane>,
+    /// Why lanes have no match to go to, as the menu opened.
+    no_matches: BTreeMap<LaneTrack, NoMatches>,
+    is_menu_open: bool,
+}
+
+/// What the matches to go to depend on: the cursor, and each filter with whether it is judged to the end.
+type LookedFor = (Option<Tick>, Vec<(TrackId, Arc<str>, bool)>);
 
 impl Lanes {
     /// The filter of `lane`; a compared project's lane has none here.
@@ -46,10 +59,19 @@ impl Lanes {
         if lane.project.is_some() {
             return None;
         }
-        self.all().iter().find(|filter| filter.track == lane.track).cloned()
+        self.told().lanes.iter().find(|filter| filter.track == lane.track).cloned()
     }
 
-    fn all(&self) -> std::sync::MutexGuard<'_, Vec<Lane>> {
+    /// Why `lane` has no match to go to; nothing before that was looked for.
+    fn no_matches(&self, lane: LaneTrack) -> NoMatches {
+        self.told().no_matches.get(&lane).cloned().unwrap_or_default()
+    }
+
+    fn is_menu_open(&self) -> bool {
+        self.told().is_menu_open
+    }
+
+    fn told(&self) -> MutexGuard<'_, Told> {
         self.0.lock().unwrap_or_else(PoisonError::into_inner)
     }
 }
@@ -62,8 +84,12 @@ pub(crate) struct LaneFilters {
     reads: Reads,
     field: Option<Field>,
     /// What waits to be sent.
-    calls: Vec<Call>,
+    changes: Vec<Change>,
     sent: Started<()>,
+    /// What the lane of the change on its way shows until it is made.
+    sent_tried: Option<TriedFilter>,
+    /// What the matches told to the open menu were looked for by; `None` while none is open.
+    looked_for: Option<LookedFor>,
     /// Draws the window again when more was judged.
     _news: Listening,
 }
@@ -77,8 +103,10 @@ impl LaneFilters {
             known: Known::default(),
             reads: Reads::default(),
             field: None,
-            calls: Vec::new(),
+            changes: Vec::new(),
             sent: Started::new(),
+            sent_tried: None,
+            looked_for: None,
             _news: commands.on_filters(wake),
         }
     }
@@ -91,7 +119,7 @@ impl LaneFilters {
     /// Gives `timeline` what was judged so far, and has judged what `view` shows first. Call it before the timeline draws.
     pub(crate) fn follow(&mut self, ctx: &egui::Context, commands: &Commands, (timeline, view): (&mut Timeline, &ViewState)) {
         if self.field.as_mut().is_some_and(|field| field.leaves(ctx)) {
-            self.field = None;
+            self.close();
         }
         let states = commands.lane_filters().into_iter();
         let mut lanes: Vec<Lane> = states.map(|(track, state)| Lane { track, state, is_refused: false }).collect();
@@ -108,12 +136,44 @@ impl LaneFilters {
         {
             commands.filters_look_first(&(shown.start()..shown.end()));
         }
-        *self.lanes.all() = lanes;
+        self.lanes.told().lanes = lanes;
+    }
+
+    /// Closes the field and has the session keep what its lane shows.
+    fn close(&mut self) {
+        let kept = self.field.take().and_then(|mut field| field.kept());
+        self.changes.extend(kept);
+    }
+
+    /// Looks for the matches to go to as a menu opens, and again where the cursor or the filters changed under it.
+    fn look_for_matches(&mut self, ctx: &egui::Context, (timeline, view): (&mut Timeline, &ViewState)) {
+        let is_open = egui::Popup::is_any_open(ctx);
+        let by: Option<LookedFor> = is_open.then(|| {
+            let told = self.lanes.told();
+            let is_final = |lane: &Lane| lane.state.result.as_ref().is_some_and(|result| result.counts.is_final());
+            let lanes = told.lanes.iter().map(|lane| (lane.track, Arc::clone(&lane.state.text), is_final(lane)));
+            (view.cursor(), lanes.collect())
+        });
+        if by == self.looked_for {
+            return;
+        }
+        let no_matches = if is_open {
+            self.given.no_matches(timeline, view)
+        } else {
+            BTreeMap::new()
+        };
+        self.looked_for = by;
+        let mut told = self.lanes.told();
+        told.is_menu_open = is_open;
+        told.no_matches = no_matches;
+        drop(told);
+        // the menu was drawn before this was known
+        ctx.request_repaint();
     }
 
     /// Whether no lane has a filter, so no head says anything of one.
     pub(crate) fn is_empty(&self) -> bool {
-        self.lanes.all().is_empty()
+        self.lanes.told().lanes.is_empty()
     }
 
     /// Adds the filter of `track` to `ui`, the row of its head; the entry of the lane's menu that a click stands for.
@@ -122,13 +182,14 @@ impl LaneFilters {
         Some(LaneActionChosen { track, id: id.to_owned() })
     }
 
-    /// Does what was `chosen` where it is of a filter; else gives it back.
+    /// Does what was `chosen` where it is of a filter; else gives it back. Call it after the timeline drew.
     pub(crate) fn chosen(
         &mut self,
         ctx: &egui::Context,
-        (commands, timeline): (&Commands, &mut Timeline),
+        (commands, timeline, view): (&Commands, &mut Timeline, &mut ViewState),
         chosen: Option<LaneActionChosen>,
     ) -> Option<LaneActionChosen> {
+        self.look_for_matches(ctx, (&mut *timeline, &*view));
         let Some(asked) = chosen.as_ref().and_then(|chosen| entries::read_id(&chosen.id)) else {
             return chosen;
         };
@@ -138,11 +199,10 @@ impl LaneFilters {
                 self.edit(lane);
                 Ok(())
             }
-            Asked::Jump(to) => given::jump(timeline, lane, to),
+            Asked::Jump(to) => given::jump((timeline, view), lane, to),
             Asked::Keep => self.keep(commands, lane),
             Asked::Off => {
-                self.field = None;
-                self.calls.push(Call::Clear(lane.track));
+                self.take_off(lane);
                 Ok(())
             }
         };
@@ -158,7 +218,17 @@ impl LaneFilters {
         None
     }
 
+    fn take_off(&mut self, lane: LaneTrack) {
+        let change = match self.field.as_mut().filter(|field| field.lane == lane) {
+            Some(field) => field.cleared(),
+            None => Call::Clear(lane.track).into(),
+        };
+        self.close();
+        self.changes.push(change);
+    }
+
     fn edit(&mut self, lane: LaneTrack) {
+        self.close();
         self.known.again(lane.track);
         let text = self.lanes.of(lane).map(|filter| filter.state.text.to_string()).unwrap_or_default();
         self.field = Some(Field::new(lane, text));
@@ -174,7 +244,7 @@ impl LaneFilters {
         let keep = commands.filter_as_track(&offered.fields, &filter.state.text)?;
         let input = sw_chart_tracks::lane_of(commands.captures().store(), lane.track).ok_or_else(gone)?;
         let settings = calls::settings(keep).ok_or("the filter is longer than a track of matches takes")?;
-        self.calls.push(Call::Keep(input, settings));
+        self.changes.push(Call::Keep(input, settings).into());
         Ok(())
     }
 
@@ -189,7 +259,7 @@ impl LaneFilters {
             within,
         };
         let asks = field.show(ui, (commands, answer.as_ref()), &place);
-        self.calls.extend(asks.call);
+        self.changes.extend(asks.change);
         if asks.is_over {
             self.field = None;
         }
@@ -198,26 +268,37 @@ impl LaneFilters {
     /// Sends what waits over `api`, takes the answers and what was read; never blocks.
     pub(crate) fn send(&mut self, ctx: &egui::Context, api: Option<&Api>, commands: &Commands) {
         let Some(api) = api else {
-            if !std::mem::take(&mut self.calls).is_empty() {
+            if !std::mem::take(&mut self.changes).is_empty() {
                 self.refuse(ctx, NO_SESSION.to_owned());
             }
             return;
         };
         self.known.follow(&mut self.reads, (api, commands));
         // one after the other: a text typed later must not be overtaken by the one before it
-        if self.sent.is_empty() && !self.calls.is_empty() {
-            let call = self.calls.remove(0);
+        if self.sent.is_empty() && !self.changes.is_empty() {
+            let Change { call, tried } = self.changes.remove(0);
+            // one that was only tried ends with the try
+            if matches!(call, Call::Clear(track) if !commands.keeps_filter(track)) {
+                ctx.request_repaint();
+                return;
+            }
+            self.sent_tried = tried;
             let started = self
                 .sent
                 .start(|| sw_panels::spawn(api, "timeline.lane_filter", |caller| calls::send(caller, call)));
             if let Err(full) = started {
+                self.sent_tried = None;
                 self.refuse(ctx, full.to_string());
             }
         }
-        for why in self.sent.poll().into_iter().filter_map(Result::err) {
+        let answers = self.sent.poll();
+        if !answers.is_empty() {
+            self.sent_tried = None;
+        }
+        for why in answers.into_iter().filter_map(Result::err) {
             self.refuse(ctx, why.to_string());
         }
-        if !self.calls.is_empty() {
+        if !self.changes.is_empty() {
             ctx.request_repaint();
         }
     }

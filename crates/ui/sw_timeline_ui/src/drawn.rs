@@ -343,7 +343,7 @@ impl Drawn {
         #[cfg(not(target_arch = "wasm32"))]
         let on_lane = on_lane.or_else(|| crate::packets::of_lane(picked.as_deref()));
         #[cfg(not(target_arch = "wasm32"))]
-        let on_lane = self.filters.chosen(ui.ctx(), (commands, &mut self.timeline), on_lane);
+        let on_lane = self.filters.chosen(ui.ctx(), (commands, &mut self.timeline, &mut self.view), on_lane);
         #[cfg(not(target_arch = "wasm32"))]
         self.filters.show(ui, commands, (&self.timeline, self.lanes_area));
         let (picked, on_lane) = self.marks.chosen(ui.ctx(), (session, &self.view), (picked, on_lane));

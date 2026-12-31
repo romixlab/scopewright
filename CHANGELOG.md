@@ -8,7 +8,7 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 
 ### Added
 
-- "Filter..." in a lane's menu dims what does not match; the head counts the matches and the menu goes through them (TL-380).
+- "Filter..." in a lane's menu dims what does not match; the head counts the matches, Alt+] and Alt+[ go through them (TL-380).
 - Lanes of CAN frames filter by identifier, data and the signals of their DBC file, such as `EngineSpeed > 3000` (TL-380).
 - Filters of lanes take calculations and calls too, such as `data[0] == 1`; the head marks them as slower (TL-380).
 - `session.lane_filters` sets, reads and clears the filter of a lane (TL-380).
