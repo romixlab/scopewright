@@ -98,7 +98,7 @@ fn class_of(transfer: &SpiTransferOwned) -> u8 {
     }
 }
 
-/// Tells a [LineNoteOwned] in shrink_wrap bytes: pulses taken out, or lines sampled too slowly.
+/// Tells a [LineNoteOwned] in shrink_wrap bytes: pulses taken out, or lines sampled too slowly for the signal or the filter.
 #[derive(Clone, Copy, Debug, Default)]
 pub struct NoteDescriber;
 
@@ -114,7 +114,7 @@ impl Describe for NoteDescriber {
     fn holds(&self) -> Option<Holds> {
         Some(Holds {
             text: "notes on lines",
-            hover: "What the filter took out of the lines before they were decoded, and where they were sampled too slowly.",
+            hover: "What the filter took out of the lines before they were decoded, and whether they were sampled too slowly for their signal or for the filter.",
         })
     }
 
@@ -134,6 +134,10 @@ impl Describe for NoteDescriber {
             LineNoteWhatOwned::TooSlow { sample, bit } => {
                 let text = format!("sampled every {} ns, too slow for bits of {} ns", sample.get(), bit.get());
                 Some(Description::new(text, "too slow".to_owned(), 1))
+            }
+            LineNoteWhatOwned::FilterIdle { shortest, sample } => {
+                let text = format!("sampled every {} ns, so the filter of {} ns takes nothing out", sample.get(), shortest.get());
+                Some(Description::new(text, "filter idle".to_owned(), 1))
             }
             _ => None,
         }
@@ -193,5 +197,13 @@ mod tests {
         let note = LineNoteOwned { start: Nanos::new(0), end: Nanos::new(5), what };
         let told = NoteDescriber.describe(&note.to_ww_bytes_owned().unwrap(), 0, 3).unwrap();
         assert_eq!(told.line, "sck: 3 pulses shorter than 12 ns taken out");
+    }
+
+    #[test]
+    fn a_note_says_that_the_filter_does_nothing() {
+        let what = LineNoteWhatOwned::FilterIdle { shortest: Nanos::new(50), sample: Nanos::new(100) };
+        let note = LineNoteOwned { start: Nanos::new(0), end: Nanos::new(5), what };
+        let told = NoteDescriber.describe(&note.to_ww_bytes_owned().unwrap(), 0, 3).unwrap();
+        assert_eq!(told.line, "sampled every 100 ns, so the filter of 50 ns takes nothing out");
     }
 }
