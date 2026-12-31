@@ -3,14 +3,13 @@
 use crate::build::Builder;
 use crate::error::{RobotError, Why};
 use crate::file_path::told;
-use crate::folder::{Folder, FolderError};
+use crate::folder::Folder;
 use crate::notes::{Notes, What};
-use crate::package::places;
+use crate::package::mesh_in;
 use crate::place::{Axis, Place, Position, Turn};
 use crate::tree::{Follow, Form, Joint, JointIndex, Kind, Part, PartIndex, Robot, Role, Shape, SlideMost, Span, TurnMost};
-use crate::units::{Metres, metres, radians};
+use crate::units::{Metres, metres, quantity, radians};
 use crate::xml::El;
-use exact_units::Fixed;
 use std::collections::HashMap;
 
 /// Elements that hold settings of other programs, which may look like expressions.
@@ -151,15 +150,7 @@ fn mesh(shape: El<'_>, folder: &dyn Folder, notes: &mut Notes) -> Result<Option<
     if scale.contains(&0.0) {
         return Err(shape.bad("scale", shape.needed("scale")?));
     }
-    for path in places(shape, "filename", name, folder)? {
-        match folder.check(&path) {
-            Ok(()) => return Ok(Some(Form::Mesh { path, scale })),
-            Err(FolderError::Missing) => {}
-            Err(why) => return Err(shape.refuse(Why::Named { path, why })),
-        }
-    }
-    notes.tell(What::NoMesh { path: told(name) }, shape);
-    Ok(None)
+    mesh_in(folder, shape, ("filename", name), notes).map(|path| path.map(|path| Form::Mesh { path, scale }))
 }
 
 /// The part that an element such as `<parent>` in the joint names.
@@ -256,11 +247,6 @@ fn turn_most(joint: El<'_>) -> Result<TurnMost, RobotError> {
 fn slide_most(joint: El<'_>) -> Result<SlideMost, RobotError> {
     let [speed, force] = most(joint)?;
     Ok(SlideMost { speed: speed.and_then(quantity), force: force.and_then(quantity) })
-}
-
-/// The number in the unit asked for.
-fn quantity<U>(number: f64) -> Option<Fixed<U, exact_units::prefix::One, f64>> {
-    Fixed::try_new(number).ok()
 }
 
 fn follows(joint: El<'_>, kind: Kind, names: &Names<'_>) -> Result<Option<Follow>, RobotError> {

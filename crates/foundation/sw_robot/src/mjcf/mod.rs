@@ -16,9 +16,9 @@ use crate::build::{Builder, SHAPES_MAX, TreeError};
 use crate::error::{RobotError, Why};
 use crate::folder::Folder;
 use crate::notes::{Notes, What};
-use crate::place::{Axis, Place, Position, Turn};
+use crate::place::{Axis, Place, Position};
 use crate::tree::{Joint, JointValue, Kind, Part, PartIndex, Robot, SlideMost, Span, TurnMost};
-use crate::units::{metres, radians};
+use crate::units::metres;
 use crate::xml::El;
 use compiler::Compiler;
 use defaults::{Classes, Styled};
@@ -299,11 +299,4 @@ fn axis(joint: &Styled<'_>, frame: Place) -> Result<Axis, RobotError> {
     // of length 1 before it is turned: a turn takes places, and those have a limit
     let along = Axis::new(along).ok_or_else(|| joint.bad("axis"))?.direction();
     Axis::new(frame.turn.apply(Position::of(along)).numbers()).ok_or_else(|| joint.bad("axis"))
-}
-
-/// The turn of a direction from the Z axis to `along`, the shortest way.
-fn from_z(along: Axis) -> Turn {
-    let [x, y, z] = along.direction();
-    // half way between the two directions; straight down it is half a turn, about X as MuJoCo has it
-    Turn::from_wxyz([1.0 + z, -y, x, 0.0]).unwrap_or_else(|| Turn::about(Axis::X, radians(std::f64::consts::PI)))
 }

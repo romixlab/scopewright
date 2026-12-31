@@ -1,7 +1,7 @@
 //! Why a robot cannot be read.
 
 use crate::build::TreeError;
-use crate::file_path::{FilePath, PathError};
+use crate::file_path::{FilePath, PathError, told};
 use crate::folder::FolderError;
 use std::fmt;
 
@@ -102,26 +102,35 @@ impl Why {
     }
 }
 
+impl Why {
+    /// What to say where there is nothing to fill in.
+    const fn plain(&self) -> Option<&'static str> {
+        match self {
+            Self::NotText(_) => Some("it is no text in UTF-8"),
+            Self::NotARobot => Some("it is no robot: URDF starts with <robot>, MJCF with <mujoco>, and SDF with <sdf>"),
+            Self::Xacro => Some(
+                "it holds expressions of xacro, which are not run here; expand it with xacro first, \
+                 as in \"xacro robot.urdf.xacro > robot.urdf\", and open the result",
+            ),
+            _ => None,
+        }
+    }
+}
+
 impl fmt::Display for Why {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         if let Some(cause) = self.cause() {
             return write!(f, "{cause}");
         }
         match self {
-            Self::Named { path, why } => write!(f, "the file {path} is not read: {why}"),
-            Self::NotText(_) => f.write_str("it is no text in UTF-8"),
+            Self::Named { path, why } => write!(f, "the file {} is not read: {why}", told(path.as_str())),
             Self::Xml(why) => write!(f, "it is no XML that can be read: {why}"),
             Self::TooMany { what, most } => write!(f, "it has more than {most} {what}"),
-            Self::NotARobot => f.write_str("it is no robot: URDF starts with <robot>, and MJCF with <mujoco>"),
-            Self::Xacro => f.write_str(
-                "it holds expressions of xacro, which are not run here; expand it with xacro first, \
-                 as in \"xacro robot.urdf.xacro > robot.urdf\", and open the result",
-            ),
             Self::Needs { what } => write!(f, "it needs {what}, which is not read, and the robot would be another one without it"),
             Self::Missing { what } => write!(f, "{what} is missing"),
             Self::Bad { what, value } => write!(f, "{what} cannot be {value:?}"),
-            // told above, by [Self::cause]
-            Self::Folder(_) | Self::Path(_) | Self::Tree(_) => Ok(()),
+            // the others are told by [Self::cause], or are plain
+            _ => f.write_str(self.plain().unwrap_or_default()),
         }
     }
 }

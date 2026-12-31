@@ -2,12 +2,15 @@
 
 #![expect(clippy::indexing_slicing, reason = "tests index what they built; a wrong index is a failed test")]
 
+mod arm;
 mod corpus;
 mod folders;
 mod fuzzed;
 mod mjcf;
 mod paths;
 mod pose;
+mod sdf;
+mod sdf_files;
 mod tree;
 mod urdf;
 

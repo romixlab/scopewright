@@ -21,8 +21,13 @@ const NAMESPACE_LEN_MAX: Bytes<u64> = Bytes::new(1_024);
 
 /// The text of the file.
 pub(crate) fn text(folder: &dyn Folder, file: &FilePath) -> Result<String, RobotError> {
+    text_within(folder, file, FILE_LEN_MAX)
+}
+
+/// The text of the file, refused where it is longer than `most`.
+pub(crate) fn text_within(folder: &dyn Folder, file: &FilePath, most: Bytes<u64>) -> Result<String, RobotError> {
     let whole = |why| RobotError { file: file.clone(), line: None, why };
-    let bytes = folder.read(file, FILE_LEN_MAX).map_err(|why| whole(Why::Folder(why)))?;
+    let bytes = folder.read(file, most).map_err(|why| whole(Why::Folder(why)))?;
     String::from_utf8(bytes).map_err(|why| whole(Why::NotText(why.utf8_error())))
 }
 
@@ -91,6 +96,16 @@ impl<'a> El<'a> {
         Bytes::new(self.node.range().len() as u64)
     }
 
+    /// The outermost element of its file.
+    pub(crate) fn outermost(self) -> Self {
+        Self { node: self.node.document().root_element(), ..self }
+    }
+
+    /// Whether both are the same element of the same file.
+    pub(crate) fn is(self, other: Self) -> bool {
+        self.node == other.node
+    }
+
     pub(crate) const fn file(self) -> &'a FilePath {
         self.file
     }
@@ -133,10 +148,44 @@ impl<'a> El<'a> {
         let Some(value) = self.attribute(name) else {
             return Ok(None);
         };
-        // one more than wanted tells a list that is too long
-        let read = value.split_ascii_whitespace().take(N + 1).map(number).collect::<Option<Vec<_>>>();
-        let numbers = read.and_then(|read| <[f64; N]>::try_from(read).ok());
-        numbers.map(Some).ok_or_else(|| self.bad(name, value))
+        numbers_of(value).map(Some).ok_or_else(|| self.bad(name, value))
+    }
+
+    /// The text in it, without the blanks around it; empty where there is none.
+    pub(crate) fn text(self) -> Result<&'a str, RobotError> {
+        let texts = self.node.children().filter(Node::is_text).filter_map(|node| node.text());
+        let mut texts = texts.map(str::trim).filter(|text| !text.is_empty());
+        let text = texts.next().unwrap_or_default();
+        // a comment or an element in the middle: one half alone would be another value
+        match texts.next() {
+            Some(_) => Err(self.bad("the first piece of a text", text)),
+            None => Ok(text),
+        }
+    }
+
+    /// The text of the first element in it with this name; `None` where that is not there or empty.
+    pub(crate) fn said(self, tag: &str) -> Result<Option<&'a str>, RobotError> {
+        let text = self.child(tag).map_or(Ok(""), Self::text)?;
+        Ok(Some(text).filter(|text| !text.is_empty()))
+    }
+
+    /// The text of an element in it that has to be there.
+    pub(crate) fn needs_said(self, tag: &'static str) -> Result<&'a str, RobotError> {
+        self.said(tag)?.ok_or_else(|| self.refuse(Why::Missing { what: tag }))
+    }
+
+    /// The `N` numbers in the first element in it with this name; `None` where that is not there.
+    pub(crate) fn said_numbers<const N: usize>(self, tag: &'static str) -> Result<Option<[f64; N]>, RobotError> {
+        let Some(child) = self.child(tag) else {
+            return Ok(None);
+        };
+        let text = child.text()?;
+        numbers_of(text).map(Some).ok_or_else(|| child.bad(tag, text))
+    }
+
+    /// The one number in the first element in it with this name; `None` where that is not there.
+    pub(crate) fn said_number(self, tag: &'static str) -> Result<Option<f64>, RobotError> {
+        Ok(self.said_numbers::<1>(tag)?.map(|[number]| number))
     }
 
     /// The one number of an attribute; `None` where it is not there.
@@ -173,6 +222,13 @@ impl<'a> El<'a> {
     pub(crate) fn path(self, text: &str) -> Result<FilePath, RobotError> {
         FilePath::new(text).map_err(|why: PathError| self.refuse(Why::Path(why)))
     }
+}
+
+/// The `N` numbers of a text; `None` where it has others, or more or less of them.
+pub(crate) fn numbers_of<const N: usize>(text: &str) -> Option<[f64; N]> {
+    // one more than wanted tells a list that is too long
+    let read = text.split_ascii_whitespace().take(N + 1).map(number).collect::<Option<Vec<_>>>()?;
+    read.try_into().ok()
 }
 
 /// A number that a robot can have.
