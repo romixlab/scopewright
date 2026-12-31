@@ -268,7 +268,9 @@ fn of_two_tiles_alike_the_one_that_asks_closes_and_the_layout_forgets_that_one()
         {
             let ctx = h.ctx.clone();
             let (key, _) = sw_scene_ui::scene::tile(&ctx, asking).expect("it is open");
-            let shell = h.state().app().shell();
+            let settled = h.state();
+            let app = settled.app();
+            let shell = app.shell();
             let tile = shell.open_widgets().find(|open| open.tile == key).expect("in the main window");
             // a widget knows its kind and source, not which of the two it is
             let named = WidgetRefOwned { instance: 0, ..kept.clone() };
