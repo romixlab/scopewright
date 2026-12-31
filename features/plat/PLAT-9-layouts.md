@@ -27,7 +27,7 @@ tests:
 agents:
   area: views
   can: Arrange the tiles of the window, and save or load the whole arrangement by name.
-  reach: [layouts.tiles, layouts.list, layouts.save, layouts.load, layouts.open_widget, layouts.close_widget, layouts.export, layouts.import]
+  reach: [layouts.tiles, layouts.list, layouts.save, layouts.load, layouts.open_widget, layouts.close_widget, layouts.export, layouts.import, layouts.current, layouts.replace, layouts.rename, layouts.delete]
   lacks: A saved layout does not keep the panels at the sides of the window.
   words: [split, tab, pop out, window]
 ---

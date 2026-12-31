@@ -23,4 +23,5 @@ The search counts words. A rare word weighs more, `filters` and `filtered` are o
 by the words after it. It reads the table, the topics' headings, and the path and first sentence of each command that
 this build has. An answer holds at most 8 lines and 1,500 bytes. The same words give the same answer each time.
 
-Each worked call is a fenced `json` block, which `sw_mcp`'s tests run.
+Each worked call is a fenced `json` block, which `sw_mcp`'s tests run. They also hold the guide whole: a new command that an
+agent may call needs a place in an `agents` block or a topic, else a reason in `sw_mcp/tests/it/coverage.rs`.

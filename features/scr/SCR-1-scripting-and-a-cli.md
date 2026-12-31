@@ -50,7 +50,7 @@ related: [AI-1, AI-6, SCR-3, SCR-4, SCR-5, SCR-9, DEC-6]
 agents:
   area: scripts
   can: Write, check and run scripts that call the commands of the app and of its devices.
-  reach: [scripts.create, scripts.check, scripts.run, scopewright script check, scopewright script test]
+  reach: [scripts.create, scripts.check, scripts.run, scopewright script check, scopewright script test, scripts.list, scripts.rename, scripts.remove, scripts.runs, scripts.pause]
   words: [Rhai, automate, macro, sequence]
 ---
 

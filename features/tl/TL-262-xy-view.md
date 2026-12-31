@@ -19,7 +19,7 @@ tests:
 agents:
   area: views
   can: Draw two channels against each other as an XY view, also with the light of a CRT.
-  reach: [layouts.open_widget#xy-view, layouts.set_xy_tube, layouts.set_xy_grid, layouts.set_xy_screen]
+  reach: [layouts.open_widget#xy-view, layouts.set_xy_tube, layouts.set_xy_grid, layouts.set_xy_screen, layouts.set_xy_selection]
   words: [Lissajous, phosphor, oscilloscope]
 ---
 

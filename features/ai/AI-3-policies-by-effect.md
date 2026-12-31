@@ -15,8 +15,8 @@ tests:
 related: [PLAT-72, AI-42]
 agents:
   area: agents
-  can: Read what the policy allows, which calls wait for the person, and what was granted.
-  reach: [actors.policy, actors.approvals, actors.grants]
+  can: Read who you are, who else is there, what the policy allows, what was granted, and which calls wait.
+  reach: [actors.policy, actors.approvals, actors.grants, actors.me, actors.list]
   lacks: Only the person answers a question or changes the policy.
   words: [permission, approve, allow, refuse]
 ---

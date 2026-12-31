@@ -18,7 +18,7 @@ related: [PLAT-12, SCR-1]
 agents:
   area: data
   can: Keep files, tables and scripts on this PC for every project, and attach folders to read.
-  reach: [data.places, data.keep_on_pc, data.take_from_pc, data.attach]
+  reach: [data.places, data.keep_on_pc, data.take_from_pc, data.attach, data.detach]
   lacks: Only the person renames or removes what this PC keeps.
   words: [library, shared, reuse]
 ---

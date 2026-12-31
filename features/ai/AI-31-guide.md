@@ -11,9 +11,10 @@ code:
 tests:
   - crates/foundation/sw_guide/tests/it
   - crates/faces/sw_mcp/tests/it/abilities.rs
+  - crates/faces/sw_mcp/tests/it/coverage.rs
   - crates/faces/sw_mcp/tests/it/guide.rs
-  - crates/faces/sw_serve/tests/it/outside.rs
   - crates/faces/sw_mcp/tests/it/guide_devices.rs
+  - crates/faces/sw_serve/tests/it/outside.rs
   - crates/product/scopewright/tests/it/guide.rs
   - crates/product/scopewright/tests/it/guide_cli.rs
 agents:
@@ -41,8 +42,11 @@ agents:
   person does.
 - The topic `sound` leads with the bursts for "what is this sound", then its tones, samples and a file. For what no
   question answers it names the Python package.
-- The start text maps what the app can do, an area a line, each with its topic or prefix of `list`. The topic `app` tells more,
-  how to find out whether the app can do a thing, and where its settings are. A test holds each named place to a real one.
+- The topic `app` maps what the app can do, an area a line, each with its topic or prefix of `list`, and says where its
+  settings are. A test holds each named place to a real one.
+- A test holds the guide whole: each command that an agent may call is reached by an `agents` block, a topic or the start text.
+  The others, fewer than 30, stand in the test with the reason, such as a command that only a person may call.
+- No text and no block names a command that this version refuses.
 - A test runs every worked call against a device that sends, with a person who allows what asks. Another checks each
   command named in the prose, and one in the app that `views` names every kind of view.
 - Limits a test holds: the start text 4,096 characters, its first line 250, start text and tool schemas together 9,000 bytes, a topic and an area

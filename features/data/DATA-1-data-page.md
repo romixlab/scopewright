@@ -27,8 +27,8 @@ tests:
 related: [PLAT-12, PLAT-2]
 agents:
   area: data
-  can: List, search, rename and remove the tables, files, scripts and settings a project keeps.
-  reach: [data.list, data.describe, data.set, data.remove]
+  can: List, search, rename and remove the tables, files, scripts and settings of a project; take back an older version.
+  reach: [data.list, data.describe, data.set, data.remove, data.versions, data.go_back]
   lacks: No command searches the text inside files.
   words: [Data page, folder, entry]
 ---

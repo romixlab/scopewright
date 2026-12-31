@@ -16,7 +16,7 @@ related: [I2C-4]
 agents:
   area: buses
   can: Send I2C reads, writes and write-reads by the device's own commands, or in the bus tile, which saves them.
-  reach: [hub.connect, layouts.open_widget#i2c-commander]
+  reach: [hub.connect, layouts.open_widget#i2c-commander, library.i2c_lists, library.i2c_list, library.save_i2c_list]
   words: [transaction, transfer, commander]
 ---
 
