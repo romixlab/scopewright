@@ -38,6 +38,19 @@ impl Lane {
         Count::new(TRANSFERS_MAX.get().saturating_sub(self.transfers.len() as u64))
     }
 
+    /// Takes the last items of `track`, which lies in `store`, as many as fit.
+    fn take_track(&mut self, store: &Store, track: &TrackRef) -> Result<(), StoreError> {
+        // a run that is still written has its newest items in memory alone
+        let Some(live) = store.snapshot()?.runs.remove(&track.run) else {
+            let held = store.read_run(track.run)?;
+            return self.take(&held.chain_of(track.track).event_reads(track.track)?);
+        };
+        match live.tracks.get(&track.track) {
+            Some(live) => self.take(&live.reads(store.cache().clone())?),
+            None => Ok(()),
+        }
+    }
+
     /// Takes the last items of `reads`, as many as fit.
     fn take(&mut self, reads: &EventReads<'_>) -> Result<(), StoreError> {
         let end = reads.end_ordinal();
@@ -90,20 +103,7 @@ fn newest(store: &Store, tracks: &[TrackRef]) -> Result<Lane, StoreError> {
             lane.is_cut = true;
             break;
         }
-        // a run that is still written has its newest items in memory alone
-        match store.snapshot()?.runs.remove(&track.run) {
-            Some(live) => {
-                if let Some(live) = live.tracks.get(&track.track) {
-                    lane.take(&live.reads(store.cache().clone())?)?;
-                }
-            }
-            None => {
-                let held = store.read_run(track.run)?;
-                let chain = held.chain_of(track.track);
-                let reads = chain.event_reads(track.track)?;
-                lane.take(&reads)?;
-            }
-        }
+        lane.take_track(store, track)?;
     }
     lane.transfers.sort_by_key(|transfer| transfer.start.get());
     Ok(lane)

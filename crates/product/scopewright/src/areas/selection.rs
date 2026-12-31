@@ -358,13 +358,7 @@ impl Areas {
         };
         match choice {
             Choice::Give(tile) => self.give(around, selection, (tile, area)),
-            Choice::StartAgent => {
-                let spot = selection.spot.clone();
-                match self.start(spot.window, (What::Area(area), Some(spot))) {
-                    Ok(act) => Some(act),
-                    Err(why) => self.give_back(around.ctx, selection, why),
-                }
-            }
+            Choice::StartAgent => self.start_for(around, selection, area),
             Choice::Comment => Some(Act::Comment(Commented {
                 window: selection.spot.window,
                 session: selection.session,
@@ -392,6 +386,15 @@ impl Areas {
                 self.filming.push((selection.spot.window, starting));
                 None
             }
+        }
+    }
+
+    /// Opens a tile to start an agent in that gets `selection`, kept as `area`.
+    fn start_for(&mut self, around: &Around<'_>, selection: Selection, area: AreaHold) -> Option<Act> {
+        let spot = selection.spot.clone();
+        match self.start(spot.window, (What::Area(area), Some(spot))) {
+            Ok(act) => Some(act),
+            Err(why) => self.give_back(around.ctx, selection, why),
         }
     }
 

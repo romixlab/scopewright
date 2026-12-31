@@ -200,7 +200,7 @@ pub fn stream_chunks(encoding: Encoding, channels: u8, (first, signal): (u32, &[
                 data: MaxLen::new(words.iter().map(|word| *word as u8).collect()).expect("a chunk the stream carries"),
             })),
             Encoding::Transitions => all.extend((0..channels).map(|channel| transitions(channel, from, words))),
-            _ => panic!("an encoding this fake does not know"),
+            _ => unreachable!("an encoding of a newer version, which this fake has to learn first"),
         }
     }
     all

@@ -51,10 +51,8 @@ fn row(ui: &mut Ui, sheet: &mut Sheet<'_>, (channel, info): (Index<Channel, u8>,
     }
     let segments = When::ALL.map(|when| {
         let off = off(when, is_ticked, sheet.can);
-        (
-            when,
-            Segment::text(label(when), waits(when)).named(format!("{name} {}", named(when))).off_because(off),
-        )
+        let Words { label, named, waits } = words(when);
+        (when, Segment::text(label, waits).named(format!("{name} {named}")).off_because(off))
     });
     let shown = Segments::new((sheet.link, "trigger", channel.get())).choice(&line.when, segments).show(ui);
     if let Some(when) = shown.picked {
@@ -94,38 +92,26 @@ fn off(when: When, is_ticked: bool, can: &LaCapabilitiesOwned) -> Option<&'stati
     (!is_ticked).then_some("The trigger sees captured channels alone: tick the channel first")
 }
 
-const fn label(when: When) -> &'static str {
-    match when {
-        When::Any => "Any",
-        When::Low => "Low",
-        When::High => "High",
-        When::Rises => "Rises",
-        When::Falls => "Falls",
-        When::Edge => "Edge",
-    }
+/// What a condition of the trigger is called.
+struct Words {
+    /// On its button.
+    label: &'static str,
+    /// After the name of a channel, for a screen reader and a test: `CS falls`.
+    named: &'static str,
+    /// On its card.
+    waits: &'static str,
 }
 
-/// `when` after the name of a channel, for a screen reader and a test: `CS falls`.
-const fn named(when: When) -> &'static str {
-    match when {
-        When::Any => "is not looked at",
-        When::Low => "is low",
-        When::High => "is high",
-        When::Rises => "rises",
-        When::Falls => "falls",
-        When::Edge => "changes",
-    }
-}
-
-const fn waits(when: When) -> &'static str {
-    match when {
-        When::Any => "The trigger does not look at this channel",
-        When::Low => "The trigger waits until this channel is low",
-        When::High => "The trigger waits until this channel is high",
-        When::Rises => "The trigger waits until this channel goes from low to high",
-        When::Falls => "The trigger waits until this channel goes from high to low",
-        When::Edge => "The trigger waits until this channel changes",
-    }
+const fn words(when: When) -> Words {
+    let (label, named, waits) = match when {
+        When::Any => ("Any", "is not looked at", "The trigger does not look at this channel"),
+        When::Low => ("Low", "is low", "The trigger waits until this channel is low"),
+        When::High => ("High", "is high", "The trigger waits until this channel is high"),
+        When::Rises => ("Rises", "rises", "The trigger waits until this channel goes from low to high"),
+        When::Falls => ("Falls", "falls", "The trigger waits until this channel goes from high to low"),
+        When::Edge => ("Edge", "changes", "The trigger waits until this channel changes"),
+    };
+    Words { label, named, waits }
 }
 
 /// Why the samples before the trigger cannot be set.

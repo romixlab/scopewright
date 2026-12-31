@@ -51,15 +51,14 @@ pub(crate) fn read(text: &str, clock: Clock) -> Option<Span> {
 }
 
 fn read_one(text: &str, clock: Clock) -> Option<Nanos<i64>> {
-    let nanos = match clock {
-        Clock::Utc => text.parse::<Timestamp>().ok()?.as_nanosecond(),
-        Clock::Run(_) => seconds(text)?,
-    };
-    i64::try_from(nanos).ok().map(Nanos::new)
+    match clock {
+        Clock::Utc => i64::try_from(text.parse::<Timestamp>().ok()?.as_nanosecond()).ok().map(Nanos::new),
+        Clock::Run(_) => seconds(text),
+    }
 }
 
-/// Decimal seconds as nanoseconds.
-fn seconds(text: &str) -> Option<i128> {
+/// The time that `text` writes in decimal seconds.
+fn seconds(text: &str) -> Option<Nanos<i64>> {
     let (sign, size) = text.strip_prefix('-').map_or((1, text), |size| (-1, size));
     let (whole, part) = size.split_once('.').unwrap_or((size, "0"));
     let is_number = |digits: &str| !digits.is_empty() && digits.bytes().all(|byte| byte.is_ascii_digit());
@@ -70,5 +69,5 @@ fn seconds(text: &str) -> Option<i128> {
     let whole = i128::from(whole.parse::<u64>().ok()?);
     let zeros = u32::try_from(DECIMALS_MAX - part.len()).ok()?;
     let part = i128::from(part.parse::<u64>().ok()?) * 10_i128.pow(zeros);
-    Some(sign * (whole * SECOND + part))
+    i64::try_from(sign * (whole * SECOND + part)).ok().map(Nanos::new)
 }

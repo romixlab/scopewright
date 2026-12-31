@@ -170,13 +170,10 @@ fn options(ui: &mut Ui, line: &LineInfoOwned, (lanes, none): (&[Lane], &str), pi
     if !none.is_empty() {
         ui.muted_label(none);
     }
-    let option = ui.add_enabled(!line.needed, Button::selectable(pin.is_none(), UNCONNECTED));
-    let about = if line.needed {
-        "The decoder cannot do without this line."
-    } else {
-        "The line stays empty."
-    };
-    if Tip::new("Not connected").text(about).show(option).clicked() {
+    let off = line.needed.then_some("The decoder cannot do without this line.");
+    let option = ui.add_enabled(off.is_none(), Button::selectable(pin.is_none(), UNCONNECTED));
+    let tip = Tip::new("Not connected").text("The line stays empty.").off_because(off);
+    if tip.show(option).clicked() {
         *pin = None;
     }
     let (same, others): (Vec<_>, Vec<_>) = pins(lanes).partition(|(_, _, channel)| is_called(channel, line));

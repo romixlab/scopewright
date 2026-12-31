@@ -101,8 +101,8 @@ pub(crate) fn read_threshold(text: &str) -> Result<Option<Threshold>, String> {
     if digits.is_empty() {
         return Ok(None);
     }
-    let volts: f64 = digits.parse().map_err(|why| format!("no voltage: {why}"))?;
-    let millivolts = Volt::base(volts).to_in::<i32>(Prefix::Milli, Rounding::NearestEven, Overflow::Checked);
+    let typed = digits.parse::<f64>().map(Volt::base).map_err(|why| format!("no voltage: {why}"))?;
+    let millivolts = typed.to_in::<i32>(Prefix::Milli, Rounding::NearestEven, Overflow::Checked);
     let millivolts = millivolts.ok_or_else(|| "no voltage an input has".to_owned())?;
     Ok(Some(Threshold::new(millivolts)))
 }

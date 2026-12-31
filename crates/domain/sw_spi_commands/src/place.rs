@@ -82,6 +82,7 @@ fn zero_for(device: Option<DeviceClock>, until: i64, arrived: Tick) -> Option<Ti
 /// How long a frame lasts from `head` to `end`, the full time closest to `head` that `end` can stand for; 0 for an end that
 /// cannot be.
 fn lasts(head: &Second, end: &Second) -> Nanos<i64> {
+    // spirit-level: allow(panic-in-library) `Unwrapper::unwrap` counts a time on across its wraps and returns a `Result`
     let full = Unwrapper::new(*head).and_then(|mut times| times.unwrap(*end)).ok();
     let lasts = full.and_then(|full| nanos(&full)?.get().checked_sub(nanos(head)?.get()));
     Nanos::new(lasts.filter(|lasts| (0..=LASTS_MAX.get()).contains(lasts)).unwrap_or(0))

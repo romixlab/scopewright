@@ -155,16 +155,9 @@ impl Editing {
         ctx.request_repaint();
     }
 
-    /// Takes Esc for the open editor, unless another field or a menu has it. Called before the timeline draws, which
-    /// would clear the selection with it.
+    /// Leaves the open editor at Esc: see [takes_escape].
     pub(super) fn escape(&mut self, ui: &Ui) {
-        let ctx = ui.ctx();
-        if self.strip.is_none() || Popup::is_any_open(ctx) {
-            return;
-        }
-        // egui takes the focus from a field at Esc before the frame begins
-        let is_other = ctx.memory(|memory| memory.focused()).is_some_and(|focused| focused != field_id(ui));
-        if !is_other && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape)) {
+        if self.strip.is_some() && takes_escape(ui, field_id(ui)) {
             self.strip = None;
         }
     }
@@ -213,6 +206,18 @@ fn start(calls: &mut Started<()>, api: Option<&Api>, call: Call) -> Result<(), S
     let api = api.ok_or_else(|| NO_SESSION.to_owned())?;
     let started = calls.start(|| sw_panels::spawn(api, "timeline.marker", |caller| send(caller, call)));
     started.map_err(|full| full.to_string())
+}
+
+/// Takes Esc for the open editor whose field is `field`, unless another field or a menu has it; whether it was pressed.
+/// Called before the timeline draws, which would clear the selection with it.
+pub(crate) fn takes_escape(ui: &Ui, field: Id) -> bool {
+    let ctx = ui.ctx();
+    if Popup::is_any_open(ctx) {
+        return false;
+    }
+    // egui takes the focus from a field at Esc before the frame begins
+    let is_other = ctx.memory(|memory| memory.focused()).is_some_and(|focused| focused != field);
+    !is_other && ctx.input_mut(|input| input.consume_key(Modifiers::NONE, Key::Escape))
 }
 
 /// The id of the name's field of the timeline in `ui`.

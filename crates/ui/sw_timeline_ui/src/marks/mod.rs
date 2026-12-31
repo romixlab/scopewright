@@ -14,6 +14,7 @@ mod menu;
 mod pin;
 
 pub(crate) use aim::Session;
+pub(crate) use edit::takes_escape;
 pub use edit::{MARKER_LEAVE, MARKER_NAME, MARKER_SET};
 use egui::{Pos2, Rect, Role, Sense, Ui, WidgetInfo};
 use eventfull_timeline::active;

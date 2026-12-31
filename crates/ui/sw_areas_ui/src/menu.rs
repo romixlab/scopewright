@@ -261,19 +261,7 @@ fn rows(ui: &mut Ui, entries: &[Entry], is_new: bool) -> Option<Choice> {
     for group in entries.chunk_by(|a, b| a.menu.is_some() && a.menu == b.menu) {
         let Some(first) = group.first() else { continue };
         let button = if let Some(menu) = first.menu {
-            let opened = ui.menu_button(menu, |ui| {
-                for entry in group {
-                    if row(ui, entry).clicked() {
-                        chosen = Some(entry.choice);
-                    }
-                }
-            });
-            let about = if menu == SEND {
-                "Pick the agent that gets it"
-            } else {
-                "A link to this place, for a later session too"
-            };
-            Tip::new(menu).text(about).show(opened.response)
+            submenu(ui, (menu, group), &mut chosen)
         } else {
             let button = row(ui, first);
             if button.clicked() {
@@ -288,6 +276,23 @@ fn rows(ui: &mut Ui, entries: &[Entry], is_new: bool) -> Option<Choice> {
         }
     }
     chosen
+}
+
+/// The button of the submenu `menu` with the entries of its `group` under it; one that is clicked becomes `chosen`.
+fn submenu(ui: &mut Ui, (menu, group): (&str, &[Entry]), chosen: &mut Option<Choice>) -> Response {
+    let opened = ui.menu_button(menu, |ui| {
+        for entry in group {
+            if row(ui, entry).clicked() {
+                *chosen = Some(entry.choice);
+            }
+        }
+    });
+    let about = if menu == SEND {
+        "Pick the agent that gets it"
+    } else {
+        "A link to this place, for a later session too"
+    };
+    Tip::new(menu).text(about).show(opened.response)
 }
 
 /// An entry as a button with its card; one that is off stays and says why.

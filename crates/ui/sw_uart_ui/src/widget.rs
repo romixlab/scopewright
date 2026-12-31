@@ -83,11 +83,8 @@ impl Widget for UartWidget {
 
     /// Also runs while the tab is hidden: the port goes on sending, and a full queue would drop what it sent.
     fn logic(&mut self, _cx: &Context) {
-        if self.role.is_empty() || self.port.is_empty() {
-            return;
-        }
-        if let (Some(panel), Some(ctx)) = (&mut self.panel, self.home.ctx()) {
-            panel.logic(&ctx);
+        if !self.role.is_empty() && !self.port.is_empty() {
+            sw_panels::work(self.panel.as_mut(), &self.home, TerminalPanel::logic);
         }
     }
 
