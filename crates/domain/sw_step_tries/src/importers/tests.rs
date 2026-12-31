@@ -4,11 +4,13 @@ use sw_data_api::{
     IMPORTER_ABOUT_MAX, IMPORTER_NAME_MAX, IMPORTERS_PER_MODULE_MAX, ImporterEntryOwned, ImporterError, ImporterMakes, ImporterState,
     READER_EXTENSIONS_MAX, StepRefOwned,
 };
-use sw_modules::{InUse, ReaderModule, WaitingReaders};
+use sw_modules::{InUse, ReaderModule, VIEWERS, WaitingReaders};
 use sw_readers::{CSV, IMPORTERS, MODULE, SOUND, SOUND_RAW};
 use ww_api::prelude::MaxLen;
 
 const OTHER: &str = "org.example.logs";
+/// How many importers the app has itself: its readers and its viewers.
+const OWN: usize = IMPORTERS.len() + VIEWERS.len();
 
 fn named(module: &str, id: &str) -> StepRefOwned {
     StepRefOwned {
@@ -49,22 +51,29 @@ fn ids(all: &[ImporterEntryOwned]) -> Vec<&str> {
 #[test]
 fn the_apps_own_come_first_by_their_names() {
     let all = all_importers(&with(program(vec![reader("lines", "Lines")])));
-    let (own, others) = all.split_at(IMPORTERS.len());
+    let (own, others) = all.split_at(OWN);
     assert!(own.iter().all(|entry| entry.module.is_none() && entry.importer.module.as_str() == MODULE));
     assert!(own.iter().all(|entry| entry.state == ImporterState::Ready && !entry.says_extensions.is_empty()));
     for (entry, row) in own.iter().zip(IMPORTERS) {
-        assert_eq!((entry.says_label.as_str(), entry.says_about.as_str()), (row.name, row.about), "no text of the app is cut");
+        assert_eq!(
+            (entry.says_label.as_str(), entry.says_about.as_str()),
+            (row.name, row.about),
+            "no text of the app is cut"
+        );
     }
     let [lines] = others else { panic!("one of the module: {others:?}") };
     assert_eq!(lines.importer, named(OTHER, "lines"));
     assert_eq!((lines.makes, lines.state), (ImporterMakes::Tables, ImporterState::Ready));
     let module = lines.module.as_ref().expect("it says where it comes from");
-    assert_eq!((module.says_label.as_str(), module.says_version.as_str(), module.is_program), ("Logs", "2.1.0", true));
+    assert_eq!(
+        (module.says_label.as_str(), module.says_version.as_str(), module.is_program),
+        ("Logs", "2.1.0", true)
+    );
 }
 
 #[test]
 fn a_module_that_goes_takes_its_importers_along() {
-    assert_eq!(ids(&all_importers(&InUse::own())).len(), IMPORTERS.len());
+    assert_eq!(ids(&all_importers(&InUse::own())).len(), OWN);
     assert!(ids(&all_importers(&with(program(vec![reader("lines", "Lines")])))).contains(&"lines"));
 }
 
@@ -98,7 +107,7 @@ fn the_texts_of_a_module_are_cut_and_clean() {
     hostile.extensions.extend((0..100).map(|at| format!("e{at}")));
     let long = reader("long", &"x".repeat(500));
     let all = all_importers(&with(program(vec![hostile, long, reader("no plain id", "Hidden")])));
-    let [audio, long] = &all[IMPORTERS.len()..] else { panic!("two can be listed") };
+    let [audio, long] = &all[OWN..] else { panic!("two can be listed") };
     assert_eq!(audio.says_label.as_str(), "Audio File");
     assert!(audio.module.is_some(), "it is told apart from the app's own Audio");
     assert!(audio.says_about.len() <= IMPORTER_ABOUT_MAX && audio.says_about.ends_with('…'));
@@ -113,7 +122,7 @@ fn a_module_lists_so_many_and_the_rest_is_counted() {
     let offers = (0..max + 5).map(|at| reader(&format!("r{at}"), &format!("Reader {at}"))).collect();
     let modules = with(program(offers));
     let (all, unfit) = entries(&modules, false);
-    assert_eq!((all.len(), unfit), (IMPORTERS.len() + max as usize, 5));
+    assert_eq!((all.len(), unfit), (OWN + max as usize, 5));
 
     let (mut from, mut paged) = (None, Vec::new());
     loop {
@@ -131,7 +140,7 @@ fn a_module_lists_so_many_and_the_rest_is_counted() {
 #[test]
 fn a_page_has_those_that_work_there_and_shows_the_others_off() {
     let (all, _) = entries(&InUse::own(), true);
-    assert_eq!(all.len(), IMPORTERS.len(), "none is hidden");
+    assert_eq!(all.len(), OWN, "none is hidden");
     let state = |id: &str| all.iter().find(|entry| entry.importer.id.as_str() == id).map(|entry| entry.state);
     assert_eq!((state(CSV), state(SOUND)), (Some(ImporterState::Ready), Some(ImporterState::NotHere)));
     assert_eq!(chosen(&InUse::own(), &named(MODULE, SOUND), ("", true)), Err(ImporterError::NotHere));
@@ -154,4 +163,21 @@ fn a_command_chooses_one_by_its_id_with_its_settings() {
         Err(ImporterError::WindowOnly),
         "no command gives it a file"
     );
+}
+
+#[test]
+fn a_viewer_is_an_importer_that_keeps_its_files() {
+    let all = all_importers(&InUse::own());
+    for viewer in VIEWERS {
+        let entry = all.iter().find(|entry| entry.importer.id.as_str() == viewer.id).expect("it is listed");
+        assert_eq!(
+            (entry.makes, entry.says_about.as_str()),
+            (ImporterMakes::File, viewer.about),
+            "no text of it is cut"
+        );
+        assert_eq!(all.iter().filter(|other| other.importer == entry.importer).count(), 1, "no reader has its id");
+    }
+    let picture = named(MODULE, "picture");
+    assert_eq!(chosen(&InUse::own(), &picture, ("", true)).expect("on a page too").makes, ImporterMakes::File);
+    assert_eq!(chosen(&InUse::own(), &picture, (r#"{"a": {}}"#, false)), Err(ImporterError::Settings));
 }

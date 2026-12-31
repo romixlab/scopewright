@@ -227,7 +227,7 @@ pub(crate) async fn import(process: &Arc<impl DataHost>, cx: &CallContext, mut n
     let how = match core::mem::replace(&mut new.becomes, ImportAsOwned::Table(None)) {
         ImportAsOwned::Table(choices) => How::Table(choices),
         ImportAsOwned::File => How::File,
-        ImportAsOwned::By { importer, settings } => How::By(chosen(&**process, (&importer, settings.as_str()), &new.from)?),
+        ImportAsOwned::By { importer, settings } => chosen(&**process, (&importer, settings.as_str()), &new.from)?,
         ImportAsOwned::Unknown(_) => return Err(Error::unimplemented("this version cannot make that of a file").into()),
     };
     let from = core::mem::replace(&mut new.from, ImportFromOwned::Text(MaxLen::default()));
@@ -266,14 +266,13 @@ enum How {
 }
 
 /// The importer that a call names with `settings` for a file `from` there, as it is in use now.
-fn chosen(
-    process: &impl DataHost,
-    (named, settings): (&StepRefOwned, &str),
-    from: &ImportFromOwned,
-) -> Result<(ImporterMakes, ReadBy), CallError<DataError>> {
+fn chosen(process: &impl DataHost, (named, settings): (&StepRefOwned, &str), from: &ImportFromOwned) -> Reply<How> {
     let refused = |why| CallError::Api(DataError::Importer { why });
     let modules = process.modules_in_use();
     let chosen = sw_step_tries::chosen_importer(&modules, named, settings).map_err(refused)?;
+    if chosen.makes == ImporterMakes::File {
+        return Ok(How::File);
+    }
     if chosen.makes == ImporterMakes::Tracks && !matches!(from, ImportFromOwned::Disk(_)) {
         return Err(refused(ImporterError::NeedsFile));
     }
@@ -285,7 +284,7 @@ fn chosen(
             settings: chosen.settings,
         },
     };
-    Ok((chosen.makes, by))
+    Ok(How::By((chosen.makes, by)))
 }
 
 /// Has the recording in `file` read onto the timeline for `me`, as `by` says. It waits until the file was looked at, not until

@@ -6,6 +6,8 @@ summary: One list of importers, the app's own and those of modules, makes File, 
 code:
   - crates/domain/sw_readers/src/importers.rs
   - crates/domain/sw_step_tries/src/importers.rs
+  - crates/domain/sw_modules/src/viewers.rs
+  - crates/ui/sw_import_ui/src/window/file/kept.rs
   - crates/contracts/sw_data_api/src/importers.rs
   - crates/domain/sw_imports/src/by_id.rs
   - crates/ui/sw_session_ui/src/open/importers.rs
@@ -15,10 +17,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/data_importers.rs
   - crates/ui/sw_session_ui/src/open/importers/tests.rs
   - crates/product/scopewright/tests/it/import_menu.rs
-related: [FILE-1, FILE-3, DATA-14, DATA-15, AI-1]
+  - crates/ui/sw_import_ui/tests/it/file_window.rs
+related: [FILE-1, FILE-3, DATA-3, DATA-14, DATA-15, AI-1]
 ---
 
-An importer has an id that stays, a name, a line of help, the extensions of its files, what it makes (tracks, tables or both)
+An importer has an id that stays, a name, a line of help, the extensions of its files, what it makes (tracks, tables, both, or a kept file)
 and where it comes from: the app itself, or a module with its name and version.
 
 - Done: the app's own are the readers of `sw_readers` with one row each in `IMPORTERS`. A new one is a reader and a row.
@@ -35,5 +38,10 @@ and where it comes from: the app itself, or a module with its name and version.
   that waits only the ids are told, as nobody has read its texts yet.
 - Done: names and help of a module are cut to a limit, without control characters, and at most 32 importers of a module count.
 - Done: the web build shows those that work there and the others off with the reason.
+- Done: what shows a kept file is in the list too. The viewers for pictures (PNG, JPEG), notes and texts declare their files in
+  `VIEWERS`; the menu has Picture…, Note… and Text…, and such a file dropped anywhere goes to the import window.
+- Done: the import window says what a file becomes, by its first bytes. A file with one way in shows no choice. The choice
+  comes back where a reader takes the file too. A WebP, TIFF or GIF is kept, and the window says that it is not drawn. The
+  warning stays for a file that nothing reads or shows.
 - A module with the network reads a file only from the window: no command gives it one.
 - A module makes tables alone so far: the sound its reader may find is not taken in.

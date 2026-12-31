@@ -1,7 +1,8 @@
-use super::{Importers, MENU_MODULES_MAX, MODULE_MENUS, TABLES_MENU, TRACKS_MENU};
+use super::{Importers, KEPT_MENU, MENU_MODULES_MAX, MODULE_MENUS, TABLES_MENU, TRACKS_MENU};
 use crate::open::{Filter, PickKind};
 use std::path::Path;
 use sw_api::sw_data_api::{ImporterEntryOwned, ImporterMakes, ImporterState, StepModuleInfoOwned, StepRefOwned};
+use sw_modules::VIEWERS;
 use sw_readers::{CAN_LOG, CSV, IMPORTERS, LABSPEC, MODULE, Makes, PACKETS, SOUND, SOUND_RAW};
 use ve_basics::actions::Actions;
 use ww_api::prelude::MaxLen;
@@ -40,7 +41,11 @@ fn own() -> Vec<ImporterEntryOwned> {
             ..entry((MODULE, importer.reader), importer.name, &endings)
         }
     };
-    IMPORTERS.iter().map(of).collect()
+    let kept = VIEWERS.iter().map(|viewer| ImporterEntryOwned {
+        makes: ImporterMakes::File,
+        ..entry((MODULE, viewer.id), viewer.name, viewer.extensions)
+    });
+    IMPORTERS.iter().map(of).chain(kept).collect()
 }
 
 /// An importer of a module called Lab, for files that end in `ending`.
@@ -77,6 +82,7 @@ fn the_menu_has_every_importer_without_an_action_by_what_it_makes() {
     with([of_module("spectra", "Spectra", "spx")]).show_in(&mut actions, None);
     assert_eq!(labels(&actions, TRACKS_MENU.0), ["CAN log…", "Raw samples…"]);
     assert_eq!(labels(&actions, TABLES_MENU.0), ["LabSpec spectrum…", "Spectra, from Lab…"]);
+    assert_eq!(labels(&actions, KEPT_MENU.0), ["Picture…", "Note…", "Text…"]);
     let entries = actions.dynamic(TABLES_MENU.0).expect("it is there").entry_list().to_vec();
     assert_eq!((entries[0].mark_text(), entries[1].mark_text()), (Some("tables"), Some("module")));
     assert!(entries[1].tooltip_text().contains("From the module Lab 1.2.0"));
@@ -148,19 +154,22 @@ fn import_a_file_shows_every_kind_first_and_can_show_all() {
     assert_eq!(
         names(&filters),
         [
-            "Sound files, tables and captures",
+            "All that can be imported",
             "Sound files",
             "Tables",
             "Network captures",
             "CAN logs",
             "Raw samples",
+            "Picture",
+            "Note",
+            "Text",
             "Spectra, from Lab",
             "All files"
         ]
     );
     let every = &filters[0].endings;
     assert!(
-        ["wav", "csv", "ngs", "pcapng", "log", "raw", "spx"]
+        ["wav", "csv", "ngs", "pcapng", "log", "raw", "spx", "png", "md"]
             .iter()
             .all(|ending| every.iter().any(|known| known == ending))
     );
@@ -176,6 +185,7 @@ fn an_importer_asks_for_its_own_files_first() {
     let own = |id: &str| importers.chosen(&format!("{MODULE}/{id}")).expect("it is there").expect("it can be used");
     assert!(own(CAN_LOG).opens_at_once && own(PACKETS).opens_at_once);
     assert!(!own(SOUND_RAW).opens_at_once && !own(CSV).opens_at_once && !own(LABSPEC).opens_at_once);
+    assert!(own("picture").is_kept && !own("picture").opens_at_once && !own(CSV).is_kept);
 }
 
 #[test]
@@ -185,10 +195,10 @@ fn the_name_of_a_dropped_file_says_who_takes_it() {
     for opened in ["a.wwt", "a.zip", "a.WAV", "a.pcap", "a.log"] {
         assert!(endings.opens(Path::new(opened)) && !endings.is_for_window(Path::new(opened)), "{opened}");
     }
-    for asked in ["a.csv", "a.ngs", "a.raw", "a.spx"] {
+    for asked in ["a.csv", "a.ngs", "a.raw", "a.spx", "a.png", "a.JPG", "a.md"] {
         assert!(!endings.opens(Path::new(asked)) && endings.is_for_window(Path::new(asked)), "{asked}");
     }
     let either = Path::new("a.asc");
     assert!(endings.is_either(either) && !endings.opens(either) && !endings.is_for_window(either));
-    assert!(!endings.is_for_window(Path::new("a.jpg")) && !endings.is_for_window(Path::new("raw")));
+    assert!(!endings.is_for_window(Path::new("a.webp")) && !endings.is_for_window(Path::new("raw")));
 }

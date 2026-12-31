@@ -44,6 +44,8 @@ futures-lite = { workspace = true }
 im_promise = { workspace = true, features = ["test-support"] }
 sw_actors = { workspace = true }
 sw_commands = { workspace = true }
+# the viewers, which the list of importers has too
+sw_modules = { workspace = true }
 sw_session_host = { workspace = true }
 
 [lints]

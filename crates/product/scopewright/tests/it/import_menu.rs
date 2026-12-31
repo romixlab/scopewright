@@ -83,9 +83,12 @@ fn the_import_menu_lists_the_apps_own_importers_by_what_they_make() {
         "Raw samples…",
         "Data file…",
         "LabSpec spectrum…",
+        "Picture…",
+        "Note…",
+        "Text…",
     ];
     let tops = own.map(|label| top(&h, label));
-    assert!(tops.is_sorted(), "any file, tracks, tables: {tops:?}");
+    assert!(tops.is_sorted(), "any file, tracks, tables, kept files: {tops:?}");
     for label in own {
         assert!(!h.get_by_label(label).accesskit_node().is_disabled(), "{label}");
     }
@@ -164,6 +167,21 @@ fn a_file_of_a_module_dropped_on_the_timeline_opens_its_import_window() {
     let pos = over_lanes(&h);
     drop_at(&mut h, pos, file);
     until(&mut h, "its window", |h| h.query_by_label("Import run.cnt").is_some());
+}
+
+/// A picture is no recording, so it goes to the import window, which says what becomes of it.
+#[test]
+fn a_picture_dropped_on_the_timeline_is_offered_to_be_kept() {
+    let dir = tempfile::tempdir().expect("a folder");
+    let file = dir.path().join("setup.png");
+    std::fs::write(&file, b"\x89PNG\r\n\x1a\n\0\0\0\rIHDR").expect("written");
+    let (_session, mut h, _picker) = app_with(InUse::own(), PathBuf::new());
+    h.run_steps(4);
+    let pos = over_lanes(&h);
+    drop_at(&mut h, pos, file);
+    until(&mut h, "its window", |h| h.query_by_label("Import setup.png").is_some());
+    assert!(h.query_by_label_contains("The project keeps it as it is and shows it.").is_some());
+    assert!(h.query_by_label_contains("No reader takes this file").is_none());
 }
 
 #[test]

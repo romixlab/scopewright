@@ -64,7 +64,7 @@ async fn pick_for(chosen: Chosen, endings: Endings, (picker, folders): (Arc<dyn 
     if chosen.opens_at_once && files.iter().all(|file| opens(&endings, file)) {
         return Done::Sorted(Sorted { sounds: None, opened: files, data: Vec::new(), refused: None });
     }
-    Done::Data(PickedData { files, is_kept: false, importer: Some(chosen.importer) })
+    Done::Data(PickedData { files, is_kept: chosen.is_kept, importer: Some(chosen.importer) })
 }
 
 impl Files {

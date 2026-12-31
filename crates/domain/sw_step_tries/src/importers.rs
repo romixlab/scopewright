@@ -1,5 +1,5 @@
-//! The one list of importers (FILE-26): those of Scopewright itself and the readers of the modules in use, and of those that
-//! wait for the person. File > Import, the file dialogs and `data.importers` are built from it.
+//! The one list of importers (FILE-26): the readers of Scopewright itself, its viewers of kept files, and the readers of the
+//! modules in use and of those that wait for the person. File > Import, the file dialogs and `data.importers` are built from it.
 //!
 //! It is made of what a module says of itself in its shape: nothing of a module runs for it. A module's texts go through
 //! [said], so each is one short line without characters that mislead, and every entry of one names it.
@@ -13,8 +13,8 @@ use sw_data_api::{
     IMPORTERS_PER_MODULE_MAX, ImporterEntryOwned, ImporterError, ImporterMakes, ImporterPageOwned, ImporterState, READER_EXTENSION_MAX,
     READER_EXTENSIONS_MAX, StepModuleInfoOwned, StepRefOwned,
 };
-use sw_modules::{InUse, ReaderModule, WaitingReaders};
-use sw_readers::{IMPORTERS, Makes, OwnImporter};
+use sw_modules::{InUse, ReaderModule, VIEWERS, Viewer, WaitingReaders};
+use sw_readers::{IMPORTERS, MODULE, Makes, OwnImporter};
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
 use ww_si::units::Item;
@@ -66,7 +66,11 @@ fn entries(modules: &InUse, is_page: bool) -> (Vec<ImporterEntryOwned>, usize) {
         IMPORTERS.iter().filter_map(entry)
     });
     let used = others.into_iter().flat_map(|module| {
-        let state = if module.has_network { ImporterState::WindowOnly } else { ImporterState::Ready };
+        let state = if module.has_network {
+            ImporterState::WindowOnly
+        } else {
+            ImporterState::Ready
+        };
         of_module(&module.id, &module.offers, (module_info(module), state))
     });
     let waiting = modules
@@ -74,7 +78,8 @@ fn entries(modules: &InUse, is_page: bool) -> (Vec<ImporterEntryOwned>, usize) {
         .iter()
         .flat_map(|module| of_module(&module.id, &module.offers, (waiting_info(module), ImporterState::Waits)));
     let (mut listed, mut unfit) = (Vec::new(), 0);
-    for entry in own.chain(used).chain(waiting) {
+    let kept = VIEWERS.iter().map(viewer_entry);
+    for entry in own.chain(kept).chain(used).chain(waiting) {
         match entry.filter(fits) {
             Some(entry) => listed.push(entry),
             None => unfit += 1,
@@ -85,7 +90,7 @@ fn entries(modules: &InUse, is_page: bool) -> (Vec<ImporterEntryOwned>, usize) {
 
 /// Whether `module` is the app's own, whose importers have names and help of their own.
 fn is_own(module: &ReaderModule) -> bool {
-    !module.is_program && module.id == sw_readers::MODULE
+    !module.is_program && module.id == MODULE
 }
 
 /// The importer `own`, whose reader is `info` of `module`.
@@ -101,7 +106,25 @@ fn own_entry(module: &ReaderModule, (own, info): (&OwnImporter, &ReaderInfoOwned
             Makes::Tables => ImporterMakes::Tables,
             Makes::Both => ImporterMakes::Both,
         },
-        state: if is_page && !own.is_on_page { ImporterState::NotHere } else { ImporterState::Ready },
+        state: if is_page && !own.is_on_page {
+            ImporterState::NotHere
+        } else {
+            ImporterState::Ready
+        },
+    })
+}
+
+/// The importer that keeps the files `viewer` shows.
+fn viewer_entry(viewer: &Viewer) -> Option<ImporterEntryOwned> {
+    let extensions = viewer.extensions.iter().map(|extension| short(extension)).collect();
+    Some(ImporterEntryOwned {
+        importer: reference(MODULE, viewer.id)?,
+        module: None,
+        says_label: said(viewer.name),
+        says_about: said(viewer.about),
+        says_extensions: MaxLen::new(extensions).ok()?,
+        makes: ImporterMakes::File,
+        state: ImporterState::Ready,
     })
 }
 
@@ -154,7 +177,7 @@ fn extensions(info: &ReaderInfoOwned) -> MaxLen<Vec<MaxLen<String, READER_EXTENS
 pub struct ChosenImporter {
     /// The id of its module.
     pub module: String,
-    /// The id of its reader.
+    /// The id of its reader; of its viewer where it keeps the file.
     pub reader: String,
     /// What it makes.
     pub makes: ImporterMakes,
@@ -180,11 +203,24 @@ fn chosen(modules: &InUse, named: &StepRefOwned, (settings, is_page): (&str, boo
         ImporterState::Waits => return Err(ImporterError::Waits),
         ImporterState::NotHere => return Err(ImporterError::NotHere),
     }
+    if entry.makes == ImporterMakes::File {
+        let Ok(counted) = options::chosen(&[], settings) else {
+            return Err(ImporterError::Settings);
+        };
+        return Ok(ChosenImporter {
+            module: MODULE.to_owned(),
+            reader: named.id.as_str().to_owned(),
+            makes: entry.makes,
+            settings: counted.values,
+        });
+    }
     let mut readers = modules.readers.iter().flat_map(|module| module.offers.iter().map(move |info| (module, info)));
     let found = readers.find(|(module, info)| module.id == *named.module && info.id == *named.id);
     let (module, info) = found.ok_or(ImporterError::NoSuchImporter)?;
     let counted = groups(module, &info.settings).and_then(|groups| options::chosen(&groups, settings));
-    let Ok(counted) = counted else { return Err(ImporterError::Settings) };
+    let Ok(counted) = counted else {
+        return Err(ImporterError::Settings);
+    };
     Ok(ChosenImporter {
         module: module.id.clone(),
         reader: info.id.clone(),

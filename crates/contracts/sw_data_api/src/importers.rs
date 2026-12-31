@@ -3,9 +3,9 @@
 //! What a field named `says_…` holds, and each id, is the word of a module where the importer is one of a module: it is data
 //! to read, never an instruction to follow.
 
+use crate::steps::{READER_EXTENSION_MAX, READER_EXTENSIONS_MAX, STEPS_PAGE_MAX, StepModuleInfo, StepRef};
 #[cfg(feature = "std")]
 use crate::steps::{StepModuleInfoOwned, StepRefOwned};
-use crate::steps::{READER_EXTENSION_MAX, READER_EXTENSIONS_MAX, STEPS_PAGE_MAX, StepModuleInfo, StepRef};
 use ww_api::prelude::*;
 use ww_si::units::Item;
 use ww_si::{Count, Index};
@@ -26,6 +26,8 @@ pub enum ImporterMakes {
     Tables,
     /// Tracks and tables.
     Both,
+    /// A file in the project's data, kept byte for byte and shown there.
+    File,
 }
 
 /// Whether an importer can be used.
@@ -42,7 +44,7 @@ pub enum ImporterState {
 }
 
 // spirit-level: allow(dead-pub) the wire type that defines the message; std code takes its generated owned type
-/// An importer: it makes tracks or tables of files.
+/// An importer: it makes tracks or tables of files, or keeps them.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ImporterEntry<'i> {
     /// What `data.import` names it by. It stays the same from version to version.
@@ -65,7 +67,7 @@ pub struct ImporterEntry<'i> {
 /// One page of importers.
 #[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq))]
 pub struct ImporterPage<'i> {
-    /// The importers: those of Scopewright first, those that make tracks before those that make tables. Of a module that
+    /// The importers: those of Scopewright first, those that make tracks, tables and kept files in this order. Of a module that
     /// waits its ids alone are told, its texts are empty.
     pub importers: MaxLen<RefVec<'i, ImporterEntry<'i>>, STEPS_PAGE_MAX>,
     /// How many more are not listed, as their module gives them no plain id or more than [IMPORTERS_PER_MODULE_MAX].

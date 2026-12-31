@@ -3,8 +3,8 @@
 //!
 //! Three importers have an action of their own, with an id that shortcuts may name: sounds, network captures and data files.
 //! Every other one is an entry made of the list, in the menu and in the command palette. The menu shows those that make
-//! tracks, then those that make tables, each group with those of modules last. The name of a module stands in the name of
-//! its importer, and a badge that the module can't write says whose it is.
+//! tracks, then those that make tables, then those that keep a picture or a text as it is, each group with those of modules
+//! last. The name of a module stands in the name of its importer, and a badge that the module can't write says whose it is.
 
 use super::PickKind;
 use super::any::ends_in;
@@ -26,6 +26,8 @@ const IMPORT_MENU: &str = "File/Import";
 const TRACKS_MENU: (&str, i32) = ("session.import_tracks", 14);
 /// The entries after the action for data files.
 const TABLES_MENU: (&str, i32) = ("data.import_tables", 16);
+/// The entries that keep a file as it is, for the viewers of the Data page.
+const KEPT_MENU: (&str, i32) = ("data.import_kept", 17);
 /// The menus that hold the importers of modules where they are many, each as long as a menu can be.
 const MODULE_MENUS: [(&str, &str); 4] = [
     ("data.import_modules", "File/Import/From modules"),
@@ -34,7 +36,7 @@ const MODULE_MENUS: [(&str, &str); 4] = [
     ("data.import_modules_4", "File/Import/From modules (4)"),
 ];
 /// The place of the first of [MODULE_MENUS].
-const MODULES_ORDER: i32 = 17;
+const MODULES_ORDER: i32 = 18;
 
 /// Why an importer of a module that waits is off.
 const WAITS: &str = "Its module waits for you: allow it in the Settings window, on the page Module programs";
@@ -72,6 +74,7 @@ impl Row {
             ImporterMakes::Tracks => "It makes tracks on the timeline",
             ImporterMakes::Tables => "It makes tables of the project",
             ImporterMakes::Both => "It makes tracks and tables",
+            ImporterMakes::File => "The project keeps the file as it is",
         };
         let about = entry.says_about.as_str();
         let (name, help) = match &entry.module {
@@ -104,11 +107,16 @@ impl Row {
     }
 
     fn makes_tracks(&self) -> bool {
-        self.entry.makes != ImporterMakes::Tables
+        matches!(self.entry.makes, ImporterMakes::Tracks | ImporterMakes::Both)
     }
 
     fn makes_tables(&self) -> bool {
-        self.entry.makes != ImporterMakes::Tracks
+        matches!(self.entry.makes, ImporterMakes::Tables | ImporterMakes::Both)
+    }
+
+    /// Whether it keeps its files as they are.
+    fn keeps(&self) -> bool {
+        self.entry.makes == ImporterMakes::File
     }
 
     /// Whether an action of the Import menu is for it.
@@ -142,6 +150,7 @@ impl Row {
             (true, ImporterMakes::Tracks) => "tracks",
             (true, ImporterMakes::Tables) => "tables",
             (true, ImporterMakes::Both) => "tracks, tables",
+            (true, ImporterMakes::File) => "kept",
         };
         let entry = DynamicEntry::new(&*self.key, &*self.title).mark(badge).tooltip(&*self.help);
         match self.off.or(blocked) {
@@ -160,6 +169,8 @@ pub(crate) struct Chosen {
     pub(crate) ask: Ask,
     /// Whether the session opens the file by itself; else the import window does, with this reader chosen.
     pub(crate) opens_at_once: bool,
+    /// Whether the project keeps the file as it is.
+    pub(crate) is_kept: bool,
 }
 
 /// The importers there are.
@@ -190,6 +201,7 @@ impl Importers {
                     importer: row.entry.importer.clone(),
                     ask: row.ask(),
                     opens_at_once: row.opens_at_once(),
+                    is_kept: row.keeps(),
                 })
             },
             Err,
@@ -208,7 +220,8 @@ impl Importers {
             set(actions, DynamicMenu::new(id, IMPORT_MENU).order(order).entries(entries));
         };
         group(TRACKS_MENU, &Row::makes_tracks);
-        group(TABLES_MENU, &|row| !row.makes_tracks());
+        group(TABLES_MENU, &|row| row.makes_tables() && !row.makes_tracks());
+        group(KEPT_MENU, &Row::keeps);
         let others: Vec<&Row> = listed().filter(|row| !in_menu(row)).collect();
         let mut pages = others.chunks(DYNAMIC_ENTRIES_MAX);
         for ((id, menu), order) in MODULE_MENUS.into_iter().zip(MODULES_ORDER..) {
@@ -255,7 +268,7 @@ impl Importers {
                 let named = |row: &Row| [SOUND, PACKETS, CAN_LOG].into_iter().any(|id| row.is(id)) || row.makes_tables();
                 let others = self.rows.iter().filter(|row| row.is_own() && row.off.is_none() && !named(row));
                 let others = others.map(|row| Filter::new(row.name.clone(), row.endings()));
-                let every = of("Sound files, tables and captures", &|_| true);
+                let every = of("All that can be imported", &|_| true);
                 let filters = [every, sounds(), tables(), packets(), can()].into_iter().chain(others);
                 ("Import files", filters.chain(of_modules(|_| true)).chain([all_files()]).collect())
             }
@@ -281,7 +294,7 @@ fn set(actions: &mut Actions, menu: DynamicMenu) {
 /// Whether `id` is a menu made of the list.
 pub(crate) fn is_menu(id: &str) -> bool {
     let modules = MODULE_MENUS.iter().map(|(menu, _)| *menu);
-    [TRACKS_MENU.0, TABLES_MENU.0].into_iter().chain(modules).any(|menu| menu == id)
+    [TRACKS_MENU.0, TABLES_MENU.0, KEPT_MENU.0].into_iter().chain(modules).any(|menu| menu == id)
 }
 
 /// The filter that hides nothing: an instrument may end its files in anything.

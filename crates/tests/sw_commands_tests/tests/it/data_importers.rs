@@ -112,3 +112,15 @@ async fn what_an_importer_does_not_take_is_said() {
     let gone = StepRefOwned { id: MaxLen::new("vcd".to_owned()).expect("short"), ..audio };
     assert_eq!(refused(&bench, new(text("a"), gone, "")).await, ImporterError::NoSuchImporter);
 }
+
+#[tokio::test(start_paused = true)]
+async fn an_agent_keeps_a_text_with_the_importer_for_texts() {
+    let bench = bench();
+    let importer = named(&bench, "Text").await;
+    let path = DataPathOwned(MaxLen::new("files/notes.txt".to_owned()).expect("a short path"));
+    let new = NewImportOwned { path, ..new(text("level 1 to 3"), importer, "") };
+    let job = import(&bench, &Bench::agent(), new).await;
+    assert_eq!(bench.ended(job.expect("begun")).await, JobStateOwned::Done);
+    let store = bench.commands.captures().store().clone();
+    assert!(store.path_value("files/notes.txt").is_some(), "the file lies at its path");
+}
