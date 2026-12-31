@@ -9,11 +9,14 @@ mod decoding;
 mod host;
 mod listed;
 mod logged;
+mod rates;
 mod scripted;
 mod unready;
 mod wired;
 
-pub use attached::{Asked, At, Decoded, Decoders, Made, attach, attach_to_file, detach, rate, sources};
+pub use attached::{Asked, At, Decoded, Decoders, Made, attach, attach_to_file, detach};
 pub use host::{SessionHost, Texts};
+pub use listed::sources;
+pub use rates::rate;
 pub use unready::{Unready, of_text};
 pub use wired::sources_named;
