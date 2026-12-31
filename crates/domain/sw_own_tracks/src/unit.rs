@@ -70,6 +70,7 @@ impl Unit {
 
     /// `quantity` as a number of this unit; `None` when it does not convert.
     pub fn number(&self, quantity: &DynQuantity) -> Option<f64> {
+        let quantity = &as_written(quantity);
         let Some(one) = &self.one else {
             return quantity.dimensionless();
         };
@@ -106,6 +107,15 @@ impl Unit {
     }
 }
 
+/// `quantity` with a number of 32 bits as the decimal it is written with: 3.3, not 3.299999952316284.
+fn as_written(quantity: &DynQuantity) -> DynQuantity {
+    let mut quantity = quantity.clone();
+    if let NumericValue::F32(number) = quantity.value {
+        quantity.value = NumericValue::F64(number.to_string().parse().unwrap_or(f64::from(number)));
+    }
+    quantity
+}
+
 /// `number` to 15 digits, all an f64 keeps for sure: 3300 mV is 3.3 V, not 3.3000000000000003 V.
 fn rounded(number: f64) -> f64 {
     format!("{number:.14e}").parse().unwrap_or(number)
@@ -127,6 +137,7 @@ mod tests {
         assert_eq!(volts.text(), "V");
         assert_eq!(volts.number(&quantity("3300 mV")), Some(3.3));
         assert_eq!(volts.number(&quantity("5 V")), Some(5.0));
+        assert_eq!(volts.number(&quantity("3.3 V")), Some(3.3), "a number that is read as 32 bits");
     }
 
     #[test]

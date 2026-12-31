@@ -10525,7 +10525,11 @@ dependencies = [
  "arrow-schema",
  "numpy",
  "pyo3",
+ "sw_api_types",
+ "sw_client",
+ "sw_own_tracks",
  "sw_project_reader",
+ "ww_quantity",
  "ww_si",
 ]
 

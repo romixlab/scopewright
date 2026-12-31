@@ -1,13 +1,15 @@
-//! The Python package `scopewright` (SCR-11): a project read without the app. The reading is that of
-//! [sw_project_reader]; this crate turns arguments and results into Python's, allocates each numpy array once and has it
-//! filled with the interpreter released.
+//! The Python package `scopewright`: a project read without the app (SCR-11), and values of a program put on the timeline of
+//! the running app (SCR-3). The reading is that of [sw_project_reader], the sending that of [sw_own_tracks]; this crate turns
+//! arguments and results into Python's, allocates each numpy array once and has it filled with the interpreter released.
 
 mod arrow;
 mod columns;
 mod data;
 mod events;
+mod live;
 mod overview;
 mod project;
+mod quantity;
 mod samples;
 mod told;
 mod track;
@@ -33,11 +35,15 @@ mod _scopewright {
     #[pymodule_export]
     use crate::events::Events;
     #[pymodule_export]
+    use crate::live::Tracks;
+    #[pymodule_export]
     use crate::open;
     #[pymodule_export]
     use crate::overview::Overview;
     #[pymodule_export]
     use crate::project::{Project, Run};
+    #[pymodule_export]
+    use crate::quantity::Quantity;
     #[pymodule_export]
     use crate::samples::Samples;
     #[pymodule_export]
