@@ -130,6 +130,8 @@ fn the_script_draws_the_word_as_the_loop_does() {
     let lane = h.get_by_label(sw_demo::GPIO_LABEL).rect();
     let title = h.get_by_label(DEMO_TITLE).rect();
     assert!(title.min.y > lane.max.y, "the start card under the lane: {title:?} under {lane:?}");
+    assert!(h.query_by_label_contains("The timeline follows").is_none(), "the person follows nobody here");
+    assert!(h.query_by_label("Stop following").is_none(), "nothing to stop");
     h.snapshot_options("start_script_word", &sw_ui_testkit::snapshot_options());
 }
 
