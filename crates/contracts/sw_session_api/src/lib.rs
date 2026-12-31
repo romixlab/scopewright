@@ -426,6 +426,8 @@ pub enum FileTimeSource {
     Modified,
     /// The times its packets have (NET-2).
     Packets,
+    /// The times a CAN log gives its frames (CAN-8).
+    CanLog,
 }
 
 /// When a sound file says it was made, on the session's clock, and what says so (FILE-4).

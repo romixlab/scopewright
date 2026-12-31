@@ -13,6 +13,6 @@ Layer `domain`, builds for wasm32, no egui.
 - `table::FrameTable` holds the last frames and a row per identifier with its count, period and changed bytes (CAN-5).
 - `signals` and `health` tell decoded messages and errors on the bus as text (CAN-6, CAN-9).
 - `bench::BusFile` is what a project keeps of a bus: its DBC file, its lanes and its saved frames.
-- `log` reads the lines of `candump -l`. A log in Vector's ASC is known by its head and not read yet (CAN-8).
+- `log` reads candump, ASC and the CAN packets of a Linux capture (CAN-8).
 
 The fuzz target `can_log` reads any bytes as a log; its corpus is replayed by the tests.

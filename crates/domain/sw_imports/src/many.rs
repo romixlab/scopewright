@@ -10,7 +10,7 @@ use crate::job::{Go, begin};
 use crate::listing::{Batch, Later, Read};
 use crate::picked::{From, Imports, Picked, TakeIn};
 #[cfg(not(target_arch = "wasm32"))]
-use crate::picked::{packets_reader, raw_sound_reader, sound_reader};
+use crate::picked::{can_log_reader, packets_reader, raw_sound_reader, sound_reader};
 use crate::running::{NOTHING, Running, Told, away};
 use crate::several::{Several, Shared};
 use core::cell::RefCell;
@@ -212,12 +212,12 @@ impl Gathered {
     }
 }
 
-/// Whether `reader` knows the file called `name` and finds tables in it: a sound or a capture is imported on its own. Any text may be a
+/// Whether `reader` knows the file called `name` and finds tables in it: a sound, a capture or a CAN log is imported on its own. Any text may be a
 /// table, so one that is not sure knows only files that end as its own do: the notes and programs beside a measurement are
 /// not taken for one.
 #[cfg(not(target_arch = "wasm32"))]
 fn knows(reader: &ReaderOffer, name: &str) -> bool {
-    if [sound_reader(), raw_sound_reader(), packets_reader()].contains(&reader.id) {
+    if [sound_reader(), raw_sound_reader(), packets_reader(), can_log_reader()].contains(&reader.id) {
         return false;
     }
     let name = name.to_lowercase();

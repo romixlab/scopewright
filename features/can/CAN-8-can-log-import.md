@@ -1,14 +1,22 @@
 ---
 id: CAN-8
 title: CAN logs read back
-status: wip
+status: done
 summary: Logs of other programs come in as frame tracks, a bus each. The formats are candump, Vector ASC and pcapng.
 code:
   - crates/domain/sw_can/src/log.rs
+  - crates/domain/sw_can/src/log
+  - crates/domain/sw_readers/src/can_log.rs
+  - crates/domain/sw_sound_commands/src/items_file.rs
 tests:
   - crates/domain/sw_can/tests/it
+  - crates/domain/sw_readers/tests/it/can_log.rs
+  - crates/tests/sw_commands_tests/tests/it/can_logs.rs
 related: [CAN-2, CAN-3]
 ---
 
-- The lines of `candump -l` are read into frames; a line with a mistake costs that line alone.
-- Missing: a file opened into tracks, the lines of ASC (such a log is known by its head only), and pcapng.
+- `candump -l`, Vector's ASC and captures of link type 227 open as a track of frames for each bus, which a DBC file takes.
+- An error frame is an item of the bus's errors or of its controller's states. Lost frames are told, not counted.
+- A line with a mistake costs that line alone: 20 are told by number, the rest are counted.
+- An ASC date names no zone, so such a log starts now, undated.
+- File, Import, a drop on the timeline and `session.tapes.open_file` open them. On the Data page an `.asc` is a table.

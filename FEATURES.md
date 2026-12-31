@@ -333,7 +333,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [CAN-5 The CAN panel](features/can/CAN-5-can-panel.md): A bus has a panel with its frames as they came, or one row per identifier with count, period and last data.
 - 🚧 [CAN-6 Signals by a DBC file](features/can/CAN-6-dbc-signals.md): A DBC file of the project turns the frames of a bus into messages and signals, chosen ones as curves and lanes.
 - 🚧 [CAN-7 Send CAN frames](features/can/CAN-7-can-send.md): A frame is sent once or again and again, from the panel, a script or an agent.
-- 🚧 [CAN-8 CAN logs read back](features/can/CAN-8-can-log-import.md): Logs of other programs come in as frame tracks, a bus each. The formats are candump, Vector ASC and pcapng.
+- ✅ [CAN-8 CAN logs read back](features/can/CAN-8-can-log-import.md): Logs of other programs come in as frame tracks, a bus each. The formats are candump, Vector ASC and pcapng.
 - 🚧 [CAN-9 Bus errors and gaps](features/can/CAN-9-can-bus-health.md): Errors of a bus, its state and frames that were lost show on the timeline as such, never as silence.
 
 ## Files (`FILE`)

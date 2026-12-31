@@ -13,6 +13,8 @@ publish = false
 egui = { workspace = true }
 # the command API's local traits: the window's parts call the session through the gate, as an agent would
 sw_api = { workspace = true, features = ["local"] }
+# what tells an ASC log of a CAN bus from a table that ends the same
+sw_can = { workspace = true }
 # the session's change feed that triggers the reads
 sw_panels = { workspace = true }
 sw_session = { workspace = true }

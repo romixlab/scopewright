@@ -162,15 +162,34 @@ const PROJECT: &str = "wwt";
 /// The endings of the captures of network packets a session opens (NET-2).
 pub(crate) const PACKETS: [&str; 3] = ["pcap", "pcapng", "cap"];
 
+/// The endings of the CAN logs a session opens (CAN-8). An `.asc` may be a table too: [is_can_log] tells them apart.
+pub(crate) const CAN_LOGS: [&str; 2] = ["log", "asc"];
+
 /// The endings of the sound files a session opens (FILE-2, FILE-22).
 pub(crate) const SOUNDS: [&str; 14] = [
     "wav", "flac", "ogg", "oga", "opus", "mp3", "m4a", "mp4", "aif", "aiff", "aifc", "caf", "w64", "rf64",
 ];
 
-/// Whether a drop of `file` opens it, by its name: a project, a sound file, a capture of packets or a bug report.
+/// Whether a drop of `file` opens it, by its name: a project, a sound file, a capture of packets, a log of candump or a bug
+/// report.
 pub fn opens(file: &std::path::Path) -> bool {
-    is_report(file) || is_sound(file) || ends_in(file, &PACKETS) || ends_in(file, &[PROJECT])
+    is_report(file) || is_sound(file) || ends_in(file, &PACKETS) || ends_in(file, &["log", PROJECT])
 }
+
+/// Whether the `.asc` file `file` is a log of a CAN bus and no table, by its first lines. It reads them from the disk.
+pub(crate) fn is_can_log(file: &std::path::Path) -> bool {
+    use std::io::Read as _;
+    let head = || {
+        let mut head = Vec::new();
+        std::fs::File::open(file)?.take(CAN_HEAD.get()).read_to_end(&mut head)?;
+        std::io::Result::Ok(head)
+    };
+    // a file that does not open is told where it is imported
+    ends_in(file, &["asc"]) && head().is_ok_and(|head| sw_can::log::format_of(&head).is_some())
+}
+
+/// Bytes of a file that tell a log of a CAN bus.
+const CAN_HEAD: Bytes<u64> = Bytes::new(4 << 10);
 
 /// Whether `file` is a sound file by its name.
 pub(crate) fn is_sound(file: &std::path::Path) -> bool {

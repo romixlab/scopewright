@@ -1,6 +1,6 @@
 //! The system's file dialog.
 
-use super::model::{PACKETS, SOUNDS};
+use super::model::{CAN_LOGS, PACKETS, SOUNDS};
 use super::{PickKind, Picker};
 use std::path::{Path, PathBuf};
 use sw_panels::dialog;
@@ -78,16 +78,17 @@ fn spec(kind: PickKind) -> (&'static str, Vec<Filter>) {
     let sounds = || ("Sound files", SOUNDS.to_vec());
     let tables = || ("Tables", TABLES.to_vec());
     let packets = || ("Network captures", PACKETS.to_vec());
+    let can = || ("CAN logs", CAN_LOGS.to_vec());
     let all = || (ALL.0, ALL.1.to_vec());
     match kind {
         PickKind::Project => ("Open a project or a bug report", vec![("Projects and reports", vec!["wwt", "zip"])]),
         PickKind::Audio => ("Import an audio file", vec![sounds()]),
-        PickKind::Packets => ("Import a network capture", vec![packets(), all()]),
+        PickKind::Packets => ("Import a capture", vec![packets(), can(), all()]),
         PickKind::Data => ("Import data files", vec![tables(), all()]),
         PickKind::File => ("Keep a file in the project", vec![all()]),
         PickKind::Any => {
-            let every = ("Sound files, tables and captures", [&SOUNDS[..], &TABLES[..], &PACKETS[..]].concat());
-            ("Import files", vec![every, sounds(), tables(), packets(), all()])
+            let every = ("Sound files, tables and captures", [&SOUNDS[..], &TABLES[..], &PACKETS[..], &["log"]].concat());
+            ("Import files", vec![every, sounds(), tables(), packets(), can(), all()])
         }
     }
 }
@@ -114,6 +115,7 @@ mod tests {
                 "Sound files",
                 "Tables",
                 "Network captures",
+                "CAN logs",
                 "All files"
             ]
         );

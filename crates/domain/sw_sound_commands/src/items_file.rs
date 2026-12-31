@@ -34,6 +34,9 @@ use ww_si::Bytes;
 /// The command's path, the job's.
 const COMMAND: &str = "session.tapes.open_file";
 
+/// Bytes of a file that tell a CAN log from a capture of packets.
+const HEAD: Bytes<u32> = Bytes::new(64 << 10);
+
 /// What a session command answers.
 type Reply<T> = Result<T, CallError<SessionError>>;
 
@@ -42,18 +45,30 @@ type Reply<T> = Result<T, CallError<SessionError>>;
 pub(crate) enum ItemsFile {
     /// A capture of network packets, pcap or pcapng.
     Packets,
+    /// A CAN log: candump, ASC, or a capture of CAN frames (CAN-8).
+    CanLog,
 }
 
 impl ItemsFile {
     /// The kind of file with the `extension`, in lower case.
     pub(crate) fn of(extension: &str) -> Option<Self> {
+        if sw_imports::CAN_LOG_EXTENSIONS.contains(&extension) {
+            return Some(Self::CanLog);
+        }
         sw_imports::PACKETS_EXTENSIONS.contains(&extension).then_some(Self::Packets)
+    }
+
+    /// The kind of `source`, whose extension says it is `self`: a capture may hold CAN frames instead of packets.
+    fn by_head(self, source: &SourceFile) -> Reply<Self> {
+        let head = source.head(HEAD).map_err(|error| not_read(&sw_data::import::ImportError::Source(error)))?;
+        Ok(if sw_imports::is_can_log(&head) { Self::CanLog } else { self })
     }
 
     /// The app's own reader of it.
     fn reader(self) -> ReaderId {
         match self {
             Self::Packets => sw_imports::packets_reader(),
+            Self::CanLog => sw_imports::can_log_reader(),
         }
     }
 
@@ -61,13 +76,15 @@ impl ItemsFile {
     fn date(self) -> FileDate {
         match self {
             Self::Packets => FileDate::Packets,
+            Self::CanLog => FileDate::CanLog,
         }
     }
 
-    /// The decoder of its items, and the label of the track it reads.
-    fn decoder(self) -> (&'static str, &'static str) {
+    /// The decoder of its items, and the label of the track it reads; none for frames that only a DBC file tells more of.
+    fn decoder(self) -> Option<(&'static str, &'static str)> {
         match self {
-            Self::Packets => ("net", FRAMES_LABEL),
+            Self::Packets => Some(("net", FRAMES_LABEL)),
+            Self::CanLog => None,
         }
     }
 }
@@ -100,6 +117,7 @@ pub(crate) fn open<H: SoundHost>(
     let session = process.session(cx)?;
     let file = named_file(process, cx, |folders| folder_of(folders, process.actors().reach(), path), path)?;
     let mut source = SourceFile::open(&file).map_err(|error| not_read(&sw_data::import::ImportError::Source(error)))?;
+    let kind = kind.by_head(&source)?;
     let bytes = source.size();
     if spill == Spill::Ask && bytes >= locked(process.tape_settings()).import_spill_bytes && session.can_spill() {
         return Ok(FileOpened::SpillAsked { bytes });
@@ -121,8 +139,10 @@ pub(crate) fn open<H: SoundHost>(
         spill_first,
     };
     let who = session.who(cx)?;
-    let (decoder, label) = kind.decoder();
-    let decoding = process.decoded(&session, &who, Undecoded { decoder, label, file: file_of(&plan.found) });
+    let decoding = match kind.decoder() {
+        Some((decoder, label)) => process.decoded(&session, &who, Undecoded { decoder, label, file: file_of(&plan.found) }),
+        None => Box::pin(async { Ok(()) }),
+    };
     begin(&session, who, (plan, bytes), decoding).map(FileOpened::Items)
 }
 
@@ -159,7 +179,8 @@ fn recording(looked: &Looked) -> Reply<RecordingOwned> {
     }
 }
 
-/// Where the run of what was `found` starts: where the file says, dated so, else now.
+/// Where the run of what was `found` starts: where the file says, dated so, else now. A date without a zone is no moment, so
+/// a file with such a one starts now.
 fn started<S: SoundSession>(session: &S, (found, kind): (&RecordingOwned, ItemsFile)) -> Start {
     let said = match &found.start {
         Some(StartOwned::Utc { at, .. }) => on_session(ww_si::Nanos::new(at.0), session.clock().wall_zero()),

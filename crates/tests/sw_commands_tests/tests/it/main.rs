@@ -12,6 +12,7 @@ mod boards;
 mod bursts;
 mod can;
 mod can_health;
+mod can_logs;
 mod can_project;
 mod can_timers;
 mod changes;

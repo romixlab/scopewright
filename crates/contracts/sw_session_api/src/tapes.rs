@@ -31,8 +31,8 @@ pub trait TapesApi {
     /// `.caf`, `.w64`, `.rf64`) into the session, as `open_sound` does on the gathering tape, a large one first
     /// spilling the session as `spill` says. A sound starts at `at`, else at the time its own header says (a Broadcast
     /// WAV's `bext` origination), else now. A capture of network packets (`.pcap`, `.pcapng`, `.cap`) goes onto the gathering
-    /// tape, its packets where their own times are, and is decoded (NET-2). Any other extension is refused with `NotOpenable`. An agent's relative path
-    /// is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the
+    /// tape, its packets where their own times are, and is decoded (NET-2). A CAN log (`.log` of candump, `.asc`, or a capture of CAN frames) gives a track of frames for
+    /// each bus (CAN-8). Any other extension is refused with `NotOpenable`. An agent's relative path is looked up in the app's folders: a project in the projects folder, a sound in the sounds folder, then in the
     /// projects folder (AI-9).
     #[effect(edit)]
     fn open_file(path: FilePath<'i>, at: Option<SessionTime>, spill: Spill) -> Result<FileOpened, SessionError>;

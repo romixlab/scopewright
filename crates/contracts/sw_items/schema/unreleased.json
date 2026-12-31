@@ -735,6 +735,10 @@
         {
           "const": "Packets",
           "description": "The time of the first packet of a network capture. Since w1.25."
+        },
+        {
+          "const": "CanLog",
+          "description": "The time of the first frame of a CAN log. Since w1.25."
         }
       ],
       "description": "What says when a file was made, which dates the run that stands there. Since w1.10.",

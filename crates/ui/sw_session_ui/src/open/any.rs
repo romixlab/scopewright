@@ -29,7 +29,7 @@ async fn pick_any(api: Caller, (picker, folders): (Arc<dyn Picker>, Folders)) ->
         Err(why) => return Done::Cancelled(why),
     };
     let (mut sounds, others): (Vec<_>, Vec<_>) = files.into_iter().partition(|file| model::is_sound(file));
-    let (opened, data): (Vec<_>, Vec<_>) = others.into_iter().partition(|file| model::opens(file));
+    let (opened, data): (Vec<_>, Vec<_>) = others.into_iter().partition(|file| model::opens(file) || model::is_can_log(file));
     let keep = |kind: PickKind, files: &[PathBuf]| files.first().map(|file| folders.picked(kind, file));
     keep(PickKind::Audio, &sounds);
     keep(PickKind::Data, &data);

@@ -130,6 +130,7 @@ pub(crate) fn run_date(run: &sw_session::Run, wall_zero: Tick) -> Option<RunDate
         FileDate::FlacTag => FileTimeSource::FlacTag,
         FileDate::Modified => FileTimeSource::Modified,
         FileDate::Packets => FileTimeSource::Packets,
+        FileDate::CanLog => FileTimeSource::CanLog,
         FileDate::Unknown(n) => FileTimeSource::Unknown(n),
     }))
 }

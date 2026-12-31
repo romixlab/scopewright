@@ -87,6 +87,9 @@ pub enum FileDate {
     /// The times the packets of a capture have (NET-2).
     #[since = "w1.25"]
     Packets,
+    /// The times a CAN log gives its frames (CAN-8).
+    #[since = "w1.25"]
+    CanLog,
 }
 
 /// The first time taken as a date, 1981-01-01 00:00 UTC, in nanoseconds since the Unix epoch (FILE-13). A device
