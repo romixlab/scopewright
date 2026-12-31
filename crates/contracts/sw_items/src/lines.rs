@@ -42,4 +42,11 @@ pub enum LineNoteWhat<'i> {
         /// The usual time of one bit, or of half a clock period.
         bit: Nanos<u64>,
     },
+    /// Words were left out of what was decoded, as a level inside them is not known. None of their bits is guessed.
+    NotRead {
+        /// The line, as the decoder names it: `rx`.
+        line: MaxLen<&'i str, LINE_NAME_MAX>,
+        /// How many.
+        words: Count<Item, u64>,
+    },
 }
