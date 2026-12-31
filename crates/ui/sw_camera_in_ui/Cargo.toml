@@ -13,7 +13,6 @@ publish = false
 egui = { workspace = true }
 # the newest frame of a preview, a JPEG, as pixels
 eventfull_image = { workspace = true }
-eventfull_picture = { workspace = true }
 # the cameras through the command API, as an agent reads them
 sw_api = { workspace = true, features = ["local"] }
 # the picture of a preview, which no command carries, and the cameras that are open

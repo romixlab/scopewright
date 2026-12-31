@@ -278,12 +278,12 @@ impl Asked {
         };
         let on_data = data::asks::ruled(&**process, cx, (&path, args)).map_err(Error::denied)?;
         let shown = data::shown::Shown::of(&**process, cx, (&path, args), (on_data, &instructions));
-        let finds_leave = is_bound(on_hardware.then_some(declared), &path, &instructions) || (is_slot && is_for_module(resource));
+        let is_for_slot = is_slot && is_for_module(resource);
+        let finds_leave = is_for_slot || is_bound(on_hardware.then_some(declared), &path, &instructions);
         let bound = shown.is_bound(&path, finds_leave);
-        let mut payload = payload(resource, role.is_some());
-        payload.extend_from_slice(&shown.mark);
         let opens_a_camera = camera_leave::mark(&path, args);
-        payload.extend_from_slice(opens_a_camera.as_deref().unwrap_or_default().as_bytes());
+        let marks = [&*shown.mark, opens_a_camera.as_deref().unwrap_or_default().as_bytes()];
+        let payload = [payload(resource, role.is_some()), marks.concat()].concat();
         let asked = Asked {
             project,
             name: session.as_ref().map(|session| session.info().name.to_string()).unwrap_or_default(),

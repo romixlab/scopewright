@@ -8427,7 +8427,6 @@ dependencies = [
  "sw_recording",
  "sw_session_api",
  "sw_session_clock",
- "sw_session_host",
  "sw_take",
  "wire_weaver",
  "ww_api",
@@ -8442,7 +8441,6 @@ dependencies = [
  "egui_kittest",
  "eventfull_camera_in",
  "eventfull_image",
- "eventfull_picture",
  "sw_api",
  "sw_camera_in",
  "sw_commands",
@@ -10989,6 +10987,7 @@ version = "0.37.0-beta.2"
 dependencies = [
  "egui",
  "egui-wgpu",
+ "eventfull_picture",
  "futures-channel",
  "futures-lite",
  "im_promise",

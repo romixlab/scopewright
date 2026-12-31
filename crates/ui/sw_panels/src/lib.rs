@@ -34,6 +34,7 @@ mod lanes;
 mod opener;
 mod panel;
 mod started;
+mod still;
 mod take_layout;
 mod terminals;
 mod typing;
@@ -59,6 +60,7 @@ pub use lanes::{LaneHost, LaneLooks};
 pub use opener::{Finder, Opened, Opener};
 pub use panel::{change_feed, failed_read, following, outcome, show, work};
 pub use started::Started;
+pub use still::image_of;
 pub use take_layout::{NEW_TRACKS, SAME_TRACKS, TRACK_EACH, TRACKS, take_layout_summary};
 pub use terminals::{
     ShellTile, TERMINAL, TERMINAL_WIDGET, TerminalAsk, ask_for_terminal, has_shell, is_serial_port, new_shell, on_port, take_terminal,

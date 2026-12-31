@@ -17,7 +17,7 @@ pub struct Shift {
     /// Added to a frame's time, this gives the time of day.
     by: Nanos<i64>,
     /// How much later the frames may be than the shift says.
-    error: Nanos<i64>,
+    error: Nanos<u64>,
 }
 
 impl Shift {
@@ -27,7 +27,7 @@ impl Shift {
         let least = before.0.checked_sub(i64::try_from(start.get()).ok()?)?;
         let most = seen.0.checked_sub(i64::try_from(arrival.get()).ok()?)?;
         // a time of day that was set back between the two leaves no room: the frames stand by the start then
-        let error = most.checked_sub(least)?.max(0);
+        let error = u64::try_from(most.checked_sub(least)?).unwrap_or(0);
         Some(Self { by: Nanos::new(least), error: Nanos::new(error) })
     }
 
@@ -37,7 +37,7 @@ impl Shift {
     }
 
     /// How much later than told the frames may be, without the camera's own delay.
-    pub fn error(self) -> Nanos<i64> {
+    pub fn error(self) -> Nanos<u64> {
         self.error
     }
 }

@@ -208,11 +208,11 @@ impl Second {
         let since = *self.since.get_or_insert(time);
         let past = time.get().saturating_sub(since.get());
         let whole = (past >= LOOK_AFTER.get()).then(|| {
-            let second = u128::from(self.bytes) * u128::from(LOOK_AFTER.get()) / u128::from(past);
+            let taken = u128::from(self.bytes) * u128::from(LOOK_AFTER.get()) / u128::from(past);
             *self = Self { since: Some(time), bytes: 0 };
-            Bytes::new(u64::try_from(second).unwrap_or(u64::MAX))
+            Bytes::new(u64::try_from(taken).unwrap_or(u64::MAX))
         });
-        self.bytes = self.bytes.saturating_add(bytes as u64);
+        self.bytes = self.bytes.saturating_add(u64::try_from(bytes).unwrap_or(u64::MAX));
         whole
     }
 }

@@ -5,14 +5,16 @@ use egui::{ComboBox, DragValue, Ui};
 use sw_api::sw_camera_api::{CameraInputOwned, CameraSetUp, CameraSize};
 use ve_theme::props::{Checkbox, PropertyRow};
 use ve_theme::{ActionButton, Tip, UiExt as _};
-use ww_si::Nanos;
+use ww_si::{Millis, Nanos};
 
-/// Nanoseconds in a millisecond, in which an exposure is typed.
-const MS: f64 = 1e6;
+/// A millisecond, in which an exposure is typed.
+const TYPED_IN: Nanos<f64> = Nanos::new(1e6);
 /// The exposure a fixed one starts at: sharp for what moves at a walk, in the light of a room.
 const FIRST: Nanos<u64> = Nanos::new(10_000_000);
-/// The exposures that can be typed, in milliseconds; the camera has bounds of its own, and says them.
-const TYPED_MS: core::ops::RangeInclusive<f64> = 0.05..=1_000.0;
+/// The shortest exposure that can be typed; the camera has bounds of its own, and says them.
+const TYPED_MIN: Millis<f64> = Millis::new(0.05);
+/// The longest one.
+const TYPED_MAX: Millis<f64> = Millis::new(1_000.0);
 
 /// Why a control waits for the camera's answer.
 const NOT_ASKED: &str = "The camera was not asked yet: Ask for its sizes opens it for a moment";
@@ -80,7 +82,8 @@ fn size(ui: &mut Ui, camera: &CameraInputOwned, chosen: &mut CameraSetUp, off: O
             })
         });
         Tip::new("Size")
-            .text(off.unwrap_or("By itself takes 1920 × 1080, or the nearest the camera has. It counts from the next opening."))
+            .text("By itself takes 1920 × 1080, or the nearest the camera has. It counts from the next opening.")
+            .off_because(off)
             .show(list.response);
     });
 }
@@ -106,7 +109,8 @@ fn rate(ui: &mut Ui, camera: &CameraInputOwned, chosen: &mut CameraSetUp, off: O
                 })
             });
             Tip::new("Frames a second")
-                .text(off.unwrap_or("By itself takes 30, or the nearest the camera has at this size."))
+                .text("By itself takes 30, or the nearest the camera has at this size.")
+                .off_because(off)
                 .show(list.response);
         });
 }
@@ -129,19 +133,23 @@ fn exposure(ui: &mut Ui, (camera, off): (&CameraInputOwned, Option<&str>), chose
         let Some(now) = camera.set_up.exposure.filter(|_| is_fixed) else {
             return;
         };
-        let mut ms = typed.unwrap_or(now.get() as f64 / MS);
-        let field = ui.add_enabled(off.is_none(), DragValue::new(&mut ms).range(TYPED_MS).speed(0.1).suffix(" ms"));
+        let mut ms = typed.unwrap_or(now.get() as f64 / TYPED_IN.get());
+        let field = ui.add_enabled(
+            off.is_none(),
+            DragValue::new(&mut ms).range(TYPED_MIN.get()..=TYPED_MAX.get()).speed(0.1).suffix(" ms"),
+        );
         if field.changed() {
             *typed = Some(ms);
         }
         if (field.lost_focus() || field.drag_stopped())
             && let Some(ms) = typed.take()
         {
-            // TYPED_MS bounds it well within u64
-            chosen.exposure = Some(Nanos::new((ms * MS).round() as u64));
+            // TYPED_MAX bounds it well within u64
+            chosen.exposure = Some(Nanos::new((ms * TYPED_IN.get()).round() as u64));
         }
         Tip::new("Exposure")
             .text("How long each picture collects light, in milliseconds. The camera takes its nearest step.")
+            .off_because(off)
             .show(field);
     });
 }

@@ -30,7 +30,6 @@ ww_si = { workspace = true, features = ["std"] }
 [target.'cfg(not(target_arch = "wasm32"))'.dependencies]
 sw_capture_api = { workspace = true, features = ["local"] }
 sw_recording = { workspace = true }
-sw_session_host = { workspace = true }
 wire_weaver = { workspace = true, features = ["std"] }
 
 # the cameras of Linux

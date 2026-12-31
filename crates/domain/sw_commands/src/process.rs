@@ -164,6 +164,14 @@ pub struct Process {
     pub(crate) links: Mutex<sw_links::Links>,
 }
 
+/// The desk of the data commands: a browser opens no files and has no disk.
+fn data_desk() -> sw_data_commands::Desk {
+    #[cfg(not(target_arch = "wasm32"))]
+    return sw_data_commands::Desk::new(Arc::new(crate::recent::open), Arc::new(crate::disk::available));
+    #[cfg(target_arch = "wasm32")]
+    return sw_data_commands::Desk::new();
+}
+
 impl Process {
     /// The process over `actors`, its changes told on `clock` and numbered by `record`, with `first` as session 1.
     pub(crate) fn new(common: &Common, record: [u8; 16], first: Session) -> Arc<Self> {
@@ -190,10 +198,7 @@ impl Process {
             export_modules: common.export_modules.clone(),
             #[cfg(not(target_arch = "wasm32"))]
             free_space: common.free_space.clone(),
-            #[cfg(not(target_arch = "wasm32"))]
-            desk: sw_data_commands::Desk::new(Arc::new(crate::recent::open), Arc::new(crate::disk::available)),
-            #[cfg(target_arch = "wasm32")]
-            desk: sw_data_commands::Desk::new(),
+            desk: data_desk(),
             charts: sw_session_host::at_once::AtOnce::default(),
             app_version: Mutex::new(env!("CARGO_PKG_VERSION").to_owned()),
             newer_refused: Default::default(),

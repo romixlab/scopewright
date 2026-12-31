@@ -191,18 +191,18 @@ fn each_time(process: &Process, cx: &CallContext, (path, args): (&str, &Args<'_>
         _ if is_private(path) || crate::camera_leave::asks(path, args) => !process.is_person(connection(cx)),
         _ if LOSING.contains(&path) => true,
         CLOSING => process.session(cx).is_ok_and(|session| session.recording().load(Ordering::Acquire)),
-        _ if ERASING.contains(&path) => {
-            let is_quiet = |session: Arc<Session>| {
-                session.is_own_of(process.actors.arrival(connection(cx))) && !session.recording().load(Ordering::Acquire)
-            };
-            !process.session(cx).is_ok_and(is_quiet)
-        }
+        _ if ERASING.contains(&path) => !process.session(cx).is_ok_and(|session| is_quiet(process, cx, &session)),
         WAITING => cuts(process, cx, args),
         PUTTING | IMPORTING => Weight::asks(process, cx, (path, args)),
         _ if TAKING.contains(&path) => cuts(process, cx, args),
         SEATING => !recorded_elsewhere(process, cx).is_empty(),
         _ => false,
     }
+}
+
+/// Whether `session` is one the caller of `cx` made, and records nothing.
+fn is_quiet(process: &Process, cx: &CallContext, session: &Session) -> bool {
+    session.is_own_of(process.actors.arrival(connection(cx))) && !session.recording().load(Ordering::Acquire)
 }
 
 /// Whether [asks] decides on the call at `path` by what is so as it asks: the command checks that again as it runs.

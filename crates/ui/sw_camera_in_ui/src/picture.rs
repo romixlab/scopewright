@@ -2,10 +2,9 @@
 
 use egui::{Align2, ColorImage, Image, Sense, TextureHandle, TextureOptions, Ui, vec2};
 use eventfull_image::decode_picture;
-use eventfull_picture::{Picture, PixelFormat};
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_commands::{CameraPicture, Commands};
-use sw_panels::{Api, Failed};
+use sw_panels::{Api, Failed, image_of};
 use sw_session_host::Threads;
 use sw_session_host::host::blocking;
 use ve_basics::calls::im_promise::Promise;
@@ -96,22 +95,5 @@ impl Preview {
 /// The pixels of the picture `jpeg`. The decoder refuses one too large before it takes memory for it.
 fn decoded(jpeg: &[u8]) -> Result<ColorImage, String> {
     let picture = decode_picture(jpeg).map_err(|error| error.to_string())?;
-    image(&picture).ok_or_else(|| "its pixels lie in a way this preview does not know".to_owned())
-}
-
-/// `picture` as egui takes it; `None` for a layout that no JPEG is decoded to.
-fn image(picture: &Picture) -> Option<ColorImage> {
-    let plane = picture.planes().first()?;
-    let row = picture.width().checked_mul(picture.format().texel_bytes(0))?;
-    if plane.stride != row {
-        return None;
-    }
-    let size = [picture.width() as usize, picture.height() as usize];
-    let pixels = plane.data.get(..(row as usize).checked_mul(size[1])?)?;
-    match picture.format() {
-        PixelFormat::Gray => Some(ColorImage::from_gray(size, pixels)),
-        PixelFormat::Rgb => Some(ColorImage::from_rgb(size, pixels)),
-        PixelFormat::Rgba => Some(ColorImage::from_rgba_unmultiplied(size, pixels)),
-        PixelFormat::I420 | PixelFormat::Nv12 => None,
-    }
+    image_of(&picture).ok_or_else(|| "its pixels lie in a way this preview does not know".to_owned())
 }
