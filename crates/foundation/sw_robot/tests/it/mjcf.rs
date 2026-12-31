@@ -377,6 +377,21 @@ fn what_would_take_long_together_has_a_limit() {
 }
 
 #[test]
+fn a_long_text_that_many_shapes_share_is_not_read_for_ever() {
+    let geoms = "<geom/>".repeat(5_000);
+    let blanks = " ".repeat(1 << 20);
+    let in_a_class = format!("<default><geom size='{blanks}1'/></default><worldbody>{geoms}</worldbody>");
+    let name = "a".repeat(1 << 20);
+    let as_a_name = format!(
+        "<default><default class='{name}'><geom size='1'/></default></default><worldbody><body childclass='{name}'>{geoms}</body></worldbody>"
+    );
+    for text in [in_a_class, as_a_name] {
+        let why = refused(&text);
+        assert!(matches!(why, Why::TooMany { what: "bytes in the classes of its elements", .. }), "{why}");
+    }
+}
+
+#[test]
 fn what_makes_more_bodies_is_refused_with_its_name() {
     for tag in ["replicate", "composite", "flexcomp", "attach"] {
         let error = world(&format!("<body>\n<{tag}/></body>")).expect_err(tag);

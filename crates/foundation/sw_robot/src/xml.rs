@@ -16,6 +16,9 @@ const ATTRIBUTES_MAX: u32 = 256;
 /// The most namespaces a file declares. The parser copies them for every element that declares one more.
 const NAMESPACES_MAX: u32 = 64;
 
+/// The longest name of a namespace that is looked at. All elements of a file may share one.
+const NAMESPACE_LEN_MAX: Bytes<u64> = Bytes::new(1_024);
+
 /// The text of the file.
 pub(crate) fn text(folder: &dyn Folder, file: &FilePath) -> Result<String, RobotError> {
     let whole = |why| RobotError { file: file.clone(), line: None, why };
@@ -77,8 +80,15 @@ impl<'a> El<'a> {
         self.node.tag_name().name()
     }
 
-    pub(crate) fn namespace(self) -> Option<&'a str> {
-        self.node.tag_name().namespace()
+    /// Whether xacro would have to run it.
+    pub(crate) fn is_xacro(self) -> bool {
+        let namespace = self.node.tag_name().namespace().unwrap_or_default();
+        Bytes::new(namespace.len() as u64) <= NAMESPACE_LEN_MAX && namespace.contains("xacro")
+    }
+
+    /// How long it is in the file, with all in it.
+    pub(crate) fn len(self) -> Bytes<u64> {
+        Bytes::new(self.node.range().len() as u64)
     }
 
     pub(crate) const fn file(self) -> &'a FilePath {

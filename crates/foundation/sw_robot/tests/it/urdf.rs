@@ -294,6 +294,15 @@ fn a_file_made_to_choke_the_reader_is_refused_at_once() {
 }
 
 #[test]
+fn a_long_namespace_that_all_elements_share_is_not_searched() {
+    // each of many elements would search it for the name of xacro, which no such long one is
+    let namespace = format!("{}xacro", "a".repeat(1 << 20));
+    let links = many(1_000, |number| format!("<link name='l{number}'/>"));
+    let error = urdf(&format!("<robot name='r' xmlns='{namespace}'>{links}</robot>")).expect_err("links without joints");
+    assert!(matches!(error.why, Why::Tree(TreeError::TwoRoots { .. })), "{error}");
+}
+
+#[test]
 fn a_banner_of_equal_signs_is_no_crowd() {
     let banner = "=".repeat(3_000);
     assert!(urdf(&format!("<!-- {banner} --><robot name='r'><link name='a'/></robot>")).is_ok());

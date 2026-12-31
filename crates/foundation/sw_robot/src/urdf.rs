@@ -72,8 +72,7 @@ fn refuse_xacro(root: El<'_>) -> Result<(), RobotError> {
     for top in root.children() {
         let is_foreign = FOREIGN.contains(&top.tag());
         for element in top.all() {
-            let is_xacro = element.namespace().is_some_and(|namespace| namespace.contains("xacro"));
-            if is_xacro || !is_foreign && element.attributes().any(is_expression) {
+            if element.is_xacro() || !is_foreign && element.attributes().any(is_expression) {
                 return Err(element.refuse(Why::Xacro));
             }
         }
