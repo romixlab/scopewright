@@ -56,8 +56,7 @@ fn bindings(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
     let mut ghost = None;
     for child in node.iter_children() {
         match child.name().value() {
-            "base" if set.base.is_some() => return Err(Words::of(child)?.fault("the base is bound twice")),
-            "base" => set.base = Some(base(child)?),
+            "base" => add_base(child, set)?,
             "joint" => add_joint(child, set)?,
             "ghost" if ghost.is_some() => return Err(Words::of(child)?.fault("the ghost is there twice")),
             "ghost" => ghost = Some(child),
@@ -96,6 +95,14 @@ fn add_setpoint(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
     words.finish(false)?;
     // each is of another bound joint, so there are never more than a set has room for
     set.setpoints.push(setpoint);
+    Ok(())
+}
+
+fn add_base(node: &KdlNode, set: &mut PoseSetOwned) -> Result<(), Fault> {
+    if set.base.is_some() {
+        return Err(Words::of(node)?.fault("the base is bound twice"));
+    }
+    set.base = Some(base(node)?);
     Ok(())
 }
 

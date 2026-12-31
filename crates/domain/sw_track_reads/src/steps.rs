@@ -9,7 +9,7 @@ use core::ops::Range;
 use std::sync::atomic::{AtomicBool, Ordering};
 use sw_api_types::{RunId, SessionTime, SourceRefOwned, TimeRange};
 use sw_capture::Tick;
-use sw_reader::PlacedItem;
+use sw_reader::{ItemColumns, PlacedItem};
 use wire_weaver::call::{CallError, Error};
 use ww_si::Count;
 use ww_si::units::Item;
@@ -28,6 +28,20 @@ pub struct Within<'a> {
     pub items_max: Count<Item, u32>,
     /// Set by the caller to stop it.
     pub stop: &'a AtomicBool,
+}
+
+impl Within<'_> {
+    /// Looks before the item numbered `nth` of a track, from 0, whether the read is to stop: at the first and then now and again.
+    ///
+    /// # Errors
+    ///
+    /// Unavailable once it is told to stop.
+    fn go_on(&self, nth: u32) -> Reply<()> {
+        if nth.is_multiple_of(STOP_EVERY) && self.stop.load(Ordering::Relaxed) {
+            return Err(Error::unavailable("the read was stopped".to_owned()).into());
+        }
+        Ok(())
+    }
 }
 
 /// A number that holds over a while.
@@ -63,6 +77,17 @@ pub fn steps_of(
     mut take: impl FnMut(Step<'_>),
 ) -> Reply<Count<Item, u32>> {
     let mut held = Held::of(session)?;
+    let runs = runs_in(session, &mut held, within)?;
+    let tracks = tracks_of(&held, &runs, wanted);
+    let read = counted(&tracks, within)?;
+    for (track, picks) in &tracks {
+        track.steps((picks, within), &mut take)?;
+    }
+    Ok(read)
+}
+
+/// The recordings `within` reads, each with its place in the list of the session. One that does not read is logged and left out.
+fn runs_in(session: &impl TrackHost, held: &mut Held, within: &Within<'_>) -> Reply<Vec<(usize, PlacedRun)>> {
     let mut runs = Vec::new();
     for (recording, run) in held.runs_from(None)?.into_iter().enumerate() {
         let is_read = within.run.is_none_or(|of| run.id == of) && run.outside(tick(within.range.start)) != Some(super::NoNumbers::Ended);
@@ -74,22 +99,27 @@ pub fn steps_of(
             Err(error) => marks::not_read(&error),
         }
     }
+    Ok(runs)
+}
+
+/// The tracks of `runs` that say a number of `wanted`, each with those it says. One that does not open is left out.
+fn tracks_of<'a>(
+    held: &Held,
+    runs: &'a [(usize, PlacedRun)],
+    wanted: &'a [(SourceRefOwned, NumberPick)],
+) -> Vec<(Track<'a>, Picks<'a>)> {
     let mut tracks = Vec::new();
-    for (recording, run) in &runs {
+    for (recording, run) in runs {
         for found in &run.found {
             let picks: Picks<'_> = picks_of(found, wanted).collect();
             if !picks.is_empty()
-                && let Ok(track) = Track::open(&held, (run, found), *recording)
+                && let Ok(track) = Track::open(held, (run, found), *recording)
             {
                 tracks.push((track, picks));
             }
         }
     }
-    let read = counted(&tracks, within)?;
-    for (track, picks) in &tracks {
-        track.steps((picks, within), &mut take)?;
-    }
-    Ok(read)
+    tracks
 }
 
 /// The numbers wanted of one track, each with its place in the list asked for.
@@ -141,33 +171,13 @@ impl<'a> Track<'a> {
         let columns = OnceCell::new();
         let mut tell = |item: &PlacedItem, next: Tick| {
             let holds = self.holds(item, next, &range);
-            if holds.is_empty() {
-                return;
-            }
-            let value = self.opened.decoder.decode(item);
-            let mut fields = Fields::of(self.opened.decoder, &columns, &value);
-            for (place, pick) in picks {
-                let Some(number) = fields.number(pick) else { continue };
-                for held in &holds {
-                    take(Step {
-                        place: *place,
-                        recording: self.recording,
-                        since: time(item.start),
-                        from: time(held.start),
-                        until: time(held.end),
-                        number: number.number,
-                        unit: &number.unit,
-                    });
-                }
-            }
+            self.tell((item, &holds), (picks, &columns), take);
         };
         let mut held = reader.last_at(range.start).map_err(|error| unread(&error))?;
         // the one in effect at the start is read already
         let after = Tick(range.start.0.saturating_add(1))..range.end;
         for (item, nth) in reader.items(&after).map_err(|error| unread(&error))?.zip(0_u32..) {
-            if nth % STOP_EVERY == 0 && within.stop.load(Ordering::Relaxed) {
-                return Err(Error::unavailable("the read was stopped".to_owned()).into());
-            }
+            within.go_on(nth)?;
             let item = item.map_err(|error| unread(&error))?;
             if let Some(before) = held.replace(item) {
                 let next = held.as_ref().map_or(range.end, |item| item.start);
@@ -178,6 +188,34 @@ impl<'a> Track<'a> {
             tell(&last, range.end);
         }
         Ok(())
+    }
+
+    /// Hands the numbers `picks` of `item` to `take`, a step for each time of `holds`. The track has the fields `columns`.
+    fn tell(
+        &self,
+        (item, holds): (&PlacedItem, &[Range<Tick>]),
+        (picks, columns): (&[(usize, &NumberPick)], &OnceCell<ItemColumns>),
+        take: &mut impl FnMut(Step<'_>),
+    ) {
+        if holds.is_empty() {
+            return;
+        }
+        let value = self.opened.decoder.decode(item);
+        let mut fields = Fields::of(self.opened.decoder, columns, &value);
+        for (place, pick) in picks {
+            let Some(number) = fields.number(pick) else { continue };
+            for held in holds {
+                take(Step {
+                    place: *place,
+                    recording: self.recording,
+                    since: time(item.start),
+                    from: time(held.start),
+                    until: time(held.end),
+                    number: number.number,
+                    unit: &number.unit,
+                });
+            }
+        }
     }
 
     /// When `item` is in effect within `range`, the next one starting at `next`: a gap splits it, and the end of the recording

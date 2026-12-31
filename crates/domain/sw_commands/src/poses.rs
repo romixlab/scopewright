@@ -31,7 +31,7 @@ use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, Error};
 use ww_api::prelude::MaxLen;
 use ww_si::units::Item;
-use ww_si::{Count, IndexFrom1};
+use ww_si::IndexFrom1;
 
 /// What a call of the area answers.
 type Reply<T> = Result<T, CallError<PoseErrorOwned>>;
@@ -203,7 +203,7 @@ fn at_or_playhead(session: &Session, at: Option<SessionTime>) -> Reply<SessionTi
 fn not_compared(error: CallError<CaptureError>) -> CallError<PoseErrorOwned> {
     match error {
         CallError::Api(CaptureError::Limit { .. }) => {
-            let limit = LimitError::TooMany { max: WORST_ITEMS_MAX };
+            let limit = LimitError::TooMany { max: WORST_ITEMS_MAX.get() };
             CallError::Api(PoseErrorOwned::Limit { limit })
         }
         other => told_by(other, |lookup| PoseErrorOwned::Lookup { lookup }),
@@ -330,7 +330,7 @@ impl sw_poses_api::Poses for PosesArea<'_> {
                 against: search.against,
                 range: search.range,
                 joints: &search.joints,
-                items_max: Count::new(WORST_ITEMS_MAX),
+                items_max: WORST_ITEMS_MAX,
                 stop: &stop,
             };
             worst::worst(session, (&set, &reading.robot), &what).map_err(not_compared)

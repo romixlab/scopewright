@@ -12,7 +12,7 @@ use crate::words;
 use egui::{Rect, RichText, ScrollArea, Ui, UiBuilder, vec2};
 use std::sync::Arc;
 use sw_api_types::SessionTime;
-use sw_commands::Commands;
+use sw_commands::{Commands, Posed};
 use sw_panels::puck::Seat;
 use sw_panels::{Api, Home};
 use sw_timeline_ui::LanePointer;
@@ -154,9 +154,24 @@ impl RobotPanel {
             ui.allocate_space(size);
             return None;
         };
-        if self.built.as_ref().is_none_or(|own| !Arc::ptr_eq(own, &built)) {
+        self.place(&posed, &built, tokens);
+        let seat = self.steer(ui);
+        let shown = self.view.show_sized(ui, size);
+        seat.drawn(ui, shown.response.rect);
+        let row_of = |pick: Pick| row_of_part(&posed.reading.robot, self.model.rows(), pick.part()?);
+        if let Some(row) = shown.clicked.and_then(row_of).and_then(|row| self.model.rows().get(row)) {
+            self.picking.pick(ui.ctx(), row);
+        }
+        let row = shown.hovered.and_then(row_of)?;
+        ve_basics::hover_link(ui, link(self.model.name(), self.model.rows().get(row)?), &shown.response);
+        Some(row)
+    }
+
+    /// Puts the parts of the robot where the pose has them, those of the ghosts beside them, and the words at them.
+    fn place(&mut self, posed: &Posed, built: &Arc<Built>, tokens: &Tokens) {
+        if self.built.as_ref().is_none_or(|own| !Arc::ptr_eq(own, built)) {
             self.view.set_model(&built.model);
-            self.built = Some(Arc::clone(&built));
+            self.built = Some(Arc::clone(built));
         }
         let tints = Tints {
             unknown: tokens.colors.off,
@@ -172,7 +187,7 @@ impl RobotPanel {
         {
             parts.extend(built.ghost(robot, (&ghost, wizard.joint()), tokens.colors.accent));
         }
-        let (ghost, named) = self.ghosts.drawn(&built, &self.model, tokens.colors.accent_alt);
+        let (ghost, named) = self.ghosts.drawn(built, &self.model, tokens.colors.accent_alt);
         parts.extend(ghost);
         self.view.marks.extend(named);
         if self.view.parts.as_ref() != Some(&parts) {
@@ -180,6 +195,10 @@ impl RobotPanel {
         }
         // the project's selection, not the last click here, says what is selected
         self.view.selected_parts = self.selected.0.iter().filter_map(|row| self.model.rows().get(*row)?.part).collect();
+    }
+
+    /// Turns the view by a 3D mouse; its seat, to be told where the view was drawn.
+    fn steer(&mut self, ui: &Ui) -> Seat {
         let seat = Seat::chart(ui.scope_id().with("robot.puck"));
         if let Some(puck) = seat.take(ui.ctx()) {
             self.view.navigate(Nav {
@@ -190,15 +209,7 @@ impl RobotPanel {
         } else {
             self.view.navigate(Nav::default());
         }
-        let shown = self.view.show_sized(ui, size);
-        seat.drawn(ui, shown.response.rect);
-        let row_of = |pick: Pick| row_of_part(&posed.reading.robot, self.model.rows(), pick.part()?);
-        if let Some(row) = shown.clicked.and_then(row_of).and_then(|row| self.model.rows().get(row)) {
-            self.picking.pick(ui.ctx(), row);
-        }
-        let row = shown.hovered.and_then(row_of)?;
-        ve_basics::hover_link(ui, link(self.model.name(), self.model.rows().get(row)?), &shown.response);
-        Some(row)
+        seat
     }
 
     /// Opens the wizard on the joint of `row`.
