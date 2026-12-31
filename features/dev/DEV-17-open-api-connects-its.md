@@ -7,6 +7,8 @@ code:
   - crates/ui/sw_devices_ui/src/model.rs
 tests:
   - crates/product/scopewright/tests/it/devices.rs
+agents:
+  inside: a fault that is fixed
 ---
 
 Open API connects its device (bug, fixed): Open API on a device not yet connected showed "No device connected" with a

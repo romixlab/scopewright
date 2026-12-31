@@ -23,6 +23,12 @@ tests:
   - crates/ui/sw_devices_ui/tests/it/sound.rs
   - crates/product/scopewright/tests/it/devices.rs
 related: [REC-1, REC-13]
+agents:
+  area: sound
+  can: Connect the input of a sound card like a device, to read what it can do and record from it.
+  reach: [hub.devices, hub.connect, capture.record]
+  lacks: A sound card needs Windows or Linux.
+  words: [microphone, audio interface, WASAPI, ALSA]
 ---
 
 Each capture endpoint of a sound card is listed beside the hub's devices and opened as a mount of eventfull's

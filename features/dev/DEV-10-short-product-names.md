@@ -11,6 +11,8 @@ code:
 tests:
   - crates/domain/sw_devices/tests/it/main.rs
   - crates/ui/sw_devices_ui/tests/it/list.rs
+agents:
+  inside: how roles get their names on arrival
 ---
 
 A role once given stays, a person's and one given on arrival.

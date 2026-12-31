@@ -7,6 +7,8 @@ code:
   - crates/ui/sw_tree_ui/src/docs.rs
 tests:
   - crates/ui/sw_tree_ui/tests/it/tree.rs
+agents:
+  inside: how the device view shows the docs of a device
 ---
 
 Test: `sw_tree_ui/tests/it/tree.rs`.
