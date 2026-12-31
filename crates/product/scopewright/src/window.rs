@@ -9,6 +9,7 @@ mod desks;
 mod films;
 mod follow;
 mod inspecting;
+mod links;
 mod recording;
 
 use eframe::egui;
@@ -30,6 +31,7 @@ use crate::dbc::DbcFiles;
 use crate::edit::{self, AgentsWindow, Waits};
 use crate::example_data::PutExampleData;
 use crate::inputs::Inputs;
+use crate::links::Links;
 use crate::own_tabs::{BESIDE_SHARE, Desks};
 use crate::pages::{self, AGENT_TOOL, PAGES_GROUP, PAGES_TITLE, Page, RECORD_TOOL};
 use crate::project_settings::ProjectSettingsPage;
@@ -88,6 +90,8 @@ pub(crate) struct Window {
     undo: UndoMenu,
     /// The dialogs and drops that open a file (FILE-3).
     pub(crate) files: Files,
+    /// The links to places that the window opens (PLAT-86).
+    pub(crate) links: Links,
     /// The DBC files dropped or picked, and the logs they came with (CAN-6).
     pub(crate) dbc: DbcFiles,
     /// Save as…, Open projects folder and the recent projects.
@@ -170,6 +174,7 @@ impl Window {
             storage_page: StoragePage::new(caller.clone()),
             undo: UndoMenu::new(commands, caller.clone()),
             files: Files::new(caller.clone(), dialogs),
+            links: Links::new(commands, caller.clone()),
             dbc: DbcFiles::new(caller.clone()),
             tabs,
             record: RecordTool::new(commands, caller.clone()),
@@ -236,6 +241,7 @@ impl Window {
             recoverer.take_notices()
         });
         self.last_run.poll(ctx);
+        let linked = self.links.poll(ctx, |id| self.tabs.is_elsewhere(id));
         let notices = self
             .keeper
             .take_notices()
@@ -243,7 +249,7 @@ impl Window {
             .chain(self.files.take_notices())
             .chain(self.projects.take_notices())
             .chain(self.last_run.take_notices());
-        notices.chain(tabbed).chain(recovered).chain(self.tiler.poll()).collect()
+        notices.chain(tabbed).chain(recovered).chain(linked).chain(self.tiler.poll()).collect()
     }
 
     /// Shows `notices` in the window's messages.
@@ -374,6 +380,7 @@ impl Window {
         self.keeper.ask_ui(ui.ctx());
         self.files.dialog_ui(ui.ctx());
         self.projects.dialog_ui(ui.ctx());
+        asked.extend(self.follow_links(ui.ctx()));
         sw_panels::notice::show(ui.ctx());
         sw_timeline_ui::glide_to_runs(ui.ctx(), &self.files.take_imported());
         let connect = self.follow_start(ui.ctx());

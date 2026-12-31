@@ -39,6 +39,7 @@ mod ask;
 mod bursts;
 mod comments;
 mod compared;
+mod copy_link;
 mod cursor;
 mod dbc_onto;
 mod demo;

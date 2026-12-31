@@ -38,7 +38,9 @@ impl TrackReader<'_> {
     /// Where samples are missing after the sample `held`: from it to the next one, when that comes more than half a
     /// period late. `None` for one the next follows, for the last one, and for events.
     pub fn missing_after(&self, held: &PlacedItem) -> Option<Range<Tick>> {
-        let Some(TrackItems::Series(series)) = &self.track.main else { return None };
+        let Some(TrackItems::Series(series)) = &self.track.main else {
+            return None;
+        };
         let steps = series.steps();
         let after = self.own(held.start).checked_add(1)?;
         let next = self.session(steps.get(steps.lower_bound(after))?.start);

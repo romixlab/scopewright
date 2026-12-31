@@ -225,7 +225,11 @@ impl Held {
         let found = all.into_iter().find(|found| found.info.track == track);
         let found = found.ok_or_else(|| unknown(LookupError::UnknownTrack))?;
         let shift = self.shift(&found)?;
-        let written = if run.open && !found.series { self.being_written(session, run.id)? } else { None };
+        let written = if run.open && !found.series {
+            self.being_written(session, run.id)?
+        } else {
+            None
+        };
         let source = match written {
             Some(source) => source,
             None => self.stored(run.id)?,
@@ -247,7 +251,11 @@ impl Held {
 
     fn sources(&self, session: &impl TrackHost, run: &HeldRun, found: &[Found]) -> super::Reply<Sources> {
         let has_events = found.iter().any(|found| !found.series);
-        let written = if run.open && has_events { self.being_written(session, run.id)? } else { None };
+        let written = if run.open && has_events {
+            self.being_written(session, run.id)?
+        } else {
+            None
+        };
         let needs_stored = written.is_none() || found.iter().any(|found| found.series);
         let stored = needs_stored.then(|| self.stored(run.id)).transpose()?;
         Ok(Sources { written, stored })

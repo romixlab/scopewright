@@ -54,7 +54,10 @@ fn every(session: &impl TrackHost, mut held: Held, (after, mut page): (Option<Tr
         };
         let mut found = placed.found.iter();
         if let Some(after) = skipping.take() {
-            found.by_ref().find(|found| found.info.track == after).ok_or_else(|| unknown(LookupError::UnknownTrack))?;
+            found
+                .by_ref()
+                .find(|found| found.info.track == after)
+                .ok_or_else(|| unknown(LookupError::UnknownTrack))?;
         }
         for found in found {
             page.take(&held, (&placed, found));
@@ -138,7 +141,12 @@ impl Page {
         // what does not read is logged where it fails
         let value = value_of(held, (run, found), self.at).unwrap_or(ValueAtOwned::Unreadable);
         let info = &found.info;
-        let value = TrackValueOwned { track: info.track, name: info.name.clone(), kind: info.kind, value };
+        let value = TrackValueOwned {
+            track: info.track,
+            name: info.name.clone(),
+            kind: info.kind,
+            value,
+        };
         let size = json_size(&value);
         if self.reserve(info.track, size) {
             self.values.push(value);
@@ -228,7 +236,11 @@ impl Opened<'_> {
     /// `item` as the value in effect; on a track that `is_paced`, with when the next one is due.
     fn held_value(&self, item: &PlacedItem, is_paced: bool) -> Reply<HeldValueOwned> {
         let value = self.decoder.decode(item);
-        let due = if is_paced { self.reader.due(item).map_err(|e| unread(&e))? } else { None };
+        let due = if is_paced {
+            self.reader.due(item).map_err(|e| unread(&e))?
+        } else {
+            None
+        };
         let place = ItemPlace {
             track: self.info.track,
             at: time(item.start),

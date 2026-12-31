@@ -22,6 +22,10 @@ follow [Semantic Versioning](https://semver.org/). Feature IDs refer to [feature
 - `session.sources.delays` tells how far each source is behind, with its parts and the clock's error (REC-26).
 - `capture.values_at` tells what many tracks say at one time, or why one says nothing, page by page (TL-382).
 - The Inspector lists every track's value at the playhead: age, filter, change since the selection's start, copy as table (TL-382).
+- Copy link, in the menus of selections and lanes, copies a link that later sessions find too (PLAT-86).
+- `scopewright LINK` and File, Open link… open a recording at a place, and new files only after a question (PLAT-86).
+- The web build shows the place of a link after `#`; `?project=` opens its own server's file (PLAT-86).
+- The Linux and Windows installs open `scopewright:` links with Scopewright; macOS has a script for it (PLAT-86).
 - Module programs signed by Scopewright are allowed without a question; the page Module programs turns them off (DATA-23).
 - `just module-sign PROGRAM` signs a module program with the release key (DATA-23).
 - A right click on an entry of the Data page offers everything that can be done with it (DATA-1).

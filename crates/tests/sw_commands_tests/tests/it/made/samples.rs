@@ -47,7 +47,12 @@ pub(super) fn series(called: &str, unit: &str, sampled: SampledOwned) -> NewTrac
 }
 
 /// The agent appends `values` to `track`, at `at` or where its samples end.
-pub(super) async fn fill(bench: &Bench, track: TrackRef, values: &[f64], at: Option<SessionTime>) -> Result<Appended, CallError<CaptureError>> {
+pub(super) async fn fill(
+    bench: &Bench,
+    track: TrackRef,
+    values: &[f64],
+    at: Option<SessionTime>,
+) -> Result<Appended, CallError<CaptureError>> {
     let values = MaxLen::new(values.to_vec()).expect("a call's worth");
     bench.served.capture().append_samples(&Bench::agent(), track, values, at).await
 }

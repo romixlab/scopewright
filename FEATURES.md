@@ -83,6 +83,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - ✅ [PLAT-83 Films drawn from recorded time](features/plat/PLAT-83-film-recorded-time.md): A stretch of a lane or of an XY view is drawn frame by frame off screen as an MP4 file, at any speed.
 - 🚧 [PLAT-84 Nightly channel](features/plat/PLAT-84-nightly-channel.md): The newest work as a third update channel, built and signed on GitHub with a key that counts for nightlies alone.
 - 🚧 [PLAT-85 An ended desktop is no crash](features/plat/PLAT-85-end-of-the-desktop.md): When the display server goes away, the app closes its projects; the next start says so and offers to open them, without a crash note.
+- 🚧 [PLAT-86 Links that open a recording at a place](features/plat/PLAT-86-link-to-a-place.md): A text link names a project, a track, a time, the zoom, an item and a layout, and opens there later.
 
 ## Agents and the command API (`AI`)
 
@@ -315,6 +316,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🚧 [TL-378 Graphs of recorded numbers](features/tl/TL-378-graphs-of-recorded-numbers.md): A track of numbers draws as a graph with its unit, a track of structs as a group with a graph per number.
 - ✅ [TL-379 Small lanes in panels](features/tl/TL-379-small-lanes-in-panels.md): A panel shows a measured value over the last seconds as the timeline draws it, with its lowest and highest value and unit.
 - 🚧 [TL-381 Lanes for a value of any type](features/tl/TL-381-values-of-any-type.md): An enum, a bool, an option, a result, a short array and nested structs in a recorded track each get lanes.
+- ✅ [TL-382 Every value at the playhead](features/tl/TL-382-values-at-the-playhead.md): What every track says at one time, in one read for agents and scripts, and as a list in the Inspector.
 
 ## Decoding (`DEC`)
 

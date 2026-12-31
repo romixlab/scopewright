@@ -32,7 +32,9 @@ async fn asked(bench: &Bench, tracks: &[TrackRef], at: i64, after: Option<TrackR
 /// What `track` alone says at `at` ns.
 async fn said_at(bench: &Bench, track: TrackRef, at: i64) -> ValueAtOwned {
     let page = asked(bench, &[track], at, None).await.expect("readable");
-    let [value] = page.values.as_slice() else { panic!("one track: {page:?}") };
+    let [value] = page.values.as_slice() else {
+        panic!("one track: {page:?}")
+    };
     assert_eq!((value.track, page.next), (track, None), "the track asked for, and no page after it");
     value.value.clone()
 }
@@ -58,7 +60,11 @@ async fn a_series_says_its_value_when_the_next_is_due_and_where_it_has_a_gap() {
     let gap = ValueAtOwned::Gap { from: when(11 * MS), to: Some(when(20 * MS)) };
     assert_eq!(said_at(&bench, rail, 15 * MS).await, gap, "as the lane, which shows nothing there");
     let last = held(said_at(&bench, rail, 90 * MS).await);
-    assert_eq!((last.line.as_str(), last.due), ("2 V", Some(when(21 * MS))), "held past its time, on a run still open");
+    assert_eq!(
+        (last.line.as_str(), last.due),
+        ("2 V", Some(when(21 * MS))),
+        "held past its time, on a run still open"
+    );
 }
 
 #[tokio::test(start_paused = true)]
@@ -92,7 +98,11 @@ async fn tracks_are_answered_in_the_order_named_once_each_and_a_gone_one_apart()
     assert_eq!((order, page.gone.as_slice()), (vec!["b", "a"], &[gone][..]));
 
     let strange = refused(asked(&bench, &[made[0]], MS, Some(made[1])).await);
-    assert_eq!(strange, Some(CaptureError::Lookup { lookup: LookupError::UnknownTrack }), "a cursor of another list");
+    assert_eq!(
+        strange,
+        Some(CaptureError::Lookup { lookup: LookupError::UnknownTrack }),
+        "a cursor of another list"
+    );
 }
 
 /// The values of `tracks` over all pages, and how many pages they took.

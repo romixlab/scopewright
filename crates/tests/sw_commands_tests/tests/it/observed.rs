@@ -225,7 +225,9 @@ async fn no_value_is_told_while_the_link_was_down() {
     for at in [0, 25, 50] {
         let query = ValuesQueryOwned { tracks: MaxLen::default(), at: ms(at), after: None, limit: 10 };
         let page = bench.served.capture().values_at(&Bench::agent(), query).await.expect("readable");
-        let [value] = page.values.as_slice() else { panic!("one track: {page:?}") };
+        let [value] = page.values.as_slice() else {
+            panic!("one track: {page:?}")
+        };
         told.push(match &value.value {
             ValueAtOwned::Held(held) => held.line.to_string(),
             ValueAtOwned::Gap { from, to } => format!("nothing from {} to {:?} ns", from.raw(), to.map(SessionTime::raw)),

@@ -24,6 +24,7 @@ mod edit;
 mod example_data;
 pub mod export_modules;
 mod inputs;
+mod links;
 #[cfg(not(target_arch = "wasm32"))]
 pub mod logging;
 mod look;
@@ -61,6 +62,7 @@ mod window;
 pub use app::{App, options, options_saving};
 pub use data_outside::{Clipboard, Pasted};
 pub use drawing::{Drawing, Refused};
+pub use links::{AGREE_TITLE, DONT_OPEN, FIND, LINK_FIELD, MISSING_TITLE, OPEN_IT, TYPE_TITLE};
 pub use names::{APP_ID, APP_USER_MODEL_ID, DISPLAY_NAME, build_info};
 pub use report::ReportFacts;
 pub use session::Session;

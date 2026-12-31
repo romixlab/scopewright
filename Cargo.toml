@@ -411,6 +411,7 @@ sw_decode_uart_lines = { path = "crates/decoders/sw_decode_uart_lines" }
 sw_export_ui = { path = "crates/ui/sw_export_ui" }
 sw_adc = { path = "crates/domain/sw_adc" }
 sw_api = { path = "crates/contracts/sw_api", default-features = false }
+sw_address = { path = "crates/foundation/sw_address" }
 sw_api_types = { path = "crates/contracts/sw_api_types", default-features = false }
 sw_chart_board = { path = "crates/domain/sw_chart_board" }
 sw_chart_ui = { path = "crates/ui/sw_chart_ui" }

@@ -79,6 +79,7 @@ portwright_api = { workspace = true, features = ["std"] }
 serde_json = { workspace = true }
 sw_actors = { workspace = true }
 sw_actors_api = { workspace = true, features = ["local"] }
+sw_address = { workspace = true }
 sw_adc = { workspace = true }
 sw_agent = { workspace = true }
 sw_api = { workspace = true, features = ["local"] }
