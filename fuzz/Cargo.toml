@@ -130,6 +130,13 @@ doc = false
 bench = false
 
 [[bin]]
+name = "capture_filter"
+path = "fuzz_targets/capture_filter.rs"
+test = false
+doc = false
+bench = false
+
+[[bin]]
 name = "capture_request"
 path = "fuzz_targets/capture_request.rs"
 test = false
