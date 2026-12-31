@@ -3,6 +3,7 @@
 use crate::module_menu::{ModuleMenu, OnTable};
 use egui::Ui;
 use std::sync::Arc;
+use sw_api::sw_data_api::StepRefOwned;
 use sw_modules::StepModule;
 use sw_recipe_ui::{StepName, steps_ui};
 use ve_theme::ActionButton;
@@ -16,6 +17,8 @@ pub enum StepsWish {
     Recipe,
     /// The export window with this format, as `session.exports` names it.
     Export(String),
+    /// A call of the module of this entry, about the table.
+    Call(StepRefOwned),
 }
 
 /// The menu of the steps that run on a table: the app's own and those of the programs a person allowed, each under the name

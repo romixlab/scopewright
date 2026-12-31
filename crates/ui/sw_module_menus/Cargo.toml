@@ -18,6 +18,11 @@ egui = { workspace = true }
 # the menus of a lane and of a selection, which take entries of the app
 eventfull_timeline = { workspace = true }
 eventfull_view = { workspace = true }
+# the questions before a call of a module, as the gate asks them
+serde_json = { workspace = true }
+# a choice in one window for another
+sw_across = { workspace = true }
+sw_api = { workspace = true, features = ["local"] }
 # the track of a lane, which an entry fits or not
 sw_capture = { workspace = true }
 sw_commands = { workspace = true }
@@ -29,7 +34,11 @@ sw_module_entries = { workspace = true }
 sw_panels = { workspace = true }
 # the menu of modules in the menu bar
 ve_basics = { workspace = true }
+# a call that runs, among the jobs of the bottom bar
+ve_dash = { workspace = true }
 ve_theme = { workspace = true }
+wire_weaver = { workspace = true, features = ["std"] }
+ww_api = { workspace = true, features = ["std"] }
 ww_tape = { workspace = true }
 
 [dev-dependencies]

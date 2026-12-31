@@ -1,14 +1,16 @@
 //! The one list of the entries of modules.
 
+use crate::clicked;
 use crate::fits::{self, Columns};
 use crate::works::{self, Module};
-use eventfull_module_api::{EntryOwned, PlaceOwned};
+use eventfull_module_api::{Effect, EntryOwned, FitsOwned, PlaceOwned, RunsOwned};
 use eventfull_module_host::{AppRuns, MenuEntry, menu_entries};
 use sw_data_api::{
-    ENTRIES_PER_MODULE_MAX, ModuleEntryOwned, ModuleEntryPageOwned, ModuleEntryPlaceOwned, ModuleMenu, ModuleWork, StepRefOwned,
+    ENTRIES_PER_MODULE_MAX, ModuleEffect, ModuleEntryOwned, ModuleEntryPageOwned, ModuleEntryPlaceOwned, ModuleMenu, ModuleWork,
+    StepRefOwned,
 };
 use sw_export::Modules;
-use sw_modules::InUse;
+use sw_modules::{InUse, called_effect};
 use sw_step_tries::{Page, count, fits as fits_answer, reference, said};
 use ww_api::prelude::MaxLen;
 use ww_si::Index;
@@ -35,6 +37,8 @@ pub enum Runs {
     Pipeline(StepRefOwned),
     /// A format, as `session.exports` names it.
     Export(String),
+    /// A call of its module, by the entry's id there.
+    Call(StepRefOwned),
 }
 
 impl Entry {
@@ -47,6 +51,7 @@ impl Entry {
             ModuleWork::Reader => Some(Runs::Reader(named)),
             ModuleWork::Pipeline => Some(Runs::Pipeline(named)),
             ModuleWork::Export => Some(Runs::Export(format!("{}/{}", named.module.as_str(), named.id.as_str()))),
+            ModuleWork::Call => Some(Runs::Call(self.told.entry.clone())),
             ModuleWork::Other | ModuleWork::Unknown(_) => None,
         }
     }
@@ -60,13 +65,24 @@ impl Entry {
     /// Its place in the menu of a lane with the track of the definition `def`, where it fits.
     #[must_use]
     pub fn on_lane(&self, def: &TrackDefOwned) -> Option<&ModuleEntryPlaceOwned> {
-        self.at(|place| matches!(place, PlaceOwned::Lane { fits } if fits::takes_track(fits, def)))
+        self.at(|place| matches!(place, PlaceOwned::Lane { fits } if self.takes_track(fits, def)))
     }
 
     /// Its place in the menu of a selection on such a lane, where it fits.
     #[must_use]
     pub fn on_selection(&self, def: &TrackDefOwned) -> Option<&ModuleEntryPlaceOwned> {
-        self.at(|place| matches!(place, PlaceOwned::Selection { fits } if fits::takes_track(fits, def)))
+        self.at(|place| matches!(place, PlaceOwned::Selection { fits } if self.takes_track(fits, def)))
+    }
+
+    /// Whether the entry takes the track of the definition `def` at a place for the tracks `fits`.
+    /// A call goes by the rule of its contract, which takes no type whose wire line is not stated.
+    fn takes_track(&self, fits: &[FitsOwned], def: &TrackDefOwned) -> bool {
+        if self.told.work == ModuleWork::Call {
+            // both places name tracks the same way
+            eventfull_call_host::fits(&PlaceOwned::Lane { fits: fits.to_vec() }, &clicked::on_lane(def))
+        } else {
+            fits::takes_track(fits, def)
+        }
     }
 
     /// Its place in the menu of a table with these `columns`, where it fits. `None` for columns that are not read yet: only an
@@ -117,13 +133,36 @@ pub fn page((modules, exports): (&InUse, &Modules), from: Option<Index<Item, u32
     ModuleEntryPageOwned { entries: items, unfit: count(unfit), left_out, next }
 }
 
+/// What the app does for entries beside the works and commands every app has: it calls their modules.
+#[cfg(not(target_arch = "wasm32"))]
+fn app_runs() -> AppRuns {
+    AppRuns::default().with_calls()
+}
+
+/// A browser starts no program, so nothing is called there.
+#[cfg(target_arch = "wasm32")]
+fn app_runs() -> AppRuns {
+    AppRuns::default()
+}
+
+/// What the call `runs` does, as far as its module's word goes; `None` for another work.
+fn effect(runs: &RunsOwned) -> Option<ModuleEffect> {
+    let RunsOwned::Call { effect, .. } = runs else { return None };
+    Some(match called_effect(*effect, false) {
+        Effect::Read => ModuleEffect::Read,
+        Effect::Edit => ModuleEffect::Edit,
+        Effect::Outbound => ModuleEffect::Outbound,
+        Effect::Destructive | Effect::Newer(_) => ModuleEffect::Destructive,
+    })
+}
+
 /// The entries that can be listed, and how many cannot.
 fn listed(modules: &InUse, exports: &Modules) -> (Vec<Entry>, usize) {
     let max = usize::try_from(ENTRIES_PER_MODULE_MAX.get()).unwrap_or(usize::MAX);
     let (mut all, mut unfit) = (Vec::new(), 0);
     for module in works::modules(modules, exports) {
         let mut own: Vec<Entry> = Vec::new();
-        for offered in menu_entries(module.shape, AppRuns::default()) {
+        for offered in menu_entries(module.shape, app_runs()) {
             match entry(&module, &offered).filter(|entry| own.len() < max && fits_answer(&entry.told)) {
                 Some(entry) => own.push(entry),
                 None => unfit += 1,
@@ -165,6 +204,7 @@ fn entry(module: &Module<'_>, offered: &MenuEntry<'_>) -> Option<Entry> {
         places: MaxLen::new(places.iter().map(told).collect::<Option<Vec<_>>>()?).ok()?,
         work,
         runs: named.and_then(|(_, name)| reference(&module.shape.module, name)),
+        effect: effect(runs),
     };
     Some(Entry { told, places })
 }

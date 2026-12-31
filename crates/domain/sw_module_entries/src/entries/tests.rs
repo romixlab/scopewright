@@ -143,7 +143,7 @@ fn each_reason_why_an_entry_is_off_is_told() {
     let call = RunsOwned::Call { name: "reset".to_owned(), effect: Effect::Read };
     let cases = [
         (RunsOwned::Panel { id: "main".to_owned() }, "panels of modules are not available yet"),
-        (call, "calls of a module from a menu are not available yet"),
+        (call, "its module does not offer what this entry runs"),
         (host, "the app opens none of its commands to modules yet"),
         (work("other_api", "x"), "the app runs no work of the contract other_api yet"),
         (work(STEP, "gone"), "its module does not offer what this entry runs"),
