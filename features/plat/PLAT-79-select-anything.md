@@ -17,6 +17,12 @@ tests:
   - crates/ui/sw_areas_ui/tests/it/
   - crates/ui/sw_timeline_ui/tests/it/selected.rs
   - crates/tests/sw_commands_tests/tests/it/pictures.rs
+agents:
+  area: views
+  can: Look at an area that the person drew around in the window, as a picture and as text.
+  reach: [areas.list, areas.look, areas.drop, picture.take]
+  lacks: Only the person draws an area or gives one to an agent.
+  words: [selection, screenshot, region]
 ---
 
 - An area is what the person drew around, with its picture and what lay under it as the button was released. It is kept

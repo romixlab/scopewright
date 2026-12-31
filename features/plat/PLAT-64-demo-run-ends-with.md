@@ -8,6 +8,8 @@ code:
   - crates/ui/sw_timeline_ui/src/demo.rs
 tests:
   - crates/domain/sw_demo/tests/it/main.rs
+agents:
+  inside: how a scene of the demo ends
 ---
 
 A scene's run reaches the scene's time only while the scene records, then ends with its last sample, so no lane holds

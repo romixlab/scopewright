@@ -11,6 +11,8 @@ tests:
 media:
   - crates/product/scopewright/tests/snapshots/agents_window.png
 related: [AI-3, PLAT-21]
+agents:
+  inside: where the menu has the Agents window and the settings
 ---
 
 - Edit, Agents opens and closes a floating window with the Agents panel: the waiting calls with their answers, actors,

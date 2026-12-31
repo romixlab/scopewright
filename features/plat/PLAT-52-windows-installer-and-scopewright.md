@@ -13,6 +13,12 @@ tests:
   - crates/product/scopewright/tests/it/install.rs
   - crates/product/sw_launch/tests/it/installer.rs
 related: [PLAT-46]
+agents:
+  area: project
+  can: Install the app from an unpacked release, list its kept releases, switch between them, or uninstall it.
+  reach: [scopewright self install, scopewright self releases, scopewright self switch, scopewright self uninstall]
+  lacks: On Windows the system's own settings uninstall it.
+  words: [installer, setup, version]
 ---
 
 Per user, no administrator: the launcher as `Scopewright.exe` in `%LOCALAPPDATA%\Programs\Scopewright`, a Start menu

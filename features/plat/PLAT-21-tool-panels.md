@@ -11,6 +11,8 @@ tests:
 media:
   - crates/product/scopewright/tests/snapshots/record_panel.png
 related: [TL-286]
+agents:
+  inside: where the panel of sources sits
 ---
 
 The open tool fills the left panel, since no page has a panel of its own yet. A fresh layout keeps

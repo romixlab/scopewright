@@ -10,6 +10,8 @@ code:
   - deploy/check-signing-pc.sh
   - crates/product/scopewright/src/updates/source.rs
   - crates/foundation/sw_settings/src/updates.rs
+agents:
+  inside: the channel of nightly versions, told by PLAT-48
 ---
 
 `.github/workflows/nightly.yml` builds a commit of the branch `nightly` when somebody starts it by hand: `just nightly`

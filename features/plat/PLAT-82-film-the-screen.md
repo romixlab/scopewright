@@ -22,6 +22,12 @@ tests:
   - crates/product/scopewright/tests/it/video_private.rs
   - crates/product/scopewright/tests/it/video_floats.rs
   - crates/product/scopewright/tests/it/video_voice.rs
+agents:
+  area: views
+  can: Film a lane, a tile, an area or the whole window as an MP4 file, with sound.
+  reach: [picture.video]
+  lacks: A film of the whole window cannot have the person's voice.
+  words: [video, screen recording, clip, microphone]
 ---
 
 - `picture.video.start` films what is on screen until `stop`, or until the length it was given. Without one there is no limit.

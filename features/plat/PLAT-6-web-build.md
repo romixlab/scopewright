@@ -17,6 +17,12 @@ code:
   - crates/ui/sw_session_ui/src/projects/name.rs
   - crates/ui/sw_devices_ui/src/first.rs
   - crates/product/sw_web/src/page.rs
+agents:
+  area: project
+  can: Run as a page in a browser, to look at a project or work with one device over the network.
+  reach: [window]
+  lacks: The page has no agents, scripts, USB devices or sound cards.
+  words: [web, wasm, browser]
 ---
 
 [docs/web.md](../../docs/web.md) says how to build, serve and load it.

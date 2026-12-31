@@ -12,6 +12,11 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/recover.rs
   - crates/product/scopewright/tests/it/recover.rs
 related: [PLAT-67]
+agents:
+  area: project
+  can: Find and reopen unsaved projects that an earlier quit or crash left, or discard them.
+  reach: [session.untitled, session.open, session.discard_untitled]
+  words: [recover, autosave, lost]
 ---
 
 At start, `recovery::scan` removes those without tapes or user items and those left `session.untitled_keep_days` or more

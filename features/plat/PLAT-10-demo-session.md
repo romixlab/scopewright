@@ -15,6 +15,12 @@ tests:
   - crates/tests/sw_commands_tests/tests/it/demo.rs
   - crates/product/scopewright/tests/it/devices.rs
 related: [PLAT-60]
+agents:
+  area: devices
+  can: Connect a pretend Portwright with Try the demo, to use the device panels without hardware.
+  reach: [window]
+  lacks: The demo that an agent opens has the recorded scenes alone, without this device.
+  words: [mock, simulator, demo0]
 ---
 
 - The dongle is Portwright's own mock in the app's process (`sw_demo_dongle`), reached through `sw_devices::DemoPort`

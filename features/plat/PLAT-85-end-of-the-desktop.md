@@ -9,6 +9,8 @@ code:
   - crates/ui/sw_session_ui/src/recover/last_run.rs
 tests:
   - crates/product/scopewright/tests/it/last_run.rs
+agents:
+  inside: what the app does when the desktop ends
 ---
 
 A logout, or a display server that ends or crashes, ends the event loop of the app with a failure. That is no crash of the app.

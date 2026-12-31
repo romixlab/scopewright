@@ -10,6 +10,8 @@ code:
 tests:
   - crates/domain/sw_demo/tests/it/main.rs
 related: [TL-263, TL-264]
+agents:
+  inside: a scene of the demo, told by PLAT-60
 ---
 
 A CAN bus with 8 filter tracks (TL-263) draws the word in frame densities, bursts as vertical strokes and dense runs as
