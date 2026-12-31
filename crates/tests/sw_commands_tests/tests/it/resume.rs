@@ -36,7 +36,7 @@ const LOOK_EVERY: Duration = Duration::from_millis(5);
 const BLOCKS: u64 = 60;
 
 /// Waits until `came`, called `what`.
-async fn until(what: &str, mut came: impl AsyncFnMut() -> bool) {
+pub(crate) async fn until(what: &str, mut came: impl AsyncFnMut() -> bool) {
     let looks = async {
         while !came().await {
             tokio::time::sleep(LOOK_EVERY).await;
@@ -75,7 +75,7 @@ fn samples() -> SourceRefOwned {
 }
 
 /// Where the input `source` stands; `None` for one that is not listed.
-async fn stands(bench: &Bench, source: &SourceRefOwned) -> Option<InputState> {
+pub(crate) async fn stands(bench: &Bench, source: &SourceRefOwned) -> Option<InputState> {
     let inputs = bench.served.session().inputs().list(&Bench::person()).await.expect("listed");
     inputs.iter().find(|input| input.source == *source).map(|input| input.state)
 }

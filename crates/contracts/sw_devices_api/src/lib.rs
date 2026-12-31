@@ -15,6 +15,8 @@ use ww_api::prelude::*;
 
 /// What the key of a sound card's endpoint starts with: an endpoint of the session's own PC, served in its process.
 pub const SOUND_KEY_PREFIX: &str = "sound:";
+/// What the key of a serial port starts with: a port of the session's own PC, served in its process.
+pub const SERIAL_KEY_PREFIX: &str = "serial:";
 /// Most devices the hub lists.
 pub const DEVICES_MAX: usize = 64;
 /// Most roles of a session.
@@ -130,6 +132,22 @@ pub struct DeviceSources<'i> {
     pub discover: bool,
     /// Whether the sound cards of the session's PC are listed, and why not.
     pub sound: SoundCards<'i>,
+    /// Whether the serial ports of the session's PC are listed, and why not.
+    pub serial: SerialPorts<'i>,
+}
+
+/// Whether the serial ports of the session's PC are listed beside the devices.
+#[derive_shrink_wrap(owned(feature = "std"), derive(Debug, Clone, PartialEq, Eq), ww_repr = u4)]
+pub enum SerialPorts<'i> {
+    /// The session looks for no serial port: a browser page reaches none.
+    Unsearched,
+    /// The serial ports are listed.
+    Listed,
+    /// The serial ports are not listed: the system refused.
+    Off {
+        /// Why, as the system says it.
+        why: MaxLen<&'i str, REASON_MAX>,
+    },
 }
 
 /// Whether the sound cards of the session's PC are listed beside the devices.

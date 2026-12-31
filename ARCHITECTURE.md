@@ -196,6 +196,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_script_rhai`](crates/domain/sw_script_rhai) | domain | Scripts in Rhai, compiled to bytecode: programs, analyses, decoders and looks; the only crate that knows the language |
 | [`sw_script_track`](crates/domain/sw_script_track) | domain | The scripts tied to places of a project's timeline: when play starts each, what the person agreed to, and how each went |
 | [`sw_scripts`](crates/domain/sw_scripts) | domain | The scripts of the open projects as the commands serve them: their texts, checks and runs, what the person typed, and what they leave on at their end |
+| [`sw_serial`](crates/domain/sw_serial) | domain | Serial ports of this PC as devices: listed by their USB names, opened when used, each served as ww_uart::Uart beside the hub's devices |
 | [`sw_session`](crates/domain/sw_session) | domain | Projects, tapes and sessions: the sources of a session, the shared view, the Who track, the saved project file |
 | [`sw_session_host`](crates/domain/sw_session_host) | domain | The process side of the open sessions: their clock and background work, which are open and bound to whom, which records each stream, how fast each store fills |
 | [`sw_sound`](crates/domain/sw_sound) | domain | Sound files of any format written onto a series track of a tape, and such a track read back as sound to play |

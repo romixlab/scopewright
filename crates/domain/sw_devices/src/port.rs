@@ -69,6 +69,20 @@ pub struct Sources {
     pub discover: bool,
     /// Whether the sound cards of this PC are listed.
     pub sound: Sound,
+    /// Whether the serial ports of this PC are listed.
+    pub serial: Serial,
+}
+
+/// Whether the port lists the serial ports of this PC (UART-4).
+#[derive(Debug, Clone, PartialEq, Eq, Default)]
+pub enum Serial {
+    /// The port looks for no serial port, or did not yet.
+    #[default]
+    Unsearched,
+    /// They are listed.
+    Listed,
+    /// They are not listed: the system's refusal in words, at most `REASON_MAX` bytes.
+    Off(String),
 }
 
 /// Whether the port lists the sound cards of this PC (DEV-19).

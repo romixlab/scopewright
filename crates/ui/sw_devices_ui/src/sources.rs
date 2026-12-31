@@ -1,10 +1,10 @@
 //! Where the devices are looked for (DEV-8): the hub, while it runs, and the sources this app reads itself; Discover
 //! starts the search of the local network where it waits for it (DEV-18). The sound cards of this PC (DEV-19) are one
-//! of them, off with the reason where no backend serves them. In a browser every source is off, and says so.
+//! of them, off with the reason where no backend serves them, and so are its serial ports (UART-4). In a browser every source is off, and says so.
 
 use crate::Asks;
 use egui::Ui;
-use sw_api::sw_devices_api::{DeviceSourcesOwned, SoundCardsOwned};
+use sw_api::sw_devices_api::{DeviceSourcesOwned, SerialPortsOwned, SoundCardsOwned};
 use ve_theme::{ActionButton, Tip, Tone, UiExt as _};
 
 /// Why debug probes are not searched by this app (DEV-16).
@@ -47,6 +47,7 @@ pub(crate) fn line(ui: &mut Ui, sources: &DeviceSourcesOwned, starting: bool, as
             ui.badge(source.name, tone, help);
         }
         sound(ui, &sources.sound);
+        serial(ui, &sources.serial);
         if ui
             .add(ActionButton::new("Discover", DISCOVER_HELP).disabled_because(why_not_discover(sources, starting)))
             .clicked()
@@ -88,6 +89,24 @@ fn sound(ui: &mut Ui, sound: &SoundCardsOwned) {
     };
     ui.badge("sound", tone, help);
 }
+
+/// The badge of the serial ports of this PC: on while they are listed, else off with the reason (UART-4).
+fn serial(ui: &mut Ui, serial: &SerialPortsOwned) {
+    let (tone, help) = match serial {
+        SerialPortsOwned::Listed => (
+            Tone::Neutral,
+            "Serial ports of this PC, each listed as a device. Listing opens none: a port opens once it is connected and used, \
+             which may reset the board on it"
+                .to_owned(),
+        ),
+        SerialPortsOwned::Off { why } => (Tone::Off, format!("Serial ports are not listed: {}", why.as_str())),
+        SerialPortsOwned::Unsearched | SerialPortsOwned::Unknown(_) => (Tone::Off, format!("Serial ports are not listed: {NO_SERIAL}")),
+    };
+    ui.badge("serial", tone, help);
+}
+
+/// Why a session lists no serial port where it looks for none.
+const NO_SERIAL: &str = off("this session does not look for them", "a browser page reaches no serial port, the native app does");
 
 /// Why a session lists no sound card where it has no port to them.
 pub(crate) const NO_SOUND: &str = "this session was opened without a port to the sound cards";

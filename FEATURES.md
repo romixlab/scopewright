@@ -199,6 +199,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 
 - 🚧 [UART-1 Terminal](features/uart/UART-1-terminal.md): Received bytes as text with escape codes, send, line settings.
 - ✅ [UART-2 Bytes on the timeline](features/uart/UART-2-bytes-on-the-timeline.md): Received UART bytes are drawn on the timeline, split into chunks by time.
+- ✅ [UART-4 Serial ports of the PC](features/uart/UART-4-serial-ports.md): COM ports, /dev/ttyUSB0, /dev/ttyACM0 and /dev/cu.* are listed as devices and serve ww_uart::Uart.
 
 ## I2C (`I2C`)
 
