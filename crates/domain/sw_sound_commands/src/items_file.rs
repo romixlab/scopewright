@@ -115,9 +115,7 @@ pub(crate) fn open<H: SoundHost>(
     (at, spill): (Option<SessionTime>, Spill),
 ) -> Reply<FileOpened> {
     let session = process.session(cx)?;
-    let file = named_file(process, cx, |folders| folder_of(folders, process.actors().reach(), path), path)?;
-    let mut source = SourceFile::open(&file).map_err(|error| not_read(&sw_data::import::ImportError::Source(error)))?;
-    let kind = kind.by_head(&source)?;
+    let (mut source, kind) = source_of(process, cx, (path, kind))?;
     let bytes = source.size();
     if spill == Spill::Ask && bytes >= locked(process.tape_settings()).import_spill_bytes && session.can_spill() {
         return Ok(FileOpened::SpillAsked { bytes });
@@ -139,11 +137,28 @@ pub(crate) fn open<H: SoundHost>(
         spill_first,
     };
     let who = session.who(cx)?;
-    let decoding = match kind.decoder() {
-        Some((decoder, label)) => process.decoded(&session, &who, Undecoded { decoder, label, file: file_of(&plan.found) }),
-        None => Box::pin(async { Ok(()) }),
-    };
+    let decoding = decoding_of(process, (&session, &who), (&plan.found, kind));
     begin(&session, who, (plan, bytes), decoding).map(FileOpened::Items)
+}
+
+/// The file at `path` that the caller of `cx` names, and its kind, which its extension says is `kind`.
+fn source_of<H: SoundHost>(process: &H, cx: &CallContext, (path, kind): (&str, ItemsFile)) -> Reply<(SourceFile, ItemsFile)> {
+    let file = named_file(process, cx, |folders| folder_of(folders, process.actors().reach(), path), path)?;
+    let source = SourceFile::open(&file).map_err(|error| not_read(&sw_data::import::ImportError::Source(error)))?;
+    let kind = kind.by_head(&source)?;
+    Ok((source, kind))
+}
+
+/// What has the items of what was `found` decoded for `who`, as their `kind` says; nothing for a kind without a decoder.
+fn decoding_of<H: SoundHost>(
+    process: &H,
+    (session, who): (&Arc<H::Session>, &Who),
+    (found, kind): (&RecordingOwned, ItemsFile),
+) -> Decoding {
+    match kind.decoder() {
+        Some((decoder, label)) => process.decoded(session, who, Undecoded { decoder, label, file: file_of(found) }),
+        None => Box::pin(async { Ok(()) }),
+    }
 }
 
 /// Whether `session` spills to disk before `bytes` go in.
