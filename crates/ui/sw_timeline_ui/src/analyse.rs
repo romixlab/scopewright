@@ -34,7 +34,6 @@ use crate::analysis_calls::{
     Analysis, COMPUTE_AGAIN, Call, Done, Known, begun, compute_or_remove, keep, open_chart, opened, recompute, removed, spectrum_view,
     started,
 };
-use crate::names::{lane_name, lane_name_in};
 use crate::place::session_span;
 use crate::spans::{respan_command, span_command, told};
 use crate::{bursts, operators, programmed, rate, scripted};
@@ -56,6 +55,7 @@ use sw_capture::{Tick, TickSpan};
 use sw_commands::Commands;
 use sw_jobs::NoResult;
 use sw_jobs::program::ProgramSource;
+use sw_linked_ui::names::{lane_name, lane_name_in};
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Promise, Spec};

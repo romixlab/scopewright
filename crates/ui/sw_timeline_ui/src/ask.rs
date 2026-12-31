@@ -3,7 +3,6 @@
 
 use crate::drawn::Drawn;
 use crate::hints::time_at;
-use crate::names::lane_name;
 use crate::place::session_span;
 use egui::{CursorIcon, Pos2, Rect, Ui};
 use eventfull_timeline::widget::{LaneId, Timeline};
@@ -13,6 +12,7 @@ use std::sync::Arc;
 use sw_agent::TileId;
 use sw_api_types::{TimeRange, TrackId};
 use sw_commands::{Commands, HandOver};
+use sw_linked_ui::names::lane_name;
 use sw_panels::carry::{self, Carried, Load};
 
 /// What a notice of a refusal is headed.

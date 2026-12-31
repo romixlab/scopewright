@@ -2,19 +2,16 @@
 
 use sw_api_types::TrackId;
 use sw_capture::Captures;
-#[cfg(not(target_arch = "wasm32"))]
 use sw_capture::TickSpan;
-#[cfg(not(target_arch = "wasm32"))]
 use sw_capture::eventfull_store::{Catalogue, Store};
 
 /// The name on the head of the lane of `track`, else its number.
-pub(crate) fn lane_name(captures: &Captures, track: TrackId) -> String {
+pub fn lane_name(captures: &Captures, track: TrackId) -> String {
     captures.lane_name(track).unwrap_or_else(|| number(track))
 }
 
-/// [lane_name] for who holds `store` alone: reads all its lanes. The analyses need it, which the web build has not.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn lane_name_in(store: &Store, track: TrackId) -> String {
+/// [lane_name] for who holds `store` alone: reads all its lanes.
+pub fn lane_name_in(store: &Store, track: TrackId) -> String {
     let mut lanes = Catalogue::new();
     let read = lanes.refresh(store, &[]).is_ok();
     let named = lanes.tracks().get(track).filter(|_| read);
@@ -26,8 +23,7 @@ fn number(track: TrackId) -> String {
 }
 
 /// `span` in seconds of session time, "3.00–5.00 s", to about a hundredth of its length.
-#[cfg(not(target_arch = "wasm32"))]
-pub(crate) fn times_words(span: TickSpan) -> String {
+pub fn times_words(span: TickSpan) -> String {
     #[expect(clippy::cast_precision_loss, reason = "shown to a hundredth of the span")]
     let seconds = |ticks: i64| ticks as f64 / 1e9;
     let length = span.len().map_or(1.0, |len| seconds(len.0));
@@ -35,7 +31,7 @@ pub(crate) fn times_words(span: TickSpan) -> String {
     format!("{:.decimals$}–{:.decimals$} s", seconds(span.start().0), seconds(span.end().0))
 }
 
-#[cfg(all(test, not(target_arch = "wasm32")))]
+#[cfg(test)]
 mod tests {
     use super::times_words;
     use sw_capture::{Tick, TickSpan};

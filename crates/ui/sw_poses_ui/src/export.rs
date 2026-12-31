@@ -7,7 +7,7 @@ use egui::Vec2;
 use sw_api_types::{SessionTime, TimeRange, TrackId};
 use sw_commands::Commands;
 use sw_export_ui::{ExportRequest, ExportSource, FilmView, First, PictureFact, PictureRequest, PictureView};
-use sw_timeline_ui::{Exported, exported};
+use sw_linked_ui::{Exported, exported};
 
 /// The robot of the view that is exported.
 pub(crate) struct Exports<'a> {

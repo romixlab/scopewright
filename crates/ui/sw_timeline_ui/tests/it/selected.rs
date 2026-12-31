@@ -76,7 +76,7 @@ fn move_away(h: &mut Harness<'static, State>, commands: &TestSession) {
     let clock = commands.captures().clock().clone();
     let span = TickSpan::new(Tick(100_000_000_000), Tick(101_000_000_000)).expect("in order");
     let window = Window::of_ticks(&clock, span).expect("a second");
-    let context = sw_timeline_ui::view_context(&h.ctx, clock.key());
+    let context = sw_linked_ui::view_context(&h.ctx, clock.key());
     context.update(|shared| shared.window = Some(window)).expect("moved");
     h.run_steps(3);
     assert_eq!(h.state().panel.window(), Some(window), "the lanes moved");
@@ -295,7 +295,7 @@ fn a_selection_no_release_made_has_the_number_of_none() {
     let selected = selection(&h.ctx, &bench.commands);
 
     // as an agent does: nothing, then the same range again
-    let context = sw_timeline_ui::view_context(&h.ctx, bench.commands.captures().clock().key());
+    let context = sw_linked_ui::view_context(&h.ctx, bench.commands.captures().clock().key());
     for given in [Selection::default(), selected] {
         context.update(|shared| shared.selection = given).expect("selected");
         h.run_steps(2);

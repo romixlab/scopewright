@@ -134,7 +134,7 @@ fn a_timeline_that_follows_a_recording_tells_where_it_stands() {
 fn a_hidden_timeline_goes_where_the_shared_view_is_moved() {
     let (bench, mut h, track) = recorded();
     let commands = &bench.commands;
-    let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+    let context = sw_linked_ui::view_context(&h.ctx, commands.captures().clock().key());
     h.state_mut().page = Page::Away;
     h.run_steps(REST_STEPS);
     let selected = range(200_000_000, 700_000_000);
@@ -206,7 +206,7 @@ fn the_mark_of_a_chip_that_is_gone_goes_with_the_next_frames() {
     let target = TargetOwned::Items { first, count: Count::new(1) };
     link(&bench, target.clone());
     let commands = &bench.commands;
-    let context = sw_timeline_ui::view_context(&h.ctx, commands.captures().clock().key());
+    let context = sw_linked_ui::view_context(&h.ctx, commands.captures().clock().key());
     sw_timeline_ui::point_at(&h.ctx, commands, (commands.focused(), &target));
     let lit = context.get().1;
     assert_eq!(lit.hover.map(|hover| hover.item), Some(first), "lit while the pointer is on the chip");

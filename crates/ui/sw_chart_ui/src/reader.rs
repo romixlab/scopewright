@@ -7,8 +7,8 @@ use sw_api_types::RunId;
 use sw_capture::Captures;
 use sw_chart_tracks::{Asked, Figure, Job, NoChart, Progress, Spec, chart_of_file};
 use sw_commands::Commands;
+use sw_linked_ui::Growth;
 use sw_panels::{Api, Failed};
-use sw_timeline_ui::Growth;
 use ve_basics::calls::im_promise::Promise;
 
 /// The name of the computation on the session's pool.

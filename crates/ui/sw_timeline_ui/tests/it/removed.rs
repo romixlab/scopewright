@@ -143,7 +143,7 @@ fn says_removed(h: &Harness<'_, State>, gone: bool) {
 fn follows(made: &Made, side: Side, all: usize) {
     let mut h = made.window();
     let selected = TickSpan::new(Tick(100_000_000), Tick(900_000_000)).expect("in order");
-    let context = sw_timeline_ui::view_context(&h.ctx, made.commands.captures().clock().key());
+    let context = sw_linked_ui::view_context(&h.ctx, made.commands.captures().clock().key());
     context
         .update(|shared| shared.selection = Selection::range_on(selected, [made.x.track, made.y.track]))
         .expect("selected");

@@ -166,7 +166,7 @@ pub(super) fn sweep(ctx: &egui::Context) {
 /// The views' shared state of session `session`; `None` for one that is not open.
 fn context_of(ctx: &egui::Context, commands: &Commands, session: SessionId) -> Option<ViewContext> {
     let captures = commands.captures_of(session)?;
-    Some(crate::linked::view_context(ctx, captures.clock().key()))
+    Some(sw_linked_ui::linked::view_context(ctx, captures.clock().key()))
 }
 
 /// Lights `target` of session `session` in the timeline and the views linked to it, for the pass a chip that leads there
@@ -214,7 +214,7 @@ pub fn is_pointed(ctx: &egui::Context, commands: &Commands, (session, target): (
         return by_chip.is_some_and(|(same, _)| same);
     };
     // the chip shows what the views hold, and what a chip marked shows in them
-    crate::linked::draws(ctx, context.clock()).end(ctx);
+    sw_linked_ui::linked::draws(ctx, context.clock()).end(ctx);
     if by_chip.is_some_and(|(same, _)| same) {
         return true;
     }

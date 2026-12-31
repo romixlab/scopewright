@@ -13,6 +13,7 @@ code:
   - crates/ui/sw_timeline_ui/src/spectrum/chart.rs
   - crates/ui/sw_timeline_ui/src/spectrum/plot.rs
   - crates/ui/sw_timeline_ui/src/spectrum/readout.rs
+  - crates/ui/sw_linked_ui/src/frequency.rs
   - crates/ui/sw_timeline_ui/src/frequency.rs
 tests:
   - crates/ui/sw_timeline_ui/tests/it/spectrum.rs

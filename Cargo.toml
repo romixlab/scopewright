@@ -634,6 +634,7 @@ sw_os_traffic = { path = "crates/foundation/sw_os_traffic" }
 sw_live = { path = "crates/domain/sw_live" }
 sw_session_ui = { path = "crates/ui/sw_session_ui" }
 sw_settings = { path = "crates/foundation/sw_settings" }
+sw_linked_ui = { path = "crates/ui/sw_linked_ui" }
 sw_timeline_ui = { path = "crates/ui/sw_timeline_ui" }
 sw_tree = { path = "crates/domain/sw_tree" }
 sw_tree_ui = { path = "crates/ui/sw_tree_ui" }

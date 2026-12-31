@@ -275,6 +275,7 @@ Scopewright builds on sibling projects, taken by git:
 | [`sw_import_ui`](crates/ui/sw_import_ui) | ui | The import windows: file choice, column mapping, preview |
 | [`sw_inspector_ui`](crates/ui/sw_inspector_ui) | ui | The inspector of the selection, driven by the shared view, and the value of every track at the playhead |
 | [`sw_lane_ui`](crates/ui/sw_lane_ui) | ui | Small lanes in a panel: a device's value over the last seconds, drawn as the timeline draws it, with its menu and its click |
+| [`sw_linked_ui`](crates/ui/sw_linked_ui) | ui | What the views of a project's tracks share: one view context, the project each follows, the names of lanes, and what a view offers the export window |
 | [`sw_log_ui`](crates/ui/sw_log_ui) | ui | The device log view: lines with level and source, filters, jump to the timeline |
 | [`sw_logic_ui`](crates/ui/sw_logic_ui) | ui | The logic analyzer panel: channels, rate, depth, trigger, and the state of the capture |
 | [`sw_module_form`](crates/ui/sw_module_form) | ui | The settings of a module as a form, made from the model the module gives: a module the app has never seen gets the same rows as one of its own |

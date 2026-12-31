@@ -192,7 +192,7 @@ impl Bench {
     }
 
     pub(crate) fn context(&self, h: &Harness<'_, Window>) -> eventfull_view::ViewContext {
-        sw_timeline_ui::view_context(&h.ctx, self.commands.captures().clock().key())
+        sw_linked_ui::view_context(&h.ctx, self.commands.captures().clock().key())
     }
 }
 

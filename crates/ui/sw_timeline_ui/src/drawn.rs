@@ -9,7 +9,7 @@ use crate::lead::Stand;
 use crate::logic_rows::LogicRows;
 use crate::place::Put;
 use crate::play::Playback;
-use crate::{compared, folds, glide, hints, linked, notes, place, transport};
+use crate::{compared, folds, glide, hints, notes, place, transport};
 use eventfull_gpu::GpuLanes;
 use eventfull_time::{Clock, FloatSecs};
 use eventfull_timeline::active::TimelineId;
@@ -28,6 +28,7 @@ use sw_capture::eventfull_store::{LaneTrack, Store};
 use sw_capture::{Tick, TickSpan};
 use sw_commands::{Commands, RunsExtent};
 use sw_delay::Frame as DrawnFrame;
+use sw_linked_ui::linked;
 use ve_theme::Tokens;
 
 /// The session time a fresh panel shows.

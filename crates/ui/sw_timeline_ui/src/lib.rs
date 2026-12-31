@@ -19,7 +19,7 @@
 //!
 //! Any events lane's menu also offers Analyse ▸ Table and Histogram: each opens a widget of the layout bound to the
 //! track (TL-18 module `table`, TL-19 module `histogram`). The timeline and those widgets share one view context on
-//! the session's clock (module `linked`): a selection, a hover or a highlight in one shows in the others. Any series
+//! the session's clock (`sw_linked_ui`): a selection, a hover or a highlight in one shows in the others. Any series
 //! lane's menu offers Analyse ▸ XY with ▸ each other channel of its run: the XY view, a widget bound to the pair on the
 //! same context (TL-262, module `xy`).
 //!
@@ -58,7 +58,6 @@ mod glide;
 mod head;
 mod hints;
 mod histogram;
-mod kept;
 #[cfg(not(target_arch = "wasm32"))]
 mod lane_asks;
 #[cfg(not(target_arch = "wasm32"))]
@@ -74,13 +73,10 @@ mod lanes_picture;
 mod last_frame;
 mod lead;
 mod levels;
-mod linked;
-mod live;
 mod logic_rows;
 mod looked;
 mod marks;
 mod menus;
-mod names;
 mod notes;
 mod on_lanes;
 mod onto;
@@ -162,8 +158,6 @@ pub use app_bar::{AppBar, WindowTools, app_bar, has_timeline, settle_app_bar, wi
 pub use dbc_onto::frames_at;
 pub use demo_leave::{allow_demo, demo_plays_over, end_demo};
 pub use demo_xy::{DemoXyWidget, demo_xy_scene, is_demo_xy};
-#[cfg(not(target_arch = "wasm32"))]
-pub use exporting::{Exported, exported};
 pub use given_lanes::{GivenLane, give_lane};
 pub use glide::glide_to_runs;
 pub use hints::{DEMO_TITLE, ELSEWHERE, EMPTY_TITLE, Start, shown_span, take_record, take_start, time_at};
@@ -196,9 +190,6 @@ pub fn is_timeline(widget: &dyn Widget) -> bool {
     widget.base_title() == INFO.base_title
 }
 pub use histogram::{EVENT_HISTOGRAM, HistogramWidget};
-pub use kept::missing_ui;
-pub use linked::{Bound, Drawing, Follow, draws, view_context};
-pub use live::Growth;
 pub use logic_rows::{ROW_NAME, ROW_NAME_LEAVE, ROW_NAME_SET, ROW_RENAME, TRIGGER_LABEL};
 #[cfg(not(target_arch = "wasm32"))]
 pub use spectrum::{SPECTRUM_VIEW, SpectrumWidget};
@@ -256,7 +247,7 @@ pub struct TimelinePanel {
     /// Transient: the panel's owner, the project in front, which a band on its head names while a view of
     /// another project is open (PLAT-68).
     #[serde(skip)]
-    owned: linked::Owned,
+    owned: sw_linked_ui::linked::Owned,
     /// Transient: the sound device and the player of the sound tracks.
     #[serde(skip)]
     playback: Playback,

@@ -27,7 +27,7 @@ sw_commands = { workspace = true }
 sw_decode = { workspace = true }
 sw_jobs = { workspace = true }
 # the project of a track, followed as stores move
-sw_timeline_ui = { workspace = true }
+sw_linked_ui = { workspace = true }
 # the messages of a DBC file, which name the identifiers
 sw_dbc = { workspace = true }
 sw_panels = { workspace = true }

@@ -2,9 +2,9 @@
 //! the figures in words under it.
 
 use super::{SpectrumWidget, readout};
-use crate::pictures::fact;
 use sw_commands::Commands;
 use sw_export_ui::{DrawsPicture, PictureOf, PictureRequest, PictureView, Readiness, RenderState};
+use sw_linked_ui::exporting::fact;
 use ve_chart::Chart;
 use ve_chart_ui::ChartView;
 

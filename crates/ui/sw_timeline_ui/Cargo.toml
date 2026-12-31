@@ -59,6 +59,8 @@ sw_camera = { workspace = true }
 # the packets of a connection, opened in their panel (NET-6)
 sw_net = { workspace = true }
 sw_net_api = { workspace = true, features = ["std"] }
+# what the views of tracks share
+sw_linked_ui = { workspace = true }
 sw_panels = { workspace = true }
 sw_fields_ui = { workspace = true }
 # the scripts tied to its places (SCR-13)

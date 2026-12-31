@@ -3,12 +3,12 @@
 //! span is a choice of the window. The window offers all else of the track too, and a picture of the view (TL-61).
 
 use super::{compute::Read, compute::Shown, picture::Picture};
-use crate::exporting::{other_project, range, source, spans};
 use sw_api::sw_exports_api::{ExportKind, ExportWhatOwned, SpectrumExportOwned};
 use sw_api::sw_session_api::SpectrumWindow;
 use sw_capture::Captures;
 use sw_commands::Commands;
 use sw_export_ui::{ExportRequest, ExportWindows, FilmView, First};
+use sw_linked_ui::exporting::{other_project, range, source, spans};
 use sw_panels::{Api, Failed, Home, notice};
 use sw_sound::WindowKind;
 use ve_basics::calls::im_promise::Promise;

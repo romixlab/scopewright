@@ -7,12 +7,7 @@
 //! context of a window, and what it drew in is made anew where the context is another.
 
 use eventfull_gpu::GpuLanes;
-use sw_export_ui::{PictureFact, RenderState};
-
-/// A line of where a picture is from.
-pub(crate) fn fact(name: &str, value: impl Into<String>) -> PictureFact {
-    PictureFact { name: name.to_owned(), value: value.into() }
-}
+use sw_export_ui::RenderState;
 
 /// What draws through the GPU in a picture laid out in `ctx`.
 pub(crate) fn gpu(ctx: &egui::Context, state: &RenderState) -> Option<GpuLanes> {

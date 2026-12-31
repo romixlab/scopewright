@@ -15,11 +15,11 @@ use ve_widget::context::Context;
 use ww_api::prelude::MaxLen;
 
 /// What a view says once its tracks left the project.
-pub(crate) const REMOVED: &str = "The tracks this view shows were removed from the project, or computed anew. The view shows them \
+pub const REMOVED: &str = "The tracks this view shows were removed from the project, or computed anew. The view shows them \
                        again once they are back, such as by an undo or a redo.";
 /// The runs a view reads, looked at in each frame.
 #[derive(Default)]
-pub(crate) struct Kept {
+pub struct Kept {
     /// What wakes the view's window once the session's tracks changed; `None` without a session.
     changes: Option<Changes>,
     /// The runs a lane drew at some look. One that no lane draws any more is gone, though its bytes may still read.
@@ -29,14 +29,14 @@ pub(crate) struct Kept {
 
 impl Kept {
     /// The look of a widget made in the context `cx`, whose window is `home`.
-    pub(crate) fn of(cx: &Context, home: &Home) -> Self {
+    pub fn of(cx: &Context, home: &Home) -> Self {
         let changes = sw_panels::api(cx, home).map(|api| sw_panels::change_feed(api, moves_tracks));
         Self { changes, ..Self::default() }
     }
 
     /// Looks whether every one of `tracks` is still in the store of `captures`. A change of the session's tracks wakes the
     /// window of `ctx` for the next look.
-    pub(crate) fn look(&mut self, ctx: &egui::Context, captures: &Captures, tracks: &[TrackRef]) {
+    pub fn look(&mut self, ctx: &egui::Context, captures: &Captures, tracks: &[TrackRef]) {
         if let Some(changes) = &mut self.changes
             && changes.start(ctx)
         {
@@ -56,7 +56,7 @@ impl Kept {
     }
 
     /// Whether the last look missed a track.
-    pub(crate) fn is_gone(&self) -> bool {
+    pub fn is_gone(&self) -> bool {
         self.gone
     }
 }
@@ -80,7 +80,7 @@ pub fn missing_ui(ui: &mut egui::Ui, view: &dyn Widget, missing: &str, named: (&
 
 /// Offers to remove `view` of `kind`, bound to `source`, which cannot show what it is bound to.
 // spirit-level: allow(ui-destructive-unconfirmed) it closes a view that shows nothing; the recorded data stays
-pub(crate) fn remove_ui(ui: &mut egui::Ui, view: &dyn Widget, (kind, source): (&str, Option<WidgetSourceOwned>)) {
+pub fn remove_ui(ui: &mut egui::Ui, view: &dyn Widget, (kind, source): (&str, Option<WidgetSourceOwned>)) {
     let remove = Tip::new("Remove")
         .text("Closes this view and takes it out of the layout. The recorded data stays.")
         .show(ui.button("Remove"));

@@ -8754,11 +8754,11 @@ dependencies = [
  "sw_devices",
  "sw_fake_can_bus",
  "sw_jobs",
+ "sw_linked_ui",
  "sw_panel_testkit",
  "sw_panels",
  "sw_paths",
  "sw_session_host",
- "sw_timeline_ui",
  "sw_tree",
  "sw_ui_testkit",
  "tempfile",
@@ -8911,9 +8911,9 @@ dependencies = [
  "sw_chart_tracks",
  "sw_commands",
  "sw_items",
+ "sw_linked_ui",
  "sw_panels",
  "sw_session_host",
- "sw_timeline_ui",
  "sw_ui_testkit",
  "tempfile",
  "typetag",
@@ -10710,6 +10710,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "sw_linked_ui"
+version = "0.37.0-beta.2"
+dependencies = [
+ "egui",
+ "eventfull_time",
+ "eventfull_timeline",
+ "eventfull_view",
+ "serde",
+ "sw_across",
+ "sw_api",
+ "sw_api_types",
+ "sw_capture",
+ "sw_commands",
+ "sw_export_ui",
+ "sw_field_views_ui",
+ "sw_jobs",
+ "sw_panels",
+ "sw_sound",
+ "ve_basics",
+ "ve_theme",
+ "ve_widget",
+ "ww_api",
+]
+
+[[package]]
 name = "sw_links"
 version = "0.37.0-beta.2"
 dependencies = [
@@ -11152,11 +11177,11 @@ dependencies = [
  "sw_commands",
  "sw_data",
  "sw_filter_ui",
+ "sw_linked_ui",
  "sw_net",
  "sw_net_api",
  "sw_panel_testkit",
  "sw_panels",
- "sw_timeline_ui",
  "tempfile",
  "typetag",
  "ve_basics",
@@ -11582,6 +11607,7 @@ dependencies = [
  "sw_export_ui",
  "sw_fields_ui",
  "sw_imports",
+ "sw_linked_ui",
  "sw_mesh",
  "sw_panel_testkit",
  "sw_panels",
@@ -12874,6 +12900,7 @@ dependencies = [
  "sw_jobs",
  "sw_lane_filter",
  "sw_layouts",
+ "sw_linked_ui",
  "sw_mcp",
  "sw_module_menus",
  "sw_net",
