@@ -67,9 +67,11 @@ pub(super) fn another(bench: &Bench, keys: &ModuleKeys) -> Bench {
     other
 }
 
-/// How the export by the program ends on `bench`; `None` where it does not begin.
+/// How the export by the program ends on `bench`; `None` where it does not begin. Each goes into an empty folder of its own: a
+/// file that is there and was not agreed to stops one too, whatever the program may do.
 pub(super) async fn exported(bench: &Bench, what: &ExportWhatOwned) -> Option<JobStateOwned> {
-    let job = start(bench, what, "honest", &bench.root.path().join("out")).await.ok()?;
+    let empty = tempfile::tempdir_in(bench.root.path()).expect("a scratch folder").keep();
+    let job = start(bench, what, "honest", &empty).await.ok()?;
     Some(ended(bench, job).await)
 }
 
