@@ -366,6 +366,10 @@ calamine = { version = "0.40", default-features = false }
 sl_features = { git = "https://github.com/romixlab/spirit_level", tag = "v0.22.2", default-features = false }
 # Scratch folders in tests
 tempfile = { version = "3", default-features = false }
+# The XML of 3MF and COLLADA files, one element at a time (FILE-29); the version in the lock already
+quick-xml = { version = "0.42", default-features = false }
+# Writes the packages that tests read back (FILE-29); without its C and without its other ways of packing
+zip = { version = "9.10", default-features = false, features = ["deflate-flate2"] }
 # The Python package (SCR-11): the binding, numpy's arrays, and columns through Arrow's C interface, pure Rust
 arrow-array = { version = "60.3", default-features = false }
 # Reads an Arrow file back in the tests of the exports (FILE-20)

@@ -374,6 +374,7 @@ Status: ✅ done · 🧪 testing · 🚧 in progress · 🐛 has known bugs · �
 - 🧪 [FILE-26 Importers in one list](features/file/FILE-26-importers-in-one-list.md): One list of importers, the app's own and those of modules, makes File, Import, the dialogs' filters, the drops and the API.
 - 🧪 [FILE-27 Export as MCAP](features/file/FILE-27-export-as-mcap.md): Rows, samples, CAN frames, levels and log lines are written as an MCAP file that Foxglove, Rerun and ROS 2 tools open.
 - 🧪 [FILE-28 MCAP files read](features/file/FILE-28-mcap-files.md): An MCAP file of Foxglove, ROS 2 or Rerun opens on the timeline with a group of tracks for each topic.
+- 🚧 [FILE-29 Meshes from files](features/file/FILE-29-meshes-from-files.md): Read STL, glTF, OBJ and 3MF files of solids, with their parts, colours, unit and size.
 - 🚧 [FILE-30 Robot files](features/file/FILE-30-robot-files.md): A robot is read from its file as a tree of parts and joints, and every part is placed from the values of the joints.
 
 ## Data of a project (`DATA`)
