@@ -62,7 +62,11 @@ impl Piece {
 
     /// How many values of the program are in it.
     fn values(&self) -> Count<Item, u64> {
-        if matches!(self, Self::Note(..)) { Count::new(0) } else { self.size() }
+        if matches!(self, Self::Note(..)) {
+            Count::new(0)
+        } else {
+            self.size()
+        }
     }
 
     /// How many values its track misses without it.
@@ -193,7 +197,11 @@ impl Waiting {
     pub(crate) fn goes_after(&self, nth: usize, at: Nanos<i64>) -> Result<(), LogError> {
         let Some(track) = self.tracks.get(nth) else { return Ok(()) };
         let is_late = track.run.is_none() && track.last.is_some_and(|last| at.get() < last.get());
-        if is_late { Err(LogError::Order(track.head.name.clone())) } else { Ok(()) }
+        if is_late {
+            Err(LogError::Order(track.head.name.clone()))
+        } else {
+            Ok(())
+        }
     }
 
     /// Puts `new` on the track `nth`, which [Self::track] found, or counts it as dropped where it is not `kept`.
@@ -397,7 +405,10 @@ fn fits(head: &Head, new: &New) -> Result<(), LogError> {
         (Holds::Values(_), New::Value(_, value)) => number_of(head, value).map(|_number| ()),
         (Holds::Series(pace), New::Samples(samples)) => {
             pace.takes(&head.name, &Pace::of(&head.name, samples)?)?;
-            head.unit.scale_of(&samples.unit).map(|_scale| ()).ok_or_else(|| wrong_unit(head, samples.unit.text()))
+            head.unit
+                .scale_of(&samples.unit)
+                .map(|_scale| ())
+                .ok_or_else(|| wrong_unit(head, samples.unit.text()))
         }
         (Holds::Values(_), New::Samples(_)) | (Holds::Series(_), New::Value(..)) => Err(LogError::Kind(head.name.clone())),
     }

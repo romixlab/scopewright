@@ -121,7 +121,11 @@ impl App {
 
     /// `track` with what is on it.
     async fn shown(&self, track: &TrackInfoOwned) -> Result<Shown, Failed> {
-        let items = if track.kind == TrackKind::Series { Vec::new() } else { self.items(track.track).await? };
+        let items = if track.kind == TrackKind::Series {
+            Vec::new()
+        } else {
+            self.items(track.track).await?
+        };
         let (unit, numbers) = self.numbers(track.track).await?;
         Ok(Shown {
             name: track.name.to_string(),
@@ -136,9 +140,20 @@ impl App {
     async fn items(&self, track: TrackRef) -> Result<Vec<(Nanos<i64>, String)>, Failed> {
         let filter = ItemFilterOwned { types: MaxLen::default(), text: None, field: None };
         let limit = u16::try_from(ITEMS_PAGE_MAX)?;
-        let query = ItemQueryOwned { track, range: always()?, filter, after: None, limit, detail: Detail::Line };
+        let query = ItemQueryOwned {
+            track,
+            range: always()?,
+            filter,
+            after: None,
+            limit,
+            detail: Detail::Line,
+        };
         let served = self.commands.clone().served();
-        let page = served.capture().items(&CallContext::local(), query).await.map_err(|error| format!("no items: {error}"))?;
+        let page = served
+            .capture()
+            .items(&CallContext::local(), query)
+            .await
+            .map_err(|error| format!("no items: {error}"))?;
         Ok(page.items.iter().map(|item| (Nanos::new(item.at.raw()), item.line.to_string())).collect())
     }
 

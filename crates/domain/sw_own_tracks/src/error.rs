@@ -77,7 +77,13 @@ pub enum LogError {
 
 impl Display for LogError {
     fn fmt(&self, f: &mut Formatter<'_>) -> core::fmt::Result {
-        let shown = |unit: &str| if unit.is_empty() { "plain numbers".to_owned() } else { unit.to_owned() };
+        let shown = |unit: &str| {
+            if unit.is_empty() {
+                "plain numbers".to_owned()
+            } else {
+                unit.to_owned()
+            }
+        };
         match self {
             Self::Name(name) => write!(f, "a name has 1 to {NAME_MAX} bytes, not {name:?}"),
             Self::TooManyNames => write!(f, "a program has at most {NAMES_MAX} names"),

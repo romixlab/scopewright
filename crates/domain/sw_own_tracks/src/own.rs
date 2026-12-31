@@ -63,7 +63,9 @@ impl OwnTracks {
             .spawn(move || work(&its, &options, &tells))
             .map_err(OpenError::Thread)?;
         // the thread ends by itself when nobody waits for its answer
-        opened.recv_timeout(Duration::from(OPEN_WAIT_MAX)).map_err(|_late| OpenError::Slow(OPEN_WAIT_MAX))??;
+        opened
+            .recv_timeout(Duration::from(OPEN_WAIT_MAX))
+            .map_err(|_late| OpenError::Slow(OPEN_WAIT_MAX))??;
         Ok(Self { queue })
     }
 

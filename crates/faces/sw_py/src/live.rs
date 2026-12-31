@@ -60,8 +60,7 @@ impl Tracks {
         })
     }
 
-    /// Puts `values` on the track `name`: samples at a rate in Hz, those of its channels one after the
-    /// other: `pace` is both.
+    /// Puts `values` on the track `name` as samples. `pace` is the rate in Hz and the channels, whose samples take turns.
     fn log_samples(
         &self,
         py: Python<'_>,
@@ -74,7 +73,12 @@ impl Tracks {
         let (rate_hz, channels) = pace;
         let unit = Unit::read(unit.unwrap_or_default()).map_err(|error| not_logged(py, &error))?;
         let channels = NonZeroU16::new(channels).ok_or_else(|| refused(py, "samples have at least one channel"))?;
-        let samples = Samples { values: values.as_slice()?.to_vec(), unit, rate: Hertz::base(rate_hz), channels };
+        let samples = Samples {
+            values: values.as_slice()?.to_vec(),
+            unit,
+            rate: Hertz::base(rate_hz),
+            channels,
+        };
         self.done(py, |of| of.log_samples(name, samples, at_ns.map(wall)))
     }
 

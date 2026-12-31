@@ -18,10 +18,7 @@ pub(crate) struct Clock {
 
 impl Clock {
     pub(crate) fn new() -> Self {
-        Self {
-            zero: Instant::now(),
-            wall_zero: Mutex::new(wall()),
-        }
+        Self { zero: Instant::now(), wall_zero: Mutex::new(wall()) }
     }
 
     /// The time now.

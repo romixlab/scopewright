@@ -72,7 +72,10 @@ fn a_value_lies_between_the_times_before_and_after_its_call() {
     let at = shown(&app, "x").numbers[0].0.get();
     // the clocks are matched to half a round trip over the socket; a whole second would be a wrong clock
     let slack = 1_000_000_000;
-    assert!((before.raw() - slack..=after.raw() + slack).contains(&at), "{at} is not from {before:?} to {after:?}");
+    assert!(
+        (before.raw() - slack..=after.raw() + slack).contains(&at),
+        "{at} is not from {before:?} to {after:?}"
+    );
 }
 
 #[test]

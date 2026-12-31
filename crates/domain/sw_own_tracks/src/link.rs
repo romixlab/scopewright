@@ -7,7 +7,9 @@ use crate::state::{Head, Holds, Load, Piece, Told};
 use core::fmt::Display;
 use std::collections::BTreeMap;
 use sw_api_types::{SessionTime, TrackRef, cut_list, cut_text};
-use sw_capture_api::{MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, MadeValueOwned, NewTrackOwned, NewTracksOwned, SampledOwned, TrackKind};
+use sw_capture_api::{
+    MADE_TRACKS_MAX, MADE_VALUES_MAX, MadeItemOwned, MadeValueOwned, NewTrackOwned, NewTracksOwned, SampledOwned, TrackKind,
+};
 use sw_client::{Client, Options, connect};
 use wire_weaver::CallContext;
 use wire_weaver::call::{CallError, ErrorKind};
@@ -178,7 +180,8 @@ impl Link {
                 Err(error) => self.done(&error),
             };
         }
-        let items: MaxLen<Vec<MadeItemOwned>, MADE_VALUES_MAX> = cut_list(load.pieces.iter().filter_map(|piece| self.item(&load.head, piece)));
+        let items: MaxLen<Vec<MadeItemOwned>, MADE_VALUES_MAX> =
+            cut_list(load.pieces.iter().filter_map(|piece| self.item(&load.head, piece)));
         match self.client.capture().append(&cx, track, items).await {
             Ok(_held) => Done::Sent,
             Err(error) => self.done(&error),

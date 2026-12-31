@@ -71,7 +71,11 @@ impl Quantity {
     /// `0 + q` is where `sum()` starts; no other number adds to a quantity.
     fn __radd__(slf: &Bound<'_, Self>, other: &Bound<'_, PyAny>) -> PyResult<Py<PyAny>> {
         let is_start = other.is_exact_instance_of::<PyInt>() && !other.is_truthy()?;
-        Ok(if is_start { slf.clone().into_any().unbind() } else { slf.py().NotImplemented() })
+        Ok(if is_start {
+            slf.clone().into_any().unbind()
+        } else {
+            slf.py().NotImplemented()
+        })
     }
 
     fn __sub__(&self, py: Python<'_>, other: Other) -> PyResult<Self> {

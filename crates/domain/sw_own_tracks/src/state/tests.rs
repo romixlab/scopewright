@@ -50,7 +50,14 @@ fn the_first_value_fixes_the_unit() {
     put(&mut waiting, "rail", quantity("3300 mV"), 1, true).expect("taken");
     put(&mut waiting, "rail", quantity("5 V"), 2, true).expect("taken");
     let refused = put(&mut waiting, "rail", quantity("1 A"), 3, true).expect_err("another unit");
-    assert_eq!(refused, LogError::Unit { name: "rail".to_owned(), given: "A".to_owned(), track: "V".to_owned() });
+    assert_eq!(
+        refused,
+        LogError::Unit {
+            name: "rail".to_owned(),
+            given: "A".to_owned(),
+            track: "V".to_owned()
+        }
+    );
     assert!(put(&mut waiting, "rail", number(5.0), 3, true).is_err(), "a plain number is no voltage");
     assert_eq!(taken(&mut waiting, "rail"), [(1, Told::Number(3.3)), (2, Told::Number(5.0))]);
 }
@@ -76,7 +83,9 @@ fn a_series_that_misses_samples_leaves_a_gap_and_a_line() {
     put(&mut waiting, "wave", wave(10), 20_000_000, true).expect("taken");
     waiting.take();
     let loads = waiting.take();
-    let Some(Piece::Block(block)) = loads.first().and_then(|load| load.pieces.first()) else { panic!("samples wait") };
+    let Some(Piece::Block(block)) = loads.first().and_then(|load| load.pieces.first()) else {
+        panic!("samples wait")
+    };
     assert_eq!((block.at.get(), block.follows), (20_000_000, false));
     assert_eq!(waiting.dropped.get(), 10);
 }
