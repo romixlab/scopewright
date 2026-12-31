@@ -20,7 +20,6 @@ mod noted;
 mod tests;
 
 use crate::batched::{Entry, TimedEntries};
-use sw_delay::Meter;
 use crate::head::HeadClock;
 use crate::{CaptureError, DeviceSource, Extent, Tick};
 use core::pin::Pin;
@@ -32,9 +31,10 @@ use logweaver_marks::Text;
 use noted::Noted;
 use std::sync::{Arc, Mutex};
 use sw_clock::{DeviceClock, Stamp};
+use sw_delay::Meter;
 use wire_weaver::call::{BoxFuture, ItemStream};
 use wire_weaver::observe::Observed;
-use wire_weaver::stream::{Positioned, Run as Delivered};
+use wire_weaver::stream::{Positioned, Run as Delivered, Session};
 use ww_si::units::Item;
 use ww_si::{Count, Second};
 
@@ -417,22 +417,25 @@ impl Lane {
         }
     }
 
+    /// A counted or reliable stream opened or resumed in `session` at `arrived`.
+    fn began(&mut self, track: &mut Track, session: &Session, arrived: Tick) {
+        // Positions, and the client's count of the head time, start over in another session.
+        let is_other = self.session.is_some_and(|was| was != session.session);
+        if is_other || session.ended.is_some() {
+            self.head.restart();
+        }
+        // What the device sent between the two sessions is lost, and no position tells it. A backfill run brings
+        // the new session's items from before the live ones: a gap up to the first live item would refuse them.
+        if is_other && session.resume_from.is_none() {
+            self.lost(track, arrived);
+        }
+        self.session = Some(session.session);
+    }
+
     /// Writes what a counted or reliable stream gave at `arrived`.
     fn positioned(&mut self, track: &mut Track, item: Positioned<Vec<u8>>, arrived: Tick) -> Result<(), StoreError> {
         match item {
-            Positioned::Session(session) => {
-                // Positions, and the client's count of the head time, start over in another session.
-                let is_other = self.session.is_some_and(|was| was != session.session);
-                if is_other || session.ended.is_some() {
-                    self.head.restart();
-                }
-                // What the device sent between the two sessions is lost, and no position tells it. A backfill run brings
-                // the new session's items from before the live ones: a gap up to the first live item would refuse them.
-                if is_other && session.resume_from.is_none() {
-                    self.lost(track, arrived);
-                }
-                self.session = Some(session.session);
-            }
+            Positioned::Session(session) => self.began(track, &session, arrived),
             Positioned::Item { t, clock_epoch, run, value, .. } => {
                 let start = self.start_of(t.as_ref(), clock_epoch, arrived);
                 let (end, flags) = self.extent.as_ref().and_then(|extent| extent.end(&value, t.as_ref(), start)).unwrap_or((start, 0));
