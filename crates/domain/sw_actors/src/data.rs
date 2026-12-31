@@ -73,7 +73,7 @@ enum Act {
 }
 
 /// Every command of `data` and what it does. A new one is ruled as doing everything until it stands here.
-const COMMANDS: [(&str, Act); 46] = [
+const COMMANDS: [(&str, Act); 47] = [
     ("list", Act::Plain),
     ("describe", Act::Plain),
     ("rows", Act::Plain),
