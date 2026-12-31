@@ -7,6 +7,7 @@
 use crate::cli::Root;
 use crate::install::SelfError;
 use clap::Subcommand;
+use core::fmt;
 use std::io::{self, BufRead, IsTerminal as _, Read as _, Write};
 use std::path::PathBuf;
 use sw_agent_skill::{Done, Look, PersonsHand, Skill, SkillError, Step};
@@ -48,6 +49,43 @@ enum SkillCommand {
     /// Take away what Scopewright put there; it shows the places and asks first
     #[command(after_help = "What Scopewright did not make stays.\n\nExamples:\n  scopewright self skill remove")]
     Remove,
+}
+
+/// Why the skill was not looked for or changed.
+#[derive(Debug)]
+pub enum NotDone {
+    /// A folder, a file or the record is in the way.
+    Skill(SkillError),
+    /// Refused, for this reason.
+    Refused(String),
+    /// The console could not be read or written.
+    Console(io::Error),
+}
+
+impl fmt::Display for NotDone {
+    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
+        match self {
+            Self::Skill(e) => write!(f, "{e}"),
+            Self::Refused(why) => f.write_str(why),
+            Self::Console(e) => write!(f, "the console: {e}"),
+        }
+    }
+}
+
+impl core::error::Error for NotDone {
+    fn source(&self) -> Option<&(dyn core::error::Error + 'static)> {
+        match self {
+            Self::Skill(e) => Some(e),
+            Self::Console(e) => Some(e),
+            Self::Refused(_) => None,
+        }
+    }
+}
+
+impl From<SkillError> for NotDone {
+    fn from(e: SkillError) -> Self {
+        Self::Skill(e)
+    }
 }
 
 /// Where the question is asked.
@@ -107,7 +145,7 @@ fn answer(command: Option<SkillCommand>, skill: &Skill, (asker, out): (&mut Aske
         return line(out, next);
     };
     if let Some(why) = &asker.off {
-        return Err(SelfError::Refused(why.clone()));
+        return Err(NotDone::Refused(why.clone()).into());
     }
     let look = skill.look()?;
     show(&look, out)?;
@@ -124,11 +162,11 @@ fn install(skill: &Skill, look: &Look, (asker, out): (&mut Asker<'_>, &mut dyn W
         return if look.offer.is_ok() && look.no_remove().is_none() {
             line(out, &why)
         } else {
-            Err(SelfError::Refused(why))
+            Err(NotDone::Refused(why).into())
         };
     }
     let question = "Your agents read these folders at each start. Write there what is said above?";
-    match asker.ask(question, out).map_err(SelfError::Console)? {
+    match asker.ask(question, out).map_err(NotDone::Console)? {
         Some(hand) => told(&skill.install(&hand, look)?, out),
         None => line(out, "nothing was written"),
     }
@@ -139,7 +177,7 @@ fn remove(skill: &Skill, look: &Look, (asker, out): (&mut Asker<'_>, &mut dyn Wr
     if let Some(why) = look.no_remove() {
         return line(out, why);
     }
-    match asker.ask("Take away what Scopewright installed there?", out).map_err(SelfError::Console)? {
+    match asker.ask("Take away what Scopewright installed there?", out).map_err(NotDone::Console)? {
         Some(hand) => told(&skill.remove(&hand, look)?, out),
         None => line(out, "nothing was taken away"),
     }
@@ -163,13 +201,13 @@ fn told(steps: &[Step], out: &mut dyn Write) -> Result<(), SelfError> {
         line(out, &step.told())?;
     }
     if steps.iter().any(|step| step.done.is_err()) {
-        return Err(SelfError::Refused("not every place was changed; what is said above tells why".to_owned()));
+        return Err(NotDone::Refused("not every place was changed; what is said above tells why".to_owned()).into());
     }
     Ok(())
 }
 
 fn line(out: &mut dyn Write, text: &str) -> Result<(), SelfError> {
-    writeln!(out, "{text}").map_err(SelfError::Console)
+    Ok(writeln!(out, "{text}").map_err(NotDone::Console)?)
 }
 
 /// The skill of the current release of the install `layout`.
@@ -253,7 +291,7 @@ fn renewed(steps: Result<Vec<Step>, SkillError>) -> (Vec<String>, Vec<String>) {
 
 #[cfg(test)]
 mod tests {
-    use super::{Asker, SkillCommand, answer};
+    use super::{Asker, NotDone, SkillCommand, answer};
     use crate::install::SelfError;
     use std::fs;
     use std::path::{Path, PathBuf};
@@ -309,7 +347,10 @@ mod tests {
         let (skill, place) = skill(scratch.path());
         for command in [SkillCommand::Install, SkillCommand::Remove] {
             let (ran, said) = typed(Some(command), &skill, ("yes\n", Some("no person here")));
-            assert!(matches!(&ran, Err(SelfError::Refused(why)) if why == "no person here"), "{ran:?} {said}");
+            assert!(
+                matches!(&ran, Err(SelfError::Skill(NotDone::Refused(why))) if why == "no person here"),
+                "{ran:?} {said}"
+            );
         }
         assert!(fs::symlink_metadata(&place).is_err());
     }
@@ -320,7 +361,7 @@ mod tests {
         let (skill, place) = skill(scratch.path());
         fs::create_dir_all(&place).expect("a folder of somebody else");
         let (ran, said) = typed(Some(SkillCommand::Install), &skill, ("yes\n", None));
-        assert!(matches!(ran, Err(SelfError::Refused(_))), "{ran:?}");
+        assert!(matches!(ran, Err(SelfError::Skill(NotDone::Refused(_)))), "{ran:?}");
         assert!(said.contains("Move it away yourself"), "{said}");
     }
 }

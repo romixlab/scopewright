@@ -4,9 +4,9 @@
 use crate::SkillError;
 use crate::record::MadeFile;
 use sha2::{Digest as _, Sha256};
-use std::fs::{self, File};
+use std::fs::{self, DirEntry, File, FileType};
 use std::io::{self, Read as _, Write as _};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 /// The file in a copy that says who made it, of which release.
 pub const MARK_FILE: &str = "MADE-BY-SCOPEWRIGHT.txt";
@@ -66,23 +66,36 @@ fn read_into(texts: &mut Vec<Text>, (folder, at): (&Path, &str), depth: usize) -
         return Err(bad(folder, "lies too deep"));
     }
     for entry in fs::read_dir(folder).map_err(SkillError::at(folder))? {
-        let entry = entry.map_err(SkillError::at(folder))?;
-        let (path, name) = (entry.path(), entry.file_name());
-        let name = name.to_str().ok_or_else(|| bad(&path, "has a name that is no text"))?;
+        let (path, name, kind) = named(&entry.map_err(SkillError::at(folder))?)?;
         let name = format!("{at}{name}");
-        let kind = entry.file_type().map_err(SkillError::at(&path))?;
         if kind.is_dir() {
             read_into(texts, (&path, &format!("{name}/")), depth + 1)?;
         } else if kind.is_file() {
-            if texts.len() >= FILES_MAX {
-                return Err(bad(folder, "has too many files"));
-            }
-            texts.push(Text { name, bytes: read(&path)? });
+            add(texts, name, &path)?;
         } else {
             return Err(bad(&path, "is neither a file nor a folder"));
         }
     }
     Ok(())
+}
+
+/// Reads the file `path`, named `name` in the skill, into `texts`, which hold [FILES_MAX] at most.
+fn add(texts: &mut Vec<Text>, name: String, path: &Path) -> Result<(), SkillError> {
+    if texts.len() >= FILES_MAX {
+        return Err(SkillError::BadSkill { path: path.to_owned(), why: "is one file too many for a skill" });
+    }
+    texts.push(Text { name, bytes: read(path)? });
+    Ok(())
+}
+
+/// The path of `entry`, its name as text, and what it is itself, no link followed.
+fn named(entry: &DirEntry) -> Result<(PathBuf, String, FileType), SkillError> {
+    let path = entry.path();
+    let kind = entry.file_type().map_err(SkillError::at(&path))?;
+    match entry.file_name().to_str() {
+        Some(name) => Ok((path, name.to_owned(), kind)),
+        None => Err(SkillError::BadSkill { path, why: "has a name that is no text" }),
+    }
 }
 
 /// The bytes of the file `path`, at most [FILE_BYTES_MAX].

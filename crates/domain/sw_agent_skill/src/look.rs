@@ -284,32 +284,31 @@ fn state(skill: &Skill, record: &Record, (reader, path): (Reader, &Path)) -> Res
         Way::Makes(makes) => return Ok(State::Free { makes }),
         Way::Shut(state) => return Ok(state),
     };
-    let made = |fits: &dyn Fn(&Made) -> bool| record.at(path).find(|made| fits(made)).cloned();
-    let foreign = match found(path)? {
+    Ok(match found(path)? {
         // what is there already is told as it is; only a new thing needs the right to write
-        Found::Nothing => {
-            return Ok(no_right.map_or(State::Free { makes: Vec::new() }, |folder| State::Closed(Closed::NoRight(folder))));
-        }
-        Found::NoRight => return Ok(State::Closed(Closed::NoRight(path.to_owned()))),
-        Found::Other => Foreign::File,
-        Found::Link(leads_to) => {
-            let ours = made(&|made| made.means == Means::Link && made.from == leads_to);
-            if let Some(made) = ours {
-                return Ok(made_state(skill, &made, true));
-            }
-            Foreign::Link(leads_to)
-        }
-        Found::Folder { .. } => {
-            let ours = made(&|made| made.means == Means::Copy && copy::is_as_made(path, &made.files));
-            if let Some(made) = ours {
-                let is_whole = made.files.iter().all(|file| path.join(&file.name).is_file());
-                return Ok(made_state(skill, &made, is_whole));
-            }
-            let was_ours = made(&|made| made.means == Means::Copy).is_some();
-            if was_ours { Foreign::ChangedCopy } else { Foreign::Folder }
-        }
-    };
-    Ok(State::Foreign(foreign))
+        Found::Nothing => no_right.map_or(State::Free { makes: Vec::new() }, |folder| State::Closed(Closed::NoRight(folder))),
+        Found::NoRight => State::Closed(Closed::NoRight(path.to_owned())),
+        Found::Other => State::Foreign(Foreign::File),
+        Found::Link(leads_to) => link_state(skill, record, (path, leads_to)),
+        Found::Folder { .. } => folder_state(skill, record, path),
+    })
+}
+
+/// The state of a link at `path` that leads to `leads_to`: the app's where the record says that it made this very one.
+fn link_state(skill: &Skill, record: &Record, (path, leads_to): (&Path, PathBuf)) -> State {
+    let ours = record.at(path).find(|made| made.means == Means::Link && made.from == leads_to);
+    ours.map_or_else(|| State::Foreign(Foreign::Link(leads_to.clone())), |made| made_state(skill, made, true))
+}
+
+/// The state of a folder at `path`: the app's where it is a copy that is still as recorded.
+fn folder_state(skill: &Skill, record: &Record, path: &Path) -> State {
+    let copies = || record.at(path).filter(|made| made.means == Means::Copy);
+    if let Some(made) = copies().find(|made| copy::is_as_made(path, &made.files)) {
+        let is_whole = made.files.iter().all(|file| path.join(&file.name).is_file());
+        return made_state(skill, made, is_whole);
+    }
+    let was_ours = copies().next().is_some();
+    State::Foreign(if was_ours { Foreign::ChangedCopy } else { Foreign::Folder })
 }
 
 /// The state of what the app `made`.
@@ -339,24 +338,26 @@ fn way(home: &Path, reader: Reader) -> Result<Way, SkillError> {
     let skills = own.join(skills);
     let (mut last, mut is_closed) = (home.to_owned(), is_read_only(home)?);
     for folder in [&own, &skills] {
-        let closed = match found(folder)? {
-            Found::Folder { is_read_only } => {
-                (last, is_closed) = (folder.clone(), is_read_only);
-                continue;
-            }
+        match found(folder)? {
+            Found::Folder { is_read_only } => (last, is_closed) = (folder.clone(), is_read_only),
             Found::Nothing if reader == Reader::Claude && *folder == own => return Ok(Way::Shut(State::NotSetUp(own.clone()))),
-            Found::Nothing if is_closed => Closed::NoRight(last),
-            Found::Nothing => {
+            Found::Nothing if !is_closed => {
                 let is_missing = |of: &PathBuf| of.starts_with(folder);
                 return Ok(Way::Makes([own.clone(), skills.clone()].into_iter().filter(is_missing).collect()));
             }
-            Found::Link(leads_to) => Closed::Link { folder: folder.clone(), leads_to },
-            Found::Other => Closed::NoFolder(folder.clone()),
-            Found::NoRight => Closed::NoRight(last),
-        };
-        return Ok(Way::Shut(State::Closed(closed)));
+            other => return Ok(Way::Shut(State::Closed(closed(other, folder, last)))),
+        }
     }
     Ok(Way::There { no_right: is_closed.then_some(last) })
+}
+
+/// Why `found` at `folder` ends the way there; `last` is the folder above it.
+fn closed(found: Found, folder: &Path, last: PathBuf) -> Closed {
+    match found {
+        Found::Link(leads_to) => Closed::Link { folder: folder.to_owned(), leads_to },
+        Found::Other => Closed::NoFolder(folder.to_owned()),
+        Found::Nothing | Found::NoRight | Found::Folder { .. } => Closed::NoRight(last),
+    }
 }
 
 /// Whether `folder` is one that nobody may write into.
