@@ -4,7 +4,9 @@
 //! Nothing old is drawn: a pass is ready once the meshes are there and the pose is that of the time asked.
 
 use crate::rows::{self, Row};
-use crate::scene::{self, Built, Colours, colours_of, marks, tints_of};
+use crate::scene::{self, Built, Colours, Tints, colours_of, marks, tints_of};
+use crate::shown::arrows::{Inks, drawn as drawn_arrows, missing};
+use crate::shown::{heat, path};
 use egui::{Rect, TextStyle, Ui, UiBuilder, pos2, vec2};
 use std::pin::Pin;
 use std::sync::Arc;
@@ -17,11 +19,11 @@ use sw_commands::{Commands, Posed};
 use sw_export_ui::{DrawsPicture, PictureOf, Readiness, RenderState};
 use sw_panels::Failed;
 use sw_poses::moment::Moment;
-use sw_poses_api::PoseMomentOwned;
+use sw_poses_api::{PoseMomentOwned, TraceAtOwned};
 use sw_timeline_ui::{Looked, Portrait};
 use ve_theme::Tokens;
 use ve_view3d::glam::Vec3;
-use ve_view3d::{Camera, View3d, ViewPreset};
+use ve_view3d::{Camera, Mark, Part, View3d, ViewPreset};
 
 /// The part of the height that a lane below the robot takes.
 const LANE_PART: f32 = 0.35;
@@ -66,7 +68,9 @@ pub(crate) struct Stand {
     loading: Option<(Colours, Call<Ready>)>,
     /// The pose read last; its time is in it.
     pose: Option<Pose>,
-    reading: Option<(SessionTime, Call<Moment>)>,
+    reading: Option<(SessionTime, Call<Stood>)>,
+    /// The path of its traced point is read too.
+    has_path: bool,
     /// Why it will not read.
     failed: Option<String>,
 }
@@ -76,7 +80,12 @@ pub(crate) struct Pose {
     pub(crate) moment: Moment,
     pub(crate) told: PoseMomentOwned,
     pub(crate) rows: Vec<Row>,
+    /// The path of the traced point up to that time, or why it is not drawn.
+    path: Option<Result<TraceAtOwned, String>>,
 }
+
+/// The pose at a time and the path up to it, as they are read.
+type Stood = (Moment, Option<Result<TraceAtOwned, String>>);
 
 /// What is drawn of a robot: its shapes, and its pose where a time was asked.
 pub(crate) type Standing<'a> = (&'a Ready, Option<&'a Pose>);
@@ -91,6 +100,7 @@ impl Stand {
             loading: None,
             pose: None,
             reading: None,
+            has_path: true,
             failed: None,
         }
     }
@@ -142,13 +152,13 @@ impl Stand {
         self.reading.take_if(|(of, _)| *of != at);
         let mut call = match self.reading.take() {
             Some((_, call)) => Some(call),
-            None => Some(stand(self.commands.clone(), Arc::clone(&robot.posed), at)),
+            None => Some(stand(self.commands.clone(), Arc::clone(&robot.posed), (at, self.has_path))),
         };
         match polled(&mut call) {
-            Some(Ok(moment)) => {
+            Some(Ok((moment, path))) => {
                 let told = moment.told();
                 let rows = rows::rows(&robot.posed, (&[], &[]), Some((&moment, &told)));
-                self.pose = Some(Pose { moment, told, rows });
+                self.pose = Some(Pose { moment, told, rows, path });
             }
             Some(Err(why)) => self.failed = Some(why),
             None => self.reading = call.map(|call| (at, call)),
@@ -168,9 +178,17 @@ fn load(commands: Commands, set: String, colours: Colours) -> Call<Ready> {
     })
 }
 
-/// Reads how the robot of `posed` stands `at` a time.
-fn stand(commands: Commands, posed: Arc<Posed>, at: SessionTime) -> Call<Moment> {
-    Box::pin(async move { commands.standing(posed, at).await.map_err(|why| Failed::from(why).to_string()) })
+/// Reads how the robot of `posed` stands `at` a time, and the path of its traced point where it `has_path`.
+fn stand(commands: Commands, posed: Arc<Posed>, (at, has_path): (SessionTime, bool)) -> Call<Stood> {
+    Box::pin(async move {
+        let moment = commands.standing(Arc::clone(&posed), at).await.map_err(|why| Failed::from(why).to_string())?;
+        if !has_path || posed.set.trace.is_none() {
+            return Ok((moment, None));
+        }
+        // a robot without its path is still a picture, which says why
+        let path = commands.traced(posed, at).await.map_err(|why| Failed::from(why).to_string());
+        Ok((moment, Some(path)))
+    })
 }
 
 /// A camera that looks at a robot that reaches `reach` from the corner above, in a picture of `aspect`. It depends on no pose, so
@@ -264,11 +282,11 @@ impl RobotPortrait {
 
     /// The robot of the pose set `set` for a row of small pictures, which moves through time with [Self::go_to].
     pub(crate) fn small(ctx: &egui::Context, commands: &Commands, set: &str) -> Self {
-        Self {
-            camera: None,
-            is_small: true,
-            ..Self::new(ctx, commands, (set, None))
-        }
+        let mut small = Self::new(ctx, commands, (set, None));
+        (small.camera, small.is_small) = (None, true);
+        // a path is too thin to be seen in one, and each costs a long read
+        small.stand.has_path = false;
+        small
     }
 
     /// The pose read last.
@@ -405,7 +423,9 @@ impl RobotPortrait {
         let tints = tints_of(&tokens);
         let rows = pose.map_or_else(|| rows::rows(&ready.posed, (&[], &[]), None), |pose| pose.rows.clone());
         let robot = &ready.posed.reading.robot;
-        let parts = ready.built.parts(robot, pose.map(|pose| &pose.moment), (&rows, None), tints);
+        let mut parts = ready.built.parts(robot, pose.map(|pose| &pose.moment), (&rows, None), tints);
+        let beside = pose.map(|pose| beside_robot(&mut parts, (ready, pose), (&tokens, tints)));
+        let (more, values, said) = beside.unwrap_or_default();
         let told = pose.map(|pose| pose.told.clone());
         let shown = self.shown.take().filter(|shown| shown.ctx == *ui.ctx());
         let mut shown = shown.unwrap_or_else(|| InContext { ctx: ui.ctx().clone(), view: View3d::new(state), robot: None });
@@ -418,26 +438,67 @@ impl RobotPortrait {
             shown.robot = Some(Arc::clone(kept));
         }
         shown.view.marks = marks(&parts, (&rows, None), &[], tints);
+        if !self.is_small {
+            shown.view.marks.extend(values);
+        }
+        parts.extend(more);
         shown.view.parts = Some(parts);
         ui.scope_builder(UiBuilder::new().max_rect(room), |ui| shown.view.show_sized(ui, room.size()));
         self.shown = Some(shown);
         if told.is_some() && !self.is_small {
-            without_value(ui, room, &rows);
+            without_value(ui, room, (&rows, said));
         }
         self.drawn = Some((told, rows, room));
         true
     }
 }
 
-/// Says in a corner of `room` which joints have no value: their parts are drawn grey, where nobody knows them to be.
-fn without_value(ui: &Ui, room: Rect, rows: &[Row]) {
+/// Colours the `parts` of the robot by their quantity. The arrows and the path beside them, the values at these, and what is
+/// missing, a line each.
+fn beside_robot(
+    parts: &mut [Part],
+    (ready, pose): (&Ready, &Pose),
+    (tokens, tints): (&Tokens, Tints),
+) -> (Vec<Part>, Vec<Mark>, Vec<String>) {
+    let heats = heat::told((&ready.posed, &pose.moment), &ve_chart_ui::palette(tokens));
+    heat::tint(parts, &heats, tints);
+    // a picture has nothing to hover: each value stands at its part, and the scale in the corner
+    let named = heats.iter().filter_map(|heat| {
+        let part = parts.get(heat.part?).filter(|part| part.mesh.is_some())?;
+        Some(Mark::point(part.position, heat.text.clone()).color(heat.colour?))
+    });
+    let mut values: Vec<Mark> = named.collect();
+    let mut said: Vec<String> = ready.posed.set.colour.iter().map(heat::scale_text).collect();
+    said.extend(heats.iter().filter(|heat| heat.colour.is_none()).map(|heat| format!("{}: {}", heat.name, heat.text)));
+    let (mut more, arrows) = drawn_arrows(&ready.built, &pose.moment, Inks::of(tokens));
+    values.extend(arrows);
+    said.extend(missing(&pose.moment));
+    match (&pose.path, &ready.posed.set.trace) {
+        (Some(Ok(path)), Some(of)) => {
+            let (pieces, name) = path::drawn((&ready.built, &pose.moment), (path, of), path::ink(tokens));
+            more.extend(pieces);
+            values.extend(name);
+        }
+        (Some(Err(why)), _) => said.push(format!("The path is not drawn: {why}")),
+        _ => {}
+    }
+    (more, values, said)
+}
+
+/// Says in a corner of `room` which joints have no value, whose parts are drawn grey as nobody knows them to be there, and the
+/// other lines `said`.
+fn without_value(ui: &Ui, room: Rect, (rows, mut said): (&[Row], Vec<String>)) {
     let missing = rows::foot(rows, None).missing;
-    if missing.is_empty() {
+    if !missing.is_empty() {
+        said.insert(0, format!("No value, drawn grey: {}", missing.join(", ")));
+    }
+    if said.is_empty() {
         return;
     }
-    let text = format!("No value, drawn grey: {}", missing.join(", "));
     let ink = Tokens::of_ui(ui).colors.text_muted;
-    let words = ui.painter().layout(text, TextStyle::Small.resolve(ui.style()), ink, room.width() - 2.0 * INSET);
+    let words = ui
+        .painter()
+        .layout(said.join("\n"), TextStyle::Small.resolve(ui.style()), ink, room.width() - 2.0 * INSET);
     ui.painter().galley(room.min + vec2(INSET, INSET), words, ink);
 }
 

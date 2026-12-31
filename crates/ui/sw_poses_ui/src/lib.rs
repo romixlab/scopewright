@@ -7,6 +7,7 @@ mod binding;
 #[cfg(not(target_arch = "wasm32"))]
 mod export;
 mod ghosts;
+mod guides;
 mod import;
 mod joints;
 mod legend;
@@ -22,6 +23,7 @@ mod row;
 mod rows;
 mod scene;
 mod setpoint;
+mod shown;
 mod widget;
 mod wizard;
 mod words;

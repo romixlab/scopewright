@@ -2,7 +2,7 @@
 
 use crate::convention::numbers_of;
 use crate::shown::ARROW_SCALE;
-use crate::units::{Sort, amount, sort_of};
+use crate::units::{Sort, amount, meant, sort_of};
 use crate::{Answer, unfit};
 use sw_api_types::{DataPathOwned, SourceRefOwned, role_is_valid};
 use sw_poses_api::{
@@ -13,6 +13,12 @@ use ww_api::prelude::MaxLen;
 
 /// What a later version made and this one does not know.
 pub(crate) const LATER: &str = "it is from a later version";
+
+/// Whether a track that tells the unit `told` counts an angle or a length, which can move a joint.
+#[must_use]
+pub fn is_position(told: &str) -> bool {
+    meant(told, None, None).is_ok()
+}
 
 /// A pose set for the robot file `robot` that binds nothing yet.
 #[must_use]

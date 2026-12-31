@@ -38,6 +38,12 @@ fn state_of((colour, at): (&ColourBindingOwned, SessionTime), said: &NumbersAt) 
     Ok(ColourState::Held { value, taken: taken(held, at) })
 }
 
+/// Whether a track that tells the unit `told` can colour a part by `colour`; one that tells none is taken in the unit of the scale.
+#[must_use]
+pub fn takes(colour: &ColourBindingOwned, told: &str) -> bool {
+    told.is_empty() || factor(told, colour.unit.as_str()).is_some()
+}
+
 /// How far `value` is from the low end of `colour` to the high one: 0 at the low end and below, 1 at the high end and above.
 #[must_use]
 pub fn share(colour: &ColourBindingOwned, value: f64) -> f64 {

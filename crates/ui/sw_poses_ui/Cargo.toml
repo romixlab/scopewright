@@ -36,6 +36,9 @@ sw_poses = { workspace = true }
 sw_robot = { workspace = true }
 # where the playhead stands while the timeline plays, and the lane under the pointer
 sw_timeline_ui = { workspace = true }
+# the colours of a quantity on the parts are those of the charts
+ve_chart = { workspace = true }
+ve_chart_ui = { workspace = true }
 # the panel's requests, run from its frames
 ve_basics = { workspace = true }
 ve_theme = { workspace = true }
