@@ -11,6 +11,8 @@ mod big;
 mod boards;
 mod bursts;
 mod camera;
+mod camera_asks;
+mod camera_records;
 mod can;
 mod can_health;
 mod can_logs;
