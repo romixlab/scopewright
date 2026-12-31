@@ -5,6 +5,7 @@ status: wip
 summary: A frame is sent once or again and again, from the panel, a script or an agent.
 code:
   - crates/contracts/sw_session_api/src/can.rs
+  - crates/domain/sw_commands/src/session/can_acts.rs
   - crates/domain/sw_recording/src/can_frames.rs
   - crates/domain/sw_recording/src/can_timers.rs
   - crates/ui/sw_can_ui/src/saved.rs
@@ -24,6 +25,8 @@ related: [CAN-5]
 - `session.can.send_every` sends a frame at once and then every 1 ms to 1 h, at most 32 on a bus. It ends with its caller,
   project or device, or when its caller is stopped, and never starts again by itself.
 - Times that pass while the queue is full count as missed.
+- A frame sent once leaves an act on the Who track, with its bus and outcome. One on a timer leaves an act as it starts and
+  one as it ends, none for each frame.
 - The panel lists the timers of its bus, whoever started them. Those it started end with it, and it asks before it closes.
 - Timers, saved frames and signals lie under folds whose heads count them, so the frames keep the room. The timers are open
   while one runs; what the person opens or folds is kept with the layout.

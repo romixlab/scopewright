@@ -299,7 +299,7 @@ fn outcome(answer: &Result<PathAnswer, Error>, refused: Option<String>) -> Outco
 }
 
 /// The outcome of a call the device answered with `error`.
-fn failed(error: &str) -> OutcomeOwned {
+pub(crate) fn failed(error: &str) -> OutcomeOwned {
     let text = clipped(error, REASON_MAX);
     OutcomeOwned::Failed {
         error: ww_api::prelude::MaxLen::new(text).expect("clipped to REASON_MAX"),

@@ -11,6 +11,7 @@ use crate::process::Process;
 use crate::reaching::{self, Asks, CLOSING};
 use crate::read_only;
 use crate::sending;
+use crate::session::can_acts;
 use crate::state::Session;
 use crate::working as works;
 use serde_json::Value;
@@ -161,6 +162,8 @@ impl Gate {
 pub(crate) struct Asked {
     /// The role of the device it reaches, `None` for an app command.
     role: Option<String>,
+    /// The role of the device on whose bus an app command sends ([can_acts]); `None` for any other call.
+    sends_on: Option<String>,
     /// The hub's key of that device; `None` for one not from the hub.
     device: Option<String>,
     /// What it is let run on: the device's key, for a slot as [let_on] names it.
@@ -179,7 +182,7 @@ pub(crate) struct Asked {
     /// What the call counts as for an agent.
     effects: Effects,
     rights: Rights,
-    /// A device call that acts on hardware: it gets an act.
+    /// A device call that acts on hardware, or a command that sends on a bus: it gets an act.
     acting: bool,
     key: BindingKey,
     /// The bytes a device call carries, which its device must get; for one that may start a program its [mark](sending::mark).
@@ -261,7 +264,9 @@ impl Asked {
         let effects = counted(declared);
         // An item of a sink is part of the sink's open, which has the act.
         let on_device = role.is_some() && !sink_item(resource);
-        let acting = on_device && effects.bits() & ACTING.bits() != 0;
+        let sends_on = can_acts::sends_on(&path, args);
+        let on_hardware = on_device || sends_on.is_some();
+        let acting = on_hardware && effects.bits() & ACTING.bits() != 0;
         let instructions = reaching::instructions(process, cx, (&path, args));
         let asks = asks(process, cx, (resource, &path, args));
         let by_itself = match rights_here(resource, asks != Asks::No, is_on_a_persons_run) {
@@ -270,7 +275,7 @@ impl Asked {
         };
         let on_data = data::asks::ruled(&**process, cx, (&path, args)).map_err(Error::denied)?;
         let shown = data::shown::Shown::of(&**process, cx, (&path, args), (on_data, &instructions));
-        let finds_leave = is_bound(on_device.then_some(declared), &path, &instructions) || (is_slot && is_for_module(resource));
+        let finds_leave = is_bound(on_hardware.then_some(declared), &path, &instructions) || (is_slot && is_for_module(resource));
         let bound = shown.is_bound(&path, finds_leave);
         let mut payload = payload(resource, role.is_some());
         payload.extend_from_slice(&shown.mark);
@@ -292,6 +297,7 @@ impl Asked {
                 sw_pictures::says(&path, || args.whole(), sw_recording::firmware::says(&**process, &path, || args.whole(), shown.says))
             }),
             role,
+            sends_on,
             path,
             declared,
             effects,
@@ -378,15 +384,20 @@ impl Asked {
         };
         // Of the project it was for alone: once that closed there is nowhere to write it.
         if let Some(session) = self.project.and_then(|key| process.project(key)) {
-            session.record(binding.act(self.role.as_deref(), &self.path, process.clock.now(), outcome));
+            let role = self.role.as_deref().or(self.sends_on.as_deref());
+            session.record(binding.act(role, &self.path, process.clock.now(), outcome));
         }
     }
 }
 
-/// Whether the call at `path` finds what let it run: one of `on_device` effects on a device, one that checks its leave again, or
-/// one that writes `instructions`. A device call that acts declares more than a read, so it is one too.
-fn is_bound(on_device: Option<Effects>, path: &str, instructions: &[String]) -> bool {
-    on_device.is_some_and(|declared| declared != Effects::READ) || reaching::is_checked(path) || !instructions.is_empty()
+/// Whether the call at `path` finds what let it run: one of `on_hardware` effects on a device or a bus of it, one that checks
+/// its leave again, one that ends a frame on a timer, or one that writes `instructions`. A call that acts on a device declares
+/// more than a read, so it is one too.
+fn is_bound(on_hardware: Option<Effects>, path: &str, instructions: &[String]) -> bool {
+    on_hardware.is_some_and(|declared| declared != Effects::READ)
+        || reaching::is_checked(path)
+        || path == can_acts::STOPPING
+        || !instructions.is_empty()
 }
 
 /// Whether the call of `resource` to a slot of a device is for the one API it was made for, whatever it declares: a call or a

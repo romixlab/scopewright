@@ -8,6 +8,7 @@
 
 mod analyses;
 mod can;
+pub(crate) mod can_acts;
 mod can_open;
 mod dbc;
 mod history;

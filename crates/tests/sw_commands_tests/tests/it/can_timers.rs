@@ -9,7 +9,7 @@ use std::time::Duration;
 use sw_actors::{Connection, Joining};
 use sw_actors_api::{Actors as _, ApprovalFilter};
 use sw_api::Scopewright as _;
-use sw_api_types::{ActorKind, Face, LimitError, LookupError, SessionTime, SourceRefOwned};
+use sw_api_types::{ActViewOwned, ActorKind, Face, LimitError, LookupError, OutcomeOwned, SessionTime, SourceRefOwned};
 use sw_fake_can_bus::FakeCanBus;
 use sw_session_api::{
     CAN_EVERY_MAX, CAN_EVERY_MIN, CAN_TIMERS_LISTED_MAX, CAN_TIMERS_MAX, Can as _, CanTimerId, CanTimerOwned, Project as _, Session as _,
@@ -235,6 +235,12 @@ async fn an_agent_is_asked_once_and_its_timer_ends_as_it_leaves() {
     let filter = ApprovalFilter { actor: None, pending: false };
     let approvals = bench.served.actors().approvals(&Bench::person(), filter).await;
     assert_eq!(approvals.expect("readable").len(), 1, "one question, however often it is sent");
+    let acts = acts(&bench).await;
+    let [begun] = acts.as_slice() else {
+        panic!("one act, however often it is sent: {acts:?}")
+    };
+    assert_eq!((begun.path.as_str(), &begun.outcome), (EVERY, &OutcomeOwned::Ok));
+    assert_eq!((begun.actor, begun.approver), (Bench::agent_id(), Some(Bench::person_id())));
 
     bench.commands.actors().leave(AGENT);
     // the next caller gets the number of the connection, not the timer
@@ -326,6 +332,91 @@ async fn a_time_or_a_frame_no_bus_takes_is_refused() {
     for every in [CAN_EVERY_MIN, CAN_EVERY_MAX] {
         start_on(&bench, &person, bus("nb0", "can[0]"), 1, every).await.expect("a limit itself is allowed");
     }
+}
+
+/// The command that starts a timer.
+const EVERY: &str = "session.can.send_every";
+
+/// Every act on the Who track, the oldest first.
+async fn acts(bench: &Bench) -> Vec<ActViewOwned> {
+    let mut acts = bench.acts().await;
+    acts.sort_by_key(|act| act.span.start);
+    acts
+}
+
+/// The two acts of a timer: of its start and of its end. Both are of the first bus of `nb0`.
+async fn start_and_end(bench: &Bench) -> [ActViewOwned; 2] {
+    let acts = acts(bench).await;
+    let acts: [ActViewOwned; 2] = acts.try_into().expect("an act for the start and one for the end, none for a frame");
+    for act in &acts {
+        assert_eq!(act.role.as_ref().map(|role| role.0.as_str()), Some("nb0"));
+        assert!(act.args.contains("can[0]"), "the act names the bus: {:?}", act.args);
+    }
+    acts
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timer_leaves_an_act_as_it_starts_and_one_as_it_is_stopped() {
+    let (bench, _device) = with_bus(Bench::new());
+    let id = start_as_agent(&bench, 7).await;
+    for _ in 0..3 {
+        passes(100).await;
+    }
+    let session = bench.served.session();
+    session.can().stop_sending(&Bench::person(), id).await.expect("it runs");
+    passes(100).await;
+    let [begun, ended] = start_and_end(&bench).await;
+    assert_eq!((begun.path.as_str(), begun.actor), (EVERY, Bench::agent_id()));
+    assert!(begun.args.contains("100"), "the time between two sends: {:?}", begun.args);
+    assert!(begun.args.contains("frame"), "what is sent: {:?}", begun.args);
+    // it is the act of who stopped it, not of who started it
+    assert_eq!((ended.path.as_str(), ended.actor), ("session.can.stop_sending", Bench::person_id()));
+    assert_eq!((&begun.outcome, &ended.outcome), (&OutcomeOwned::Ok, &OutcomeOwned::Ok));
+    assert!(ended.args.contains("\"sent\":4"), "how often it was sent: {:?}", ended.args);
+
+    session.can().stop_sending(&Bench::person(), id).await.expect_err("it ended");
+    assert_eq!(acts(&bench).await.len(), 2, "a stop that ends nothing leaves no act");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timer_whose_caller_leaves_ends_with_an_act_of_the_caller() {
+    let (bench, _device) = with_bus(Bench::new());
+    start_as_agent(&bench, 7).await;
+    passes(150).await;
+    bench.commands.actors().leave(AGENT);
+    passes(500).await;
+    let [begun, ended] = start_and_end(&bench).await;
+    assert_eq!((begun.actor, ended.actor), (Bench::agent_id(), Bench::agent_id()));
+    assert_eq!((ended.path.as_str(), &ended.outcome), (EVERY, &OutcomeOwned::Cancelled));
+    assert!(ended.span.start > begun.span.start, "the end is told when it was");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timer_whose_device_leaves_ends_with_an_act_that_failed() {
+    let (bench, _device) = with_bus(Bench::new());
+    start(&bench, 7, 100).await;
+    passes(150).await;
+    bench.commands.unmount("nb0");
+    passes(500).await;
+    let [_, ended] = start_and_end(&bench).await;
+    assert_eq!((ended.path.as_str(), ended.actor), (EVERY, Bench::person_id()));
+    let OutcomeOwned::Failed { error } = &ended.outcome else {
+        panic!("it ended for a fault: {:?}", ended.outcome)
+    };
+    assert!(error.contains("the device left"), "{error:?}");
+}
+
+#[tokio::test(start_paused = true)]
+async fn a_timer_that_does_not_start_leaves_one_act() {
+    let (bench, _device) = with_bus(Bench::new());
+    let nowhere = start_on(&bench, &Bench::person(), bus("nb0", "can[7]"), 1, CAN_EVERY_MAX).await;
+    nowhere.expect_err("the adapter has two buses");
+    let acts = acts(&bench).await;
+    let [refused] = acts.as_slice() else {
+        panic!("one act and no end: {acts:?}")
+    };
+    assert_eq!(refused.path.as_str(), EVERY);
+    assert!(matches!(refused.outcome, OutcomeOwned::Failed { .. }), "{:?}", refused.outcome);
 }
 
 /// Whether `answer` is refused as more than `max`.

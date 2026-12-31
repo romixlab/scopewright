@@ -45,6 +45,25 @@ pub struct Asked {
     pub frame: FrameOwned,
     /// The time between two sends.
     pub every: Millis<u32>,
+    /// Hears that the timer ended by itself.
+    pub over: OnOver,
+}
+
+/// Hears of a timer that ended by itself, as it was then, and why. It is called without a lock held, and never for one that
+/// [stop] ended or that did not start.
+pub type OnOver = Box<dyn FnOnce(&CanTimerOwned, &Over) + Send>;
+
+/// Why a frame on a timer is sent no more, though nobody stopped the timer.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub enum Over {
+    /// Its caller left or may do no more, or the app quits.
+    CallerLeft,
+    /// The device left its slot, also when it or another came since.
+    DeviceLeft,
+    /// Its project closed.
+    ProjectClosed,
+    /// The device refuses every send, for this reason.
+    Refused(String),
 }
 
 /// The frames sent on a timer, of every project.
@@ -72,6 +91,14 @@ struct Timer {
     is_sending: bool,
     /// Ends its work.
     stop: oneshot::Sender<()>,
+    over: OnOver,
+}
+
+/// A timer that is no longer listed.
+struct Gone {
+    /// The timer as it ended.
+    told: CanTimerOwned,
+    over: OnOver,
 }
 
 impl Timer {
@@ -130,15 +157,24 @@ impl CanTimers {
         Ok(id)
     }
 
-    /// Ends the timers `ended` names, a send of them that waits too; whether there was one.
-    fn end(&self, ended: impl Fn(&Timer) -> bool) -> bool {
+    /// Ends the timers `ended` names at `now`, a send of them that waits too. Each is given out once, so its end is told once.
+    fn end(&self, now: Nanos<i64>, ended: impl Fn(&Timer) -> bool) -> Vec<Gone> {
         let gone: Vec<Timer> = locked(&self.0).all.extract_if(.., |timer| ended(timer)).collect();
-        let had = !gone.is_empty();
-        for timer in gone {
-            // work that ended by itself listens no more
-            timer.stop.send(()).ok();
+        gone.into_iter()
+            .map(|timer| {
+                let told = timer.told(now);
+                // work that ended by itself listens no more
+                timer.stop.send(()).ok();
+                Gone { told, over: timer.over }
+            })
+            .collect()
+    }
+
+    /// [CanTimers::end] for timers that end by themselves: tells of each `why`.
+    fn end_by_itself(&self, now: Nanos<i64>, ended: impl Fn(&Timer) -> bool, why: &Over) {
+        for Gone { told, over } in self.end(now, ended) {
+            over(&told, why);
         }
-        had
     }
 }
 
@@ -155,12 +191,18 @@ struct Origin {
 }
 
 impl Origin {
-    /// Whether the caller, the project and the device are all still there, and the caller may go on.
-    fn is_here<H: RecordHost>(&self, process: &H) -> bool {
-        process.actors().arrival(self.connection) == Some(self.arrival)
-            && process.actors().goes_on(self.by)
-            && self.sending.device().is_some()
-            && process.sessions().iter().any(|session| session.still_holds(self.project).is_ok())
+    /// What of the timer went; `None` while the caller, the project and the device are all still there, and the caller may
+    /// go on.
+    fn over<H: RecordHost>(&self, process: &H) -> Option<Over> {
+        if process.actors().arrival(self.connection) != Some(self.arrival) || !process.actors().goes_on(self.by) {
+            Some(Over::CallerLeft)
+        } else if self.sending.device().is_none() {
+            Some(Over::DeviceLeft)
+        } else if !process.sessions().iter().any(|session| session.still_holds(self.project).is_ok()) {
+            Some(Over::ProjectClosed)
+        } else {
+            None
+        }
     }
 }
 
@@ -177,7 +219,7 @@ pub async fn start<H: RecordHost>(
     of: &(ProjectKey, Arc<H::Session>),
     asked: Asked,
 ) -> Result<CanTimerId, CallError<SessionError>> {
-    let Asked { bus, frame, every } = asked;
+    let Asked { bus, frame, every, over } = asked;
     if !(CAN_EVERY_MIN..=CAN_EVERY_MAX).contains(&every) {
         return Err(invalid(2, "the time between two sends is 1 ms to 1 h"));
     }
@@ -202,6 +244,7 @@ pub async fn start<H: RecordHost>(
         schedule: Schedule::new(every),
         is_sending: false,
         stop,
+        over,
     })?;
     let work = Work {
         process: Arc::downgrade(process),
@@ -215,29 +258,28 @@ pub async fn start<H: RecordHost>(
         stopped.await.ok();
     };
     if let Err(error) = process.tasks().spawn(TASK, Box::pin(or(ended, work.run()))) {
-        timers.end(|timer| timer.id == id);
+        // the caller hears it by the answer
+        drop(timers.end(now(&**process.clock()), |timer| timer.id == id));
         return Err(Error::unavailable(format!("the timer did not start: {error}")).into());
     }
     Ok(id)
 }
 
-/// Stops the frame on the timer `id` of `project`.
+/// Stops the frame on the timer `id` of `project`; the timer as it was then.
 ///
 /// # Errors
 ///
 /// [SessionError::UnknownJob] when the project has none of that number.
-pub fn stop<H: RecordHost>(process: &H, project: ProjectKey, id: CanTimerId) -> Result<(), CallError<SessionError>> {
+pub fn stop<H: RecordHost>(process: &H, project: ProjectKey, id: CanTimerId) -> Result<CanTimerOwned, CallError<SessionError>> {
     forget_ended(process);
-    if process.inputs().can_timers.end(|timer| timer.id == id && timer.from.project == project) {
-        Ok(())
-    } else {
-        Err(CallError::Api(SessionError::UnknownJob))
-    }
+    let is_it = |timer: &Timer| timer.id == id && timer.from.project == project;
+    let gone = process.inputs().can_timers.end(now(&**process.clock()), is_it).pop();
+    gone.map(|gone| gone.told).ok_or(CallError::Api(SessionError::UnknownJob))
 }
 
 /// Stops every frame on a timer, of every project, as the app quits.
 pub fn stop_all<H: RecordHost>(process: &H) {
-    process.inputs().can_timers.end(|_| true);
+    process.inputs().can_timers.end_by_itself(now(&**process.clock()), |_| true, &Over::CallerLeft);
 }
 
 /// The frames on a timer in `project`, the oldest first.
@@ -258,9 +300,10 @@ pub fn list<H: RecordHost>(process: &H, project: ProjectKey) -> Vec<CanTimerOwne
 pub fn forget_ended<H: RecordHost>(process: &H) {
     let timers = &process.inputs().can_timers;
     let all: Vec<_> = locked(&timers.0).all.iter().map(|timer| (timer.id, timer.from.clone())).collect();
-    let gone: Vec<CanTimerId> = all.into_iter().filter(|(_, from)| !from.is_here(process)).map(|(id, _)| id).collect();
-    if !gone.is_empty() {
-        timers.end(|timer| gone.contains(&timer.id));
+    for (id, from) in all {
+        if let Some(why) = from.over(process) {
+            timers.end_by_itself(now(&**process.clock()), |timer| timer.id == id, &why);
+        }
     }
 }
 
@@ -282,19 +325,27 @@ struct Work<H> {
 impl<H: RecordHost> Work<H> {
     /// Sends until the timer ends.
     async fn run(self) {
-        while self.turn().await.is_some() {}
+        let why = loop {
+            if let Err(why) = self.turn().await {
+                break why;
+            }
+        };
         if let Some(process) = self.process.upgrade() {
-            process.inputs().can_timers.end(|timer| timer.id == self.id);
+            process.inputs().can_timers.end_by_itself(now(&*self.clock), |timer| timer.id == self.id, &why);
         }
     }
 
-    /// Waits for the next time and sends then; `None` once the timer is over.
-    async fn turn(&self) -> Option<()> {
+    /// Waits for the next time and sends then.
+    ///
+    /// # Errors
+    ///
+    /// Why the timer is over.
+    async fn turn(&self) -> Result<(), Over> {
         if let Some(due) = self.with(|timer, _| timer.schedule.due())? {
             self.clock.sleep_until(SessionTime::new(due)).await;
         }
-        if !self.is_here() {
-            return None;
+        if let Some(why) = self.over() {
+            return Err(why);
         }
         self.with(|timer, now| {
             timer.missed = sum(timer.missed, timer.schedule.take(now));
@@ -309,7 +360,7 @@ impl<H: RecordHost> Work<H> {
                 "a frame on a timer is sent no more: {error}",
                 error: str = Text::format(format_args!("{error}")).as_str()
             );
-            return None;
+            return Err(Over::Refused(error.to_string()));
         }
         self.with(|timer, now| {
             timer.is_sending = false;
@@ -319,18 +370,21 @@ impl<H: RecordHost> Work<H> {
         })
     }
 
-    /// Sends the frame once, however long the bus's queue is full; `None` when the timer's caller, project or device went
-    /// before the device took it.
-    async fn send(&self) -> Option<Result<(), Error>> {
+    /// Sends the frame once, however long the bus's queue is full; the device's answer.
+    ///
+    /// # Errors
+    ///
+    /// What of the timer went before the device took the frame.
+    async fn send(&self) -> Result<Result<(), Error>, Over> {
         let mut send = pin!(self.from.sending.send(&self.cx));
         let mut look = self.next_look();
         poll_fn(|cx| {
             // before the send goes on: room in the queue wakes it, also after the caller left
-            if !self.is_here() {
-                return Poll::Ready(None);
+            if let Some(why) = self.over() {
+                return Poll::Ready(Err(why));
             }
             if let Poll::Ready(answer) = send.as_mut().poll(cx) {
-                return Poll::Ready(Some(answer));
+                return Poll::Ready(Ok(answer));
             }
             while look.as_mut().poll(cx).is_ready() {
                 look = self.next_look();
@@ -347,16 +401,22 @@ impl<H: RecordHost> Work<H> {
         self.clock.sleep_until(SessionTime::new(Nanos::new(at)))
     }
 
-    fn is_here(&self) -> bool {
-        self.process.upgrade().is_some_and(|process| self.from.is_here(&*process))
+    /// [Origin::over], where an app that is gone took the caller along.
+    fn over(&self) -> Option<Over> {
+        self.process.upgrade().map_or(Some(Over::CallerLeft), |process| self.from.over(&*process))
     }
 
-    /// Does `work` on the timer at the time it is now; `None` once it ended.
-    fn with<T>(&self, work: impl FnOnce(&mut Timer, Nanos<i64>) -> T) -> Option<T> {
-        let process = self.process.upgrade()?;
+    /// Does `work` on the timer at the time it is now.
+    ///
+    /// # Errors
+    ///
+    /// The timer is no longer listed: who ended it told why, so this reason is never told.
+    fn with<T>(&self, work: impl FnOnce(&mut Timer, Nanos<i64>) -> T) -> Result<T, Over> {
+        let process = self.process.upgrade().ok_or(Over::CallerLeft)?;
         let now = now(&*self.clock);
         let mut timers = locked(&process.inputs().can_timers.0);
-        timers.all.iter_mut().find(|timer| timer.id == self.id).map(|timer| work(timer, now))
+        let timer = timers.all.iter_mut().find(|timer| timer.id == self.id).ok_or(Over::CallerLeft)?;
+        Ok(work(timer, now))
     }
 }
 
