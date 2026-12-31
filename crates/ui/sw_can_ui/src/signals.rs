@@ -3,6 +3,7 @@
 
 use crate::request::{self, Done};
 use crate::saved::{Edit, Kept};
+use crate::sections::section;
 use crate::send::name;
 use egui::{Button, Checkbox, ComboBox, Context, Id, Role, ScrollArea, TextEdit, TextStyle, Ui, WidgetInfo};
 use std::io::Read as _;
@@ -300,12 +301,12 @@ impl Signals {
         }
     }
 
-    /// Draws the choice of the file, its mistakes and its signals under a fold. `busy` says why nothing can be put on the
-    /// timeline now.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, api: &Api, kept: &mut Kept, busy: Option<&str>) -> Option<Attach> {
-        let ticked = kept.seen().lanes.len();
-        let header = format!("Signals of a DBC file ({ticked} ticked)");
-        let (header, asked) = ve_basics::fold_rest(ui, "can.signals", header, |ui| {
+    /// Draws the choice of the file, its mistakes and its signals under a head with the count of those ticked. `busy` says why
+    /// nothing can be put on the timeline now.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, api: &Api, (kept, is_open): (&mut Kept, &mut bool), busy: Option<&str>) -> Option<Attach> {
+        let ticked = format!("{} ticked", kept.seen().lanes.len());
+        let about = "A DBC file says which signals the messages of the bus carry. It names the messages in the table below";
+        let (now, asked) = section(ui, ("Signals of a DBC file", &ticked, about), *is_open, |ui| {
             self.choice(ui, api, kept);
             self.clash(ui, api);
             if let Some(why) = &self.problem {
@@ -313,9 +314,7 @@ impl Signals {
             }
             self.chosen(ui, kept, busy)
         });
-        Tip::new("Signals of a DBC file")
-            .text("A DBC file says which signals the messages of the bus carry. It names the messages in the table below")
-            .show(header);
+        *is_open = now;
         asked.flatten()
     }
 

@@ -3,14 +3,15 @@
 use sw_api::sw_session_api::{CAN_EVERY_MAX, CAN_EVERY_MIN};
 use sw_can::bench::SavedFrame;
 use sw_can::id_text;
+use sw_panels::every;
 use ww_can_bus::{CanId, FrameKind, FrameOwned};
 use ww_si::Millis;
 
 /// Longest text of the data looked at: 64 bytes with a space after each.
 const DATA_TEXT_MAX: usize = 256;
 
-/// The time between two sends that the bar begins with, in milliseconds.
-const EVERY: &str = "100";
+/// The time between two sends that the bar begins with.
+const EVERY: &str = "100 ms";
 
 /// The texts of the send bar.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -21,7 +22,7 @@ pub(crate) struct Draft {
     pub(crate) is_extended: bool,
     /// The data in hex, with spaces or without.
     pub(crate) data: String,
-    /// The time between two sends, in milliseconds.
+    /// The time between two sends: "250 ms", "1 h".
     pub(crate) every: String,
 }
 
@@ -43,7 +44,7 @@ impl Draft {
             id: saved.digits().to_owned(),
             is_extended: saved.is_extended(),
             data: saved.data.clone(),
-            every: saved.every.map_or_else(|| EVERY.to_owned(), |every| every.get().to_string()),
+            every: saved.every.map_or_else(|| EVERY.to_owned(), every::text),
         }
     }
 
@@ -68,11 +69,14 @@ impl Draft {
     ///
     /// What is wrong with it, for the person.
     pub(crate) fn every(&self) -> Result<Millis<u32>, String> {
-        let every = self.every.trim().parse::<u32>().ok().map(Millis::new);
-        every.filter(|every| (CAN_EVERY_MIN..=CAN_EVERY_MAX).contains(every)).ok_or_else(|| {
-            let (min, max) = (CAN_EVERY_MIN.get(), CAN_EVERY_MAX.get());
-            format!("the time between two sends is a whole number of milliseconds from {min} to {max}")
-        })
+        every::parse(&self.every, (CAN_EVERY_MIN, CAN_EVERY_MAX), "sends")
+    }
+
+    /// The person left the field of the time: it is written in the unit that fits, "1 h" for 3600000.
+    pub(crate) fn settle_every(&mut self) {
+        if let Ok(every) = self.every() {
+            self.every = every::text(every);
+        }
     }
 
     /// The frame it gives.
@@ -175,7 +179,7 @@ mod tests {
             ("0x18FF01FE", "01 A0", Some(Millis::new(250)))
         );
         assert_eq!(Draft::of(&saved).frame(), draft.frame());
-        assert_eq!(Draft::of(&saved).every, "250");
+        assert_eq!(Draft::of(&saved).every, "250 ms");
         let short = Draft { id: "1".to_owned(), is_extended: true, ..Draft::default() };
         assert!(Draft::of(&short.saved().expect("a frame")).is_extended, "29 bits stay, however small the number");
     }
@@ -184,8 +188,18 @@ mod tests {
     fn a_time_out_of_its_limits_is_none() {
         let every = |text: &str| Draft { every: text.to_owned(), ..Draft::default() }.every();
         assert_eq!(every(" 100 "), Ok(Millis::new(100)));
-        for wrong in ["", "0", "1.5", "-1", "3600001"] {
+        assert_eq!(every("1 h"), Ok(Millis::new(3_600_000)));
+        for wrong in ["", "0", "-1", "3600001", "2 h", "soon"] {
             assert!(every(wrong).is_err(), "{wrong}");
+        }
+    }
+
+    #[test]
+    fn a_time_is_written_in_the_unit_that_fits_once_the_field_is_left() {
+        for (typed, settled) in [("3600000", "1 h"), ("250", "250 ms"), ("90000", "90 s"), ("soon", "soon")] {
+            let mut draft = Draft { every: typed.to_owned(), ..Draft::default() };
+            draft.settle_every();
+            assert_eq!(draft.every, settled);
         }
     }
 }

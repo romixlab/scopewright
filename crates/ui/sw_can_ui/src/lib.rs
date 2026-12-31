@@ -11,6 +11,7 @@ mod panel;
 mod receiving;
 mod request;
 mod saved;
+mod sections;
 mod send;
 mod signals;
 mod status;
@@ -19,5 +20,6 @@ mod widget;
 
 pub use frames::Shown;
 pub use panel::CanPanel;
+pub use sections::Sections;
 pub use signals::{Picked, Picker, use_picker};
 pub use widget::{CAN_BUS, CanWidget};

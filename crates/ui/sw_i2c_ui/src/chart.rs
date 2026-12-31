@@ -17,9 +17,9 @@ use std::sync::Arc;
 use std::time::Duration;
 use sw_api::sw_session_api::ChangeKind;
 use sw_i2c::ChipAddress;
-use sw_i2c::bench::{BusFile, EVERY_PRESET, RegisterTimer, TIMERS_MAX};
+use sw_i2c::bench::{BusFile, EVERY_MAX, EVERY_MIN, EVERY_PRESET, RegisterTimer, TIMERS_MAX};
 use sw_i2c::watch::{TimedRegister, source_path};
-use sw_panels::{Changes, Failed};
+use sw_panels::{Changes, Failed, every};
 use sw_regmap::{ChipMap, ChipRegister, ChipValue};
 use sw_regmap_ui::labelled_row;
 use ve_basics::calls::Feed;
@@ -106,7 +106,7 @@ impl Chart {
             if let Some(size) = size_text(bus, chip.address, register, map.as_deref(), shown) {
                 let about = format!(
                     "About what the project grows by in an hour with a read every {}: each keeps its transfer and its value.",
-                    time::text(shown)
+                    every::text(shown)
                 );
                 ui.muted_label(size).on_hover_text(about);
             }
@@ -199,7 +199,7 @@ impl Chart {
             let why_not = self.why_not_start(bus, map.as_deref());
             let mut wanted = None;
             ui.horizontal(|ui| {
-                ui.muted_label(format!("{}, every {}: stopped", timer.register, time::text(timer.every)));
+                ui.muted_label(format!("{}, every {}: stopped", timer.register, every::text(timer.every)));
                 let start =
                     ActionButton::new(format!("Read {} again", timer.register), "Reads it on its timer from now on and records it.");
                 if ui.add(start.disabled_because(why_not)).clicked()
@@ -244,7 +244,7 @@ impl Chart {
 
     /// The field of another time, holding `every`; the time typed.
     fn other(&mut self, ui: &mut Ui, every: Option<Millis<u32>>, why_not: Option<&String>) -> Option<Millis<u32>> {
-        let now = every.map(time::text).unwrap_or_default();
+        let now = every.map(every::text).unwrap_or_default();
         let field = TextField::new(&now)
             .label("Time between two reads")
             .hint("250 ms")
@@ -252,7 +252,7 @@ impl Chart {
             .disabled_because(why_not.cloned())
             .width(TIME_WIDTH)
             .show(ui);
-        match time::parse(field.committed.as_deref()?) {
+        match every::parse(field.committed.as_deref()?, (EVERY_MIN, EVERY_MAX), "reads") {
             Ok(every) => {
                 self.typed = None;
                 Some(every)

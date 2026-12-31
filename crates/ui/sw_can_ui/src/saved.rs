@@ -6,6 +6,7 @@
 
 use crate::draft::Draft;
 use crate::request;
+use crate::sections::section;
 use crate::send::name;
 use crate::signals::{self, Naming};
 use egui::{Button, Context, RichText, Role, TextEdit, Ui};
@@ -343,23 +344,26 @@ pub(crate) struct SavedList {
 }
 
 impl SavedList {
-    /// Draws the button that saves `draft`, and under a fold the frames saved in `kept`. `busy` says why none can be sent now.
-    pub(crate) fn ui(&mut self, ui: &mut Ui, kept: &mut Kept, draft: &Draft, busy: Option<&str>) -> Option<Ask> {
+    /// Draws the button that saves `draft` in `kept`.
+    pub(crate) fn save_button(ui: &mut Ui, kept: &mut Kept, draft: &Draft) {
         let frame = draft.saved();
         let why = kept.off().map(str::to_owned);
         let why = why.or_else(|| is_full(kept.seen()).then(full)).or_else(|| frame.as_ref().err().cloned());
         let save = ui.add_enabled(why.is_none(), Button::new("Save this frame"));
-        let about = "Keeps the frame above in the project, for this bus. Nothing is sent when the project is opened";
+        let about = "Keeps the frame beside in the project, for this bus. Nothing is sent when the project is opened";
         if Tip::new("Save this frame").text(about).off_because(why).show(save).clicked()
             && let Ok(frame) = frame
         {
             kept.edit(Edit::Add(frame));
         }
-        let header = format!("Saved frames ({})", kept.seen().frames.len());
-        let (header, asked) = ve_basics::fold_rest(ui, "can.saved", header, |ui| self.list(ui, kept, busy));
-        Tip::new("Saved frames")
-            .text("The frames the project keeps for this bus, to be sent again")
-            .show(header);
+    }
+
+    /// Draws the frames saved in `kept` under a head with their count. `busy` says why none can be sent now.
+    pub(crate) fn ui(&mut self, ui: &mut Ui, is_open: &mut bool, kept: &mut Kept, busy: Option<&str>) -> Option<Ask> {
+        let count = kept.seen().frames.len().to_string();
+        let about = "The frames the project keeps for this bus, to be sent again";
+        let (now, asked) = section(ui, ("Saved frames", &count, about), *is_open, |ui| self.list(ui, kept, busy));
+        *is_open = now;
         asked.flatten()
     }
 

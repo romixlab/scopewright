@@ -1,9 +1,11 @@
 //! The panel as a widget of the app: the dedicated view of `ww_can_bus::Can`, which the device view opens on a bus with
-//! `layouts.open_widget("can-bus", {role, "can[0]"})`; it keeps the role, the bus and how it shows the frames with its tab.
+//! `layouts.open_widget("can-bus", {role, "can[0]"})`; it keeps the role, the bus, how it shows the
+//! frames and which sections are open with its tab.
 
 use crate::frames::Shown;
 use crate::panel::CanPanel;
 use crate::request;
+use crate::sections::Sections;
 use egui::{Id, Ui, WidgetText};
 use serde::{Deserialize, Serialize};
 use sw_api::sw_api_types::{WidgetRefOwned, WidgetSourceOwned};
@@ -39,6 +41,7 @@ pub struct CanWidget {
     role: String,
     bus: String,
     shown: Shown,
+    sections: Sections,
     #[serde(skip)]
     panel: Option<CanPanel>,
     /// The window it is in, also for the work of a hidden tab.
@@ -71,9 +74,9 @@ impl CanWidget {
 #[typetag::serde]
 impl Widget for CanWidget {
     fn init(&mut self, cx: &Context) {
-        let (role, bus, shown) = (self.role.clone(), self.bus.clone(), self.shown);
+        let (role, bus, shown, sections) = (self.role.clone(), self.bus.clone(), self.shown, self.sections);
         self.home = sw_panels::Home::of(cx);
-        self.panel = sw_panels::api(cx, &self.home).map(|api| CanPanel::new(api, role, bus, shown));
+        self.panel = sw_panels::api(cx, &self.home).map(|api| CanPanel::new(api, role, bus, shown).with_sections(sections));
     }
 
     fn moved(&mut self, ctx: &egui::Context) {
@@ -120,7 +123,7 @@ impl Widget for CanWidget {
         }
         sw_panels::show(self.panel.as_mut(), ui, CanPanel::ui);
         if let Some(panel) = &self.panel {
-            self.shown = panel.shown();
+            (self.shown, self.sections) = (panel.shown(), panel.sections());
         }
     }
 

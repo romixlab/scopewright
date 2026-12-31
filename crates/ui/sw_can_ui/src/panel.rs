@@ -6,11 +6,12 @@ use crate::frames::{self, Shown};
 use crate::receiving::Receiving;
 use crate::request::{self, Bus, Done, Reach};
 use crate::saved::{Ask, Kept, SavedList};
+use crate::sections::Sections;
 use crate::send::{self, Asked};
 use crate::signals::{self, Signals};
 use crate::status::StatusLine;
 use crate::timers::{self, Timers};
-use egui::{Context, ScrollArea, Ui};
+use egui::{Context, Frame, ScrollArea, Ui};
 use std::sync::Arc;
 use std::time::Duration;
 use sw_api::Caller;
@@ -21,7 +22,7 @@ use sw_dbc::Database;
 use sw_panels::{Api, Changes, Failed};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::{Failure, Follow, Spec};
-use ve_theme::{Tip, Tone, UiExt as _};
+use ve_theme::{Tip, Tokens, Tone, UiExt as _};
 
 /// The part of the panel's height that the controls above the table take at most.
 const CONTROLS_SHARE: f32 = 0.6;
@@ -50,6 +51,7 @@ pub struct CanPanel {
     receiving: Receiving,
     status: StatusLine,
     shown: Shown,
+    sections: Sections,
     /// The file that names the messages.
     names: Option<Arc<Database>>,
     draft: Draft,
@@ -84,6 +86,7 @@ impl CanPanel {
             receiving: Receiving::default(),
             status: StatusLine::default(),
             shown,
+            sections: Sections::default(),
             names: None,
             draft: Draft::default(),
             saved: SavedList::default(),
@@ -94,6 +97,18 @@ impl CanPanel {
             closing: Closing::No,
             window: None,
         }
+    }
+
+    /// The panel with `sections` open.
+    #[must_use]
+    pub fn with_sections(mut self, sections: Sections) -> Self {
+        self.sections = sections;
+        self
+    }
+
+    /// Which of its sections are open.
+    pub const fn sections(&self) -> Sections {
+        self.sections
     }
 
     /// How its frames are shown.
@@ -174,9 +189,9 @@ impl CanPanel {
             Ok(Done::Sent(sent)) => sent.map(|()| "Sent".to_owned()).map_err(|why| format!("Not sent: {why}")),
             Ok(Done::Started(started)) => {
                 self.timers.changed(ctx);
-                started
-                    .map(|()| "The frame is on a timer".to_owned())
-                    .map_err(|why| format!("Not on a timer: {why}"))
+                // a timer that started is in the list
+                self.last = started.err().map(|why| Err(format!("Not on a timer: {why}")));
+                return;
             }
             Ok(Done::Stopped(stopped)) => {
                 self.timers.changed(ctx);
@@ -214,6 +229,11 @@ impl CanPanel {
 
     /// Draws the bus's state, the controls and the table, and does what the person asked for.
     pub fn ui(&mut self, ui: &mut Ui) {
+        let margin = Tokens::of_ui(ui).space.m;
+        Frame::new().inner_margin(margin).show(ui, |ui| self.pieces(ui));
+    }
+
+    fn pieces(&mut self, ui: &mut Ui) {
         self.closing(ui);
         self.state(ui);
         let height_max = ui.available_height() * CONTROLS_SHARE;
@@ -232,23 +252,28 @@ impl CanPanel {
             Some(Ok(Reach::Up(_))) => waits,
             _ => Some("The bus cannot be reached"),
         };
-        match send::bar(ui, &mut self.draft, busy) {
+        let asked = ui.horizontal_wrapped(|ui| {
+            let asked = send::bar(ui, &mut self.draft, busy);
+            SavedList::save_button(ui, &mut self.kept, &self.draft);
+            asked
+        });
+        match asked.inner {
             Some(Asked::Once) => self.send(&self.draft.clone()),
             Some(Asked::Every) => self.send_every(),
             None => {}
         }
         sw_panels::outcome(ui, self.last.as_ref());
         // a timer is stopped also when its bus is gone
-        if let Some(timer) = self.timers.ui(ui, waits) {
+        if let Some(timer) = self.timers.ui(ui, &mut self.sections.timers, waits) {
             self.stop(vec![timer]);
         }
         self.kept.trouble(ui);
-        match self.saved.ui(ui, &mut self.kept, &self.draft, busy) {
+        match self.saved.ui(ui, &mut self.sections.saved, &mut self.kept, busy) {
             Some(Ask::Load(draft)) => self.draft = draft,
             Some(Ask::Send(draft)) => self.send(&draft),
             None => {}
         }
-        if let Some(attach) = self.signals.ui(ui, &self.api, &mut self.kept, busy) {
+        if let Some(attach) = self.signals.ui(ui, &self.api, (&mut self.kept, &mut self.sections.signals), busy) {
             let frames = request::source(&self.role, &format!("{}.rx", self.bus));
             self.ask("can.attach", frames.map(|frames| move |api| signals::attach(api, frames, attach)));
         }

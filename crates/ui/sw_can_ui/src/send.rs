@@ -8,8 +8,8 @@ use ve_theme::Tip;
 const ID_WIDTH: f32 = 80.0;
 /// Width of the data's field, in points.
 const DATA_WIDTH: f32 = 240.0;
-/// Width of the field of the time, in points.
-const EVERY_WIDTH: f32 = 56.0;
+/// Width of the field of the time, in points: "3599999 ms" fits.
+const EVERY_WIDTH: f32 = 88.0;
 
 /// What the person asks of the bar.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -20,30 +20,31 @@ pub(crate) enum Asked {
     Every,
 }
 
-/// Draws the bar over `draft`; `busy` says why nothing can be sent now.
+/// Draws the bar over `draft` in the row of `ui`; `busy` says why nothing can be sent now.
 pub(crate) fn bar(ui: &mut Ui, draft: &mut Draft, busy: Option<&str>) -> Option<Asked> {
-    ui.horizontal_wrapped(|ui| {
-        fields(ui, draft);
-        let why = busy.map(str::to_owned).or_else(|| draft.frame().err());
-        let send = ui.add_enabled(why.is_none(), Button::new("Send"));
-        let send = Tip::new("Send").text("Send the frame once on the bus").off_because(why.clone()).show(send);
-        let why = why.or_else(|| draft.every().err());
-        let every = ui.add_enabled(why.is_none(), Button::new("Send every"));
-        let every = Tip::new("Send every")
-            .text("Send the frame now and again after each time beside, until it is stopped below or this panel is closed")
-            .off_because(why)
-            .show(every);
-        let time = ui.add(TextEdit::singleline(&mut draft.every).desired_width(EVERY_WIDTH).hint_text("100"));
-        name(&time, Role::TextInput, "Time between sends");
-        Tip::new("Time between sends").text("In milliseconds, from 1 to 3600000, an hour").show(time);
-        ui.label("ms");
-        if send.clicked() {
-            Some(Asked::Once)
-        } else {
-            every.clicked().then_some(Asked::Every)
-        }
-    })
-    .inner
+    fields(ui, draft);
+    let why = busy.map(str::to_owned).or_else(|| draft.frame().err());
+    let send = ui.add_enabled(why.is_none(), Button::new("Send"));
+    let send = Tip::new("Send").text("Send the frame once on the bus").off_because(why.clone()).show(send);
+    let why = why.or_else(|| draft.every().err());
+    let every = ui.add_enabled(why.is_none(), Button::new("Send every"));
+    let every = Tip::new("Send every")
+        .text("Send the frame now and again after each time beside, until it is stopped below or this panel is closed")
+        .off_because(why)
+        .show(every);
+    let time = ui.add(TextEdit::singleline(&mut draft.every).desired_width(EVERY_WIDTH).hint_text("100 ms"));
+    name(&time, Role::TextInput, "Time between sends");
+    if time.lost_focus() {
+        draft.settle_every();
+    }
+    Tip::new("Time between sends")
+        .text("From 1 ms to 1 h: 250 ms, 2 s, 1 min. A bare number is in milliseconds")
+        .show(time);
+    if send.clicked() {
+        Some(Asked::Once)
+    } else {
+        every.clicked().then_some(Asked::Every)
+    }
 }
 
 /// The fields of the frame.

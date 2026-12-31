@@ -2,6 +2,7 @@
 //! started, so that they end with it.
 
 use crate::draft::frame_text;
+use crate::sections::section;
 use egui::{Button, Context, Role, Ui, WidgetInfo};
 use std::sync::{Arc, Mutex, MutexGuard, PoisonError};
 use std::time::Duration;
@@ -9,10 +10,10 @@ use sw_api::Caller;
 use sw_api::sw_actors_api::Actors as _;
 use sw_api::sw_api_types::SourceRefOwned;
 use sw_api::sw_session_api::{Can as _, CanTimerId, CanTimerOwned, Session as _, SessionError};
-use sw_panels::{Api, Failed};
+use sw_panels::{Api, Failed, every};
 use ve_basics::calls::Feed;
 use ve_basics::calls::im_promise::Spec;
-use ve_theme::{Tip, Tone, UiExt as _};
+use ve_theme::{Tip, Tone, UiExt as _, props};
 use wire_weaver::call::CallError;
 use ww_can_bus::FrameOwned;
 use ww_si::Millis;
@@ -161,17 +162,26 @@ impl Timers {
         self.failed = self.feed.read_failure().map(ToString::to_string);
     }
 
-    /// Draws a line per timer; the one the person stops. `busy` says why none can be stopped now.
-    pub(crate) fn ui(&self, ui: &mut Ui, busy: Option<&str>) -> Option<CanTimerId> {
+    /// Draws a line per timer under a head with their count; the one the person stops. `busy` says why none can be stopped now.
+    /// Until the person opened or folded it, `is_open` is `None`, and it is open while a timer runs.
+    pub(crate) fn ui(&self, ui: &mut Ui, is_open: &mut Option<bool>, busy: Option<&str>) -> Option<CanTimerId> {
         if let Some(why) = &self.failed {
-            ve_theme::props::notice(ui, Tone::Warn, format!("What is sent on a timer is not known: {why}"));
+            props::notice(ui, Tone::Warn, format!("What is sent on a timer is not known: {why}"));
         }
+        let about = "The frames the app sends again and again on this bus, started here, by an agent or by a script";
+        let count = self.listed.len().to_string();
+        let was_open = is_open.unwrap_or(!self.listed.is_empty());
+        let (now, asked) = section(ui, ("On a timer", &count, about), was_open, |ui| self.lines(ui, busy));
+        if now != was_open {
+            *is_open = Some(now);
+        }
+        asked.flatten()
+    }
+
+    fn lines(&self, ui: &mut Ui, busy: Option<&str>) -> Option<CanTimerId> {
         if self.listed.is_empty() {
-            return None;
+            props::hint(ui, "No frame is on a timer. Send every starts the one above.");
         }
-        Tip::new("On a timer")
-            .text("The frames the app sends again and again on this bus, started here, by an agent or by a script")
-            .show(ui.muted_label("On a timer"));
         let mine = self.mine.ids();
         let mut asked = None;
         let mut lines = self.listed.iter().zip(1_usize..);
@@ -196,7 +206,7 @@ fn line(ui: &mut Ui, (listed, nth): (&Listed, usize), mine: &[CanTimerId], busy:
         Tip::new("Frame")
             .text("The identifier and the data that are sent")
             .show(ui.monospace(frame_text(&timer.frame)));
-        let every = ui.label(format!("every {} ms", timer.every.get()));
+        let every = ui.label(format!("every {}", every::text(timer.every)));
         Tip::new("Every")
             .text("The time between two sends. The app keeps it, so it varies by some milliseconds")
             .show(every);
