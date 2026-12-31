@@ -12,7 +12,8 @@ use eventfull_dataset_view::{Across, AxisLook, ColumnLimit, CurveSpec, Drawn, Li
 use std::ops::Range;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
-use sw_data_ui::{DraggedColumn, OpenTable, Overlay, Picked, PlotView, Reader};
+use sw_data_ui::{OpenTable, Overlay, Picked, PlotView, Reader};
+use sw_panels::field::DraggedField;
 use sw_session_host::{HeldTasks, Threads};
 use ve_basics::calls::im_promise::{Runtime, Settings, Wake};
 use ve_theme::Tokens;
@@ -464,7 +465,7 @@ fn with_heads() -> Harness<'static, PlotView> {
         ui.horizontal(|ui| {
             for (column, table) in heads {
                 let head = ui.add(Label::new(format!("Head of {column}")).selectable(false).sense(Sense::drag()));
-                head.dnd_set_drag_payload(DraggedColumn { table: at(&format!("data/{table}")), column: column.to_owned() });
+                head.dnd_set_drag_payload(DraggedField::of_column(&at(&format!("data/{table}")), column).expect("a short name"));
             }
         });
         plot.ui(ui);

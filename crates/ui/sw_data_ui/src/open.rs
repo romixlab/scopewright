@@ -130,12 +130,3 @@ impl fmt::Debug for OpenFile {
             .finish_non_exhaustive()
     }
 }
-
-/// A column being dragged by its head: egui's drag payload, set by the head and taken by an axis of a plot.
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct DraggedColumn {
-    /// The table it is of; an axis of another table's plot does not take it.
-    pub table: DataRefOwned,
-    /// Its name.
-    pub column: String,
-}

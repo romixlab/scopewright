@@ -44,7 +44,7 @@ pub use inspect::AskedAgain;
 pub use limits::{Checked, lines as limit_lines};
 pub use map::MapView;
 pub use moment::RowTimes;
-pub use open::{DraggedColumn, FileSource, OpenFile, OpenGrid, OpenTable, name_of};
+pub use open::{FileSource, OpenFile, OpenGrid, OpenTable, name_of};
 pub use page::{DATA_INFO, DATA_TITLE, DataPanel, DataWidget, is_data};
 pub use picked::{PICKED_TABLES_MAX, Picked};
 pub use plot::{Drawn, DrawnFields, DrawnOn, Overlay, PlotView, drawing_has_keys};

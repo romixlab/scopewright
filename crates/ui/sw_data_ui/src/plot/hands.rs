@@ -2,11 +2,11 @@
 
 use super::edit::{AxisName, Change};
 use super::menu;
-use crate::open::DraggedColumn;
-use egui::{DragAndDrop, Id, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo};
+use egui::{Id, Rect, Response, Role, Sense, Stroke, StrokeKind, Ui, WidgetInfo};
 use eventfull_dataset::Columns;
 use eventfull_dataset_view::{Across, PlotSpec};
 use sw_api::sw_api_types::DataRefOwned;
+use sw_panels::field::{self, DraggedField};
 use ve_theme::{Tip, Tokens};
 
 /// The rooms of the axes, which take a column.
@@ -37,14 +37,17 @@ impl Strips {
         spec: &PlotSpec,
         changes: &mut Vec<Change>,
     ) -> Option<String> {
-        let dragged = DragAndDrop::payload::<DraggedColumn>(ui.ctx())?;
+        let dragged = field::dragged(ui.ctx())?;
         let tokens = Tokens::of_ui(ui);
-        let name = sw_panels::shown_name(&dragged.column);
+        let name = sw_panels::shown_name(&dragged.name);
+        let Some((table, column)) = dragged.column() else {
+            return Some(format!("{name} is of a track: it goes on the timeline or on an axis of an XY view."));
+        };
         let mut over = None;
         let mut takes_any = false;
         for (axis, strip) in &self.0 {
-            let refused = if dragged.table == *at {
-                menu::refusal(spec, columns, *axis, &dragged.column)
+            let refused = if table == at {
+                menu::refusal(spec, columns, *axis, column)
             } else {
                 Some("That column is of another table.".to_owned())
             };
@@ -63,10 +66,10 @@ impl Strips {
                 continue;
             }
             over = Some(format!("Let go to put {name} on the {title}."));
-            if strip.dnd_release_payload::<DraggedColumn>().is_some() {
+            if strip.dnd_release_payload::<DraggedField>().is_some() {
                 changes.push(match axis.side() {
-                    None => Change::Across(Across::Column(dragged.column.clone())),
-                    Some(side) => Change::Stand(dragged.column.clone(), side),
+                    None => Change::Across(Across::Column(column.to_owned())),
+                    Some(side) => Change::Stand(column.to_owned(), side),
                 });
             }
         }
